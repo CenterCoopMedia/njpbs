@@ -48,7 +48,8 @@ export interface MediaDisplayFieldsRowModel {
   note?: string;
 }
 
-export type MediaDisplayRowModel = MediaDisplaySegmentedRowModel | MediaDisplaySelectRowModel | MediaDisplayFieldsRowModel;
+export type MediaDisplayRowModel =
+  MediaDisplaySegmentedRowModel | MediaDisplaySelectRowModel | MediaDisplayFieldsRowModel;
 
 export interface MediaDisplayConfiguration {
   rows: readonly MediaDisplayRowModel[];
@@ -110,25 +111,25 @@ export function MediaDisplayPopover({
     saveViewRef.current.focus();
   }, [open, savingView]);
   // Focus starts on the checked option in the first segmented row.
-  const initialFocusRef = useMemo<RefObject<HTMLElement | null>>(() => ({
-    get current() {
-      return rowsRef.current?.querySelector<HTMLElement>("[role=radiogroup] input:checked") ?? null;
-    },
-  }), []);
+  const initialFocusRef = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return rowsRef.current?.querySelector<HTMLElement>("[role=radiogroup] input:checked") ?? null;
+      },
+    }),
+    [],
+  );
 
   const renderRow = (row: MediaDisplayRowModel) => {
     const rowId = `${id}-${row.id}`;
     if (row.kind === "segmented") {
       return (
         <Fragment key={row.id}>
-          <span aria-hidden="true" className="media-display-label">{row.label}</span>
+          <span aria-hidden="true" className="media-display-label">
+            {row.label}
+          </span>
           <div>
-            <SegmentedControl
-              label={row.label}
-              onChange={row.onChange}
-              options={row.options}
-              value={row.value}
-            />
+            <SegmentedControl label={row.label} onChange={row.onChange} options={row.options} value={row.value} />
           </div>
         </Fragment>
       );
@@ -151,19 +152,27 @@ export function MediaDisplayPopover({
       );
       return (
         <Fragment key={row.id}>
-          <label className="media-display-label" htmlFor={rowId}>{row.label}</label>
+          <label className="media-display-label" htmlFor={rowId}>
+            {row.label}
+          </label>
           {row.note ? (
             <div className={row.noteBelow ? "media-display-note-below" : "media-display-per-page"}>
               {select}
-              <span className="media-display-note" id={`${rowId}-note`}>{row.note}</span>
+              <span className="media-display-note" id={`${rowId}-note`}>
+                {row.note}
+              </span>
             </div>
-          ) : select}
+          ) : (
+            select
+          )}
         </Fragment>
       );
     }
     return (
       <Fragment key={row.id}>
-        <span className="media-display-label media-display-fields-label" id={`${rowId}-label`}>{row.label}</span>
+        <span className="media-display-label media-display-fields-label" id={`${rowId}-label`}>
+          {row.label}
+        </span>
         <div
           aria-describedby={row.note ? `${rowId}-note` : undefined}
           aria-labelledby={`${rowId}-label`}
@@ -180,11 +189,19 @@ export function MediaDisplayPopover({
                 onChange={option.disabled ? undefined : () => row.onChange(option.value)}
                 readOnly={option.disabled}
               />
-              {option.note ? <span className="media-display-note" id={`${rowId}-${option.value}-note`}>{option.note}</span> : null}
+              {option.note ? (
+                <span className="media-display-note" id={`${rowId}-${option.value}-note`}>
+                  {option.note}
+                </span>
+              ) : null}
             </span>
           ))}
         </div>
-        {row.note ? <p className="media-display-note media-display-list-note" id={`${rowId}-note`}>{row.note}</p> : null}
+        {row.note ? (
+          <p className="media-display-note media-display-list-note" id={`${rowId}-note`}>
+            {row.note}
+          </p>
+        ) : null}
       </Fragment>
     );
   };
@@ -221,14 +238,16 @@ export function MediaDisplayPopover({
             )}
           </div>
           {savedViews.status === "loading" || savedViews.status === "idle" ? (
-            <p className="media-display-saved-status" role="status">Loading saved views…</p>
+            <p className="media-display-saved-status" role="status">
+              Loading saved views…
+            </p>
           ) : null}
           {savingView ? (
             <form
               className="media-display-saved-form"
               onSubmit={async (event) => {
                 event.preventDefault();
-                if (!await savedViews.save(viewName, includeDisplay)) return;
+                if (!(await savedViews.save(viewName, includeDisplay))) return;
                 restoreSaveFocusRef.current = true;
                 setViewName("");
                 setIncludeDisplay(false);
@@ -263,7 +282,9 @@ export function MediaDisplayPopover({
                 >
                   Cancel
                 </Button>
-                <Button disabled={savedViews.busy} type="submit" variant="primary">Save view</Button>
+                <Button disabled={savedViews.busy} type="submit" variant="primary">
+                  Save view
+                </Button>
               </div>
             </form>
           ) : null}
@@ -271,7 +292,9 @@ export function MediaDisplayPopover({
             <div className="media-display-saved-error" role="alert">
               <span>{savedViews.error}</span>
               {savedViews.status === "error" ? (
-                <Button onClick={() => void savedViews.load()} variant="ghost">Try again</Button>
+                <Button onClick={() => void savedViews.load()} variant="ghost">
+                  Try again
+                </Button>
               ) : null}
             </div>
           ) : null}
@@ -287,7 +310,9 @@ export function MediaDisplayPopover({
       ) : null}
       {configuration.onReset ? (
         <div className="media-display-footer">
-          <Button onClick={configuration.onReset} variant="secondary">Reset to default</Button>
+          <Button onClick={configuration.onReset} variant="secondary">
+            Reset to default
+          </Button>
         </div>
       ) : null}
     </Popover>

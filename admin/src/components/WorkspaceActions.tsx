@@ -68,9 +68,7 @@ export function WorkspaceTargetsScope({
 }) {
   const targets = useContext(WorkspaceTargetsContext);
   return (
-    <WorkspaceTargetsContext.Provider
-      value={{ ...targets, actions: actionsTarget, title: titleTarget }}
-    >
+    <WorkspaceTargetsContext.Provider value={{ ...targets, actions: actionsTarget, title: titleTarget }}>
       {children}
     </WorkspaceTargetsContext.Provider>
   );
@@ -114,7 +112,15 @@ export function WorkspaceFeedback({ children }: { children: ReactNode }) {
 }
 
 /** Browsing commands share the shell's second persistent bar without owning route data. */
-export function WorkspaceBrowseToolbar({ children, media = false, trailing = false }: { children: ReactNode; media?: boolean; trailing?: boolean }) {
+export function WorkspaceBrowseToolbar({
+  children,
+  media = false,
+  trailing = false,
+}: {
+  children: ReactNode;
+  media?: boolean;
+  trailing?: boolean;
+}) {
   const targets = useContext(WorkspaceTargetsContext);
   const target = trailing ? targets.browseToolbarTrailing : targets.browseToolbar;
   const origin = useRef<HTMLSpanElement>(null);
@@ -131,5 +137,12 @@ export function WorkspaceBrowseToolbar({ children, media = false, trailing = fal
       else host.style.removeProperty("--media-chrome-height");
     };
   }, [target, media]);
-  return target ? <><span hidden ref={origin} />{createPortal(children, target)}</> : children;
+  return target ? (
+    <>
+      <span hidden ref={origin} />
+      {createPortal(children, target)}
+    </>
+  ) : (
+    children
+  );
 }

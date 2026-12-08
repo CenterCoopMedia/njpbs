@@ -1,13 +1,4 @@
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { AnchorRect } from "../../lib/floating-position";
 import { isMenuNavigationKey, nextMenuIndex } from "../../lib/menu-navigation";
@@ -70,10 +61,18 @@ function MenuSurface({
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const visible = items.filter((item) => !item.hidden);
   const [active, setActive] = useState(() =>
-    initialIndex < 0 ? visible.length - 1 : Math.min(initialIndex, visible.length - 1));
+    initialIndex < 0 ? visible.length - 1 : Math.min(initialIndex, visible.length - 1),
+  );
   const titleId = useId();
   const root = useOverlayRoot();
-  const position = useFloatingPosition(true, getAnchor, surfaceRef, "bottom-start", fitBelow ? ignoreOutside : undefined, fitBelow);
+  const position = useFloatingPosition(
+    true,
+    getAnchor,
+    surfaceRef,
+    "bottom-start",
+    fitBelow ? ignoreOutside : undefined,
+    fitBelow,
+  );
 
   // The surface stays hidden until it is positioned, and a hidden item cannot take focus, so
   // the first focus waits for the position.
@@ -126,11 +125,17 @@ function MenuSurface({
       role="menu"
       style={position ? { left: position.left, top: position.top, maxHeight: position.maxHeight } : undefined}
     >
-      {showTitle ? <div className="ui-menu-title" id={titleId}>{label}</div> : null}
+      {showTitle ? (
+        <div className="ui-menu-title" id={titleId}>
+          {label}
+        </div>
+      ) : null}
       {visible.map((item, index) => (
         <Fragment key={item.key}>
           {showGroupLabels && item.group && (index === 0 || item.group !== visible[index - 1].group) ? (
-            <div className="ui-menu-title" role="presentation">{item.group}</div>
+            <div className="ui-menu-title" role="presentation">
+              {item.group}
+            </div>
           ) : index > 0 && item.group !== visible[index - 1].group ? (
             <div className="ui-menu-separator" role="separator" />
           ) : null}
@@ -152,8 +157,26 @@ function MenuSurface({
             type="button"
           >
             {item.icon ? <Icon name={item.icon} /> : <span aria-hidden="true" className="ui-menu-icon-space" />}
-            <span>{item.label}{item.description ? <> <span className="ui-menu-item-description">{item.description}</span></> : null}{item.disabledReason ? <> <span className="ui-menu-item-description">{item.disabledReason}</span></> : null}</span>
-            {item.shortcut ? <span aria-hidden="true" className="ui-menu-shortcut">{item.shortcut.label}</span> : null}
+            <span>
+              {item.label}
+              {item.description ? (
+                <>
+                  {" "}
+                  <span className="ui-menu-item-description">{item.description}</span>
+                </>
+              ) : null}
+              {item.disabledReason ? (
+                <>
+                  {" "}
+                  <span className="ui-menu-item-description">{item.disabledReason}</span>
+                </>
+              ) : null}
+            </span>
+            {item.shortcut ? (
+              <span aria-hidden="true" className="ui-menu-shortcut">
+                {item.shortcut.label}
+              </span>
+            ) : null}
           </Button>
         </Fragment>
       ))}
@@ -181,7 +204,19 @@ export interface MenuProps {
 }
 
 // A menu button, such as a toolbar or tile "More actions" control.
-export function Menu({ children, className, icon = "ellipsis", items, label, tabIndex, tooltip, variant, disabled, showGroupLabels, fitBelow }: MenuProps) {
+export function Menu({
+  children,
+  className,
+  icon = "ellipsis",
+  items,
+  label,
+  tabIndex,
+  tooltip,
+  variant,
+  disabled,
+  showGroupLabels,
+  fitBelow,
+}: MenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [openAt, setOpenAt] = useState<number | null>(null);
   const menuId = useId();
@@ -200,7 +235,13 @@ export function Menu({ children, className, icon = "ellipsis", items, label, tab
       aria-expanded={openAt !== null}
       aria-haspopup="menu"
       aria-label={children ? undefined : label}
-      className={[variant ? "ui-menu-button" : "ui-menu-trigger", variant && !children ? "action-control-icon" : undefined, className].filter(Boolean).join(" ")}
+      className={[
+        variant ? "ui-menu-button" : "ui-menu-trigger",
+        variant && !children ? "action-control-icon" : undefined,
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onClick={() => {
         if (available) setOpenAt(openAt === null ? 0 : null);
       }}
@@ -271,9 +312,10 @@ export function ContextMenuArea({ children, className, items, label, returnFocus
         if (!available) return;
         event.preventDefault();
         const area = event.currentTarget as HTMLElement;
-        returnTo.current = (returnFocusSelector ? area.querySelector<HTMLElement>(returnFocusSelector) : null)
-          ?? (event.target as HTMLElement).closest<HTMLElement>("button, a, [tabindex]")
-          ?? (document.activeElement as HTMLElement | null);
+        returnTo.current =
+          (returnFocusSelector ? area.querySelector<HTMLElement>(returnFocusSelector) : null) ??
+          (event.target as HTMLElement).closest<HTMLElement>("button, a, [tabindex]") ??
+          (document.activeElement as HTMLElement | null);
         const { clientX: left, clientY: top } = event;
         setAnchor({ left, top, right: left, bottom: top, width: 0, height: 0 });
       }}
@@ -283,7 +325,14 @@ export function ContextMenuArea({ children, className, items, label, returnFocus
         const target = event.target as HTMLElement;
         returnTo.current = target;
         const rect = target.getBoundingClientRect();
-        setAnchor({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height });
+        setAnchor({
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          width: rect.width,
+          height: rect.height,
+        });
       }}
     >
       {children}

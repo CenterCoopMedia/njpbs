@@ -11,7 +11,12 @@ export interface OriginalAvailability {
 }
 
 export function originalStatusLabel(original?: OriginalAvailability) {
-  const labels = { available: "Original available", archived: "Original archived", restoring: "Original restoring", restored: "Original restored" };
+  const labels = {
+    available: "Original available",
+    archived: "Original archived",
+    restoring: "Original restoring",
+    restored: "Original restored",
+  };
   return original ? labels[original.state] : "Original status unchecked";
 }
 
@@ -22,11 +27,12 @@ export function originalAvailableUntil(original?: OriginalAvailability): string 
   const parts = zonedParts(instant, STATION_TIME_ZONE);
   const date = formatEditorialDate(`${parts.year}-${parts.month}-${parts.day}`)!.replace(/, \d{4}$/, "");
   const time = new Intl.DateTimeFormat("en-US", {
-    timeZone: STATION_TIME_ZONE, hour: "numeric", minute: "2-digit",
+    timeZone: STATION_TIME_ZONE,
+    hour: "numeric",
+    minute: "2-digit",
   }).format(instant);
   return `${date}, ${time} ET`;
 }
-
 
 export interface OriginalRestoreNotice {
   id: string;
@@ -37,24 +43,44 @@ export interface OriginalRestoreNotice {
   completedAt: string;
 }
 
-export async function sourceMediaOriginal(token: string | null, sourceId: string, assetId: string, action: "status" | "restore") {
-  const result = await postFunction<{ success: true; original: OriginalAvailability }>("cmsSourceMediaOriginal", token,
-    { sourceId, assetId, action }, {}, { appCheck: action === "restore" });
+export async function sourceMediaOriginal(
+  token: string | null,
+  sourceId: string,
+  assetId: string,
+  action: "status" | "restore",
+) {
+  const result = await postFunction<{ success: true; original: OriginalAvailability }>(
+    "cmsSourceMediaOriginal",
+    token,
+    { sourceId, assetId, action },
+    {},
+    { appCheck: action === "restore" },
+  );
   return result.original;
 }
 
 export function originalRestoreNotices(token: string | null, sourceId: string) {
-  return postFunction<{ success: true; notices: OriginalRestoreNotice[] }>("cmsSourceMediaOriginal", token,
-    { sourceId, action: "notices" });
+  return postFunction<{ success: true; notices: OriginalRestoreNotice[] }>("cmsSourceMediaOriginal", token, {
+    sourceId,
+    action: "notices",
+  });
 }
 
 export function dismissOriginalRestoreNotice(token: string | null, sourceId: string, noticeId: string) {
-  return postFunction<{ success: true }>("cmsSourceMediaOriginal", token,
-    { sourceId, noticeId, action: "dismiss" }, {}, { appCheck: true });
+  return postFunction<{ success: true }>(
+    "cmsSourceMediaOriginal",
+    token,
+    { sourceId, noticeId, action: "dismiss" },
+    {},
+    { appCheck: true },
+  );
 }
 
 export function originalAccessMessage(error: unknown): string | null {
   const failure = error as { status?: number; data?: { code?: string }; message?: string } | null;
-  return failure?.status === 409 && ["original_archived", "original_restoring"].includes(failure.data?.code ?? "") &&
-    typeof failure.message === "string" ? failure.message : null;
+  return failure?.status === 409 &&
+    ["original_archived", "original_restoring"].includes(failure.data?.code ?? "") &&
+    typeof failure.message === "string"
+    ? failure.message
+    : null;
 }

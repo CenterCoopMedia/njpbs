@@ -4,18 +4,23 @@ import { PageFileLoadError } from "./lib/page-file-load";
 import { loadWorkspaceStylesheet, useWorkspaceStylesheetSettled } from "./lib/workspace-stylesheet";
 import { Icon } from "./components/ui/Icon";
 import { applyActionCode } from "firebase/auth";
-import { Component, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import {
+  Component,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { StaffSiteHandoff } from "./components/StaffSiteHandoff";
 import { accountProblemReportUrl } from "../../packages/content-core/src/account-problem-report";
 import { LoadingIndicator } from "./components/ui/LoadingIndicator";
 import { AuthFrame, BootstrapView } from "./components/BootstrapView";
-import {
-  Button,
-  InlineMessage,
-  Textarea,
-  TextInput,
-} from "./components/ui/Primitives";
+import { Button, InlineMessage, Textarea, TextInput } from "./components/ui/Primitives";
 import { useAuth } from "./context/AuthContext";
 import type { AuthUser } from "./context/authReducer";
 import { ControlPresentationProvider } from "./context/ControlPresentationContext";
@@ -42,8 +47,9 @@ function verificationSenderPhrase(): string {
 
 void preloadInitialRoute(window.location.pathname).catch(() => undefined);
 
-const AccessScreenReportProblemDialog = lazyPage(() => import("./components/ReportProblemDialog")
-  .then((module) => ({ default: module.ReportProblemDialog })));
+const AccessScreenReportProblemDialog = lazyPage(() =>
+  import("./components/ReportProblemDialog").then((module) => ({ default: module.ReportProblemDialog })),
+);
 
 // A missing secondary chunk must leave account status, requests and sign out usable.
 // No automatic reload: the person may be partway through an access request.
@@ -98,18 +104,22 @@ function ownErrorField(error: unknown, field: string): unknown {
 
 function accountActionError(actionError: unknown, creatingAccount: boolean) {
   const status = ownErrorField(actionError, "status");
-  const code = status === 429 ? "auth/too-many-requests"
-    : ownErrorField(actionError, "code") ?? ownErrorField(ownErrorField(actionError, "data"), "code");
-  const fallback = status === 503
-    ? "Account actions are temporarily unavailable. Try again later."
-    : "We couldn't complete this account action. Try again. If it keeps failing, use Report a problem.";
+  const code =
+    status === 429
+      ? "auth/too-many-requests"
+      : (ownErrorField(actionError, "code") ?? ownErrorField(ownErrorField(actionError, "data"), "code"));
+  const fallback =
+    status === 503
+      ? "Account actions are temporarily unavailable. Try again later."
+      : "We couldn't complete this account action. Try again. If it keeps failing, use Report a problem.";
   let message = fallback;
   let title = "Account action failed";
   let canSignIn = false;
   switch (code) {
     case "auth/email-already-in-use":
       if (creatingAccount) {
-        message = "An account already exists for this email. Sign in instead, or use Forgot password? on the sign-in form to reset your password.";
+        message =
+          "An account already exists for this email. Sign in instead, or use Forgot password? on the sign-in form to reset your password.";
         canSignIn = true;
       }
       break;
@@ -212,48 +222,54 @@ function SignedOutView({
       <div className="auth-copy">
         <h1>{mode === "sign-in" ? "Sign in to Boardwalk" : "Create an account"}</h1>
         <p>
-          {emulatorMode ? "Use a local test account to try Boardwalk." : mode === "sign-in"
-            ? "Staff: use Google with your montclair.edu account."
-            : "Verify your email, then an administrator will approve or reject your request."}
+          {emulatorMode
+            ? "Use a local test account to try Boardwalk."
+            : mode === "sign-in"
+              ? "Staff: use Google with your montclair.edu account."
+              : "Verify your email, then an administrator will approve or reject your request."}
         </p>
       </div>
 
       {sessionEnded && <InlineMessage tone="warning">{SESSION_ENDED_MESSAGE}</InlineMessage>}
 
-      {emulatorMode && <InlineMessage tone="info">
-        Local test mode. Google opens a simulated account chooser. Use a test account;
-        this session does not sign in to Google or the live Boardwalk library.
-      </InlineMessage>}
+      {emulatorMode && (
+        <InlineMessage tone="info">
+          Local test mode. Google opens a simulated account chooser. Use a test account; this session does not sign in
+          to Google or the live Boardwalk library.
+        </InlineMessage>
+      )}
 
-      {selfServiceAuthEnabled && <div className="auth-mode-switch" aria-label="Account options">
-        <Button
-          ref={signInModeButton}
-          aria-pressed={mode === "sign-in"}
-          disabled={pending}
-          onClick={() => {
-            setMode("sign-in");
-            setShowPassword(false);
-            setError(null);
-            setMessage(null);
-          }}
-          variant="secondary"
-        >
-          Sign in
-        </Button>
-        <Button
-          aria-pressed={mode === "create"}
-          disabled={pending}
-          onClick={() => {
-            setMode("create");
-            setShowPassword(false);
-            setError(null);
-            setMessage(null);
-          }}
-          variant="secondary"
-        >
-          Create account
-        </Button>
-      </div>}
+      {selfServiceAuthEnabled && (
+        <div className="auth-mode-switch" aria-label="Account options">
+          <Button
+            ref={signInModeButton}
+            aria-pressed={mode === "sign-in"}
+            disabled={pending}
+            onClick={() => {
+              setMode("sign-in");
+              setShowPassword(false);
+              setError(null);
+              setMessage(null);
+            }}
+            variant="secondary"
+          >
+            Sign in
+          </Button>
+          <Button
+            aria-pressed={mode === "create"}
+            disabled={pending}
+            onClick={() => {
+              setMode("create");
+              setShowPassword(false);
+              setError(null);
+              setMessage(null);
+            }}
+            variant="secondary"
+          >
+            Create account
+          </Button>
+        </div>
+      )}
 
       {mode === "sign-in" ? (
         <form className="auth-form" onSubmit={submitEmailSignIn}>
@@ -333,9 +349,11 @@ function SignedOutView({
           <Button disabled={pending} type="submit" variant="secondary">
             {pending ? "Signing in" : "Sign in"}
           </Button>
-          {selfServiceAuthEnabled && <Button disabled={pending} onClick={sendReset} type="button" variant="ghost">
-            Forgot password?
-          </Button>}
+          {selfServiceAuthEnabled && (
+            <Button disabled={pending} onClick={sendReset} type="button" variant="ghost">
+              Forgot password?
+            </Button>
+          )}
         </form>
       ) : (
         <form className="auth-form" onSubmit={submitCreateAccount}>
@@ -359,7 +377,10 @@ function SignedOutView({
             type="email"
             value={email}
           />
-          <div className="editor-field-label-row"><label htmlFor="create-password">Password</label><InfoTooltip label="Password" content="Use at least eight characters." /></div>
+          <div className="editor-field-label-row">
+            <label htmlFor="create-password">Password</label>
+            <InfoTooltip label="Password" content="Use at least eight characters." />
+          </div>
           <TextInput
             aria-describedby="create-password-hint"
             autoComplete="new-password"
@@ -391,9 +412,7 @@ function SignedOutView({
         </form>
       )}
 
-      <p className="auth-domain-note">
-        An administrator approves new accounts, including outside collaborators.
-      </p>
+      <p className="auth-domain-note">An administrator approves new accounts, including outside collaborators.</p>
       <a
         aria-label="Report a problem (opens in a new tab)"
         className="button button-ghost"
@@ -406,20 +425,22 @@ function SignedOutView({
       {error ? (
         <InlineMessage className="auth-account-error" tone="error" title={error.title}>
           <span>{error.message}</span>
-          {error.canSignIn && <Button
-            disabled={pending}
-            onClick={() => {
-              setMode("sign-in");
-              setPassword("");
-              setShowPassword(false);
-              setError(null);
-              setMessage(null);
-              signInModeButton.current?.focus();
-            }}
-            variant="secondary"
-          >
-            Go to sign in
-          </Button>}
+          {error.canSignIn && (
+            <Button
+              disabled={pending}
+              onClick={() => {
+                setMode("sign-in");
+                setPassword("");
+                setShowPassword(false);
+                setError(null);
+                setMessage(null);
+                signInModeButton.current?.focus();
+              }}
+              variant="secondary"
+            >
+              Go to sign in
+            </Button>
+          )}
         </InlineMessage>
       ) : null}
       {message ? <InlineMessage tone="success">{message}</InlineMessage> : null}
@@ -456,13 +477,11 @@ function verificationMailFeedback(
       };
     case "unknown":
       return {
-        error:
-          "We could not confirm delivery. Check your inbox before you send another email.",
+        error: "We could not confirm delivery. Check your inbox before you send another email.",
       };
     case "failed":
       return {
-        error:
-          "The verification email could not be sent. Try again or email njpbs@montclair.edu.",
+        error: "The verification email could not be sent. Try again or email njpbs@montclair.edu.",
       };
     default:
       return { error: "The verification email was not queued. Try again." };
@@ -489,12 +508,15 @@ function EmailVerificationView({
   const [messageTone, setMessageTone] = useState<"info" | "success">("success");
   const [error, setError] = useState<string | null>(null);
 
-  const showMailState = useCallback((mailState: StaffAccessMailState) => {
-    const feedback = verificationMailFeedback(mailState, user.email);
-    setMessage(feedback.message ?? null);
-    setMessageTone(feedback.tone ?? "success");
-    setError(feedback.error ?? null);
-  }, [user.email]);
+  const showMailState = useCallback(
+    (mailState: StaffAccessMailState) => {
+      const feedback = verificationMailFeedback(mailState, user.email);
+      setMessage(feedback.message ?? null);
+      setMessageTone(feedback.tone ?? "success");
+      setError(feedback.error ?? null);
+    },
+    [user.email],
+  );
 
   useEffect(() => {
     if (initialError) {
@@ -519,23 +541,14 @@ function EmailVerificationView({
       })
       .catch((requestError: unknown) => {
         const data =
-          typeof requestError === "object" && requestError !== null
-            ? (requestError as { data?: unknown }).data
-            : null;
-        const code =
-          typeof data === "object" && data !== null
-            ? (data as { code?: unknown }).code
-            : null;
+          typeof requestError === "object" && requestError !== null ? (requestError as { data?: unknown }).data : null;
+        const code = typeof data === "object" && data !== null ? (data as { code?: unknown }).code : null;
         if (code === "reason_invalid" || code === "reason_required") {
           setNeedsReason(true);
           setError("Enter why you need access, then send the email again.");
           return;
         }
-        setError(
-          requestError instanceof Error
-            ? requestError.message
-            : "Email could not be sent",
-        );
+        setError(requestError instanceof Error ? requestError.message : "Email could not be sent");
       })
       .finally(() => setPending(false));
   }
@@ -545,8 +558,8 @@ function EmailVerificationView({
       <div className="auth-copy">
         <h1>Verify your email</h1>
         <p>
-          Check your inbox for a verification message{verificationSenderPhrase()}. Your request enters the administrator’s
-          queue only after verification.
+          Check your inbox for a verification message{verificationSenderPhrase()}. Your request enters the
+          administrator’s queue only after verification.
         </p>
       </div>
       <form className="auth-form" onSubmit={resend}>
@@ -566,16 +579,14 @@ function EmailVerificationView({
             />
           </>
         ) : null}
-        <Button
-          disabled={pending}
-          type="submit"
-          variant="primary"
-        >
+        <Button disabled={pending} type="submit" variant="primary">
           {pending ? "Sending email" : "Send another verification email"}
         </Button>
       </form>
       {message ? (
-        <InlineMessage role="status" tone={messageTone}>{message}</InlineMessage>
+        <InlineMessage role="status" tone={messageTone}>
+          {message}
+        </InlineMessage>
       ) : null}
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
       <Button onClick={signOut}>Sign out</Button>
@@ -605,11 +616,7 @@ function EmailActionView({ signOut }: { signOut: () => Promise<void> }) {
       })
       .catch((actionError: unknown) => {
         setState("error");
-        setError(
-          actionError instanceof Error
-            ? actionError.message
-            : "The verification link could not be used.",
-        );
+        setError(actionError instanceof Error ? actionError.message : "The verification link could not be used.");
       });
   }, []);
 
@@ -640,10 +647,7 @@ function EmailActionView({ signOut }: { signOut: () => Promise<void> }) {
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
       {state !== "working" ? (
         <div className="button-row">
-          <Button
-            onClick={() => window.location.replace("/")}
-            variant="primary"
-          >
+          <Button onClick={() => window.location.replace("/")} variant="primary">
             Continue
           </Button>
           <Button onClick={signOut}>Sign out</Button>
@@ -653,13 +657,7 @@ function EmailActionView({ signOut }: { signOut: () => Promise<void> }) {
   );
 }
 
-function ErrorView({
-  message,
-  signOut,
-}: {
-  message: string;
-  signOut: () => Promise<void>;
-}) {
+function ErrorView({ message, signOut }: { message: string; signOut: () => Promise<void> }) {
   return (
     <AuthFrame>
       <div className="auth-copy">
@@ -679,13 +677,7 @@ function ErrorView({
   );
 }
 
-function UnverifiableAccountView({
-  email,
-  signOut,
-}: {
-  email: string | null;
-  signOut: () => Promise<void>;
-}) {
+function UnverifiableAccountView({ email, signOut }: { email: string | null; signOut: () => Promise<void> }) {
   return (
     <AuthFrame>
       <div className="auth-copy">
@@ -697,8 +689,7 @@ function UnverifiableAccountView({
         </p>
       </div>
       <InlineMessage tone="warning" title="Account check stopped">
-        Sign out, then use the address that owns the approved request. If you need help,
-        email njpbs@montclair.edu.
+        Sign out, then use the address that owns the approved request. If you need help, email njpbs@montclair.edu.
       </InlineMessage>
       <Button onClick={signOut}>Sign out</Button>
     </AuthFrame>
@@ -822,10 +813,7 @@ function DeniedView({
   }
 
   const copy = status ? requestCopy(status) : null;
-  const canSubmit =
-    status?.state === "not_requested" ||
-    status?.state === "denied" ||
-    status?.state === "expired";
+  const canSubmit = status?.state === "not_requested" || status?.state === "denied" || status?.state === "expired";
 
   return (
     <AuthFrame>
@@ -839,9 +827,7 @@ function DeniedView({
           stages={["Asking the CMS for your access request", "Reading its decision state"]}
         />
       ) : null}
-      {status?.reference ? (
-        <p className="auth-domain-note">Reference: {status.reference}</p>
-      ) : null}
+      {status?.reference ? <p className="auth-domain-note">Reference: {status.reference}</p> : null}
       {canSubmit ? (
         <RequestAccessForm
           label={status.state === "not_requested" ? "Request access" : "Send a new request"}
@@ -854,15 +840,17 @@ function DeniedView({
         </Button>
       ) : null}
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-      {showReportProblem ? <AccessScreenReportBoundary>
-        <Suspense fallback={null}>
-          <AccessScreenReportProblemDialog
-            currentPath={window.location.pathname}
-            getIdToken={getIdToken}
-            canOpenReport={false}
-          />
-        </Suspense>
-      </AccessScreenReportBoundary> : null}
+      {showReportProblem ? (
+        <AccessScreenReportBoundary>
+          <Suspense fallback={null}>
+            <AccessScreenReportProblemDialog
+              currentPath={window.location.pathname}
+              getIdToken={getIdToken}
+              canOpenReport={false}
+            />
+          </Suspense>
+        </AccessScreenReportBoundary>
+      ) : null}
       <Button onClick={signOut}>Sign out</Button>
     </AuthFrame>
   );
@@ -871,16 +859,8 @@ function DeniedView({
 export default function App() {
   // Phones always use icon-only controls; wider screens follow the saved preference.
   const phone = useMediaQuery("(max-width: 48rem)");
-  const {
-    createAccount,
-    getIdToken,
-    requestAccess,
-    resetPassword,
-    signIn,
-    signInWithEmail,
-    signOut,
-    state,
-  } = useAuth();
+  const { createAccount, getIdToken, requestAccess, resetPassword, signIn, signInWithEmail, signOut, state } =
+    useAuth();
 
   const routerReady = useRouterReady();
   const signedIn = state.status === "loading" ? state.stage !== "session" : state.status !== "signed-out";

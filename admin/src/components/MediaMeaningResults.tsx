@@ -1,7 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { createMeaningSearch, MeaningDocument } from "../../../packages/browser-search";
 import { disposeSessionMeaningSearch, sessionMeaningSearch } from "../lib/meaning-search-session";
-import { HttpError, type MediaAssetSummary, type MediaListQuery, type ListMediaResponse, type MediaCorpusRequest, type MediaCorpusResponse } from "../lib/functions";
+import {
+  HttpError,
+  type MediaAssetSummary,
+  type MediaListQuery,
+  type ListMediaResponse,
+  type MediaCorpusRequest,
+  type MediaCorpusResponse,
+} from "../lib/functions";
 import { matchesMediaBounds } from "../lib/media-browse-metadata";
 import { mediaImageSources } from "../lib/media-image";
 import { mediaAssetLookupQuery } from "../lib/media-query";
@@ -10,7 +17,7 @@ import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Primitives";
 import { InfoTooltip } from "./ui/InfoTooltip";
 
-const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const RECORD_LIMIT = 5000;
 const PAGE_LIMIT = 10;
 const TEXT_LIMIT = 5800;
@@ -19,9 +26,19 @@ const MEANING_SCAN_PAGE_SIZE = 500;
 const IDLE_STATUS = "Type a search to find related media. Keyword search still works.";
 const CLOSED_STATUS = "Open to search by meaning on this device.";
 
-type ScanFilters = Pick<MediaListQuery, "categories" | "kinds" | "updatedFrom" | "updatedTo" | "aspect" | "metadataUpdateRequested">;
+type ScanFilters = Pick<
+  MediaListQuery,
+  "categories" | "kinds" | "updatedFrom" | "updatedTo" | "aspect" | "metadataUpdateRequested"
+>;
 
-function scanFilters({ categories, kinds, updatedFrom, updatedTo, aspect, metadataUpdateRequested }: MediaListQuery): ScanFilters {
+function scanFilters({
+  categories,
+  kinds,
+  updatedFrom,
+  updatedTo,
+  aspect,
+  metadataUpdateRequested,
+}: MediaListQuery): ScanFilters {
   return { categories, kinds, updatedFrom, updatedTo, aspect, metadataUpdateRequested };
 }
 
@@ -58,7 +75,7 @@ function assetMatchesMediaFilters(asset: MediaAssetSummary, filters: ScanFilters
   const { width, height } = asset.kind === "image" ? asset : {};
   if (!matchesMediaBounds(filters, { updatedAt: asset.updatedAt, width, height })) return false;
   if (filters.categories.length === 0) return true;
-  return assignedCategories(asset).some(category => filters.categories.includes(category));
+  return assignedCategories(asset).some((category) => filters.categories.includes(category));
 }
 
 function notify(scan: MediaMeaningScan) {
@@ -71,7 +88,9 @@ function rememberAsset(scan: MediaMeaningScan, asset: MediaAssetSummary) {
     if (scan.records.size >= RECORD_LIMIT) scan.capped = true;
     return;
   }
-  const text = [asset.name, asset.description, asset.altText, asset.tags.join(" "), asset.credit].filter(Boolean).join("\n");
+  const text = [asset.name, asset.description, asset.altText, asset.tags.join(" "), asset.credit]
+    .filter(Boolean)
+    .join("\n");
   if (text.length > TEXT_LIMIT) scan.capped = true;
   scan.records.set(asset.id, asset);
   scan.documents.push({ id: asset.id, text: text.slice(0, TEXT_LIMIT) });
@@ -85,10 +104,7 @@ function forgetOtherSessionScans(keepKey: string) {
   }
 }
 
-function startMediaMeaningScan(
-  key: string,
-  loadCorpus: (request: MediaCorpusRequest) => Promise<MediaCorpusResponse>,
-) {
+function startMediaMeaningScan(key: string, loadCorpus: (request: MediaCorpusRequest) => Promise<MediaCorpusResponse>) {
   const existing = sessionScans.get(key);
   if (existing && !existing.failed) return existing;
   if (existing) {
@@ -114,8 +130,10 @@ function startMediaMeaningScan(
       if (scan.cancelled) return;
       const response = await loadCorpus({ limit: MEANING_SCAN_PAGE_SIZE, ...(cursor ? { cursor } : {}) });
       if (scan.cancelled) return;
-      if (response.records.length > MEANING_SCAN_PAGE_SIZE ||
-          (response.nextCursor !== null && (typeof response.nextCursor !== "string" || !response.nextCursor))) {
+      if (
+        response.records.length > MEANING_SCAN_PAGE_SIZE ||
+        (response.nextCursor !== null && (typeof response.nextCursor !== "string" || !response.nextCursor))
+      ) {
         throw new Error("Invalid media corpus page");
       }
       for (const asset of response.records) rememberAsset(scan, asset);
@@ -154,20 +172,45 @@ function cancelMediaMeaningScan(key: string) {
 }
 
 // The status line beside the closed toggle: what the meaning search can answer now.
-function meaningScanStatus({ settled, capped, prepared, total, modelAvailable, modelStarted }: {
-  settled: boolean; capped: boolean; prepared: number; total: number; modelAvailable: boolean; modelStarted: boolean;
+function meaningScanStatus({
+  settled,
+  capped,
+  prepared,
+  total,
+  modelAvailable,
+  modelStarted,
+}: {
+  settled: boolean;
+  capped: boolean;
+  prepared: number;
+  total: number;
+  modelAvailable: boolean;
+  modelStarted: boolean;
 }) {
   if (!modelAvailable) return "Meaning search is unavailable. Keyword search still works.";
   const ready = Math.min(prepared, total);
   const coverage = capped ? " It covers part of the library." : "";
-  if (modelStarted && settled && ready >= total) return `Search by meaning is ready for ${total} ${total === 1 ? "item" : "items"}.${coverage}`;
+  if (modelStarted && settled && ready >= total)
+    return `Search by meaning is ready for ${total} ${total === 1 ? "item" : "items"}.${coverage}`;
   return `Preparing search by meaning: ${ready} of ${total} ${total === 1 ? "item" : "items"} ready.${coverage}`;
 }
 
-export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, onSelect, disabled = false, refreshRevision = 0 }: {
-  identity: string; query: MediaListQuery; loadMedia: (query: MediaListQuery) => Promise<ListMediaResponse>;
+export function MediaMeaningResults({
+  identity,
+  query,
+  loadMedia,
+  loadCorpus,
+  onSelect,
+  disabled = false,
+  refreshRevision = 0,
+}: {
+  identity: string;
+  query: MediaListQuery;
+  loadMedia: (query: MediaListQuery) => Promise<ListMediaResponse>;
   loadCorpus: (request: MediaCorpusRequest) => Promise<MediaCorpusResponse>;
-  onSelect: (asset: MediaAssetSummary) => void; disabled?: boolean; refreshRevision?: number;
+  onSelect: (asset: MediaAssetSummary) => void;
+  disabled?: boolean;
+  refreshRevision?: number;
 }) {
   const filters = JSON.stringify(scanFilters(query));
   const hasQuery = query.q.trim().length > 0;
@@ -206,7 +249,7 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     hadQuery.current = hasQuery;
     if (!hasQuery || !previous || failedQuery.current === null || query.q === failedQuery.current) return;
     failedQuery.current = null;
-    setFailedRetry(value => value + 1);
+    setFailedRetry((value) => value + 1);
   }, [hasQuery, query.q]);
 
   useEffect(() => {
@@ -244,18 +287,35 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     setOpening(undefined);
     setError("");
     setStatus("Preparing search by meaning.");
-    const filteredDocuments = () => scan.documents.filter(document => {
-      const asset = scan.records.get(document.id);
-      return asset ? assetMatchesMediaFilters(asset, selected) : false;
-    });
+    const filteredDocuments = () =>
+      scan.documents.filter((document) => {
+        const asset = scan.records.get(document.id);
+        return asset ? assetMatchesMediaFilters(asset, selected) : false;
+      });
     const updateStatus = () => {
       if (!active || !allowed) return;
       const visibleCount = filteredDocuments().length;
-      setStatus(meaningScanStatus({ settled: scan.settled, capped: scan.capped, prepared, total: visibleCount, modelAvailable, modelStarted }));
+      setStatus(
+        meaningScanStatus({
+          settled: scan.settled,
+          capped: scan.capped,
+          prepared,
+          total: visibleCount,
+          modelAvailable,
+          modelStarted,
+        }),
+      );
     };
-    const started = client.start()
-      .then(() => { modelStarted = true; updateStatus(); })
-      .catch(() => { modelAvailable = false; updateStatus(); });
+    const started = client
+      .start()
+      .then(() => {
+        modelStarted = true;
+        updateStatus();
+      })
+      .catch(() => {
+        modelAvailable = false;
+        updateStatus();
+      });
     async function prepare() {
       if (preparing) return;
       preparing = true;
@@ -267,12 +327,19 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
           const batch = documents.slice(0, prepared + 50);
           const { encoded } = await client.prepare(batch);
           prepared = batch.length;
-          if (active) { setGeneration(value => value + 1); updateStatus(); }
+          if (active) {
+            setGeneration((value) => value + 1);
+            updateStatus();
+          }
           // Pause only after new encoding work; reused vectors return at once.
           if (encoded) await wait(500);
         }
-      } catch { modelAvailable = false; updateStatus(); }
-      finally { preparing = false; }
+      } catch {
+        modelAvailable = false;
+        updateStatus();
+      } finally {
+        preparing = false;
+      }
     }
     const onScan = () => {
       if (!active || !allowed) return;
@@ -289,7 +356,9 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     };
     scan.listeners.add(onScan);
     onScan();
-    void scan.promise.then(() => { if (active) onScan(); });
+    void scan.promise.then(() => {
+      if (active) onScan();
+    });
     return () => {
       // Stop encoding in the background; the vectors already made stay for the next search.
       // A failed scan or denied access already disposed the index.
@@ -308,80 +377,123 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     if (!query.q.trim() || !engine.current || !generation) return;
     const client = engine.current;
     const timer = setTimeout(() => {
-      void client.search(query.q, { limit: 8, minScore: 0.55 }).then(hits => {
-        if (active && current.current.context === context) setResult({ context, assets: hits.flatMap(hit => {
-          const asset = records.current.get(hit.id);
-          return asset && assetMatchesMediaFilters(asset, query) ? [asset] : [];
-        }) });
-      }).catch(error => {
-        if (active && error?.name !== "AbortError") {
-          setGeneration(0);
-          setStatus("Meaning search is unavailable. Keyword search still works.");
-        }
-      });
+      void client
+        .search(query.q, { limit: 8, minScore: 0.55 })
+        .then((hits) => {
+          if (active && current.current.context === context)
+            setResult({
+              context,
+              assets: hits.flatMap((hit) => {
+                const asset = records.current.get(hit.id);
+                return asset && assetMatchesMediaFilters(asset, query) ? [asset] : [];
+              }),
+            });
+        })
+        .catch((error) => {
+          if (active && error?.name !== "AbortError") {
+            setGeneration(0);
+            setStatus("Meaning search is unavailable. Keyword search still works.");
+          }
+        });
     }, 180);
-    return () => { active = false; clearTimeout(timer); };
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [query.q, generation, context]);
 
   async function select(asset: MediaAssetSummary) {
     if (current.current.disabled || opening) return;
     const selectionContext = context;
-    setOpening(asset.id); setError("");
+    setOpening(asset.id);
+    setError("");
     try {
       const fresh = await loadMedia(mediaAssetLookupQuery(asset.id, query));
       if (!mounted.current || current.current.context !== selectionContext || current.current.disabled) return;
-      const verified = fresh.records.find(record => record.id === asset.id);
+      const verified = fresh.records.find((record) => record.id === asset.id);
       if (!verified || !assetMatchesMediaFilters(verified, scanFilters(query))) throw new Error("Media unavailable");
       current.current.onSelect(verified);
     } catch (error) {
       if (!mounted.current || current.current.context !== selectionContext) return;
       if (error instanceof HttpError && [401, 403].includes(error.status)) {
-        invalidate.current(); records.current.clear(); disposeSessionMeaningSearch("media"); setGeneration(0);
+        invalidate.current();
+        records.current.clear();
+        disposeSessionMeaningSearch("media");
+        setGeneration(0);
         setResult({ context, assets: [] });
       } else {
         records.current.delete(asset.id);
-        setResult(previous => ({ ...previous, assets: previous.assets.filter(record => record.id !== asset.id) }));
+        setResult((previous) => ({ ...previous, assets: previous.assets.filter((record) => record.id !== asset.id) }));
       }
       setError("This media item changed or is no longer available. Reload the library to refresh search.");
-    } finally { if (mounted.current && current.current.context === selectionContext) setOpening(undefined); }
+    } finally {
+      if (mounted.current && current.current.context === selectionContext) setOpening(undefined);
+    }
   }
   const matches = result.context === context ? result.assets : [];
-  return <section aria-label="Media meaning search" className="media-meaning-results" data-open={open || undefined}>
-    <div className="media-meaning-summary">
-      <button
-        aria-controls={bodyId}
-        aria-describedby={statusId}
-        aria-expanded={open}
-        aria-label={matches.length ? `Related results, ${matches.length} found` : undefined}
-        className="media-meaning-toggle"
-        onClick={() => { setOpen(value => !value); setScanRequested(true); }}
-        type="button"
-      >
-        <Icon name="chevron-down" />
-        <span>Related results</span>
-        {matches.length ? <span aria-hidden="true" className="media-meaning-count">{matches.length}</span> : null}
-      </button>
-      <InfoTooltip label="meaning search" content="Searches saved names, descriptions, alt text and tags on this device. The model downloads automatically and is cached. Media search data stays in memory for this session." />
-      <p id={statusId} role="status">{status}</p>
-    </div>
-    <div className="media-meaning-body" hidden={!open} id={bodyId}>
-      {disabled && matches.length ? <p>Save or discard your changes before opening another media item.</p> : null}
-      {matches.length ? <><h3>Related media</h3><ul>{matches.map(asset => <li className="media-meaning-match" key={asset.id}>
-        <Button variant="ghost" disabled={disabled || !!opening} onClick={() => void select(asset)}>
-          <span aria-hidden="true" className="media-meaning-thumb">
-            {asset.kind === "image" ? <AssetImage
-              {...mediaImageSources(asset, 160)}
-              alt=""
-              decoding="async"
-              fallback={<Icon name="image" />}
-              loading="lazy"
-            /> : "PDF"}
-          </span>
-          <span>{asset.name}</span>
-        </Button>
-        {asset.description ? <p>{asset.description.slice(0, 180)}</p> : null}
-      </li>)}</ul></> : null}
-      {error ? <p role="alert">{error}</p> : null}
-    </div>
-  </section>;
+  return (
+    <section aria-label="Media meaning search" className="media-meaning-results" data-open={open || undefined}>
+      <div className="media-meaning-summary">
+        <button
+          aria-controls={bodyId}
+          aria-describedby={statusId}
+          aria-expanded={open}
+          aria-label={matches.length ? `Related results, ${matches.length} found` : undefined}
+          className="media-meaning-toggle"
+          onClick={() => {
+            setOpen((value) => !value);
+            setScanRequested(true);
+          }}
+          type="button"
+        >
+          <Icon name="chevron-down" />
+          <span>Related results</span>
+          {matches.length ? (
+            <span aria-hidden="true" className="media-meaning-count">
+              {matches.length}
+            </span>
+          ) : null}
+        </button>
+        <InfoTooltip
+          label="meaning search"
+          content="Searches saved names, descriptions, alt text and tags on this device. The model downloads automatically and is cached. Media search data stays in memory for this session."
+        />
+        <p id={statusId} role="status">
+          {status}
+        </p>
+      </div>
+      <div className="media-meaning-body" hidden={!open} id={bodyId}>
+        {disabled && matches.length ? <p>Save or discard your changes before opening another media item.</p> : null}
+        {matches.length ? (
+          <>
+            <h3>Related media</h3>
+            <ul>
+              {matches.map((asset) => (
+                <li className="media-meaning-match" key={asset.id}>
+                  <Button variant="ghost" disabled={disabled || !!opening} onClick={() => void select(asset)}>
+                    <span aria-hidden="true" className="media-meaning-thumb">
+                      {asset.kind === "image" ? (
+                        <AssetImage
+                          {...mediaImageSources(asset, 160)}
+                          alt=""
+                          decoding="async"
+                          fallback={<Icon name="image" />}
+                          loading="lazy"
+                        />
+                      ) : (
+                        "PDF"
+                      )}
+                    </span>
+                    <span>{asset.name}</span>
+                  </Button>
+                  {asset.description ? <p>{asset.description.slice(0, 180)}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {error ? <p role="alert">{error}</p> : null}
+      </div>
+    </section>
+  );
 }

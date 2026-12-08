@@ -41,6 +41,9 @@ export async function withSecurityCheckTimeout<T>(pending: Promise<T>, ms = SECU
 // a generic failure. The request wrapper copies the message, so the text identifies the case.
 export function securityCheckMessage(error: unknown): string | null {
   const message = error instanceof Error ? error.message : null;
-  return message === BLOCKED_SECURITY_CHECK_MESSAGE || message === UNAVAILABLE_SECURITY_CHECK_MESSAGE ||
-    message === STALLED_SECURITY_CHECK_MESSAGE ? message : null;
+  return message === BLOCKED_SECURITY_CHECK_MESSAGE ||
+    message === UNAVAILABLE_SECURITY_CHECK_MESSAGE ||
+    message === STALLED_SECURITY_CHECK_MESSAGE
+    ? message
+    : null;
 }

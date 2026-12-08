@@ -35,9 +35,7 @@ export function AuthorAvatar({
   className?: string;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const effectiveUrl = photo
-    ? mediaDisplayUrl(photo, AVATAR_DISPLAY_WIDTH, AVATAR_DISPLAY_WIDTH)
-    : photoUrl;
+  const effectiveUrl = photo ? mediaDisplayUrl(photo, AVATAR_DISPLAY_WIDTH, AVATAR_DISPLAY_WIDTH) : photoUrl;
   const avatar = avatarPresentation({
     displayName,
     photoUrl: effectiveUrl === failedUrl ? null : effectiveUrl,

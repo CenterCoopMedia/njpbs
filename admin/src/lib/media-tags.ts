@@ -27,7 +27,10 @@ export function uploadMediaTagsText({ committed, draft }: UploadMediaTagDraft): 
   return [committed, draft].filter(Boolean).join(",");
 }
 
-export function mediaTagSuggestionPool(surface: MediaTileSurface, ...sources: readonly (readonly string[])[]): string[] {
+export function mediaTagSuggestionPool(
+  surface: MediaTileSurface,
+  ...sources: readonly (readonly string[])[]
+): string[] {
   const maxLength = MEDIA_TAG_LIMITS[surface].maxLength;
   const seen = new Set<string>();
   const tags: string[] = [];
@@ -83,7 +86,11 @@ export function mixedTagTokens(items: readonly { tags: readonly string[] }[], ma
  * A new solid token, or a mixed token made solid, is added everywhere. A token still mixed is
  * left as each item has it. The plan applies remove with the same match.
  */
-export function tagTokenEdit(original: readonly Token[], next: readonly Token[], match: TagMatch): { add: string[]; remove: string[] } {
+export function tagTokenEdit(
+  original: readonly Token[],
+  next: readonly Token[],
+  match: TagMatch,
+): { add: string[]; remove: string[] } {
   const before = new Map(original.map((token) => [tagMatchKey(token.value, match), token]));
   const after = new Set(next.map((token) => tagMatchKey(token.value, match)));
   const add = next

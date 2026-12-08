@@ -12,13 +12,7 @@ import { parseContentPath, reportsPath } from "../lib/routes";
 import { getConsoleLogs } from "../lib/console-capture";
 import { collectReportDiagnostics } from "../lib/report-diagnostics";
 import { adminPerf, reportCorrelationIds } from "../lib/perf-receipts";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Select,
-  Textarea,
-} from "./ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Select, Textarea } from "./ui/Primitives";
 import { Icon } from "./ui/Icon";
 
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
@@ -109,9 +103,7 @@ export function ReportProblemDialog({
           ...(value("workaround") ? { workaround: value("workaround") } : {}),
           consoleLogs: getConsoleLogs(),
           route: currentPath,
-          ...(affectedRecord(currentPath)
-            ? { affectedRecord: affectedRecord(currentPath) }
-            : {}),
+          ...(affectedRecord(currentPath) ? { affectedRecord: affectedRecord(currentPath) } : {}),
           clientContext: {
             browser: browserName(),
             operatingSystem: operatingSystem(),
@@ -132,7 +124,10 @@ export function ReportProblemDialog({
       setScreenshots([]);
       formElement.reset();
       setCategory("bug");
-      setReceipt({ id: response.report.id, storedOnly: response.report.environment?.deploymentEnvironment === "development" });
+      setReceipt({
+        id: response.report.id,
+        storedOnly: response.report.environment?.deploymentEnvironment === "development",
+      });
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "The report could not be sent.");
     } finally {
@@ -198,80 +193,112 @@ export function ReportProblemDialog({
 
           {receipt ? (
             <InlineMessage className="report-problem-receipt" title="Report received" tone="success">
-              <p>Your report ID is <strong className="report-problem-receipt-id">{receipt.id}</strong>.</p>
-              <p>{receipt.storedOnly
-                ? "Your report is saved in this test site. No confirmation email or updates will be sent."
-                : "We will email a confirmation and updates to your staff email address."}</p>
-              {canOpenReport && !receipt.storedOnly ? <p>
-                <Link
-                  to={reportsPath(receipt.id)}
-                  onClick={() => dialogRef.current && closeModal(dialogRef.current)}
-                >
-                  Open this report
-                </Link>
-              </p> : null}
+              <p>
+                Your report ID is <strong className="report-problem-receipt-id">{receipt.id}</strong>.
+              </p>
+              <p>
+                {receipt.storedOnly
+                  ? "Your report is saved in this test site. No confirmation email or updates will be sent."
+                  : "We will email a confirmation and updates to your staff email address."}
+              </p>
+              {canOpenReport && !receipt.storedOnly ? (
+                <p>
+                  <Link to={reportsPath(receipt.id)} onClick={() => dialogRef.current && closeModal(dialogRef.current)}>
+                    Open this report
+                  </Link>
+                </p>
+              ) : null}
             </InlineMessage>
           ) : (
             <form className="report-problem-form" onSubmit={submit}>
-              <p className="report-problem-intro">Found something broken, or have a suggestion? Tell us what happened and we will look into it.</p>
+              <p className="report-problem-intro">
+                Found something broken, or have a suggestion? Tell us what happened and we will look into it.
+              </p>
               <fieldset className="report-problem-categories">
                 <legend>What kind of feedback is this?</legend>
-                {([['bug', 'Bug or error'], ['suggestion', 'Suggestion'], ['question', 'Question']] as const).map(([id, label]) => (
+                {(
+                  [
+                    ["bug", "Bug or error"],
+                    ["suggestion", "Suggestion"],
+                    ["question", "Question"],
+                  ] as const
+                ).map(([id, label]) => (
                   <label key={id}>
-                    <input type="radio" name="category" value={id} checked={category === id} onChange={() => setCategory(id)} />
+                    <input
+                      type="radio"
+                      name="category"
+                      value={id}
+                      checked={category === id}
+                      onChange={() => setCategory(id)}
+                    />
                     <span>{label}</span>
                   </label>
                 ))}
               </fieldset>
               <label>
                 <span>Tell us what happened</span>
-                <Textarea name="happened" rows={4} minLength={10} maxLength={2000} required placeholder="Describe the issue, suggestion, or question." />
+                <Textarea
+                  name="happened"
+                  rows={4}
+                  minLength={10}
+                  maxLength={2000}
+                  required
+                  placeholder="Describe the issue, suggestion, or question."
+                />
               </label>
               <details className="report-problem-more">
-                <summary>More details <span>(optional)</span></summary>
+                <summary>
+                  More details <span>(optional)</span>
+                </summary>
                 <div className="report-problem-extra-fields">
-              <div className="report-problem-short-fields">
-                <label>
-                  <span>Severity</span>
-                  <Select name="severity" required defaultValue="work_impaired">
-                    <option value="blocker">Blocker</option>
-                    <option value="work_impaired">Work impaired</option>
-                    <option value="minor">Minor</option>
-                  </Select>
-                </label>
-                <label>
-                  <span>Area</span>
-                  <Select name="area" required defaultValue="content_editing">
-                    <option value="sign_in_access">Sign-in or access</option>
-                    <option value="content_editing">Content editing</option>
-                    <option value="save_revision">Save or revision</option>
-                    <option value="review_publish">Review or publish</option>
-                    <option value="media">Media</option>
-                    <option value="navigation_ui">Navigation or interface</option>
-                    <option value="other">Other</option>
-                  </Select>
-                </label>
-              </div>
-              <label>
-                <span>What were you trying to do?</span>
-                <Textarea name="tryingToDo" rows={2} maxLength={1000} />
-              </label>
-              <label>
-                <span>What did you expect?</span>
-                <Textarea name="expected" rows={2} maxLength={2000} />
-              </label>
-              <label>
-                <span>Steps to reproduce <small>(optional)</small></span>
-                <Textarea name="steps" rows={3} maxLength={3000} />
-              </label>
-              <label>
-                <span>Workaround or recovery tried <small>(optional)</small></span>
-                <Textarea name="workaround" rows={2} maxLength={2000} />
-              </label>
+                  <div className="report-problem-short-fields">
+                    <label>
+                      <span>Severity</span>
+                      <Select name="severity" required defaultValue="work_impaired">
+                        <option value="blocker">Blocker</option>
+                        <option value="work_impaired">Work impaired</option>
+                        <option value="minor">Minor</option>
+                      </Select>
+                    </label>
+                    <label>
+                      <span>Area</span>
+                      <Select name="area" required defaultValue="content_editing">
+                        <option value="sign_in_access">Sign-in or access</option>
+                        <option value="content_editing">Content editing</option>
+                        <option value="save_revision">Save or revision</option>
+                        <option value="review_publish">Review or publish</option>
+                        <option value="media">Media</option>
+                        <option value="navigation_ui">Navigation or interface</option>
+                        <option value="other">Other</option>
+                      </Select>
+                    </label>
+                  </div>
+                  <label>
+                    <span>What were you trying to do?</span>
+                    <Textarea name="tryingToDo" rows={2} maxLength={1000} />
+                  </label>
+                  <label>
+                    <span>What did you expect?</span>
+                    <Textarea name="expected" rows={2} maxLength={2000} />
+                  </label>
+                  <label>
+                    <span>
+                      Steps to reproduce <small>(optional)</small>
+                    </span>
+                    <Textarea name="steps" rows={3} maxLength={3000} />
+                  </label>
+                  <label>
+                    <span>
+                      Workaround or recovery tried <small>(optional)</small>
+                    </span>
+                    <Textarea name="workaround" rows={2} maxLength={2000} />
+                  </label>
                 </div>
               </details>
               <label>
-                <span>Screenshots <small>(optional, up to {MAX_SCREENSHOTS}; JPEG, PNG, or WebP; 5 MiB maximum each)</small></span>
+                <span>
+                  Screenshots <small>(optional, up to {MAX_SCREENSHOTS}; JPEG, PNG, or WebP; 5 MiB maximum each)</small>
+                </span>
                 <input
                   className="field-control"
                   type="file"
@@ -312,7 +339,10 @@ export function ReportProblemDialog({
                   ))}
                 </ul>
               ) : null}
-              <p className="report-problem-diagnostics-note">Browser details, recent requests, and console messages are included for the staff support team. Your CMS work stays open.</p>
+              <p className="report-problem-diagnostics-note">
+                Browser details, recent requests, and console messages are included for the staff support team. Your CMS
+                work stays open.
+              </p>
               {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
               <div className="button-row">
                 <AsyncActionButton

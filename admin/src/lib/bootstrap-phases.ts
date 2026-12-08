@@ -38,18 +38,12 @@ export const BOOTSTRAP_PHASES: readonly BootstrapPhase[] = [
   {
     stage: "profile",
     title: "Loading your profile and permissions",
-    details: [
-      "Subscribing to your staff profile in Firestore",
-      "Applying your roles and area grants",
-    ],
+    details: ["Subscribing to your staff profile in Firestore", "Applying your roles and area grants"],
   },
   {
     stage: "workspace",
     title: "Opening your workspace",
-    details: [
-      "Loading the code for this workspace",
-      "Building your rail",
-    ],
+    details: ["Loading the code for this workspace", "Building your rail"],
   },
 ];
 

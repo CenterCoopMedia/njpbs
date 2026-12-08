@@ -91,17 +91,18 @@ export function viewOnlyReason(canSave: boolean, decision: SaveDecision): string
  */
 export function recordLifecycleResource(record: Record<string, unknown>): Resource {
   const ownerId = ownerOf(record.createdBy);
-  const section =
-    typeof record.section === "string" && record.section.length > 0
-      ? record.section
-      : undefined;
+  const section = typeof record.section === "string" && record.section.length > 0 ? record.section : undefined;
   return {
     ...(ownerId === undefined ? {} : { ownerId }),
     ...(section === undefined ? {} : { section }),
-    ...(record.type === "post" && record.status === "draft" &&
-      record.unassignedDraft === true && record.section === undefined &&
-      record.published === undefined && record.deleted !== true
-      ? { unassignedDraft: true } : {}),
+    ...(record.type === "post" &&
+    record.status === "draft" &&
+    record.unassignedDraft === true &&
+    record.section === undefined &&
+    record.published === undefined &&
+    record.deleted !== true
+      ? { unassignedDraft: true }
+      : {}),
   };
 }
 
@@ -120,10 +121,7 @@ export interface PageAuthorizationFields {
  * before any document exists -- that is what lets a scoped editor create a page in their
  * own area from a blank editor.
  */
-export function pageLifecycleResource(
-  pageId: string,
-  page: PageAuthorizationFields,
-): Resource {
+export function pageLifecycleResource(pageId: string, page: PageAuthorizationFields): Resource {
   const ownerId = ownerOf(page.createdBy);
   const section = contentSectionForPublicPage(pageId) ?? ownerOf(page.editingSection) ?? null;
   return {
@@ -139,10 +137,7 @@ export function pageLifecycleResource(
  * trusted ownership and covers only the owner's draft; missing ownership or lifecycle data
  * denies rather than widening a contributor into edit-any access.
  */
-export function recordSaveDecision(
-  principal: Principal,
-  record: Record<string, unknown>,
-): SaveDecision {
+export function recordSaveDecision(principal: Principal, record: Record<string, unknown>): SaveDecision {
   const frozen = frozenReason(record.status);
   if (frozen !== null) return { allowed: false, reason: frozen };
 
@@ -153,8 +148,7 @@ export function recordSaveDecision(
   if (resource.ownerId === undefined || typeof record.status !== "string") {
     return {
       allowed: false,
-      reason:
-        "This record's ownership or workflow status is unavailable, so it cannot be saved.",
+      reason: "This record's ownership or workflow status is unavailable, so it cannot be saved.",
     };
   }
   if (!can(principal, "content.edit.own", resource)) {
@@ -178,15 +172,12 @@ export function recordSaveDecision(
  * server. Every check is made against the page's registry desk, so a scoped editor keeps
  * the pages in their own public area and only those.
  */
-export function pageSaveDecision(
-  principal: Principal,
-  pageId: string,
-  page: PageAuthorizationFields,
-): SaveDecision {
+export function pageSaveDecision(principal: Principal, pageId: string, page: PageAuthorizationFields): SaveDecision {
   const resource = pageLifecycleResource(pageId, page);
-  const homeDecision: SaveDecision = pageId === "home" && !can(principal, "content.edit.any", resource)
-    ? { allowed: false, reason: "Home requires edit access in the Station area." }
-    : { allowed: true };
+  const homeDecision: SaveDecision =
+    pageId === "home" && !can(principal, "content.edit.any", resource)
+      ? { allowed: false, reason: "Home requires edit access in the Station area." }
+      : { allowed: true };
 
   if (page.expectedAbsent) {
     if (!can(principal, "content.create", resource)) {
@@ -203,15 +194,13 @@ export function pageSaveDecision(
     ) {
       return {
         allowed: false,
-        reason:
-          "Publish access is required to create this page from its legacy content.",
+        reason: "Publish access is required to create this page from its legacy content.",
       };
     }
     if (page.pageStatus === "archived" && !can(principal, "content.unpublish", resource)) {
       return {
         allowed: false,
-        reason:
-          "Unpublish access is required to create this archived page from its legacy content.",
+        reason: "Unpublish access is required to create this archived page from its legacy content.",
       };
     }
     return homeDecision;
@@ -225,8 +214,7 @@ export function pageSaveDecision(
   if (resource.ownerId === undefined || typeof page.pageStatus !== "string") {
     return {
       allowed: false,
-      reason:
-        "This page's ownership or workflow status is unavailable, so it cannot be saved.",
+      reason: "This page's ownership or workflow status is unavailable, so it cannot be saved.",
     };
   }
   if (!can(principal, "content.edit.own", resource)) {

@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useBeforeUnload, useBlocker } from "react-router";
 import { parseMediaWorkspacePath } from "../lib/routes";
@@ -20,13 +14,7 @@ import {
   type VoiceoverTake,
 } from "../lib/voiceovers";
 import type { ExitSaveOutcome } from "../lib/exit-save";
-import {
-  Button,
-  EmptyState,
-  InlineMessage,
-  Panel,
-  Textarea,
-} from "../components/ui/Primitives";
+import { Button, EmptyState, InlineMessage, Panel, Textarea } from "../components/ui/Primitives";
 import { MediaToolbar, type MediaToolbarSurfaceConfiguration } from "../components/media/MediaToolbar";
 import { VoiceoverListenButton, VoiceoverPlayer } from "../components/VoiceoverPlayer";
 import { deriveWaveformPeaks } from "../lib/waveform";
@@ -49,9 +37,7 @@ interface ReviewDraft extends VoiceoverReview {
 }
 
 type LibraryState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; library: VoiceoverLibraryResponse };
+  { status: "loading" } | { status: "error"; message: string } | { status: "ready"; library: VoiceoverLibraryResponse };
 
 type AudioState = Record<string, { status: "loading" | "error"; message?: string }>;
 
@@ -160,17 +146,14 @@ function VoiceoverLibrarySurface({
   const audioUrlsRef = useRef(new Map<string, string>());
   const downloadUrlsRef = useRef(new Set<string>());
 
-  const replaceReview = useCallback(
-    (takeId: string, change: (current: ReviewDraft) => ReviewDraft): ReviewDraft => {
-      const current = reviewsRef.current[takeId] ?? reviewDraft();
-      const nextReview = change(current);
-      const next = { ...reviewsRef.current, [takeId]: nextReview };
-      reviewsRef.current = next;
-      setReviews(next);
-      return nextReview;
-    },
-    [],
-  );
+  const replaceReview = useCallback((takeId: string, change: (current: ReviewDraft) => ReviewDraft): ReviewDraft => {
+    const current = reviewsRef.current[takeId] ?? reviewDraft();
+    const nextReview = change(current);
+    const next = { ...reviewsRef.current, [takeId]: nextReview };
+    reviewsRef.current = next;
+    setReviews(next);
+    return nextReview;
+  }, []);
 
   const clearAudioForTake = useCallback((takeId: string) => {
     const url = audioUrlsRef.current.get(takeId);
@@ -190,14 +173,17 @@ function VoiceoverLibrarySurface({
     });
   }, []);
 
-  const clearOtherAudio = useCallback((exceptId?: string) => {
-    for (const takeId of [...audioUrlsRef.current.keys()]) {
-      if (takeId !== exceptId) clearAudioForTake(takeId);
-    }
-    for (const [takeId, element] of audioRefs.current) {
-      if (takeId !== exceptId) element.pause();
-    }
-  }, [clearAudioForTake]);
+  const clearOtherAudio = useCallback(
+    (exceptId?: string) => {
+      for (const takeId of [...audioUrlsRef.current.keys()]) {
+        if (takeId !== exceptId) clearAudioForTake(takeId);
+      }
+      for (const [takeId, element] of audioRefs.current) {
+        if (takeId !== exceptId) element.pause();
+      }
+    },
+    [clearAudioForTake],
+  );
 
   const clearAllAudio = useCallback(() => {
     clearOtherAudio();
@@ -256,107 +242,111 @@ function VoiceoverLibrarySurface({
     };
   }, [clearAllAudio, loadLibrary, user.uid]);
 
-  const saveCurrentDraft = useCallback(async (takeId: string, manifestVersion?: number): Promise<void> => {
-    const draft = reviewsRef.current[takeId];
-    if (!draft || draft.status === "saved" || draft.status === "conflict") return;
-    const submittedRevision = draft.revision;
-    const submittedVersion = draft.version;
-    const submitted = {
-      favorite: draft.favorite,
-      moreLikeThis: draft.moreLikeThis,
-      notes: draft.notes,
-    };
-    const session = sessionRef.current;
-    const controller = new AbortController();
-    saveControllersRef.current.add(controller);
-    replaceReview(takeId, (current) =>
-      current.revision === submittedRevision
-        ? { ...current, status: "saving", error: null }
-        : current,
-    );
-    try {
-      const response = await cmsSaveVoiceoverReview(
-        await getIdToken(),
-        {
-          manifestVersion: manifestVersion ?? (libraryState.status === "ready"
-            ? libraryState.library.manifestVersion
-            : 1),
-          takeId,
-          baseVersion: submittedVersion,
-          ...submitted,
-        },
-        controller.signal,
+  const saveCurrentDraft = useCallback(
+    async (takeId: string, manifestVersion?: number): Promise<void> => {
+      const draft = reviewsRef.current[takeId];
+      if (!draft || draft.status === "saved" || draft.status === "conflict") return;
+      const submittedRevision = draft.revision;
+      const submittedVersion = draft.version;
+      const submitted = {
+        favorite: draft.favorite,
+        moreLikeThis: draft.moreLikeThis,
+        notes: draft.notes,
+      };
+      const session = sessionRef.current;
+      const controller = new AbortController();
+      saveControllersRef.current.add(controller);
+      replaceReview(takeId, (current) =>
+        current.revision === submittedRevision ? { ...current, status: "saving", error: null } : current,
       );
-      if (session !== sessionRef.current || controller.signal.aborted) return;
-      replaceReview(takeId, (current) => {
-        if (current.revision === submittedRevision) {
-          return {
-            ...response.review,
-            revision: current.revision,
-            status: "saved",
-            error: null,
-          };
-        }
-        return {
-          ...current,
-          version: response.review.version,
-          updatedAt: response.review.updatedAt,
-          status: current.status === "conflict" ? "conflict" : "unsaved",
-          error: null,
-        };
-      });
-    } catch (error) {
-      if (session !== sessionRef.current || controller.signal.aborted) return;
-      replaceReview(takeId, (current) => {
-        if (isConflictError(error)) {
+      try {
+        const response = await cmsSaveVoiceoverReview(
+          await getIdToken(),
+          {
+            manifestVersion:
+              manifestVersion ?? (libraryState.status === "ready" ? libraryState.library.manifestVersion : 1),
+            takeId,
+            baseVersion: submittedVersion,
+            ...submitted,
+          },
+          controller.signal,
+        );
+        if (session !== sessionRef.current || controller.signal.aborted) return;
+        replaceReview(takeId, (current) => {
+          if (current.revision === submittedRevision) {
+            return {
+              ...response.review,
+              revision: current.revision,
+              status: "saved",
+              error: null,
+            };
+          }
           return {
             ...current,
-            status: "conflict",
-            error: "This take changed in another session. Reload it or retry your saved choices.",
+            version: response.review.version,
+            updatedAt: response.review.updatedAt,
+            status: current.status === "conflict" ? "conflict" : "unsaved",
+            error: null,
           };
-        }
-        if (current.revision !== submittedRevision) return current;
-        return {
-          ...current,
-          status: "error",
-          error: errorMessage(error, "Your choices could not be saved. Try again."),
-        };
-      });
-    } finally {
-      saveControllersRef.current.delete(controller);
-    }
-  }, [getIdToken, libraryState, replaceReview]);
-
-  const queueSave = useCallback((takeId: string, manifestVersion?: number): Promise<void> => {
-    setPendingSaveCount((count) => count + 1);
-    const previous = saveChainsRef.current.get(takeId) ?? Promise.resolve();
-    const next = previous
-      .catch(() => {})
-      .then(() => saveCurrentDraft(takeId, manifestVersion));
-    saveChainsRef.current.set(takeId, next);
-    void next.finally(() => {
-      if (saveChainsRef.current.get(takeId) === next) {
-        saveChainsRef.current.delete(takeId);
+        });
+      } catch (error) {
+        if (session !== sessionRef.current || controller.signal.aborted) return;
+        replaceReview(takeId, (current) => {
+          if (isConflictError(error)) {
+            return {
+              ...current,
+              status: "conflict",
+              error: "This take changed in another session. Reload it or retry your saved choices.",
+            };
+          }
+          if (current.revision !== submittedRevision) return current;
+          return {
+            ...current,
+            status: "error",
+            error: errorMessage(error, "Your choices could not be saved. Try again."),
+          };
+        });
+      } finally {
+        saveControllersRef.current.delete(controller);
       }
-      setPendingSaveCount((count) => Math.max(0, count - 1));
-    });
-    return next;
-  }, [saveCurrentDraft]);
+    },
+    [getIdToken, libraryState, replaceReview],
+  );
 
-  const scheduleSave = useCallback((takeId: string, delay: number) => {
-    const previous = saveTimersRef.current.get(takeId);
-    if (previous !== undefined) {
-      clearTimeout(previous);
-    } else {
+  const queueSave = useCallback(
+    (takeId: string, manifestVersion?: number): Promise<void> => {
       setPendingSaveCount((count) => count + 1);
-    }
-    const timer = window.setTimeout(() => {
-      saveTimersRef.current.delete(takeId);
-      setPendingSaveCount((count) => Math.max(0, count - 1));
-      void queueSave(takeId);
-    }, delay);
-    saveTimersRef.current.set(takeId, timer);
-  }, [queueSave]);
+      const previous = saveChainsRef.current.get(takeId) ?? Promise.resolve();
+      const next = previous.catch(() => {}).then(() => saveCurrentDraft(takeId, manifestVersion));
+      saveChainsRef.current.set(takeId, next);
+      void next.finally(() => {
+        if (saveChainsRef.current.get(takeId) === next) {
+          saveChainsRef.current.delete(takeId);
+        }
+        setPendingSaveCount((count) => Math.max(0, count - 1));
+      });
+      return next;
+    },
+    [saveCurrentDraft],
+  );
+
+  const scheduleSave = useCallback(
+    (takeId: string, delay: number) => {
+      const previous = saveTimersRef.current.get(takeId);
+      if (previous !== undefined) {
+        clearTimeout(previous);
+      } else {
+        setPendingSaveCount((count) => count + 1);
+      }
+      const timer = window.setTimeout(() => {
+        saveTimersRef.current.delete(takeId);
+        setPendingSaveCount((count) => Math.max(0, count - 1));
+        void queueSave(takeId);
+      }, delay);
+      saveTimersRef.current.set(takeId, timer);
+    },
+    [queueSave],
+  );
 
   const editReview = useCallback(
     (takeId: string, edit: (current: ReviewDraft) => ReviewDraft, delay: number) => {
@@ -374,70 +364,72 @@ function VoiceoverLibrarySurface({
     [replaceReview, scheduleSave],
   );
 
-  const refreshReview = useCallback(async (takeId: string, keepDraft: boolean) => {
-    const session = sessionRef.current;
-    const local = reviewsRef.current[takeId];
-    if (!local) return;
-    const requestedRevision = local.revision;
-    refreshesRef.current.get(takeId)?.controller.abort();
-    const request = {
-      controller: new AbortController(),
-      sequence: ++refreshSequenceRef.current,
-    };
-    refreshesRef.current.set(takeId, request);
-    try {
-      const response = await cmsListVoiceovers(
-        await getIdToken(),
-        request.controller.signal,
-      );
-      if (
-        session !== sessionRef.current ||
-        request.controller.signal.aborted ||
-        refreshesRef.current.get(takeId) !== request
-      ) return;
-      if (!response.takes.some((take) => take.id === takeId)) {
-        throw new Error("This take is no longer in the library. Copy your notes before reloading the page.");
+  const refreshReview = useCallback(
+    async (takeId: string, keepDraft: boolean) => {
+      const session = sessionRef.current;
+      const local = reviewsRef.current[takeId];
+      if (!local) return;
+      const requestedRevision = local.revision;
+      refreshesRef.current.get(takeId)?.controller.abort();
+      const request = {
+        controller: new AbortController(),
+        sequence: ++refreshSequenceRef.current,
+      };
+      refreshesRef.current.set(takeId, request);
+      try {
+        const response = await cmsListVoiceovers(await getIdToken(), request.controller.signal);
+        if (
+          session !== sessionRef.current ||
+          request.controller.signal.aborted ||
+          refreshesRef.current.get(takeId) !== request
+        )
+          return;
+        if (!response.takes.some((take) => take.id === takeId)) {
+          throw new Error("This take is no longer in the library. Copy your notes before reloading the page.");
+        }
+        setLibraryState({ status: "ready", library: response });
+        const server = reviewDraft(response.reviews[takeId]);
+        let applied = false;
+        replaceReview(takeId, (current) =>
+          current.revision !== requestedRevision
+            ? current
+            : (() => {
+                applied = true;
+                return keepDraft
+                  ? {
+                      ...current,
+                      version: server.version,
+                      updatedAt: server.updatedAt,
+                      status: "unsaved",
+                      error: null,
+                    }
+                  : {
+                      ...server,
+                      revision: current.revision,
+                    };
+              })(),
+        );
+        if (keepDraft && applied) void queueSave(takeId, response.manifestVersion);
+      } catch (error) {
+        if (
+          session !== sessionRef.current ||
+          request.controller.signal.aborted ||
+          refreshesRef.current.get(takeId) !== request
+        )
+          return;
+        replaceReview(takeId, (current) => ({
+          ...current,
+          status: "conflict",
+          error: errorMessage(error, "The latest saved review could not be loaded."),
+        }));
+      } finally {
+        if (refreshesRef.current.get(takeId) === request) {
+          refreshesRef.current.delete(takeId);
+        }
       }
-      setLibraryState({ status: "ready", library: response });
-      const server = reviewDraft(response.reviews[takeId]);
-      let applied = false;
-      replaceReview(takeId, (current) =>
-        current.revision !== requestedRevision
-          ? current
-          : (() => {
-              applied = true;
-              return keepDraft
-                ? {
-                    ...current,
-                    version: server.version,
-                    updatedAt: server.updatedAt,
-                    status: "unsaved",
-                    error: null,
-                  }
-                : {
-                    ...server,
-                    revision: current.revision,
-                  };
-            })(),
-      );
-      if (keepDraft && applied) void queueSave(takeId, response.manifestVersion);
-    } catch (error) {
-      if (
-        session !== sessionRef.current ||
-        request.controller.signal.aborted ||
-        refreshesRef.current.get(takeId) !== request
-      ) return;
-      replaceReview(takeId, (current) => ({
-        ...current,
-        status: "conflict",
-        error: errorMessage(error, "The latest saved review could not be loaded."),
-      }));
-    } finally {
-      if (refreshesRef.current.get(takeId) === request) {
-        refreshesRef.current.delete(takeId);
-      }
-    }
-  }, [getIdToken, queueSave, replaceReview]);
+    },
+    [getIdToken, queueSave, replaceReview],
+  );
 
   const reviewsUnsaved = useCallback(
     () => Object.values(reviewsRef.current).some((review) => review.status !== "saved"),
@@ -478,19 +470,21 @@ function VoiceoverLibrarySurface({
   const saving = pendingSaveCount > 0;
   useRegisterExitGuard({ saving, hasUnsavedWork, save: saveAllForExit });
   useBeforeUnload(
-    useCallback((event) => {
-      if (!hasUnsavedWork()) return;
-      event.preventDefault();
-      event.returnValue = "";
-    }, [hasUnsavedWork]),
+    useCallback(
+      (event) => {
+        if (!hasUnsavedWork()) return;
+        event.preventDefault();
+        event.returnValue = "";
+      },
+      [hasUnsavedWork],
+    ),
   );
   const discardUpload = useRef(true);
   const losesRoutedVideo = useRef(true);
   const blocker = useBlocker(({ nextLocation }: { nextLocation: { pathname: string; search: string } }) => {
     const kind = parseMediaWorkspacePath(nextLocation.pathname).kind;
     const leavesWorkspace = kind === "not-found";
-    const opensRecycleBin = kind === "images"
-      && new URLSearchParams(nextLocation.search).get("bin") === "1";
+    const opensRecycleBin = kind === "images" && new URLSearchParams(nextLocation.search).get("bin") === "1";
     discardUpload.current = leavesWorkspace || opensRecycleBin;
     losesRoutedVideo.current = leavesWorkspace;
     if (saving || reviewsUnsaved()) return true;
@@ -498,143 +492,148 @@ function VoiceoverLibrarySurface({
     return extraExitRef.current && discardUpload.current;
   });
 
-  const playTake = useCallback(async (take: VoiceoverTake) => {
-    const previousPlayback = activePlaybackRef.current;
-    if (previousPlayback) {
-      previousPlayback.controller.abort();
-      activePlaybackRef.current = null;
-      setAudioState((current) => {
-        if (!current[previousPlayback.takeId]) return current;
-        const next = { ...current };
-        delete next[previousPlayback.takeId];
-        return next;
-      });
-    }
-    clearOtherAudio(take.id);
-    const element = audioRefs.current.get(take.id);
-    const existing = audioUrlsRef.current.get(take.id);
-    if (element && existing) {
+  const playTake = useCallback(
+    async (take: VoiceoverTake) => {
+      const previousPlayback = activePlaybackRef.current;
+      if (previousPlayback) {
+        previousPlayback.controller.abort();
+        activePlaybackRef.current = null;
+        setAudioState((current) => {
+          if (!current[previousPlayback.takeId]) return current;
+          const next = { ...current };
+          delete next[previousPlayback.takeId];
+          return next;
+        });
+      }
+      clearOtherAudio(take.id);
+      const element = audioRefs.current.get(take.id);
+      const existing = audioUrlsRef.current.get(take.id);
+      if (element && existing) {
+        try {
+          await element.play();
+        } catch (error) {
+          setAudioState((current) => ({
+            ...current,
+            [take.id]: { status: "error", message: errorMessage(error, "Audio could not start.") },
+          }));
+        }
+        return;
+      }
+      const session = sessionRef.current;
+      const request = {
+        takeId: take.id,
+        controller: new AbortController(),
+        sequence: ++playbackSequenceRef.current,
+      };
+      activePlaybackRef.current = request;
+      setAudioState((current) => ({ ...current, [take.id]: { status: "loading" } }));
       try {
-        await element.play();
+        const blob = await cmsGetVoiceoverAudio(await getIdToken(), take.id, request.controller.signal);
+        if (
+          session !== sessionRef.current ||
+          request.controller.signal.aborted ||
+          activePlaybackRef.current !== request
+        )
+          return;
+        const audio = audioRefs.current.get(take.id);
+        if (!audio) return;
+        const url = URL.createObjectURL(blob);
+        audioUrlsRef.current.set(take.id, url);
+        audio.src = url;
+        audio.load();
+        setLoadedAudioIds((current) => ({ ...current, [take.id]: true }));
+        setAudioState((current) => {
+          const next = { ...current };
+          delete next[take.id];
+          return next;
+        });
+        await audio.play();
+        if (!waveforms[take.id]) {
+          // Reuse the requested WAV. A waveform is optional and never delays playback.
+          void deriveWaveformPeaks(blob)
+            .then((peaks) => {
+              if (session !== sessionRef.current || audioUrlsRef.current.get(take.id) !== url) return;
+              setWaveforms((current) => ({ ...current, [take.id]: peaks }));
+            })
+            .catch(() => {});
+        }
       } catch (error) {
+        if (
+          session !== sessionRef.current ||
+          request.controller.signal.aborted ||
+          activePlaybackRef.current !== request
+        )
+          return;
         setAudioState((current) => ({
           ...current,
-          [take.id]: { status: "error", message: errorMessage(error, "Audio could not start.") },
+          [take.id]: {
+            status: "error",
+            message: errorMessage(error, "Audio could not be loaded."),
+          },
         }));
+      } finally {
+        if (activePlaybackRef.current === request) activePlaybackRef.current = null;
       }
-      return;
-    }
-    const session = sessionRef.current;
-    const request = {
-      takeId: take.id,
-      controller: new AbortController(),
-      sequence: ++playbackSequenceRef.current,
-    };
-    activePlaybackRef.current = request;
-    setAudioState((current) => ({ ...current, [take.id]: { status: "loading" } }));
-    try {
-      const blob = await cmsGetVoiceoverAudio(
-        await getIdToken(),
-        take.id,
-        request.controller.signal,
-      );
-      if (
-        session !== sessionRef.current ||
-        request.controller.signal.aborted ||
-        activePlaybackRef.current !== request
-      ) return;
-      const audio = audioRefs.current.get(take.id);
-      if (!audio) return;
-      const url = URL.createObjectURL(blob);
-      audioUrlsRef.current.set(take.id, url);
-      audio.src = url;
-      audio.load();
-      setLoadedAudioIds((current) => ({ ...current, [take.id]: true }));
-      setAudioState((current) => {
-        const next = { ...current };
-        delete next[take.id];
-        return next;
-      });
-      await audio.play();
-      if (!waveforms[take.id]) {
-        // Reuse the requested WAV. A waveform is optional and never delays playback.
-        void deriveWaveformPeaks(blob).then((peaks) => {
-          if (session !== sessionRef.current || audioUrlsRef.current.get(take.id) !== url) return;
-          setWaveforms((current) => ({ ...current, [take.id]: peaks }));
-        }).catch(() => {});
+    },
+    [clearOtherAudio, getIdToken, waveforms],
+  );
+
+  const listenToTake = useCallback(
+    (take: VoiceoverTake) => {
+      const opening = activePlayerIdRef.current !== take.id;
+      // A download uses the same per-take loading flag. Ignore Listen until it finishes.
+      if (opening && audioStateRef.current[take.id]?.status === "loading") return;
+      // The player has to commit before playTake can read its audio element.
+      if (opening) {
+        flushSync(() => setActivePlayerId(take.id));
+        playerToggleRef.current?.focus();
       }
-    } catch (error) {
-      if (
-        session !== sessionRef.current ||
-        request.controller.signal.aborted ||
-        activePlaybackRef.current !== request
-      ) return;
-      setAudioState((current) => ({
-        ...current,
-        [take.id]: {
-          status: "error",
-          message: errorMessage(error, "Audio could not be loaded."),
-        },
-      }));
-    } finally {
-      if (activePlaybackRef.current === request) activePlaybackRef.current = null;
-    }
-  }, [clearOtherAudio, getIdToken, waveforms]);
+      void playTake(take);
+    },
+    [playTake],
+  );
 
-  const listenToTake = useCallback((take: VoiceoverTake) => {
-    const opening = activePlayerIdRef.current !== take.id;
-    // A download uses the same per-take loading flag. Ignore Listen until it finishes.
-    if (opening && audioStateRef.current[take.id]?.status === "loading") return;
-    // The player has to commit before playTake can read its audio element.
-    if (opening) {
-      flushSync(() => setActivePlayerId(take.id));
-      playerToggleRef.current?.focus();
-    }
-    void playTake(take);
-  }, [playTake]);
-
-  const downloadTake = useCallback(async (take: VoiceoverTake) => {
-    const session = sessionRef.current;
-    const controller = new AbortController();
-    downloadControllersRef.current.add(controller);
-    setAudioState((current) => ({ ...current, [take.id]: { status: "loading" } }));
-    try {
-      const blob = await cmsGetVoiceoverAudio(
-        await getIdToken(),
-        take.id,
-        controller.signal,
-      );
-      if (session !== sessionRef.current || controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      downloadUrlsRef.current.add(url);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${take.id}.wav`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-        downloadUrlsRef.current.delete(url);
-      }, 1_000);
-      setAudioState((current) => {
-        const next = { ...current };
-        delete next[take.id];
-        return next;
-      });
-    } catch (error) {
-      if (session !== sessionRef.current || controller.signal.aborted) return;
-      setAudioState((current) => ({
-        ...current,
-        [take.id]: {
-          status: "error",
-          message: errorMessage(error, "The WAV download could not be prepared."),
-        },
-      }));
-    } finally {
-      downloadControllersRef.current.delete(controller);
-    }
-  }, [getIdToken]);
+  const downloadTake = useCallback(
+    async (take: VoiceoverTake) => {
+      const session = sessionRef.current;
+      const controller = new AbortController();
+      downloadControllersRef.current.add(controller);
+      setAudioState((current) => ({ ...current, [take.id]: { status: "loading" } }));
+      try {
+        const blob = await cmsGetVoiceoverAudio(await getIdToken(), take.id, controller.signal);
+        if (session !== sessionRef.current || controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        downloadUrlsRef.current.add(url);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${take.id}.wav`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => {
+          URL.revokeObjectURL(url);
+          downloadUrlsRef.current.delete(url);
+        }, 1_000);
+        setAudioState((current) => {
+          const next = { ...current };
+          delete next[take.id];
+          return next;
+        });
+      } catch (error) {
+        if (session !== sessionRef.current || controller.signal.aborted) return;
+        setAudioState((current) => ({
+          ...current,
+          [take.id]: {
+            status: "error",
+            message: errorMessage(error, "The WAV download could not be prepared."),
+          },
+        }));
+      } finally {
+        downloadControllersRef.current.delete(controller);
+      }
+    },
+    [getIdToken],
+  );
 
   const registerAudio = useCallback((takeId: string, element: HTMLAudioElement | null) => {
     if (element) {
@@ -648,22 +647,16 @@ function VoiceoverLibrarySurface({
   }, []);
 
   const library = libraryState.status === "ready" ? libraryState.library : null;
-  const styles = useMemo(
-    () => library ? [...new Set(library.takes.map((take) => take.style))] : [],
-    [library],
-  );
+  const styles = useMemo(() => (library ? [...new Set(library.takes.map((take) => take.style))] : []), [library]);
   const performers = useMemo(
-    () => library ? [...new Set(library.takes.map((take) => take.performer_id))] : [],
+    () => (library ? [...new Set(library.takes.map((take) => take.performer_id))] : []),
     [library],
   );
   const families = useMemo(() => {
     if (!library) return [];
     return [...new Map(library.takes.map((take) => [take.family_id, take.family])).entries()];
   }, [library]);
-  const incompleteCount = useMemo(
-    () => library?.takes.filter((take) => !take.complete).length ?? 0,
-    [library],
-  );
+  const incompleteCount = useMemo(() => library?.takes.filter((take) => !take.complete).length ?? 0, [library]);
   const visibleTakes = useMemo(() => {
     if (!library) return [];
     const query = search.trim().toLocaleLowerCase();
@@ -688,10 +681,7 @@ function VoiceoverLibrarySurface({
       pending.controller.abort();
       activePlaybackRef.current = null;
     }
-    const mountedOrLoadedIds = new Set([
-      ...audioRefs.current.keys(),
-      ...audioUrlsRef.current.keys(),
-    ]);
+    const mountedOrLoadedIds = new Set([...audioRefs.current.keys(), ...audioUrlsRef.current.keys()]);
     for (const takeId of mountedOrLoadedIds) {
       if (visibleIds.has(takeId)) continue;
       clearAudioForTake(takeId);
@@ -705,7 +695,9 @@ function VoiceoverLibrarySurface({
   }, [clearAudioForTake, visibleTakes]);
 
   if (libraryState.status === "loading") {
-    return <LoadingIndicator label="Loading the voiceover library" stages={["Asking the CMS for your review choices"]} />;
+    return (
+      <LoadingIndicator label="Loading the voiceover library" stages={["Asking the CMS for your review choices"]} />
+    );
   }
 
   if (libraryState.status === "error") {
@@ -719,14 +711,18 @@ function VoiceoverLibrarySurface({
 
   const readyLibrary = libraryState.library;
   function clearFilters() {
-    setSearch(""); setStyle(""); setPerformer(""); setFamily("");
-    setFavoritesOnly(false); setShowIncomplete(false);
+    setSearch("");
+    setStyle("");
+    setPerformer("");
+    setFamily("");
+    setFavoritesOnly(false);
+    setShowIncomplete(false);
     setSearchReset((current) => current + 1);
   }
   function selectFilter(property: string, value: string) {
-    if (property === "style") setStyle((current) => current === value ? "" : value);
-    if (property === "recorder") setPerformer((current) => current === value ? "" : value);
-    if (property === "line") setFamily((current) => current === value ? "" : value);
+    if (property === "style") setStyle((current) => (current === value ? "" : value));
+    if (property === "recorder") setPerformer((current) => (current === value ? "" : value));
+    if (property === "line") setFamily((current) => (current === value ? "" : value));
     if (property === "favorites") setFavoritesOnly((current) => !current);
     if (property === "incomplete") setShowIncomplete((current) => !current);
   }
@@ -754,11 +750,17 @@ function VoiceoverLibrarySurface({
     filter: {
       properties: [
         {
-          id: "style", label: "Style", picker: "options", appliedCount: style ? 1 : 0,
+          id: "style",
+          label: "Style",
+          picker: "options",
+          appliedCount: style ? 1 : 0,
           options: styles.map((value) => ({ value, label: styleLabel(value), selected: style === value })),
         },
         {
-          id: "recorder", label: "Recorder", picker: "options", appliedCount: performer ? 1 : 0,
+          id: "recorder",
+          label: "Recorder",
+          picker: "options",
+          appliedCount: performer ? 1 : 0,
           options: performers.map((value) => ({
             value,
             label: readyLibrary.performers[value]?.name ?? "Staff recorder",
@@ -766,30 +768,57 @@ function VoiceoverLibrarySurface({
           })),
         },
         {
-          id: "line", label: "Line family", picker: "options", appliedCount: family ? 1 : 0,
+          id: "line",
+          label: "Line family",
+          picker: "options",
+          appliedCount: family ? 1 : 0,
           options: families.map(([value, label]) => ({ value, label, selected: family === value })),
         },
         {
-          id: "favorites", label: "Favorites only", picker: "options", appliedCount: favoritesOnly ? 1 : 0,
+          id: "favorites",
+          label: "Favorites only",
+          picker: "options",
+          appliedCount: favoritesOnly ? 1 : 0,
           options: [{ value: "true", label: "Only favorites", selected: favoritesOnly }],
         },
         {
-          id: "incomplete", label: "Incomplete attempts", picker: "options", appliedCount: showIncomplete ? 1 : 0,
-          options: [{ value: "true", label: "Show incomplete attempts", selected: showIncomplete, count: incompleteCount }],
+          id: "incomplete",
+          label: "Incomplete attempts",
+          picker: "options",
+          appliedCount: showIncomplete ? 1 : 0,
+          options: [
+            { value: "true", label: "Show incomplete attempts", selected: showIncomplete, count: incompleteCount },
+          ],
         },
       ],
       chips: [
         ...(style ? [{ key: "style", field: "style", value: style, label: `Style: ${styleLabel(style)}` }] : []),
-        ...(performer ? [{
-          key: "recorder", field: "recorder", value: performer,
-          label: `Recorder: ${readyLibrary.performers[performer]?.name ?? "Staff recorder"}`,
-        }] : []),
-        ...(family ? [{
-          key: "line", field: "line", value: family,
-          label: `Line family: ${families.find(([value]) => value === family)?.[1] ?? "Selected line"}`,
-        }] : []),
-        ...(favoritesOnly ? [{ key: "favorites", field: "favorites", value: "true", label: "Favorites only: On" }] : []),
-        ...(showIncomplete ? [{ key: "incomplete", field: "incomplete", value: "true", label: "Incomplete attempts: Shown" }] : []),
+        ...(performer
+          ? [
+              {
+                key: "recorder",
+                field: "recorder",
+                value: performer,
+                label: `Recorder: ${readyLibrary.performers[performer]?.name ?? "Staff recorder"}`,
+              },
+            ]
+          : []),
+        ...(family
+          ? [
+              {
+                key: "line",
+                field: "line",
+                value: family,
+                label: `Line family: ${families.find(([value]) => value === family)?.[1] ?? "Selected line"}`,
+              },
+            ]
+          : []),
+        ...(favoritesOnly
+          ? [{ key: "favorites", field: "favorites", value: "true", label: "Favorites only: On" }]
+          : []),
+        ...(showIncomplete
+          ? [{ key: "incomplete", field: "incomplete", value: "true", label: "Incomplete attempts: Shown" }]
+          : []),
       ],
       onSelect: selectFilter,
       onRemove: (chip) => removeFilter(chip.field),
@@ -808,7 +837,8 @@ function VoiceoverLibrarySurface({
         <div>
           <h2 id="voiceover-library-heading">Audio</h2>
           <p>
-            Listen to station voiceover takes and choose the reads you like. Your choices and notes are saved to your CMS account. Brackets mark where to insert a program or broadcast title.
+            Listen to station voiceover takes and choose the reads you like. Your choices and notes are saved to your
+            CMS account. Brackets mark where to insert a program or broadcast title.
           </p>
         </div>
         <p className="voiceover-library-count" aria-live="polite">
@@ -855,17 +885,29 @@ function VoiceoverLibrarySurface({
                       <p className="voiceover-reading">{take.display_text ?? take.text}</p>
                       {notes.length ? (
                         <ul className="voiceover-take-notes">
-                          {notes.map((note) => <li key={note}>{note}</li>)}
+                          {notes.map((note) => (
+                            <li key={note}>{note}</li>
+                          ))}
                         </ul>
                       ) : null}
                     </td>
                     <td data-label="Take details">
                       <div className="voiceover-take-details">
                         <span className="voiceover-style">{styleLabel(take.style)}</span>
-                        <span className="voiceover-take-meta">Take {take.take}{duration ? <> · <span aria-label={duration}>{take.duration_seconds!.toFixed(1)}s</span></> : null}</span>
+                        <span className="voiceover-take-meta">
+                          Take {take.take}
+                          {duration ? (
+                            <>
+                              {" "}
+                              · <span aria-label={duration}>{take.duration_seconds!.toFixed(1)}s</span>
+                            </>
+                          ) : null}
+                        </span>
                       </div>
                     </td>
-                    <td data-label="Recorded by">{readyLibrary.performers[take.performer_id]?.name ?? take.performer_id}</td>
+                    <td data-label="Recorded by">
+                      {readyLibrary.performers[take.performer_id]?.name ?? take.performer_id}
+                    </td>
                     <td data-label="Listen" className="voiceover-audio-cell" data-voiceover-take={take.id}>
                       {activePlayerId === take.id ? (
                         <VoiceoverPlayer
@@ -895,54 +937,95 @@ function VoiceoverLibrarySurface({
                           takeLabel={takeLabel}
                         />
                       )}
-                      {audio?.status === "error" ? <p className="voiceover-audio-error" role="alert">{audio.message}</p> : null}
+                      {audio?.status === "error" ? (
+                        <p className="voiceover-audio-error" role="alert">
+                          {audio.message}
+                        </p>
+                      ) : null}
                     </td>
                     <td data-label="Download" className="voiceover-download-cell">
-                      <Button className="voiceover-download" aria-label="Download WAV" title="Download WAV" disabled={audio?.status === "loading"} onClick={() => void downloadTake(take)}>
+                      <Button
+                        className="voiceover-download"
+                        aria-label="Download WAV"
+                        title="Download WAV"
+                        disabled={audio?.status === "loading"}
+                        onClick={() => void downloadTake(take)}
+                      >
                         <Icon name="arrow-down" />
                       </Button>
                     </td>
                     <td data-label="Your review" className="voiceover-review-cell">
                       <div className="voiceover-review-actions">
-                      <label className="voiceover-choice">
-                        <input
-                          checked={review.favorite}
-                          onChange={(event) => editReview(take.id, (current) => ({ ...current, favorite: event.target.checked }), 0)}
-                          type="checkbox"
-                        />
-                        Favorite
-                      </label>
-                      <details className="voiceover-review-details">
-                        <summary aria-label={`Notes and requests${review.notes ? ", note added" : ""}${review.moreLikeThis ? ", more like this requested" : ""}`}>Notes{review.notes || review.moreLikeThis ? <span className="voiceover-review-indicator" aria-hidden="true" /> : null}</summary>
                         <label className="voiceover-choice">
                           <input
-                            checked={review.moreLikeThis}
-                            onChange={(event) => editReview(take.id, (current) => ({ ...current, moreLikeThis: event.target.checked }), 0)}
+                            checked={review.favorite}
+                            onChange={(event) =>
+                              editReview(take.id, (current) => ({ ...current, favorite: event.target.checked }), 0)
+                            }
                             type="checkbox"
                           />
-                          More like this
+                          Favorite
                         </label>
-                        <label className="voiceover-note-label">
-                          Notes
-                          <Textarea
-                            maxLength={2000}
-                            onChange={(event) => editReview(take.id, (current) => ({ ...current, notes: event.target.value }), NOTE_DEBOUNCE_MS)}
-                            value={review.notes}
-                          />
-                        </label>
-                      </details>
+                        <details className="voiceover-review-details">
+                          <summary
+                            aria-label={`Notes and requests${review.notes ? ", note added" : ""}${review.moreLikeThis ? ", more like this requested" : ""}`}
+                          >
+                            Notes
+                            {review.notes || review.moreLikeThis ? (
+                              <span className="voiceover-review-indicator" aria-hidden="true" />
+                            ) : null}
+                          </summary>
+                          <label className="voiceover-choice">
+                            <input
+                              checked={review.moreLikeThis}
+                              onChange={(event) =>
+                                editReview(
+                                  take.id,
+                                  (current) => ({ ...current, moreLikeThis: event.target.checked }),
+                                  0,
+                                )
+                              }
+                              type="checkbox"
+                            />
+                            More like this
+                          </label>
+                          <label className="voiceover-note-label">
+                            Notes
+                            <Textarea
+                              maxLength={2000}
+                              onChange={(event) =>
+                                editReview(
+                                  take.id,
+                                  (current) => ({ ...current, notes: event.target.value }),
+                                  NOTE_DEBOUNCE_MS,
+                                )
+                              }
+                              value={review.notes}
+                            />
+                          </label>
+                        </details>
                       </div>
                       <span className={`voiceover-save-status voiceover-save-status-${review.status}`} role="status">
                         {reviewStatusLabel(review)}
                       </span>
-                      {review.error ? <p className="voiceover-review-error" role="alert">{review.error}</p> : null}
+                      {review.error ? (
+                        <p className="voiceover-review-error" role="alert">
+                          {review.error}
+                        </p>
+                      ) : null}
                       {review.status === "conflict" ? (
                         <div className="voiceover-conflict-actions">
-                          <Button onClick={() => void refreshReview(take.id, false)} variant="ghost">Reload saved review</Button>
-                          <Button onClick={() => void refreshReview(take.id, true)} variant="secondary">Retry my choices</Button>
+                          <Button onClick={() => void refreshReview(take.id, false)} variant="ghost">
+                            Reload saved review
+                          </Button>
+                          <Button onClick={() => void refreshReview(take.id, true)} variant="secondary">
+                            Retry my choices
+                          </Button>
                         </div>
                       ) : review.status === "error" ? (
-                        <Button onClick={() => void queueSave(take.id)} variant="ghost">Retry save</Button>
+                        <Button onClick={() => void queueSave(take.id)} variant="ghost">
+                          Retry save
+                        </Button>
                       ) : null}
                     </td>
                   </tr>
@@ -986,11 +1069,13 @@ export function VoiceoverLibraryRoute({
   onDiscardVideo?: () => void;
 }) {
   return (
-    <RequireCapability
-      allowed={canAccessAdmin}
-      notice="The voiceover library is not available for your account."
-    >
-      <VoiceoverLibrarySurface extraExitRisk={extraExitRisk} videoTransferActive={videoTransferActive} onDiscardExtra={onDiscardExtra} onDiscardVideo={onDiscardVideo} />
+    <RequireCapability allowed={canAccessAdmin} notice="The voiceover library is not available for your account.">
+      <VoiceoverLibrarySurface
+        extraExitRisk={extraExitRisk}
+        videoTransferActive={videoTransferActive}
+        onDiscardExtra={onDiscardExtra}
+        onDiscardVideo={onDiscardVideo}
+      />
     </RequireCapability>
   );
 }

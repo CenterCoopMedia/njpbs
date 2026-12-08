@@ -52,10 +52,13 @@ export function Popover({
   const changeOpen = useRef(onOpenChange);
   changeOpen.current = onOpenChange;
 
-  const close = useCallback((returnFocus: boolean) => {
-    changeOpen.current(false);
-    if (returnFocus) anchorRef.current?.focus();
-  }, [anchorRef]);
+  const close = useCallback(
+    (returnFocus: boolean) => {
+      changeOpen.current(false);
+      if (returnFocus) anchorRef.current?.focus();
+    },
+    [anchorRef],
+  );
 
   useEffect(() => {
     if (!open) return;

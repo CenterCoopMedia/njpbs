@@ -92,14 +92,9 @@ export function StoryCreditsField({
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const pendingFocusIndex = useRef<number | null>(null);
 
-  const namesById = useMemo(
-    () => new Map(authors.map((author) => [author.authorId, author.displayName])),
-    [authors],
-  );
+  const namesById = useMemo(() => new Map(authors.map((author) => [author.authorId, author.displayName])), [authors]);
   const creditedIds = new Set(
-    credits
-      .filter((credit) => credit.kind === "registered")
-      .map((credit) => (credit as { authorId: string }).authorId),
+    credits.filter((credit) => credit.kind === "registered").map((credit) => (credit as { authorId: string }).authorId),
   );
   // Someone already credited is not offered again: a byline cannot name the same
   // person twice, and the save boundary would collapse it anyway.
@@ -116,11 +111,7 @@ export function StoryCreditsField({
 
   function labelFor(credit: StoryCredit): string {
     if (credit.kind === "custom") return credit.name;
-    return (
-      namesById.get(credit.authorId) ??
-      credit.displayName ??
-      "Author no longer listed"
-    );
+    return namesById.get(credit.authorId) ?? credit.displayName ?? "Author no longer listed";
   }
 
   function commit(next: StoryCredit[], message: string) {
@@ -170,10 +161,7 @@ export function StoryCreditsField({
 
   function move(index: number, offset: number) {
     const moved = labelFor(credits[index]);
-    commit(
-      moveStoryCredit(credits, index, offset),
-      `${moved} moved to position ${index + offset + 1}.`,
-    );
+    commit(moveStoryCredit(credits, index, offset), `${moved} moved to position ${index + offset + 1}.`);
   }
 
   return (
@@ -249,14 +237,16 @@ export function StoryCreditsField({
           </option>
           {selectable.map((author) => (
             <option key={author.authorId} value={author.authorId}>
-              {author.jobTitle
-                ? `${author.displayName} — ${author.jobTitle}`
-                : author.displayName}
+              {author.jobTitle ? `${author.displayName} — ${author.jobTitle}` : author.displayName}
             </option>
           ))}
         </Select>
-        <ActionControl action="add-item" label="Add staff byline"
-          disabled={full || pickedAuthorId === ""} onClick={addRegistered} />
+        <ActionControl
+          action="add-item"
+          label="Add staff byline"
+          disabled={full || pickedAuthorId === ""}
+          onClick={addRegistered}
+        />
       </div>
 
       <div className="story-credit-entry">
@@ -286,15 +276,9 @@ export function StoryCreditsField({
       </div>
 
       {authorsUnavailable ? (
-        <p className="editor-field-help muted">
-          The staff list could not be loaded. You can still add custom credits.
-        </p>
+        <p className="editor-field-help muted">The staff list could not be loaded. You can still add custom credits.</p>
       ) : null}
-      {full ? (
-        <p className="editor-field-help muted">
-          This byline is full at {STORY_CREDITS_MAX} credits.
-        </p>
-      ) : null}
+      {full ? <p className="editor-field-help muted">This byline is full at {STORY_CREDITS_MAX} credits.</p> : null}
       {notice ? (
         <p className="editor-field-help" role="status" aria-live="polite">
           {notice}

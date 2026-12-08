@@ -54,14 +54,16 @@ function FavoritesMediaRoute({
   onDiscardVideo,
 }: Extract<MediaSecondarySurfaceProps, { kind: "favorites" }>) {
   const { state: categoryRegistry } = useMediaCategories();
-  return <MediaFavoritesLibrary
-    principal={principal}
-    userId={userId}
-    getIdToken={getIdToken}
-    videoTransferActive={videoTransferActive}
-    onDiscardVideo={onDiscardVideo}
-    categoryRegistry={categoryRegistry}
-  />;
+  return (
+    <MediaFavoritesLibrary
+      principal={principal}
+      userId={userId}
+      getIdToken={getIdToken}
+      videoTransferActive={videoTransferActive}
+      onDiscardVideo={onDiscardVideo}
+      categoryRegistry={categoryRegistry}
+    />
+  );
 }
 
 function CollectionsMediaRoute({
@@ -73,20 +75,20 @@ function CollectionsMediaRoute({
   videoTransferActive,
   onDiscardVideo,
 }: Extract<MediaSecondarySurfaceProps, { kind: "collections" }>) {
-  const { state: categoryRegistry } = useMediaCategories(
-    Boolean(collectionId) && canUseMediaLibrary(principal),
+  const { state: categoryRegistry } = useMediaCategories(Boolean(collectionId) && canUseMediaLibrary(principal));
+  return (
+    <MediaCollectionsLibrary
+      collectionId={collectionId}
+      userId={userId}
+      userDoc={userDoc}
+      principal={principal}
+      categories={categoryRegistry.categories}
+      canBrowseImages={canUseMediaLibrary(principal)}
+      getIdToken={getIdToken}
+      videoTransferActive={videoTransferActive}
+      onDiscardVideo={onDiscardVideo}
+    />
   );
-  return <MediaCollectionsLibrary
-    collectionId={collectionId}
-    userId={userId}
-    userDoc={userDoc}
-    principal={principal}
-    categories={categoryRegistry.categories}
-    canBrowseImages={canUseMediaLibrary(principal)}
-    getIdToken={getIdToken}
-    videoTransferActive={videoTransferActive}
-    onDiscardVideo={onDiscardVideo}
-  />;
 }
 
 function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "source" }>) {
@@ -94,23 +96,27 @@ function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "so
   if (props.source.canDelete && params.get("bin") === "1") {
     const back = new URLSearchParams(params);
     back.delete("bin");
-    return <>
-      <VideoRecycleBin sourceId={props.source.id} getIdToken={props.getIdToken} backSearch={back.toString()} />
-      <DeferredMediaTransferGuard videoActive={props.routedVideoActive} onDiscardVideo={props.onDiscardVideo} />
-    </>;
+    return (
+      <>
+        <VideoRecycleBin sourceId={props.source.id} getIdToken={props.getIdToken} backSearch={back.toString()} />
+        <DeferredMediaTransferGuard videoActive={props.routedVideoActive} onDiscardVideo={props.onDiscardVideo} />
+      </>
+    );
   }
-  return <SourceMediaLibrary
-    principal={props.principal}
-    source={props.source}
-    getIdToken={props.getIdToken}
-    userId={props.userId}
-    routedLibraryActive={props.routedLibraryActive}
-    routedRejectedFiles={props.routedRejectedFiles}
-    routedUploadRevision={props.routedUploadRevision}
-    routedVideoActive={props.routedVideoActive}
-    suppressUpload={props.suppressUpload}
-    onDiscardVideo={props.onDiscardVideo}
-  />;
+  return (
+    <SourceMediaLibrary
+      principal={props.principal}
+      source={props.source}
+      getIdToken={props.getIdToken}
+      userId={props.userId}
+      routedLibraryActive={props.routedLibraryActive}
+      routedRejectedFiles={props.routedRejectedFiles}
+      routedUploadRevision={props.routedUploadRevision}
+      routedVideoActive={props.routedVideoActive}
+      suppressUpload={props.suppressUpload}
+      onDiscardVideo={props.onDiscardVideo}
+    />
+  );
 }
 
 export function MediaSecondarySurface(props: MediaSecondarySurfaceProps) {

@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import type { MediaAssetSummary } from "../lib/functions";
 import { commentThreads, threadMatches, type CommentFilter } from "../lib/media-comment-threads";
-import type {
-  MediaCollectionItemPage,
-  MediaCollectionPage,
-  MediaCollectionSummary,
-} from "../lib/media-collections";
+import type { MediaCollectionItemPage, MediaCollectionPage, MediaCollectionSummary } from "../lib/media-collections";
 import type { SourceMediaAssetSummary } from "../lib/source-media";
 import { GALLERY_MEDIA } from "./gallery-media-fixtures";
 
@@ -26,7 +22,7 @@ const GALLERY_MIXED_IMAGE: MediaAssetSummary = {
   url: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#123354"/><circle cx="360" cy="270" r="116" fill="#67b7df"/><circle cx="600" cy="270" r="116" fill="#ffffff" opacity=".88"/></svg>')}`,
 };
 const GALLERY_MIXED_DOCUMENT: MediaAssetSummary = {
-  ...GALLERY_MEDIA.find(asset => asset.kind === "document")!,
+  ...GALLERY_MEDIA.find((asset) => asset.kind === "document")!,
   id: "gallery-mixed-document",
   name: "Field production guide",
   originalName: "field-production-guide.pdf",
@@ -71,7 +67,7 @@ export const GALLERY_COLLECTION_IMAGE: MediaAssetSummary = {
   url: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#123354"/><circle cx="360" cy="270" r="116" fill="#67b7df"/><circle cx="600" cy="270" r="116" fill="#ffffff" opacity=".88"/></svg>')}`,
 };
 export const GALLERY_COLLECTION_DOCUMENT: MediaAssetSummary = {
-  ...GALLERY_MEDIA.find(asset => asset.kind === "document")!,
+  ...GALLERY_MEDIA.find((asset) => asset.kind === "document")!,
   id: "gallery-collection-document",
   name: "Field production guide",
   originalName: "field-production-guide.pdf",
@@ -122,20 +118,81 @@ const GALLERY_COLLECTION: MediaCollectionSummary = {
 };
 const GALLERY_COLLECTIONS: readonly MediaCollectionSummary[] = [
   GALLERY_COLLECTION,
-  { ...GALLERY_COLLECTION, id: "1".repeat(64), scope: "all_staff", name: "Reporting team selects", description: "An all-staff active package.", color: "purple", itemCount: undefined },
-  { ...GALLERY_COLLECTION, id: "2".repeat(64), scope: "all_staff", lifecycle: "archived", name: "Archived pledge drive", description: "Shared stills and clips from the spring drive.", color: "gold", itemCount: undefined },
-  { ...GALLERY_COLLECTION, id: "3".repeat(64), scope: "all_staff", lifecycle: "archived", name: "Retired station IDs", description: "Older station identity files kept for reference.", color: "slate", itemCount: undefined },
-  { ...GALLERY_COLLECTION, id: "4".repeat(64), scope: "private", lifecycle: "archived", name: "Old draft package", description: "A private archived package.", color: "red", itemCount: 2 },
-  { ...GALLERY_COLLECTION, id: "5".repeat(64), name: "New reporting package", description: "", cover: null, itemCount: 0 },
+  {
+    ...GALLERY_COLLECTION,
+    id: "1".repeat(64),
+    scope: "all_staff",
+    name: "Reporting team selects",
+    description: "An all-staff active package.",
+    color: "purple",
+    itemCount: undefined,
+  },
+  {
+    ...GALLERY_COLLECTION,
+    id: "2".repeat(64),
+    scope: "all_staff",
+    lifecycle: "archived",
+    name: "Archived pledge drive",
+    description: "Shared stills and clips from the spring drive.",
+    color: "gold",
+    itemCount: undefined,
+  },
+  {
+    ...GALLERY_COLLECTION,
+    id: "3".repeat(64),
+    scope: "all_staff",
+    lifecycle: "archived",
+    name: "Retired station IDs",
+    description: "Older station identity files kept for reference.",
+    color: "slate",
+    itemCount: undefined,
+  },
+  {
+    ...GALLERY_COLLECTION,
+    id: "4".repeat(64),
+    scope: "private",
+    lifecycle: "archived",
+    name: "Old draft package",
+    description: "A private archived package.",
+    color: "red",
+    itemCount: 2,
+  },
+  {
+    ...GALLERY_COLLECTION,
+    id: "5".repeat(64),
+    name: "New reporting package",
+    description: "",
+    cover: null,
+    itemCount: 0,
+  },
 ];
 const GALLERY_COLLECTION_ITEMS_PAGE: MediaCollectionItemPage = {
   success: true,
   collection: GALLERY_COLLECTION,
   items: [
-    { ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id }, addedAt: "2026-08-20T12:00:00.000Z", available: true, asset: GALLERY_COLLECTION_IMAGE },
-    { ref: { backend: "s3", sourceId: GALLERY_COLLECTION_VIDEO.sourceId, id: GALLERY_COLLECTION_VIDEO.id }, addedAt: "2026-08-20T11:00:00.000Z", available: true, asset: GALLERY_COLLECTION_VIDEO },
-    { ref: { backend: "r2", id: GALLERY_COLLECTION_DOCUMENT.id }, addedAt: "2026-08-20T10:00:00.000Z", available: true, asset: GALLERY_COLLECTION_DOCUMENT },
-    { ref: { backend: "s3", sourceId: "archive", id: "missing-collection-video" }, addedAt: "2026-08-20T09:00:00.000Z", available: false },
+    {
+      ref: { backend: "r2", id: GALLERY_COLLECTION_IMAGE.id },
+      addedAt: "2026-08-20T12:00:00.000Z",
+      available: true,
+      asset: GALLERY_COLLECTION_IMAGE,
+    },
+    {
+      ref: { backend: "s3", sourceId: GALLERY_COLLECTION_VIDEO.sourceId, id: GALLERY_COLLECTION_VIDEO.id },
+      addedAt: "2026-08-20T11:00:00.000Z",
+      available: true,
+      asset: GALLERY_COLLECTION_VIDEO,
+    },
+    {
+      ref: { backend: "r2", id: GALLERY_COLLECTION_DOCUMENT.id },
+      addedAt: "2026-08-20T10:00:00.000Z",
+      available: true,
+      asset: GALLERY_COLLECTION_DOCUMENT,
+    },
+    {
+      ref: { backend: "s3", sourceId: "archive", id: "missing-collection-video" },
+      addedAt: "2026-08-20T09:00:00.000Z",
+      available: false,
+    },
   ],
   nextCursor: null,
   hasMore: false,
@@ -150,11 +207,24 @@ const GALLERY_SHARED_RANGE = {
 };
 const GALLERY_SHARED_COLLECTION: MediaCollectionItemPage = {
   ...GALLERY_COLLECTION_ITEMS_PAGE,
-  collection: { ...GALLERY_COLLECTION, id: "6".repeat(64), name: "Shared interview selects",
-    access: "view", shared: true, canEdit: false, itemCount: undefined },
+  collection: {
+    ...GALLERY_COLLECTION,
+    id: "6".repeat(64),
+    name: "Shared interview selects",
+    access: "view",
+    shared: true,
+    canEdit: false,
+    itemCount: undefined,
+  },
   items: [],
-  subclips: [{ ref: { backend: "subclip", id: "archive-range" }, available: true,
-    addedAt: "2026-08-20T09:00:00.000Z", subclip: GALLERY_SHARED_RANGE }],
+  subclips: [
+    {
+      ref: { backend: "subclip", id: "archive-range" },
+      available: true,
+      addedAt: "2026-08-20T09:00:00.000Z",
+      subclip: GALLERY_SHARED_RANGE,
+    },
+  ],
 };
 
 export function galleryJsonResponse(body: unknown, status = 200): Response {
@@ -171,7 +241,12 @@ function galleryWavBytes(): Uint8Array {
   const dataBytes = sampleRate * channels * bytesPerSample;
   const bytes = new Uint8Array(44 + dataBytes);
   const view = new DataView(bytes.buffer);
-  for (const [offset, value] of [[0, "RIFF"], [8, "WAVE"], [12, "fmt "], [36, "data"]] as const) {
+  for (const [offset, value] of [
+    [0, "RIFF"],
+    [8, "WAVE"],
+    [12, "fmt "],
+    [36, "data"],
+  ] as const) {
     for (let index = 0; index < value.length; index += 1) bytes[offset + index] = value.charCodeAt(index);
   }
   view.setUint32(4, bytes.length - 8, true);
@@ -199,11 +274,23 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       version: 1,
       updatedAt: "2026-09-12T12:00:00.000Z",
     };
-    const mediaReviews = new Map<string, { moreLikeThis: boolean; notes: string; version: number; updatedAt: string | null }>();
-    const commentsByRef = new Map<string, Array<{
-      id: string; authorUid: string; authorName: string; text: string; version: number;
-      createdAt: string; updatedAt: string; canEdit: boolean;
-    }>>();
+    const mediaReviews = new Map<
+      string,
+      { moreLikeThis: boolean; notes: string; version: number; updatedAt: string | null }
+    >();
+    const commentsByRef = new Map<
+      string,
+      Array<{
+        id: string;
+        authorUid: string;
+        authorName: string;
+        text: string;
+        version: number;
+        createdAt: string;
+        updatedAt: string;
+        canEdit: boolean;
+      }>
+    >();
     const commentIdsByRequest = new Map<string, string>();
     let createdCommentCount = 0;
     const feedbackKey = (ref: unknown) => JSON.stringify(ref);
@@ -212,42 +299,88 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       const existing = commentsByRef.get(key);
       if (existing) return existing;
       const seeded = [
-        { id: "a".repeat(64), authorUid: "gallery-audio", authorName: "Alex Rivera",
-          text: "The clean opening works well for promos.", version: 1,
-          createdAt: "2026-10-04T14:30:00.000Z", updatedAt: "2026-10-04T14:30:00.000Z", canEdit: true },
-        { id: "b".repeat(64), authorUid: "producer", authorName: "Riley Chen",
-          text: "Keep the room tone at the end for a smoother edit.", version: 1,
-          createdAt: "2026-10-04T15:05:00.000Z", updatedAt: "2026-10-04T15:05:00.000Z", canEdit: false },
+        {
+          id: "a".repeat(64),
+          authorUid: "gallery-audio",
+          authorName: "Alex Rivera",
+          text: "The clean opening works well for promos.",
+          version: 1,
+          createdAt: "2026-10-04T14:30:00.000Z",
+          updatedAt: "2026-10-04T14:30:00.000Z",
+          canEdit: true,
+        },
+        {
+          id: "b".repeat(64),
+          authorUid: "producer",
+          authorName: "Riley Chen",
+          text: "Keep the room tone at the end for a smoother edit.",
+          version: 1,
+          createdAt: "2026-10-04T15:05:00.000Z",
+          updatedAt: "2026-10-04T15:05:00.000Z",
+          canEdit: false,
+        },
       ];
       commentsByRef.set(key, seeded);
       return seeded;
     };
-    const audioRecords: MediaAssetSummary[] = [{ ...GALLERY_MIXED_DOCUMENT,
-      id: "station-interview", name: "Station interview", originalName: "station-interview.wav",
-      category: "news", categories: ["news"], tags: ["interview"], altText: null,
-      mimeType: "audio/wav", kind: "audio", source: "upload", license: null, credit: null,
-      url: "https://media.example.test/station-interview.wav", sizeBytes: 96_044,
-      etag: '"media.station-interview.1"', description: "A station interview uploaded by staff." },
-    { ...GALLERY_MIXED_DOCUMENT,
-      id: "voiceover-soft-spoken-station-id-01", name: "Station identification",
-      originalName: "soft-spoken-station-id-01.wav", category: "news", categories: ["news"],
-      tags: ["voiceover", "soft-spoken"], description: "You're watching NJ PBS.", altText: null,
-      mimeType: "audio/wav", kind: "audio", source: "voiceover", license: null,
-      credit: "Jordan Avery", sizeBytes: privateWav.byteLength,
-      url: "https://admin.njpbs.org/media/voiceovers?asset=voiceover-soft-spoken-station-id-01",
-      etag: '"media.voiceover-soft-spoken-station-id-01.1"',
-      voiceoverTakeId: "soft-spoken-station-id-01",
-      voiceover: { manifestVersion: 1, id: "soft-spoken-station-id-01",
-        family_id: "station-id", family: "Station identification", take: 1,
-        style: "soft-spoken", performer_id: "jordan-avery", performer_name: "Jordan Avery",
-        text: "You're watching NJ PBS.", display_text: "You're watching NJ PBS.",
-        complete: true, flags: [], duration_seconds: 1 } }];
+    const audioRecords: MediaAssetSummary[] = [
+      {
+        ...GALLERY_MIXED_DOCUMENT,
+        id: "station-interview",
+        name: "Station interview",
+        originalName: "station-interview.wav",
+        category: "news",
+        categories: ["news"],
+        tags: ["interview"],
+        altText: null,
+        mimeType: "audio/wav",
+        kind: "audio",
+        source: "upload",
+        license: null,
+        credit: null,
+        url: "https://media.example.test/station-interview.wav",
+        sizeBytes: 96_044,
+        etag: '"media.station-interview.1"',
+        description: "A station interview uploaded by staff.",
+      },
+      {
+        ...GALLERY_MIXED_DOCUMENT,
+        id: "voiceover-soft-spoken-station-id-01",
+        name: "Station identification",
+        originalName: "soft-spoken-station-id-01.wav",
+        category: "news",
+        categories: ["news"],
+        tags: ["voiceover", "soft-spoken"],
+        description: "You're watching NJ PBS.",
+        altText: null,
+        mimeType: "audio/wav",
+        kind: "audio",
+        source: "voiceover",
+        license: null,
+        credit: "Jordan Avery",
+        sizeBytes: privateWav.byteLength,
+        url: "https://admin.njpbs.org/media/voiceovers?asset=voiceover-soft-spoken-station-id-01",
+        etag: '"media.voiceover-soft-spoken-station-id-01.1"',
+        voiceoverTakeId: "soft-spoken-station-id-01",
+        voiceover: {
+          manifestVersion: 1,
+          id: "soft-spoken-station-id-01",
+          family_id: "station-id",
+          family: "Station identification",
+          take: 1,
+          style: "soft-spoken",
+          performer_id: "jordan-avery",
+          performer_name: "Jordan Avery",
+          text: "You're watching NJ PBS.",
+          display_text: "You're watching NJ PBS.",
+          complete: true,
+          flags: [],
+          duration_seconds: 1,
+        },
+      },
+    ];
     const fixtureFetch: typeof window.fetch = async (input, init) => {
-      const rawUrl = typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url;
+      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(rawUrl, window.location.href);
       const endpoint = url.pathname.split("/").pop();
       let request: Record<string, unknown> = {};
@@ -258,16 +391,24 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           return galleryJsonResponse({ error: "Invalid gallery fixture request." }, 400);
         }
       }
-      if (endpoint === "cmsSourceMediaOriginal") return galleryJsonResponse({ success: true,
-        original: { state: "available", archiveTier: null, checkedAt: "2026-08-20T19:00:00.000Z" }, notices: [] });
+      if (endpoint === "cmsSourceMediaOriginal")
+        return galleryJsonResponse({
+          success: true,
+          original: { state: "available", archiveTier: null, checkedAt: "2026-08-20T19:00:00.000Z" },
+          notices: [],
+        });
       if (endpoint === "cmsListMedia") {
         const availableRecords = [GALLERY_MIXED_IMAGE, GALLERY_MIXED_DOCUMENT, ...audioRecords];
         const requestedIds = Array.isArray(request.assetIds)
           ? new Set(request.assetIds.filter((id): id is string => typeof id === "string"))
           : null;
         const requestedKinds = Array.isArray(request.kinds)
-          ? new Set(request.kinds.filter((kind): kind is MediaAssetSummary["kind"] =>
-            kind === "image" || kind === "audio" || kind === "document"))
+          ? new Set(
+              request.kinds.filter(
+                (kind): kind is MediaAssetSummary["kind"] =>
+                  kind === "image" || kind === "audio" || kind === "document",
+              ),
+            )
           : null;
         const records = requestedIds
           ? availableRecords.filter((asset) => requestedIds.has(asset.id))
@@ -275,53 +416,85 @@ export function useGalleryMediaTransport(): () => Promise<string> {
             ? availableRecords.filter((asset) => requestedKinds.has(asset.kind))
             : availableRecords;
         return galleryJsonResponse({
-          success: true, records, paging: "cursor", nextCursor: null, total: records.length,
-          allCount: records.length, categoryCounts: null, kindCounts: null, page: 1,
+          success: true,
+          records,
+          paging: "cursor",
+          nextCursor: null,
+          total: records.length,
+          allCount: records.length,
+          categoryCounts: null,
+          kindCounts: null,
+          page: 1,
           pageCount: null,
-          ...(request.counts === true ? { counts: {
-            images: 1, audio: audioRecords.length, favorites: favoriteIds.size, sources: {},
-          } } : {}),
-          ...(request.favorites === true ? { favoriteStates: records.map(asset => ({
-            ref: { backend: "r2", id: asset.id }, favorite: favoriteIds.has(asset.id),
-          })) } : {}),
+          ...(request.counts === true
+            ? {
+                counts: {
+                  images: 1,
+                  audio: audioRecords.length,
+                  favorites: favoriteIds.size,
+                  sources: {},
+                },
+              }
+            : {}),
+          ...(request.favorites === true
+            ? {
+                favoriteStates: records.map((asset) => ({
+                  ref: { backend: "r2", id: asset.id },
+                  favorite: favoriteIds.has(asset.id),
+                })),
+              }
+            : {}),
         });
       }
-      if (endpoint === "cmsListSourceMedia") return galleryJsonResponse({
-        success: true, records: [{ ...GALLERY_MIXED_VIDEO, sourceId: request.sourceId ?? "video-library" }],
-        nextCursor: null, hasMore: false, total: 1,
-      });
+      if (endpoint === "cmsListSourceMedia")
+        return galleryJsonResponse({
+          success: true,
+          records: [{ ...GALLERY_MIXED_VIDEO, sourceId: request.sourceId ?? "video-library" }],
+          nextCursor: null,
+          hasMore: false,
+          total: 1,
+        });
       if (endpoint === "cmsUploadMedia" && init?.body instanceof FormData) {
         const file = init.body.get("file") as File;
-        const uploaded: MediaAssetSummary = { ...audioRecords[0], id: `uploaded-${audioRecords.length}`,
-          name: String(init.body.get("name") ?? file.name), originalName: file.name, sizeBytes: file.size,
-          category: String(init.body.get("category")), license: null,
+        const uploaded: MediaAssetSummary = {
+          ...audioRecords[0],
+          id: `uploaded-${audioRecords.length}`,
+          name: String(init.body.get("name") ?? file.name),
+          originalName: file.name,
+          sizeBytes: file.size,
+          category: String(init.body.get("category")),
+          license: null,
           etag: `"media.uploaded-${audioRecords.length}.1"`,
-          url: "https://media.example.test/uploaded.wav" };
+          url: "https://media.example.test/uploaded.wav",
+        };
         audioRecords.push(uploaded);
         return galleryJsonResponse({ success: true, asset: uploaded }, 201);
       }
       if (endpoint === "cmsListMediaFavorites") {
         const refs = Array.isArray(request.refs) ? request.refs : [];
-        return galleryJsonResponse({ success: true, states: refs.map(ref => {
-          const id = typeof ref === "object" && ref !== null && "id" in ref
-            ? String(ref.id)
-            : "";
-          return { ref, favorite: favoriteIds.has(id) };
-        }) });
+        return galleryJsonResponse({
+          success: true,
+          states: refs.map((ref) => {
+            const id = typeof ref === "object" && ref !== null && "id" in ref ? String(ref.id) : "";
+            return { ref, favorite: favoriteIds.has(id) };
+          }),
+        });
       }
       if (endpoint === "cmsSetMediaFavorite") {
         const ref = request.ref as { backend: "r2"; id: string };
         const favorite = request.favorite === true;
         const changed = favoriteIds.has(ref.id) !== favorite;
-        if (favorite) favoriteIds.add(ref.id); else favoriteIds.delete(ref.id);
+        if (favorite) favoriteIds.add(ref.id);
+        else favoriteIds.delete(ref.id);
         return galleryJsonResponse({ success: true, ref, favorite, changed });
       }
       if (endpoint === "cmsSetMediaFavorites") {
         const refs = request.refs as { backend: "r2"; id: string }[];
         const favorite = request.favorite === true;
-        const results = refs.map(ref => {
+        const results = refs.map((ref) => {
           const changed = favoriteIds.has(ref.id) !== favorite;
-          if (favorite) favoriteIds.add(ref.id); else favoriteIds.delete(ref.id);
+          if (favorite) favoriteIds.add(ref.id);
+          else favoriteIds.delete(ref.id);
           return { ref, favorite, changed };
         });
         return galleryJsonResponse({ success: true, favorite, results });
@@ -352,8 +525,8 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       if (endpoint === "cmsListMediaComments") {
         if (typeof request.export === "string") {
           const comments = commentThreads(commentsFor(request.ref))
-            .filter(thread => threadMatches(thread, request.export as CommentFilter))
-            .flatMap(thread => [thread.comment, ...thread.replies]);
+            .filter((thread) => threadMatches(thread, request.export as CommentFilter))
+            .flatMap((thread) => [thread.comment, ...thread.replies]);
           return galleryJsonResponse({ success: true, exported: true, comments });
         }
         return galleryJsonResponse({ success: true, comments: commentsFor(request.ref), nextCursor: null });
@@ -366,22 +539,33 @@ export function useGalleryMediaTransport(): () => Promise<string> {
           if (priorId) {
             return galleryJsonResponse({
               success: true,
-              comment: comments.find(comment => comment.id === priorId) ?? null,
+              comment: comments.find((comment) => comment.id === priorId) ?? null,
             });
           }
           createdCommentCount += 1;
           const id = createdCommentCount.toString(16).padStart(64, "0");
           commentIdsByRequest.set(requestKey, id);
-          const comment = { id, authorUid: "gallery-audio", authorName: "Alex Rivera",
-            text: String(request.text ?? ""), version: 1, createdAt: "2026-10-05T14:15:00.000Z",
-            updatedAt: "2026-10-05T14:15:00.000Z", canEdit: true };
+          const comment = {
+            id,
+            authorUid: "gallery-audio",
+            authorName: "Alex Rivera",
+            text: String(request.text ?? ""),
+            version: 1,
+            createdAt: "2026-10-05T14:15:00.000Z",
+            updatedAt: "2026-10-05T14:15:00.000Z",
+            canEdit: true,
+          };
           comments.push(comment);
           return galleryJsonResponse({ success: true, comment });
         }
-        const index = comments.findIndex(comment => comment.id === request.commentId);
+        const index = comments.findIndex((comment) => comment.id === request.commentId);
         if (request.action === "edit" && index >= 0) {
-          const comment = { ...comments[index], text: String(request.text ?? ""),
-            version: comments[index].version + 1, updatedAt: "2026-10-05T14:20:00.000Z" };
+          const comment = {
+            ...comments[index],
+            text: String(request.text ?? ""),
+            version: comments[index].version + 1,
+            updatedAt: "2026-10-05T14:20:00.000Z",
+          };
           comments[index] = comment;
           return galleryJsonResponse({ success: true, comment });
         }
@@ -392,35 +576,58 @@ export function useGalleryMediaTransport(): () => Promise<string> {
         return galleryJsonResponse({ success: true, review: voiceoverReview });
       }
       if (endpoint === "cmsVoiceoverReview" && request.action === "save-media") {
-        voiceoverReview = { ...voiceoverReview,
-          moreLikeThis: request.moreLikeThis === true, notes: String(request.notes ?? ""),
-          version: voiceoverReview.version + 1, updatedAt: "2026-10-04T16:00:00.000Z" };
+        voiceoverReview = {
+          ...voiceoverReview,
+          moreLikeThis: request.moreLikeThis === true,
+          notes: String(request.notes ?? ""),
+          version: voiceoverReview.version + 1,
+          updatedAt: "2026-10-04T16:00:00.000Z",
+        };
         return galleryJsonResponse({ success: true, review: voiceoverReview });
       }
       if (endpoint === "cmsGetVoiceoverAudio") {
-        return new Response(new Uint8Array(privateWav).buffer, { status: 200, headers: {
-          "Content-Type": "audio/wav", "Content-Length": String(privateWav.byteLength),
-        } });
+        return new Response(new Uint8Array(privateWav).buffer, {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/wav",
+            "Content-Length": String(privateWav.byteLength),
+          },
+        });
       }
-      if (endpoint === "cmsCreateSourceMediaRead" && request.assetId === GALLERY_COLLECTION_VIDEO.id && request.action === "preview") {
-        return galleryJsonResponse({ success: true, access: {
-          action: "preview", url: galleryRangeVideo, expiresAt: "2036-08-20T14:00:00.000Z",
-          mimeType: "video/mp4", disposition: "inline", supportsRange: true,
-          fileVersion: GALLERY_SHARED_RANGE.fileVersion,
-        } });
+      if (
+        endpoint === "cmsCreateSourceMediaRead" &&
+        request.assetId === GALLERY_COLLECTION_VIDEO.id &&
+        request.action === "preview"
+      ) {
+        return galleryJsonResponse({
+          success: true,
+          access: {
+            action: "preview",
+            url: galleryRangeVideo,
+            expiresAt: "2036-08-20T14:00:00.000Z",
+            mimeType: "video/mp4",
+            disposition: "inline",
+            supportsRange: true,
+            fileVersion: GALLERY_SHARED_RANGE.fileVersion,
+          },
+        });
       }
-      if ((endpoint === "cmsMediaMetadataBatch" || endpoint === "cmsSourceMediaMetadataBatch") && request.action === "inspect") {
+      if (
+        (endpoint === "cmsMediaMetadataBatch" || endpoint === "cmsSourceMediaMetadataBatch") &&
+        request.action === "inspect"
+      ) {
         return galleryJsonResponse({ batch: null });
       }
       if (endpoint === "cmsListMediaCollections" || endpoint === "cmsListMediaCollectionItems") {
         const delay = Number(new URLSearchParams(window.location.search).get("delay"));
-        if (delay > 0) await new Promise(resolve => window.setTimeout(resolve, delay));
+        if (delay > 0) await new Promise((resolve) => window.setTimeout(resolve, delay));
       }
       if (endpoint === "cmsListMediaCollections") {
         const page: MediaCollectionPage = {
           success: true,
-          collections: GALLERY_COLLECTIONS.filter(collection =>
-            collection.scope === request.scope && collection.lifecycle === request.lifecycle),
+          collections: GALLERY_COLLECTIONS.filter(
+            (collection) => collection.scope === request.scope && collection.lifecycle === request.lifecycle,
+          ),
           nextCursor: null,
           hasMore: false,
         };
@@ -428,24 +635,44 @@ export function useGalleryMediaTransport(): () => Promise<string> {
       }
       if (endpoint === "cmsListMediaCollectionItems") {
         if (request.collectionId === GALLERY_SHARED_COLLECTION.collection.id) {
-          return galleryJsonResponse(request.subclipId
-            ? { success: true, subclip: GALLERY_SHARED_RANGE, canRequestProduction: false, asset: {
-              ...GALLERY_COLLECTION_VIDEO, fileVersion: GALLERY_SHARED_RANGE.fileVersion,
-              viewingCopy: { state: "ready", durationSeconds: 60 },
-            } }
-            : GALLERY_SHARED_COLLECTION);
+          return galleryJsonResponse(
+            request.subclipId
+              ? {
+                  success: true,
+                  subclip: GALLERY_SHARED_RANGE,
+                  canRequestProduction: false,
+                  asset: {
+                    ...GALLERY_COLLECTION_VIDEO,
+                    fileVersion: GALLERY_SHARED_RANGE.fileVersion,
+                    viewingCopy: { state: "ready", durationSeconds: 60 },
+                  },
+                }
+              : GALLERY_SHARED_COLLECTION,
+          );
         }
         if (request.collectionId === GALLERY_COLLECTION_ID) return galleryJsonResponse(GALLERY_COLLECTION_ITEMS_PAGE);
-        const collection = GALLERY_COLLECTIONS.find(item => item.id === request.collectionId);
+        const collection = GALLERY_COLLECTIONS.find((item) => item.id === request.collectionId);
         return collection
           ? galleryJsonResponse({ ...GALLERY_COLLECTION_ITEMS_PAGE, collection, items: [] })
           : galleryJsonResponse({ error: "Media collection unavailable" }, 404);
       }
-      if (endpoint === "cmsListMediaSources") return galleryJsonResponse({
-        success: true,
-        sources: [{ id: "archive", label: "Archive", description: "Local gallery fixture", mediaKind: "video",
-          canBrowse: true, canUpload: false, canEditMetadata: false, canRequestProduction: false, canDelete: false }],
-      });
+      if (endpoint === "cmsListMediaSources")
+        return galleryJsonResponse({
+          success: true,
+          sources: [
+            {
+              id: "archive",
+              label: "Archive",
+              description: "Local gallery fixture",
+              mediaKind: "video",
+              canBrowse: true,
+              canUpload: false,
+              canEditMetadata: false,
+              canRequestProduction: false,
+              canDelete: false,
+            },
+          ],
+        });
       if (url.hostname === "127.0.0.1" && url.port === "5001") {
         return galleryJsonResponse({ error: `No gallery fixture for ${endpoint ?? "this request"}.` }, 501);
       }

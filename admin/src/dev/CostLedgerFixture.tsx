@@ -10,32 +10,23 @@ import { costLedgerFixture } from "./cost-ledger-fixture";
 import styles from "../routes/CostLedgerRoute.css?inline";
 import "../styles.css";
 
-if (!import.meta.env.DEV)
-  throw new Error("Costs fixtures are development-only.");
+if (!import.meta.env.DEV) throw new Error("Costs fixtures are development-only.");
 const params = new URLSearchParams(location.search);
 const view = costLedgerFixture(params.get("state"));
 let confirmedFixtureWrite = false;
 let recoveryReadFailed = false;
 const load = async (period?: string) => {
-  if (
-    params.get("state") === "recoverable-read" &&
-    confirmedFixtureWrite &&
-    !recoveryReadFailed
-  ) {
+  if (params.get("state") === "recoverable-read" && confirmedFixtureWrite && !recoveryReadFailed) {
     recoveryReadFailed = true;
     throw new Error("Sanitized fixture reload unavailable.");
   }
-  if (params.get("state") === "pending-read" && period)
-    return new Promise<never>(() => {});
-  if (params.get("state") === "reload-error" && period)
-    throw new Error("Sanitized fixture read unavailable.");
+  if (params.get("state") === "pending-read" && period) return new Promise<never>(() => {});
+  if (params.get("state") === "reload-error" && period) throw new Error("Sanitized fixture read unavailable.");
   if (params.get("state") === "reload-failure" && confirmedFixtureWrite)
     throw new Error("Sanitized fixture reload unavailable.");
-  if (params.get("state") === "error")
-    throw new Error("Sanitized fixture read unavailable.");
+  if (params.get("state") === "error") throw new Error("Sanitized fixture read unavailable.");
   const result = structuredClone(view);
-  if (params.get("state") === "hardware-conflict" && period)
-    result.hardware.machines[0].internetShareCents = 2500;
+  if (params.get("state") === "hardware-conflict" && period) result.hardware.machines[0].internetShareCents = 2500;
   return result;
 };
 const mutate = async (request: CostLedgerMutation) => {
@@ -67,10 +58,7 @@ const mutate = async (request: CostLedgerMutation) => {
     return { success: true };
   }
   if (params.get("state") === "pending") return new Promise(() => {});
-  if (
-    params.get("state") === "reload-failure" ||
-    params.get("state") === "recoverable-read"
-  ) {
+  if (params.get("state") === "reload-failure" || params.get("state") === "recoverable-read") {
     confirmedFixtureWrite = true;
     return { success: true };
   }
@@ -110,11 +98,7 @@ const router = createMemoryRouter(
     },
   ],
   {
-    initialEntries: [
-      params.has("trailing-slash")
-        ? "/admin/settings/costs/"
-        : "/admin/settings/costs",
-    ],
+    initialEntries: [params.has("trailing-slash") ? "/admin/settings/costs/" : "/admin/settings/costs"],
   },
 );
 createRoot(document.getElementById("root")!).render(

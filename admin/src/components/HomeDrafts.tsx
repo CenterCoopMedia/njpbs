@@ -26,9 +26,7 @@ const STALE_DRAFT_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 type DraftsState =
-  | { status: "loading" }
-  | { status: "ready"; selection: LibrarySelection }
-  | { status: "error"; message: string };
+  { status: "loading" } | { status: "ready"; selection: LibrarySelection } | { status: "error"; message: string };
 
 function draftAgeDays(updatedAt: string | undefined, nowMs: number): number | null {
   const editedMs = updatedAt ? Date.parse(updatedAt) : Number.NaN;
@@ -66,14 +64,22 @@ function archiveNotice(outcome: BulkArchiveOutcome | undefined): ArchiveNotice |
     case "archived":
     case "already_archived":
       if (outcome.publication?.status === "failed") {
-        return { tone: "error", message: withWarnings(
-          "The draft was archived, but its public copy was not withdrawn. Open the record in Recycle bin and retry removal.",
-          outcome.publication.warnings) };
+        return {
+          tone: "error",
+          message: withWarnings(
+            "The draft was archived, but its public copy was not withdrawn. Open the record in Recycle bin and retry removal.",
+            outcome.publication.warnings,
+          ),
+        };
       }
       if (outcome.publication?.status === "queued") {
-        return { tone: "warning", message: withWarnings(
-          "The draft was archived. Its public copy stays on the site until the removal finishes.",
-          outcome.publication.warnings) };
+        return {
+          tone: "warning",
+          message: withWarnings(
+            "The draft was archived. Its public copy stays on the site until the removal finishes.",
+            outcome.publication.warnings,
+          ),
+        };
       }
       return { tone: "success", message: "It is in Recycle bin." };
     case "conflict":
@@ -99,7 +105,7 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
   const [state, setState] = useState<DraftsState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [archiving, setArchiving] = useState<string | null>(null);
-  const [archiveResult, setArchiveResult] = useState<ArchiveNotice & { title: string } | null>(null);
+  const [archiveResult, setArchiveResult] = useState<(ArchiveNotice & { title: string }) | null>(null);
   // The archived row and its button leave the list, so focus moves to the stable panel heading.
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -136,7 +142,8 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
       setArchiveResult({
         tone: "error",
         title: draft.title,
-        message: "Boardwalk could not confirm the archive. The list was reloaded; check whether the draft is still here.",
+        message:
+          "Boardwalk could not confirm the archive. The list was reloaded; check whether the draft is still here.",
       });
       setAttempt((value) => value + 1);
       onArchived?.();
@@ -168,12 +175,12 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
     <Panel className="home-drafts-panel" tone="soft" aria-label="My drafts">
       <div className="home-drafts-heading">
         <div>
-          <h3 ref={headingRef} tabIndex={-1}>My drafts</h3>
+          <h3 ref={headingRef} tabIndex={-1}>
+            My drafts
+          </h3>
           <p>Posts you last edited, oldest first</p>
         </div>
-        {selection && selection.total > 0 ? (
-          <Link to={allDraftsPath}>{`View all ${selection.total}`}</Link>
-        ) : null}
+        {selection && selection.total > 0 ? <Link to={allDraftsPath}>{`View all ${selection.total}`}</Link> : null}
       </div>
       {state.status === "loading" ? <p className="home-drafts-note">Loading your drafts…</p> : null}
       {state.status === "error" ? (
@@ -196,16 +203,20 @@ export function HomeDrafts({ loadDrafts, archiveDraft, onArchived, now = Date.no
           {archiveResult.message}
         </InlineMessage>
       ) : null}
-      {selection && drafts.length === 0 ? (
-        <p className="home-drafts-note">You have no open post drafts.</p>
-      ) : null}
+      {selection && drafts.length === 0 ? <p className="home-drafts-note">You have no open post drafts.</p> : null}
       {drafts.length > 0 ? (
         <ul className="home-drafts-list">
           {drafts.map((draft) => {
             const days = draftAgeDays(draft.updatedAt, nowMs);
             const version = draft.version;
-            const canArchive = archiveDraft !== undefined && days !== null && days >= STALE_DRAFT_DAYS && neverPublished(draft) &&
-              typeof version === "number" && Number.isSafeInteger(version) && version > 0;
+            const canArchive =
+              archiveDraft !== undefined &&
+              days !== null &&
+              days >= STALE_DRAFT_DAYS &&
+              neverPublished(draft) &&
+              typeof version === "number" &&
+              Number.isSafeInteger(version) &&
+              version > 0;
             return (
               <li key={draft.id}>
                 <div className="home-drafts-main">

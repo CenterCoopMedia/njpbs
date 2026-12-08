@@ -65,10 +65,14 @@ export function avatarPhotoFrom(photo: AvatarPhotoSource | null): AvatarPhoto | 
   if (typeof photo.focalX !== "number" || !Number.isFinite(photo.focalX)) return null;
   if (typeof photo.focalY !== "number" || !Number.isFinite(photo.focalY)) return null;
   return {
-    url: mediaDisplayUrl({
-      url: photo.url,
-      thumbnails: avatarThumbnails(photo.thumbnails),
-    }, AVATAR_DISPLAY_WIDTH, AVATAR_DISPLAY_WIDTH),
+    url: mediaDisplayUrl(
+      {
+        url: photo.url,
+        thumbnails: avatarThumbnails(photo.thumbnails),
+      },
+      AVATAR_DISPLAY_WIDTH,
+      AVATAR_DISPLAY_WIDTH,
+    ),
     focalX: photo.focalX,
     focalY: photo.focalY,
   };
@@ -81,10 +85,7 @@ function storedPhoto(value: unknown): AvatarPhoto | null | undefined {
 }
 
 /** `undefined` is a miss. `null` is a cached profile with no photograph. */
-export function readOwnAvatarPhoto(
-  uid: string,
-  maxAgeMs?: number,
-): AvatarPhoto | null | undefined {
+export function readOwnAvatarPhoto(uid: string, maxAgeMs?: number): AvatarPhoto | null | undefined {
   const store = storage();
   if (!store) return undefined;
   try {
@@ -100,13 +101,8 @@ export function readOwnAvatarPhoto(
       store.removeItem(STORAGE_KEY);
       return undefined;
     }
-    const storedAt = typeof parsed.storedAt === "number" && Number.isFinite(parsed.storedAt)
-      ? parsed.storedAt
-      : null;
-    if (
-      maxAgeMs !== undefined &&
-      (storedAt === null || Date.now() - storedAt >= maxAgeMs)
-    ) {
+    const storedAt = typeof parsed.storedAt === "number" && Number.isFinite(parsed.storedAt) ? parsed.storedAt : null;
+    if (maxAgeMs !== undefined && (storedAt === null || Date.now() - storedAt >= maxAgeMs)) {
       return undefined;
     }
     const canonical = JSON.stringify(storedAt === null ? { uid, photo } : { uid, photo, storedAt });

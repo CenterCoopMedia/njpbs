@@ -48,13 +48,24 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
   function pointFromEvent(event: PointerEvent<HTMLButtonElement>): FocalPlacement | null {
     const rect = imageRef.current?.getBoundingClientRect();
     if (!rect || !rect.width || !rect.height || !crop) return null;
-    return placementAtPoint({ x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }, crop, value);
+    return placementAtPoint(
+      { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height },
+      crop,
+      value,
+    );
   }
 
   function startGesture(event: PointerEvent<HTMLButtonElement>) {
     if (!canAdjust || !event.isPrimary || event.button !== 0) return;
     const rect = imageRef.current?.getBoundingClientRect();
-    if (!rect || event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return;
+    if (
+      !rect ||
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    )
+      return;
     const next = pointFromEvent(event);
     if (!next) return;
     event.preventDefault();
@@ -94,7 +105,10 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
     }
     const step = event.shiftKey ? 0.1 : 0.01;
     const directions: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step],
+      ArrowLeft: [-step, 0],
+      ArrowRight: [step, 0],
+      ArrowUp: [0, -step],
+      ArrowDown: [0, step],
     };
     const direction = directions[event.key];
     if (!direction) return;
@@ -104,11 +118,17 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
 
   return (
     <div className="focal-point-control">
-      <div className="editor-field-label-row"><span>Crop position</span><InfoTooltip label="Crop position" content="Click or tap the image to center the crop on that point. Drag to adjust. Use arrow keys for small moves, Shift and an arrow for larger moves. Escape cancels a drag. Enter resets to center. The original image stays unchanged." /></div>
+      <div className="editor-field-label-row">
+        <span>Crop position</span>
+        <InfoTooltip
+          label="Crop position"
+          content="Click or tap the image to center the crop on that point. Drag to adjust. Use arrow keys for small moves, Shift and an arrow for larger moves. Escape cancels a drag. Enter resets to center. The original image stays unchanged."
+        />
+      </div>
       <p className="sr-only" id={descriptionId}>
-        Click or tap the image to center the crop on that point. Drag to adjust.
-        Use arrow keys for small moves, Shift and an arrow for larger moves.
-        Escape cancels a drag. Enter resets to center. The original image stays unchanged.
+        Click or tap the image to center the crop on that point. Drag to adjust. Use arrow keys for small moves, Shift
+        and an arrow for larger moves. Escape cancels a drag. Enter resets to center. The original image stays
+        unchanged.
       </p>
       <div className="focal-point-images">
         <button
@@ -116,7 +136,9 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
           aria-label="Image focal point"
           aria-disabled={!canAdjust}
           className="focal-point-surface"
-          onClick={(event) => { if (event.detail === 0 && canAdjust) onChange({ x: 0.5, y: 0.5 }); }}
+          onClick={(event) => {
+            if (event.detail === 0 && canAdjust) onChange({ x: 0.5, y: 0.5 });
+          }}
           onKeyDown={handleKey}
           onPointerDown={startGesture}
           onPointerMove={moveGesture}
@@ -124,14 +146,17 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
           onPointerCancel={cancelGesture}
           onLostPointerCapture={cancelGesture}
           ref={surfaceRef}
-          style={loaded ? { width: `min(100%, ${22 * image.width / image.height}rem)` } : undefined}
+          style={loaded ? { width: `min(100%, ${(22 * image.width) / image.height}rem)` } : undefined}
           type="button"
         >
           <span className="focal-point-original">
             <img
               alt="Original image for crop placement"
               draggable={false}
-              onError={() => { setFailedSrc(src); cancelGesture(); }}
+              onError={() => {
+                setFailedSrc(src);
+                cancelGesture();
+              }}
               onLoad={(event) => {
                 setFailedSrc(null);
                 setImage({ src, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight });
@@ -139,27 +164,70 @@ export function FocalPointControl({ src, value, onChange, aspectRatio = 1, disab
               ref={imageRef}
               src={src}
             />
-            {crop ? <span aria-hidden="true" className="focal-point-window" style={{
-              left: `${crop.left * 100}%`, top: `${crop.top * 100}%`, width: `${crop.width * 100}%`, height: `${crop.height * 100}%`,
-            }}><span className="focal-point-marker" /></span> : null}
+            {crop ? (
+              <span
+                aria-hidden="true"
+                className="focal-point-window"
+                style={{
+                  left: `${crop.left * 100}%`,
+                  top: `${crop.top * 100}%`,
+                  width: `${crop.width * 100}%`,
+                  height: `${crop.height * 100}%`,
+                }}
+              >
+                <span className="focal-point-marker" />
+              </span>
+            ) : null}
           </span>
         </button>
-        {crop ? <figure className="focal-point-preview">
-          <img alt="Current crop preview" src={src} style={{ aspectRatio, objectPosition: focalObjectPosition(position.x, position.y) }} />
-          <figcaption>Crop preview</figcaption>
-        </figure> : null}
+        {crop ? (
+          <figure className="focal-point-preview">
+            <img
+              alt="Current crop preview"
+              src={src}
+              style={{ aspectRatio, objectPosition: focalObjectPosition(position.x, position.y) }}
+            />
+            <figcaption>Crop preview</figcaption>
+          </figure>
+        ) : null}
       </div>
-      {failedSrc === src ? <p role="status" className="field-error">The image could not be loaded. Your saved placement is unchanged.</p> : null}
-      {crop ? <p className="field-hint" role="status" aria-live="polite">
-        Horizontal position: {Math.round(value.x * 100)}%. Vertical position: {Math.round(value.y * 100)}%.
-        {crop.width === 1 && crop.height === 1 ? " The whole image fits; no crop adjustment is needed." : crop.width === 1 ? " Only vertical moves change this crop." : " Only horizontal moves change this crop."}
-      </p> : null}
+      {failedSrc === src ? (
+        <p role="status" className="field-error">
+          The image could not be loaded. Your saved placement is unchanged.
+        </p>
+      ) : null}
+      {crop ? (
+        <p className="field-hint" role="status" aria-live="polite">
+          Horizontal position: {Math.round(value.x * 100)}%. Vertical position: {Math.round(value.y * 100)}%.
+          {crop.width === 1 && crop.height === 1
+            ? " The whole image fits; no crop adjustment is needed."
+            : crop.width === 1
+              ? " Only vertical moves change this crop."
+              : " Only horizontal moves change this crop."}
+        </p>
+      ) : null}
       <div className="focal-point-actions" role="group" aria-label="Adjust image crop">
-        <Button disabled={!canAdjust || crop?.width === 1 || value.x <= 0} onClick={() => nudge(-0.05, 0)}>Move left</Button>
-        <Button disabled={!canAdjust || crop?.width === 1 || value.x >= 1} onClick={() => nudge(0.05, 0)}>Move right</Button>
-        <Button disabled={!canAdjust || crop?.height === 1 || value.y <= 0} onClick={() => nudge(0, -0.05)}>Move up</Button>
-        <Button disabled={!canAdjust || crop?.height === 1 || value.y >= 1} onClick={() => nudge(0, 0.05)}>Move down</Button>
-        <Button disabled={!canAdjust} onClick={() => { cancelGesture(); onChange({ x: 0.5, y: 0.5 }); }}>Reset to center</Button>
+        <Button disabled={!canAdjust || crop?.width === 1 || value.x <= 0} onClick={() => nudge(-0.05, 0)}>
+          Move left
+        </Button>
+        <Button disabled={!canAdjust || crop?.width === 1 || value.x >= 1} onClick={() => nudge(0.05, 0)}>
+          Move right
+        </Button>
+        <Button disabled={!canAdjust || crop?.height === 1 || value.y <= 0} onClick={() => nudge(0, -0.05)}>
+          Move up
+        </Button>
+        <Button disabled={!canAdjust || crop?.height === 1 || value.y >= 1} onClick={() => nudge(0, 0.05)}>
+          Move down
+        </Button>
+        <Button
+          disabled={!canAdjust}
+          onClick={() => {
+            cancelGesture();
+            onChange({ x: 0.5, y: 0.5 });
+          }}
+        >
+          Reset to center
+        </Button>
       </div>
     </div>
   );

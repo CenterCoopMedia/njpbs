@@ -97,9 +97,7 @@ export function AuthorProfileFields({
               disabled={disabled}
               id={fieldId("displayName")}
               maxLength={AUTHOR_PROFILE_LIMITS.displayName}
-              onChange={(event) =>
-                onChange({ ...values, displayName: event.target.value })
-              }
+              onChange={(event) => onChange({ ...values, displayName: event.target.value })}
               required
               value={values.displayName}
             />
@@ -132,12 +130,10 @@ export function AuthorProfileFields({
               value={values.bio}
             />
             <p className="field-hint" aria-live="polite">
-              {values.bio.trim().length} of {AUTHOR_PROFILE_LIMITS.bio} characters
-              used.
+              {values.bio.trim().length} of {AUTHOR_PROFILE_LIMITS.bio} characters used.
             </p>
             {fieldError("bio")}
           </div>
-
         </div>
       </section>
 
@@ -161,16 +157,15 @@ export function AuthorProfileFields({
       ) : null}
 
       <section className="author-profile-section" aria-labelledby={fieldId("social-heading")}>
-        <div className="editor-field-label-row"><h3 id={fieldId("social-heading")}>Social links</h3><InfoTooltip label="Social links" content="Only add public profiles you want readers to visit." /></div>
+        <div className="editor-field-label-row">
+          <h3 id={fieldId("social-heading")}>Social links</h3>
+          <InfoTooltip label="Social links" content="Only add public profiles you want readers to visit." />
+        </div>
         <div className="author-profile-social-grid">
           {AUTHOR_PLATFORMS.map((platform) => {
             const label = PLATFORM_LABELS[platform];
             return (
-              <fieldset
-                className="author-profile-social"
-                disabled={disabled}
-                key={platform}
-              >
+              <fieldset className="author-profile-social" disabled={disabled} key={platform}>
                 <legend>{label}</legend>
                 <div className="author-profile-field">
                   <label className="sr-only" htmlFor={fieldId(`${platform}-url`)}>
@@ -205,28 +200,35 @@ export function AuthorProfileFields({
   );
 }
 
-
 export function AuthorProfilePreview({ values }: { values: AuthorProfileFormValues }) {
   return (
     <section className="author-profile-preview" aria-label="Profile preview">
       <h3>Profile preview</h3>
       <div className="author-profile-preview-card">
-        <AuthorAvatar
-          className="author-profile-preview-photo"
-          displayName={values.displayName}
-          photo={values.photo}
-        />
+        <AuthorAvatar className="author-profile-preview-photo" displayName={values.displayName} photo={values.photo} />
         <strong>{values.displayName.trim() || "Your public name"}</strong>
         {values.jobTitle.trim() ? <span>{values.jobTitle}</span> : null}
         {values.bio.trim() ? <p>{values.bio}</p> : <p className="field-hint">Your short bio will appear here.</p>}
-        {AUTHOR_PLATFORMS.some((platform) => values.links[platform].url.trim()) ? <ul>
-          {AUTHOR_PLATFORMS.filter((platform) => values.links[platform].url.trim()).map((platform) => {
-            const link = normalizeSocialLink(platform, values.links[platform]);
-            return <li key={platform}>
-              {link.ok && link.value ? <a href={link.value.url} target="_blank" rel="noreferrer">{PLATFORM_LABELS[platform]} <span className="sr-only">(opens in a new tab)</span></a> : <span>{PLATFORM_LABELS[platform]}: {values.links[platform].url}</span>}
-            </li>;
-          })}
-        </ul> : null}
+        {AUTHOR_PLATFORMS.some((platform) => values.links[platform].url.trim()) ? (
+          <ul>
+            {AUTHOR_PLATFORMS.filter((platform) => values.links[platform].url.trim()).map((platform) => {
+              const link = normalizeSocialLink(platform, values.links[platform]);
+              return (
+                <li key={platform}>
+                  {link.ok && link.value ? (
+                    <a href={link.value.url} target="_blank" rel="noreferrer">
+                      {PLATFORM_LABELS[platform]} <span className="sr-only">(opens in a new tab)</span>
+                    </a>
+                  ) : (
+                    <span>
+                      {PLATFORM_LABELS[platform]}: {values.links[platform].url}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </div>
     </section>
   );

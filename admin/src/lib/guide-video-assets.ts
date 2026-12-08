@@ -26,17 +26,17 @@ function guideVideoRecord(value: unknown, ids: Set<string>): GuideVideo {
   if (!value || typeof value !== "object") throw new Error("The guide video catalog is invalid.");
   const video = value as Record<string, unknown>;
   if (
-    typeof video.id !== "string"
-    || !VIDEO_ID.test(video.id)
-    || ids.has(video.id)
-    || typeof video.title !== "string"
-    || video.title.length === 0
-    || video.title.length > 160
-    || typeof video.page !== "string"
-    || !VIDEO_ID.test(video.page)
-    || typeof video.heading !== "string"
-    || video.heading.length === 0
-    || video.heading.length > 160
+    typeof video.id !== "string" ||
+    !VIDEO_ID.test(video.id) ||
+    ids.has(video.id) ||
+    typeof video.title !== "string" ||
+    video.title.length === 0 ||
+    video.title.length > 160 ||
+    typeof video.page !== "string" ||
+    !VIDEO_ID.test(video.page) ||
+    typeof video.heading !== "string" ||
+    video.heading.length === 0 ||
+    video.heading.length > 160
   ) {
     throw new Error("The guide video catalog is invalid.");
   }

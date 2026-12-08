@@ -1,14 +1,5 @@
 export type ContentStatusTone =
-  | "draft"
-  | "neutral"
-  | "brand"
-  | "pending"
-  | "publishing"
-  | "success"
-  | "cancelled"
-  | "deleted"
-  | "failed"
-  | "unknown";
+  "draft" | "neutral" | "brand" | "pending" | "publishing" | "success" | "cancelled" | "deleted" | "failed" | "unknown";
 
 function normalizedStatus(status: string | null | undefined): string {
   return status?.trim().toLowerCase() || "unknown";
@@ -20,9 +11,7 @@ export function displayContentStatus(status: string | null | undefined): string 
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
-export function contentStatusTone(
-  status: string | null | undefined,
-): ContentStatusTone {
+export function contentStatusTone(status: string | null | undefined): ContentStatusTone {
   switch (normalizedStatus(status)) {
     case "approved":
       return "brand";
@@ -59,22 +48,15 @@ function positiveVersion(value: unknown): value is number {
  * explicit visibility flag, so it keeps the same admission rule as the public
  * content projection.
  */
-export function livePublishedSourceVersion(
-  record: Record<string, unknown>,
-): number | null {
+export function livePublishedSourceVersion(record: Record<string, unknown>): number | null {
   const live =
-    record.publiclyVisible === true ||
-    (record.publiclyVisible === undefined && record.status === "published");
+    record.publiclyVisible === true || (record.publiclyVisible === undefined && record.status === "published");
   if (!live) return null;
   if (positiveVersion(record.publicSourceVersion)) {
     return record.publicSourceVersion as number;
   }
   const published = record.published;
-  if (
-    typeof published !== "object" ||
-    published === null ||
-    Array.isArray(published)
-  ) {
+  if (typeof published !== "object" || published === null || Array.isArray(published)) {
     return null;
   }
   const sourceVersion = (published as Record<string, unknown>).sourceVersion;
@@ -83,13 +65,8 @@ export function livePublishedSourceVersion(
   return sourceVersion;
 }
 
-export function displayLiveVersion(
-  liveSourceVersion: number | null | undefined,
-  _publicUpdatePending = false,
-): string {
-  return positiveVersion(liveSourceVersion)
-    ? `Version ${liveSourceVersion} live`
-    : "Not live";
+export function displayLiveVersion(liveSourceVersion: number | null | undefined, _publicUpdatePending = false): string {
+  return positiveVersion(liveSourceVersion) ? `Version ${liveSourceVersion} live` : "Not live";
 }
 
 /** One staff-facing status, based on confirmed public evidence and editorial revisions. */
@@ -121,13 +98,16 @@ export function contentStatusPresentation({
     // leave the marker off; workflow/transaction changes do not prove new content.
     // A site-code Page has no CMS revision number. Its saved unpublished copy
     // is the draft; an unsaved registry entry alone is not one.
-    const siteDraft = siteContentLive && positiveVersion(savedVersion) &&
+    const siteDraft =
+      siteContentLive &&
+      positiveVersion(savedVersion) &&
       ["draft", "approved", "scheduled"].includes(normalizedStatus(status));
     return {
       label: liveLabel,
       tone: "success",
-      newerDraft: siteDraft || positiveVersion(contentVersion) &&
-        positiveVersion(liveContentVersion) && contentVersion > liveContentVersion,
+      newerDraft:
+        siteDraft ||
+        (positiveVersion(contentVersion) && positiveVersion(liveContentVersion) && contentVersion > liveContentVersion),
     };
   }
   if (withdrawn && publicState === "not-live" && normalizedStatus(status) === "draft") {
@@ -139,21 +119,21 @@ export function contentStatusPresentation({
   return { label: displayContentStatus(status), tone: contentStatusTone(status), newerDraft: false };
 }
 
-const LIVE_PUBLISH_QUEUE = new Set([
-  "reserved",
-  "pending",
-  "publishing",
-  "unavailable",
-]);
+const LIVE_PUBLISH_QUEUE = new Set(["reserved", "pending", "publishing", "unavailable"]);
 
 /** Compact list cells watch publication only when the list payload shows work in flight. */
-export function listRowNeedsPublicationWatch(row: {
-  recordPublication?: { status: string; sourceVersion: number };
-  queueStatus?: string | null;
-  publicUpdatePending?: boolean;
-  publishedSourceVersion?: number | null;
-  liveSourceVersion?: number | null;
-} | null | undefined): boolean {
+export function listRowNeedsPublicationWatch(
+  row:
+    | {
+        recordPublication?: { status: string; sourceVersion: number };
+        queueStatus?: string | null;
+        publicUpdatePending?: boolean;
+        publishedSourceVersion?: number | null;
+        liveSourceVersion?: number | null;
+      }
+    | null
+    | undefined,
+): boolean {
   if (!row) return false;
   if (LIVE_PUBLISH_QUEUE.has(row.queueStatus ?? "")) return true;
   if (row.publicUpdatePending === true) return true;

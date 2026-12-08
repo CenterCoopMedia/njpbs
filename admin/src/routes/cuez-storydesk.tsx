@@ -8,7 +8,9 @@ import { RequireCapability } from "./RequireCapability";
 export function CuezStorydeskRoute() {
   const { getIdToken } = useAuth();
   const api = useMemo(() => createCuezApi(getIdToken), [getIdToken]);
-  return <RequireCapability allowed={canUseCuez} notice="Your account cannot use StoryDesk transfers.">
-    <CuezTransferWorkspace api={api} />
-  </RequireCapability>;
+  return (
+    <RequireCapability allowed={canUseCuez} notice="Your account cannot use StoryDesk transfers.">
+      <CuezTransferWorkspace api={api} />
+    </RequireCapability>
+  );
 }

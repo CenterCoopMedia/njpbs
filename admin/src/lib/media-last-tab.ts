@@ -4,7 +4,14 @@ import { mediaCollectionsPath, parseMediaWorkspacePath, type MediaWorkspaceRoute
 // Blocked or cleared storage reads as no tab, and nothing here is sent anywhere.
 
 const LAST_TAB_PREFIX = "njpbs-admin:media-last-tab:";
-const TAB_KINDS = new Set<MediaWorkspaceRoute["kind"]>(["images", "videos", "voiceovers", "submissions", "favorites", "collections"]);
+const TAB_KINDS = new Set<MediaWorkspaceRoute["kind"]>([
+  "images",
+  "videos",
+  "voiceovers",
+  "submissions",
+  "favorites",
+  "collections",
+]);
 
 export function lastMediaTabKey(userId: string): string {
   return `${LAST_TAB_PREFIX}${userId}`;

@@ -80,6 +80,6 @@ export const ICON_NAMES = [
   "columns",
   "sort",
   "maximize",
-  "resize"
+  "resize",
 ] as const;
-export type IconName = typeof ICON_NAMES[number];
+export type IconName = (typeof ICON_NAMES)[number];

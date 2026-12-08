@@ -1,38 +1,20 @@
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { canUploadMedia } from "./access";
 import { IMAGE_UPLOAD_ACTIONS, measureUsage } from "./boardwalk-usage";
-import {
-  cmsListMedia,
-  cmsUploadMedia,
-  type UploadMediaMetadata,
-  type UploadMediaResponse,
-} from "./functions";
+import { cmsListMedia, cmsUploadMedia, type UploadMediaMetadata, type UploadMediaResponse } from "./functions";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const MAX_MEDIA_UPLOAD_BATCH_FILES = 20;
 
-export const IMAGE_UPLOAD_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/avif",
-]);
+export const IMAGE_UPLOAD_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 
 /** Uncompressed PCM WAV, the voiceover library's format. The server checks the header. */
 export const AUDIO_UPLOAD_MIME_TYPE = "audio/wav";
 
-export const MEDIA_UPLOAD_MIME_TYPES = new Set([
-  ...IMAGE_UPLOAD_MIME_TYPES,
-  "application/pdf",
-  AUDIO_UPLOAD_MIME_TYPE,
-]);
+export const MEDIA_UPLOAD_MIME_TYPES = new Set([...IMAGE_UPLOAD_MIME_TYPES, "application/pdf", AUDIO_UPLOAD_MIME_TYPE]);
 
-export function validateMediaUploadFile(
-  file: File,
-  imagesOnly = false,
-): string | null {
+export function validateMediaUploadFile(file: File, imagesOnly = false): string | null {
   const fileName = file.name.trim();
   if (fileName.length === 0) return "Choose a file with a name.";
   if (fileName.length > 255) {
@@ -40,19 +22,12 @@ export function validateMediaUploadFile(
   }
   const hasInvalidFileNameCharacter = [...fileName].some((character) => {
     const codePoint = character.codePointAt(0) ?? 0;
-    return (
-      character === "/" ||
-      character === "\\" ||
-      codePoint <= 31 ||
-      (codePoint >= 127 && codePoint <= 159)
-    );
+    return character === "/" || character === "\\" || codePoint <= 31 || (codePoint >= 127 && codePoint <= 159);
   });
   if (hasInvalidFileNameCharacter) {
     return "Choose a filename without control characters, slashes, or backslashes.";
   }
-  const acceptedTypes = imagesOnly
-    ? IMAGE_UPLOAD_MIME_TYPES
-    : MEDIA_UPLOAD_MIME_TYPES;
+  const acceptedTypes = imagesOnly ? IMAGE_UPLOAD_MIME_TYPES : MEDIA_UPLOAD_MIME_TYPES;
   if (!acceptedTypes.has(file.type)) {
     return imagesOnly
       ? "Choose a JPEG, PNG, WebP, GIF, or AVIF file."
@@ -87,9 +62,7 @@ export function normalizeMediaTags(value: string | readonly string[]): {
       tags.push(tag);
     }
   }
-  return tags.length > 20
-    ? { tags: [], error: "Use 20 tags or fewer." }
-    : { tags, error: null };
+  return tags.length > 20 ? { tags: [], error: "Use 20 tags or fewer." } : { tags, error: null };
 }
 
 export function defaultMediaUploadCategory(_principal: Principal): string {
@@ -101,10 +74,7 @@ export function authorizedMediaUploadCategory(
   categories: readonly { id: string; active: boolean; canUpload: boolean }[],
 ): string {
   const authorized = categories.filter(
-    (category) =>
-      category.active &&
-      category.canUpload &&
-      canUploadMedia(principal, category.id),
+    (category) => category.active && category.canUpload && canUploadMedia(principal, category.id),
   );
   const preferred = defaultMediaUploadCategory(principal);
   return authorized.find((category) => category.id === preferred)?.id ?? authorized[0]?.id ?? "";
@@ -167,11 +137,7 @@ async function uploadOnce(
   onRateLimitWait?: (seconds: number) => void,
 ): Promise<UploadMediaResponse> {
   try {
-    return await uploadPacedByRateLimit(
-      () => cmsUploadMedia(idToken, file, metadata, signal),
-      signal,
-      onRateLimitWait,
-    );
+    return await uploadPacedByRateLimit(() => cmsUploadMedia(idToken, file, metadata, signal), signal, onRateLimitWait);
   } catch (error) {
     if (isHiddenDuplicate(error)) throw new Error(HIDDEN_DUPLICATE_MESSAGE);
     const assetId = duplicateUploadAssetId(error);

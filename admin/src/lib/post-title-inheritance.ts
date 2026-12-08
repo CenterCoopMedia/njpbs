@@ -4,10 +4,7 @@ export function hasExplicitPostTitle(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
 
-export function effectivePostTitle(
-  override: unknown,
-  header: unknown,
-): string {
+export function effectivePostTitle(override: unknown, header: unknown): string {
   if (hasExplicitPostTitle(override)) return override;
   return typeof header === "string" ? header : "";
 }
@@ -17,9 +14,7 @@ export function effectivePostTitle(
  * groups or sibling fields. Keeping an empty group is intentional: an existing
  * record can send `{ seo: {} }` or `{ social: {} }` as an authoritative clear.
  */
-export function normalizeBlankPostTitleOverrides(
-  record: Record<string, unknown>,
-): Record<string, unknown> {
+export function normalizeBlankPostTitleOverrides(record: Record<string, unknown>): Record<string, unknown> {
   let normalized = record;
 
   for (const groupKey of POST_TITLE_OVERRIDE_GROUPS) {

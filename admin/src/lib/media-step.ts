@@ -31,7 +31,8 @@ export interface ViewerKeyEvent {
 }
 
 // Keys belong to these instead: text entry, choices, media controls and the transcript.
-const OWNS_KEYS = 'input, textarea, select, video, audio, [role="menu"], [role="listbox"], [contenteditable]:not([contenteditable="false"]), [data-viewer-keys="off"]';
+const OWNS_KEYS =
+  'input, textarea, select, video, audio, [role="menu"], [role="listbox"], [contenteditable]:not([contenteditable="false"]), [data-viewer-keys="off"]';
 
 function ownsKeys(target: EventTarget | null): boolean {
   if (typeof Element === "undefined" || !(target instanceof Element)) return false;

@@ -6,7 +6,14 @@ import { registerVideoClip, type VideoIdentity } from "../../lib/video-productio
 import { invalidateVideoSearchCorpus } from "../../lib/video-search-session-cache";
 import { Button, InlineMessage } from "../ui/Primitives";
 
-export function RegisterClipButton({ identity, clipId, attemptId, getIdToken, disabled, onRegistered }: {
+export function RegisterClipButton({
+  identity,
+  clipId,
+  attemptId,
+  getIdToken,
+  disabled,
+  onRegistered,
+}: {
   identity: VideoIdentity;
   clipId: string;
   attemptId: string;
@@ -41,17 +48,37 @@ export function RegisterClipButton({ identity, clipId, attemptId, getIdToken, di
         }
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "The clip could not be saved. Try again.");
+      if (!controller.signal.aborted)
+        setError(failure instanceof Error ? failure.message : "The clip could not be saved. Try again.");
     } finally {
       request.current = undefined;
       if (!controller.signal.aborted) setPending(false);
     }
   }
 
-  return <>
-    <Button aria-disabled={disabled || pending || Boolean(asset) || undefined} aria-busy={pending || undefined}
-      onClick={() => void register()}>{pending ? "Saving clip" : asset ? "Saved to video library" : "Save clip to video library"}</Button>
-    {asset ? <p role="status">Saved <Link to={`${mediaVideosPath(identity.sourceId)}?${new URLSearchParams({ asset: asset.id })}`}>{asset.name}</Link> to the video library.</p> : null}
-    {error ? <InlineMessage tone="error" title="Clip could not be saved">{error}</InlineMessage> : null}
-  </>;
+  return (
+    <>
+      <Button
+        aria-disabled={disabled || pending || Boolean(asset) || undefined}
+        aria-busy={pending || undefined}
+        onClick={() => void register()}
+      >
+        {pending ? "Saving clip" : asset ? "Saved to video library" : "Save clip to video library"}
+      </Button>
+      {asset ? (
+        <p role="status">
+          Saved{" "}
+          <Link to={`${mediaVideosPath(identity.sourceId)}?${new URLSearchParams({ asset: asset.id })}`}>
+            {asset.name}
+          </Link>{" "}
+          to the video library.
+        </p>
+      ) : null}
+      {error ? (
+        <InlineMessage tone="error" title="Clip could not be saved">
+          {error}
+        </InlineMessage>
+      ) : null}
+    </>
+  );
 }

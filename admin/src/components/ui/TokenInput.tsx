@@ -210,9 +210,9 @@ export function TokenInput({
       if (!expanded) return;
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((current) => current < 0
-        ? (step > 0 ? 0 : matches.length - 1)
-        : (current + step + matches.length) % matches.length);
+      setActive((current) =>
+        current < 0 ? (step > 0 ? 0 : matches.length - 1) : (current + step + matches.length) % matches.length,
+      );
       return;
     }
     if (event.key === "Escape" && expanded) {
@@ -276,15 +276,17 @@ export function TokenInput({
         >
           {tokens.map((token, index) => {
             const marked = pending && index === tokens.length - 1;
-            const classes = [
-              "ui-token",
-              token.mixed ? "ui-token-mixed" : null,
-              marked ? "ui-token-pending" : null,
-            ].filter(Boolean).join(" ");
+            const classes = ["ui-token", token.mixed ? "ui-token-mixed" : null, marked ? "ui-token-pending" : null]
+              .filter(Boolean)
+              .join(" ");
             return (
               <span className={classes} key={keys[index]}>
                 <span className="ui-token-value">{token.value}</span>
-                {token.mixed ? <span aria-hidden="true" className="ui-token-mixed-label">mixed</span> : null}
+                {token.mixed ? (
+                  <span aria-hidden="true" className="ui-token-mixed-label">
+                    mixed
+                  </span>
+                ) : null}
                 <button
                   aria-describedby={marked ? statusId : undefined}
                   aria-label={`Remove tag ${token.value}${token.mixed ? ", on some items" : ""}`}
@@ -354,26 +356,30 @@ export function TokenInput({
             id={listId}
             role="listbox"
           >
-            {expanded ? matches.map((item, index) => (
-              <li
-                aria-selected={index === active}
-                className="ui-token-option"
-                id={`${listId}-${index}`}
-                key={item}
-                onMouseDown={() => {
-                  if (commit([item]).accepted > 0) setText("");
-                }}
-                ref={(element) => {
-                  optionRefs.current[index] = element;
-                }}
-                role="option"
-              >
-                {item}
-              </li>
-            )) : null}
+            {expanded
+              ? matches.map((item, index) => (
+                  <li
+                    aria-selected={index === active}
+                    className="ui-token-option"
+                    id={`${listId}-${index}`}
+                    key={item}
+                    onMouseDown={() => {
+                      if (commit([item]).accepted > 0) setText("");
+                    }}
+                    ref={(element) => {
+                      optionRefs.current[index] = element;
+                    }}
+                    role="option"
+                  >
+                    {item}
+                  </li>
+                ))
+              : null}
           </ul>
           {expanded && suggestionsNote ? (
-            <p className="ui-token-note" id={noteId}>{suggestionsNote}</p>
+            <p className="ui-token-note" id={noteId}>
+              {suggestionsNote}
+            </p>
           ) : null}
         </div>
       </div>
@@ -384,9 +390,13 @@ export function TokenInput({
         role="status"
       >
         {status}
-        {announceSuggestions && query && !disabled && !listDismissed ? <span className="sr-only">{
-          expanded ? `${matches.length} suggestions available. Use arrow keys to choose.` : "No matching suggestions."
-        }</span> : null}
+        {announceSuggestions && query && !disabled && !listDismissed ? (
+          <span className="sr-only">
+            {expanded
+              ? `${matches.length} suggestions available. Use arrow keys to choose.`
+              : "No matching suggestions."}
+          </span>
+        ) : null}
       </p>
     </div>
   );

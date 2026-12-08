@@ -47,21 +47,30 @@ export function formatMediaUpdated(value: string | null): string | null {
 }
 
 /** A video's viewing-copy state as a badge label, an optional detail and a tone. */
-export function viewingCopyStatus(asset: SourceMediaAssetSummary): { label: string; detail?: string; tone: StatusTone } {
+export function viewingCopyStatus(asset: SourceMediaAssetSummary): {
+  label: string;
+  detail?: string;
+  tone: StatusTone;
+} {
   const originalPreview = asset.preview === "browser";
   switch (asset.viewingCopy?.state) {
-    case "ready": return { label: "Preview ready", tone: "success" };
-    case "processing": return originalPreview
-      ? { label: "Preparing web copy", detail: "Original preview available", tone: "publishing" }
-      : { label: "Preparing preview", tone: "publishing" };
-    case "failed": return originalPreview
-      ? { label: "Web copy unavailable", detail: "Original preview available", tone: "failed" }
-      : { label: "Preview unavailable", detail: "Original file is safe", tone: "failed" };
-    case "not_prepared": return originalPreview
-      ? { label: "Web copy not prepared", detail: "Original preview available", tone: "neutral" }
-      : { label: "Preview not prepared", detail: "Download original to watch", tone: "neutral" };
-    default: return originalPreview
-      ? { label: "Preview available", tone: "brand" }
-      : { label: "Download to watch", tone: "neutral" };
+    case "ready":
+      return { label: "Preview ready", tone: "success" };
+    case "processing":
+      return originalPreview
+        ? { label: "Preparing web copy", detail: "Original preview available", tone: "publishing" }
+        : { label: "Preparing preview", tone: "publishing" };
+    case "failed":
+      return originalPreview
+        ? { label: "Web copy unavailable", detail: "Original preview available", tone: "failed" }
+        : { label: "Preview unavailable", detail: "Original file is safe", tone: "failed" };
+    case "not_prepared":
+      return originalPreview
+        ? { label: "Web copy not prepared", detail: "Original preview available", tone: "neutral" }
+        : { label: "Preview not prepared", detail: "Download original to watch", tone: "neutral" };
+    default:
+      return originalPreview
+        ? { label: "Preview available", tone: "brand" }
+        : { label: "Download to watch", tone: "neutral" };
   }
 }

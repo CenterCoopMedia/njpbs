@@ -25,7 +25,18 @@ export interface ChipProps {
 
 // One chip for applied filters and tags. The body and the remove control are separate
 // buttons so removing never also reopens the picker, and each has its own name.
-export function Chip({ bodyRef, label, onRemove, onSelect, popup, pressed, property, tabIndex, value, variant = "filter" }: ChipProps) {
+export function Chip({
+  bodyRef,
+  label,
+  onRemove,
+  onSelect,
+  popup,
+  pressed,
+  property,
+  tabIndex,
+  value,
+  variant = "filter",
+}: ChipProps) {
   const name = property ? `${property}: ${value}` : value;
   const content = (
     <>

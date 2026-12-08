@@ -25,18 +25,8 @@ const OwnAuthorPhotoContext = createContext<OwnAuthorPhotoValue>({
   setPhoto: () => undefined,
 });
 
-export function OwnAuthorPhotoProvider({
-  children,
-  value,
-}: {
-  children: ReactNode;
-  value: OwnAuthorPhotoValue;
-}) {
-  return (
-    <OwnAuthorPhotoContext.Provider value={value}>
-      {children}
-    </OwnAuthorPhotoContext.Provider>
-  );
+export function OwnAuthorPhotoProvider({ children, value }: { children: ReactNode; value: OwnAuthorPhotoValue }) {
+  return <OwnAuthorPhotoContext.Provider value={value}>{children}</OwnAuthorPhotoContext.Provider>;
 }
 
 export function useOwnAuthorPhoto(): OwnAuthorPhotoValue {

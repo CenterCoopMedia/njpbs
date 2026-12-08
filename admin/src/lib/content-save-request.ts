@@ -18,7 +18,8 @@ export interface StoredPageContent {
 
 export function assertHomeV2WriterEnabled(pageId: PublicPageId, version: unknown, baseVersion?: number): void {
   if (pageId !== "home" || version !== 2) return;
-  if (!homeLayoutsEnabled()) throw new Error("Version 2 Home editing is not enabled. Its saved draft has been preserved.");
+  if (!homeLayoutsEnabled())
+    throw new Error("Version 2 Home editing is not enabled. Its saved draft has been preserved.");
   if (baseVersion !== undefined && (!Number.isSafeInteger(baseVersion) || baseVersion < 1)) {
     throw new Error("Reload Home before saving its current version.");
   }
@@ -31,30 +32,29 @@ export function storedPageContentFromDocument(
   const hubError = dataHubPageError(pageId, document.dataHubCompositionVersion, document.blocks);
   if (hubError) throw new Error(hubError);
   assertHomeV2WriterEnabled(pageId, document.homeCompositionVersion);
-  if (
-    document.blocks === undefined &&
-    document.homeCompositionVersion === undefined
-  ) {
-    return { blocks: [], ...(document.serviceCompositionVersion === undefined ? {} : { serviceCompositionVersion: document.serviceCompositionVersion }) };
+  if (document.blocks === undefined && document.homeCompositionVersion === undefined) {
+    return {
+      blocks: [],
+      ...(document.serviceCompositionVersion === undefined
+        ? {}
+        : { serviceCompositionVersion: document.serviceCompositionVersion }),
+    };
   }
 
   const parsed = parseBlocks(document.blocks, { pageId, complete: document.status !== "draft" });
   if (!parsed.ok) {
-    throw new Error(
-      "This page's saved content can't be opened for editing. Its stored format looks invalid.",
-    );
+    throw new Error("This page's saved content can't be opened for editing. Its stored format looks invalid.");
   }
-  const compositionError = homeCompositionError(
-    pageId,
-    document.homeCompositionVersion,
-    parsed.blocks,
-    { complete: document.status !== "draft" },
-  );
+  const compositionError = homeCompositionError(pageId, document.homeCompositionVersion, parsed.blocks, {
+    complete: document.status !== "draft",
+  });
   if (compositionError) throw new Error(compositionError);
 
   return {
     blocks: parsed.blocks as AdminBlock[],
-    ...(document.serviceCompositionVersion === undefined ? {} : { serviceCompositionVersion: document.serviceCompositionVersion }),
+    ...(document.serviceCompositionVersion === undefined
+      ? {}
+      : { serviceCompositionVersion: document.serviceCompositionVersion }),
     ...(document.homeCompositionVersion === 1 || document.homeCompositionVersion === 2
       ? { homeCompositionVersion: document.homeCompositionVersion }
       : {}),
@@ -77,18 +77,16 @@ export interface PageBlocksSaveInput {
 export function pageBlocksSaveRequest(input: PageBlocksSaveInput) {
   const { pageId, section, storedPage, blocks, baseVersion } = input;
   const completeBlocks = input.enforcePublicPageOwnership
-    ? blocksForPublicPageSave(
-        pageId,
-        storedPage.blocks,
-        blocks,
-        storedPage.homeCompositionVersion,
-      )
+    ? blocksForPublicPageSave(pageId, storedPage.blocks, blocks, storedPage.homeCompositionVersion)
     : blocks;
   return {
     collection: "cmsPages" as const,
     id: pageId,
-    document: { blocks: completeBlocks, template: section,
-      ...(pageId === "data-hub" ? { dataHubCompositionVersion: 1 } : {}) },
+    document: {
+      blocks: completeBlocks,
+      template: section,
+      ...(pageId === "data-hub" ? { dataHubCompositionVersion: 1 } : {}),
+    },
     baseVersion,
     createOnly: input.createOnly,
     seedFromLegacyPage: input.seedFromLegacyPage,
@@ -99,9 +97,7 @@ export function pageBlocksSaveRequest(input: PageBlocksSaveInput) {
 // The stored save count (#530). An invalid value is never evidence that the editor
 // has read a current revision; the save boundary refuses a missing claim on updates.
 export function readVersion(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1
-    ? value
-    : undefined;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined;
 }
 
 /** A saved legacy document without a version has the explicit first-save claim zero. */

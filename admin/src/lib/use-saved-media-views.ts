@@ -70,11 +70,9 @@ function message(error: unknown): string {
 }
 
 /** One lazy, account-scoped controller shared by Filter and Display. */
-export function useSavedMediaViews(
-  configuration?: SavedMediaViewsConfiguration,
-): SavedMediaViewsController {
+export function useSavedMediaViews(configuration?: SavedMediaViewsConfiguration): SavedMediaViewsController {
   const userId = configuration?.userId ?? null;
-  const session = useMemo(() => userId ? sessionFor(userId) : null, [userId]);
+  const session = useMemo(() => (userId ? sessionFor(userId) : null), [userId]);
   const configurationRef = useRef(configuration);
   configurationRef.current = configuration;
   const [state, setState] = useState<ControllerState>(() => stateFor(session));
@@ -94,13 +92,15 @@ export function useSavedMediaViews(
       return;
     }
     setState({ userId: session.userId, status: "loading", views: [], error: null, busy: false });
-    session.load ??= loadMediaLibraryViews(session.userId).then((value) => {
-      const views = parseSavedMediaViews(value);
-      if (activeSession === session) session.views = views;
-      return views;
-    }).finally(() => {
-      if (activeSession === session) session.load = null;
-    });
+    session.load ??= loadMediaLibraryViews(session.userId)
+      .then((value) => {
+        const views = parseSavedMediaViews(value);
+        if (activeSession === session) session.views = views;
+        return views;
+      })
+      .finally(() => {
+        if (activeSession === session) session.load = null;
+      });
     try {
       const views = await session.load;
       if (activeSession !== session || configurationRef.current?.userId !== session.userId) return;
@@ -111,62 +111,67 @@ export function useSavedMediaViews(
     }
   }, [session]);
 
-  const mutate = useCallback(async (
-    mutation: Parameters<typeof mutateMediaLibraryViews>[1],
-  ): Promise<boolean> => {
-    if (!session || activeSession !== session || mutationRef.current) return false;
-    mutationRef.current = true;
-    setState((current) => ({ ...current, error: null, busy: true }));
-    try {
-      const next = parseSavedMediaViews(await mutateMediaLibraryViews(session.userId, mutation));
-      if (activeSession !== session || configurationRef.current?.userId !== session.userId) return false;
-      session.views = next;
-      setState({ userId: session.userId, status: "ready", views: next, error: null, busy: false });
-      return true;
-    } catch (error) {
-      if (activeSession === session && configurationRef.current?.userId === session.userId) {
-        setState((current) => ({ ...current, error: message(error), busy: false }));
+  const mutate = useCallback(
+    async (mutation: Parameters<typeof mutateMediaLibraryViews>[1]): Promise<boolean> => {
+      if (!session || activeSession !== session || mutationRef.current) return false;
+      mutationRef.current = true;
+      setState((current) => ({ ...current, error: null, busy: true }));
+      try {
+        const next = parseSavedMediaViews(await mutateMediaLibraryViews(session.userId, mutation));
+        if (activeSession !== session || configurationRef.current?.userId !== session.userId) return false;
+        session.views = next;
+        setState({ userId: session.userId, status: "ready", views: next, error: null, busy: false });
+        return true;
+      } catch (error) {
+        if (activeSession === session && configurationRef.current?.userId === session.userId) {
+          setState((current) => ({ ...current, error: message(error), busy: false }));
+        }
+        return false;
+      } finally {
+        mutationRef.current = false;
       }
-      return false;
-    } finally {
-      mutationRef.current = false;
-    }
-  }, [session]);
+    },
+    [session],
+  );
 
-  const save = useCallback(async (name: string, includeDisplay: boolean) => {
-    const current = configurationRef.current;
-    if (!current || !session || activeSession !== session || session.views === null) return false;
-    let view: SavedMediaView;
-    try {
-      view = createSavedMediaView(
-        globalThis.crypto.randomUUID().replaceAll("-", ""),
-        name,
-        current.surface,
-        current.query,
-        includeDisplay ? current.display : undefined,
-      );
-      applySavedMediaViewMutation(session.views, { type: "add", view });
-    } catch (error) {
-      setState((value) => ({ ...value, error: message(error) }));
-      return false;
-    }
-    return mutate({ type: "add", view });
-  }, [mutate, session]);
+  const save = useCallback(
+    async (name: string, includeDisplay: boolean) => {
+      const current = configurationRef.current;
+      if (!current || !session || activeSession !== session || session.views === null) return false;
+      let view: SavedMediaView;
+      try {
+        view = createSavedMediaView(
+          globalThis.crypto.randomUUID().replaceAll("-", ""),
+          name,
+          current.surface,
+          current.query,
+          includeDisplay ? current.display : undefined,
+        );
+        applySavedMediaViewMutation(session.views, { type: "add", view });
+      } catch (error) {
+        setState((value) => ({ ...value, error: message(error) }));
+        return false;
+      }
+      return mutate({ type: "add", view });
+    },
+    [mutate, session],
+  );
 
-  const remove = useCallback(async (id: string) => {
-    const current = configurationRef.current;
-    const selectedKey = current?.currentViewId === id
-      ? `${current.userId}:${current.surface}:${id}`
-      : null;
-    if (selectedKey) missingRef.current = selectedKey;
-    const removed = await mutate({ type: "delete", id });
-    if (removed && selectedKey && configurationRef.current?.currentViewId === id) {
-      configurationRef.current.onMissing("deleted");
-    } else if (!removed && missingRef.current === selectedKey) {
-      missingRef.current = null;
-    }
-    return removed;
-  }, [mutate]);
+  const remove = useCallback(
+    async (id: string) => {
+      const current = configurationRef.current;
+      const selectedKey = current?.currentViewId === id ? `${current.userId}:${current.surface}:${id}` : null;
+      if (selectedKey) missingRef.current = selectedKey;
+      const removed = await mutate({ type: "delete", id });
+      if (removed && selectedKey && configurationRef.current?.currentViewId === id) {
+        configurationRef.current.onMissing("deleted");
+      } else if (!removed && missingRef.current === selectedKey) {
+        missingRef.current = null;
+      }
+      return removed;
+    },
+    [mutate],
+  );
   const apply = useCallback((view: SavedMediaView) => {
     const current = configurationRef.current;
     if (current && view.surface === current.surface) current.onApply(view);
@@ -175,9 +180,7 @@ export function useSavedMediaViews(
 
   const effective = state.userId === userId ? state : stateFor(session);
   const surface = configuration?.surface;
-  const views = surface
-    ? effective.views.filter((view) => view.surface === surface)
-    : [];
+  const views = surface ? effective.views.filter((view) => view.surface === surface) : [];
 
   useEffect(() => {
     const current = configurationRef.current;

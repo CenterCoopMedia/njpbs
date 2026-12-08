@@ -36,22 +36,12 @@ export interface MediaFavoriteState {
   favorite: boolean;
 }
 
-export function listMediaFavorites(
-  token: string | null,
-  query: { cursor?: string; limit?: number } = {},
-) {
+export function listMediaFavorites(token: string | null, query: { cursor?: string; limit?: number } = {}) {
   return postFunction<MediaFavoritePage>("cmsListMediaFavorites", token, query);
 }
 
-export function listMediaFavoriteStates(
-  token: string | null,
-  refs: MediaFavoriteRef[],
-) {
-  return postFunction<{ success: true; states: MediaFavoriteState[] }>(
-    "cmsListMediaFavorites",
-    token,
-    { refs },
-  );
+export function listMediaFavoriteStates(token: string | null, refs: MediaFavoriteRef[]) {
+  return postFunction<{ success: true; states: MediaFavoriteState[] }>("cmsListMediaFavorites", token, { refs });
 }
 
 let writeEpoch = 0;
@@ -76,32 +66,18 @@ async function trackWrite<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function setMediaFavorite(
-  token: string | null,
-  ref: MediaFavoriteRef,
-  favorite: boolean,
-) {
+export async function setMediaFavorite(token: string | null, ref: MediaFavoriteRef, favorite: boolean) {
   return trackWrite(() => writeMediaFavorite(token, ref, favorite));
 }
 
-async function writeMediaFavorite(
-  token: string | null,
-  ref: MediaFavoriteRef,
-  favorite: boolean,
-) {
+async function writeMediaFavorite(token: string | null, ref: MediaFavoriteRef, favorite: boolean) {
   const countsRevision = mediaTabCountsRevision();
   const result = await postFunction<{
     success: true;
     ref: MediaFavoriteRef;
     favorite: boolean;
     changed: boolean;
-  }>(
-    "cmsSetMediaFavorite",
-    token,
-    { ref, favorite },
-    {},
-    { appCheck: true },
-  );
+  }>("cmsSetMediaFavorite", token, { ref, favorite }, {}, { appCheck: true });
   // The response carries no count. The caller's own change moves the shown count by one, and
   // the next counted list load corrects any change made elsewhere.
   if (result.changed === true) adjustMediaFavoritesCount(result.favorite ? 1 : -1, countsRevision);
@@ -109,8 +85,7 @@ async function writeMediaFavorite(
 }
 
 export type MediaFavoriteResult =
-  | (MediaFavoriteState & { changed: boolean })
-  | { ref: MediaFavoriteRef; error: string; status: number };
+  (MediaFavoriteState & { changed: boolean }) | { ref: MediaFavoriteRef; error: string; status: number };
 
 export interface MediaFavoritesResult {
   success: true;
@@ -131,18 +106,9 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function mediaFavoriteRefKey(value: unknown): string | null {
-  if (
-    !plainObject(value) ||
-    typeof value.id !== "string" ||
-    !MEDIA_FAVORITE_ID.test(value.id)
-  ) return null;
+  if (!plainObject(value) || typeof value.id !== "string" || !MEDIA_FAVORITE_ID.test(value.id)) return null;
   const keys = Object.keys(value).sort();
-  if (
-    value.backend === "r2" &&
-    keys.length === 2 &&
-    keys[0] === "backend" &&
-    keys[1] === "id"
-  ) {
+  if (value.backend === "r2" && keys.length === 2 && keys[0] === "backend" && keys[1] === "id") {
     return `r2:${value.id}`;
   }
   if (
@@ -160,15 +126,11 @@ function mediaFavoriteRefKey(value: unknown): string | null {
 }
 
 function validateMediaFavoriteRefs(refs: MediaFavoriteRef[]): void {
-  if (
-    !Array.isArray(refs) ||
-    refs.length < 1 ||
-    refs.length > MAX_MEDIA_FAVORITE_REFS
-  ) {
+  if (!Array.isArray(refs) || refs.length < 1 || refs.length > MAX_MEDIA_FAVORITE_REFS) {
     throw new Error("Favorite batch must contain 1 through 100 media references");
   }
   const keys = refs.map(mediaFavoriteRefKey);
-  if (keys.some(key => key === null)) {
+  if (keys.some((key) => key === null)) {
     throw new Error("Favorite batch contains an invalid media reference");
   }
   if (new Set(keys).size !== keys.length) {
@@ -192,10 +154,7 @@ function validateMediaFavoritesResult(
   }
   for (let index = 0; index < refs.length; index += 1) {
     const item = value.results[index];
-    if (
-      !plainObject(item) ||
-      mediaFavoriteRefKey(item.ref) !== mediaFavoriteRefKey(refs[index])
-    ) {
+    if (!plainObject(item) || mediaFavoriteRefKey(item.ref) !== mediaFavoriteRefKey(refs[index])) {
       throw new Error("Favorite batch response is invalid");
     }
     const success =
@@ -217,9 +176,7 @@ function validateMediaFavoritesResult(
   return value as unknown as MediaFavoritesResult;
 }
 
-export function summarizeMediaFavoritesResult(
-  result: MediaFavoritesResult,
-): MediaFavoritesResultSummary {
+export function summarizeMediaFavoritesResult(result: MediaFavoritesResult): MediaFavoritesResultSummary {
   const changedRefs: MediaFavoriteRef[] = [];
   const failedResults: MediaFavoritesResultSummary["failedResults"] = [];
   for (const item of result.results) {
@@ -232,11 +189,7 @@ export function summarizeMediaFavoritesResult(
   return { changedRefs, failedResults };
 }
 
-export async function setMediaFavorites(
-  token: string | null,
-  refs: MediaFavoriteRef[],
-  favorite: boolean,
-) {
+export async function setMediaFavorites(token: string | null, refs: MediaFavoriteRef[], favorite: boolean) {
   if (typeof favorite !== "boolean") {
     throw new Error("Favorite state must be true or false");
   }
@@ -244,11 +197,7 @@ export async function setMediaFavorites(
   return trackWrite(() => writeMediaFavorites(token, refs, favorite));
 }
 
-async function writeMediaFavorites(
-  token: string | null,
-  refs: MediaFavoriteRef[],
-  favorite: boolean,
-) {
+async function writeMediaFavorites(token: string | null, refs: MediaFavoriteRef[], favorite: boolean) {
   const countsRevision = mediaTabCountsRevision();
   const response = await postFunction<unknown>(
     "cmsSetMediaFavorites",

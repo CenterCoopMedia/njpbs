@@ -1,7 +1,4 @@
-import {
-  CostLedgerSurface,
-  type CostLedgerView,
-} from "../routes/CostLedgerRoute";
+import { CostLedgerSurface, type CostLedgerView } from "../routes/CostLedgerRoute";
 import costLedgerStyles from "../routes/CostLedgerRoute.css?inline";
 
 const COST_LEDGER_SPECIMEN: CostLedgerView = {
@@ -138,13 +135,7 @@ const COST_LEDGER_SPECIMEN: CostLedgerView = {
     { id: "2026-09", status: "open" },
   ],
   hardware: {
-    machines: [
-      "node-services",
-      "node-compute",
-      "node-gpu-a",
-      "node-gpu-b",
-      "node-offsite",
-    ].map((id) => ({
+    machines: ["node-services", "node-compute", "node-gpu-a", "node-gpu-b", "node-offsite"].map((id) => ({
       id,
       label: id,
       purchaseCents: 220000,
@@ -159,17 +150,12 @@ const COST_LEDGER_SPECIMEN: CostLedgerView = {
 };
 
 export function CostLedgerGallery({ loading = false }: { loading?: boolean }) {
-  const load = loading
-    ? () => new Promise<CostLedgerView>(() => {})
-    : async () => COST_LEDGER_SPECIMEN;
+  const load = loading ? () => new Promise<CostLedgerView>(() => {}) : async () => COST_LEDGER_SPECIMEN;
 
   return (
     <>
       <style>{costLedgerStyles}</style>
-      <CostLedgerSurface
-        load={load}
-        mutate={async () => ({ success: true })}
-      />
+      <CostLedgerSurface load={load} mutate={async () => ({ success: true })} />
     </>
   );
 }

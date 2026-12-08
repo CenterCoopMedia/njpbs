@@ -91,7 +91,10 @@ export interface PluginSelection {
   commit: string;
 }
 
-export interface PluginFileProblem { path: string; repair: string }
+export interface PluginFileProblem {
+  path: string;
+  repair: string;
+}
 
 export interface PluginInstallReview {
   repository: string;
@@ -147,7 +150,10 @@ export interface PluginRequest {
 }
 
 /** Every open request up to the server's cap; `more` says the oldest were left out. */
-export interface PluginRequestList { requests: PluginRequest[]; more: boolean }
+export interface PluginRequestList {
+  requests: PluginRequest[];
+  more: boolean;
+}
 
 export interface PluginConnection {
   pluginId: string;
@@ -186,48 +192,94 @@ export interface PluginApi {
   status(pluginId: string): Promise<PluginStatus>;
   preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
   reviewInstall(link: string): Promise<PluginInstallReview>;
-  install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
+  install(input: {
+    repository: string;
+    repositoryId: number;
+    commit: string;
+    screenAudience: AccessTier;
+  }): Promise<PluginRecord>;
   checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
   reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;
   startUpdateBuild(input: { pluginId: string; tag: string; commit: string }): Promise<PluginIntakeRun>;
-  applyUpdate(input: { pluginId: string; versionId: string; digest: string; baseVersion: number }): Promise<PluginRecord>;
+  applyUpdate(input: {
+    pluginId: string;
+    versionId: string;
+    digest: string;
+    baseVersion: number;
+  }): Promise<PluginRecord>;
   ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
   requests(): Promise<PluginRequestList>;
   dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
-  connect(input: { pluginId: string; datasetKey: string; datasetId: string; baseVersion: number }): Promise<PluginConnection>;
-  connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number; pendingDigest?: string }): Promise<PluginConnection>;
+  connect(input: {
+    pluginId: string;
+    datasetKey: string;
+    datasetId: string;
+    baseVersion: number;
+  }): Promise<PluginConnection>;
+  connection(input: {
+    action: ConnectionAction;
+    pluginId: string;
+    datasetKey: string;
+    baseVersion: number;
+    pendingDigest?: string;
+  }): Promise<PluginConnection>;
 }
 
 export function pluginApi(getToken: () => Promise<string>): PluginApi {
   async function request<T>(body: Record<string, unknown>, write = false) {
-    return postFunction<T>("cmsPlugins", await getToken(), body, {}, { operation: write ? "content-write" : "content-list" });
+    return postFunction<T>(
+      "cmsPlugins",
+      await getToken(),
+      body,
+      {},
+      { operation: write ? "content-write" : "content-list" },
+    );
   }
   return {
-    list: cursor => request<{ plugins: PluginStatus[]; nextCursor: string | null }>({ action: "list", cursor }),
-    icon: pluginId => request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then(result => result.icon),
-    status: pluginId => request<PluginStatus>({ action: "status", pluginId }),
-    preview: input => request<{ preview: PluginPreview }>({ action: "preview", ...input }).then(result => result.preview),
-    reviewInstall: link => request<PluginInstallReview>({ action: "checkInstall", link }),
-    install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
-    checkUpdate: pluginId => request<{ update: PluginUpdateCheck }>({ action: "checkUpdate", pluginId }).then(result => result.update),
-    reviewUpdate: input => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),
-    startUpdateBuild: input => request<{ run: PluginIntakeRun }>({ action: "startUpdateBuild", ...input }, true).then(result => result.run),
-    applyUpdate: input => request<{ plugin: PluginRecord }>({ action: "applyUpdate", ...input }, true).then(result => result.plugin),
-    ask: input => request<{ request: PluginRequest }>({ action: "request", ...input }, true).then(result => result.request),
+    list: (cursor) => request<{ plugins: PluginStatus[]; nextCursor: string | null }>({ action: "list", cursor }),
+    icon: (pluginId) =>
+      request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then((result) => result.icon),
+    status: (pluginId) => request<PluginStatus>({ action: "status", pluginId }),
+    preview: (input) =>
+      request<{ preview: PluginPreview }>({ action: "preview", ...input }).then((result) => result.preview),
+    reviewInstall: (link) => request<PluginInstallReview>({ action: "checkInstall", link }),
+    install: (input) =>
+      request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(
+        (result) => result.plugin,
+      ),
+    checkUpdate: (pluginId) =>
+      request<{ update: PluginUpdateCheck }>({ action: "checkUpdate", pluginId }).then((result) => result.update),
+    reviewUpdate: (input) => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),
+    startUpdateBuild: (input) =>
+      request<{ run: PluginIntakeRun }>({ action: "startUpdateBuild", ...input }, true).then((result) => result.run),
+    applyUpdate: (input) =>
+      request<{ plugin: PluginRecord }>({ action: "applyUpdate", ...input }, true).then((result) => result.plugin),
+    ask: (input) =>
+      request<{ request: PluginRequest }>({ action: "request", ...input }, true).then((result) => result.request),
     requests: () => request<PluginRequestList>({ action: "requests" }),
-    dismissRequest: input => request<{ dismissed: string }>({ action: "dismissRequest", ...input }, true).then(() => undefined),
-    setEnabled: ({ pluginId, enabled, baseVersion }) => request<{ plugin: PluginRecord }>(
-      { action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(result => result.plugin),
-    connect: input => request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(result => result.connection),
-    connection: input => request<{ connection: PluginConnection }>(input, true).then(result => result.connection),
+    dismissRequest: (input) =>
+      request<{ dismissed: string }>({ action: "dismissRequest", ...input }, true).then(() => undefined),
+    setEnabled: ({ pluginId, enabled, baseVersion }) =>
+      request<{ plugin: PluginRecord }>({ action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(
+        (result) => result.plugin,
+      ),
+    connect: (input) =>
+      request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(
+        (result) => result.connection,
+      ),
+    connection: (input) => request<{ connection: PluginConnection }>(input, true).then((result) => result.connection),
   };
 }
 
 /** A connection whose pending feed waits for one staff approval, as the server decides it. */
 export function awaitsApproval(connection: PluginConnection): boolean {
-  return Boolean(connection.pendingCommit) && !connection.paused && !connection.lastHoldReason
-    && connection.authorizedConfigRevision !== connection.configRevision;
+  return (
+    Boolean(connection.pendingCommit) &&
+    !connection.paused &&
+    !connection.lastHoldReason &&
+    connection.authorizedConfigRevision !== connection.configRevision
+  );
 }
 
 /** What each manifest permission lets the plugin do, in plain words for the install dialog and detail view. */

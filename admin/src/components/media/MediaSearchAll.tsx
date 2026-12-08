@@ -67,7 +67,11 @@ function withQuery(path: string, q: string, id: string): string {
   return `${path}?${new URLSearchParams({ q, asset: id })}`;
 }
 
-interface KindResult { hits: Hit[]; complete: boolean; sourcesUnavailable: boolean }
+interface KindResult {
+  hits: Hit[];
+  complete: boolean;
+  sourcesUnavailable: boolean;
+}
 
 /**
  * Reads pages until there are enough records or the search ends. `complete` is false when
@@ -101,41 +105,59 @@ function libraryHit(asset: MediaAssetSummary, q: string): Hit {
     name: asset.name,
     kindLabel: audio ? "Audio" : image ? "Image" : "Document",
     icon: audio ? "microphone" : image ? "image" : "file",
-    thumbnail: image ? asset.thumbnails?.[0]?.url ?? asset.url : null,
+    thumbnail: image ? (asset.thumbnails?.[0]?.url ?? asset.url) : null,
     to: withQuery(audio ? mediaVoiceoversPath() : mediaImagesPath(), q, asset.id),
   };
 }
 
 async function loadLibrary(
-  getIdToken: () => Promise<string>, q: string, kinds: MediaAssetKind[], signal: AbortSignal,
+  getIdToken: () => Promise<string>,
+  q: string,
+  kinds: MediaAssetKind[],
+  signal: AbortSignal,
 ): Promise<KindResult> {
   type Page = Awaited<ReturnType<typeof cmsListMedia>>;
-  const { records, complete } = await firstRecords<MediaAssetSummary, Page>(async (cursor) => cmsListMedia(
-    await getIdToken(),
-    { ...DEFAULT_MEDIA_QUERY, q, kinds, pageSize: MEDIA_SEARCH_ALL_HITS, ...(cursor ? { cursor } : {}) },
+  const { records, complete } = await firstRecords<MediaAssetSummary, Page>(
+    async (cursor) =>
+      cmsListMedia(
+        await getIdToken(),
+        { ...DEFAULT_MEDIA_QUERY, q, kinds, pageSize: MEDIA_SEARCH_ALL_HITS, ...(cursor ? { cursor } : {}) },
+        signal,
+      ),
     signal,
-  ), signal);
+  );
   return { hits: records.map((asset) => libraryHit(asset, q)), complete, sourcesUnavailable: false };
 }
 
 async function loadVideos(getIdToken: () => Promise<string>, q: string, signal: AbortSignal): Promise<KindResult> {
   type VideoRecord = MediaSearchPage["records"][number];
-  const { pages, records, complete } = await firstRecords<VideoRecord, MediaSearchPage>(async (cursor) => searchMedia(
-    await getIdToken(),
-    { q: q.slice(0, VIDEO_QUERY_LIMIT), limit: MEDIA_SEARCH_ALL_HITS, ...(cursor ? { cursor } : {}) },
+  const { pages, records, complete } = await firstRecords<VideoRecord, MediaSearchPage>(
+    async (cursor) =>
+      searchMedia(
+        await getIdToken(),
+        { q: q.slice(0, VIDEO_QUERY_LIMIT), limit: MEDIA_SEARCH_ALL_HITS, ...(cursor ? { cursor } : {}) },
+        signal,
+      ),
     signal,
-  ), signal);
+  );
   // cmsSearchMedia answers 200 when one source fails, and marks that source unavailable.
   const sourcesUnavailable = pages.some((page) => page.sources.some((source) => source.status === "unavailable"));
-  return { complete, sourcesUnavailable, hits: records.map((record): Hit => ({
-    id: record.id,
-    name: record.name,
-    kindLabel: "Video",
-    icon: "video",
-    thumbnail: null,
-    to: withQuery(record.sourceId === PRIMARY_VIDEO_SOURCE ? mediaVideosPath() : mediaVideosPath(record.sourceId),
-      q, record.id),
-  })) };
+  return {
+    complete,
+    sourcesUnavailable,
+    hits: records.map((record): Hit => ({
+      id: record.id,
+      name: record.name,
+      kindLabel: "Video",
+      icon: "video",
+      thumbnail: null,
+      to: withQuery(
+        record.sourceId === PRIMARY_VIDEO_SOURCE ? mediaVideosPath() : mediaVideosPath(record.sourceId),
+        q,
+        record.id,
+      ),
+    })),
+  };
 }
 
 // The "All media" results under a media tab's search box. One query finds images,
@@ -151,7 +173,9 @@ export function MediaSearchAll({ getIdToken, principal, query }: MediaSearchAllP
   tokenRef.current = getIdToken;
   const [filter, setFilter] = useState<KindFilter>("all");
   const [results, setResults] = useState<Record<MediaSearchAllKind, KindState>>(() => ({
-    images: { status: "loading" }, videos: { status: "loading" }, audio: { status: "loading" },
+    images: { status: "loading" },
+    videos: { status: "loading" },
+    audio: { status: "loading" },
   }));
 
   useEffect(() => {
@@ -162,7 +186,8 @@ export function MediaSearchAll({ getIdToken, principal, query }: MediaSearchAllP
       setResults((current) => ({ ...current, [kind]: { status: "loading" } }));
       load().then(
         (result) => {
-          if (!controller.signal.aborted) setResults((current) => ({ ...current, [kind]: { status: "ready", ...result } }));
+          if (!controller.signal.aborted)
+            setResults((current) => ({ ...current, [kind]: { status: "ready", ...result } }));
         },
         (error: unknown) => {
           if (controller.signal.aborted) return;
@@ -192,13 +217,17 @@ export function MediaSearchAll({ getIdToken, principal, query }: MediaSearchAllP
   return (
     <section aria-labelledby={headingId} className="media-search-all">
       <div className="media-search-all-header">
-        <h3 className="media-search-all-title" id={headingId}>All media</h3>
+        <h3 className="media-search-all-title" id={headingId}>
+          All media
+        </h3>
         {available.length > 1 ? (
           <SegmentedControl
             label="Show kind"
             onChange={setFilter}
-            options={[{ value: "all" as const, label: "All" },
-              ...available.map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))]}
+            options={[
+              { value: "all" as const, label: "All" },
+              ...available.map((kind) => ({ value: kind, label: KIND_LABELS[kind] })),
+            ]}
             value={shownFilter}
           />
         ) : null}
@@ -209,34 +238,50 @@ export function MediaSearchAll({ getIdToken, principal, query }: MediaSearchAllP
           const groupId = `${headingId}-${kind}`;
           return (
             <div aria-labelledby={groupId} className="media-search-all-group" key={kind} role="group">
-              <h4 className="media-search-all-group-title" id={groupId}>{KIND_LABELS[kind]}</h4>
-              {state.status === "loading" ? <p className="media-search-all-note" role="status">Searching {KIND_LABELS[kind].toLowerCase()}.</p>
-                : state.status === "error" ? <p className="media-search-all-note" role="alert">{ERROR_MESSAGES[kind]}</p>
-                : state.status === "ready" && state.hits.length === 0 ? (
-                  <p className="media-search-all-note">
-                    {state.sourcesUnavailable ? SOURCES_UNAVAILABLE_MESSAGE
-                      : state.complete ? EMPTY_MESSAGES[kind] : INCOMPLETE_MESSAGES[kind]}
-                  </p>
-                ) : state.status === "ready" ? (
-                  <>
-                    <ul className="media-search-all-list">
-                      {state.hits.map((hit) => (
-                        <li key={hit.id}>
-                          <Link className="media-search-all-hit" to={hit.to}>
-                            <span aria-hidden="true" className="media-search-all-thumb">
-                              {hit.thumbnail ? <img alt="" decoding="async" loading="lazy" src={hit.thumbnail} />
-                                : <Icon name={hit.icon} />}
-                            </span>
-                            <span className="media-search-all-name">{hit.name}</span>
-                            <span className="media-search-all-kind">{hit.kindLabel}</span>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                    {state.sourcesUnavailable ? <p className="media-search-all-note">{SOURCES_UNAVAILABLE_MESSAGE}</p> : null}
-                    {state.complete ? null : <p className="media-search-all-note">{INCOMPLETE_MESSAGES[kind]}</p>}
-                  </>
-                ) : null}
+              <h4 className="media-search-all-group-title" id={groupId}>
+                {KIND_LABELS[kind]}
+              </h4>
+              {state.status === "loading" ? (
+                <p className="media-search-all-note" role="status">
+                  Searching {KIND_LABELS[kind].toLowerCase()}.
+                </p>
+              ) : state.status === "error" ? (
+                <p className="media-search-all-note" role="alert">
+                  {ERROR_MESSAGES[kind]}
+                </p>
+              ) : state.status === "ready" && state.hits.length === 0 ? (
+                <p className="media-search-all-note">
+                  {state.sourcesUnavailable
+                    ? SOURCES_UNAVAILABLE_MESSAGE
+                    : state.complete
+                      ? EMPTY_MESSAGES[kind]
+                      : INCOMPLETE_MESSAGES[kind]}
+                </p>
+              ) : state.status === "ready" ? (
+                <>
+                  <ul className="media-search-all-list">
+                    {state.hits.map((hit) => (
+                      <li key={hit.id}>
+                        <Link className="media-search-all-hit" to={hit.to}>
+                          <span aria-hidden="true" className="media-search-all-thumb">
+                            {hit.thumbnail ? (
+                              <img alt="" decoding="async" loading="lazy" src={hit.thumbnail} />
+                            ) : (
+                              <Icon name={hit.icon} />
+                            )}
+                          </span>
+                          <span className="media-search-all-name">{hit.name}</span>
+                          <span className="media-search-all-kind">{hit.kindLabel}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                  {state.sourcesUnavailable ? (
+                    <p className="media-search-all-note">{SOURCES_UNAVAILABLE_MESSAGE}</p>
+                  ) : null}
+                  {state.complete ? null : <p className="media-search-all-note">{INCOMPLETE_MESSAGES[kind]}</p>}
+                </>
+              ) : null}
             </div>
           );
         })}

@@ -1,11 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ExitSaveOutcome } from "../lib/exit-save";
-import {
-  can,
-  canEditContent,
-  type Principal,
-  type Resource,
-} from "../../../packages/content-core/src/rbac";
+import { can, canEditContent, type Principal, type Resource } from "../../../packages/content-core/src/rbac";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
 import type { LifecycleAction } from "../lib/functions";
@@ -22,19 +17,11 @@ import {
   useRegisterContentQuickEditGuard,
   type ContentQuickActionsApi,
 } from "../context/ContentQuickActionsContext";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  StatusBadge,
-  Textarea,
-  TextInput,
-} from "./ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 
 export type ContentQuickEditTarget =
-  | { kind: "page"; pageId: PublicPageId }
-  | { kind: ActiveRecordKind; recordId: string };
+  { kind: "page"; pageId: PublicPageId } | { kind: ActiveRecordKind; recordId: string };
 
 interface ContentQuickEditProps {
   restoreOnly?: boolean;
@@ -105,8 +92,7 @@ const LIFECYCLE_ACTIONS: Record<string, readonly QuickLifecycleAction[]> = {
     {
       action: "restore",
       label: "Restore to draft",
-      confirmation:
-        "Restore this deleted content as a draft. This does not publish it.",
+      confirmation: "Restore this deleted content as a draft. This does not publish it.",
       success: "Restored to draft.",
     },
   ],
@@ -117,9 +103,7 @@ function readString(value: unknown): string {
 }
 
 function readVersion(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
-    ? value
-    : undefined;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : undefined;
 }
 
 function valuesFromDocument(
@@ -144,15 +128,10 @@ function valuesFromDocument(
 }
 
 function targetKey(target: ContentQuickEditTarget): string {
-  return target.kind === "page"
-    ? `page:${target.pageId}`
-    : `${target.kind}:${target.recordId}`;
+  return target.kind === "page" ? `page:${target.pageId}` : `${target.kind}:${target.recordId}`;
 }
 
-function resourceFor(
-  target: ContentQuickEditTarget,
-  document: Record<string, unknown>,
-): Resource {
+function resourceFor(target: ContentQuickEditTarget, document: Record<string, unknown>): Resource {
   if (target.kind === "page") {
     return pageLifecycleResource(target.pageId, {
       expectedAbsent: false,
@@ -164,11 +143,7 @@ function resourceFor(
   return recordLifecycleResource(document);
 }
 
-function permitted(
-  action: LifecycleAction,
-  principal: Principal,
-  resource: Resource,
-): boolean {
+function permitted(action: LifecycleAction, principal: Principal, resource: Resource): boolean {
   if (action === "edit") return canEditContent(principal, resource);
   if (action === "unschedule") {
     return can(principal, "content.publish", resource);
@@ -186,9 +161,7 @@ async function loadDocument(
   api: ContentQuickActionsApi,
   target: ContentQuickEditTarget,
 ): Promise<Record<string, unknown> | null> {
-  return target.kind === "page"
-    ? api.loadPage(target.pageId)
-    : api.loadRecord(target.kind, target.recordId);
+  return target.kind === "page" ? api.loadPage(target.pageId) : api.loadRecord(target.kind, target.recordId);
 }
 
 export function ContentQuickEdit({
@@ -198,8 +171,7 @@ export function ContentQuickEdit({
   persistentEditorDirty = false,
   onDocumentChange,
 }: ContentQuickEditProps) {
-  const restoreOnly =
-    requestedRestoreOnly || (target.kind !== "page" && target.kind !== "post");
+  const restoreOnly = requestedRestoreOnly || (target.kind !== "page" && target.kind !== "post");
   const api = useContentQuickActions();
   const headingId = useId();
   const confirmationId = useId();
@@ -216,8 +188,7 @@ export function ContentQuickEdit({
   });
   const [saving, setSaving] = useState(false);
   const [changingStatus, setChangingStatus] = useState(false);
-  const [pendingAction, setPendingAction] =
-    useState<QuickLifecycleAction | null>(null);
+  const [pendingAction, setPendingAction] = useState<QuickLifecycleAction | null>(null);
   const [message, setMessage] = useState<{
     tone: "success" | "error" | "info";
     title: string;
@@ -241,8 +212,11 @@ export function ContentQuickEdit({
         }
         setValues(valuesFromDocument(target, document, fallbackLabel.current));
         setLoadState({ status: "ready", document });
-        if (restoreOnly && document.status === "archived" &&
-          permitted("restore", api.principal, resourceFor(target, document))) {
+        if (
+          restoreOnly &&
+          document.status === "archived" &&
+          permitted("restore", api.principal, resourceFor(target, document))
+        ) {
           setPendingAction(LIFECYCLE_ACTIONS.archived[0]);
         }
       })
@@ -250,10 +224,7 @@ export function ContentQuickEdit({
         if (cancelled) return;
         setLoadState({
           status: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Quick edit could not load this content.",
+          message: error instanceof Error ? error.message : "Quick edit could not load this content.",
         });
       });
     return () => {
@@ -263,10 +234,7 @@ export function ContentQuickEdit({
 
   const document = loadState.status === "ready" ? loadState.document : null;
   const baseline = useMemo(
-    () =>
-      document
-        ? valuesFromDocument(target, document, fallbackLabel.current)
-        : null,
+    () => (document ? valuesFromDocument(target, document, fallbackLabel.current) : null),
     [document, key],
   );
   const dirty = baseline
@@ -277,17 +245,11 @@ export function ContentQuickEdit({
   const version = document ? readVersion(document.version) : undefined;
   const status = document ? readString(document.status) : "";
   const resource = document ? resourceFor(target, document) : {};
-  const lifecycleActions = Object.prototype.hasOwnProperty.call(
-    LIFECYCLE_ACTIONS,
-    status,
-  )
+  const lifecycleActions = Object.prototype.hasOwnProperty.call(LIFECYCLE_ACTIONS, status)
     ? LIFECYCLE_ACTIONS[status]
     : [];
-  const actions = document && api
-    ? lifecycleActions.filter((candidate) =>
-        permitted(candidate.action, api.principal, resource),
-      )
-    : [];
+  const actions =
+    document && api ? lifecycleActions.filter((candidate) => permitted(candidate.action, api.principal, resource)) : [];
   const saveDecision = useMemo(() => {
     if (!api || !document) return null;
     return target.kind === "page"
@@ -302,8 +264,7 @@ export function ContentQuickEdit({
   const metadataAllowed = !restoreOnly && saveDecision?.allowed === true;
   const busy = saving || changingStatus;
   const metadataDisabled = busy || !metadataAllowed || version === undefined;
-  const lifecycleDisabled =
-    busy || dirty || persistentEditorDirty || version === undefined;
+  const lifecycleDisabled = busy || dirty || persistentEditorDirty || version === undefined;
 
   function adoptDocument(next: Record<string, unknown>) {
     setValues(valuesFromDocument(target, next, fallbackLabel.current));
@@ -366,17 +327,11 @@ export function ContentQuickEdit({
       });
       return { status: "saved" };
     } catch (error) {
-      const conflict =
-        typeof error === "object" &&
-        error !== null &&
-        (error as { status?: unknown }).status === 409;
+      const conflict = typeof error === "object" && error !== null && (error as { status?: unknown }).status === 409;
       setMessage({
         tone: "error",
         title: "Quick edits were not saved",
-        copy:
-          error instanceof Error
-            ? error.message
-            : "The save failed. Reload quick edit and try again.",
+        copy: error instanceof Error ? error.message : "The save failed. Reload quick edit and try again.",
         conflict,
       });
       return { status: "failed" };
@@ -385,18 +340,8 @@ export function ContentQuickEdit({
     }
   }
 
-  async function confirmStatusChange(
-    action: QuickLifecycleAction | null = pendingAction,
-  ) {
-    if (
-      !api ||
-      !document ||
-      !action ||
-      busy ||
-      dirty ||
-      persistentEditorDirty ||
-      version === undefined
-    ) {
+  async function confirmStatusChange(action: QuickLifecycleAction | null = pendingAction) {
+    if (!api || !document || !action || busy || dirty || persistentEditorDirty || version === undefined) {
       return;
     }
     setChangingStatus(true);
@@ -417,17 +362,11 @@ export function ContentQuickEdit({
         copy: success,
       });
     } catch (error) {
-      const conflict =
-        typeof error === "object" &&
-        error !== null &&
-        (error as { status?: unknown }).status === 409;
+      const conflict = typeof error === "object" && error !== null && (error as { status?: unknown }).status === 409;
       setMessage({
         tone: "error",
         title: "Status was not changed",
-        copy:
-          error instanceof Error
-            ? error.message
-            : "The lifecycle request failed. Reload quick edit and try again.",
+        copy: error instanceof Error ? error.message : "The lifecycle request failed. Reload quick edit and try again.",
         conflict,
       });
     } finally {
@@ -449,10 +388,7 @@ export function ContentQuickEdit({
       <div className="content-quick-edit-loading">
         <LoadingIndicator
           label="Loading quick edit"
-          stages={[
-            "Fetching the saved metadata for this item",
-            "Checking its current status and version",
-          ]}
+          stages={["Fetching the saved metadata for this item", "Checking its current status and version"]}
         />
       </div>
     );
@@ -478,19 +414,17 @@ export function ContentQuickEdit({
   }
 
   return (
-    <section
-      className="content-quick-edit"
-      aria-busy={busy || undefined}
-      aria-labelledby={headingId}
-    >
+    <section className="content-quick-edit" aria-busy={busy || undefined} aria-labelledby={headingId}>
       <div className="content-quick-edit-heading">
         <div>
           <h3 id={headingId}>{restoreOnly ? "Restore deleted content" : "Quick edit"}</h3>
-          <p>{restoreOnly ? "Restore this item to the main list as a draft. This does not publish it." : "Change common metadata and use valid workflow transitions in place."}</p>
+          <p>
+            {restoreOnly
+              ? "Restore this item to the main list as a draft. This does not publish it."
+              : "Change common metadata and use valid workflow transitions in place."}
+          </p>
         </div>
-        <StatusBadge tone={contentStatusTone(status)}>
-          {displayContentStatus(status)}
-        </StatusBadge>
+        <StatusBadge tone={contentStatusTone(status)}>{displayContentStatus(status)}</StatusBadge>
       </div>
 
       {!restoreOnly && !metadataAllowed && saveDecision && !saveDecision.allowed ? (
@@ -499,113 +433,115 @@ export function ContentQuickEdit({
         </InlineMessage>
       ) : null}
 
-      {!restoreOnly ? <form
-        className="content-quick-edit-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void saveMetadata();
-        }}
-      >
-        {target.kind === "page" && target.pageId === "data-hub" ? (
-          <p className="content-quick-edit-note content-quick-edit-wide-field">
-            These fields set browser and link metadata. Use the Page editor's Page introduction section for the visible heading and opening text.
-          </p>
-        ) : null}
-        <label>
-          <span>Title</span>
-          <TextInput
-            disabled={metadataDisabled}
-            value={values.title}
-            onChange={(event) => {
-              setValues((current) => ({ ...current, title: event.target.value }));
-              setMessage(null);
-            }}
-          />
-        </label>
-        {target.kind === "page" ? (
-          <label className="content-quick-edit-wide-field">
-            <span>Description</span>
-            <Textarea
+      {!restoreOnly ? (
+        <form
+          className="content-quick-edit-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveMetadata();
+          }}
+        >
+          {target.kind === "page" && target.pageId === "data-hub" ? (
+            <p className="content-quick-edit-note content-quick-edit-wide-field">
+              These fields set browser and link metadata. Use the Page editor's Page introduction section for the
+              visible heading and opening text.
+            </p>
+          ) : null}
+          <label>
+            <span>Title</span>
+            <TextInput
               disabled={metadataDisabled}
-              rows={3}
-              value={values.description}
+              value={values.title}
               onChange={(event) => {
-                setValues((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }));
+                setValues((current) => ({ ...current, title: event.target.value }));
                 setMessage(null);
               }}
             />
           </label>
-        ) : (
-          <label className="content-quick-edit-wide-field">
-            <span>Summary</span>
-            <Textarea
-              disabled={metadataDisabled}
-              rows={3}
-              value={values.summary}
-              onChange={(event) => {
-                setValues((current) => ({ ...current, summary: event.target.value }));
-                setMessage(null);
-              }}
+          {target.kind === "page" ? (
+            <label className="content-quick-edit-wide-field">
+              <span>Description</span>
+              <Textarea
+                disabled={metadataDisabled}
+                rows={3}
+                value={values.description}
+                onChange={(event) => {
+                  setValues((current) => ({
+                    ...current,
+                    description: event.target.value,
+                  }));
+                  setMessage(null);
+                }}
+              />
+            </label>
+          ) : (
+            <label className="content-quick-edit-wide-field">
+              <span>Summary</span>
+              <Textarea
+                disabled={metadataDisabled}
+                rows={3}
+                value={values.summary}
+                onChange={(event) => {
+                  setValues((current) => ({ ...current, summary: event.target.value }));
+                  setMessage(null);
+                }}
+              />
+            </label>
+          )}
+          <div className="content-quick-edit-save content-quick-edit-wide-field">
+            <AsyncActionButton
+              variant="primary"
+              disabled={!dirty || busy || !metadataAllowed || version === undefined}
+              label="Save quick edits"
+              pending={saving}
+              pendingAnnouncement="Saving quick edits."
+              pendingLabel="Saving…"
+              onClick={() => void saveMetadata()}
             />
-          </label>
-        )}
-        <div className="content-quick-edit-save content-quick-edit-wide-field">
-          <AsyncActionButton
-            variant="primary"
-            disabled={!dirty || busy || !metadataAllowed || version === undefined}
-            label="Save quick edits"
-            pending={saving}
-            pendingAnnouncement="Saving quick edits."
-            pendingLabel="Saving…"
-            onClick={() => void saveMetadata()}
-          />
-          {dirty ? (
-            <Button
-              disabled={busy}
-              onClick={() => {
-                if (baseline) setValues(baseline);
-                setMessage(null);
-              }}
-            >
-              Discard field changes
-            </Button>
-          ) : null}
-          {version === undefined ? (
-            <span className="content-quick-edit-note">
-              Open the full editor before changing a legacy record with no saved version.
-            </span>
-          ) : null}
-        </div>
-      </form> : null}
+            {dirty ? (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  if (baseline) setValues(baseline);
+                  setMessage(null);
+                }}
+              >
+                Discard field changes
+              </Button>
+            ) : null}
+            {version === undefined ? (
+              <span className="content-quick-edit-note">
+                Open the full editor before changing a legacy record with no saved version.
+              </span>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
 
       <div className="content-quick-edit-workflow">
-        {!restoreOnly ? <div>
-          <h4>Lifecycle</h4>
-          <p>
-            Quick edit never bypasses review, publication, archive, or permission rules.
-          </p>
-        </div> : null}
+        {!restoreOnly ? (
+          <div>
+            <h4>Lifecycle</h4>
+            <p>Quick edit never bypasses review, publication, archive, or permission rules.</p>
+          </div>
+        ) : null}
         {persistentEditorDirty ? (
-          <p className="content-quick-edit-note">
-            Save or discard the full editor draft before changing status here.
-          </p>
+          <p className="content-quick-edit-note">Save or discard the full editor draft before changing status here.</p>
         ) : dirty ? (
           // The status buttons go quiet the moment a field here changes. Without this line
           // the cause is invisible even though the Save button that clears it is one row up.
+          <p className="content-quick-edit-note">Save or discard your quick edits before changing status.</p>
+        ) : null}
+        {restoreOnly && version === undefined ? (
           <p className="content-quick-edit-note">
-            Save or discard your quick edits before changing status.
+            Open the full editor before restoring an item with no saved version.
           </p>
         ) : null}
-        {restoreOnly && version === undefined ? <p className="content-quick-edit-note">
-          Open the full editor before restoring an item with no saved version.
-        </p> : null}
         {restoreOnly && pendingAction ? null : actions.length > 0 ? (
           <div className="content-quick-edit-action-list">
-            {actions.filter((candidate) => !restoreOnly || candidate.action === "restore").map((candidate) =>
-              (
+            {actions
+              .filter((candidate) => !restoreOnly || candidate.action === "restore")
+              .map((candidate) => (
                 <Button
                   key={candidate.action}
                   disabled={lifecycleDisabled}
@@ -617,8 +553,7 @@ export function ContentQuickEdit({
                 >
                   {candidate.label}
                 </Button>
-              ),
-            )}
+              ))}
           </div>
         ) : (
           <p className="content-quick-edit-note">
@@ -628,11 +563,7 @@ export function ContentQuickEdit({
       </div>
 
       {pendingAction ? (
-        <div
-          className="content-quick-edit-confirmation"
-          role="group"
-          aria-labelledby={confirmationId}
-        >
+        <div className="content-quick-edit-confirmation" role="group" aria-labelledby={confirmationId}>
           <strong id={confirmationId}>{pendingAction.label}?</strong>
           <p>{pendingAction.confirmation}</p>
           <div className="button-row">
@@ -661,10 +592,7 @@ export function ContentQuickEdit({
         <InlineMessage tone={message.tone} title={message.title}>
           <span>{message.copy}</span>
           {message.conflict ? (
-            <Button
-              disabled={busy}
-              onClick={() => setReload((value) => value + 1)}
-            >
+            <Button disabled={busy} onClick={() => setReload((value) => value + 1)}>
               Reload quick edit
             </Button>
           ) : null}

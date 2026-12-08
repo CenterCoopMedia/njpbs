@@ -35,7 +35,13 @@ export function useRecordVideoUpload() {
 }
 
 /** Polls one source's processing viewing copies; the status endpoint reads one source at a time. */
-function ReceiptStatusPoll({ scope, sourceId, ids, getIdToken, onResult }: {
+function ReceiptStatusPoll({
+  scope,
+  sourceId,
+  ids,
+  getIdToken,
+  onResult,
+}: {
   scope: string;
   sourceId: string;
   ids: string[];
@@ -47,7 +53,11 @@ function ReceiptStatusPoll({ scope, sourceId, ids, getIdToken, onResult }: {
 }
 
 /** Own completed receipts while transfer panels open, close or move between media tabs. */
-export function VideoUploadResults({ userId, getIdToken, children }: {
+export function VideoUploadResults({
+  userId,
+  getIdToken,
+  children,
+}: {
   userId: string;
   getIdToken: () => Promise<string>;
   children: ReactNode;
@@ -56,16 +66,17 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
   const [receipts, setReceipts] = useState<UploadReceipt[]>([]);
   const [open, setOpen] = useState(true);
   const recordUpload = useCallback((fileName: string, asset: VideoUploadResult) => {
-    setReceipts(previous => {
-      const next = [{ fileName, asset }, ...previous.filter(receipt => receipt.asset.id !== asset.id)];
+    setReceipts((previous) => {
+      const next = [{ fileName, asset }, ...previous.filter((receipt) => receipt.asset.id !== asset.id)];
       // Only ready receipts are trimmed. Processing receipts wait for their outcome, and
       // results that need follow-up wait for staff.
       const canTrim = ({ asset }: UploadReceipt) => asset.viewingCopy?.state === "ready" && !needsFollowUp(asset);
       const ready = next.filter(canTrim).slice(0, MAX_RECENT_UPLOADS);
-      return next.filter(receipt => !canTrim(receipt) || ready.includes(receipt));
+      return next.filter((receipt) => !canTrim(receipt) || ready.includes(receipt));
     });
   }, []);
-  const remove = (assetId: string) => setReceipts(previous => previous.filter(receipt => receipt.asset.id !== assetId));
+  const remove = (assetId: string) =>
+    setReceipts((previous) => previous.filter((receipt) => receipt.asset.id !== assetId));
   const followUps = receipts.filter(({ asset }) => needsFollowUp(asset));
   const ordered = [...followUps, ...receipts.filter(({ asset }) => !needsFollowUp(asset))];
   // A new result that needs follow-up reopens the list so it is not hidden under a closed summary.
@@ -77,51 +88,78 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
   const pendingBySource = new Map<string, string[]>();
   for (const { asset } of receipts) {
     if (asset.viewingCopy?.state !== "processing") continue;
-    pendingBySource.set(asset.sourceId, [...pendingBySource.get(asset.sourceId) ?? [], asset.id]);
+    pendingBySource.set(asset.sourceId, [...(pendingBySource.get(asset.sourceId) ?? []), asset.id]);
   }
   const applyStatuses: Parameters<typeof useMediaProcessingPoll>[4] = ({ records }, requestedIds) => {
-    const currentStatuses = new Map(records.map(status => [status.id, status]));
+    const currentStatuses = new Map(records.map((status) => [status.id, status]));
     const checked = new Set(requestedIds);
-    setReceipts(previous => previous.map(receipt => {
-      const { asset } = receipt;
-      if (!checked.has(asset.id) || asset.viewingCopy?.state !== "processing") return receipt;
-      const status = currentStatuses.get(asset.id);
-      const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
-      if (viewingCopy?.state === "processing") return receipt;
-      return { ...receipt, asset: { ...asset, viewingCopy } };
-    }));
+    setReceipts((previous) =>
+      previous.map((receipt) => {
+        const { asset } = receipt;
+        if (!checked.has(asset.id) || asset.viewingCopy?.state !== "processing") return receipt;
+        const status = currentStatuses.get(asset.id);
+        const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
+        if (viewingCopy?.state === "processing") return receipt;
+        return { ...receipt, asset: { ...asset, viewingCopy } };
+      }),
+    );
   };
 
-  return <RecordUpload.Provider value={recordUpload}>
-    {[...pendingBySource].map(([sourceId, ids]) => <ReceiptStatusPoll key={sourceId} scope={`upload-results:${userId}`}
-      sourceId={sourceId} ids={ids.slice(0, MAX_RECENT_UPLOADS)} getIdToken={getIdToken} onResult={applyStatuses} />)}
-    {receipts.length > 0 ? <details className="panel video-upload-results" open={open}
-      onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>Recent video uploads</summary>
-      <div className="video-upload-results-list">
-        <UploadTrayRows label="Completed video uploads" rows={ordered.map(({ asset, fileName }) => {
-          const state = asset.viewingCopy?.state;
-          const viewing = state ? VIEWING_COPY_MESSAGES[state] : "Viewing copy status unavailable.";
-          const followUp = needsFollowUp(asset);
-          const placement = asset.collectionPlacement === "added" ? " Added to the selected collection."
-            : asset.collectionPlacement === "unavailable" ? " The selected collection became unavailable." : "";
-          return {
-            id: asset.id,
-            name: fileName,
-            status: "succeeded",
-            message: viewing + placement,
-            announceMessage: true,
-            onClear: followUp ? () => remove(asset.id) : undefined,
-            clearLabel: `Dismiss ${fileName}`,
-            clearText: "Dismiss",
-            onViewAsset: state === "processing" ? undefined : () => {
-              if (followUp) remove(asset.id);
-              navigate(mediaPermalink(mediaVideosPath(asset.sourceId), asset.id));
-            },
-          };
-        })} />
-      </div>
-    </details> : null}
-    {children}
-  </RecordUpload.Provider>;
+  return (
+    <RecordUpload.Provider value={recordUpload}>
+      {[...pendingBySource].map(([sourceId, ids]) => (
+        <ReceiptStatusPoll
+          key={sourceId}
+          scope={`upload-results:${userId}`}
+          sourceId={sourceId}
+          ids={ids.slice(0, MAX_RECENT_UPLOADS)}
+          getIdToken={getIdToken}
+          onResult={applyStatuses}
+        />
+      ))}
+      {receipts.length > 0 ? (
+        <details
+          className="panel video-upload-results"
+          open={open}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+          <summary>Recent video uploads</summary>
+          <div className="video-upload-results-list">
+            <UploadTrayRows
+              label="Completed video uploads"
+              rows={ordered.map(({ asset, fileName }) => {
+                const state = asset.viewingCopy?.state;
+                const viewing = state ? VIEWING_COPY_MESSAGES[state] : "Viewing copy status unavailable.";
+                const followUp = needsFollowUp(asset);
+                const placement =
+                  asset.collectionPlacement === "added"
+                    ? " Added to the selected collection."
+                    : asset.collectionPlacement === "unavailable"
+                      ? " The selected collection became unavailable."
+                      : "";
+                return {
+                  id: asset.id,
+                  name: fileName,
+                  status: "succeeded",
+                  message: viewing + placement,
+                  announceMessage: true,
+                  onClear: followUp ? () => remove(asset.id) : undefined,
+                  clearLabel: `Dismiss ${fileName}`,
+                  clearText: "Dismiss",
+                  onViewAsset:
+                    state === "processing"
+                      ? undefined
+                      : () => {
+                          if (followUp) remove(asset.id);
+                          navigate(mediaPermalink(mediaVideosPath(asset.sourceId), asset.id));
+                        },
+                };
+              })}
+            />
+          </div>
+        </details>
+      ) : null}
+      {children}
+    </RecordUpload.Provider>
+  );
 }

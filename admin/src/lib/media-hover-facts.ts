@@ -1,6 +1,12 @@
 import type { MediaAssetSummary } from "./functions";
 import { mediaOriginLabel } from "./media-origin";
-import { formatMediaBytes, formatMediaDuration, formatMediaUpdated, formatVideoBytes, viewingCopyStatus } from "./media-format";
+import {
+  formatMediaBytes,
+  formatMediaDuration,
+  formatMediaUpdated,
+  formatVideoBytes,
+  viewingCopyStatus,
+} from "./media-format";
 import type { SourceMediaAssetSummary } from "./source-media";
 
 // Hover card facts for a media card.
@@ -50,7 +56,9 @@ export function videoHoverFacts(asset: SourceMediaAssetSummary): MediaHoverFacts
     name: asset.name,
     facts: present([
       { label: "Type", value: "Video" },
-      ready && copy?.durationSeconds !== undefined ? { label: "Duration", value: formatMediaDuration(copy.durationSeconds) } : null,
+      ready && copy?.durationSeconds !== undefined
+        ? { label: "Duration", value: formatMediaDuration(copy.durationSeconds) }
+        : null,
       ready && copy?.width && copy.height ? { label: "Dimensions", value: `${copy.width} × ${copy.height}` } : null,
       { label: "Size", value: formatVideoBytes(asset.sizeBytes) },
       { label: "Rights", value: asset.rightsStatus === "complete" ? "Recorded" : "Needs review" },

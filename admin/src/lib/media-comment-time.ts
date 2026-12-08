@@ -18,9 +18,13 @@ export interface WebCopyFrameRates extends SourceFrameRate {
  * variable-rate original can give a web copy with another rate; those comments use milliseconds.
  */
 export function commentFrameRate(copy?: WebCopyFrameRates): FrameRate | null {
-  const values = [copy?.frameRateNumerator, copy?.frameRateDenominator,
-    copy?.sourceFrameRateNumerator, copy?.sourceFrameRateDenominator];
-  if (!values.every(value => Number.isSafeInteger(value) && value! > 0)) return null;
+  const values = [
+    copy?.frameRateNumerator,
+    copy?.frameRateDenominator,
+    copy?.sourceFrameRateNumerator,
+    copy?.sourceFrameRateDenominator,
+  ];
+  if (!values.every((value) => Number.isSafeInteger(value) && value! > 0)) return null;
   const [num, den, sourceNum, sourceDen] = values as number[];
   return num * sourceDen === den * sourceNum ? { num, den } : null;
 }
@@ -121,20 +125,30 @@ export interface CommentTimeDraft {
 export function draftCommentTime(draft: CommentTimeDraft, rate: FrameRate | null): MediaCommentTime {
   return rate
     ? {
-        startFrame: draft.start, endFrame: draft.end, rateNum: rate.num, rateDen: rate.den,
+        startFrame: draft.start,
+        endFrame: draft.end,
+        rateNum: rate.num,
+        rateDen: rate.den,
         startMs: frameStartMs(draft.start, rate),
         endMs: draft.end === null ? null : frameStartMs(draft.end + 1, rate),
         currentVersion: true,
       }
     : {
-        startFrame: null, endFrame: null, rateNum: null, rateDen: null,
-        startMs: draft.start, endMs: draft.end, currentVersion: true,
+        startFrame: null,
+        endFrame: null,
+        rateNum: null,
+        rateDen: null,
+        startMs: draft.start,
+        endMs: draft.end,
+        currentVersion: true,
       };
 }
 
 /** `fileVersion` names the file the time was picked on, so the server can refuse a replaced file. */
 export function draftCommentInput(
-  draft: CommentTimeDraft, rate: FrameRate | null, fileVersion: string,
+  draft: CommentTimeDraft,
+  rate: FrameRate | null,
+  fileVersion: string,
 ): MediaCommentTimeInput {
   const end = draft.end === null ? {} : rate ? { endFrame: draft.end } : { endMs: draft.end };
   return rate ? { startFrame: draft.start, ...end, fileVersion } : { startMs: draft.start, ...end, fileVersion };

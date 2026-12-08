@@ -7,9 +7,7 @@
 // this surface while other work from the same session is still only in the browser. Collapsing
 // the third into "saved" is how a person who clicked SAVE loses a draft (#1032).
 export type ExitSaveOutcome =
-  | { status: "saved" }
-  | { status: "failed" }
-  | { status: "unsaved-elsewhere"; items: string[] };
+  { status: "saved" } | { status: "failed" } | { status: "unsaved-elsewhere"; items: string[] };
 
 // Past this many, a list stops informing and starts being a wall of names.
 const MAX_NAMED_ITEMS = 4;

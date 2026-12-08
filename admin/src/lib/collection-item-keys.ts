@@ -9,9 +9,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 export function collectionItemId(value: unknown): string | null {
   if (!isPlainRecord(value)) return null;
   const itemId = value[COLLECTION_ITEM_ID_KEY];
-  return typeof itemId === "string" && itemId.trim().length > 0
-    ? itemId
-    : null;
+  return typeof itemId === "string" && itemId.trim().length > 0 ? itemId : null;
 }
 
 export function mintCollectionItemId(): string {
@@ -37,10 +35,7 @@ function equalWithoutItemId(left: unknown, right: unknown): boolean {
   const rightKeys = Object.keys(right)
     .filter((key) => key !== COLLECTION_ITEM_ID_KEY)
     .sort();
-  if (
-    leftKeys.length !== rightKeys.length ||
-    leftKeys.some((key, index) => key !== rightKeys[index])
-  ) {
+  if (leftKeys.length !== rightKeys.length || leftKeys.some((key, index) => key !== rightKeys[index])) {
     return false;
   }
   return leftKeys.every((key) => equalWithoutItemId(left[key], right[key]));
@@ -75,26 +70,19 @@ export function reconcileCollectionItemIds(
 
     if (id) {
       previousIndex = previousItems.findIndex(
-        (prior, index) =>
-          !matchedPrevious.has(index) && collectionItemId(prior) === id,
+        (prior, index) => !matchedPrevious.has(index) && collectionItemId(prior) === id,
       );
     } else {
       previousIndex = previousItems.findIndex(
         (prior, index) =>
-          !matchedPrevious.has(index) &&
-          collectionItemId(prior) !== null &&
-          equalWithoutItemId(prior, item),
+          !matchedPrevious.has(index) && collectionItemId(prior) !== null && equalWithoutItemId(prior, item),
       );
       if (previousIndex >= 0) id = collectionItemId(previousItems[previousIndex]);
     }
 
     if (!id) {
       const positionalId = collectionItemId(previousItems[nextIndex]);
-      if (
-        positionalId &&
-        !matchedPrevious.has(nextIndex) &&
-        !usedIds.has(positionalId)
-      ) {
+      if (positionalId && !matchedPrevious.has(nextIndex) && !usedIds.has(positionalId)) {
         previousIndex = nextIndex;
         id = positionalId;
       }
@@ -112,9 +100,7 @@ export function reconcileCollectionItemIds(
   return changed ? reconciled : nextItems;
 }
 
-export function collectionItemsById(
-  value: unknown,
-): Map<string, Record<string, unknown>> | null {
+export function collectionItemsById(value: unknown): Map<string, Record<string, unknown>> | null {
   if (!Array.isArray(value)) return null;
   const byId = new Map<string, Record<string, unknown>>();
   for (const item of value) {

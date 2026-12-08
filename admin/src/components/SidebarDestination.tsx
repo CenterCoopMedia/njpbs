@@ -2,10 +2,7 @@ import { isSafeNavigationUrl } from "../lib/custom-navigation";
 import { Link, NavLink } from "react-router";
 import { Icon } from "./ui/Icon";
 import type { NavDestinationDef } from "../lib/nav-destinations";
-import {
-  routePrefetchHandlers,
-  type RoutePrefetcher,
-} from "../lib/route-prefetch";
+import { routePrefetchHandlers, type RoutePrefetcher } from "../lib/route-prefetch";
 import { stripTrailingSlash } from "../lib/routes";
 
 interface SidebarDestinationProps {
@@ -33,20 +30,16 @@ export function SidebarDestination({
   prefetch,
 }: SidebarDestinationProps) {
   const sectionActive = destination.sectionOnly
-    ? (destination.subitems?.some(subitem => !subitem.external && exactPathMatch(pathname, subitem.to)) ?? false)
+    ? (destination.subitems?.some((subitem) => !subitem.external && exactPathMatch(pathname, subitem.to)) ?? false)
     : destination.activeFor
-    ? destination.activeFor(pathname)
-    : exactPathMatch(pathname, destination.to);
+      ? destination.activeFor(pathname)
+      : exactPathMatch(pathname, destination.to);
   const hasSubitems = Boolean(destination.subitems?.length);
-  const hasActiveSubitem =
-    destination.subitems?.some((subitem) =>
-      exactPathMatch(pathname, subitem.to),
-    ) ?? false;
+  const hasActiveSubitem = destination.subitems?.some((subitem) => exactPathMatch(pathname, subitem.to)) ?? false;
   const open = hasSubitems && expanded;
   const sublistId = `nav-${destination.id}-actions`;
   const intent = routePrefetchHandlers(prefetch, destination.to);
-  const className = (active: boolean) =>
-    active ? "nav-item button active" : "nav-item button";
+  const className = (active: boolean) => (active ? "nav-item button active" : "nav-item button");
   const body = (
     <>
       <Icon name={destination.icon} />
@@ -56,7 +49,15 @@ export function SidebarDestination({
 
   if (destination.customItem && !isSafeNavigationUrl(destination.to)) return null;
   const mainLink = destination.sectionOnly ? (
-    <button type="button" className="nav-item button" aria-expanded={open} aria-controls={sublistId} onClick={() => onExpandedChange(!open)}>{body}</button>
+    <button
+      type="button"
+      className="nav-item button"
+      aria-expanded={open}
+      aria-controls={sublistId}
+      onClick={() => onExpandedChange(!open)}
+    >
+      {body}
+    </button>
   ) : destination.activeFor ? (
     <Link
       to={destination.to}
@@ -107,14 +108,27 @@ export function SidebarDestination({
           const active = exactPathMatch(pathname, subitem.to);
           return (
             <li key={subitem.id}>
-              {subitem.external ? <a className="nav-subitem" href={subitem.to} target="_blank" rel="noopener noreferrer" aria-label={`Open ${subitem.label} in a new tab`}>{subitem.label}<Icon name="external-link" /></a> : <Link
-                className="nav-subitem"
-                to={subitem.to}
-                aria-current={active ? "page" : undefined}
-                {...routePrefetchHandlers(prefetch, subitem.to)}
-              >
-                {subitem.label}
-              </Link>}
+              {subitem.external ? (
+                <a
+                  className="nav-subitem"
+                  href={subitem.to}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open ${subitem.label} in a new tab`}
+                >
+                  {subitem.label}
+                  <Icon name="external-link" />
+                </a>
+              ) : (
+                <Link
+                  className="nav-subitem"
+                  to={subitem.to}
+                  aria-current={active ? "page" : undefined}
+                  {...routePrefetchHandlers(prefetch, subitem.to)}
+                >
+                  {subitem.label}
+                </Link>
+              )}
             </li>
           );
         })}
@@ -122,4 +136,3 @@ export function SidebarDestination({
     </div>
   );
 }
-

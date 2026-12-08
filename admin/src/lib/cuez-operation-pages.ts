@@ -16,8 +16,14 @@ export interface OperationPages {
   focusStatus: boolean;
 }
 export const initialOperationPages: OperationPages = {
-  operations: [], positions: new Map(), scans: [], newestIds: new Set(), newestCursor: null,
-  loaded: false, error: null, focusStatus: false,
+  operations: [],
+  positions: new Map(),
+  scans: [],
+  newestIds: new Set(),
+  newestCursor: null,
+  loaded: false,
+  error: null,
+  focusStatus: false,
 };
 export type OperationPagesAction =
   | { type: "page"; page: CuezOperationPage; cursor?: string }
@@ -28,7 +34,7 @@ export type OperationPagesAction =
 export function operationPages(state: OperationPages, action: OperationPagesAction): OperationPages {
   if (action.type === "loading") return { ...state, error: null, focusStatus: false };
   if (action.type === "focused") return { ...state, focusStatus: false };
-  const byId = new Map(state.operations.map(item => [item.operationId, item]));
+  const byId = new Map(state.operations.map((item) => [item.operationId, item]));
   if (action.type === "result") {
     byId.set(action.operation.operationId, action.operation);
     return { ...state, operations: sorted(byId), focusStatus: false };
@@ -41,39 +47,67 @@ export function operationPages(state: OperationPages, action: OperationPagesActi
     const scan = scans[0];
     if (!scan || scan.cursor !== cursor) return state;
     if (page.nextCursor && (page.nextCursor === cursor || scan.seen.has(page.nextCursor))) {
-      return { ...state, error: "Older transfers could not advance. Refresh transfer status and try again.", focusStatus: false };
+      return {
+        ...state,
+        error: "Older transfers could not advance. Refresh transfer status and try again.",
+        focusStatus: false,
+      };
     }
     // A gap rejoins only a row at its saved position, never a row moved by retry.
-    const joined = scan.anchors && page.operations.some(item =>
-      scan.anchors!.has(item.operationId) && scan.anchors!.get(item.operationId) === item.updatedAt);
-    scans = !page.nextCursor ? [] : joined ? scans.slice(1)
-      : [{ ...scan, cursor: page.nextCursor, seen: new Set([...scan.seen, cursor]) }, ...scans.slice(1)];
+    const joined =
+      scan.anchors &&
+      page.operations.some(
+        (item) => scan.anchors!.has(item.operationId) && scan.anchors!.get(item.operationId) === item.updatedAt,
+      );
+    scans = !page.nextCursor
+      ? []
+      : joined
+        ? scans.slice(1)
+        : [{ ...scan, cursor: page.nextCursor, seen: new Set([...scan.seen, cursor]) }, ...scans.slice(1)];
   } else {
-    newestIds = new Set(page.operations.map(item => item.operationId));
+    newestIds = new Set(page.operations.map((item) => item.operationId));
     newestCursor = page.nextCursor;
-    const joined = page.operations.some(item => state.positions.has(item.operationId) && state.positions.get(item.operationId) === item.updatedAt);
+    const joined = page.operations.some(
+      (item) => state.positions.has(item.operationId) && state.positions.get(item.operationId) === item.updatedAt,
+    );
     if (!page.nextCursor) scans = [];
     else if (!state.loaded) scans = [{ cursor: page.nextCursor, seen: new Set() }];
     else if (!joined && page.nextCursor !== state.newestCursor) {
       // Keep every unfinished scan underneath the new gap, including its anchors.
-      scans = [{ cursor: page.nextCursor, seen: new Set(),
-        anchors: state.positions }, ...scans];
+      scans = [{ cursor: page.nextCursor, seen: new Set(), anchors: state.positions }, ...scans];
     }
     for (const id of state.newestIds) {
       const item = byId.get(id);
       const floor = page.boundary;
-      const insidePage = !page.nextCursor || (floor && item?.updatedAt && floor.updatedAt &&
-        (item.updatedAt > floor.updatedAt || (item.updatedAt === floor.updatedAt && id >= floor.operationId)));
+      const insidePage =
+        !page.nextCursor ||
+        (floor &&
+          item?.updatedAt &&
+          floor.updatedAt &&
+          (item.updatedAt > floor.updatedAt || (item.updatedAt === floor.updatedAt && id >= floor.operationId)));
       if (!newestIds.has(id) && insidePage) byId.delete(id);
     }
   }
   const positions = new Map(state.positions);
-  for (const item of page.operations) { byId.set(item.operationId, item); positions.set(item.operationId, item.updatedAt); }
-  return { operations: sorted(byId), positions, scans, newestIds, newestCursor, loaded: true, error: state.error,
-    focusStatus: !!cursor && scans.length === 0 };
+  for (const item of page.operations) {
+    byId.set(item.operationId, item);
+    positions.set(item.operationId, item.updatedAt);
+  }
+  return {
+    operations: sorted(byId),
+    positions,
+    scans,
+    newestIds,
+    newestCursor,
+    loaded: true,
+    error: state.error,
+    focusStatus: !!cursor && scans.length === 0,
+  };
 }
 
 function sorted(byId: Map<string, CuezOperation>): CuezOperation[] {
-  return [...byId.values()].sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") ||
-    right.operationId.localeCompare(left.operationId));
+  return [...byId.values()].sort(
+    (left, right) =>
+      (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.operationId.localeCompare(left.operationId),
+  );
 }

@@ -77,9 +77,7 @@ export function LoadingIndicator({
 
   return (
     <Root
-      className={["loading-indicator", `loading-indicator-${layout}`, className]
-        .filter(Boolean)
-        .join(" ")}
+      className={["loading-indicator", `loading-indicator-${layout}`, className].filter(Boolean).join(" ")}
       aria-label={label}
       role="status"
       aria-live="off"
@@ -88,13 +86,23 @@ export function LoadingIndicator({
       <span className="loading-indicator-copy">
         {labelReserve?.length ? (
           <span className="loading-indicator-label-frame">
-            <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">{label}</span>
-            {labelReserve.map(reserve => (
-              <span key={reserve} className="loading-indicator-label loading-indicator-label-reserve" aria-hidden="true">{reserve}</span>
+            <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">
+              {label}
+            </span>
+            {labelReserve.map((reserve) => (
+              <span
+                key={reserve}
+                className="loading-indicator-label loading-indicator-label-reserve"
+                aria-hidden="true"
+              >
+                {reserve}
+              </span>
             ))}
           </span>
         ) : (
-          <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">{label}</span>
+          <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">
+            {label}
+          </span>
         )}
         {stage ? (
           <span className="loading-indicator-stage" key={stageIndex}>

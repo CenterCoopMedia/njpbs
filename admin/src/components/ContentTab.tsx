@@ -14,11 +14,7 @@ import {
   type StoredPageContent,
 } from "../lib/content-save-request";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
-import type {
-  LoadedRecord,
-  PageContent,
-  Surface,
-} from "./EditorWorkspace";
+import type { LoadedRecord, PageContent, Surface } from "./EditorWorkspace";
 import { ContentBrowseWorkspace } from "./ContentBrowseWorkspace";
 import type { BrowseSurface } from "../lib/browse-surface-copy";
 import type { RecordSaveReceipt } from "./RecordForm";
@@ -55,49 +51,31 @@ import {
   type PublicRuntimeReceipt,
 } from "../lib/functions";
 import { loadAssignableUsers as loadAssignmentStaff } from "../lib/assignments";
-import { newLiveBlogVideoBlocks, saveContentWithPublicVideos, type PublicationVideoOptions } from "../lib/publication-videos";
+import {
+  newLiveBlogVideoBlocks,
+  saveContentWithPublicVideos,
+  type PublicationVideoOptions,
+} from "../lib/publication-videos";
 import { parseScheduledPublishFailure } from "../../../packages/content-core/src/content-model";
 import { db } from "../lib/firebase";
 import { useContentSectionRegistry } from "../lib/use-content-sections";
 import { useMediaCategories } from "../lib/use-media-categories";
 import { normalizeEditorRecordDates } from "../lib/content-records";
-import {
-  DEFAULT_CONTENT_QUERY,
-  encodeContentQuery,
-  type ContentQuery,
-} from "../lib/content-query";
+import { DEFAULT_CONTENT_QUERY, encodeContentQuery, type ContentQuery } from "../lib/content-query";
 import type { AdminBlock } from "../lib/block-factory";
-import type {
-  RecordKind,
-  SectionId,
-} from "../../../packages/content-core/src/editor-admin";
+import type { RecordKind, SectionId } from "../../../packages/content-core/src/editor-admin";
 import { contentSectionForPublicPage } from "../../../packages/content-core/src/content-sections";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import type { ExitSaveOutcome } from "../lib/exit-save";
-import {
-  can,
-  hasCapability,
-  type Principal,
-} from "../../../packages/content-core/src/rbac";
+import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import type { PageDirectoryApi } from "./PagesDirectory";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
 import { homeCompositionDefaults } from "../../../packages/content-core/src/home-composition";
-import {
-  canSaveContent,
-  canUploadMedia,
-  canUseEditorLocks,
-  canUseMediaLibrary,
-} from "../lib/access";
+import { canSaveContent, canUploadMedia, canUseEditorLocks, canUseMediaLibrary } from "../lib/access";
 import { defaultMediaUploadCategory, uploadMediaReusingDuplicates } from "../lib/media-upload";
-import {
-  pageMetadataFromDocument,
-  pageMetadataSaveDocument,
-} from "../lib/page-metadata";
+import { pageMetadataFromDocument, pageMetadataSaveDocument } from "../lib/page-metadata";
 import { editorLockClient } from "../lib/editor-lock-store";
-import {
-  loadContentLibraryViews,
-  mutateContentLibraryViews,
-} from "../lib/saved-content-view-store";
+import { loadContentLibraryViews, mutateContentLibraryViews } from "../lib/saved-content-view-store";
 import type { SavedContentViewMutation } from "../lib/saved-content-views";
 import { ContentStudioSkeleton } from "./EditorSkeleton";
 import { SaveConflictReviewDialog } from "./SaveConflictReviewDialog";
@@ -111,14 +89,8 @@ const EditorLayoutMode = lazyPage(async () => ({
   default: (await import("./EditorLayoutMode")).EditorLayoutMode,
 }));
 
-function isBrowseSurface(
-  surface: Surface | undefined,
-): surface is BrowseSurface {
-  return (
-    surface?.kind === "page-list" ||
-    surface?.kind === "library" ||
-    surface?.kind === "record-list"
-  );
+function isBrowseSurface(surface: Surface | undefined): surface is BrowseSurface {
+  return surface?.kind === "page-list" || surface?.kind === "library" || surface?.kind === "record-list";
 }
 
 function readNonEmptyString(value: unknown): string | undefined {
@@ -130,34 +102,29 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function pagePublicationState(document: Record<string, unknown>) {
-  const published = isPlainRecord(document.published)
-    ? document.published
-    : {};
+  const published = isPlainRecord(document.published) ? document.published : {};
   return {
-    publishedElectionBlocks: Array.isArray(published.blocks) ? published.blocks.filter(block => isPlainRecord(block) && block.type === "election_results" && typeof block.id === "string") as unknown as AdminBlock[] : [],
-    electionResultsApprovals: Array.isArray(document.electionResultsApprovals) ? document.electionResultsApprovals : undefined,
+    publishedElectionBlocks: Array.isArray(published.blocks)
+      ? (published.blocks.filter(
+          (block) => isPlainRecord(block) && block.type === "election_results" && typeof block.id === "string",
+        ) as unknown as AdminBlock[])
+      : [],
+    electionResultsApprovals: Array.isArray(document.electionResultsApprovals)
+      ? document.electionResultsApprovals
+      : undefined,
     contentVersion: readVersion(document.contentVersion ?? document.version),
-    publiclyVisible:
-      typeof document.publiclyVisible === "boolean"
-        ? document.publiclyVisible
-        : undefined,
+    publiclyVisible: typeof document.publiclyVisible === "boolean" ? document.publiclyVisible : undefined,
     publicSourceVersion: readVersion(document.publicSourceVersion),
     publishedSourceVersion: readVersion(published.sourceVersion),
     publishBuildPending: document.publishBuildPending === true,
-    publishBuildQueueId:
-      typeof document.publishBuildQueueId === "string"
-        ? document.publishBuildQueueId
-        : null,
+    publishBuildQueueId: typeof document.publishBuildQueueId === "string" ? document.publishBuildQueueId : null,
   };
 }
 
 // A composition seed supplies the current visible metadata until an editor saves an explicit
 // value. Stored keys always win, including an intentional empty string. Merge the nested groups
 // separately so saving one SEO override does not drop another seeded default on reopen.
-function metadataDocumentWithSeed(
-  pageId: PublicPageId,
-  document: Record<string, unknown>,
-): Record<string, unknown> {
+function metadataDocumentWithSeed(pageId: PublicPageId, document: Record<string, unknown>): Record<string, unknown> {
   const defaults = pageCompositionSeed(pageId)?.metadata ?? {};
   const merged = { ...defaults, ...document };
   for (const group of ["seo", "social"] as const) {
@@ -232,10 +199,7 @@ export function ContentTab({
   // renders uncontrolled where no router drives it (the shipped shell before #580, and tests).
   surface?: Surface;
   figureDatasetId?: string;
-  onNavigateSurface?: (
-    surface: Surface,
-    options?: { replace?: boolean; committed?: boolean },
-  ) => void;
+  onNavigateSurface?: (surface: Surface, options?: { replace?: boolean; committed?: boolean }) => void;
   onDirtyChange?: (dirty: boolean) => void;
   unsavedProbeRef?: MutableRefObject<(() => boolean) | null>;
   saveRequestRef?: MutableRefObject<(() => Promise<ExitSaveOutcome>) | null>;
@@ -243,8 +207,13 @@ export function ContentTab({
 }) {
   const { getIdToken, state } = useAuth();
   const [conflictReview, setConflictReview] = useState<{
-    title: string; version: number; document: Record<string, unknown>; proposed: Record<string, unknown>;
-    kind: "page" | RecordKind; pageId: string; finish: (confirmed: boolean) => void;
+    title: string;
+    version: number;
+    document: Record<string, unknown>;
+    proposed: Record<string, unknown>;
+    kind: "page" | RecordKind;
+    pageId: string;
+    finish: (confirmed: boolean) => void;
   } | null>(null);
   const pendingConflictReview = useRef<((confirmed: boolean) => void) | null>(null);
   const conflictReviewInFlight = useRef(false);
@@ -252,45 +221,78 @@ export function ContentTab({
   useEffect(() => {
     const lifetime = { active: true };
     reviewLifetime.current = lifetime;
-    return () => { lifetime.active = false; pendingConflictReview.current?.(false); };
+    return () => {
+      lifetime.active = false;
+      pendingConflictReview.current?.(false);
+    };
   }, []);
-  const reviewCurrentSaveVersion = useCallback(async (collection: "cmsPages" | "cmsPosts", id: string,
-    proposal: Record<string, unknown> | ((document: Record<string, unknown>) => Record<string, unknown>), loadedPage?: StoredPageContent) => {
-    if (conflictReviewInFlight.current) throw new Error("Finish reviewing the other save before retrying. Your edits are still here.");
-    conflictReviewInFlight.current = true;
-    try {
-      const lifetime = reviewLifetime.current;
-      const assertActive = () => { if (!lifetime.active) throw new Error("The editor closed before this save was confirmed."); };
-      const latest = await cmsGetContent(await getIdToken(), { collection, id });
-      assertActive();
-      if (!latest.found || !latest.document) throw new Error("This content is no longer available. Your edits are still here.");
-      const document = latest.document;
-      const publishedMetadata = isPlainRecord(document.published) && isPlainRecord(document.published.metadata) ? document.published.metadata : {};
-      if ((collection === "cmsPosts" && (document.liveBlog !== undefined || publishedMetadata.liveBlog !== undefined)) ||
-          (collection === "cmsPages" && (document.homeCompositionVersion !== undefined || document.serviceCompositionVersion !== loadedPage?.serviceCompositionVersion))) {
-        throw new Error("This content needs to be reopened before saving. Your edits are still here and have not been saved. Keep a copy, then reload before saving.");
-      }
-      const proposed = typeof proposal === "function" ? proposal(document) : proposal;
-      if (collection === "cmsPosts" && document.type !== proposed.type) throw new Error("This record changed. Your edits are still here.");
-      const version = readSaveBaseVersion(document.version);
-      if (version === undefined) throw new Error("The latest saved version could not be checked. Your edits are still here.");
-      const confirmed = await new Promise<boolean>(resolve => {
-        const finish = (accepted: boolean) => {
-          pendingConflictReview.current = null;
-          if (lifetime.active) setConflictReview(null);
-          resolve(accepted);
+  const reviewCurrentSaveVersion = useCallback(
+    async (
+      collection: "cmsPages" | "cmsPosts",
+      id: string,
+      proposal: Record<string, unknown> | ((document: Record<string, unknown>) => Record<string, unknown>),
+      loadedPage?: StoredPageContent,
+    ) => {
+      if (conflictReviewInFlight.current)
+        throw new Error("Finish reviewing the other save before retrying. Your edits are still here.");
+      conflictReviewInFlight.current = true;
+      try {
+        const lifetime = reviewLifetime.current;
+        const assertActive = () => {
+          if (!lifetime.active) throw new Error("The editor closed before this save was confirmed.");
         };
-        pendingConflictReview.current = finish;
-        setConflictReview({ title: String(document.title ?? document.name ?? "Untitled content"), version, document, proposed,
-          kind: collection === "cmsPages" ? "page" : document.type as RecordKind, pageId: id, finish });
-      });
-      if (!confirmed) throw new Error("Your edits are still here and have not been saved.");
-      assertActive();
-      return { document, version, assertActive };
-    } finally {
-      conflictReviewInFlight.current = false;
-    }
-  }, [getIdToken]);
+        const latest = await cmsGetContent(await getIdToken(), { collection, id });
+        assertActive();
+        if (!latest.found || !latest.document)
+          throw new Error("This content is no longer available. Your edits are still here.");
+        const document = latest.document;
+        const publishedMetadata =
+          isPlainRecord(document.published) && isPlainRecord(document.published.metadata)
+            ? document.published.metadata
+            : {};
+        if (
+          (collection === "cmsPosts" &&
+            (document.liveBlog !== undefined || publishedMetadata.liveBlog !== undefined)) ||
+          (collection === "cmsPages" &&
+            (document.homeCompositionVersion !== undefined ||
+              document.serviceCompositionVersion !== loadedPage?.serviceCompositionVersion))
+        ) {
+          throw new Error(
+            "This content needs to be reopened before saving. Your edits are still here and have not been saved. Keep a copy, then reload before saving.",
+          );
+        }
+        const proposed = typeof proposal === "function" ? proposal(document) : proposal;
+        if (collection === "cmsPosts" && document.type !== proposed.type)
+          throw new Error("This record changed. Your edits are still here.");
+        const version = readSaveBaseVersion(document.version);
+        if (version === undefined)
+          throw new Error("The latest saved version could not be checked. Your edits are still here.");
+        const confirmed = await new Promise<boolean>((resolve) => {
+          const finish = (accepted: boolean) => {
+            pendingConflictReview.current = null;
+            if (lifetime.active) setConflictReview(null);
+            resolve(accepted);
+          };
+          pendingConflictReview.current = finish;
+          setConflictReview({
+            title: String(document.title ?? document.name ?? "Untitled content"),
+            version,
+            document,
+            proposed,
+            kind: collection === "cmsPages" ? "page" : (document.type as RecordKind),
+            pageId: id,
+            finish,
+          });
+        });
+        if (!confirmed) throw new Error("Your edits are still here and have not been saved.");
+        assertActive();
+        return { document, version, assertActive };
+      } finally {
+        conflictReviewInFlight.current = false;
+      }
+    },
+    [getIdToken],
+  );
   // A direct browse address never needs the editor graph. The first editor address mounts the
   // lazy workspace immediately; after that, keep it mounted even while the URL points back to a
   // list or library so drafts and clean baselines survive that movement (#579/#595).
@@ -309,12 +311,7 @@ export function ContentTab({
     onDirtyChange?.(false);
     if (unsavedProbeRef) unsavedProbeRef.current = null;
     if (saveRequestRef) saveRequestRef.current = null;
-  }, [
-    editorWorkspaceMounted,
-    onDirtyChange,
-    saveRequestRef,
-    unsavedProbeRef,
-  ]);
+  }, [editorWorkspaceMounted, onDirtyChange, saveRequestRef, unsavedProbeRef]);
 
   // One create surface exists per record kind (`record:<kind>:+`). Keep its nonce
   // beside that surface so a successful create in another draft cannot consume or
@@ -329,14 +326,18 @@ export function ContentTab({
   // A successful content read admits this editor. Preview keeps the same coarse
   // capabilities; the server checks stored ownership and area on each request.
   // Own-content readers retain preview access after their draft leaves draft status.
-  const previewEnabled = previewConfigured &&
-    (["content.create", "content.edit.any", "content.edit.own"] as const).some(
-      capability => hasCapability(principal, capability),
+  const previewEnabled =
+    previewConfigured &&
+    (["content.create", "content.edit.any", "content.edit.own"] as const).some((capability) =>
+      hasCapability(principal, capability),
     );
   // The desks a new record can be created into (#845). Same live registry the Staff access
   // grant picker reads, so a grant can never name a section the record form does not offer.
   const {
-    sections: contentSections, ready: sectionsReady, loading: sectionsLoading, registeredSections,
+    sections: contentSections,
+    ready: sectionsReady,
+    loading: sectionsLoading,
+    registeredSections,
   } = useContentSectionRegistry();
   // Reader identity owns private rows; registry labels do not change its authority.
   const loadDirectoryPages = useCallback(
@@ -344,14 +345,19 @@ export function ContentTab({
     [getIdToken, principal],
   );
   const pageDirectoryApi = useMemo<PageDirectoryApi>(() => {
-    const sections = contentSections.filter(section => canCreateEditableRecord(principal, section.id));
+    const sections = contentSections.filter((section) => canCreateEditableRecord(principal, section.id));
     return {
-      sections, canCreate: sections.length > 0,
-      canOpenBuiltIn: id => can(principal, "content.edit.any", { section: contentSectionForPublicPage(id) ?? undefined }),
+      sections,
+      canCreate: sections.length > 0,
+      canOpenBuiltIn: (id) =>
+        can(principal, "content.edit.any", { section: contentSectionForPublicPage(id) ?? undefined }),
       load: loadDirectoryPages,
       create: async ({ title, slug, section, idempotencyKey }) => {
         const response = await cmsSaveContent(await getIdToken(), {
-          collection: "cmsPages", slug, section, idempotencyKey,
+          collection: "cmsPages",
+          slug,
+          section,
+          idempotencyKey,
           document: { title, template: "genericPage", blocks: [] },
         });
         if (typeof response.document.id !== "string") throw new Error("The new page receipt is missing its ID.");
@@ -364,20 +370,12 @@ export function ContentTab({
     // Presence locks remain direct Firestore reads and writes. Resolve eligibility from the same
     // site-wide content-write principal as the rules boundary, while the authenticated state
     // supplies only the verified uid and display identity written into the lease.
-    if (
-      !state ||
-      state.status !== "signed-in" ||
-      !canUseEditorLocks(state.principal)
-    ) {
+    if (!state || state.status !== "signed-in" || !canUseEditorLocks(state.principal)) {
       return undefined;
     }
     return {
       id: state.user.uid,
-      name:
-        state.userDoc?.displayName ??
-        state.user.displayName ??
-        state.user.email ??
-        "Another editor",
+      name: state.userDoc?.displayName ?? state.user.displayName ?? state.user.email ?? "Another editor",
     };
   }, [state]);
 
@@ -413,10 +411,7 @@ export function ContentTab({
             // legacy seed; the expected-absent claim still protects the first page-specific create.
             // Errors from the primary read, and statuses other than those two from this probe,
             // keep their existing honest error mappings in the outer catch below.
-            if (!(
-              error instanceof HttpError &&
-              (error.status === 403 || error.status === 404)
-            )) {
+            if (!(error instanceof HttpError && (error.status === 403 || error.status === 404))) {
               throw error;
             }
           }
@@ -437,9 +432,7 @@ export function ContentTab({
         const seededBlocks = seed ? (seed.blocks as AdminBlock[]) : [];
         storedPageBlocks.current.set(pageId, { blocks: seededBlocks });
         return {
-          blocks: enforcePublicPageOwnership
-            ? editableBlocksForPublicPage(pageId, seededBlocks)
-            : seededBlocks,
+          blocks: enforcePublicPageOwnership ? editableBlocksForPublicPage(pageId, seededBlocks) : seededBlocks,
           metadata: pageMetadataFromDocument(pageId, seed?.metadata ?? {}),
           expectedAbsent,
         };
@@ -451,27 +444,19 @@ export function ContentTab({
       // singleton's ownership does not become the new page's ownership until the server creates
       // it, but its lifecycle does: cmsSaveContent clones that status and applies the corresponding
       // publish transition gate to the absent target, so the workspace must receive it too.
-      const createdBy = inheritedLegacyDocument
-        ? undefined
-        : readNonEmptyString(data.createdBy);
+      const createdBy = inheritedLegacyDocument ? undefined : readNonEmptyString(data.createdBy);
       const status = readNonEmptyString(data.status);
       // Existing home documents predate per-page identity and carry no template. New saves do,
       // which lets a read refuse a page stored against the wrong palette rather than open blocks
       // under different placement rules. The public registry remains authoritative.
       if (data.template !== undefined && data.template !== section) {
-        throw new Error(
-          "This page's saved editor template does not match the live-page registry.",
-        );
+        throw new Error("This page's saved editor template does not match the live-page registry.");
       }
       // A legacy version describes the shared template document, not the new page-id target.
       // Echoing it would make the first page-specific save conflict with a document that does not
       // exist. The separate expected-absent claim below guards that first page-specific create.
-      const version = inheritedLegacyDocument
-        ? undefined
-        : readSaveBaseVersion(data.version);
-      const scheduledPublishFailure = parseScheduledPublishFailure(
-        data.scheduledPublishFailure,
-      );
+      const version = inheritedLegacyDocument ? undefined : readSaveBaseVersion(data.version);
+      const scheduledPublishFailure = parseScheduledPublishFailure(data.scheduledPublishFailure);
       const seedFromLegacyPage = inheritedLegacyDocument
         ? { id: section, version: readSaveBaseVersion(data.version) }
         : undefined;
@@ -483,17 +468,10 @@ export function ContentTab({
       storedPageBlocks.current.set(pageId, storedPage);
       return {
         blocks: enforcePublicPageOwnership
-          ? editableBlocksForPublicPage(
-              pageId,
-              storedPage.blocks,
-              storedPage.homeCompositionVersion,
-            )
+          ? editableBlocksForPublicPage(pageId, storedPage.blocks, storedPage.homeCompositionVersion)
           : storedPage.blocks,
         homeCompositionVersion: storedPage.homeCompositionVersion,
-        metadata: pageMetadataFromDocument(
-          pageId,
-          metadataDocumentWithSeed(pageId, data),
-        ),
+        metadata: pageMetadataFromDocument(pageId, metadataDocumentWithSeed(pageId, data)),
         createdBy,
         editingSection: readNonEmptyString(data.section),
         status,
@@ -508,72 +486,96 @@ export function ContentTab({
     [enforcePublicPageOwnership, getIdToken],
   );
 
-  const convertHome = useCallback(async (baseVersion: number, requestKey: string): Promise<PageContent> => {
-    const idToken = await getIdToken();
-    let saveError: unknown;
-    try {
-      await cmsSaveContent(idToken, {
-        collection: "cmsPages", id: "home", baseVersion, convertHome: requestKey,
-        document: { blocks: homeCompositionDefaults() },
+  const convertHome = useCallback(
+    async (baseVersion: number, requestKey: string): Promise<PageContent> => {
+      const idToken = await getIdToken();
+      let saveError: unknown;
+      try {
+        await cmsSaveContent(idToken, {
+          collection: "cmsPages",
+          id: "home",
+          baseVersion,
+          convertHome: requestKey,
+          document: { blocks: homeCompositionDefaults() },
+        });
+      } catch (error) {
+        saveError = error;
+      }
+      // A lost response does not prove failure. Read the authorized canonical
+      // record before allowing a retry, and adopt any already-converted draft.
+      const current = await loadPage("home", "home");
+      if (current.homeCompositionVersion === 1) return current;
+      if (saveError) throw saveError;
+      throw new Error("Home changed before its converted draft could be loaded. Reload to review its current version.");
+    },
+    [getIdToken, loadPage],
+  );
+
+  const convertHomeV2 = useCallback(
+    async (baseVersion: number, requestKey: string): Promise<PageContent> => {
+      if (!homeLayoutsEnabled())
+        throw new Error("Editorial Home editing is not enabled. Its saved draft has been preserved.");
+      if (!can(principal, "content.edit.any", { section: contentSectionForPublicPage("home") ?? undefined })) {
+        throw new Error("Home requires edit access in the Station area.");
+      }
+      const idToken = await getIdToken();
+      let saveError: unknown;
+      try {
+        await cmsSaveContent(idToken, {
+          collection: "cmsPages",
+          id: "home",
+          baseVersion,
+          convertHomeV2: requestKey,
+          document: {},
+        });
+      } catch (error) {
+        saveError = error;
+      }
+      // Read back after an uncertain response before retrying the same request key.
+      const current = await loadPage("home", "home");
+      if (current.homeCompositionVersion === 2) return current;
+      if (saveError) throw saveError;
+      throw new Error("Home changed before its editorial draft could be loaded. Reload to review its current version.");
+    },
+    [getIdToken, loadPage, principal],
+  );
+
+  const adoptSavedPage = useCallback(
+    (pageId: PublicPageId, response: Awaited<ReturnType<typeof cmsSaveContent>>): PageContent => {
+      const saved = response.document;
+      const persisted = storedPageContentFromDocument(pageId, saved);
+      storedPageBlocks.current.set(pageId, persisted);
+      return {
+        blocks: enforcePublicPageOwnership
+          ? editableBlocksForPublicPage(pageId, persisted.blocks, persisted.homeCompositionVersion)
+          : persisted.blocks,
+        homeCompositionVersion: persisted.homeCompositionVersion,
+        mintedIds: response.mintedIds,
+        warnings: response.warnings,
+        metadata: pageMetadataFromDocument(pageId, saved),
+        createdBy: readNonEmptyString(saved.createdBy),
+        editingSection: readNonEmptyString(saved.section),
+        status: readNonEmptyString(saved.status),
+        version: readSaveBaseVersion(saved.version),
+        ...pagePublicationState(saved),
+      };
+    },
+    [enforcePublicPageOwnership],
+  );
+
+  const enableScheduleCopy = useCallback(
+    async (baseVersion: number): Promise<PageContent> => {
+      const response = await cmsSaveContent(await getIdToken(), {
+        collection: "cmsPages",
+        id: "schedule",
+        baseVersion,
+        enableScheduleCopy: true,
+        document: {},
       });
-    } catch (error) {
-      saveError = error;
-    }
-    // A lost response does not prove failure. Read the authorized canonical
-    // record before allowing a retry, and adopt any already-converted draft.
-    const current = await loadPage("home", "home");
-    if (current.homeCompositionVersion === 1) return current;
-    if (saveError) throw saveError;
-    throw new Error("Home changed before its converted draft could be loaded. Reload to review its current version.");
-  }, [getIdToken, loadPage]);
-
-  const convertHomeV2 = useCallback(async (baseVersion: number, requestKey: string): Promise<PageContent> => {
-    if (!homeLayoutsEnabled()) throw new Error("Editorial Home editing is not enabled. Its saved draft has been preserved.");
-    if (!can(principal, "content.edit.any", { section: contentSectionForPublicPage("home") ?? undefined })) {
-      throw new Error("Home requires edit access in the Station area.");
-    }
-    const idToken = await getIdToken();
-    let saveError: unknown;
-    try {
-      await cmsSaveContent(idToken, {
-        collection: "cmsPages", id: "home", baseVersion, convertHomeV2: requestKey, document: {},
-      });
-    } catch (error) {
-      saveError = error;
-    }
-    // Read back after an uncertain response before retrying the same request key.
-    const current = await loadPage("home", "home");
-    if (current.homeCompositionVersion === 2) return current;
-    if (saveError) throw saveError;
-    throw new Error("Home changed before its editorial draft could be loaded. Reload to review its current version.");
-  }, [getIdToken, loadPage, principal]);
-
-  const adoptSavedPage = useCallback((pageId: PublicPageId, response: Awaited<ReturnType<typeof cmsSaveContent>>): PageContent => {
-    const saved = response.document;
-    const persisted = storedPageContentFromDocument(pageId, saved);
-    storedPageBlocks.current.set(pageId, persisted);
-    return {
-      blocks: enforcePublicPageOwnership
-        ? editableBlocksForPublicPage(pageId, persisted.blocks, persisted.homeCompositionVersion)
-        : persisted.blocks,
-      homeCompositionVersion: persisted.homeCompositionVersion,
-      mintedIds: response.mintedIds,
-      warnings: response.warnings,
-      metadata: pageMetadataFromDocument(pageId, saved),
-      createdBy: readNonEmptyString(saved.createdBy),
-      editingSection: readNonEmptyString(saved.section),
-      status: readNonEmptyString(saved.status),
-      version: readSaveBaseVersion(saved.version),
-      ...pagePublicationState(saved),
-    };
-  }, [enforcePublicPageOwnership]);
-
-  const enableScheduleCopy = useCallback(async (baseVersion: number): Promise<PageContent> => {
-    const response = await cmsSaveContent(await getIdToken(), {
-      collection: "cmsPages", id: "schedule", baseVersion, enableScheduleCopy: true, document: {},
-    });
-    return adoptSavedPage("schedule", response);
-  }, [adoptSavedPage, getIdToken]);
+      return adoptSavedPage("schedule", response);
+    },
+    [adoptSavedPage, getIdToken],
+  );
 
   // `baseVersion` is the version the edit was composed against, echoed so the server can
   // refuse a save that would overwrite a change the editor never saw (#530). Every
@@ -598,17 +600,33 @@ export function ContentTab({
       }
       let assertReviewActive: (() => void) | undefined;
       if (baseVersion === undefined && createOnly !== true) {
-        const reviewed = await reviewCurrentSaveVersion("cmsPages", pageId, document => pageBlocksSaveRequest({
-          pageId, section, blocks, enforcePublicPageOwnership,
-          storedPage: storedPageContentFromDocument(pageId, document),
-        }).document, storedPage);
+        const reviewed = await reviewCurrentSaveVersion(
+          "cmsPages",
+          pageId,
+          (document) =>
+            pageBlocksSaveRequest({
+              pageId,
+              section,
+              blocks,
+              enforcePublicPageOwnership,
+              storedPage: storedPageContentFromDocument(pageId, document),
+            }).document,
+          storedPage,
+        );
         baseVersion = reviewed.version;
         storedPage = storedPageContentFromDocument(pageId, reviewed.document);
         assertReviewActive = reviewed.assertActive;
       }
       const request = pageBlocksSaveRequest({
-        pageId, section, storedPage, blocks, enforcePublicPageOwnership,
-        baseVersion, createOnly, seedFromLegacyPage, saveGroupId,
+        pageId,
+        section,
+        storedPage,
+        blocks,
+        enforcePublicPageOwnership,
+        baseVersion,
+        createOnly,
+        seedFromLegacyPage,
+        saveGroupId,
       });
       const idToken = await getIdToken();
       assertReviewActive?.();
@@ -634,10 +652,15 @@ export function ContentTab({
       }
       let assertReviewActive: (() => void) | undefined;
       if (baseVersion === undefined && createOnly !== true) {
-        const reviewed = await reviewCurrentSaveVersion("cmsPages", pageId, {
-          ...pageMetadataSaveDocument(metadata),
-          ...(pageId !== "home" && typeof metadata.slug === "string" ? { slug: metadata.slug } : {}),
-        }, storedPage);
+        const reviewed = await reviewCurrentSaveVersion(
+          "cmsPages",
+          pageId,
+          {
+            ...pageMetadataSaveDocument(metadata),
+            ...(pageId !== "home" && typeof metadata.slug === "string" ? { slug: metadata.slug } : {}),
+          },
+          storedPage,
+        );
         baseVersion = reviewed.version;
         assertReviewActive = reviewed.assertActive;
       }
@@ -681,11 +704,7 @@ export function ContentTab({
   );
 
   const loadRevisions = useCallback(
-    async (
-      collection: "cmsPages" | "cmsPosts",
-      id: string,
-      cursor?: string,
-    ) => {
+    async (collection: "cmsPages" | "cmsPosts", id: string, cursor?: string) => {
       const idToken = await getIdToken();
       return cmsListRevisions(idToken, {
         collection,
@@ -697,11 +716,7 @@ export function ContentTab({
   );
 
   const loadRevision = useCallback(
-    async (
-      collection: "cmsPages" | "cmsPosts",
-      id: string,
-      revisionId: string,
-    ) => {
+    async (collection: "cmsPages" | "cmsPosts", id: string, revisionId: string) => {
       const idToken = await getIdToken();
       return cmsGetRevision(idToken, { collection, id, revisionId });
     },
@@ -709,12 +724,7 @@ export function ContentTab({
   );
 
   const restoreRevision = useCallback(
-    async (
-      collection: "cmsPages" | "cmsPosts",
-      id: string,
-      revisionId: string,
-      baseVersion: number,
-    ) => {
+    async (collection: "cmsPages" | "cmsPosts", id: string, revisionId: string, baseVersion: number) => {
       const idToken = await getIdToken();
       return cmsRestoreRevision(idToken, {
         collection,
@@ -735,29 +745,31 @@ export function ContentTab({
   );
 
   const publishContent = useCallback(
-    async (
-      collection: "cmsPages" | "cmsPosts",
-      id: string,
-      baseVersion: number,
-      videos?: PublicationVideoOptions,
-    ) => {
+    async (collection: "cmsPages" | "cmsPosts", id: string, baseVersion: number, videos?: PublicationVideoOptions) => {
       if (collection === "cmsPages" && id === "home") {
         assertHomeV2WriterEnabled(id, storedPageBlocks.current.get("home")?.homeCompositionVersion, baseVersion);
       }
       usageActionCollector()("content.publish.request", collection === "cmsPages" ? "page" : "record", id);
       const idToken = await getIdToken();
-      const saved = await saveContentWithPublicVideos(idToken, {
-        collection,
-        id,
-        baseVersion,
-        publish: true,
-        document: {},
-      }, videos);
+      const saved = await saveContentWithPublicVideos(
+        idToken,
+        {
+          collection,
+          id,
+          baseVersion,
+          publish: true,
+          document: {},
+        },
+        videos,
+      );
       if (saved.publication) {
         return {
           document: saved.document,
           publicReceipt: null,
-          buildQueued: saved.publication.transport !== "post-no-build-v1" && saved.publication.transport !== "page-no-build-v1" && saved.publication.transport !== "public-context-no-build-v1",
+          buildQueued:
+            saved.publication.transport !== "post-no-build-v1" &&
+            saved.publication.transport !== "page-no-build-v1" &&
+            saved.publication.transport !== "public-context-no-build-v1",
           transport: saved.publication.transport,
         };
       }
@@ -767,19 +779,11 @@ export function ContentTab({
         if (sourceVersion === undefined) {
           throw new Error("The published version receipt is missing.");
         }
-        publication = await cmsPublish(
-          idToken,
-          [{ collection, id, sourceVersion }],
-          { runtimeFirst: true },
-        );
+        publication = await cmsPublish(idToken, [{ collection, id, sourceVersion }], { runtimeFirst: true });
       } catch (error) {
         const message = `The version was saved as published, but its public update was not confirmed. ${error instanceof Error ? error.message : "The publication request failed."}`;
         if (error instanceof HttpError) {
-          throw new HttpError(
-            error.status,
-            message,
-            { ...error.data, publicationCommitted: true },
-          );
+          throw new HttpError(error.status, message, { ...error.data, publicationCommitted: true });
         }
         throw Object.assign(new Error(message), {
           data: { publicationCommitted: true },
@@ -788,7 +792,11 @@ export function ContentTab({
       return {
         document: saved.document,
         publicReceipt: publication.publicReceipt ?? null,
-        buildQueued: publication.queueId !== null && publication.transport !== "post-no-build-v1" && publication.transport !== "page-no-build-v1" && publication.transport !== "public-context-no-build-v1",
+        buildQueued:
+          publication.queueId !== null &&
+          publication.transport !== "post-no-build-v1" &&
+          publication.transport !== "page-no-build-v1" &&
+          publication.transport !== "public-context-no-build-v1",
         transport: publication.transport,
       } satisfies {
         document: Record<string, unknown>;
@@ -807,14 +815,18 @@ export function ContentTab({
   const publishLiveBlogUpdate = useCallback(
     async (id: string, baseVersion: number, liveBlog: unknown, publishedLiveBlog?: unknown) => {
       const idToken = await getIdToken();
-      const saved = await saveContentWithPublicVideos(idToken, {
-        collection: "cmsPosts",
-        id,
-        baseVersion,
-        publish: true,
-        liveBlogUpdate: true,
-        document: { liveBlog },
-      }, { blocks: newLiveBlogVideoBlocks(liveBlog, publishedLiveBlog) });
+      const saved = await saveContentWithPublicVideos(
+        idToken,
+        {
+          collection: "cmsPosts",
+          id,
+          baseVersion,
+          publish: true,
+          liveBlogUpdate: true,
+          document: { liveBlog },
+        },
+        { blocks: newLiveBlogVideoBlocks(liveBlog, publishedLiveBlog) },
+      );
       return { warnings: saved.warnings, publicationRequested: Boolean(saved.publication) };
     },
     [getIdToken],
@@ -833,13 +845,17 @@ export function ContentTab({
       }
       usageActionCollector()("content.schedule.request", collection === "cmsPages" ? "page" : "record", id);
       const idToken = await getIdToken();
-      return saveContentWithPublicVideos(idToken, {
-        collection,
-        id,
-        baseVersion,
-        scheduleAt,
-        document: {},
-      }, videos);
+      return saveContentWithPublicVideos(
+        idToken,
+        {
+          collection,
+          id,
+          baseVersion,
+          scheduleAt,
+          document: {},
+        },
+        videos,
+      );
     },
     [getIdToken],
   );
@@ -882,11 +898,7 @@ export function ContentTab({
   );
   const loadAssignableUsers = useCallback(() => loadAssignmentStaff(db), []);
   const assignRecord = useCallback(
-    async (request: {
-      id: string;
-      baseVersion: number;
-      assignee: string | null;
-    }) => {
+    async (request: { id: string; baseVersion: number; assignee: string | null }) => {
       const idToken = await getIdToken();
       return (await cmsAssignContent(idToken, request)).document;
     },
@@ -898,8 +910,7 @@ export function ContentTab({
   );
   const mutateSavedViews = useCallback(
     async (mutation: SavedContentViewMutation) => {
-      if (!principal.id)
-        throw new Error("Sign in again before saving a view.");
+      if (!principal.id) throw new Error("Sign in again before saving a view.");
       return mutateContentLibraryViews(principal.id, mutation);
     },
     [principal.id],
@@ -956,7 +967,8 @@ export function ContentTab({
       if (options?.force && !creating) {
         const proposal = recordSaveRequest(kind, record);
         const reviewed = await reviewCurrentSaveVersion("cmsPosts", record.id as string, {
-          ...proposal.document, ...(proposal.slug === undefined ? {} : { slug: proposal.slug }),
+          ...proposal.document,
+          ...(proposal.slug === undefined ? {} : { slug: proposal.slug }),
         });
         record = { ...record, version: reviewed.document.version };
         assertReviewActive = reviewed.assertActive;
@@ -969,10 +981,13 @@ export function ContentTab({
       if (creating && !pendingCreateNonces.current.has(kind)) {
         pendingCreateNonces.current.set(kind, options?.createNonce ?? globalThis.crypto.randomUUID());
       }
-      const response = await cmsSaveContent(idToken, recordSaveRequest(kind, record, {
-        force: options?.force,
-        idempotencyKey: pendingCreateNonces.current.get(kind),
-      }));
+      const response = await cmsSaveContent(
+        idToken,
+        recordSaveRequest(kind, record, {
+          force: options?.force,
+          idempotencyKey: pendingCreateNonces.current.get(kind),
+        }),
+      );
       if (creating) pendingCreateNonces.current.delete(kind);
       return {
         kind: "record-save-receipt",
@@ -989,43 +1004,48 @@ export function ContentTab({
   }, []);
   const pendingRecordCreateNonce = useCallback((kind: RecordKind) => pendingCreateNonces.current.get(kind), []);
 
-  const capturePostTemplate = useCallback(async (request: CapturePostTemplateRequest) =>
-    cmsCapturePostTemplate(await getIdToken(), request), [getIdToken]);
+  const capturePostTemplate = useCallback(
+    async (request: CapturePostTemplateRequest) => cmsCapturePostTemplate(await getIdToken(), request),
+    [getIdToken],
+  );
 
-  const duplicatePost = useCallback(async (sourceId: string, sourceVersion: number, editionLocale?: "es") => {
-    if (editionLocale === "es") {
-      const response = await cmsSaveContent(await getIdToken(), {
-        collection: "cmsPosts",
-        document: { type: "post" },
-        postSource: { id: sourceId, version: sourceVersion, editionLocale },
-      });
-      return response.document;
-    }
-    const sourceKey = `${sourceId}:${sourceVersion}`;
-    let idempotencyKey = pendingPostDuplicateNonces.current.get(sourceKey);
-    if (!idempotencyKey) {
-      idempotencyKey = globalThis.crypto.randomUUID();
-      pendingPostDuplicateNonces.current.set(sourceKey, idempotencyKey);
-    }
-    try {
-      const response = await cmsSaveContent(await getIdToken(), {
-        collection: "cmsPosts",
-        document: { type: "post" },
-        postSource: { id: sourceId, version: sourceVersion },
-        idempotencyKey,
-      });
-      pendingPostDuplicateNonces.current.delete(sourceKey);
-      return response.document;
-    } catch (error) {
-      if (createReplayConflictRecordId(error)) {
-        pendingPostDuplicateNonces.current.delete(sourceKey);
-        throw new Error(
-          "The earlier duplicate was already created and later edited. Select Duplicate post again to make another copy.",
-        );
+  const duplicatePost = useCallback(
+    async (sourceId: string, sourceVersion: number, editionLocale?: "es") => {
+      if (editionLocale === "es") {
+        const response = await cmsSaveContent(await getIdToken(), {
+          collection: "cmsPosts",
+          document: { type: "post" },
+          postSource: { id: sourceId, version: sourceVersion, editionLocale },
+        });
+        return response.document;
       }
-      throw error;
-    }
-  }, [getIdToken]);
+      const sourceKey = `${sourceId}:${sourceVersion}`;
+      let idempotencyKey = pendingPostDuplicateNonces.current.get(sourceKey);
+      if (!idempotencyKey) {
+        idempotencyKey = globalThis.crypto.randomUUID();
+        pendingPostDuplicateNonces.current.set(sourceKey, idempotencyKey);
+      }
+      try {
+        const response = await cmsSaveContent(await getIdToken(), {
+          collection: "cmsPosts",
+          document: { type: "post" },
+          postSource: { id: sourceId, version: sourceVersion },
+          idempotencyKey,
+        });
+        pendingPostDuplicateNonces.current.delete(sourceKey);
+        return response.document;
+      } catch (error) {
+        if (createReplayConflictRecordId(error)) {
+          pendingPostDuplicateNonces.current.delete(sourceKey);
+          throw new Error(
+            "The earlier duplicate was already created and later edited. Select Duplicate post again to make another copy.",
+          );
+        }
+        throw error;
+      }
+    },
+    [getIdToken],
+  );
 
   const loadMedia = useCallback(
     async (query: MediaListQuery, options?: { signal?: AbortSignal }) => {
@@ -1065,17 +1085,41 @@ export function ContentTab({
 
   const electionSources = useMemo(() => electionSourceApi(getIdToken), [getIdToken]);
 
-  const reportingTransport = useMemo<ReportingEditorTransport>(() => ({
-    preview: async (mapping,signal) => {
-      const result = await postFunction<ReportingPreview>("cmsListContent",await getIdToken(),{view:"data-hub-reporting",action:"preview",mapping},{},{signal});
-      if (!Array.isArray(result.stories) || result.stories.length > 85 || typeof result.failed !== "boolean" ||
-          !Number.isFinite(Date.parse(result.cutoffAt))) throw new Error("Reporting preview is invalid.");
-      return {...result,stories:result.stories.map(parseReportingStory)};
-    },
-    terms: async (taxonomy,search,signal) => (await postFunction<{terms:import("../../../packages/content-core/src/data-hub-reporting").ReportingTerm[]}>(
-      "cmsListContent",await getIdToken(),{view:"data-hub-reporting",action:"terms",taxonomy,search},{},{signal})).terms,
-    vocabulary:loadPublishedVocabulary,
-  }),[getIdToken,loadPublishedVocabulary]);
+  const reportingTransport = useMemo<ReportingEditorTransport>(
+    () => ({
+      preview: async (mapping, signal) => {
+        const result = await postFunction<ReportingPreview>(
+          "cmsListContent",
+          await getIdToken(),
+          { view: "data-hub-reporting", action: "preview", mapping },
+          {},
+          { signal },
+        );
+        if (
+          !Array.isArray(result.stories) ||
+          result.stories.length > 85 ||
+          typeof result.failed !== "boolean" ||
+          !Number.isFinite(Date.parse(result.cutoffAt))
+        )
+          throw new Error("Reporting preview is invalid.");
+        return { ...result, stories: result.stories.map(parseReportingStory) };
+      },
+      terms: async (taxonomy, search, signal) =>
+        (
+          await postFunction<{
+            terms: import("../../../packages/content-core/src/data-hub-reporting").ReportingTerm[];
+          }>(
+            "cmsListContent",
+            await getIdToken(),
+            { view: "data-hub-reporting", action: "terms", taxonomy, search },
+            {},
+            { signal },
+          )
+        ).terms,
+      vocabulary: loadPublishedVocabulary,
+    }),
+    [getIdToken, loadPublishedVocabulary],
+  );
 
   if (!editorWorkspaceMounted && isBrowseSurface(surface)) {
     return (
@@ -1097,13 +1141,22 @@ export function ContentTab({
   return (
     <Suspense
       fallback={
-        <ContentStudioSkeleton surface={surface ?? null} label="Opening the editor" withSelect={canArchiveLibrary} canCreate={canSaveContent(principal)} />
+        <ContentStudioSkeleton
+          surface={surface ?? null}
+          label="Opening the editor"
+          withSelect={canArchiveLibrary}
+          canCreate={canSaveContent(principal)}
+        />
       }
     >
       <EditorLayoutMode />
-      {conflictReview ?
-        <SaveConflictReviewDialog {...conflictReview} onConfirm={() => conflictReview.finish(true)} onCancel={() => conflictReview.finish(false)} />
-      : null}
+      {conflictReview ? (
+        <SaveConflictReviewDialog
+          {...conflictReview}
+          onConfirm={() => conflictReview.finish(true)}
+          onCancel={() => conflictReview.finish(false)}
+        />
+      ) : null}
       <EditorWorkspace
         figureDatasetId={figureDatasetId}
         electionSources={electionSources}
@@ -1137,20 +1190,14 @@ export function ContentTab({
         reportingTransport={reportingTransport}
         loadMedia={canUseMediaLibrary(principal) ? loadMedia : undefined}
         uploadMedia={canUploadMedia(principal) ? uploadMedia : undefined}
-        mediaCategories={
-          mediaCategoryRegistry.status === "ready"
-            ? mediaCategoryRegistry.categories
-            : undefined
-        }
+        mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
         defaultUploadCategory={defaultMediaUploadCategory(principal)}
         canUploadCategory={(category) => canUploadMedia(principal, category)}
         mediaPickerUnavailable={!canUseMediaLibrary(principal)}
         autoSaveEnabled
         requestSavedPreview={previewEnabled ? requestSavedPreview : undefined}
         preparePreviewSession={previewEnabled ? preparePreviewSession : undefined}
-        loadPagePreviewStatus={
-          previewEnabled ? loadPagePreviewStatus : undefined
-        }
+        loadPagePreviewStatus={previewEnabled ? loadPagePreviewStatus : undefined}
         loadRevisions={loadRevisions}
         loadRevision={loadRevision}
         restoreRevision={restoreRevision}
@@ -1171,7 +1218,7 @@ export function ContentTab({
         newPostSections={sectionsReady ? pageDirectoryApi.sections : null}
         newRecordRecoveryAreas={{
           status: sectionsLoading ? "loading" : sectionsReady ? "ready" : "unavailable",
-          options: registeredSections.filter(section => canCreateEditableRecord(principal, section.id)),
+          options: registeredSections.filter((section) => canCreateEditableRecord(principal, section.id)),
         }}
       />
     </Suspense>

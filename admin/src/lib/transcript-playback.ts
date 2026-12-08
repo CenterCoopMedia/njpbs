@@ -2,10 +2,18 @@ import type { CommentThread } from "./media-comment-threads";
 import type { TranscriptSegment } from "./video-production";
 
 /** Comments belong after the passage that starts before them, including silence gaps. */
-export function transcriptCommentGroups(segments: readonly TranscriptSegment[], threads: readonly CommentThread[], complete: boolean) {
+export function transcriptCommentGroups(
+  segments: readonly TranscriptSegment[],
+  threads: readonly CommentThread[],
+  complete: boolean,
+) {
   const groups = new Map<number, CommentThread[]>();
-  const timed = threads.filter(thread => thread.comment.time?.currentVersion)
-    .sort((a, b) => a.comment.time!.startMs - b.comment.time!.startMs || a.comment.createdAt.localeCompare(b.comment.createdAt));
+  const timed = threads
+    .filter((thread) => thread.comment.time?.currentVersion)
+    .sort(
+      (a, b) =>
+        a.comment.time!.startMs - b.comment.time!.startMs || a.comment.createdAt.localeCompare(b.comment.createdAt),
+    );
   let position = 0;
   for (const thread of timed) {
     const seconds = thread.comment.time!.startMs / 1000;

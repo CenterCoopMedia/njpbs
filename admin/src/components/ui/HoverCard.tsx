@@ -145,28 +145,30 @@ export function HoverCard({ children, content, delay = 600, focusDelay = 0, labe
   return (
     <>
       {trigger}
-      {open && root ? createPortal(
-        <div
-          aria-label={label}
-          className="ui-hover-card"
-          data-positioned={position ? "true" : "false"}
-          id={cardId}
-          onPointerEnter={() => {
-            hovered.current.card = true;
-            if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-          }}
-          onPointerLeave={() => {
-            hovered.current.card = false;
-            scheduleClose();
-          }}
-          ref={cardRef}
-          role="group"
-          style={position ? { left: position.left, top: position.top } : undefined}
-        >
-          <div id={detailsId}>{content}</div>
-        </div>,
-        root,
-      ) : null}
+      {open && root
+        ? createPortal(
+            <div
+              aria-label={label}
+              className="ui-hover-card"
+              data-positioned={position ? "true" : "false"}
+              id={cardId}
+              onPointerEnter={() => {
+                hovered.current.card = true;
+                if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+              }}
+              onPointerLeave={() => {
+                hovered.current.card = false;
+                scheduleClose();
+              }}
+              ref={cardRef}
+              role="group"
+              style={position ? { left: position.left, top: position.top } : undefined}
+            >
+              <div id={detailsId}>{content}</div>
+            </div>,
+            root,
+          )
+        : null}
     </>
   );
 }

@@ -81,19 +81,20 @@ function ownerState(owner: string): OwnerState {
 }
 
 function inFlight(row: UploadBatchRow): boolean {
-  return row.status === "uploading"
-    || (row.status === "pending" && owners.get(row.owner)?.batchRunning === true);
+  return row.status === "uploading" || (row.status === "pending" && owners.get(row.owner)?.batchRunning === true);
 }
 
 function forgetOwnerIfIdle(owner: string) {
   const state = owners.get(owner);
-  if (state && !state.mounted && !state.batchRunning && !state.controller
-    && !rows.some((row) => row.owner === owner)) owners.delete(owner);
+  if (state && !state.mounted && !state.batchRunning && !state.controller && !rows.some((row) => row.owner === owner))
+    owners.delete(owner);
 }
 
 export function subscribeUploadBatches(listener: () => void) {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function uploadBatchRows(): readonly UploadBatchRow[] {
@@ -114,8 +115,7 @@ export function attachUploadOwner(owner: string): () => void {
     // Only a running batch or an upload in flight continues, and the shell tray then shows the
     // whole batch. A file the closed form held but had not started can no longer start.
     const continues = rows.some((row) => row.owner === owner && inFlight(row));
-    rows = rows.filter((row) => row.owner !== owner
-      || (continues && (row.status !== "pending" || state.batchRunning)));
+    rows = rows.filter((row) => row.owner !== owner || (continues && (row.status !== "pending" || state.batchRunning)));
     forgetOwnerIfIdle(owner);
     emit();
   };
@@ -152,9 +152,11 @@ export function setUploadBatchRunning(owner: string, running: boolean) {
   state.batchRunning = running;
   if (!running && !state.mounted) {
     // The batch ended after its form closed: what it did not reach will not run.
-    rows = rows.map((row) => row.owner === owner && row.status === "pending"
-      ? { ...row, status: "cancelled", message: "Not uploaded. The batch stopped before this file." }
-      : row);
+    rows = rows.map((row) =>
+      row.owner === owner && row.status === "pending"
+        ? { ...row, status: "cancelled", message: "Not uploaded. The batch stopped before this file." }
+        : row,
+    );
   }
   forgetOwnerIfIdle(owner);
   emit();
@@ -179,7 +181,7 @@ export function keepFailedUpload(owner: string, id: string, file: File, details:
   if (uploadOwnerMounted(owner) || !rows.some((row) => row.owner === owner && row.id === id)) return;
   keptUploads.set(rowKey(owner, id), { file, details });
   const retryIn = file.type.startsWith("audio/") ? "audio" : "images";
-  rows = rows.map((row) => row.owner === owner && row.id === id ? { ...row, retryIn } : row);
+  rows = rows.map((row) => (row.owner === owner && row.id === id ? { ...row, retryIn } : row));
   emit();
 }
 
@@ -366,12 +368,14 @@ export function uploadWorkChanged() {
 }
 
 export function hasUnsavedUploadWork(): boolean {
-  return hasActiveUploads()
-    || videoTransfers.hasUnsavedWork()
-    || dirtyOwners.size > 0
-    || keptUploads.size > 0
-    || (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null))
-    || uploadRouter.holdsLibraryFiles();
+  return (
+    hasActiveUploads() ||
+    videoTransfers.hasUnsavedWork() ||
+    dirtyOwners.size > 0 ||
+    keptUploads.size > 0 ||
+    (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null)) ||
+    uploadRouter.holdsLibraryFiles()
+  );
 }
 
 /** Sign-out ends every upload: the next account must not inherit them. */

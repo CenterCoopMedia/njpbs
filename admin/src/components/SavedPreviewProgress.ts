@@ -3,7 +3,8 @@ import designTokens from "../design-system/tokens.css?inline";
 import progressStyles from "./SavedPreviewProgress.css?inline";
 import { withAdminFontOrigin } from "../design-system/font-origin";
 
-type ProgressState = PreviewProgress | "preparing" | "opening" | "error" | "updating" | "refresh-failed" | "session-slow";
+type ProgressState =
+  PreviewProgress | "preparing" | "opening" | "error" | "updating" | "refresh-failed" | "session-slow";
 
 export const previewContextRefreshingMessage = {
   heading: "Previews are refreshing",
@@ -13,7 +14,8 @@ export const previewContextRefreshingMessage = {
 
 export const previewRendererUpdatingMessage = {
   heading: "Preview service is updating",
-  detail: "The preview service is updating. Your edits remain in the editor. Return to the CMS and select Preview again in a few minutes.",
+  detail:
+    "The preview service is updating. Your edits remain in the editor. Return to the CMS and select Preview again in a few minutes.",
   editor: "The preview service is updating. Try Preview again in a few minutes. Your edits remain in the editor.",
 } as const;
 
@@ -24,17 +26,58 @@ export const previewSessionSlowMessage = {
 } as const;
 
 const messages: Record<ProgressState, { heading: string; detail: string; step: number }> = {
-  preparing: { heading: "Preparing preview", detail: "Checking your current draft and saving any changes for this preview.", step: 0 },
-  requesting: { heading: "Requesting your preview", detail: "Your draft is saved. Checking for a preview of this exact version.", step: 1 },
-  waiting: { heading: "Waiting for an earlier preview", detail: "An earlier version is still being prepared. Your current version will follow automatically.", step: 1 },
-  pending: { heading: "Your preview is queued", detail: "Your request is accepted. Waiting for the preview service to start this version.", step: 1 },
-  building: { heading: "Building your preview", detail: "Preparing the page and its images from your saved draft.", step: 2 },
-  refreshing: { heading: previewContextRefreshingMessage.heading, detail: previewContextRefreshingMessage.detail, step: 2 },
-  "refresh-failed": { heading: previewContextRefreshingMessage.heading, detail: previewContextRefreshingMessage.error, step: -1 },
-  opening: { heading: "Opening your preview", detail: "Your preview is ready. Preparing private access before opening it here.", step: 3 },
-  error: { heading: "Preview unavailable", detail: "Preview is temporarily unavailable. Your edits remain in the editor. Return to the CMS and select Preview to try again.", step: -1 },
+  preparing: {
+    heading: "Preparing preview",
+    detail: "Checking your current draft and saving any changes for this preview.",
+    step: 0,
+  },
+  requesting: {
+    heading: "Requesting your preview",
+    detail: "Your draft is saved. Checking for a preview of this exact version.",
+    step: 1,
+  },
+  waiting: {
+    heading: "Waiting for an earlier preview",
+    detail: "An earlier version is still being prepared. Your current version will follow automatically.",
+    step: 1,
+  },
+  pending: {
+    heading: "Your preview is queued",
+    detail: "Your request is accepted. Waiting for the preview service to start this version.",
+    step: 1,
+  },
+  building: {
+    heading: "Building your preview",
+    detail: "Preparing the page and its images from your saved draft.",
+    step: 2,
+  },
+  refreshing: {
+    heading: previewContextRefreshingMessage.heading,
+    detail: previewContextRefreshingMessage.detail,
+    step: 2,
+  },
+  "refresh-failed": {
+    heading: previewContextRefreshingMessage.heading,
+    detail: previewContextRefreshingMessage.error,
+    step: -1,
+  },
+  opening: {
+    heading: "Opening your preview",
+    detail: "Your preview is ready. Preparing private access before opening it here.",
+    step: 3,
+  },
+  error: {
+    heading: "Preview unavailable",
+    detail:
+      "Preview is temporarily unavailable. Your edits remain in the editor. Return to the CMS and select Preview to try again.",
+    step: -1,
+  },
   "session-slow": { ...previewSessionSlowMessage, step: -1 },
-  updating: { heading: previewRendererUpdatingMessage.heading, detail: previewRendererUpdatingMessage.detail, step: -1 },
+  updating: {
+    heading: previewRendererUpdatingMessage.heading,
+    detail: previewRendererUpdatingMessage.detail,
+    step: -1,
+  },
 };
 
 /** The owned blank tab has no app shell. Keep its document and live region stable. */
@@ -69,8 +112,12 @@ export function createPreviewProgressDocument(popup: Window) {
   const signal = element("div", "preview-signal");
   for (let index = 0; index < 3; index++) signal.append(element("span", "preview-signal-ring"));
   const screen = element("div", "preview-screen");
-  screen.append(element("span", "preview-screen-label", "NJ PBS"), element("div", "preview-screen-picture"),
-    element("div", "preview-screen-line"), element("div", "preview-screen-line preview-screen-line-short"));
+  screen.append(
+    element("span", "preview-screen-label", "NJ PBS"),
+    element("div", "preview-screen-picture"),
+    element("div", "preview-screen-line"),
+    element("div", "preview-screen-line preview-screen-line-short"),
+  );
   signal.append(screen);
   scene.append(signal);
 
@@ -83,11 +130,13 @@ export function createPreviewProgressDocument(popup: Window) {
   status.append(heading, detail);
   const steps = element("ol", "preview-steps");
   steps.setAttribute("aria-label", "Preview stages");
-  const stages = ["Draft", "Queue", "Build", "Open"].map(label => element("li", "preview-step", label));
+  const stages = ["Draft", "Queue", "Build", "Open"].map((label) => element("li", "preview-step", label));
   steps.append(...stages);
   const note = element("p", "preview-note", "This is a private preview. Your public site stays unchanged.");
   const footer = element("div", "preview-footer");
-  footer.append(element("p", "preview-help", "You can keep editing in the CMS. This tab will open your preview automatically."));
+  footer.append(
+    element("p", "preview-help", "You can keep editing in the CMS. This tab will open your preview automatically."),
+  );
   const pause = element("button", "preview-motion", "Pause motion");
   pause.type = "button";
   pause.setAttribute("aria-pressed", "false");

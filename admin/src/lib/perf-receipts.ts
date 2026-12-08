@@ -109,13 +109,7 @@ export const OPERATION_CATEGORIES = [
 ] as const;
 export type OperationCategory = (typeof OPERATION_CATEGORIES)[number];
 
-export const PERF_OUTCOMES = [
-  "ok",
-  "error",
-  "conflict",
-  "denied",
-  "aborted",
-] as const;
+export const PERF_OUTCOMES = ["ok", "error", "conflict", "denied", "aborted"] as const;
 export type PerfOutcome = (typeof PERF_OUTCOMES)[number];
 
 export const PERF_STATUS_CLASSES = ["2xx", "3xx", "4xx", "5xx", "none"] as const;
@@ -135,10 +129,7 @@ export interface PerfDetail {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUILD_TOKEN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 
-function inVocabulary<T extends string>(
-  vocabulary: readonly T[],
-  value: unknown,
-): value is T {
+function inVocabulary<T extends string>(vocabulary: readonly T[], value: unknown): value is T {
   return typeof value === "string" && (vocabulary as readonly string[]).includes(value);
 }
 
@@ -150,27 +141,18 @@ export function sanitizePerfDetail(detail: unknown): PerfDetail {
   const input = detail as Record<string, unknown>;
   const safe: PerfDetail = {};
   if (inVocabulary(ROUTE_CATEGORIES, input.route)) safe.route = input.route;
-  if (inVocabulary(OPERATION_CATEGORIES, input.operation))
-    safe.operation = input.operation;
+  if (inVocabulary(OPERATION_CATEGORIES, input.operation)) safe.operation = input.operation;
   if (inVocabulary(PERF_OUTCOMES, input.outcome)) safe.outcome = input.outcome;
-  if (inVocabulary(PERF_STATUS_CLASSES, input.statusClass))
-    safe.statusClass = input.statusClass;
-  if (typeof input.requestId === "string" && UUID.test(input.requestId))
-    safe.requestId = input.requestId;
-  if (
-    typeof input.build === "string" &&
-    BUILD_TOKEN.test(input.build) &&
-    !UUID.test(input.build)
-  )
+  if (inVocabulary(PERF_STATUS_CLASSES, input.statusClass)) safe.statusClass = input.statusClass;
+  if (typeof input.requestId === "string" && UUID.test(input.requestId)) safe.requestId = input.requestId;
+  if (typeof input.build === "string" && BUILD_TOKEN.test(input.build) && !UUID.test(input.build))
     safe.build = input.build;
   return safe;
 }
 
 // A CMS call's category, never its endpoint name or body. Classification is exhaustive:
 // an endpoint this contract has not seen reports as `other` rather than leaking its name.
-export function operationCategoryForEndpoint(
-  endpoint: string,
-): OperationCategory {
+export function operationCategoryForEndpoint(endpoint: string): OperationCategory {
   if (
     endpoint === "cmsListBugReports" ||
     endpoint === "cmsGetBugReport" ||
@@ -179,7 +161,12 @@ export function operationCategoryForEndpoint(
     endpoint === "cmsGetGithubIssue"
   )
     return "report-read";
-  if (endpoint === "cmsSubmitBugReport" || endpoint === "cmsNudgeBugReport" || endpoint === "cmsResolveBugReport" || endpoint === "cmsReportClientError")
+  if (
+    endpoint === "cmsSubmitBugReport" ||
+    endpoint === "cmsNudgeBugReport" ||
+    endpoint === "cmsResolveBugReport" ||
+    endpoint === "cmsReportClientError"
+  )
     return "report-write";
   if (endpoint === "registerStaffProfile") return "admission";
   if (
@@ -198,20 +185,14 @@ export function operationCategoryForEndpoint(
   )
     return "staff-admin";
   if (endpoint === "cmsRestoreRevision") return "revision-write";
-  if (endpoint === "cmsListRevisions" || endpoint === "cmsGetRevision")
-    return "revision-read";
+  if (endpoint === "cmsListRevisions" || endpoint === "cmsGetRevision") return "revision-read";
   if (endpoint === "cmsPublish" || endpoint === "cmsTransitionContent" || endpoint === "cmsRecheckPublication")
     return "publish";
-  if (endpoint === "cmsSaveSettings" || endpoint === "cmsPublishSettings")
-    return "settings-write";
+  if (endpoint === "cmsSaveSettings" || endpoint === "cmsPublishSettings") return "settings-write";
   // cmsCostLedger's wrapper supplies its action-aware category. Keep the endpoint named
   // here as a fail-closed default for a future direct transport call.
   if (endpoint === "cmsCostLedger") return "settings-read";
-  if (
-    endpoint === "cmsGetSettings" ||
-    endpoint === "cmsGetCoverageLabels" ||
-    endpoint === "cmsGetNewsroomBanner"
-  )
+  if (endpoint === "cmsGetSettings" || endpoint === "cmsGetCoverageLabels" || endpoint === "cmsGetNewsroomBanner")
     return "settings-read";
   if (
     endpoint === "cmsListMedia" ||
@@ -243,15 +224,10 @@ export function operationCategoryForEndpoint(
   if (endpoint === "cmsSaveContent" || endpoint === "cmsBulkArchiveContent" || endpoint === "cmsPostTemplates")
     return "content-write";
   if (endpoint === "cmsAssignContent") return "content-write";
-  if (endpoint === "cmsListContent" || endpoint === "cmsListAudit")
-    return "content-list";
+  if (endpoint === "cmsListContent" || endpoint === "cmsListAudit") return "content-list";
   // Classify the endpoint names sent by the transport. A drift test checks
   // those names against the real requests.
-  if (
-    endpoint === "cmsGetContent" ||
-    endpoint === "cmsPreview" ||
-    endpoint === "cmsPreviewStatus"
-  )
+  if (endpoint === "cmsGetContent" || endpoint === "cmsPreview" || endpoint === "cmsPreviewStatus")
     return "content-read";
   if (
     endpoint === "cmsGetAuthorProfile" ||
@@ -282,10 +258,7 @@ export function statusClassFor(status: number | null | undefined): PerfStatusCla
 export interface TimingSink {
   now(): number;
   mark(name: string, options?: { detail?: unknown; startTime?: number }): void;
-  measure(
-    name: string,
-    options: { start?: number; end?: number; detail?: unknown },
-  ): void;
+  measure(name: string, options: { start?: number; end?: number; detail?: unknown }): void;
 }
 
 export type PerfOperationKind = "route-load" | "cms-request" | "save";
@@ -338,19 +311,14 @@ type EditorLeaseRelease = () => Promise<boolean>;
 
 let editorLeaseRelease: EditorLeaseRelease | null = null;
 
-export function registerAdminPerfEditorLeaseRelease(
-  release: EditorLeaseRelease,
-): () => void {
+export function registerAdminPerfEditorLeaseRelease(release: EditorLeaseRelease): () => void {
   editorLeaseRelease = release;
   return () => {
     if (editorLeaseRelease === release) editorLeaseRelease = null;
   };
 }
 
-const OPERATION_MARKS: Record<
-  PerfOperationKind,
-  { start: string; end: string; measure: string }
-> = {
+const OPERATION_MARKS: Record<PerfOperationKind, { start: string; end: string; measure: string }> = {
   "route-load": {
     start: PERF_MARKS.routeLoadStart,
     end: PERF_MARKS.routeLoadEnd,
@@ -462,20 +430,14 @@ export function createPerfRecorder(
 
   function countDetail(detail: PerfDetail): void {
     if (detail.operation) {
-      counts.byOperation[detail.operation] =
-        (counts.byOperation[detail.operation] ?? 0) + 1;
+      counts.byOperation[detail.operation] = (counts.byOperation[detail.operation] ?? 0) + 1;
     }
     if (detail.route) {
       counts.byRoute[detail.route] = (counts.byRoute[detail.route] ?? 0) + 1;
     }
   }
 
-  function record(
-    name: string,
-    start: number,
-    end: number,
-    detail: PerfDetail,
-  ): void {
+  function record(name: string, start: number, end: number, detail: PerfDetail): void {
     // Without a clock a duration would be a fabricated zero. Count the operation, report no
     // measure: an absent number is honest, an invented one is not.
     if (!sink) return;
@@ -504,10 +466,7 @@ export function createPerfRecorder(
     }
   }
 
-  function begin(
-    kind: PerfOperationKind,
-    detail: PerfDetail = {},
-  ): PerfOperation {
+  function begin(kind: PerfOperationKind, detail: PerfDetail = {}): PerfOperation {
     const names = OPERATION_MARKS[kind];
     const openDetail = sanitizePerfDetail(detail);
     const start = now();
@@ -586,8 +545,7 @@ function browserSink(): TimingSink | null {
 // that never saw the define -- a bare unit test, a future embedding -- working unchanged.
 declare const __ADMIN_BUILD_REVISION__: string | null | undefined;
 
-const buildRevision =
-  typeof __ADMIN_BUILD_REVISION__ === "string" ? __ADMIN_BUILD_REVISION__ : null;
+const buildRevision = typeof __ADMIN_BUILD_REVISION__ === "string" ? __ADMIN_BUILD_REVISION__ : null;
 // The release version (vX.Y.Z) this bundle was built with; null for development and local builds.
 declare const __ADMIN_BUILD_VERSION__: string | null | undefined;
 
@@ -611,10 +569,7 @@ adminPerf.phase("bootstrap");
 // Publish the sanitized receipt and the one lifecycle control the capture harness needs. The
 // control can only release this tab's courtesy editor lease; it cannot read or change content.
 export function publishPerfProbe(
-  target: Record<string, unknown> = globalThis as unknown as Record<
-    string,
-    unknown
-  >,
+  target: Record<string, unknown> = globalThis as unknown as Record<string, unknown>,
   recorder: PerfRecorder = adminPerf,
 ): void {
   target.__njpbsAdminPerf = {
@@ -623,4 +578,3 @@ export function publishPerfProbe(
     releaseEditorLease: () => editorLeaseRelease?.() ?? Promise.resolve(false),
   };
 }
-

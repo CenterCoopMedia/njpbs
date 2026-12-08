@@ -81,7 +81,13 @@ interface IconControlSpec {
 
 export const ICON_CONTROL_REGISTRY: Record<IconControlId, IconControlSpec> = {
   refresh: { iconEligible: true, label: "Refresh", icon: "refresh", risk: "low", state: "action" },
-  "revision-history": { iconEligible: true, label: "Revision history", icon: "history", risk: "low", state: "disclosure" },
+  "revision-history": {
+    iconEligible: true,
+    label: "Revision history",
+    icon: "history",
+    risk: "low",
+    state: "disclosure",
+  },
   "focus-writing": { iconEligible: true, label: "Focus writing", icon: "maximize", risk: "low", state: "toggle" },
   "change-density": { iconEligible: true, label: "Density", icon: "list", risk: "low", state: "action" },
   "video-checks": { iconEligible: true, label: "Video checks", icon: "check-square", risk: "low", state: "disclosure" },
@@ -133,7 +139,7 @@ export const ICON_CONTROL_REGISTRY: Record<IconControlId, IconControlSpec> = {
     risk: "low",
     state: "action",
   },
-  "paragraph": {
+  paragraph: {
     iconEligible: true,
     label: "Paragraph",
     glyph: "P",

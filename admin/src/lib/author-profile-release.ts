@@ -25,13 +25,10 @@ export interface AuthorProfileReleaseCopy {
 }
 
 /** Select every route-state sentence from the public author-route gate. */
-export function buildAuthorProfileReleaseCopy(
-  pagesLive: boolean,
-): AuthorProfileReleaseCopy {
+export function buildAuthorProfileReleaseCopy(pagesLive: boolean): AuthorProfileReleaseCopy {
   if (pagesLive) {
     return {
-      addressHint:
-        "The address stays the same if you unpublish and publish again, even if you change your name.",
+      addressHint: "The address stays the same if you unpublish and publish again, even if you change your name.",
       adminOverview:
         "Open a staff member's profile to correct it or take it off the public site. Profile changes are recorded in the activity log and do not change anyone's role or access.",
       adminPublishedBadge: "Published",
@@ -40,10 +37,8 @@ export function buildAuthorProfileReleaseCopy(
       adminPublishingDescription:
         "Publishing puts the person's name, job title, bio, photo and links on a public page anyone can read, and links their published work to it. Withdrawing takes that page down. Their work stays published either way.",
       adminStateColumn: "Public profile",
-      photoDescription: (who) =>
-        `Optional. A square crop of ${who} photo appears beside ${who} published work.`,
-      publishedStatus: (publicPath) =>
-        `Your profile is published${publicPath ? ` at ${publicPath}` : ""}.`,
+      photoDescription: (who) => `Optional. A square crop of ${who} photo appears beside ${who} published work.`,
+      publishedStatus: (publicPath) => `Your profile is published${publicPath ? ` at ${publicPath}` : ""}.`,
       publishingDescription:
         "Publishing puts your name, job title, bio, photo and links on a public page anyone can read, and links your published work to it. Unpublishing takes that page down. Your work stays published either way.",
       selfProfileDescription: (profileIsPublished) =>
@@ -77,9 +72,7 @@ export function buildAuthorProfileReleaseCopy(
   };
 }
 
-export const AUTHOR_PROFILE_RELEASE_COPY = buildAuthorProfileReleaseCopy(
-  AUTHOR_PAGES_LIVE,
-);
+export const AUTHOR_PROFILE_RELEASE_COPY = buildAuthorProfileReleaseCopy(AUTHOR_PAGES_LIVE);
 
 interface AuthorPhotoActionCopyOptions {
   assetSource: AuthorPhotoAssetSource;

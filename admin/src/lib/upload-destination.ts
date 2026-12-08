@@ -1,9 +1,7 @@
 import { AUDIO_UPLOAD_MIME_TYPE, IMAGE_UPLOAD_MIME_TYPES, MEDIA_UPLOAD_MIME_TYPES } from "./media-upload";
 import type { VideoUploadResult } from "./source-media-upload";
 
-const VIDEO_EXTENSIONS = new Set([
-  "mp4", "m4v", "mov", "webm", "mpeg", "mpg", "mkv", "avi", "wmv", "mxf",
-]);
+const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm", "mpeg", "mpg", "mkv", "avi", "wmv", "mxf"]);
 const LIBRARY_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "avif", "pdf", "wav"]);
 // Browsers report WAV under several names. The server accepts only audio/wav.
 const WAV_MIME_TYPES = new Set(["audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"]);
@@ -42,10 +40,14 @@ export function routedBatchNotice(
 
 export function videoUploadCompletionMessage(asset: VideoUploadResult): string {
   const state = asset.viewingCopy?.state;
-  const status = state === "ready" ? `${asset.name} is ready to view.`
-    : state === "processing" ? `${asset.name} uploaded. Its viewing copy is processing.`
-      : state === "failed" ? `${asset.name} uploaded. Its viewing copy could not be prepared. Check the video in Videos.`
-        : `${asset.name} uploaded to the video library.`;
+  const status =
+    state === "ready"
+      ? `${asset.name} is ready to view.`
+      : state === "processing"
+        ? `${asset.name} uploaded. Its viewing copy is processing.`
+        : state === "failed"
+          ? `${asset.name} uploaded. Its viewing copy could not be prepared. Check the video in Videos.`
+          : `${asset.name} uploaded to the video library.`;
   if (asset.collectionPlacement === "added") return `${status} Added to the selected collection.`;
   if (asset.collectionPlacement === "unavailable") {
     return `${status} The selected collection became unavailable. Open Videos to choose another collection.`;
@@ -53,19 +55,12 @@ export function videoUploadCompletionMessage(asset: VideoUploadResult): string {
   return status;
 }
 
-export const VIDEO_UPLOAD_ACCEPT = [
-  "video/*", ...Array.from(VIDEO_EXTENSIONS, (value) => `.${value}`),
-].join(",");
+export const VIDEO_UPLOAD_ACCEPT = ["video/*", ...Array.from(VIDEO_EXTENSIONS, (value) => `.${value}`)].join(",");
 
 // Read the media-upload constants when a file input renders or a file is routed: the built
 // media-upload chunk can run after this one.
-export const universalUploadAccept = () => [
-  ...IMAGE_UPLOAD_MIME_TYPES,
-  "application/pdf",
-  ...WAV_MIME_TYPES,
-  ".wav",
-  VIDEO_UPLOAD_ACCEPT,
-].join(",");
+export const universalUploadAccept = () =>
+  [...IMAGE_UPLOAD_MIME_TYPES, "application/pdf", ...WAV_MIME_TYPES, ".wav", VIDEO_UPLOAD_ACCEPT].join(",");
 
 export type UploadDestination = "library" | "video" | "unsupported";
 
@@ -91,7 +86,8 @@ function libraryFileForUpload(file: File): File {
     return new File([file], file.name, { type: AUDIO_UPLOAD_MIME_TYPE, lastModified: file.lastModified });
   }
   if (MEDIA_UPLOAD_MIME_TYPES.has(type) || !GENERIC_FILE_TYPES.has(type)) return file;
-  const mime = extension(file.name) === "wav" ? AUDIO_UPLOAD_MIME_TYPE : LIBRARY_MIME_BY_EXTENSION[extension(file.name)];
+  const mime =
+    extension(file.name) === "wav" ? AUDIO_UPLOAD_MIME_TYPE : LIBRARY_MIME_BY_EXTENSION[extension(file.name)];
   if (!mime) return file;
   return new File([file], file.name, { type: mime, lastModified: file.lastModified });
 }

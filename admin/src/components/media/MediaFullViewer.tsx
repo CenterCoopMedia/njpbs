@@ -8,17 +8,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import type {
-  MediaAssetRef,
-  R2MediaAssetRef,
-  S3MediaAssetRef,
-} from "../../lib/media-identity";
-import {
-  stepPosition,
-  stepTarget,
-  viewerKeyAction,
-  type StepDirection,
-} from "../../lib/media-step";
+import type { MediaAssetRef, R2MediaAssetRef, S3MediaAssetRef } from "../../lib/media-identity";
+import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { MediaDialogNotice } from "../../context/MediaDialogContext";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -69,17 +60,18 @@ interface MediaFullViewerPropsBase {
   navigationBlocked?: boolean;
 }
 
-export type MediaFullViewerProps = MediaFullViewerPropsBase & (
-  | {
-      /** Return true after focusing this visible card. False lets the shell try its fallback order. */
-      focusItem: (ref: MediaAssetRef) => boolean;
-      focusFallback: () => void;
-    }
-  | {
-      focusItem?: undefined;
-      focusFallback?: undefined;
-    }
-);
+export type MediaFullViewerProps = MediaFullViewerPropsBase &
+  (
+    | {
+        /** Return true after focusing this visible card. False lets the shell try its fallback order. */
+        focusItem: (ref: MediaAssetRef) => boolean;
+        focusFallback: () => void;
+      }
+    | {
+        focusItem?: undefined;
+        focusFallback?: undefined;
+      }
+  );
 
 export function mediaFullViewerKey(ref: MediaAssetRef): string {
   return ref.backend === "r2" ? `r2:${ref.id}` : `s3:${ref.sourceId}:${ref.id}`;
@@ -99,15 +91,9 @@ export function restoreMediaFullViewerFocus(
   focusItem: (ref: MediaAssetRef) => boolean,
   focusFallback: () => void,
 ): void {
-  const index = items.findIndex(item => sameRef(item.ref, activeRef));
-  const candidates = index < 0
-    ? []
-    : [
-        items[index],
-        ...items.slice(index + 1),
-        ...items.slice(0, index).reverse(),
-      ];
-  if (!candidates.some(item => focusItem(item.ref))) focusFallback();
+  const index = items.findIndex((item) => sameRef(item.ref, activeRef));
+  const candidates = index < 0 ? [] : [items[index], ...items.slice(index + 1), ...items.slice(0, index).reverse()];
+  if (!candidates.some((item) => focusItem(item.ref))) focusFallback();
 }
 
 function bodyLabel(kind: MediaFullViewerItem["kind"]): string {
@@ -142,9 +128,9 @@ export function MediaFullViewer({
   const promptOpener = useRef<HTMLElement | null>(null);
   const pendingStepFocus = useRef<{ direction: StepDirection; targetKey: string }>();
   const lastVisible = useRef<{ key: string; item: MediaFullViewerItem; items: readonly MediaFullViewerItem[] }>();
-  const itemKeys = useMemo(() => items.map(item => mediaFullViewerKey(item.ref)), [items]);
+  const itemKeys = useMemo(() => items.map((item) => mediaFullViewerKey(item.ref)), [items]);
   const activeKey = mediaFullViewerKey(activeRef);
-  const activeItem = items.find(item => mediaFullViewerKey(item.ref) === activeKey);
+  const activeItem = items.find((item) => mediaFullViewerKey(item.ref) === activeKey);
   const previousKey = stepTarget(itemKeys, activeKey, "previous");
   const nextKey = stepTarget(itemKeys, activeKey, "next");
   const position = stepPosition(itemKeys, activeKey);
@@ -159,7 +145,9 @@ export function MediaFullViewer({
     lastVisible.current = undefined;
     onClose(previous.item);
     if (focusItem && focusFallback) {
-      requestAnimationFrame(() => restoreMediaFullViewerFocus(previous.items, previous.item.ref, focusItem, focusFallback));
+      requestAnimationFrame(() =>
+        restoreMediaFullViewerFocus(previous.items, previous.item.ref, focusItem, focusFallback),
+      );
     }
   }, [activeItem, activeKey, focusFallback, focusItem, items, onClose]);
 
@@ -193,7 +181,7 @@ export function MediaFullViewer({
   if (!activeItem) return null;
 
   function itemForKey(key: string | null): MediaFullViewerItem | undefined {
-    return key ? items.find(item => mediaFullViewerKey(item.ref) === key) : undefined;
+    return key ? items.find((item) => mediaFullViewerKey(item.ref) === key) : undefined;
   }
 
   function finish(action: "close" | StepDirection) {
@@ -221,8 +209,7 @@ export function MediaFullViewer({
   function request(action: "close" | StepDirection, opener?: HTMLElement) {
     if (saving || busy || navigationBlocked) return;
     if (dirty) {
-      promptOpener.current = opener
-        ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      promptOpener.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setConfirmAction(action);
       return;
     }
@@ -240,20 +227,21 @@ export function MediaFullViewer({
   }
 
   function handleFrameKeyDown(event: ReactKeyboardEvent<HTMLDialogElement>) {
-    const keyOwner = event.target instanceof Element
-      ? event.target.closest('dialog, [role="dialog"]')
-      : null;
+    const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
     if (keyOwner !== event.currentTarget) return;
-    const action = viewerKeyAction({
-      key: event.key,
-      metaKey: event.metaKey,
-      ctrlKey: event.ctrlKey,
-      altKey: event.altKey,
-      shiftKey: event.shiftKey,
-      isComposing: event.nativeEvent.isComposing,
-      defaultPrevented: event.defaultPrevented,
-      target: event.target,
-    }, { previous: Boolean(previousKey), next: Boolean(nextKey) });
+    const action = viewerKeyAction(
+      {
+        key: event.key,
+        metaKey: event.metaKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        isComposing: event.nativeEvent.isComposing,
+        defaultPrevented: event.defaultPrevented,
+        target: event.target,
+      },
+      { previous: Boolean(previousKey), next: Boolean(nextKey) },
+    );
     if (action !== "previous" && action !== "next" && action !== "close") return;
     event.preventDefault();
     event.stopPropagation();
@@ -261,20 +249,30 @@ export function MediaFullViewer({
   }
 
   const dirtyPrompt = confirmAction ? (
-    <MediaDialogNotice><InlineMessage tone="warning" title={`Unsaved ${activeItem.kind} changes`}>
-      <p>
-        {confirmAction === "close"
-          ? "Close without saving your changes?"
-          : `Open the ${confirmAction} item without saving your changes?`}
-      </p>
-      <Button disabled={saving || busy} onClick={() => finish(confirmAction)}>Discard changes</Button>
-      <Button ref={keepEditing} disabled={saving || busy} onClick={keepCurrentItem}>Keep editing</Button>
-    </InlineMessage></MediaDialogNotice>
+    <MediaDialogNotice>
+      <InlineMessage tone="warning" title={`Unsaved ${activeItem.kind} changes`}>
+        <p>
+          {confirmAction === "close"
+            ? "Close without saving your changes?"
+            : `Open the ${confirmAction} item without saving your changes?`}
+        </p>
+        <Button disabled={saving || busy} onClick={() => finish(confirmAction)}>
+          Discard changes
+        </Button>
+        <Button ref={keepEditing} disabled={saving || busy} onClick={keepCurrentItem}>
+          Keep editing
+        </Button>
+      </InlineMessage>
+    </MediaDialogNotice>
   ) : undefined;
   const navigation = mediaDialogNavigation({
-    position, previousRef: previousButton, nextRef: nextButton,
-    previousAvailable: Boolean(previousKey), nextAvailable: Boolean(nextKey),
-    blocked: saving || busy || navigationBlocked, request: (direction, opener) => request(direction, opener),
+    position,
+    previousRef: previousButton,
+    nextRef: nextButton,
+    previousAvailable: Boolean(previousKey),
+    nextAvailable: Boolean(nextKey),
+    blocked: saving || busy || navigationBlocked,
+    request: (direction, opener) => request(direction, opener),
   });
 
   return (
@@ -284,15 +282,17 @@ export function MediaFullViewer({
       title={activeItem.name}
       onClose={() => request("close")}
       closeDisabled={saving || busy || navigationBlocked}
-      footerNote={activeItem.footerNote === undefined
-        ? "Details save to the library record, not the file."
-        : activeItem.footerNote}
+      footerNote={
+        activeItem.footerNote === undefined
+          ? "Details save to the library record, not the file."
+          : activeItem.footerNote
+      }
       closeLabel="Close"
       closeVariant="secondary"
       headerNavigation={navigation}
       variant="media"
       headerFacts={<span ref={setHeaderFactsTarget}>{activeItem.facts}</span>}
-      headerActions={(
+      headerActions={
         <div
           aria-label={`${bodyLabel(activeItem.kind)} tools`}
           className="media-full-viewer-header-actions"
@@ -301,10 +301,10 @@ export function MediaFullViewer({
         >
           <Fragment key={activeKey}>{activeItem.actions}</Fragment>
         </div>
-      )}
+      }
       footerActions={<div className="media-viewer-footer-slot" ref={setFooterActionsTarget} />}
       onFrameKeyDown={handleFrameKeyDown}
-      body={(
+      body={
         <div
           aria-label={bodyLabel(activeItem.kind)}
           className="media-full-viewer-body"
@@ -323,7 +323,7 @@ export function MediaFullViewer({
             onBusyChange: setBusy,
           })}
         </div>
-      )}
+      }
     />
   );
 }

@@ -9,8 +9,13 @@ export function editorSaveReceipt(
   documentId: unknown,
   sourceVersion: unknown,
 ): SavedEditorReceipt | undefined {
-  if (typeof documentId !== "string" ||
-      !(collection === "cmsPages" ? isPublicPageId(documentId) : /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(documentId)) ||
-      typeof sourceVersion !== "number" || !Number.isSafeInteger(sourceVersion) || sourceVersion < 1) return undefined;
+  if (
+    typeof documentId !== "string" ||
+    !(collection === "cmsPages" ? isPublicPageId(documentId) : /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(documentId)) ||
+    typeof sourceVersion !== "number" ||
+    !Number.isSafeInteger(sourceVersion) ||
+    sourceVersion < 1
+  )
+    return undefined;
   return Object.freeze({ collection, documentId, sourceVersion });
 }

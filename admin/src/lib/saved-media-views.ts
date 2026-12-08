@@ -18,12 +18,7 @@ import {
 export const MAX_SAVED_MEDIA_VIEWS = 20;
 export const MAX_SAVED_MEDIA_VIEW_NAME_LENGTH = 60;
 
-export type SavedMediaViewSurface =
-  | "images"
-  | "audio"
-  | "favorites"
-  | "collections"
-  | `video:${string}`;
+export type SavedMediaViewSurface = "images" | "audio" | "favorites" | "collections" | `video:${string}`;
 
 export interface SavedMediaView {
   id: string;
@@ -33,9 +28,7 @@ export interface SavedMediaView {
   display?: MediaDisplayPreferences | VideoMediaDisplayPreferences;
 }
 
-export type SavedMediaViewMutation =
-  | { type: "add"; view: SavedMediaView }
-  | { type: "delete"; id: string };
+export type SavedMediaViewMutation = { type: "add"; view: SavedMediaView } | { type: "delete"; id: string };
 
 export class SavedMediaViewValidationError extends Error {
   constructor(message: string) {
@@ -84,11 +77,12 @@ function canonicalDisplay(
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new SavedMediaViewValidationError("Saved view display settings are invalid");
   }
-  const displaySurface: MediaDisplaySurface = surface === "audio" ? "images" : surface === "images"
-    || surface === "favorites"
-    || surface === "collections"
-    ? surface
-    : "video";
+  const displaySurface: MediaDisplaySurface =
+    surface === "audio"
+      ? "images"
+      : surface === "images" || surface === "favorites" || surface === "collections"
+        ? surface
+        : "video";
   let serialized: string;
   try {
     serialized = JSON.stringify(value);
@@ -152,13 +146,7 @@ export function parseSavedMediaViews(value: unknown): SavedMediaView[] {
     const { id, name, surface, query, display } = candidate as Record<string, unknown>;
     if (typeof id !== "string" || ids.has(id)) continue;
     try {
-      const view = createSavedMediaView(
-        id,
-        name as string,
-        surface as string,
-        query as string,
-        display,
-      );
+      const view = createSavedMediaView(id, name as string, surface as string, query as string, display);
       views.push(view);
       ids.add(view.id);
     } catch {
@@ -168,10 +156,7 @@ export function parseSavedMediaViews(value: unknown): SavedMediaView[] {
   return views;
 }
 
-export function applySavedMediaViewMutation(
-  current: unknown,
-  mutation: SavedMediaViewMutation,
-): SavedMediaView[] {
+export function applySavedMediaViewMutation(current: unknown, mutation: SavedMediaViewMutation): SavedMediaView[] {
   const views = parseSavedMediaViews(current);
   if (mutation.type === "delete") {
     if (!validId(mutation.id, 100)) {
@@ -191,27 +176,18 @@ export function applySavedMediaViewMutation(
     throw new SavedMediaViewValidationError("A saved view with this id already exists");
   }
   if (views.length >= MAX_SAVED_MEDIA_VIEWS) {
-    throw new SavedMediaViewValidationError(
-      `You can save up to ${MAX_SAVED_MEDIA_VIEWS} views.`,
-    );
+    throw new SavedMediaViewValidationError(`You can save up to ${MAX_SAVED_MEDIA_VIEWS} views.`);
   }
   const matchingName = views.find(
     (candidate) =>
-      candidate.surface === view.surface &&
-      candidate.name.toLocaleLowerCase() === view.name.toLocaleLowerCase(),
+      candidate.surface === view.surface && candidate.name.toLocaleLowerCase() === view.name.toLocaleLowerCase(),
   );
   if (matchingName) {
-    throw new SavedMediaViewValidationError(
-      `A saved view named “${matchingName.name}” already exists.`,
-    );
+    throw new SavedMediaViewValidationError(`A saved view named “${matchingName.name}” already exists.`);
   }
-  const matchingQuery = views.find(
-    (candidate) => candidate.surface === view.surface && candidate.query === view.query,
-  );
+  const matchingQuery = views.find((candidate) => candidate.surface === view.surface && candidate.query === view.query);
   if (matchingQuery) {
-    throw new SavedMediaViewValidationError(
-      `These filters are already saved as “${matchingQuery.name}”.`,
-    );
+    throw new SavedMediaViewValidationError(`These filters are already saved as “${matchingQuery.name}”.`);
   }
   return [...views, view];
 }

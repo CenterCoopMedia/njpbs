@@ -15,7 +15,12 @@ import type { MediaAssetSummary } from "../lib/functions";
 import type { SourceMediaAssetSummary } from "../lib/source-media";
 import "./MediaInspectorSpecimen.css";
 
-const field: CSSProperties = { display: "grid", gap: "var(--cms-space-1)", fontSize: "var(--cms-font-sm)", fontWeight: 700 };
+const field: CSSProperties = {
+  display: "grid",
+  gap: "var(--cms-space-1)",
+  fontSize: "var(--cms-font-sm)",
+  fontWeight: 700,
+};
 const tile: CSSProperties = {
   aspectRatio: "4 / 3",
   borderRadius: "var(--cms-radius-control)",
@@ -24,7 +29,16 @@ const tile: CSSProperties = {
 
 const SUGGESTION_NOTE = "From this page and your recent tags.";
 // What 4c and 4f pass: the selected items' tags, then the loaded page's, then recent tags.
-const PAGE_TAGS = ["trenton", "transportation", "tropical storm", "statehouse", "shore", "newark", "education", "elections"];
+const PAGE_TAGS = [
+  "trenton",
+  "transportation",
+  "tropical storm",
+  "statehouse",
+  "shore",
+  "newark",
+  "education",
+  "elections",
+];
 
 const TILE_NAMES = [
   "Sunset over Newark",
@@ -43,11 +57,28 @@ function Results({ onOpen }: { onOpen?: (name: string) => void }) {
     <div
       aria-label="Results"
       role="region"
-      style={{ display: "grid", flex: "1 1 auto", gap: "var(--cms-space-3)", gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))", minWidth: 0 }}
+      style={{
+        display: "grid",
+        flex: "1 1 auto",
+        gap: "var(--cms-space-3)",
+        gridTemplateColumns: "repeat(auto-fill, minmax(9rem, 1fr))",
+        minWidth: 0,
+      }}
     >
-      {TILE_NAMES.map((name) => (onOpen
-        ? <button aria-label={`Open ${name}`} className="gx-tile" key={name} onClick={() => onOpen(name)} style={tile} type="button" />
-        : <div key={name} style={tile} />))}
+      {TILE_NAMES.map((name) =>
+        onOpen ? (
+          <button
+            aria-label={`Open ${name}`}
+            className="gx-tile"
+            key={name}
+            onClick={() => onOpen(name)}
+            style={tile}
+            type="button"
+          />
+        ) : (
+          <div key={name} style={tile} />
+        ),
+      )}
     </div>
   );
 }
@@ -61,19 +92,27 @@ export function MediaInspectorSpecimen() {
   const [tags, setTags] = useState<Token[]>([{ value: "newark" }, { value: "skyline" }, { value: "b-roll" }]);
 
   return (
-    <div className="panel" style={{ display: "flex", gap: "var(--cms-space-4)", alignItems: "flex-start", minHeight: "36rem" }}>
-      <Results onOpen={(next) => {
-        setName(next);
-        setOpen(true);
-      }}
+    <div
+      className="panel"
+      style={{ display: "flex", gap: "var(--cms-space-4)", alignItems: "flex-start", minHeight: "36rem" }}
+    >
+      <Results
+        onOpen={(next) => {
+          setName(next);
+          setOpen(true);
+        }}
       />
       <Inspector
-        footer={(
+        footer={
           <>
-            <Button aria-label="Cancel changes" variant="secondary">Cancel</Button>
-            <Button aria-label="Save details" variant="primary">Save</Button>
+            <Button aria-label="Cancel changes" variant="secondary">
+              Cancel
+            </Button>
+            <Button aria-label="Save details" variant="primary">
+              Save
+            </Button>
           </>
-        )}
+        }
         heading={name || "Untitled image"}
         label="Image details"
         onClose={() => setOpen(false)}
@@ -115,13 +154,15 @@ export function MediaInspectorSpecimen() {
   );
 }
 
-const BULK_IMAGE_FIXTURES: MediaAssetSummary[] = ([
-  ["statehouse", "Statehouse dome", domeImage, ["statehouse", "trenton"]],
-  ["energy", "Energy and environment", energyImage, ["energy", "trenton"]],
-  ["education", "Education in New Jersey", educationImage, ["education", "statehouse"]],
-  ["dome", "Trenton skyline", domeImage, ["trenton", "exteriors"]],
-  ["studio", "Newark studio", businessImage, ["studio", "interiors"]],
- ] as [string, string, string, string[]][]).map(([id, name, url, tags]) => ({
+const BULK_IMAGE_FIXTURES: MediaAssetSummary[] = (
+  [
+    ["statehouse", "Statehouse dome", domeImage, ["statehouse", "trenton"]],
+    ["energy", "Energy and environment", energyImage, ["energy", "trenton"]],
+    ["education", "Education in New Jersey", educationImage, ["education", "statehouse"]],
+    ["dome", "Trenton skyline", domeImage, ["trenton", "exteriors"]],
+    ["studio", "Newark studio", businessImage, ["studio", "interiors"]],
+  ] as [string, string, string, string[]][]
+).map(([id, name, url, tags]) => ({
   id,
   name,
   originalName: `${id}.jpg`,
@@ -155,7 +196,10 @@ const BULK_IMAGE_FIXTURES: MediaAssetSummary[] = ([
 export function MediaInspectorBulkSpecimen() {
   const [open, setOpen] = useState(true);
   return (
-    <div className="panel" style={{ display: "flex", gap: "var(--cms-space-4)", alignItems: "flex-start", minHeight: "44rem" }}>
+    <div
+      className="panel"
+      style={{ display: "flex", gap: "var(--cms-space-4)", alignItems: "flex-start", minHeight: "44rem" }}
+    >
       <Results onOpen={() => setOpen(true)} />
       <MediaBulkInspector
         assets={BULK_IMAGE_FIXTURES}
@@ -188,7 +232,9 @@ function useTypedQuery(query: string) {
       setValue?.call(input, query);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [query]);
   return ref;
 }
@@ -201,15 +247,19 @@ export function MediaTokenSuggestionsSpecimen() {
   const [tags, setTags] = useState<Token[]>([{ value: "energy" }, { value: "shore" }, { value: "b-roll" }]);
   const ref = useTypedQuery("tr");
   return (
-    <div className="panel" ref={ref} style={{ display: "flex", gap: "var(--cms-space-4)", alignItems: "flex-start", minHeight: "36rem" }}>
+    <div
+      className="panel"
+      ref={ref}
+      style={{ display: "flex", gap: "var(--cms-space-4)", alignItems: "flex-start", minHeight: "36rem" }}
+    >
       <Results onOpen={() => setOpen(true)} />
       <Inspector
-        footer={(
+        footer={
           <>
             <Button variant="secondary">Cancel changes</Button>
             <Button variant="primary">Save details</Button>
           </>
-        )}
+        }
         heading="Offshore wind turbines, Barnegat Bay"
         label="Image details"
         onClose={() => setOpen(false)}
@@ -252,7 +302,12 @@ export function MediaInspectorDockedSpecimen() {
     (open ? closeRef : openerRef).current?.focus();
   }, [open]);
 
-  if (!open) return <Button onClick={() => setOpen(true)} ref={openerRef}>Open viewer</Button>;
+  if (!open)
+    return (
+      <Button onClick={() => setOpen(true)} ref={openerRef}>
+        Open viewer
+      </Button>
+    );
   return (
     <div
       aria-label="Video viewer"
@@ -266,11 +321,19 @@ export function MediaInspectorDockedSpecimen() {
     >
       <header className="gx-viewer-header">
         <h2>Statehouse B-roll, spring session</h2>
-        <Button onClick={() => setOpen(false)} ref={closeRef} variant="secondary">Close viewer</Button>
+        <Button onClick={() => setOpen(false)} ref={closeRef} variant="secondary">
+          Close viewer
+        </Button>
       </header>
       <div className="gx-viewer-body">
         <div className="gx-viewer-player">Player</div>
-        <Inspector docked heading="Statehouse B-roll, spring session" label="Video details" open storageKey="specimen-docked">
+        <Inspector
+          docked
+          heading="Statehouse B-roll, spring session"
+          label="Video details"
+          open
+          storageKey="specimen-docked"
+        >
           <InspectorSection id="details" title="Details">
             <label style={field}>
               Name
@@ -319,71 +382,117 @@ export function VideoViewerInspectorSpecimen({
 }: {
   getIdToken?: () => Promise<string>;
 } = {}) {
-  const [assets, setAssets] = useState(() => Array.from({ length: 24 }, (_, index) => index === 2 ? VIDEO_ASSET : {
-    ...VIDEO_ASSET,
-    id: `gallery-video-${index + 1}`,
-    name: `Local sample video ${index + 1}`,
-  }));
-  const [activeRef, setActiveRef] = useState({ backend: "s3" as const, sourceId: VIDEO_ASSET.sourceId, id: VIDEO_ASSET.id });
+  const [assets, setAssets] = useState(() =>
+    Array.from({ length: 24 }, (_, index) =>
+      index === 2
+        ? VIDEO_ASSET
+        : {
+            ...VIDEO_ASSET,
+            id: `gallery-video-${index + 1}`,
+            name: `Local sample video ${index + 1}`,
+          },
+    ),
+  );
+  const [activeRef, setActiveRef] = useState({
+    backend: "s3" as const,
+    sourceId: VIDEO_ASSET.sourceId,
+    id: VIDEO_ASSET.id,
+  });
   const [open, setOpen] = useState(true);
   const [favorites, setFavorites] = useState<string[]>([]);
   const opener = useRef<HTMLButtonElement>(null);
-  const items: MediaFullViewerItem[] = assets.map(asset => ({
+  const items: MediaFullViewerItem[] = assets.map((asset) => ({
     ref: { backend: "s3", sourceId: asset.sourceId, id: asset.id },
     kind: "video",
     name: asset.name,
     footerNote: "Private media stays in the staff library.",
-    actions: <MediaPreviewHeaderActions
-      copyLink={`/media/videos?asset=${asset.id}`}
-      favorite={{ name: asset.name, favorite: favorites.includes(asset.id), onToggle: () => setFavorites(current =>
-        current.includes(asset.id) ? current.filter(id => id !== asset.id) : [...current, asset.id]) }}
-      downloads={<Menu label="Download" tooltip="Download" icon="download" variant="primary" items={[
-        { key: "web", label: "Web copy", onSelect: () => undefined },
-        { key: "original", label: "Original", onSelect: () => undefined },
-      ]}>Download</Menu>}
-    />,
+    actions: (
+      <MediaPreviewHeaderActions
+        copyLink={`/media/videos?asset=${asset.id}`}
+        favorite={{
+          name: asset.name,
+          favorite: favorites.includes(asset.id),
+          onToggle: () =>
+            setFavorites((current) =>
+              current.includes(asset.id) ? current.filter((id) => id !== asset.id) : [...current, asset.id],
+            ),
+        }}
+        downloads={
+          <Menu
+            label="Download"
+            tooltip="Download"
+            icon="download"
+            variant="primary"
+            items={[
+              { key: "web", label: "Web copy", onSelect: () => undefined },
+              { key: "original", label: "Original", onSelect: () => undefined },
+            ]}
+          >
+            Download
+          </Menu>
+        }
+      />
+    ),
   }));
 
-  return <>
-    <Button ref={opener} onClick={() => setOpen(true)}>Open video viewer</Button>
-    {open ? <MediaFullViewer
-      activeRef={activeRef}
-      items={items}
-      onClose={() => setOpen(false)}
-      onStep={item => { if (item.ref.backend === "s3") setActiveRef(item.ref); }}
-      focusItem={() => { opener.current?.focus(); return Boolean(opener.current); }}
-      focusFallback={() => opener.current?.focus()}
-      renderBody={({ item, dirtyPrompt, footerActionsTarget, onDirtyChange, onSavingChange }) => {
-        const asset = assets.find(value => value.id === item.ref.id)!;
-        return <>
-          <div className="component-editor-dialog-content">
-            {dirtyPrompt}
-            <div className="gx-video-player" aria-label="Video preview placeholder">Video preview</div>
-            <p className="source-video-ready">Preview ready to watch in your browser.</p>
-            <div className="gx-video-production">
-              <Button>Request transcript</Button>
-              <Button>Create clip</Button>
-              <p>Production tools stay under the player.</p>
-            </div>
-          </div>
-          <aside className="component-editor-dialog-settings" role="none">
-            <VideoDetailsInspector key={asset.id}
-              asset={asset}
-              canDelete
-              canEditMetadata
-              deleteConfirmationId="gallery-video-delete-confirmation"
-              footerTarget={footerActionsTarget}
-              getIdToken={getIdToken}
-              onDeleted={() => setOpen(false)}
-              onDirtyChange={onDirtyChange}
-              onSavingChange={onSavingChange}
-              onUpdated={updated => setAssets(current => current.map(value => value.id === updated.id ? updated : value))}
-              pageTags={["trenton", "legislature", "interview"]}
-              recentTags={["newsroom", "archive"]}
-            />
-          </aside>
-        </>;
-      }}
-    /> : null}
-  </>;
+  return (
+    <>
+      <Button ref={opener} onClick={() => setOpen(true)}>
+        Open video viewer
+      </Button>
+      {open ? (
+        <MediaFullViewer
+          activeRef={activeRef}
+          items={items}
+          onClose={() => setOpen(false)}
+          onStep={(item) => {
+            if (item.ref.backend === "s3") setActiveRef(item.ref);
+          }}
+          focusItem={() => {
+            opener.current?.focus();
+            return Boolean(opener.current);
+          }}
+          focusFallback={() => opener.current?.focus()}
+          renderBody={({ item, dirtyPrompt, footerActionsTarget, onDirtyChange, onSavingChange }) => {
+            const asset = assets.find((value) => value.id === item.ref.id)!;
+            return (
+              <>
+                <div className="component-editor-dialog-content">
+                  {dirtyPrompt}
+                  <div className="gx-video-player" aria-label="Video preview placeholder">
+                    Video preview
+                  </div>
+                  <p className="source-video-ready">Preview ready to watch in your browser.</p>
+                  <div className="gx-video-production">
+                    <Button>Request transcript</Button>
+                    <Button>Create clip</Button>
+                    <p>Production tools stay under the player.</p>
+                  </div>
+                </div>
+                <aside className="component-editor-dialog-settings" role="none">
+                  <VideoDetailsInspector
+                    key={asset.id}
+                    asset={asset}
+                    canDelete
+                    canEditMetadata
+                    deleteConfirmationId="gallery-video-delete-confirmation"
+                    footerTarget={footerActionsTarget}
+                    getIdToken={getIdToken}
+                    onDeleted={() => setOpen(false)}
+                    onDirtyChange={onDirtyChange}
+                    onSavingChange={onSavingChange}
+                    onUpdated={(updated) =>
+                      setAssets((current) => current.map((value) => (value.id === updated.id ? updated : value)))
+                    }
+                    pageTags={["trenton", "legislature", "interview"]}
+                    recentTags={["newsroom", "archive"]}
+                  />
+                </aside>
+              </>
+            );
+          }}
+        />
+      ) : null}
+    </>
+  );
 }

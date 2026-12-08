@@ -26,17 +26,21 @@ export async function prepareEditorLockExitRelease(
   };
   if (protection) headers["X-Firebase-AppCheck"] = protection.token;
   const body = JSON.stringify({
-    writes: [{
-      update: {
-        name: `${database}/documents/cmsEditorLocks/${editorLockDocumentId(surfaceKey)}`,
-        fields: Object.fromEntries(
-          Object.entries({ surfaceKey, ...address, ownerId: actorId, sessionId })
-            .map(([name, value]) => [name, { stringValue: value }]),
-        ),
+    writes: [
+      {
+        update: {
+          name: `${database}/documents/cmsEditorLocks/${editorLockDocumentId(surfaceKey)}`,
+          fields: Object.fromEntries(
+            Object.entries({ surfaceKey, ...address, ownerId: actorId, sessionId }).map(([name, value]) => [
+              name,
+              { stringValue: value },
+            ]),
+          ),
+        },
+        updateTransforms: [{ fieldPath: "releasedAt", setToServerValue: "REQUEST_TIME" }],
+        currentDocument: { exists: true },
       },
-      updateTransforms: [{ fieldPath: "releasedAt", setToServerValue: "REQUEST_TIME" }],
-      currentDocument: { exists: true },
-    }],
+    ],
   });
   return () => {
     if (auth.currentUser !== user) return;

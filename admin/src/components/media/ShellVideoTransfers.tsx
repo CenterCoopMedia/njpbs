@@ -21,7 +21,7 @@ function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
   const bySource = new Map<string, VideoTransferReceipt[]>();
   for (const receipt of receipts) {
     if (receipt.asset?.viewingCopy?.state !== "processing") continue;
-    bySource.set(receipt.sourceId, [...bySource.get(receipt.sourceId) ?? [], receipt]);
+    bySource.set(receipt.sourceId, [...(bySource.get(receipt.sourceId) ?? []), receipt]);
   }
   return bySource;
 }
@@ -29,21 +29,30 @@ function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
 /** Polls one source's processing viewing copies, like Media's upload results, until each settles. */
 function VideoReceiptPoll({ sourceId, receipts }: { sourceId: string; receipts: readonly VideoTransferReceipt[] }) {
   const ids = useMemo(() => receipts.slice(0, MAX_STATUS_IDS).map((receipt) => receipt.asset!.id), [receipts]);
-  useMediaProcessingPoll(`shell-video-receipts:${sourceId}`, sourceId, ids, receipts[0].getIdToken, ({ records }, requestedIds) => {
-    const statuses = new Map(records.map((status) => [status.id, status]));
-    for (const receipt of videoTransferReceipts()) {
-      const asset = receipt.asset;
-      if (!asset || asset.viewingCopy?.state !== "processing" || !requestedIds.includes(asset.id)) continue;
-      const status = statuses.get(asset.id);
-      const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
-      if (viewingCopy?.state !== "processing") updateVideoTransferReceipt(receipt.id, { ...asset, viewingCopy });
-    }
-  });
+  useMediaProcessingPoll(
+    `shell-video-receipts:${sourceId}`,
+    sourceId,
+    ids,
+    receipts[0].getIdToken,
+    ({ records }, requestedIds) => {
+      const statuses = new Map(records.map((status) => [status.id, status]));
+      for (const receipt of videoTransferReceipts()) {
+        const asset = receipt.asset;
+        if (!asset || asset.viewingCopy?.state !== "processing" || !requestedIds.includes(asset.id)) continue;
+        const status = statuses.get(asset.id);
+        const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
+        if (viewingCopy?.state !== "processing") updateVideoTransferReceipt(receipt.id, { ...asset, viewingCopy });
+      }
+    },
+  );
   return null;
 }
 
 /** Hands the shell tray its video rows and follows processing viewing copies of video receipts. */
-export function ShellVideoTransfers({ open, onRows }: {
+export function ShellVideoTransfers({
+  open,
+  onRows,
+}: {
   open: (path: string) => void;
   onRows: (rows: readonly UploadTrayRow[]) => void;
 }) {
@@ -51,8 +60,16 @@ export function ShellVideoTransfers({ open, onRows }: {
   const receipts = useSyncExternalStore(subscribeVideoTransfers, videoTransferReceipts);
   const rows = useMemo(() => shellVideoRows(queues, receipts, open), [queues, receipts, open]);
   // Before paint, so the tray never shows a row that a panel or a finished transfer replaced.
-  useLayoutEffect(() => { onRows(rows); }, [rows, onRows]);
+  useLayoutEffect(() => {
+    onRows(rows);
+  }, [rows, onRows]);
   useLayoutEffect(() => () => onRows([]), [onRows]);
   const processing = useMemo(() => processingReceiptsBySource(receipts), [receipts]);
-  return <>{[...processing].map(([sourceId, items]) => <VideoReceiptPoll key={sourceId} sourceId={sourceId} receipts={items} />)}</>;
+  return (
+    <>
+      {[...processing].map(([sourceId, items]) => (
+        <VideoReceiptPoll key={sourceId} sourceId={sourceId} receipts={items} />
+      ))}
+    </>
+  );
 }

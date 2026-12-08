@@ -44,8 +44,5 @@ export function taskFlowStage(id: TaskFlowStageId): TaskFlowStage {
 // What the whole path may cost. A walk that needs more than this has grown a wrong turn or a
 // recovery action, which is the regression the criterion is written to catch.
 export function taskFlowActivationBudget(): number {
-  return EDITORIAL_TASK_FLOW.reduce(
-    (total, stage) => total + stage.activationBudget,
-    0,
-  );
+  return EDITORIAL_TASK_FLOW.reduce((total, stage) => total + stage.activationBudget, 0);
 }

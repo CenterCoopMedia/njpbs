@@ -98,7 +98,8 @@ export interface BinnedMediaAsset extends Omit<MediaAssetSummary, "lifecycle"> {
 export type MediaUsageState = "working" | "published" | "deployed";
 
 export interface MediaUsageItem {
-  collection: "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsPostTemplates" | "cmsAuthorProfiles" | "cmsAuthorProfilesPublic";
+  collection:
+    "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsPostTemplates" | "cmsAuthorProfiles" | "cmsAuthorProfilesPublic";
   documentId: string;
   title: string;
 }
@@ -119,9 +120,8 @@ export interface ListBinnedMediaResponse {
 }
 
 /** Query used by the Images and Audio tabs. */
-export type MediaListQuery = Required<
-  Pick<ListMediaRequest, "q" | "categories" | "sort" | "direction" | "page">
-> & Omit<ListMediaRequest, "kinds"> & { kinds: MediaKind[] };
+export type MediaListQuery = Required<Pick<ListMediaRequest, "q" | "categories" | "sort" | "direction" | "page">> &
+  Omit<ListMediaRequest, "kinds"> & { kinds: MediaKind[] };
 
 export interface SelfProfilePhotoListMediaRequest extends ListMediaRequest {
   /** Narrow self-service view: only this caller's staff profile images. */
@@ -138,28 +138,29 @@ interface ListMediaResponseBase {
   favoriteStates?: { ref: { backend: "r2"; id: string }; favorite: boolean }[];
 }
 
-export type ListMediaResponse = ListMediaResponseBase & (
-  | {
-      paging?: undefined;
-      total: number;
-      allCount: number;
-      pageCount: number;
-      categoryCounts: Record<string, number>;
-      kindCounts: Partial<Record<MediaKind, number>>;
-      nextCursor?: undefined;
-    }
-  | {
-      paging: "cursor";
-      nextCursor: string | null;
-      /** Exact only after the indexed scan reaches its terminal page. */
-      total: number | null;
-      /** Exact only for a terminal, unfiltered indexed scan. */
-      allCount: number | null;
-      pageCount: null;
-      categoryCounts: null;
-      kindCounts: null;
-    }
-);
+export type ListMediaResponse = ListMediaResponseBase &
+  (
+    | {
+        paging?: undefined;
+        total: number;
+        allCount: number;
+        pageCount: number;
+        categoryCounts: Record<string, number>;
+        kindCounts: Partial<Record<MediaKind, number>>;
+        nextCursor?: undefined;
+      }
+    | {
+        paging: "cursor";
+        nextCursor: string | null;
+        /** Exact only after the indexed scan reaches its terminal page. */
+        total: number | null;
+        /** Exact only for a terminal, unfiltered indexed scan. */
+        allCount: number | null;
+        pageCount: null;
+        categoryCounts: null;
+        kindCounts: null;
+      }
+  );
 
 export interface MediaCorpusRequest {
   cursor?: string;

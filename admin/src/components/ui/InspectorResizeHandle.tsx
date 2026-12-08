@@ -1,9 +1,22 @@
 import { useRef, type PointerEvent } from "react";
-import { clampInspectorWidth, INSPECTOR_WIDTH_BOUNDS, rootFontSize, stepInspectorWidth, type InspectorWidthBounds } from "../../lib/inspector-width";
+import {
+  clampInspectorWidth,
+  INSPECTOR_WIDTH_BOUNDS,
+  rootFontSize,
+  stepInspectorWidth,
+  type InspectorWidthBounds,
+} from "../../lib/inspector-width";
 import "./InspectorResizeHandle.css";
 
 /** The Inspector's splitter, shared by the editor Outline and Details panes. */
-export function InspectorResizeHandle({ bounds = INSPECTOR_WIDTH_BOUNDS, controls, edge = "left", label = "Resize details", onChange, width }: {
+export function InspectorResizeHandle({
+  bounds = INSPECTOR_WIDTH_BOUNDS,
+  controls,
+  edge = "left",
+  label = "Resize details",
+  onChange,
+  width,
+}: {
   bounds?: InspectorWidthBounds;
   controls?: string;
   edge?: "left" | "right";
@@ -19,41 +32,43 @@ export function InspectorResizeHandle({ bounds = INSPECTOR_WIDTH_BOUNDS, control
     onChange(clampInspectorWidth(start.width + (edge === "left" ? -delta : delta), bounds), persist);
     if (persist) drag.current = null;
   }
-  return <div
-    aria-controls={controls}
-    aria-label={label}
-    aria-orientation="vertical"
-    aria-valuemax={bounds.max}
-    aria-valuemin={bounds.min}
-    aria-valuenow={width}
-    aria-valuetext={`${width} rem wide`}
-    className={`ui-inspector-resize${edge === "right" ? " ui-inspector-resize-right" : ""}`}
-    onKeyDown={event => {
-      const next = stepInspectorWidth(width, event.key, bounds, edge);
-      if (next === null) return;
-      event.preventDefault();
-      onChange(next);
-    }}
-    onPointerDown={event => {
-      if (event.button !== 0 || drag.current) return;
-      event.preventDefault();
-      event.currentTarget.focus({ preventScroll: true });
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-      drag.current = { id: event.pointerId, x: event.clientX, width, px: rootFontSize() };
-    }}
-    onPointerMove={event => move(event, false)}
-    onPointerUp={event => move(event, true)}
-    onPointerCancel={() => {
-      if (!drag.current) return;
-      drag.current = null;
-      onChange(width);
-    }}
-    onLostPointerCapture={() => {
-      if (!drag.current) return;
-      drag.current = null;
-      onChange(width);
-    }}
-    role="separator"
-    tabIndex={0}
-  />;
+  return (
+    <div
+      aria-controls={controls}
+      aria-label={label}
+      aria-orientation="vertical"
+      aria-valuemax={bounds.max}
+      aria-valuemin={bounds.min}
+      aria-valuenow={width}
+      aria-valuetext={`${width} rem wide`}
+      className={`ui-inspector-resize${edge === "right" ? " ui-inspector-resize-right" : ""}`}
+      onKeyDown={(event) => {
+        const next = stepInspectorWidth(width, event.key, bounds, edge);
+        if (next === null) return;
+        event.preventDefault();
+        onChange(next);
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || drag.current) return;
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        drag.current = { id: event.pointerId, x: event.clientX, width, px: rootFontSize() };
+      }}
+      onPointerMove={(event) => move(event, false)}
+      onPointerUp={(event) => move(event, true)}
+      onPointerCancel={() => {
+        if (!drag.current) return;
+        drag.current = null;
+        onChange(width);
+      }}
+      onLostPointerCapture={() => {
+        if (!drag.current) return;
+        drag.current = null;
+        onChange(width);
+      }}
+      role="separator"
+      tabIndex={0}
+    />
+  );
 }

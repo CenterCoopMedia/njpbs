@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useState,
-  type DragEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import "./DropOverlay.css";
 
 export interface DropOverlayProps {
@@ -19,13 +14,7 @@ function advertisesFiles(dataTransfer: DataTransfer): boolean {
 }
 
 /** A file-aware drop target. Permission, dirty state, and intake stay with its route owner. */
-export function DropOverlay({
-  blocked = false,
-  canUpload,
-  children,
-  destination,
-  onFiles,
-}: DropOverlayProps) {
+export function DropOverlay({ blocked = false, canUpload, children, destination, onFiles }: DropOverlayProps) {
   const [active, setActive] = useState(false);
   const available = canUpload;
 
@@ -67,14 +56,13 @@ export function DropOverlay({
     >
       {children}
       {active ? (
-        <div
-          aria-atomic="true"
-          className="media-drop-overlay"
-          data-blocked={blocked || undefined}
-          role="status"
-        >
+        <div aria-atomic="true" className="media-drop-overlay" data-blocked={blocked || undefined} role="status">
           <strong>{blocked ? "Save or discard details first" : `Drop to upload to ${destination}`}</strong>
-          <span>{blocked ? "Uploads stay unavailable while details have unsaved changes." : "Release the files to add them."}</span>
+          <span>
+            {blocked
+              ? "Uploads stay unavailable while details have unsaved changes."
+              : "Release the files to add them."}
+          </span>
         </div>
       ) : null}
     </div>

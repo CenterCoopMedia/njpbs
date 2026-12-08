@@ -27,9 +27,7 @@ export interface RevisionDiff {
 }
 
 function asRecord(value: unknown): PlainRecord {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as PlainRecord)
-    : {};
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as PlainRecord) : {};
 }
 
 function canonicalValue(value: unknown): unknown {
@@ -48,9 +46,7 @@ function valuesEqual(left: unknown, right: unknown): boolean {
 
 function blockIdentity(value: unknown, index: number): string {
   const record = asRecord(value);
-  return typeof record.id === "string" && record.id.length > 0
-    ? record.id
-    : `block-${index + 1}`;
+  return typeof record.id === "string" && record.id.length > 0 ? record.id : `block-${index + 1}`;
 }
 
 function blockType(value: unknown): string {
@@ -79,11 +75,7 @@ function mediaIds(value: unknown): Set<string> {
 
   function visit(candidate: unknown, key: string | null, depth: number): void {
     if (ids.size >= 500 || depth > 12) return;
-    if (
-      typeof candidate === "string" &&
-      (key === "assetId" || key?.endsWith("AssetId")) &&
-      candidate.length > 0
-    ) {
+    if (typeof candidate === "string" && (key === "assetId" || key?.endsWith("AssetId")) && candidate.length > 0) {
       ids.add(candidate);
       return;
     }
@@ -92,9 +84,7 @@ function mediaIds(value: unknown): Set<string> {
     if (Array.isArray(candidate)) {
       candidate.forEach((item) => visit(item, null, depth + 1));
     } else {
-      Object.entries(candidate as PlainRecord).forEach(([childKey, item]) =>
-        visit(item, childKey, depth + 1),
-      );
+      Object.entries(candidate as PlainRecord).forEach(([childKey, item]) => visit(item, childKey, depth + 1));
     }
     seen.delete(candidate);
   }
@@ -106,21 +96,16 @@ function mediaIds(value: unknown): Set<string> {
 function blockChanges(before: PlainRecord, after: PlainRecord): RevisionBlockChange[] {
   const beforeBlocks = Array.isArray(before.blocks) ? before.blocks : [];
   const afterBlocks = Array.isArray(after.blocks) ? after.blocks : [];
-  const beforeById = new Map(
-    beforeBlocks.map((block, index) => [blockIdentity(block, index), { block, index }]),
-  );
-  const afterById = new Map(
-    afterBlocks.map((block, index) => [blockIdentity(block, index), { block, index }]),
-  );
+  const beforeById = new Map(beforeBlocks.map((block, index) => [blockIdentity(block, index), { block, index }]));
+  const afterById = new Map(afterBlocks.map((block, index) => [blockIdentity(block, index), { block, index }]));
 
-  return [...new Set([...beforeById.keys(), ...afterById.keys()])]
-    .sort()
-    .flatMap((id): RevisionBlockChange[] => {
-      const previous = beforeById.get(id);
-      const next = afterById.get(id);
-      if (!previous && next) {
-        const dataChanges = dataFieldChanges(null, next.block);
-        return [{
+  return [...new Set([...beforeById.keys(), ...afterById.keys()])].sort().flatMap((id): RevisionBlockChange[] => {
+    const previous = beforeById.get(id);
+    const next = afterById.get(id);
+    if (!previous && next) {
+      const dataChanges = dataFieldChanges(null, next.block);
+      return [
+        {
           id,
           type: blockType(next.block),
           kind: "added",
@@ -132,11 +117,13 @@ function blockChanges(before: PlainRecord, after: PlainRecord): RevisionBlockCha
           changedDataFields: dataChanges.map(({ field }) => field),
           dataChanges,
           envelopeChanges: [],
-        }];
-      }
-      if (previous && !next) {
-        const dataChanges = dataFieldChanges(previous.block, null);
-        return [{
+        },
+      ];
+    }
+    if (previous && !next) {
+      const dataChanges = dataFieldChanges(previous.block, null);
+      return [
+        {
           id,
           type: blockType(previous.block),
           kind: "removed",
@@ -148,28 +135,30 @@ function blockChanges(before: PlainRecord, after: PlainRecord): RevisionBlockCha
           changedDataFields: dataChanges.map(({ field }) => field),
           dataChanges,
           envelopeChanges: [],
-        }];
-      }
-      if (!previous || !next) return [];
+        },
+      ];
+    }
+    if (!previous || !next) return [];
 
-      const previousRecord = asRecord(previous.block);
-      const nextRecord = asRecord(next.block);
-      const moved = previous.index !== next.index;
-      const visibilityChanged = previousRecord.visible !== nextRecord.visible;
-      const typeChanged = previousRecord.type !== nextRecord.type;
-      const dataChanges = dataFieldChanges(previous.block, next.block);
-      const changedDataFields = dataChanges.map(({ field }) => field);
-      const envelopeChanges = envelopeFieldChanges(previousRecord, nextRecord);
-      if (
-        !moved &&
-        !visibilityChanged &&
-        !typeChanged &&
-        changedDataFields.length === 0 &&
-        envelopeChanges.length === 0
-      ) {
-        return [];
-      }
-      return [{
+    const previousRecord = asRecord(previous.block);
+    const nextRecord = asRecord(next.block);
+    const moved = previous.index !== next.index;
+    const visibilityChanged = previousRecord.visible !== nextRecord.visible;
+    const typeChanged = previousRecord.type !== nextRecord.type;
+    const dataChanges = dataFieldChanges(previous.block, next.block);
+    const changedDataFields = dataChanges.map(({ field }) => field);
+    const envelopeChanges = envelopeFieldChanges(previousRecord, nextRecord);
+    if (
+      !moved &&
+      !visibilityChanged &&
+      !typeChanged &&
+      changedDataFields.length === 0 &&
+      envelopeChanges.length === 0
+    ) {
+      return [];
+    }
+    return [
+      {
         id,
         type: blockType(next.block),
         kind: "changed",
@@ -181,8 +170,9 @@ function blockChanges(before: PlainRecord, after: PlainRecord): RevisionBlockCha
         changedDataFields,
         dataChanges,
         envelopeChanges,
-      }];
-    });
+      },
+    ];
+  });
 }
 
 export function buildRevisionDiff(beforeValue: unknown, afterValue: unknown): RevisionDiff {

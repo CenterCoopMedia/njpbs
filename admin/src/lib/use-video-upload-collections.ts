@@ -12,20 +12,28 @@ export function useVideoUploadCollections(enabled: boolean, userId: string, getI
   async function load(current: number, previous: typeof pages) {
     setLoading(true);
     const token = Promise.resolve().then(getIdToken);
-    const entries = await Promise.all(scopes.map(async scope => {
-      const page = previous[scope];
-      if (page && !page.error && !page.nextCursor) return [scope, page] as const;
-      try {
-        const idToken = await token;
-        if (generation.current !== current) return [scope, page] as const;
-        const result = await listMediaCollections(idToken, {
-          scope, lifecycle: "active", limit: 30, cursor: page?.nextCursor ?? undefined,
-        });
-        return [scope, { records: [...(page?.records ?? []), ...result.collections], nextCursor: result.nextCursor }] as const;
-      } catch {
-        return [scope, { records: page?.records ?? [], nextCursor: page?.nextCursor ?? null, error: true }] as const;
-      }
-    }));
+    const entries = await Promise.all(
+      scopes.map(async (scope) => {
+        const page = previous[scope];
+        if (page && !page.error && !page.nextCursor) return [scope, page] as const;
+        try {
+          const idToken = await token;
+          if (generation.current !== current) return [scope, page] as const;
+          const result = await listMediaCollections(idToken, {
+            scope,
+            lifecycle: "active",
+            limit: 30,
+            cursor: page?.nextCursor ?? undefined,
+          });
+          return [
+            scope,
+            { records: [...(page?.records ?? []), ...result.collections], nextCursor: result.nextCursor },
+          ] as const;
+        } catch {
+          return [scope, { records: page?.records ?? [], nextCursor: page?.nextCursor ?? null, error: true }] as const;
+        }
+      }),
+    );
     if (generation.current !== current) return;
     setPages(Object.fromEntries(entries));
     setLoading(false);
@@ -35,14 +43,18 @@ export function useVideoUploadCollections(enabled: boolean, userId: string, getI
     if (!enabled) return;
     setPages({});
     void load(++generation.current, {});
-    return () => { generation.current++; };
+    return () => {
+      generation.current++;
+    };
   }, [enabled, userId, getIdToken]);
 
   return {
-    collections: scopes.flatMap(scope => pages[scope]?.records ?? []),
+    collections: scopes.flatMap((scope) => pages[scope]?.records ?? []),
     loading,
-    error: scopes.some(scope => pages[scope]?.error),
-    hasMore: scopes.some(scope => pages[scope]?.nextCursor),
-    loadMore: () => { if (!loading) void load(generation.current, pages); },
+    error: scopes.some((scope) => pages[scope]?.error),
+    hasMore: scopes.some((scope) => pages[scope]?.nextCursor),
+    loadMore: () => {
+      if (!loading) void load(generation.current, pages);
+    },
   };
 }

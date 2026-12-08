@@ -9,7 +9,13 @@ export function parseMediaPermalink(search: URLSearchParams): { assetId?: string
     return { seconds: 0, error: "This media link is invalid." };
   }
   const raw = search.get("t");
-  if (raw !== null && (search.getAll("t").length !== 1 || !/^\d+(?:\.\d+)?$/.test(raw) || !Number.isFinite(Number(raw)) || Number(raw) > Number.MAX_SAFE_INTEGER)) {
+  if (
+    raw !== null &&
+    (search.getAll("t").length !== 1 ||
+      !/^\d+(?:\.\d+)?$/.test(raw) ||
+      !Number.isFinite(Number(raw)) ||
+      Number(raw) > Number.MAX_SAFE_INTEGER)
+  ) {
     return { assetId, seconds: 0, error: "That time is invalid. The video starts at the beginning." };
   }
   return { assetId, seconds: raw === null ? 0 : Number(raw) };
@@ -26,7 +32,8 @@ export function mediaPermalink(pathname: string, assetId?: string, seconds = 0):
 }
 
 export function boundedMediaTime(seconds: number, duration: number): { seconds: number; message?: string } {
-  if (!Number.isFinite(seconds) || seconds < 0) return { seconds: 0, message: "That time is invalid. The video starts at the beginning." };
+  if (!Number.isFinite(seconds) || seconds < 0)
+    return { seconds: 0, message: "That time is invalid. The video starts at the beginning." };
   if (seconds > 0 && Number.isFinite(duration) && seconds >= duration) {
     return { seconds: 0, message: "That time is past the end of this file. The video starts at the beginning." };
   }

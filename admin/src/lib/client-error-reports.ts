@@ -40,7 +40,8 @@ const SENT_KEY = "njpbs:client-error-reports";
 const ATTEMPTS_KEY = "njpbs:client-error-attempts";
 const REQUEST_TIMEOUT_MS = 15_000;
 // Browser and extension noise that no Boardwalk change can fix.
-const NOISE = /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
+const NOISE =
+  /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
 
 function pathOnly(value: string): string {
   try {
@@ -59,7 +60,11 @@ function describe(error: unknown, fallback: string): { message: string; stack: s
 }
 
 /** The report for one error, or null when it is browser or extension noise. */
-export function clientErrorReport(input: ClientErrorInput, route: string, build: string | null): ClientErrorReport | null {
+export function clientErrorReport(
+  input: ClientErrorInput,
+  route: string,
+  build: string | null,
+): ClientErrorReport | null {
   const { message, stack } = describe(input.error, input.message ?? "Unknown error");
   if (NOISE.test(message) || (stack && NOISE.test(stack))) return null;
   return {
@@ -128,8 +133,11 @@ function handledReports(now: number): SentReport[] {
 }
 
 function alreadyHandled(key: string, now: number): boolean {
-  return inFlight.has(key) || handledReports(now).some((entry) => entry.key === key) ||
-    recentAttempts(now).length >= MAX_REPORTS_PER_WINDOW;
+  return (
+    inFlight.has(key) ||
+    handledReports(now).some((entry) => entry.key === key) ||
+    recentAttempts(now).length >= MAX_REPORTS_PER_WINDOW
+  );
 }
 
 // The record carries the time the report was sent, not when the reply arrived. The server stamps a
@@ -164,9 +172,11 @@ async function newerBuildIsDeployed(build: string | null): Promise<boolean> {
 // Only a missing file can come from a release; a server error never does. A script or style
 // file whose status could not be read counts as missing.
 function fileFailure(input: ClientErrorInput): boolean {
-  return (input.kind === "asset_load" && !(input.status !== undefined && input.status >= 500)) ||
+  return (
+    (input.kind === "asset_load" && !(input.status !== undefined && input.status >= 500)) ||
     (input.kind === "request_failed" && input.status === 404) ||
-    (input.error instanceof PageFileLoadError && input.error.missingAfterRelease);
+    (input.error instanceof PageFileLoadError && input.error.missingAfterRelease)
+  );
 }
 
 // The page's own fetch, set when the response observer wraps it, so a probe is not reported again.
@@ -200,13 +210,17 @@ export async function sendClientErrorReport(input: ClientErrorInput): Promise<vo
   inFlight.add(key);
   recordAttempt(now);
   try {
-    if (!(fileFailure(input) && await newerBuildIsDeployed(build))) {
+    if (!(fileFailure(input) && (await newerBuildIsDeployed(build)))) {
       // A hung token refresh or request must not hold its in-flight claim and block later reports,
       // so one time limit covers the whole send.
       const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-      const timedOut = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      const timedOut = new Promise<never>((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+      );
       await Promise.race([
-        user.getIdToken().then((token) => postFunction("cmsReportClientError", token, report, {}, { appCheck: true, signal })),
+        user
+          .getIdToken()
+          .then((token) => postFunction("cmsReportClientError", token, report, {}, { appCheck: true, signal })),
         timedOut,
       ]);
     }
@@ -237,10 +251,21 @@ function observeServedFileResponses(): void {
   window.fetch = async (input, init) => {
     const response = await original(input, init);
     try {
-      const url = new URL(response.url || (input instanceof Request ? input.url : String(input)), window.location.origin);
-      if (url.origin === window.location.origin && SERVED_PATH.test(url.pathname) &&
-        (response.status === 404 || response.status >= 500)) {
-        reportClientError({ kind: "request_failed", message: "A Boardwalk file request failed", status: response.status, path: url.pathname });
+      const url = new URL(
+        response.url || (input instanceof Request ? input.url : String(input)),
+        window.location.origin,
+      );
+      if (
+        url.origin === window.location.origin &&
+        SERVED_PATH.test(url.pathname) &&
+        (response.status === 404 || response.status >= 500)
+      ) {
+        reportClientError({
+          kind: "request_failed",
+          message: "A Boardwalk file request failed",
+          status: response.status,
+          path: url.pathname,
+        });
       }
     } catch {
       // An unparseable address is not a served file.
@@ -254,19 +279,27 @@ export function installClientErrorReports(): void {
   if (installed || typeof window === "undefined") return;
   installed = true;
   observeServedFileResponses();
-  window.addEventListener("error", (event) => {
-    const target = event.target;
-    if (target instanceof HTMLScriptElement || target instanceof HTMLLinkElement) {
-      const url = target instanceof HTMLScriptElement ? target.src : target.href;
-      if (url && new URL(url, window.location.origin).origin === window.location.origin) {
-        reportClientError({ kind: "asset_load", message: `The ${target.tagName.toLowerCase()} file did not load`, path: url });
+  window.addEventListener(
+    "error",
+    (event) => {
+      const target = event.target;
+      if (target instanceof HTMLScriptElement || target instanceof HTMLLinkElement) {
+        const url = target instanceof HTMLScriptElement ? target.src : target.href;
+        if (url && new URL(url, window.location.origin).origin === window.location.origin) {
+          reportClientError({
+            kind: "asset_load",
+            message: `The ${target.tagName.toLowerCase()} file did not load`,
+            path: url,
+          });
+        }
+        return;
       }
-      return;
-    }
-    if (event instanceof ErrorEvent) {
-      reportClientError({ kind: "window_error", error: event.error, message: event.message || undefined });
-    }
-  }, true);
+      if (event instanceof ErrorEvent) {
+        reportClientError({ kind: "window_error", error: event.error, message: event.message || undefined });
+      }
+    },
+    true,
+  );
   window.addEventListener("unhandledrejection", (event) => {
     reportClientError({ kind: "unhandled_rejection", error: event.reason, message: "Unhandled promise rejection" });
   });

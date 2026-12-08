@@ -90,11 +90,7 @@ const lazyNotFoundRoute: RouteObject["lazy"] = async () => ({
 function RouteLoading() {
   return (
     <div className="route-loading">
-      <LoadingIndicator
-        label="Opening this workspace"
-        layout="stack"
-        stages={bootstrapPhase("workspace").details}
-      />
+      <LoadingIndicator label="Opening this workspace" layout="stack" stages={bootstrapPhase("workspace").details} />
     </div>
   );
 }
@@ -111,16 +107,23 @@ export function buildRoutes(): RouteObject[] {
   return [
     // The studio show screen renders outside the shell: no rail, header or menus. It shares the
     // live production module, so the feature flag and capability gate are the same.
-    ...(liveProductionEnabled() ? [{
-      path: ROUTE_PATHS.liveProductionStudio,
-      lazy: async () => {
-        const module = await adminRouteModules.liveProduction();
-        return { Component: "LiveProductionStudioRoute" in module ? module.LiveProductionStudioRoute : module.NotFoundRoute };
-      },
-      errorElement: <RouteErrorBoundary />,
-      hydrateFallbackElement: <RouteLoading />,
-      handle: { title: "Studio", description: "Full-screen show controls for Overlay 1." } satisfies RouteHandle,
-    }] : []),
+    ...(liveProductionEnabled()
+      ? [
+          {
+            path: ROUTE_PATHS.liveProductionStudio,
+            lazy: async () => {
+              const module = await adminRouteModules.liveProduction();
+              return {
+                Component:
+                  "LiveProductionStudioRoute" in module ? module.LiveProductionStudioRoute : module.NotFoundRoute,
+              };
+            },
+            errorElement: <RouteErrorBoundary />,
+            hydrateFallbackElement: <RouteLoading />,
+            handle: { title: "Studio", description: "Full-screen show controls for Overlay 1." } satisfies RouteHandle,
+          },
+        ]
+      : []),
     {
       path: "/",
       element: <ShellLayout />,
@@ -140,19 +143,28 @@ export function buildRoutes(): RouteObject[] {
               path: segment(ROUTE_PATHS.cuez),
               lazy: async () => ({ Component: (await adminRouteModules.cuez()).CuezStorydeskRoute }),
               hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "StoryDesk", description: "Selected transfers between Boardwalk and StoryDesk." } satisfies RouteHandle,
+              handle: {
+                title: "StoryDesk",
+                description: "Selected transfers between Boardwalk and StoryDesk.",
+              } satisfies RouteHandle,
             },
             {
               path: segment(ROUTE_PATHS.open),
               lazy: async () => ({ Component: (await adminRouteModules.open()).OpenContentRoute }),
               hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "Edit in Boardwalk", description: "Open the editor for a public page." } satisfies RouteHandle,
+              handle: {
+                title: "Edit in Boardwalk",
+                description: "Open the editor for a public page.",
+              } satisfies RouteHandle,
             },
             {
               path: segment(ROUTE_PATHS.premiereConnect),
               lazy: async () => ({ Component: (await adminRouteModules.premiereConnect()).PremiereConnectRoute }),
               hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "Connect Premiere", description: "Approve your Premiere computer's access to Videos in the media library." } satisfies RouteHandle,
+              handle: {
+                title: "Connect Premiere",
+                description: "Approve your Premiere computer's access to Videos in the media library.",
+              } satisfies RouteHandle,
             },
             {
               index: true,
@@ -160,23 +172,31 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Home",
-                description:
-                  "Recent editorial work and the next task that needs attention.",
+                description: "Recent editorial work and the next task that needs attention.",
               } satisfies RouteHandle,
             },
             {
               path: segment(ROUTE_PATHS.legacyDashboard),
               element: <Navigate to={dashboardPath()} replace />,
             },
-            ...(liveProductionEnabled() ? [{
-              path: segment(ROUTE_PATHS.liveProduction),
-              lazy: async () => {
-                const module = await adminRouteModules.liveProduction();
-                return { Component: "LiveProductionRoute" in module ? module.LiveProductionRoute : module.NotFoundRoute };
-              },
-              hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "Live production", description: "Prepare banners and deliberately control Overlay 1." } satisfies RouteHandle,
-            }] : []),
+            ...(liveProductionEnabled()
+              ? [
+                  {
+                    path: segment(ROUTE_PATHS.liveProduction),
+                    lazy: async () => {
+                      const module = await adminRouteModules.liveProduction();
+                      return {
+                        Component: "LiveProductionRoute" in module ? module.LiveProductionRoute : module.NotFoundRoute,
+                      };
+                    },
+                    hydrateFallbackElement: <RouteLoading />,
+                    handle: {
+                      title: "Live production",
+                      description: "Prepare banners and deliberately control Overlay 1.",
+                    } satisfies RouteHandle,
+                  },
+                ]
+              : []),
             {
               path: `${segment(ROUTE_PATHS.content)}/*`,
               lazy: lazyContentLayout,
@@ -190,19 +210,28 @@ export function buildRoutes(): RouteObject[] {
               path: segment(ROUTE_PATHS.postTemplates),
               lazy: lazyPostTemplatesRoute,
               hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "Post templates", description: "Reusable starting points for Posts." } satisfies RouteHandle,
+              handle: {
+                title: "Post templates",
+                description: "Reusable starting points for Posts.",
+              } satisfies RouteHandle,
             },
             {
               path: `${segment(ROUTE_PATHS.postTemplates)}/:templateId`,
               lazy: lazyPostTemplatesRoute,
               hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "Edit post template", description: "Edit a reusable starting point for Posts." } satisfies RouteHandle,
+              handle: {
+                title: "Edit post template",
+                description: "Edit a reusable starting point for Posts.",
+              } satisfies RouteHandle,
             },
             {
               path: segment(ROUTE_PATHS.analytics),
               lazy: lazyAnalyticsRoute,
               hydrateFallbackElement: <RouteLoading />,
-              handle: { title: "Analytics", description: "Site audience, traffic, and delivery performance." } satisfies RouteHandle,
+              handle: {
+                title: "Analytics",
+                description: "Site audience, traffic, and delivery performance.",
+              } satisfies RouteHandle,
             },
             {
               path: segment(ROUTE_PATHS.activity),
@@ -210,8 +239,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Activity",
-                description:
-                  "Review administrative content and access changes.",
+                description: "Review administrative content and access changes.",
               } satisfies RouteHandle,
             },
             {
@@ -220,8 +248,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Media library",
-                description:
-                  "Find images, documents, videos, and audio.",
+                description: "Find images, documents, videos, and audio.",
               } satisfies RouteHandle,
             },
             {
@@ -239,8 +266,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Publish activity",
-                description:
-                  "Inspect publish jobs, retry site updates, and check public confirmations.",
+                description: "Inspect publish jobs, retry site updates, and check public confirmations.",
               } satisfies RouteHandle,
             },
             {
@@ -249,8 +275,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Reports",
-                description:
-                  "Follow your problem reports.",
+                description: "Follow your problem reports.",
               } satisfies RouteHandle,
             },
             {
@@ -313,8 +338,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Your profile",
-                description:
-                  "Prepare the byline and biography for your public profile.",
+                description: "Prepare the byline and biography for your public profile.",
               } satisfies RouteHandle,
             },
             {
@@ -323,8 +347,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Staff profiles",
-                description:
-                  "Review, correct, or withdraw a staff member's profile data.",
+                description: "Review, correct, or withdraw a staff member's profile data.",
               } satisfies RouteHandle,
             },
             {
@@ -351,8 +374,7 @@ export function buildRoutes(): RouteObject[] {
               hydrateFallbackElement: <RouteLoading />,
               handle: {
                 title: "Page not found",
-                description:
-                  "The address you followed isn't part of Boardwalk.",
+                description: "The address you followed isn't part of Boardwalk.",
               } satisfies RouteHandle,
             },
           ],
@@ -361,4 +383,3 @@ export function buildRoutes(): RouteObject[] {
     },
   ];
 }
-

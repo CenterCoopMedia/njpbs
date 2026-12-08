@@ -22,22 +22,29 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <span className="auth-dots auth-dots-start" />
         <span className="auth-dots auth-dots-end" />
         <p className="auth-margin-copy auth-margin-copy-start">
-          <span>People</span><span>Stories</span><span>Communities</span><span>A brighter NJ</span>
+          <span>People</span>
+          <span>Stories</span>
+          <span>Communities</span>
+          <span>A brighter NJ</span>
         </p>
         <p className="auth-margin-copy auth-margin-copy-end">
-          <span>New Jersey</span><span>A stronger</span><span>Tomorrow</span><span>Informs here</span>
+          <span>New Jersey</span>
+          <span>A stronger</span>
+          <span>Tomorrow</span>
+          <span>Informs here</span>
         </p>
       </div>
       <div className="auth-layout">
         <div className="auth-brand-column">
           <div className="auth-brand-copy">
             <BrandLockup />
-            <p>
-              Plan, write, and publish the stories and pages that keep New Jersey informed.
-            </p>
+            <p>Plan, write, and publish the stories and pages that keep New Jersey informed.</p>
           </div>
           <p className="auth-brand-caption" aria-hidden="true">
-            <span>Inform</span><span>Educate</span><span>Engage</span><span>Together</span>
+            <span>Inform</span>
+            <span>Educate</span>
+            <span>Engage</span>
+            <span>Together</span>
           </p>
         </div>
         <Panel className="auth-panel">{children}</Panel>
@@ -58,9 +65,21 @@ function useElapsed(afterMs: number): boolean {
 // Presentation only: completion still comes exclusively from bootstrapPhaseViews(stage).
 // In particular, a pending workspace is not labelled ready or given a made-up percentage.
 const phaseNotes: Record<BootstrapStage, { active: string; done: string; pending: string }> = {
-  session: { active: "Checking for a saved session", done: "Session retrieved successfully", pending: "Waiting to restore your sign-in" },
-  admission: { active: "Checking your staff profile and access", done: "Staff access confirmed", pending: "Starts after sign-in is restored" },
-  profile: { active: "Retrieving your profile and permissions", done: "Profile and permissions loaded", pending: "Starts after staff access is confirmed" },
+  session: {
+    active: "Checking for a saved session",
+    done: "Session retrieved successfully",
+    pending: "Waiting to restore your sign-in",
+  },
+  admission: {
+    active: "Checking your staff profile and access",
+    done: "Staff access confirmed",
+    pending: "Starts after sign-in is restored",
+  },
+  profile: {
+    active: "Retrieving your profile and permissions",
+    done: "Profile and permissions loaded",
+    pending: "Starts after staff access is confirmed",
+  },
   workspace: { active: "Loading your workspace", done: "Workspace ready", pending: "Up next" },
 };
 
@@ -81,7 +100,7 @@ export function BootstrapView({ stage }: { stage: BootstrapStage }) {
         <p className="muted">Your account and permissions are being checked.</p>
       </div>
       <div className="bootstrap-status">
-        <LoadingIndicator label={active.title} labelReserve={phases.map(phase => phase.title)} size="lg">
+        <LoadingIndicator label={active.title} labelReserve={phases.map((phase) => phase.title)} size="lg">
           <BootstrapWaitNote slow={slow} />
         </LoadingIndicator>
         <ol aria-label="Sign-in progress" className="bootstrap-phases">
@@ -105,9 +124,11 @@ export function BootstrapView({ stage }: { stage: BootstrapStage }) {
             </li>
           ))}
         </ol>
-        {slow ? <p className="bootstrap-slow" role="status">
-          This is taking longer than usual. The current check is still pending.
-        </p> : null}
+        {slow ? (
+          <p className="bootstrap-slow" role="status">
+            This is taking longer than usual. The current check is still pending.
+          </p>
+        ) : null}
       </div>
     </AuthFrame>
   );

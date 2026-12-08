@@ -12,9 +12,13 @@ export function adminFieldsForBlock(type: BlockType): EditorField[] {
   const fields = editorFieldsForBlock(type);
   if (type !== "content_shelf" || homeLayoutsEnabled()) return fields;
   return fields
-    .filter(field => field.key !== "presentation" && field.key !== "columns")
-    .map(field => field.key === "itemLimit" ? {
-      ...field,
-      options: field.options?.filter(option => PRODUCTION_SHELF_ITEM_LIMITS.includes(Number(option.value))),
-    } : field);
+    .filter((field) => field.key !== "presentation" && field.key !== "columns")
+    .map((field) =>
+      field.key === "itemLimit"
+        ? {
+            ...field,
+            options: field.options?.filter((option) => PRODUCTION_SHELF_ITEM_LIMITS.includes(Number(option.value))),
+          }
+        : field,
+    );
 }

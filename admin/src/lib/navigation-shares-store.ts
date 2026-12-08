@@ -142,7 +142,9 @@ function syncTombstones(): void {
   void loadTombstones(missing);
 }
 
-function applyActiveSnapshot(querySnapshot: { forEach: (visit: (entry: { id: string; data: () => unknown }) => void) => void }): void {
+function applyActiveSnapshot(querySnapshot: {
+  forEach: (visit: (entry: { id: string; data: () => unknown }) => void) => void;
+}): void {
   retryDelayMs = RETRY_MIN_MS;
   clearRetry();
   const shares: NavigationShare[] = [];
@@ -168,22 +170,29 @@ function applyActiveSnapshot(querySnapshot: { forEach: (visit: (entry: { id: str
 function attachShareListener(): void {
   let unsubscribe: Unsubscribe | null = null;
   let failed = false;
-  const activeQuery = query(collection(db, "navigationShares"), where("status", "==", "active"),
-    limit(SHARE_LISTENER_LIMIT + 1));
-  unsubscribe = onSnapshot(activeQuery, (querySnapshot) => {
-    applyActiveSnapshot(querySnapshot);
-  }, () => {
-    failed = true;
-    tombstoneGeneration += 1;
-    activeReady = false;
-    pendingMissing = [];
-    const current = unsubscribe;
-    unsubscribe = null;
-    if (stop === current) stop = null;
-    publish({ shares: snapshot.shares, ready: false });
-    scheduleShareRetry();
-    if (current) current();
-  });
+  const activeQuery = query(
+    collection(db, "navigationShares"),
+    where("status", "==", "active"),
+    limit(SHARE_LISTENER_LIMIT + 1),
+  );
+  unsubscribe = onSnapshot(
+    activeQuery,
+    (querySnapshot) => {
+      applyActiveSnapshot(querySnapshot);
+    },
+    () => {
+      failed = true;
+      tombstoneGeneration += 1;
+      activeReady = false;
+      pendingMissing = [];
+      const current = unsubscribe;
+      unsubscribe = null;
+      if (stop === current) stop = null;
+      publish({ shares: snapshot.shares, ready: false });
+      scheduleShareRetry();
+      if (current) current();
+    },
+  );
   if (failed) {
     stop = null;
     if (unsubscribe) unsubscribe();

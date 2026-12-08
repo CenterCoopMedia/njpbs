@@ -37,10 +37,7 @@ export async function mutateMediaLibraryViews(
       if (!snapshot.exists()) {
         throw new Error("Staff profile is unavailable");
       }
-      const next = applySavedMediaViewMutation(
-        savedViewValue(snapshot.data() as Record<string, unknown>),
-        mutation,
-      );
+      const next = applySavedMediaViewMutation(savedViewValue(snapshot.data() as Record<string, unknown>), mutation);
       transaction.set(
         profileRef,
         { preferences: { mediaLibraryViews: next } },

@@ -4,16 +4,7 @@ import { altTextReminder, missingAltTextCount } from "../lib/alt-text-reminder";
 import { Icon, type IconName } from "./ui/Icon";
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { Tooltip } from "./ui/Tooltip";
-import {
-  createContext,
-  Fragment,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   LifecycleAction,
   TransitionContentRequest,
@@ -21,25 +12,20 @@ import type {
   PublicRuntimeReceipt,
   PublishBuildResponse,
 } from "../lib/functions";
-import {
-  didPublicationCommitBeforeError,
-  isConflictError,
-} from "../lib/functions";
+import { didPublicationCommitBeforeError, isConflictError } from "../lib/functions";
 import type { ScheduledPublishFailure } from "../../../packages/content-core/src/content-model";
 import { publicationScheduleDeadline } from "../../../packages/content-core/src/publication-schedule";
 import { instantToStationLocal } from "../../../packages/content-core/src/station-time";
 import { formatPublicationTime, resolvePublicationSchedule } from "../lib/publication-schedule";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
+import { AsyncActionButton, Button, InlineMessage, Panel, Select, StatusBadge, TextInput } from "./ui/Primitives";
 import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Panel,
-  Select,
-  StatusBadge,
-  TextInput,
-} from "./ui/Primitives";
-import { WorkspaceActions, WorkspaceFeedback, WorkspaceSecondaryActions, useWorkspaceFeedbackAvailable, useWorkspaceSecondaryActionsAvailable } from "./WorkspaceActions";
+  WorkspaceActions,
+  WorkspaceFeedback,
+  WorkspaceSecondaryActions,
+  useWorkspaceFeedbackAvailable,
+  useWorkspaceSecondaryActionsAvailable,
+} from "./WorkspaceActions";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { usePublicationMetadata } from "../context/PublicContentStatusContext";
@@ -80,13 +66,20 @@ interface LifecycleActionsPanelProps {
     request: TransitionContentRequest,
     options?: { retryAcceptedCard: true },
   ) => Promise<TransitionContentResponse>;
-  onPublish?: (baseVersion: number, onProgress?: (message: string) => void) => Promise<{
+  onPublish?: (
+    baseVersion: number,
+    onProgress?: (message: string) => void,
+  ) => Promise<{
     document: Record<string, unknown>;
     publicReceipt?: PublicRuntimeReceipt | null;
     buildQueued?: boolean;
     transport?: PublishBuildResponse["transport"];
   }>;
-  onSchedule?: (baseVersion: number, scheduleAt: string, onProgress?: (message: string) => void) => Promise<{
+  onSchedule?: (
+    baseVersion: number,
+    scheduleAt: string,
+    onProgress?: (message: string) => void,
+  ) => Promise<{
     document: Record<string, unknown>;
   }>;
   onChanged?: (document: Record<string, unknown>) => void;
@@ -98,22 +91,10 @@ interface LifecycleActionsPanelProps {
   onReveal?: () => void;
 }
 
-const LifecycleFeedbackRevealContext = createContext<(() => void) | undefined>(
-  undefined,
-);
+const LifecycleFeedbackRevealContext = createContext<(() => void) | undefined>(undefined);
 
-export function LifecycleFeedbackRevealProvider({
-  children,
-  onReveal,
-}: {
-  children: ReactNode;
-  onReveal: () => void;
-}) {
-  return (
-    <LifecycleFeedbackRevealContext.Provider value={onReveal}>
-      {children}
-    </LifecycleFeedbackRevealContext.Provider>
-  );
+export function LifecycleFeedbackRevealProvider({ children, onReveal }: { children: ReactNode; onReveal: () => void }) {
+  return <LifecycleFeedbackRevealContext.Provider value={onReveal}>{children}</LifecycleFeedbackRevealContext.Provider>;
 }
 
 interface ActionDefinition {
@@ -127,9 +108,14 @@ interface ActionDefinition {
 }
 
 const ACTION_ICONS: Record<PanelAction, IconName> = {
-  edit: "pencil", approve: "check",
-  unschedule: "calendar", publish: "upload", schedule: "calendar",
-  unpublish: "eye-off", archive: "trash", restore: "undo",
+  edit: "pencil",
+  approve: "check",
+  unschedule: "calendar",
+  publish: "upload",
+  schedule: "calendar",
+  unpublish: "eye-off",
+  archive: "trash",
+  restore: "undo",
 };
 
 type PanelAction = Exclude<LifecycleAction, "revise"> | "publish" | "schedule";
@@ -140,7 +126,8 @@ function isSecondaryWorkspaceAction(action: PanelAction): boolean {
   return ["unschedule", "unpublish", "archive", "approve"].includes(action);
 }
 
-const PUBLISHING_HELP = "Save your edits before publishing. Publish uses the saved version. A saved draft is separate from what visitors see; check the public-version status for the result.";
+const PUBLISHING_HELP =
+  "Save your edits before publishing. Publish uses the saved version. A saved draft is separate from what visitors see; check the public-version status for the result.";
 
 const ACTIONS: Record<PanelAction, ActionDefinition> = {
   edit: {
@@ -166,8 +153,7 @@ const ACTIONS: Record<PanelAction, ActionDefinition> = {
     action: "unschedule",
     label: "Cancel scheduled publication",
     confirmLabel: "Confirm cancellation",
-    description:
-      "Cancel the scheduled publication and return this saved version to draft for editing or rescheduling.",
+    description: "Cancel the scheduled publication and return this saved version to draft for editing or rescheduling.",
     successTitle: "Scheduled publication cancelled",
     errorTitle: "Scheduled publication was not cancelled",
     variant: "secondary",
@@ -244,21 +230,26 @@ function availableActions(
   const schedule: PanelAction[] = canSchedule && publicationSupported ? ["schedule"] : [];
   const approve: PanelAction[] = approvable ? ["approve"] : [];
   switch (status) {
-    case "draft": return [...approve, ...publish, ...schedule, "archive"];
-    case "approved": return ["edit", ...publish, ...schedule, "archive"];
-    case "scheduled": return ["edit", "unschedule", "archive"];
-    case "published": return ["unpublish", "archive"];
-    case "archived": return ["restore"];
-    default: return [];
+    case "draft":
+      return [...approve, ...publish, ...schedule, "archive"];
+    case "approved":
+      return ["edit", ...publish, ...schedule, "archive"];
+    case "scheduled":
+      return ["edit", "unschedule", "archive"];
+    case "published":
+      return ["unpublish", "archive"];
+    case "archived":
+      return ["restore"];
+    default:
+      return [];
   }
 }
-
 
 const NO_VIDEOS: readonly PublicationVideo[] = [];
 
 /** The library name; for a missing or unread video, the block title, then the asset ID. */
 function videoRightsLabel(warning: VideoRightsWarning, videos: readonly PublicationVideo[]): string {
-  return warning.name || videos.find(video => video.assetId === warning.assetId)?.title || warning.assetId;
+  return warning.name || videos.find((video) => video.assetId === warning.assetId)?.title || warning.assetId;
 }
 export function LifecycleActionsPanel({
   collection,
@@ -303,9 +294,17 @@ export function LifecycleActionsPanel({
   const secondaryMenu = workspaceActions && !groupedActions && secondaryActionsAvailable;
   const publication = usePublicationMetadata(collection, documentId, baseVersion);
   const cardReceipt = publication?.data?.libraryCardPublication;
-  const definitions = cardPublication ? { ...ACTIONS, approve: { ...ACTIONS.approve,
-    description: "Approve this saved version and update its public cards. Later draft edits stay private.",
-  } } : translationReview ? TRANSLATION_REVIEW_ACTIONS : ACTIONS;
+  const definitions = cardPublication
+    ? {
+        ...ACTIONS,
+        approve: {
+          ...ACTIONS.approve,
+          description: "Approve this saved version and update its public cards. Later draft edits stay private.",
+        },
+      }
+    : translationReview
+      ? TRANSLATION_REVIEW_ACTIONS
+      : ACTIONS;
   const workspaceFeedbackAvailable = useWorkspaceFeedbackAvailable();
   const editorView = useEditorWorkspaceView();
   const successNotice = useSuccessNotice();
@@ -317,9 +316,12 @@ export function LifecycleActionsPanel({
   const rightsProbe = useRef<HTMLSpanElement>(null);
   const shownAgain = useShownAgainCount(rightsProbe);
   // Only a record that can still be published or scheduled asks staff to check rights.
-  const rightsCheck = canPublish &&
-    availableActions(status, canSchedule, publicationSupported, approvable).some(action => action === "publish" || action === "schedule");
-  const videoRights = useVideoRightsWarnings(rightsCheck ? videos.map(video => video.assetId) : [], shownAgain);
+  const rightsCheck =
+    canPublish &&
+    availableActions(status, canSchedule, publicationSupported, approvable).some(
+      (action) => action === "publish" || action === "schedule",
+    );
+  const videoRights = useVideoRightsWarnings(rightsCheck ? videos.map((video) => video.assetId) : [], shownAgain);
   const [scheduleAt, setScheduleAt] = useState("");
   const [scheduleOccurrence, setScheduleOccurrence] = useState("");
   const [scheduleClock, setScheduleClock] = useState(Date.now);
@@ -335,7 +337,8 @@ export function LifecycleActionsPanel({
   const scheduleMin = instantToStationLocal(new Date(scheduleClock).toISOString()).slice(0, 10) + "T00:00";
   // Likewise, an earlier absolute instant in the first occurrence can have a
   // later wall-clock minute than the ceiling in the second occurrence.
-  const scheduleMax = instantToStationLocal(new Date(publicationScheduleDeadline(scheduleClock)).toISOString()).slice(0, 10) + "T23:59";
+  const scheduleMax =
+    instantToStationLocal(new Date(publicationScheduleDeadline(scheduleClock)).toISOString()).slice(0, 10) + "T23:59";
   const confirmationTitleId = useId();
   const confirmationDescriptionId = useId();
   const confirmationRef = useRef<HTMLDivElement>(null);
@@ -364,10 +367,7 @@ export function LifecycleActionsPanel({
     return () => window.clearInterval(timer);
   }, [pending]);
 
-  useEffect(
-    () => () => onSubmittingChange?.(false),
-    [onSubmittingChange],
-  );
+  useEffect(() => () => onSubmittingChange?.(false), [onSubmittingChange]);
 
   useEffect(() => {
     if (!workspaceActions || (!submittingAction && !result && pending !== "schedule")) return;
@@ -382,41 +382,34 @@ export function LifecycleActionsPanel({
 
   useEffect(() => {
     if (pending) {
-      confirmationRef.current
-        ?.querySelector<HTMLElement>("[data-lifecycle-initial-focus]")
-        ?.focus();
+      confirmationRef.current?.querySelector<HTMLElement>("[data-lifecycle-initial-focus]")?.focus();
       return;
     }
     const action = returnFocusAction.current;
     if (!action) return;
     const actionButton = actionButtonRefs.current.get(action);
     // A phone menu may have closed while the confirmation was open.
-    const menuTrigger = actionButton?.closest(".workspace-more-panel[hidden]")
+    const menuTrigger = actionButton
+      ?.closest(".workspace-more-panel[hidden]")
       ?.parentElement?.querySelector<HTMLButtonElement>(".workspace-more-trigger");
     const actionMenu = actionButton?.closest(".post-template-action-menu[hidden]");
     const actionMenuTrigger = actionMenu
-      ? document.querySelector<HTMLElement>(`[aria-controls="${actionMenu.id}"]`) : null;
+      ? document.querySelector<HTMLElement>(`[aria-controls="${actionMenu.id}"]`)
+      : null;
     (actionMenuTrigger ?? menuTrigger ?? actionButton)?.focus();
     returnFocusAction.current = null;
   }, [pending]);
 
-  const actions = availableActions(
-    status,
-    canSchedule,
-    publicationSupported,
-    approvable,
-  ).filter(permissionFor);
-  const hasPublicSnapshot = status === "published" ||
-    (publication?.data?.publiclyVisible === true &&
-      (publication.data.workingVersion ?? 0) >= (baseVersion ?? 0));
+  const actions = availableActions(status, canSchedule, publicationSupported, approvable).filter(permissionFor);
+  const hasPublicSnapshot =
+    status === "published" ||
+    (publication?.data?.publiclyVisible === true && (publication.data.workingVersion ?? 0) >= (baseVersion ?? 0));
   if (status !== "archived" && canUnpublish && hasPublicSnapshot && !actions.includes("unpublish")) {
     actions.push("unpublish");
   }
   if (actions.length === 0 && !(status === "archived" && publicationSupported)) return null;
 
-  const versionReason = baseVersion === undefined
-    ? "Save this content once before changing its lifecycle."
-    : undefined;
+  const versionReason = baseVersion === undefined ? "Save this content once before changing its lifecycle." : undefined;
   const sharedReason = disabledReason ?? versionReason;
 
   function permissionFor(action: PanelAction): boolean {
@@ -451,19 +444,11 @@ export function LifecycleActionsPanel({
     if (action === "schedule") {
       return onSchedule ? undefined : "Scheduling is not connected in this workspace.";
     }
-    return onTransition
-      ? undefined
-      : "Lifecycle actions are not connected in this workspace.";
+    return onTransition ? undefined : "Lifecycle actions are not connected in this workspace.";
   }
 
   async function submit(action: PanelAction, retryCard = false) {
-    if (
-      submitting ||
-      sharedReason ||
-      !permissionFor(action) ||
-      connectionReason(action) ||
-      baseVersion === undefined
-    ) {
+    if (submitting || sharedReason || !permissionFor(action) || connectionReason(action) || baseVersion === undefined) {
       return;
     }
     const definition = definitions[action];
@@ -491,12 +476,15 @@ export function LifecycleActionsPanel({
             `Publication requested. ` +
             `${response.publicReceipt.label} ` +
             `is not confirmed on the public site yet; check again shortly.`;
-        } else if (response.transport === "post-no-build-v1" || response.transport === "page-no-build-v1" || response.transport === "public-context-no-build-v1") {
+        } else if (
+          response.transport === "post-no-build-v1" ||
+          response.transport === "page-no-build-v1" ||
+          response.transport === "public-context-no-build-v1"
+        ) {
           successMessage =
             "Publication requested. The public site has not confirmed this version yet; no public build is needed.";
         } else {
-          successMessage =
-            "Publication requested. The saved version is queued for a public build.";
+          successMessage = "Publication requested. The saved version is queued for a public build.";
         }
       } else if (action === "schedule") {
         const selected = resolvePublicationSchedule(scheduleAt, scheduleOccurrence, Date.now());
@@ -518,17 +506,20 @@ export function LifecycleActionsPanel({
           ? await onTransition!(request, { retryAcceptedCard: true })
           : await onTransition!(request);
         document = response.document;
-        successMessage = action === "approve" && publicationSupported
-          ? "The content is now approved. Approval does not publish it."
-          : `The content is now ${displayContentStatus(response.toStatus).toLowerCase()}.`;
+        successMessage =
+          action === "approve" && publicationSupported
+            ? "The content is now approved. Approval does not publish it."
+            : `The content is now ${displayContentStatus(response.toStatus).toLowerCase()}.`;
         if (response.publication) {
           removalDidNotStart = action === "unpublish" && response.publication.status === "failed";
-          successMessage = response.publication.status === "queued"
-            ? response.publication.cardPublication
-              ? action === "approve" ? "Approval saved. Check the public card status for confirmation."
-                : "Removal saved. Check the public card status for confirmation."
-              : "Removal saved. The public update is queued; the current public version remains visible until removal is confirmed."
-            : "Removal saved, but the public update did not start. Use Retry removal. Your working copy is unchanged.";
+          successMessage =
+            response.publication.status === "queued"
+              ? response.publication.cardPublication
+                ? action === "approve"
+                  ? "Approval saved. Check the public card status for confirmation."
+                  : "Removal saved. Check the public card status for confirmation."
+                : "Removal saved. The public update is queued; the current public version remains visible until removal is confirmed."
+              : "Removal saved, but the public update did not start. Use Retry removal. Your working copy is unchanged.";
           if (response.publication.warnings?.length) {
             successMessage = `${successMessage} ${response.publication.warnings.join(" ")}`;
           }
@@ -557,11 +548,14 @@ export function LifecycleActionsPanel({
       const reloadPublishedVersion = didPublicationCommitBeforeError(error);
       successNotice.show(`${definition.errorTitle}. ${error instanceof Error ? error.message : "Try again."}`, {
         tone: "error",
-        action: { label: "Review details", onClick: () => {
-          if (onReveal) onReveal();
-          else revealHostedFeedback?.();
-          requestAnimationFrame(() => feedbackRef.current?.scrollIntoView({ block: "center" }));
-        } },
+        action: {
+          label: "Review details",
+          onClick: () => {
+            if (onReveal) onReveal();
+            else revealHostedFeedback?.();
+            requestAnimationFrame(() => feedbackRef.current?.scrollIntoView({ block: "center" }));
+          },
+        },
       });
       if (workspaceActions && action === "restore") {
         revealHostedFeedback?.();
@@ -573,10 +567,7 @@ export function LifecycleActionsPanel({
       setResult({
         tone: "error",
         title: definition.errorTitle,
-        message:
-          error instanceof Error
-            ? error.message
-            : "The lifecycle request failed. Try again.",
+        message: error instanceof Error ? error.message : "The lifecycle request failed. Try again.",
         conflict,
         reloadPublishedVersion,
       });
@@ -595,36 +586,43 @@ export function LifecycleActionsPanel({
   // band too would add and remove a band above the editor on every edit and save, so the band
   // keeps it only for screen readers: disabled menu items take no focus, so this copy stays
   // reachable when every publishing action is unavailable.
-  const reasonsInMenu = groupedActions && actions.every(action => GROUPED_MENU_ACTIONS.includes(action));
+  const reasonsInMenu = groupedActions && actions.every((action) => GROUPED_MENU_ACTIONS.includes(action));
   const reasonClass = reasonsInMenu ? "lifecycle-actions-disabled sr-only" : "lifecycle-actions-disabled";
-  const unavailableActionGroups = actions.reduce<Array<{ reason: string; labels: string[] }>>(
-    (groups, action) => {
-      const reason = permissionReason(action) ?? connectionReason(action);
-      if (!reason) return groups;
-      const group = groups.find((candidate) => candidate.reason === reason);
-      const label = definitions[action].label;
-      if (group) group.labels.push(label);
-      else groups.push({ reason, labels: [label] });
-      return groups;
-    },
-    [],
-  );
+  const unavailableActionGroups = actions.reduce<Array<{ reason: string; labels: string[] }>>((groups, action) => {
+    const reason = permissionReason(action) ?? connectionReason(action);
+    if (!reason) return groups;
+    const group = groups.find((candidate) => candidate.reason === reason);
+    const label = definitions[action].label;
+    if (group) group.labels.push(label);
+    else groups.push({ reason, labels: [label] });
+    return groups;
+  }, []);
 
   const actionButtons = actions.map((action) => {
     const definition = definitions[action];
     const menuItem = groupedActions
       ? GROUPED_MENU_ACTIONS.includes(action)
       : secondaryMenu && isSecondaryWorkspaceAction(action);
-    const variant = menuItem ? definition.variant === "danger" ? "menu-danger" : "menu"
-      : workspaceActions && definition.variant === "primary" && action !== "edit" ? "secondary" : definition.variant;
-    const unavailableReason =
-      sharedReason ?? permissionReason(action) ?? connectionReason(action);
+    const variant = menuItem
+      ? definition.variant === "danger"
+        ? "menu-danger"
+        : "menu"
+      : workspaceActions && definition.variant === "primary" && action !== "edit"
+        ? "secondary"
+        : definition.variant;
+    const unavailableReason = sharedReason ?? permissionReason(action) ?? connectionReason(action);
     const disabled = submitting || Boolean(unavailableReason);
     const reasonId = menuItem && unavailableReason ? `${menuReasonId}-${action}` : undefined;
-    const withReason = (button: ReactNode) => <Fragment key={action}>
-      {button}
-      {reasonId ? <span className="ui-menu-item-description ui-menu-unavailable-reason" id={reasonId}>{unavailableReason}</span> : null}
-    </Fragment>;
+    const withReason = (button: ReactNode) => (
+      <Fragment key={action}>
+        {button}
+        {reasonId ? (
+          <span className="ui-menu-item-description ui-menu-unavailable-reason" id={reasonId}>
+            {unavailableReason}
+          </span>
+        ) : null}
+      </Fragment>
+    );
     if (action === "edit" || action === "publish") {
       return withReason(
         <AsyncActionButton
@@ -645,7 +643,7 @@ export function LifecycleActionsPanel({
           pendingAnnouncement={action === "publish" ? "Publishing." : "Opening editor."}
           pendingLabel={action === "publish" ? "Publishing…" : "Opening…"}
           variant={menuItem ? "menu" : definition.variant}
-        />
+        />,
       );
     }
     return withReason(
@@ -659,7 +657,10 @@ export function LifecycleActionsPanel({
           else actionButtonRefs.current.delete(action);
         }}
         onClick={() => {
-          if (!(groupedActions && workspaceFeedbackAvailable) && !(workspaceActions && workspaceFeedbackAvailable && action === "schedule")) {
+          if (
+            !(groupedActions && workspaceFeedbackAvailable) &&
+            !(workspaceActions && workspaceFeedbackAvailable && action === "schedule")
+          ) {
             onReveal?.();
             if (!onReveal && !(workspaceActions && action === "restore")) {
               revealHostedFeedback?.();
@@ -673,7 +674,7 @@ export function LifecycleActionsPanel({
       >
         {menuItem ? <Icon name={ACTION_ICONS[action]} /> : null}
         <span>{definition.label}</span>
-      </Button>
+      </Button>,
     );
   });
 
@@ -689,9 +690,7 @@ export function LifecycleActionsPanel({
     <div
       aria-labelledby={confirmationTitleId}
       className={`lifecycle-actions-confirmation${
-        workspaceActions && pending === "restore"
-          ? " lifecycle-actions-confirmation-workspace"
-          : ""
+        workspaceActions && pending === "restore" ? " lifecycle-actions-confirmation-workspace" : ""
       }`}
       ref={confirmationRef}
       role="group"
@@ -702,21 +701,17 @@ export function LifecycleActionsPanel({
         }
       }}
     >
-      <strong
-        className="lifecycle-actions-confirmation-title"
-        id={confirmationTitleId}
-      >
+      <strong className="lifecycle-actions-confirmation-title" id={confirmationTitleId}>
         {definitions[pending].confirmLabel}
       </strong>
-      <p id={confirmationDescriptionId}>
-        {definitions[pending].description}
-      </p>
+      <p id={confirmationDescriptionId}>{definitions[pending].description}</p>
       {pending === "schedule" ? (
         <div className="lifecycle-actions-note">
           <label htmlFor={scheduleInputId}>Publication time (New York)</label>
           <span id={scheduleHelpId}>
-            Eastern time (EST/EDT), regardless of your device time zone. Choose a future time through {formatPublicationTime(new Date(publicationScheduleDeadline(scheduleClock)).toISOString())}.
-            {" "}Publication is checked every minute; the site update can take longer.
+            Eastern time (EST/EDT), regardless of your device time zone. Choose a future time through{" "}
+            {formatPublicationTime(new Date(publicationScheduleDeadline(scheduleClock)).toISOString())}. Publication is
+            checked every minute; the site update can take longer.
           </span>
           <TextInput
             aria-describedby={`${scheduleHelpId}${scheduleAt && schedule.error ? ` ${scheduleErrorId}` : ""}`}
@@ -742,17 +737,29 @@ export function LifecycleActionsPanel({
           {schedule.options.length > 1 ? (
             <>
               <label htmlFor={scheduleOccurrenceId}>Which occurrence?</label>
-              <Select id={scheduleOccurrenceId} disabled={submitting} required
+              <Select
+                id={scheduleOccurrenceId}
+                disabled={submitting}
+                required
                 aria-describedby={scheduleErrorId}
-                value={scheduleOccurrence} onChange={event => setScheduleOccurrence(event.currentTarget.value)}>
+                value={scheduleOccurrence}
+                onChange={(event) => setScheduleOccurrence(event.currentTarget.value)}
+              >
                 <option value="">Choose EDT or EST</option>
-                {schedule.options.map(option => <option key={option.instant} value={option.instant}>{option.label}</option>)}
+                {schedule.options.map((option) => (
+                  <option key={option.instant} value={option.instant}>
+                    {option.label}
+                  </option>
+                ))}
               </Select>
             </>
           ) : null}
           <span id={scheduleErrorId} aria-live="polite">
-            {scheduleAt && schedule.error ? schedule.error : schedule.instant
-              ? `Selected: ${formatPublicationTime(schedule.instant)} (New York).` : ""}
+            {scheduleAt && schedule.error
+              ? schedule.error
+              : schedule.instant
+                ? `Selected: ${formatPublicationTime(schedule.instant)} (New York).`
+                : ""}
           </span>
         </div>
       ) : null}
@@ -771,57 +778,92 @@ export function LifecycleActionsPanel({
           pendingLabel={pending === "publish" ? "Publishing…" : "Applying action…"}
           variant={definitions[pending].variant}
         />
-        <Button
-          disabled={submitting}
-          onClick={cancelPending}
-          variant="ghost"
-        >
+        <Button disabled={submitting} onClick={cancelPending} variant="ghost">
           Cancel
         </Button>
       </div>
     </div>
   ) : null;
 
-  const publicationDetails = cardPublication ? <InlineMessage
-    tone={cardReceipt?.warning ? "warning" : "info"}
-    title={cardReceipt?.status === "success" ? cardReceipt.withdrawal ? "Card removed" : "Card update confirmed"
-      : cardReceipt ? "Card update pending" : "Public cards"}>
-    {cardReceipt?.warning ?? (cardReceipt?.status === "success" ? "The public card update is confirmed."
-      : cardReceipt ? "The saved card update is waiting for public confirmation."
-        : "Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private.")}
-    {cardReceipt?.warning && permissionFor(cardReceipt.action) ? <Button
-      disabled={submitting || Boolean(sharedReason)} onClick={() => { void submit(cardReceipt.action, true); }}>
-      Retry card update
-    </Button> : null}
-  </InlineMessage> : <PublishedVersionStatus compact detailsOnly={unifiedStatus} alertsOnly={Boolean(editorView?.kind)}
-    workingStatus={unifiedStatus ? status ?? "draft" : undefined} recordTitle={recordTitle}
-    collection={collection} documentId={documentId}
-    canRetry={canPublish && publicationSupported} canRetryWithdrawal={canUnpublish || canArchive}
-    liveSourceVersion={liveSourceVersion} publicBuildQueueId={publicBuildQueueId}
-    publicUpdatePending={publicUpdatePending} pendingSourceVersion={pendingSourceVersion}
-    workingVersion={baseVersion} contentVersion={contentVersion} />;
-
-  const publicationProgress = submittingAction === "publish" ? (
-    <InlineMessage tone="info" title="Requesting publication">
-      {progress || "The saved version is being submitted. This does not confirm it is live yet."}
+  const publicationDetails = cardPublication ? (
+    <InlineMessage
+      tone={cardReceipt?.warning ? "warning" : "info"}
+      title={
+        cardReceipt?.status === "success"
+          ? cardReceipt.withdrawal
+            ? "Card removed"
+            : "Card update confirmed"
+          : cardReceipt
+            ? "Card update pending"
+            : "Public cards"
+      }
+    >
+      {cardReceipt?.warning ??
+        (cardReceipt?.status === "success"
+          ? "The public card update is confirmed."
+          : cardReceipt
+            ? "The saved card update is waiting for public confirmation."
+            : "Approve publishes this card. Unpublish or Archive removes it. Draft edits stay private.")}
+      {cardReceipt?.warning && permissionFor(cardReceipt.action) ? (
+        <Button
+          disabled={submitting || Boolean(sharedReason)}
+          onClick={() => {
+            void submit(cardReceipt.action, true);
+          }}
+        >
+          Retry card update
+        </Button>
+      ) : null}
     </InlineMessage>
-  ) : submittingAction === "schedule" && progress ? (
-    <InlineMessage tone="info" title="Scheduling publication">{progress}</InlineMessage>
-  ) : null;
+  ) : (
+    <PublishedVersionStatus
+      compact
+      detailsOnly={unifiedStatus}
+      alertsOnly={Boolean(editorView?.kind)}
+      workingStatus={unifiedStatus ? (status ?? "draft") : undefined}
+      recordTitle={recordTitle}
+      collection={collection}
+      documentId={documentId}
+      canRetry={canPublish && publicationSupported}
+      canRetryWithdrawal={canUnpublish || canArchive}
+      liveSourceVersion={liveSourceVersion}
+      publicBuildQueueId={publicBuildQueueId}
+      publicUpdatePending={publicUpdatePending}
+      pendingSourceVersion={pendingSourceVersion}
+      workingVersion={baseVersion}
+      contentVersion={contentVersion}
+    />
+  );
+
+  const publicationProgress =
+    submittingAction === "publish" ? (
+      <InlineMessage tone="info" title="Requesting publication">
+        {progress || "The saved version is being submitted. This does not confirm it is live yet."}
+      </InlineMessage>
+    ) : submittingAction === "schedule" && progress ? (
+      <InlineMessage tone="info" title="Scheduling publication">
+        {progress}
+      </InlineMessage>
+    ) : null;
 
   const feedback = (
     <div className="lifecycle-feedback" ref={feedbackRef}>
-      {(groupedActions && workspaceFeedbackAvailable) || (workspaceActions && pending === "schedule") ? confirmation : null}
+      {(groupedActions && workspaceFeedbackAvailable) || (workspaceActions && pending === "schedule")
+        ? confirmation
+        : null}
       {status === "scheduled" && scheduledAt && formatPublicationTime(scheduledAt) ? (
         <InlineMessage tone="info" title="Publication scheduled">
-          <span>{formatPublicationTime(scheduledAt)} (New York). Cancel scheduled publication to change the time. Edit cancels the schedule and returns the content to draft.</span>
+          <span>
+            {formatPublicationTime(scheduledAt)} (New York). Cancel scheduled publication to change the time. Edit
+            cancels the schedule and returns the content to draft.
+          </span>
         </InlineMessage>
       ) : null}
       {sharedReason ? <p className={reasonClass}>{sharedReason}</p> : null}
       {!sharedReason
         ? unavailableActionGroups.map(({ reason, labels }) => (
             <p className={reasonClass} key={reason}>
-              <span className="lifecycle-actions-disabled-names">{labels.join(", ")}:</span>{" "}{reason}
+              <span className="lifecycle-actions-disabled-names">{labels.join(", ")}:</span> {reason}
             </p>
           ))
         : null}
@@ -829,9 +871,10 @@ export function LifecycleActionsPanel({
       {videoRights.length ? (
         <InlineMessage tone="warning" title="Check video rights before you publish">
           <ul className="lifecycle-video-rights">
-            {videoRights.map(warning => (
+            {videoRights.map((warning) => (
               <li key={warning.assetId}>
-                <strong>{videoRightsLabel(warning, videos)}: </strong>{warning.message}
+                <strong>{videoRightsLabel(warning, videos)}: </strong>
+                {warning.message}
               </li>
             ))}
           </ul>
@@ -841,7 +884,9 @@ export function LifecycleActionsPanel({
         <div className="lifecycle-publication-feedback lifecycle-publication-progress" aria-live="polite">
           {publicationProgress}
         </div>
-      ) : publicationProgress}
+      ) : (
+        publicationProgress
+      )}
       {result ? (
         <InlineMessage tone={result.tone} title={result.title}>
           <span>{result.message}</span>
@@ -860,43 +905,76 @@ export function LifecycleActionsPanel({
         <dl className="lifecycle-version-state" aria-label="Publication status" aria-live="polite">
           <div>
             <dt>Working version</dt>
-            <dd>{baseVersion ? <><span className="lifecycle-version-label">Version {contentVersion}</span> · </> : "Version not recorded · "}{displayContentStatus(status)}</dd>
+            <dd>
+              {baseVersion ? (
+                <>
+                  <span className="lifecycle-version-label">Version {contentVersion}</span> ·{" "}
+                </>
+              ) : (
+                "Version not recorded · "
+              )}
+              {displayContentStatus(status)}
+            </dd>
           </div>
-          <div><dt>Public site</dt><dd>{publicationDetails}</dd></div>
+          <div>
+            <dt>Public site</dt>
+            <dd>{publicationDetails}</dd>
+          </div>
         </dl>
       ) : null}
     </div>
   );
 
-  const groupedActionButtons = groupedActions ? actionButtons.map((button, index) => {
-    const action = actions[index];
-    const group = action === "archive" || action === "unpublish" ? "destructive"
-      : action === "publish" || action === "schedule" || action === "unschedule" ? "publishing"
-      : "workflow";
-    return <EditorActionSlot key={action} group={group}>{button}</EditorActionSlot>;
-  }) : null;
+  const groupedActionButtons = groupedActions
+    ? actionButtons.map((button, index) => {
+        const action = actions[index];
+        const group =
+          action === "archive" || action === "unpublish"
+            ? "destructive"
+            : action === "publish" || action === "schedule" || action === "unschedule"
+              ? "publishing"
+              : "workflow";
+        return (
+          <EditorActionSlot key={action} group={group}>
+            {button}
+          </EditorActionSlot>
+        );
+      })
+    : null;
 
   const content = (
     <>
-      <div className="lifecycle-actions-heading" aria-live={!unifiedStatus || workspaceActions || groupedActions ? undefined : "polite"}>
+      <div
+        className="lifecycle-actions-heading"
+        aria-live={!unifiedStatus || workspaceActions || groupedActions ? undefined : "polite"}
+      >
         {!headless ? (
           <div>
             <div className="editor-field-label-row">
               <h3 id="lifecycle-actions-heading">Lifecycle</h3>
-              <InfoTooltip label="content workflow" content="A draft is work in progress. Publish sends the saved version through the publishing process; scheduling sets a future publication time. Election results and Spanish editions are approved before publication, and approving a library card publishes it." />
+              <InfoTooltip
+                label="content workflow"
+                content="A draft is work in progress. Publish sends the saved version through the publishing process; scheduling sets a future publication time. Election results and Spanish editions are approved before publication, and approving a library card publishes it."
+              />
             </div>
-            <p>
-              Save a draft or publish the saved version.
-            </p>
+            <p>Save a draft or publish the saved version.</p>
           </div>
         ) : null}
         {unifiedStatus && liveSourceVersion !== undefined ? (
-          <PublishedVersionStatus compact statusOnly workingStatus={status ?? "draft"}
+          <PublishedVersionStatus
+            compact
+            statusOnly
+            workingStatus={status ?? "draft"}
             recordTitle={recordTitle}
-            collection={collection} documentId={documentId} liveSourceVersion={liveSourceVersion}
-            publicBuildQueueId={publicBuildQueueId} publicUpdatePending={publicUpdatePending}
-            pendingSourceVersion={pendingSourceVersion} workingVersion={baseVersion}
-            contentVersion={contentVersion} />
+            collection={collection}
+            documentId={documentId}
+            liveSourceVersion={liveSourceVersion}
+            publicBuildQueueId={publicBuildQueueId}
+            publicUpdatePending={publicUpdatePending}
+            pendingSourceVersion={pendingSourceVersion}
+            workingVersion={baseVersion}
+            contentVersion={contentVersion}
+          />
         ) : (
           <StatusBadge tone={contentStatusTone(status)}>{displayContentStatus(status)}</StatusBadge>
         )}
@@ -904,24 +982,34 @@ export function LifecycleActionsPanel({
 
       {liveSourceVersion !== undefined ? (
         <>
-          {unifiedStatus ? <dl className="lifecycle-version-state" aria-label="Publication status">
-            <div>
-              <dt>Working version</dt>
-              <dd>{baseVersion ? <span className="lifecycle-version-label">Version {contentVersion}</span> : "Version not recorded"}</dd>
-            </div>
-          </dl> : null}
+          {unifiedStatus ? (
+            <dl className="lifecycle-version-state" aria-label="Publication status">
+              <div>
+                <dt>Working version</dt>
+                <dd>
+                  {baseVersion ? (
+                    <span className="lifecycle-version-label">Version {contentVersion}</span>
+                  ) : (
+                    "Version not recorded"
+                  )}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
           {status === "approved" && publicationSupported ? (
             <InlineMessage tone="info" title="Approval does not publish">
               <span>
                 {canPublish ? (
                   <>
-                    Select <strong>Publish</strong> to {liveSourceVersion
+                    Select <strong>Publish</strong> to{" "}
+                    {liveSourceVersion
                       ? "replace the current public snapshot with the approved working revision."
                       : "put the approved working revision on the public site."}
                   </>
                 ) : (
                   <>
-                    A publisher must select <strong>Publish</strong> to {liveSourceVersion
+                    A publisher must select <strong>Publish</strong> to{" "}
+                    {liveSourceVersion
                       ? "replace the current public snapshot with the approved working revision."
                       : "put the approved working revision on the public site."}
                   </>
@@ -938,23 +1026,41 @@ export function LifecycleActionsPanel({
         </InlineMessage>
       ) : null}
 
-      {groupedActions ? <>{groupedActionButtons}{!workspaceFeedbackAvailable && pending === "restore" ? <WorkspaceActions>{confirmation}</WorkspaceActions> : null}</> : workspaceActions ? (
+      {groupedActions ? (
+        <>
+          {groupedActionButtons}
+          {!workspaceFeedbackAvailable && pending === "restore" ? (
+            <WorkspaceActions>{confirmation}</WorkspaceActions>
+          ) : null}
+        </>
+      ) : workspaceActions ? (
         <WorkspaceActions>
           <>
             <div className="lifecycle-actions-buttons lifecycle-actions-buttons-header">
               {actionButtons.filter((_, index) => !secondaryMenu || !isSecondaryWorkspaceAction(actions[index]))}
               <WorkspaceSecondaryActions>
-                {secondaryMenu ? <>
-                  {actionButtons.filter((_, index) => isSecondaryWorkspaceAction(actions[index]))}
-                  {actions.some(action => isSecondaryWorkspaceAction(action)) ? <div className="ui-menu-separator" role="separator" /> : null}
-                  <Tooltip content={PUBLISHING_HELP} openOnClick>
-                    <Button variant="menu" data-lifecycle-help aria-describedby={publishingHelpId}><Icon name="info" /><span>Lifecycle help</span></Button>
-                  </Tooltip>
-                  <span className="sr-only" id={publishingHelpId}>{PUBLISHING_HELP}</span>
-                </> : <span className="workspace-publishing-help">
-                  <span className="workspace-more-label">Lifecycle</span>
-                  <InfoTooltip label="publishing actions" content={PUBLISHING_HELP} />
-                </span>}
+                {secondaryMenu ? (
+                  <>
+                    {actionButtons.filter((_, index) => isSecondaryWorkspaceAction(actions[index]))}
+                    {actions.some((action) => isSecondaryWorkspaceAction(action)) ? (
+                      <div className="ui-menu-separator" role="separator" />
+                    ) : null}
+                    <Tooltip content={PUBLISHING_HELP} openOnClick>
+                      <Button variant="menu" data-lifecycle-help aria-describedby={publishingHelpId}>
+                        <Icon name="info" />
+                        <span>Lifecycle help</span>
+                      </Button>
+                    </Tooltip>
+                    <span className="sr-only" id={publishingHelpId}>
+                      {PUBLISHING_HELP}
+                    </span>
+                  </>
+                ) : (
+                  <span className="workspace-publishing-help">
+                    <span className="workspace-more-label">Lifecycle</span>
+                    <InfoTooltip label="publishing actions" content={PUBLISHING_HELP} />
+                  </span>
+                )}
               </WorkspaceSecondaryActions>
             </div>
             {pending === "restore" ? confirmation : null}
@@ -970,7 +1076,10 @@ export function LifecycleActionsPanel({
         </p>
       ) : null}
 
-      {!(groupedActions && workspaceFeedbackAvailable) && (!workspaceActions || (pending !== "restore" && pending !== "schedule")) ? confirmation : null}
+      {!(groupedActions && workspaceFeedbackAvailable) &&
+      (!workspaceActions || (pending !== "restore" && pending !== "schedule"))
+        ? confirmation
+        : null}
 
       {workspaceActions ? <WorkspaceFeedback>{feedback}</WorkspaceFeedback> : feedback}
     </>

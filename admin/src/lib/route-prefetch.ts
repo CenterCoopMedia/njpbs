@@ -28,16 +28,9 @@
 // - It queues nothing. One pending intent exists at a time and the pointer or focus can only be
 //   in one place, so a sweep across the rail downloads the destination it settled on, not the
 //   whole application.
-import {
-  adminRoutePreloaders,
-  routeModuleKeyForPath,
-  type RouteModuleKey,
-} from "../routes/routeModules";
+import { adminRoutePreloaders, routeModuleKeyForPath, type RouteModuleKey } from "../routes/routeModules";
 
-export type RoutePrefetchModules = Record<
-  RouteModuleKey,
-  () => Promise<unknown>
->;
+export type RoutePrefetchModules = Record<RouteModuleKey, () => Promise<unknown>>;
 
 /**
  * How the person signalled they may open this destination.
@@ -64,12 +57,9 @@ interface NavigatorConnection {
  * and the ordinary behavior stands.
  */
 export function saveDataRequested(
-  nav: Navigator | undefined = typeof navigator === "undefined"
-    ? undefined
-    : navigator,
+  nav: Navigator | undefined = typeof navigator === "undefined" ? undefined : navigator,
 ): boolean {
-  const connection = (nav as { connection?: NavigatorConnection } | undefined)
-    ?.connection;
+  const connection = (nav as { connection?: NavigatorConnection } | undefined)?.connection;
   return connection?.saveData === true;
 }
 
@@ -99,20 +89,13 @@ export interface RoutePrefetcher {
   started(): RouteModuleKey[];
 }
 
-export function createRoutePrefetcher(
-  options: RoutePrefetchOptions = {},
-): RoutePrefetcher {
+export function createRoutePrefetcher(options: RoutePrefetchOptions = {}): RoutePrefetcher {
   const modules = options.modules ?? adminRoutePreloaders;
   const delayMs = options.delayMs ?? ROUTE_PREFETCH_DELAY_MS;
-  const readSaveData =
-    options.saveData ?? (() => saveDataRequested(options.navigator));
+  const readSaveData = options.saveData ?? (() => saveDataRequested(options.navigator));
   const schedule =
-    options.schedule ??
-    ((run: () => void, ms: number) =>
-      globalThis.setTimeout(run, ms) as unknown as number);
-  const cancelScheduled =
-    options.cancelScheduled ??
-    ((handle: number) => globalThis.clearTimeout(handle));
+    options.schedule ?? ((run: () => void, ms: number) => globalThis.setTimeout(run, ms) as unknown as number);
+  const cancelScheduled = options.cancelScheduled ?? ((handle: number) => globalThis.clearTimeout(handle));
 
   // Started, not finished: a module already in flight must not be started again, and the
   // module promise itself is what makes a later navigation free.
@@ -213,10 +196,7 @@ export interface RoutePrefetchHandlers {
  * suppresses neither, and one of them is the first thing a press produces on every input type.
  * Starting the module twice is harmless: the prefetcher only starts a module once.
  */
-export function routePrefetchHandlers(
-  prefetcher: RoutePrefetcher,
-  to: string,
-): RoutePrefetchHandlers {
+export function routePrefetchHandlers(prefetcher: RoutePrefetcher, to: string): RoutePrefetchHandlers {
   return {
     onPointerEnter: () => prefetcher.intent(to, "pointer"),
     onPointerLeave: () => prefetcher.cancel("pointer"),

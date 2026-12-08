@@ -2,22 +2,10 @@ import type { BrowserDiagnostics } from "./report-diagnostics";
 
 export type BugReportSeverity = "blocker" | "work_impaired" | "minor";
 export type BugReportArea =
-  | "sign_in_access"
-  | "content_editing"
-  | "save_revision"
-  | "review_publish"
-  | "media"
-  | "navigation_ui"
-  | "other";
+  "sign_in_access" | "content_editing" | "save_revision" | "review_publish" | "media" | "navigation_ui" | "other";
 export type BugReportCategory = "bug" | "suggestion" | "question";
 
-export type BugReportStatus =
-  | "open"
-  | "acknowledged"
-  | "in_progress"
-  | "blocked"
-  | "resolved"
-  | "dismissed";
+export type BugReportStatus = "open" | "acknowledged" | "in_progress" | "blocked" | "resolved" | "dismissed";
 
 export interface BugReportResolution {
   immediateSafeAction: string;
@@ -34,7 +22,22 @@ export interface BugReportResolution {
 
 export interface BugReportProgress {
   stage?: "received" | "investigating" | "fixing" | "review" | "awaiting_live" | "live" | "closed";
-  phase: "received" | "acknowledged" | "queued" | "in_progress" | "ready_for_review" | "changes_requested" | "checks_failed" | "merged" | "live" | "closed" | "resolved" | "dismissed" | "blocked" | "needs_attention" | "reopened";
+  phase:
+    | "received"
+    | "acknowledged"
+    | "queued"
+    | "in_progress"
+    | "ready_for_review"
+    | "changes_requested"
+    | "checks_failed"
+    | "merged"
+    | "live"
+    | "closed"
+    | "resolved"
+    | "dismissed"
+    | "blocked"
+    | "needs_attention"
+    | "reopened";
   label: string;
   detail: string;
   active: boolean;
@@ -140,33 +143,15 @@ export interface BugReportRecord {
   dismissedBy?: string | null;
   deliveryStatus?: string;
   githubDelivery?: {
-    state:
-      | "not_linked"
-      | "pending"
-      | "synced"
-      | "retryable_failed"
-      | "unknown"
-      | "terminal_failed";
+    state: "not_linked" | "pending" | "synced" | "retryable_failed" | "unknown" | "terminal_failed";
     attemptCount: number;
     lastAttemptAt: string | null;
     lastError: string | null;
-    lastOperation:
-      | "create_issue"
-      | "create_issue_and_fix"
-      | "attach_issue"
-      | "attach_pull_request"
-      | "sync"
-      | null;
+    lastOperation: "create_issue" | "create_issue_and_fix" | "attach_issue" | "attach_pull_request" | "sync" | null;
     lastTargetNumber: number | null;
     lastSyncedAt: string | null;
     fixRequestedAt: string | null;
-    fixStatus:
-      | "not_requested"
-      | "pending"
-      | "running"
-      | "draft_pr_open"
-      | "investigation_only"
-      | "failed";
+    fixStatus: "not_requested" | "pending" | "running" | "draft_pr_open" | "investigation_only" | "failed";
     fixSessionName: string | null;
     fixPullRequestUrl: string | null;
   };
@@ -207,10 +192,19 @@ export interface BugReportNudge {
   eligibleAt: string | null;
   progressAt: string | null;
   requestedAt: string | null;
-  history: Array<{ requestedAt: string; deliveredAt?: string | null; delivery: "pending" | "delivered" | "unknown" | "terminal_failed" | "cancelled"; decision: "approved" | "ignored" | null; decidedAt: string | null }>;
+  history: Array<{
+    requestedAt: string;
+    deliveredAt?: string | null;
+    delivery: "pending" | "delivered" | "unknown" | "terminal_failed" | "cancelled";
+    decision: "approved" | "ignored" | null;
+    decidedAt: string | null;
+  }>;
   historyTruncated: boolean;
 }
-export type BugReportSummary = Pick<BugReportRecord, "id" | "category" | "severity" | "status" | "createdAt" | "tryingToDo" | "happened" | "progress" | "nudge">;
+export type BugReportSummary = Pick<
+  BugReportRecord,
+  "id" | "category" | "severity" | "status" | "createdAt" | "tryingToDo" | "happened" | "progress" | "nudge"
+>;
 export type SharedBugReport = Omit<BugReportSummary, "nudge"> & { shared: true; nudge?: never };
 
 export interface BugReportAuditEntry {

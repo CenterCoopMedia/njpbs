@@ -12,13 +12,7 @@ import {
 } from "../../../packages/content-core/src/cms-settings";
 import { resolvePublicSiteChromeNewsletter } from "../../../packages/content-core/src/public-site-chrome";
 import { PUBLIC_SITE_ORIGIN } from "../../../packages/content-core/src/public-pages";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Panel,
-  TextInput,
-} from "./ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Panel, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import {
   isConflictError,
@@ -39,9 +33,7 @@ export interface PublicSiteChromeSettingsTransport {
   save: (
     request: SaveSettingsRequest<PublicSiteChromeValues>,
   ) => Promise<MutateSettingsResponse<PublicSiteChromeValues>>;
-  publish: (
-    request: PublishSettingsRequest,
-  ) => Promise<MutateSettingsResponse<PublicSiteChromeValues>>;
+  publish: (request: PublishSettingsRequest) => Promise<MutateSettingsResponse<PublicSiteChromeValues>>;
 }
 
 interface ReadySettings {
@@ -111,16 +103,13 @@ function valuesFromUnknown(value: unknown): PublicSiteChromeValues {
   return values;
 }
 
-function publishedFromUnknown(
-  value: unknown,
-): CmsSettingsPublishedSnapshot<PublicSiteChromeValues> | null {
+function publishedFromUnknown(value: unknown): CmsSettingsPublishedSnapshot<PublicSiteChromeValues> | null {
   if (value === undefined) return null;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("The published public-site chrome setting is invalid.");
   }
   const record = value as Record<string, unknown>;
-  const publishedAt =
-    typeof record.publishedAt === "string" ? new Date(record.publishedAt) : null;
+  const publishedAt = typeof record.publishedAt === "string" ? new Date(record.publishedAt) : null;
   if (
     record.schemaVersion !== SCHEMA.schemaVersion ||
     !Number.isSafeInteger(record.sourceVersion) ||
@@ -139,9 +128,7 @@ function publishedFromUnknown(
   };
 }
 
-function readyFromResponse(
-  response: GetSettingsResponse<PublicSiteChromeValues>,
-): ReadySettings {
+function readyFromResponse(response: GetSettingsResponse<PublicSiteChromeValues>): ReadySettings {
   if (!response.found) {
     if (response.id !== PUBLIC_SITE_CHROME_SETTINGS_ID) {
       throw new Error("The public-site chrome setting id is invalid.");
@@ -173,9 +160,7 @@ function readyFromResponse(
   };
 }
 
-function readyFromMutation(
-  response: MutateSettingsResponse<PublicSiteChromeValues>,
-): ReadySettings {
+function readyFromMutation(response: MutateSettingsResponse<PublicSiteChromeValues>): ReadySettings {
   return readyFromResponse({
     success: true,
     found: true,
@@ -206,11 +191,7 @@ function publicPreviewHref(href: string): string {
   return href.startsWith("/") ? new URL(href, `${PUBLIC_SITE_ORIGIN}/`).href : href;
 }
 
-function PublishedStatus({
-  published,
-}: {
-  published: CmsSettingsPublishedSnapshot<PublicSiteChromeValues> | null;
-}) {
+function PublishedStatus({ published }: { published: CmsSettingsPublishedSnapshot<PublicSiteChromeValues> | null }) {
   if (!published) return <>Not published</>;
   return (
     <>
@@ -225,21 +206,17 @@ function PublishedStatus({
   );
 }
 
-export function PublicSiteChromeSettings({
-  load,
-  save,
-  publish,
-}: PublicSiteChromeSettingsTransport) {
+export function PublicSiteChromeSettings({ load, save, publish }: PublicSiteChromeSettingsTransport) {
   const successNotice = useSuccessNotice();
   const [attempt, setAttempt] = useState(0);
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
-  const [draft, setDraft] = useState<PublicSiteChromeValues>(
-    DEFAULT_PUBLIC_SITE_CHROME_SETTINGS,
-  );
+  const [draft, setDraft] = useState<PublicSiteChromeValues>(DEFAULT_PUBLIC_SITE_CHROME_SETTINGS);
   const [pending, setPending] = useState<"save" | "publish" | null>(null);
   const [actionState, setActionState] = useState<ActionState>({ type: "idle" });
-  const { publication, observe, retry, retrying, refresh, needsRefresh } = useSettingsPublication(load,
-    (sourceVersion) => publish({ id: PUBLIC_SITE_CHROME_SETTINGS_ID, baseVersion: sourceVersion }));
+  const { publication, observe, retry, retrying, refresh, needsRefresh } = useSettingsPublication(
+    load,
+    (sourceVersion) => publish({ id: PUBLIC_SITE_CHROME_SETTINGS_ID, baseVersion: sourceVersion }),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -255,18 +232,18 @@ export function PublicSiteChromeSettings({
         if (cancelled) return;
         setDraft(loaded.values);
         setLoadState(loaded);
-
       })
       .catch(() => {
         if (!cancelled) setLoadState({ status: "error" });
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [attempt, load, observe]);
 
   function edit(update: Partial<PublicSiteChromeValues>) {
     setDraft((current) => ({ ...current, ...update }));
-    setActionState((current) =>
-      current.type === "conflict" ? current : { type: "idle" });
+    setActionState((current) => (current.type === "conflict" ? current : { type: "idle" }));
   }
 
   function adopt(ready: ReadySettings) {
@@ -282,9 +259,11 @@ export function PublicSiteChromeSettings({
     setPending("save");
     setActionState({ type: "idle" });
     try {
-      const response = await save(loadState.version === null
-        ? { id: PUBLIC_SITE_CHROME_SETTINGS_ID, values, createOnly: true }
-        : { id: PUBLIC_SITE_CHROME_SETTINGS_ID, values, baseVersion: loadState.version });
+      const response = await save(
+        loadState.version === null
+          ? { id: PUBLIC_SITE_CHROME_SETTINGS_ID, values, createOnly: true }
+          : { id: PUBLIC_SITE_CHROME_SETTINGS_ID, values, baseVersion: loadState.version },
+      );
       adopt(readyFromMutation(response));
       setActionState({ type: "saved" });
       successNotice.show("Public header draft saved.");
@@ -302,22 +281,26 @@ export function PublicSiteChromeSettings({
     setPending("publish");
     setActionState({ type: "idle" });
     try {
-      const response = await publish({ id: PUBLIC_SITE_CHROME_SETTINGS_ID,
-        baseVersion: loadState.version });
+      const response = await publish({ id: PUBLIC_SITE_CHROME_SETTINGS_ID, baseVersion: loadState.version });
       const published = readyFromMutation(response);
-      if (!published.published || !response.publication) throw new Error("The settings publication receipt is missing.");
+      if (!published.published || !response.publication)
+        throw new Error("The settings publication receipt is missing.");
       adopt(published);
       observe(response.publication);
     } catch (error) {
       const message = settingsPublicationRefusalMessage(error);
-      setActionState(message ? { type: "publish-error", message }
-        : { type: isConflictError(error) ? "conflict" : "publish-error" });
+      setActionState(
+        message ? { type: "publish-error", message } : { type: isConflictError(error) ? "conflict" : "publish-error" },
+      );
     } finally {
       setPending(null);
     }
   }
 
-  useSettingsDirty(loadState.status === "ready" && (!valuesEqual(canonicalValues(draft), loadState.values)), pending !== null || retrying);
+  useSettingsDirty(
+    loadState.status === "ready" && !valuesEqual(canonicalValues(draft), loadState.values),
+    pending !== null || retrying,
+  );
 
   if (loadState.status === "loading") {
     return (
@@ -344,157 +327,183 @@ export function PublicSiteChromeSettings({
   const publishedMatchesSaved = Boolean(
     loadState.published && valuesEqual(loadState.values, loadState.published.values),
   );
-  const canPublish = !error && !dirty && loadState.version !== null &&
-    (!publishedMatchesSaved || !publication);
+  const canPublish = !error && !dirty && loadState.version !== null && (!publishedMatchesSaved || !publication);
 
   return (
     <Panel className="admin-settings-panel settings-public-panel" aria-labelledby="public-site-chrome-heading">
       <div className="panel-heading">
         <div>
-          <h2 tabIndex={-1} id="public-site-chrome-heading">Public header newsletter action</h2>
+          <h2 tabIndex={-1} id="public-site-chrome-heading">
+            Public header newsletter action
+          </h2>
           <p>Set the shared newsletter action used in desktop and collapsed navigation.</p>
         </div>
       </div>
 
       <form className="admin-settings-form public-banner-settings settings-section-layout" onSubmit={saveDraft}>
         <div className="settings-section-fields settings-card">
-        <EditorFrameHeader scope="panel" title="Newsletter action" />
-        <label className="public-banner-toggle">
-          <input
-            aria-label="Show newsletter action"
-            checked={draft.newsletterEnabled}
-            className="editor-toggle"
-            disabled={pending !== null}
-            onChange={(event) => edit({ newsletterEnabled: event.target.checked })}
-            type="checkbox"
-          />
-          <span>
-            <strong>Show newsletter action</strong>
-            <small>Kids pages always hide this action.</small>
-          </span>
-        </label>
-
-        <div className="admin-settings-fields">
-          <label htmlFor="public-newsletter-label">
-            <span className="editor-field-label">Label</span>
-            <TextInput
-              aria-invalid={error?.includes("label") ? "true" : undefined}
+          <EditorFrameHeader scope="panel" title="Newsletter action" />
+          <label className="public-banner-toggle">
+            <input
+              aria-label="Show newsletter action"
+              checked={draft.newsletterEnabled}
+              className="editor-toggle"
               disabled={pending !== null}
-              id="public-newsletter-label"
-              onChange={(event) => edit({ newsletterLabel: event.target.value })}
-              required
-              value={draft.newsletterLabel}
+              onChange={(event) => edit({ newsletterEnabled: event.target.checked })}
+              type="checkbox"
             />
+            <span>
+              <strong>Show newsletter action</strong>
+              <small>Kids pages always hide this action.</small>
+            </span>
           </label>
-          <label htmlFor="public-newsletter-href">
-            <span className="editor-field-label">Destination URL</span>
-            <TextInput
-              aria-invalid={error && !error.includes("label") ? "true" : undefined}
-              autoCapitalize="none"
-              disabled={pending !== null}
-              id="public-newsletter-href"
-              inputMode="url"
-              onChange={(event) => edit({ newsletterHref: event.target.value })}
-              required
-              spellCheck={false}
-              value={draft.newsletterHref}
-            />
-          </label>
-        </div>
 
-        <label className="public-banner-toggle">
-          <input
-            aria-label="Open newsletter action in a new tab"
-            checked={draft.newsletterOpensInNewTab}
-            className="editor-toggle"
-            disabled={pending !== null}
-            onChange={(event) => edit({ newsletterOpensInNewTab: event.target.checked })}
-            type="checkbox"
-          />
-          <span>
-            <strong>Open in a new tab</strong>
-            <small>Applies to web addresses. The public link includes an accessible new-tab notice.</small>
-          </span>
-        </label>
-
-        {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-
-      </div>
-      <SettingsInspector>
-        <EditorFrameHeader scope="panel" title="Draft preview" />
-        {error ? null : (
-          <div className="public-banner-preview" data-enabled={String(preview.enabled)} aria-label="Proposed public header preview">
-            <span>Header preview</span>
-            {preview.enabled ? (
-              <div className="public-banner-preview-row">
-                <a
-                  href={publicPreviewHref(preview.href)}
-                  rel={preview.opensInNewTab ? "noopener" : undefined}
-                  target={preview.opensInNewTab ? "_blank" : undefined}
-                >
-                  {preview.label}
-                  {preview.opensInNewTab ? <span className="sr-only"> (opens in new tab)</span> : null}
-                </a>
-              </div>
-            ) : (
-              <div><strong>Hidden from the public header</strong></div>
-            )}
+          <div className="admin-settings-fields">
+            <label htmlFor="public-newsletter-label">
+              <span className="editor-field-label">Label</span>
+              <TextInput
+                aria-invalid={error?.includes("label") ? "true" : undefined}
+                disabled={pending !== null}
+                id="public-newsletter-label"
+                onChange={(event) => edit({ newsletterLabel: event.target.value })}
+                required
+                value={draft.newsletterLabel}
+              />
+            </label>
+            <label htmlFor="public-newsletter-href">
+              <span className="editor-field-label">Destination URL</span>
+              <TextInput
+                aria-invalid={error && !error.includes("label") ? "true" : undefined}
+                autoCapitalize="none"
+                disabled={pending !== null}
+                id="public-newsletter-href"
+                inputMode="url"
+                onChange={(event) => edit({ newsletterHref: event.target.value })}
+                required
+                spellCheck={false}
+                value={draft.newsletterHref}
+              />
+            </label>
           </div>
-        )}
 
-        <dl className="public-banner-status" aria-label="Public header status">
-          <div><dt>Edit state</dt><dd>{dirty ? "Unsaved changes" : "No unsaved changes"}</dd></div>
-          <div><dt>Saved draft</dt><dd>{loadState.version === null ? "Draft not saved" : `Saved draft version ${loadState.version}`}</dd></div>
-          <div><dt>Published</dt><dd><PublishedStatus published={loadState.published} /></dd></div>
-        </dl>
+          <label className="public-banner-toggle">
+            <input
+              aria-label="Open newsletter action in a new tab"
+              checked={draft.newsletterOpensInNewTab}
+              className="editor-toggle"
+              disabled={pending !== null}
+              onChange={(event) => edit({ newsletterOpensInNewTab: event.target.checked })}
+              type="checkbox"
+            />
+            <span>
+              <strong>Open in a new tab</strong>
+              <small>Applies to web addresses. The public link includes an accessible new-tab notice.</small>
+            </span>
+          </label>
 
-        {actionState.type === "saved" && !successNotice.available ? (
-          <InlineMessage tone="success">Public header draft saved.</InlineMessage>
-        ) : null}
-        {actionState.type === "conflict" ? (
-          <InlineMessage tone="error">
-            <p>This setting changed after you opened it.</p>
-            <Button type="button" onClick={() => setAttempt((value) => value + 1)}>
-              Reload saved header
-            </Button>
-          </InlineMessage>
-        ) : null}
-        {actionState.type === "save-error" ? (
-          <InlineMessage tone="error">The public header draft could not be saved. Try again.</InlineMessage>
-        ) : null}
-        {actionState.type === "publish-error" ? (
-          <InlineMessage tone="error">{actionState.message ?? "The public header could not be published. Try again."}</InlineMessage>
-        ) : null}
-        <SettingsPublicationStatus publication={publication} retry={retry} retrying={retrying} refresh={refresh} needsRefresh={needsRefresh} disabled={pending !== null} />
-
-      </SettingsInspector>
-      <div className="settings-section-actions">
-        <p className="admin-settings-save-note">
-          Save draft stores these fields without changing the public site. Publish updates the public site from the saved draft.
-        </p>
-        <div className="admin-settings-actions">
-          <AsyncActionButton
-            disabled={pending !== null || Boolean(error) || !dirty}
-            label="Save draft"
-            pending={pending === "save"}
-            pendingAnnouncement="Saving public header draft."
-            pendingLabel="Saving…"
-            type="submit"
-            variant="secondary"
-          />
-          <AsyncActionButton
-            disabled={pending !== null || retrying || !canPublish}
-            label="Publish"
-            onClick={() => void publishDraft()}
-            pending={pending === "publish"}
-            pendingAnnouncement="Starting public header publication."
-            pendingLabel="Starting…"
-            type="button"
-            variant="primary"
-          />
+          {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
         </div>
+        <SettingsInspector>
+          <EditorFrameHeader scope="panel" title="Draft preview" />
+          {error ? null : (
+            <div
+              className="public-banner-preview"
+              data-enabled={String(preview.enabled)}
+              aria-label="Proposed public header preview"
+            >
+              <span>Header preview</span>
+              {preview.enabled ? (
+                <div className="public-banner-preview-row">
+                  <a
+                    href={publicPreviewHref(preview.href)}
+                    rel={preview.opensInNewTab ? "noopener" : undefined}
+                    target={preview.opensInNewTab ? "_blank" : undefined}
+                  >
+                    {preview.label}
+                    {preview.opensInNewTab ? <span className="sr-only"> (opens in new tab)</span> : null}
+                  </a>
+                </div>
+              ) : (
+                <div>
+                  <strong>Hidden from the public header</strong>
+                </div>
+              )}
+            </div>
+          )}
+
+          <dl className="public-banner-status" aria-label="Public header status">
+            <div>
+              <dt>Edit state</dt>
+              <dd>{dirty ? "Unsaved changes" : "No unsaved changes"}</dd>
+            </div>
+            <div>
+              <dt>Saved draft</dt>
+              <dd>{loadState.version === null ? "Draft not saved" : `Saved draft version ${loadState.version}`}</dd>
+            </div>
+            <div>
+              <dt>Published</dt>
+              <dd>
+                <PublishedStatus published={loadState.published} />
+              </dd>
+            </div>
+          </dl>
+
+          {actionState.type === "saved" && !successNotice.available ? (
+            <InlineMessage tone="success">Public header draft saved.</InlineMessage>
+          ) : null}
+          {actionState.type === "conflict" ? (
+            <InlineMessage tone="error">
+              <p>This setting changed after you opened it.</p>
+              <Button type="button" onClick={() => setAttempt((value) => value + 1)}>
+                Reload saved header
+              </Button>
+            </InlineMessage>
+          ) : null}
+          {actionState.type === "save-error" ? (
+            <InlineMessage tone="error">The public header draft could not be saved. Try again.</InlineMessage>
+          ) : null}
+          {actionState.type === "publish-error" ? (
+            <InlineMessage tone="error">
+              {actionState.message ?? "The public header could not be published. Try again."}
+            </InlineMessage>
+          ) : null}
+          <SettingsPublicationStatus
+            publication={publication}
+            retry={retry}
+            retrying={retrying}
+            refresh={refresh}
+            needsRefresh={needsRefresh}
+            disabled={pending !== null}
+          />
+        </SettingsInspector>
+        <div className="settings-section-actions">
+          <p className="admin-settings-save-note">
+            Save draft stores these fields without changing the public site. Publish updates the public site from the
+            saved draft.
+          </p>
+          <div className="admin-settings-actions">
+            <AsyncActionButton
+              disabled={pending !== null || Boolean(error) || !dirty}
+              label="Save draft"
+              pending={pending === "save"}
+              pendingAnnouncement="Saving public header draft."
+              pendingLabel="Saving…"
+              type="submit"
+              variant="secondary"
+            />
+            <AsyncActionButton
+              disabled={pending !== null || retrying || !canPublish}
+              label="Publish"
+              onClick={() => void publishDraft()}
+              pending={pending === "publish"}
+              pendingAnnouncement="Starting public header publication."
+              pendingLabel="Starting…"
+              type="button"
+              variant="primary"
+            />
+          </div>
         </div>
-    </form>
+      </form>
     </Panel>
   );
 }

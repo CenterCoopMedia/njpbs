@@ -17,10 +17,7 @@ import remarkGfm from "remark-gfm";
 import { Link, useLocation, useNavigationType, useParams } from "react-router";
 import { InlineMessage } from "../components/ui/Primitives";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
-import {
-  GUIDE_SEARCH_PASSAGE_LIMIT,
-  GUIDE_SEARCH_TEXT_LIMIT,
-} from "../lib/guide-video-assets";
+import { GUIDE_SEARCH_PASSAGE_LIMIT, GUIDE_SEARCH_TEXT_LIMIT } from "../lib/guide-video-assets";
 import { ensureGuideVideoWorker, listenForGuideVideoToken } from "../lib/guide-video-worker";
 import { GuidePlaybackProvider, GuideVideo, type GuidePlayback } from "./GuideVideo";
 import { useShell } from "./ShellContext";
@@ -52,51 +49,20 @@ interface GuideSearchPassage {
 
 const GUIDE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GUIDE_IMAGE = /^\/images\/admin-guide\/([A-Za-z0-9][A-Za-z0-9._-]*\.webp)$/;
-const GUIDE_PATH = /^\/guide-content\/(?:manifest\.json|search\.json|pages\/[a-z0-9]+(?:-[a-z0-9]+)*\.md|images\/[A-Za-z0-9][A-Za-z0-9._-]*\.webp)$/;
+const GUIDE_PATH =
+  /^\/guide-content\/(?:manifest\.json|search\.json|pages\/[a-z0-9]+(?:-[a-z0-9]+)*\.md|images\/[A-Za-z0-9][A-Za-z0-9._-]*\.webp)$/;
 const GUIDE_SEARCH_URL = /^\/guide\/[a-z0-9]+(?:-[a-z0-9]+)*(?:#[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 
 const guideSchema = {
   ...defaultSchema,
-  tagNames: [
-    ...(defaultSchema.tagNames ?? []),
-    "details",
-    "figcaption",
-    "figure",
-    "kbd",
-    "summary",
-    "track",
-    "video",
-  ],
+  tagNames: [...(defaultSchema.tagNames ?? []), "details", "figcaption", "figure", "kbd", "summary", "track", "video"],
   attributes: {
     ...defaultSchema.attributes,
-    "*": [
-      ...(defaultSchema.attributes?.["*"] ?? []),
-      ["className", /^admin-docs-/, "sr-only"],
-    ],
-    a: [
-      ...(defaultSchema.attributes?.a ?? []),
-      "ariaLabel",
-      "rel",
-      "target",
-    ],
-    img: [
-      ...(defaultSchema.attributes?.img ?? []),
-      "decoding",
-      "height",
-      "loading",
-      "width",
-    ],
+    "*": [...(defaultSchema.attributes?.["*"] ?? []), ["className", /^admin-docs-/, "sr-only"]],
+    a: [...(defaultSchema.attributes?.a ?? []), "ariaLabel", "rel", "target"],
+    img: [...(defaultSchema.attributes?.img ?? []), "decoding", "height", "loading", "width"],
     track: ["default", "kind", "label", "src", "srcLang"],
-    video: [
-      "ariaLabel",
-      "controls",
-      "height",
-      "playsInline",
-      "poster",
-      "preload",
-      "src",
-      "width",
-    ],
+    video: ["ariaLabel", "controls", "height", "playsInline", "poster", "preload", "src", "width"],
   },
 };
 
@@ -212,20 +178,19 @@ class GuideAssetResolver {
     if (!match) return Promise.reject(new Error("The guide image path is invalid."));
     const existing = this.values.get(source);
     if (existing) return existing;
-    const value = privateGuideResponse(
-      `/guide-content/images/${match[1]}`,
-      this.getIdToken,
-    ).then(async (response) => {
-      const objectUrl = URL.createObjectURL(await response.blob());
-      this.objectUrls.add(objectUrl);
-      this.states.set(source, { url: objectUrl, error: false });
-      this.notify(source);
-      return objectUrl;
-    }).catch((error: unknown) => {
-      this.states.set(source, { error: true });
-      this.notify(source);
-      throw error;
-    });
+    const value = privateGuideResponse(`/guide-content/images/${match[1]}`, this.getIdToken)
+      .then(async (response) => {
+        const objectUrl = URL.createObjectURL(await response.blob());
+        this.objectUrls.add(objectUrl);
+        this.states.set(source, { url: objectUrl, error: false });
+        this.notify(source);
+        return objectUrl;
+      })
+      .catch((error: unknown) => {
+        this.states.set(source, { error: true });
+        this.notify(source);
+        throw error;
+      });
     this.values.set(source, value);
     return value;
   }
@@ -259,10 +224,7 @@ class GuideAssetResolver {
 
 const GuideAssetContext = createContext<GuideAssetResolver | null>(null);
 
-function useGuideAsset(
-  source: string | undefined,
-  load = true,
-): { url?: string; error: boolean } {
+function useGuideAsset(source: string | undefined, load = true): { url?: string; error: boolean } {
   const resolver = useContext(GuideAssetContext);
   const [state, setState] = useState<{ source?: string; url?: string; error: boolean }>({ error: false });
   useEffect(() => {
@@ -290,27 +252,21 @@ const GuideImage: NonNullable<Components["img"]> = ({ src, alt, loading, node: _
       setVisibleSource(src);
       return;
     }
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      setVisibleSource(src);
-      observer.disconnect();
-    }, { rootMargin: "300px 0px" });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setVisibleSource(src);
+        observer.disconnect();
+      },
+      { rootMargin: "300px 0px" },
+    );
     observer.observe(image);
     return () => observer.disconnect();
   }, [loading, src]);
 
   const asset = useGuideAsset(src, loading !== "lazy" || visibleSource === src);
   if (asset.error) return <span className="admin-guide-image-error">Screenshot unavailable.</span>;
-  return (
-    <img
-      {...props}
-      alt={alt ?? ""}
-      aria-busy={!asset.url}
-      loading={loading}
-      ref={imageRef}
-      src={asset.url}
-    />
-  );
+  return <img {...props} alt={alt ?? ""} aria-busy={!asset.url} loading={loading} ref={imageRef} src={asset.url} />;
 };
 
 function guideHref(href: string, slug: string): string {
@@ -329,21 +285,28 @@ function guideComponents(slug: string): Components {
   const GuideAnchor: NonNullable<Components["a"]> = ({ href, children, node: _node, ...props }) => {
     const asset = useGuideAsset(href, false);
     if (href && GUIDE_IMAGE.test(href)) {
-      return asset.url ? <a {...props} href={asset.url}>{children}</a> : <span>{children}</span>;
+      return asset.url ? (
+        <a {...props} href={asset.url}>
+          {children}
+        </a>
+      ) : (
+        <span>{children}</span>
+      );
     }
     const normalized = href ? guideHref(href, slug) : "";
     if (normalized.startsWith("/guide/") || normalized.startsWith("#")) {
       return <Link to={normalized}>{children}</Link>;
     }
-    return <a {...props} href={defaultUrlTransform(normalized)}>{children}</a>;
+    return (
+      <a {...props} href={defaultUrlTransform(normalized)}>
+        {children}
+      </a>
+    );
   };
   const GuideVideoBlock: NonNullable<Components["video"]> = ({ src, node: _node, ...props }) => {
     const record = props as { ariaLabel?: string; "aria-label"?: string };
     return (
-      <GuideVideo
-        label={record.ariaLabel ?? record["aria-label"]}
-        src={typeof src === "string" ? src : undefined}
-      />
+      <GuideVideo label={record.ariaLabel ?? record["aria-label"]} src={typeof src === "string" ? src : undefined} />
     );
   };
   return {
@@ -359,11 +322,7 @@ function guideComponents(slug: string): Components {
 function GuideNavigation({ manifest, current }: { manifest: GuideManifest; current?: string }) {
   return (
     <nav aria-label="Boardwalk guide">
-      <Link
-        aria-current={!current ? "page" : undefined}
-        className={!current ? "current" : undefined}
-        to="/guide"
-      >
+      <Link aria-current={!current ? "page" : undefined} className={!current ? "current" : undefined} to="/guide">
         Guide home
       </Link>
       {manifest.sections.map((section) => (
@@ -386,9 +345,7 @@ function GuideNavigation({ manifest, current }: { manifest: GuideManifest; curre
 
 function searchExcerpt(text: string, terms: string[]): string {
   const lower = text.toLocaleLowerCase();
-  const first = Math.min(
-    ...terms.map((term) => lower.indexOf(term)).filter((index) => index >= 0),
-  );
+  const first = Math.min(...terms.map((term) => lower.indexOf(term)).filter((index) => index >= 0));
   let start = Number.isFinite(first) ? Math.max(0, first - 70) : 0;
   if (start > 0) {
     const nextWord = text.indexOf(" ", start);
@@ -404,9 +361,7 @@ function searchExcerpt(text: string, terms: string[]): string {
   return `${prefix}${text.slice(start, end).trim()}${suffix}`;
 }
 
-function GuideSearch({ load }: {
-  load: (path: string, signal?: AbortSignal) => Promise<Response>;
-}) {
+function GuideSearch({ load }: { load: (path: string, signal?: AbortSignal) => Promise<Response> }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GuideSearchPassage[]>([]);
   const [status, setStatus] = useState("Enter words or a phrase to search the guide.");
@@ -423,65 +378,80 @@ function GuideSearch({ load }: {
     if (restoreFocus) inputRef.current?.focus();
   }, []);
 
-  const runSearch = useCallback(async (value: string) => {
-    const revision = ++revisionRef.current;
-    const terms = value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    if (terms.length === 0) {
-      setResults([]);
-      setStatus("Enter words or a phrase to search the guide.");
-      return;
-    }
-    setStatus("Searching the guide…");
-    indexRef.current ??= load("/guide-content/search.json")
-      .then((response) => response.json())
-      .then(parseGuideSearch);
-    try {
-      const passages = await indexRef.current;
-      if (revision !== revisionRef.current) return;
-      const groups = new Map<string, GuideSearchPassage[]>();
-      for (const passage of passages) {
-        const group = groups.get(passage.url) ?? [];
-        group.push(passage);
-        groups.set(passage.url, group);
+  const runSearch = useCallback(
+    async (value: string) => {
+      const revision = ++revisionRef.current;
+      const terms = value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+      if (terms.length === 0) {
+        setResults([]);
+        setStatus("Enter words or a phrase to search the guide.");
+        return;
       }
-      const scored = [...groups.values()].flatMap((group) => {
-        const matched = terms.every((term) => group.some((passage) => {
-          const title = passage.title.toLocaleLowerCase();
-          const text = passage.text.toLocaleLowerCase();
-          return title.includes(term) || text.includes(term);
-        }));
-        if (!matched) return [];
-        const best = group.reduce((current, passage) => {
-          const title = passage.title.toLocaleLowerCase();
-          const text = passage.text.toLocaleLowerCase();
-          const score = terms.reduce(
-            (total, term) => total + (title.includes(term) ? 3 : 0) + (text.includes(term) ? 1 : 0),
-            0,
+      setStatus("Searching the guide…");
+      indexRef.current ??= load("/guide-content/search.json")
+        .then((response) => response.json())
+        .then(parseGuideSearch);
+      try {
+        const passages = await indexRef.current;
+        if (revision !== revisionRef.current) return;
+        const groups = new Map<string, GuideSearchPassage[]>();
+        for (const passage of passages) {
+          const group = groups.get(passage.url) ?? [];
+          group.push(passage);
+          groups.set(passage.url, group);
+        }
+        const scored = [...groups.values()].flatMap((group) => {
+          const matched = terms.every((term) =>
+            group.some((passage) => {
+              const title = passage.title.toLocaleLowerCase();
+              const text = passage.text.toLocaleLowerCase();
+              return title.includes(term) || text.includes(term);
+            }),
           );
-          return score > current.score ? { passage, score } : current;
-        }, { passage: group[0], score: -1 });
-        return [best];
-      });
-      const matches = scored
-        .sort((left, right) => right.score - left.score || left.passage.title.localeCompare(right.passage.title))
-        .slice(0, 8)
-        .map(({ passage }) => passage);
-      setResults(matches);
-      setStatus(matches.length ? `${matches.length} matching sections.` : "No matching sections. Try different words.");
-    } catch {
-      if (revision !== revisionRef.current) return;
-      indexRef.current = null;
-      setResults([]);
-      setStatus("Guide search is unavailable. Browse the guide below.");
-    }
-  }, [load]);
+          if (!matched) return [];
+          const best = group.reduce(
+            (current, passage) => {
+              const title = passage.title.toLocaleLowerCase();
+              const text = passage.text.toLocaleLowerCase();
+              const score = terms.reduce(
+                (total, term) => total + (title.includes(term) ? 3 : 0) + (text.includes(term) ? 1 : 0),
+                0,
+              );
+              return score > current.score ? { passage, score } : current;
+            },
+            { passage: group[0], score: -1 },
+          );
+          return [best];
+        });
+        const matches = scored
+          .sort((left, right) => right.score - left.score || left.passage.title.localeCompare(right.passage.title))
+          .slice(0, 8)
+          .map(({ passage }) => passage);
+        setResults(matches);
+        setStatus(
+          matches.length ? `${matches.length} matching sections.` : "No matching sections. Try different words.",
+        );
+      } catch {
+        if (revision !== revisionRef.current) return;
+        indexRef.current = null;
+        setResults([]);
+        setStatus("Guide search is unavailable. Browse the guide below.");
+      }
+    },
+    [load],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => void runSearch(query.trim()), 200);
     return () => window.clearTimeout(timer);
   }, [query, runSearch]);
 
-  useEffect(() => () => { revisionRef.current += 1; }, []);
+  useEffect(
+    () => () => {
+      revisionRef.current += 1;
+    },
+    [],
+  );
 
   useEffect(() => {
     closeSearch();
@@ -494,11 +464,7 @@ function GuideSearch({ load }: {
 
   const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return (
-    <section
-      className="admin-guide-search"
-      aria-label="Search the Boardwalk guide"
-      onKeyDown={onKeyDown}
-    >
+    <section className="admin-guide-search" aria-label="Search the Boardwalk guide" onKeyDown={onKeyDown}>
       <form
         role="search"
         aria-label="Boardwalk guide search"
@@ -507,7 +473,9 @@ function GuideSearch({ load }: {
           void runSearch(query.trim());
         }}
       >
-        <label className="sr-only" htmlFor="guide-search-query">Search the guide</label>
+        <label className="sr-only" htmlFor="guide-search-query">
+          Search the guide
+        </label>
         <input
           aria-controls="guide-search-results"
           autoComplete="off"
@@ -521,12 +489,16 @@ function GuideSearch({ load }: {
         />
       </form>
       <div className="admin-guide-search-results" id="guide-search-results" hidden={!query.trim()}>
-        <p role="status" aria-live="polite">{status}</p>
+        <p role="status" aria-live="polite">
+          {status}
+        </p>
         {results.length > 0 ? (
           <ol aria-label="Guide search results">
             {results.map((result) => (
               <li key={result.url}>
-                <Link onClick={() => closeSearch()} to={result.url}>{result.title}</Link>
+                <Link onClick={() => closeSearch()} to={result.url}>
+                  {result.title}
+                </Link>
                 <p>{searchExcerpt(result.text, terms)}</p>
               </li>
             ))}
@@ -587,7 +559,12 @@ function GuidePageView({ page, markdown }: { page: GuidePage; markdown: string }
   );
 }
 
-function GuideFrame({ children, manifest, current, search }: {
+function GuideFrame({
+  children,
+  manifest,
+  current,
+  search,
+}: {
   children: ReactNode;
   manifest: GuideManifest;
   current?: string;
@@ -629,15 +606,15 @@ export function BoardwalkGuideRoute() {
   const [manifestError, setManifestError] = useState<string | null>(null);
   const [pageError, setPageError] = useState<{ slug: string; message: string } | null>(null);
   const [playback, setPlayback] = useState<GuidePlayback>("blob");
-  const assetResolver = useMemo(
-    () => getIdToken ? new GuideAssetResolver(getIdToken) : null,
+  const assetResolver = useMemo(() => (getIdToken ? new GuideAssetResolver(getIdToken) : null), [getIdToken]);
+
+  const load = useCallback(
+    async (path: string, signal?: AbortSignal) => {
+      if (!getIdToken) throw new Error("The signed-in session is unavailable.");
+      return privateGuideResponse(path, getIdToken, signal);
+    },
     [getIdToken],
   );
-
-  const load = useCallback(async (path: string, signal?: AbortSignal) => {
-    if (!getIdToken) throw new Error("The signed-in session is unavailable.");
-    return privateGuideResponse(path, getIdToken, signal);
-  }, [getIdToken]);
 
   useEffect(() => () => assetResolver?.dispose(), [assetResolver]);
 
@@ -659,7 +636,9 @@ export function BoardwalkGuideRoute() {
     setManifestError(null);
     void load("/guide-content/manifest.json", controller.signal)
       .then((response) => response.json())
-      .then((value) => { if (!controller.signal.aborted) setManifest(parseGuideManifest(value)); })
+      .then((value) => {
+        if (!controller.signal.aborted) setManifest(parseGuideManifest(value));
+      })
       .catch((loadError: unknown) => {
         if (!controller.signal.aborted) {
           setManifestError(loadError instanceof Error ? loadError.message : "The guide could not be loaded.");
@@ -668,8 +647,7 @@ export function BoardwalkGuideRoute() {
     return () => controller.abort();
   }, [load]);
 
-  const page = manifest?.sections.flatMap((section) => section.pages)
-    .find((candidate) => candidate.slug === slug);
+  const page = manifest?.sections.flatMap((section) => section.pages).find((candidate) => candidate.slug === slug);
 
   useEffect(() => {
     setPageError(null);
@@ -677,7 +655,9 @@ export function BoardwalkGuideRoute() {
     const controller = new AbortController();
     void load(`/guide-content/pages/${slug}.md`, controller.signal)
       .then((response) => response.text())
-      .then((value) => { if (!controller.signal.aborted) setMarkdown({ slug, value }); })
+      .then((value) => {
+        if (!controller.signal.aborted) setMarkdown({ slug, value });
+      })
       .catch((loadError: unknown) => {
         if (!controller.signal.aborted) {
           setPageError({
@@ -719,11 +699,7 @@ export function BoardwalkGuideRoute() {
   if (!manifest) return <LoadingIndicator label="Opening the Boardwalk guide" />;
   if (slug && !page) {
     return (
-      <GuideFrame
-        current={slug}
-        manifest={manifest}
-        search={<GuideSearch load={load} />}
-      >
+      <GuideFrame current={slug} manifest={manifest} search={<GuideSearch load={load} />}>
         <InlineMessage tone="error" title="Guide page not found">
           Return to the <Link to="/guide">Boardwalk guide home</Link>.
         </InlineMessage>
@@ -734,29 +710,27 @@ export function BoardwalkGuideRoute() {
   return (
     <GuideAssetContext.Provider value={assetResolver}>
       <GuidePlaybackProvider mode={playback}>
-      <GuideFrame
-        current={slug}
-        manifest={manifest}
-        search={<GuideSearch load={load} />}
-      >
-        {!slug ? <GuideIndex manifest={manifest} /> : currentPageError ? (
-          <InlineMessage tone="error" title="Guide page unavailable">
-            {currentPageError} Return to the <Link to="/guide">Boardwalk guide home</Link> or choose another topic.
-          </InlineMessage>
-        ) : page && markdown?.slug === slug ? (
-          <GuidePageView markdown={markdown.value} page={page} />
-        ) : page ? (
-          <article className="admin-guide-article">
-            <header>
-              <h2 data-route-focus-heading>{page.title}</h2>
-              <p>{page.description}</p>
-            </header>
+        <GuideFrame current={slug} manifest={manifest} search={<GuideSearch load={load} />}>
+          {!slug ? (
+            <GuideIndex manifest={manifest} />
+          ) : currentPageError ? (
+            <InlineMessage tone="error" title="Guide page unavailable">
+              {currentPageError} Return to the <Link to="/guide">Boardwalk guide home</Link> or choose another topic.
+            </InlineMessage>
+          ) : page && markdown?.slug === slug ? (
+            <GuidePageView markdown={markdown.value} page={page} />
+          ) : page ? (
+            <article className="admin-guide-article">
+              <header>
+                <h2 data-route-focus-heading>{page.title}</h2>
+                <p>{page.description}</p>
+              </header>
+              <LoadingIndicator label="Opening this guide page" />
+            </article>
+          ) : (
             <LoadingIndicator label="Opening this guide page" />
-          </article>
-        ) : (
-          <LoadingIndicator label="Opening this guide page" />
-        )}
-      </GuideFrame>
+          )}
+        </GuideFrame>
       </GuidePlaybackProvider>
     </GuideAssetContext.Provider>
   );

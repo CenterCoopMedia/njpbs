@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { Inspector, InspectorSection } from "../ui/Inspector";
@@ -18,11 +9,7 @@ import { MediaDialogContext, MediaDialogNotice } from "../../context/MediaDialog
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import { Icon } from "../ui/Icon";
 import { HttpError } from "../../lib/functions";
-import {
-  deleteSourceMedia,
-  updateSourceMediaMetadata,
-  type SourceMediaAssetSummary,
-} from "../../lib/source-media";
+import { deleteSourceMedia, updateSourceMediaMetadata, type SourceMediaAssetSummary } from "../../lib/source-media";
 import { sourceFrameRateLabel, isBroadcastFrameRate, sourceFramesPerSecond } from "../../lib/video-frame-rate";
 import { formatMediaDuration, formatVideoBytes } from "../../lib/media-format";
 import { mediaVideosPath } from "../../lib/routes";
@@ -67,13 +54,14 @@ function editableValues(asset: SourceMediaAssetSummary, includeSteward: boolean)
 function currentConflictAsset(error: unknown, asset: SourceMediaAssetSummary): SourceMediaAssetSummary | null {
   if (!(error instanceof HttpError) || error.status !== 409) return null;
   const current = error.data.current;
-  return current && typeof current === "object" &&
+  return current &&
+    typeof current === "object" &&
     (current as Partial<SourceMediaAssetSummary>).id === asset.id &&
     (current as Partial<SourceMediaAssetSummary>).sourceId === asset.sourceId &&
     (current as Partial<SourceMediaAssetSummary>).kind === "video" &&
     Number.isSafeInteger((current as Partial<SourceMediaAssetSummary>).version) &&
     Array.isArray((current as Partial<SourceMediaAssetSummary>).tags)
-    ? current as SourceMediaAssetSummary
+    ? (current as SourceMediaAssetSummary)
     : null;
 }
 
@@ -86,7 +74,12 @@ function displayDate(value: string | null): string {
 }
 
 function ReadOnlyField({ label, value }: { label: string; value: string }) {
-  return <div className="video-inspector-readonly-field"><span>{label}</span><p>{value || "Not recorded"}</p></div>;
+  return (
+    <div className="video-inspector-readonly-field">
+      <span>{label}</span>
+      <p>{value || "Not recorded"}</p>
+    </div>
+  );
 }
 
 export function VideoDetailsInspector({
@@ -196,7 +189,8 @@ export function VideoDetailsInspector({
   const previousAsset = useRef(asset);
   const currentTags = tokensToTags(tags);
   const stewardshipChanged = steward.trim() !== (asset.steward ?? "");
-  const detailsDirty = name !== asset.name ||
+  const detailsDirty =
+    name !== asset.name ||
     description !== (asset.description ?? "") ||
     stewardshipChanged ||
     credit !== (asset.credit ?? "") ||
@@ -237,10 +231,14 @@ export function VideoDetailsInspector({
     const prior = previousAsset.current;
     previousAsset.current = asset;
     if (prior.id === asset.id && prior.sourceId === asset.sourceId && prior.version === asset.version) return;
-    const cleanBeforeUpdate = name === prior.name && description === (prior.description ?? "") &&
+    const cleanBeforeUpdate =
+      name === prior.name &&
+      description === (prior.description ?? "") &&
       steward.trim() === (prior.steward ?? "") &&
-      credit === (prior.credit ?? "") && license === (prior.license ?? "") &&
-      JSON.stringify(currentTags) === JSON.stringify(prior.tags) && !tagDraft.trim() &&
+      credit === (prior.credit ?? "") &&
+      license === (prior.license ?? "") &&
+      JSON.stringify(currentTags) === JSON.stringify(prior.tags) &&
+      !tagDraft.trim() &&
       rightsStatus === prior.rightsStatus;
     if (prior.id !== asset.id || (cleanBeforeUpdate && !saving)) loadDetails(asset);
   }, [asset]);
@@ -260,11 +258,19 @@ export function VideoDetailsInspector({
     const previous = editableValues(asset, stewardshipChanged);
     try {
       const token = await getIdToken();
-      const changes = { name, description, credit, license, tags: currentTags, rightsStatus,
-        ...(stewardshipChanged ? { steward: steward.trim() || null } : {}) };
+      const changes = {
+        name,
+        description,
+        credit,
+        license,
+        tags: currentTags,
+        rightsStatus,
+        ...(stewardshipChanged ? { steward: steward.trim() || null } : {}),
+      };
       const response = preserveVideoSearchCache
-        ? await updateSourceMediaMetadata(token, asset.sourceId, asset.id, asset.version, changes,
-          { preserveVideoSearchCache: true })
+        ? await updateSourceMediaMetadata(token, asset.sourceId, asset.id, asset.version, changes, {
+            preserveVideoSearchCache: true,
+          })
         : await updateSourceMediaMetadata(token, asset.sourceId, asset.id, asset.version, changes);
       const savedTags = new Set(response.asset.tags);
       onTagsSaved?.(committedTags.current.filter((tag) => savedTags.has(tag)));
@@ -272,17 +278,25 @@ export function VideoDetailsInspector({
       if (response.videoSearchRevision === undefined) onUpdated(response.asset);
       else onUpdated(response.asset, response.videoSearchRevision);
       onSaveSuccess?.(response.asset);
-      if (response.asset.sourceId === asset.sourceId && response.asset.id === asset.id
-        && Number.isSafeInteger(response.asset.version) && response.asset.version > asset.version) {
+      if (
+        response.asset.sourceId === asset.sourceId &&
+        response.asset.id === asset.id &&
+        Number.isSafeInteger(response.asset.version) &&
+        response.asset.version > asset.version
+      ) {
         onSaved?.({ previous, asset: response.asset });
       }
       setSaveMessage("Video details saved.");
     } catch (error) {
       const current = currentConflictAsset(error, asset);
       setConflict(current ?? undefined);
-      setSaveMessage(current
-        ? "This video changed. Reload its current details before saving."
-        : error instanceof Error ? error.message : "Video details could not be saved.");
+      setSaveMessage(
+        current
+          ? "This video changed. Reload its current details before saving."
+          : error instanceof Error
+            ? error.message
+            : "Video details could not be saved.",
+      );
     } finally {
       setSaving(false);
     }
@@ -298,8 +312,11 @@ export function VideoDetailsInspector({
       onDeleted();
     } catch (error) {
       setDeleteConflict(currentConflictAsset(error, asset) ?? undefined);
-      setDeleteError(error instanceof HttpError && error.status >= 400 && error.status < 500
-        ? error.message : "Could not confirm deletion. Try again to check its status.");
+      setDeleteError(
+        error instanceof HttpError && error.status >= 400 && error.status < 500
+          ? error.message
+          : "Could not confirm deletion. Try again to check its status.",
+      );
     } finally {
       setDeleting(false);
     }
@@ -307,141 +324,386 @@ export function VideoDetailsInspector({
 
   const headerSave = useContext(MediaDialogContext).actionsInHeader && Boolean(footerTarget);
   const iconSave = useControlPresentation() === "icons" && headerSave;
-  const actions = <div className="video-inspector-actions">{favoriteControl}
-    {canEditMetadata ? <AsyncActionButton variant={headerSave ? "ghost" : "primary"}
-      className={iconSave ? "media-details-save-icon" : undefined}
-      form={metadataFormId} type="submit" disabled={busy || !detailsDirty}
-      aria-label={headerSave ? saving ? "Saving details" : "Save details" : undefined}
-      label={headerSave ? "Save" : "Save details"} pendingLabel={headerSave ? "Saving" : "Saving details"} pending={saving}
-      pendingAnnouncement="Saving video details." icon={headerSave ? "save" : "check"}
-      title={!detailsDirty ? "No changes to save." : "Save details"} /> : null}
-  </div>;
+  const actions = (
+    <div className="video-inspector-actions">
+      {favoriteControl}
+      {canEditMetadata ? (
+        <AsyncActionButton
+          variant={headerSave ? "ghost" : "primary"}
+          className={iconSave ? "media-details-save-icon" : undefined}
+          form={metadataFormId}
+          type="submit"
+          disabled={busy || !detailsDirty}
+          aria-label={headerSave ? (saving ? "Saving details" : "Save details") : undefined}
+          label={headerSave ? "Save" : "Save details"}
+          pendingLabel={headerSave ? "Saving" : "Saving details"}
+          pending={saving}
+          pendingAnnouncement="Saving video details."
+          icon={headerSave ? "save" : "check"}
+          title={!detailsDirty ? "No changes to save." : "Save details"}
+        />
+      ) : null}
+    </div>
+  );
   const messages = saveMessage || conflict || !canEditMetadata;
   const inFooter = Boolean(footerTarget) && canEditMetadata;
-  const footer = inFooter && !messages ? undefined : <div className="video-inspector-footer">
-    {saveMessage ? <p role={conflict ? "alert" : "status"}>{saveMessage}</p> : null}
-    {conflict ? <Button onClick={() => {
-      loadDetails(conflict);
-      onUpdated(conflict);
-      setConflict(undefined);
-      setSaveMessage("");
-    }}>Reload details</Button> : null}
-    {inFooter ? null : actions}
-    {canEditMetadata ? null : <InlineMessage title="Read-only media access">Your role can use this video but cannot edit it.</InlineMessage>}
-  </div>;
+  const footer =
+    inFooter && !messages ? undefined : (
+      <div className="video-inspector-footer">
+        {saveMessage ? <p role={conflict ? "alert" : "status"}>{saveMessage}</p> : null}
+        {conflict ? (
+          <Button
+            onClick={() => {
+              loadDetails(conflict);
+              onUpdated(conflict);
+              setConflict(undefined);
+              setSaveMessage("");
+            }}
+          >
+            Reload details
+          </Button>
+        ) : null}
+        {inFooter ? null : actions}
+        {canEditMetadata ? null : (
+          <InlineMessage title="Read-only media access">Your role can use this video but cannot edit it.</InlineMessage>
+        )}
+      </div>
+    );
   const noticeFooter = contextual && headerSave && Boolean(saveMessage || conflict);
   const viewingCopy = asset.viewingCopy;
   const parent = asset.parentSource;
   const approvalVersions = asset.approvalVersions;
 
-  const detailsFields = <>
-      <InspectorSection id="details" title="Details" openRequest={detailsOpenRequest}
-        onOpenRequestHandled={() => document.getElementById(titleInputId)?.focus()}>
-        {canEditMetadata ? <>
-          <label className="video-inspector-field">Title<TextInput id={titleInputId} required maxLength={500} value={name} disabled={busy}
-            onInvalid={() => { onDetailsRequested?.(); changeContextView("details"); setDetailsOpenRequest(request => request + 1); }} onChange={event => setName(event.target.value)} /></label>
-          <label className="video-inspector-field">Description<Textarea maxLength={2000} rows={3} value={description} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>
-          <label className="video-inspector-field">Maintained by<TextInput maxLength={120} value={steward} disabled={busy}
-            placeholder="Person or team" onChange={event => setSteward(event.target.value)} /></label>
-        </> : <>
-          <ReadOnlyField label="Title" value={name} />
-          <ReadOnlyField label="Description" value={description} />
-          <ReadOnlyField label="Maintained by" value={asset.steward ?? "Unassigned"} />
-        </>}
-        {asset.metadataUpdateRequested ? <InlineMessage tone="info" title="Metadata update requested">Request recorded for the metadata pass.</InlineMessage> : null}
+  const detailsFields = (
+    <>
+      <InspectorSection
+        id="details"
+        title="Details"
+        openRequest={detailsOpenRequest}
+        onOpenRequestHandled={() => document.getElementById(titleInputId)?.focus()}
+      >
+        {canEditMetadata ? (
+          <>
+            <label className="video-inspector-field">
+              Title
+              <TextInput
+                id={titleInputId}
+                required
+                maxLength={500}
+                value={name}
+                disabled={busy}
+                onInvalid={() => {
+                  onDetailsRequested?.();
+                  changeContextView("details");
+                  setDetailsOpenRequest((request) => request + 1);
+                }}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label className="video-inspector-field">
+              Description
+              <Textarea
+                maxLength={2000}
+                rows={3}
+                value={description}
+                disabled={busy}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </label>
+            <label className="video-inspector-field">
+              Maintained by
+              <TextInput
+                maxLength={120}
+                value={steward}
+                disabled={busy}
+                placeholder="Person or team"
+                onChange={(event) => setSteward(event.target.value)}
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <ReadOnlyField label="Title" value={name} />
+            <ReadOnlyField label="Description" value={description} />
+            <ReadOnlyField label="Maintained by" value={asset.steward ?? "Unassigned"} />
+          </>
+        )}
+        {asset.metadataUpdateRequested ? (
+          <InlineMessage tone="info" title="Metadata update requested">
+            Request recorded for the metadata pass.
+          </InlineMessage>
+        ) : null}
       </InspectorSection>
 
       <InspectorSection count={rightsStatus === "complete" ? "Recorded" : "Needs review"} id="rights" title="Rights">
-        <VideoRightsFields values={{ rightsStatus, credit, license }} disabled={busy} onChange={canEditMetadata ? values => {
-          setRightsStatus(values.rightsStatus); setCredit(values.credit); setLicense(values.license);
-        } : undefined} />
+        <VideoRightsFields
+          values={{ rightsStatus, credit, license }}
+          disabled={busy}
+          onChange={
+            canEditMetadata
+              ? (values) => {
+                  setRightsStatus(values.rightsStatus);
+                  setCredit(values.credit);
+                  setLicense(values.license);
+                }
+              : undefined
+          }
+        />
       </InspectorSection>
 
       <InspectorSection count={tags.length} id="tags" title="Tags">
-        {canEditMetadata ? <MediaTagInput
-          surface="video"
-          disabled={busy}
-          draft={tagDraft}
-          onChange={setTags}
-          onCommit={(values) => { committedTags.current.push(...values); }}
-          onDraftChange={setTagDraft}
-          placeholder="Add tag…"
-          localTags={[...asset.tags, ...pageTags, ...recentTags]}
-          tokens={tags}
-        /> : <ReadOnlyField label="Tags" value={currentTags.join(", ")} />}
+        {canEditMetadata ? (
+          <MediaTagInput
+            surface="video"
+            disabled={busy}
+            draft={tagDraft}
+            onChange={setTags}
+            onCommit={(values) => {
+              committedTags.current.push(...values);
+            }}
+            onDraftChange={setTagDraft}
+            placeholder="Add tag…"
+            localTags={[...asset.tags, ...pageTags, ...recentTags]}
+            tokens={tags}
+          />
+        ) : (
+          <ReadOnlyField label="Tags" value={currentTags.join(", ")} />
+        )}
       </InspectorSection>
 
-      {approvalVersions && <InspectorSection id="media-approvals" title="Approvals" defaultOpen={false} mountWhenOpen>
-        <MediaApprovals key={JSON.stringify([asset.sourceId, asset.id, approvalVersions.original, approvalVersions.viewingCopy])}
-          mediaRef={{ backend: "s3", sourceId: asset.sourceId, id: asset.id }}
-          versions={approvalVersions} getIdToken={getIdToken} locked={busy} />
-      </InspectorSection>}
-  </>;
-  const fileFields = <>
+      {approvalVersions && (
+        <InspectorSection id="media-approvals" title="Approvals" defaultOpen={false} mountWhenOpen>
+          <MediaApprovals
+            key={JSON.stringify([asset.sourceId, asset.id, approvalVersions.original, approvalVersions.viewingCopy])}
+            mediaRef={{ backend: "s3", sourceId: asset.sourceId, id: asset.id }}
+            versions={approvalVersions}
+            getIdToken={getIdToken}
+            locked={busy}
+          />
+        </InspectorSection>
+      )}
+    </>
+  );
+  const fileFields = (
+    <>
       <InspectorSection defaultOpen={false} id="file" title="File information">
         <dl className="video-inspector-facts">
-          <div><dt>Uploaded by</dt><dd>{asset.uploadedBy?.name ?? "Not recorded"}</dd></div>
-          <div><dt>Added to library</dt><dd>{displayDate(asset.createdAt)}</dd></div>
-          <div><dt>Filename</dt><dd>{asset.originalName}</dd></div>
-          <div><dt>Original file size</dt><dd>{formatVideoBytes(asset.sizeBytes)}</dd></div>
-          {parent?.fileVersion && parent.inMs !== undefined && parent.outMs !== undefined ? <div>
-            <dt>Original range</dt><dd><Link to={`${mediaVideosPath(parent.sourceId)}?${new URLSearchParams({
-              asset: parent.assetId, t: String(parent.inMs / 1000), file: parent.fileVersion,
-            })}`}>{videoTime(parent.inMs / 1000)} to {videoTime(parent.outMs / 1000)}</Link></dd>
-          </div> : null}
-          {viewingCopy?.state === "ready" && viewingCopy.sizeBytes ? <div><dt>Web copy size</dt><dd>{formatVideoBytes(viewingCopy.sizeBytes)}</dd></div> : null}
-          <div><dt>Source frame rate</dt><dd>{sourceFrameRateLabel(viewingCopy)}</dd></div>
-          {sourceFramesPerSecond(viewingCopy) !== null && !isBroadcastFrameRate(viewingCopy) ? <div><dt>Broadcast notice</dt><dd>Not the 29.97 fps broadcast standard. CentralCast needs 29.97 fps (30000/1001); this source cannot air. Selection and publishing remain available.</dd></div> : null}
-          {viewingCopy?.state === "ready" && viewingCopy.width && viewingCopy.height ? <div><dt>Web copy frame</dt><dd>{viewingCopy.width} × {viewingCopy.height}</dd></div> : null}
-          {viewingCopy?.state === "ready" && viewingCopy.durationSeconds !== undefined ? <div><dt>Duration</dt><dd>{formatMediaDuration(viewingCopy.durationSeconds)}</dd></div> : null}
-          {viewingCopy?.state === "failed" && viewingCopy.errorCode ? <div><dt>Preview error reference</dt><dd>{viewingCopy.errorCode}</dd></div> : null}
-          <div><dt>Type</dt><dd>{asset.mimeType}</dd></div>
+          <div>
+            <dt>Uploaded by</dt>
+            <dd>{asset.uploadedBy?.name ?? "Not recorded"}</dd>
+          </div>
+          <div>
+            <dt>Added to library</dt>
+            <dd>{displayDate(asset.createdAt)}</dd>
+          </div>
+          <div>
+            <dt>Filename</dt>
+            <dd>{asset.originalName}</dd>
+          </div>
+          <div>
+            <dt>Original file size</dt>
+            <dd>{formatVideoBytes(asset.sizeBytes)}</dd>
+          </div>
+          {parent?.fileVersion && parent.inMs !== undefined && parent.outMs !== undefined ? (
+            <div>
+              <dt>Original range</dt>
+              <dd>
+                <Link
+                  to={`${mediaVideosPath(parent.sourceId)}?${new URLSearchParams({
+                    asset: parent.assetId,
+                    t: String(parent.inMs / 1000),
+                    file: parent.fileVersion,
+                  })}`}
+                >
+                  {videoTime(parent.inMs / 1000)} to {videoTime(parent.outMs / 1000)}
+                </Link>
+              </dd>
+            </div>
+          ) : null}
+          {viewingCopy?.state === "ready" && viewingCopy.sizeBytes ? (
+            <div>
+              <dt>Web copy size</dt>
+              <dd>{formatVideoBytes(viewingCopy.sizeBytes)}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Source frame rate</dt>
+            <dd>{sourceFrameRateLabel(viewingCopy)}</dd>
+          </div>
+          {sourceFramesPerSecond(viewingCopy) !== null && !isBroadcastFrameRate(viewingCopy) ? (
+            <div>
+              <dt>Broadcast notice</dt>
+              <dd>
+                Not the 29.97 fps broadcast standard. CentralCast needs 29.97 fps (30000/1001); this source cannot air.
+                Selection and publishing remain available.
+              </dd>
+            </div>
+          ) : null}
+          {viewingCopy?.state === "ready" && viewingCopy.width && viewingCopy.height ? (
+            <div>
+              <dt>Web copy frame</dt>
+              <dd>
+                {viewingCopy.width} × {viewingCopy.height}
+              </dd>
+            </div>
+          ) : null}
+          {viewingCopy?.state === "ready" && viewingCopy.durationSeconds !== undefined ? (
+            <div>
+              <dt>Duration</dt>
+              <dd>{formatMediaDuration(viewingCopy.durationSeconds)}</dd>
+            </div>
+          ) : null}
+          {viewingCopy?.state === "failed" && viewingCopy.errorCode ? (
+            <div>
+              <dt>Preview error reference</dt>
+              <dd>{viewingCopy.errorCode}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Type</dt>
+            <dd>{asset.mimeType}</dd>
+          </div>
         </dl>
       </InspectorSection>
 
-      {canDelete ? <InspectorSection defaultOpen={false} id="delete" onOpenRequestHandled={focusDeleteConfirmation} openRequest={initialConfirmDelete ? 1 : 0} title="Delete from library">
-        <p className="video-inspector-help">The original stays retained for recovery. The video will no longer appear in this library.</p>
-        {dirty ? <p className="video-inspector-help">Save or discard your edits before deleting.</p> : null}
-        {deleteError ? <InlineMessage tone="error" title="Video deletion needs attention">{deleteError}
-          {deleteConflict ? <Button onClick={() => {
-            loadDetails(deleteConflict);
-            onUpdated(deleteConflict);
-            setDeleteConflict(undefined);
-            setDeleteError("");
-            setConfirmDelete(false);
-          }}>Reload details</Button> : null}
-        </InlineMessage> : null}
-        {confirmDelete ? <div id={deleteConfirmationId} role="group" aria-label="Confirm video deletion" tabIndex={-1} ref={deleteConfirmation}>
-          <p>Delete {asset.name} from the library?</p>
-          <div className="source-video-delete-actions"><Button variant="danger" disabled={busy || dirty || Boolean(deleteConflict)} onClick={() => void removeVideo()}>{deleting ? "Deleting video" : "Yes, delete from library"}</Button>
-            <Button disabled={deleting} variant="ghost" onClick={() => { setConfirmDelete(false); requestAnimationFrame(() => deleteTrigger.current?.focus()); }}>Keep video</Button></div>
-          {deleting ? <p role="status">Deleting video from the library.</p> : null}
-        </div> : <Button ref={deleteTrigger} variant="danger" disabled={busy || dirty} onClick={() => {
-          setConfirmDelete(true);
-          requestAnimationFrame(() => deleteConfirmation.current?.focus());
-        }}>Delete from library</Button>}
-      </InspectorSection> : null}
-  </>;
-  const feedbackSections = <MediaFeedbackSections feedback={feedback} defaultOpen={!collapseFeedback} locked={disabled || saving || deleting}
-        context={contextual ? { view: contextView, id: contextId } : undefined}
-        commentsTarget={commentsTarget}
-        onCommentDirtyChange={setCommentDirty} reviewSaveMode="separate" timing={commentTiming} />;
+      {canDelete ? (
+        <InspectorSection
+          defaultOpen={false}
+          id="delete"
+          onOpenRequestHandled={focusDeleteConfirmation}
+          openRequest={initialConfirmDelete ? 1 : 0}
+          title="Delete from library"
+        >
+          <p className="video-inspector-help">
+            The original stays retained for recovery. The video will no longer appear in this library.
+          </p>
+          {dirty ? <p className="video-inspector-help">Save or discard your edits before deleting.</p> : null}
+          {deleteError ? (
+            <InlineMessage tone="error" title="Video deletion needs attention">
+              {deleteError}
+              {deleteConflict ? (
+                <Button
+                  onClick={() => {
+                    loadDetails(deleteConflict);
+                    onUpdated(deleteConflict);
+                    setDeleteConflict(undefined);
+                    setDeleteError("");
+                    setConfirmDelete(false);
+                  }}
+                >
+                  Reload details
+                </Button>
+              ) : null}
+            </InlineMessage>
+          ) : null}
+          {confirmDelete ? (
+            <div
+              id={deleteConfirmationId}
+              role="group"
+              aria-label="Confirm video deletion"
+              tabIndex={-1}
+              ref={deleteConfirmation}
+            >
+              <p>Delete {asset.name} from the library?</p>
+              <div className="source-video-delete-actions">
+                <Button
+                  variant="danger"
+                  disabled={busy || dirty || Boolean(deleteConflict)}
+                  onClick={() => void removeVideo()}
+                >
+                  {deleting ? "Deleting video" : "Yes, delete from library"}
+                </Button>
+                <Button
+                  disabled={deleting}
+                  variant="ghost"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    requestAnimationFrame(() => deleteTrigger.current?.focus());
+                  }}
+                >
+                  Keep video
+                </Button>
+              </div>
+              {deleting ? <p role="status">Deleting video from the library.</p> : null}
+            </div>
+          ) : (
+            <Button
+              ref={deleteTrigger}
+              variant="danger"
+              disabled={busy || dirty}
+              onClick={() => {
+                setConfirmDelete(true);
+                requestAnimationFrame(() => deleteConfirmation.current?.focus());
+              }}
+            >
+              Delete from library
+            </Button>
+          )}
+        </InspectorSection>
+      ) : null}
+    </>
+  );
+  const feedbackSections = (
+    <MediaFeedbackSections
+      feedback={feedback}
+      defaultOpen={!collapseFeedback}
+      locked={disabled || saving || deleting}
+      context={contextual ? { view: contextView, id: contextId } : undefined}
+      commentsTarget={commentsTarget}
+      onCommentDirtyChange={setCommentDirty}
+      reviewSaveMode="separate"
+      timing={commentTiming}
+    />
+  );
 
-  return <>{inFooter && footerTarget ? createPortal(actions, footerTarget) : null}
-    {noticeFooter ? <MediaDialogNotice><InlineMessage title="Video details save">{footer}</InlineMessage></MediaDialogNotice> : null}
-    <Inspector docked dirty={detailsDirty} footer={noticeFooter ? undefined : footer} heading={asset.name} label="Video details" open storageKey="video">
-    {contextual ? <ViewerTabs className="video-context-tabs viewer-tabs" label="Asset context" value={contextView}
-      items={[{ value: "details", label: "Details", panelId: `${contextId}-details` },
-        { value: "comments", label: "Comments", panelId: `${contextId}-comments` },
-        { value: "review", label: "Your review", panelId: `${contextId}-review` }]} onChange={changeContextView} /> : null}
-    <form className="video-inspector-form" id={metadataFormId} onSubmit={save}>
-      {contextual ? <>
-        <div id={`${contextId}-details`} hidden={contextView !== "details"} role="tabpanel" aria-label="Details">
-          {detailsFields}{fileFields}
-        </div>
-        {feedbackSections}
-      </> : <>{detailsFields}{feedbackSections}{fileFields}</>}
-
-    </form>
-  </Inspector></>;
+  return (
+    <>
+      {inFooter && footerTarget ? createPortal(actions, footerTarget) : null}
+      {noticeFooter ? (
+        <MediaDialogNotice>
+          <InlineMessage title="Video details save">{footer}</InlineMessage>
+        </MediaDialogNotice>
+      ) : null}
+      <Inspector
+        docked
+        dirty={detailsDirty}
+        footer={noticeFooter ? undefined : footer}
+        heading={asset.name}
+        label="Video details"
+        open
+        storageKey="video"
+      >
+        {contextual ? (
+          <ViewerTabs
+            className="video-context-tabs viewer-tabs"
+            label="Asset context"
+            value={contextView}
+            items={[
+              { value: "details", label: "Details", panelId: `${contextId}-details` },
+              { value: "comments", label: "Comments", panelId: `${contextId}-comments` },
+              { value: "review", label: "Your review", panelId: `${contextId}-review` },
+            ]}
+            onChange={changeContextView}
+          />
+        ) : null}
+        <form className="video-inspector-form" id={metadataFormId} onSubmit={save}>
+          {contextual ? (
+            <>
+              <div id={`${contextId}-details`} hidden={contextView !== "details"} role="tabpanel" aria-label="Details">
+                {detailsFields}
+                {fileFields}
+              </div>
+              {feedbackSections}
+            </>
+          ) : (
+            <>
+              {detailsFields}
+              {feedbackSections}
+              {fileFields}
+            </>
+          )}
+        </form>
+      </Inspector>
+    </>
+  );
 }

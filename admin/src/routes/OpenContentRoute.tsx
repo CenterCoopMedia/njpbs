@@ -26,25 +26,37 @@ export function OpenContentRoute() {
     const input = exact
       ? { type: params.get("type") ?? "", id: params.get("id") ?? "" }
       : { path: params.get("path") ?? "" };
-    void getIdToken().then(token => cmsResolveEditorTarget(token, input)).then(({ target }) => {
-      if (!active) return;
-      if ((target.type === "home" && target.id === "home") ||
-          (target.type === "page" && target.id !== "home" && isPublicPageId(target.id))) {
-        navigate(editPagePath(target.id as Parameters<typeof editPagePath>[0]), { replace: true });
-        return;
-      }
-      if (recordKindHasPublicRoute(target.type)) {
-        navigate(editRecordPath(target.type, target.id), { replace: true });
-        return;
-      }
-      setError(true);
-    }).catch(() => { if (active) setError(true); });
-    return () => { active = false; };
+    void getIdToken()
+      .then((token) => cmsResolveEditorTarget(token, input))
+      .then(({ target }) => {
+        if (!active) return;
+        if (
+          (target.type === "home" && target.id === "home") ||
+          (target.type === "page" && target.id !== "home" && isPublicPageId(target.id))
+        ) {
+          navigate(editPagePath(target.id as Parameters<typeof editPagePath>[0]), { replace: true });
+          return;
+        }
+        if (recordKindHasPublicRoute(target.type)) {
+          navigate(editRecordPath(target.type, target.id), { replace: true });
+          return;
+        }
+        setError(true);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [getIdToken, navigate, principal, search]);
 
-  if (error) return <>
-    <InlineMessage tone="info">This page is unavailable or you do not have permission to edit it.</InlineMessage>
-    <Link to={contentPagesPath()}>Open site pages</Link>
-  </>;
+  if (error)
+    return (
+      <>
+        <InlineMessage tone="info">This page is unavailable or you do not have permission to edit it.</InlineMessage>
+        <Link to={contentPagesPath()}>Open site pages</Link>
+      </>
+    );
   return <LoadingIndicator label="Opening the editor" stages={["Checking your access to this page"]} />;
 }

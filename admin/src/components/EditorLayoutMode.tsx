@@ -3,22 +3,14 @@ import { createPortal } from "react-dom";
 import { EDITOR_BENTO_RESET_LAYOUT_EVENT } from "../lib/editor-bento-events";
 import "../editor-layout-mode.css";
 
-const MOVEMENT_CONTROL_SELECTOR =
-  ".editor-bento-grip, .editor-bento-card-controls";
+const MOVEMENT_CONTROL_SELECTOR = ".editor-bento-grip, .editor-bento-card-controls";
 
 function findPageEditorLayout(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    '.content-studio .editor-bento[aria-label="Page editor sections"]',
-  );
+  return document.querySelector<HTMLElement>('.content-studio .editor-bento[aria-label="Page editor sections"]');
 }
 
-function setMovementControlsAvailable(
-  editor: HTMLElement,
-  available: boolean,
-): void {
-  const controls = editor.querySelectorAll<HTMLElement>(
-    MOVEMENT_CONTROL_SELECTOR,
-  );
+function setMovementControlsAvailable(editor: HTMLElement, available: boolean): void {
+  const controls = editor.querySelectorAll<HTMLElement>(MOVEMENT_CONTROL_SELECTOR);
   for (const control of controls) {
     control.inert = !available;
     control.setAttribute("aria-hidden", available ? "false" : "true");
@@ -67,10 +59,7 @@ export function EditorLayoutMode() {
     const blockUnexpectedDrag = (event: DragEvent) => {
       if (customizing) return;
       const target = event.target;
-      if (
-        !(target instanceof Element) ||
-        !target.closest(MOVEMENT_CONTROL_SELECTOR)
-      ) {
+      if (!(target instanceof Element) || !target.closest(MOVEMENT_CONTROL_SELECTOR)) {
         return;
       }
       event.preventDefault();
@@ -87,21 +76,13 @@ export function EditorLayoutMode() {
   }, [customizing, editor]);
 
   if (!editor) return null;
-  const layoutTools = editor.querySelector<HTMLElement>(
-    ":scope > .editor-bento-layout-tools",
-  );
+  const layoutTools = editor.querySelector<HTMLElement>(":scope > .editor-bento-layout-tools");
   if (!layoutTools) return null;
 
-  const toggleLabel = customizing
-    ? "Finish arranging sections"
-    : "Customize section layout";
+  const toggleLabel = customizing ? "Finish arranging sections" : "Customize section layout";
 
   return createPortal(
-    <div
-      className="editor-layout-mode"
-      role="group"
-      aria-label="Page section layout"
-    >
+    <div className="editor-layout-mode" role="group" aria-label="Page section layout">
       <p className="editor-layout-mode-copy">
         {customizing
           ? "Move or reorder sections, then finish arranging to return to editing."
@@ -115,9 +96,7 @@ export function EditorLayoutMode() {
           onClick={() => {
             setCustomizing((current) => !current);
             setAnnouncement(
-              customizing
-                ? "Section layout controls are hidden."
-                : "Section layout controls are available.",
+              customizing ? "Section layout controls are hidden." : "Section layout controls are available.",
             );
           }}
         >
@@ -128,12 +107,8 @@ export function EditorLayoutMode() {
             type="button"
             className="button button-ghost"
             onClick={() => {
-              editor.dispatchEvent(
-                new Event(EDITOR_BENTO_RESET_LAYOUT_EVENT),
-              );
-              setAnnouncement(
-                "The default section order was restored.",
-              );
+              editor.dispatchEvent(new Event(EDITOR_BENTO_RESET_LAYOUT_EVENT));
+              setAnnouncement("The default section order was restored.");
             }}
           >
             Restore default order

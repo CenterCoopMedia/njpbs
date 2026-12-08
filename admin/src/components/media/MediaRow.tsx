@@ -17,7 +17,14 @@ import { formatMediaDuration, formatMediaUpdated, formatVideoBytes, viewingCopyS
 import { imageHoverFacts, MEDIA_HOVER_DELAY_MS, videoHoverFacts } from "../../lib/media-hover-facts";
 import { mediaImageSources } from "../../lib/media-image";
 import type { PageSelectionState } from "../../lib/media-selection";
-import { lockedMenuActions, mediaMenuItems, mediaTileActions, settledMenuActions, type MediaTileAction, type MediaTileActionId } from "../../lib/media-tile-actions";
+import {
+  lockedMenuActions,
+  mediaMenuItems,
+  mediaTileActions,
+  settledMenuActions,
+  type MediaTileAction,
+  type MediaTileActionId,
+} from "../../lib/media-tile-actions";
 import type { SourceMediaAssetSummary } from "../../lib/source-media";
 import { ActionControl } from "../ui/ActionControl";
 import { AssetImage } from "../ui/AssetImage";
@@ -87,8 +94,9 @@ const VIDEO_COLUMN_DEFINITIONS: Readonly<Record<MediaVideoColumn, RowColumn>> = 
   uploader: { key: "uploader", label: "Uploaded by", width: "8rem", wide: true },
 };
 
-type RowColumnStyle = CSSProperties & Record<"--media-row-columns" | "--media-row-columns-medium", string>
-  & Partial<Record<"--media-row-columns-narrow", string>>;
+type RowColumnStyle = CSSProperties &
+  Record<"--media-row-columns" | "--media-row-columns-medium", string> &
+  Partial<Record<"--media-row-columns-narrow", string>>;
 
 function fieldColumns(columns: MediaListColumn[]): MediaCardField[] {
   return columns.filter((column): column is MediaCardField => column !== "name");
@@ -120,7 +128,10 @@ function template(thumb: string, columns: readonly RowColumn[]): string {
 function columnStyle(thumb: string, columns: readonly RowColumn[]): RowColumnStyle {
   return {
     "--media-row-columns": template(thumb, columns),
-    "--media-row-columns-medium": template(thumb, columns.filter((column) => !column.wide)),
+    "--media-row-columns-medium": template(
+      thumb,
+      columns.filter((column) => !column.wide),
+    ),
   };
 }
 
@@ -134,12 +145,17 @@ export function videoRowColumnStyle(fields: Record<VideoMediaCardField, boolean>
   const columns = videoColumns(fields);
   return {
     ...columnStyle("4rem", columns),
-    "--media-row-columns-narrow": template("4rem", columns.filter((column) => !column.wide && !column.narrow)),
+    "--media-row-columns-narrow": template(
+      "4rem",
+      columns.filter((column) => !column.wide && !column.narrow),
+    ),
   };
 }
 
 function cellClass(column: RowColumn): string {
-  return ["media-row-cell", column.wide ? "media-row-cell-wide" : "", column.narrow ? "media-row-cell-narrow" : ""].filter(Boolean).join(" ");
+  return ["media-row-cell", column.wide ? "media-row-cell-wide" : "", column.narrow ? "media-row-cell-narrow" : ""]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export interface MediaRowHeaderProps {
@@ -185,7 +201,12 @@ function nextHeaderSort(
 
 // Headings sort only where the surface's backend supports a sort; only the sorted column carries
 // aria-sort and an arrow (the APG sortable table).
-function HeadingLabel({ column, label, sort, surface }: {
+function HeadingLabel({
+  column,
+  label,
+  sort,
+  surface,
+}: {
   column: string;
   label: string;
   sort: MediaRowHeaderProps["sort"];
@@ -210,7 +231,11 @@ function HeadingLabel({ column, label, sort, surface }: {
   );
 }
 
-function ariaSort(column: string, surface: "images" | "video", sort: MediaRowHeaderProps["sort"]): "ascending" | "descending" | undefined {
+function ariaSort(
+  column: string,
+  surface: "images" | "video",
+  sort: MediaRowHeaderProps["sort"],
+): "ascending" | "descending" | undefined {
   if (!sort || headerSortField(column, surface) !== sort.sort) return undefined;
   return sort.direction === "asc" ? "ascending" : "descending";
 }
@@ -230,7 +255,8 @@ export function MediaRowHeader({ fields, pageSelection, sort, surface = "images"
       <div className="media-row-track">
         <span className="media-row-mark-cell" role="columnheader">
           {pageSelection ? (
-            <Checkbox size="compact"
+            <Checkbox
+              size="compact"
               checked={pageSelection.state === "all"}
               className="media-row-mark"
               disabled={pageSelection.disabled}
@@ -239,18 +265,30 @@ export function MediaRowHeader({ fields, pageSelection, sort, surface = "images"
               label="Select this page"
               onChange={(event) => pageSelection.onChange(event.currentTarget.checked)}
             />
-          ) : <span className="sr-only">Selected</span>}
+          ) : (
+            <span className="sr-only">Selected</span>
+          )}
         </span>
-        <span role="columnheader"><span className="sr-only">{video ? "Poster" : "Preview"}</span></span>
+        <span role="columnheader">
+          <span className="sr-only">{video ? "Poster" : "Preview"}</span>
+        </span>
         <span aria-sort={ariaSort("name", surface, sort)} className="media-row-main" role="columnheader">
           <HeadingLabel column="name" label="Name" sort={sort} surface={surface} />
         </span>
         {columns.map((column) => (
-          <span aria-sort={ariaSort(column.key, surface, sort)} className={cellClass(column)} data-column={column.key} key={column.key} role="columnheader">
+          <span
+            aria-sort={ariaSort(column.key, surface, sort)}
+            className={cellClass(column)}
+            data-column={column.key}
+            key={column.key}
+            role="columnheader"
+          >
             <HeadingLabel column={column.key} label={column.label} sort={sort} surface={surface} />
           </span>
         ))}
-        <span className="media-row-actions" role="columnheader"><span className="sr-only">Actions</span></span>
+        <span className="media-row-actions" role="columnheader">
+          <span className="sr-only">Actions</span>
+        </span>
       </div>
     </div>
   );
@@ -318,12 +356,17 @@ interface RowCell {
   meta: string[];
 }
 
-function imageCells(asset: MediaAssetSummary, fields: Record<MediaCardField, boolean>, categoryLabel: (id: string) => string): RowCell[] {
+function imageCells(
+  asset: MediaAssetSummary,
+  fields: Record<MediaCardField, boolean>,
+  categoryLabel: (id: string) => string,
+): RowCell[] {
   const facts = mediaCardFactEntries(asset, { ...fields, updated: true }, categoryLabel);
   return imageColumns(fields).map((column) => {
-    const text = column.key === "updated"
-      ? formatMediaUpdated(asset.updatedAt)
-      : facts.find((fact) => fact.field === column.key)?.text ?? null;
+    const text =
+      column.key === "updated"
+        ? formatMediaUpdated(asset.updatedAt)
+        : (facts.find((fact) => fact.field === column.key)?.text ?? null);
     return { column, cell: text, meta: text ? [text] : [] };
   });
 }
@@ -332,7 +375,8 @@ function imageCells(asset: MediaAssetSummary, fields: Record<MediaCardField, boo
 // the card's words: "Uploaded by NAME" or "Uploader not recorded".
 function videoCells(asset: SourceMediaAssetSummary, fields: Record<VideoMediaCardField, boolean>): RowCell[] {
   const copy = asset.viewingCopy;
-  const duration = copy?.state === "ready" && copy.durationSeconds !== undefined ? formatMediaDuration(copy.durationSeconds) : null;
+  const duration =
+    copy?.state === "ready" && copy.durationSeconds !== undefined ? formatMediaDuration(copy.durationSeconds) : null;
   const size = formatVideoBytes(asset.sizeBytes);
   const updated = formatMediaUpdated(asset.updatedAt);
   const uploader = asset.uploadedBy?.name ?? null;
@@ -342,7 +386,10 @@ function videoCells(asset: SourceMediaAssetSummary, fields: Record<VideoMediaCar
     type: { cell: "Video", meta: ["Video"] },
     size: { cell: size, meta: [size] },
     duration: { cell: duration, meta: duration ? [duration] : [] },
-    rights: { cell: <StatusBadge tone={asset.rightsStatus === "pending" ? "pending" : "success"}>{rights}</StatusBadge>, meta: [rights] },
+    rights: {
+      cell: <StatusBadge tone={asset.rightsStatus === "pending" ? "pending" : "success"}>{rights}</StatusBadge>,
+      meta: [rights],
+    },
     updated: { cell: updated, meta: updated ? [`Updated ${updated}`] : [] },
     tags: { cell: tags, meta: tags ? [`Tags ${tags}`] : [] },
     uploader: {
@@ -362,7 +409,7 @@ function mixedVideoCells(asset: SourceMediaAssetSummary, fields: Record<MediaCar
     updated: formatMediaUpdated(asset.updatedAt),
     tags: asset.tags.length > 0 ? asset.tags.join(", ") : null,
   };
-  return imageColumns(fields).map(column => {
+  return imageColumns(fields).map((column) => {
     const value = values[column.key as MediaCardField];
     return { column, cell: value, meta: value ? [value] : [] };
   });
@@ -417,15 +464,18 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
   } else {
     const image = props.asset;
     cells = imageCells(image, props.fields, props.categoryLabel);
-    thumbnail = image.kind === "image" ? (
-      <AssetImage
-        {...mediaImageSources(image, ROW_THUMB_WIDTH)}
-        alt=""
-        decoding="async"
-        fallback={<Icon name="image" />}
-        loading="lazy"
-      />
-    ) : <Icon name={image.kind === "audio" ? "microphone" : "file"} />;
+    thumbnail =
+      image.kind === "image" ? (
+        <AssetImage
+          {...mediaImageSources(image, ROW_THUMB_WIDTH)}
+          alt=""
+          decoding="async"
+          fallback={<Icon name="image" />}
+          loading="lazy"
+        />
+      ) : (
+        <Icon name={image.kind === "audio" ? "microphone" : "file"} />
+      );
     hoverFacts = imageHoverFacts(image, props.categoryLabel);
     openLabel = mediaTileOpenLabel({ surface: "images", asset: image, favorite });
     rowStyle = mediaRowColumnStyle(props.fields);
@@ -438,15 +488,20 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
   // between facts. Under 54rem the video meta line also holds Original and Updated.
   const factLine = (shown: RowCell[]) => {
     const texts = shown.flatMap((cell) => cell.meta);
-    return texts.length === 0 ? null : texts.map((value, index) => {
-      const more = index < texts.length - 1;
-      return (
-        <span key={index}>
-          <span className="media-row-fact">{value}{more ? <span className="media-row-sep"> ·</span> : null}</span>
-          {more ? " " : null}
-        </span>
-      );
-    });
+    return texts.length === 0
+      ? null
+      : texts.map((value, index) => {
+          const more = index < texts.length - 1;
+          return (
+            <span key={index}>
+              <span className="media-row-fact">
+                {value}
+                {more ? <span className="media-row-sep"> ·</span> : null}
+              </span>
+              {more ? " " : null}
+            </span>
+          );
+        });
   };
   const sub = factLine(cells);
   const subMedium = factLine(cells.filter((cell) => cell.column.wide));
@@ -454,43 +509,56 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
     ? factLine(cells.filter((cell) => cell.column.wide || cell.column.narrow))
     : null;
   const videoStatus = props.surface === "video" ? viewingCopyStatus(props.asset) : null;
-  const actions = actionOverride ?? mediaTileActions({
-    surface,
-    name,
-    favorite: favorite === true,
-    available,
-    selected,
-    canDelete,
-    quickLook,
-    openFullSize,
-    download: download ? mediaTileDownload(props) : undefined,
-    copyFileAddress: props.surface !== "video" && props.asset.kind === "image" && Boolean(props.asset.url),
-    uploader: props.surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,
-  });
+  const actions =
+    actionOverride ??
+    mediaTileActions({
+      surface,
+      name,
+      favorite: favorite === true,
+      available,
+      selected,
+      canDelete,
+      quickLook,
+      openFullSize,
+      download: download ? mediaTileDownload(props) : undefined,
+      copyFileAddress: props.surface !== "video" && props.asset.kind === "image" && Boolean(props.asset.url),
+      uploader: props.surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,
+    });
   const showFavorite = actions.some((action) => action.id === "favorite" && !action.hidden);
-  const menuActions = lockedMenuActions(settledMenuActions([...actions], favorite !== undefined && !favoritePending), actionsDisabled);
-  const favoriteLabel = favorite === undefined
-    ? "Loading favorite"
-    : favoritePending
-      ? "Saving favorite"
-      : favorite ? "Remove from favorites" : "Add to favorites";
+  const menuActions = lockedMenuActions(
+    settledMenuActions([...actions], favorite !== undefined && !favoritePending),
+    actionsDisabled,
+  );
+  const favoriteLabel =
+    favorite === undefined
+      ? "Loading favorite"
+      : favoritePending
+        ? "Saving favorite"
+        : favorite
+          ? "Remove from favorites"
+          : "Add to favorites";
 
   const track = (
     <div className="media-row-track">
       <span className="media-row-mark-cell" role="gridcell">
-        <Checkbox size="compact"
+        <Checkbox
+          size="compact"
           checked={selected}
           className="media-row-mark"
           disabled={actionsDisabled}
           hideLabel
           label={`Select ${name}`}
-          onChange={(event) => onSelectChange(event.currentTarget.checked, {
-            shiftKey: Boolean((event.nativeEvent as MouseEvent).shiftKey),
-          })}
+          onChange={(event) =>
+            onSelectChange(event.currentTarget.checked, {
+              shiftKey: Boolean((event.nativeEvent as MouseEvent).shiftKey),
+            })
+          }
           tabIndex={tabIndex}
         />
       </span>
-      <span className="media-row-thumb" role="gridcell">{thumbnail}</span>
+      <span className="media-row-thumb" role="gridcell">
+        {thumbnail}
+      </span>
       <span className="media-row-main" role="gridcell">
         <HoverCard
           content={<MediaHoverFacts facts={hoverFacts} />}
@@ -509,15 +577,26 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
             {name}
           </button>
         </HoverCard>
-        {props.surface === "video" && props.mixedFields ? <StatusBadge tone="neutral">{originalStatusLabel(props.asset.original)}</StatusBadge> : null}
-        {sub || favorite || videoStatus || (props.surface === "images" && props.asset.kind === "audio" && audioTakeFacts(props.asset).length > 0) ? (
+        {props.surface === "video" && props.mixedFields ? (
+          <StatusBadge tone="neutral">{originalStatusLabel(props.asset.original)}</StatusBadge>
+        ) : null}
+        {sub ||
+        favorite ||
+        videoStatus ||
+        (props.surface === "images" && props.asset.kind === "audio" && audioTakeFacts(props.asset).length > 0) ? (
           <span className="media-row-sub">
-            {props.surface === "images" && props.asset.kind === "audio" ? <span className="media-row-audio-facts">
-              {audioTakeFacts(props.asset).join(" · ")}
-            </span> : null}
-            {videoStatus ? <span className="media-row-sub-status"><StatusBadge tone={videoStatus.tone}>{videoStatus.label}</StatusBadge>
-              {props.surface === "video" && !props.mixedFields ? <StatusBadge tone="neutral">{originalStatusLabel(props.asset.original)}</StatusBadge> : null}
-              {videoStatus.detail ? ` ${videoStatus.detail}` : null}</span> : null}
+            {props.surface === "images" && props.asset.kind === "audio" ? (
+              <span className="media-row-audio-facts">{audioTakeFacts(props.asset).join(" · ")}</span>
+            ) : null}
+            {videoStatus ? (
+              <span className="media-row-sub-status">
+                <StatusBadge tone={videoStatus.tone}>{videoStatus.label}</StatusBadge>
+                {props.surface === "video" && !props.mixedFields ? (
+                  <StatusBadge tone="neutral">{originalStatusLabel(props.asset.original)}</StatusBadge>
+                ) : null}
+                {videoStatus.detail ? ` ${videoStatus.detail}` : null}
+              </span>
+            ) : null}
             {favorite ? (
               <span className="media-row-sub-favorite">
                 <Icon name="heart" />
@@ -533,7 +612,12 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
       </span>
       {cells.map(({ cell, column }) => (
         <span className={cellClass(column)} data-column={column.key} key={column.key} role="gridcell">
-          {cell ?? <><span aria-hidden="true">—</span><span className="sr-only">None</span></>}
+          {cell ?? (
+            <>
+              <span aria-hidden="true">—</span>
+              <span className="sr-only">None</span>
+            </>
+          )}
         </span>
       ))}
       <span className="media-row-actions" role="gridcell">
@@ -557,7 +641,11 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
         ) : null}
         <Menu
           className="media-row-action media-row-more"
-          items={selectionMenu ? mediaMenuItems(selectionMenu.actions, selectionMenu.onAction) : mediaMenuItems(menuActions, onAction)}
+          items={
+            selectionMenu
+              ? mediaMenuItems(selectionMenu.actions, selectionMenu.onAction)
+              : mediaMenuItems(menuActions, onAction)
+          }
           label={selectionMenu ? `More actions: ${selectionMenu.count} items` : `More actions: ${name}`}
           tabIndex={tabIndex}
           tooltip="More actions"
@@ -575,7 +663,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
       data-opened={opened || undefined}
       data-selected={selected || undefined}
       data-selection-mode={selectionMode || undefined}
-      data-surface={props.surface === "video" ? props.mixedFields ? "mixed-video" : "video" : undefined}
+      data-surface={props.surface === "video" ? (props.mixedFields ? "mixed-video" : "video") : undefined}
       role="row"
       style={{ ...style, ...rowStyle }}
     >

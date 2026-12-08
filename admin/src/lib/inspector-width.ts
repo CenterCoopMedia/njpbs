@@ -13,7 +13,9 @@ export interface InspectorWidthBounds {
 }
 
 export const INSPECTOR_WIDTH_BOUNDS: InspectorWidthBounds = {
-  min: INSPECTOR_MIN_REM, max: INSPECTOR_MAX_REM, defaultWidth: INSPECTOR_DEFAULT_REM,
+  min: INSPECTOR_MIN_REM,
+  max: INSPECTOR_MAX_REM,
+  defaultWidth: INSPECTOR_DEFAULT_REM,
 };
 
 export function clampInspectorWidth(rem: number, bounds = INSPECTOR_WIDTH_BOUNDS): number {
@@ -23,14 +25,24 @@ export function clampInspectorWidth(rem: number, bounds = INSPECTOR_WIDTH_BOUNDS
 }
 
 /** The new width for a window-splitter key, or null when the key does not resize. */
-export function stepInspectorWidth(rem: number, key: string, bounds = INSPECTOR_WIDTH_BOUNDS, edge: "left" | "right" = "left"): number | null {
+export function stepInspectorWidth(
+  rem: number,
+  key: string,
+  bounds = INSPECTOR_WIDTH_BOUNDS,
+  edge: "left" | "right" = "left",
+): number | null {
   const step = edge === "left" ? KEY_STEP_REM : -KEY_STEP_REM;
   switch (key) {
-    case "ArrowLeft": return clampInspectorWidth(rem + step, bounds);
-    case "ArrowRight": return clampInspectorWidth(rem - step, bounds);
-    case "Home": return bounds.min;
-    case "End": return bounds.max;
-    default: return null;
+    case "ArrowLeft":
+      return clampInspectorWidth(rem + step, bounds);
+    case "ArrowRight":
+      return clampInspectorWidth(rem - step, bounds);
+    case "Home":
+      return bounds.min;
+    case "End":
+      return bounds.max;
+    default:
+      return null;
   }
 }
 

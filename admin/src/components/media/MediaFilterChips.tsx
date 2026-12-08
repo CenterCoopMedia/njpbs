@@ -45,7 +45,14 @@ function splitLabel(label: string): { property?: string; value: string } {
 // The applied-filter chip row. Focus moves only once the
 // chip list has changed, so a removal the page refuses, for example over unsaved details,
 // leaves focus where it was.
-export function MediaFilterChips({ chips, filterButtonRef, onClearAll, onEdit, onRemove, showClearAllWithOneChip = false }: MediaFilterChipsProps) {
+export function MediaFilterChips({
+  chips,
+  filterButtonRef,
+  onClearAll,
+  onEdit,
+  onRemove,
+  showClearAllWithOneChip = false,
+}: MediaFilterChipsProps) {
   const rowRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<Pending | null>(null);
   const keys = JSON.stringify(chips.map((chip) => chip.key));
@@ -62,7 +69,8 @@ export function MediaFilterChips({ chips, filterButtonRef, onClearAll, onEdit, o
     if (!pending) return;
     const present = new Set<string>(JSON.parse(keys));
     if ("removedKey" in pending && present.has(pending.removedKey)) return;
-    const target = "clearAll" in pending ? { target: "filter" as const } : focusAfterChipRemoval(pending.index, pending.count);
+    const target =
+      "clearAll" in pending ? { target: "filter" as const } : focusAfterChipRemoval(pending.index, pending.count);
     const removers = rowRef.current?.querySelectorAll<HTMLButtonElement>(".ui-chip-remove") ?? [];
     if (target.target === "chip" && removers.length > 0) removers[Math.min(target.index, removers.length - 1)].focus();
     else filterButtonRef.current?.focus();
@@ -76,7 +84,14 @@ export function MediaFilterChips({ chips, filterButtonRef, onClearAll, onEdit, o
   if (chips.length === 0) return null;
 
   return (
-    <div aria-label="Applied filters" className="media-filter-chips" data-fade="none" onScroll={updateFade} ref={rowRef} role="group">
+    <div
+      aria-label="Applied filters"
+      className="media-filter-chips"
+      data-fade="none"
+      onScroll={updateFade}
+      ref={rowRef}
+      role="group"
+    >
       {chips.map((chip, index) => {
         const { property, value } = splitLabel(chip.label);
         return (
@@ -98,8 +113,10 @@ export function MediaFilterChips({ chips, filterButtonRef, onClearAll, onEdit, o
           />
         );
       })}
-      {[...new Set(chips.flatMap((chip) => chip.scopeLabel ? [chip.scopeLabel] : []))].map((label) => (
-        <span className="media-filter-scope" key={label}>{label}</span>
+      {[...new Set(chips.flatMap((chip) => (chip.scopeLabel ? [chip.scopeLabel] : [])))].map((label) => (
+        <span className="media-filter-scope" key={label}>
+          {label}
+        </span>
       ))}
       {chips.length >= 2 || showClearAllWithOneChip ? (
         <Button

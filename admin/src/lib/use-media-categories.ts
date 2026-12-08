@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import type { AuthState } from "../context/authReducer";
-import {
-  cmsListMediaCategories,
-  type MediaCategoryDefinition,
-} from "./functions";
+import { cmsListMediaCategories, type MediaCategoryDefinition } from "./functions";
 import { subscribeMediaCacheIdentity } from "./media-session-cache";
 
 export type MediaCategoryRegistryState =
@@ -62,9 +59,7 @@ function readCache(key: string): { categories: MediaCategoryDefinition[]; fresh:
 
 function readyOrLoading(key: string | null): MediaCategoryRegistryState {
   const hit = key ? readCache(key) : null;
-  return hit
-    ? { status: "ready", categories: hit.categories }
-    : { status: "loading", categories: [] };
+  return hit ? { status: "ready", categories: hit.categories } : { status: "loading", categories: [] };
 }
 
 function loadMediaCategoryRegistry(token: string, key: string) {
@@ -138,9 +133,9 @@ export function useMediaCategories(enabled = true): {
       .catch(() => {
         if (cancelled) return;
         const current = key ? readCache(key) : null;
-        setRegistry(current
-          ? { status: "ready", categories: current.categories }
-          : { status: "error", categories: [] });
+        setRegistry(
+          current ? { status: "ready", categories: current.categories } : { status: "error", categories: [] },
+        );
       });
     return () => {
       cancelled = true;
@@ -154,24 +149,23 @@ export function useMediaCategories(enabled = true): {
   return { state: registry, reload };
 }
 
-export function mediaCategoryLabel(
-  categories: readonly MediaCategoryDefinition[],
-  id: string,
-): string {
+export function mediaCategoryLabel(categories: readonly MediaCategoryDefinition[], id: string): string {
   return categories.find((category) => category.id === id)?.label ?? seededCategoryText(id)?.label ?? id;
 }
 
 // Presentation fallback for pickers without a registry prop. These two descriptions
 // are the existing seed text in functions/lib/media-categories.js, not an access list.
 function seededCategoryText(id: string): { label: string; description: string } | undefined {
-  if (id === "general") return {
-    label: "General",
-    description: "Station-wide media without a more specific editorial category.",
-  };
-  if (id === "staff-profile") return {
-    label: "Staff profiles",
-    description: "Portraits attached to NJ PBS staff and author profiles.",
-  };
+  if (id === "general")
+    return {
+      label: "General",
+      description: "Station-wide media without a more specific editorial category.",
+    };
+  if (id === "staff-profile")
+    return {
+      label: "Staff profiles",
+      description: "Portraits attached to NJ PBS staff and author profiles.",
+    };
   return undefined;
 }
 

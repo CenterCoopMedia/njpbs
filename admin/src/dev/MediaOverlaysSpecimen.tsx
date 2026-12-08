@@ -24,7 +24,10 @@ export function MediaOverlaysSpecimen() {
   const [fields, setFields] = useState({ name: true, size: true, tags: true, uploader: false });
 
   return (
-    <div className="panel" style={{ display: "flex", gap: "var(--cms-space-2)", alignItems: "center", flexWrap: "wrap" }}>
+    <div
+      className="panel"
+      style={{ display: "flex", gap: "var(--cms-space-2)", alignItems: "center", flexWrap: "wrap" }}
+    >
       <button
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -38,36 +41,61 @@ export function MediaOverlaysSpecimen() {
       </button>
       <Menu items={items} label="More actions" />
       <ContextMenuArea items={items} label="Sunset over Newark">
-        <button className="button button-ghost" type="button">Right-click me</button>
+        <button className="button button-ghost" type="button">
+          Right-click me
+        </button>
       </ContextMenuArea>
       <HoverCard
         content={<p>Studio B walkthrough.mp4 · 12:34 · 1.4 GB · studio, b-roll</p>}
         label="Details for Studio B walkthrough"
       >
-        <button className="button button-ghost" type="button">Studio B walkthrough</button>
+        <button className="button button-ghost" type="button">
+          Studio B walkthrough
+        </button>
       </HoverCard>
       <Popover anchorRef={displayRef} label="Display" onOpenChange={setOpen} open={open}>
-        <div style={{ display: "grid", gap: "var(--cms-space-3)", gridTemplateColumns: "auto 1fr", alignItems: "center" }}>
+        <div
+          style={{ display: "grid", gap: "var(--cms-space-3)", gridTemplateColumns: "auto 1fr", alignItems: "center" }}
+        >
           <span>Layout</span>
           <SegmentedControl
             label="Layout"
             onChange={setLayout}
-            options={[{ value: "grid", label: "Grid", icon: "grid" }, { value: "list", label: "List", icon: "columns" }]}
+            options={[
+              { value: "grid", label: "Grid", icon: "grid" },
+              { value: "list", label: "List", icon: "columns" },
+            ]}
             value={layout}
           />
           <span>Thumbnails</span>
           <SegmentedControl
             label="Thumbnails"
             onChange={setSize}
-            options={[{ value: "s", label: "S" }, { value: "m", label: "M" }, { value: "l", label: "L" }]}
+            options={[
+              { value: "s", label: "S" },
+              { value: "m", label: "M" },
+              { value: "l", label: "L" },
+            ]}
             value={size}
           />
           <span>Show fields</span>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
             <Checkbox checked disabled label="Name" onChange={() => {}} />
-            <Checkbox checked={fields.size} label="Size" onChange={() => setFields({ ...fields, size: !fields.size })} />
-            <Checkbox checked={fields.tags} label="Tags" onChange={() => setFields({ ...fields, tags: !fields.tags })} />
-            <Checkbox checked={fields.uploader} label="Uploader" onChange={() => setFields({ ...fields, uploader: !fields.uploader })} />
+            <Checkbox
+              checked={fields.size}
+              label="Size"
+              onChange={() => setFields({ ...fields, size: !fields.size })}
+            />
+            <Checkbox
+              checked={fields.tags}
+              label="Tags"
+              onChange={() => setFields({ ...fields, tags: !fields.tags })}
+            />
+            <Checkbox
+              checked={fields.uploader}
+              label="Uploader"
+              onChange={() => setFields({ ...fields, uploader: !fields.uploader })}
+            />
           </div>
         </div>
       </Popover>

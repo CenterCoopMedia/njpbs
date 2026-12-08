@@ -8,7 +8,10 @@ import { HomeShelfLayoutsGallery } from "./HomeShelfLayoutsGallery";
 import { HomeV2ParitySpecimen } from "./HomeV2ParitySpecimen";
 import homeNewsletterCopy from "../../../site/tests/fixtures/home-sources/newsletter-public-copy.json";
 import homeNewscastFixture from "../../../site/tests/fixtures/home-sources/newscast-documented-schema.json";
-import { adaptLatestHomeNewscast, HOME_NEWSCAST_ASSETS_URL } from "../../../packages/content-core/src/home-newscast-source";
+import {
+  adaptLatestHomeNewscast,
+  HOME_NEWSCAST_ASSETS_URL,
+} from "../../../packages/content-core/src/home-newscast-source";
 import { createHomeNewsletterSnapshot } from "../../../packages/content-core/src/home-service-sources";
 import type { SettingsPublicationReceipt } from "../lib/functions";
 import { SettingsPublicationStatus } from "../components/SettingsPublicationStatus";
@@ -17,7 +20,10 @@ import { ContextualControlsSpecimen } from "./ContextualControlsSpecimen";
 import type { HomeShortcutId } from "../lib/home-shortcuts";
 import homeSelectionFixture from "../../../site/tests/fixtures/home-v2-selections.json";
 import homeCurrentCatalogFixture from "../../../site/tests/fixtures/home-v2-current-catalog.json";
-import { homeCatalogJson, readHomeEditorialSourceReceipt } from "../../../packages/content-core/src/home-source-catalog";
+import {
+  homeCatalogJson,
+  readHomeEditorialSourceReceipt,
+} from "../../../packages/content-core/src/home-source-catalog";
 import { HomeShortcuts } from "../components/HomeShortcuts";
 import { EditorStructureSpecimen } from "./EditorStructureSpecimen";
 import supportLayoutFixture from "../../tests/fixtures/support-page.json";
@@ -51,7 +57,12 @@ import { MediaFilterPopoverSpecimen } from "./MediaFilterPopoverSpecimen";
 import { MediaDisplayPopoverSpecimen } from "./MediaDisplayPopoverSpecimen";
 import { MediaSavedViewsSpecimen } from "./MediaSavedViewsSpecimen";
 import { MediaListRowSpecimen, MediaTileSpecimen } from "./MediaTileSpecimen";
-import { MediaContextMenuSpecimen, MediaGridKeyboardSpecimen, MediaListLayoutSpecimen, MediaSelectionBarSpecimen } from "./MediaGridSpecimen";
+import {
+  MediaContextMenuSpecimen,
+  MediaGridKeyboardSpecimen,
+  MediaListLayoutSpecimen,
+  MediaSelectionBarSpecimen,
+} from "./MediaGridSpecimen";
 import { QuickLook, type QuickLookItem } from "../components/media/QuickLook";
 import { ImageViewerSpecimen } from "./ImageViewerSpecimen";
 import { MediaFullViewerSpecimen } from "./MediaFullViewerSpecimen";
@@ -59,15 +70,21 @@ import { MediaRefinementSpecimen } from "./MediaRefinementSpecimen";
 import { MediaDropOverlayGallery, MediaUploadSheetGallery, MediaUploadTrayGallery } from "./GalleryUploadSpecimens";
 import { analyticsFixture } from "./analytics-fixture";
 const loadAnalyticsFixture = async () => analyticsFixture;
-const loadAnalyticsPartial = async () => ({ ...analyticsFixture, ga4: { status: "not_configured" as const, message: "GA4 reporting access is pending.", data: null } });
-const loadAnalyticsUnavailable = async () => ({ ...analyticsFixture, ga4: { status: "unavailable" as const, message: "Audience reporting is temporarily unavailable.", data: null } });
+const loadAnalyticsPartial = async () => ({
+  ...analyticsFixture,
+  ga4: { status: "not_configured" as const, message: "GA4 reporting access is pending.", data: null },
+});
+const loadAnalyticsUnavailable = async () => ({
+  ...analyticsFixture,
+  ga4: { status: "unavailable" as const, message: "Audience reporting is temporarily unavailable.", data: null },
+});
 const loadAnalyticsLimited = async () => {
   const fixture = structuredClone(analyticsFixture);
   fixture.ga4.data!.hasPreviousBaseline = false;
   const edge = fixture.cloudflare.data!;
   edge.complete = false;
   edge.period.start = "2026-08-25";
-  edge.daily = edge.daily.filter(row => row.date >= edge.period.start);
+  edge.daily = edge.daily.filter((row) => row.date >= edge.period.start);
   const requests = edge.daily.reduce((total, row) => total + row.requests, 0);
   const bytes = edge.daily.reduce((total, row) => total + row.bytes, 0);
   const cachedRequests = Math.round(requests * 0.7);
@@ -89,23 +106,53 @@ const loadAnalyticsLimited = async () => {
 };
 const loadAnalyticsZero = async () => {
   const fixture = structuredClone(analyticsFixture);
-  const audience = fixture.ga4.data!, edge = fixture.cloudflare.data!, email = fixture.mailchimp.data!;
+  const audience = fixture.ga4.data!,
+    edge = fixture.cloudflare.data!,
+    email = fixture.mailchimp.data!;
   audience.hasPreviousBaseline = false;
-  audience.totals = { activeUsers: 0, newUsers: 0, sessions: 0, views: 0, engagedSessions: 0, engagementRate: 0, averageSessionDuration: 0 };
-  audience.daily = []; audience.pages = []; audience.channels = []; audience.sources = [];
-  audience.landingPages = []; audience.regions = []; audience.countries = []; audience.devices = []; audience.events = [];
+  audience.totals = {
+    activeUsers: 0,
+    newUsers: 0,
+    sessions: 0,
+    views: 0,
+    engagedSessions: 0,
+    engagementRate: 0,
+    averageSessionDuration: 0,
+  };
+  audience.daily = [];
+  audience.pages = [];
+  audience.channels = [];
+  audience.sources = [];
+  audience.landingPages = [];
+  audience.regions = [];
+  audience.countries = [];
+  audience.devices = [];
+  audience.events = [];
   edge.totals = { requests: 0, bytes: 0, cachedRequests: 0, cacheHitRate: 0, errors: 0 };
-  edge.daily = []; edge.statuses = []; edge.cache = [];
+  edge.daily = [];
+  edge.statuses = [];
+  edge.cache = [];
   email.audience = { subscribed: 0, unsubscribed: 0, cleaned: 0 };
-  email.totals = { sent: 0, delivered: 0, uniqueClicks: 0, clickRate: 0, uniqueOpens: 0, openRate: 0, unsubscribes: 0, bounces: 0 };
-  email.campaigns = []; email.totalCampaigns = 0; email.growth = [];
+  email.totals = {
+    sent: 0,
+    delivered: 0,
+    uniqueClicks: 0,
+    clickRate: 0,
+    uniqueOpens: 0,
+    openRate: 0,
+    unsubscribes: 0,
+    bounces: 0,
+  };
+  email.campaigns = [];
+  email.totalCampaigns = 0;
+  email.growth = [];
   return fixture;
 };
 function AnalyticsRecoverySpecimen({ failFirst = false }: { failFirst?: boolean }) {
   const [load] = useState(() => {
     let calls = 0;
     return async (_days: number, signal: AbortSignal) => {
-      await new Promise(resolve => setTimeout(resolve, 500));
+      await new Promise((resolve) => setTimeout(resolve, 500));
       if (signal.aborted) throw new Error("Request canceled");
       calls += 1;
       if (calls === (failFirst ? 1 : 2)) throw new Error("Synthetic transport failure");
@@ -151,15 +198,19 @@ import { BootstrapView } from "../components/BootstrapView";
 // So this never reaches admin/dist and never ships. If that config gains an explicit input
 // list, this file has to be kept out of it.
 
-import { StrictMode, Suspense, type ComponentProps, type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  StrictMode,
+  Suspense,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
-import {
-  EditorWorkspace,
-  type LoadedRecord,
-  type PageContent,
-  type Surface,
-} from "../components/EditorWorkspace";
+import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } from "../components/EditorWorkspace";
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
 import { PluginsSurface } from "../routes/PluginsRoute";
@@ -169,7 +220,10 @@ import { RecordList, type RecordListPage } from "../components/RecordList";
 import { UsersTableSkeleton } from "../components/UsersTab";
 import { ContentStudioSkeleton } from "../components/EditorSkeleton";
 import { eligibleNavDestinations } from "../lib/nav-destinations";
-import { NAVIGATION_PREFERENCES_VERSION, type NavigationPreferences as StoredNavigationPreferences } from "../lib/navigation-preferences";
+import {
+  NAVIGATION_PREFERENCES_VERSION,
+  type NavigationPreferences as StoredNavigationPreferences,
+} from "../lib/navigation-preferences";
 import type { CustomNavItem } from "../lib/custom-navigation";
 import type { NavigationShare } from "../lib/navigation-shares";
 import { StaffLevelsTable, type AdminUserRecord } from "../components/StaffLevelsTable";
@@ -212,10 +266,7 @@ import type {
   UpdateMediaMetadataResponse,
 } from "../lib/functions";
 import type { EditorLockClient } from "../lib/editor-locks";
-import type {
-  SavedContentView,
-  SavedContentViewMutation,
-} from "../lib/saved-content-views";
+import type { SavedContentView, SavedContentViewMutation } from "../lib/saved-content-views";
 import { can, type Principal } from "../../../packages/content-core/src/rbac";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
 import { pageCompositionSeed } from "../../../packages/content-core/src/page-composition-seeds";
@@ -263,17 +314,10 @@ import homeNews from "../../../site/src/data/spotlight-news.json";
 import { RichTextEditor } from "../components/RichTextEditor";
 import { ControlPresentationProvider } from "../context/ControlPresentationContext";
 import { SuccessNoticeProvider } from "../components/ui/SuccessNoticeRegion";
-import {
-  CONTROL_PRESENTATIONS,
-  type ControlPresentation,
-} from "../lib/control-presentation";
+import { CONTROL_PRESENTATIONS, type ControlPresentation } from "../lib/control-presentation";
 import type { GallerySpecimen } from "../lib/visual-specimens";
 import { normalizeGeneratedIds } from "../lib/visual-id-normalization";
-import type {
-  EditorField,
-  RecordKind,
-  SectionId,
-} from "../../../packages/content-core/src/editor-admin";
+import type { EditorField, RecordKind, SectionId } from "../../../packages/content-core/src/editor-admin";
 import "../styles.css";
 import "../content-scan-flow.css";
 import "../cms-workspace.css";
@@ -357,9 +401,7 @@ const publisher: Principal = { id: "pu", grants: [{ role: "editor", tier: "publi
 const CONTRIBUTOR_REQUIRED_NAVIGATION = {
   custom: [],
   version: NAVIGATION_PREFERENCES_VERSION,
-  order: eligibleNavDestinations(contributor).map(
-    (destination) => destination.id,
-  ),
+  order: eligibleNavDestinations(contributor).map((destination) => destination.id),
   hidden: eligibleNavDestinations(contributor)
     .filter((destination) => destination.required !== true)
     .map((destination) => destination.id),
@@ -379,11 +421,23 @@ const CUSTOM_NAVIGATION_FIXTURE: StoredNavigationPreferences = {
   hidden: [],
   custom: [
     STATION_REFERENCE,
-    { id: "custom:post", kind: "link", label: "Sample post", icon: "file", destination: { kind: "post", id: "sample-post" } },
-    { id: "custom:section", kind: "section", label: "My desk", icon: "folder", links: [
-      { id: "custom:home", kind: "link", label: "Edit home page", destination: { kind: "page", id: "home" } },
-      { id: "custom:pages", kind: "link", label: "Page directory", destination: { kind: "url", url: "/content" } },
-    ] },
+    {
+      id: "custom:post",
+      kind: "link",
+      label: "Sample post",
+      icon: "file",
+      destination: { kind: "post", id: "sample-post" },
+    },
+    {
+      id: "custom:section",
+      kind: "section",
+      label: "My desk",
+      icon: "folder",
+      links: [
+        { id: "custom:home", kind: "link", label: "Edit home page", destination: { kind: "page", id: "home" } },
+        { id: "custom:pages", kind: "link", label: "Page directory", destination: { kind: "url", url: "/content" } },
+      ],
+    },
   ],
 };
 
@@ -406,14 +460,26 @@ const SHARED_ACCOUNT_SHARES: NavigationShare[] = [
     ownerUid: "ed",
     ownerName: "Sample editor",
     status: "active",
-    item: { id: "custom:handbook", kind: "link", label: "Newsroom handbook", icon: "link", destination: { kind: "url", url: "https://example.test/handbook" } },
+    item: {
+      id: "custom:handbook",
+      kind: "link",
+      label: "Newsroom handbook",
+      icon: "link",
+      destination: { kind: "url", url: "https://example.test/handbook" },
+    },
   },
   {
     id: "custom:notes",
     ownerUid: "ed",
     ownerName: "Sample editor",
     status: "active",
-    item: { id: "custom:notes", kind: "link", label: "Desk notes", icon: "file", destination: { kind: "url", url: "/resources" } },
+    item: {
+      id: "custom:notes",
+      kind: "link",
+      label: "Desk notes",
+      icon: "file",
+      destination: { kind: "url", url: "/resources" },
+    },
   },
   {
     id: "custom:retired",
@@ -421,21 +487,35 @@ const SHARED_ACCOUNT_SHARES: NavigationShare[] = [
     ownerName: "Sample editor",
     status: "removed",
     removedReason: "unshared",
-    item: { id: "custom:retired", kind: "link", label: "Old bulletin", icon: "file", destination: { kind: "url", url: "https://example.test/bulletin" } },
+    item: {
+      id: "custom:retired",
+      kind: "link",
+      label: "Old bulletin",
+      icon: "file",
+      destination: { kind: "url", url: "https://example.test/bulletin" },
+    },
   },
 ];
 
 function SharedOwnerRemovalGallery() {
   const [removed, setRemoved] = useState(false);
-  const shares = SHARED_ACCOUNT_SHARES.map((share): NavigationShare => (
+  const shares = SHARED_ACCOUNT_SHARES.map((share): NavigationShare =>
     removed && share.ownerUid === "ed" && share.status === "active"
       ? { ...share, status: "removed", removedReason: "owner_removed" }
-      : share
-  ));
-  return <>
-    <button type="button" disabled={removed} onClick={() => setRemoved(true)}>Simulate owner losing staff access</button>
-    <ShellSpecimen initialEntry="/account/settings" navigation={SHARED_ACCOUNT_NAVIGATION} navigationShares={shares} />
-  </>;
+      : share,
+  );
+  return (
+    <>
+      <button type="button" disabled={removed} onClick={() => setRemoved(true)}>
+        Simulate owner losing staff access
+      </button>
+      <ShellSpecimen
+        initialEntry="/account/settings"
+        navigation={SHARED_ACCOUNT_NAVIGATION}
+        navigationShares={shares}
+      />
+    </>
+  );
 }
 
 const SERVICE_COMPOSITION_PAGES = [
@@ -551,11 +631,7 @@ const HOME_RECORDS: NewsroomRecord[] = [
   },
 ];
 
-const HOME_SELECTION = selectLibraryRecords(
-  HOME_RECORDS,
-  DEFAULT_CONTENT_QUERY,
-  "sa",
-);
+const HOME_SELECTION = selectLibraryRecords(HOME_RECORDS, DEFAULT_CONTENT_QUERY, "sa");
 
 const LIBRARY_RECORDS: ContentRecordSummary[] = [
   {
@@ -654,9 +730,7 @@ const loadSavedDraft = async (pageId: PublicPageId): Promise<PageContent> => {
     version: 4,
   };
 };
-const loadServiceComposition = async (
-  pageId: PublicPageId,
-): Promise<PageContent> => {
+const loadServiceComposition = async (pageId: PublicPageId): Promise<PageContent> => {
   const seed = pageCompositionSeed(pageId);
   if (!seed) throw new Error(`Missing ${pageId} composition seed`);
   return {
@@ -745,11 +819,7 @@ const saveConflicts = async (): Promise<PageContent> => {
     status: 409,
   });
 };
-const saveOk = async (
-  _pageId: unknown,
-  _section: unknown,
-  blocks: AdminBlock[],
-): Promise<PageContent> => ({
+const saveOk = async (_pageId: unknown, _section: unknown, blocks: AdminBlock[]): Promise<PageContent> => ({
   blocks,
   version: 2,
 });
@@ -772,9 +842,7 @@ const GALLERY_SPONSORS = Array.from({ length: 63 }, (_, index) => ({
   updatedAt: `2026-07-${String(19 - (index % 18)).padStart(2, "0")}T14:30:00.000Z`,
 }));
 const listSponsors = async (_kind: RecordKind, page: number) => {
-  const pageCount = Math.ceil(
-    GALLERY_SPONSORS.length / GALLERY_SPONSOR_PAGE_SIZE,
-  );
+  const pageCount = Math.ceil(GALLERY_SPONSORS.length / GALLERY_SPONSOR_PAGE_SIZE);
   const safePage = Math.min(Math.max(page, 1), pageCount);
   const start = (safePage - 1) * GALLERY_SPONSOR_PAGE_SIZE;
   return {
@@ -837,13 +905,17 @@ const MOBILE_POST_BLOCKS: AdminBlock[] = [
     data: {
       content: {
         type: "doc",
-        content: [{
-          type: "paragraph",
-          content: [{
-            type: "text",
-            text: "A newsroom article follows the image. Contact newsroom@example.org for more information.",
-          }],
-        }],
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: "A newsroom article follows the image. Contact newsroom@example.org for more information.",
+              },
+            ],
+          },
+        ],
       },
     },
   },
@@ -873,10 +945,7 @@ const loadArchivedPost = async (): Promise<LoadedRecord> => ({
     publiclyVisible: false,
   },
 });
-const saveSponsor = async (
-  _kind: unknown,
-  record: Record<string, unknown>,
-) => ({
+const saveSponsor = async (_kind: unknown, record: Record<string, unknown>) => ({
   ...record,
   version: 5,
 });
@@ -919,11 +988,7 @@ const loadAssignableStaff = async () => [
   { id: "sa", label: "Sue Super (sue@example.org)" },
   { id: "ed", label: "Evan Editor (evan@example.org)" },
 ];
-const assignSponsor = async (request: {
-  id: string;
-  baseVersion: number;
-  assignee: string | null;
-}) => ({
+const assignSponsor = async (request: { id: string; baseVersion: number; assignee: string | null }) => ({
   id: request.id,
   type: "sponsor",
   version: request.baseVersion + 1,
@@ -933,20 +998,16 @@ const assignSponsor = async (request: {
   assignee: request.assignee,
   updatedBy: "sa",
 });
-const assignPost = async (request: {
-  id: string;
-  baseVersion: number;
-  assignee: string | null;
-}) => ({
+const assignPost = async (request: { id: string; baseVersion: number; assignee: string | null }) => ({
   ...GALLERY_POST_RECORD,
   id: request.id,
   version: request.baseVersion + 1,
   assignee: request.assignee,
   updatedBy: "sa",
 });
-const transitionGalleryPost: NonNullable<
-  ComponentProps<typeof EditorWorkspace>["transitionContent"]
-> = async (request) => ({
+const transitionGalleryPost: NonNullable<ComponentProps<typeof EditorWorkspace>["transitionContent"]> = async (
+  request,
+) => ({
   success: true,
   collection: request.collection,
   id: request.id,
@@ -967,19 +1028,13 @@ const loadSavedLibraryViews = async (): Promise<SavedContentView[]> => [
     query: "sort=updatedAt&status=approved&v=1",
   },
 ];
-const mutateLibraryViews = async (
-  mutation: SavedContentViewMutation,
-): Promise<SavedContentView[]> => {
+const mutateLibraryViews = async (mutation: SavedContentViewMutation): Promise<SavedContentView[]> => {
   const current = await loadSavedLibraryViews();
-  return mutation.type === "add"
-    ? [...current, mutation.view]
-    : current.filter((view) => view.id !== mutation.id);
+  return mutation.type === "add" ? [...current, mutation.view] : current.filter((view) => view.id !== mutation.id);
 };
 
 const saveNever = (): Promise<PageContent> => new Promise(() => {});
-const archiveLibraryRecords = async (
-  items: BulkArchiveItem[],
-): Promise<BulkArchiveResponse> => {
+const archiveLibraryRecords = async (items: BulkArchiveItem[]): Promise<BulkArchiveResponse> => {
   const outcomes = items.map((item, index) =>
     index === 1
       ? { id: item.id, status: "conflict" as const }
@@ -993,11 +1048,9 @@ const archiveLibraryRecords = async (
     success: true,
     outcomes,
     counts: {
-      archived: outcomes.filter((outcome) => outcome.status === "archived")
-        .length,
+      archived: outcomes.filter((outcome) => outcome.status === "archived").length,
       already_archived: 0,
-      conflict: outcomes.filter((outcome) => outcome.status === "conflict")
-        .length,
+      conflict: outcomes.filter((outcome) => outcome.status === "conflict").length,
       missing: 0,
       failed: 0,
     },
@@ -1006,10 +1059,7 @@ const archiveLibraryRecords = async (
 
 const EDITOR_GALLERY_MEDIA = GALLERY_MEDIA.filter((asset) => {
   const resource = { section: asset.category };
-  return (
-    can(editor, "media.upload", resource) ||
-    can(editor, "media.manage", resource)
-  );
+  return can(editor, "media.upload", resource) || can(editor, "media.manage", resource);
 });
 
 const GALLERY_ACTIVITY: AuditEntry[] = [
@@ -1081,8 +1131,7 @@ const loadEmptyGalleryActivity = async (): Promise<ListAuditResponse> => ({
   nextCursor: null,
 });
 
-const loadPendingGalleryActivity = (): Promise<ListAuditResponse> =>
-  new Promise(() => {});
+const loadPendingGalleryActivity = (): Promise<ListAuditResponse> => new Promise(() => {});
 
 const loadFailedGalleryActivity = async (): Promise<ListAuditResponse> => {
   throw new Error("Audit service unavailable");
@@ -1097,8 +1146,7 @@ const queryGalleryMedia = async (
     (asset) =>
       asset.kind !== "audio" &&
       (query.kinds.length === 0 || query.kinds.includes(asset.kind)) &&
-      (query.categories.length === 0 ||
-        query.categories.includes(asset.category)) &&
+      (query.categories.length === 0 || query.categories.includes(asset.category)) &&
       (search === "" ||
         [asset.id, asset.name, asset.originalName, asset.credit, ...asset.tags]
           .filter((value): value is string => typeof value === "string")
@@ -1122,33 +1170,39 @@ const queryGalleryMedia = async (
     ),
     kindCounts: {
       image: availableMedia.filter((asset) => asset.kind === "image").length,
-      document: availableMedia.filter((asset) => asset.kind === "document")
-        .length,
+      document: availableMedia.filter((asset) => asset.kind === "document").length,
     },
   };
 };
 
-const loadGalleryMedia: MediaPickerLoader = query => queryGalleryMedia(query);
+const loadGalleryMedia: MediaPickerLoader = (query) => queryGalleryMedia(query);
 
 // Cursor response fixtures exercise the production shared surfaces without live credentials.
 const loadIndexedGalleryMedia = async (query: MediaListQuery): Promise<ListMediaResponse> => {
   if (query.assetIds) return loadGalleryMedia(query);
-  const images = GALLERY_MEDIA.filter(asset => asset.kind === "image");
+  const images = GALLERY_MEDIA.filter((asset) => asset.kind === "image");
   const records = Array.from({ length: 3 }, (_, index) => ({
-    ...images[index % images.length], id: `indexed-gallery-${index}`, name: `Station image ${index + 1}`,
+    ...images[index % images.length],
+    id: `indexed-gallery-${index}`,
+    name: `Station image ${index + 1}`,
   }));
   const continuing = !query.cursor;
   const empty = query.q === "empty" || (!continuing && query.q === "tail");
   return {
-    success: true, paging: "cursor", records: empty ? [] : continuing ? records.slice(0, 2) : records.slice(2),
+    success: true,
+    paging: "cursor",
+    records: empty ? [] : continuing ? records.slice(0, 2) : records.slice(2),
     nextCursor: continuing ? "G".repeat(32) : null,
     total: continuing ? null : query.q === "empty" ? 0 : query.q === "tail" ? 2 : 3,
-    allCount: null, page: query.page, pageCount: null, categoryCounts: null, kindCounts: null,
+    allCount: null,
+    page: query.page,
+    pageCount: null,
+    categoryCounts: null,
+    kindCounts: null,
   };
 };
 
-const loadEditorGalleryMedia = (query: MediaListQuery) =>
-  queryGalleryMedia(query, EDITOR_GALLERY_MEDIA);
+const loadEditorGalleryMedia = (query: MediaListQuery) => queryGalleryMedia(query, EDITOR_GALLERY_MEDIA);
 
 const GALLERY_CONTAINMENT_BLOCK: AdminBlock = {
   id: "gallery-containment",
@@ -1213,129 +1267,295 @@ const homeCanvasBlocks = homeCompositionDefaults() as AdminBlock[];
 // Committed gallery data, already shaped as public cards. Do not import the
 // Astro loader: isolated Admin checks do not install the site's dependencies.
 const homeCanvasSources: HomeSourceSnapshot = {
-  heroCatalog: [{ id: "gallery-hero-post", source: "cms_posts", title: "Explore the Garden State", summary: "Local gallery fixture",
-    image: { url: "https://example.test/hero-artwork.svg", width: 1600, height: 900 },
-    href: "/posts/explore-the-garden-state/", categories: [], tags: [], byline: "Gallery reporter" }],
+  heroCatalog: [
+    {
+      id: "gallery-hero-post",
+      source: "cms_posts",
+      title: "Explore the Garden State",
+      summary: "Local gallery fixture",
+      image: { url: "https://example.test/hero-artwork.svg", width: 1600, height: 900 },
+      href: "/posts/explore-the-garden-state/",
+      categories: [],
+      tags: [],
+      byline: "Gallery reporter",
+    },
+  ],
   schemaVersion: 1,
   publication: { buildBatchId: "gallery-home", generation: 1, commitSha: "0".repeat(40) },
   pbs: {
-    source: "media-manager", checkedAt: homePrograms.checkedAt,
-    featured: homePrograms.cards.slice(0, 8), more: homePrograms.cards.slice(8, 24),
+    source: "media-manager",
+    checkedAt: homePrograms.checkedAt,
+    featured: homePrograms.cards.slice(0, 8),
+    more: homePrograms.cards.slice(8, 24),
   },
   spotlight: { source: "spotlight-rss", checkedAt: homeNews.checkedAt, cards: homeNews.cards.slice(0, 8) },
 };
 const loadHomeCanvasSources = async () => homeCanvasSources;
-const unavailableHomeCanvasSources = async () => { throw new Error("The published Home cards could not be loaded. Your page edits are still available."); };
+const unavailableHomeCanvasSources = async () => {
+  throw new Error("The published Home cards could not be loaded. Your page edits are still available.");
+};
 const saveHomeCanvas = async () => undefined;
 
 function HomeCanvasGallery({ unavailable = false }: { unavailable?: boolean }) {
-  return <BlockEditor section="home" pageId="home" homeCompositionVersion={1}
-    initialBlocks={homeCanvasBlocks} commandsInline onSave={saveHomeCanvas}
-    allowConflictOverwrite={false} loadMedia={loadGalleryMedia}
-    loadHomeSources={unavailable ? unavailableHomeCanvasSources : loadHomeCanvasSources} />;
+  return (
+    <BlockEditor
+      section="home"
+      pageId="home"
+      homeCompositionVersion={1}
+      initialBlocks={homeCanvasBlocks}
+      commandsInline
+      onSave={saveHomeCanvas}
+      allowConflictOverwrite={false}
+      loadMedia={loadGalleryMedia}
+      loadHomeSources={unavailable ? unavailableHomeCanvasSources : loadHomeCanvasSources}
+    />
+  );
 }
 
 const loadHomeNewsletterGallerySources = async () => {
   const art = new URLSearchParams(window.location.search).get("homeNewsletterArt");
   const unavailable = new URLSearchParams(window.location.search).get("homeNewsletterSource") === "error";
   const newscastState = new URLSearchParams(window.location.search).get("homeNewscastSource");
-  const newscast = newscastState ? adaptLatestHomeNewscast(newscastState === "error" ? { status: "error" } : {
-    status: "ready", source: "pbs_media_manager", requestUrl: HOME_NEWSCAST_ASSETS_URL,
-    checkedAt: homeCurrentCatalogFixture.catalog.cutoffAt, complete: true,
-    response: newscastState === "empty" || newscastState === "withdrawn" ? { data: [], links: { next: null } } : homeNewscastFixture,
-  }, homeCurrentCatalogFixture.catalog.cutoffAt,
-  newscastState === "withdrawn" ? "a22562ab-3442-42e7-a9e4-192c2d0bd190" : undefined) : undefined;
-  const catalog = { ...homeCurrentCatalogFixture.catalog, services: { newsletters: unavailable ? { status: "error" as const } : createHomeNewsletterSnapshot([{
-    id: "gallery-newsletter", kind: "newsletter", href: null, sourceVersion: 1,
-    newsletter: { card: { title: homeNewsletterCopy.title, summary: homeNewsletterCopy.summary, signupUrl: homeNewsletterCopy.signupUrl,
-      imageAlt: art === "meaningful" ? 'Approved "Newsletter" artwork' : homeNewsletterCopy.image.alt },
-      ...(art === "none" ? {} : { image: { url: homeNewsletterCopy.image.url } }) },
-  }], homeCurrentCatalogFixture.catalog.cutoffAt, homeCurrentCatalogFixture.catalog.cutoffAt),
-    ...(newscast ? { newscast } : {}),
-  } };
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(homeCatalogJson(catalog)))), byte => byte.toString(16).padStart(2, "0")).join("");
-  return { ...homeCanvasSources, publication: { ...homeCurrentCatalogFixture.receipt },
-    editorial: readHomeEditorialSourceReceipt({ catalog, receipt: { ...homeCurrentCatalogFixture.receipt, digest } }) };
+  const newscast = newscastState
+    ? adaptLatestHomeNewscast(
+        newscastState === "error"
+          ? { status: "error" }
+          : {
+              status: "ready",
+              source: "pbs_media_manager",
+              requestUrl: HOME_NEWSCAST_ASSETS_URL,
+              checkedAt: homeCurrentCatalogFixture.catalog.cutoffAt,
+              complete: true,
+              response:
+                newscastState === "empty" || newscastState === "withdrawn"
+                  ? { data: [], links: { next: null } }
+                  : homeNewscastFixture,
+            },
+        homeCurrentCatalogFixture.catalog.cutoffAt,
+        newscastState === "withdrawn" ? "a22562ab-3442-42e7-a9e4-192c2d0bd190" : undefined,
+      )
+    : undefined;
+  const catalog = {
+    ...homeCurrentCatalogFixture.catalog,
+    services: {
+      newsletters: unavailable
+        ? { status: "error" as const }
+        : createHomeNewsletterSnapshot(
+            [
+              {
+                id: "gallery-newsletter",
+                kind: "newsletter",
+                href: null,
+                sourceVersion: 1,
+                newsletter: {
+                  card: {
+                    title: homeNewsletterCopy.title,
+                    summary: homeNewsletterCopy.summary,
+                    signupUrl: homeNewsletterCopy.signupUrl,
+                    imageAlt: art === "meaningful" ? 'Approved "Newsletter" artwork' : homeNewsletterCopy.image.alt,
+                  },
+                  ...(art === "none" ? {} : { image: { url: homeNewsletterCopy.image.url } }),
+                },
+              },
+            ],
+            homeCurrentCatalogFixture.catalog.cutoffAt,
+            homeCurrentCatalogFixture.catalog.cutoffAt,
+          ),
+      ...(newscast ? { newscast } : {}),
+    },
+  };
+  const digest = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(homeCatalogJson(catalog)))),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return {
+    ...homeCanvasSources,
+    publication: { ...homeCurrentCatalogFixture.receipt },
+    editorial: readHomeEditorialSourceReceipt({ catalog, receipt: { ...homeCurrentCatalogFixture.receipt, digest } }),
+  };
 };
 function HomeV2ArrangementGallery() {
   const [saved, setSaved] = useState(homeCanvasBlocks);
   const [reopen, setReopen] = useState(0);
-  return <>
-    <Button onClick={() => setReopen(value => value + 1)}>Reopen saved Home</Button>
-    <BlockEditor key={reopen} section="home" pageId="home" homeCompositionVersion={2}
-      initialBlocks={saved} commandsInline onSave={async blocks => { setSaved(blocks); }}
-      allowConflictOverwrite={false} loadMedia={loadGalleryMedia} loadHomeSources={loadHomeNewsletterGallerySources} allowIncomplete />
-    <output hidden data-home-v2-reopen={reopen} data-home-v2-saved={JSON.stringify(saved)} />
-  </>;
+  return (
+    <>
+      <Button onClick={() => setReopen((value) => value + 1)}>Reopen saved Home</Button>
+      <BlockEditor
+        key={reopen}
+        section="home"
+        pageId="home"
+        homeCompositionVersion={2}
+        initialBlocks={saved}
+        commandsInline
+        onSave={async (blocks) => {
+          setSaved(blocks);
+        }}
+        allowConflictOverwrite={false}
+        loadMedia={loadGalleryMedia}
+        loadHomeSources={loadHomeNewsletterGallerySources}
+        allowIncomplete
+      />
+      <output hidden data-home-v2-reopen={reopen} data-home-v2-saved={JSON.stringify(saved)} />
+    </>
+  );
 }
 
-const homeSelectionSources = { ...homeCanvasSources, publication: {
-  buildBatchId: homeCurrentCatalogFixture.receipt.buildBatchId, generation: 22, commitSha: "a".repeat(40),
-}, editorial: readHomeEditorialSourceReceipt(homeCurrentCatalogFixture) };
+const homeSelectionSources = {
+  ...homeCanvasSources,
+  publication: {
+    buildBatchId: homeCurrentCatalogFixture.receipt.buildBatchId,
+    generation: 22,
+    commitSha: "a".repeat(40),
+  },
+  editorial: readHomeEditorialSourceReceipt(homeCurrentCatalogFixture),
+};
 const loadHomeSelectionSources = async () => homeSelectionSources;
 function HomeV2SelectionGallery() {
   const [saved, setSaved] = useState(homeSelectionFixture.home.blocks as AdminBlock[]);
   const [reopen, setReopen] = useState(0);
-  return <>
-    <Button onClick={() => setReopen(value => value + 1)}>Reopen saved Home</Button>
-    <BlockEditor key={reopen} section="home" pageId="home" homeCompositionVersion={2}
-      initialBlocks={saved} commandsInline onSave={async blocks => { setSaved(blocks); }}
-      allowConflictOverwrite={false} loadMedia={loadGalleryMedia} loadHomeSources={loadHomeSelectionSources} />
-    <output hidden data-home-v2-reopen={reopen} data-home-v2-saved={JSON.stringify(saved)} />
-  </>;
+  return (
+    <>
+      <Button onClick={() => setReopen((value) => value + 1)}>Reopen saved Home</Button>
+      <BlockEditor
+        key={reopen}
+        section="home"
+        pageId="home"
+        homeCompositionVersion={2}
+        initialBlocks={saved}
+        commandsInline
+        onSave={async (blocks) => {
+          setSaved(blocks);
+        }}
+        allowConflictOverwrite={false}
+        loadMedia={loadGalleryMedia}
+        loadHomeSources={loadHomeSelectionSources}
+      />
+      <output hidden data-home-v2-reopen={reopen} data-home-v2-saved={JSON.stringify(saved)} />
+    </>
+  );
 }
 
 function HomeHeroGallery() {
-  const [value, setValue] = useState<HomeHeroConfig>({ mode: "manual", items: [{
-    itemId: "gallery-hero-one", title: "Explore the Garden State",
-    summary: "Discover the people and places that make New Jersey home.",
-    href: "/posts/explore-the-garden-state/",
-  }] });
-  return <div className="record-form" style={{ maxWidth: "52rem", padding: "1.5rem" }}>
-    <HomeHeroModal value={value} preview={value.presentation === "editorial"
-      ? <HomeHeroLayoutPreview value={value} loadSources={loadHomeCanvasSources} loadMedia={loadGalleryMedia} /> : undefined}><HomeHeroEditor value={value} onChange={setValue} loadMedia={loadGalleryMedia} loadSources={loadHomeCanvasSources} /></HomeHeroModal>
-  </div>;
+  const [value, setValue] = useState<HomeHeroConfig>({
+    mode: "manual",
+    items: [
+      {
+        itemId: "gallery-hero-one",
+        title: "Explore the Garden State",
+        summary: "Discover the people and places that make New Jersey home.",
+        href: "/posts/explore-the-garden-state/",
+      },
+    ],
+  });
+  return (
+    <div className="record-form" style={{ maxWidth: "52rem", padding: "1.5rem" }}>
+      <HomeHeroModal
+        value={value}
+        preview={
+          value.presentation === "editorial" ? (
+            <HomeHeroLayoutPreview value={value} loadSources={loadHomeCanvasSources} loadMedia={loadGalleryMedia} />
+          ) : undefined
+        }
+      >
+        <HomeHeroEditor
+          value={value}
+          onChange={setValue}
+          loadMedia={loadGalleryMedia}
+          loadSources={loadHomeCanvasSources}
+        />
+      </HomeHeroModal>
+    </div>
+  );
 }
 
 function HomeHeroSourceGallery() {
-  const [value, setValue] = useState<HomeHeroConfig>({ mode: "manual", presentation: "editorial", items: [{
-    itemId: "source-hero", source: "cms_posts", sourceId: "gallery-hero-post", title: "Home-only headline",
-    summary: "", href: "/support/",
-  }] });
-  return <div className="record-form" style={{ maxWidth: "52rem", padding: "1.5rem" }}>
-    <HomeHeroModal value={value} preview={<HomeHeroLayoutPreview value={value} loadSources={loadHomeCanvasSources} loadMedia={loadGalleryMedia} />}>
-      <HomeHeroEditor value={value} onChange={setValue} loadMedia={loadGalleryMedia} loadSources={loadHomeCanvasSources} />
-    </HomeHeroModal>
-  </div>;
+  const [value, setValue] = useState<HomeHeroConfig>({
+    mode: "manual",
+    presentation: "editorial",
+    items: [
+      {
+        itemId: "source-hero",
+        source: "cms_posts",
+        sourceId: "gallery-hero-post",
+        title: "Home-only headline",
+        summary: "",
+        href: "/support/",
+      },
+    ],
+  });
+  return (
+    <div className="record-form" style={{ maxWidth: "52rem", padding: "1.5rem" }}>
+      <HomeHeroModal
+        value={value}
+        preview={
+          <HomeHeroLayoutPreview value={value} loadSources={loadHomeCanvasSources} loadMedia={loadGalleryMedia} />
+        }
+      >
+        <HomeHeroEditor
+          value={value}
+          onChange={setValue}
+          loadMedia={loadGalleryMedia}
+          loadSources={loadHomeCanvasSources}
+        />
+      </HomeHeroModal>
+    </div>
+  );
 }
 
 function ServiceCanvasGallery({ pageId }: { pageId: PublicPageId }) {
   const requestedPage = new URLSearchParams(window.location.search).get("servicePage") ?? undefined;
   if (hasServiceCanvas(requestedPage)) pageId = requestedPage;
   const seed = pageCompositionSeed(pageId)!;
-  return <BlockEditor section="programLanding" pageId={pageId}
-    pageTitle={String(seed.metadata.title)} pageDescription={String(seed.metadata.description)}
-    initialBlocks={seed.blocks as AdminBlock[]} commandsInline onSave={saveHomeCanvas}
-    loadMedia={loadGalleryMedia} />;
+  return (
+    <BlockEditor
+      section="programLanding"
+      pageId={pageId}
+      pageTitle={String(seed.metadata.title)}
+      pageDescription={String(seed.metadata.description)}
+      initialBlocks={seed.blocks as AdminBlock[]}
+      commandsInline
+      onSave={saveHomeCanvas}
+      loadMedia={loadGalleryMedia}
+    />
+  );
 }
 
 function DataTableGallery() {
   const query = new URLSearchParams(window.location.search);
   const page = query.get("tableOwner") === "page";
   const row = query.get("tableRow") === "true";
-  const table: AdminBlock = { id: "table-gallery", type: "data_table", visible: true, order: row ? 1 : 0,
-    ...(row ? { layout: { rowId: "row-gallery", column: 0 } } : {}), data: {
+  const table: AdminBlock = {
+    id: "table-gallery",
+    type: "data_table",
+    visible: true,
+    order: row ? 1 : 0,
+    ...(row ? { layout: { rowId: "row-gallery", column: 0 } } : {}),
+    data: {
       title: "New Jersey audience by county",
       csv: "County,Households,Weekly viewers,Share\nEssex,322417,521000,12.4%\nMiddlesex,317892,487000,11.6%\nBergen,339021,463000,11.1%",
-      source: "Sample audience data", sourceHref: "",
-    } };
-  const blocks: AdminBlock[] = row ? [
-    { id: "row-gallery", type: "row", visible: true, order: 0, data: { columns: [6, 6] } }, table,
-    { id: "heading-gallery", type: "headline", visible: true, order: 2, layout: { rowId: "row-gallery", column: 1 }, data: { text: "Audience context", level: 2 } },
-  ] : [table];
-  return <div className="record-form">
-    <BlockEditor section={page ? "genericPage" : "post"} commandsInline initialBlocks={blocks} newId={galleryIds} />
-  </div>;
+      source: "Sample audience data",
+      sourceHref: "",
+    },
+  };
+  const blocks: AdminBlock[] = row
+    ? [
+        { id: "row-gallery", type: "row", visible: true, order: 0, data: { columns: [6, 6] } },
+        table,
+        {
+          id: "heading-gallery",
+          type: "headline",
+          visible: true,
+          order: 2,
+          layout: { rowId: "row-gallery", column: 1 },
+          data: { text: "Audience context", level: 2 },
+        },
+      ]
+    : [table];
+  return (
+    <div className="record-form">
+      <BlockEditor section={page ? "genericPage" : "post"} commandsInline initialBlocks={blocks} newId={galleryIds} />
+    </div>
+  );
 }
 
 function CustomShelfGallery() {
@@ -1347,54 +1567,143 @@ function CustomShelfGallery() {
     if (!parsed.ok) throw new Error(parsed.error);
     setStored(structuredClone(blocks));
   };
-  return <ContentShelfSources.Provider value={{
-    loadLibrarySelection: async () => ({ records: [{ id: "sample-post", kind: "post", status: "published", liveSourceVersion: 1, title: "A walk along the river" }],
-      total: 1, allCount: 1, mineCount: 0, assignedCount: 0, page: 1, pageCount: 1,
-      statusCounts: { draft: 0, approved: 0, scheduled: 0, published: 1, archived: 0 } }),
-    loadRecord: async () => ({ status: "ready", record: { status: "published", publiclyVisible: true, publicSourceVersion: 1, published: { sourceVersion: 1, metadata: {
-      title: "A walk along the river", slug: "river-walk", summary: "Places to explore along the Delaware River.",
-      heroImage: "media-garden-state", heroImageAlt: "Community artwork" } } } }),
-  }}>
-    <Button onClick={() => { setOpened(structuredClone(stored)); setRevision(value => value + 1); }}>Reopen saved content</Button>
-    <BlockEditor key={revision} section="post" initialBlocks={opened} commandsInline
-      onSave={save} loadMedia={loadGalleryMedia} newId={galleryIds} />
-  </ContentShelfSources.Provider>;
+  return (
+    <ContentShelfSources.Provider
+      value={{
+        loadLibrarySelection: async () => ({
+          records: [
+            {
+              id: "sample-post",
+              kind: "post",
+              status: "published",
+              liveSourceVersion: 1,
+              title: "A walk along the river",
+            },
+          ],
+          total: 1,
+          allCount: 1,
+          mineCount: 0,
+          assignedCount: 0,
+          page: 1,
+          pageCount: 1,
+          statusCounts: { draft: 0, approved: 0, scheduled: 0, published: 1, archived: 0 },
+        }),
+        loadRecord: async () => ({
+          status: "ready",
+          record: {
+            status: "published",
+            publiclyVisible: true,
+            publicSourceVersion: 1,
+            published: {
+              sourceVersion: 1,
+              metadata: {
+                title: "A walk along the river",
+                slug: "river-walk",
+                summary: "Places to explore along the Delaware River.",
+                heroImage: "media-garden-state",
+                heroImageAlt: "Community artwork",
+              },
+            },
+          },
+        }),
+      }}
+    >
+      <Button
+        onClick={() => {
+          setOpened(structuredClone(stored));
+          setRevision((value) => value + 1);
+        }}
+      >
+        Reopen saved content
+      </Button>
+      <BlockEditor
+        key={revision}
+        section="post"
+        initialBlocks={opened}
+        commandsInline
+        onSave={save}
+        loadMedia={loadGalleryMedia}
+        newId={galleryIds}
+      />
+    </ContentShelfSources.Provider>
+  );
 }
 
 function PostPresentationGallery() {
   const optOut = new URLSearchParams(window.location.search).get("storyCtas") === "off";
-  const [stored, setStored] = useState<Record<string, unknown>>({ title: "A walk along the river", tags: ["New Jersey"], blocks: [],
-    ...(optOut ? { disableStoryCtas: true } : {}) });
+  const [stored, setStored] = useState<Record<string, unknown>>({
+    title: "A walk along the river",
+    tags: ["New Jersey"],
+    blocks: [],
+    ...(optOut ? { disableStoryCtas: true } : {}),
+  });
   const [opened, setOpened] = useState(stored);
   const [revision, setRevision] = useState(0);
-  return <div className="content-studio">
-    <Button onClick={() => { setOpened(structuredClone(stored)); setRevision(value => value + 1); }}>Reopen saved post</Button>
-    <RecordForm key={revision} kind="post" canSave initial={opened}
-      onSave={async record => { setStored(structuredClone(record)); return record; }} loadMedia={loadGalleryMedia} />
-  </div>;
+  return (
+    <div className="content-studio">
+      <Button
+        onClick={() => {
+          setOpened(structuredClone(stored));
+          setRevision((value) => value + 1);
+        }}
+      >
+        Reopen saved post
+      </Button>
+      <RecordForm
+        key={revision}
+        kind="post"
+        canSave
+        initial={opened}
+        onSave={async (record) => {
+          setStored(structuredClone(record));
+          return record;
+        }}
+        loadMedia={loadGalleryMedia}
+      />
+    </div>
+  );
 }
 
 function HomeConversionGallery() {
   const [transport] = useState(() => {
     let record: PageContent = {
-      blocks: structuredClone(HOME_EDITOR_BLOCKS), metadata: { title: "Home" },
-      status: "draft", version: 4,
+      blocks: structuredClone(HOME_EDITOR_BLOCKS),
+      metadata: { title: "Home" },
+      status: "draft",
+      version: 4,
     };
     return {
       load: async () => structuredClone(record),
       convert: async (baseVersion: number) => {
         if (baseVersion !== record.version) throw new Error("Reload Home before converting this draft.");
-        await new Promise(resolve => window.setTimeout(resolve, 600));
-        record = { ...record, homeCompositionVersion: 1, version: baseVersion + 1,
-          blocks: [...homeCompositionDefaults().map((block, index) => ({ ...block, id: `gallery-region-${index}` })),
-            ...record.blocks.map(block => ({ ...block, order: 7 }))] as AdminBlock[] };
+        await new Promise((resolve) => window.setTimeout(resolve, 600));
+        record = {
+          ...record,
+          homeCompositionVersion: 1,
+          version: baseVersion + 1,
+          blocks: [
+            ...homeCompositionDefaults().map((block, index) => ({ ...block, id: `gallery-region-${index}` })),
+            ...record.blocks.map((block) => ({ ...block, order: 7 })),
+          ] as AdminBlock[],
+        };
         return structuredClone(record);
       },
     };
   });
-  return <MemoryRouter><EditorWorkspace principal={superAdmin} enforcePublicPageOwnership
-    loadPage={transport.load} convertHome={transport.convert} loadHomeSources={loadHomeCanvasSources}
-    loadMedia={loadGalleryMedia} savePage={saveOk} savePageMetadata={saveMetadataOk} /></MemoryRouter>;
+  return (
+    <MemoryRouter>
+      <EditorWorkspace
+        principal={superAdmin}
+        enforcePublicPageOwnership
+        loadPage={transport.load}
+        convertHome={transport.convert}
+        loadHomeSources={loadHomeCanvasSources}
+        loadMedia={loadGalleryMedia}
+        savePage={saveOk}
+        savePageMetadata={saveMetadataOk}
+      />
+    </MemoryRouter>
+  );
 }
 
 function PageDynamicShelves({
@@ -1406,10 +1715,7 @@ function PageDynamicShelves({
 } = {}) {
   return (
     <div className="record-form">
-      <section
-        className="post-editor-writing-boundary"
-        aria-labelledby="gallery-shelves-heading"
-      >
+      <section className="post-editor-writing-boundary" aria-labelledby="gallery-shelves-heading">
         <div className="post-body-heading">
           <h2 id="gallery-shelves-heading">Page body</h2>
           <p>{note}</p>
@@ -1435,10 +1741,7 @@ function PostGalleryContainment({
 } = {}) {
   return (
     <div className="record-form">
-      <section
-        className="post-editor-writing-boundary"
-        aria-labelledby="gallery-body-heading"
-      >
+      <section className="post-editor-writing-boundary" aria-labelledby="gallery-body-heading">
         <div className="post-body-heading">
           <h2 id="gallery-body-heading">Post body</h2>
           <p>{note}</p>
@@ -1455,9 +1758,7 @@ function PostGalleryContainment({
   );
 }
 
-const loadEmptyGalleryMedia = async (
-  _query: MediaListQuery,
-): Promise<ListMediaResponse> => ({
+const loadEmptyGalleryMedia = async (_query: MediaListQuery): Promise<ListMediaResponse> => ({
   success: true,
   records: [],
   total: 0,
@@ -1468,15 +1769,11 @@ const loadEmptyGalleryMedia = async (
   kindCounts: { image: 0, document: 0 },
 });
 
-const loadFailedGalleryMedia = async (
-  _query: MediaListQuery,
-): Promise<ListMediaResponse> => {
+const loadFailedGalleryMedia = async (_query: MediaListQuery): Promise<ListMediaResponse> => {
   throw new Error("Media service unavailable");
 };
 
-const loadPendingGalleryMedia = (
-  _query: MediaListQuery,
-): Promise<ListMediaResponse> => new Promise(() => {});
+const loadPendingGalleryMedia = (_query: MediaListQuery): Promise<ListMediaResponse> => new Promise(() => {});
 
 const saveGalleryMedia = async (
   asset: MediaAssetSummary,
@@ -1494,9 +1791,7 @@ const saveGalleryMedia = async (
   },
 });
 
-const deleteGalleryMedia = async (
-  asset: MediaAssetSummary,
-): Promise<DeleteMediaResponse> => ({
+const deleteGalleryMedia = async (asset: MediaAssetSummary): Promise<DeleteMediaResponse> => ({
   success: true,
   changed: true,
   deleted: true,
@@ -1508,10 +1803,7 @@ const deleteGalleryMedia = async (
   },
 });
 
-const uploadGalleryMedia = async (
-  file: File,
-  metadata: UploadMediaMetadata,
-): Promise<UploadMediaResponse> => ({
+const uploadGalleryMedia = async (file: File, metadata: UploadMediaMetadata): Promise<UploadMediaResponse> => ({
   success: true,
   asset: {
     ...GALLERY_MEDIA[1],
@@ -1560,9 +1852,7 @@ function TagControlGallery({
 
   useEffect(() => {
     if (!focus) return;
-    hostRef.current
-      ?.querySelector<HTMLInputElement>(".editor-tag-input")
-      ?.focus();
+    hostRef.current?.querySelector<HTMLInputElement>(".editor-tag-input")?.focus();
   }, [focus]);
 
   return (
@@ -1597,73 +1887,222 @@ function BrowsingFamilyShellSpecimen() {
   const family = query.get("family") ?? "directory";
   const recordKind = query.get("recordKind") === "event" ? "event" : "sponsor";
   const mediaTab = query.get("tab") ?? "images";
-  const path = family === "library" ? "/content/library" : family === "record-list" ? `/content/${recordKind}`
-    : family === "media" ? `/media/${mediaTab}` : family === "queue" ? "/publish-queue" : "/content";
-  const title = family === "directory" ? "Site pages" : family === "record-list" ? recordKind === "event" ? "Events" : "Sponsors"
-    : family === "library" ? "All content" : family === "media" ? "Media library" : "Publish activity";
+  const path =
+    family === "library"
+      ? "/content/library"
+      : family === "record-list"
+        ? `/content/${recordKind}`
+        : family === "media"
+          ? `/media/${mediaTab}`
+          : family === "queue"
+            ? "/publish-queue"
+            : "/content";
+  const title =
+    family === "directory"
+      ? "Site pages"
+      : family === "record-list"
+        ? recordKind === "event"
+          ? "Events"
+          : "Sponsors"
+        : family === "library"
+          ? "All content"
+          : family === "media"
+            ? "Media library"
+            : "Publish activity";
   const [router] = useState(() => {
-    const element = family === "media" ? <BrowsingShellMedia tab={mediaTab} /> : family === "queue" ? <QueueSurface
-        publishItems={QUEUE_ITEMS} publishLoading={false} publishError={null} onPublishRefresh={() => {}}
-        publishRecoveryCount={QUEUE_ITEMS.filter(item => item.status === "failed").length}
-      /> : <ContentBrowseWorkspace principal={superAdmin}
-        surface={family === "directory" ? { kind: "page-list" } : family === "library" ? { kind: "library" } : { kind: "record-list", record: recordKind }}
-        listRecords={recordKind === "event" ? async () => ({ records: [{ id: "event-community", title: "New Jersey community screening and conversation", status: "draft", startsAt: "2026-08-22T14:30:00Z", updatedAt: "2026-07-19T14:30:00Z" }], page: 1, pageCount: 1, total: 1 }) : listSponsors}
-        canArchiveLibrary archiveLibraryRecords={archiveLibraryRecords}
-        loadLibrarySelection={async query => selectLibraryRecords(LIBRARY_RECORDS, query, superAdmin.id)}
-        loadSavedViews={loadSavedLibraryViews} mutateSavedViews={mutateLibraryViews}
-      />;
-    return createMemoryRouter([{ path: "/", element: <ShellLayout />, children: [{
-      path: path.slice(1), element, handle: { title, description: "Local browsing and workflow fixture." } satisfies RouteHandle,
-    }] }], { initialEntries: [path] });
+    const element =
+      family === "media" ? (
+        <BrowsingShellMedia tab={mediaTab} />
+      ) : family === "queue" ? (
+        <QueueSurface
+          publishItems={QUEUE_ITEMS}
+          publishLoading={false}
+          publishError={null}
+          onPublishRefresh={() => {}}
+          publishRecoveryCount={QUEUE_ITEMS.filter((item) => item.status === "failed").length}
+        />
+      ) : (
+        <ContentBrowseWorkspace
+          principal={superAdmin}
+          surface={
+            family === "directory"
+              ? { kind: "page-list" }
+              : family === "library"
+                ? { kind: "library" }
+                : { kind: "record-list", record: recordKind }
+          }
+          listRecords={
+            recordKind === "event"
+              ? async () => ({
+                  records: [
+                    {
+                      id: "event-community",
+                      title: "New Jersey community screening and conversation",
+                      status: "draft",
+                      startsAt: "2026-08-22T14:30:00Z",
+                      updatedAt: "2026-07-19T14:30:00Z",
+                    },
+                  ],
+                  page: 1,
+                  pageCount: 1,
+                  total: 1,
+                })
+              : listSponsors
+          }
+          canArchiveLibrary
+          archiveLibraryRecords={archiveLibraryRecords}
+          loadLibrarySelection={async (query) => selectLibraryRecords(LIBRARY_RECORDS, query, superAdmin.id)}
+          loadSavedViews={loadSavedLibraryViews}
+          mutateSavedViews={mutateLibraryViews}
+        />
+      );
+    return createMemoryRouter(
+      [
+        {
+          path: "/",
+          element: <ShellLayout />,
+          children: [
+            {
+              path: path.slice(1),
+              element,
+              handle: { title, description: "Local browsing and workflow fixture." } satisfies RouteHandle,
+            },
+          ],
+        },
+      ],
+      { initialEntries: [path] },
+    );
   });
   const principal = family === "media" ? editor : superAdmin;
-  const shell: ShellData = { principal, user: { uid: principal.id ?? "gallery-user", email: "editor@example.org", displayName: "Sample editor" },
-    userDoc: { ...(family === "media" ? {} : { accessTier: "owner" }),
-      displayName: "Sample editor", email: "editor@example.org" }, signOut: () => {}, navigationShares: [] };
-  return <ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>;
+  const shell: ShellData = {
+    principal,
+    user: { uid: principal.id ?? "gallery-user", email: "editor@example.org", displayName: "Sample editor" },
+    userDoc: {
+      ...(family === "media" ? {} : { accessTier: "owner" }),
+      displayName: "Sample editor",
+      email: "editor@example.org",
+    },
+    signOut: () => {},
+    navigationShares: [],
+  };
+  return (
+    <ShellProvider value={shell}>
+      <RouterProvider router={router} />
+    </ShellProvider>
+  );
 }
 
 // The route's real tab strip and real family owners, supplied only with local fixture reads.
 function BrowsingShellMedia({ tab }: { tab: string }) {
   const [panelReady, setPanelReady] = useState(() => !new URLSearchParams(window.location.search).has("deferPanel"));
   const getIdToken = useGalleryMediaTransport();
-  const source = { id: "video-library", label: "Videos", description: "Private staff video fixture.",
-    mediaKind: "video" as const, canBrowse: true as const, canUpload: true, canEditMetadata: true, canRequestProduction: true };
-  const panel = tab === "videos" ? <SourceMediaLibrary principal={editor} userId="gallery" source={source} getIdToken={getIdToken} />
-    : tab === "favorites" ? <MediaFavoritesLibrary principal={editor} userId="gallery" getIdToken={getIdToken}
-      categoryRegistry={{ status: "ready", categories: GALLERY_MEDIA_CATEGORIES }} loadFavorites={galleryFavorites} loadSources={galleryFavoriteSources} />
-    : tab === "collections" ? <MediaCollectionsGalleryRoute getIdToken={getIdToken} />
-    : <MediaLibrarySurface audioLibrary={tab === "voiceovers"} principal={editor} userId="gallery" getIdToken={getIdToken}
-      categories={GALLERY_MEDIA_CATEGORIES} deleteMedia={deleteGalleryMedia}
-      loadMedia={tab === "voiceovers" ? async (query, options) => cmsListMedia(await getIdToken(), query, undefined, { counts: Boolean(options?.tabCounts), favorites: Boolean(options?.tabCounts) }) : loadEditorGalleryMedia}
-      loadCorpus={galleryMediaCorpusLoader(loadEditorGalleryMedia)} saveMetadata={saveGalleryMedia} uploadMedia={uploadGalleryMedia} />;
-  return <div className="media-workspace"><div className="media-workspace-bar"><MediaTabs
-    tabs={mediaTabs({ canUseImages: true, sources: [source], counts: { images: 3, voiceovers: 2, favorites: 4 } })}
-    currentId={tab === "videos" ? source.id : tab} />
-    {tab === "favorites" || tab === "collections" ? <WorkspaceUploadButton secondary={tab === "collections"} /> : null}
-    </div>{panelReady ? panel : <Button onClick={() => setPanelReady(true)}>Load media fixture</Button>}</div>;
+  const source = {
+    id: "video-library",
+    label: "Videos",
+    description: "Private staff video fixture.",
+    mediaKind: "video" as const,
+    canBrowse: true as const,
+    canUpload: true,
+    canEditMetadata: true,
+    canRequestProduction: true,
+  };
+  const panel =
+    tab === "videos" ? (
+      <SourceMediaLibrary principal={editor} userId="gallery" source={source} getIdToken={getIdToken} />
+    ) : tab === "favorites" ? (
+      <MediaFavoritesLibrary
+        principal={editor}
+        userId="gallery"
+        getIdToken={getIdToken}
+        categoryRegistry={{ status: "ready", categories: GALLERY_MEDIA_CATEGORIES }}
+        loadFavorites={galleryFavorites}
+        loadSources={galleryFavoriteSources}
+      />
+    ) : tab === "collections" ? (
+      <MediaCollectionsGalleryRoute getIdToken={getIdToken} />
+    ) : (
+      <MediaLibrarySurface
+        audioLibrary={tab === "voiceovers"}
+        principal={editor}
+        userId="gallery"
+        getIdToken={getIdToken}
+        categories={GALLERY_MEDIA_CATEGORIES}
+        deleteMedia={deleteGalleryMedia}
+        loadMedia={
+          tab === "voiceovers"
+            ? async (query, options) =>
+                cmsListMedia(await getIdToken(), query, undefined, {
+                  counts: Boolean(options?.tabCounts),
+                  favorites: Boolean(options?.tabCounts),
+                })
+            : loadEditorGalleryMedia
+        }
+        loadCorpus={galleryMediaCorpusLoader(loadEditorGalleryMedia)}
+        saveMetadata={saveGalleryMedia}
+        uploadMedia={uploadGalleryMedia}
+      />
+    );
+  return (
+    <div className="media-workspace">
+      <div className="media-workspace-bar">
+        <MediaTabs
+          tabs={mediaTabs({
+            canUseImages: true,
+            sources: [source],
+            counts: { images: 3, voiceovers: 2, favorites: 4 },
+          })}
+          currentId={tab === "videos" ? source.id : tab}
+        />
+        {tab === "favorites" || tab === "collections" ? (
+          <WorkspaceUploadButton secondary={tab === "collections"} />
+        ) : null}
+      </div>
+      {panelReady ? panel : <Button onClick={() => setPanelReady(true)}>Load media fixture</Button>}
+    </div>
+  );
 }
 
 function HomeShortcutsSpecimen({ principal = superAdmin }: { principal?: Principal }) {
   const [stored, setStored] = useState<readonly HomeShortcutId[] | null>(null);
-  return <HomeShortcuts principal={principal} stored={stored} onSave={async ids => { setStored(ids); }} />;
+  return (
+    <HomeShortcuts
+      principal={principal}
+      stored={stored}
+      onSave={async (ids) => {
+        setStored(ids);
+      }}
+    />
+  );
 }
 
 function PublicBannerSettingsRouteSpecimen({ panel }: { panel: ReactNode }) {
-  return <AdminSettingsFrame><PublicWebsiteSettingsSection>{panel}</PublicWebsiteSettingsSection></AdminSettingsFrame>;
+  return (
+    <AdminSettingsFrame>
+      <PublicWebsiteSettingsSection>{panel}</PublicWebsiteSettingsSection>
+    </AdminSettingsFrame>
+  );
 }
 
-const LazyNjDecidesBrandSpecimen = lazyPage(() => import("../routes/AdminSettingsRoute").then(module => ({
-  default: module.RoutedNjDecidesSettings,
-})));
-const loadNjDecidesBrandSpecimen = async () => ({ success: true as const, found: false as const, id: "nj-decides-brand" });
-const refuseNjDecidesBrandMutation = async () => { throw new Error("This local fixture does not save or publish settings."); };
+const LazyNjDecidesBrandSpecimen = lazyPage(() =>
+  import("../routes/AdminSettingsRoute").then((module) => ({
+    default: module.RoutedNjDecidesSettings,
+  })),
+);
+const loadNjDecidesBrandSpecimen = async () => ({
+  success: true as const,
+  found: false as const,
+  id: "nj-decides-brand",
+});
+const refuseNjDecidesBrandMutation = async () => {
+  throw new Error("This local fixture does not save or publish settings.");
+};
 
 function ShellSpecimen({
   adminSettingsPanel,
   getIdToken,
   reportingTransport,
-  loadRevisions, loadRevision,
+  loadRevisions,
+  loadRevision,
   requestSavedPreview,
   scheduleContent,
   transitionContent,
@@ -1727,7 +2166,8 @@ function ShellSpecimen({
   section?: SectionId;
   surface?: Surface;
 }) {
-  const previewRequest = requestSavedPreview ?? (!surface || surface.kind === "page" ? galleryPreviewUnavailable : undefined);
+  const previewRequest =
+    requestSavedPreview ?? (!surface || surface.kind === "page" ? galleryPreviewUnavailable : undefined);
   const [router] = useState(() =>
     createMemoryRouter(
       [
@@ -1755,8 +2195,7 @@ function ShellSpecimen({
               ),
               handle: {
                 title: "Newsroom home",
-                description:
-                  "Recent editorial work and the next task that needs attention.",
+                description: "Recent editorial work and the next task that needs attention.",
               } satisfies RouteHandle,
             },
             {
@@ -1764,28 +2203,20 @@ function ShellSpecimen({
               element: (
                 <EditorWorkspace
                   reportingTransport={reportingTransport}
-                  loadRevisions={loadRevisions} loadRevision={loadRevision}
+                  loadRevisions={loadRevisions}
+                  loadRevision={loadRevision}
                   requestSavedPreview={previewRequest}
                   loadPagePreviewStatus={previewRequest ? galleryPreviewUnavailable : undefined}
                   capturePostTemplate={capturePostTemplate}
                   duplicatePost={duplicatePost}
-                  assignRecord={
-                    surface?.kind === "record" && surface.record === "post"
-                      ? assignPost
-                      : undefined
-                  }
-                  canAssignRecords={
-                    surface?.kind === "record" && surface.record === "post"
-                  }
+                  assignRecord={surface?.kind === "record" && surface.record === "post" ? assignPost : undefined}
+                  canAssignRecords={surface?.kind === "record" && surface.record === "post"}
                   loadAssignableUsers={
-                    surface?.kind === "record" && surface.record === "post"
-                      ? loadAssignableStaff
-                      : undefined
+                    surface?.kind === "record" && surface.record === "post" ? loadAssignableStaff : undefined
                   }
                   publishContent={
-                    publishContent ?? (surface?.kind === "record" && surface.record === "post"
-                      ? publishGalleryPost
-                      : undefined)
+                    publishContent ??
+                    (surface?.kind === "record" && surface.record === "post" ? publishGalleryPost : undefined)
                   }
                   principal={principal}
                   loadPage={loadPage}
@@ -1801,15 +2232,13 @@ function ShellSpecimen({
                   savePage={savePage}
                   savePageMetadata={savePageMetadata}
                   saveRecord={saveRecord}
-                  scheduleContent={scheduleContent ?? (
-                    surface?.kind === "record" && surface.record === "post"
-                      ? scheduleGalleryPost
-                      : undefined)
+                  scheduleContent={
+                    scheduleContent ??
+                    (surface?.kind === "record" && surface.record === "post" ? scheduleGalleryPost : undefined)
                   }
-                  transitionContent={transitionContent ?? (
-                    surface?.kind === "record" && surface.record === "post"
-                      ? transitionGalleryPost
-                      : undefined)
+                  transitionContent={
+                    transitionContent ??
+                    (surface?.kind === "record" && surface.record === "post" ? transitionGalleryPost : undefined)
                   }
                   newId={galleryIds}
                   surface={surface ?? { kind: "page", pageId, section }}
@@ -1823,18 +2252,22 @@ function ShellSpecimen({
             {
               path: "plugins",
               element: <PluginsSurface getIdToken={async () => "local-gallery-fixture"} />,
-              handle: { title: "Plugins", description: "Install plugins, connect their data and approve the first feed of each connection." } satisfies RouteHandle,
+              handle: {
+                title: "Plugins",
+                description: "Install plugins, connect their data and approve the first feed of each connection.",
+              } satisfies RouteHandle,
             },
             {
               path: "account/settings",
               element: <AccountSettingsRoute />,
-              handle: { title: "Account settings", description: "Arrange your navigation and choose control labels." } satisfies RouteHandle,
+              handle: {
+                title: "Account settings",
+                description: "Arrange your navigation and choose control labels.",
+              } satisfies RouteHandle,
             },
             {
               path: "admin/settings",
-              element: adminSettingsPanel
-                ? <PublicBannerSettingsRouteSpecimen panel={adminSettingsPanel} />
-                : null,
+              element: adminSettingsPanel ? <PublicBannerSettingsRouteSpecimen panel={adminSettingsPanel} /> : null,
               handle: {
                 title: "Admin settings",
                 description: "Manage public presentation and newsroom defaults.",
@@ -1842,16 +2275,23 @@ function ShellSpecimen({
             },
             {
               path: "media/videos",
-              element: <SourceMediaLibrary
-                principal={principal}
-                userId="gallery"
-                source={{
-                  id: "video-library", label: "Video library", description: "Browse private staff videos.",
-                  mediaKind: "video", canBrowse: true, canUpload: true,
-                  canEditMetadata: true, canRequestProduction: true,
-                }}
-                getIdToken={async () => "local-gallery-fixture"}
-              />,
+              element: (
+                <SourceMediaLibrary
+                  principal={principal}
+                  userId="gallery"
+                  source={{
+                    id: "video-library",
+                    label: "Video library",
+                    description: "Browse private staff videos.",
+                    mediaKind: "video",
+                    canBrowse: true,
+                    canUpload: true,
+                    canEditMetadata: true,
+                    canRequestProduction: true,
+                  }}
+                  getIdToken={async () => "local-gallery-fixture"}
+                />
+              ),
               handle: { title: "Media library", description: "Browse private staff videos." } satisfies RouteHandle,
             },
             {
@@ -1884,7 +2324,11 @@ function ShellSpecimen({
       displayName: guideCapture ? "Sample editor" : "Jordan Avery",
     },
     userDoc: {
-      ...(profileRole === "super_admin" ? { accessTier: "owner" } : profileRole === "admin" ? { accessTier: "admin" } : {}),
+      ...(profileRole === "super_admin"
+        ? { accessTier: "owner" }
+        : profileRole === "admin"
+          ? { accessTier: "admin" }
+          : {}),
       displayName: guideCapture ? "Sample editor" : "Jordan Avery",
       email: guideCapture ? "editor@example.org" : "account-3@example.org",
       preferences: navigation === undefined ? undefined : { navigation },
@@ -1905,10 +2349,7 @@ function ShellSpecimen({
 // prop, so these fixtures stand in for the back end and every state can be looked at (#1036).
 const GALLERY_BANNER_HEADING = "Building the new NJ PBS website";
 
-function bannerDocument(
-  heading: string,
-  version: number,
-): MutateSettingsResponse<BannerSettingsValues> {
+function bannerDocument(heading: string, version: number): MutateSettingsResponse<BannerSettingsValues> {
   return {
     success: true,
     id: "newsroom-home",
@@ -1919,13 +2360,32 @@ function bannerDocument(
 
 function StudyReferenceShell({ kind, homeBlocks }: { kind: "page" | "post"; homeBlocks?: readonly AdminBlock[] }) {
   const [api] = useState(() => createStudyReferenceFixtures({ homeBlocks }));
-  const pageStatusFixture = kind === "page" && new URLSearchParams(window.location.search).get("pageStatusFixture") === "1";
-  const unavailable = async () => { throw Object.assign(new Error("This local design fixture does not connect to publication or preview services."), { status: 503 }); };
-  return <ShellSpecimen {...api} getIdToken={pageStatusFixture ? async () => "" : undefined}
-    navigationShares={pageStatusFixture ? [] : undefined}
-    requestSavedPreview={kind === "post" ? unavailable : undefined}
-    publishContent={unavailable} scheduleContent={unavailable} transitionContent={unavailable} loadRevisions={unavailable} loadRevision={unavailable} initialEntry={kind === "page" ? "/content/pages/home/edit" : "/content/post/study-post/edit"}
-    surface={kind === "page" ? { kind: "page", pageId: "home", section: "home" } : { kind: "record", record: "post", id: "study-post" }} />;
+  const pageStatusFixture =
+    kind === "page" && new URLSearchParams(window.location.search).get("pageStatusFixture") === "1";
+  const unavailable = async () => {
+    throw Object.assign(new Error("This local design fixture does not connect to publication or preview services."), {
+      status: 503,
+    });
+  };
+  return (
+    <ShellSpecimen
+      {...api}
+      getIdToken={pageStatusFixture ? async () => "" : undefined}
+      navigationShares={pageStatusFixture ? [] : undefined}
+      requestSavedPreview={kind === "post" ? unavailable : undefined}
+      publishContent={unavailable}
+      scheduleContent={unavailable}
+      transitionContent={unavailable}
+      loadRevisions={unavailable}
+      loadRevision={unavailable}
+      initialEntry={kind === "page" ? "/content/pages/home/edit" : "/content/post/study-post/edit"}
+      surface={
+        kind === "page"
+          ? { kind: "page", pageId: "home", section: "home" }
+          : { kind: "record", record: "post", id: "study-post" }
+      }
+    />
+  );
 }
 
 function bannerTransport(options: {
@@ -1948,11 +2408,8 @@ function bannerTransport(options: {
       };
     },
     save: async (request) => {
-      if (options.conflict)
-        throw Object.assign(new Error("Conflict"), { status: 409 });
-      const heading = String(
-        (request.values as { bannerHeading?: unknown }).bannerHeading ?? "",
-      );
+      if (options.conflict) throw Object.assign(new Error("Conflict"), { status: 409 });
+      const heading = String((request.values as { bannerHeading?: unknown }).bannerHeading ?? "");
       return bannerDocument(heading, 4);
     },
   };
@@ -1977,25 +2434,33 @@ const GALLERY_NJ_DECIDES_BANNER_VALUES: PublicHomepageBannerValues = {
 };
 
 function gallerySettingsReceipt(sourceVersion: number): SettingsPublicationReceipt {
-  return { queueId: "gallery-settings", originalOperationId: "gallery-settings", transport: "public-context-no-build-v1",
-    sourceVersion, rendererSha: "a".repeat(40), contextRevision: 1, contextDigest: "b".repeat(64),
-    status: "pending", missingConsumers: ["pages", "posts", "home", "listings", "authors", "feed", "contentApi", "sitemap", "search"] };
+  return {
+    queueId: "gallery-settings",
+    originalOperationId: "gallery-settings",
+    transport: "public-context-no-build-v1",
+    sourceVersion,
+    rendererSha: "a".repeat(40),
+    contextRevision: 1,
+    contextDigest: "b".repeat(64),
+    status: "pending",
+    missingConsumers: ["pages", "posts", "home", "listings", "authors", "feed", "contentApi", "sitemap", "search"],
+  };
 }
 
-function publicBannerTransport(
-  { election = false }: { election?: boolean } = {},
-): PublicHomepageBannerSettingsTransport {
+function publicBannerTransport({
+  election = false,
+}: { election?: boolean } = {}): PublicHomepageBannerSettingsTransport {
   let schemaVersion = election ? 2 : 1;
   let stored: PublicHomepageBannerValues = election
     ? { ...GALLERY_NJ_DECIDES_BANNER_VALUES }
     : { ...GALLERY_PUBLIC_BANNER_VALUES };
   let version = 3;
   let publication: SettingsPublicationReceipt | undefined;
-  let published: { schemaVersion: number; sourceVersion: number; publishedAt: string; values: PublicHomepageBannerValues } | undefined;
+  let published:
+    | { schemaVersion: number; sourceVersion: number; publishedAt: string; values: PublicHomepageBannerValues }
+    | undefined;
   return {
-    ...(election
-      ? { loadAppearance: async () => DEFAULT_NJ_DECIDES_SETTINGS }
-      : {}),
+    ...(election ? { loadAppearance: async () => DEFAULT_NJ_DECIDES_SETTINGS } : {}),
     load: async () => ({
       ...(publication ? { publication: { ...publication, status: "success" as const, missingConsumers: [] } } : {}),
       success: true,
@@ -2056,7 +2521,8 @@ function publicSiteChromeTransport(): PublicSiteChromeSettingsTransport {
   let stored = GALLERY_PUBLIC_SITE_CHROME_VALUES;
   let version = 2;
   let publication: SettingsPublicationReceipt | undefined;
-  let published: { schemaVersion: number; sourceVersion: number; publishedAt: string; values: typeof stored } | undefined;
+  let published:
+    { schemaVersion: number; sourceVersion: number; publishedAt: string; values: typeof stored } | undefined;
   return {
     load: async () => ({
       ...(publication ? { publication: { ...publication, status: "success" as const, missingConsumers: [] } } : {}),
@@ -2129,13 +2595,7 @@ function LoadingUsersGallery() {
   );
 }
 
-function ContentLibraryGallery({
-  delayed = false,
-  posts = false,
-}: {
-  delayed?: boolean;
-  posts?: boolean;
-}) {
+function ContentLibraryGallery({ delayed = false, posts = false }: { delayed?: boolean; posts?: boolean }) {
   const load = async (query: Parameters<typeof selectLibraryRecords>[1]) =>
     selectLibraryRecords(LIBRARY_RECORDS, query, superAdmin.id);
   return (
@@ -2202,7 +2662,13 @@ function MediaLibraryGallery({
   );
 }
 
-function MediaPickerGallery({ loadMedia = loadGalleryMedia, upload = false }: { loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>; upload?: boolean }) {
+function MediaPickerGallery({
+  loadMedia = loadGalleryMedia,
+  upload = false,
+}: {
+  loadMedia?: (query: MediaListQuery) => Promise<ListMediaResponse>;
+  upload?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const shell: ShellData = {
     principal: editor,
@@ -2216,27 +2682,25 @@ function MediaPickerGallery({ loadMedia = loadGalleryMedia, upload = false }: { 
     getIdToken: async () => "local-gallery-fixture",
   };
   return (
-    <ShellProvider value={shell}><div>
-      <button
-        className="button button-primary"
-        type="button"
-        onClick={() => setOpen(true)}
-      >
-        Choose image
-      </button>
-      {open ? (
-        <MediaPickerDialog
-          currentAssetId="media-garden-state"
-          loadMedia={loadMedia}
-          uploadMedia={uploadGalleryMedia}
-          defaultUploadCategory="general"
-          canUploadCategory={() => true}
-          categories={upload ? GALLERY_MEDIA_CATEGORIES : undefined}
-          onClose={() => setOpen(false)}
-          onSelect={() => setOpen(false)}
-        />
-      ) : null}
-    </div></ShellProvider>
+    <ShellProvider value={shell}>
+      <div>
+        <button className="button button-primary" type="button" onClick={() => setOpen(true)}>
+          Choose image
+        </button>
+        {open ? (
+          <MediaPickerDialog
+            currentAssetId="media-garden-state"
+            loadMedia={loadMedia}
+            uploadMedia={uploadGalleryMedia}
+            defaultUploadCategory="general"
+            canUploadCategory={() => true}
+            categories={upload ? GALLERY_MEDIA_CATEGORIES : undefined}
+            onClose={() => setOpen(false)}
+            onSelect={() => setOpen(false)}
+          />
+        ) : null}
+      </div>
+    </ShellProvider>
   );
 }
 
@@ -2280,66 +2744,176 @@ function ContextualRichTextGallery() {
 // ---------------------------------------------------------------------------
 
 function SourceMediaLibraryGallery() {
-  const [router] = useState(() => createMemoryRouter([{
-    path: "*",
-    element: <SourceMediaLibrary principal={superAdmin} userId="gallery" source={{ id: "video-library", label: "Video library", description: "Browse private staff videos.", mediaKind: "video", canBrowse: true, canUpload: true, canEditMetadata: true, canReplace: true, canRequestProduction: true }} getIdToken={async () => "local-gallery-fixture"} />,
-  }], { initialEntries: ["/media"] }));
+  const [router] = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: "*",
+          element: (
+            <SourceMediaLibrary
+              principal={superAdmin}
+              userId="gallery"
+              source={{
+                id: "video-library",
+                label: "Video library",
+                description: "Browse private staff videos.",
+                mediaKind: "video",
+                canBrowse: true,
+                canUpload: true,
+                canEditMetadata: true,
+                canReplace: true,
+                canRequestProduction: true,
+              }}
+              getIdToken={async () => "local-gallery-fixture"}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ["/media"] },
+    ),
+  );
   return <RouterProvider router={router} />;
 }
 
 const GALLERY_FAVORITES_PAGE: MediaFavoritePage = {
   success: true,
   records: [
-    { ref: { backend: "r2", id: "gallery-image" }, createdAt: "2026-08-20T12:00:00.000Z", available: true,
-      asset: { ...GALLERY_MEDIA[0], id: "gallery-image", name: "Station image", thumbnails: [],
-        url: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#123354"/><circle cx="480" cy="270" r="120" fill="#67b7df"/></svg>')}` } },
-    { ref: { backend: "r2", id: "gallery-document" }, createdAt: "2026-08-20T11:00:00.000Z", available: true,
-      asset: { ...GALLERY_MEDIA.find(asset => asset.kind === "document")!, id: "gallery-document", name: "Brand guide" } },
-    { ref: { backend: "s3", sourceId: "archive", id: "gallery-video" }, createdAt: "2026-08-20T10:00:00.000Z", available: true,
-      asset: { id: "gallery-video", sourceId: "archive", name: "Archive interview", description: "Local fixture",
-        originalName: "interview.mov", mimeType: "video/quicktime", kind: "video", sizeBytes: 9_830_400,
-        preview: "download_only", original: GALLERY_AVAILABLE_ORIGINAL, license: "NJ PBS owned", credit: "NJ PBS", tags: ["interview"], rightsStatus: "pending",
-        version: 1, createdAt: "2026-08-20T10:00:00.000Z", updatedAt: "2026-08-20T10:00:00.000Z" } },
-    { ref: { backend: "s3", sourceId: "archive", id: "missing-video" }, createdAt: "2026-08-20T09:00:00.000Z", available: false },
+    {
+      ref: { backend: "r2", id: "gallery-image" },
+      createdAt: "2026-08-20T12:00:00.000Z",
+      available: true,
+      asset: {
+        ...GALLERY_MEDIA[0],
+        id: "gallery-image",
+        name: "Station image",
+        thumbnails: [],
+        url: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#123354"/><circle cx="480" cy="270" r="120" fill="#67b7df"/></svg>')}`,
+      },
+    },
+    {
+      ref: { backend: "r2", id: "gallery-document" },
+      createdAt: "2026-08-20T11:00:00.000Z",
+      available: true,
+      asset: {
+        ...GALLERY_MEDIA.find((asset) => asset.kind === "document")!,
+        id: "gallery-document",
+        name: "Brand guide",
+      },
+    },
+    {
+      ref: { backend: "s3", sourceId: "archive", id: "gallery-video" },
+      createdAt: "2026-08-20T10:00:00.000Z",
+      available: true,
+      asset: {
+        id: "gallery-video",
+        sourceId: "archive",
+        name: "Archive interview",
+        description: "Local fixture",
+        originalName: "interview.mov",
+        mimeType: "video/quicktime",
+        kind: "video",
+        sizeBytes: 9_830_400,
+        preview: "download_only",
+        original: GALLERY_AVAILABLE_ORIGINAL,
+        license: "NJ PBS owned",
+        credit: "NJ PBS",
+        tags: ["interview"],
+        rightsStatus: "pending",
+        version: 1,
+        createdAt: "2026-08-20T10:00:00.000Z",
+        updatedAt: "2026-08-20T10:00:00.000Z",
+      },
+    },
+    {
+      ref: { backend: "s3", sourceId: "archive", id: "missing-video" },
+      createdAt: "2026-08-20T09:00:00.000Z",
+      available: false,
+    },
   ],
   nextCursor: null,
   hasMore: false,
 };
 const galleryFavorites = async () => GALLERY_FAVORITES_PAGE;
-const galleryFavoriteSources = async () => ({ success: true as const, sources: [{ id: "archive", label: "Archive", description: "Local fixture",
-  mediaKind: "video" as const, canBrowse: true as const, canUpload: false, canEditMetadata: false, canRequestProduction: false,
-  canDelete: false }] });
+const galleryFavoriteSources = async () => ({
+  success: true as const,
+  sources: [
+    {
+      id: "archive",
+      label: "Archive",
+      description: "Local fixture",
+      mediaKind: "video" as const,
+      canBrowse: true as const,
+      canUpload: false,
+      canEditMetadata: false,
+      canRequestProduction: false,
+      canDelete: false,
+    },
+  ],
+});
 
 function MediaFavoritesGallery({ entry = "/media/favorites" }: { entry?: string }) {
   const fixtureToken = useGalleryMediaTransport();
   const throttled = new URLSearchParams(window.location.search).has("delay");
-  const [router] = useState(() => createMemoryRouter([{
-    path: "*",
-    element: <MediaFavoritesLibrary
-      principal={superAdmin}
-      userId="gallery"
-      getIdToken={throttled ? fixtureToken : async () => "local-gallery-fixture"}
-      categoryRegistry={{ status: "ready", categories: GALLERY_MEDIA_CATEGORIES }}
-      loadFavorites={throttled ? galleryDelayed(galleryFavorites) : galleryFavorites}
-      loadSources={galleryFavoriteSources}
-    />,
-  }], { initialEntries: [entry] }));
+  const [router] = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: "*",
+          element: (
+            <MediaFavoritesLibrary
+              principal={superAdmin}
+              userId="gallery"
+              getIdToken={throttled ? fixtureToken : async () => "local-gallery-fixture"}
+              categoryRegistry={{ status: "ready", categories: GALLERY_MEDIA_CATEGORIES }}
+              loadFavorites={throttled ? galleryDelayed(galleryFavorites) : galleryFavorites}
+              loadSources={galleryFavoriteSources}
+            />
+          ),
+        },
+      ],
+      { initialEntries: [entry] },
+    ),
+  );
   return <RouterProvider router={router} />;
 }
 
 function AudioLibraryGallery() {
   const getIdToken = useGalleryMediaTransport();
   useState(clearMediaSessionCache);
-  const [router] = useState(() => createMemoryRouter([{
-    path: "/media/voiceovers", element: <MediaLibrarySurface audioLibrary principal={editor} userId="gallery-audio"
-      getIdToken={getIdToken} categories={GALLERY_MEDIA_CATEGORIES}
-      loadMedia={async (query, options) => cmsListMedia(await getIdToken(), query, undefined,
-        { counts: Boolean(options?.tabCounts), favorites: Boolean(options?.tabCounts) })}
-      loadCorpus={async () => ({success:true, records:[], nextCursor:null})}
-      saveMetadata={saveGalleryMedia} deleteMedia={deleteGalleryMedia}
-      uploadMedia={async (file, metadata, signal) => cmsUploadMedia(await getIdToken(), file, metadata, signal)} />,
-  }], { initialEntries: ["/media/voiceovers"] }));
-  return <div style={{ "--workspace-header-height": "0px" } as CSSProperties}><RouterProvider router={router} /></div>;
+  const [router] = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: "/media/voiceovers",
+          element: (
+            <MediaLibrarySurface
+              audioLibrary
+              principal={editor}
+              userId="gallery-audio"
+              getIdToken={getIdToken}
+              categories={GALLERY_MEDIA_CATEGORIES}
+              loadMedia={async (query, options) =>
+                cmsListMedia(await getIdToken(), query, undefined, {
+                  counts: Boolean(options?.tabCounts),
+                  favorites: Boolean(options?.tabCounts),
+                })
+              }
+              loadCorpus={async () => ({ success: true, records: [], nextCursor: null })}
+              saveMetadata={saveGalleryMedia}
+              deleteMedia={deleteGalleryMedia}
+              uploadMedia={async (file, metadata, signal) => cmsUploadMedia(await getIdToken(), file, metadata, signal)}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ["/media/voiceovers"] },
+    ),
+  );
+  return (
+    <div style={{ "--workspace-header-height": "0px" } as CSSProperties}>
+      <RouterProvider router={router} />
+    </div>
+  );
 }
 
 function VideoViewerInspectorGallery() {
@@ -2349,10 +2923,17 @@ function VideoViewerInspectorGallery() {
 
 function MediaCollectionsGallery({ initialEntry = "/media/collections" }: { initialEntry?: string }) {
   const getIdToken = useGalleryMediaTransport();
-  const [router] = useState(() => createMemoryRouter([{
-    path: "*",
-    element: <MediaCollectionsGalleryRoute getIdToken={getIdToken} />,
-  }], { initialEntries: [initialEntry] }));
+  const [router] = useState(() =>
+    createMemoryRouter(
+      [
+        {
+          path: "*",
+          element: <MediaCollectionsGalleryRoute getIdToken={getIdToken} />,
+        },
+      ],
+      { initialEntries: [initialEntry] },
+    ),
+  );
   return <RouterProvider router={router} />;
 }
 
@@ -2360,13 +2941,25 @@ function MediaCollectionPickerGallery() {
   const getIdToken = useGalleryMediaTransport();
   const [open, setOpen] = useState(true);
   const opener = useRef<HTMLButtonElement>(null);
-  return <main>
-    <Button ref={opener} onClick={() => setOpen(true)}>Add to collection</Button>
-    {open ? <MediaCollectionPicker open userId="gallery" getIdToken={getIdToken}
-      refs={[{ backend: "r2", id: GALLERY_COLLECTION_IMAGE.id }]}
-      onClose={() => setOpen(false)} onAdded={() => setOpen(false)}
-      focusOpener={opener.current} onFocusFallback={() => opener.current?.focus()} /> : null}
-  </main>;
+  return (
+    <main>
+      <Button ref={opener} onClick={() => setOpen(true)}>
+        Add to collection
+      </Button>
+      {open ? (
+        <MediaCollectionPicker
+          open
+          userId="gallery"
+          getIdToken={getIdToken}
+          refs={[{ backend: "r2", id: GALLERY_COLLECTION_IMAGE.id }]}
+          onClose={() => setOpen(false)}
+          onAdded={() => setOpen(false)}
+          focusOpener={opener.current}
+          onFocusFallback={() => opener.current?.focus()}
+        />
+      ) : null}
+    </main>
+  );
 }
 
 function VideoUploadCollectionGallery() {
@@ -2374,8 +2967,16 @@ function VideoUploadCollectionGallery() {
   useEffect(() => {
     routeChosenFiles([new File(["sample"], "studio-interview.mp4", { type: "video/mp4" })]);
   }, []);
-  return <main><VideoUploadPanel sourceId="video-library" userId="gallery-collection-upload"
-    getIdToken={getIdToken} onUploaded={() => {}} /></main>;
+  return (
+    <main>
+      <VideoUploadPanel
+        sourceId="video-library"
+        userId="gallery-collection-upload"
+        getIdToken={getIdToken}
+        onUploaded={() => {}}
+      />
+    </main>
+  );
 }
 
 function MediaCollectionsGalleryRoute({ getIdToken }: { getIdToken: () => Promise<string> }) {
@@ -2391,16 +2992,20 @@ function MediaCollectionsGalleryRoute({ getIdToken }: { getIdToken: () => Promis
       },
     };
   });
-  return <SuccessNoticeProvider routeKey={location.key}><MediaCollectionsLibrary
-    collectionId={route.kind === "collections" ? route.collectionId : null}
-    userId="gallery"
-    userDoc={null}
-    pinStore={pinStore}
-    principal={{ id: "gallery", grants: [{ role: "super_admin" }] }}
-    categories={GALLERY_MEDIA_CATEGORIES}
-    canBrowseImages
-    getIdToken={getIdToken}
-  /></SuccessNoticeProvider>;
+  return (
+    <SuccessNoticeProvider routeKey={location.key}>
+      <MediaCollectionsLibrary
+        collectionId={route.kind === "collections" ? route.collectionId : null}
+        userId="gallery"
+        userDoc={null}
+        pinStore={pinStore}
+        principal={{ id: "gallery", grants: [{ role: "super_admin" }] }}
+        categories={GALLERY_MEDIA_CATEGORIES}
+        canBrowseImages
+        getIdToken={getIdToken}
+      />
+    </SuccessNoticeProvider>
+  );
 }
 
 // Staff guide fixture for the Premiere connection page. Only the approval endpoint is
@@ -2416,21 +3021,40 @@ function PremiereConnectGallery() {
       const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(rawUrl, window.location.href);
       // Answer only the local Functions approval endpoint that PremiereConnectPanel calls in dev.
-      if (url.hostname !== "127.0.0.1" || url.port !== "5001" || url.pathname.split("/").pop() !== "cmsApprovePremierePairing") {
+      if (
+        url.hostname !== "127.0.0.1" ||
+        url.port !== "5001" ||
+        url.pathname.split("/").pop() !== "cmsApprovePremierePairing"
+      ) {
         return originalFetch(input, init);
       }
-      const request = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { action?: string; userCode?: string };
+      const request = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+        action?: string;
+        userCode?: string;
+      };
       if (String(request.userCode).replaceAll("-", "") === PREMIERE_EXPIRED_CODE) {
-        return galleryJsonResponse({ error: "This sign-in code expired. Start again in Premiere.", code: "expired_token" }, 410);
+        return galleryJsonResponse(
+          { error: "This sign-in code expired. Start again in Premiere.", code: "expired_token" },
+          410,
+        );
       }
       const status = request.action === "approve" ? "approved" : request.action === "deny" ? "denied" : "pending";
-      return galleryJsonResponse({ success: true, pairing: {
-        deviceName: "Premiere Pro", hostVersion: "26.5.2", expiresAt: "2026-08-20T19:10:00.000Z", status,
-      } });
+      return galleryJsonResponse({
+        success: true,
+        pairing: {
+          deviceName: "Premiere Pro",
+          hostVersion: "26.5.2",
+          expiresAt: "2026-08-20T19:10:00.000Z",
+          status,
+        },
+      });
     };
     return {
       getIdToken: async () => {
-        if (!installed) { window.fetch = fixtureFetch; installed = true; }
+        if (!installed) {
+          window.fetch = fixtureFetch;
+          installed = true;
+        }
         return "local-gallery-fixture";
       },
       restore: () => {
@@ -2440,17 +3064,23 @@ function PremiereConnectGallery() {
     };
   });
   useEffect(() => transport.restore, [transport]);
-  return <section style={{ maxWidth: "44rem", margin: "2rem auto", padding: "1.5rem" }}>
-    <BrowserRouter><PremiereConnectPanel getIdToken={transport.getIdToken} localTestMode={false} /></BrowserRouter>
-  </section>;
+  return (
+    <section style={{ maxWidth: "44rem", margin: "2rem auto", padding: "1.5rem" }}>
+      <BrowserRouter>
+        <PremiereConnectPanel getIdToken={transport.getIdToken} localTestMode={false} />
+      </BrowserRouter>
+    </section>
+  );
 }
 
 function GuideFocalPoint() {
   const [position, setPosition] = useState({ x: 0.5, y: 0.5 });
-  return <section style={{ maxWidth: "60rem", margin: "2rem auto", padding: "1.5rem" }}>
-    <h2>Choose the crop</h2>
-    <FocalPointControl src={guideLandscape} value={position} onChange={setPosition} />
-  </section>;
+  return (
+    <section style={{ maxWidth: "60rem", margin: "2rem auto", padding: "1.5rem" }}>
+      <h2>Choose the crop</h2>
+      <FocalPointControl src={guideLandscape} value={position} onChange={setPosition} />
+    </section>
+  );
 }
 
 const QUICK_LOOK_SPECIMEN_ITEMS: readonly QuickLookItem[] = [
@@ -2479,15 +3109,26 @@ function MediaQuickLookSpecimen() {
   const [position, setPosition] = useState(1);
   const item = QUICK_LOOK_SPECIMEN_ITEMS[position - 1];
   if (!open) {
-    return <section aria-label="Quick Look gallery state">
-      <p role="status">Quick Look closed.</p>
-      <Button onClick={() => setOpen(true)}>Open Quick Look</Button>
-    </section>;
+    return (
+      <section aria-label="Quick Look gallery state">
+        <p role="status">Quick Look closed.</p>
+        <Button onClick={() => setOpen(true)}>Open Quick Look</Button>
+      </section>
+    );
   }
-  return <QuickLook item={item} position={position} count={QUICK_LOOK_SPECIMEN_ITEMS.length}
-    onStep={direction => setPosition(current => direction === "previous" ? Math.max(1, current - 1)
-      : Math.min(QUICK_LOOK_SPECIMEN_ITEMS.length, current + 1))}
-    onClose={() => setOpen(false)} />;
+  return (
+    <QuickLook
+      item={item}
+      position={position}
+      count={QUICK_LOOK_SPECIMEN_ITEMS.length}
+      onStep={(direction) =>
+        setPosition((current) =>
+          direction === "previous" ? Math.max(1, current - 1) : Math.min(QUICK_LOOK_SPECIMEN_ITEMS.length, current + 1),
+        )
+      }
+      onClose={() => setOpen(false)}
+    />
+  );
 }
 
 export const SHOTS: Shot[] = [
@@ -2495,58 +3136,156 @@ export const SHOTS: Shot[] = [
     id: "scheduled-home-list",
     title: "Scheduled publication in Home",
     note: "Stored schedule and an unscheduled draft in the real Home list; local fixtures only.",
-    render: () => <MemoryRouter><NewsroomHome
-      canBrowsePages canBrowseRecords canCreate canViewPublishActivity={false}
-      currentUserId="sa"
-      loadAdminStatus={async () => ({ schemaVersion: 2, status: "current", environment: "Local gallery",
-        generatedAt: "2026-10-13T16:00:00.000Z", refreshAfter: "2026-10-14T16:00:00.000Z",
-        build: { revision: "a".repeat(40), builtAt: "2026-10-13T16:00:00.000Z" },
-        milestone: { number: 4, title: "Publishing", state: "open", openIssues: 1, closedIssues: 1,
-          updatedAt: "2026-10-13T16:00:00.000Z", url: "https://github.com/CenterCoopMedia/njpbs/milestone/4" }, milestones: [] })}
-      loadRecords={async () => selectLibraryRecords([
-        { id: "scheduled-story", kind: "post", title: "Scheduled station update", status: "scheduled", version: 1,
-          publishAt: "2026-10-14T10:00:00.000Z", updatedAt: "2026-10-13T15:00:00.000Z" },
-        { id: "draft-story", kind: "post", title: "Draft station update", status: "draft", version: 1,
-          updatedAt: "2026-10-13T14:00:00.000Z" },
-      ], DEFAULT_CONTENT_QUERY, "sa")}
-    /></MemoryRouter>,
+    render: () => (
+      <MemoryRouter>
+        <NewsroomHome
+          canBrowsePages
+          canBrowseRecords
+          canCreate
+          canViewPublishActivity={false}
+          currentUserId="sa"
+          loadAdminStatus={async () => ({
+            schemaVersion: 2,
+            status: "current",
+            environment: "Local gallery",
+            generatedAt: "2026-10-13T16:00:00.000Z",
+            refreshAfter: "2026-10-14T16:00:00.000Z",
+            build: { revision: "a".repeat(40), builtAt: "2026-10-13T16:00:00.000Z" },
+            milestone: {
+              number: 4,
+              title: "Publishing",
+              state: "open",
+              openIssues: 1,
+              closedIssues: 1,
+              updatedAt: "2026-10-13T16:00:00.000Z",
+              url: "https://github.com/CenterCoopMedia/njpbs/milestone/4",
+            },
+            milestones: [],
+          })}
+          loadRecords={async () =>
+            selectLibraryRecords(
+              [
+                {
+                  id: "scheduled-story",
+                  kind: "post",
+                  title: "Scheduled station update",
+                  status: "scheduled",
+                  version: 1,
+                  publishAt: "2026-10-14T10:00:00.000Z",
+                  updatedAt: "2026-10-13T15:00:00.000Z",
+                },
+                {
+                  id: "draft-story",
+                  kind: "post",
+                  title: "Draft station update",
+                  status: "draft",
+                  version: 1,
+                  updatedAt: "2026-10-13T14:00:00.000Z",
+                },
+              ],
+              DEFAULT_CONTENT_QUERY,
+              "sa",
+            )
+          }
+        />
+      </MemoryRouter>
+    ),
   },
   {
     id: "scheduled-pages-list",
     title: "Scheduled publication in Pages",
     note: "Home and a custom Page carry the same stored schedule; local fixtures only.",
-    render: () => <ShellSpecimen initialEntry="/content" surface={{ kind: "page-list" }}
-      pageDirectoryApi={{ sections: [{ id: "home", label: "Home" }], canCreate: false, canOpenBuiltIn: id => id === "home",
-        load: async () => [
-          { id: "home", title: "Home", path: "/", section: "home", status: "scheduled", version: 1, published: false,
-            publishAt: "2026-10-14T10:00:00.000Z" },
-          { id: `page-${"a".repeat(32)}`, title: "Community guide", path: "/community/", section: "home", status: "scheduled",
-            version: 1, published: false, publishAt: "2026-10-14T10:00:00.000Z" },
-        ], create: async () => ({ id: `page-${"b".repeat(32)}` }) }}
-    />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content"
+        surface={{ kind: "page-list" }}
+        pageDirectoryApi={{
+          sections: [{ id: "home", label: "Home" }],
+          canCreate: false,
+          canOpenBuiltIn: (id) => id === "home",
+          load: async () => [
+            {
+              id: "home",
+              title: "Home",
+              path: "/",
+              section: "home",
+              status: "scheduled",
+              version: 1,
+              published: false,
+              publishAt: "2026-10-14T10:00:00.000Z",
+            },
+            {
+              id: `page-${"a".repeat(32)}`,
+              title: "Community guide",
+              path: "/community/",
+              section: "home",
+              status: "scheduled",
+              version: 1,
+              published: false,
+              publishAt: "2026-10-14T10:00:00.000Z",
+            },
+          ],
+          create: async () => ({ id: `page-${"b".repeat(32)}` }),
+        }}
+      />
+    ),
   },
   {
     id: "scheduled-posts-list",
     title: "Scheduled publication in Posts",
     note: "Stored schedule and an unscheduled draft in the real Posts list; local fixtures only.",
-    render: () => <ShellSpecimen initialEntry="/content/post" surface={{ kind: "record-list", record: "post" }}
-      loadLibrarySelection={async query => selectLibraryRecords([
-        { id: "scheduled-story", kind: "post", title: "Scheduled station update", status: "scheduled", version: 1,
-          publishAt: "2026-10-14T10:00:00.000Z", updatedAt: "2026-10-13T15:00:00.000Z" },
-        { id: "draft-story", kind: "post", title: "Draft station update", status: "draft", version: 1,
-          updatedAt: "2026-10-13T14:00:00.000Z" },
-      ], query, "sa")}
-    />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/post"
+        surface={{ kind: "record-list", record: "post" }}
+        loadLibrarySelection={async (query) =>
+          selectLibraryRecords(
+            [
+              {
+                id: "scheduled-story",
+                kind: "post",
+                title: "Scheduled station update",
+                status: "scheduled",
+                version: 1,
+                publishAt: "2026-10-14T10:00:00.000Z",
+                updatedAt: "2026-10-13T15:00:00.000Z",
+              },
+              {
+                id: "draft-story",
+                kind: "post",
+                title: "Draft station update",
+                status: "draft",
+                version: 1,
+                updatedAt: "2026-10-13T14:00:00.000Z",
+              },
+            ],
+            query,
+            "sa",
+          )
+        }
+      />
+    ),
   },
   {
     id: "scheduled-post-editor",
     title: "Scheduled publication in the editor",
     note: "Stored schedule beside the shared publish controls; local fixtures only.",
-    render: () => <ShellSpecimen initialEntry="/content/post/scheduled-story/edit"
-      surface={{ kind: "record", record: "post", id: "scheduled-story" }}
-      loadRecord={async () => ({ status: "ready", record: { ...GALLERY_POST_RECORD, id: "scheduled-story",
-        title: "Scheduled station update", status: "scheduled", publishAt: "2026-10-14T10:00:00.000Z" } })}
-    />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/post/scheduled-story/edit"
+        surface={{ kind: "record", record: "post", id: "scheduled-story" }}
+        loadRecord={async () => ({
+          status: "ready",
+          record: {
+            ...GALLERY_POST_RECORD,
+            id: "scheduled-story",
+            title: "Scheduled station update",
+            status: "scheduled",
+            publishAt: "2026-10-14T10:00:00.000Z",
+          },
+        })}
+      />
+    ),
   },
   {
     id: "home-editor-recovery",
@@ -2613,14 +3352,54 @@ export const SHOTS: Shot[] = [
     note: "The real Premiere connection panel with a browser-local approval fixture. Enter any valid code to review the Premiere Pro 26.5.2 request, then approve or deny it. WXYZ-2345 shows the expired-code error. No CMS request leaves the page.",
     render: () => <PremiereConnectGallery />,
   },
-  { id: "analytics", title: "Analytics", note: "Synthetic 30-day journalism audience and delivery data.", render: () => <AnalyticsSurface load={loadAnalyticsFixture} initialDays={30} fixedPeriod preview /> },
-  { id: "analytics-partial", title: "Analytics with GA4 pending", note: "Cloudflare remains usable while audience reporting is unavailable.", render: () => <AnalyticsSurface load={loadAnalyticsPartial} initialDays={30} fixedPeriod preview /> },
-  { id: "analytics-unavailable", title: "Analytics with GA4 unavailable", note: "Other providers remain visible during a temporary audience failure.", render: () => <AnalyticsSurface load={loadAnalyticsUnavailable} initialDays={30} fixedPeriod preview /> },
-  { id: "analytics-limited", title: "Analytics with limited coverage", note: "Synthetic missing baseline, partial delivery, and truncated campaign data.", render: () => <AnalyticsSurface load={loadAnalyticsLimited} initialDays={30} fixedPeriod preview /> },
-  { id: "analytics-zero", title: "Analytics with zero and empty data", note: "Reported zero totals and empty tables are separate from missing sources.", render: () => <AnalyticsSurface load={loadAnalyticsZero} initialDays={30} fixedPeriod preview /> },
-  { id: "analytics-initial-error", title: "Analytics initial load failure", note: "Delayed local load fails once, then Retry recovers.", render: () => <AnalyticsRecoverySpecimen failFirst /> },
-  { id: "analytics-refresh-error", title: "Analytics refresh failure", note: "Refresh fails once while the same-period report remains visible, then Retry recovers.", render: () => <AnalyticsRecoverySpecimen /> },
-  { id: "analytics-shell", title: "Analytics in the admin shell", note: "The real shell with a local synthetic analytics report, including sidebar and account controls.", render: () => <ShellSpecimen initialEntry="/analytics" /> },
+  {
+    id: "analytics",
+    title: "Analytics",
+    note: "Synthetic 30-day journalism audience and delivery data.",
+    render: () => <AnalyticsSurface load={loadAnalyticsFixture} initialDays={30} fixedPeriod preview />,
+  },
+  {
+    id: "analytics-partial",
+    title: "Analytics with GA4 pending",
+    note: "Cloudflare remains usable while audience reporting is unavailable.",
+    render: () => <AnalyticsSurface load={loadAnalyticsPartial} initialDays={30} fixedPeriod preview />,
+  },
+  {
+    id: "analytics-unavailable",
+    title: "Analytics with GA4 unavailable",
+    note: "Other providers remain visible during a temporary audience failure.",
+    render: () => <AnalyticsSurface load={loadAnalyticsUnavailable} initialDays={30} fixedPeriod preview />,
+  },
+  {
+    id: "analytics-limited",
+    title: "Analytics with limited coverage",
+    note: "Synthetic missing baseline, partial delivery, and truncated campaign data.",
+    render: () => <AnalyticsSurface load={loadAnalyticsLimited} initialDays={30} fixedPeriod preview />,
+  },
+  {
+    id: "analytics-zero",
+    title: "Analytics with zero and empty data",
+    note: "Reported zero totals and empty tables are separate from missing sources.",
+    render: () => <AnalyticsSurface load={loadAnalyticsZero} initialDays={30} fixedPeriod preview />,
+  },
+  {
+    id: "analytics-initial-error",
+    title: "Analytics initial load failure",
+    note: "Delayed local load fails once, then Retry recovers.",
+    render: () => <AnalyticsRecoverySpecimen failFirst />,
+  },
+  {
+    id: "analytics-refresh-error",
+    title: "Analytics refresh failure",
+    note: "Refresh fails once while the same-period report remains visible, then Retry recovers.",
+    render: () => <AnalyticsRecoverySpecimen />,
+  },
+  {
+    id: "analytics-shell",
+    title: "Analytics in the admin shell",
+    note: "The real shell with a local synthetic analytics report, including sidebar and account controls.",
+    render: () => <ShellSpecimen initialEntry="/analytics" />,
+  },
   {
     id: "guide-focal-point",
     title: "Guide — image crop control",
@@ -2631,7 +3410,9 @@ export const SHOTS: Shot[] = [
     id: "guide-unsaved-changes",
     title: "Guide — unsaved work choices",
     note: "The real leave warning, isolated for a staff guide screenshot. It contains no staff record and cannot save or discard CMS data.",
-    render: () => <LeaveGuardDialog onCancel={() => {}} onConfirm={() => {}} onSave={async () => ({ status: "saved" })} />,
+    render: () => (
+      <LeaveGuardDialog onCancel={() => {}} onConfirm={() => {}} onSave={async () => ({ status: "saved" })} />
+    ),
   },
   {
     id: "rich-text-context-menu",
@@ -2676,7 +3457,12 @@ export const SHOTS: Shot[] = [
     note: "A typed list such as Events: the table's real header over skeleton rows, with the New button's place held.",
     render: () => (
       <MemoryRouter initialEntries={["/content/event"]}>
-        <RecordList canCreate kind="event" label="Event" loadRecords={galleryDelayed(async () => GALLERY_RECORD_PAGE)} />
+        <RecordList
+          canCreate
+          kind="event"
+          label="Event"
+          loadRecords={galleryDelayed(async () => GALLERY_RECORD_PAGE)}
+        />
       </MemoryRouter>
     ),
   },
@@ -2714,8 +3500,12 @@ export const SHOTS: Shot[] = [
           settings: { schemaVersion: 1, values: DEFAULT_SITE_NAVIGATION, version: 4 },
         }))}
         loadPages={async () => []}
-        save={async () => { throw new Error("Read-only specimen"); }}
-        publish={async () => { throw new Error("Read-only specimen"); }}
+        save={async () => {
+          throw new Error("Read-only specimen");
+        }}
+        publish={async () => {
+          throw new Error("Read-only specimen");
+        }}
       />
     ),
   },
@@ -2724,7 +3514,10 @@ export const SHOTS: Shot[] = [
     title: "Loading — editor workspace code",
     note: "The content studio canvas and editor fields while the editor workspace chunk downloads.",
     render: () => (
-      <ContentStudioSkeleton surface={{ kind: "record", record: "post", id: "post-station-update" }} label="Opening the editor." />
+      <ContentStudioSkeleton
+        surface={{ kind: "record", record: "post", id: "post-station-update" }}
+        label="Opening the editor."
+      />
     ),
   },
   {
@@ -2803,56 +3596,98 @@ export const SHOTS: Shot[] = [
     title: "Admin shell — contributor required navigation",
     note: "A contributor who hides every optional destination keeps Home in the rail, so the short mobile footer and account panel can be checked against the smallest real navigation configuration.",
     render: () => (
-      <ShellSpecimen
-        navigation={CONTRIBUTOR_REQUIRED_NAVIGATION}
-        principal={contributor}
-        profileRole={null}
-      />
+      <ShellSpecimen navigation={CONTRIBUTOR_REQUIRED_NAVIGATION} principal={contributor} profileRole={null} />
     ),
   },
   {
     id: "shell-editor",
     title: "Admin shell — compact page editor",
     note: "The complete Content Studio frame: compact route bar, edge-to-edge working canvas, persistent view controls, and the nested page editor at its real available width. Change a field and choose Update to hold the shared pending state for inspection.",
-    render: () => (
-      <ShellSpecimen
-        initialEntry="/content/pages/home/edit"
-        savePage={saveNever}
-      />
-    ),
+    render: () => <ShellSpecimen initialEntry="/content/pages/home/edit" savePage={saveNever} />,
   },
   {
     id: "shell-nj-decides-page",
     title: "NJ Decides in the Boardwalk Page editor",
     note: "The real ShellLayout and EditorWorkspace with local Page metadata. No authentication, CMS writes or publication service is connected.",
-    render: () => <ShellSpecimen initialEntry="/content/pages/page-11111111111111111111111111111111/edit"
-      adminSettingsPanel={<Suspense fallback={<p>Loading NJ Decides brand settings…</p>}>
-        <LazyNjDecidesBrandSpecimen load={loadNjDecidesBrandSpecimen}
-          save={refuseNjDecidesBrandMutation} publish={refuseNjDecidesBrandMutation} />
-      </Suspense>}
-      pageId="page-11111111111111111111111111111111" section="genericPage" loadMedia={loadGalleryMedia}
-      loadPage={async () => ({ blocks: [{ id: "election-heading", type: "headline", order: 0, visible: true,
-        data: { text: "Election night coverage", level: 2 } }], metadata: { title: "NJ Decides 2026", slug: "election",
-        description: "Follow election night coverage and find voting information.", pageTheme: "nj-decides" },
-        createdBy: "sa", status: "draft", version: 3 })} />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/pages/page-11111111111111111111111111111111/edit"
+        adminSettingsPanel={
+          <Suspense fallback={<p>Loading NJ Decides brand settings…</p>}>
+            <LazyNjDecidesBrandSpecimen
+              load={loadNjDecidesBrandSpecimen}
+              save={refuseNjDecidesBrandMutation}
+              publish={refuseNjDecidesBrandMutation}
+            />
+          </Suspense>
+        }
+        pageId="page-11111111111111111111111111111111"
+        section="genericPage"
+        loadMedia={loadGalleryMedia}
+        loadPage={async () => ({
+          blocks: [
+            {
+              id: "election-heading",
+              type: "headline",
+              order: 0,
+              visible: true,
+              data: { text: "Election night coverage", level: 2 },
+            },
+          ],
+          metadata: {
+            title: "NJ Decides 2026",
+            slug: "election",
+            description: "Follow election night coverage and find voting information.",
+            pageTheme: "nj-decides",
+          },
+          createdBy: "sa",
+          status: "draft",
+          version: 3,
+        })}
+      />
+    ),
   },
   {
     id: "shell-data-hub-editor",
     title: "Data Hub in the Page editor",
     note: "Local public-content fixture: standard Page sections, arrangement and per-figure reporting. No live CMS writes.",
-    render: () => <ShellSpecimen initialEntry="/content/pages/data-hub/edit" pageId="data-hub" section="genericPage"
-      loadPage={loadSavedDraft} reportingTransport={{
-        preview: async () => ({ stories: [], checkedAt: null, failed: false, cutoffAt: "2026-10-23T12:00:00.000Z" }),
-        vocabulary: async () => ({ tags: ["wages"], categories: [] }), terms: async () => [],
-      }} />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/pages/data-hub/edit"
+        pageId="data-hub"
+        section="genericPage"
+        loadPage={loadSavedDraft}
+        reportingTransport={{
+          preview: async () => ({ stories: [], checkedAt: null, failed: false, cutoffAt: "2026-10-23T12:00:00.000Z" }),
+          vocabulary: async () => ({ tags: ["wages"], categories: [] }),
+          terms: async () => [],
+        }}
+      />
+    ),
   },
   {
     id: "shell-data-hub-retained",
     title: "Data Hub with retained legacy content",
     note: "Local migration fixture: compiled sections precede retained ordinary content. Opening makes no write.",
-    render: () => <ShellSpecimen initialEntry="/content/pages/data-hub/edit" pageId="data-hub" section="genericPage"
-      loadPage={async () => ({ ...await loadSavedDraft("data-hub"), blocks: [{ id: "retained-link", type: "link_card", order: 0, visible: true,
-        data: { title: "Retained link", url: "https://example.org/", summary: "Legacy Page copy stays intact." } }] })} />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/pages/data-hub/edit"
+        pageId="data-hub"
+        section="genericPage"
+        loadPage={async () => ({
+          ...(await loadSavedDraft("data-hub")),
+          blocks: [
+            {
+              id: "retained-link",
+              type: "link_card",
+              order: 0,
+              visible: true,
+              data: { title: "Retained link", url: "https://example.org/", summary: "Legacy Page copy stays intact." },
+            },
+          ],
+        })}
+      />
+    ),
   },
   {
     id: "shell-editor-saved",
@@ -2909,7 +3744,9 @@ export const SHOTS: Shot[] = [
       <ShellSpecimen
         initialEntry="/content/post/post-station-update/edit"
         loadRecord={loadPost}
-        publishContent={async () => { throw new Error("Image publication is paused. The current public version is unchanged."); }}
+        publishContent={async () => {
+          throw new Error("Image publication is paused. The current public version is unchanged.");
+        }}
         surface={{ kind: "record", record: "post", id: "post-station-update" }}
       />
     ),
@@ -2934,7 +3771,10 @@ export const SHOTS: Shot[] = [
     render: () => (
       <ShellSpecimen
         initialEntry="/content/post/post-station-update/edit"
-        loadRecord={async () => ({ status: "ready", record: { ...GALLERY_POST_RECORD, status: "draft", blocks: MOBILE_POST_BLOCKS } })}
+        loadRecord={async () => ({
+          status: "ready",
+          record: { ...GALLERY_POST_RECORD, status: "draft", blocks: MOBILE_POST_BLOCKS },
+        })}
         loadMedia={loadGalleryMedia}
         uploadMedia={uploadGalleryMedia}
         mediaCategories={GALLERY_MEDIA_CATEGORIES}
@@ -2953,7 +3793,9 @@ export const SHOTS: Shot[] = [
         initialEntry="/content/post/post-station-update/edit"
         loadRecord={async () => ({ status: "ready", record: { ...GALLERY_POST_RECORD, status: "draft" } })}
         saveRecord={saveSponsor}
-        capturePostTemplate={async () => { throw new Error("Template capture is unavailable in this visual fixture."); }}
+        capturePostTemplate={async () => {
+          throw new Error("Template capture is unavailable in this visual fixture.");
+        }}
         duplicatePost={async () => ({ ...GALLERY_POST_RECORD, id: "post-copy", version: 1, status: "draft" })}
         surface={{ kind: "record", record: "post", id: "post-station-update" }}
       />
@@ -3046,15 +3888,32 @@ export const SHOTS: Shot[] = [
     id: "shell-posts-list",
     title: "Posts list in the admin shell",
     note: "Titles, workflow, public status, and dates with visible row actions.",
-    render: () => <ShellSpecimen
-      initialEntry="/content/post"
-      surface={{ kind: "record-list", record: "post" }}
-      listRecords={async () => ({ records: [
-        { id: "post-station-update", title: "NJ PBS announces six staff appointments", status: "published", updatedAt: "2026-08-19T14:30:00Z" },
-        { id: "post-community", title: "Community stories from across New Jersey", status: "draft", updatedAt: "2026-08-18T14:30:00Z" },
-        { id: "post-fall", title: "This fall on NJ PBS", status: "draft", updatedAt: "2026-08-17T14:30:00Z" },
-      ], page: 1, pageCount: 1, total: 3 })}
-    />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/content/post"
+        surface={{ kind: "record-list", record: "post" }}
+        listRecords={async () => ({
+          records: [
+            {
+              id: "post-station-update",
+              title: "NJ PBS announces six staff appointments",
+              status: "published",
+              updatedAt: "2026-08-19T14:30:00Z",
+            },
+            {
+              id: "post-community",
+              title: "Community stories from across New Jersey",
+              status: "draft",
+              updatedAt: "2026-08-18T14:30:00Z",
+            },
+            { id: "post-fall", title: "This fall on NJ PBS", status: "draft", updatedAt: "2026-08-17T14:30:00Z" },
+          ],
+          page: 1,
+          pageCount: 1,
+          total: 3,
+        })}
+      />
+    ),
   },
   {
     id: "shell-pages-list",
@@ -3066,12 +3925,23 @@ export const SHOTS: Shot[] = [
     id: "page-publication-status",
     title: "Page publication status",
     note: "Local confirmed Page fixture with a newer private draft. No CMS or public inventory request.",
-    render: () => <div className="gallery-stack">
-      <h2>Contact page</h2>
-      <PublishedVersionStatus collection="cmsPages" documentId="contact" workingVersion={12} contentVersion={3}
-        publishedSourceVersion={10} publishedContentVersion={2} loadPublicationMetadata={false} watchPublicReceipts={false}
-        publicationTransport="page-no-build-v1" pageReceipt={{ operationId: "A".repeat(20), sourceVersion: 10, visible: true }} />
-    </div>,
+    render: () => (
+      <div className="gallery-stack">
+        <h2>Contact page</h2>
+        <PublishedVersionStatus
+          collection="cmsPages"
+          documentId="contact"
+          workingVersion={12}
+          contentVersion={3}
+          publishedSourceVersion={10}
+          publishedContentVersion={2}
+          loadPublicationMetadata={false}
+          watchPublicReceipts={false}
+          publicationTransport="page-no-build-v1"
+          pageReceipt={{ operationId: "A".repeat(20), sourceVersion: 10, visible: true }}
+        />
+      </div>
+    ),
   },
   {
     id: "page-directory",
@@ -3129,12 +3999,26 @@ export const SHOTS: Shot[] = [
     title: "Support page layout",
     note: "The real Boardwalk page editor with local support blocks. Moves and saves stay in this fixture.",
     isolateDocument: true,
-    render: () => <EditorWorkspace principal={superAdmin}
-      surface={{ kind: "page", pageId: "support", section: "programLanding" }}
-      loadPage={async () => ({ blocks: structuredClone(supportLayoutFixture.blocks) as AdminBlock[],
-        metadata: { title: supportLayoutFixture.title, description: supportLayoutFixture.description, serviceCompositionVersion: 1 },
-        status: "draft", version: 8 })}
-      savePage={saveOk} savePageMetadata={saveMetadataOk} loadMedia={loadGalleryMedia} newId={galleryIds} />,
+    render: () => (
+      <EditorWorkspace
+        principal={superAdmin}
+        surface={{ kind: "page", pageId: "support", section: "programLanding" }}
+        loadPage={async () => ({
+          blocks: structuredClone(supportLayoutFixture.blocks) as AdminBlock[],
+          metadata: {
+            title: supportLayoutFixture.title,
+            description: supportLayoutFixture.description,
+            serviceCompositionVersion: 1,
+          },
+          status: "draft",
+          version: 8,
+        })}
+        savePage={saveOk}
+        savePageMetadata={saveMetadataOk}
+        loadMedia={loadGalleryMedia}
+        newId={galleryIds}
+      />
+    ),
   },
   {
     id: "page-service-compositions",
@@ -3226,12 +4110,7 @@ export const SHOTS: Shot[] = [
     title: "Content studio — page, loading",
     note: "The read is in flight. Now on the arrival path, since the studio opens on a page and hydrates on mount.",
     render: () => (
-      <EditorWorkspace
-        principal={superAdmin}
-        loadPage={loadNever}
-        newId={galleryIds}
-        surface={HOME_PAGE_SURFACE}
-      />
+      <EditorWorkspace principal={superAdmin} loadPage={loadNever} newId={galleryIds} surface={HOME_PAGE_SURFACE} />
     ),
   },
   {
@@ -3239,12 +4118,7 @@ export const SHOTS: Shot[] = [
     title: "Content studio — page, read failed",
     note: "Editing is disabled on purpose: a blank editor would overwrite the stored page on save. The retry is the only way back (#574).",
     render: () => (
-      <EditorWorkspace
-        principal={superAdmin}
-        loadPage={loadFails}
-        newId={galleryIds}
-        surface={HOME_PAGE_SURFACE}
-      />
+      <EditorWorkspace principal={superAdmin} loadPage={loadFails} newId={galleryIds} surface={HOME_PAGE_SURFACE} />
     ),
   },
   {
@@ -3253,9 +4127,7 @@ export const SHOTS: Shot[] = [
     note: "Change a field and choose Update. Someone replaced this saved page while it was open (#530/#563). The overwrite answer then stays pending so its progress state can be inspected.",
     render: () => {
       let saveAttempt = 0;
-      const saveConflictThenWait: NonNullable<
-        ComponentProps<typeof EditorWorkspace>["savePage"]
-      > = async () => {
+      const saveConflictThenWait: NonNullable<ComponentProps<typeof EditorWorkspace>["savePage"]> = async () => {
         saveAttempt += 1;
         if (saveAttempt === 1) return saveConflicts();
         return new Promise<PageContent>(() => {});
@@ -3362,10 +4234,22 @@ export const SHOTS: Shot[] = [
     id: "component-video-preview",
     title: "Component editor: Video phone preview",
     note: "Local video draft using the public player renderer and the shared phone preview. No CMS data is changed.",
-    render: () => <BlockEditor section="genericPage" commandsInline newId={galleryIds} initialBlocks={[
-      { id: "video-preview-gallery", type: "embed", visible: true, order: 0,
-        data: { url: "https://www.youtube.com/watch?v=od8NMua_mEw&t=268", caption: "Latest newscast" } },
-    ]} />,
+    render: () => (
+      <BlockEditor
+        section="genericPage"
+        commandsInline
+        newId={galleryIds}
+        initialBlocks={[
+          {
+            id: "video-preview-gallery",
+            type: "embed",
+            visible: true,
+            order: 0,
+            data: { url: "https://www.youtube.com/watch?v=od8NMua_mEw&t=268", caption: "Latest newscast" },
+          },
+        ]}
+      />
+    ),
   },
   {
     id: "page-preview-frame",
@@ -3495,9 +4379,7 @@ export const SHOTS: Shot[] = [
     id: "tags-filled",
     title: "Tag control — filled",
     note: "Three short newsroom tags fit on one normal row and keep their full-size accessible remove targets.",
-    render: () => (
-      <TagControlGallery initialTags={["news", "elections", "community"]} />
-    ),
+    render: () => <TagControlGallery initialTags={["news", "elections", "community"]} />,
   },
   {
     id: "tags-overflow",
@@ -3506,11 +4388,7 @@ export const SHOTS: Shot[] = [
     width: 320,
     render: () => (
       <TagControlGallery
-        initialTags={[
-          "New Jersey public affairs and community reporting",
-          "elections",
-          "arts and culture",
-        ]}
+        initialTags={["New Jersey public affairs and community reporting", "elections", "arts and culture"]}
       />
     ),
   },
@@ -3573,24 +4451,14 @@ export const SHOTS: Shot[] = [
     id: "activity-filtered",
     title: "Activity — action filter",
     note: "The real Activity filter starts on content saves so the reduced result and current filter are visible together.",
-    render: () => (
-      <ActivitySurface
-        loadActivity={loadGalleryActivity}
-        initialAction="cms.save"
-      />
-    ),
+    render: () => <ActivitySurface loadActivity={loadGalleryActivity} initialAction="cms.save" />,
   },
   {
     id: "activity-evidence",
     title: "Activity — change evidence at 320px",
     note: "The real before-and-after evidence is open at the 320px reflow proof width. Long paths and JSON remain in their semantic sections.",
     width: 320,
-    render: () => (
-      <ActivitySurface
-        loadActivity={loadGalleryActivity}
-        initialExpandedEntryIds={["activity-save"]}
-      />
-    ),
+    render: () => <ActivitySurface loadActivity={loadGalleryActivity} initialExpandedEntryIds={["activity-save"]} />,
   },
   {
     id: "video-library",
@@ -3608,9 +4476,7 @@ export const SHOTS: Shot[] = [
     id: "media-library",
     title: "Media library — compact asset browser",
     note: "The images page: the sticky toolbar (Filter, Sort, search, Display, More and Upload), URL-backed chips, a closed Related results disclosure at the top of the results, site-wide media asset cards with Display's card fields, one result bar after the grid, and the selected asset inspector with version-guarded edits.",
-    render: () => (
-      <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />
-    ),
+    render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
   },
   {
     id: "media-indexed-library",
@@ -3721,21 +4587,33 @@ export const SHOTS: Shot[] = [
     title: "Media library — collection image viewer",
     note: "The mixed collection opens its local image in the shared full viewer. The same open shell can step to the video and PDF bodies.",
     isolateDocument: true,
-    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}?asset=r2:${GALLERY_COLLECTION_IMAGE.id}`} />,
+    render: () => (
+      <MediaCollectionsGallery
+        initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}?asset=r2:${GALLERY_COLLECTION_IMAGE.id}`}
+      />
+    ),
   },
   {
     id: "media-collections-viewer-video",
     title: "Media library — collection video viewer",
     note: "The same mixed collection viewer shows the private video body and its backend-owned tools and access label. Local records only.",
     isolateDocument: true,
-    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}?asset=s3:${GALLERY_COLLECTION_VIDEO.sourceId}:${GALLERY_COLLECTION_VIDEO.id}`} />,
+    render: () => (
+      <MediaCollectionsGallery
+        initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}?asset=s3:${GALLERY_COLLECTION_VIDEO.sourceId}:${GALLERY_COLLECTION_VIDEO.id}`}
+      />
+    ),
   },
   {
     id: "media-collections-viewer-document",
     title: "Media library — collection document viewer",
     note: "The same mixed collection viewer shows the PDF fallback body and image-library tools. Local records only.",
     isolateDocument: true,
-    render: () => <MediaCollectionsGallery initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}?asset=r2:${GALLERY_COLLECTION_DOCUMENT.id}`} />,
+    render: () => (
+      <MediaCollectionsGallery
+        initialEntry={`/media/collections/${GALLERY_COLLECTION_ID}?asset=r2:${GALLERY_COLLECTION_DOCUMENT.id}`}
+      />
+    ),
   },
   {
     id: "media-browsing",
@@ -3753,30 +4631,39 @@ export const SHOTS: Shot[] = [
     id: "media-selection",
     title: "Media library — selected asset",
     note: "A news asset is opened in the shared details inspector for the news-scoped editor, matching the site-wide capability authorization applied by the real media-list endpoint. Its sections and pinned Save details footer sit beside the tile grid under the sticky toolbar, and the opened tile keeps its own mark apart from the selection ring. Uncaptured.",
-    render: () => (
-      <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />
-    ),
+    render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
   },
   {
     id: "media-metadata",
     title: "Media library — editable metadata at 320px",
     note: "A news asset opens in the shared modal details sheet at the 320px reflow proof width. Its sections, tag tokens, focus scope, version guard and pinned footer are the production parts.",
     width: 320,
-    render: () => (
-      <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />
-    ),
+    render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" />,
   },
   {
     id: "media-upload-running",
     title: "Media library — active upload queue",
     note: "The real Images surface and upload form with a local file in the uploading state. No transfer or staff data is used.",
     isolateDocument: true,
-    render: () => <MediaLibraryGallery initialUploadState={{
-      file: new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII="), char => char.charCodeAt(0))], "news-desk.png", { type: "image/png" }),
-      name: "News desk",
-      license: "NJ PBS owned",
-      uploading: true,
-    }} />,
+    render: () => (
+      <MediaLibraryGallery
+        initialUploadState={{
+          file: new File(
+            [
+              Uint8Array.from(
+                atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII="),
+                (char) => char.charCodeAt(0),
+              ),
+            ],
+            "news-desk.png",
+            { type: "image/png" },
+          ),
+          name: "News desk",
+          license: "NJ PBS owned",
+          uploading: true,
+        }}
+      />
+    ),
   },
   {
     id: "media-upload-progress",
@@ -4099,7 +4986,13 @@ export const SHOTS: Shot[] = [
     title: "Browsing and workflow — local read states",
     note: "Real directory, record-list, library and queue owners. family and state query parameters select deterministic ready, loading, empty, error or browse-only fixtures; no backend operation.",
     isolateDocument: true,
-    render: () => <BrowsingWorkflowSpecimen records={LIBRARY_RECORDS} recordPage={{ records: GALLERY_SPONSORS.slice(0, 3), page: 1, pageCount: 1, total: 3 }} jobs={QUEUE_ITEMS} />,
+    render: () => (
+      <BrowsingWorkflowSpecimen
+        records={LIBRARY_RECORDS}
+        recordPage={{ records: GALLERY_SPONSORS.slice(0, 3), page: 1, pageCount: 1, total: 3 }}
+        jobs={QUEUE_ITEMS}
+      />
+    ),
   },
   {
     id: "browsing-family-shell",
@@ -4113,7 +5006,12 @@ export const SHOTS: Shot[] = [
     title: "Images — browse-only details",
     note: "The real Images surface with an authorized Viewer tier and local media. Metadata is read-only; the account cannot upload or manage assets.",
     isolateDocument: true,
-    render: () => <MediaLibraryGallery initialEntry="/media/images?selected=media-local-news" principal={{ id: "gallery-viewer", grants: [{ role: "staff", tier: "viewer" }] }} />,
+    render: () => (
+      <MediaLibraryGallery
+        initialEntry="/media/images?selected=media-local-news"
+        principal={{ id: "gallery-viewer", grants: [{ role: "staff", tier: "viewer" }] }}
+      />
+    ),
   },
   {
     id: "record-edit",
@@ -4212,41 +5110,69 @@ export const SHOTS: Shot[] = [
     id: "users",
     title: "Staff access — manageable",
     note: "Owner view: whole-site access levels with level controls and deactivation.",
-    render: () => (
-      <StaffLevelsTable users={USERS} canManage onSetLevel={async () => {}} onDeactivate={() => {}} />
-    ),
+    render: () => <StaffLevelsTable users={USERS} canManage onSetLevel={async () => {}} onDeactivate={() => {}} />,
   },
   {
     id: "users-levels",
     title: "Staff access — six whole-site levels",
     note: "Access levels with an account that has no level, an Owner, and inactive accounts.",
     render: () => (
-      <StaffLevelsTable canManage currentUserId="level-owner"
+      <StaffLevelsTable
+        canManage
+        currentUserId="level-owner"
         users={[
-          { id: "level-owner", displayName: "Current owner", email: "owner@example.test", accessTier: "owner", active: true },
-          { id: "level-legacy", displayName: "Existing staff member with a long name", email: "existing.staff@example.test", active: true },
-          { id: "level-editor", displayName: "Content editor", email: "editor@example.test", accessTier: "editor", active: true },
-          { id: "level-inactive", displayName: "Inactive staff member", email: "inactive@example.test", active: false, offboarding: { id: "complete", step: "complete" } },
-          { id: "level-shutdown", displayName: "Unfinished shutdown", email: "shutdown@example.test", active: false, offboarding: { id: "unfinished", step: "sign_in_and_sessions" } },
+          {
+            id: "level-owner",
+            displayName: "Current owner",
+            email: "owner@example.test",
+            accessTier: "owner",
+            active: true,
+          },
+          {
+            id: "level-legacy",
+            displayName: "Existing staff member with a long name",
+            email: "existing.staff@example.test",
+            active: true,
+          },
+          {
+            id: "level-editor",
+            displayName: "Content editor",
+            email: "editor@example.test",
+            accessTier: "editor",
+            active: true,
+          },
+          {
+            id: "level-inactive",
+            displayName: "Inactive staff member",
+            email: "inactive@example.test",
+            active: false,
+            offboarding: { id: "complete", step: "complete" },
+          },
+          {
+            id: "level-shutdown",
+            displayName: "Unfinished shutdown",
+            email: "shutdown@example.test",
+            active: false,
+            offboarding: { id: "unfinished", step: "sign_in_and_sessions" },
+          },
         ]}
-        onSetLevel={async () => {}} onDeactivate={async () => {}} onReactivate={async () => {}} />
+        onSetLevel={async () => {}}
+        onDeactivate={async () => {}}
+        onReactivate={async () => {}}
+      />
     ),
   },
   {
     id: "users-readonly",
     title: "Staff access — read-only",
     note: "The same table for someone who cannot change access. Controls are absent, not disabled.",
-    render: () => (
-      <StaffLevelsTable users={USERS} canManage={false} onSetLevel={async () => {}} />
-    ),
+    render: () => <StaffLevelsTable users={USERS} canManage={false} onSetLevel={async () => {}} />,
   },
   {
     id: "users-empty",
     title: "Staff access — empty",
     note: "No staff yet.",
-    render: () => (
-      <StaffLevelsTable users={[]} canManage onSetLevel={async () => {}} />
-    ),
+    render: () => <StaffLevelsTable users={[]} canManage onSetLevel={async () => {}} />,
   },
   {
     id: "admin-settings",
@@ -4258,9 +5184,7 @@ export const SHOTS: Shot[] = [
     id: "admin-settings-public-banner",
     title: "Admin settings — public homepage banner",
     note: "The public banner has separate draft and publication controls. Edit it to inspect the immediate preview, save the draft without changing the public site, or publish the exact saved version to update the public site.",
-    render: () => (
-      <PublicHomepageBannerSettings {...publicBannerTransport()} />
-    ),
+    render: () => <PublicHomepageBannerSettings {...publicBannerTransport()} />,
   },
   {
     id: "admin-settings-public-banner-shell",
@@ -4268,9 +5192,7 @@ export const SHOTS: Shot[] = [
     note: "The production public banner panel in the real Admin settings shell. The synthetic transport keeps save and publish local to this fixture.",
     render: () => (
       <ShellSpecimen
-        adminSettingsPanel={
-          <PublicHomepageBannerSettings {...publicBannerTransport({ election: true })} />
-        }
+        adminSettingsPanel={<PublicHomepageBannerSettings {...publicBannerTransport({ election: true })} />}
         initialEntry="/admin/settings"
       />
     ),
@@ -4279,32 +5201,73 @@ export const SHOTS: Shot[] = [
     id: "admin-settings-public-site-chrome",
     title: "Admin settings — header newsletter action",
     note: "The header newsletter action has its own draft and publication controls. Change the label or link to inspect the preview and the field errors, then save the draft or publish the exact saved version.",
-    render: () => (
-      <PublicSiteChromeSettings {...publicSiteChromeTransport()} />
-    ),
+    render: () => <PublicSiteChromeSettings {...publicSiteChromeTransport()} />,
   },
   {
     id: "settings-publication-recovery",
     title: "Settings — site update recovery",
     note: "Pending, failed, changed and completed public settings updates.",
-    render: () => <Panel>
-      <h2>Public settings site update</h2>
-      <SettingsPublicationStatus publication={{ ...gallerySettingsReceipt(4), missingConsumers: ["listings", "search"] }}
-        retry={async () => {}} retrying={false} disabled={false} refresh={async () => {}} needsRefresh={false} />
-      <SettingsPublicationStatus publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
-        retry={async () => {}} retrying={false} disabled={false} refresh={async () => {}} needsRefresh={false} />
-      <SettingsPublicationStatus publication={{ ...gallerySettingsReceipt(4),
-        warning: "This publication changed. Refresh the site update to check its status. Your draft will stay as it is." }}
-        retry={async () => {}} retrying={false} disabled={false} refresh={async () => {}} needsRefresh />
-      <SettingsPublicationStatus publication={{ ...gallerySettingsReceipt(4), status: "success", missingConsumers: [] }}
-        retry={async () => {}} retrying={false} disabled={false} refresh={async () => {}} needsRefresh={false} />
-      <h2>Publish activity</h2>
-      <QueueList items={[
-        { id: "site-update-pending", status: "pending", changes: ["Site-wide update"], triggeredBy: "Automatic site update", automaticSiteUpdate: true },
-        { id: "site-update-failed", status: "failed", changes: ["Site-wide update"], triggeredBy: "Automatic site update", automaticSiteUpdate: true,
-          error: "The accepted site update did not complete." },
-      ]} />
-    </Panel>,
+    render: () => (
+      <Panel>
+        <h2>Public settings site update</h2>
+        <SettingsPublicationStatus
+          publication={{ ...gallerySettingsReceipt(4), missingConsumers: ["listings", "search"] }}
+          retry={async () => {}}
+          retrying={false}
+          disabled={false}
+          refresh={async () => {}}
+          needsRefresh={false}
+        />
+        <SettingsPublicationStatus
+          publication={{ ...gallerySettingsReceipt(4), status: "failed", missingConsumers: ["search"] }}
+          retry={async () => {}}
+          retrying={false}
+          disabled={false}
+          refresh={async () => {}}
+          needsRefresh={false}
+        />
+        <SettingsPublicationStatus
+          publication={{
+            ...gallerySettingsReceipt(4),
+            warning:
+              "This publication changed. Refresh the site update to check its status. Your draft will stay as it is.",
+          }}
+          retry={async () => {}}
+          retrying={false}
+          disabled={false}
+          refresh={async () => {}}
+          needsRefresh
+        />
+        <SettingsPublicationStatus
+          publication={{ ...gallerySettingsReceipt(4), status: "success", missingConsumers: [] }}
+          retry={async () => {}}
+          retrying={false}
+          disabled={false}
+          refresh={async () => {}}
+          needsRefresh={false}
+        />
+        <h2>Publish activity</h2>
+        <QueueList
+          items={[
+            {
+              id: "site-update-pending",
+              status: "pending",
+              changes: ["Site-wide update"],
+              triggeredBy: "Automatic site update",
+              automaticSiteUpdate: true,
+            },
+            {
+              id: "site-update-failed",
+              status: "failed",
+              changes: ["Site-wide update"],
+              triggeredBy: "Automatic site update",
+              automaticSiteUpdate: true,
+              error: "The accepted site update did not complete.",
+            },
+          ]}
+        />
+      </Panel>
+    ),
   },
   {
     id: "admin-settings-over-limit",
@@ -4323,17 +5286,13 @@ export const SHOTS: Shot[] = [
     id: "admin-settings-conflict",
     title: "Admin settings — someone else saved first",
     note: "Change the heading and save. The setting moved under this person, so the reply offers the only safe next step: reload what is stored.",
-    render: () => (
-      <AdminSettingsForm {...bannerTransport({ conflict: true })} />
-    ),
+    render: () => <AdminSettingsForm {...bannerTransport({ conflict: true })} />,
   },
   {
     id: "admin-settings-error",
     title: "Admin settings — setting unreadable",
     note: "The read failed, so there is no form to show. What is left has to say so plainly and offer the retry.",
-    render: () => (
-      <AdminSettingsForm {...bannerTransport({ loadFails: true })} />
-    ),
+    render: () => <AdminSettingsForm {...bannerTransport({ loadFails: true })} />,
   },
   {
     id: "cost-ledger-wide",
@@ -4391,7 +5350,13 @@ export const SHOTS: Shot[] = [
     id: "navigation-preferences-account-custom",
     title: "Your custom navigation — account settings",
     note: "The real account settings route and Boardwalk rail with synthetic planks, a span with two planks, and shared planks. Do not save account preferences from this fixture.",
-    render: () => <ShellSpecimen initialEntry="/account/settings" navigation={SHARED_ACCOUNT_NAVIGATION} navigationShares={SHARED_ACCOUNT_SHARES} />,
+    render: () => (
+      <ShellSpecimen
+        initialEntry="/account/settings"
+        navigation={SHARED_ACCOUNT_NAVIGATION}
+        navigationShares={SHARED_ACCOUNT_SHARES}
+      />
+    ),
   },
   {
     id: "navigation-preferences-owner-removal",
@@ -4409,9 +5374,22 @@ export const SHOTS: Shot[] = [
     id: "navigation-preferences-custom",
     title: "Your custom navigation",
     note: "Use fixture labels and example.test addresses. Edit, hide, move, delete, add to your rail, or inspect reset confirmation. Save is local to the specimen.",
-    render: () => <ControlPresentationProvider value="text"><NavigationPreferences eligible={eligibleNavDestinations(superAdmin)}
-      stored={CUSTOM_NAVIGATION_FIXTURE} onReset={async () => {}} onSave={async () => {}}
-      searchContent={async (kind, query) => ({ items: [{ id: kind === "post" ? "sample-post" : "home", label: kind === "post" ? "Sample post" : "Home page" }].filter(item => item.label.toLowerCase().includes(query.toLowerCase())), pageCount: 1 })} /></ControlPresentationProvider>,
+    render: () => (
+      <ControlPresentationProvider value="text">
+        <NavigationPreferences
+          eligible={eligibleNavDestinations(superAdmin)}
+          stored={CUSTOM_NAVIGATION_FIXTURE}
+          onReset={async () => {}}
+          onSave={async () => {}}
+          searchContent={async (kind, query) => ({
+            items: [
+              { id: kind === "post" ? "sample-post" : "home", label: kind === "post" ? "Sample post" : "Home page" },
+            ].filter((item) => item.label.toLowerCase().includes(query.toLowerCase())),
+            pageCount: 1,
+          })}
+        />
+      </ControlPresentationProvider>
+    ),
   },
   {
     id: "navigation-preferences",
@@ -4430,21 +5408,29 @@ export const SHOTS: Shot[] = [
     id: "navigation-preferences-error",
     title: "Your rail — save error",
     note: "A refused save keeps the arrangement and offers recovery in the visible footer.",
-    render: () => <NavigationPreferences
-      eligible={eligibleNavDestinations(superAdmin)} stored={null}
-      onReset={async () => {}}
-      onSave={async () => { throw new Error("Your rail could not be saved. Try again."); }}
-    />,
+    render: () => (
+      <NavigationPreferences
+        eligible={eligibleNavDestinations(superAdmin)}
+        stored={null}
+        onReset={async () => {}}
+        onSave={async () => {
+          throw new Error("Your rail could not be saved. Try again.");
+        }}
+      />
+    ),
   },
   {
     id: "navigation-preferences-pending",
     title: "Your rail — save pending",
     note: "A held local save demonstrates busy controls without a backend request.",
-    render: () => <NavigationPreferences
-      eligible={eligibleNavDestinations(superAdmin)} stored={null}
-      onReset={async () => {}}
-      onSave={() => new Promise<void>(() => {})}
-    />,
+    render: () => (
+      <NavigationPreferences
+        eligible={eligibleNavDestinations(superAdmin)}
+        stored={null}
+        onReset={async () => {}}
+        onSave={() => new Promise<void>(() => {})}
+      />
+    ),
   },
   {
     id: "navigation-preferences-text",
@@ -4512,8 +5498,8 @@ export const SHOTS: Shot[] = [
 // anything renders. The visual regression suite reads it to enumerate the registry rather
 // than restating the specimen list in a second place, and can close the page again without
 // waiting for the all-states view to mount. Metadata only; no render functions cross over.
-export const GALLERY_SPECIMEN_INDEX: GallerySpecimen[] = SHOTS.map(
-  ({ id, title, width }) => (width ? { id, title, width } : { id, title }),
+export const GALLERY_SPECIMEN_INDEX: GallerySpecimen[] = SHOTS.map(({ id, title, width }) =>
+  width ? { id, title, width } : { id, title },
 );
 
 declare global {
@@ -4553,9 +5539,7 @@ function readEmbeddedShot(): Shot | null {
 // its provider is nested inside this one.
 function readEmbeddedPresentation(): ControlPresentation | null {
   const value = new URLSearchParams(window.location.search).get("presentation");
-  return (
-    CONTROL_PRESENTATIONS.find((presentation) => presentation === value) ?? null
-  );
+  return CONTROL_PRESENTATIONS.find((presentation) => presentation === value) ?? null;
 }
 
 export function Gallery({ specimens = SHOTS }: { specimens?: readonly Shot[] } = {}) {
@@ -4578,26 +5562,16 @@ export function Gallery({ specimens = SHOTS }: { specimens?: readonly Shot[] } =
       <header className="gx-head">
         <h1>Admin design gallery</h1>
         <p>
-          Every surface and state, from the real components with mock props. Dev
-          only — this page is not part of the production build. Pick a state to
-          see it alone; the URL follows, so any state can be linked or
-          screenshotted directly.
+          Every surface and state, from the real components with mock props. Dev only — this page is not part of the
+          production build. Pick a state to see it alone; the URL follows, so any state can be linked or screenshotted
+          directly.
         </p>
         <nav className="gx-index" aria-label="States">
-          <button
-            type="button"
-            onClick={() => show(null)}
-            aria-pressed={only === null}
-          >
+          <button type="button" onClick={() => show(null)} aria-pressed={only === null}>
             All {SHOTS.length}
           </button>
           {SHOTS.map((shot) => (
-            <button
-              key={shot.id}
-              type="button"
-              onClick={() => show(shot.id)}
-              aria-pressed={only === shot.id}
-            >
+            <button key={shot.id} type="button" onClick={() => show(shot.id)} aria-pressed={only === shot.id}>
               {shot.title}
             </button>
           ))}
@@ -4614,12 +5588,10 @@ export function Gallery({ specimens = SHOTS }: { specimens?: readonly Shot[] } =
       */}
       {only === null ? (
         <p className="gx-note">
-          Each specimen renders in its own isolated tree, so the ids and{" "}
-          <code>aria-labelledby</code> targets that repeat across specimens stay
-          scoped to one each. Sized specimens also use a real iframe viewport so
-          production responsive rules run at the stated width. Audit each iframe
-          specimen inside its titled child document or open its embed URL
-          directly.
+          Each specimen renders in its own isolated tree, so the ids and <code>aria-labelledby</code> targets that
+          repeat across specimens stay scoped to one each. Sized specimens also use a real iframe viewport so production
+          responsive rules run at the stated width. Audit each iframe specimen inside its titled child document or open
+          its embed URL directly.
         </p>
       ) : null}
 
@@ -4629,10 +5601,7 @@ export function Gallery({ specimens = SHOTS }: { specimens?: readonly Shot[] } =
             <h2>{shot.title}</h2>
             <p>{shot.note}</p>
           </div>
-          <div
-            className="gx-frame__body"
-            style={shot.width ? { maxWidth: `${shot.width}px` } : undefined}
-          >
+          <div className="gx-frame__body" style={shot.width ? { maxWidth: `${shot.width}px` } : undefined}>
             {shot.width || shot.isolateDocument ? (
               <EmbeddedSpecimen shot={shot} />
             ) : (
@@ -4650,9 +5619,7 @@ export function GalleryRoot() {
   if (!embeddedShot) return <Gallery />;
   const presentation = readEmbeddedPresentation();
   return presentation ? (
-    <ControlPresentationProvider value={presentation}>
-      {embeddedShot.render()}
-    </ControlPresentationProvider>
+    <ControlPresentationProvider value={presentation}>{embeddedShot.render()}</ControlPresentationProvider>
   ) : (
     embeddedShot.render()
   );
@@ -4663,11 +5630,12 @@ export function GalleryRoot() {
 const root = document.getElementById("gallery-root");
 if (root) {
   installPointerFocusTracking();
-  const mount = () => createRoot(root).render(
-    <StrictMode>
-      <GalleryRoot />
-    </StrictMode>,
-  );
+  const mount = () =>
+    createRoot(root).render(
+      <StrictMode>
+        <GalleryRoot />
+      </StrictMode>,
+    );
   // #3707: native selects retain fallback glyphs when PBS Sans arrives after mount,
   // even after fonts.ready. Load their exact face before creating this specimen.
   if (readEmbeddedShot()?.id === "post-metadata") {

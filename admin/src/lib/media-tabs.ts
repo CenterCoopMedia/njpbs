@@ -46,9 +46,21 @@ export function mediaTabs({
   // paths keep their earlier names so saved links and counts keep working.
   const tabs: MediaTab[] = [
     ...(canUseImages ? [{ id: "images", label: "Images", path: mediaImagesPath(), icon: "image" as const }] : []),
-    { id: primary.id, label: primary.id === PRIMARY_SOURCE.id ? "Videos" : primary.label, path: mediaVideosPath(), icon: "video" },
-    ...rest.map((source) => ({ id: source.id, label: source.label, path: mediaVideosPath(source.id), icon: "video" as const })),
-    ...(canReviewSubmissions ? [{ id: "submissions", label: "Public submissions", path: mediaSubmissionsPath(), icon: "folder" as const }] : []),
+    {
+      id: primary.id,
+      label: primary.id === PRIMARY_SOURCE.id ? "Videos" : primary.label,
+      path: mediaVideosPath(),
+      icon: "video",
+    },
+    ...rest.map((source) => ({
+      id: source.id,
+      label: source.label,
+      path: mediaVideosPath(source.id),
+      icon: "video" as const,
+    })),
+    ...(canReviewSubmissions
+      ? [{ id: "submissions", label: "Public submissions", path: mediaSubmissionsPath(), icon: "folder" as const }]
+      : []),
     { id: "voiceovers", label: "Audio", path: mediaVoiceoversPath(), icon: "microphone" },
     { id: "favorites", label: "Favorites", path: mediaFavoritesPath(), icon: "heart" },
     { id: "collections", label: "Collections", path: mediaCollectionsPath(), icon: "folder" },
@@ -58,9 +70,7 @@ export function mediaTabs({
 
 /** The current tab id, from the route kind and source id rather than a path prefix. */
 export function currentMediaTabId(route: MediaWorkspaceRoute, sources: readonly MediaTabSource[]): string {
-  return route.kind === "videos"
-    ? route.sourceId ?? sources[0]?.id ?? PRIMARY_SOURCE.id
-    : route.kind;
+  return route.kind === "videos" ? (route.sourceId ?? sources[0]?.id ?? PRIMARY_SOURCE.id) : route.kind;
 }
 
 /** Only an unmodified primary click on the page already shown does nothing. */
@@ -78,7 +88,15 @@ export function mediaTabName(label: string, count?: number): string {
   return `${label} ${count.toLocaleString("en-US")} ${count === 1 ? "item" : "items"}`;
 }
 
-export function tabEdgeFade({ scrollLeft, scrollWidth, clientWidth }: { scrollLeft: number; scrollWidth: number; clientWidth: number }): "none" | "start" | "mid" | "end" {
+export function tabEdgeFade({
+  scrollLeft,
+  scrollWidth,
+  clientWidth,
+}: {
+  scrollLeft: number;
+  scrollWidth: number;
+  clientWidth: number;
+}): "none" | "start" | "mid" | "end" {
   if (scrollWidth - clientWidth <= 1) return "none";
   const atStart = scrollLeft <= 1;
   const atEnd = scrollLeft + clientWidth >= scrollWidth - 1;

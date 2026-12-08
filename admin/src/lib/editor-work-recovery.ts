@@ -54,16 +54,10 @@ function isRecoveredEditorWork(value: unknown): value is RecoveredEditorWork {
   );
 }
 
-export function writeRecoveredWork(
-  storage: EditorWorkStorage,
-  work: RecoveredEditorWork,
-): boolean {
+export function writeRecoveredWork(storage: EditorWorkStorage, work: RecoveredEditorWork): boolean {
   if (!isRecoveredEditorWork(work)) return false;
   try {
-    storage.setItem(
-      editorWorkRecoveryKey(work.actorId, work.surfaceKey),
-      JSON.stringify(work),
-    );
+    storage.setItem(editorWorkRecoveryKey(work.actorId, work.surfaceKey), JSON.stringify(work));
     return true;
   } catch {
     // A private window, a quota, or a browser configured to block site data. The in-memory draft
@@ -92,11 +86,7 @@ export function readRecoveredWork(
   } catch {
     return null;
   }
-  if (
-    !isRecoveredEditorWork(parsed) ||
-    parsed.actorId !== actorId ||
-    parsed.surfaceKey !== surfaceKey
-  ) {
+  if (!isRecoveredEditorWork(parsed) || parsed.actorId !== actorId || parsed.surfaceKey !== surfaceKey) {
     return null;
   }
   // Unsaved work stops being a useful offer long before it stops being a liability. Expire it so

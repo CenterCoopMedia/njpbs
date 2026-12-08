@@ -4,9 +4,26 @@ import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components
 import { ActionControl } from "../components/ui/ActionControl";
 import { Menu } from "../components/ui/Menu";
 import { createPortal } from "react-dom";
-import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "../components/media/MediaPreviewHeaderActions";
+import {
+  MediaPreviewHeaderActions,
+  type MediaPreviewHeaderActionsProps,
+} from "../components/media/MediaPreviewHeaderActions";
 import { formatMediaDuration, formatMediaUpdated, formatVideoBytes } from "../lib/media-format";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type DragEvent as ReactDragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import { useBeforeUnload, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useVideoProductionTools } from "../components/VideoProductionTools";
@@ -20,14 +37,30 @@ import { Icon } from "../components/ui/Icon";
 import { Button, EmptyState, InlineMessage } from "../components/ui/Primitives";
 import { useMediaQuery } from "../components/ui/floating";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
-import { listSourceMedia, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary, type SourceMediaPage, type SourceMediaRead, type SourceMediaQuery, type SourceMediaStatusPage } from "../lib/source-media";
+import {
+  listSourceMedia,
+  updateSourceMediaMetadata,
+  type MediaSourceSummary,
+  type SourceMediaAssetSummary,
+  type SourceMediaPage,
+  type SourceMediaRead,
+  type SourceMediaQuery,
+  type SourceMediaStatusPage,
+} from "../lib/source-media";
 import { useMediaProcessingPoll } from "../lib/use-media-processing-poll";
 import { boundedMediaTime, mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
 import { mediaVideosPath } from "../lib/routes";
 import { HttpError, type MediaSortDirection, type MediaSortField } from "../lib/functions";
 import { getVideoTranscript, type TranscriptSettings } from "../lib/video-production";
 import { invalidateVideoSearchCorpus, updateCachedVideoSearchAsset } from "../lib/video-search-session-cache";
-import { cachedPoster, cachePoster, invalidatePoster, setMediaCachePrincipal, setMediaCacheUser, setMediaSourceCount } from "../lib/media-session-cache";
+import {
+  cachedPoster,
+  cachePoster,
+  invalidatePoster,
+  setMediaCachePrincipal,
+  setMediaCacheUser,
+  setMediaSourceCount,
+} from "../lib/media-session-cache";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
@@ -38,7 +71,11 @@ import { restoreMediaFocus, type MediaGridHandle, type MediaGridItemContext } fr
 import { MediaRow } from "../components/media/MediaRow";
 import { MediaTile } from "../components/media/MediaTile";
 import { ViewerTabs } from "../components/media/ViewerTabs";
-import { VideoDetailsInspector, type VideoContextView, type VideoDetailsSaveReceipt } from "../components/media/VideoDetailsInspector";
+import {
+  VideoDetailsInspector,
+  type VideoContextView,
+  type VideoDetailsSaveReceipt,
+} from "../components/media/VideoDetailsInspector";
 import { MediaCommentTimeline, placedComments } from "../components/media/MediaCommentTimeline";
 import { VideoReviewSeek } from "../components/media/VideoReviewSeek";
 import { VideoBookmarks } from "../components/media/VideoBookmarks";
@@ -47,10 +84,21 @@ import type { CommentTiming } from "../components/media/MediaFeedbackSections";
 import { useMediaFeedback } from "../lib/use-media-feedback";
 import { commentThreads, filteredTimelineComments } from "../lib/media-comment-threads";
 import type { MediaComment } from "../lib/media-feedback";
-import { commentFrameRate, frameAtPresentationTime, frameAtSeconds, seekSecondsForFrame, type CommentTimeDraft } from "../lib/media-comment-time";
+import {
+  commentFrameRate,
+  frameAtPresentationTime,
+  frameAtSeconds,
+  seekSecondsForFrame,
+  type CommentTimeDraft,
+} from "../lib/media-comment-time";
 import { QuickLook } from "../components/media/QuickLook";
 import { quickLookPoster } from "../lib/media-quick-look";
-import { SOURCE_MEDIA_FILE_CHANGED_EVENT, refreshedSourceMediaAsset, sourceMediaStatusMatches, useSourceMediaAssetRefresh } from "../lib/use-source-media-asset-refresh";
+import {
+  SOURCE_MEDIA_FILE_CHANGED_EVENT,
+  refreshedSourceMediaAsset,
+  sourceMediaStatusMatches,
+  useSourceMediaAssetRefresh,
+} from "../lib/use-source-media-asset-refresh";
 import { toggleSelection } from "../lib/media-selection";
 import { selectionAnnouncement } from "../lib/media-filters";
 import { availableSelectionActions, type MediaTileActionId } from "../lib/media-tile-actions";
@@ -62,11 +110,27 @@ import { mediaAspect } from "../lib/media-browse-metadata";
 import { SourceMediaLibraryBrowse } from "./SourceMediaLibraryBrowse";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { continuationRestartRequired } from "../lib/media-continuation";
-import { DEFAULT_VIDEO_MEDIA_QUERY, parseVideoMediaLocation, encodeVideoMediaLocation, type VideoMediaLocationQuery, type VideoMediaSort } from "../lib/media-query";
-import { clearVideoFilterChips, setVideoStructuredFilter, videoFilterChips, type VideoStructuredFilter } from "../lib/media-filters";
+import {
+  DEFAULT_VIDEO_MEDIA_QUERY,
+  parseVideoMediaLocation,
+  encodeVideoMediaLocation,
+  type VideoMediaLocationQuery,
+  type VideoMediaSort,
+} from "../lib/media-query";
+import {
+  clearVideoFilterChips,
+  setVideoStructuredFilter,
+  videoFilterChips,
+  type VideoStructuredFilter,
+} from "../lib/media-filters";
 import { useMediaDisplay } from "../lib/use-media-display";
 import type { SavedMediaView } from "../lib/saved-media-views";
-import { DEFAULT_VIDEO_MEDIA_DISPLAY, VIDEO_MEDIA_CARD_FIELD_ORDER, type VideoMediaCardField, type VideoMediaDisplayPreferences } from "../lib/media-display";
+import {
+  DEFAULT_VIDEO_MEDIA_DISPLAY,
+  VIDEO_MEDIA_CARD_FIELD_ORDER,
+  type VideoMediaCardField,
+  type VideoMediaDisplayPreferences,
+} from "../lib/media-display";
 import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { mediaShortcutBlocked } from "../lib/media-search";
 import { splitUploadFiles, videoUploadCompletionMessage } from "../lib/upload-destination";
@@ -76,7 +140,15 @@ import { useFavoriteUndo } from "../lib/use-favorite-undo";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
 import "./SourceMediaLibrary.css";
 import { canPlayInBrowser, SourceMediaFileChangedError } from "../lib/source-media-read";
-import { downloadSourceVideo, downloadSourceVideoSet, hasVideoWebCopy, mediaTileDownload, saveSourceVideo, videoDownloadFailure, type VideoDownloadAction } from "../lib/media-download";
+import {
+  downloadSourceVideo,
+  downloadSourceVideoSet,
+  hasVideoWebCopy,
+  mediaTileDownload,
+  saveSourceVideo,
+  videoDownloadFailure,
+  type VideoDownloadAction,
+} from "../lib/media-download";
 import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import {
   clampVideoContextWidth,
@@ -113,16 +185,23 @@ function videoSortFromList(sort: MediaSortField, direction: MediaSortDirection):
 }
 
 function sameTranscriptSelection(left: TranscriptSettings, right: TranscriptSettings) {
-  return left.languageCode === right.languageCode && left.maxSpeakers === right.maxSpeakers && left.transcriptId === right.transcriptId;
+  return (
+    left.languageCode === right.languageCode &&
+    left.maxSpeakers === right.maxSpeakers &&
+    left.transcriptId === right.transcriptId
+  );
 }
 
 type QuickLookVideoSession = { order: readonly SourceMediaAssetSummary[]; id: string };
 
-function refreshQuickLookViewingCopy(previous: QuickLookVideoSession | null, records: readonly (SourceMediaAssetSummary | SourceMediaStatusPage["records"][number])[]) {
+function refreshQuickLookViewingCopy(
+  previous: QuickLookVideoSession | null,
+  records: readonly (SourceMediaAssetSummary | SourceMediaStatusPage["records"][number])[],
+) {
   if (!previous) return previous;
-  const refreshed = new Map(records.map(record => [record.id, record]));
+  const refreshed = new Map(records.map((record) => [record.id, record]));
   let changed = false;
-  const order = previous.order.map(item => {
+  const order = previous.order.map((item) => {
     const record = refreshed.get(item.id);
     if (!record) return item;
     if ("sourceId" in record) {
@@ -130,7 +209,11 @@ function refreshQuickLookViewingCopy(previous: QuickLookVideoSession | null, rec
       changed ||= fresh !== item;
       return fresh;
     }
-    if (!sourceMediaStatusMatches(item, record) || JSON.stringify(record.viewingCopy) === JSON.stringify(item.viewingCopy)) return item;
+    if (
+      !sourceMediaStatusMatches(item, record) ||
+      JSON.stringify(record.viewingCopy) === JSON.stringify(item.viewingCopy)
+    )
+      return item;
     changed = true;
     return { ...item, viewingCopy: record.viewingCopy };
   });
@@ -218,10 +301,17 @@ export function VideoViewerBody({
   preserveVideoSearchCache,
   closePrompt,
   deleteConfirmationId,
-  headerTarget, factsTarget, footerTarget, sourceLabel,
+  headerTarget,
+  factsTarget,
+  footerTarget,
+  sourceLabel,
   collapseFeedback,
 }: VideoViewerBodyProps) {
-  const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript" | "comments">(initialConfirmDelete || initialClipRange || initialSeek > 0 || asset.viewingCopy?.state !== "ready" ? "watch" : "transcript");
+  const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript" | "comments">(
+    initialConfirmDelete || initialClipRange || initialSeek > 0 || asset.viewingCopy?.state !== "ready"
+      ? "watch"
+      : "transcript",
+  );
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
   const [contextView, setContextView] = useState<VideoContextView>("details");
   const workspaceId = useId();
@@ -235,7 +325,10 @@ export function VideoViewerBody({
   const contextWidthRef = useRef(contextWidth);
   const preferredContextWidthRef = useRef(contextWidth);
   const [measuredContextWidth, setMeasuredContextWidth] = useState(contextWidth ?? 35);
-  const [contextBounds, setContextBounds] = useState<VideoContextBounds>({ min: VIDEO_CONTEXT_MIN_PERCENT, max: VIDEO_CONTEXT_MAX_PERCENT });
+  const [contextBounds, setContextBounds] = useState<VideoContextBounds>({
+    min: VIDEO_CONTEXT_MIN_PERCENT,
+    max: VIDEO_CONTEXT_MAX_PERCENT,
+  });
   const contextWidthDrag = useRef<{ x: number; percent: number; workspaceWidth: number } | null>(null);
   const hasTranscriptPane = asset.sourceId === "video-library";
   const [detailsDirty, setDetailsDirty] = useState(false);
@@ -246,13 +339,25 @@ export function VideoViewerBody({
   const [transcriptSaving, setTranscriptSaving] = useState(false);
   const [productionBusy, setProductionBusy] = useState(false);
   const [replacementBusy, setReplacementBusy] = useState(false);
-  const originalControls = useVideoOriginalStatus(asset, getIdToken, Boolean(principal && hasCapability(principal, "media.video.manage")));
-  const showOriginalNotice = originalControls.noticeShown || ["archived", "restoring"].includes(originalControls.original?.state ?? "") || Boolean(originalControls.error);
+  const originalControls = useVideoOriginalStatus(
+    asset,
+    getIdToken,
+    Boolean(principal && hasCapability(principal, "media.video.manage")),
+  );
+  const showOriginalNotice =
+    originalControls.noticeShown ||
+    ["archived", "restoring"].includes(originalControls.original?.state ?? "") ||
+    Boolean(originalControls.error);
   const [downloading, setDownloading] = useState<"download" | "download_web">();
   const otherMediaBusy = detailsSaving || credentialsBusy || replacementBusy;
   const busy = otherMediaBusy || transcriptSaving;
   const dirty = detailsDirty || transcriptDirty || credentialsDirty;
-  useSourceMediaAssetRefresh({ asset, getIdToken, onUpdated, blocked: busy || dirty || productionBusy || Boolean(downloading) });
+  useSourceMediaAssetRefresh({
+    asset,
+    getIdToken,
+    onUpdated,
+    blocked: busy || dirty || productionBusy || Boolean(downloading),
+  });
   useEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
@@ -273,11 +378,16 @@ export function VideoViewerBody({
   const [canRefreshPreview, setCanRefreshPreview] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
   const [naturalRatio, setNaturalRatio] = useState<number>();
-  const feedback = useMediaFeedback({ backend: "s3", sourceId: asset.sourceId, id: asset.id }, getIdToken, asset.fileVersion);
+  const feedback = useMediaFeedback(
+    { backend: "s3", sourceId: asset.sourceId, id: asset.id },
+    getIdToken,
+    asset.fileVersion,
+  );
   // Markers follow the comment filter, so resolved threads stay off the timeline until shown.
   // Times loaded for another file place nothing until the comments reload.
   const timelineComments = useMemo(
-    () => feedback.commentTimesCurrent ? filteredTimelineComments(feedback.comments.comments, feedback.commentFilter) : [],
+    () =>
+      feedback.commentTimesCurrent ? filteredTimelineComments(feedback.comments.comments, feedback.commentFilter) : [],
     [feedback.commentTimesCurrent, feedback.comments.comments, feedback.commentFilter],
   );
   // The server accepts frames only for a ready web copy with a measured rate; otherwise milliseconds.
@@ -285,7 +395,7 @@ export function VideoViewerBody({
   // A draft time is kept with the file and rate it was picked on. A replaced file or a new web
   // copy changes what its numbers mean, so the draft is dropped then.
   const timingKey = `${asset.fileVersion ?? ""}|${commentRate ? `${commentRate.num}/${commentRate.den}` : "ms"}`;
-  const [pickedDraft, setPickedDraft] = useState<CommentTimeDraft & { key: string } | null>(null);
+  const [pickedDraft, setPickedDraft] = useState<(CommentTimeDraft & { key: string }) | null>(null);
   const timeDraft = pickedDraft?.key === timingKey ? pickedDraft : null;
   const setTimeDraft = (draft: CommentTimeDraft | null) => setPickedDraft(draft && { ...draft, key: timingKey });
   const [commentTimeMessage, setCommentTimeMessage] = useState("");
@@ -295,34 +405,77 @@ export function VideoViewerBody({
   const [durationMs, setDurationMs] = useState(() => (asset.viewingCopy?.durationSeconds ?? 0) * 1000);
   // Media time of the frame on screen, from requestVideoFrameCallback.
   const shownMediaTime = useRef<number | null>(null);
-  const production = useVideoProductionTools({ headerControls: true, workspace: hasTranscriptPane, initialClipRange,
+  const production = useVideoProductionTools({
+    headerControls: true,
+    workspace: hasTranscriptPane,
+    initialClipRange,
     correctionReturnTarget,
-    commentThreads: commentThreads(feedback.comments.comments).filter(thread => timelineComments.includes(thread.comment)),
+    commentThreads: commentThreads(feedback.comments.comments).filter((thread) =>
+      timelineComments.includes(thread.comment),
+    ),
     commentsIncomplete: Boolean(feedback.comments.nextCursor),
-    onOpenComment: comment => {
-      openComment(comment); selectContextView("comments");
-      requestAnimationFrame(() => document.getElementById(`media-comment-${comment.id}`)?.focus({ preventScroll: true }));
+    onOpenComment: (comment) => {
+      openComment(comment);
+      selectContextView("comments");
+      requestAnimationFrame(() =>
+        document.getElementById(`media-comment-${comment.id}`)?.focus({ preventScroll: true }),
+      );
     },
-    commentsAction: <>
-      {feedback.comments.loadError || feedback.comments.moreError ? <span role="alert">{feedback.comments.loadError || feedback.comments.moreError}</span> : null}
-      {feedback.comments.loadError ? <Button onClick={feedback.reloadComments}>Retry loading comments</Button>
-        : feedback.comments.nextCursor ? <Button disabled={feedback.comments.loadingMore} onClick={() => void feedback.loadMoreComments()}>{feedback.comments.loadingMore ? "Loading comments" : "Load more comments"}</Button> : null}
-    </>,
-    onWorkspacePaneChange: view => {
-    setWorkspaceView(view);
-    if (sideBySide && contextView === "comments") setContextView("details");
-  }, principal, onCredentialsDirtyChange: setCredentialsDirty, onCredentialsBusyChange: setCredentialsBusy, asset, getIdToken, player, canRequest: canRequestProduction, disabled: otherMediaBusy || Boolean(downloading), onDownloadOriginal: () => void download("download"), onTranscriptDirtyChange: setTranscriptDirty, onTranscriptSavingChange: setTranscriptSaving, onBusyChange: setProductionBusy, onSearchContentChanged, onTranscriptRequested, onTranscriptObserved, onTranscriptReady, onClipRegistered });
+    commentsAction: (
+      <>
+        {feedback.comments.loadError || feedback.comments.moreError ? (
+          <span role="alert">{feedback.comments.loadError || feedback.comments.moreError}</span>
+        ) : null}
+        {feedback.comments.loadError ? (
+          <Button onClick={feedback.reloadComments}>Retry loading comments</Button>
+        ) : feedback.comments.nextCursor ? (
+          <Button disabled={feedback.comments.loadingMore} onClick={() => void feedback.loadMoreComments()}>
+            {feedback.comments.loadingMore ? "Loading comments" : "Load more comments"}
+          </Button>
+        ) : null}
+      </>
+    ),
+    onWorkspacePaneChange: (view) => {
+      setWorkspaceView(view);
+      if (sideBySide && contextView === "comments") setContextView("details");
+    },
+    principal,
+    onCredentialsDirtyChange: setCredentialsDirty,
+    onCredentialsBusyChange: setCredentialsBusy,
+    asset,
+    getIdToken,
+    player,
+    canRequest: canRequestProduction,
+    disabled: otherMediaBusy || Boolean(downloading),
+    onDownloadOriginal: () => void download("download"),
+    onTranscriptDirtyChange: setTranscriptDirty,
+    onTranscriptSavingChange: setTranscriptSaving,
+    onBusyChange: setProductionBusy,
+    onSearchContentChanged,
+    onTranscriptRequested,
+    onTranscriptObserved,
+    onTranscriptReady,
+    onClipRegistered,
+  });
   const position = useRef(initialSeek);
   const pendingInitialSeek = useRef<number | null>(initialSeek > 0 ? initialSeek : null);
   const resumePlayback = useRef(false);
   const playbackRate = useRef(1);
   const fileReadContext = useRef("");
   fileReadContext.current = `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}`;
-  useEffect(() => { setDownloading(undefined); setDownloadError(""); }, [asset.sourceId, asset.id, asset.fileVersion]);
+  useEffect(() => {
+    setDownloading(undefined);
+    setDownloadError("");
+  }, [asset.sourceId, asset.id, asset.fileVersion]);
   const requestedIdentity = useRef(fileReadContext.current);
   const accessIdentity = useRef("");
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useLayoutEffect(() => {
     if (!sideBySide && workspaceView === "comments") {
       setWorkspaceView("watch");
@@ -347,7 +500,9 @@ export function VideoViewerBody({
       setSplitPanesFit(fits);
       if (!fits) return;
       const nextBounds = videoContextBounds(workspaceWidth, paneMinimum);
-      setContextBounds(current => current.min === nextBounds.min && current.max === nextBounds.max ? current : nextBounds);
+      setContextBounds((current) =>
+        current.min === nextBounds.min && current.max === nextBounds.max ? current : nextBounds,
+      );
       if (!contextWidthDrag.current && preferredContextWidthRef.current !== undefined) {
         const bounded = clampVideoContextWidth(preferredContextWidthRef.current, nextBounds);
         if (bounded !== contextWidthRef.current) {
@@ -355,8 +510,8 @@ export function VideoViewerBody({
           setContextWidth(bounded);
         }
       }
-      const next = clampVideoContextWidth(context.getBoundingClientRect().width / workspaceWidth * 100);
-      setMeasuredContextWidth(current => Math.abs(current - next) >= 0.25 ? next : current);
+      const next = clampVideoContextWidth((context.getBoundingClientRect().width / workspaceWidth) * 100);
+      setMeasuredContextWidth((current) => (Math.abs(current - next) >= 0.25 ? next : current));
     };
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
@@ -399,14 +554,18 @@ export function VideoViewerBody({
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const bounds = videoContextBounds(workspaceWidth);
     setContextBounds(bounds);
-    contextWidthDrag.current = { x: event.clientX, percent: contextWidthRef.current ?? measuredContextWidth, workspaceWidth };
+    contextWidthDrag.current = {
+      x: event.clientX,
+      percent: contextWidthRef.current ?? measuredContextWidth,
+      workspaceWidth,
+    };
   }
 
   function resizeContextFromPointer(event: ReactPointerEvent<HTMLDivElement>, persist: boolean) {
     const start = contextWidthDrag.current;
     if (!start) return;
     event.stopPropagation();
-    const next = start.percent + (event.clientX - start.x) / start.workspaceWidth * 100;
+    const next = start.percent + ((event.clientX - start.x) / start.workspaceWidth) * 100;
     updateContextWidth(next, persist, videoContextBounds(start.workspaceWidth));
     if (persist) contextWidthDrag.current = null;
   }
@@ -425,8 +584,8 @@ export function VideoViewerBody({
     const tab = workspaceRef.current?.querySelector<HTMLElement>(`[role="tab"][aria-controls="${contextId}-comments"]`);
     const first = tabbableIn(commentsTarget)[0];
     if (!tab || !first) return;
-    const next = !event.shiftKey && event.target === tab ? first
-      : event.shiftKey && event.target === first ? tab : null;
+    const next =
+      !event.shiftKey && event.target === tab ? first : event.shiftKey && event.target === first ? tab : null;
     if (!next) return;
     event.preventDefault();
     next.focus();
@@ -467,7 +626,7 @@ export function VideoViewerBody({
     rememberPlayback,
     setError: setPreviewError,
     setCanRefreshPreview,
-    onRequestIdentity: identity => {
+    onRequestIdentity: (identity) => {
       if (accessIdentity.current !== identity) {
         setAccess(undefined);
         setPendingAccess(undefined);
@@ -484,7 +643,8 @@ export function VideoViewerBody({
     onRead: (result, identity) => {
       const video = player.current;
       // Authorize ahead, but keep the active source and buffer while it plays.
-      if (accessIdentity.current === identity && video && !video.paused && !video.ended && !video.error) setPendingAccess(result);
+      if (accessIdentity.current === identity && video && !video.paused && !video.ended && !video.error)
+        setPendingAccess(result);
       else applyPreviewAccess(result);
     },
   });
@@ -539,11 +699,12 @@ export function VideoViewerBody({
     const time = comment.time;
     if (!video || !time?.currentVersion || !feedback.commentTimesCurrent) return;
     video.pause();
-    video.currentTime = time.startFrame !== null && time.rateNum !== null && time.rateDen !== null
-      ? seekSecondsForFrame(time.startFrame, { num: time.rateNum, den: time.rateDen })
-      : time.startMs / 1000;
+    video.currentTime =
+      time.startFrame !== null && time.rateNum !== null && time.rateDen !== null
+        ? seekSecondsForFrame(time.startFrame, { num: time.rateNum, den: time.rateDen })
+        : time.startMs / 1000;
     setActiveCommentId(comment.id);
-    setCommentNavigationRequest(request => request + 1);
+    setCommentNavigationRequest((request) => request + 1);
   }
 
   useEffect(() => {
@@ -555,56 +716,60 @@ export function VideoViewerBody({
   // The server checks a time against the web copy's measured duration, so timing waits for it.
   // Timing does not depend on the signed preview link, so a draft stays while the link renews.
   const canTime = asset.viewingCopy?.state === "ready" && Boolean(asset.viewingCopy.durationSeconds);
-  const commentTiming: CommentTiming | undefined = feedback.enabled && canTime && asset.fileVersion ? {
-    rate: commentRate,
-    fileVersion: asset.fileVersion,
-    timesPending: !feedback.commentTimesCurrent,
-    draft: timeDraft,
-    message: commentTimeMessage,
-    activeId: activeCommentId,
-    composerRequest,
-    navigationRequest: commentNavigationRequest,
-    onUseCurrent: () => {
-      const point = currentCommentPoint();
-      if (point === null) return;
-      setTimeDraft({ start: point, end: null });
-      setCommentTimeMessage("");
-      setComposerRequest(value => value + 1);
-    },
-    onSetIn: () => {
-      const point = currentCommentPoint();
-      if (point === null) return;
-      setTimeDraft({ start: point, end: timeDraft?.end != null && timeDraft.end > point ? timeDraft.end : null });
-      setCommentTimeMessage("");
-    },
-    onSetOut: () => {
-      const point = currentCommentPoint();
-      if (point === null) return;
-      const start = timeDraft?.start ?? 0;
-      if (point <= start) {
-        setCommentTimeMessage("The range end must come after the range start.");
-        return;
-      }
-      setTimeDraft({ start, end: point });
-      setCommentTimeMessage("");
-    },
-    onClear: () => {
-      setTimeDraft(null);
-      setCommentTimeMessage("");
-    },
-    onSeek: openComment,
-  } : undefined;
+  const commentTiming: CommentTiming | undefined =
+    feedback.enabled && canTime && asset.fileVersion
+      ? {
+          rate: commentRate,
+          fileVersion: asset.fileVersion,
+          timesPending: !feedback.commentTimesCurrent,
+          draft: timeDraft,
+          message: commentTimeMessage,
+          activeId: activeCommentId,
+          composerRequest,
+          navigationRequest: commentNavigationRequest,
+          onUseCurrent: () => {
+            const point = currentCommentPoint();
+            if (point === null) return;
+            setTimeDraft({ start: point, end: null });
+            setCommentTimeMessage("");
+            setComposerRequest((value) => value + 1);
+          },
+          onSetIn: () => {
+            const point = currentCommentPoint();
+            if (point === null) return;
+            setTimeDraft({ start: point, end: timeDraft?.end != null && timeDraft.end > point ? timeDraft.end : null });
+            setCommentTimeMessage("");
+          },
+          onSetOut: () => {
+            const point = currentCommentPoint();
+            if (point === null) return;
+            const start = timeDraft?.start ?? 0;
+            if (point <= start) {
+              setCommentTimeMessage("The range end must come after the range start.");
+              return;
+            }
+            setTimeDraft({ start, end: point });
+            setCommentTimeMessage("");
+          },
+          onClear: () => {
+            setTimeDraft(null);
+            setCommentTimeMessage("");
+          },
+          onSeek: openComment,
+        }
+      : undefined;
 
   function stepComment(direction: 1 | -1) {
     const placed = placedComments(timelineComments);
     if (!placed.length || !player.current) return;
-    const active = placed.findIndex(comment => comment.id === activeCommentId);
+    const active = placed.findIndex((comment) => comment.id === activeCommentId);
     const nowMs = player.current.currentTime * 1000;
-    const index = active >= 0
-      ? active + direction
-      : direction > 0
-        ? placed.findIndex(comment => comment.time.startMs > nowMs)
-        : placed.filter(comment => comment.time.startMs < nowMs).length - 1;
+    const index =
+      active >= 0
+        ? active + direction
+        : direction > 0
+          ? placed.findIndex((comment) => comment.time.startMs > nowMs)
+          : placed.filter((comment) => comment.time.startMs < nowMs).length - 1;
     if (placed[index]) openComment(placed[index]);
   }
 
@@ -626,7 +791,10 @@ export function VideoViewerBody({
     if (!latestAccess) return;
     const expiresAt = Date.parse(latestAccess.expiresAt);
     if (!Number.isFinite(expiresAt)) return;
-    const timeout = window.setTimeout(() => refreshPreview(), Math.max(1_000, expiresAt - Date.now() - ACCESS_RENEWAL_LEAD_MS));
+    const timeout = window.setTimeout(
+      () => refreshPreview(),
+      Math.max(1_000, expiresAt - Date.now() - ACCESS_RENEWAL_LEAD_MS),
+    );
     return () => window.clearTimeout(timeout);
   }, [access, pendingAccess]);
 
@@ -636,7 +804,10 @@ export function VideoViewerBody({
     try {
       const result = await downloadSourceVideo(asset, getIdToken, action, {
         isCurrent: current,
-        onStart: () => { setDownloading(action); setDownloadError(""); },
+        onStart: () => {
+          setDownloading(action);
+          setDownloadError("");
+        },
       });
       if (result === "expired") setDownloadError("The download link expired. Try again.");
     } catch (cause) {
@@ -651,92 +822,204 @@ export function VideoViewerBody({
   }
 
   const viewingCopy = asset.viewingCopy;
-  const playerAspectRatio = naturalRatio ?? (viewingCopy?.width && viewingCopy.height
-    ? viewingCopy.width / viewingCopy.height
-    : 16 / 9);
+  const playerAspectRatio =
+    naturalRatio ?? (viewingCopy?.width && viewingCopy.height ? viewingCopy.width / viewingCopy.height : 16 / 9);
   const originalReadyMessage = ["archived", "restoring"].includes(asset.original?.state ?? "")
     ? "The original needs restoration. Check the original status in the video details."
     : "Check the original status in the video details before downloading.";
-  const emptyPreview = viewingCopy?.state === "processing"
-    ? { title: "Preparing preview", description: `This can take time for large files. ${originalReadyMessage}` }
-    : viewingCopy?.state === "failed"
-      ? { title: "Preview unavailable", description: originalReadyMessage }
-      : viewingCopy?.state === "not_prepared"
-        ? { title: "Preview not prepared", description: originalReadyMessage }
-        : { title: "Download to watch", description: "This video format needs a compatible player on your computer." };
+  const emptyPreview =
+    viewingCopy?.state === "processing"
+      ? { title: "Preparing preview", description: `This can take time for large files. ${originalReadyMessage}` }
+      : viewingCopy?.state === "failed"
+        ? { title: "Preview unavailable", description: originalReadyMessage }
+        : viewingCopy?.state === "not_prepared"
+          ? { title: "Preview not prepared", description: originalReadyMessage }
+          : {
+              title: "Download to watch",
+              description: "This video format needs a compatible player on your computer.",
+            };
 
   const facts = [
     viewingCopy?.durationSeconds ? formatMediaDuration(viewingCopy.durationSeconds) : null,
     viewingCopy?.width && viewingCopy.height ? `${viewingCopy.width} × ${viewingCopy.height}` : null,
-    formatVideoBytes(asset.sizeBytes), formatMediaUpdated(asset.createdAt),
+    formatVideoBytes(asset.sizeBytes),
+    formatMediaUpdated(asset.createdAt),
     sourceLabel ?? (asset.sourceId === "video-library" ? "Videos" : null),
     production.transcriptStatus,
     originalStatusLabel(originalControls.original),
-  ].filter(Boolean).join(" · ");
-  const downloadLabel = downloading === "download_web" ? "Preparing web copy" : downloading === "download" ? "Preparing original" : "Download";
-  const downloads = <Menu label={downloadLabel} tooltip={downloadLabel} icon="download" variant="primary" showGroupLabels fitBelow disabled={Boolean(downloading)} items={[
-    { key: "web", group: "Video", label: "Web copy", description: viewingCopy?.sizeBytes ? formatVideoBytes(viewingCopy.sizeBytes) : undefined, hidden: !hasVideoWebCopy(asset), onSelect: () => void download("download_web") },
-    { key: "original", group: "Video", label: "Original video", description: formatVideoBytes(asset.sizeBytes), onSelect: () => void download("download") },
-    ...(asset.sourceId === "video-library" ? [production.editorExportsItem, ...production.downloadItems] : []),
-  ]}>{downloadLabel}</Menu>;
-  const bookmarksKey = principal?.id && asset.fileVersion && access?.fileVersion === asset.fileVersion
-    && accessIdentity.current === fileReadContext.current && canPlayInBrowser(asset) && !previewError
-    ? videoMomentsKey(principal.id, asset.sourceId, asset.id, asset.fileVersion) : undefined;
-  const bookmarks = bookmarksKey ? <VideoBookmarks key={bookmarksKey} storageKey={bookmarksKey} getPlayer={() => player.current}
-    onSeek={seconds => {
-      setWorkspaceView("watch");
-      production.seekPlayback(seconds);
-      requestAnimationFrame(() => player.current?.focus());
-    }} /> : null;
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const downloadLabel =
+    downloading === "download_web"
+      ? "Preparing web copy"
+      : downloading === "download"
+        ? "Preparing original"
+        : "Download";
+  const downloads = (
+    <Menu
+      label={downloadLabel}
+      tooltip={downloadLabel}
+      icon="download"
+      variant="primary"
+      showGroupLabels
+      fitBelow
+      disabled={Boolean(downloading)}
+      items={[
+        {
+          key: "web",
+          group: "Video",
+          label: "Web copy",
+          description: viewingCopy?.sizeBytes ? formatVideoBytes(viewingCopy.sizeBytes) : undefined,
+          hidden: !hasVideoWebCopy(asset),
+          onSelect: () => void download("download_web"),
+        },
+        {
+          key: "original",
+          group: "Video",
+          label: "Original video",
+          description: formatVideoBytes(asset.sizeBytes),
+          onSelect: () => void download("download"),
+        },
+        ...(asset.sourceId === "video-library" ? [production.editorExportsItem, ...production.downloadItems] : []),
+      ]}
+    >
+      {downloadLabel}
+    </Menu>
+  );
+  const bookmarksKey =
+    principal?.id &&
+    asset.fileVersion &&
+    access?.fileVersion === asset.fileVersion &&
+    accessIdentity.current === fileReadContext.current &&
+    canPlayInBrowser(asset) &&
+    !previewError
+      ? videoMomentsKey(principal.id, asset.sourceId, asset.id, asset.fileVersion)
+      : undefined;
+  const bookmarks = bookmarksKey ? (
+    <VideoBookmarks
+      key={bookmarksKey}
+      storageKey={bookmarksKey}
+      getPlayer={() => player.current}
+      onSeek={(seconds) => {
+        setWorkspaceView("watch");
+        production.seekPlayback(seconds);
+        requestAnimationFrame(() => player.current?.focus());
+      }}
+    />
+  ) : null;
   const previewReady = access && accessIdentity.current === `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}`;
   const previewLoading = !previewReady && !previewError && !renewing;
-  const preview = <>
+  const preview = (
+    <>
       {closePrompt}
-      {canPlayInBrowser(asset) ? <>
-        <div className="source-video-review" onKeyDown={onPlayerKeyDown}>
-        {previewReady || previewLoading ? <div className="source-video-surface" style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}>
-          {previewReady ? <video ref={player} className="source-video-player" src={access?.url} controls controlsList="nodownload" onContextMenu={event => event.preventDefault()} playsInline preload="metadata" style={{ aspectRatio: playerAspectRatio }}
-          aria-label={`Preview ${asset.name}`} onTimeUpdate={() => { position.current = player.current?.currentTime ?? 0; production.onTimeUpdate(); }}
-          onLoadedMetadata={() => {
-            if (!player.current) return;
-            setPreviewError("");
-            setCanRefreshPreview(false);
-            if (player.current.videoWidth && player.current.videoHeight) setNaturalRatio(player.current.videoWidth / player.current.videoHeight);
-            if (Number.isFinite(player.current.duration)) setDurationMs(player.current.duration * 1000);
-            // Loading can emit timeupdate at zero before metadata. Keep the requested hit until seeking is possible.
-            const target = pendingInitialSeek.current ?? position.current;
-            pendingInitialSeek.current = null;
-            if (target > 0) {
-              const bounded = boundedMediaTime(target, player.current.duration);
-              position.current = bounded.seconds;
-              setTimeMessage(bounded.message ?? "");
-              player.current.currentTime = position.current;
-            }
-            player.current.playbackRate = playbackRate.current;
-            if (resumePlayback.current) void player.current.play().catch(() => undefined);
-            resumePlayback.current = false;
-          }}
-          onError={() => { setCanRefreshPreview(true); setPreviewError("Playback stopped. Refresh the preview to renew access, or download the original file."); }} />
-          : <div className="source-video-player source-video-loading" style={{ aspectRatio: playerAspectRatio }}><LoadingIndicator label="Opening private preview" /></div>}
-          {commentTiming ? <VideoReviewSeek currentSeconds={production.playbackSeconds} durationMs={durationMs} disabled={!previewReady}
-            onSeek={production.seekPlayback}>
-            <MediaCommentTimeline comments={timelineComments} durationMs={durationMs}
-              activeId={activeCommentId} onOpen={openComment} />
-          </VideoReviewSeek> : null}
-          </div> : null}
-        {commentTiming ? <>
-          <p className="source-video-shortcuts">With the player or comment markers focused: C comments at this {commentRate ? "frame" : "time"}, I and O set a range, [ and ] go to the previous or next comment.</p>
-        </> : null}
-        </div>
-        {viewingCopy && (previewReady || previewLoading) ? <p className="source-video-ready" data-pending={previewLoading || undefined}>
-          {viewingCopy.state === "ready" ? "Preview ready to watch in your browser." : "Playing the browser-compatible original while the web copy is not ready."}
-        </p> : null}
-      </> : <EmptyState title={emptyPreview.title} description={emptyPreview.description} />}
-      {asset.sourceId === "video-library" ? null
-        : <p className="source-video-private"><Icon name="lock" /> Only authorized Boardwalk staff can open this video.</p>}
+      {canPlayInBrowser(asset) ? (
+        <>
+          <div className="source-video-review" onKeyDown={onPlayerKeyDown}>
+            {previewReady || previewLoading ? (
+              <div
+                className="source-video-surface"
+                style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}
+              >
+                {previewReady ? (
+                  <video
+                    ref={player}
+                    className="source-video-player"
+                    src={access?.url}
+                    controls
+                    controlsList="nodownload"
+                    onContextMenu={(event) => event.preventDefault()}
+                    playsInline
+                    preload="metadata"
+                    style={{ aspectRatio: playerAspectRatio }}
+                    aria-label={`Preview ${asset.name}`}
+                    onTimeUpdate={() => {
+                      position.current = player.current?.currentTime ?? 0;
+                      production.onTimeUpdate();
+                    }}
+                    onLoadedMetadata={() => {
+                      if (!player.current) return;
+                      setPreviewError("");
+                      setCanRefreshPreview(false);
+                      if (player.current.videoWidth && player.current.videoHeight)
+                        setNaturalRatio(player.current.videoWidth / player.current.videoHeight);
+                      if (Number.isFinite(player.current.duration)) setDurationMs(player.current.duration * 1000);
+                      // Loading can emit timeupdate at zero before metadata. Keep the requested hit until seeking is possible.
+                      const target = pendingInitialSeek.current ?? position.current;
+                      pendingInitialSeek.current = null;
+                      if (target > 0) {
+                        const bounded = boundedMediaTime(target, player.current.duration);
+                        position.current = bounded.seconds;
+                        setTimeMessage(bounded.message ?? "");
+                        player.current.currentTime = position.current;
+                      }
+                      player.current.playbackRate = playbackRate.current;
+                      if (resumePlayback.current) void player.current.play().catch(() => undefined);
+                      resumePlayback.current = false;
+                    }}
+                    onError={() => {
+                      setCanRefreshPreview(true);
+                      setPreviewError(
+                        "Playback stopped. Refresh the preview to renew access, or download the original file.",
+                      );
+                    }}
+                  />
+                ) : (
+                  <div className="source-video-player source-video-loading" style={{ aspectRatio: playerAspectRatio }}>
+                    <LoadingIndicator label="Opening private preview" />
+                  </div>
+                )}
+                {commentTiming ? (
+                  <VideoReviewSeek
+                    currentSeconds={production.playbackSeconds}
+                    durationMs={durationMs}
+                    disabled={!previewReady}
+                    onSeek={production.seekPlayback}
+                  >
+                    <MediaCommentTimeline
+                      comments={timelineComments}
+                      durationMs={durationMs}
+                      activeId={activeCommentId}
+                      onOpen={openComment}
+                    />
+                  </VideoReviewSeek>
+                ) : null}
+              </div>
+            ) : null}
+            {commentTiming ? (
+              <>
+                <p className="source-video-shortcuts">
+                  With the player or comment markers focused: C comments at this {commentRate ? "frame" : "time"}, I and
+                  O set a range, [ and ] go to the previous or next comment.
+                </p>
+              </>
+            ) : null}
+          </div>
+          {viewingCopy && (previewReady || previewLoading) ? (
+            <p className="source-video-ready" data-pending={previewLoading || undefined}>
+              {viewingCopy.state === "ready"
+                ? "Preview ready to watch in your browser."
+                : "Playing the browser-compatible original while the web copy is not ready."}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <EmptyState title={emptyPreview.title} description={emptyPreview.description} />
+      )}
+      {asset.sourceId === "video-library" ? null : (
+        <p className="source-video-private">
+          <Icon name="lock" /> Only authorized Boardwalk staff can open this video.
+        </p>
+      )}
       {navigationBlocked ? <LeaveGuardDialog onConfirm={onDiscardNavigation} onCancel={onKeepNavigation} /> : null}
-  </>;
-  const details = <VideoDetailsInspector collapseFeedback={collapseFeedback} contextual={hasTranscriptPane} contextId={contextId} contextView={contextView}
+    </>
+  );
+  const details = (
+    <VideoDetailsInspector
+      collapseFeedback={collapseFeedback}
+      contextual={hasTranscriptPane}
+      contextId={contextId}
+      contextView={contextView}
       commentsTarget={hasTranscriptPane && sideBySide && workspaceView === "comments" ? commentsTarget : undefined}
       onContextViewChange={hasTranscriptPane ? selectContextView : undefined}
       onDetailsRequested={hasTranscriptPane ? () => selectContextView("details") : undefined}
@@ -761,59 +1044,161 @@ export function VideoViewerBody({
       onSaveSuccess={onSaveSuccess}
       pageTags={pageTags}
       recentTags={recentTags}
-    />;
-  return <>
-    {headerTarget ? createPortal(<MediaPreviewHeaderActions downloads={downloads} bookmarks={bookmarks}
-      favorite={favorite} copyLink={() => mediaPermalink(mediaVideosPath(asset.sourceId), asset.id, player.current?.currentTime ?? initialSeek)} />, headerTarget) : null}
-    {factsTarget ? createPortal(facts, factsTarget) : null}
-    <MediaDialogNotice>{previewError ? <InlineMessage tone="error" title="Video access needs attention">{previewError}
-      {canRefreshPreview ? <Button onClick={() => refreshPreview(true)}>Refresh preview</Button> : null}
-    </InlineMessage> : null}</MediaDialogNotice>
-    <MediaDialogNotice>{downloadError ? <InlineMessage tone="error" title="Video download needs attention">{downloadError}</InlineMessage> : null}</MediaDialogNotice>
-    <MediaDialogNotice>{showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}</MediaDialogNotice>
-    <MediaDialogNotice>{renewing ? <LoadingIndicator label="Renewing private preview" layout="inline" className="source-video-renewing" /> : null}</MediaDialogNotice>
-    <MediaDialogNotice>{timeMessage ? <p role="status">{timeMessage}</p> : null}</MediaDialogNotice>
-    {hasTranscriptPane ? <div className="video-viewer-workspace" data-stacked={!sideBySide || undefined} data-view={workspaceView} data-transcript ref={workspaceRef}
-      style={contextWidth === undefined ? undefined : { "--video-viewer-context-width": `${contextWidth}%` } as CSSProperties}>
-      <ViewerTabs className="video-workspace-tabs viewer-tabs" label="Video workspace" value={workspaceView === "comments" ? "watch" : workspaceView}
-        items={[{ value: "watch", label: "Watch & details", panelId: `${workspaceId}-watch` },
-          { value: "transcript", label: "Transcript", panelId: `${workspaceId}-transcript` }]} onChange={selectWorkspaceView} />
-      <section className="video-viewer-context" id={`${workspaceId}-watch`} role="tabpanel" aria-label="Watch & details" onKeyDown={onContextKeyDown} onFocusCapture={event => {
-        if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("watch");
-      }}>
-        <div className="video-viewer-preview">{preview}<div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} /></div>
-        <div className="video-viewer-context-content">
-          {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
-          {details}
-          {canReplace && canEditMetadata && principal?.id ? <div hidden={contextView !== "details"}><VideoReplaceButton asset={asset} userId={principal.id}
-            canReplace={canEditMetadata} disabled={dirty || detailsSaving || transcriptSaving || credentialsBusy || productionBusy || Boolean(downloading)}
-            getIdToken={getIdToken} onUpdated={onUpdated} onBusyChange={setReplacementBusy} /></div> : null}
-          <div className="video-viewer-production" data-viewer-keys="off">{production.actions}{production.content}</div>
+    />
+  );
+  return (
+    <>
+      {headerTarget
+        ? createPortal(
+            <MediaPreviewHeaderActions
+              downloads={downloads}
+              bookmarks={bookmarks}
+              favorite={favorite}
+              copyLink={() =>
+                mediaPermalink(mediaVideosPath(asset.sourceId), asset.id, player.current?.currentTime ?? initialSeek)
+              }
+            />,
+            headerTarget,
+          )
+        : null}
+      {factsTarget ? createPortal(facts, factsTarget) : null}
+      <MediaDialogNotice>
+        {previewError ? (
+          <InlineMessage tone="error" title="Video access needs attention">
+            {previewError}
+            {canRefreshPreview ? <Button onClick={() => refreshPreview(true)}>Refresh preview</Button> : null}
+          </InlineMessage>
+        ) : null}
+      </MediaDialogNotice>
+      <MediaDialogNotice>
+        {downloadError ? (
+          <InlineMessage tone="error" title="Video download needs attention">
+            {downloadError}
+          </InlineMessage>
+        ) : null}
+      </MediaDialogNotice>
+      <MediaDialogNotice>
+        {showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
+      </MediaDialogNotice>
+      <MediaDialogNotice>
+        {renewing ? (
+          <LoadingIndicator label="Renewing private preview" layout="inline" className="source-video-renewing" />
+        ) : null}
+      </MediaDialogNotice>
+      <MediaDialogNotice>{timeMessage ? <p role="status">{timeMessage}</p> : null}</MediaDialogNotice>
+      {hasTranscriptPane ? (
+        <div
+          className="video-viewer-workspace"
+          data-stacked={!sideBySide || undefined}
+          data-view={workspaceView}
+          data-transcript
+          ref={workspaceRef}
+          style={
+            contextWidth === undefined
+              ? undefined
+              : ({ "--video-viewer-context-width": `${contextWidth}%` } as CSSProperties)
+          }
+        >
+          <ViewerTabs
+            className="video-workspace-tabs viewer-tabs"
+            label="Video workspace"
+            value={workspaceView === "comments" ? "watch" : workspaceView}
+            items={[
+              { value: "watch", label: "Watch & details", panelId: `${workspaceId}-watch` },
+              { value: "transcript", label: "Transcript", panelId: `${workspaceId}-transcript` },
+            ]}
+            onChange={selectWorkspaceView}
+          />
+          <section
+            className="video-viewer-context"
+            id={`${workspaceId}-watch`}
+            role="tabpanel"
+            aria-label="Watch & details"
+            onKeyDown={onContextKeyDown}
+            onFocusCapture={(event) => {
+              if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("watch");
+            }}
+          >
+            <div className="video-viewer-preview">
+              {preview}
+              <div className="video-viewer-correction-return" ref={setCorrectionReturnTarget} />
+            </div>
+            <div className="video-viewer-context-content">
+              {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
+              {details}
+              {canReplace && canEditMetadata && principal?.id ? (
+                <div hidden={contextView !== "details"}>
+                  <VideoReplaceButton
+                    asset={asset}
+                    userId={principal.id}
+                    canReplace={canEditMetadata}
+                    disabled={
+                      dirty ||
+                      detailsSaving ||
+                      transcriptSaving ||
+                      credentialsBusy ||
+                      productionBusy ||
+                      Boolean(downloading)
+                    }
+                    getIdToken={getIdToken}
+                    onUpdated={onUpdated}
+                    onBusyChange={setReplacementBusy}
+                  />
+                </div>
+              ) : null}
+              <div className="video-viewer-production" data-viewer-keys="off">
+                {production.actions}
+                {production.content}
+              </div>
+            </div>
+          </section>
+          <div
+            aria-controls={`${workspaceId}-watch`}
+            aria-label="Resize Watch & details"
+            aria-orientation="vertical"
+            aria-valuemax={contextBounds.max}
+            aria-valuemin={contextBounds.min}
+            aria-valuenow={measuredContextWidth}
+            aria-valuetext={`${measuredContextWidth}% width for Watch & details`}
+            className="video-viewer-resize"
+            onKeyDown={onContextResizeKeyDown}
+            onLostPointerCapture={finishContextResize}
+            onPointerCancel={finishContextResize}
+            onPointerDown={onContextResizePointerDown}
+            onPointerMove={(event) => resizeContextFromPointer(event, false)}
+            onPointerUp={(event) => resizeContextFromPointer(event, true)}
+            role="separator"
+            tabIndex={0}
+          />
+          <section className="video-viewer-reading" id={`${workspaceId}-side`} aria-label="Video side pane">
+            <div
+              className="video-viewer-transcript-pane"
+              id={`${workspaceId}-transcript`}
+              role="tabpanel"
+              aria-label="Transcript"
+              hidden={workspaceView === "comments"}
+              onFocusCapture={(event) => {
+                if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("transcript");
+              }}
+            >
+              {production.transcriptPane}
+            </div>
+            <div className="video-viewer-comments-host" hidden={workspaceView !== "comments"} ref={setCommentsTarget} />
+          </section>
         </div>
-      </section>
-      <div aria-controls={`${workspaceId}-watch`} aria-label="Resize Watch & details" aria-orientation="vertical"
-        aria-valuemax={contextBounds.max} aria-valuemin={contextBounds.min}
-        aria-valuenow={measuredContextWidth} aria-valuetext={`${measuredContextWidth}% width for Watch & details`}
-        className="video-viewer-resize" onKeyDown={onContextResizeKeyDown}
-        onLostPointerCapture={finishContextResize}
-        onPointerCancel={finishContextResize}
-        onPointerDown={onContextResizePointerDown}
-        onPointerMove={event => resizeContextFromPointer(event, false)}
-        onPointerUp={event => resizeContextFromPointer(event, true)} role="separator" tabIndex={0} />
-      <section className="video-viewer-reading" id={`${workspaceId}-side`} aria-label="Video side pane">
-        <div className="video-viewer-transcript-pane" id={`${workspaceId}-transcript`} role="tabpanel" aria-label="Transcript"
-          hidden={workspaceView === "comments"} onFocusCapture={event => {
-            if (event.currentTarget.contains(event.target as Node)) setWorkspaceView("transcript");
-          }}>
-          {production.transcriptPane}
-        </div>
-        <div className="video-viewer-comments-host" hidden={workspaceView !== "comments"} ref={setCommentsTarget} />
-      </section>
-    </div> : <>
-      <div className="component-editor-dialog-content">{preview}{!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}</div>
-      <aside className="component-editor-dialog-settings" role="none">{details}</aside>
-    </>}
-  </>;
+      ) : (
+        <>
+          <div className="component-editor-dialog-content">
+            {preview}
+            {!showOriginalNotice ? <VideoOriginalStatus controls={originalControls} /> : null}
+          </div>
+          <aside className="component-editor-dialog-settings" role="none">
+            {details}
+          </aside>
+        </>
+      )}
+    </>
+  );
 }
 
 export function VideoPreview({
@@ -842,16 +1227,29 @@ export function VideoPreview({
   const promptOpener = useRef<HTMLElement | null>(null);
   const pendingStepFocus = useRef<StepDirection>();
   const openingAssetId = useRef(asset.id);
-  const orderIds = useMemo(() => steppingOrder?.map(item => item.id) ?? [], [steppingOrder]);
+  const orderIds = useMemo(() => steppingOrder?.map((item) => item.id) ?? [], [steppingOrder]);
   const previousId = stepTarget(orderIds, asset.id, "previous");
   const nextId = stepTarget(orderIds, asset.id, "next");
   const position = stepPosition(orderIds, asset.id);
 
-  useEffect(() => { onDirtyChange(dirty); return () => onDirtyChange(false); }, [dirty, onDirtyChange]);
-  useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
-  useEffect(() => { onBusyChange?.(busy); return () => onBusyChange?.(false); }, [busy, onBusyChange]);
-  useEffect(() => { if (!dirty) setConfirmAction(undefined); }, [dirty]);
-  useEffect(() => { if (confirmAction) keepEditing.current?.focus(); }, [confirmAction]);
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onSavingChange(saving);
+    return () => onSavingChange(false);
+  }, [saving, onSavingChange]);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
+  useEffect(() => {
+    if (!dirty) setConfirmAction(undefined);
+  }, [dirty]);
+  useEffect(() => {
+    if (confirmAction) keepEditing.current?.focus();
+  }, [confirmAction]);
   useEffect(() => {
     const direction = pendingStepFocus.current;
     if (!direction) return;
@@ -869,7 +1267,7 @@ export function VideoPreview({
       return;
     }
     const targetId = stepTarget(orderIds, asset.id, action);
-    const target = steppingOrder?.find(item => item.id === targetId);
+    const target = steppingOrder?.find((item) => item.id === targetId);
     if (target) {
       openingAssetId.current = "";
       pendingStepFocus.current = action;
@@ -882,8 +1280,7 @@ export function VideoPreview({
     if (dirty) {
       promptOpener.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setConfirmAction(action);
-    }
-    else finish(action);
+    } else finish(action);
   }
 
   function keepCurrentVideo() {
@@ -894,55 +1291,109 @@ export function VideoPreview({
     });
   }
 
-  const closePrompt = confirmAction ? <MediaDialogNotice><InlineMessage tone="warning" title="Unsaved video changes">
-    <p>{confirmAction === "close" ? "Close without saving your changes?" : `Open the ${confirmAction} video without saving your changes?`}</p>
-    <Button disabled={busy} onClick={() => finish(confirmAction)}>Discard changes</Button>
-    <Button ref={keepEditing} disabled={busy} onClick={keepCurrentVideo}>Keep editing</Button>
-  </InlineMessage></MediaDialogNotice> : null;
+  const closePrompt = confirmAction ? (
+    <MediaDialogNotice>
+      <InlineMessage tone="warning" title="Unsaved video changes">
+        <p>
+          {confirmAction === "close"
+            ? "Close without saving your changes?"
+            : `Open the ${confirmAction} video without saving your changes?`}
+        </p>
+        <Button disabled={busy} onClick={() => finish(confirmAction)}>
+          Discard changes
+        </Button>
+        <Button ref={keepEditing} disabled={busy} onClick={keepCurrentVideo}>
+          Keep editing
+        </Button>
+      </InlineMessage>
+    </MediaDialogNotice>
+  ) : null;
 
   const navigation = mediaDialogNavigation({
-    position, previousRef: previousButton, nextRef: nextButton,
-    previousAvailable: Boolean(previousId), nextAvailable: Boolean(nextId),
-    blocked: busy, request: (direction, opener) => request(direction, opener),
+    position,
+    previousRef: previousButton,
+    nextRef: nextButton,
+    previousAvailable: Boolean(previousId),
+    nextAvailable: Boolean(nextId),
+    blocked: busy,
+    request: (direction, opener) => request(direction, opener),
   });
 
-  return <ComponentEditorDialog open layout="video" title={asset.name} onClose={() => request("close")} closeDisabled={busy}
-    focusTargetId={initialConfirmDelete && openingAssetId.current === asset.id && bodyProps.canDelete ? deleteConfirmationId : undefined}
-    variant="media" footerNote="Private media stays in the staff library." closeLabel="Close" closeVariant="secondary" headerNavigation={navigation} headerFacts={<span ref={setFactsTarget} />} headerActions={<div className="media-preview-header-slot" ref={setHeaderTarget} />}
-    footerActions={<div className="media-viewer-footer-slot" ref={setFooterTarget} />}
-    onFrameKeyDown={event => {
-      const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
-      if (keyOwner !== event.currentTarget) return;
-      const action = viewerKeyAction({
-        key: event.key,
-        metaKey: event.metaKey,
-        ctrlKey: event.ctrlKey,
-        altKey: event.altKey,
-        shiftKey: event.shiftKey,
-        isComposing: event.nativeEvent.isComposing,
-        defaultPrevented: event.defaultPrevented,
-        target: event.target,
-      }, { previous: Boolean(previousId), next: Boolean(nextId) });
-      if (action !== "previous" && action !== "next" && action !== "close") return;
-      event.preventDefault();
-      event.stopPropagation();
-      request(action, event.target instanceof HTMLElement ? event.target : event.currentTarget);
-    }}
-    body={<VideoViewerBody key={asset.id}
-      {...bodyProps}
-      asset={asset}
-      initialConfirmDelete={initialConfirmDelete && openingAssetId.current === asset.id}
-      initialSeek={openingAssetId.current === asset.id ? initialSeek : 0}
-      deleteConfirmationId={deleteConfirmationId}
-      headerTarget={headerTarget} factsTarget={factsTarget} footerTarget={footerTarget}
-      onDirtyChange={setDirty}
-      onSavingChange={setSaving}
-      onBusyChange={setBusy}
-      closePrompt={closePrompt}
-    />} />;
+  return (
+    <ComponentEditorDialog
+      open
+      layout="video"
+      title={asset.name}
+      onClose={() => request("close")}
+      closeDisabled={busy}
+      focusTargetId={
+        initialConfirmDelete && openingAssetId.current === asset.id && bodyProps.canDelete
+          ? deleteConfirmationId
+          : undefined
+      }
+      variant="media"
+      footerNote="Private media stays in the staff library."
+      closeLabel="Close"
+      closeVariant="secondary"
+      headerNavigation={navigation}
+      headerFacts={<span ref={setFactsTarget} />}
+      headerActions={<div className="media-preview-header-slot" ref={setHeaderTarget} />}
+      footerActions={<div className="media-viewer-footer-slot" ref={setFooterTarget} />}
+      onFrameKeyDown={(event) => {
+        const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
+        if (keyOwner !== event.currentTarget) return;
+        const action = viewerKeyAction(
+          {
+            key: event.key,
+            metaKey: event.metaKey,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            shiftKey: event.shiftKey,
+            isComposing: event.nativeEvent.isComposing,
+            defaultPrevented: event.defaultPrevented,
+            target: event.target,
+          },
+          { previous: Boolean(previousId), next: Boolean(nextId) },
+        );
+        if (action !== "previous" && action !== "next" && action !== "close") return;
+        event.preventDefault();
+        event.stopPropagation();
+        request(action, event.target instanceof HTMLElement ? event.target : event.currentTarget);
+      }}
+      body={
+        <VideoViewerBody
+          key={asset.id}
+          {...bodyProps}
+          asset={asset}
+          initialConfirmDelete={initialConfirmDelete && openingAssetId.current === asset.id}
+          initialSeek={openingAssetId.current === asset.id ? initialSeek : 0}
+          deleteConfirmationId={deleteConfirmationId}
+          headerTarget={headerTarget}
+          factsTarget={factsTarget}
+          footerTarget={footerTarget}
+          onDirtyChange={setDirty}
+          onSavingChange={setSaving}
+          onBusyChange={setBusy}
+          closePrompt={closePrompt}
+        />
+      }
+    />
+  );
 }
 
-export function SourceMediaLibrary({ principal, source, getIdToken, userId, onExitRiskChange, onDiscardVideo, routedLibraryActive = false, routedRejectedFiles, routedUploadRevision = 0, routedVideoActive = false, suppressUpload = false }: {
+export function SourceMediaLibrary({
+  principal,
+  source,
+  getIdToken,
+  userId,
+  onExitRiskChange,
+  onDiscardVideo,
+  routedLibraryActive = false,
+  routedRejectedFiles,
+  routedUploadRevision = 0,
+  routedVideoActive = false,
+  suppressUpload = false,
+}: {
   principal?: Principal;
   source: MediaSourceSummary;
   getIdToken: () => Promise<string>;
@@ -975,20 +1426,28 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const videoLocation = parseVideoMediaLocation(routeParams.toString());
   const videoQuery = videoLocation.query;
   const videoQueryKey = `${userId}:${source.id}:${JSON.stringify(videoQuery)}`;
-  const [paging, setPaging] = useState<{ key: string; cursor?: string; previous: (string | undefined)[] }>(
-    () => ({ key: videoQueryKey, previous: [] }),
-  );
-  useEffect(() => { setPaging(current => current.key === videoQueryKey ? current : { key: videoQueryKey, previous: [] }); }, [videoQueryKey]);
+  const [paging, setPaging] = useState<{ key: string; cursor?: string; previous: (string | undefined)[] }>(() => ({
+    key: videoQueryKey,
+    previous: [],
+  }));
+  useEffect(() => {
+    setPaging((current) => (current.key === videoQueryKey ? current : { key: videoQueryKey, previous: [] }));
+  }, [videoQueryKey]);
   const cursor = paging.key === videoQueryKey ? paging.cursor : undefined;
   const previousCursors = paging.key === videoQueryKey ? paging.previous : [];
   const { display, setDisplay, resetDisplay } = useMediaDisplay("video");
   // MediaSearchField owns the typed draft. Keep only a ref here so preserving that draft across
   // a filter action does not rerender the library or search the transcript corpus on every key.
   const searchDraft = useRef(videoQuery.q);
-  useEffect(() => { searchDraft.current = videoQuery.q; }, [userId, source.id, videoQuery.q]);
+  useEffect(() => {
+    searchDraft.current = videoQuery.q;
+  }, [userId, source.id, videoQuery.q]);
   const [tagInput, setTagInput] = useState(videoQuery.tag ?? "");
   const [tagError, setTagError] = useState("");
-  useEffect(() => { setTagInput(videoQuery.tag ?? ""); setTagError(""); }, [userId, source.id, videoQuery.tag]);
+  useEffect(() => {
+    setTagInput(videoQuery.tag ?? "");
+    setTagError("");
+  }, [userId, source.id, videoQuery.tag]);
   const [uploader, setUploader] = useState<{ uid: string; name: string }>();
   const [deletedName, setDeletedName] = useState("");
   const [searchError, setSearchError] = useState("");
@@ -997,17 +1456,34 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const search = videoQuery.q;
   const view = display.layout;
   const allowedUploader = canFilterUploader || videoQuery.by === userId ? videoQuery.by : undefined;
-  const activeFilter = videoQuery.tag ? { tag: videoQuery.tag }
-    : allowedUploader ? { createdBy: allowedUploader }
-      : videoQuery.rights ? { rightsStatus: videoQuery.rights }
-        : videoQuery.metadata ? { metadataUpdateRequested: true as const }
-          : { updatedFrom: videoQuery.updatedFrom, updatedTo: videoQuery.updatedTo, minDuration: videoQuery.minDuration,
-              maxDuration: videoQuery.maxDuration, aspect: videoQuery.aspect };
-  const requestQuery: SourceMediaQuery = { sourceId: source.id, q: search, cursor, limit: videoQuery.limit, ...activeFilter };
+  const activeFilter = videoQuery.tag
+    ? { tag: videoQuery.tag }
+    : allowedUploader
+      ? { createdBy: allowedUploader }
+      : videoQuery.rights
+        ? { rightsStatus: videoQuery.rights }
+        : videoQuery.metadata
+          ? { metadataUpdateRequested: true as const }
+          : {
+              updatedFrom: videoQuery.updatedFrom,
+              updatedTo: videoQuery.updatedTo,
+              minDuration: videoQuery.minDuration,
+              maxDuration: videoQuery.maxDuration,
+              aspect: videoQuery.aspect,
+            };
+  const requestQuery: SourceMediaQuery = {
+    sourceId: source.id,
+    q: search,
+    cursor,
+    limit: videoQuery.limit,
+    ...activeFilter,
+  };
   // A search orders results by best match on the server, so it sends no sort.
   if (!search && videoQuery.sort !== "updated_desc") requestQuery.sort = videoQuery.sort;
   const queryKey = JSON.stringify(requestQuery);
-  function resetPaging() { setPaging({ key: videoQueryKey, previous: [] }); }
+  function resetPaging() {
+    setPaging({ key: videoQueryKey, previous: [] });
+  }
   function writeVideoQuery(next: VideoMediaLocationQuery, replace = false) {
     const normalized = next.q.normalize("NFKC").trim();
     if (normalized.toLocaleLowerCase("en-US").length > 160) {
@@ -1036,7 +1512,12 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     return writeVideoQuery({ ...videoQuery, ...change, q: searchDraft.current }, replace);
   }
   function filterByTag(value: string) {
-    if (writeVideoQuery({ ...setVideoStructuredFilter(videoLocation, { field: "tag", value }).query, q: searchDraft.current })) {
+    if (
+      writeVideoQuery({
+        ...setVideoStructuredFilter(videoLocation, { field: "tag", value }).query,
+        q: searchDraft.current,
+      })
+    ) {
       searchDraft.current = searchDraft.current.trim();
     }
   }
@@ -1045,7 +1526,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   }
   function clearFilters() {
     const next = clearVideoFilterChips(videoLocation).query;
-    if (!prepareFilterUndo(videoParams(videoQuery, videoLocation.view).toString(), videoParams(next).toString())) return;
+    if (!prepareFilterUndo(videoParams(videoQuery, videoLocation.view).toString(), videoParams(next).toString()))
+      return;
     if (writeVideoQuery(next)) searchDraft.current = "";
   }
   const [linkError, setLinkError] = useState("");
@@ -1088,7 +1570,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (reason === "deleted") return;
     window.setTimeout(() => {
       const controller = currentNotice.current;
-      if (currentUserId.current === requestUser && currentSourceId.current === requestSource && controller.isCurrent()) {
+      if (
+        currentUserId.current === requestUser &&
+        currentSourceId.current === requestSource &&
+        controller.isCurrent()
+      ) {
         controller.show("This saved view is no longer available. Current filters were kept.", { tone: "error" });
       }
     }, 0);
@@ -1106,7 +1592,9 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   function writeVideoLocation(asset?: SourceMediaAssetSummary, seconds = 0, replace = false) {
     if (asset && !replace) viewerReturnSearch.current = routeParams.toString() ? `?${routeParams}` : "";
     const next = new URLSearchParams(routeParams);
-    next.delete("asset"); next.delete("t"); next.delete("file");
+    next.delete("asset");
+    next.delete("t");
+    next.delete("file");
     if (asset) {
       next.set("asset", asset.id);
       if (seconds > 0) next.set("t", String(seconds));
@@ -1133,7 +1621,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       const detail = (event as CustomEvent<{ sourceId?: string; assetId?: string }>).detail;
       if (detail?.sourceId !== source.id || !detail.assetId) return;
       completionRefresh.current = null;
-      setAttempt(value => value + 1);
+      setAttempt((value) => value + 1);
     };
     window.addEventListener(SOURCE_MEDIA_FILE_CHANGED_EVENT, fileChanged);
     return () => window.removeEventListener(SOURCE_MEDIA_FILE_CHANGED_EVENT, fileChanged);
@@ -1142,7 +1630,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   useEffect(() => {
     if (lastRoutedUploadRevision.current === routedUploadRevision) return;
     lastRoutedUploadRevision.current = routedUploadRevision;
-    setAttempt(value => value + 1);
+    setAttempt((value) => value + 1);
   }, [routedUploadRevision]);
   const [searchRevision, setSearchRevision] = useState(0);
   // Remounting search replaces its results. Hold the remount while a viewer is open,
@@ -1155,7 +1643,9 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const [selected, setSelected] = useState<SourceMediaAssetSummary>();
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
-  useEffect(() => { if (!selected) setShownSearchRevision(searchRevision); }, [selected, searchRevision]);
+  useEffect(() => {
+    if (!selected) setShownSearchRevision(searchRevision);
+  }, [selected, searchRevision]);
   useEffect(() => {
     if (!shownSearchRevision) return;
     // A remount can remove the focused result. Keep focus in the library.
@@ -1165,12 +1655,24 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const [viewerOrder, setViewerOrder] = useState<SourceMediaAssetSummary[]>([]);
   const [quickLook, setQuickLook] = useState<QuickLookVideoSession | null>(null);
   const [quickLookRead, setQuickLookRead] = useState<{ id: string; fileVersion?: string | null; url: string | null }>();
-  const quickLookAsset = quickLook?.order.find(item => item.id === quickLook.id);
-  useSourceMediaAssetRefresh({ asset: quickLookAsset, getIdToken, onUpdated: fresh => {
-    setPage(previous => previous ? { ...previous, records: previous.records.map(item => item.id === fresh.id ? fresh : item) } : previous);
-    setViewerOrder(previous => previous.map(item => item.id === fresh.id ? fresh : item));
-    setQuickLook(previous => previous ? { ...previous, order: previous.order.map(item => item.id === fresh.id ? fresh : item) } : previous);
-  } });
+  const quickLookAsset = quickLook?.order.find((item) => item.id === quickLook.id);
+  useSourceMediaAssetRefresh({
+    asset: quickLookAsset,
+    getIdToken,
+    onUpdated: (fresh) => {
+      setPage((previous) =>
+        previous
+          ? { ...previous, records: previous.records.map((item) => (item.id === fresh.id ? fresh : item)) }
+          : previous,
+      );
+      setViewerOrder((previous) => previous.map((item) => (item.id === fresh.id ? fresh : item)));
+      setQuickLook((previous) =>
+        previous
+          ? { ...previous, order: previous.order.map((item) => (item.id === fresh.id ? fresh : item)) }
+          : previous,
+      );
+    },
+  });
   useEffect(() => {
     if (!quickLookAsset) return;
     const poster = quickLookPoster(quickLookAsset);
@@ -1178,10 +1680,14 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (!poster.read) return;
     let current = true;
     const read = sharePosterRead(quickLookAsset, getIdToken);
-    void read.promise.then(result => {
-      if (current && result && "url" in result) setQuickLookRead({ id: quickLookAsset.id, fileVersion: quickLookAsset.fileVersion, url: result.url });
+    void read.promise.then((result) => {
+      if (current && result && "url" in result)
+        setQuickLookRead({ id: quickLookAsset.id, fileVersion: quickLookAsset.fileVersion, url: result.url });
     });
-    return () => { current = false; read.release(); };
+    return () => {
+      current = false;
+      read.release();
+    };
   }, [quickLookAsset, getIdToken]);
   const viewerOrderRef = useRef(viewerOrder);
   viewerOrderRef.current = viewerOrder;
@@ -1218,11 +1724,12 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const recentVideoTags = useMemo(() => readRecentTags("video", userId), [recentTagsVersion, userId]);
   function rememberVideoTags(tags: readonly string[]) {
     recordRecentTags("video", tags, userId);
-    setRecentTagsVersion(version => version + 1);
+    setRecentTagsVersion((version) => version + 1);
   }
   function focusVideoCard(id: string): boolean {
-    const holder = [...(libraryRef.current?.querySelectorAll<HTMLElement>("[data-media-item]") ?? [])]
-      .find(element => element.dataset.mediaItem === id);
+    const holder = [...(libraryRef.current?.querySelectorAll<HTMLElement>("[data-media-item]") ?? [])].find(
+      (element) => element.dataset.mediaItem === id,
+    );
     const control = holder?.querySelector<HTMLElement>("[data-media-open]");
     if (!control) return false;
     control.focus({ preventScroll: true });
@@ -1230,14 +1737,17 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     return true;
   }
   function focusAfterViewerReload(result: SourceMediaPage, request: NonNullable<typeof pendingViewerFocus.current>) {
-    const available = new Set(result.records.map(record => record.id));
+    const available = new Set(result.records.map((record) => record.id));
     if (available.has(request.currentId) && focusVideoCard(request.currentId)) {
       setViewerAnnouncement("");
       return;
     }
     const index = request.order.indexOf(request.currentId);
-    const next = request.order.slice(index + 1).find(id => available.has(id));
-    const previous = request.order.slice(0, Math.max(0, index)).reverse().find(id => available.has(id));
+    const next = request.order.slice(index + 1).find((id) => available.has(id));
+    const previous = request.order
+      .slice(0, Math.max(0, index))
+      .reverse()
+      .find((id) => available.has(id));
     if (!(next && focusVideoCard(next)) && !(previous && focusVideoCard(previous))) {
       document.getElementById("video-library-title")?.focus({ preventScroll: true });
     }
@@ -1254,7 +1764,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     }
     viewerReturnSearch.current = undefined;
     const closing = selectedRef.current;
-    const closingOrder = viewerOrderRef.current.map(item => item.id);
+    const closingOrder = viewerOrderRef.current.map((item) => item.id);
     const refreshAfterClose = viewerNeedsReload.current;
     viewerNeedsReload.current = false;
     setSelected(undefined);
@@ -1267,14 +1777,18 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
         delete reloadQuery.cursor;
         if (viewerHasGridCard.current) {
           pendingViewerFocus.current = {
-            currentId: closing.id, currentName: closing.name, order: closingOrder,
+            currentId: closing.id,
+            currentName: closing.name,
+            order: closingOrder,
             queryKey: JSON.stringify(reloadQuery),
           };
         }
         resetPaging();
-        setAttempt(value => value + 1);
+        setAttempt((value) => value + 1);
       } else if (viewerStepped.current) {
-        requestAnimationFrame(() => { focusVideoCard(closing.id); });
+        requestAnimationFrame(() => {
+          focusVideoCard(closing.id);
+        });
       }
     }
     if (checkingPendingTranscripts.current) return;
@@ -1292,7 +1806,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
                 if (pendingTranscripts.current.get(assetId) === settings) pendingTranscripts.current.delete(assetId);
                 invalidateVideoSearchCorpus(source.id);
                 refresh = true;
-              } else if (["failed", "cancelled", "stale", "not_requested", "needs_reconciliation"].includes(response.transcript.state)) {
+              } else if (
+                ["failed", "cancelled", "stale", "not_requested", "needs_reconciliation"].includes(
+                  response.transcript.state,
+                )
+              ) {
                 if (pendingTranscripts.current.get(assetId) === settings) pendingTranscripts.current.delete(assetId);
               }
             } catch (error) {
@@ -1302,37 +1820,48 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
               }
             }
           }
-        } catch { /* Keep pending requests when token acquisition fails. */ }
+        } catch {
+          /* Keep pending requests when token acquisition fails. */
+        }
       }
       if (refresh || searchContentChanged.current) {
         searchContentChanged.current = false;
-        setSearchRevision(value => value + 1);
+        setSearchRevision((value) => value + 1);
       }
     } finally {
       checkingPendingTranscripts.current = false;
     }
   }
-  function focusSearch() { document.getElementById("video-search")?.focus(); }
-  const favoriteRefs: MediaFavoriteRef[] = page?.records.map(asset => ({ backend: "s3" as const, sourceId: asset.sourceId, id: asset.id })) ?? [];
-  if (selected && !page?.records.some(asset => asset.id === selected.id && asset.sourceId === selected.sourceId)) {
+  function focusSearch() {
+    document.getElementById("video-search")?.focus();
+  }
+  const favoriteRefs: MediaFavoriteRef[] =
+    page?.records.map((asset) => ({ backend: "s3" as const, sourceId: asset.sourceId, id: asset.id })) ?? [];
+  if (selected && !page?.records.some((asset) => asset.id === selected.id && asset.sourceId === selected.sourceId)) {
     favoriteRefs.push({ backend: "s3", sourceId: selected.sourceId, id: selected.id });
   }
   const favorites = useMediaFavorites(userId, favoriteRefs, getIdToken);
   const favoriteUndo = useFavoriteUndo(userId, favorites);
   const bulk = useSourceMediaBulkEditing({
-    source, userId, getIdToken, favorites, records: loading || error ? [] : page?.records ?? [],
-    pageTags: pageVideoTags, recentTags: recentVideoTags,
+    source,
+    userId,
+    getIdToken,
+    favorites,
+    records: loading || error ? [] : (page?.records ?? []),
+    pageTags: pageVideoTags,
+    recentTags: recentVideoTags,
     onTagsSaved: rememberVideoTags,
     disabled: Boolean(selected) || loading || Boolean(error) || metadataDirty || metadataSaving || visibleUploadOpen,
     onRefresh: () => {
       invalidateVideoSearchCorpus(source.id);
-      setSearchRevision(value => value + 1);
+      setSearchRevision((value) => value + 1);
       resetPaging();
-      setAttempt(value => value + 1);
+      setAttempt((value) => value + 1);
     },
     // Decision 3: back to the card that last had focus, or to search when it is gone.
     returnFocus: () => restoreMediaFocus(gridRef.current, focusSearch),
-    onDownload: assets => void downloads.run(assets.length, start => downloadSourceVideoSet(assets, getIdToken, start)),
+    onDownload: (assets) =>
+      void downloads.run(assets.length, (start) => downloadSourceVideoSet(assets, getIdToken, start)),
   });
   const contentLocked = metadataDirty || metadataSaving || transfersActive || bulk.dirty || bulk.saving;
   // A video transfer continues in the shell upload tray, so leaving asks only about unsaved details.
@@ -1347,12 +1876,15 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     }
     const kind = parseMediaWorkspacePath(nextLocation.pathname).kind;
     discardVideoForNavigation.current = kind === "not-found";
-    const moving = currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search || currentLocation.hash !== nextLocation.hash;
+    const moving =
+      currentLocation.pathname !== nextLocation.pathname ||
+      currentLocation.search !== nextLocation.search ||
+      currentLocation.hash !== nextLocation.hash;
     if (!moving) return false;
     if (ownExitRisk) return true;
     return routedVideoActive && discardVideoForNavigation.current;
   });
-  useBeforeUnload(event => {
+  useBeforeUnload((event) => {
     if (!exitRisk) return;
     event.preventDefault();
     event.returnValue = "";
@@ -1364,15 +1896,25 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const contentLockedRef = useRef(contentLocked);
   contentLockedRef.current = contentLocked;
   const hasExitRisk = useCallback(() => exitRiskRef.current || routedVideoRef.current, []);
-  useRegisterExitGuard(selected || uploadDefaultsDirty || bulk.open || bulk.saving || routedVideoActive ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk } : null);
-  useEffect(() => { onExitRiskChange?.(exitRisk); }, [exitRisk, onExitRiskChange]);
+  useRegisterExitGuard(
+    selected || uploadDefaultsDirty || bulk.open || bulk.saving || routedVideoActive
+      ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk }
+      : null,
+  );
+  useEffect(() => {
+    onExitRiskChange?.(exitRisk);
+  }, [exitRisk, onExitRiskChange]);
   useEffect(() => () => onExitRiskChange?.(false), [onExitRiskChange]);
   const navigationProceeding = useRef(false);
   useEffect(() => {
     if (blocker.state === "unblocked") navigationProceeding.current = false;
-    if (blocker.state === "blocked" && !ownExitRisk &&
+    if (
+      blocker.state === "blocked" &&
+      !ownExitRisk &&
       !(discardVideoForNavigation.current && routedVideoActive) &&
-      !metadataSaving && !navigationProceeding.current) {
+      !metadataSaving &&
+      !navigationProceeding.current
+    ) {
       navigationProceeding.current = true;
       blocker.proceed();
     }
@@ -1380,35 +1922,51 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const applyPage = useCallback((result: SourceMediaPage) => {
     const viewerRefreshBlocked = metadataDirtyRef.current || metadataSavingRef.current || viewerBusyRef.current;
     setPage(result);
-    setQuickLook(previous => refreshQuickLookViewingCopy(previous, result.records));
-    setViewerOrder(previous => previous.map(item => {
-      const refreshed = result.records.find(record => record.id === item.id);
-      return refreshed ? refreshedSourceMediaAsset(item, refreshed, viewerRefreshBlocked && item.id === selectedRef.current?.id) : item;
-    }));
-    setSelected(previous => {
+    setQuickLook((previous) => refreshQuickLookViewingCopy(previous, result.records));
+    setViewerOrder((previous) =>
+      previous.map((item) => {
+        const refreshed = result.records.find((record) => record.id === item.id);
+        return refreshed
+          ? refreshedSourceMediaAsset(item, refreshed, viewerRefreshBlocked && item.id === selectedRef.current?.id)
+          : item;
+      }),
+    );
+    setSelected((previous) => {
       if (!previous) return previous;
-      const refreshed = result.records.find(record => record.id === previous.id);
+      const refreshed = result.records.find((record) => record.id === previous.id);
       return refreshed ? refreshedSourceMediaAsset(previous, refreshed, viewerRefreshBlocked) : previous;
     });
   }, []);
   const applyPollPage = useCallback((result: SourceMediaStatusPage) => {
-    setQuickLook(previous => refreshQuickLookViewingCopy(previous, result.records));
-    setPage(previous => previous ? {
-      ...previous,
-      records: previous.records.map(record => {
-        const refreshed = result.records.find(candidate => candidate.id === record.id);
-        return refreshed && sourceMediaStatusMatches(record, refreshed) ? { ...record, viewingCopy: refreshed.viewingCopy } : record;
-      }),
-    } : previous);
-    setSelected(previous => {
+    setQuickLook((previous) => refreshQuickLookViewingCopy(previous, result.records));
+    setPage((previous) =>
+      previous
+        ? {
+            ...previous,
+            records: previous.records.map((record) => {
+              const refreshed = result.records.find((candidate) => candidate.id === record.id);
+              return refreshed && sourceMediaStatusMatches(record, refreshed)
+                ? { ...record, viewingCopy: refreshed.viewingCopy }
+                : record;
+            }),
+          }
+        : previous,
+    );
+    setSelected((previous) => {
       if (!previous) return previous;
-      const refreshed = result.records.find(record => record.id === previous.id);
-      return refreshed && sourceMediaStatusMatches(previous, refreshed) ? { ...previous, viewingCopy: refreshed.viewingCopy } : previous;
+      const refreshed = result.records.find((record) => record.id === previous.id);
+      return refreshed && sourceMediaStatusMatches(previous, refreshed)
+        ? { ...previous, viewingCopy: refreshed.viewingCopy }
+        : previous;
     });
-    setViewerOrder(previous => previous.map(item => {
-      const refreshed = result.records.find(record => record.id === item.id);
-      return refreshed && sourceMediaStatusMatches(item, refreshed) ? { ...item, viewingCopy: refreshed.viewingCopy } : item;
-    }));
+    setViewerOrder((previous) =>
+      previous.map((item) => {
+        const refreshed = result.records.find((record) => record.id === item.id);
+        return refreshed && sourceMediaStatusMatches(item, refreshed)
+          ? { ...item, viewingCopy: refreshed.viewingCopy }
+          : item;
+      }),
+    );
   }, []);
   useEffect(() => {
     let current = true;
@@ -1421,50 +1979,72 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     }
     const requestedAt = Date.now();
     // The page signs its own ready posters, so tiles skip one read call each.
-    getIdToken().then(token => listSourceMedia(token, {
-      ...(JSON.parse(queryKey) as SourceMediaQuery), ...(background ? {} : { posters: true }),
-    }))
-      .then(result => { if (current) {
-        if (result.sortFallback) {
-          currentWriteVideoQuery.current({ ...videoQuery, sort: result.sortFallback }, true);
-          setSizeSortFallback(true);
-          pendingViewerFocus.current = undefined;
-        }
-        for (const poster of result.posters ?? []) {
-          const record = result.records.find(item => item.id === poster.assetId);
-          if (!record) continue;
-          const currentPoster = cachedPoster(source.id, poster.assetId, record.fileVersion);
-          if (!currentPoster || !samePosterObject(currentPoster, poster.url)) {
-            cachePoster(source.id, poster.assetId, poster.url, poster.expiresAt, requestedAt, record.fileVersion);
+    getIdToken()
+      .then((token) =>
+        listSourceMedia(token, {
+          ...(JSON.parse(queryKey) as SourceMediaQuery),
+          ...(background ? {} : { posters: true }),
+        }),
+      )
+      .then((result) => {
+        if (current) {
+          if (result.sortFallback) {
+            currentWriteVideoQuery.current({ ...videoQuery, sort: result.sortFallback }, true);
+            setSizeSortFallback(true);
+            pendingViewerFocus.current = undefined;
           }
-        }
-        applyPage(result);
-        setLoadedPageKey(queryKey);
-        const focusRequest = pendingViewerFocus.current;
-        if (focusRequest && focusRequest.queryKey === queryKey) {
-          pendingViewerFocus.current = undefined;
-          requestAnimationFrame(() => focusAfterViewerReload(result, focusRequest));
-        } else if (focusRequest) pendingViewerFocus.current = undefined;
-        // An unfiltered page carries the source's exact total; the tab count reuses it at no cost.
-        if (typeof result.total === "number") setMediaSourceCount(source.id, result.total);
-        setRefreshingCompletion(false);
-        setLoading(false);
-      } })
-      .catch((loadError: unknown) => { if (current) {
-        setRefreshingCompletion(false);
-        if (!background) {
-          const restart = continuationRestartRequired((JSON.parse(queryKey) as SourceMediaQuery).cursor, loadError);
-          pendingViewerFocus.current = undefined; setPage(undefined); setRestartRequired(restart);
-          setError(restart && loadError instanceof Error ? loadError.message : "Videos could not be loaded. Try again.");
+          for (const poster of result.posters ?? []) {
+            const record = result.records.find((item) => item.id === poster.assetId);
+            if (!record) continue;
+            const currentPoster = cachedPoster(source.id, poster.assetId, record.fileVersion);
+            if (!currentPoster || !samePosterObject(currentPoster, poster.url)) {
+              cachePoster(source.id, poster.assetId, poster.url, poster.expiresAt, requestedAt, record.fileVersion);
+            }
+          }
+          applyPage(result);
+          setLoadedPageKey(queryKey);
+          const focusRequest = pendingViewerFocus.current;
+          if (focusRequest && focusRequest.queryKey === queryKey) {
+            pendingViewerFocus.current = undefined;
+            requestAnimationFrame(() => focusAfterViewerReload(result, focusRequest));
+          } else if (focusRequest) pendingViewerFocus.current = undefined;
+          // An unfiltered page carries the source's exact total; the tab count reuses it at no cost.
+          if (typeof result.total === "number") setMediaSourceCount(source.id, result.total);
+          setRefreshingCompletion(false);
           setLoading(false);
         }
-      } });
-    return () => { current = false; };
+      })
+      .catch((loadError: unknown) => {
+        if (current) {
+          setRefreshingCompletion(false);
+          if (!background) {
+            const restart = continuationRestartRequired((JSON.parse(queryKey) as SourceMediaQuery).cursor, loadError);
+            pendingViewerFocus.current = undefined;
+            setPage(undefined);
+            setRestartRequired(restart);
+            setError(
+              restart && loadError instanceof Error ? loadError.message : "Videos could not be loaded. Try again.",
+            );
+            setLoading(false);
+          }
+        }
+      });
+    return () => {
+      current = false;
+    };
   }, [queryKey, attempt, getIdToken, applyPage, source.id]);
-  useMediaProcessingPoll(`${userId}:${queryKey}`, source.id,
-    page?.records.filter(record => record.viewingCopy?.state === "processing").map(record => record.id) ?? [],
-    getIdToken, applyPollPage, () => { completionRefresh.current = `${userId}:${queryKey}`; setAttempt(value => value + 1); },
-    loading || refreshingCompletion || loadedPageKey !== queryKey);
+  useMediaProcessingPoll(
+    `${userId}:${queryKey}`,
+    source.id,
+    page?.records.filter((record) => record.viewingCopy?.state === "processing").map((record) => record.id) ?? [],
+    getIdToken,
+    applyPollPage,
+    () => {
+      completionRefresh.current = `${userId}:${queryKey}`;
+      setAttempt((value) => value + 1);
+    },
+    loading || refreshingCompletion || loadedPageKey !== queryKey,
+  );
 
   const pendingRouteNavigation = useRef(false);
   pendingRouteNavigation.current = blocker.state !== "unblocked";
@@ -1489,9 +2069,10 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   useEffect(() => {
     if (!trayFocusRequest) return;
     const target = uploadTrayTarget?.querySelector<HTMLElement>(
-      "[data-upload-tray-focus], .media-upload-tray-pill, .media-upload-tray button:not([disabled])");
+      "[data-upload-tray-focus], .media-upload-tray-pill, .media-upload-tray button:not([disabled])",
+    );
     if (target) target.focus();
-    else setUploadFocusRequest(value => value + 1);
+    else setUploadFocusRequest((value) => value + 1);
   }, [trayFocusRequest, uploadTrayTarget]);
   function showVideoUpload() {
     if (uploadOpenBlockedReason) return;
@@ -1508,9 +2089,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   function handleWorkspaceDragOver(event: ReactDragEvent<HTMLElement>) {
     if (event.defaultPrevented || !Array.from(event.dataTransfer.types).includes("Files")) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = uploadCanIntake && !uploadOpenBlockedReason && !visibleUploadOpen
-      ? "copy"
-      : "none";
+    event.dataTransfer.dropEffect = uploadCanIntake && !uploadOpenBlockedReason && !visibleUploadOpen ? "copy" : "none";
   }
   function handleWorkspaceDrop(event: ReactDragEvent<HTMLElement>) {
     if (event.defaultPrevented || !Array.from(event.dataTransfer.types).includes("Files")) return;
@@ -1524,13 +2103,18 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   useEffect(() => {
     function openFromShortcut(event: KeyboardEvent) {
       if (
-        event.altKey || event.shiftKey ||
-        !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "u" ||
-        !source.canUpload || suppressUpload || mediaShortcutBlocked(event)
-      ) return;
+        event.altKey ||
+        event.shiftKey ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "u" ||
+        !source.canUpload ||
+        suppressUpload ||
+        mediaShortcutBlocked(event)
+      )
+        return;
       event.preventDefault();
       if (uploadOpenBlockedReason) {
-        setUploadFocusRequest(value => value + 1);
+        setUploadFocusRequest((value) => value + 1);
         return;
       }
       showVideoUpload();
@@ -1544,8 +2128,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   function openVideo(asset: SourceMediaAssetSummary, { confirmDelete = false, seek = 0 } = {}) {
     if (bulk.selectionBusy) return;
     setUploadOpen(false);
-    viewerHasGridCard.current = page?.records.some(record => record.id === asset.id) ?? false;
-    const openingPage = viewerHasGridCard.current ? page?.records ?? [asset] : [asset];
+    viewerHasGridCard.current = page?.records.some((record) => record.id === asset.id) ?? false;
+    const openingPage = viewerHasGridCard.current ? (page?.records ?? [asset]) : [asset];
     viewerNeedsReload.current = false;
     viewerStepped.current = false;
     pendingViewerFocus.current = undefined;
@@ -1562,12 +2146,19 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (selectedRef.current) void closeVideo(false);
     else setSelected(undefined);
     setLinkError(permalink.error ?? "");
-    if (!permalink.assetId) { appliedLink.current = linkKey; return; }
-    void getIdToken().then(token => listSourceMedia(token, { sourceId: source.id, assetId: permalink.assetId }))
-      .then(result => {
+    if (!permalink.assetId) {
+      appliedLink.current = linkKey;
+      return;
+    }
+    void getIdToken()
+      .then((token) => listSourceMedia(token, { sourceId: source.id, assetId: permalink.assetId }))
+      .then((result) => {
         if (!active) return;
-        const asset = result.records.find(item => item.id === permalink.assetId && item.sourceId === source.id);
-        if (!asset) { setLinkError(unavailableMediaMessage); return; }
+        const asset = result.records.find((item) => item.id === permalink.assetId && item.sourceId === source.id);
+        if (!asset) {
+          setLinkError(unavailableMediaMessage);
+          return;
+        }
         if (linkedFileVersion !== null && asset.fileVersion !== linkedFileVersion) {
           setLinkError("This range belongs to an earlier version of the original video.");
           return;
@@ -1577,8 +2168,13 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
         setInitialSeek(permalink.seconds);
         setConfirmDeleteOnOpen(false);
         setSelected(asset);
-      }).catch(() => { if (active) setLinkError(unavailableMediaMessage); });
-    return () => { active = false; };
+      })
+      .catch(() => {
+        if (active) setLinkError(unavailableMediaMessage);
+      });
+    return () => {
+      active = false;
+    };
   }, [linkKey, getIdToken, source.id]);
 
   function openQuickLook(asset: SourceMediaAssetSummary) {
@@ -1589,12 +2185,15 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (!quickLook) return;
     const id = quickLook.id;
     setQuickLook(null);
-    if (restoreFocus) requestAnimationFrame(() => { if (!gridRef.current?.focusItemById(id)) focusSearch(); });
+    if (restoreFocus)
+      requestAnimationFrame(() => {
+        if (!gridRef.current?.focusItemById(id)) focusSearch();
+      });
   }
   function stepQuickLook(direction: "previous" | "next") {
-    setQuickLook(previous => {
+    setQuickLook((previous) => {
       if (!previous) return previous;
-      const index = previous.order.findIndex(item => item.id === previous.id);
+      const index = previous.order.findIndex((item) => item.id === previous.id);
       const target = previous.order[index + (direction === "next" ? 1 : -1)];
       return target ? { ...previous, id: target.id } : previous;
     });
@@ -1602,7 +2201,12 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   function showUploader(asset: SourceMediaAssetSummary) {
     const uid = asset.uploadedBy?.uid;
     if (!canFilterUploader || !uid) return;
-    if (writeVideoQuery({ ...setVideoStructuredFilter(videoLocation, { field: "by", value: uid }).query, q: searchDraft.current })) {
+    if (
+      writeVideoQuery({
+        ...setVideoStructuredFilter(videoLocation, { field: "by", value: uid }).query,
+        q: searchDraft.current,
+      })
+    ) {
       setUploader({ uid, name: asset.uploadedBy!.name });
     }
   }
@@ -1613,12 +2217,25 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     });
   }
   function tileAction(asset: SourceMediaAssetSummary, id: MediaTileActionId) {
-    if (id === "open") { openVideo(asset); return; }
-    if (id === "download" || id === "download-web") { void downloadVideo(asset, id === "download" ? "download" : "download_web"); return; }
-    if (id === "uploader") { showUploader(asset); return; }
+    if (id === "open") {
+      openVideo(asset);
+      return;
+    }
+    if (id === "download" || id === "download-web") {
+      void downloadVideo(asset, id === "download" ? "download" : "download_web");
+      return;
+    }
+    if (id === "uploader") {
+      showUploader(asset);
+      return;
+    }
     if (cardsLocked) return;
-    if (id === "quick-look") { openQuickLook(asset); return; }
-    if (id === "favorite") void favoriteUndo.toggle({ backend: "s3", sourceId: asset.sourceId, id: asset.id }, asset.name);
+    if (id === "quick-look") {
+      openQuickLook(asset);
+      return;
+    }
+    if (id === "favorite")
+      void favoriteUndo.toggle({ backend: "s3", sourceId: asset.sourceId, id: asset.id }, asset.name);
     if (id === "collect") bulk.collect(asset);
     if (id === "select") bulk.changeSelection(toggleSelection(bulk.selection, asset, bulk.rules));
     if (id === "delete") openVideo(asset, { confirmDelete: true });
@@ -1645,34 +2262,58 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     const favoritePending = favorites.pending(ref);
     const canDelete = source.canDelete === true;
     const selectionBusy = bulk.selectionBusy;
-    const selectionMenu = context.selected && bulk.selection.items.length > 1 ? {
-      count: bulk.selection.items.length,
-      actions: availableSelectionActions(
-        bulk.selectionActions,
-        cardsLocked,
-        selectionBusy,
-      ),
-      onAction: bulk.selectionAction,
-    } : undefined;
-    const withMenu = (children: ReactElement) => <MediaContextMenu
-      actionsDisabled={cardsLocked}
-      canEditSelection={source.canEditMetadata}
-      selectionBusy={selectionBusy}
-      selectionActions={bulk.selectionActions}
-      favoriteSettled={favorite !== undefined && !favoritePending}
-      onAction={id => tileAction(asset, id)}
-      onSelectionAction={bulk.selectionAction}
-      selectionCount={bulk.selection.items.length}
-      tile={{ surface: "video", name: asset.name, favorite: favorite === true, available: true, selected: context.selected, canDelete, uploader: canFilterUploader ? asset.uploadedBy : undefined, quickLook: true, download: mediaTileDownload({ surface: "video", asset }) }}>
-      {children}
-    </MediaContextMenu>;
+    const selectionMenu =
+      context.selected && bulk.selection.items.length > 1
+        ? {
+            count: bulk.selection.items.length,
+            actions: availableSelectionActions(bulk.selectionActions, cardsLocked, selectionBusy),
+            onAction: bulk.selectionAction,
+          }
+        : undefined;
+    const withMenu = (children: ReactElement) => (
+      <MediaContextMenu
+        actionsDisabled={cardsLocked}
+        canEditSelection={source.canEditMetadata}
+        selectionBusy={selectionBusy}
+        selectionActions={bulk.selectionActions}
+        favoriteSettled={favorite !== undefined && !favoritePending}
+        onAction={(id) => tileAction(asset, id)}
+        onSelectionAction={bulk.selectionAction}
+        selectionCount={bulk.selection.items.length}
+        tile={{
+          surface: "video",
+          name: asset.name,
+          favorite: favorite === true,
+          available: true,
+          selected: context.selected,
+          canDelete,
+          uploader: canFilterUploader ? asset.uploadedBy : undefined,
+          quickLook: true,
+          download: mediaTileDownload({ surface: "video", asset }),
+        }}
+      >
+        {children}
+      </MediaContextMenu>
+    );
     const shared = {
-      actionsDisabled: cardsLocked, asset, canDelete, favorite, favoritePending, fields: visibleVideoFields, quickLook: true, download: true,
+      actionsDisabled: cardsLocked,
+      asset,
+      canDelete,
+      favorite,
+      favoritePending,
+      fields: visibleVideoFields,
+      quickLook: true,
+      download: true,
       showUploaderFilter: canFilterUploader,
-      onAction: (id: MediaTileActionId) => tileAction(asset, id), onOpen: () => openVideo(asset),
-      onSelectChange: context.onSelectChange, opened: asset.id === selected?.id, selected: context.selected,
+      onAction: (id: MediaTileActionId) => tileAction(asset, id),
+      onOpen: () => openVideo(asset),
+      onSelectChange: context.onSelectChange,
+      opened: asset.id === selected?.id,
+      selected: context.selected,
       selectionMenu,
-      surface: "video" as const, tabbable: context.tabbable, thumbnail: <VideoPoster asset={asset} getIdToken={getIdToken} />,
+      surface: "video" as const,
+      tabbable: context.tabbable,
+      thumbnail: <VideoPoster asset={asset} getIdToken={getIdToken} />,
     };
     if (view === "list") return <MediaRow {...shared} wrapCells={withMenu} />;
     return withMenu(<MediaTile {...shared} onTagFilter={filterByTag} selectionMode={context.selectionMode} />);
@@ -1682,7 +2323,9 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const [hadSelection, setHadSelection] = useState(false);
   if (bulk.selection.items.length > 0 && !hadSelection) setHadSelection(true);
   const selectionStatus = bulk.summary || selectionAnnouncement(0, hadSelection ? 1 : 0);
-  function keepNavigation() { blocker.reset?.(); }
+  function keepNavigation() {
+    blocker.reset?.();
+  }
   function discardNavigation() {
     navigationProceeding.current = true;
     blocker.proceed?.();
@@ -1690,16 +2333,23 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (discardVideoForNavigation.current) onDiscardVideo?.();
   }
 
-  const tagOptions = [...new Set([videoQuery.tag, ...pageVideoTags, ...recentVideoTags].filter((value): value is string => Boolean(value)))].slice(0, 30);
+  const tagOptions = [
+    ...new Set(
+      [videoQuery.tag, ...pageVideoTags, ...recentVideoTags].filter((value): value is string => Boolean(value)),
+    ),
+  ].slice(0, 30);
   const uploaderNames = new Map<string, string>();
   if (canFilterUploader) {
     for (const asset of page?.records ?? []) {
-      if (asset.uploadedBy?.uid && asset.uploadedBy.name?.trim()) uploaderNames.set(asset.uploadedBy.uid, asset.uploadedBy.name);
+      if (asset.uploadedBy?.uid && asset.uploadedBy.name?.trim())
+        uploaderNames.set(asset.uploadedBy.uid, asset.uploadedBy.name);
     }
     if (uploader?.uid && uploader.name?.trim()) uploaderNames.set(uploader.uid, uploader.name);
   }
   const filterState = { query: videoQuery, selectedId: videoLocation.selectedId };
-  const chips = videoFilterChips(filterState, (id) => id === userId ? "Me" : uploaderNames.get(id) ?? "Staff uploader");
+  const chips = videoFilterChips(filterState, (id) =>
+    id === userId ? "Me" : (uploaderNames.get(id) ?? "Staff uploader"),
+  );
   function writeFilter(filter: VideoStructuredFilter | null) {
     writeVideoQuery({ ...setVideoStructuredFilter(filterState, filter).query, q: searchDraft.current });
   }
@@ -1710,267 +2360,598 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       return;
     }
     if (property !== "tag" && property !== "by" && property !== "rights" && property !== "metadata") return;
-    if (property === "tag" && !value.trim()) { setTagError("Enter a tag or choose another filter."); return; }
+    if (property === "tag" && !value.trim()) {
+      setTagError("Enter a tag or choose another filter.");
+      return;
+    }
     setTagError("");
     const current = videoQuery[property];
-    const filter = property !== "tag" && current === value ? null : { field: property, value } as VideoStructuredFilter;
+    const filter =
+      property !== "tag" && current === value ? null : ({ field: property, value } as VideoStructuredFilter);
     writeFilter(filter);
   }
   const sortOptions = [
     { value: "updated_desc", label: "Recently updated", directions: [{ value: "desc", label: "Newest first" }] },
     { value: "updated_asc", label: "Oldest update", directions: [{ value: "asc", label: "Oldest first" }] },
     { value: "name_asc", label: "Name", directions: [{ value: "asc", label: "A–Z" }] },
-    { value: "size_desc", label: "File size", directions: [{ value: "desc", label: "Largest first" }, { value: "asc", label: "Smallest first" }] },
+    {
+      value: "size_desc",
+      label: "File size",
+      directions: [
+        { value: "desc", label: "Largest first" },
+        { value: "asc", label: "Smallest first" },
+      ],
+    },
   ] as const;
   const currentSort = search ? "name_asc" : videoQuery.sort;
   const currentSortOption = currentSort === "size_asc" ? "size_desc" : currentSort;
   const toolbar: MediaToolbarSurfaceConfiguration = {
     surface: "video",
     search: {
-      value: search, onCommit: (value) => {
+      value: search,
+      onCommit: (value) => {
         if (!metadataDirty && !metadataSaving && !bulk.open) writeVideoQuery({ ...videoQuery, q: value }, true);
       },
       onSubmit: (value) => {
         if (!metadataDirty && !metadataSaving && !bulk.open) writeVideoQuery({ ...videoQuery, q: value });
       },
-      onDraftChange: (value) => { searchDraft.current = value; }, syncKey: `${userId}:${source.id}`,
-      locked: metadataDirty || metadataSaving || bulk.open, id: "video-search", maxLength: 160,
-      label: "Search video names, tags and descriptions", landmarkLabel: "Video search",
-      placeholder: "Search videos", title: "Search video names, tags and descriptions · /",
+      onDraftChange: (value) => {
+        searchDraft.current = value;
+      },
+      syncKey: `${userId}:${source.id}`,
+      locked: metadataDirty || metadataSaving || bulk.open,
+      id: "video-search",
+      maxLength: 160,
+      label: "Search video names, tags and descriptions",
+      landmarkLabel: "Video search",
+      placeholder: "Search videos",
+      title: "Search video names, tags and descriptions · /",
     },
     filter: {
       properties: videoFilterProperties(videoQuery, {
-        tagOptions, uploaderNames, userId,
-        tag: { value: tagInput, error: tagError, onChange: value => { setTagInput(value); setTagError(""); } },
-        applyRange: bounds => writeFilter({ bounds }),
+        tagOptions,
+        uploaderNames,
+        userId,
+        tag: {
+          value: tagInput,
+          error: tagError,
+          onChange: (value) => {
+            setTagInput(value);
+            setTagError("");
+          },
+        },
+        applyRange: (bounds) => writeFilter({ bounds }),
       }),
-      chips, note: "Videos filter by one property at a time.",
+      chips,
+      note: "Videos filter by one property at a time.",
       onSelect: changeStructuredFilter,
       onRemove: () => writeFilter(null),
       onClearAll: clearFilters,
     },
     sort: {
-      model: { value: currentSortOption, direction: videoListSort(currentSort).direction, options: [...sortOptions],
-        locked: search ? { label: "Best match while searching", reason: "Clear search to choose another sort" } : undefined },
+      model: {
+        value: currentSortOption,
+        direction: videoListSort(currentSort).direction,
+        options: [...sortOptions],
+        locked: search
+          ? { label: "Best match while searching", reason: "Clear search to choose another sort" }
+          : undefined,
+      },
       onChange: ({ value, direction }) => {
-        if (!search) applyDraftQuery({
-          sort: value === "size_desc" && direction === "asc" ? "size_asc" : value as VideoMediaSort,
-        });
+        if (!search)
+          applyDraftQuery({
+            sort: value === "size_desc" && direction === "asc" ? "size_asc" : (value as VideoMediaSort),
+          });
       },
     },
     display: {
       rows: [
-        { kind: "segmented", id: "layout", label: "Layout", value: display.layout,
-          options: [{ value: "grid", label: "Grid", icon: "grid" }, { value: "list", label: "List", icon: "columns" }],
-          onChange: value => setDisplay({ ...display, layout: value as typeof display.layout }) },
-        { kind: "segmented", id: "thumbnail", label: "Thumbnails", value: display.thumbnail,
-          options: [{ value: "s", label: "Small" }, { value: "m", label: "Medium" }, { value: "l", label: "Large" }],
-          onChange: value => setDisplay({ ...display, thumbnail: value as typeof display.thumbnail }) },
-        { kind: "select", id: "density", label: "Density", value: display.density,
-          options: [{ value: "app", label: "Use app setting", appSetting: true }, { value: "compact", label: "Compact" },
-            { value: "comfortable", label: "Comfortable" }, { value: "loose", label: "Loose" }],
-          onChange: value => setDisplay({ ...display, density: value as typeof display.density }) },
-        { kind: "select", id: "sort", label: "Sort by", value: currentSort, disabled: Boolean(search),
-          note: search ? "Clear search to change sort" : undefined, noteBelow: Boolean(search),
-          options: [{ value: "updated_desc", label: "Recently updated" }, { value: "updated_asc", label: "Oldest update" },
-            { value: "name_asc", label: "Name A–Z" }, { value: "size_desc", label: "File size, largest first" },
-            { value: "size_asc", label: "File size, smallest first" }],
-          onChange: value => { if (!search) applyDraftQuery({ sort: value as VideoMediaSort }); } },
-        { kind: "fields", id: "fields", label: "Show on cards and in list columns",
-          options: VIDEO_MEDIA_CARD_FIELD_ORDER.map(value => ({ value, label: value === "rights" ? "Rights" : value === "updated" ? "Updated" : value === "uploader" ? "Uploader" : value.charAt(0).toUpperCase() + value.slice(1), selected: visibleVideoFields[value] })),
-          onChange: value => { const field = value as VideoMediaCardField; setDisplay({ ...display, fields: { ...display.fields, [field]: !display.fields[field] } }); } },
-        { kind: "select", id: "per-page", label: "Per page", value: String(videoQuery.limit),
-          options: [24, 48, 96].map(value => ({ value: String(value), label: String(value) })),
-          onChange: value => applyDraftQuery({ limit: Number(value) as typeof videoQuery.limit }) },
+        {
+          kind: "segmented",
+          id: "layout",
+          label: "Layout",
+          value: display.layout,
+          options: [
+            { value: "grid", label: "Grid", icon: "grid" },
+            { value: "list", label: "List", icon: "columns" },
+          ],
+          onChange: (value) => setDisplay({ ...display, layout: value as typeof display.layout }),
+        },
+        {
+          kind: "segmented",
+          id: "thumbnail",
+          label: "Thumbnails",
+          value: display.thumbnail,
+          options: [
+            { value: "s", label: "Small" },
+            { value: "m", label: "Medium" },
+            { value: "l", label: "Large" },
+          ],
+          onChange: (value) => setDisplay({ ...display, thumbnail: value as typeof display.thumbnail }),
+        },
+        {
+          kind: "select",
+          id: "density",
+          label: "Density",
+          value: display.density,
+          options: [
+            { value: "app", label: "Use app setting", appSetting: true },
+            { value: "compact", label: "Compact" },
+            { value: "comfortable", label: "Comfortable" },
+            { value: "loose", label: "Loose" },
+          ],
+          onChange: (value) => setDisplay({ ...display, density: value as typeof display.density }),
+        },
+        {
+          kind: "select",
+          id: "sort",
+          label: "Sort by",
+          value: currentSort,
+          disabled: Boolean(search),
+          note: search ? "Clear search to change sort" : undefined,
+          noteBelow: Boolean(search),
+          options: [
+            { value: "updated_desc", label: "Recently updated" },
+            { value: "updated_asc", label: "Oldest update" },
+            { value: "name_asc", label: "Name A–Z" },
+            { value: "size_desc", label: "File size, largest first" },
+            { value: "size_asc", label: "File size, smallest first" },
+          ],
+          onChange: (value) => {
+            if (!search) applyDraftQuery({ sort: value as VideoMediaSort });
+          },
+        },
+        {
+          kind: "fields",
+          id: "fields",
+          label: "Show on cards and in list columns",
+          options: VIDEO_MEDIA_CARD_FIELD_ORDER.map((value) => ({
+            value,
+            label:
+              value === "rights"
+                ? "Rights"
+                : value === "updated"
+                  ? "Updated"
+                  : value === "uploader"
+                    ? "Uploader"
+                    : value.charAt(0).toUpperCase() + value.slice(1),
+            selected: visibleVideoFields[value],
+          })),
+          onChange: (value) => {
+            const field = value as VideoMediaCardField;
+            setDisplay({ ...display, fields: { ...display.fields, [field]: !display.fields[field] } });
+          },
+        },
+        {
+          kind: "select",
+          id: "per-page",
+          label: "Per page",
+          value: String(videoQuery.limit),
+          options: [24, 48, 96].map((value) => ({ value: String(value), label: String(value) })),
+          onChange: (value) => applyDraftQuery({ limit: Number(value) as typeof videoQuery.limit }),
+        },
       ],
-      onReset: () => { resetDisplay(); applyDraftQuery({ limit: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize }); },
+      onReset: () => {
+        resetDisplay();
+        applyDraftQuery({ limit: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize });
+      },
     },
-    upload: source.canUpload && !suppressUpload ? {
-      buttonLabel: "Upload",
-      accessibleLabel: "Upload media",
-      title: "Upload images, PDFs, WAV audio, or videos",
-      onUpload: showVideoUpload,
-      focusRequest: uploadFocusRequest,
-      lockedReason: uploadOpenBlockedReason,
-    } : null,
+    upload:
+      source.canUpload && !suppressUpload
+        ? {
+            buttonLabel: "Upload",
+            accessibleLabel: "Upload media",
+            title: "Upload images, PDFs, WAV audio, or videos",
+            onUpload: showVideoUpload,
+            focusRequest: uploadFocusRequest,
+            lockedReason: uploadOpenBlockedReason,
+          }
+        : null,
     moreItems: [
-      { key: "select-page", label: "Select this page", icon: "check-square", onSelect: () => bulk.pageSelection.onChange(true) },
-      ...(source.canDelete ? [{
-        key: "recycle-bin", label: "Recycle bin", icon: "trash" as const,
-        onSelect: () => setRouteParams(current => {
-          const params = new URLSearchParams(current);
-          params.set("bin", "1");
-          return params;
-        }),
-      }] : []),
+      {
+        key: "select-page",
+        label: "Select this page",
+        icon: "check-square",
+        onSelect: () => bulk.pageSelection.onChange(true),
+      },
+      ...(source.canDelete
+        ? [
+            {
+              key: "recycle-bin",
+              label: "Recycle bin",
+              icon: "trash" as const,
+              onSelect: () =>
+                setRouteParams((current) => {
+                  const params = new URLSearchParams(current);
+                  params.set("bin", "1");
+                  return params;
+                }),
+            },
+          ]
+        : []),
     ],
     shortcuts: null,
   };
 
   function updateSelectedVideo(asset: SourceMediaAssetSummary, videoSearchRevision?: number) {
     const previous = selectedRef.current;
-    const updated = asset.uploadedBy?.uid && asset.uploadedBy.uid === previous?.uploadedBy?.uid && previous.uploadedBy
-      ? { ...asset, uploadedBy: previous.uploadedBy } : asset;
+    const updated =
+      asset.uploadedBy?.uid && asset.uploadedBy.uid === previous?.uploadedBy?.uid && previous.uploadedBy
+        ? { ...asset, uploadedBy: previous.uploadedBy }
+        : asset;
     bulk.refreshAsset(updated);
     setSelected(updated);
-    setViewerOrder(order => order.map(item => item.id === updated.id ? updated : item));
+    setViewerOrder((order) => order.map((item) => (item.id === updated.id ? updated : item)));
     if (videoSearchRevision === undefined) invalidateVideoSearchCorpus(source.id);
     else updateCachedVideoSearchAsset(userId, updated, videoSearchRevision);
-    setSearchRevision(value => value + 1);
+    setSearchRevision((value) => value + 1);
     viewerNeedsReload.current = true;
   }
 
   function offerVideoSaveUndo({ previous, asset }: VideoDetailsSaveReceipt) {
     const requestUser = userId;
     let used = false;
-    notice.show(`${asset.name} details saved.`, { action: { label: "Undo", onClick: () => {
-      if (used || !notice.isCurrent() || currentUserId.current !== requestUser || metadataDirtyRef.current ||
-        selectedRef.current?.id !== asset.id || selectedRef.current.sourceId !== asset.sourceId ||
-        selectedRef.current.version !== asset.version) {
-        if (!used && notice.isCurrent()) notice.show("Save Undo is no longer available. Reload the video before editing.", { tone: "error" });
-        return;
-      }
-      used = true;
-      notice.show(`Restoring ${asset.name} details.`);
-      void getIdToken().then(token => updateSourceMediaMetadata(token, asset.sourceId, asset.id, asset.version, previous,
-        { preserveVideoSearchCache: true }))
-        .then(response => {
-          if (!notice.isCurrent() || currentUserId.current !== requestUser) return;
-          updateSelectedVideo(response.asset, response.videoSearchRevision);
-          notice.show(`${asset.name} details restored.`);
-        }).catch(error => {
-          if (!notice.isCurrent() || currentUserId.current !== requestUser) return;
-          if (error instanceof HttpError && error.status === 409) {
-            viewerNeedsReload.current = true;
-            notice.show("This video changed. Close and reload its details before editing.", { tone: "error" });
-          } else notice.show("Could not restore video details. Reload the video before editing.", { tone: "error" });
-        });
-    } } });
+    notice.show(`${asset.name} details saved.`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (
+            used ||
+            !notice.isCurrent() ||
+            currentUserId.current !== requestUser ||
+            metadataDirtyRef.current ||
+            selectedRef.current?.id !== asset.id ||
+            selectedRef.current.sourceId !== asset.sourceId ||
+            selectedRef.current.version !== asset.version
+          ) {
+            if (!used && notice.isCurrent())
+              notice.show("Save Undo is no longer available. Reload the video before editing.", { tone: "error" });
+            return;
+          }
+          used = true;
+          notice.show(`Restoring ${asset.name} details.`);
+          void getIdToken()
+            .then((token) =>
+              updateSourceMediaMetadata(token, asset.sourceId, asset.id, asset.version, previous, {
+                preserveVideoSearchCache: true,
+              }),
+            )
+            .then((response) => {
+              if (!notice.isCurrent() || currentUserId.current !== requestUser) return;
+              updateSelectedVideo(response.asset, response.videoSearchRevision);
+              notice.show(`${asset.name} details restored.`);
+            })
+            .catch((error) => {
+              if (!notice.isCurrent() || currentUserId.current !== requestUser) return;
+              if (error instanceof HttpError && error.status === 409) {
+                viewerNeedsReload.current = true;
+                notice.show("This video changed. Close and reload its details before editing.", { tone: "error" });
+              } else
+                notice.show("Could not restore video details. Reload the video before editing.", { tone: "error" });
+            });
+        },
+      },
+    });
   }
 
-  return <section ref={libraryRef} className="source-media-library" aria-labelledby="video-library-title"
-    onDragOver={handleWorkspaceDragOver} onDrop={handleWorkspaceDrop}
-    data-density={display.density === "app" ? undefined : display.density} data-thumbnail={display.thumbnail}>
-    <SourceMediaLibraryBrowse
-      label={source.label} description={source.description}
-      toolbar={{ configuration: toolbar, savedViews: {
-        userId,
-        surface: `video:${source.id}`,
-        query: encodeVideoMediaLocation({ ...videoQuery, cursor: undefined }, null).toString(),
-        currentViewId: videoLocation.view,
-        display,
-        onApply: applySavedView,
-        onMissing: removeMissingSavedView,
-        onResetFilters: resetSavedViewDefaults,
-      } }}
-      searchAll={<MediaSearchAll getIdToken={getIdToken} principal={principal ?? null} query={search} />}
-      searchError={searchError} linkError={linkError} downloadNotice={downloads.notice} deletedName={deletedName}
-      originals={{ sourceId: source.id, getIdToken,
-        onDismissed: () => document.getElementById("video-library-title")?.focus(),
-        onOpen: assetId => {
-          void getIdToken().then(token => listSourceMedia(token, { sourceId: source.id, assetId }))
-            .then(result => { if (result.records[0]) openVideo(result.records[0]); else setLinkError("This video is no longer available."); })
-            .catch(() => setLinkError("This video could not be opened. Try again."));
-        },
-      }}
-      related={source.id === "video-library" ? <VideoMeaningSearch key={`${userId}:${source.id}:${shownSearchRevision}`} userId={userId} sourceId={source.id} query={search} getIdToken={getIdToken} filters={activeFilter} disabled={contentLocked || !!selected || bulk.open || visibleUploadOpen}
-        renderPoster={asset => <VideoPoster asset={asset} getIdToken={getIdToken} />}
-        onOpen={(asset, seconds) => { if (!contentLockedRef.current && !selectedRef.current && !bulk.open && !visibleUploadOpen) openVideo(asset, { seek: seconds }); }} /> : null}
-      favoriteError={favorites.loadError || favorites.saveError}
-      onRetryFavorites={favorites.loadError ? favorites.retry : undefined} favoriteRetryDisabled={favorites.retryDisabled}
-      sizeSortFallback={sizeSortFallback && videoQuery.sort === "updated_desc"}
-      selectionStatus={selectionStatus} viewerAnnouncement={viewerAnnouncement}
-      resultSummaryRef={resultSummaryRef}
-      resultQualifier={videoQuery.by ? ` · Uploaded by ${videoQuery.by === userId ? "Me" : uploaderNames.get(videoQuery.by) ?? "Staff uploader"}` : videoQuery.tag ? ` · Tag: ${videoQuery.tag}` : ""}
-      drop={{ blocked: metadataDirty,
-        canUpload: source.canUpload && !suppressUpload && uploadCanIntake && !metadataSaving && !bulk.open && (!selected || metadataDirty) && !quickLook && !visibleUploadOpen && !routedLibraryActive,
-        destination: source.label, onFiles: routeVideoDrop,
-      }}
-      loading={loading} error={error}
-      onRetry={restartRequired ? () => { setRestartRequired(false); resetPaging(); } : () => setAttempt(value => value + 1)}
-      retryLabel={restartRequired ? "Return to first page" : undefined}
-      page={page} filtered={Boolean(search || chips.length > 0)}
-      grid={{ className: "source-video-tiles", handleRef: gridRef, inert: bulk.open, label: "Videos", layout: view, onEscape: escapeResults,
-        onOpen: asset => openVideo(asset), onQuickLook: cardsLocked ? undefined : openQuickLook, onSelectionChange: bulk.changeSelection,
-        renderItem: renderTile, rules: bulk.rules, selection: bulk.selection,
-      }}
-      rowHeader={{ pageSelection: bulk.pageSelection, surface: "video", fields: visibleVideoFields,
-        sort: search ? undefined : { ...videoListSort(videoQuery.sort), onSortChange: next => applyDraftQuery({ sort: videoSortFromList(next.sort, next.direction) }) },
-      }}
-      paging={page && (cursor || page.hasMore || loadedCursor) && !error ? {
-        mode: "cursor", label: "Video pages", page: previousCursors.length + 1, isLastPage: !page.nextCursor,
-        loading: loading || loadedPageKey !== queryKey, pageStartRef: resultSummaryRef,
-        onFirst: resetPaging,
-        onPrevious: () => setPaging({ key: videoQueryKey, cursor: previousCursors.at(-1), previous: previousCursors.slice(0, -1) }),
-        onNext: () => setPaging({ key: videoQueryKey, cursor: page.nextCursor ?? undefined, previous: [...previousCursors, cursor] }),
-      } : null}
-      bulkOpen={bulk.open} bulkNotice={bulk.notice} bulkInspector={bulk.inspector} bulkBar={bulk.bar}
-      setUploadTrayTarget={setUploadTrayTarget}
-      upload={source.canUpload && !suppressUpload ? {
-        sheet: {
-          heading: `Upload to ${source.label}`, onFocusFallback: () => {
-            if (openedFromTray.current) setTrayFocusRequest(value => value + 1);
-            else setUploadFocusRequest(value => value + 1);
-            openedFromTray.current = false;
+  return (
+    <section
+      ref={libraryRef}
+      className="source-media-library"
+      aria-labelledby="video-library-title"
+      onDragOver={handleWorkspaceDragOver}
+      onDrop={handleWorkspaceDrop}
+      data-density={display.density === "app" ? undefined : display.density}
+      data-thumbnail={display.thumbnail}
+    >
+      <SourceMediaLibraryBrowse
+        label={source.label}
+        description={source.description}
+        toolbar={{
+          configuration: toolbar,
+          savedViews: {
+            userId,
+            surface: `video:${source.id}`,
+            query: encodeVideoMediaLocation({ ...videoQuery, cursor: undefined }, null).toString(),
+            currentViewId: videoLocation.view,
+            display,
+            onApply: applySavedView,
+            onMissing: removeMissingSavedView,
+            onResetFilters: resetSavedViewDefaults,
           },
-          onRequestClose: () => setUploadOpen(false), open: visibleUploadOpen,
-        },
-        panel: <VideoUploadPanel key={`${userId}:${source.id}`} sourceId={source.id} userId={userId} getIdToken={getIdToken}
-          onActiveChange={setTransfersActive} onDefaultsDirtyChange={setUploadDefaultsDirty}
-          onAdmissionFailed={message => notice.show(message, { tone: "error" })}
-          onCanceled={message => notice.show(message)} onIntakeChange={setUploadCanIntake} onOpenSheet={showVideoUpload}
-          onTrayEmptyFocus={() => setUploadFocusRequest(value => value + 1)} onTransferStarted={() => setUploadOpen(false)}
-          openSheetBlockedReason={uploadOpenBlockedReason} presentation="sheet" rejectedFiles={routedRejectedFiles} trayTarget={visibleUploadOpen ? null : uploadTrayTarget}
-          onUploaded={asset => { notice.show(videoUploadCompletionMessage(asset), { preserveOnNextRoute: true }); setMediaSourceCount(source.id, null); resetFilters(); setAttempt(value => value + 1); }} />,
-      } : null}
-    />
+        }}
+        searchAll={<MediaSearchAll getIdToken={getIdToken} principal={principal ?? null} query={search} />}
+        searchError={searchError}
+        linkError={linkError}
+        downloadNotice={downloads.notice}
+        deletedName={deletedName}
+        originals={{
+          sourceId: source.id,
+          getIdToken,
+          onDismissed: () => document.getElementById("video-library-title")?.focus(),
+          onOpen: (assetId) => {
+            void getIdToken()
+              .then((token) => listSourceMedia(token, { sourceId: source.id, assetId }))
+              .then((result) => {
+                if (result.records[0]) openVideo(result.records[0]);
+                else setLinkError("This video is no longer available.");
+              })
+              .catch(() => setLinkError("This video could not be opened. Try again."));
+          },
+        }}
+        related={
+          source.id === "video-library" ? (
+            <VideoMeaningSearch
+              key={`${userId}:${source.id}:${shownSearchRevision}`}
+              userId={userId}
+              sourceId={source.id}
+              query={search}
+              getIdToken={getIdToken}
+              filters={activeFilter}
+              disabled={contentLocked || !!selected || bulk.open || visibleUploadOpen}
+              renderPoster={(asset) => <VideoPoster asset={asset} getIdToken={getIdToken} />}
+              onOpen={(asset, seconds) => {
+                if (!contentLockedRef.current && !selectedRef.current && !bulk.open && !visibleUploadOpen)
+                  openVideo(asset, { seek: seconds });
+              }}
+            />
+          ) : null
+        }
+        favoriteError={favorites.loadError || favorites.saveError}
+        onRetryFavorites={favorites.loadError ? favorites.retry : undefined}
+        favoriteRetryDisabled={favorites.retryDisabled}
+        sizeSortFallback={sizeSortFallback && videoQuery.sort === "updated_desc"}
+        selectionStatus={selectionStatus}
+        viewerAnnouncement={viewerAnnouncement}
+        resultSummaryRef={resultSummaryRef}
+        resultQualifier={
+          videoQuery.by
+            ? ` · Uploaded by ${videoQuery.by === userId ? "Me" : (uploaderNames.get(videoQuery.by) ?? "Staff uploader")}`
+            : videoQuery.tag
+              ? ` · Tag: ${videoQuery.tag}`
+              : ""
+        }
+        drop={{
+          blocked: metadataDirty,
+          canUpload:
+            source.canUpload &&
+            !suppressUpload &&
+            uploadCanIntake &&
+            !metadataSaving &&
+            !bulk.open &&
+            (!selected || metadataDirty) &&
+            !quickLook &&
+            !visibleUploadOpen &&
+            !routedLibraryActive,
+          destination: source.label,
+          onFiles: routeVideoDrop,
+        }}
+        loading={loading}
+        error={error}
+        onRetry={
+          restartRequired
+            ? () => {
+                setRestartRequired(false);
+                resetPaging();
+              }
+            : () => setAttempt((value) => value + 1)
+        }
+        retryLabel={restartRequired ? "Return to first page" : undefined}
+        page={page}
+        filtered={Boolean(search || chips.length > 0)}
+        grid={{
+          className: "source-video-tiles",
+          handleRef: gridRef,
+          inert: bulk.open,
+          label: "Videos",
+          layout: view,
+          onEscape: escapeResults,
+          onOpen: (asset) => openVideo(asset),
+          onQuickLook: cardsLocked ? undefined : openQuickLook,
+          onSelectionChange: bulk.changeSelection,
+          renderItem: renderTile,
+          rules: bulk.rules,
+          selection: bulk.selection,
+        }}
+        rowHeader={{
+          pageSelection: bulk.pageSelection,
+          surface: "video",
+          fields: visibleVideoFields,
+          sort: search
+            ? undefined
+            : {
+                ...videoListSort(videoQuery.sort),
+                onSortChange: (next) => applyDraftQuery({ sort: videoSortFromList(next.sort, next.direction) }),
+              },
+        }}
+        paging={
+          page && (cursor || page.hasMore || loadedCursor) && !error
+            ? {
+                mode: "cursor",
+                label: "Video pages",
+                page: previousCursors.length + 1,
+                isLastPage: !page.nextCursor,
+                loading: loading || loadedPageKey !== queryKey,
+                pageStartRef: resultSummaryRef,
+                onFirst: resetPaging,
+                onPrevious: () =>
+                  setPaging({
+                    key: videoQueryKey,
+                    cursor: previousCursors.at(-1),
+                    previous: previousCursors.slice(0, -1),
+                  }),
+                onNext: () =>
+                  setPaging({
+                    key: videoQueryKey,
+                    cursor: page.nextCursor ?? undefined,
+                    previous: [...previousCursors, cursor],
+                  }),
+              }
+            : null
+        }
+        bulkOpen={bulk.open}
+        bulkNotice={bulk.notice}
+        bulkInspector={bulk.inspector}
+        bulkBar={bulk.bar}
+        setUploadTrayTarget={setUploadTrayTarget}
+        upload={
+          source.canUpload && !suppressUpload
+            ? {
+                sheet: {
+                  heading: `Upload to ${source.label}`,
+                  onFocusFallback: () => {
+                    if (openedFromTray.current) setTrayFocusRequest((value) => value + 1);
+                    else setUploadFocusRequest((value) => value + 1);
+                    openedFromTray.current = false;
+                  },
+                  onRequestClose: () => setUploadOpen(false),
+                  open: visibleUploadOpen,
+                },
+                panel: (
+                  <VideoUploadPanel
+                    key={`${userId}:${source.id}`}
+                    sourceId={source.id}
+                    userId={userId}
+                    getIdToken={getIdToken}
+                    onActiveChange={setTransfersActive}
+                    onDefaultsDirtyChange={setUploadDefaultsDirty}
+                    onAdmissionFailed={(message) => notice.show(message, { tone: "error" })}
+                    onCanceled={(message) => notice.show(message)}
+                    onIntakeChange={setUploadCanIntake}
+                    onOpenSheet={showVideoUpload}
+                    onTrayEmptyFocus={() => setUploadFocusRequest((value) => value + 1)}
+                    onTransferStarted={() => setUploadOpen(false)}
+                    openSheetBlockedReason={uploadOpenBlockedReason}
+                    presentation="sheet"
+                    rejectedFiles={routedRejectedFiles}
+                    trayTarget={visibleUploadOpen ? null : uploadTrayTarget}
+                    onUploaded={(asset) => {
+                      notice.show(videoUploadCompletionMessage(asset), { preserveOnNextRoute: true });
+                      setMediaSourceCount(source.id, null);
+                      resetFilters();
+                      setAttempt((value) => value + 1);
+                    }}
+                  />
+                ),
+              }
+            : null
+        }
+      />
 
-    {quickLook && quickLookAsset ? <QuickLook item={{ id: quickLookAsset.id, name: quickLookAsset.name, kind: "video",
-      previewUrl: quickLookRead?.id === quickLookAsset.id && quickLookRead.fileVersion === quickLookAsset.fileVersion ? quickLookRead.url : quickLookPoster(quickLookAsset).url }}
-      position={quickLook.order.findIndex(item => item.id === quickLookAsset.id) + 1} count={quickLook.order.length}
-      onStep={stepQuickLook} onClose={closeQuickLook} onPreviewError={item => {
-        invalidatePoster(quickLookAsset.sourceId, item.id, quickLookAsset.fileVersion);
-        setQuickLookRead({ id: item.id, fileVersion: quickLookAsset.fileVersion, url: null });
-      }} /> : null}
-    {selected ? <VideoPreview sourceLabel={source.label} initialSeek={initialSeek} initialConfirmDelete={confirmDeleteOnOpen} principal={principal} getIdToken={getIdToken} asset={selected} canEditMetadata={source.canEditMetadata} canReplace={source.canReplace === true} canRequestProduction={source.canRequestProduction} canDelete={source.canDelete === true}
-      preserveVideoSearchCache
-      steppingOrder={viewerOrder} onStep={asset => { viewerStepped.current = true; setSelected(asset); writeVideoLocation(asset, 0, true); }}
-      pageTags={pageVideoTags} recentTags={recentVideoTags} onTagsSaved={rememberVideoTags}
-      onDeleted={() => { if (!pendingRouteNavigation.current) writeVideoLocation(undefined, 0, true); pendingTranscripts.current.delete(selected.id); searchContentChanged.current = false; invalidateVideoSearchCorpus(source.id); setSearchRevision(value => value + 1); setMediaSourceCount(source.id, null); bulk.removeAsset(selected.id); setDeletedName(selected.name); setSelected(undefined); resetPaging(); setAttempt(value => value + 1); requestAnimationFrame(() => document.getElementById("video-search")?.focus()); }}
-      onSearchContentChanged={() => { invalidateVideoSearchCorpus(source.id); searchContentChanged.current = true; }}
-      onClipRegistered={() => { viewerNeedsReload.current = true; searchContentChanged.current = true; }}
-      onTranscriptRequested={(assetId, settings, ready) => {
-        if (ready) {
-          pendingTranscripts.current.delete(assetId);
-          invalidateVideoSearchCorpus(source.id);
-          searchContentChanged.current = true;
-        }
-        else pendingTranscripts.current.set(assetId, settings);
-      }}
-      onTranscriptObserved={(assetId, settings) => {
-        if (!pendingTranscripts.current.has(assetId)) pendingTranscripts.current.set(assetId, { ...settings });
-      }}
-      onTranscriptReady={(assetId, settings) => {
-        const pending = pendingTranscripts.current.get(assetId);
-        if (pending && sameTranscriptSelection(pending, settings)) {
-          pendingTranscripts.current.delete(assetId);
-          invalidateVideoSearchCorpus(source.id);
-          searchContentChanged.current = true;
-        }
-      }}
-      onDirtyChange={setMetadataDirty} onSavingChange={setMetadataSaving} onBusyChange={setViewerBusy}
-      navigationBlocked={navigationBlocked}
-      onKeepNavigation={keepNavigation}
-      onDiscardNavigation={discardNavigation}
-      onUpdated={updateSelectedVideo} onSaveReceipt={offerVideoSaveUndo}
-      onSaveSuccess={(asset) => notice.show(`${asset.name} details saved.`)}
-      onClose={() => { void closeVideo(); }}
-      favorite={{ name: selected.name,
-        favorite: favorites.value({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
-        pending: favorites.pending({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
-        onToggle: () => void favoriteUndo.toggle({ backend: "s3", sourceId: selected.sourceId, id: selected.id }, selected.name) }} /> : null}
-    {bulk.editor({ navigationBlocked, onKeepNavigation: keepNavigation, onDiscardNavigation: discardNavigation })}
-    {!selected && !bulk.reviewOpen && navigationBlocked ? <LeaveGuardDialog
-      onConfirm={() => { bulk.discard(); discardNavigation(); }} onCancel={keepNavigation} /> : null}
-  </section>;
+      {quickLook && quickLookAsset ? (
+        <QuickLook
+          item={{
+            id: quickLookAsset.id,
+            name: quickLookAsset.name,
+            kind: "video",
+            previewUrl:
+              quickLookRead?.id === quickLookAsset.id && quickLookRead.fileVersion === quickLookAsset.fileVersion
+                ? quickLookRead.url
+                : quickLookPoster(quickLookAsset).url,
+          }}
+          position={quickLook.order.findIndex((item) => item.id === quickLookAsset.id) + 1}
+          count={quickLook.order.length}
+          onStep={stepQuickLook}
+          onClose={closeQuickLook}
+          onPreviewError={(item) => {
+            invalidatePoster(quickLookAsset.sourceId, item.id, quickLookAsset.fileVersion);
+            setQuickLookRead({ id: item.id, fileVersion: quickLookAsset.fileVersion, url: null });
+          }}
+        />
+      ) : null}
+      {selected ? (
+        <VideoPreview
+          sourceLabel={source.label}
+          initialSeek={initialSeek}
+          initialConfirmDelete={confirmDeleteOnOpen}
+          principal={principal}
+          getIdToken={getIdToken}
+          asset={selected}
+          canEditMetadata={source.canEditMetadata}
+          canReplace={source.canReplace === true}
+          canRequestProduction={source.canRequestProduction}
+          canDelete={source.canDelete === true}
+          preserveVideoSearchCache
+          steppingOrder={viewerOrder}
+          onStep={(asset) => {
+            viewerStepped.current = true;
+            setSelected(asset);
+            writeVideoLocation(asset, 0, true);
+          }}
+          pageTags={pageVideoTags}
+          recentTags={recentVideoTags}
+          onTagsSaved={rememberVideoTags}
+          onDeleted={() => {
+            if (!pendingRouteNavigation.current) writeVideoLocation(undefined, 0, true);
+            pendingTranscripts.current.delete(selected.id);
+            searchContentChanged.current = false;
+            invalidateVideoSearchCorpus(source.id);
+            setSearchRevision((value) => value + 1);
+            setMediaSourceCount(source.id, null);
+            bulk.removeAsset(selected.id);
+            setDeletedName(selected.name);
+            setSelected(undefined);
+            resetPaging();
+            setAttempt((value) => value + 1);
+            requestAnimationFrame(() => document.getElementById("video-search")?.focus());
+          }}
+          onSearchContentChanged={() => {
+            invalidateVideoSearchCorpus(source.id);
+            searchContentChanged.current = true;
+          }}
+          onClipRegistered={() => {
+            viewerNeedsReload.current = true;
+            searchContentChanged.current = true;
+          }}
+          onTranscriptRequested={(assetId, settings, ready) => {
+            if (ready) {
+              pendingTranscripts.current.delete(assetId);
+              invalidateVideoSearchCorpus(source.id);
+              searchContentChanged.current = true;
+            } else pendingTranscripts.current.set(assetId, settings);
+          }}
+          onTranscriptObserved={(assetId, settings) => {
+            if (!pendingTranscripts.current.has(assetId)) pendingTranscripts.current.set(assetId, { ...settings });
+          }}
+          onTranscriptReady={(assetId, settings) => {
+            const pending = pendingTranscripts.current.get(assetId);
+            if (pending && sameTranscriptSelection(pending, settings)) {
+              pendingTranscripts.current.delete(assetId);
+              invalidateVideoSearchCorpus(source.id);
+              searchContentChanged.current = true;
+            }
+          }}
+          onDirtyChange={setMetadataDirty}
+          onSavingChange={setMetadataSaving}
+          onBusyChange={setViewerBusy}
+          navigationBlocked={navigationBlocked}
+          onKeepNavigation={keepNavigation}
+          onDiscardNavigation={discardNavigation}
+          onUpdated={updateSelectedVideo}
+          onSaveReceipt={offerVideoSaveUndo}
+          onSaveSuccess={(asset) => notice.show(`${asset.name} details saved.`)}
+          onClose={() => {
+            void closeVideo();
+          }}
+          favorite={{
+            name: selected.name,
+            favorite: favorites.value({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
+            pending: favorites.pending({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
+            onToggle: () =>
+              void favoriteUndo.toggle({ backend: "s3", sourceId: selected.sourceId, id: selected.id }, selected.name),
+          }}
+        />
+      ) : null}
+      {bulk.editor({ navigationBlocked, onKeepNavigation: keepNavigation, onDiscardNavigation: discardNavigation })}
+      {!selected && !bulk.reviewOpen && navigationBlocked ? (
+        <LeaveGuardDialog
+          onConfirm={() => {
+            bulk.discard();
+            discardNavigation();
+          }}
+          onCancel={keepNavigation}
+        />
+      ) : null}
+    </section>
+  );
 }

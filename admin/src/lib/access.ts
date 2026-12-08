@@ -16,9 +16,7 @@ export function lifecycleAllows(_principal: Principal): boolean {
 // least one capability (any staff role does). The two checks are AND-composed side
 // by side; the capability check is never folded into lifecycleAllows.
 export function canAccessAdmin(principal: Principal): boolean {
-  const hasAnyCapability = ALL_CAPABILITIES.some((capability) =>
-    hasCapability(principal, capability),
-  );
+  const hasAnyCapability = ALL_CAPABILITIES.some((capability) => hasCapability(principal, capability));
   return lifecycleAllows(principal) && hasAnyCapability;
 }
 
@@ -36,7 +34,11 @@ export function isGuideOnly(principal: Principal): boolean {
     canViewGuide(principal) &&
     !ALL_CAPABILITIES.some(
       (capability) =>
-        capability !== "guide.view" && capability !== "media.audio.read" && capability !== "media.video.read" && capability !== "reports.view" && hasCapability(principal, capability),
+        capability !== "guide.view" &&
+        capability !== "media.audio.read" &&
+        capability !== "media.video.read" &&
+        capability !== "reports.view" &&
+        hasCapability(principal, capability),
     )
   );
 }
@@ -87,17 +89,11 @@ export function canUseAudioLibrary(principal: Principal): boolean {
   return canUseMediaLibrary(principal) || hasCapability(principal, "media.audio.read");
 }
 
-export function canUploadMedia(
-  principal: Principal,
-  _category?: string,
-): boolean {
+export function canUploadMedia(principal: Principal, _category?: string): boolean {
   return can(principal, "media.upload");
 }
 
-export function canManageMediaMetadata(
-  principal: Principal,
-  _category: string,
-): boolean {
+export function canManageMediaMetadata(principal: Principal, _category: string): boolean {
   return can(principal, "media.manage");
 }
 
@@ -131,7 +127,11 @@ export function canUseContentStudio(principal: Principal): boolean {
 // The server lists only readable pages; the directory also filters built-in
 // entries by the user's section grants.
 export function canBrowseContentPages(principal: Principal): boolean {
-  return hasCapability(principal, "content.view") || hasCapability(principal, "content.edit.any") || hasCapability(principal, "content.edit.own");
+  return (
+    hasCapability(principal, "content.view") ||
+    hasCapability(principal, "content.edit.any") ||
+    hasCapability(principal, "content.edit.own")
+  );
 }
 
 // Bulk archive requires content.delete on both client and server.
@@ -166,7 +166,5 @@ export function canViewReports(principal: Principal): boolean {
 // Filing a problem follows the intake's approved staff role check. Reading
 // reports still requires reports.view, and an empty area grants no workspace access.
 export function canSubmitProblemReport(principal: Principal): boolean {
-  return (principal.grants ?? []).some((grant) =>
-    Object.hasOwn(ROLE_CAPABILITIES, grant.role),
-  );
+  return (principal.grants ?? []).some((grant) => Object.hasOwn(ROLE_CAPABILITIES, grant.role));
 }

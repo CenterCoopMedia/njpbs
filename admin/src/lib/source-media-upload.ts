@@ -6,7 +6,9 @@ export class UploadFileMismatchError extends Error {}
 export class VideoUploadValidationError extends Error {}
 export class VideoUploadCompletedError extends Error {
   constructor(readonly asset: SourceMediaAssetSummary) {
-    super("The saved upload already finished. Review file history. To replace it with another file, choose that file again.");
+    super(
+      "The saved upload already finished. Review file history. To replace it with another file, choose that file again.",
+    );
   }
 }
 
@@ -16,7 +18,12 @@ const CONTROL_REQUEST_TIMEOUT_MS = 75_000;
 const MAX_PART_RETRIES = 2;
 
 class VideoPartRequestError extends Error {
-  constructor(message: string, readonly retryable: boolean) { super(message); }
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
 }
 
 async function controlRequest<T>(request: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -62,13 +69,33 @@ export interface VideoUploadSession {
 export type VideoUploadResult = SourceMediaAssetSummary & {
   collectionPlacement?: "added" | "unavailable";
 };
-interface CompletedPart { partNumber: number; etag: string; checksumSha256: string }
-interface SignedPart { partNumber: number; url: string; expiresAt: string; requiredHeaders: Record<string, string> }
-interface PreparedPartBatch { numbers: number[]; slices: Blob[]; checksums: string[] }
-type ResumeResponse = { success: true; asset: VideoUploadResult } | {
-  success: true;
-  upload: VideoUploadSession & { completedParts: CompletedPart[]; originalName: string; sizeBytes: number; lastModified: number };
-};
+interface CompletedPart {
+  partNumber: number;
+  etag: string;
+  checksumSha256: string;
+}
+interface SignedPart {
+  partNumber: number;
+  url: string;
+  expiresAt: string;
+  requiredHeaders: Record<string, string>;
+}
+interface PreparedPartBatch {
+  numbers: number[];
+  slices: Blob[];
+  checksums: string[];
+}
+type ResumeResponse =
+  | { success: true; asset: VideoUploadResult }
+  | {
+      success: true;
+      upload: VideoUploadSession & {
+        completedParts: CompletedPart[];
+        originalName: string;
+        sizeBytes: number;
+        lastModified: number;
+      };
+    };
 
 async function checksum(blob: Blob): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
@@ -81,8 +108,7 @@ async function prepareNextPartBatch(
   partSize: number,
   signal: AbortSignal,
 ): Promise<PreparedPartBatch> {
-  const slices = numbers.map(number =>
-    file.slice((number - 1) * partSize, Math.min(number * partSize, file.size)));
+  const slices = numbers.map((number) => file.slice((number - 1) * partSize, Math.min(number * partSize, file.size)));
   const checksums: string[] = [];
   // Read one part at a time. The next batch can overlap active PUTs without
   // retaining another whole upload window in ArrayBuffers.
@@ -94,14 +120,12 @@ async function prepareNextPartBatch(
   return { numbers, slices, checksums };
 }
 
-type SettledPreparation =
-  | { status: "fulfilled"; value: PreparedPartBatch }
-  | { status: "rejected"; reason: unknown };
+type SettledPreparation = { status: "fulfilled"; value: PreparedPartBatch } | { status: "rejected"; reason: unknown };
 
 function settlePreparation(preparation: Promise<PreparedPartBatch>): Promise<SettledPreparation> {
   return preparation.then(
-    value => ({ status: "fulfilled" as const, value }),
-    reason => ({ status: "rejected" as const, reason }),
+    (value) => ({ status: "fulfilled" as const, value }),
+    (reason) => ({ status: "rejected" as const, reason }),
   );
 }
 
@@ -111,22 +135,38 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
     const abort = () => request.abort();
     const finish = (error?: Error) => {
       signal.removeEventListener("abort", abort);
-      if (error) reject(error); else resolve();
+      if (error) reject(error);
+      else resolve();
     };
     request.open("PUT", part.url);
     for (const [key, value] of Object.entries(part.requiredHeaders)) request.setRequestHeader(key, value);
-    request.upload.onprogress = event => progress(event.loaded);
+    request.upload.onprogress = (event) => progress(event.loaded);
     request.onload = () => {
-      if (request.status >= 200 && request.status < 300) { finish(); return; }
-      const retryable = request.status === 408 || request.status === 429 || request.status >= 500 ||
+      if (request.status >= 200 && request.status < 300) {
+        finish();
+        return;
+      }
+      const retryable =
+        request.status === 408 ||
+        request.status === 429 ||
+        request.status >= 500 ||
         (request.status === 400 && /<Code>\s*RequestTimeout\s*<\/Code>/.test(request.responseText));
-      finish(new VideoPartRequestError(`A video part could not be uploaded (HTTP ${request.status}). Resume to try again.`, retryable));
+      finish(
+        new VideoPartRequestError(
+          `A video part could not be uploaded (HTTP ${request.status}). Resume to try again.`,
+          retryable,
+        ),
+      );
     };
-    request.onerror = () => finish(new VideoPartRequestError("The connection was interrupted. Resume to try again.", true));
+    request.onerror = () =>
+      finish(new VideoPartRequestError("The connection was interrupted. Resume to try again.", true));
     request.onabort = () => finish(new DOMException("Upload paused", "AbortError"));
     request.timeout = 300_000;
     request.ontimeout = () => finish(new VideoPartRequestError("The connection timed out. Resume to try again.", true));
-    if (signal.aborted) { finish(new DOMException("Upload paused", "AbortError")); return; }
+    if (signal.aborted) {
+      finish(new DOMException("Upload paused", "AbortError"));
+      return;
+    }
     signal.addEventListener("abort", abort, { once: true });
     request.send(body);
   });
@@ -134,18 +174,35 @@ function putPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (b
 
 function retryDelay(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(signal.reason); return; }
-    const onAbort = () => { clearTimeout(timer); reject(signal.reason); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, ms);
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
     signal.addEventListener("abort", onAbort, { once: true });
   });
 }
 
-async function uploadPart(part: SignedPart, body: Blob, signal: AbortSignal, progress: (bytes: number) => void): Promise<void> {
+async function uploadPart(
+  part: SignedPart,
+  body: Blob,
+  signal: AbortSignal,
+  progress: (bytes: number) => void,
+): Promise<void> {
   for (let retry = 0; ; retry++) {
-    try { await putPart(part, body, signal, progress); return; }
-    catch (error) {
-      if (signal.aborted || !(error instanceof VideoPartRequestError) || !error.retryable || retry >= MAX_PART_RETRIES) throw error;
+    try {
+      await putPart(part, body, signal, progress);
+      return;
+    } catch (error) {
+      if (signal.aborted || !(error instanceof VideoPartRequestError) || !error.retryable || retry >= MAX_PART_RETRIES)
+        throw error;
       progress(0);
       await retryDelay(1_000 * 2 ** retry, signal);
     }
@@ -153,14 +210,36 @@ async function uploadPart(part: SignedPart, body: Blob, signal: AbortSignal, pro
 }
 
 function videoMimeType(file: Pick<File, "name">): string {
-  const extensions: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", mpeg: "video/mpeg", mpg: "video/mpeg", mkv: "video/x-matroska", avi: "video/x-msvideo", wmv: "video/x-ms-wmv", mxf: "application/mxf" };
+  const extensions: Record<string, string> = {
+    mp4: "video/mp4",
+    m4v: "video/mp4",
+    mov: "video/quicktime",
+    webm: "video/webm",
+    mpeg: "video/mpeg",
+    mpg: "video/mpeg",
+    mkv: "video/x-matroska",
+    avi: "video/x-msvideo",
+    wmv: "video/x-ms-wmv",
+    mxf: "application/mxf",
+  };
   const inferred = extensions[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
-  if (!inferred) throw new VideoUploadValidationError("Choose an MP4, MOV, WebM, MPEG, MKV, AVI, WMV, or MXF video file.");
+  if (!inferred)
+    throw new VideoUploadValidationError("Choose an MP4, MOV, WebM, MPEG, MKV, AVI, WMV, or MXF video file.");
   return inferred;
 }
 
-type StartVideoUploadArgs = [token: string | null | (() => Promise<string>), sourceId: string, file: Pick<File, "name" | "size" | "lastModified">, metadata: VideoUploadMetadata,
-  options?: { requestId?: string; signal?: AbortSignal; collectionId?: string; replacement?: { assetId: string; expectedVersion: number; confirmed: true } }];
+type StartVideoUploadArgs = [
+  token: string | null | (() => Promise<string>),
+  sourceId: string,
+  file: Pick<File, "name" | "size" | "lastModified">,
+  metadata: VideoUploadMetadata,
+  options?: {
+    requestId?: string;
+    signal?: AbortSignal;
+    collectionId?: string;
+    replacement?: { assetId: string; expectedVersion: number; confirmed: true };
+  },
+];
 
 /** Starts a person's video upload and records it in Boardwalk usage. */
 export function startVideoUpload(...args: StartVideoUploadArgs) {
@@ -174,27 +253,51 @@ export function findVideoUploadSession(...args: StartVideoUploadArgs) {
 }
 
 function checkVideoSize(file: Pick<File, "size">) {
-  if (file.size > MAX_VIDEO_FILE_BYTES) throw new VideoUploadValidationError("Browser uploads support videos up to 250 GiB. Ask an administrator to import larger files.");
+  if (file.size > MAX_VIDEO_FILE_BYTES)
+    throw new VideoUploadValidationError(
+      "Browser uploads support videos up to 250 GiB. Ask an administrator to import larger files.",
+    );
 }
 
 function requestVideoUploadStart(...[token, sourceId, file, metadata, options = {}]: StartVideoUploadArgs) {
   checkVideoSize(file);
-  return controlRequest(async signal => {
+  return controlRequest(async (signal) => {
     const idToken = typeof token === "function" ? await token() : token;
     signal.throwIfAborted();
-    return postFunction<{ success: true; upload: VideoUploadSession }>("cmsStartSourceMediaUpload", idToken,
-      { sourceId, ...(options.requestId === undefined ? {} : { requestId: options.requestId }), originalName: file.name, mimeType: videoMimeType(file), sizeBytes: file.size, lastModified: file.lastModified,
+    return postFunction<{ success: true; upload: VideoUploadSession }>(
+      "cmsStartSourceMediaUpload",
+      idToken,
+      {
+        sourceId,
+        ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
+        originalName: file.name,
+        mimeType: videoMimeType(file),
+        sizeBytes: file.size,
+        lastModified: file.lastModified,
         ...(options.replacement ? { replacement: options.replacement } : { metadata }),
-        ...(options.collectionId ? { collectionId: options.collectionId } : {}) }, {}, { appCheck: true, signal });
+        ...(options.collectionId ? { collectionId: options.collectionId } : {}),
+      },
+      {},
+      { appCheck: true, signal },
+    );
   }, options.signal);
 }
 
-export function cancelVideoUpload(token: string | null | (() => Promise<string>), sourceId: string, session: VideoUploadSession) {
-  return controlRequest(async signal => {
+export function cancelVideoUpload(
+  token: string | null | (() => Promise<string>),
+  sourceId: string,
+  session: VideoUploadSession,
+) {
+  return controlRequest(async (signal) => {
     const idToken = typeof token === "function" ? await token() : token;
     signal.throwIfAborted();
-    return postFunction<{ success: true; canceled: true }>("cmsCancelSourceMediaUpload", idToken,
-      { sourceId, sessionId: session.sessionId, version: session.version }, {}, { appCheck: true, signal });
+    return postFunction<{ success: true; canceled: true }>(
+      "cmsCancelSourceMediaUpload",
+      idToken,
+      { sourceId, sessionId: session.sessionId, version: session.version },
+      {},
+      { appCheck: true, signal },
+    );
   });
 }
 
@@ -204,7 +307,17 @@ export function transferVideo(request: TransferVideoRequest): Promise<VideoUploa
   return measureUsage(VIDEO_TRANSFER_ACTIONS, request.signal, () => transferVideoOnce(request));
 }
 
-async function transferVideoOnce({ file, sourceId, session, getIdToken, signal, onProgress, onSession, onPhase, requireActiveSession = false }: {
+async function transferVideoOnce({
+  file,
+  sourceId,
+  session,
+  getIdToken,
+  signal,
+  onProgress,
+  onSession,
+  onPhase,
+  requireActiveSession = false,
+}: {
   file: File;
   sourceId: string;
   session: VideoUploadSession;
@@ -216,11 +329,16 @@ async function transferVideoOnce({ file, sourceId, session, getIdToken, signal, 
   requireActiveSession?: boolean;
 }): Promise<VideoUploadResult> {
   onPhase("checking");
-  const resumed = await controlRequest(async requestSignal => {
+  const resumed = await controlRequest(async (requestSignal) => {
     const token = await getIdToken();
     requestSignal.throwIfAborted();
-    return postFunction<ResumeResponse>("cmsResumeSourceMediaUpload", token,
-      { sourceId, sessionId: session.sessionId }, {}, { appCheck: true, signal: requestSignal });
+    return postFunction<ResumeResponse>(
+      "cmsResumeSourceMediaUpload",
+      token,
+      { sourceId, sessionId: session.sessionId },
+      {},
+      { appCheck: true, signal: requestSignal },
+    );
   }, signal);
   if ("asset" in resumed) {
     if (requireActiveSession) throw new VideoUploadCompletedError(resumed.asset);
@@ -235,7 +353,7 @@ async function transferVideoOnce({ file, sourceId, session, getIdToken, signal, 
   }
   onSession(state);
   let version = state.version;
-  const completed = new Map(state.completedParts.map(part => [part.partNumber, part]));
+  const completed = new Map(state.completedParts.map((part) => [part.partNumber, part]));
   let uploadedBytes = 0;
   const pending: number[] = [];
   // Check every retained part against the reselected file before mixing old and new bytes.
@@ -243,16 +361,23 @@ async function transferVideoOnce({ file, sourceId, session, getIdToken, signal, 
     signal.throwIfAborted();
     const slice = file.slice((number - 1) * state.partSize, Math.min(number * state.partSize, file.size));
     const old = completed.get(number);
-    if (!old) { pending.push(number); continue; }
-    if (await checksum(slice) !== old.checksumSha256) throw new UploadFileMismatchError("This file differs from the original upload. Select the original file or cancel this transfer.");
+    if (!old) {
+      pending.push(number);
+      continue;
+    }
+    if ((await checksum(slice)) !== old.checksumSha256)
+      throw new UploadFileMismatchError(
+        "This file differs from the original upload. Select the original file or cancel this transfer.",
+      );
     uploadedBytes += slice.size;
     onProgress(uploadedBytes);
   }
   onPhase("uploading");
-  const concurrency = Math.max(1, Math.min(3, Math.floor(48 * 1024 ** 2 / state.partSize)));
+  const concurrency = Math.max(1, Math.min(3, Math.floor((48 * 1024 ** 2) / state.partSize)));
   const initialNumbers = pending.slice(0, concurrency);
-  const initialSlices = initialNumbers.map(number =>
-    file.slice((number - 1) * state.partSize, Math.min(number * state.partSize, file.size)));
+  const initialSlices = initialNumbers.map((number) =>
+    file.slice((number - 1) * state.partSize, Math.min(number * state.partSize, file.size)),
+  );
   let prepared: PreparedPartBatch = {
     numbers: initialNumbers,
     slices: initialSlices,
@@ -262,49 +387,73 @@ async function transferVideoOnce({ file, sourceId, session, getIdToken, signal, 
   for (let offset = 0; offset < pending.length; offset += concurrency) {
     signal.throwIfAborted();
     const { numbers, slices, checksums } = prepared;
-    const signed = await controlRequest(async requestSignal => {
+    const signed = await controlRequest(async (requestSignal) => {
       const token = await getIdToken();
       requestSignal.throwIfAborted();
-      return postFunction<{ success: true; version: number; parts: SignedPart[] }>("cmsSignSourceMediaUploadParts", token,
-        { sourceId, sessionId: session.sessionId, version, parts: numbers.map((partNumber, index) => ({ partNumber, sizeBytes: slices[index].size, checksumSha256: checksums[index] })) }, {}, { appCheck: true, signal: requestSignal });
+      return postFunction<{ success: true; version: number; parts: SignedPart[] }>(
+        "cmsSignSourceMediaUploadParts",
+        token,
+        {
+          sourceId,
+          sessionId: session.sessionId,
+          version,
+          parts: numbers.map((partNumber, index) => ({
+            partNumber,
+            sizeBytes: slices[index].size,
+            checksumSha256: checksums[index],
+          })),
+        },
+        {},
+        { appCheck: true, signal: requestSignal },
+      );
     }, signal);
     version = signed.version;
     onSession({ ...state, version });
     const preparationController = new AbortController();
     const nextOffset = offset + concurrency;
-    const nextPreparation = nextOffset < pending.length
-      ? settlePreparation(prepareNextPartBatch(
-          file,
-          pending.slice(nextOffset, nextOffset + concurrency),
-          state.partSize,
-          AbortSignal.any([signal, preparationController.signal]),
-        ))
-      : null;
+    const nextPreparation =
+      nextOffset < pending.length
+        ? settlePreparation(
+            prepareNextPartBatch(
+              file,
+              pending.slice(nextOffset, nextOffset + concurrency),
+              state.partSize,
+              AbortSignal.any([signal, preparationController.signal]),
+            ),
+          )
+        : null;
     const progress = new Map<number, number>();
     const batch = new AbortController();
     const abortBatch = () => batch.abort();
     signal.addEventListener("abort", abortBatch, { once: true });
     if (signal.aborted) batch.abort();
     try {
-      const results = await Promise.allSettled(numbers.map(async (number, index) => {
-        const part = signed.parts.find(item => item.partNumber === number);
-        if (!part) throw new Error("The upload could not be authorized. Resume to try again.");
-        try {
-          await uploadPart(part, slices[index], batch.signal, bytes => {
-            progress.set(number, bytes);
-            onProgress(uploadedBytes + [...progress.values()].reduce((sum, value) => sum + value, 0));
-          });
-        } catch (error) { batch.abort(); throw error; }
-      }));
-      const rejected = results.filter(result => result.status === "rejected");
-      const failure = rejected.find(result => result.reason?.name !== "AbortError") ?? rejected[0];
+      const results = await Promise.allSettled(
+        numbers.map(async (number, index) => {
+          const part = signed.parts.find((item) => item.partNumber === number);
+          if (!part) throw new Error("The upload could not be authorized. Resume to try again.");
+          try {
+            await uploadPart(part, slices[index], batch.signal, (bytes) => {
+              progress.set(number, bytes);
+              onProgress(uploadedBytes + [...progress.values()].reduce((sum, value) => sum + value, 0));
+            });
+          } catch (error) {
+            batch.abort();
+            throw error;
+          }
+        }),
+      );
+      const rejected = results.filter((result) => result.status === "rejected");
+      const failure = rejected.find((result) => result.reason?.name !== "AbortError") ?? rejected[0];
       if (failure?.status === "rejected") throw failure.reason;
       uploadedBytes += slices.reduce((sum, slice) => sum + slice.size, 0);
       onProgress(uploadedBytes);
     } catch (error) {
       preparationController.abort();
       throw error;
-    } finally { signal.removeEventListener("abort", abortBatch); }
+    } finally {
+      signal.removeEventListener("abort", abortBatch);
+    }
     if (nextPreparation) {
       const result = await nextPreparation;
       if (result.status === "rejected") throw result.reason;
@@ -313,11 +462,16 @@ async function transferVideoOnce({ file, sourceId, session, getIdToken, signal, 
   }
   signal.throwIfAborted();
   onPhase("finishing");
-  const result = await controlRequest(async requestSignal => {
+  const result = await controlRequest(async (requestSignal) => {
     const token = await getIdToken();
     requestSignal.throwIfAborted();
-    return postFunction<{ success: true; asset: VideoUploadResult }>("cmsCompleteSourceMediaUpload", token,
-      { sourceId, sessionId: session.sessionId, version }, {}, { appCheck: true, signal: requestSignal });
+    return postFunction<{ success: true; asset: VideoUploadResult }>(
+      "cmsCompleteSourceMediaUpload",
+      token,
+      { sourceId, sessionId: session.sessionId, version },
+      {},
+      { appCheck: true, signal: requestSignal },
+    );
   }, signal);
   return result.asset;
 }

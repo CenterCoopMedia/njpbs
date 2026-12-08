@@ -5,7 +5,10 @@ import { loadPageFile } from "../lib/page-file-load";
 
 // Every route module loads through the shared loader, so a file removed by a release reaches the
 // route error boundary as a PageFileLoadError.
-const page = <T>(load: () => Promise<T>) => () => loadPageFile(load);
+const page =
+  <T>(load: () => Promise<T>) =>
+  () =>
+    loadPageFile(load);
 
 const loadAccountSettingsRoute = page(() => import("./AccountSettingsRoute"));
 const loadPremiereConnectRoute = loadAccountSettingsRoute;
@@ -52,7 +55,9 @@ export const adminRouteModules = {
   guide: loadGuideRoute,
   whatsNew: page(() => import("./WhatsNewRoute")),
   resources: loadResourcesRoute,
-  liveProduction: page(async () => liveProductionEnabled() ? await import("./LiveProductionRoute") : await loadNotFoundRoute()),
+  liveProduction: page(async () =>
+    liveProductionEnabled() ? await import("./LiveProductionRoute") : await loadNotFoundRoute(),
+  ),
   staff: loadStaffRoute,
   plugins: page(() => import("./PluginsRoute")),
 };
@@ -158,10 +163,6 @@ export async function preloadInitialRoute(
   }
 }
 
-async function startAddressedModule(
-  path: string,
-  modules: InitialRoutePreloaders,
-): Promise<void> {
+async function startAddressedModule(path: string, modules: InitialRoutePreloaders): Promise<void> {
   await modules[routeModuleKeyForPath(path)]();
 }
-

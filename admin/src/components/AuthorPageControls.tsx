@@ -1,10 +1,7 @@
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Select } from "./ui/Primitives";
-import {
-  AUTHOR_HIDDEN_POSTS_MAX,
-  isPostReference,
-} from "../../../packages/content-core/src/author-profiles";
+import { AUTHOR_HIDDEN_POSTS_MAX, isPostReference } from "../../../packages/content-core/src/author-profiles";
 import type { AuthorPagePostSummary } from "../lib/functions";
 
 export interface AuthorPageControlsValue {
@@ -51,14 +48,8 @@ export function AuthorPageControls({
   subjectName,
 }: AuthorPageControlsProps) {
   const [pendingHidden, setPendingHidden] = useState("");
-  const summaries = useMemo(
-    () => new Map(posts.map((post) => [post.id, post])),
-    [posts],
-  );
-  const owner =
-    subject === "self"
-      ? "your page"
-      : `${subjectName ?? "this author"}'s page`;
+  const summaries = useMemo(() => new Map(posts.map((post) => [post.id, post])), [posts]);
+  const owner = subject === "self" ? "your page" : `${subjectName ?? "this author"}'s page`;
   const pinFieldId = `${idPrefix}-pinned-post`;
   const hideFieldId = `${idPrefix}-hidden-post`;
   const unavailablePin = value.pinnedPostId ? summaries.get(value.pinnedPostId)?.noindex === true : false;
@@ -71,12 +62,9 @@ export function AuthorPageControls({
 
   const atLimit = value.hiddenPostIds.length >= AUTHOR_HIDDEN_POSTS_MAX;
   const addable = posts.filter(
-    (post) =>
-      !post.noindex && !value.hiddenPostIds.includes(post.id) && post.id !== value.pinnedPostId,
+    (post) => !post.noindex && !value.hiddenPostIds.includes(post.id) && post.id !== value.pinnedPostId,
   );
-  const pendingIsAddable =
-    postsState === "ready" &&
-    addable.some((post) => post.id === pendingHidden);
+  const pendingIsAddable = postsState === "ready" && addable.some((post) => post.id === pendingHidden);
 
   useEffect(() => {
     setPendingHidden("");
@@ -85,20 +73,21 @@ export function AuthorPageControls({
   function addHidden(): void {
     if (!pendingIsAddable || !isPostReference(pendingHidden) || atLimit) return;
     onChange({
-      pinnedPostId:
-        value.pinnedPostId === pendingHidden ? null : value.pinnedPostId,
+      pinnedPostId: value.pinnedPostId === pendingHidden ? null : value.pinnedPostId,
       hiddenPostIds: [...value.hiddenPostIds, pendingHidden],
     });
     setPendingHidden("");
   }
 
   return (
-    <section
-      aria-labelledby={`${idPrefix}-controls-head`}
-      className="author-page-controls"
-    >
-      <div className="editor-field-label-row"><h3 id={`${idPrefix}-controls-head`}>Author page</h3><InfoTooltip label="Author page" content={`These choices change ${owner} on njpbs.org and nothing else. A story left off ${owner} stays published at its own address and still appears on every coauthor’s page.`} /></div>
-
+    <section aria-labelledby={`${idPrefix}-controls-head`} className="author-page-controls">
+      <div className="editor-field-label-row">
+        <h3 id={`${idPrefix}-controls-head`}>Author page</h3>
+        <InfoTooltip
+          label="Author page"
+          content={`These choices change ${owner} on njpbs.org and nothing else. A story left off ${owner} stays published at its own address and still appears on every coauthor’s page.`}
+        />
+      </div>
 
       {postsState === "loading" ? (
         <p className="field-hint" role="status">
@@ -108,16 +97,11 @@ export function AuthorPageControls({
       {postsState === "error" ? (
         <div>
           <p className="field-error">
-            The list of posts could not be loaded, so these choices cannot be
-            changed right now. Everything else on this form still saves.
+            The list of posts could not be loaded, so these choices cannot be changed right now. Everything else on this
+            form still saves.
           </p>
           {onReload ? (
-            <Button
-              disabled={disabled}
-              onClick={onReload}
-              type="button"
-              variant="secondary"
-            >
+            <Button disabled={disabled} onClick={onReload} type="button" variant="secondary">
               Try loading posts again
             </Button>
           ) : null}
@@ -125,10 +109,15 @@ export function AuthorPageControls({
       ) : null}
 
       <div className="author-profile-field">
-        <div className="editor-field-label-row"><label htmlFor={pinFieldId}>Pinned post</label><InfoTooltip label="Pinned post" content="One story to show first, marked as pinned. Leave this on None to list everything newest first." /></div>
+        <div className="editor-field-label-row">
+          <label htmlFor={pinFieldId}>Pinned post</label>
+          <InfoTooltip
+            label="Pinned post"
+            content="One story to show first, marked as pinned. Leave this on None to list everything newest first."
+          />
+        </div>
         <p className="sr-only" id={`${pinFieldId}-hint`}>
-          One story to show first, marked as pinned. Leave this on
-          &ldquo;None&rdquo; to list everything newest first.
+          One story to show first, marked as pinned. Leave this on &ldquo;None&rdquo; to list everything newest first.
         </p>
         <p className="field-hint" id={`${pinFieldId}-visibility`}>
           {unavailablePin
@@ -141,17 +130,19 @@ export function AuthorPageControls({
           aria-describedby={`${pinFieldId}-hint ${pinFieldId}-visibility`}
           disabled={disabled || postsState !== "ready"}
           id={pinFieldId}
-          onChange={(event) =>
-            onChange({ ...value, pinnedPostId: event.target.value || null })
-          }
+          onChange={(event) => onChange({ ...value, pinnedPostId: event.target.value || null })}
           value={value.pinnedPostId ?? ""}
         >
           <option value="">None</option>
           {value.pinnedPostId && unknownPin ? (
-            <option disabled value={value.pinnedPostId}>{value.pinnedPostId} — status not checked</option>
+            <option disabled value={value.pinnedPostId}>
+              {value.pinnedPostId} — status not checked
+            </option>
           ) : null}
           {value.pinnedPostId && unavailablePin ? (
-            <option disabled value={value.pinnedPostId}>{label(value.pinnedPostId)} — unavailable on author page</option>
+            <option disabled value={value.pinnedPostId}>
+              {label(value.pinnedPostId)} — unavailable on author page
+            </option>
           ) : null}
           {posts
             .filter((post) => !post.noindex && !value.hiddenPostIds.includes(post.id))
@@ -164,10 +155,15 @@ export function AuthorPageControls({
       </div>
 
       <div className="author-profile-field">
-        <div className="editor-field-label-row"><label htmlFor={hideFieldId}>Leave a post off this page</label><InfoTooltip label="Leave a post off this page" content={`Up to ${AUTHOR_HIDDEN_POSTS_MAX} stories. This never unpublishes anything.`} /></div>
+        <div className="editor-field-label-row">
+          <label htmlFor={hideFieldId}>Leave a post off this page</label>
+          <InfoTooltip
+            label="Leave a post off this page"
+            content={`Up to ${AUTHOR_HIDDEN_POSTS_MAX} stories. This never unpublishes anything.`}
+          />
+        </div>
         <p className="sr-only" id={`${hideFieldId}-hint`}>
-          Up to {AUTHOR_HIDDEN_POSTS_MAX} stories. This never unpublishes
-          anything.
+          Up to {AUTHOR_HIDDEN_POSTS_MAX} stories. This never unpublishes anything.
         </p>
         <div className="author-page-controls__add">
           <Select
@@ -194,9 +190,7 @@ export function AuthorPageControls({
           </Button>
         </div>
         {atLimit ? (
-          <p className="field-hint">
-            That is the maximum. Put one back on the page to leave another off.
-          </p>
+          <p className="field-hint">That is the maximum. Put one back on the page to leave another off.</p>
         ) : null}
 
         {value.hiddenPostIds.length > 0 ? (
@@ -209,9 +203,7 @@ export function AuthorPageControls({
                   onClick={() =>
                     onChange({
                       ...value,
-                      hiddenPostIds: value.hiddenPostIds.filter(
-                        (entry) => entry !== id,
-                      ),
+                      hiddenPostIds: value.hiddenPostIds.filter((entry) => entry !== id),
                     })
                   }
                   type="button"
@@ -229,12 +221,7 @@ export function AuthorPageControls({
 
       {postsState === "ready" && hasMore && onLoadMore ? (
         <div>
-          <Button
-            disabled={disabled || loadingMore}
-            onClick={onLoadMore}
-            type="button"
-            variant="secondary"
-          >
+          <Button disabled={disabled || loadingMore} onClick={onLoadMore} type="button" variant="secondary">
             {loadingMore ? "Loading more…" : "Load more posts"}
           </Button>
           {moreError ? <p className="field-error">{moreError}</p> : null}

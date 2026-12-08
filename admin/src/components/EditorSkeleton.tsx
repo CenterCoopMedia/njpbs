@@ -2,7 +2,14 @@ import type { ReactNode } from "react";
 import { browseSurfaceDescription, browseSurfaceLabel, type BrowseSurface } from "../lib/browse-surface-copy";
 import type { EditorSurface } from "../lib/routes";
 import { Panel, TableFrame } from "./ui/Primitives";
-import { type SkeletonCell, SkeletonBlock, SkeletonRegion, SkeletonTableRows, SkeletonText, SkeletonThumb } from "./ui/Skeleton";
+import {
+  type SkeletonCell,
+  SkeletonBlock,
+  SkeletonRegion,
+  SkeletonTableRows,
+  SkeletonText,
+  SkeletonThumb,
+} from "./ui/Skeleton";
 import { WorkspaceActions, WorkspaceBrowseToolbar } from "./WorkspaceActions";
 
 // Editor-shaped skeletons. This file stays small and free of editor code, so the content
@@ -12,15 +19,21 @@ function EditorFieldsShapes() {
   return (
     <div className="editor-skeleton-fields">
       <div className="editor-field">
-        <span className="editor-field-label"><SkeletonText width={64} /></span>
+        <span className="editor-field-label">
+          <SkeletonText width={64} />
+        </span>
         <SkeletonBlock height="var(--cms-control-height)" radius="control" />
       </div>
       <div className="editor-field">
-        <span className="editor-field-label"><SkeletonText width={88} /></span>
+        <span className="editor-field-label">
+          <SkeletonText width={88} />
+        </span>
         <SkeletonBlock height={96} radius="control" />
       </div>
       <div className="editor-field">
-        <span className="editor-field-label"><SkeletonText width={48} /></span>
+        <span className="editor-field-label">
+          <SkeletonText width={48} />
+        </span>
         <SkeletonBlock className="editor-skeleton-body" radius="panel" />
       </div>
     </div>
@@ -53,7 +66,11 @@ function RowActionShapes() {
   return (
     <div className="browse-row-actions">
       <SkeletonBlock width={56} height="var(--cms-control-compact-target)" radius="control" />
-      <SkeletonBlock width="var(--cms-control-compact-target)" height="var(--cms-control-compact-target)" radius="control" />
+      <SkeletonBlock
+        width="var(--cms-control-compact-target)"
+        height="var(--cms-control-compact-target)"
+        radius="control"
+      />
     </div>
   );
 }
@@ -69,7 +86,9 @@ export const RECORD_LIST_COLUMNS: SkeletonCell[] = [
     className: "content-title",
     content: (
       <div className="content-index-identity">
-        <span className="content-index-title-static"><SkeletonText width="12rem" /></span>
+        <span className="content-index-title-static">
+          <SkeletonText width="12rem" />
+        </span>
       </div>
     ),
   },
@@ -80,7 +99,9 @@ export const RECORD_LIST_COLUMNS: SkeletonCell[] = [
 
 export const EVENT_RECORD_LIST_HEADINGS = ["Name", "Status", "Starts", "Last updated", "Actions"];
 export const EVENT_RECORD_LIST_COLUMNS: SkeletonCell[] = [
-  ...RECORD_LIST_COLUMNS.slice(0, 2), { kind: "text", width: "60%" }, ...RECORD_LIST_COLUMNS.slice(2),
+  ...RECORD_LIST_COLUMNS.slice(0, 2),
+  { kind: "text", width: "60%" },
+  ...RECORD_LIST_COLUMNS.slice(2),
 ];
 
 /** RecordList's New control while the list loads, in the loaded actions row. */
@@ -105,22 +126,36 @@ function PagesDirectoryToolbarShape() {
     <WorkspaceBrowseToolbar>
       <div className="content-browse-toolbar pages-directory-toolbar" aria-hidden="true">
         <div className="content-browse-search">
-          <span className="content-browse-search-control"><SkeletonBlock width="100%" height={FIELD_HEIGHT} radius="control" /></span>
+          <span className="content-browse-search-control">
+            <SkeletonBlock width="100%" height={FIELD_HEIGHT} radius="control" />
+          </span>
         </div>
-        <p className="pages-directory-count"><SkeletonText width="3rem" /></p>
+        <p className="pages-directory-count">
+          <SkeletonText width="3rem" />
+        </p>
       </div>
     </WorkspaceBrowseToolbar>
   );
 }
 
-export function ContentLibraryToolbarShape({ postOnly, canCreate, canSaveViews = true }: { postOnly: boolean; canCreate: boolean; canSaveViews?: boolean }) {
+export function ContentLibraryToolbarShape({
+  postOnly,
+  canCreate,
+  canSaveViews = true,
+}: {
+  postOnly: boolean;
+  canCreate: boolean;
+  canSaveViews?: boolean;
+}) {
   return (
     <WorkspaceBrowseToolbar>
       <div className="content-library-actions" aria-hidden="true">
         {/* The role only selects the loaded row's layout rule; the shapes stay hidden. */}
         <div className="content-library-view-row" role="search">
           <span className="content-library-search">
-            <span className="content-browse-search-control"><SkeletonBlock width="100%" height={FIELD_HEIGHT} radius="control" /></span>
+            <span className="content-browse-search-control">
+              <SkeletonBlock width="100%" height={FIELD_HEIGHT} radius="control" />
+            </span>
           </span>
           <span className="content-library-sort">
             <SkeletonBlock width="10rem" height={FIELD_HEIGHT} radius="control" />
@@ -157,7 +192,12 @@ export function ContentLibraryCreateShape({ postOnly }: { postOnly: boolean }) {
  * The library's body: quick views, the result count and the table. `tools` sits where the
  * loaded tools row renders when there is no workspace toolbar to portal into.
  */
-export function ContentLibraryBodyShapes({ contentLabel, withSelect, postOnly, tools }: {
+export function ContentLibraryBodyShapes({
+  contentLabel,
+  withSelect,
+  postOnly,
+  tools,
+}: {
   contentLabel: string;
   withSelect: boolean;
   postOnly: boolean;
@@ -166,16 +206,27 @@ export function ContentLibraryBodyShapes({ contentLabel, withSelect, postOnly, t
   return (
     <>
       <div className="content-library-actions">
-        <div className="content-library-view-row content-library-views" role="group" aria-label={`${contentLabel} quick views`}>
+        <div
+          className="content-library-view-row content-library-views"
+          role="group"
+          aria-label={`${contentLabel} quick views`}
+        >
           {/* The eight fixed views; saved views vary, so none is reserved. */}
           {[86, 176, 160, 90, 130, 135, 140, 135].map((width, index) => (
-            <SkeletonBlock key={index} style={{ minWidth: width }} height="var(--cms-control-height)" radius="control" />
+            <SkeletonBlock
+              key={index}
+              style={{ minWidth: width }}
+              height="var(--cms-control-height)"
+              radius="control"
+            />
           ))}
         </div>
       </div>
       {tools}
       <div className="content-library-result-bar">
-        <p><SkeletonText width={72} /></p>
+        <p>
+          <SkeletonText width={72} />
+        </p>
       </div>
       <ContentLibraryTableShapes withSelect={withSelect} postOnly={postOnly} />
     </>
@@ -194,11 +245,19 @@ function BrowseHeadingShape({ surface, canCreate }: { surface: BrowseSurface; ca
         </div>
       </div>
       <div className="content-browse-heading-actions">
-        {surface.kind === "page-list" && canCreate ? <SkeletonBlock style={{ minWidth: 106 }} height={BUTTON_HEIGHT} radius="control" /> : null}
-        {surface.kind === "library" ? <SkeletonBlock style={{ minWidth: 96 }} height={BUTTON_HEIGHT} radius="control" /> : null}
+        {surface.kind === "page-list" && canCreate ? (
+          <SkeletonBlock style={{ minWidth: 106 }} height={BUTTON_HEIGHT} radius="control" />
+        ) : null}
+        {surface.kind === "library" ? (
+          <SkeletonBlock style={{ minWidth: 96 }} height={BUTTON_HEIGHT} radius="control" />
+        ) : null}
         {library && canCreate ? (
           <div className={surface.kind === "record-list" ? "post-start-choice" : "content-library-create"}>
-            <SkeletonBlock style={{ minWidth: surface.kind === "record-list" ? 118 : 130 }} height="var(--cms-control-height)" radius="control" />
+            <SkeletonBlock
+              style={{ minWidth: surface.kind === "record-list" ? 118 : 130 }}
+              height="var(--cms-control-height)"
+              radius="control"
+            />
             {surface.kind === "record-list" ? (
               <SkeletonBlock width="var(--cms-control-height)" height="var(--cms-control-height)" radius="control" />
             ) : null}
@@ -257,13 +316,34 @@ export function ContentLibraryTableShapes({ withSelect, postOnly }: { withSelect
     <TableFrame className="content-browse-frame" tabIndex={-1}>
       <table className="data-table browse-table content-browse-table">
         <thead>
-          <tr>{headings.map((heading) => (
-            <th scope="col" key={heading} className={heading === "Select" ? "content-library-select-cell" : heading === "Actions" ? "content-index-actions-cell" : heading === "Last updated" ? "content-index-updated" : undefined}>
-              {heading === "Select" ? (
-                <><span className="sr-only">Select</span><SkeletonBlock width={18} height={18} radius="control" /></>
-              ) : heading === "Actions" ? <span className="sr-only">Actions</span> : heading}
-            </th>
-          ))}</tr>
+          <tr>
+            {headings.map((heading) => (
+              <th
+                scope="col"
+                key={heading}
+                className={
+                  heading === "Select"
+                    ? "content-library-select-cell"
+                    : heading === "Actions"
+                      ? "content-index-actions-cell"
+                      : heading === "Last updated"
+                        ? "content-index-updated"
+                        : undefined
+                }
+              >
+                {heading === "Select" ? (
+                  <>
+                    <span className="sr-only">Select</span>
+                    <SkeletonBlock width={18} height={18} radius="control" />
+                  </>
+                ) : heading === "Actions" ? (
+                  <span className="sr-only">Actions</span>
+                ) : (
+                  heading
+                )}
+              </th>
+            ))}
+          </tr>
         </thead>
         <tbody>
           <SkeletonTableRows columns={columns} rows={8} headings={headings} rowClassName="content-index-row" />
@@ -283,7 +363,11 @@ function PagesDirectoryTableShapes() {
     <div className="pages-directory content-index">
       <div className="content-library-actions">
         {/* The area filters; areas come from the loaded pages, so five typical ones are shown. */}
-        <div className="content-library-view-row content-library-views pages-directory-section-views" role="group" aria-label="Page areas">
+        <div
+          className="content-library-view-row content-library-views pages-directory-section-views"
+          role="group"
+          aria-label="Page areas"
+        >
           {[79, 95, 69, 73, 66].map((width, index) => (
             <SkeletonBlock key={index} style={{ minWidth: width }} height={BUTTON_HEIGHT} radius="control" />
           ))}
@@ -295,12 +379,21 @@ function PagesDirectoryTableShapes() {
           <table className="data-table browse-table pages-directory-table content-browse-table">
             <thead>
               <tr>
-                {headings.map((heading) => <th scope="col" key={heading}>{heading}</th>)}
+                {headings.map((heading) => (
+                  <th scope="col" key={heading}>
+                    {heading}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
               <SkeletonTableRows
-                columns={[{ kind: "text", width: "72%", lines: 2 }, { kind: "text", width: "55%" }, { kind: "chip", width: 88 }, { kind: "custom", className: "content-index-actions-cell", content: <RowActionShapes /> }]}
+                columns={[
+                  { kind: "text", width: "72%", lines: 2 },
+                  { kind: "text", width: "55%" },
+                  { kind: "chip", width: 88 },
+                  { kind: "custom", className: "content-index-actions-cell", content: <RowActionShapes /> },
+                ]}
                 headings={headings}
                 rowClassName="content-index-row"
                 rows={8}
@@ -335,49 +428,55 @@ export function ContentStudioSkeleton({
   const eventList = surface?.kind === "record-list" && surface.record === "event";
   const recordHeadings = eventList ? EVENT_RECORD_LIST_HEADINGS : RECORD_LIST_HEADINGS;
   const panel = (
-      <Panel className={browse ? "editor-canvas content-browse-panel" : "editor-canvas"}>
-        <div
-          className={
-            browse
-              ? "editor-form-region editor-form-region-wide content-browse-region"
-              : "editor-form-region editor-form-region-wide"
-          }
-        >
-          {surface?.kind === "page-list" ? (
-            <PagesDirectoryTableShapes />
-          ) : usesContentLibrary(surface) ? (
-            <div className="content-library">
-              <ContentLibraryBodyShapes
-                contentLabel={surface?.kind === "record-list" ? "Posts" : "All content"}
-                withSelect={withSelect}
-                postOnly={surface?.kind === "record-list"}
-                tools={<ContentLibraryToolbarShape postOnly={surface?.kind === "record-list"} canCreate={canCreate} />}
-              />
-            </div>
-          ) : browse ? (
-            <div className="record-list content-index">
-              {canCreate ? <RecordListCreateShape /> : null}
-              <TableFrame tabIndex={-1}>
-                <table className="data-table browse-table">
-                  <thead>
-                    <tr>{recordHeadings.map((heading) => <th scope="col" key={heading}>{heading}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    <SkeletonTableRows
-                      columns={eventList ? EVENT_RECORD_LIST_COLUMNS : RECORD_LIST_COLUMNS}
-                      headings={recordHeadings}
-                      rowClassName="content-index-row"
-                      rows={8}
-                    />
-                  </tbody>
-                </table>
-              </TableFrame>
-            </div>
-          ) : (
-            <EditorFieldsShapes />
-          )}
-        </div>
-      </Panel>
+    <Panel className={browse ? "editor-canvas content-browse-panel" : "editor-canvas"}>
+      <div
+        className={
+          browse
+            ? "editor-form-region editor-form-region-wide content-browse-region"
+            : "editor-form-region editor-form-region-wide"
+        }
+      >
+        {surface?.kind === "page-list" ? (
+          <PagesDirectoryTableShapes />
+        ) : usesContentLibrary(surface) ? (
+          <div className="content-library">
+            <ContentLibraryBodyShapes
+              contentLabel={surface?.kind === "record-list" ? "Posts" : "All content"}
+              withSelect={withSelect}
+              postOnly={surface?.kind === "record-list"}
+              tools={<ContentLibraryToolbarShape postOnly={surface?.kind === "record-list"} canCreate={canCreate} />}
+            />
+          </div>
+        ) : browse ? (
+          <div className="record-list content-index">
+            {canCreate ? <RecordListCreateShape /> : null}
+            <TableFrame tabIndex={-1}>
+              <table className="data-table browse-table">
+                <thead>
+                  <tr>
+                    {recordHeadings.map((heading) => (
+                      <th scope="col" key={heading}>
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <SkeletonTableRows
+                    columns={eventList ? EVENT_RECORD_LIST_COLUMNS : RECORD_LIST_COLUMNS}
+                    headings={recordHeadings}
+                    rowClassName="content-index-row"
+                    rows={8}
+                  />
+                </tbody>
+              </table>
+            </TableFrame>
+          </div>
+        ) : (
+          <EditorFieldsShapes />
+        )}
+      </div>
+    </Panel>
   );
   return (
     <SkeletonRegion label={label} className="content-studio">
@@ -387,7 +486,9 @@ export function ContentStudioSkeleton({
           <BrowseHeadingShape surface={surface} canCreate={canCreate} />
           {panel}
         </div>
-      ) : panel}
+      ) : (
+        panel
+      )}
     </SkeletonRegion>
   );
 }

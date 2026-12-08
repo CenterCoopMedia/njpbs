@@ -34,14 +34,21 @@ export function bindSessionToken(idToken: string): void {
 }
 
 export function isSessionRejection(status: unknown, data: unknown): boolean {
-  return status === 401 && typeof data === "object" && data !== null &&
-    (data as { code?: unknown }).code === "session_expired";
+  return (
+    status === 401 &&
+    typeof data === "object" &&
+    data !== null &&
+    (data as { code?: unknown }).code === "session_expired"
+  );
 }
 
 export function isSessionExpiredError(error: unknown): boolean {
-  return typeof error === "object" && error !== null &&
+  return (
+    typeof error === "object" &&
+    error !== null &&
     (error as { sessionContinues?: unknown }).sessionContinues !== true &&
-    isSessionRejection((error as { status?: unknown }).status, (error as { data?: unknown }).data);
+    isSessionRejection((error as { status?: unknown }).status, (error as { data?: unknown }).data)
+  );
 }
 
 export function reportSessionExpired(scope: object | null): void {

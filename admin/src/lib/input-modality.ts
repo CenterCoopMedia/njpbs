@@ -1,5 +1,4 @@
-const FOCUSABLE_SELECTOR =
-  'a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]';
+const FOCUSABLE_SELECTOR = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]';
 
 // :focus-visible intentionally still matches some pointer-focused controls, including native
 // selects and text inputs. Track only the control reached by pointer-down so CSS can hide that
@@ -14,10 +13,9 @@ export function installPointerFocusTracking(root: Document = document): () => vo
 
   function onPointerDown(event: PointerEvent) {
     clearPointerFocus();
-    const control = event.composedPath().find(
-      (node): node is HTMLElement =>
-        node instanceof HTMLElement && node.matches(FOCUSABLE_SELECTOR),
-    );
+    const control = event
+      .composedPath()
+      .find((node): node is HTMLElement => node instanceof HTMLElement && node.matches(FOCUSABLE_SELECTOR));
     if (!control) return;
     pointerFocused = control;
     control.setAttribute("data-pointer-focus", "true");

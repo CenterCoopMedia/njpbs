@@ -1,19 +1,8 @@
-import {
-  editorFieldsForBlock,
-} from "../../../packages/content-core/src/editor-admin";
-import {
-  BLOCK_TYPES,
-  type BlockType,
-} from "../../../packages/content-core/src/content-model";
-import {
-  missingRecommendedContent,
-} from "./field-validation";
+import { editorFieldsForBlock } from "../../../packages/content-core/src/editor-admin";
+import { BLOCK_TYPES, type BlockType } from "../../../packages/content-core/src/content-model";
+import { missingRecommendedContent } from "./field-validation";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
-import {
-  HOME_HERO_LIMIT,
-  homeHeroHref,
-  parseHomeHero,
-} from "../../../packages/content-core/src/home-hero";
+import { HOME_HERO_LIMIT, homeHeroHref, parseHomeHero } from "../../../packages/content-core/src/home-hero";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -27,10 +16,7 @@ function isBlockType(value: unknown): value is BlockType {
 // images, visible block images, and manual Home hero slides. Hidden blocks publish
 // nothing, so they are skipped. Legacy and body images can lack descriptions
 // (#242); this count only feeds the reminder shown after publication.
-export function missingAltTextCount(
-  collection: "cmsPages" | "cmsPosts",
-  document: Record<string, unknown>,
-): number {
+export function missingAltTextCount(collection: "cmsPages" | "cmsPosts", document: Record<string, unknown>): number {
   let count = 0;
   if (collection === "cmsPosts") {
     const lead = readPostLeadMedia(document);
@@ -59,14 +45,14 @@ function missingHomeHeroAltCount(value: unknown): number {
   }
   if (config?.mode !== "manual") return 0;
   const seen = new Set<string>();
-  const published = (config.items ?? []).filter((item) => {
-    if (!item.title.trim() || !homeHeroHref(item.href) || seen.has(item.href)) return false;
-    seen.add(item.href);
-    return true;
-  }).slice(0, config.limit ?? HOME_HERO_LIMIT);
-  return published.filter(
-    (item) => item.imageAssetId && !item.altDecorative && !item.alt?.trim(),
-  ).length;
+  const published = (config.items ?? [])
+    .filter((item) => {
+      if (!item.title.trim() || !homeHeroHref(item.href) || seen.has(item.href)) return false;
+      seen.add(item.href);
+      return true;
+    })
+    .slice(0, config.limit ?? HOME_HERO_LIMIT);
+  return published.filter((item) => item.imageAssetId && !item.altDecorative && !item.alt?.trim()).length;
 }
 
 export function altTextReminder(count: number): string | null {

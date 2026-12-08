@@ -1,10 +1,4 @@
-import {
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { useAuth } from "../context/AuthContext";
@@ -13,12 +7,7 @@ import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Panel,
-} from "../components/ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Panel } from "../components/ui/Primitives";
 import {
   authorProfileFormChanged,
   authorProfileFormFromProfile,
@@ -28,15 +17,9 @@ import {
   type AuthorProfileFormValues,
   type AuthorPhotoFormValue,
 } from "../lib/author-profile-form";
-import {
-  AUTHOR_PHOTO_CATEGORY,
-  uploadAuthorPhoto,
-} from "../lib/author-photo";
+import { AUTHOR_PHOTO_CATEGORY, uploadAuthorPhoto } from "../lib/author-photo";
 import type { AuthorPhotoRightsBasis } from "../../../packages/content-core/src/author-profiles";
-import {
-  AUTHOR_PAGES_LIVE,
-  AUTHOR_PROFILE_RELEASE_COPY,
-} from "../lib/author-profile-release";
+import { AUTHOR_PAGES_LIVE, AUTHOR_PROFILE_RELEASE_COPY } from "../lib/author-profile-release";
 import { useOwnAuthorPhoto } from "./OwnAuthorPhotoContext";
 import {
   cmsGetAuthorProfile,
@@ -64,8 +47,10 @@ import {
 type LoadState = "loading" | "ready" | "error" | "inactive" | "archived";
 
 function isArchivedProfileError(error: unknown): boolean {
-  return (error as { status?: unknown; data?: { code?: unknown } } | null)?.status === 409 &&
-    (error as { data?: { code?: unknown } }).data?.code === "profile_archived";
+  return (
+    (error as { status?: unknown; data?: { code?: unknown } } | null)?.status === 409 &&
+    (error as { data?: { code?: unknown } }).data?.code === "profile_archived"
+  );
 }
 
 type Visibility = "published" | "private";
@@ -78,10 +63,7 @@ export { AUTHOR_PAGES_LIVE } from "../lib/author-profile-release";
  * conflict cannot: the edit-overwrite path sends a text update and would never
  * make the visibility change the author actually asked for.
  */
-type ConflictState =
-  | { kind: "edit" }
-  | { kind: "visibility"; visibility: Visibility }
-  | null;
+type ConflictState = { kind: "edit" } | { kind: "visibility"; visibility: Visibility } | null;
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -127,8 +109,7 @@ export function AuthorProfileRoute() {
 
 function EditableAuthorProfileRoute() {
   const { getIdToken, state } = useAuth();
-  const canPublish = state?.status === "signed-in" &&
-    hasCapability(state.principal, "content.edit.any");
+  const canPublish = state?.status === "signed-in" && hasCapability(state.principal, "content.edit.any");
   const { setPhoto: setOwnPhoto } = useOwnAuthorPhoto();
   // Load, save, publish and unpublish all cross an await, and this route can unmount mid
   // request -- a fast navigation away, or a test that renders and tears down before the
@@ -147,15 +128,9 @@ function EditableAuthorProfileRoute() {
   const heldPhoto = useHeldPhotoGuard();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<SelfAuthorProfile | null>(null);
-  const [values, setValues] = useState<AuthorProfileFormValues>(
-    emptyAuthorProfileForm(),
-  );
-  const [baseline, setBaseline] = useState<AuthorProfileFormValues>(
-    emptyAuthorProfileForm(),
-  );
-  const [fieldErrors, setFieldErrors] = useState<
-    Partial<Record<AuthorProfileFieldName, string>>
-  >({});
+  const [values, setValues] = useState<AuthorProfileFormValues>(emptyAuthorProfileForm());
+  const [baseline, setBaseline] = useState<AuthorProfileFormValues>(emptyAuthorProfileForm());
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<AuthorProfileFieldName, string>>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -164,10 +139,7 @@ function EditableAuthorProfileRoute() {
   const [visibilityPending, setVisibilityPending] = useState(false);
   const [visibilityError, setVisibilityError] = useState<string | null>(null);
   const [visibilityNotice, setVisibilityNotice] = useState<string | null>(null);
-  const authorPagePosts = useAuthorPagePosts(
-    profile?.authorId ?? null,
-    loadState === "ready",
-  );
+  const authorPagePosts = useAuthorPagePosts(profile?.authorId ?? null, loadState === "ready");
 
   // Every load, save, publish and withdrawal on this screen ends here, so it is
   // the one place that has to tell the shell about the photograph. Without it the
@@ -203,9 +175,7 @@ function EditableAuthorProfileRoute() {
         setLoadState("archived");
         return;
       }
-      setLoadError(
-        errorMessage(error, "Your profile could not be opened. Try again."),
-      );
+      setLoadError(errorMessage(error, "Your profile could not be opened. Try again."));
       setLoadState("error");
     }
   }, [applyProfile, getIdToken]);
@@ -242,9 +212,7 @@ function EditableAuthorProfileRoute() {
     setSavedMessage(null);
     try {
       const token = await getIdToken();
-      const expectedVersion = overwrite
-        ? (await cmsGetAuthorProfile(token)).profile.version
-        : profile.version;
+      const expectedVersion = overwrite ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
       const response = await cmsUpdateAuthorProfile(token, {
         ...validation.value,
         expectedVersion,
@@ -262,9 +230,7 @@ function EditableAuthorProfileRoute() {
       } else if (isConflictError(error)) {
         setConflict({ kind: "edit" });
       } else {
-        setSaveError(
-          errorMessage(error, "Your profile could not be saved. Try again."),
-        );
+        setSaveError(errorMessage(error, "Your profile could not be saved. Try again."));
       }
     } finally {
       if (mountedRef.current) setSaving(false);
@@ -276,10 +242,7 @@ function EditableAuthorProfileRoute() {
   // fixed. The server confines the scoped path to profile photographs, so nothing
   // here is what keeps a contributor out of the rest of the library.
   const uploadPhoto = useCallback(
-    async (
-      file: File,
-      options: { rightsBasis: AuthorPhotoRightsBasis; credit: string },
-    ) => {
+    async (file: File, options: { rightsBasis: AuthorPhotoRightsBasis; credit: string }) => {
       const token = await getIdToken();
       const response = await uploadAuthorPhoto(token, file, {
         displayName: values.displayName || profile?.displayName || "",
@@ -395,19 +358,14 @@ function EditableAuthorProfileRoute() {
   // `retry` is the way out of a publish/unpublish conflict: read the stored version,
   // then make the same visibility change against it. It is only ever offered with a
   // clean form, so nothing typed can be lost to the reload it does.
-  async function setVisibility(
-    visibility: Visibility,
-    retry = false,
-  ): Promise<void> {
+  async function setVisibility(visibility: Visibility, retry = false): Promise<void> {
     if (!profile) return;
     setVisibilityPending(true);
     setVisibilityError(null);
     setVisibilityNotice(null);
     try {
       const token = await getIdToken();
-      const expectedVersion = retry
-        ? (await cmsGetAuthorProfile(token)).profile.version
-        : profile.version;
+      const expectedVersion = retry ? (await cmsGetAuthorProfile(token)).profile.version : profile.version;
       const response = await cmsSetAuthorProfileVisibility(token, {
         visibility,
         expectedVersion,
@@ -415,9 +373,7 @@ function EditableAuthorProfileRoute() {
       if (!mountedRef.current) return;
       applyProfile(response.profile);
       setVisibilityNotice(
-        visibility === "published"
-          ? "Your profile is published."
-          : "Your profile is no longer published.",
+        visibility === "published" ? "Your profile is published." : "Your profile is no longer published.",
       );
     } catch (error) {
       if (!mountedRef.current) return;
@@ -426,12 +382,7 @@ function EditableAuthorProfileRoute() {
       } else if (isConflictError(error)) {
         setConflict({ kind: "visibility", visibility });
       } else {
-        setVisibilityError(
-          errorMessage(
-            error,
-            "That change could not be made. Try again.",
-          ),
-        );
+        setVisibilityError(errorMessage(error, "That change could not be made. Try again."));
       }
     } finally {
       if (mountedRef.current) setVisibilityPending(false);
@@ -460,14 +411,11 @@ function EditableAuthorProfileRoute() {
         <Panel aria-labelledby="author-profile-inactive-heading">
           <div className="panel-heading">
             <div>
-              <h2 id="author-profile-inactive-heading">
-                Your CMS account is deactivated
-              </h2>
+              <h2 id="author-profile-inactive-heading">Your CMS account is deactivated</h2>
               <p>
-                Your profile is no longer marked published in the CMS, and it cannot
-                be opened or edited while the account is closed. Your published work
-                stays online. Ask an administrator to reactivate your account if you
-                think this is a mistake.
+                Your profile is no longer marked published in the CMS, and it cannot be opened or edited while the
+                account is closed. Your published work stays online. Ask an administrator to reactivate your account if
+                you think this is a mistake.
               </p>
             </div>
           </div>
@@ -487,14 +435,10 @@ function EditableAuthorProfileRoute() {
         <Panel aria-labelledby="author-profile-archived-heading">
           <div className="panel-heading">
             <div>
-              <h2 id="author-profile-archived-heading">
-                Your author profile is archived
-              </h2>
+              <h2 id="author-profile-archived-heading">Your author profile is archived</h2>
               <p>
-                An administrator archived your author profile, so it cannot be
-                edited or chosen for new bylines. Your CMS account and access
-                are unchanged. Ask an administrator to restore your profile in
-                Author profiles.
+                An administrator archived your author profile, so it cannot be edited or chosen for new bylines. Your
+                CMS account and access are unchanged. Ask an administrator to restore your profile in Author profiles.
               </p>
               {access ? <p>{access}</p> : null}
             </div>
@@ -534,8 +478,8 @@ function EditableAuthorProfileRoute() {
 
         {conflict?.kind === "edit" ? (
           <InlineMessage tone="warning" title="Someone else changed this profile">
-            Your copy is out of date, so it was not saved. Load the saved version
-            to see the current text, or keep your version and save over it.
+            Your copy is out of date, so it was not saved. Load the saved version to see the current text, or keep your
+            version and save over it.
             <div className="author-profile-conflict-actions">
               <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                 Load the saved version
@@ -592,9 +536,7 @@ function EditableAuthorProfileRoute() {
             </InlineMessage>
           ) : null}
           {saveError ? <InlineMessage tone="error">{saveError}</InlineMessage> : null}
-          {savedMessage ? (
-            <InlineMessage tone="success">{savedMessage}</InlineMessage>
-          ) : null}
+          {savedMessage ? <InlineMessage tone="success">{savedMessage}</InlineMessage> : null}
         </div>
 
         <div className="author-profile-savebar">
@@ -619,10 +561,7 @@ function EditableAuthorProfileRoute() {
         <Panel className="author-profile-preview-panel">
           <AuthorProfilePreview values={values} />
         </Panel>
-        <Panel
-          aria-labelledby="author-visibility-heading"
-          className="author-profile-publishing-panel"
-        >
+        <Panel aria-labelledby="author-visibility-heading" className="author-profile-publishing-panel">
           <div className="panel-heading">
             <div>
               <h2 id="author-visibility-heading">Publishing</h2>
@@ -630,9 +569,7 @@ function EditableAuthorProfileRoute() {
             </div>
           </div>
 
-          <p className="field-hint">
-            {AUTHOR_PROFILE_RELEASE_COPY.selfProfileDescription(published)}
-          </p>
+          <p className="field-hint">{AUTHOR_PROFILE_RELEASE_COPY.selfProfileDescription(published)}</p>
 
           <p className="author-profile-status" role="status">
             {published
@@ -641,9 +578,7 @@ function EditableAuthorProfileRoute() {
           </p>
 
           {published && profile.publicPath ? (
-            <p className="field-hint">
-              {AUTHOR_PROFILE_RELEASE_COPY.addressHint}
-            </p>
+            <p className="field-hint">{AUTHOR_PROFILE_RELEASE_COPY.addressHint}</p>
           ) : null}
 
           {/*
@@ -653,25 +588,22 @@ function EditableAuthorProfileRoute() {
           */}
           {dirty ? (
             <InlineMessage tone="warning">
-              Save your changes first. Publishing and unpublishing both act on the
-              saved version of your profile, and doing either now would discard
-              what you have just typed.
+              Save your changes first. Publishing and unpublishing both act on the saved version of your profile, and
+              doing either now would discard what you have just typed.
             </InlineMessage>
           ) : null}
 
           {!AUTHOR_PAGES_LIVE ? (
             <InlineMessage tone="info" title="Publishing is paused">
-              You can save your profile while self-service publication is paused. Published
-              profiles can still be updated or unpublished; confirm changes on
-              their public pages.
+              You can save your profile while self-service publication is paused. Published profiles can still be
+              updated or unpublished; confirm changes on their public pages.
             </InlineMessage>
           ) : null}
 
           {!canPublish ? (
             <InlineMessage tone="info" title="Profile publishing access">
-              You can save your profile and unpublish it. Publishing your own
-              profile requires Editor access or higher. Ask an admin to publish
-              it from Staff profiles.
+              You can save your profile and unpublish it. Publishing your own profile requires Editor access or higher.
+              Ask an admin to publish it from Staff profiles.
             </InlineMessage>
           ) : null}
 
@@ -680,8 +612,7 @@ function EditableAuthorProfileRoute() {
               {conflict.visibility === "published"
                 ? "Your copy is out of date, so your profile was not published."
                 : "Your copy is out of date, so your profile was not unpublished."}{" "}
-              Load the saved version to see where it stands, or try the same change
-              again against the saved version.
+              Load the saved version to see where it stands, or try the same change again against the saved version.
               <div className="author-profile-conflict-actions">
                 <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                   Load the saved version
@@ -691,20 +622,14 @@ function EditableAuthorProfileRoute() {
                   onClick={() => void setVisibility(conflict.visibility, true)}
                   variant="secondary"
                 >
-                  {conflict.visibility === "published"
-                    ? "Try publishing again"
-                    : "Try unpublishing again"}
+                  {conflict.visibility === "published" ? "Try publishing again" : "Try unpublishing again"}
                 </Button>
               </div>
             </InlineMessage>
           ) : null}
 
-          {visibilityError ? (
-            <InlineMessage tone="error">{visibilityError}</InlineMessage>
-          ) : null}
-          {visibilityNotice ? (
-            <InlineMessage tone="success">{visibilityNotice}</InlineMessage>
-          ) : null}
+          {visibilityError ? <InlineMessage tone="error">{visibilityError}</InlineMessage> : null}
+          {visibilityNotice ? <InlineMessage tone="success">{visibilityNotice}</InlineMessage> : null}
 
           <div className="author-profile-actions">
             {published ? (

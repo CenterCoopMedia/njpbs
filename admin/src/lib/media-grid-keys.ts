@@ -61,7 +61,10 @@ function clamp(value: number, count: number): number {
 }
 
 /** The index an arrow, Home, End or Page key moves to, or null for any other key. */
-function movedIndex(event: MediaGridKeyEvent, { index, columns, count, rowsPerScreen }: MediaGridPosition): number | null {
+function movedIndex(
+  event: MediaGridKeyEvent,
+  { index, columns, count, rowsPerScreen }: MediaGridPosition,
+): number | null {
   const width = Math.max(1, columns);
   const rowStart = index - (index % width);
   const column = index % width;
@@ -69,19 +72,27 @@ function movedIndex(event: MediaGridKeyEvent, { index, columns, count, rowsPerSc
   const page = width * Math.max(1, rowsPerScreen);
   const modified = event.ctrlKey || event.metaKey;
   switch (event.key) {
-    case "ArrowRight": return clamp(index + 1, count);
-    case "ArrowLeft": return clamp(index - 1, count);
+    case "ArrowRight":
+      return clamp(index + 1, count);
+    case "ArrowLeft":
+      return clamp(index - 1, count);
     // Down into a short last row lands on its last item; the last row stays put.
-    case "ArrowDown": return rowStart >= lastRowStart ? index : clamp(index + width, count);
-    case "ArrowUp": return index - width >= 0 ? index - width : index;
-    case "Home": return modified ? 0 : rowStart;
-    case "End": return modified ? count - 1 : clamp(rowStart + width - 1, count);
+    case "ArrowDown":
+      return rowStart >= lastRowStart ? index : clamp(index + width, count);
+    case "ArrowUp":
+      return index - width >= 0 ? index - width : index;
+    case "Home":
+      return modified ? 0 : rowStart;
+    case "End":
+      return modified ? count - 1 : clamp(rowStart + width - 1, count);
     case "PageDown": {
       if (index + page <= count - 1) return index + page;
       return clamp(lastRowStart + column, count);
     }
-    case "PageUp": return index - page >= 0 ? index - page : column;
-    default: return null;
+    case "PageUp":
+      return index - page >= 0 ? index - page : column;
+    default:
+      return null;
   }
 }
 

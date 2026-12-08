@@ -22,7 +22,11 @@ const COPY = {
   },
 } as const;
 
-export function CloseReportForm({ action, version, onClose }: {
+export function CloseReportForm({
+  action,
+  version,
+  onClose,
+}: {
   action: CloseReportAction;
   version: number;
   onClose: (action: CloseReportAction, baseVersion: number, mutationId: string, note: string) => Promise<void>;
@@ -68,24 +72,35 @@ export function CloseReportForm({ action, version, onClose }: {
           />
           {copy.confirm}
         </label>
-        {confirmed ? <>
-          <label className="report-resolution-note">
-            {copy.noteLabel}
-            <Textarea
-              aria-describedby={hintId}
-              maxLength={1_000}
-              onChange={(event) => setNote(event.target.value)}
-              readOnly={pending}
-              required
-              rows={3}
-              value={note}
-            />
-          </label>
-          <p className="field-hint" id={hintId}>{copy.hint}</p>
-          <div className="button-row">
-            <AsyncActionButton type="submit" variant="primary" label={copy.submit} pending={pending} pendingLabel={copy.pending} disabled={!note.trim()} />
-          </div>
-        </> : null}
+        {confirmed ? (
+          <>
+            <label className="report-resolution-note">
+              {copy.noteLabel}
+              <Textarea
+                aria-describedby={hintId}
+                maxLength={1_000}
+                onChange={(event) => setNote(event.target.value)}
+                readOnly={pending}
+                required
+                rows={3}
+                value={note}
+              />
+            </label>
+            <p className="field-hint" id={hintId}>
+              {copy.hint}
+            </p>
+            <div className="button-row">
+              <AsyncActionButton
+                type="submit"
+                variant="primary"
+                label={copy.submit}
+                pending={pending}
+                pendingLabel={copy.pending}
+                disabled={!note.trim()}
+              />
+            </div>
+          </>
+        ) : null}
         {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
       </form>
     </section>

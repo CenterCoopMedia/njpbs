@@ -41,9 +41,7 @@ export interface RichTextHeadingContextRef {
   current: RenderRichTextOptions;
 }
 
-export const RICH_TEXT_HEADING_CONTEXT_KEY = new PluginKey<string>(
-  "richTextHeadingContext",
-);
+export const RICH_TEXT_HEADING_CONTEXT_KEY = new PluginKey<string>("richTextHeadingContext");
 
 const EditorialLink = Link.extend({
   addAttributes() {
@@ -51,22 +49,15 @@ const EditorialLink = Link.extend({
       ...(this.parent?.() ?? {}),
       allowLegacyHost: {
         default: null,
-        parseHTML: (element) =>
-          element.getAttribute(LEGACY_HOST_LINK_OPT_IN_ATTRIBUTE) === "true"
-            ? true
-            : null,
+        parseHTML: (element) => (element.getAttribute(LEGACY_HOST_LINK_OPT_IN_ATTRIBUTE) === "true" ? true : null),
         renderHTML: (attributes) =>
-          attributes.allowLegacyHost === true
-            ? { [LEGACY_HOST_LINK_OPT_IN_ATTRIBUTE]: "true" }
-            : {},
+          attributes.allowLegacyHost === true ? { [LEGACY_HOST_LINK_OPT_IN_ATTRIBUTE]: "true" } : {},
       },
     };
   },
 });
 
-function currentHeadingOptions(
-  source: RenderRichTextOptions | RichTextHeadingContextRef,
-): RenderRichTextOptions {
+function currentHeadingOptions(source: RenderRichTextOptions | RichTextHeadingContextRef): RenderRichTextOptions {
   return "current" in source ? source.current : source;
 }
 
@@ -89,119 +80,110 @@ export function richTextExtensions(
       underline: false,
       listKeymap: false,
       trailingNode: false,
-      ...(shortTextOnly ? { blockquote: false, bulletList: false, orderedList: false, listItem: false,
-        code: false, codeBlock: false, hardBreak: false, horizontalRule: false } as const : {}),
+      ...(shortTextOnly
+        ? ({
+            blockquote: false,
+            bulletList: false,
+            orderedList: false,
+            listItem: false,
+            code: false,
+            codeBlock: false,
+            hardBreak: false,
+            horizontalRule: false,
+          } as const)
+        : {}),
     }),
-    ...(shortTextOnly ? [] : [Heading.extend({
-      parseHTML() {
-        const annotated = [2, 3, 4, 5, 6].map((displayLevel) => ({
-          tag: `h${displayLevel}[data-rich-text-stored-heading-level]`,
-          priority: 100,
-          getAttrs: (element: HTMLElement) => {
-            const storedLevel = Number(
-              element.dataset.richTextStoredHeadingLevel,
-            );
-            return RICH_TEXT_HEADING_LEVELS.includes(storedLevel as 2 | 3)
-              ? { level: storedLevel }
-              : false;
-          },
-        }));
-        const portable = RICH_TEXT_HEADING_LEVELS.map((level) => ({
-          tag: `h${level}`,
-          attrs: { level },
-        }));
-        return [...annotated, ...portable];
-      },
-
-      // Keep portable h2/h3 levels in the document while rendering the editable
-      // surface and clipboard HTML at their page-context levels. The stored-level
-      // marker lets an H4–H6 round-trip through TipTap's intentionally narrow schema.
-      renderHTML({ node, HTMLAttributes }) {
-        const headingOptions = currentHeadingOptions(headingContext);
-        const level = resolvedRichTextHeadingLevel(
-          node.attrs.level,
-          headingOptions,
-        );
-        return [
-          `h${level}`,
-          mergeAttributes(
-            this.options.HTMLAttributes,
-            HTMLAttributes,
-            {
-              "data-rich-text-stored-heading-level": String(
-                node.attrs.level,
-              ),
+    ...(shortTextOnly
+      ? []
+      : [
+          Heading.extend({
+            parseHTML() {
+              const annotated = [2, 3, 4, 5, 6].map((displayLevel) => ({
+                tag: `h${displayLevel}[data-rich-text-stored-heading-level]`,
+                priority: 100,
+                getAttrs: (element: HTMLElement) => {
+                  const storedLevel = Number(element.dataset.richTextStoredHeadingLevel);
+                  return RICH_TEXT_HEADING_LEVELS.includes(storedLevel as 2 | 3) ? { level: storedLevel } : false;
+                },
+              }));
+              const portable = RICH_TEXT_HEADING_LEVELS.map((level) => ({
+                tag: `h${level}`,
+                attrs: { level },
+              }));
+              return [...annotated, ...portable];
             },
-          ),
-          0,
-        ];
-      },
 
-      addNodeView() {
-        const headingName = this.name;
-        return ({ node }) => {
-          const displayLevel = resolvedRichTextHeadingLevel(
-            node.attrs.level,
-            currentHeadingOptions(headingContext),
-          );
-          const dom = document.createElement(`h${displayLevel}`);
-          dom.dataset.richTextStoredHeadingLevel = String(node.attrs.level);
-          return {
-            dom,
-            contentDOM: dom,
-            update(nextNode) {
-              if (nextNode.type.name !== headingName) return false;
-              const nextDisplayLevel = resolvedRichTextHeadingLevel(
-                nextNode.attrs.level,
-                currentHeadingOptions(headingContext),
-              );
-              if (nextDisplayLevel !== displayLevel) return false;
-              dom.dataset.richTextStoredHeadingLevel = String(
-                nextNode.attrs.level,
-              );
-              return true;
+            // Keep portable h2/h3 levels in the document while rendering the editable
+            // surface and clipboard HTML at their page-context levels. The stored-level
+            // marker lets an H4–H6 round-trip through TipTap's intentionally narrow schema.
+            renderHTML({ node, HTMLAttributes }) {
+              const headingOptions = currentHeadingOptions(headingContext);
+              const level = resolvedRichTextHeadingLevel(node.attrs.level, headingOptions);
+              return [
+                `h${level}`,
+                mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
+                  "data-rich-text-stored-heading-level": String(node.attrs.level),
+                }),
+                0,
+              ];
             },
-          };
-        };
-      },
 
-      addProseMirrorPlugins() {
-        const initialContext = headingContextKey(
-          currentHeadingOptions(headingContext),
-        );
-        return [
-          new Plugin<string>({
-            key: RICH_TEXT_HEADING_CONTEXT_KEY,
-            state: {
-              init: () => initialContext,
-              apply: (transaction, current) =>
-                transaction.getMeta(RICH_TEXT_HEADING_CONTEXT_KEY) ?? current,
-            },
-            props: {
-              decorations(state) {
-                const context =
-                  RICH_TEXT_HEADING_CONTEXT_KEY.getState(state) ?? initialContext;
-                const decorations: Decoration[] = [];
-                state.doc.descendants((node, position) => {
-                  if (node.type.name === "heading") {
-                    decorations.push(
-                      Decoration.node(
-                        position,
-                        position + node.nodeSize,
-                        { "data-rich-text-heading-context": context },
-                      ),
+            addNodeView() {
+              const headingName = this.name;
+              return ({ node }) => {
+                const displayLevel = resolvedRichTextHeadingLevel(
+                  node.attrs.level,
+                  currentHeadingOptions(headingContext),
+                );
+                const dom = document.createElement(`h${displayLevel}`);
+                dom.dataset.richTextStoredHeadingLevel = String(node.attrs.level);
+                return {
+                  dom,
+                  contentDOM: dom,
+                  update(nextNode) {
+                    if (nextNode.type.name !== headingName) return false;
+                    const nextDisplayLevel = resolvedRichTextHeadingLevel(
+                      nextNode.attrs.level,
+                      currentHeadingOptions(headingContext),
                     );
-                  }
-                });
-                return decorations.length
-                  ? DecorationSet.create(state.doc, decorations)
-                  : DecorationSet.empty;
-              },
+                    if (nextDisplayLevel !== displayLevel) return false;
+                    dom.dataset.richTextStoredHeadingLevel = String(nextNode.attrs.level);
+                    return true;
+                  },
+                };
+              };
             },
-          }),
-        ];
-      },
-    }).configure({ levels: [...RICH_TEXT_HEADING_LEVELS] })]),
+
+            addProseMirrorPlugins() {
+              const initialContext = headingContextKey(currentHeadingOptions(headingContext));
+              return [
+                new Plugin<string>({
+                  key: RICH_TEXT_HEADING_CONTEXT_KEY,
+                  state: {
+                    init: () => initialContext,
+                    apply: (transaction, current) => transaction.getMeta(RICH_TEXT_HEADING_CONTEXT_KEY) ?? current,
+                  },
+                  props: {
+                    decorations(state) {
+                      const context = RICH_TEXT_HEADING_CONTEXT_KEY.getState(state) ?? initialContext;
+                      const decorations: Decoration[] = [];
+                      state.doc.descendants((node, position) => {
+                        if (node.type.name === "heading") {
+                          decorations.push(
+                            Decoration.node(position, position + node.nodeSize, {
+                              "data-rich-text-heading-context": context,
+                            }),
+                          );
+                        }
+                      });
+                      return decorations.length ? DecorationSet.create(state.doc, decorations) : DecorationSet.empty;
+                    },
+                  },
+                }),
+              ];
+            },
+          }).configure({ levels: [...RICH_TEXT_HEADING_LEVELS] }),
+        ]),
     EditorialLink.configure({
       openOnClick: false,
       autolink: true,

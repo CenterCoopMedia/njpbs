@@ -21,10 +21,14 @@ export async function ensureGuideVideoWorker(): Promise<boolean> {
     if (!navigator.serviceWorker.controller) {
       await new Promise<void>((resolve) => {
         const timer = window.setTimeout(resolve, 1_500);
-        navigator.serviceWorker.addEventListener("controllerchange", () => {
-          window.clearTimeout(timer);
-          resolve();
-        }, { once: true });
+        navigator.serviceWorker.addEventListener(
+          "controllerchange",
+          () => {
+            window.clearTimeout(timer);
+            resolve();
+          },
+          { once: true },
+        );
       });
     }
     const controller = navigator.serviceWorker.controller;

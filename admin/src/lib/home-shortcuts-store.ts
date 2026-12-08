@@ -14,7 +14,10 @@ export async function saveHomeShortcuts(userId: string, ids: readonly HomeShortc
       const profile = snapshot.data() as CmsUserDoc;
       const tiersActive = Object.hasOwn(profile, "accessTier") ? await accessTierReadsActive(db, transaction) : false;
       const principal = principalFromUserDoc(userId, profile, tiersActive);
-      const value = ids === null ? deleteField() : resolveHomeShortcuts(ids, eligibleHomeShortcuts(principal)).map((action) => action.id);
+      const value =
+        ids === null
+          ? deleteField()
+          : resolveHomeShortcuts(ids, eligibleHomeShortcuts(principal)).map((action) => action.id);
       transaction.update(reference, { "preferences.homeShortcuts": value });
     });
   } catch {

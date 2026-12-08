@@ -43,21 +43,13 @@ const unavailableController: SuccessNoticeController = {
   show: () => {},
 };
 
-const SuccessNoticeContext = createContext<SuccessNoticeController>(
-  unavailableController,
-);
+const SuccessNoticeContext = createContext<SuccessNoticeController>(unavailableController);
 
 export function useSuccessNotice(): SuccessNoticeController {
   return useContext(SuccessNoticeContext);
 }
 
-export function SuccessNoticeProvider({
-  children,
-  routeKey,
-}: {
-  children: ReactNode;
-  routeKey: string;
-}) {
+export function SuccessNoticeProvider({ children, routeKey }: { children: ReactNode; routeKey: string }) {
   const messageId = useId();
   const nextId = useRef(0);
   const activeId = useRef<number | null>(null);
@@ -92,10 +84,7 @@ export function SuccessNoticeProvider({
   }, [clearAnnouncementTimer]);
 
   const show = useCallback(
-    (
-      message: string,
-      options?: SuccessNoticeOptions,
-    ) => {
+    (message: string, options?: SuccessNoticeOptions) => {
       // A caller keeps the controller from the route where its request began. Refuse a late
       // completion after that route has gone away, so old work cannot report success on the
       // screen that replaced it.
@@ -106,9 +95,7 @@ export function SuccessNoticeProvider({
       const id = nextId.current;
       latestId.current = id;
       const tone = options?.tone ?? "success";
-      preserveFromRouteKey.current = tone === "success" && options?.preserveOnNextRoute
-        ? routeKey
-        : null;
+      preserveFromRouteKey.current = tone === "success" && options?.preserveOnNextRoute ? routeKey : null;
       clearAnnouncementTimer();
       // Clear and restore the live text so the same message is announced on repeated saves.
       setAnnouncement("");
@@ -156,10 +143,7 @@ export function SuccessNoticeProvider({
     return () => {
       window.clearTimeout(timer);
       if (activeId.current === notice.id) {
-        remainingMs.current = Math.max(
-          0,
-          duration - (Date.now() - startedAt),
-        );
+        remainingMs.current = Math.max(0, duration - (Date.now() - startedAt));
       }
     };
   }, [clearNotice, focused, hovered, notice]);
@@ -172,11 +156,7 @@ export function SuccessNoticeProvider({
   return (
     <SuccessNoticeContext.Provider value={controller}>
       {children}
-      <div
-        aria-label="Notifications"
-        className="success-notice-region"
-        role="region"
-      >
+      <div aria-label="Notifications" className="success-notice-region" role="region">
         {/* Keep one live node mounted, but clear and restore its text for each event. */}
         <span
           aria-atomic="true"
@@ -198,19 +178,12 @@ export function SuccessNoticeProvider({
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
           >
-            <span
-              aria-hidden={notice.action ? undefined : true}
-              id={notice.action ? messageId : undefined}
-            >
+            <span aria-hidden={notice.action ? undefined : true} id={notice.action ? messageId : undefined}>
               {notice.message}
             </span>
             {notice.action ? (
               <div className="toolbar">
-                <Button
-                  aria-describedby={messageId}
-                  onClick={notice.action.onClick}
-                  type="button"
-                >
+                <Button aria-describedby={messageId} onClick={notice.action.onClick} type="button">
                   {notice.action.label}
                 </Button>
                 <Button onClick={clearNotice} type="button" variant="ghost">

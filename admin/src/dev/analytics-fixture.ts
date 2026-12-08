@@ -40,9 +40,7 @@ export const analyticsFixture: AnalyticsReport = {
       },
       hasPreviousBaseline: true,
       daily: Array.from({ length: 30 }, (_, index) => ({
-        date: new Date(Date.UTC(2026, 7, 17 + index))
-          .toISOString()
-          .slice(0, 10),
+        date: new Date(Date.UTC(2026, 7, 17 + index)).toISOString().slice(0, 10),
         activeUsers: 280 + ((index * 79) % 460),
         sessions: 410 + ((index * 93) % 510),
         views: 610 + ((index * 81) % 710),
@@ -166,9 +164,7 @@ export const analyticsFixture: AnalyticsReport = {
         { month: "2026-08", subscribed: 34200, unsubscribed: 65 },
       ],
       growthPeriod: { startMonth: "2026-06", endMonth: "2026-08" },
-      notes: [
-        "Synthetic data. Opens can be inflated by privacy features; clicks can include automated activity.",
-      ],
+      notes: ["Synthetic data. Opens can be inflated by privacy features; clicks can include automated activity."],
     },
   },
   cloudflare: {
@@ -186,9 +182,7 @@ export const analyticsFixture: AnalyticsReport = {
         errors: 120,
       },
       daily: Array.from({ length: 30 }, (_, index) => ({
-        date: new Date(Date.UTC(2026, 7, 17 + index))
-          .toISOString()
-          .slice(0, 10),
+        date: new Date(Date.UTC(2026, 7, 17 + index)).toISOString().slice(0, 10),
         requests: 40000 + ((index * 13797) % 60000),
         bytes: 510000000,
       })),

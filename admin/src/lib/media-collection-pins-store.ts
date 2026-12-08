@@ -18,7 +18,7 @@ export async function saveMediaCollectionPin(
   pinned: boolean,
 ): Promise<MediaCollectionPins> {
   try {
-    return await runTransaction(db, async transaction => {
+    return await runTransaction(db, async (transaction) => {
       const pinsRef = doc(db, "mediaCollectionPins", userId);
       const profileRef = doc(db, "users", userId);
       const [snapshot, profile] = await Promise.all([transaction.get(pinsRef), transaction.get(profileRef)]);

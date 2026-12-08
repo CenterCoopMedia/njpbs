@@ -3,16 +3,42 @@ import { createContext, useContext, useLayoutEffect, useRef, type ComponentProps
 /** True inside a read-only boundary. Surfaces the boundary cannot mark, such as rich text, read it. */
 export const EditorReadOnly = createContext(false);
 
-const TEXT_FIELDS = ["text", "search", "url", "email", "tel", "number", "date", "time", "datetime-local", "month", "week"]
-  .map(type => `input[type="${type}"]`).concat("input:not([type])", "textarea").join(", ");
-const CONTROLS = 'button, input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], '
-  + '[role="menuitem"], [role="option"], [role="slider"], [role="tab"], [draggable="true"]';
+const TEXT_FIELDS = [
+  "text",
+  "search",
+  "url",
+  "email",
+  "tel",
+  "number",
+  "date",
+  "time",
+  "datetime-local",
+  "month",
+  "week",
+]
+  .map((type) => `input[type="${type}"]`)
+  .concat("input:not([type])", "textarea")
+  .join(", ");
+const CONTROLS =
+  'button, input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], ' +
+  '[role="menuitem"], [role="option"], [role="slider"], [role="tab"], [draggable="true"]';
 const MARK = "data-readonly-set";
 // A control that only reads (retrying a failed load, for instance) opts out of the lock.
 const ALLOWED = "[data-readonly-allowed]";
 const PASS_KEYS = new Set(["Tab", "Escape", "Shift", "Control", "Alt", "Meta"]);
 const POINTER = new Set(["click", "auxclick", "dblclick", "pointerdown", "mousedown"]);
-const GUARDED = ["beforeinput", "input", "change", "paste", "cut", "drop", "dragstart", "submit", "keydown", ...POINTER];
+const GUARDED = [
+  "beforeinput",
+  "input",
+  "change",
+  "paste",
+  "cut",
+  "drop",
+  "dragstart",
+  "submit",
+  "keydown",
+  ...POINTER,
+];
 
 function lock(root: Element) {
   for (const control of root.querySelectorAll(CONTROLS)) {
@@ -77,10 +103,16 @@ export function EditorReadOnlyBoundary({ readOnly, className, ...props }: Editor
       if (enclosing) lock(enclosing);
     };
   }, [readOnly]);
-  return <EditorReadOnly.Provider value={outer || readOnly}>
-    <fieldset {...props} ref={boundary} data-readonly={readOnly || undefined}
-      className={className ? `editor-readonly-boundary ${className}` : "editor-readonly-boundary"} />
-  </EditorReadOnly.Provider>;
+  return (
+    <EditorReadOnly.Provider value={outer || readOnly}>
+      <fieldset
+        {...props}
+        ref={boundary}
+        data-readonly={readOnly || undefined}
+        className={className ? `editor-readonly-boundary ${className}` : "editor-readonly-boundary"}
+      />
+    </EditorReadOnly.Provider>
+  );
 }
 
 type EditorReadOnlyBoundaryProps = Omit<ComponentPropsWithoutRef<"fieldset">, "disabled"> & { readOnly: boolean };

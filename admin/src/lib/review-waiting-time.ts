@@ -1,19 +1,12 @@
 const HOUR_MS = 60 * 60 * 1_000;
 const DAY_MS = 24 * HOUR_MS;
 
-export function formatReviewWaitingTime(
-  requestedAt: string | null,
-  measuredAt: Date = new Date(),
-): string {
+export function formatReviewWaitingTime(requestedAt: string | null, measuredAt: Date = new Date()): string {
   if (!requestedAt) return "Waiting time unavailable";
 
   const requestedTime = Date.parse(requestedAt);
   const elapsed = measuredAt.getTime() - requestedTime;
-  if (
-    !Number.isFinite(requestedTime) ||
-    !Number.isFinite(elapsed) ||
-    elapsed < 0
-  ) {
+  if (!Number.isFinite(requestedTime) || !Number.isFinite(elapsed) || elapsed < 0) {
     return "Waiting time unavailable";
   }
 

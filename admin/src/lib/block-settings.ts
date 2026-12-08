@@ -1,7 +1,4 @@
-import {
-  GALLERY_PRESENTATION_SPECS,
-  type BlockType,
-} from "../../../packages/content-core/src/content-model";
+import { GALLERY_PRESENTATION_SPECS, type BlockType } from "../../../packages/content-core/src/content-model";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
 
 // The heading rank is the one block property that is not edited on the block's own surface: the
@@ -38,9 +35,7 @@ export const GALLERY_PRESENTATION_FIELD: EditorField = {
 // Render Settings only when this record names at least one editable field for the block.
 // Deriving it here rather than listing block types at the
 // toolbar keeps the control and the panel from ever disagreeing.
-const BLOCK_SETTINGS_FIELDS: Readonly<
-  Record<BlockType, readonly EditorField[]>
-> = Object.freeze({
+const BLOCK_SETTINGS_FIELDS: Readonly<Record<BlockType, readonly EditorField[]>> = Object.freeze({
   bio_card: [],
   row: [],
   headline: [HEADLINE_LEVEL_FIELD],

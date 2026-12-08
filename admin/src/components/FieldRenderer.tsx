@@ -15,21 +15,12 @@ import {
 } from "../lib/field-validation";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
 import type { RichTextDoc } from "../../../packages/content-core/src/content-model";
-import {
-  instantToStationLocal,
-  stationLocalToInstant,
-} from "../../../packages/content-core/src/station-time";
+import { instantToStationLocal, stationLocalToInstant } from "../../../packages/content-core/src/station-time";
 import { Button, Select, Textarea, TextInput } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
 import { Icon } from "./ui/Icon";
-import {
-  MediaPickerDialog,
-  type MediaPickerLoader,
-} from "./MediaPickerDialog";
-import type {
-  MediaAssetSummary,
-  MediaCategoryDefinition,
-} from "../lib/functions";
+import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
+import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import type { MediaUploader } from "./MediaUploadForm";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
 import { StoryCreditsField } from "./StoryCreditsField";
@@ -37,10 +28,7 @@ import type { BylineAuthorOption } from "../lib/functions";
 
 // "Buttons" -> "button", so an add control reads "Add button", not "Add Buttons".
 function singularLabel(pluralLabel: string): string {
-  return pluralLabel
-    .replace(/ies$/i, "y")
-    .replace(/s$/i, "")
-    .toLowerCase();
+  return pluralLabel.replace(/ies$/i, "y").replace(/s$/i, "").toLowerCase();
 }
 
 function addLabel(pluralLabel: string): string {
@@ -88,7 +76,14 @@ interface FieldRendererProps {
   textPresentation?: "headline" | "summary" | "identifier";
   selectPresentation?: "crop";
   togglePresentation?: "inline";
-  assetSummary?: { label: string; description: string; autoChoose?: boolean; disabled?: boolean; relatedFields?: ReactNode; header?: ReactNode };
+  assetSummary?: {
+    label: string;
+    description: string;
+    autoChoose?: boolean;
+    disabled?: boolean;
+    relatedFields?: ReactNode;
+    header?: ReactNode;
+  };
   value: unknown;
   placeholder?: string;
   onChange: (value: unknown) => void;
@@ -146,7 +141,8 @@ export function FieldRenderer({
   field,
   textPresentation,
   selectPresentation,
-  assetSummary, togglePresentation,
+  assetSummary,
+  togglePresentation,
   value,
   placeholder,
   onChange,
@@ -189,9 +185,7 @@ export function FieldRenderer({
   const shownWarning = shownError ? null : warning;
   const warningId = shownWarning ? `${fieldId}-warning` : undefined;
   const describedBy =
-    [helpId, valueStatusId, errorId, warningId, additionalDescriptionId]
-      .filter(Boolean)
-      .join(" ") || undefined;
+    [helpId, valueStatusId, errorId, warningId, additionalDescriptionId].filter(Boolean).join(" ") || undefined;
   // A list or rich-text field is a group of controls, so it is labelled by a heading
   // rather than wrapping a single input in a <label>.
   const isGroup =
@@ -201,13 +195,17 @@ export function FieldRenderer({
     selectPresentation === "crop";
   const labelId = `${fieldId}-label`;
 
-  const labelRow = (<div className="editor-field-label-row">
+  const labelRow = (
+    <div className="editor-field-label-row">
       {isGroup ? (
         <span className="editor-field-label" id={labelId}>
           {field.label}
           {field.required ? (
             <>
-              <span className="editor-field-req" aria-hidden="true"> *</span>
+              <span className="editor-field-req" aria-hidden="true">
+                {" "}
+                *
+              </span>
               {/* The red asterisk is sighted-only. A group is labelled by this heading via
                   aria-labelledby, and `aria-required` is not a valid state on role="group",
                   so the required state has to live in the group's accessible name. This spoken
@@ -220,17 +218,29 @@ export function FieldRenderer({
       ) : (
         <label className="editor-field-label" htmlFor={fieldId}>
           {field.label}
-          {field.required ? <span className="editor-field-req" aria-hidden="true"> *</span> : null}
+          {field.required ? (
+            <span className="editor-field-req" aria-hidden="true">
+              {" "}
+              *
+            </span>
+          ) : null}
         </label>
       )}
       {info ? <InfoTooltip label={field.label} content={info} descriptionId={helpId} /> : null}
-      </div>);
+    </div>
+  );
   return (
     // The field kind is surfaced to CSS so a dense bento layout can flow short controls (text,
     // URL, date, datetime, toggle) two-up while wide controls (rich text, lists, asset and
     // record pickers) still span the full column. It is a layout hint only; the control itself
     // is unchanged.
-    <div className="editor-field" data-field-kind={field.kind} data-text-presentation={textPresentation} data-toggle-presentation={togglePresentation} data-asset-summary={Boolean(assetSummary) || undefined}>
+    <div
+      className="editor-field"
+      data-field-kind={field.kind}
+      data-text-presentation={textPresentation}
+      data-toggle-presentation={togglePresentation}
+      data-asset-summary={Boolean(assetSummary) || undefined}
+    >
       {!assetSummary ? labelRow : null}
       {control ?? (
         <FieldControl
@@ -275,11 +285,7 @@ export function FieldRenderer({
             {valueStatus}
           </span>
           {resetLabel && onReset ? (
-            <Button
-              variant="ghost"
-              aria-label={`${resetLabel} for ${field.label}`}
-              onClick={onReset}
-            >
+            <Button variant="ghost" aria-label={`${resetLabel} for ${field.label}`} onClick={onReset}>
               {resetLabel}
             </Button>
           ) : null}
@@ -301,10 +307,7 @@ export function FieldRenderer({
         // optional end time was to invent an end time and then delete it (#850). This writes
         // the cleared value the ordinary way, so the next save persists it.
         <div className="editor-field-recovery">
-          <Button
-            aria-label={`Clear this value from ${field.label}`}
-            onClick={() => onChange("")}
-          >
+          <Button aria-label={`Clear this value from ${field.label}`} onClick={() => onChange("")}>
             Clear this value
           </Button>
         </div>
@@ -359,30 +362,55 @@ function AssetField({
   const [localPickerOpen, setLocalPickerOpen] = useState(false);
   const pickerOpen = assetPicker?.open ?? localPickerOpen;
   const setPickerOpen = assetPicker?.onOpenChange ?? setLocalPickerOpen;
-  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(
-    null,
-  );
+  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(null);
   const resolvedAsset = useResolvedMediaAsset(assetId, loadMedia);
-  const displayedAsset =
-    selectedAsset?.id === assetId ? selectedAsset : resolvedAsset;
+  const displayedAsset = selectedAsset?.id === assetId ? selectedAsset : resolvedAsset;
 
   useEffect(() => {
     if (selectedAsset && selectedAsset.id !== assetId) setSelectedAsset(null);
   }, [assetId, selectedAsset]);
 
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (invalid && detailsRef.current) detailsRef.current.open = true; }, [invalid]);
+  useEffect(() => {
+    if (invalid && detailsRef.current) detailsRef.current.open = true;
+  }, [invalid]);
   function summaryWrap(body: ReactNode) {
     if (!assetSummary) return body;
-    return <details ref={detailsRef} className="editor-image-role" data-image-role={field.key}>
-      <summary onClick={() => {
-        if (!assetSummary?.disabled && assetSummary?.autoChoose && !assetId && !detailsRef.current?.open && loadMedia && !mediaPickerUnavailable) setPickerOpen(true);
-      }}><span className="editor-image-role-preview" aria-hidden="true">{displayedAsset ? <img {...mediaImageSources(displayedAsset, 120)} alt="" loading="lazy" decoding="async" /> : <Icon name="image" />}</span>
-        <span><strong>{assetSummary.label}</strong><small>{assetId ? assetSummary.description : "No image selected"}</small></span><Icon name="pencil" /></summary>
-      <fieldset className="editor-readonly-boundary editor-image-role-fields" disabled={assetSummary.disabled}>
-        {assetSummary.header}{body}{assetSummary.relatedFields}
-      </fieldset>
-    </details>;
+    return (
+      <details ref={detailsRef} className="editor-image-role" data-image-role={field.key}>
+        <summary
+          onClick={() => {
+            if (
+              !assetSummary?.disabled &&
+              assetSummary?.autoChoose &&
+              !assetId &&
+              !detailsRef.current?.open &&
+              loadMedia &&
+              !mediaPickerUnavailable
+            )
+              setPickerOpen(true);
+          }}
+        >
+          <span className="editor-image-role-preview" aria-hidden="true">
+            {displayedAsset ? (
+              <img {...mediaImageSources(displayedAsset, 120)} alt="" loading="lazy" decoding="async" />
+            ) : (
+              <Icon name="image" />
+            )}
+          </span>
+          <span>
+            <strong>{assetSummary.label}</strong>
+            <small>{assetId ? assetSummary.description : "No image selected"}</small>
+          </span>
+          <Icon name="pencil" />
+        </summary>
+        <fieldset className="editor-readonly-boundary editor-image-role-fields" disabled={assetSummary.disabled}>
+          {assetSummary.header}
+          {body}
+          {assetSummary.relatedFields}
+        </fieldset>
+      </details>
+    );
   }
   if (!loadMedia) {
     if (mediaPickerUnavailable) {
@@ -401,11 +429,9 @@ function AssetField({
               aria-invalid={invalid || undefined}
               aria-describedby={describedBy}
             />
-            <p className="asset-field-note">
-              Media access is required to change this image.
-            </p>
+            <p className="asset-field-note">Media access is required to change this image.</p>
           </div>
-        </div>
+        </div>,
       );
     }
     return summaryWrap(
@@ -424,11 +450,9 @@ function AssetField({
             aria-describedby={describedBy}
             onChange={(event) => onChange(event.target.value)}
           />
-          <p className="asset-field-note">
-            The media library is not wired in this view.
-          </p>
+          <p className="asset-field-note">The media library is not wired in this view.</p>
         </div>
-      </div>
+      </div>,
     );
   }
 
@@ -449,20 +473,14 @@ function AssetField({
         <div className="asset-field-body">
           <TextInput
             id={fieldId}
-            value={
-              displayedAsset?.name ??
-              (assetId ? "Saved image selected" : "No image selected")
-            }
+            value={displayedAsset?.name ?? (assetId ? "Saved image selected" : "No image selected")}
             readOnly
             aria-required={field.required}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
           />
           <div className="asset-field-actions">
-            <Button
-              aria-label={`${assetId ? "Change" : "Choose"} ${fieldName}`}
-              onClick={() => setPickerOpen(true)}
-            >
+            <Button aria-label={`${assetId ? "Change" : "Choose"} ${fieldName}`} onClick={() => setPickerOpen(true)}>
               {assetId ? "Change image" : "Choose image"}
             </Button>
             {assetId ? (
@@ -500,7 +518,7 @@ function AssetField({
           }}
         />
       ) : null}
-    </>
+    </>,
   );
 }
 
@@ -509,10 +527,7 @@ const ISO_DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})[T ]/i;
 
 function isRealCalendarDate(value: string): boolean {
   const date = new Date(`${value}T00:00:00.000Z`);
-  return (
-    Number.isFinite(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
-  );
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 // The record keeps a stored instant until the editor explicitly changes this control. Project
@@ -524,11 +539,7 @@ function dateControlValue(value: unknown): string {
     return isRealCalendarDate(value) ? value : "";
   }
   const prefix = value.match(ISO_DATE_PREFIX)?.[1];
-  if (
-    prefix === undefined ||
-    !isRealCalendarDate(prefix) ||
-    !Number.isFinite(new Date(value).getTime())
-  ) {
+  if (prefix === undefined || !isRealCalendarDate(prefix) || !Number.isFinite(new Date(value).getTime())) {
     return "";
   }
   return prefix;
@@ -561,15 +572,7 @@ interface DateTimeFieldProps {
 // like it saves a redundant re-seed, and it does for every value that round-trips, but
 // it also suppresses the one that does not, leaving the skipped spring hour showing the
 // time an editor typed while the record holds the hour it was moved to.
-function DateTimeField({
-  field,
-  value,
-  onChange,
-  fieldId,
-  invalid,
-  describedBy,
-  onDraftError,
-}: DateTimeFieldProps) {
+function DateTimeField({ field, value, onChange, fieldId, invalid, describedBy, onDraftError }: DateTimeFieldProps) {
   const projected = instantToStationLocal(value);
   const [draft, setDraft] = useState(projected);
   const [seededFrom, setSeededFrom] = useState(projected);
@@ -650,14 +653,29 @@ function FieldControl({
   bylineAuthorsUnavailable,
   onDraftError,
 }: FieldControlProps) {
-  if (textPresentation) return <Textarea autoGrow singleLine rows={1} id={fieldId} aria-label={field.label}
-    value={String(value ?? "")} maxLength={field.maxLength}
-    placeholder={placeholder ?? (textPresentation === "summary" ? "Add a summary…" : undefined)}
-    aria-required={field.required} aria-invalid={invalid || undefined} aria-describedby={describedBy}
-    onKeyDown={event => {
-      if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
-    }}
-    onChange={event => onChange(event.target.value)} />;
+  if (textPresentation)
+    return (
+      <Textarea
+        autoGrow
+        singleLine
+        rows={1}
+        id={fieldId}
+        aria-label={field.label}
+        value={String(value ?? "")}
+        maxLength={field.maxLength}
+        placeholder={placeholder ?? (textPresentation === "summary" ? "Add a summary…" : undefined)}
+        aria-required={field.required}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }
+        }}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
   switch (field.kind) {
     // The ordered byline (#1040). Its own control, not a generic list: a
     // registered credit is a person chosen from the CMS author identities and
@@ -716,9 +734,7 @@ function FieldControl({
           aria-required={field.required}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
-          onChange={(event) => onChange(
-            event.target.value === "" ? undefined : Number(event.target.value),
-          )}
+          onChange={(event) => onChange(event.target.value === "" ? undefined : Number(event.target.value))}
         />
       );
 
@@ -753,10 +769,34 @@ function FieldControl({
       );
 
     case "select":
-      if (selectPresentation === "crop") return <div id={fieldId} role="group" tabIndex={-1} aria-labelledby={labelId} aria-describedby={describedBy} aria-invalid={invalid || undefined} className="editor-crop-choices">
-        {!(field.options ?? []).some(option => String(option.value) === String(value ?? "")) ? <p role="status">Stored crop: {String(value ?? "Not set")}. Choose a supported crop to change it.</p> : null}
-        {(field.options ?? []).map(option => <Button key={String(option.value)} size="compact" variant="secondary" aria-pressed={option.value === value} onClick={() => onChange(option.value)}><span className="editor-crop-diagram" data-position={String(option.value)} aria-hidden="true" />{option.label}</Button>)}
-      </div>;
+      if (selectPresentation === "crop")
+        return (
+          <div
+            id={fieldId}
+            role="group"
+            tabIndex={-1}
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            aria-invalid={invalid || undefined}
+            className="editor-crop-choices"
+          >
+            {!(field.options ?? []).some((option) => String(option.value) === String(value ?? "")) ? (
+              <p role="status">Stored crop: {String(value ?? "Not set")}. Choose a supported crop to change it.</p>
+            ) : null}
+            {(field.options ?? []).map((option) => (
+              <Button
+                key={String(option.value)}
+                size="compact"
+                variant="secondary"
+                aria-pressed={option.value === value}
+                onClick={() => onChange(option.value)}
+              >
+                <span className="editor-crop-diagram" data-position={String(option.value)} aria-hidden="true" />
+                {option.label}
+              </Button>
+            ))}
+          </div>
+        );
       return (
         <Select
           id={fieldId}
@@ -765,9 +805,7 @@ function FieldControl({
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
           onChange={(event) => {
-            const selected = field.options?.find(
-              (option) => String(option.value) === event.target.value,
-            );
+            const selected = field.options?.find((option) => String(option.value) === event.target.value);
             onChange(selected?.value ?? event.target.value);
           }}
         >
@@ -779,9 +817,7 @@ function FieldControl({
             (#845). Every seeded select already holds one of its own options, so this entry
             appears only where a choice genuinely has not been made yet.
           */}
-          {(field.options ?? []).some(
-            (option) => String(option.value) === String(value ?? ""),
-          ) ? null : (
+          {(field.options ?? []).some((option) => String(option.value) === String(value ?? "")) ? null : (
             <option value="">Choose {field.label.toLowerCase()}</option>
           )}
           {(field.options ?? []).map((option) => (
@@ -829,9 +865,7 @@ function FieldControl({
               <Icon name={field.target === "staff" ? "users" : "file"} />
             </span>
             <span className="record-picker-copy">
-              <strong>
-                {hasRecord ? `Selected ${labels.record}` : `No ${labels.record} selected`}
-              </strong>
+              <strong>{hasRecord ? `Selected ${labels.record}` : `No ${labels.record} selected`}</strong>
               {hasRecord ? (
                 <code>{recordId.trim()}</code>
               ) : (
@@ -859,19 +893,20 @@ function FieldControl({
     // while browsers' native `type="url"` validity rejects them even when the form opts out of
     // native validation. Keep one validation policy and expose its result through aria-invalid.
     default: {
-      if (field.kind === "text" && field.multiline) return (
-        <Textarea
-          id={fieldId}
-          rows={4}
-          value={String(value ?? "")}
-          placeholder={placeholder}
-          maxLength={field.maxLength}
-          aria-required={field.required}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      );
+      if (field.kind === "text" && field.multiline)
+        return (
+          <Textarea
+            id={fieldId}
+            rows={4}
+            value={String(value ?? "")}
+            placeholder={placeholder}
+            maxLength={field.maxLength}
+            aria-required={field.required}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        );
       const type = field.kind === "date" ? "date" : "text";
       return (
         <TextInput
@@ -906,11 +941,7 @@ interface ListFieldProps {
 }
 
 function ListField(props: ListFieldProps) {
-  return props.field.itemFields ? (
-    <StructuredListField {...props} />
-  ) : (
-    <TagListField {...props} />
-  );
+  return props.field.itemFields ? <StructuredListField {...props} /> : <TagListField {...props} />;
 }
 
 // A scalar list is a short ordered token set, not a stack of record forms. Keep its stored
@@ -963,7 +994,7 @@ function TagListField({
   }
 
   function canonicalTerm(raw: string) {
-    return termSuggestions?.values.find(value => editorialTermKey(value) === editorialTermKey(raw)) ?? raw.trim();
+    return termSuggestions?.values.find((value) => editorialTermKey(value) === editorialTermKey(raw)) ?? raw.trim();
   }
 
   function appendTerms(values: string[]) {
@@ -1054,82 +1085,86 @@ function TagListField({
         </div>
       )}
       <div className="editor-tag-entry">
-        {termSuggestions ? <TokenInput
-          label={`New ${itemName}`}
-          announceSuggestions={termSuggestions.ready}
-          onSubmitEntry={() => addTag()}
-          onPasteEntries={appendTerms}
-          inputId={`${fieldId}-new-${itemName}`}
-          inputRef={inputRef}
-          ariaDescribedBy={describedBy}
-          ariaInvalid={invalid}
-          draft={draft}
-          onDraftChange={value => {
-            setDraft(value);
-            if (value) setNotice("");
-          }}
-          tokens={[]}
-          maxLength={Number.MAX_SAFE_INTEGER}
-          onChange={tokens => appendTerms(tokens.map(token => token.value))}
-          suggestions={termSuggestions.values.filter(value => !items.some(item => editorialTermKey(item) === editorialTermKey(value)))}
-          suggestionsNote={termSuggestions.note}
-          placeholder={`Add ${itemName}…`}
-        /> : (
-        <input
-          ref={inputRef}
-          id={`${fieldId}-new-${itemName}`}
-          className="field-control editor-tag-input"
-          value={draft}
-          aria-label={`New ${itemName}`}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedBy}
-          autoComplete="off"
-          onChange={(event) => {
-            setDraft(event.target.value);
-            if (notice) setNotice("");
-          }}
-          onPaste={(event) => {
-            const pasted = event.clipboardData.getData("text");
-            const start = event.currentTarget.selectionStart ?? draft.length;
-            const end = event.currentTarget.selectionEnd ?? draft.length;
-            const composed = `${draft.slice(0, start)}${pasted}${draft.slice(end)}`;
-            if (!/[,\n]/.test(composed)) return;
+        {termSuggestions ? (
+          <TokenInput
+            label={`New ${itemName}`}
+            announceSuggestions={termSuggestions.ready}
+            onSubmitEntry={() => addTag()}
+            onPasteEntries={appendTerms}
+            inputId={`${fieldId}-new-${itemName}`}
+            inputRef={inputRef}
+            ariaDescribedBy={describedBy}
+            ariaInvalid={invalid}
+            draft={draft}
+            onDraftChange={(value) => {
+              setDraft(value);
+              if (value) setNotice("");
+            }}
+            tokens={[]}
+            maxLength={Number.MAX_SAFE_INTEGER}
+            onChange={(tokens) => appendTerms(tokens.map((token) => token.value))}
+            suggestions={termSuggestions.values.filter(
+              (value) => !items.some((item) => editorialTermKey(item) === editorialTermKey(value)),
+            )}
+            suggestionsNote={termSuggestions.note}
+            placeholder={`Add ${itemName}…`}
+          />
+        ) : (
+          <input
+            ref={inputRef}
+            id={`${fieldId}-new-${itemName}`}
+            className="field-control editor-tag-input"
+            value={draft}
+            aria-label={`New ${itemName}`}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedBy}
+            autoComplete="off"
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (notice) setNotice("");
+            }}
+            onPaste={(event) => {
+              const pasted = event.clipboardData.getData("text");
+              const start = event.currentTarget.selectionStart ?? draft.length;
+              const end = event.currentTarget.selectionEnd ?? draft.length;
+              const composed = `${draft.slice(0, start)}${pasted}${draft.slice(end)}`;
+              if (!/[,\n]/.test(composed)) return;
 
-            event.preventDefault();
-            const existing = new Set(
-              items.map((item) => item.trim().toLocaleLowerCase("en-US")),
-            );
-            const added: string[] = [];
-            for (const candidate of composed.split(/[,\n]+/)) {
-              const next = candidate.trim();
-              const key = next.toLocaleLowerCase("en-US");
-              if (next === "" || existing.has(key)) continue;
-              existing.add(key);
-              added.push(next);
-            }
+              event.preventDefault();
+              const existing = new Set(items.map((item) => item.trim().toLocaleLowerCase("en-US")));
+              const added: string[] = [];
+              for (const candidate of composed.split(/[,\n]+/)) {
+                const next = candidate.trim();
+                const key = next.toLocaleLowerCase("en-US");
+                if (next === "" || existing.has(key)) continue;
+                existing.add(key);
+                added.push(next);
+              }
 
-            setDraft("");
-            if (added.length === 0) {
-              setNotice(`No new ${field.label.toLowerCase()} added.`);
-              return;
-            }
-            onChange([...items, ...added]);
-            setNotice(
-              added.length === 1
-                ? `${added[0]} added.`
-                : `${added.length} ${field.label.toLowerCase()} added.`,
-            );
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            addTag();
-          }}
-        />
+              setDraft("");
+              if (added.length === 0) {
+                setNotice(`No new ${field.label.toLowerCase()} added.`);
+                return;
+              }
+              onChange([...items, ...added]);
+              setNotice(
+                added.length === 1 ? `${added[0]} added.` : `${added.length} ${field.label.toLowerCase()} added.`,
+              );
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              addTag();
+            }}
+          />
         )}
         <ActionControl action="add-item" label={addLabel(field.label)} onClick={() => addTag()} />
       </div>
-      {termSuggestions ? <p className="editor-field-help muted" role={termSuggestions.ready ? undefined : "status"}>{termSuggestions.note}</p> : null}
+      {termSuggestions ? (
+        <p className="editor-field-help muted" role={termSuggestions.ready ? undefined : "status"}>
+          {termSuggestions.note}
+        </p>
+      ) : null}
       {notice ? (
         <p className="editor-field-help editor-tag-notice" role="status" aria-live="polite">
           {notice}
@@ -1164,8 +1199,7 @@ function StructuredListField({
     pendingFocusIndex.current = null;
     (index < 0 ? addRef.current : removeRefs.current[index])?.focus();
   }, [items.length]);
-  const atLimit =
-    typeof field.maxItems === "number" && items.length >= field.maxItems;
+  const atLimit = typeof field.maxItems === "number" && items.length >= field.maxItems;
 
   // Stable per-row keys, held in lockstep with `items`. Every structural change below
   // updates both arrays together; a content edit (replaceAt) keeps the row's key, so its
@@ -1198,7 +1232,7 @@ function StructuredListField({
     const item = (current.items[index] ?? {}) as Record<string, unknown>;
     const updated = change(item);
     if (item === updated) return;
-    const next = current.items.map((value, i) => i === index ? updated : value);
+    const next = current.items.map((value, i) => (i === index ? updated : value));
     currentRows.current = { ...current, items: next };
     current.onChange(next);
   }
@@ -1238,31 +1272,33 @@ function StructuredListField({
       // the save's first-invalid focus sends here; a plain div silently drops that focus.
       tabIndex={invalid ? -1 : undefined}
     >
-      {items.length === 0 ? (
-        <p className="editor-field-help muted">Nothing added yet.</p>
-      ) : null}
+      {items.length === 0 ? <p className="editor-field-help muted">Nothing added yet.</p> : null}
       {items.map((item, index) => (
         <div className="editor-list-item" key={rowKeys[index]}>
           <div className="editor-list-item-body">
-            {renderListItem ? renderListItem({ item: (item ?? {}) as Record<string, unknown>, id: `${fieldId}-${rowKeys[index]}`,
-              index, update: change => updateRow(rowKeys[index], change) }) : itemFields.map((sub) => (
-              <FieldRenderer
-                key={sub.key}
-                field={{ ...sub, required: fieldIsRequired(sub, (item ?? {}) as Record<string, unknown>) }}
-                value={(item as Record<string, unknown>)?.[sub.key]}
-                onChange={(subValue) =>
-                  replaceAt(index, { ...(item as Record<string, unknown>), [sub.key]: subValue })
-                }
-                fieldId={`${fieldId}-${index}-${sub.key}`}
-                warning={recommendedFieldWarning(
-                  sub,
-                  (item as Record<string, unknown>)?.[sub.key],
-                  { siblings: (item ?? {}) as Record<string, unknown> },
-                )}
-                loadMedia={loadMedia}
-                mediaPickerUnavailable={mediaPickerUnavailable}
-              />
-            ))}
+            {renderListItem
+              ? renderListItem({
+                  item: (item ?? {}) as Record<string, unknown>,
+                  id: `${fieldId}-${rowKeys[index]}`,
+                  index,
+                  update: (change) => updateRow(rowKeys[index], change),
+                })
+              : itemFields.map((sub) => (
+                  <FieldRenderer
+                    key={sub.key}
+                    field={{ ...sub, required: fieldIsRequired(sub, (item ?? {}) as Record<string, unknown>) }}
+                    value={(item as Record<string, unknown>)?.[sub.key]}
+                    onChange={(subValue) =>
+                      replaceAt(index, { ...(item as Record<string, unknown>), [sub.key]: subValue })
+                    }
+                    fieldId={`${fieldId}-${index}-${sub.key}`}
+                    warning={recommendedFieldWarning(sub, (item as Record<string, unknown>)?.[sub.key], {
+                      siblings: (item ?? {}) as Record<string, unknown>,
+                    })}
+                    loadMedia={loadMedia}
+                    mediaPickerUnavailable={mediaPickerUnavailable}
+                  />
+                ))}
           </div>
           <div className="editor-list-item-controls">
             <ActionControl
@@ -1282,7 +1318,9 @@ function StructuredListField({
               label="Remove"
               variant="ghost"
               accessibleName={`Remove ${field.label} ${index + 1}`}
-              ref={(node) => { removeRefs.current[index] = node; }}
+              ref={(node) => {
+                removeRefs.current[index] = node;
+              }}
               onClick={() => removeAt(index)}
             />
           </div>

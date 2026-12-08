@@ -9,8 +9,8 @@ export function galleryMediaCorpusLoader(loadMedia: (query: MediaListQuery) => P
     const { records } = await loadMedia({ ...DEFAULT_MEDIA_QUERY });
     if (records.length > 5000) throw new Error("Fixture corpus exceeds the media scan limit");
     const ordered = records
-      .filter(asset => cursor === undefined || asset.id > cursor)
-      .sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+      .filter((asset) => cursor === undefined || asset.id > cursor)
+      .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
     const page = ordered.slice(0, limit);
     return {
       success: true,

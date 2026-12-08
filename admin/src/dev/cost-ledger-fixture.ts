@@ -134,13 +134,7 @@ const base: CostLedgerView = {
     { id: "2026-09", status: "open" },
   ],
   hardware: {
-    machines: [
-      "node-services",
-      "node-compute",
-      "node-gpu-a",
-      "node-gpu-b",
-      "node-offsite",
-    ].map((id) => ({
+    machines: ["node-services", "node-compute", "node-gpu-a", "node-gpu-b", "node-offsite"].map((id) => ({
       id,
       label: id,
       purchaseCents: 220000,
@@ -166,14 +160,7 @@ export function costLedgerFixture(mode: string | null = null): CostLedgerView {
           ? "Shared infrastructure with a long service name for readability checks"
           : `Sanitized service ${index + 1}`,
       notes: "A long sanitized billing note. ".repeat(12),
-      monthlyCents:
-        index < 3
-          ? null
-          : index === 3
-            ? -12345
-            : index === 4
-              ? 987654
-              : index * 125,
+      monthlyCents: index < 3 ? null : index === 3 ? -12345 : index === 4 ? 987654 : index * 125,
       state: (index < 3 ? "blank" : "known") as "blank" | "known",
     })),
   );
@@ -229,17 +216,13 @@ export function costLedgerFixture(mode: string | null = null): CostLedgerView {
   view.yearToDateCents = view.monthlyCents;
   view.yearToDateMonths = mode === "empty" ? 0 : 1;
   view.knownLineCount = known.length;
-  view.blankLineCount = view.lines.filter(
-    (line) => line.state === "blank",
-  ).length;
+  view.blankLineCount = view.lines.filter((line) => line.state === "blank").length;
   for (const [field, totals] of [
     ["category", view.byCategory],
     ["project", view.byProject],
   ] as const) {
     for (const key of Object.keys(totals))
-      totals[key] = known
-        .filter((line) => line[field] === key)
-        .reduce((sum, line) => sum + line.monthlyCents!, 0);
+      totals[key] = known.filter((line) => line[field] === key).reduce((sum, line) => sum + line.monthlyCents!, 0);
   }
   return view;
 }

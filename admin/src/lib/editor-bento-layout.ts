@@ -46,10 +46,7 @@ function isZone(value: unknown): value is BentoZone {
   return value === "main" || value === "side";
 }
 
-export function isPanelAllowedInZone(
-  def: BentoPanelDef,
-  zone: BentoZone,
-): boolean {
+export function isPanelAllowedInZone(def: BentoPanelDef, zone: BentoZone): boolean {
   return def.allowedZones === undefined || def.allowedZones.includes(zone);
 }
 
@@ -97,15 +94,12 @@ export function movePanel(
   });
 
   const clamped =
-    indexInZone === undefined
-      ? zonePositions.length
-      : Math.max(0, Math.min(indexInZone, zonePositions.length));
+    indexInZone === undefined ? zonePositions.length : Math.max(0, Math.min(indexInZone, zonePositions.length));
 
   let insertAt: number;
   if (clamped >= zonePositions.length) {
     // After the last same-zone panel, or — if the zone is empty — at the very end of the list.
-    insertAt =
-      zonePositions.length === 0 ? without.length : zonePositions[zonePositions.length - 1] + 1;
+    insertAt = zonePositions.length === 0 ? without.length : zonePositions[zonePositions.length - 1] + 1;
   } else {
     insertAt = zonePositions[clamped];
   }
@@ -131,11 +125,7 @@ export function reorderPanel(
   return movePanel(layout, defs, id, entry.zone, target);
 }
 
-export function setPanelCollapsed(
-  layout: BentoLayout,
-  id: string,
-  collapsed: boolean,
-): BentoPanelState[] {
+export function setPanelCollapsed(layout: BentoLayout, id: string, collapsed: boolean): BentoPanelState[] {
   return layout.map((panel) => (panel.id === id ? { ...panel, collapsed } : { ...panel }));
 }
 
@@ -157,12 +147,8 @@ export function reconcileBentoLayout(
     seen.add(entry.id);
     result.push({
       id: entry.id,
-      zone:
-        isZone(entry.zone) && isPanelAllowedInZone(def, entry.zone)
-          ? entry.zone
-          : defaultZoneForPanel(def),
-      collapsed:
-        typeof entry.collapsed === "boolean" ? entry.collapsed : def.defaultCollapsed ?? false,
+      zone: isZone(entry.zone) && isPanelAllowedInZone(def, entry.zone) ? entry.zone : defaultZoneForPanel(def),
+      collapsed: typeof entry.collapsed === "boolean" ? entry.collapsed : (def.defaultCollapsed ?? false),
     });
   }
 
@@ -191,9 +177,7 @@ export function reconcileBentoLayout(
 }
 
 export function serializeBentoLayout(layout: BentoLayout): string {
-  return JSON.stringify(
-    layout.map((panel) => ({ id: panel.id, zone: panel.zone, collapsed: panel.collapsed })),
-  );
+  return JSON.stringify(layout.map((panel) => ({ id: panel.id, zone: panel.zone, collapsed: panel.collapsed })));
 }
 
 // Read a persisted layout back leniently: a JSON string or an already-parsed value is accepted, and

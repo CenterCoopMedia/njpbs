@@ -6,29 +6,16 @@ import type {
   MutateMediaCategoryRequest,
   MutateMediaCategoryResponse,
 } from "../lib/functions";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Panel,
-  StatusBadge,
-  Textarea,
-  TextInput,
-} from "./ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Panel, StatusBadge, Textarea, TextInput } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 
 export interface MediaCategorySettingsTransport {
   load: () => Promise<ListMediaCategoriesResponse>;
-  mutate: (
-    request: MutateMediaCategoryRequest,
-    etag?: string,
-  ) => Promise<MutateMediaCategoryResponse>;
+  mutate: (request: MutateMediaCategoryRequest, etag?: string) => Promise<MutateMediaCategoryResponse>;
 }
 
 type LoadState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; categories: MediaCategoryDefinition[] };
+  { status: "loading" } | { status: "error" } | { status: "ready"; categories: MediaCategoryDefinition[] };
 
 function sortCategories(categories: MediaCategoryDefinition[]) {
   return [...categories].sort(
@@ -39,20 +26,11 @@ function sortCategories(categories: MediaCategoryDefinition[]) {
   );
 }
 
-function replaceCategory(
-  categories: MediaCategoryDefinition[],
-  category: MediaCategoryDefinition,
-) {
-  return sortCategories([
-    ...categories.filter((candidate) => candidate.id !== category.id),
-    category,
-  ]);
+function replaceCategory(categories: MediaCategoryDefinition[], category: MediaCategoryDefinition) {
+  return sortCategories([...categories.filter((candidate) => candidate.id !== category.id), category]);
 }
 
-export function MediaCategorySettings({
-  load,
-  mutate,
-}: MediaCategorySettingsTransport) {
+export function MediaCategorySettings({ load, mutate }: MediaCategorySettingsTransport) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -69,9 +47,15 @@ export function MediaCategorySettings({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const editing = state.status === "ready" ? state.categories.find(category => category.id === editingId) : undefined;
-  useSettingsDirty(Boolean((creating && (newId || newLabel || newDescription || newOrder !== "100")) ||
-    (editing && (label !== editing.label || description !== (editing.description ?? "") || order !== String(editing.order)))), saving);
+  const editing = state.status === "ready" ? state.categories.find((category) => category.id === editingId) : undefined;
+  useSettingsDirty(
+    Boolean(
+      (creating && (newId || newLabel || newDescription || newOrder !== "100")) ||
+      (editing &&
+        (label !== editing.label || description !== (editing.description ?? "") || order !== String(editing.order))),
+    ),
+    saving,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -101,10 +85,7 @@ export function MediaCategorySettings({
     setNotice(null);
   }
 
-  async function runMutation(
-    request: MutateMediaCategoryRequest,
-    etag?: string,
-  ): Promise<boolean> {
+  async function runMutation(request: MutateMediaCategoryRequest, etag?: string): Promise<boolean> {
     if (saving || state.status !== "ready") return false;
     setSaving(true);
     setError(null);
@@ -118,11 +99,7 @@ export function MediaCategorySettings({
       setEditingId(null);
       setConfirmingArchive(null);
       setCreating(false);
-      setNotice(
-        response.changed
-          ? "Media category saved."
-          : "No category changes were needed.",
-      );
+      setNotice(response.changed ? "Media category saved." : "No category changes were needed.");
       return true;
     } catch (mutationError) {
       const status =
@@ -142,10 +119,7 @@ export function MediaCategorySettings({
     }
   }
 
-  async function saveEdit(
-    event: FormEvent<HTMLFormElement>,
-    category: MediaCategoryDefinition,
-  ) {
+  async function saveEdit(event: FormEvent<HTMLFormElement>, category: MediaCategoryDefinition) {
     event.preventDefault();
     const nextOrder = Number(order);
     if (!Number.isSafeInteger(nextOrder) || nextOrder < 0) {
@@ -215,8 +189,8 @@ export function MediaCategorySettings({
           <span className="eyebrow">Media library</span>
           <h2 id="media-category-settings-heading">Managed categories</h2>
           <p>
-            Category IDs stay fixed because they scope permissions and storage. Labels,
-            descriptions and order can change without moving media files.
+            Category IDs stay fixed because they scope permissions and storage. Labels, descriptions and order can
+            change without moving media files.
           </p>
         </div>
         {!creating ? (
@@ -247,12 +221,7 @@ export function MediaCategorySettings({
           </label>
           <label>
             Label
-            <TextInput
-              value={newLabel}
-              maxLength={80}
-              required
-              onChange={(event) => setNewLabel(event.target.value)}
-            />
+            <TextInput value={newLabel} maxLength={80} required onChange={(event) => setNewLabel(event.target.value)} />
           </label>
           <label>
             Order
@@ -293,10 +262,7 @@ export function MediaCategorySettings({
         {state.categories.map((category) => (
           <li key={category.id}>
             {editingId === category.id ? (
-              <form
-                className="media-category-form"
-                onSubmit={(event) => saveEdit(event, category)}
-              >
+              <form className="media-category-form" onSubmit={(event) => saveEdit(event, category)}>
                 <div>
                   <strong>{category.id}</strong>
                   {category.reserved ? <StatusBadge tone="neutral">Reserved</StatusBadge> : null}
@@ -368,31 +334,19 @@ export function MediaCategorySettings({
                         <Button
                           variant="danger"
                           disabled={saving}
-                          onClick={() =>
-                            void runMutation(
-                              { action: "archive", id: category.id },
-                              category.etag,
-                            )
-                          }
+                          onClick={() => void runMutation({ action: "archive", id: category.id }, category.etag)}
                         >
                           Confirm archive
                         </Button>
                         <Button onClick={() => setConfirmingArchive(null)}>Cancel</Button>
                       </>
                     ) : (
-                      <Button onClick={() => setConfirmingArchive(category.id)}>
-                        Archive
-                      </Button>
+                      <Button onClick={() => setConfirmingArchive(category.id)}>Archive</Button>
                     )
                   ) : !category.reserved ? (
                     <Button
                       disabled={saving}
-                      onClick={() =>
-                        void runMutation(
-                          { action: "restore", id: category.id },
-                          category.etag,
-                        )
-                      }
+                      onClick={() => void runMutation({ action: "restore", id: category.id }, category.etag)}
                     >
                       Restore
                     </Button>

@@ -29,13 +29,7 @@ import "../../../packages/content-core/src/nj-decides.css";
 import { PUBLIC_SITE_ORIGIN } from "../../../packages/content-core/src/public-pages";
 import { STATION_TIME_ZONE } from "../../../packages/content-core/src/station-time";
 import type { EditorField } from "../../../packages/content-core/src/editor-admin";
-import {
-  AsyncActionButton,
-  Button,
-  buttonClassName,
-  InlineMessage,
-  Panel,
-} from "./ui/Primitives";
+import { AsyncActionButton, Button, buttonClassName, InlineMessage, Panel } from "./ui/Primitives";
 import { FieldRenderer } from "./FieldRenderer";
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
@@ -55,15 +49,20 @@ export type PublicHomepageBannerValues = PublicHomepageBannerSettingsValues | Le
 
 function scheduleInstantLabel(value: string): string {
   const instant = new Date(value);
-  return Number.isNaN(instant.getTime()) ? value : new Intl.DateTimeFormat("en-US", {
-    timeZone: STATION_TIME_ZONE, month: "short", day: "numeric", year: "numeric",
-    hour: "numeric", minute: "2-digit", timeZoneName: "short",
-  }).format(instant);
+  return Number.isNaN(instant.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-US", {
+        timeZone: STATION_TIME_ZONE,
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }).format(instant);
 }
 
-function stringFieldMaxBytes(
-  field: "message" | "linkLabel" | "linkHref" | "liveLabel",
-): number {
+function stringFieldMaxBytes(field: "message" | "linkLabel" | "linkHref" | "liveLabel"): number {
   const definition = cmsSettingsSchemaFor(PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, 4)?.fields[field];
   if (!definition || (definition.kind !== "string" && definition.kind !== "safeHref")) {
     throw new Error(`The public homepage banner ${field} schema is invalid.`);
@@ -83,9 +82,7 @@ export interface PublicHomepageBannerSettingsTransport {
   save: (
     request: SaveSettingsRequest<PublicHomepageBannerValues>,
   ) => Promise<MutateSettingsResponse<PublicHomepageBannerValues>>;
-  publish: (
-    request: PublishSettingsRequest,
-  ) => Promise<MutateSettingsResponse<PublicHomepageBannerValues>>;
+  publish: (request: PublishSettingsRequest) => Promise<MutateSettingsResponse<PublicHomepageBannerValues>>;
 }
 
 interface ContentDraft {
@@ -123,10 +120,7 @@ interface ReadySettings {
   published: CmsSettingsPublishedSnapshot<PublicHomepageBannerValues> | null;
 }
 
-type LoadState =
-  | { status: "loading" }
-  | { status: "error" }
-  | ReadySettings;
+type LoadState = { status: "loading" } | { status: "error" } | ReadySettings;
 
 type ActionState =
   | { type: "idle" }
@@ -193,11 +187,17 @@ const LINK_HREF_FIELD: EditorField = {
 };
 
 const SECOND_LINK_LABEL_FIELD: EditorField = {
-  key: "secondLinkLabel", label: "Second link label", kind: "text", required: false,
+  key: "secondLinkLabel",
+  label: "Second link label",
+  kind: "text",
+  required: false,
   help: "Optional. Add up to two links, shown side by side and wrapped on phones. Fill in the first link before adding the second.",
 };
 const SECOND_LINK_HREF_FIELD: EditorField = {
-  key: "secondLinkHref", label: "Second link URL", kind: "url", required: false,
+  key: "secondLinkHref",
+  label: "Second link URL",
+  kind: "url",
+  required: false,
   help: "Add a safe public URL with the second label, or leave both second link fields blank to remove it.",
 };
 
@@ -297,14 +297,16 @@ function draftFromValues({ njDecides, standard, election }: PublicHomepageBanner
   };
 }
 
-function valuesEqual(
-  left: PublicHomepageBannerSettingsValues,
-  right: PublicHomepageBannerSettingsValues,
-): boolean {
-  return JSON.stringify(canonicalValues(draftFromValues(left))) === JSON.stringify(canonicalValues(draftFromValues(right)));
+function valuesEqual(left: PublicHomepageBannerSettingsValues, right: PublicHomepageBannerSettingsValues): boolean {
+  return (
+    JSON.stringify(canonicalValues(draftFromValues(left))) === JSON.stringify(canonicalValues(draftFromValues(right)))
+  );
 }
 
-function validationErrors(mode: "standard" | "election", values: StandardHomepageBannerContent | ElectionHomepageBannerContent): ValidationErrors {
+function validationErrors(
+  mode: "standard" | "election",
+  values: StandardHomepageBannerContent | ElectionHomepageBannerContent,
+): ValidationErrors {
   const error = validateHomepageBannerContent(mode === "standard" ? "standardWithPresentation" : mode, values);
   const errors: ValidationErrors = {};
   if (!error) return errors;
@@ -330,8 +332,9 @@ function validationErrors(mode: "standard" | "election", values: StandardHomepag
   } else if (error.startsWith("secondLinkHref")) {
     errors.secondLinkHref = error.includes("absolute address")
       ? "Enter an absolute URL or a path that starts with /."
-      : error.includes("safe link") ? "Enter a safe second link URL."
-      : `Enter a second link URL of no more than ${PUBLIC_HOMEPAGE_BANNER_LINK_HREF_BYTES} bytes.`;
+      : error.includes("safe link")
+        ? "Enter a safe second link URL."
+        : `Enter a second link URL of no more than ${PUBLIC_HOMEPAGE_BANNER_LINK_HREF_BYTES} bytes.`;
   } else if (error.startsWith("liveLabel")) {
     errors.liveLabel = `Enter a live label of no more than ${PUBLIC_HOMEPAGE_BANNER_LIVE_LABEL_BYTES} bytes.`;
   } else if (error.startsWith("startsAt")) {
@@ -359,10 +362,7 @@ function isValid(errors: ValidationErrors): boolean {
   return Object.keys(errors).length === 0;
 }
 
-function valuesFromUnknown(
-  value: unknown,
-  schema: CmsSettingsSchema,
-): PublicHomepageBannerValues {
+function valuesFromUnknown(value: unknown, schema: CmsSettingsSchema): PublicHomepageBannerValues {
   if (validateCmsSettingsValues(schema, value)) {
     throw new Error("The homepage banner setting is invalid.");
   }
@@ -373,24 +373,18 @@ function schemaForVersion(schemaVersion: unknown): CmsSettingsSchema {
   if (!Number.isSafeInteger(schemaVersion)) {
     throw new Error("The homepage banner schema version is invalid.");
   }
-  const schema = cmsSettingsSchemaFor(
-    PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
-    Number(schemaVersion),
-  );
+  const schema = cmsSettingsSchemaFor(PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, Number(schemaVersion));
   if (!schema) throw new Error("The homepage banner schema version is invalid.");
   return schema;
 }
 
-function publishedFromUnknown(
-  value: unknown,
-): CmsSettingsPublishedSnapshot<PublicHomepageBannerValues> | null {
+function publishedFromUnknown(value: unknown): CmsSettingsPublishedSnapshot<PublicHomepageBannerValues> | null {
   if (value === undefined) return null;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("The published homepage banner setting is invalid.");
   }
   const record = value as Record<string, unknown>;
-  const publishedAt =
-    typeof record.publishedAt === "string" ? new Date(record.publishedAt) : null;
+  const publishedAt = typeof record.publishedAt === "string" ? new Date(record.publishedAt) : null;
   if (
     !Number.isSafeInteger(record.schemaVersion) ||
     !Number.isSafeInteger(record.sourceVersion) ||
@@ -409,9 +403,7 @@ function publishedFromUnknown(
   };
 }
 
-function readyFromResponse(
-  response: GetSettingsResponse<PublicHomepageBannerValues>,
-): ReadySettings {
+function readyFromResponse(response: GetSettingsResponse<PublicHomepageBannerValues>): ReadySettings {
   if (!response.found) {
     return {
       status: "ready",
@@ -441,9 +433,7 @@ function readyFromResponse(
   };
 }
 
-function readyFromMutation(
-  response: MutateSettingsResponse<PublicHomepageBannerValues>,
-): ReadySettings {
+function readyFromMutation(response: MutateSettingsResponse<PublicHomepageBannerValues>): ReadySettings {
   return readyFromResponse({
     success: true,
     found: true,
@@ -487,17 +477,26 @@ export function PublicHomepageBannerSettings({
     if (!loadAppearance) return;
     let cancelled = false;
     setAppearanceError(false);
-    void loadAppearance().then(value => { if (!cancelled) setAppearance(value); })
-      .catch(() => { if (!cancelled) setAppearanceError(true); });
-    return () => { cancelled = true; };
+    void loadAppearance()
+      .then((value) => {
+        if (!cancelled) setAppearance(value);
+      })
+      .catch(() => {
+        if (!cancelled) setAppearanceError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [loadAppearance, attempt]);
   const [loadState, setLoadState] = useState<LoadState>({ status: "loading" });
   const [draft, setDraft] = useState<BannerDraft>(draftFromValues(DEFAULT_VALUES));
   const [dateDraftErrors, setDateDraftErrors] = useState<DateDraftErrors>({});
   const [pending, setPending] = useState<"save" | "publish" | null>(null);
   const [actionState, setActionState] = useState<ActionState>({ type: "idle" });
-  const { publication, observe, retry, retrying, refresh, needsRefresh } = useSettingsPublication(load,
-    (sourceVersion) => publish({ id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, baseVersion: sourceVersion }));
+  const { publication, observe, retry, retrying, refresh, needsRefresh } = useSettingsPublication(
+    load,
+    (sourceVersion) => publish({ id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, baseVersion: sourceVersion }),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -514,7 +513,6 @@ export function PublicHomepageBannerSettings({
         setDraft(draftFromValues(loaded.values));
         setDateDraftErrors({});
         setLoadState(loaded);
-
       })
       .catch(() => {
         if (!cancelled) setLoadState({ status: "error" });
@@ -526,27 +524,31 @@ export function PublicHomepageBannerSettings({
 
   function edit(update: (current: BannerDraft) => BannerDraft) {
     setDraft(update);
-    setActionState((current) =>
-      current.type === "conflict" ? current : { type: "idle" },
-    );
+    setActionState((current) => (current.type === "conflict" ? current : { type: "idle" }));
   }
 
   const mode = draft.njDecides ? "election" : "standard";
   const content = draft[mode];
   const election = draft.election;
   const draftValues = canonicalValues(draft);
-  const standardErrors = { ...validationErrors("standard", draftValues.standard), ...(!draft.njDecides ? dateDraftErrors : {}) };
-  const electionErrors = { ...validationErrors("election", draftValues.election), ...(draft.njDecides ? dateDraftErrors : {}) };
+  const standardErrors = {
+    ...validationErrors("standard", draftValues.standard),
+    ...(!draft.njDecides ? dateDraftErrors : {}),
+  };
+  const electionErrors = {
+    ...validationErrors("election", draftValues.election),
+    ...(draft.njDecides ? dateDraftErrors : {}),
+  };
   const errors = draft.njDecides ? electionErrors : standardErrors;
   const otherModeErrors = draft.njDecides ? standardErrors : electionErrors;
   const valid = isValid(standardErrors) && isValid(electionErrors);
 
   function editContent(update: Partial<ScheduledDraft>) {
-    edit(current => ({ ...current, [mode]: { ...current[mode], ...update } }));
+    edit((current) => ({ ...current, [mode]: { ...current[mode], ...update } }));
   }
 
   function editElection(update: Partial<ElectionDraft>) {
-    edit(current => ({ ...current, election: { ...current.election, ...update } }));
+    edit((current) => ({ ...current, election: { ...current.election, ...update } }));
   }
 
   function adopt(ready: ReadySettings) {
@@ -555,10 +557,7 @@ export function PublicHomepageBannerSettings({
     setLoadState(ready);
   }
 
-  function reportDateDraftError(
-    field: "startsAt" | "endsAt",
-    message: string | null,
-  ) {
+  function reportDateDraftError(field: "startsAt" | "endsAt", message: string | null) {
     setDateDraftErrors((current) => {
       if (message === (current[field] ?? null)) return current;
       const next = { ...current };
@@ -606,31 +605,32 @@ export function PublicHomepageBannerSettings({
     setPending("publish");
     setActionState({ type: "idle" });
     try {
-      const response = await publish({ id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
-        baseVersion: loadState.version });
+      const response = await publish({ id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, baseVersion: loadState.version });
       const published = readyFromMutation(response);
-      if (!published.published || !response.publication) throw new Error("The settings publication receipt is missing.");
+      if (!published.published || !response.publication)
+        throw new Error("The settings publication receipt is missing.");
       adopt(published);
       observe(response.publication);
     } catch (error) {
       const message = settingsPublicationRefusalMessage(error);
-      setActionState(message ? { type: "publish-error", message }
-        : { type: isConflictError(error) ? "conflict" : "publish-error" });
+      setActionState(
+        message ? { type: "publish-error", message } : { type: isConflictError(error) ? "conflict" : "publish-error" },
+      );
     } finally {
       setPending(null);
     }
   }
 
-  useSettingsDirty(loadState.status === "ready" && (!valuesEqual(draftValues, loadState.values) || !isValid(dateDraftErrors)), pending !== null || retrying);
+  useSettingsDirty(
+    loadState.status === "ready" && (!valuesEqual(draftValues, loadState.values) || !isValid(dateDraftErrors)),
+    pending !== null || retrying,
+  );
 
   if (loadState.status === "loading") {
     return (
       <LoadingIndicator
         label="Loading public homepage banner"
-        stages={[
-          "Asking the CMS for the saved banner",
-          "Checking its publication state on the public site",
-        ]}
+        stages={["Asking the CMS for the saved banner", "Checking its publication state on the public site"]}
       />
     );
   }
@@ -655,10 +655,14 @@ export function PublicHomepageBannerSettings({
     !loadState.needsMigrationSave &&
     loadState.version !== null &&
     (!publishedMatchesSaved || !publication);
-  const link = isValid(errors) && values.linkLabel && values.linkHref
-    ? { label: values.linkLabel, href: values.linkHref } : undefined;
-  const secondLink = link && values.secondLinkLabel && values.secondLinkHref
-    ? { label: values.secondLinkLabel, href: values.secondLinkHref } : undefined;
+  const link =
+    isValid(errors) && values.linkLabel && values.linkHref
+      ? { label: values.linkLabel, href: values.linkHref }
+      : undefined;
+  const secondLink =
+    link && values.secondLinkLabel && values.secondLinkHref
+      ? { label: values.secondLinkLabel, href: values.secondLinkHref }
+      : undefined;
   const links = link ? [link, ...(secondLink ? [secondLink] : [])] : [];
   const previewHtml = njDecides
     ? renderNjDecidesBand({
@@ -667,328 +671,425 @@ export function PublicHomepageBannerSettings({
         liveLabel: values.liveLabel,
         links,
       })
-    : renderHomepageAnnouncement({ message: values.message || "Banner message", link, secondLink, colors: standardColors(draft.standard) });
+    : renderHomepageAnnouncement({
+        message: values.message || "Banner message",
+        link,
+        secondLink,
+        colors: standardColors(draft.standard),
+      });
 
   const scheduleHasError = Boolean(errors.startsAt || errors.endsAt || errors.schedule);
-  const scheduleSummary = [content.startsAt && `Starts ${scheduleInstantLabel(content.startsAt)}`, content.endsAt && `Ends ${scheduleInstantLabel(content.endsAt)}`].filter(Boolean).join(" · ") || "No schedule set";
+  const scheduleSummary =
+    [
+      content.startsAt && `Starts ${scheduleInstantLabel(content.startsAt)}`,
+      content.endsAt && `Ends ${scheduleInstantLabel(content.endsAt)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "No schedule set";
 
   return (
     <Panel className="admin-settings-panel settings-public-panel" aria-labelledby="public-homepage-banner-heading">
       <div className="panel-heading">
         <div>
-          <h2 tabIndex={-1} id="public-homepage-banner-heading">Public homepage banner</h2>
+          <h2 tabIndex={-1} id="public-homepage-banner-heading">
+            Public homepage banner
+          </h2>
           <p>Publish a homepage announcement or an NJ Decides band for the full public site.</p>
         </div>
       </div>
 
-      <form className="record-form admin-settings-form public-banner-settings settings-section-layout" onSubmit={saveDraft}>
+      <form
+        className="record-form admin-settings-form public-banner-settings settings-section-layout"
+        onSubmit={saveDraft}
+      >
         <div className="settings-section-fields">
-        <fieldset
-          className="record-field-group settings-card"
-          data-field-group="presentation"
-          disabled={pending !== null}
-        >
-          <legend>
-            Presentation
-            <InfoTooltip
-              label="Presentation"
-              content="Choose the standard homepage announcement or the sitewide NJ Decides band, then choose whether it is on."
-            />
-          </legend>
-          <div className="record-field-group-fields">
-            <FieldRenderer
-              field={MODE_FIELD}
-              fieldId="public-banner-nj-decides"
-              onChange={(value) => edit(current => ({ ...current, njDecides: Boolean(value) }))}
-              togglePresentation="inline"
-              value={draft.njDecides}
-            />
-            <FieldRenderer
-              field={{
-                key: "enabled",
-                label: draft.njDecides
-                  ? "Show NJ Decides band sitewide"
-                  : "Show banner on the homepage",
-                help: draft.njDecides
-                  ? "The schedule can limit when the published band appears."
-                  : "Publication controls when this saved message appears.",
-                kind: "toggle",
-                required: false,
-              }}
-              fieldId="public-banner-enabled"
-              onChange={(value) => editContent({ enabled: Boolean(value) })}
-              togglePresentation="inline"
-              value={content.enabled}
-            />
-          </div>
-        </fieldset>
-
-        <fieldset
-          className="record-field-group settings-card"
-          data-field-group="content"
-          disabled={pending !== null}
-        >
-          <legend>
-            Content
-            <InfoTooltip
-              label="Content"
-              content="Set the public message and up to two links. Each link needs both a label and URL; the second needs the first."
-            />
-          </legend>
-          <div className="record-field-group-fields">
-            {draft.njDecides && <div className="settings-banner-guidance">
-              <p>Leave Message empty to show the NJ Decides logo and any links you add.</p>
-              <Button type="button" disabled={pending !== null} onClick={() => editContent({
-                message: "Find voting information for New Jersey.",
-                linkLabel: "NJ Decides 2026", linkHref: "/nj-decides-2026/",
-              })}>Use suggested election text</Button>
-            </div>}
-            <FieldRenderer
-              error={errors.message}
-              field={{ ...MESSAGE_FIELD, required: !draft.njDecides && content.enabled }}
-              fieldId="public-banner-message"
-              onChange={(value) => editContent({ message: String(value) })}
-              value={content.message}
-              valueStatus={`${utf8Bytes(content.message.trim())} of ${PUBLIC_HOMEPAGE_BANNER_MESSAGE_BYTES} bytes used.`}
-            />
-            <FieldRenderer
-              additionalDescriptionId={errors.linkPair ? "public-banner-link-pair-error" : undefined}
-              error={errors.linkLabel}
-              field={LINK_LABEL_FIELD}
-              fieldId="public-banner-link-label"
-              invalid={Boolean(errors.linkPair)}
-              onChange={(value) => editContent({ linkLabel: String(value) })}
-              value={content.linkLabel}
-            />
-            <FieldRenderer
-              additionalDescriptionId={errors.linkPair ? "public-banner-link-pair-error" : undefined}
-              error={errors.linkHref}
-              field={LINK_HREF_FIELD}
-              fieldId="public-banner-link-href"
-              invalid={Boolean(errors.linkPair)}
-              onChange={(value) => editContent({ linkHref: String(value) })}
-              value={content.linkHref}
-            />
-            <FieldRenderer
-              additionalDescriptionId={errors.secondLinkPair ? "public-banner-second-link-pair-error" : undefined}
-              error={errors.secondLinkLabel}
-              field={SECOND_LINK_LABEL_FIELD}
-              fieldId="public-banner-second-link-label"
-              invalid={Boolean(errors.secondLinkPair)}
-              onChange={(value) => editContent({ secondLinkLabel: String(value) })}
-              value={content.secondLinkLabel}
-            />
-            <FieldRenderer
-              additionalDescriptionId={errors.secondLinkPair ? "public-banner-second-link-pair-error" : undefined}
-              error={errors.secondLinkHref}
-              field={SECOND_LINK_HREF_FIELD}
-              fieldId="public-banner-second-link-href"
-              invalid={Boolean(errors.secondLinkPair)}
-              onChange={(value) => editContent({ secondLinkHref: String(value) })}
-              value={content.secondLinkHref}
-            />
-          </div>
-          {errors.secondLinkPair && <p className="error-text" id="public-banner-second-link-pair-error" role="alert">{errors.secondLinkPair}</p>}
-          {errors.linkPair ? (
-            <p className="error-text" id="public-banner-link-pair-error" role="alert">
-              {errors.linkPair}
-            </p>
-          ) : null}
-        </fieldset>
-
-        {!draft.njDecides && <fieldset className="record-field-group settings-card" disabled={pending !== null}>
-          <legend>Homepage banner colors</legend>
-          <p className="muted">Enter hex colors. Text and links need at least 4.5:1 contrast against the background.</p>
-          <div className="record-field-group-fields">
-            {STANDARD_COLOR_FIELDS.map(({ key, label }) => <FieldRenderer
-              key={key}
-              error={standardErrors[key]}
-              field={{ key, label, help: "", kind: "text", required: false }}
-              fieldId={`public-banner-${key}`}
-              onChange={value => edit(current => ({
-                ...current, standard: { ...current.standard, [key]: String(value) },
-              }))}
-              value={draft.standard[key]}
-            />)}
-          </div>
-          <Button type="button" disabled={Object.keys(standardColors(draft.standard)).length === 0}
-            onClick={() => edit(current => ({
-              ...current, standard: { ...current.standard, ...DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS },
-            }))}>Reset colors</Button>
-        </fieldset>}
-
-        {draft.njDecides && <fieldset
-          className="record-field-group settings-card"
-          data-field-group="nj-decides-details"
-          disabled={pending !== null}
-        >
-          <legend>
-            NJ Decides details
-            <InfoTooltip
-              label="NJ Decides details"
-              content="These optional fields are used only when NJ Decides sitewide mode is on."
-            />
-          </legend>
-          <div className="record-field-group-fields">
-            <FieldRenderer
-              error={electionErrors.liveLabel}
-              field={LIVE_LABEL_FIELD}
-              fieldId="public-banner-live-label"
-              onChange={(value) => editElection({ liveLabel: String(value) })}
-              value={election.liveLabel}
-              valueStatus={`${utf8Bytes(election.liveLabel.trim())} of ${PUBLIC_HOMEPAGE_BANNER_LIVE_LABEL_BYTES} bytes used.`}
-            />
-          </div>
-        </fieldset>}
-        <details className="settings-card settings-schedule" open={scheduleOpen || scheduleHasError}
-          onToggle={event => {
-            if (scheduleHasError && !event.currentTarget.open) event.currentTarget.open = true;
-            setScheduleOpen(event.currentTarget.open);
-          }}>
-          <summary>Schedule · {scheduleSummary}</summary>
-          <fieldset key={mode} disabled={pending !== null}>
-            <legend className="sr-only">Optional schedule</legend>
+          <fieldset
+            className="record-field-group settings-card"
+            data-field-group="presentation"
+            disabled={pending !== null}
+          >
+            <legend>
+              Presentation
+              <InfoTooltip
+                label="Presentation"
+                content="Choose the standard homepage announcement or the sitewide NJ Decides band, then choose whether it is on."
+              />
+            </legend>
             <div className="record-field-group-fields">
-            <FieldRenderer
-              additionalDescriptionId={errors.schedule ? "public-banner-schedule-error" : undefined}
-              error={errors.startsAt}
-              field={STARTS_AT_FIELD}
-              fieldId="public-banner-starts-at"
-              invalid={Boolean(errors.schedule)}
-              onChange={(value) => editContent({ startsAt: String(value) })}
-              onDraftError={(message) => reportDateDraftError("startsAt", message)}
-              value={content.startsAt}
-            />
-            <FieldRenderer
-              additionalDescriptionId={errors.schedule ? "public-banner-schedule-error" : undefined}
-              error={errors.endsAt}
-              field={ENDS_AT_FIELD}
-              fieldId="public-banner-ends-at"
-              invalid={Boolean(errors.schedule)}
-              onChange={(value) => editContent({ endsAt: String(value) })}
-              onDraftError={(message) => reportDateDraftError("endsAt", message)}
-              value={content.endsAt}
-            />
-          </div>
-          {errors.schedule ? (
-            <p className="error-text" id="public-banner-schedule-error" role="alert">
-              {errors.schedule}
-            </p>
-          ) : null}
-        </fieldset>
-        </details>
+              <FieldRenderer
+                field={MODE_FIELD}
+                fieldId="public-banner-nj-decides"
+                onChange={(value) => edit((current) => ({ ...current, njDecides: Boolean(value) }))}
+                togglePresentation="inline"
+                value={draft.njDecides}
+              />
+              <FieldRenderer
+                field={{
+                  key: "enabled",
+                  label: draft.njDecides ? "Show NJ Decides band sitewide" : "Show banner on the homepage",
+                  help: draft.njDecides
+                    ? "The schedule can limit when the published band appears."
+                    : "Publication controls when this saved message appears.",
+                  kind: "toggle",
+                  required: false,
+                }}
+                fieldId="public-banner-enabled"
+                onChange={(value) => editContent({ enabled: Boolean(value) })}
+                togglePresentation="inline"
+                value={content.enabled}
+              />
+            </div>
+          </fieldset>
 
-        {draft.njDecides && <div className="settings-card"><BannerPageExclusions paths={election.excludedPaths} sources={contentSources}
-          disabled={pending !== null} onChange={excludedPaths => editElection({ excludedPaths })} /></div>}
+          <fieldset className="record-field-group settings-card" data-field-group="content" disabled={pending !== null}>
+            <legend>
+              Content
+              <InfoTooltip
+                label="Content"
+                content="Set the public message and up to two links. Each link needs both a label and URL; the second needs the first."
+              />
+            </legend>
+            <div className="record-field-group-fields">
+              {draft.njDecides && (
+                <div className="settings-banner-guidance">
+                  <p>Leave Message empty to show the NJ Decides logo and any links you add.</p>
+                  <Button
+                    type="button"
+                    disabled={pending !== null}
+                    onClick={() =>
+                      editContent({
+                        message: "Find voting information for New Jersey.",
+                        linkLabel: "NJ Decides 2026",
+                        linkHref: "/nj-decides-2026/",
+                      })
+                    }
+                  >
+                    Use suggested election text
+                  </Button>
+                </div>
+              )}
+              <FieldRenderer
+                error={errors.message}
+                field={{ ...MESSAGE_FIELD, required: !draft.njDecides && content.enabled }}
+                fieldId="public-banner-message"
+                onChange={(value) => editContent({ message: String(value) })}
+                value={content.message}
+                valueStatus={`${utf8Bytes(content.message.trim())} of ${PUBLIC_HOMEPAGE_BANNER_MESSAGE_BYTES} bytes used.`}
+              />
+              <FieldRenderer
+                additionalDescriptionId={errors.linkPair ? "public-banner-link-pair-error" : undefined}
+                error={errors.linkLabel}
+                field={LINK_LABEL_FIELD}
+                fieldId="public-banner-link-label"
+                invalid={Boolean(errors.linkPair)}
+                onChange={(value) => editContent({ linkLabel: String(value) })}
+                value={content.linkLabel}
+              />
+              <FieldRenderer
+                additionalDescriptionId={errors.linkPair ? "public-banner-link-pair-error" : undefined}
+                error={errors.linkHref}
+                field={LINK_HREF_FIELD}
+                fieldId="public-banner-link-href"
+                invalid={Boolean(errors.linkPair)}
+                onChange={(value) => editContent({ linkHref: String(value) })}
+                value={content.linkHref}
+              />
+              <FieldRenderer
+                additionalDescriptionId={errors.secondLinkPair ? "public-banner-second-link-pair-error" : undefined}
+                error={errors.secondLinkLabel}
+                field={SECOND_LINK_LABEL_FIELD}
+                fieldId="public-banner-second-link-label"
+                invalid={Boolean(errors.secondLinkPair)}
+                onChange={(value) => editContent({ secondLinkLabel: String(value) })}
+                value={content.secondLinkLabel}
+              />
+              <FieldRenderer
+                additionalDescriptionId={errors.secondLinkPair ? "public-banner-second-link-pair-error" : undefined}
+                error={errors.secondLinkHref}
+                field={SECOND_LINK_HREF_FIELD}
+                fieldId="public-banner-second-link-href"
+                invalid={Boolean(errors.secondLinkPair)}
+                onChange={(value) => editContent({ secondLinkHref: String(value) })}
+                value={content.secondLinkHref}
+              />
+            </div>
+            {errors.secondLinkPair && (
+              <p className="error-text" id="public-banner-second-link-pair-error" role="alert">
+                {errors.secondLinkPair}
+              </p>
+            )}
+            {errors.linkPair ? (
+              <p className="error-text" id="public-banner-link-pair-error" role="alert">
+                {errors.linkPair}
+              </p>
+            ) : null}
+          </fieldset>
 
-      </div>
-      <SettingsInspector>
-        <EditorFrameHeader scope="panel" title="Draft preview" />
-        {loadState.needsMigrationSave && <InlineMessage tone="info">Save the draft before publishing to keep the saved content for both modes.</InlineMessage>}
-        {!isValid(otherModeErrors) && <InlineMessage tone="error">Review the {draft.njDecides ? "standard banner" : "NJ Decides band"} fields before saving.</InlineMessage>}
-        <div
-          className="public-banner-preview"
-          data-enabled={String(values.enabled)}
-          aria-label={njDecides
-            ? "Proposed NJ Decides sitewide banner preview"
-            : "Proposed homepage banner preview"}
-        >
-          <span>{njDecides ? "NJ Decides sitewide preview" : "Homepage preview"}</span>
-          {njDecides && <p className="muted">Sample page: Home. {election.excludedPaths.includes("/")
-            ? "The band is hidden on Home."
-            : "The band can appear here when enabled and within its schedule."}</p>}
-          {!njDecides && (content.startsAt || content.endsAt) &&
-            <p className="muted">The homepage shows this banner only while it is enabled and within its schedule.</p>}
-          {njDecides && appearanceError && <p role="status">Published appearance could not be loaded. This preview uses the approved defaults. Reload settings to try again.</p>}
-          {values.enabled && !(njDecides && election.excludedPaths.includes("/")) ? (
-            <>
-              <SettingsBannerPreview html={previewHtml} variant={njDecides ? "election" : "homepage"} />
-              {!njDecides && links.map(({ label, href }, index) => {
-                const destination = new URL(href, `${PUBLIC_SITE_ORIGIN}/`);
-                const opensNewTab = destination.protocol === "https:" || destination.protocol === "http:";
-                const actionLabel = `Check link: ${label}`;
-                return <a key={index} className={buttonClassName()} href={destination.href}
-                  target={opensNewTab ? "_blank" : undefined} rel={opensNewTab ? "noopener" : undefined}
-                  aria-label={opensNewTab ? `${actionLabel} (opens in new tab)` : undefined}>
-                  <span>{actionLabel}</span>
-                </a>;
-              })}
-            </>
-          ) : (
-            <div>
-              <strong>{values.enabled && njDecides && election.excludedPaths.includes("/")
-                ? "Hidden on Home" : njDecides ? "Hidden from the public site" : "Hidden from the homepage"}</strong>
-              <p>{values.enabled && njDecides && election.excludedPaths.includes("/")
-                ? "The band can still appear on other pages. Save and publish to apply your choices."
-                : njDecides
-                ? "Enable the band to include it in the next publication."
-                : "Enable the banner to include this message in the next publication."}</p>
+          {!draft.njDecides && (
+            <fieldset className="record-field-group settings-card" disabled={pending !== null}>
+              <legend>Homepage banner colors</legend>
+              <p className="muted">
+                Enter hex colors. Text and links need at least 4.5:1 contrast against the background.
+              </p>
+              <div className="record-field-group-fields">
+                {STANDARD_COLOR_FIELDS.map(({ key, label }) => (
+                  <FieldRenderer
+                    key={key}
+                    error={standardErrors[key]}
+                    field={{ key, label, help: "", kind: "text", required: false }}
+                    fieldId={`public-banner-${key}`}
+                    onChange={(value) =>
+                      edit((current) => ({
+                        ...current,
+                        standard: { ...current.standard, [key]: String(value) },
+                      }))
+                    }
+                    value={draft.standard[key]}
+                  />
+                ))}
+              </div>
+              <Button
+                type="button"
+                disabled={Object.keys(standardColors(draft.standard)).length === 0}
+                onClick={() =>
+                  edit((current) => ({
+                    ...current,
+                    standard: { ...current.standard, ...DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS },
+                  }))
+                }
+              >
+                Reset colors
+              </Button>
+            </fieldset>
+          )}
+
+          {draft.njDecides && (
+            <fieldset
+              className="record-field-group settings-card"
+              data-field-group="nj-decides-details"
+              disabled={pending !== null}
+            >
+              <legend>
+                NJ Decides details
+                <InfoTooltip
+                  label="NJ Decides details"
+                  content="These optional fields are used only when NJ Decides sitewide mode is on."
+                />
+              </legend>
+              <div className="record-field-group-fields">
+                <FieldRenderer
+                  error={electionErrors.liveLabel}
+                  field={LIVE_LABEL_FIELD}
+                  fieldId="public-banner-live-label"
+                  onChange={(value) => editElection({ liveLabel: String(value) })}
+                  value={election.liveLabel}
+                  valueStatus={`${utf8Bytes(election.liveLabel.trim())} of ${PUBLIC_HOMEPAGE_BANNER_LIVE_LABEL_BYTES} bytes used.`}
+                />
+              </div>
+            </fieldset>
+          )}
+          <details
+            className="settings-card settings-schedule"
+            open={scheduleOpen || scheduleHasError}
+            onToggle={(event) => {
+              if (scheduleHasError && !event.currentTarget.open) event.currentTarget.open = true;
+              setScheduleOpen(event.currentTarget.open);
+            }}
+          >
+            <summary>Schedule · {scheduleSummary}</summary>
+            <fieldset key={mode} disabled={pending !== null}>
+              <legend className="sr-only">Optional schedule</legend>
+              <div className="record-field-group-fields">
+                <FieldRenderer
+                  additionalDescriptionId={errors.schedule ? "public-banner-schedule-error" : undefined}
+                  error={errors.startsAt}
+                  field={STARTS_AT_FIELD}
+                  fieldId="public-banner-starts-at"
+                  invalid={Boolean(errors.schedule)}
+                  onChange={(value) => editContent({ startsAt: String(value) })}
+                  onDraftError={(message) => reportDateDraftError("startsAt", message)}
+                  value={content.startsAt}
+                />
+                <FieldRenderer
+                  additionalDescriptionId={errors.schedule ? "public-banner-schedule-error" : undefined}
+                  error={errors.endsAt}
+                  field={ENDS_AT_FIELD}
+                  fieldId="public-banner-ends-at"
+                  invalid={Boolean(errors.schedule)}
+                  onChange={(value) => editContent({ endsAt: String(value) })}
+                  onDraftError={(message) => reportDateDraftError("endsAt", message)}
+                  value={content.endsAt}
+                />
+              </div>
+              {errors.schedule ? (
+                <p className="error-text" id="public-banner-schedule-error" role="alert">
+                  {errors.schedule}
+                </p>
+              ) : null}
+            </fieldset>
+          </details>
+
+          {draft.njDecides && (
+            <div className="settings-card">
+              <BannerPageExclusions
+                paths={election.excludedPaths}
+                sources={contentSources}
+                disabled={pending !== null}
+                onChange={(excludedPaths) => editElection({ excludedPaths })}
+              />
             </div>
           )}
         </div>
-
-        <dl className="public-banner-status" aria-label="Homepage banner status">
-          <div>
-            <dt>Edit state</dt>
-            <dd>{dirty ? "Unsaved changes" : "No unsaved changes"}</dd>
+        <SettingsInspector>
+          <EditorFrameHeader scope="panel" title="Draft preview" />
+          {loadState.needsMigrationSave && (
+            <InlineMessage tone="info">
+              Save the draft before publishing to keep the saved content for both modes.
+            </InlineMessage>
+          )}
+          {!isValid(otherModeErrors) && (
+            <InlineMessage tone="error">
+              Review the {draft.njDecides ? "standard banner" : "NJ Decides band"} fields before saving.
+            </InlineMessage>
+          )}
+          <div
+            className="public-banner-preview"
+            data-enabled={String(values.enabled)}
+            aria-label={njDecides ? "Proposed NJ Decides sitewide banner preview" : "Proposed homepage banner preview"}
+          >
+            <span>{njDecides ? "NJ Decides sitewide preview" : "Homepage preview"}</span>
+            {njDecides && (
+              <p className="muted">
+                Sample page: Home.{" "}
+                {election.excludedPaths.includes("/")
+                  ? "The band is hidden on Home."
+                  : "The band can appear here when enabled and within its schedule."}
+              </p>
+            )}
+            {!njDecides && (content.startsAt || content.endsAt) && (
+              <p className="muted">The homepage shows this banner only while it is enabled and within its schedule.</p>
+            )}
+            {njDecides && appearanceError && (
+              <p role="status">
+                Published appearance could not be loaded. This preview uses the approved defaults. Reload settings to
+                try again.
+              </p>
+            )}
+            {values.enabled && !(njDecides && election.excludedPaths.includes("/")) ? (
+              <>
+                <SettingsBannerPreview html={previewHtml} variant={njDecides ? "election" : "homepage"} />
+                {!njDecides &&
+                  links.map(({ label, href }, index) => {
+                    const destination = new URL(href, `${PUBLIC_SITE_ORIGIN}/`);
+                    const opensNewTab = destination.protocol === "https:" || destination.protocol === "http:";
+                    const actionLabel = `Check link: ${label}`;
+                    return (
+                      <a
+                        key={index}
+                        className={buttonClassName()}
+                        href={destination.href}
+                        target={opensNewTab ? "_blank" : undefined}
+                        rel={opensNewTab ? "noopener" : undefined}
+                        aria-label={opensNewTab ? `${actionLabel} (opens in new tab)` : undefined}
+                      >
+                        <span>{actionLabel}</span>
+                      </a>
+                    );
+                  })}
+              </>
+            ) : (
+              <div>
+                <strong>
+                  {values.enabled && njDecides && election.excludedPaths.includes("/")
+                    ? "Hidden on Home"
+                    : njDecides
+                      ? "Hidden from the public site"
+                      : "Hidden from the homepage"}
+                </strong>
+                <p>
+                  {values.enabled && njDecides && election.excludedPaths.includes("/")
+                    ? "The band can still appear on other pages. Save and publish to apply your choices."
+                    : njDecides
+                      ? "Enable the band to include it in the next publication."
+                      : "Enable the banner to include this message in the next publication."}
+                </p>
+              </div>
+            )}
           </div>
-          <div>
-            <dt>Saved draft</dt>
-            <dd>{loadState.version === null ? "Draft not saved" : `Saved draft version ${loadState.version}`}</dd>
-          </div>
-          <div>
-            <dt>Published</dt>
-            <dd><PublishedStatus published={loadState.published} /></dd>
-          </div>
-        </dl>
 
-        {actionState.type === "saved" && !successNotice.available ? (
-          <InlineMessage tone="success">Homepage banner draft saved.</InlineMessage>
-        ) : null}
-        {actionState.type === "conflict" ? (
-          <InlineMessage tone="error">
-            <p>This setting changed after you opened it.</p>
-            <Button type="button" onClick={() => setAttempt((value) => value + 1)}>
-              Reload saved banner
-            </Button>
-          </InlineMessage>
-        ) : null}
-        {actionState.type === "save-error" ? (
-          <InlineMessage tone="error">The homepage banner draft could not be saved. Try again.</InlineMessage>
-        ) : null}
-        {actionState.type === "publish-error" ? (
-          <InlineMessage tone="error">{actionState.message ?? "The homepage banner could not be published. Try again."}</InlineMessage>
-        ) : null}
-        <SettingsPublicationStatus publication={publication} retry={retry} retrying={retrying} refresh={refresh} needsRefresh={needsRefresh} disabled={pending !== null} />
+          <dl className="public-banner-status" aria-label="Homepage banner status">
+            <div>
+              <dt>Edit state</dt>
+              <dd>{dirty ? "Unsaved changes" : "No unsaved changes"}</dd>
+            </div>
+            <div>
+              <dt>Saved draft</dt>
+              <dd>{loadState.version === null ? "Draft not saved" : `Saved draft version ${loadState.version}`}</dd>
+            </div>
+            <div>
+              <dt>Published</dt>
+              <dd>
+                <PublishedStatus published={loadState.published} />
+              </dd>
+            </div>
+          </dl>
 
-      </SettingsInspector>
-      <div className="settings-section-actions">
-        <p className="admin-settings-save-note">
-          Save draft stores these fields without changing the public site. Publish updates the public site from the saved draft.
-        </p>
-        <div className="admin-settings-actions">
-          <AsyncActionButton
-            disabled={pending !== null || !valid || (!dirty && !loadState.needsMigrationSave)}
-            label="Save draft"
-            pending={pending === "save"}
-            pendingAnnouncement="Saving homepage banner draft."
-            pendingLabel="Saving…"
-            type="submit"
-            variant="secondary"
+          {actionState.type === "saved" && !successNotice.available ? (
+            <InlineMessage tone="success">Homepage banner draft saved.</InlineMessage>
+          ) : null}
+          {actionState.type === "conflict" ? (
+            <InlineMessage tone="error">
+              <p>This setting changed after you opened it.</p>
+              <Button type="button" onClick={() => setAttempt((value) => value + 1)}>
+                Reload saved banner
+              </Button>
+            </InlineMessage>
+          ) : null}
+          {actionState.type === "save-error" ? (
+            <InlineMessage tone="error">The homepage banner draft could not be saved. Try again.</InlineMessage>
+          ) : null}
+          {actionState.type === "publish-error" ? (
+            <InlineMessage tone="error">
+              {actionState.message ?? "The homepage banner could not be published. Try again."}
+            </InlineMessage>
+          ) : null}
+          <SettingsPublicationStatus
+            publication={publication}
+            retry={retry}
+            retrying={retrying}
+            refresh={refresh}
+            needsRefresh={needsRefresh}
+            disabled={pending !== null}
           />
-          <AsyncActionButton
-            disabled={pending !== null || retrying || !canPublish}
-            label="Publish"
-            onClick={() => void publishDraft()}
-            pending={pending === "publish"}
-            pendingAnnouncement="Starting homepage banner publication."
-            pendingLabel="Starting…"
-            type="button"
-            variant="primary"
-          />
+        </SettingsInspector>
+        <div className="settings-section-actions">
+          <p className="admin-settings-save-note">
+            Save draft stores these fields without changing the public site. Publish updates the public site from the
+            saved draft.
+          </p>
+          <div className="admin-settings-actions">
+            <AsyncActionButton
+              disabled={pending !== null || !valid || (!dirty && !loadState.needsMigrationSave)}
+              label="Save draft"
+              pending={pending === "save"}
+              pendingAnnouncement="Saving homepage banner draft."
+              pendingLabel="Saving…"
+              type="submit"
+              variant="secondary"
+            />
+            <AsyncActionButton
+              disabled={pending !== null || retrying || !canPublish}
+              label="Publish"
+              onClick={() => void publishDraft()}
+              pending={pending === "publish"}
+              pendingAnnouncement="Starting homepage banner publication."
+              pendingLabel="Starting…"
+              type="button"
+              variant="primary"
+            />
+          </div>
         </div>
-        </div>
-    </form>
+      </form>
     </Panel>
   );
 }

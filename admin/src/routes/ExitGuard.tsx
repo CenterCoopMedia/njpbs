@@ -108,20 +108,24 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
           // Saving does not upload files, so Save and leave would still lose them. While upload
           // work is held, the prompt names both losses and staff save from the editor first.
           onSave={uploadWorkHeld || nothingHeld ? undefined : contract?.save}
-          {...(uploadWorkHeld ? {
-            description: uploadRunning
-              ? editorDirty
-                ? "You have unsaved changes, and an upload is still running. If you leave now, the changes are discarded and the upload stops."
-                : "An upload is still running. If you leave now, it stops."
-              : editorDirty
-                ? "You have unsaved changes, and some files are not uploaded yet. If you leave now, the changes and the files are discarded."
-                : "Some files are not uploaded yet. If you leave now, they are discarded.",
-          } : nothingHeld ? {
-            title: "Leave now?",
-            description: "No upload is running now, and nothing is unsaved.",
-            confirmLabel: "Leave",
-            cancelLabel: "Stay",
-          } : {})}
+          {...(uploadWorkHeld
+            ? {
+                description: uploadRunning
+                  ? editorDirty
+                    ? "You have unsaved changes, and an upload is still running. If you leave now, the changes are discarded and the upload stops."
+                    : "An upload is still running. If you leave now, it stops."
+                  : editorDirty
+                    ? "You have unsaved changes, and some files are not uploaded yet. If you leave now, the changes and the files are discarded."
+                    : "Some files are not uploaded yet. If you leave now, they are discarded.",
+              }
+            : nothingHeld
+              ? {
+                  title: "Leave now?",
+                  description: "No upload is running now, and nothing is unsaved.",
+                  confirmLabel: "Leave",
+                  cancelLabel: "Stay",
+                }
+              : {})}
           onConfirm={() => {
             const { proceed } = pending;
             setPending(null);

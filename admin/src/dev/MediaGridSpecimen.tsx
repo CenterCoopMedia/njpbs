@@ -4,7 +4,12 @@ import educationImage from "../../../site/public/brand/spotlight/education.jpg";
 import housingImage from "../../../site/public/brand/spotlight/housing.jpg";
 import domeImage from "../../../site/public/brand/spotlight/under-the-dome.jpg";
 import { MediaContextMenu } from "../components/media/MediaContextMenu";
-import { MediaGrid, restoreMediaFocus, type MediaGridHandle, type MediaGridItemContext } from "../components/media/MediaGrid";
+import {
+  MediaGrid,
+  restoreMediaFocus,
+  type MediaGridHandle,
+  type MediaGridItemContext,
+} from "../components/media/MediaGrid";
 import { MediaRow, MediaRowHeader } from "../components/media/MediaRow";
 import { MediaTile } from "../components/media/MediaTile";
 import { SelectionBar } from "../components/media/SelectionBar";
@@ -61,7 +66,8 @@ type SpecimenSort = { sort: MediaSortField; direction: MediaSortDirection };
 
 // The gallery sorts its fixture page locally; the images page sends the sort with its one list request.
 function sortedPage(items: readonly MediaAssetSummary[], { direction, sort }: SpecimenSort): MediaAssetSummary[] {
-  const key = (item: MediaAssetSummary) => (sort === "name" ? item.name : sort === "sizeBytes" ? item.sizeBytes : item[sort] ?? "");
+  const key = (item: MediaAssetSummary) =>
+    sort === "name" ? item.name : sort === "sizeBytes" ? item.sizeBytes : (item[sort] ?? "");
   const sign = direction === "asc" ? 1 : -1;
   return [...items].sort((a, b) => (key(a) < key(b) ? -sign : key(a) > key(b) ? sign : 0));
 }
@@ -157,18 +163,30 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
         onAction={(id) => onAction(item, id)}
         onSelectionAction={onSelectionAction}
         selectionCount={count}
-        tile={{ surface: "images", name: item.name, favorite, available: true, selected: context.selected, canDelete: true }}
+        tile={{
+          surface: "images",
+          name: item.name,
+          favorite,
+          available: true,
+          selected: context.selected,
+          canDelete: true,
+        }}
       >
         {child}
       </MediaContextMenu>
     );
     // The list row is its own ARIA row, so the menu wraps its cells, not the row.
-    return layout === "list"
-      ? <MediaRow {...shared} wrapCells={menu} />
-      : menu(<MediaTile {...shared} selectionMode={context.selectionMode} surface="images" />);
+    return layout === "list" ? (
+      <MediaRow {...shared} wrapCells={menu} />
+    ) : (
+      menu(<MediaTile {...shared} selectionMode={context.selectionMode} surface="images" />)
+    );
   }
 
-  const visible = sortedPage(query ? items.filter((item) => item.name.toLowerCase().includes(query.toLowerCase())) : items, sort);
+  const visible = sortedPage(
+    query ? items.filter((item) => item.name.toLowerCase().includes(query.toLowerCase())) : items,
+    sort,
+  );
 
   return (
     <div className="media-grid-specimen">
@@ -191,7 +209,10 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
         <SegmentedControl
           label="Layout"
           onChange={setLayout}
-          options={[{ value: "grid", label: "Grid", icon: "grid" }, { value: "list", label: "List", icon: "columns" }]}
+          options={[
+            { value: "grid", label: "Grid", icon: "grid" },
+            { value: "list", label: "List", icon: "columns" },
+          ]}
           value={layout}
         />
         <nav aria-label="Specimen pages" className="media-grid-specimen-paging">
@@ -208,11 +229,13 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
           ))}
         </nav>
       </div>
-      <p className="sr-only" role="status">{selectionAnnouncement(count, hadSelection ? 1 : 0)}</p>
+      <p className="sr-only" role="status">
+        {selectionAnnouncement(count, hadSelection ? 1 : 0)}
+      </p>
       <div className="media-grid-specimen-results">
         <MediaGrid
           handleRef={grid}
-          header={(
+          header={
             <MediaRowHeader
               fields={DEFAULT_MEDIA_DISPLAY.fields}
               pageSelection={{
@@ -227,7 +250,7 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
                 },
               }}
             />
-          )}
+          }
           items={visible}
           label="Images"
           layout={layout}
@@ -250,7 +273,8 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
         />
       </div>
       <p className="media-grid-specimen-log">
-        <strong>Last action:</strong> {log} {opened ? `Details open for ${items.find((item) => item.id === opened)?.name ?? "a card"}.` : null}
+        <strong>Last action:</strong> {log}{" "}
+        {opened ? `Details open for ${items.find((item) => item.id === opened)?.name ?? "a card"}.` : null}
       </p>
     </div>
   );
@@ -259,7 +283,11 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
 function BarFrame({ caption, children, narrow = false }: { caption: string; children: ReactNode; narrow?: boolean }) {
   return (
     <figure className="media-grid-specimen-figure">
-      <div className={narrow ? "media-grid-specimen-bar-frame media-grid-specimen-bar-narrow" : "media-grid-specimen-bar-frame"}>
+      <div
+        className={
+          narrow ? "media-grid-specimen-bar-frame media-grid-specimen-bar-narrow" : "media-grid-specimen-bar-frame"
+        }
+      >
         {children}
       </div>
       <figcaption>{caption}</figcaption>
@@ -271,7 +299,8 @@ const noop = () => {};
 
 /** The selection bar in its captured states. */
 export function MediaSelectionBarSpecimen() {
-  const images = (count: number) => mediaBarActions(mediaSelectionActions({ surface: "images", count, canEdit: false }));
+  const images = (count: number) =>
+    mediaBarActions(mediaSelectionActions({ surface: "images", count, canEdit: false }));
   return (
     <div className="media-grid-specimen">
       <BarFrame caption="Images: five selected, two on another page, with the info tooltip">
@@ -313,7 +342,10 @@ export function MediaSelectionBarSpecimen() {
           pageState="all"
         />
       </BarFrame>
-      <BarFrame caption="Results narrower than 21rem: action words follow the presentation preference; the page checkbox keeps its accessible name" narrow>
+      <BarFrame
+        caption="Results narrower than 21rem: action words follow the presentation preference; the page checkbox keeps its accessible name"
+        narrow
+      >
         <SelectionBar
           actions={images(5)}
           count={5}
@@ -335,24 +367,36 @@ export function MediaSelectionBarSpecimen() {
 function useOpenMenuOnMount(frame: RefObject<HTMLElement | null>) {
   useEffect(() => {
     let cancelled = false;
-    void document.fonts.ready.then(() => window.requestAnimationFrame(() => {
-      const thumb = frame.current?.querySelector<HTMLElement>(".media-tile-thumb");
-      if (cancelled || !thumb) return;
-      const box = thumb.getBoundingClientRect();
-      thumb.dispatchEvent(new MouseEvent("contextmenu", {
-        bubbles: true,
-        cancelable: true,
-        clientX: Math.round(box.left + 24),
-        clientY: Math.round(box.top + 24),
-      }));
-    }));
+    void document.fonts.ready.then(() =>
+      window.requestAnimationFrame(() => {
+        const thumb = frame.current?.querySelector<HTMLElement>(".media-tile-thumb");
+        if (cancelled || !thumb) return;
+        const box = thumb.getBoundingClientRect();
+        thumb.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: Math.round(box.left + 24),
+            clientY: Math.round(box.top + 24),
+          }),
+        );
+      }),
+    );
     return () => {
       cancelled = true;
     };
   }, [frame]);
 }
 
-function MenuTile({ asset, selected, selectionCount }: { asset: MediaAssetSummary; selected: boolean; selectionCount: number }) {
+function MenuTile({
+  asset,
+  selected,
+  selectionCount,
+}: {
+  asset: MediaAssetSummary;
+  selected: boolean;
+  selectionCount: number;
+}) {
   return (
     <MediaContextMenu
       onAction={noop}
@@ -386,15 +430,27 @@ export function MediaContextMenuSpecimen() {
   return (
     <div className="media-grid-specimen media-context-specimen">
       <figure className="media-grid-specimen-figure media-context-specimen-figure">
-        <figcaption>One card: right-click, Shift+F10, the Menu key and More list the same items. Delete is last.</figcaption>
+        <figcaption>
+          One card: right-click, Shift+F10, the Menu key and More list the same items. Delete is last.
+        </figcaption>
         <div className="media-context-specimen-tile" ref={single}>
-          <MenuTile asset={image("menu-one", "Statehouse dome at dusk, Trenton", domeImage)} selected={false} selectionCount={0} />
+          <MenuTile
+            asset={image("menu-one", "Statehouse dome at dusk, Trenton", domeImage)}
+            selected={false}
+            selectionCount={0}
+          />
         </div>
       </figure>
       <figure className="media-grid-specimen-figure media-context-specimen-figure">
-        <figcaption>A selected card in a five-item selection: the menu is titled 5 items and can add or remove favorites.</figcaption>
+        <figcaption>
+          A selected card in a five-item selection: the menu is titled 5 items and can add or remove favorites.
+        </figcaption>
         <div className="media-context-specimen-tile" ref={multiple}>
-          <MenuTile asset={image("menu-many", "Rowhouse framing, Jersey City", housingImage)} selected selectionCount={5} />
+          <MenuTile
+            asset={image("menu-many", "Rowhouse framing, Jersey City", housingImage)}
+            selected
+            selectionCount={5}
+          />
         </div>
       </figure>
     </div>

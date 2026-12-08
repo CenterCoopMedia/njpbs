@@ -19,11 +19,7 @@ export function isMenuNavigationKey(key: string): key is MenuNavigationKey {
  * there are no items. A currentIndex of -1 means focus is not on an item yet, so
  * ArrowDown enters at the first item and ArrowUp enters at the last.
  */
-export function nextMenuIndex(
-  key: string,
-  currentIndex: number,
-  count: number,
-): number | null {
+export function nextMenuIndex(key: string, currentIndex: number, count: number): number | null {
   if (count <= 0 || !isMenuNavigationKey(key)) return null;
   switch (key) {
     case "Home":

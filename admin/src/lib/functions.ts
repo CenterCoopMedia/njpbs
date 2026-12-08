@@ -2,26 +2,26 @@ import { COVERAGE_LABELS_SETTINGS_ID } from "../../../packages/content-core/src/
 import { withoutPublicVideoData } from "../../../packages/content-core/src/video-block";
 import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import { measureEndpointUsage, usageActionCollector } from "./boardwalk-usage";
-import { projectCoverageLabels, type CoverageLabelsBuildData } from "../../../packages/content-core/src/coverage-labels";
-import { invalidateMediaLists, markMediaTabCountsStale } from "./media-session-cache";
 import {
-  recordReportRequest,
-  type BrowserDiagnostics,
-} from "./report-diagnostics";
+  projectCoverageLabels,
+  type CoverageLabelsBuildData,
+} from "../../../packages/content-core/src/coverage-labels";
+import { invalidateMediaLists, markMediaTabCountsStale } from "./media-session-cache";
+import { recordReportRequest, type BrowserDiagnostics } from "./report-diagnostics";
 import { auth, firebaseConfig, getRequiredAppCheckToken } from "./firebase";
 import { isSessionRejection, reportRefusedToken, SESSION_ENDED_MESSAGE } from "./session-ended";
 import { createInstalledReaderTransport, isInstalledReaderEndpoint } from "./installed-reader-transport";
-import {
-  adminPerf,
-  type OperationCategory,
-  operationCategoryForEndpoint,
-  statusClassFor,
-} from "./perf-receipts";
+import { adminPerf, type OperationCategory, operationCategoryForEndpoint, statusClassFor } from "./perf-receipts";
 import type { LibrarySelection } from "./content-library";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { NavigationPreferences } from "./navigation-preferences";
-import { PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID,
-  SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
+import {
+  PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+  PUBLIC_SITE_CHROME_SETTINGS_ID,
+  SITE_NAVIGATION_SETTINGS_ID,
+  NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+} from "../../../packages/content-core/src/cms-settings";
 
 import type {
   BugReportArea,
@@ -88,21 +88,17 @@ export interface NewsroomBannerResponse {
   version: number | null;
 }
 
-const emulatorMode =
-  import.meta.env.DEV || import.meta.env.VITE_USE_EMULATORS === "true";
+const emulatorMode = import.meta.env.DEV || import.meta.env.VITE_USE_EMULATORS === "true";
 
 const baseUrl = emulatorMode
   ? `http://127.0.0.1:5001/${firebaseConfig.projectId}/us-central1`
   : import.meta.env.VITE_FUNCTIONS_BASE_URL;
 
-if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" &&
-    baseUrl !== "https://dev-api.example.org") {
+if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" && baseUrl !== "https://dev-api.example.org") {
   throw new Error("Dev API build target was refused");
 }
 
-const emulatorEdgeHeaders: Record<string, string> = emulatorMode
-  ? { "X-NJPBS-CMS-Edge": "local-cms-edge-only" }
-  : {};
+const emulatorEdgeHeaders: Record<string, string> = emulatorMode ? { "X-NJPBS-CMS-Edge": "local-cms-edge-only" } : {};
 
 // Configuration is read only for an adopted endpoint. A malformed enabled
 // manifest refuses that request and leaves the rest of Boardwalk available.
@@ -130,12 +126,7 @@ export class HttpError extends Error {
   // must surface this failed request rather than wait for a sign-out event.
   readonly sessionContinues: boolean;
 
-  constructor(
-    status: number,
-    message: string,
-    data: Record<string, unknown> = {},
-    sessionContinues = false,
-  ) {
+  constructor(status: number, message: string, data: Record<string, unknown> = {}, sessionContinues = false) {
     super(isSessionRejection(status, data) && !sessionContinues ? SESSION_ENDED_MESSAGE : message);
     this.name = "HttpError";
     this.status = status;
@@ -144,10 +135,20 @@ export class HttpError extends Error {
   }
 }
 
-function responseError(status: number, message: string, data: Record<string, unknown>, idToken: string | null): HttpError {
+function responseError(
+  status: number,
+  message: string,
+  data: Record<string, unknown>,
+  idToken: string | null,
+): HttpError {
   const refusal = isSessionRejection(status, data) ? reportRefusedToken(idToken, data) : undefined;
   const sessionContinues = refusal === "obsolete_token";
-  return new HttpError(status, sessionContinues ? "This request expired. Try the action again." : message, data, sessionContinues);
+  return new HttpError(
+    status,
+    sessionContinues ? "This request expired. Try the action again." : message,
+    data,
+    sessionContinues,
+  );
 }
 
 // The request stopped before fetch could dispatch it. Callers that retain an idempotency
@@ -157,11 +158,7 @@ export class RequestNotDispatchedError extends Error {
   readonly cause: unknown;
 
   constructor(cause: unknown) {
-    super(
-      cause instanceof Error
-        ? cause.message
-        : "The request could not start.",
-    );
+    super(cause instanceof Error ? cause.message : "The request could not start.");
     this.name = "RequestNotDispatchedError";
     this.cause = cause;
   }
@@ -171,18 +168,12 @@ export class RequestNotDispatchedError extends Error {
 // changed the record. Keep it separate so the UI can preserve the actionable error instead
 // of reloading the same saved version and erasing the message.
 export function isPublicationUnavailableError(error: unknown): boolean {
-  if (!(
-    typeof error === "object" &&
-    error !== null &&
-    (error as { status?: unknown }).status === 409
-  )) {
+  if (!(typeof error === "object" && error !== null && (error as { status?: unknown }).status === 409)) {
     return false;
   }
   const data = (error as { data?: unknown }).data;
   return (
-    typeof data === "object" &&
-    data !== null &&
-    (data as { code?: unknown }).code === "media_publication_unavailable"
+    typeof data === "object" && data !== null && (data as { code?: unknown }).code === "media_publication_unavailable"
   );
 }
 
@@ -212,12 +203,12 @@ export function isConflictError(error: unknown): boolean {
 }
 
 export function settingsPublicationRefusalMessage(error: unknown): string | null {
-  if (typeof error !== "object" || error === null ||
-      (error as { status?: unknown }).status !== 409) return null;
+  if (typeof error !== "object" || error === null || (error as { status?: unknown }).status !== 409) return null;
   const code = (error as { data?: { code?: unknown } }).data?.code;
   if (code !== "settings_publication_client_outdated" && code !== "settings_publication_unavailable") return null;
   const message = (error as { message?: unknown }).message;
-  return typeof message === "string" && message ? message
+  return typeof message === "string" && message
+    ? message
     : code === "settings_publication_client_outdated"
       ? "Boardwalk was updated. Reload this page, then publish again."
       : "Settings publication is unavailable. Try again shortly.";
@@ -229,19 +220,11 @@ export function settingsPublicationRefusalMessage(error: unknown): string | null
 // two states that need different copy and different controls. Read structurally, and by
 // the server's `code` rather than its wording, for the same reasons isConflictError is.
 export function isInactiveAccountError(error: unknown): boolean {
-  if (
-    typeof error !== "object" ||
-    error === null ||
-    (error as { status?: unknown }).status !== 403
-  ) {
+  if (typeof error !== "object" || error === null || (error as { status?: unknown }).status !== 403) {
     return false;
   }
   const data = (error as { data?: unknown }).data;
-  return (
-    typeof data === "object" &&
-    data !== null &&
-    (data as { code?: unknown }).code === "account_inactive"
-  );
+  return typeof data === "object" && data !== null && (data as { code?: unknown }).code === "account_inactive";
 }
 
 // A lost create response can be replayed after another editor has already advanced the
@@ -251,15 +234,10 @@ export function isInactiveAccountError(error: unknown): boolean {
 export function createReplayConflictRecordId(error: unknown): string | null {
   if (!isConflictError(error)) return null;
   const data = (error as { data?: unknown }).data;
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return null;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
   const conflict = (data as Record<string, unknown>).conflict;
   const recordId = (data as Record<string, unknown>).recordId;
-  return conflict === "create-replay-advanced" &&
-    typeof recordId === "string" &&
-    recordId.length > 0
-    ? recordId
-    : null;
+  return conflict === "create-replay-advanced" && typeof recordId === "string" && recordId.length > 0 ? recordId : null;
 }
 
 function reportRequestNow(): number {
@@ -295,7 +273,9 @@ export function postFunction<T>(
   requestHeaders: Record<string, string> = {},
   options: PostFunctionOptions = {},
 ): Promise<T> {
-  return measureEndpointUsage(endpoint, options.signal, () => sendFunction<T>(endpoint, idToken, body, requestHeaders, options));
+  return measureEndpointUsage(endpoint, options.signal, () =>
+    sendFunction<T>(endpoint, idToken, body, requestHeaders, options),
+  );
 }
 
 async function sendFunction<T>(
@@ -337,8 +317,14 @@ async function sendFunction<T>(
   try {
     const reader = installedReaderFor(endpoint);
     if (reader) {
-      const result = await reader.send({ endpoint, body, token: idToken ?? "",
-        principalId: auth.currentUser?.uid ?? "", appCheckToken, signal: options.signal });
+      const result = await reader.send({
+        endpoint,
+        body,
+        token: idToken ?? "",
+        principalId: auth.currentUser?.uid ?? "",
+        appCheckToken,
+        signal: options.signal,
+      });
       response = result.response;
       responseToken = result.token;
     } else {
@@ -383,11 +369,7 @@ async function sendFunction<T>(
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
-      if (
-        typeof parsed === "object" &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-      ) {
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
         data = parsed as Record<string, unknown>;
       }
       if (typeof data.error === "string") message = data.error;
@@ -398,10 +380,13 @@ async function sendFunction<T>(
     if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
       data = { ...data, retryAfterSeconds: retryAfter };
     }
-    if (response.status === 503 && [
-      "CMS publication is paused for a serializer handoff",
-      "Cloud publication is paused or owned by another release",
-    ].includes(message)) {
+    if (
+      response.status === 503 &&
+      [
+        "CMS publication is paused for a serializer handoff",
+        "Cloud publication is paused or owned by another release",
+      ].includes(message)
+    ) {
       message = "Publishing is paused for a short update. Try again in a few minutes.";
     }
     // Without a marked automation account, the missing-token refusal shows staff the same
@@ -422,36 +407,46 @@ export function cmsCostLedger<T>(
   body: { action: string; period?: string },
   signal?: AbortSignal,
 ): Promise<T> {
-  return postFunction<T>("cmsCostLedger", idToken, body, {}, {
-    appCheck: true,
-    signal,
-    operation: body.action === "view" ? "settings-read" : "settings-write",
-  });
+  return postFunction<T>(
+    "cmsCostLedger",
+    idToken,
+    body,
+    {},
+    {
+      appCheck: true,
+      signal,
+      operation: body.action === "view" ? "settings-read" : "settings-write",
+    },
+  );
 }
 
 // Voiceover review keeps its list and save actions behind one endpoint. Their body action is
 // allowed to choose the receipt category here, while the shared JSON transport continues to own
 // Firebase authentication, emulator handling, error shaping, and request receipts.
-export function cmsListVoiceoverReviews<T>(
-  idToken: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  return postFunction<T>("cmsVoiceoverReview", idToken, body, {}, {
-    signal,
-    operation: "voiceover-read",
-  });
+export function cmsListVoiceoverReviews<T>(idToken: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return postFunction<T>(
+    "cmsVoiceoverReview",
+    idToken,
+    body,
+    {},
+    {
+      signal,
+      operation: "voiceover-read",
+    },
+  );
 }
 
-export function cmsSaveVoiceoverReview<T>(
-  idToken: string,
-  body: unknown,
-  signal?: AbortSignal,
-): Promise<T> {
-  return postFunction<T>("cmsVoiceoverReview", idToken, body, {}, {
-    signal,
-    operation: "voiceover-write",
-  });
+export function cmsSaveVoiceoverReview<T>(idToken: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return postFunction<T>(
+    "cmsVoiceoverReview",
+    idToken,
+    body,
+    {},
+    {
+      signal,
+      operation: "voiceover-write",
+    },
+  );
 }
 
 // The private audio endpoint returns WAV bytes rather than JSON. Keep the same transport
@@ -480,19 +475,11 @@ export async function cmsGetVoiceoverAudioResponse(
       ...(signal ? { signal } : {}),
     });
   } catch (error) {
-    recordReportRequest(
-      "cmsGetVoiceoverAudio",
-      0,
-      reportRequestNow() - reportStartedAt,
-    );
+    recordReportRequest("cmsGetVoiceoverAudio", 0, reportRequestNow() - reportStartedAt);
     transport.end({ outcome: "aborted", statusClass: "none" });
     throw error;
   }
-  recordReportRequest(
-    "cmsGetVoiceoverAudio",
-    response.status,
-    reportRequestNow() - reportStartedAt,
-  );
+  recordReportRequest("cmsGetVoiceoverAudio", response.status, reportRequestNow() - reportStartedAt);
   transport.end({
     outcome: response.ok
       ? "ok"
@@ -509,11 +496,7 @@ export async function cmsGetVoiceoverAudioResponse(
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
-      if (
-        typeof parsed === "object" &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-      ) {
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
         data = parsed as Record<string, unknown>;
       }
       if (typeof data.error === "string") message = data.error;
@@ -525,11 +508,7 @@ export async function cmsGetVoiceoverAudioResponse(
   return response;
 }
 
-async function postMultipartFunction<T>(
-  endpoint: string,
-  idToken: string,
-  body: FormData,
-): Promise<T> {
+async function postMultipartFunction<T>(endpoint: string, idToken: string, body: FormData): Promise<T> {
   if (!baseUrl) throw new Error("Functions base URL is not configured");
   const transport = adminPerf.begin("cms-request", {
     operation: operationCategoryForEndpoint(endpoint),
@@ -568,11 +547,7 @@ async function postMultipartFunction<T>(
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
-      if (
-        typeof parsed === "object" &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-      ) {
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
         data = parsed as Record<string, unknown>;
       }
       if (typeof data.error === "string") message = data.error;
@@ -643,7 +618,11 @@ export function cmsSubmitBugReport(
   return postMultipartFunction("cmsSubmitBugReport", idToken, form);
 }
 
-export function cmsNudgeBugReport(idToken: string, reportId: string, mutationId: string): Promise<{ success: true; nudge: BugReportNudge; replayed: boolean }> {
+export function cmsNudgeBugReport(
+  idToken: string,
+  reportId: string,
+  mutationId: string,
+): Promise<{ success: true; nudge: BugReportNudge; replayed: boolean }> {
   return postFunction("cmsNudgeBugReport", idToken, { reportId, mutationId });
 }
 
@@ -651,8 +630,7 @@ export function cmsNudgeBugReport(idToken: string, reportId: string, mutationId:
 export function cmsResolveBugReport(
   idToken: string,
   request: { reportId: string; baseVersion: number; mutationId: string; resolutionNote: string } & (
-    | { action: "resolve"; fixDeliveryConfirmed: true }
-    | { action: "decline" }
+    { action: "resolve"; fixDeliveryConfirmed: true } | { action: "decline" }
   ),
 ): Promise<{ success: true; report: BugReportRecord; changed: boolean; replayed: boolean }> {
   return postFunction("cmsResolveBugReport", idToken, request);
@@ -783,18 +761,14 @@ export interface StaffAccessLevelRequest {
 
 export function setStaffAccessLevel(idToken: string, body: StaffAccessLevelRequest) {
   return postFunction<{ success: true; uid: string; accessTier: AccessTier; changed: boolean }>(
-    "setStaffAccessLevel", idToken, body,
+    "setStaffAccessLevel",
+    idToken,
+    body,
   );
 }
 
-export function cmsGetNewsroomBanner(
-  idToken: string,
-): Promise<NewsroomBannerResponse> {
-  return postFunction<NewsroomBannerResponse>(
-    "cmsGetNewsroomBanner",
-    idToken,
-    {},
-  );
+export function cmsGetNewsroomBanner(idToken: string): Promise<NewsroomBannerResponse> {
+  return postFunction<NewsroomBannerResponse>("cmsGetNewsroomBanner", idToken, {});
 }
 
 export interface DeactivateStaffResponse {
@@ -807,10 +781,7 @@ export interface DeactivateStaffResponse {
 // Remove one staff account through the server-owned offboarding boundary. The function
 // clears CMS authority and audit state before disabling Firebase Auth and revoking active
 // sessions; callers may safely retry the same uid after a partial Auth failure.
-export function deactivateStaff(
-  idToken: string,
-  targetUid: string,
-): Promise<DeactivateStaffResponse> {
+export function deactivateStaff(idToken: string, targetUid: string): Promise<DeactivateStaffResponse> {
   return postFunction<DeactivateStaffResponse>("deactivateStaff", idToken, {
     targetUid,
   });
@@ -826,7 +797,9 @@ export interface ReactivateStaffRequest {
 // the same uid and level to finish it.
 export function reactivateStaff(idToken: string, body: ReactivateStaffRequest) {
   return postFunction<{ success: true; uid: string; accessTier: AccessTier; alreadyActive: boolean }>(
-    "reactivateStaff", idToken, body,
+    "reactivateStaff",
+    idToken,
+    body,
   );
 }
 
@@ -839,23 +812,11 @@ export interface RegisterStaffProfileResponse {
 // Ask the trusted server boundary to validate the current approved staff
 // session. Account requests do not create a profile. The approval transaction
 // creates the profile and grants together.
-export function registerStaffProfile(
-  idToken: string,
-): Promise<RegisterStaffProfileResponse> {
-  return postFunction<RegisterStaffProfileResponse>(
-    "registerStaffProfile",
-    idToken,
-    {},
-  );
+export function registerStaffProfile(idToken: string): Promise<RegisterStaffProfileResponse> {
+  return postFunction<RegisterStaffProfileResponse>("registerStaffProfile", idToken, {});
 }
 
-export type StaffAccessState =
-  | "not_requested"
-  | "email_verification"
-  | "pending"
-  | "denied"
-  | "expired"
-  | "ready";
+export type StaffAccessState = "not_requested" | "email_verification" | "pending" | "denied" | "expired" | "ready";
 
 /** Access levels an Owner can choose when approving a staff access request. */
 export type ApprovalAccessTier = Exclude<AccessTier, "admin" | "owner">;
@@ -871,14 +832,7 @@ export interface StaffAccessStatus {
 }
 
 export type StaffAccessMailState =
-  | "not_queued"
-  | "sent"
-  | "pending"
-  | "suppressed"
-  | "preparing"
-  | "failed"
-  | "unknown"
-  | "skipped";
+  "not_queued" | "sent" | "pending" | "suppressed" | "preparing" | "failed" | "unknown" | "skipped";
 
 export interface StaffAccessResponse {
   success: true;
@@ -890,41 +844,16 @@ export interface StaffPasswordResetResponse {
   success: true;
 }
 
-export function requestStaffPasswordReset(
-  email: string,
-): Promise<StaffPasswordResetResponse> {
-  return postFunction<StaffPasswordResetResponse>(
-    "requestStaffPasswordReset",
-    null,
-    { email },
-    {},
-    { appCheck: true },
-  );
+export function requestStaffPasswordReset(email: string): Promise<StaffPasswordResetResponse> {
+  return postFunction<StaffPasswordResetResponse>("requestStaffPasswordReset", null, { email }, {}, { appCheck: true });
 }
 
-export function submitStaffAccessRequest(
-  idToken: string,
-  reason: string,
-): Promise<StaffAccessResponse> {
-  return postFunction<StaffAccessResponse>(
-    "submitStaffAccessRequest",
-    idToken,
-    { reason },
-    {},
-    { appCheck: true },
-  );
+export function submitStaffAccessRequest(idToken: string, reason: string): Promise<StaffAccessResponse> {
+  return postFunction<StaffAccessResponse>("submitStaffAccessRequest", idToken, { reason }, {}, { appCheck: true });
 }
 
-export function getStaffAccessStatus(
-  idToken: string,
-): Promise<StaffAccessResponse> {
-  return postFunction<StaffAccessResponse>(
-    "getStaffAccessStatus",
-    idToken,
-    {},
-    {},
-    { appCheck: true },
-  );
+export function getStaffAccessStatus(idToken: string): Promise<StaffAccessResponse> {
+  return postFunction<StaffAccessResponse>("getStaffAccessStatus", idToken, {}, {}, { appCheck: true });
 }
 
 export interface PendingStaffAccessRequest {
@@ -943,16 +872,8 @@ export interface ListStaffAccessRequestsResponse {
   requests: PendingStaffAccessRequest[];
 }
 
-export function listStaffAccessRequests(
-  idToken: string,
-): Promise<ListStaffAccessRequestsResponse> {
-  return postFunction<ListStaffAccessRequestsResponse>(
-    "listStaffAccessRequests",
-    idToken,
-    {},
-    {},
-    { appCheck: true },
-  );
+export function listStaffAccessRequests(idToken: string): Promise<ListStaffAccessRequestsResponse> {
+  return postFunction<ListStaffAccessRequestsResponse>("listStaffAccessRequests", idToken, {}, {}, { appCheck: true });
 }
 
 export interface DecideStaffAccessRequest {
@@ -966,13 +887,7 @@ export function decideStaffAccessRequest(
   idToken: string,
   body: DecideStaffAccessRequest,
 ): Promise<StaffAccessResponse> {
-  return postFunction<StaffAccessResponse>(
-    "decideStaffAccessRequest",
-    idToken,
-    body,
-    {},
-    { appCheck: true },
-  );
+  return postFunction<StaffAccessResponse>("decideStaffAccessRequest", idToken, body, {}, { appCheck: true });
 }
 
 // The collections cmsSaveContent writes: a page document keyed by public page id, or a
@@ -1029,23 +944,27 @@ export function cmsGetPostTemplate(idToken: string, id: string) {
 export function cmsCapturePostTemplate(idToken: string, body: CapturePostTemplateRequest) {
   return postFunction<PostTemplateReceipt>("cmsPostTemplates", idToken, { ...body, action: "capture" });
 }
-export function cmsChangePostTemplate(idToken: string, body: {
-  action: "update" | "remove";
-  id: string;
-  baseVersion: number;
-  idempotencyKey: string;
-  name?: string;
-  description?: string;
-  retired?: boolean;
-  document?: Record<string, unknown>;
-}) {
+export function cmsChangePostTemplate(
+  idToken: string,
+  body: {
+    action: "update" | "remove";
+    id: string;
+    baseVersion: number;
+    idempotencyKey: string;
+    name?: string;
+    description?: string;
+    retired?: boolean;
+    document?: Record<string, unknown>;
+  },
+) {
   return postFunction<PostTemplateReceipt>("cmsPostTemplates", idToken, body);
 }
 
 export function cmsResolveEditorTarget(idToken: string, input: { path: string } | { type: string; id: string }) {
-  return postFunction<{ success: true; target: import("../../../packages/content-core/src/boardwalk-edit").BoardwalkEditTarget }>(
-    "cmsGetContent", idToken, { action: "resolveEditor", ...input },
-  );
+  return postFunction<{
+    success: true;
+    target: import("../../../packages/content-core/src/boardwalk-edit").BoardwalkEditTarget;
+  }>("cmsGetContent", idToken, { action: "resolveEditor", ...input });
 }
 
 export interface GetContentRequest {
@@ -1070,23 +989,29 @@ export type GetContentResponse =
 // canonical page is a successful `found: false` response; unreadable, absent,
 // or deleted records are deliberately distinguished only by the endpoint's
 // 403/404 contract so the browser never becomes an existence probe.
-export function cmsGetContent(
-  idToken: string,
-  body: GetContentRequest,
-): Promise<GetContentResponse> {
+export function cmsGetContent(idToken: string, body: GetContentRequest): Promise<GetContentResponse> {
   return postFunction<GetContentResponse>("cmsGetContent", idToken, body);
 }
 
 export interface ContentPublicationMetadata {
   recordPublication?: {
-    queueId: string; sourceVersion: number; withdrawal: boolean;
-    status: "pending" | "success" | "failed"; missingConsumers: string[]; warning?: string;
+    queueId: string;
+    sourceVersion: number;
+    withdrawal: boolean;
+    status: "pending" | "success" | "failed";
+    missingConsumers: string[];
+    warning?: string;
     /** The public page shows this version. Lists, search and the final proof still wait. */
     pageLive?: boolean;
   };
   libraryCardPublication?: {
-    queueId: string; sourceVersion: number; action: "approve" | "unpublish" | "archive";
-    withdrawal: boolean; status: "pending" | "success" | "failed"; missingConsumers: string[]; warning?: string;
+    queueId: string;
+    sourceVersion: number;
+    action: "approve" | "unpublish" | "archive";
+    withdrawal: boolean;
+    status: "pending" | "success" | "failed";
+    missingConsumers: string[];
+    warning?: string;
   } | null;
   workingVersion: number | null;
   contentVersion?: number | null;
@@ -1116,7 +1041,11 @@ export interface ContentPublicationMetadata {
 
 export function cmsGetPublicationStatus(idToken: string, body: GetContentRequest, signal?: AbortSignal) {
   return postFunction<{ success: true; found: boolean; publication: ContentPublicationMetadata }>(
-    "cmsGetContent", idToken, { ...body, publicationOnly: true }, {}, { signal },
+    "cmsGetContent",
+    idToken,
+    { ...body, publicationOnly: true },
+    {},
+    { signal },
   );
 }
 
@@ -1181,19 +1110,13 @@ export interface GetRevisionResponse {
 
 // Load only bounded metadata for the revision timeline. Full before/after
 // snapshots stay behind cmsGetRevision until the person selects one row.
-export function cmsListRevisions(
-  idToken: string,
-  body: ListRevisionsRequest,
-): Promise<ListRevisionsResponse> {
+export function cmsListRevisions(idToken: string, body: ListRevisionsRequest): Promise<ListRevisionsResponse> {
   return postFunction<ListRevisionsResponse>("cmsListRevisions", idToken, body);
 }
 
 // Load one immutable revision row after the server re-authorizes the caller
 // against the current content record.
-export function cmsGetRevision(
-  idToken: string,
-  body: GetRevisionRequest,
-): Promise<GetRevisionResponse> {
+export function cmsGetRevision(idToken: string, body: GetRevisionRequest): Promise<GetRevisionResponse> {
   return postFunction<GetRevisionResponse>("cmsGetRevision", idToken, body);
 }
 
@@ -1219,25 +1142,11 @@ export interface RestoreRevisionResponse {
 // Restore one server-read immutable snapshot onto the exact current version.
 // The server preserves workflow, routing, assignment, approval, scheduling,
 // and published state, then records the restored working copy as a new version.
-export function cmsRestoreRevision(
-  idToken: string,
-  body: RestoreRevisionRequest,
-): Promise<RestoreRevisionResponse> {
-  return postFunction<RestoreRevisionResponse>(
-    "cmsRestoreRevision",
-    idToken,
-    body,
-  );
+export function cmsRestoreRevision(idToken: string, body: RestoreRevisionRequest): Promise<RestoreRevisionResponse> {
+  return postFunction<RestoreRevisionResponse>("cmsRestoreRevision", idToken, body);
 }
 
-export type LifecycleAction =
-  | "edit"
-  | "approve"
-  | "revise"
-  | "unschedule"
-  | "unpublish"
-  | "archive"
-  | "restore";
+export type LifecycleAction = "edit" | "approve" | "revise" | "unschedule" | "unpublish" | "archive" | "restore";
 
 export interface TransitionContentRequest {
   collection: SaveCollection;
@@ -1254,10 +1163,14 @@ export interface HomeAffectedSection {
 }
 
 export interface TransitionContentResponse {
-  publication?: { status: "queued" | "failed"; queueId: string | null;
+  publication?: {
+    status: "queued" | "failed";
+    queueId: string | null;
     cardPublication?: boolean;
     homeFullBuildQueueId?: string | null;
-    affectedHomeSections?: HomeAffectedSection[]; warnings?: string[] };
+    affectedHomeSections?: HomeAffectedSection[];
+    warnings?: string[];
+  };
   success: true;
   collection: SaveCollection;
   id: string;
@@ -1274,11 +1187,7 @@ export function cmsTransitionContent(
   idToken: string,
   body: TransitionContentRequest,
 ): Promise<TransitionContentResponse> {
-  return postFunction<TransitionContentResponse>(
-    "cmsTransitionContent",
-    idToken,
-    body,
-  );
+  return postFunction<TransitionContentResponse>("cmsTransitionContent", idToken, body);
 }
 
 export interface SaveContentRequest {
@@ -1406,20 +1315,23 @@ export interface PublishRuntimeResponse {
   publicReceipt: PublicRuntimeReceipt & { status: "confirmed" };
 }
 
-export type PublishBuildResponse =
-  | PublishQueuedResponse
-  | PublishRuntimeResponse;
+export type PublishBuildResponse = PublishQueuedResponse | PublishRuntimeResponse;
 
-export function cmsRetryPublication(idToken: string, request: {
-  collection: SaveCollection;
-  id: string;
-  sourceVersion: number;
-  baseVersion: number;
-  operation?: "withdraw";
-}) {
+export function cmsRetryPublication(
+  idToken: string,
+  request: {
+    collection: SaveCollection;
+    id: string;
+    sourceVersion: number;
+    baseVersion: number;
+    operation?: "withdraw";
+  },
+) {
   const { baseVersion, ...change } = request;
   return postFunction<PublishQueuedResponse>("cmsPublish", idToken, {
-    changes: [change], retry: true, baseVersion,
+    changes: [change],
+    retry: true,
+    baseVersion,
   });
 }
 
@@ -1480,12 +1392,10 @@ type SaveContentWireResponse = Omit<SaveContentResponse, "mintedIds"> & {
 };
 
 function stringIdMap(value: unknown): Record<string, string> {
-  if (typeof value !== "object" || value === null || Array.isArray(value))
-    return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   return Object.fromEntries(
     Object.entries(value).filter(
-      (entry): entry is [string, string] =>
-        typeof entry[1] === "string" && entry[1].length > 0,
+      (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0,
     ),
   );
 }
@@ -1533,23 +1443,14 @@ function legacyPositionalMintedIds(
 // its own; the editor offers reload and, only when the caller had loaded the stored document,
 // an informed overwrite (#563/#567).
 // Branch on `isConflictError`, not on the message text.
-export async function cmsSaveContent(
-  idToken: string,
-  body: SaveContentRequest,
-): Promise<SaveContentResponse> {
+export async function cmsSaveContent(idToken: string, body: SaveContentRequest): Promise<SaveContentResponse> {
   const blocks = body.document?.blocks;
   const request = Array.isArray(blocks)
     ? { ...body, document: { ...body.document, blocks: withoutPublicVideoData(blocks) } }
     : body;
-  const response = await postFunction<SaveContentWireResponse>(
-    "cmsSaveContent",
-    idToken,
-    request,
-  );
+  const response = await postFunction<SaveContentWireResponse>("cmsSaveContent", idToken, request);
   const mintedIds =
-    response.mintedIds === undefined
-      ? legacyPositionalMintedIds(body, response)
-      : stringIdMap(response.mintedIds);
+    response.mintedIds === undefined ? legacyPositionalMintedIds(body, response) : stringIdMap(response.mintedIds);
   return { ...response, mintedIds };
 }
 
@@ -1560,10 +1461,7 @@ export interface ListContentResponse extends LibrarySelection {
 // Resolve the combined library, typed record lists, and newsroom home on the authenticated
 // server boundary. `query` is the same canonical, versioned query string stored in the URL;
 // the server validates it independently and returns one addressed page plus authoritative counts.
-export function cmsListContent(
-  idToken: string,
-  query: string,
-): Promise<ListContentResponse> {
+export function cmsListContent(idToken: string, query: string): Promise<ListContentResponse> {
   return postFunction<ListContentResponse>("cmsListContent", idToken, {
     query,
   });
@@ -1592,13 +1490,16 @@ export interface PageDirectoryEntry {
   publicationTransport?: "page-no-build-v1";
 }
 
-export function cmsListPages(idToken: string): Promise<{success: true; pages: PageDirectoryEntry[]}> {
+export function cmsListPages(idToken: string): Promise<{ success: true; pages: PageDirectoryEntry[] }> {
   return postFunction("cmsListContent", idToken, { view: "pages" });
 }
 
 export function cmsPublishedVocabulary(idToken: string) {
   return postFunction<import("../../../packages/content-core/src/published-vocabulary").PublishedVocabulary>(
-    "cmsListContent", idToken, { view: "published-vocabulary" });
+    "cmsListContent",
+    idToken,
+    { view: "published-vocabulary" },
+  );
 }
 
 export function cmsSetNavigationPreferences(
@@ -1606,25 +1507,28 @@ export function cmsSetNavigationPreferences(
   navigation: NavigationPreferences | null,
   sharedItemIds?: readonly string[],
 ): Promise<{ success: true; navigation?: NavigationPreferences }> {
-  const body = navigation === null
-    ? { action: "reset" }
-    : sharedItemIds === undefined
-      ? { action: "save", navigation }
-      : { action: "save", navigation, sharedItemIds };
+  const body =
+    navigation === null
+      ? { action: "reset" }
+      : sharedItemIds === undefined
+        ? { action: "save", navigation }
+        : { action: "save", navigation, sharedItemIds };
   return postFunction("cmsSetNavigationPreferences", idToken, body, {}, { appCheck: true });
 }
 
 /** Share one stored plank or span. The server reads navigation and does not write it. */
-export function cmsShareNavigationItem(
-  idToken: string,
-  itemId: string,
-  shared: boolean,
-): Promise<{ success: true }> {
-  return postFunction("cmsSetNavigationPreferences", idToken, {
-    action: "share",
-    itemId,
-    shared,
-  }, {}, { appCheck: true });
+export function cmsShareNavigationItem(idToken: string, itemId: string, shared: boolean): Promise<{ success: true }> {
+  return postFunction(
+    "cmsSetNavigationPreferences",
+    idToken,
+    {
+      action: "share",
+      itemId,
+      shared,
+    },
+    {},
+    { appCheck: true },
+  );
 }
 
 export type MutateMediaCategoryRequest =
@@ -1640,9 +1544,7 @@ export type MutateMediaCategoryRequest =
   | {
       action: "update";
       id: string;
-      changes: Partial<
-        Pick<MediaCategoryDefinition, "label" | "description" | "order">
-      >;
+      changes: Partial<Pick<MediaCategoryDefinition, "label" | "description" | "order">>;
     }
   | { action: "archive" | "restore"; id: string };
 
@@ -1671,18 +1573,24 @@ export function cmsListBinnedAudioUsage(
 }
 
 export async function cmsRestoreMedia(idToken: string, asset: BinnedMediaAsset) {
-  const result = await invalidateAfterWrite(postFunction<{
-    success: true;
-    changed: boolean;
-    asset: { id: string; lifecycle: "active"; version: number; etag: string };
-  }>("cmsRestoreMedia", idToken, { assetId: asset.id }, { "If-Match": asset.etag }));
+  const result = await invalidateAfterWrite(
+    postFunction<{
+      success: true;
+      changed: boolean;
+      asset: { id: string; lifecycle: "active"; version: number; etag: string };
+    }>("cmsRestoreMedia", idToken, { assetId: asset.id }, { "If-Match": asset.etag }),
+  );
   markMediaTabCountsStale();
   return result;
 }
 
 export function cmsPurgeBinnedImage(idToken: string, asset: BinnedMediaAsset) {
-  return postFunction<{ success: true; outcome: "purged" | "retry_required" | "scheduled" }>("cmsPurgeBinnedImage", idToken,
-    { assetId: asset.id, confirmAssetId: asset.id }, { "If-Match": asset.etag });
+  return postFunction<{ success: true; outcome: "purged" | "retry_required" | "scheduled" }>(
+    "cmsPurgeBinnedImage",
+    idToken,
+    { assetId: asset.id, confirmAssetId: asset.id },
+    { "If-Match": asset.etag },
+  );
 }
 
 export function cmsListMediaCorpus(
@@ -1761,14 +1669,8 @@ export function cmsListMedia(
   return postFunction<ListMediaResponse>("cmsListMedia", idToken, request, {}, { signal });
 }
 
-export function cmsListMediaCategories(
-  idToken: string,
-): Promise<ListMediaCategoriesResponse> {
-  return postFunction<ListMediaCategoriesResponse>(
-    "cmsListMediaCategories",
-    idToken,
-    {},
-  );
+export function cmsListMediaCategories(idToken: string): Promise<ListMediaCategoriesResponse> {
+  return postFunction<ListMediaCategoriesResponse>("cmsListMediaCategories", idToken, {});
 }
 
 // Every successful media write clears cached media lists, whichever screen made it.
@@ -1783,12 +1685,14 @@ export function cmsMutateMediaCategory(
   request: MutateMediaCategoryRequest,
   etag?: string,
 ): Promise<MutateMediaCategoryResponse> {
-  return invalidateAfterWrite(postFunction<MutateMediaCategoryResponse>(
-    "cmsMutateMediaCategory",
-    idToken,
-    request,
-    etag ? { "If-Match": etag } : undefined,
-  ));
+  return invalidateAfterWrite(
+    postFunction<MutateMediaCategoryResponse>(
+      "cmsMutateMediaCategory",
+      idToken,
+      request,
+      etag ? { "If-Match": etag } : undefined,
+    ),
+  );
 }
 
 export function cmsUpdateMediaMetadata(
@@ -1796,12 +1700,14 @@ export function cmsUpdateMediaMetadata(
   asset: MediaAssetSummary,
   metadata: UpdateMediaMetadata,
 ): Promise<UpdateMediaMetadataResponse> {
-  return invalidateAfterWrite(postFunction<UpdateMediaMetadataResponse>(
-    "cmsUpdateMediaMetadata",
-    idToken,
-    { assetId: asset.id, metadata },
-    { "If-Match": asset.etag },
-  ));
+  return invalidateAfterWrite(
+    postFunction<UpdateMediaMetadataResponse>(
+      "cmsUpdateMediaMetadata",
+      idToken,
+      { assetId: asset.id, metadata },
+      { "If-Match": asset.etag },
+    ),
+  );
 }
 
 export interface MediaDownloadResponse {
@@ -1818,21 +1724,21 @@ export function cmsCreateMediaDownload(
   variant?: "original" | "web",
 ): Promise<MediaDownloadResponse> {
   return postFunction<MediaDownloadResponse>("cmsCreateMediaDownload", idToken, {
-    assetId, ...(variant ? { variant } : {}),
+    assetId,
+    ...(variant ? { variant } : {}),
   });
 }
 
 /** Remove an unused asset from the active media library without deleting its binary. */
-export async function cmsDeleteMedia(
-  idToken: string,
-  asset: MediaAssetSummary,
-): Promise<DeleteMediaResponse> {
-  const result = await invalidateAfterWrite(postFunction<DeleteMediaResponse>(
-    "cmsUpdateMediaMetadata",
-    idToken,
-    { assetId: asset.id, action: "delete" },
-    { "If-Match": asset.etag },
-  ));
+export async function cmsDeleteMedia(idToken: string, asset: MediaAssetSummary): Promise<DeleteMediaResponse> {
+  const result = await invalidateAfterWrite(
+    postFunction<DeleteMediaResponse>(
+      "cmsUpdateMediaMetadata",
+      idToken,
+      { assetId: asset.id, action: "delete" },
+      { "If-Match": asset.etag },
+    ),
+  );
   markMediaTabCountsStale();
   return result;
 }
@@ -1859,12 +1765,19 @@ export function cmsReplaceMediaBinary(
   optimize: boolean,
   signal?: AbortSignal,
 ): Promise<ReplaceMediaResponse> {
-  return postMediaFile("cmsReplaceMediaBinary", idToken, file, {
-    assetId: asset.id,
-    ...(optimize && asset.category !== "staff-profile" &&
-      (file.type === "image/jpeg" || file.type === "image/png")
-      ? { imageProcessing: "webp" } : {}),
-  }, { "If-Match": asset.etag }, signal);
+  return postMediaFile(
+    "cmsReplaceMediaBinary",
+    idToken,
+    file,
+    {
+      assetId: asset.id,
+      ...(optimize && asset.category !== "staff-profile" && (file.type === "image/jpeg" || file.type === "image/png")
+        ? { imageProcessing: "webp" }
+        : {}),
+    },
+    { "If-Match": asset.etag },
+    signal,
+  );
 }
 
 async function postMediaFile<T>(
@@ -1911,21 +1824,13 @@ async function postMediaFile<T>(
       signal: controller.signal,
     });
   } catch (error) {
-    recordReportRequest(
-      endpoint,
-      0,
-      reportRequestNow() - reportStartedAt,
-    );
+    recordReportRequest(endpoint, 0, reportRequestNow() - reportStartedAt);
     transport.end({
       outcome: controller.signal.aborted ? "aborted" : "error",
       statusClass: "none",
     });
     if (controller.signal.aborted) {
-      throw new Error(
-        signal?.aborted
-          ? "The upload was canceled."
-          : "The upload took too long. Try again.",
-      );
+      throw new Error(signal?.aborted ? "The upload was canceled." : "The upload took too long. Try again.");
     }
     throw error;
   } finally {
@@ -1933,18 +1838,10 @@ async function postMediaFile<T>(
     signal?.removeEventListener("abort", cancel);
   }
 
-  recordReportRequest(
-    endpoint,
-    response.status,
-    reportRequestNow() - reportStartedAt,
-  );
+  recordReportRequest(endpoint, response.status, reportRequestNow() - reportStartedAt);
 
   transport.end({
-    outcome: response.ok
-      ? "ok"
-      : response.status === 401 || response.status === 403
-        ? "denied"
-        : "error",
+    outcome: response.ok ? "ok" : response.status === 401 || response.status === 403 ? "denied" : "error",
     statusClass: statusClassFor(response.status),
     requestId: response.headers?.get?.("x-njpbs-request-id") ?? undefined,
   });
@@ -1953,11 +1850,7 @@ async function postMediaFile<T>(
     let data: Record<string, unknown> = {};
     try {
       const parsed = (await response.json()) as unknown;
-      if (
-        typeof parsed === "object" &&
-        parsed !== null &&
-        !Array.isArray(parsed)
-      ) {
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
         data = parsed as Record<string, unknown>;
       }
       if (typeof data.error === "string") message = data.error;
@@ -1982,11 +1875,9 @@ async function postMediaFile<T>(
 // stored audit row being rewritten, and it omits account fields the signed-in
 // capability may not see. It is optional because a browser can be talking to a
 // server that predates the join; the surface falls back to the stored fields.
-export type ActivityActorStatus =
-  "active" | "deactivated" | "deleted" | "system" | "unknown";
+export type ActivityActorStatus = "active" | "deactivated" | "deleted" | "system" | "unknown";
 
-export type ActivityTargetStatus =
-  "found" | "deactivated" | "deleted" | "none" | "unknown";
+export type ActivityTargetStatus = "found" | "deactivated" | "deleted" | "none" | "unknown";
 
 export interface ResolvedActivity {
   action: { code: string | null; label: string; known: boolean };
@@ -2028,10 +1919,7 @@ export interface ListAuditResponse {
 
 // Read one bounded newest-first page of the append-only administrative activity stream. The
 // cursor is opaque to the browser and names the exact server sort position for the next page.
-export function cmsListAudit(
-  idToken: string,
-  cursor?: string,
-): Promise<ListAuditResponse> {
+export function cmsListAudit(idToken: string, cursor?: string): Promise<ListAuditResponse> {
   return postFunction<ListAuditResponse>("cmsListAudit", idToken, {
     ...(cursor ? { cursor } : {}),
   });
@@ -2044,17 +1932,20 @@ export interface BulkArchiveItem {
   baseVersion: number;
 }
 
-export type BulkArchiveOutcomeStatus =
-  "archived" | "already_archived" | "conflict" | "missing" | "failed";
+export type BulkArchiveOutcomeStatus = "archived" | "already_archived" | "conflict" | "missing" | "failed";
 
 export interface BulkArchiveOutcome {
   id: string;
   status: BulkArchiveOutcomeStatus;
   message?: string;
   version?: number;
-  publication?: { status: "queued" | "failed"; queueId: string | null;
+  publication?: {
+    status: "queued" | "failed";
+    queueId: string | null;
     homeFullBuildQueueId?: string | null;
-    affectedHomeSections?: HomeAffectedSection[]; warnings?: string[] };
+    affectedHomeSections?: HomeAffectedSection[];
+    warnings?: string[];
+  };
 }
 
 export interface BulkArchiveResponse {
@@ -2066,10 +1957,7 @@ export interface BulkArchiveResponse {
 // Archive one current library page through independent version-guarded transactions. The server
 // returns an outcome for every requested id, so a conflict stays visible without rolling back
 // unrelated records that were still current.
-export function cmsBulkArchiveContent(
-  idToken: string,
-  items: BulkArchiveItem[],
-): Promise<BulkArchiveResponse> {
+export function cmsBulkArchiveContent(idToken: string, items: BulkArchiveItem[]): Promise<BulkArchiveResponse> {
   return postFunction<BulkArchiveResponse>("cmsBulkArchiveContent", idToken, {
     items,
   });
@@ -2091,15 +1979,11 @@ export interface AssignContentResponse {
 // Assignment has its own version-guarded mutation boundary. It is deliberately separate from a
 // content save so the workflow owner cannot be forged through the editable document payload or
 // confused with updatedBy, which continues to mean the actor behind the most recent mutation.
-export function cmsAssignContent(
-  idToken: string,
-  body: AssignContentRequest,
-): Promise<AssignContentResponse> {
+export function cmsAssignContent(idToken: string, body: AssignContentRequest): Promise<AssignContentResponse> {
   return postFunction<AssignContentResponse>("cmsAssignContent", idToken, body);
 }
 
-export type PreviewBuildStatus =
-  "pending" | "building" | "ready" | "failed" | "expired";
+export type PreviewBuildStatus = "pending" | "building" | "ready" | "failed" | "expired";
 
 export interface PreviewRequestResponse {
   success: true;
@@ -2134,10 +2018,12 @@ export interface PreviewStatusResponse {
   persistent?: boolean;
 }
 
-export type SavedPreviewRequestResponse = PreviewRequestResponse | (PreviewStatusResponse & {
-  reused: true;
-  retryAfterMs: number;
-});
+export type SavedPreviewRequestResponse =
+  | PreviewRequestResponse
+  | (PreviewStatusResponse & {
+      reused: true;
+      retryAfterMs: number;
+    });
 
 export function cmsRequestSavedPreview(
   idToken: string,
@@ -2148,7 +2034,10 @@ export function cmsRequestSavedPreview(
   const recordUsageAction = usageActionCollector();
   recordUsageAction("preview.request", collection === "cmsPosts" ? "record" : "page", pageId);
   return postFunction<SavedPreviewRequestResponse>("cmsPreview", idToken, {
-    collection, pageId, persistent: false, sourceVersion,
+    collection,
+    pageId,
+    persistent: false,
+    sourceVersion,
   });
 }
 
@@ -2166,10 +2055,16 @@ export function cmsLoadPagePreviewStatus(
   queueId: string,
   options?: PreviewStatusWaitOptions,
 ): Promise<PreviewStatusResponse> {
-  return postFunction<PreviewStatusResponse>("cmsPreviewStatus", idToken, {
-    queueId,
-    ...(options ? { waitMs: options.waitMs, observedStatus: options.observedStatus } : {}),
-  }, {}, { signal: options?.signal });
+  return postFunction<PreviewStatusResponse>(
+    "cmsPreviewStatus",
+    idToken,
+    {
+      queueId,
+      ...(options ? { waitMs: options.waitMs, observedStatus: options.observedStatus } : {}),
+    },
+    {},
+    { signal: options?.signal },
+  );
 }
 
 export interface CmsSettingsPublishedSnapshot<TValues = unknown> {
@@ -2227,13 +2122,24 @@ export interface MutateSettingsResponse<TValues = unknown> {
   publication?: SettingsPublicationReceipt;
 }
 
-export async function cmsGetCoverageLabels(idToken: string, signal?: AbortSignal): Promise<CoverageLabelsBuildData | undefined> {
+export async function cmsGetCoverageLabels(
+  idToken: string,
+  signal?: AbortSignal,
+): Promise<CoverageLabelsBuildData | undefined> {
   const response = await postFunction<{ success: true; id: string; found: boolean; published?: unknown }>(
-    "cmsGetCoverageLabels", idToken, { id: COVERAGE_LABELS_SETTINGS_ID }, {}, { signal });
-  if (response.success !== true || response.id !== COVERAGE_LABELS_SETTINGS_ID || typeof response.found !== "boolean") throw new Error("Coverage labels could not be read.");
+    "cmsGetCoverageLabels",
+    idToken,
+    { id: COVERAGE_LABELS_SETTINGS_ID },
+    {},
+    { signal },
+  );
+  if (response.success !== true || response.id !== COVERAGE_LABELS_SETTINGS_ID || typeof response.found !== "boolean")
+    throw new Error("Coverage labels could not be read.");
   if (!response.found) return undefined;
-  const sourceVersion = response.published && typeof response.published === "object" && "sourceVersion" in response.published
-    ? response.published.sourceVersion : undefined;
+  const sourceVersion =
+    response.published && typeof response.published === "object" && "sourceVersion" in response.published
+      ? response.published.sourceVersion
+      : undefined;
   const projected = projectCoverageLabels({ version: sourceVersion, published: response.published });
   if (!projected) throw new Error("Published coverage labels are invalid.");
   return projected.data;
@@ -2243,22 +2149,14 @@ export function cmsGetSettings<TValues = unknown>(
   idToken: string,
   body: { id: string },
 ): Promise<GetSettingsResponse<TValues>> {
-  return postFunction<GetSettingsResponse<TValues>>(
-    "cmsGetSettings",
-    idToken,
-    body,
-  );
+  return postFunction<GetSettingsResponse<TValues>>("cmsGetSettings", idToken, body);
 }
 
 export function cmsSaveSettings<TValues = unknown>(
   idToken: string,
   body: SaveSettingsRequest<TValues>,
 ): Promise<MutateSettingsResponse<TValues>> {
-  return postFunction<MutateSettingsResponse<TValues>>(
-    "cmsSaveSettings",
-    idToken,
-    body,
-  );
+  return postFunction<MutateSettingsResponse<TValues>>("cmsSaveSettings", idToken, body);
 }
 
 export function cmsPublishSettings<TValues = unknown>(
@@ -2268,7 +2166,15 @@ export function cmsPublishSettings<TValues = unknown>(
   return postFunction<MutateSettingsResponse<TValues>>(
     "cmsPublishSettings",
     idToken,
-    [STORY_CTAS_SETTINGS_ID, COVERAGE_LABELS_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID, SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID].some(id => id === body.id)
+    [
+      STORY_CTAS_SETTINGS_ID,
+      COVERAGE_LABELS_SETTINGS_ID,
+      PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+      PUBLIC_SITE_CHROME_SETTINGS_ID,
+      SITE_NAVIGATION_SETTINGS_ID,
+      NJ_DECIDES_SETTINGS_ID,
+      PUBLIC_UNDERWRITING_SETTINGS_ID,
+    ].some((id) => id === body.id)
       ? { ...body, publicationTransport: "public-context-no-build-v1" }
       : body,
   );
@@ -2292,14 +2198,11 @@ export interface AuthorSocialLink {
   url: string;
 }
 
-export type AuthorSocialLinks = Partial<
-  Record<AuthorSocialPlatform, AuthorSocialLink>
->;
+export type AuthorSocialLinks = Partial<Record<AuthorSocialPlatform, AuthorSocialLink>>;
 
 export type AuthorProfileVisibility = "private" | "published";
 
-export type AuthorPhotoRightsBasis =
-  "own-photo" | "station-photo" | "licensed-photo";
+export type AuthorPhotoRightsBasis = "own-photo" | "station-photo" | "licensed-photo";
 
 /**
  * A stored profile photograph as the server returns it. The reference plus what
@@ -2407,11 +2310,10 @@ export function cmsCreateAuthorProfile(
   idToken: string,
   body: { displayName: string },
 ): Promise<AdminAuthorProfileResponse> {
-  return postFunction<AdminAuthorProfileResponse>(
-    "cmsAdminUpdateAuthorProfile",
-    idToken,
-    { action: "create", ...body },
-  );
+  return postFunction<AdminAuthorProfileResponse>("cmsAdminUpdateAuthorProfile", idToken, {
+    action: "create",
+    ...body,
+  });
 }
 
 /** The editable half of a profile. Every field beyond the name is optional. */
@@ -2448,26 +2350,13 @@ export interface AuthorProfileDraft {
  * deactivated account is refused with 403 `account_inactive` rather than handed
  * a fresh empty profile it could never publish.
  */
-export function cmsGetAuthorProfile(
-  idToken: string,
-): Promise<AuthorProfileResponse> {
-  return postFunction<AuthorProfileResponse>(
-    "cmsGetAuthorProfile",
-    idToken,
-    {},
-  );
+export function cmsGetAuthorProfile(idToken: string): Promise<AuthorProfileResponse> {
+  return postFunction<AuthorProfileResponse>("cmsGetAuthorProfile", idToken, {});
 }
 
 /** Save the signed-in author's own working profile. */
-export function cmsUpdateAuthorProfile(
-  idToken: string,
-  body: AuthorProfileDraft,
-): Promise<AuthorProfileResponse> {
-  return postFunction<AuthorProfileResponse>(
-    "cmsUpdateAuthorProfile",
-    idToken,
-    body,
-  );
+export function cmsUpdateAuthorProfile(idToken: string, body: AuthorProfileDraft): Promise<AuthorProfileResponse> {
+  return postFunction<AuthorProfileResponse>("cmsUpdateAuthorProfile", idToken, body);
 }
 
 /**
@@ -2478,11 +2367,7 @@ export function cmsSetAuthorProfileVisibility(
   idToken: string,
   body: { visibility: AuthorProfileVisibility; expectedVersion: number },
 ): Promise<AuthorProfileResponse> {
-  return postFunction<AuthorProfileResponse>(
-    "cmsSetAuthorProfileVisibility",
-    idToken,
-    body,
-  );
+  return postFunction<AuthorProfileResponse>("cmsSetAuthorProfileVisibility", idToken, body);
 }
 
 /** A safe published Post summary for one author-page picker. */
@@ -2512,11 +2397,7 @@ export function cmsListAuthorPagePosts(
     startAfter?: string | null;
   } = {},
 ): Promise<AuthorPagePostsResponse> {
-  return postFunction<AuthorPagePostsResponse>(
-    "cmsListAuthorPagePosts",
-    idToken,
-    body,
-  );
+  return postFunction<AuthorPagePostsResponse>("cmsListAuthorPagePosts", idToken, body);
 }
 
 /** One row in the byline picker: a person an editor may credit on a story. */
@@ -2555,11 +2436,7 @@ export function cmsListBylineAuthors(
   idToken: string,
   body: { limit?: number; startAfter?: string | null } = {},
 ): Promise<BylineAuthorsResponse> {
-  return postFunction<BylineAuthorsResponse>(
-    "cmsListBylineAuthors",
-    idToken,
-    body,
-  );
+  return postFunction<BylineAuthorsResponse>("cmsListBylineAuthors", idToken, body);
 }
 
 /** Admin listing of every author profile. Requires the profiles.manage capability. */
@@ -2567,11 +2444,7 @@ export function cmsListAuthorProfiles(
   idToken: string,
   body: { limit?: number; startAfter?: string | null; authorId?: string } = {},
 ): Promise<AuthorProfileListResponse> {
-  return postFunction<AuthorProfileListResponse>(
-    "cmsListAuthorProfiles",
-    idToken,
-    body,
-  );
+  return postFunction<AuthorProfileListResponse>("cmsListAuthorProfiles", idToken, body);
 }
 
 /**
@@ -2581,10 +2454,7 @@ export function cmsListAuthorProfiles(
  */
 export type AdminAuthorProfileRequest =
   | { action: "create"; displayName: string }
-  | ({ authorId: string; action: "edit"; expectedVersion: number } & Omit<
-      AuthorProfileDraft,
-      "expectedVersion"
-    >)
+  | ({ authorId: string; action: "edit"; expectedVersion: number } & Omit<AuthorProfileDraft, "expectedVersion">)
   | { authorId: string; action: "withdraw"; expectedVersion: number }
   | { authorId: string; action: "publish"; expectedVersion: number }
   | { authorId: string; action: "link"; uid: string; expectedVersion: number }
@@ -2610,7 +2480,9 @@ export function cmsAdminUpdateAuthorProfile(
   idToken: string,
   body: AdminAuthorProfileRequest,
 ): Promise<AdminAuthorProfileResponse | DeletedAuthorProfileResponse> {
-  return postFunction<
-    AdminAuthorProfileResponse | DeletedAuthorProfileResponse
-  >("cmsAdminUpdateAuthorProfile", idToken, body);
+  return postFunction<AdminAuthorProfileResponse | DeletedAuthorProfileResponse>(
+    "cmsAdminUpdateAuthorProfile",
+    idToken,
+    body,
+  );
 }

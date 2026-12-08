@@ -44,14 +44,20 @@ interface CommonProps {
   onDirtyChange: (dirty: boolean) => void;
 }
 
-export type MediaBulkInspectorProps = CommonProps & (
-  | { surface: "images"; assets: readonly MediaAssetSummary[] }
-  | { surface: "video"; assets: readonly SourceMediaAssetSummary[] }
-);
+export type MediaBulkInspectorProps = CommonProps &
+  (
+    | { surface: "images"; assets: readonly MediaAssetSummary[] }
+    | { surface: "video"; assets: readonly SourceMediaAssetSummary[] }
+  );
 
-function commonText(assets: readonly { description: string | null; credit: string | null; license: string | null }[], field: TextField) {
+function commonText(
+  assets: readonly { description: string | null; credit: string | null; license: string | null }[],
+  field: TextField,
+) {
   const first = assets[0]?.[field] ?? "";
-  return assets.every(asset => (asset[field] ?? "") === first) ? { mixed: false, value: first } : { mixed: true, value: "" };
+  return assets.every((asset) => (asset[field] ?? "") === first)
+    ? { mixed: false, value: first }
+    : { mixed: true, value: "" };
 }
 
 function frozenDraft(draft: BulkMetadataDraft): BulkMetadataDraft {
@@ -72,32 +78,58 @@ function frozenDraft(draft: BulkMetadataDraft): BulkMetadataDraft {
 function imageThumbnail(asset: MediaAssetSummary) {
   if (asset.kind !== "image" || !asset.thumbnails?.length) return null;
   const thumbnails = [...asset.thumbnails].sort((a, b) => a.width - b.width);
-  return thumbnails.find(thumbnail => thumbnail.width >= 240) ?? thumbnails.at(-1) ?? null;
+  return thumbnails.find((thumbnail) => thumbnail.width >= 240) ?? thumbnails.at(-1) ?? null;
 }
 
-function PreviewTile({ asset, surface }: {
+function PreviewTile({
+  asset,
+  surface,
+}: {
   asset: MediaAssetSummary | SourceMediaAssetSummary;
   surface: "images" | "video";
 }) {
   const image = surface === "images" ? imageThumbnail(asset as MediaAssetSummary) : null;
-  const poster = surface === "video"
-    ? cachedPoster((asset as SourceMediaAssetSummary).sourceId, asset.id, (asset as SourceMediaAssetSummary).fileVersion)
-    : undefined;
+  const poster =
+    surface === "video"
+      ? cachedPoster(
+          (asset as SourceMediaAssetSummary).sourceId,
+          asset.id,
+          (asset as SourceMediaAssetSummary).fileVersion,
+        )
+      : undefined;
   const source = image?.url ?? poster;
-  return <figure className="media-bulk-preview-item">
-    {source ? <img alt="" decoding="async" src={source} />
-      : <span aria-hidden="true"><Icon name={surface === "video" ? "video" : (asset as MediaAssetSummary).kind === "audio" ? "microphone" : (asset as MediaAssetSummary).kind === "document" ? "file" : "image"} /></span>}
-    <figcaption className="sr-only">{asset.name}</figcaption>
-  </figure>;
+  return (
+    <figure className="media-bulk-preview-item">
+      {source ? (
+        <img alt="" decoding="async" src={source} />
+      ) : (
+        <span aria-hidden="true">
+          <Icon
+            name={
+              surface === "video"
+                ? "video"
+                : (asset as MediaAssetSummary).kind === "audio"
+                  ? "microphone"
+                  : (asset as MediaAssetSummary).kind === "document"
+                    ? "file"
+                    : "image"
+            }
+          />
+        </span>
+      )}
+      <figcaption className="sr-only">{asset.name}</figcaption>
+    </figure>
+  );
 }
 
 function selectionSummary(props: MediaBulkInspectorProps) {
   const offPage = props.offPageCount ?? 0;
   const away = offPage ? ` · ${offPage} not on this page` : "";
-  if (props.surface === "video") return `${props.assets.length} ${props.assets.length === 1 ? "video" : "videos"}${away}`;
-  const images = props.assets.filter(asset => asset.kind === "image").length;
-  const documents = props.assets.filter(asset => asset.kind === "document").length;
-  const audio = props.assets.filter(asset => asset.kind === "audio").length;
+  if (props.surface === "video")
+    return `${props.assets.length} ${props.assets.length === 1 ? "video" : "videos"}${away}`;
+  const images = props.assets.filter((asset) => asset.kind === "image").length;
+  const documents = props.assets.filter((asset) => asset.kind === "document").length;
+  const audio = props.assets.filter((asset) => asset.kind === "audio").length;
   const parts = [
     images ? `${images} ${images === 1 ? "image" : "images"}` : "",
     documents ? `${documents} ${documents === 1 ? "PDF" : "PDFs"}` : "",
@@ -127,27 +159,60 @@ function BulkTextField({
   const current = commonText(assets, field);
   const maxLength = field === "description" ? 2_000 : surface === "images" ? (field === "credit" ? 300 : 120) : 500;
   const setMode = (mode: BulkMetadataDraft[TextField]["mode"]) => {
-    const value = mode === "set" ? (change.value || (!current.mixed ? current.value : "")) : "";
+    const value = mode === "set" ? change.value || (!current.mixed ? current.value : "") : "";
     onChange({ mode, value });
   };
-  return <div className="media-bulk-field">
-    <div className="media-bulk-field-row">
-      <span>{label}</span>
-      <div ref={firstControlRef}>
-        <Menu className="media-bulk-field-menu" icon="chevron-down" label={`${label}: ${MODE_LABELS[change.mode]}`} items={[
-          { key: "keep", label: "Leave unchanged", onSelect: () => setMode("keep") },
-          { key: "set", label: "Set the same value", onSelect: () => setMode("set") },
-          { key: "clear", label: "Clear this field", onSelect: () => setMode("clear") },
-        ]}><span aria-hidden="true">{MODE_LABELS[change.mode]}</span><span className="sr-only">{label}: {MODE_LABELS[change.mode]}</span></Menu>
+  return (
+    <div className="media-bulk-field">
+      <div className="media-bulk-field-row">
+        <span>{label}</span>
+        <div ref={firstControlRef}>
+          <Menu
+            className="media-bulk-field-menu"
+            icon="chevron-down"
+            label={`${label}: ${MODE_LABELS[change.mode]}`}
+            items={[
+              { key: "keep", label: "Leave unchanged", onSelect: () => setMode("keep") },
+              { key: "set", label: "Set the same value", onSelect: () => setMode("set") },
+              { key: "clear", label: "Clear this field", onSelect: () => setMode("clear") },
+            ]}
+          >
+            <span aria-hidden="true">{MODE_LABELS[change.mode]}</span>
+            <span className="sr-only">
+              {label}: {MODE_LABELS[change.mode]}
+            </span>
+          </Menu>
+        </div>
       </div>
+      {change.mode === "set" ? (
+        field === "description" ? (
+          <Textarea
+            aria-label={`${label} for all selected ${selectionLabel}`}
+            maxLength={maxLength}
+            onChange={(event) => onChange({ ...change, value: event.target.value })}
+            rows={3}
+            value={change.value}
+          />
+        ) : (
+          <TextInput
+            aria-label={`${label} for all selected ${selectionLabel}`}
+            maxLength={maxLength}
+            onChange={(event) => onChange({ ...change, value: event.target.value })}
+            value={change.value}
+          />
+        )
+      ) : (
+        <div
+          aria-label={`${label}, ${change.mode === "clear" ? "clear this field" : current.mixed ? "mixed" : "current value"}`}
+          aria-readonly="true"
+          className="media-bulk-field-value"
+          role="textbox"
+        >
+          {change.mode === "clear" ? "This field will be cleared." : current.mixed ? "Mixed" : current.value || "Empty"}
+        </div>
+      )}
     </div>
-    {change.mode === "set" ? field === "description"
-      ? <Textarea aria-label={`${label} for all selected ${selectionLabel}`} maxLength={maxLength} onChange={event => onChange({ ...change, value: event.target.value })} rows={3} value={change.value} />
-      : <TextInput aria-label={`${label} for all selected ${selectionLabel}`} maxLength={maxLength} onChange={event => onChange({ ...change, value: event.target.value })} value={change.value} />
-      : <div aria-label={`${label}, ${change.mode === "clear" ? "clear this field" : current.mixed ? "mixed" : "current value"}`} aria-readonly="true" className="media-bulk-field-value" role="textbox">
-        {change.mode === "clear" ? "This field will be cleared." : current.mixed ? "Mixed" : current.value || "Empty"}
-      </div>}
-  </div>;
+  );
 }
 
 export function MediaBulkInspector(props: MediaBulkInspectorProps) {
@@ -163,8 +228,14 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
     reviewing = false,
     surface,
   } = props;
-  const selectionLabel = surface === "video" ? "videos" : assets.some(asset => asset.kind === "audio")
-    ? assets.every(asset => asset.kind === "audio") ? "audio files" : "media items" : "images";
+  const selectionLabel =
+    surface === "video"
+      ? "videos"
+      : assets.some((asset) => asset.kind === "audio")
+        ? assets.every((asset) => asset.kind === "audio")
+          ? "audio files"
+          : "media items"
+        : "images";
   const match = tagMatchFor(surface);
   const originalTokens = useMemo(() => mixedTagTokens(assets, match), [assets, match]);
   const [draft, setDraft] = useState<BulkMetadataDraft>(emptyBulkMetadataDraft);
@@ -177,23 +248,27 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
   const firstControl = useRef<HTMLDivElement>(null);
   const textAssets = assets as readonly { description: string | null; credit: string | null; license: string | null }[];
   const localTags = useMemo(
-    () => [...assets.flatMap(asset => asset.tags), ...pageTags, ...recentTags],
+    () => [...assets.flatMap((asset) => asset.tags), ...pageTags, ...recentTags],
     [assets, pageTags, recentTags],
   );
   const dirty = hasBulkMetadataIntent(draft) || Boolean(tagDraft.trim());
   const visible = open && !reviewing;
-  const reviewDisabled = !hasBulkMetadataIntent(draft) || Boolean(tagDraft.trim()) ||
-    (draft.tags.mode === "replace" && tokens.length === 0);
+  const reviewDisabled =
+    !hasBulkMetadataIntent(draft) || Boolean(tagDraft.trim()) || (draft.tags.mode === "replace" && tokens.length === 0);
 
   useEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
-  useEffect(() => { if (!dirty) setConfirmCancel(false); }, [dirty]);
-  useEffect(() => { if (confirmCancel) keepEditing.current?.focus(); }, [confirmCancel]);
+  useEffect(() => {
+    if (!dirty) setConfirmCancel(false);
+  }, [dirty]);
+  useEffect(() => {
+    if (confirmCancel) keepEditing.current?.focus();
+  }, [confirmCancel]);
 
   function setText(field: TextField, change: BulkMetadataDraft[TextField]) {
-    setDraft(previous => ({ ...previous, [field]: change }));
+    setDraft((previous) => ({ ...previous, [field]: change }));
   }
 
   function editTokens(next: Token[]) {
@@ -201,13 +276,17 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
     if (mode !== tagMode) setTagMode(mode);
     setTokens(next);
     if (mode === "replace") {
-      setDraft(previous => ({ ...previous, tags: { mode: "replace", value: next.map(token => token.value).join(", ") } }));
+      setDraft((previous) => ({
+        ...previous,
+        tags: { mode: "replace", value: next.map((token) => token.value).join(", ") },
+      }));
       return;
     }
     const edit = tagTokenEdit(originalTokens, next, match);
-    setDraft(previous => ({ ...previous, tags: edit.add.length || edit.remove.length
-      ? { mode: "edit", value: "", ...edit }
-      : { mode: "keep", value: "" } }));
+    setDraft((previous) => ({
+      ...previous,
+      tags: edit.add.length || edit.remove.length ? { mode: "edit", value: "", ...edit } : { mode: "keep", value: "" },
+    }));
   }
 
   function chooseTagMode(mode: "edit" | "replace" | "clear") {
@@ -215,11 +294,11 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
     setTagDraft("");
     if (mode === "edit") {
       setTokens(originalTokens);
-      setDraft(previous => ({ ...previous, tags: { mode: "keep", value: "" } }));
+      setDraft((previous) => ({ ...previous, tags: { mode: "keep", value: "" } }));
       return;
     }
     setTokens([]);
-    setDraft(previous => ({ ...previous, tags: { mode, value: "" } }));
+    setDraft((previous) => ({ ...previous, tags: { mode, value: "" } }));
   }
 
   function requestCancel() {
@@ -237,74 +316,181 @@ export function MediaBulkInspector(props: MediaBulkInspectorProps) {
     requestAnimationFrame(() => opener?.isConnected && opener.focus());
   }
 
-  const footer = <>
-    {confirmCancel ? <InlineMessage tone="warning" title="Discard batch changes?">
-      <p>This discards the unapplied form. Previously saved changes are not undone.</p>
-      <Button variant="danger-quiet" onClick={onCancel}>Discard batch changes</Button>
-      <Button ref={keepEditing} onClick={keepCurrentDraft}>Keep editing</Button>
-    </InlineMessage> : null}
-    {tagDraft.trim() ? <p className="media-bulk-draft-warning" role="status">Press Enter or comma to add the tag before reviewing.</p> : null}
-    {draft.tags.mode === "replace" && tokens.length === 0 ? <p className="media-bulk-draft-warning" role="status">Add at least one tag before reviewing a replacement.</p> : null}
-    <div className="media-bulk-footer-actions">
-      <Button onClick={requestCancel}>Cancel</Button>
-      <Button variant="primary" disabled={reviewDisabled}
-        onClick={() => onReview(frozenDraft(draft))}>Review {assets.length} changes</Button>
-    </div>
-  </>;
+  const footer = (
+    <>
+      {confirmCancel ? (
+        <InlineMessage tone="warning" title="Discard batch changes?">
+          <p>This discards the unapplied form. Previously saved changes are not undone.</p>
+          <Button variant="danger-quiet" onClick={onCancel}>
+            Discard batch changes
+          </Button>
+          <Button ref={keepEditing} onClick={keepCurrentDraft}>
+            Keep editing
+          </Button>
+        </InlineMessage>
+      ) : null}
+      {tagDraft.trim() ? (
+        <p className="media-bulk-draft-warning" role="status">
+          Press Enter or comma to add the tag before reviewing.
+        </p>
+      ) : null}
+      {draft.tags.mode === "replace" && tokens.length === 0 ? (
+        <p className="media-bulk-draft-warning" role="status">
+          Add at least one tag before reviewing a replacement.
+        </p>
+      ) : null}
+      <div className="media-bulk-footer-actions">
+        <Button onClick={requestCancel}>Cancel</Button>
+        <Button variant="primary" disabled={reviewDisabled} onClick={() => onReview(frozenDraft(draft))}>
+          Review {assets.length} changes
+        </Button>
+      </div>
+    </>
+  );
 
-  const tagWarning = tagMode === "replace" || tagMode === "clear"
-    ? `This removes the selected ${selectionLabel}' existing tags. Check the before-and-after review before applying.`
-    : "";
+  const tagWarning =
+    tagMode === "replace" || tagMode === "clear"
+      ? `This removes the selected ${selectionLabel}' existing tags. Check the before-and-after review before applying.`
+      : "";
   const preview = assets.slice(0, 4);
   const more = Math.max(0, assets.length - preview.length);
   const detailsMixed = commonText(textAssets, "description").mixed;
-  const rightsMixed = TEXT_FIELDS.slice(1).some(field => commonText(textAssets, field).mixed) ||
-    (surface === "video" && new Set((assets as readonly SourceMediaAssetSummary[]).map(asset => asset.rightsStatus)).size > 1);
+  const rightsMixed =
+    TEXT_FIELDS.slice(1).some((field) => commonText(textAssets, field).mixed) ||
+    (surface === "video" &&
+      new Set((assets as readonly SourceMediaAssetSummary[]).map((asset) => asset.rightsStatus)).size > 1);
 
-  return <Inspector className="media-bulk-inspector" dirty={dirty} footer={footer} heading={`${assets.length} items`}
-    label="Edit selected" onClose={requestCancel} onDirtyEscape={requestCancel} open={visible} storageKey={`bulk-${surface}`}>
-    <InspectorSection id="preview" title="Preview">
-      <p className="media-bulk-help">{surface === "video"
-        ? "Leave unchanged keeps each video's own value. Titles and filenames are not changed in bulk."
-        : "Only the fields you change are saved. Name, filename, alt text and categories are not changed in bulk."}</p>
-      <div aria-label="Selected item previews" className="media-bulk-preview-stack" role="group">
-        {preview.map((asset, index) => <div className="media-bulk-preview-cell" key={asset.id}>
-          <PreviewTile asset={asset} surface={surface} />
-          {index === preview.length - 1 && more ? <span aria-hidden="true" className="media-bulk-preview-more">+{more}</span> : null}
-        </div>)}
-      </div>
-      <p className="media-bulk-summary">{selectionSummary(props)}</p>
-    </InspectorSection>
+  return (
+    <Inspector
+      className="media-bulk-inspector"
+      dirty={dirty}
+      footer={footer}
+      heading={`${assets.length} items`}
+      label="Edit selected"
+      onClose={requestCancel}
+      onDirtyEscape={requestCancel}
+      open={visible}
+      storageKey={`bulk-${surface}`}
+    >
+      <InspectorSection id="preview" title="Preview">
+        <p className="media-bulk-help">
+          {surface === "video"
+            ? "Leave unchanged keeps each video's own value. Titles and filenames are not changed in bulk."
+            : "Only the fields you change are saved. Name, filename, alt text and categories are not changed in bulk."}
+        </p>
+        <div aria-label="Selected item previews" className="media-bulk-preview-stack" role="group">
+          {preview.map((asset, index) => (
+            <div className="media-bulk-preview-cell" key={asset.id}>
+              <PreviewTile asset={asset} surface={surface} />
+              {index === preview.length - 1 && more ? (
+                <span aria-hidden="true" className="media-bulk-preview-more">
+                  +{more}
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+        <p className="media-bulk-summary">{selectionSummary(props)}</p>
+      </InspectorSection>
 
-    <InspectorSection count={detailsMixed ? "Mixed" : undefined} id="details" onOpenRequestHandled={() => {
-      requestAnimationFrame(() => firstControl.current?.querySelector<HTMLElement>("button")?.focus());
-    }} openRequest={focusRequest} title="Details">
-      <BulkTextField assets={textAssets} change={draft.description} field="description" firstControlRef={firstControl}
-        onChange={change => setText("description", change)} surface={surface} selectionLabel={selectionLabel} />
-    </InspectorSection>
+      <InspectorSection
+        count={detailsMixed ? "Mixed" : undefined}
+        id="details"
+        onOpenRequestHandled={() => {
+          requestAnimationFrame(() => firstControl.current?.querySelector<HTMLElement>("button")?.focus());
+        }}
+        openRequest={focusRequest}
+        title="Details"
+      >
+        <BulkTextField
+          assets={textAssets}
+          change={draft.description}
+          field="description"
+          firstControlRef={firstControl}
+          onChange={(change) => setText("description", change)}
+          surface={surface}
+          selectionLabel={selectionLabel}
+        />
+      </InspectorSection>
 
-    <InspectorSection count={rightsMixed ? "Mixed" : undefined} id="rights" title="Rights">
-      {surface === "video" ? <label className="media-bulk-field">Rights review
-        <Select aria-label="Rights review for all selected videos" value={draft.rightsStatus}
-          onChange={event => setDraft(previous => ({ ...previous, rightsStatus: event.target.value as BulkMetadataDraft["rightsStatus"] }))}>
-          <option value="keep">Leave unchanged</option><option value="pending">Needs review</option><option value="complete">Recorded</option>
-        </Select>
-      </label> : null}
-      <BulkTextField assets={textAssets} change={draft.credit} field="credit" onChange={change => setText("credit", change)} surface={surface} selectionLabel={selectionLabel} />
-      <BulkTextField assets={textAssets} change={draft.license} field="license" onChange={change => setText("license", change)} surface={surface} selectionLabel={selectionLabel} />
-    </InspectorSection>
+      <InspectorSection count={rightsMixed ? "Mixed" : undefined} id="rights" title="Rights">
+        {surface === "video" ? (
+          <label className="media-bulk-field">
+            Rights review
+            <Select
+              aria-label="Rights review for all selected videos"
+              value={draft.rightsStatus}
+              onChange={(event) =>
+                setDraft((previous) => ({
+                  ...previous,
+                  rightsStatus: event.target.value as BulkMetadataDraft["rightsStatus"],
+                }))
+              }
+            >
+              <option value="keep">Leave unchanged</option>
+              <option value="pending">Needs review</option>
+              <option value="complete">Recorded</option>
+            </Select>
+          </label>
+        ) : null}
+        <BulkTextField
+          assets={textAssets}
+          change={draft.credit}
+          field="credit"
+          onChange={(change) => setText("credit", change)}
+          surface={surface}
+          selectionLabel={selectionLabel}
+        />
+        <BulkTextField
+          assets={textAssets}
+          change={draft.license}
+          field="license"
+          onChange={(change) => setText("license", change)}
+          surface={surface}
+          selectionLabel={selectionLabel}
+        />
+      </InspectorSection>
 
-    <InspectorSection count={tokens.length} id="tags" title="Tags" actions={<Menu className="media-bulk-tags-menu" icon="chevron-down"
-      label="Replace all tags or clear all tags" items={[
-        { key: "edit", label: "Leave tags unchanged", onSelect: () => chooseTagMode("edit") },
-        { key: "replace", label: "Replace all tags", onSelect: () => chooseTagMode("replace") },
-        { key: "clear", label: "Clear all tags", onSelect: () => chooseTagMode("clear") },
-      ]}><span aria-hidden="true">Replace or clear</span><span className="sr-only">Replace all tags or clear all tags</span></Menu>}>
-      <MediaTagInput surface={surface} draft={tagDraft}
-        onChange={editTokens} onDraftChange={setTagDraft} placeholder="Add tag…" promoteMixed
-        localTags={localTags} tokens={tokens} />
-      <p className="media-bulk-help">Dashed tags are on some of the {assets.length} {surface === "video" ? "videos" : "items"}. Removing one removes it only where it is.</p>
-      {tagWarning ? <InlineMessage tone="warning" title={tagMode === "clear" ? "Clear all tags" : "Replace all tags"}>{tagWarning}</InlineMessage> : null}
-    </InspectorSection>
-  </Inspector>;
+      <InspectorSection
+        count={tokens.length}
+        id="tags"
+        title="Tags"
+        actions={
+          <Menu
+            className="media-bulk-tags-menu"
+            icon="chevron-down"
+            label="Replace all tags or clear all tags"
+            items={[
+              { key: "edit", label: "Leave tags unchanged", onSelect: () => chooseTagMode("edit") },
+              { key: "replace", label: "Replace all tags", onSelect: () => chooseTagMode("replace") },
+              { key: "clear", label: "Clear all tags", onSelect: () => chooseTagMode("clear") },
+            ]}
+          >
+            <span aria-hidden="true">Replace or clear</span>
+            <span className="sr-only">Replace all tags or clear all tags</span>
+          </Menu>
+        }
+      >
+        <MediaTagInput
+          surface={surface}
+          draft={tagDraft}
+          onChange={editTokens}
+          onDraftChange={setTagDraft}
+          placeholder="Add tag…"
+          promoteMixed
+          localTags={localTags}
+          tokens={tokens}
+        />
+        <p className="media-bulk-help">
+          Dashed tags are on some of the {assets.length} {surface === "video" ? "videos" : "items"}. Removing one
+          removes it only where it is.
+        </p>
+        {tagWarning ? (
+          <InlineMessage tone="warning" title={tagMode === "clear" ? "Clear all tags" : "Replace all tags"}>
+            {tagWarning}
+          </InlineMessage>
+        ) : null}
+      </InspectorSection>
+    </Inspector>
+  );
 }

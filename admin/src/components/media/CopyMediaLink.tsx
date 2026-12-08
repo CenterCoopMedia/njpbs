@@ -6,13 +6,28 @@ import "./CopyMediaLink.css";
 export function CopyMediaLink({ path, disabled = false }: { path: string | (() => string); disabled?: boolean }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  return <>
-    <Button ref={anchor} disabled={disabled} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(value => !value)}>Copy link</Button>
-    <CopyMediaLinkPanel path={path} open={open} onOpenChange={setOpen} anchorRef={anchor} />
-  </>;
+  return (
+    <>
+      <Button
+        ref={anchor}
+        disabled={disabled}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen((value) => !value)}
+      >
+        Copy link
+      </Button>
+      <CopyMediaLinkPanel path={path} open={open} onOpenChange={setOpen} anchorRef={anchor} />
+    </>
+  );
 }
 
-export function CopyMediaLinkPanel({ path, open, onOpenChange, anchorRef }: {
+export function CopyMediaLinkPanel({
+  path,
+  open,
+  onOpenChange,
+  anchorRef,
+}: {
   path: string | (() => string);
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,11 +51,22 @@ export function CopyMediaLinkPanel({ path, open, onOpenChange, anchorRef }: {
       setMessage("Select and copy the address below.");
     }
   }
-  return <Popover anchorRef={anchorRef} label="Internal media link" open={open} onOpenChange={onOpenChange} className="media-copy-link-panel">
+  return (
+    <Popover
+      anchorRef={anchorRef}
+      label="Internal media link"
+      open={open}
+      onOpenChange={onOpenChange}
+      className="media-copy-link-panel"
+    >
       <h3>Link to this file or collection</h3>
-      <input aria-label="Internal media link" readOnly value={url} onFocus={event => event.currentTarget.select()} />
+      <input aria-label="Internal media link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
       <Button onClick={() => void copy()}>Copy</Button>
-      <p>This link opens for staff who already have access. Copying it does not grant permission or access to files in a collection.</p>
+      <p>
+        This link opens for staff who already have access. Copying it does not grant permission or access to files in a
+        collection.
+      </p>
       {message ? <p role="status">{message}</p> : null}
-    </Popover>;
+    </Popover>
+  );
 }

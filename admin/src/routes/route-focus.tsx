@@ -25,8 +25,7 @@ const HEADING_ID = "page-title";
 const focusByLocationKey = new Map<string, HTMLElement>();
 
 function routeHeading(): HTMLElement | null {
-  return document.querySelector<HTMLElement>("[data-route-focus-heading]") ??
-    document.getElementById(HEADING_ID);
+  return document.querySelector<HTMLElement>("[data-route-focus-heading]") ?? document.getElementById(HEADING_ID);
 }
 
 function focusHeading(): string | null {
@@ -55,10 +54,7 @@ export function useRouteAnnouncer(): {
   return { message, announce };
 }
 
-export function useRouteFocus(options: {
-  label: string;
-  announce: (text: string) => void;
-}): void {
+export function useRouteFocus(options: { label: string; announce: (text: string) => void }): void {
   const { label, announce } = options;
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -112,9 +108,7 @@ export function useRouteFocus(options: {
         restored = true;
       }
     }
-    const focusedLabel = restored
-      ? routeHeading()?.textContent?.trim() || null
-      : focusHeading();
+    const focusedLabel = restored ? routeHeading()?.textContent?.trim() || null : focusHeading();
 
     announceRef.current(focusedLabel ?? labelRef.current);
     // location.key changes on every navigation (push, replace, and pop), so this is the single

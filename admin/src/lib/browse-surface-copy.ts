@@ -3,10 +3,7 @@ import { recordDestination } from "./content-nav";
 
 // The heading copy of each browse list. The loaded list and its loading shape both read it, so
 // the heading keeps its lines while the list code and records arrive.
-export type BrowseSurface =
-  | { kind: "page-list" }
-  | { kind: "library" }
-  | { kind: "record-list"; record: RecordKind };
+export type BrowseSurface = { kind: "page-list" } | { kind: "library" } | { kind: "record-list"; record: RecordKind };
 
 export function browseSurfaceLabel(surface: BrowseSurface): string {
   if (surface.kind === "page-list") return "Site pages";

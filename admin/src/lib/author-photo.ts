@@ -25,24 +25,14 @@ import {
   AUTHOR_PHOTO_RIGHTS_BASES,
   type AuthorPhotoRightsBasis,
 } from "../../../packages/content-core/src/author-profiles";
-import {
-  cmsListMedia,
-  cmsUploadMedia,
-  type MediaAssetSummary,
-} from "./functions";
+import { cmsListMedia, cmsUploadMedia, type MediaAssetSummary } from "./functions";
 import { duplicateUploadAssetId } from "./media-upload";
 
-export {
-  AUTHOR_PHOTO_CATEGORY,
-  AUTHOR_PHOTO_MAX_BYTES,
-  AUTHOR_PHOTO_MIN_DIMENSION,
-};
+export { AUTHOR_PHOTO_CATEGORY, AUTHOR_PHOTO_MAX_BYTES, AUTHOR_PHOTO_MIN_DIMENSION };
 
 export const AUTHOR_PHOTO_ACCEPT = AUTHOR_PHOTO_MIME_TYPES.join(",");
 
-export function authorPhotoRightsBasisForLicense(
-  license: string | null,
-): AuthorPhotoRightsBasis | null {
+export function authorPhotoRightsBasisForLicense(license: string | null): AuthorPhotoRightsBasis | null {
   for (const basis of AUTHOR_PHOTO_RIGHTS_BASES) {
     if (AUTHOR_PHOTO_LICENSE_BY_BASIS[basis] === license) return basis;
   }
@@ -50,14 +40,10 @@ export function authorPhotoRightsBasisForLicense(
 }
 
 /** Plain-language label and attestation sentence for each rights basis. */
-export const AUTHOR_PHOTO_BASIS_LABELS: Record<
-  AuthorPhotoRightsBasis,
-  { label: string; description: string }
-> = {
+export const AUTHOR_PHOTO_BASIS_LABELS: Record<AuthorPhotoRightsBasis, { label: string; description: string }> = {
   "own-photo": {
     label: "It is my own photo",
-    description:
-      "You took it, or you had it taken for you, and NJ PBS may publish it.",
+    description: "You took it, or you had it taken for you, and NJ PBS may publish it.",
   },
   "station-photo": {
     label: "NJ PBS or Montclair State took it",
@@ -85,12 +71,8 @@ export interface PhotoFileCheck {
  * name or type. Resolves null when the browser cannot decode it at all, which is
  * itself an answer: a file no browser will draw is not a photograph to upload.
  */
-async function readImageSize(
-  file: Blob,
-): Promise<{ width: number; height: number } | null> {
-  const createBitmap = (
-    globalThis as { createImageBitmap?: (blob: Blob) => Promise<ImageBitmap> }
-  ).createImageBitmap;
+async function readImageSize(file: Blob): Promise<{ width: number; height: number } | null> {
+  const createBitmap = (globalThis as { createImageBitmap?: (blob: Blob) => Promise<ImageBitmap> }).createImageBitmap;
   if (typeof createBitmap !== "function") return null;
   try {
     const bitmap = await createBitmap(file);
@@ -127,10 +109,7 @@ export async function checkAuthorPhotoFile(file: File): Promise<PhotoFileCheck> 
   }
   const size = await readImageSize(file);
   if (!size) return { ok: true, error: null, width: null, height: null };
-  if (
-    size.width < AUTHOR_PHOTO_MIN_DIMENSION ||
-    size.height < AUTHOR_PHOTO_MIN_DIMENSION
-  ) {
+  if (size.width < AUTHOR_PHOTO_MIN_DIMENSION || size.height < AUTHOR_PHOTO_MIN_DIMENSION) {
     return {
       ok: false,
       error: `Choose a photo at least ${AUTHOR_PHOTO_MIN_DIMENSION} pixels wide and ${AUTHOR_PHOTO_MIN_DIMENSION} pixels tall.`,
@@ -141,10 +120,7 @@ export async function checkAuthorPhotoFile(file: File): Promise<PhotoFileCheck> 
   return { ok: true, error: null, width: size.width, height: size.height };
 }
 
-async function reusableAuthorPhoto(
-  idToken: string,
-  assetId: string,
-): Promise<MediaAssetSummary | null> {
+async function reusableAuthorPhoto(idToken: string, assetId: string): Promise<MediaAssetSummary | null> {
   const query = {
     q: assetId,
     categories: [AUTHOR_PHOTO_CATEGORY],
@@ -180,7 +156,9 @@ async function reusableAuthorPhoto(
  * to. The server enforces the same two things, so this is convenience, not the
  * boundary.
  */
-export function uploadAuthorPhoto(...args: Parameters<typeof uploadAuthorPhotoOnce>): Promise<{ asset: MediaAssetSummary }> {
+export function uploadAuthorPhoto(
+  ...args: Parameters<typeof uploadAuthorPhotoOnce>
+): Promise<{ asset: MediaAssetSummary }> {
   return measureUsage(IMAGE_UPLOAD_ACTIONS, args[2].signal, () => uploadAuthorPhotoOnce(...args));
 }
 

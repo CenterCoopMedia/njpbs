@@ -23,7 +23,10 @@ export function MediaToolbarPartsSpecimen() {
   const filterRef = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<{ sort: MediaSortField; direction: MediaSortDirection }>({ sort: "updatedAt", direction: "desc" });
+  const [sort, setSort] = useState<{ sort: MediaSortField; direction: MediaSortDirection }>({
+    sort: "updatedAt",
+    direction: "desc",
+  });
   const [sortFromMore, setSortFromMore] = useState(false);
   const [chips, setChips] = useState(initialChips);
   const [page, setPage] = useState(1);

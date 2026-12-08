@@ -45,13 +45,13 @@ function redactText(value: string): string {
     )
     .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted token]")
-    .replace(/\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b/g, "[redacted token]")
+    .replace(
+      /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b/g,
+      "[redacted token]",
+    )
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]");
   const candidate = redacted.trim();
-  if (
-    OPAQUE_VALUE.test(candidate) &&
-    new Set(candidate).size >= 6
-  ) {
+  if (OPAQUE_VALUE.test(candidate) && new Set(candidate).size >= 6) {
     return "[redacted opaque value]";
   }
   return redacted;
@@ -84,12 +84,8 @@ function boundedValue(value: unknown, depth: number, seen: WeakSet<object>): unk
     return {
       name: safeString(value.name, 80),
       message: safeString(value.message, MAX_VALUE_LENGTH),
-      ...(value.stack
-        ? { stack: safeString(value.stack, MAX_STACK_LENGTH) }
-        : {}),
-      ...(cause !== undefined && depth < MAX_DEPTH
-        ? { cause: boundedValue(cause, depth + 1, seen) }
-        : {}),
+      ...(value.stack ? { stack: safeString(value.stack, MAX_STACK_LENGTH) } : {}),
+      ...(cause !== undefined && depth < MAX_DEPTH ? { cause: boundedValue(cause, depth + 1, seen) } : {}),
     };
   }
   if (typeof value !== "object") return String(value);
@@ -98,9 +94,7 @@ function boundedValue(value: unknown, depth: number, seen: WeakSet<object>): unk
   seen.add(value);
 
   if (Array.isArray(value)) {
-    const result = value
-      .slice(0, MAX_ITEMS)
-      .map((candidate) => boundedValue(candidate, depth + 1, seen));
+    const result = value.slice(0, MAX_ITEMS).map((candidate) => boundedValue(candidate, depth + 1, seen));
     if (value.length > MAX_ITEMS) result.push(`[${value.length - MAX_ITEMS} more items]`);
     return result;
   }
@@ -120,9 +114,8 @@ function boundedValue(value: unknown, depth: number, seen: WeakSet<object>): unk
         continue;
       }
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      result[key] = descriptor && "value" in descriptor
-        ? boundedValue(descriptor.value, depth + 1, seen)
-        : "[accessor omitted]";
+      result[key] =
+        descriptor && "value" in descriptor ? boundedValue(descriptor.value, depth + 1, seen) : "[accessor omitted]";
     }
   } catch {
     return "[unserializable]";

@@ -26,13 +26,7 @@ export function CollectionColorField({
       <div className="media-collection-color-options">
         {MEDIA_COLLECTION_COLORS.map((color) => (
           <label key={color} className="media-collection-color-option">
-            <input
-              type="radio"
-              name={group}
-              value={color}
-              checked={value === color}
-              onChange={() => onChange(color)}
-            />
+            <input type="radio" name={group} value={color} checked={value === color} onChange={() => onChange(color)} />
             <span className="media-collection-color-swatch" data-color={color}>
               {COLOR_LABELS[color]}
             </span>

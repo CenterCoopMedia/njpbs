@@ -2,10 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, InlineMessage } from "../components/ui/Primitives";
 import { useOverlayRoot } from "../components/ui/floating";
-import {
-  describeUnsavedElsewhere,
-  type ExitSaveOutcome,
-} from "../lib/exit-save";
+import { describeUnsavedElsewhere, type ExitSaveOutcome } from "../lib/exit-save";
 
 // The confirmation shown when an exit would leave unsaved work behind. It is the one prompt every
 // exit path uses: an internal navigation held by the content layout's blocker, a Back that lands
@@ -26,9 +23,7 @@ import {
 function focusableWithin(container: HTMLElement | null): HTMLElement[] {
   if (!container) return [];
   return Array.from(
-    container.querySelectorAll<HTMLElement>(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    ),
+    container.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'),
   ).filter((element) => !element.hasAttribute("disabled"));
 }
 
@@ -54,8 +49,12 @@ export function LeaveGuardDialog({
   const inheritedRoot = useOverlayRoot();
   // A route or sign-out guard can be owned above the active native editor.
   // Keep its confirmation in that modal's top layer, where it remains operable.
-  const activeModal = typeof CSS !== "undefined" && CSS.supports?.("selector(:modal)")
-    ? document.activeElement?.closest<HTMLElement>("dialog:modal") ?? [...document.querySelectorAll<HTMLElement>("dialog:modal")].at(-1) ?? null : null;
+  const activeModal =
+    typeof CSS !== "undefined" && CSS.supports?.("selector(:modal)")
+      ? (document.activeElement?.closest<HTMLElement>("dialog:modal") ??
+        [...document.querySelectorAll<HTMLElement>("dialog:modal")].at(-1) ??
+        null)
+      : null;
   const overlayRoot = activeModal ?? inheritedRoot;
   const dialogRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -66,10 +65,7 @@ export function LeaveGuardDialog({
   useEffect(() => {
     mounted.current = true;
     // The element focused when the exit was attempted; focus returns here on close.
-    triggerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusables = focusableWithin(dialogRef.current);
     (focusables[0] ?? dialogRef.current)?.focus();
     return () => {
@@ -143,13 +139,11 @@ export function LeaveGuardDialog({
               "What you were working on is saved. Other work from this session is not."
             : onSave
               ? "This work is only in your browser. Save it first, or leave and discard it."
-              : (description ??
-                "You have unsaved changes in the editor. If you leave now, they will be discarded.")}
+              : (description ?? "You have unsaved changes in the editor. If you leave now, they will be discarded.")}
         </p>
         {saveReport?.status === "failed" ? (
           <InlineMessage tone="error" title="Save did not finish">
-            The save didn&rsquo;t finish, so nothing was left behind. Check the
-            editor and try again.
+            The save didn&rsquo;t finish, so nothing was left behind. Check the editor and try again.
           </InlineMessage>
         ) : null}
         {saveReport?.status === "unsaved-elsewhere" ? (
@@ -167,11 +161,7 @@ export function LeaveGuardDialog({
             {confirmLabel}
           </Button>
           {onSave ? (
-            <Button
-              variant="primary"
-              disabled={saving}
-              onClick={() => void saveAndLeave()}
-            >
+            <Button variant="primary" disabled={saving} onClick={() => void saveAndLeave()}>
               {saving ? "Saving…" : "Save and leave"}
             </Button>
           ) : null}

@@ -5,15 +5,8 @@ import type { SearchNavigationContent } from "../components/CustomNavigationEdit
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { Icon } from "../components/ui/Icon";
-import {
-  AsyncActionButton,
-  InlineMessage,
-  Panel,
-} from "../components/ui/Primitives";
-import {
-  readControlPresentation,
-  type ControlPresentation,
-} from "../lib/control-presentation";
+import { AsyncActionButton, InlineMessage, Panel } from "../components/ui/Primitives";
+import { readControlPresentation, type ControlPresentation } from "../lib/control-presentation";
 import { saveControlPresentation } from "../lib/control-presentation-store";
 import { eligibleNavDestinations } from "../lib/nav-destinations";
 import {
@@ -57,7 +50,11 @@ type SaveStatus = "idle" | "saved" | "error";
 export function AccountSettingsRoute() {
   const successNotice = useSuccessNotice();
   const { principal, user, userDoc, getIdToken, navigationShares: injectedShares } = useShell();
-  const { shares, ready: sharesReady } = useNavigationShares(injectedShares, navigationPreferencesEnabled && Boolean(getIdToken), readNavigationPreferences(userDoc)?.shared);
+  const { shares, ready: sharesReady } = useNavigationShares(
+    injectedShares,
+    navigationPreferencesEnabled && Boolean(getIdToken),
+    readNavigationPreferences(userDoc)?.shared,
+  );
   const searchNavigationContent = useMemo<SearchNavigationContent>(() => {
     let pageResults: { query: string; items: { id: string; label: string }[] } | null = null;
     return async (kind, query, page, refresh = false) => {
@@ -69,28 +66,32 @@ export function AccountSettingsRoute() {
           const result = await cmsListPages(await getIdToken());
           pageResults = {
             query: normalizedQuery,
-            items: result.pages.filter(entry => entry.title.toLocaleLowerCase().includes(normalizedQuery))
-              .map(entry => ({ id: entry.id, label: entry.title })),
+            items: result.pages
+              .filter((entry) => entry.title.toLocaleLowerCase().includes(normalizedQuery))
+              .map((entry) => ({ id: entry.id, label: entry.title })),
           };
         }
-        return { items: pageResults.items.slice((page - 1) * 25, page * 25), pageCount: Math.max(1, Math.ceil(pageResults.items.length / 25)) };
+        return {
+          items: pageResults.items.slice((page - 1) * 25, page * 25),
+          pageCount: Math.max(1, Math.ceil(pageResults.items.length / 25)),
+        };
       }
       if (!canUseContentStudio(principal)) throw new Error("You cannot browse posts with this account.");
-      const result = await cmsListContent(await getIdToken(), encodeContentQuery({ ...DEFAULT_CONTENT_QUERY, types: ["post"], statuses: [], q: query.trim(), page }));
-      return { items: result.records.map(entry => ({ id: entry.id, label: entry.title })), pageCount: result.pageCount };
+      const result = await cmsListContent(
+        await getIdToken(),
+        encodeContentQuery({ ...DEFAULT_CONTENT_QUERY, types: ["post"], statuses: [], q: query.trim(), page }),
+      );
+      return {
+        items: result.records.map((entry) => ({ id: entry.id, label: entry.title })),
+        pageCount: result.pageCount,
+      };
     };
   }, [getIdToken, principal]);
   const stored = readControlPresentation(userDoc);
   // The rail arrangement comes from the same live profile document, so a save here reaches the
   // rail on the next listener event without this route holding its own copy of the truth.
-  const eligibleDestinations = useMemo(
-    () => eligibleNavDestinations(principal),
-    [principal],
-  );
-  const storedNavigation = useMemo(
-    () => readNavigationPreferences(userDoc),
-    [userDoc],
-  );
+  const eligibleDestinations = useMemo(() => eligibleNavDestinations(principal), [principal]);
+  const storedNavigation = useMemo(() => readNavigationPreferences(userDoc), [userDoc]);
   const saveNavigation = useCallback(
     async (preferences: StoredNavigationPreferences) => {
       await saveNavigationPreferences(getIdToken, preferences);
@@ -100,17 +101,22 @@ export function AccountSettingsRoute() {
   const resetNavigation = useCallback(async () => {
     await resetNavigationPreferences(getIdToken);
   }, [getIdToken]);
-  const shareNavigation = useCallback(async (item: CustomNavItem, shared: boolean) => {
-    if (!getIdToken) return;
-    const noun = item.kind === "section" ? "span" : "plank";
-    const failed = shared ? `This ${noun} could not be shared. Try again.` : "Sharing could not be stopped. Try again.";
-    if (!sharesReady || !storedNavigation?.custom?.some((entry) => entry.id === item.id)) throw new Error(failed);
-    try {
-      await shareNavigationItem(getIdToken, item.id, shared);
-    } catch {
-      throw new Error(failed);
-    }
-  }, [getIdToken, sharesReady, storedNavigation]);
+  const shareNavigation = useCallback(
+    async (item: CustomNavItem, shared: boolean) => {
+      if (!getIdToken) return;
+      const noun = item.kind === "section" ? "span" : "plank";
+      const failed = shared
+        ? `This ${noun} could not be shared. Try again.`
+        : "Sharing could not be stopped. Try again.";
+      if (!sharesReady || !storedNavigation?.custom?.some((entry) => entry.id === item.id)) throw new Error(failed);
+      try {
+        await shareNavigationItem(getIdToken, item.id, shared);
+      } catch {
+        throw new Error(failed);
+      }
+    },
+    [getIdToken, sharesReady, storedNavigation],
+  );
   const [confirmed, setConfirmed] = useState<ControlPresentation>(stored);
   const [draft, setDraft] = useState<ControlPresentation>(stored);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -176,9 +182,11 @@ export function AccountSettingsRoute() {
       <div className="surface-intro route-page-intro account-settings-intro">
         <div>
           <h2>Account settings</h2>
-          <p>{navigationPreferencesEnabled
-            ? "Choose how the CMS looks and arrange the navigation for this account."
-            : "Choose how the CMS looks for this account."}</p>
+          <p>
+            {navigationPreferencesEnabled
+              ? "Choose how the CMS looks and arrange the navigation for this account."
+              : "Choose how the CMS looks for this account."}
+          </p>
         </div>
       </div>
       <Panel className="account-settings-panel" aria-labelledby="control-presentation-heading">
@@ -186,8 +194,8 @@ export function AccountSettingsRoute() {
           <div>
             <h2 id="control-presentation-heading">Control presentation</h2>
             <p>
-              Choose how eligible everyday controls appear in your CMS account.
-              Important and uncommon actions keep their text labels.
+              Choose how eligible everyday controls appear in your CMS account. Important and uncommon actions keep
+              their text labels.
             </p>
           </div>
         </div>
@@ -212,12 +220,8 @@ export function AccountSettingsRoute() {
                     value={option.value}
                   />
                   <span>
-                    <strong id={`${option.value}-control-presentation-label`}>
-                      {option.label}
-                    </strong>
-                    <span id={`${option.value}-control-presentation-description`}>
-                      {option.description}
-                    </span>
+                    <strong id={`${option.value}-control-presentation-label`}>{option.label}</strong>
+                    <span id={`${option.value}-control-presentation-description`}>{option.description}</span>
                   </span>
                 </label>
               ))}
@@ -251,9 +255,7 @@ export function AccountSettingsRoute() {
             <InlineMessage tone="success">Display preference saved.</InlineMessage>
           ) : null}
           {saveStatus === "error" ? (
-            <InlineMessage tone="error">
-              Your display preference could not be stored. Try again.
-            </InlineMessage>
+            <InlineMessage tone="error">Your display preference could not be stored. Try again.</InlineMessage>
           ) : null}
 
           <div className="account-settings-actions">
@@ -270,17 +272,19 @@ export function AccountSettingsRoute() {
         </form>
       </Panel>
 
-      {navigationPreferencesEnabled && <NavigationPreferences
-        searchContent={searchNavigationContent}
-        eligible={eligibleDestinations}
-        onReset={resetNavigation}
-        onSave={saveNavigation}
-        onShare={shareNavigation}
-        shares={shares}
-        sharesReady={sharesReady}
-        stored={storedNavigation}
-        viewerUid={user.uid}
-      />}
+      {navigationPreferencesEnabled && (
+        <NavigationPreferences
+          searchContent={searchNavigationContent}
+          eligible={eligibleDestinations}
+          onReset={resetNavigation}
+          onSave={saveNavigation}
+          onShare={shareNavigation}
+          shares={shares}
+          sharesReady={sharesReady}
+          stored={storedNavigation}
+          viewerUid={user.uid}
+        />
+      )}
     </div>
   );
 }

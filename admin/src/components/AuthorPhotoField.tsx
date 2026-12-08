@@ -12,11 +12,7 @@ import {
   checkAuthorPhotoFile,
 } from "../lib/author-photo";
 import { FocalPointControl } from "./FocalPointControl";
-import {
-  AUTHOR_PROFILE_LIMITS,
-  photoFormValueFromAsset,
-  type AuthorPhotoFormValue,
-} from "../lib/author-profile-form";
+import { AUTHOR_PROFILE_LIMITS, photoFormValueFromAsset, type AuthorPhotoFormValue } from "../lib/author-profile-form";
 import {
   AUTHOR_PHOTO_RIGHTS_BASES,
   authorPhotoCreditRequired,
@@ -25,10 +21,7 @@ import {
 } from "../../../packages/content-core/src/author-profiles";
 import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import { MediaPickerDialog, type MediaPickerLoader } from "./MediaPickerDialog";
-import {
-  AUTHOR_PROFILE_RELEASE_COPY,
-  authorPhotoActionCopy,
-} from "../lib/author-profile-release";
+import { AUTHOR_PROFILE_RELEASE_COPY, authorPhotoActionCopy } from "../lib/author-profile-release";
 
 // The photograph half of an author profile: choose a file, say what the right to
 // publish it is, place the square crop, and save.
@@ -117,13 +110,9 @@ export function AuthorPhotoField({
   const groupId = useId();
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(
-    null,
-  );
+  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const { state: categoryRegistry } = useMediaCategories(
-    pickerOpen && mediaCategories === undefined,
-  );
+  const { state: categoryRegistry } = useMediaCategories(pickerOpen && mediaCategories === undefined);
   const [basis, setBasis] = useState<AuthorPhotoRightsBasis | "">("");
   const [confirmed, setConfirmed] = useState(false);
   const [credit, setCredit] = useState("");
@@ -142,9 +131,10 @@ export function AuthorPhotoField({
   const applyPhoto = useCallback(async (photo: AuthorPhotoFormValue): Promise<void> => {
     const current = latest.current;
     // Reselecting the current image keeps its crop.
-    const next = photo.assetId === current.value?.assetId
-      ? { ...photo, focalX: current.value.focalX, focalY: current.value.focalY }
-      : photo;
+    const next =
+      photo.assetId === current.value?.assetId
+        ? { ...photo, focalX: current.value.focalX, focalY: current.value.focalY }
+        : photo;
     if (current.onUploaded) await current.onUploaded(next);
     else current.onChange(next);
   }, []);
@@ -161,13 +151,13 @@ export function AuthorPhotoField({
     // The chooser is closed by now, so the failure shows as a field error.
     // The photo stays pending, and leaving still asks, until it is attached.
     setAttaching(true);
-    applyPhoto(heldPhoto).finally(() => setAttaching(false)).catch((failure: unknown) => {
-      setChoiceError(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : "That photo could not be used. Try again.",
-      );
-    });
+    applyPhoto(heldPhoto)
+      .finally(() => setAttaching(false))
+      .catch((failure: unknown) => {
+        setChoiceError(
+          failure instanceof Error && failure.message ? failure.message : "That photo could not be used. Try again.",
+        );
+      });
   }, [applyPhoto, heldPhoto, locked, disabled]);
 
   // Leaving while a photo uploads or is held drops it, so the editor asks first.
@@ -226,9 +216,7 @@ export function AuthorPhotoField({
 
   function chooseExistingAsset(asset: MediaAssetSummary): void {
     // Type, size and dimensions still block, so say so before the profile save.
-    const problems = asset.kind === "image"
-      ? checkAuthorPhotoAsset(asset, asset.id)
-      : ["That file is not an image"];
+    const problems = asset.kind === "image" ? checkAuthorPhotoAsset(asset, asset.id) : ["That file is not an image"];
     if (problems.length > 0) {
       // Drop any earlier pending choice so "Use photo" cannot save it instead.
       resetChooser();
@@ -253,23 +241,16 @@ export function AuthorPhotoField({
   const creditRequired = basis !== "" && authorPhotoCreditRequired(basis);
   // A library image keeps its recorded basis. One without a profile-photo
   // license asks for the basis, like a new upload.
-  const askBasis =
-    selectedAsset === null ||
-    authorPhotoRightsBasisForLicense(selectedAsset.license) === null;
+  const askBasis = selectedAsset === null || authorPhotoRightsBasisForLicense(selectedAsset.license) === null;
   const readyToUse =
-    (file !== null || selectedAsset !== null) &&
-    basis !== "" &&
-    confirmed &&
-    (!creditRequired || credit.trim() !== "");
+    (file !== null || selectedAsset !== null) && basis !== "" && confirmed && (!creditRequired || credit.trim() !== "");
 
   async function usePhoto(): Promise<void> {
     if ((!file && !selectedAsset) || basis === "" || !confirmed) return;
     setUploading(true);
     setUploadError(null);
     try {
-      const asset = file
-        ? await onUpload(file, { rightsBasis: basis, credit })
-        : selectedAsset;
+      const asset = file ? await onUpload(file, { rightsBasis: basis, credit }) : selectedAsset;
       if (!asset) return;
       const storedBasis = authorPhotoRightsBasisForLicense(asset.license);
       if (file && storedBasis === null) {
@@ -283,12 +264,7 @@ export function AuthorPhotoField({
         if (fileInput.current) fileInput.current.value = "";
         return;
       }
-      if (
-        file &&
-        storedBasis !== null &&
-        (storedBasis !== basis ||
-          (asset.credit ?? "").trim() !== credit.trim())
-      ) {
+      if (file && storedBasis !== null && (storedBasis !== basis || (asset.credit ?? "").trim() !== credit.trim())) {
         setFile(null);
         setSelectedAsset(asset);
         setBasis(storedBasis);
@@ -300,11 +276,7 @@ export function AuthorPhotoField({
         if (fileInput.current) fileInput.current.value = "";
         return;
       }
-      const selectedPhoto = photoFormValueFromAsset(
-        asset,
-        basis,
-        credit.trim(),
-      );
+      const selectedPhoto = photoFormValueFromAsset(asset, basis, credit.trim());
       if (latest.current.locked) {
         resetChooser();
         setHeldPhoto(selectedPhoto);
@@ -332,7 +304,10 @@ export function AuthorPhotoField({
     <section aria-labelledby={`${groupId}-heading`} className="author-photo">
       <h3 className="author-photo-heading" id={`${groupId}-heading`} aria-label="Profile photo">
         Profile photo
-        <InfoTooltip label="Profile photo" content={`${AUTHOR_PROFILE_RELEASE_COPY.photoDescription(who)} Use a JPEG, PNG, WebP or AVIF image at least ${AUTHOR_PHOTO_MIN_DIMENSION} pixels on each side and under ${authorPhotoMegabytes()} MB. You must confirm the photo rights before it uploads. Removing takes the photo off ${who} profile when you save. The file stays in the media library.`} />
+        <InfoTooltip
+          label="Profile photo"
+          content={`${AUTHOR_PROFILE_RELEASE_COPY.photoDescription(who)} Use a JPEG, PNG, WebP or AVIF image at least ${AUTHOR_PHOTO_MIN_DIMENSION} pixels on each side and under ${authorPhotoMegabytes()} MB. You must confirm the photo rights before it uploads. Removing takes the photo off ${who} profile when you save. The file stays in the media library.`}
+        />
       </h3>
 
       {error ? (
@@ -364,31 +339,15 @@ export function AuthorPhotoField({
         <div className="author-photo-chooser">
           <div className="author-profile-actions author-photo-source-actions">
             {loadMedia ? (
-              <Button
-                disabled={disabled || uploading}
-                onClick={() => setPickerOpen(true)}
-                variant="secondary"
-              >
+              <Button disabled={disabled || uploading} onClick={() => setPickerOpen(true)} variant="secondary">
                 Choose from media library
               </Button>
             ) : null}
-            <Button
-              disabled={disabled || uploading}
-              onClick={() => fileInput.current?.click()}
-              variant="secondary"
-            >
-              {file
-                ? "Choose another file"
-                : value
-                  ? "Replace photo"
-                  : "Upload a photo"}
+            <Button disabled={disabled || uploading} onClick={() => fileInput.current?.click()} variant="secondary">
+              {file ? "Choose another file" : value ? "Replace photo" : "Upload a photo"}
             </Button>
             {value ? (
-              <Button
-                disabled={disabled}
-                onClick={() => onChange(null)}
-                variant="ghost"
-              >
+              <Button disabled={disabled} onClick={() => onChange(null)} variant="ghost">
                 Remove photo
               </Button>
             ) : null}
@@ -405,21 +364,26 @@ export function AuthorPhotoField({
             type="file"
           />
           <p className="sr-only" id={id("file-hint")}>
-            Use a JPEG, PNG, WebP or AVIF image at least {AUTHOR_PHOTO_MIN_DIMENSION}{" "}
-            pixels on each side and under {authorPhotoMegabytes()} MB. You must
-            confirm the photo rights before it uploads.
+            Use a JPEG, PNG, WebP or AVIF image at least {AUTHOR_PHOTO_MIN_DIMENSION} pixels on each side and under{" "}
+            {authorPhotoMegabytes()} MB. You must confirm the photo rights before it uploads.
           </p>
 
           {value ? (
             <div className="author-photo-controls">
               <div className="author-profile-field">
-                <div className="editor-field-label-row"><label htmlFor={id("credit")}>
-                  Photo credit
-                  {authorPhotoCreditRequired(value.rightsBasis) ? (
-                    <span aria-hidden="true"> *</span>
-                  ) : null}
-                </label>
-                <InfoTooltip label="Photo credit" content={authorPhotoCreditRequired(value.rightsBasis) ? "Required for a licensed photo. Stored with the photo." : "Optional. Stored with the photo when you add one."} />
+                <div className="editor-field-label-row">
+                  <label htmlFor={id("credit")}>
+                    Photo credit
+                    {authorPhotoCreditRequired(value.rightsBasis) ? <span aria-hidden="true"> *</span> : null}
+                  </label>
+                  <InfoTooltip
+                    label="Photo credit"
+                    content={
+                      authorPhotoCreditRequired(value.rightsBasis)
+                        ? "Required for a licensed photo. Stored with the photo."
+                        : "Optional. Stored with the photo when you add one."
+                    }
+                  />
                 </div>
                 <p className="sr-only" id={id("credit-hint")}>
                   {authorPhotoCreditRequired(value.rightsBasis)
@@ -428,24 +392,17 @@ export function AuthorPhotoField({
                 </p>
                 <TextInput
                   aria-describedby={
-                    [id("credit-hint"), error ? id("error") : null]
-                      .filter(Boolean)
-                      .join(" ") || undefined
+                    [id("credit-hint"), error ? id("error") : null].filter(Boolean).join(" ") || undefined
                   }
                   disabled={disabled}
                   id={id("credit")}
                   maxLength={AUTHOR_PROFILE_LIMITS.photoCredit}
-                  onChange={(event) =>
-                    onChange({ ...value, credit: event.target.value })
-                  }
+                  onChange={(event) => onChange({ ...value, credit: event.target.value })}
                   value={value.credit}
                 />
               </div>
 
-              <p className="field-hint">
-                Rights: {AUTHOR_PHOTO_BASIS_LABELS[value.rightsBasis].label}.
-              </p>
-
+              <p className="field-hint">Rights: {AUTHOR_PHOTO_BASIS_LABELS[value.rightsBasis].label}.</p>
             </div>
           ) : null}
 
@@ -461,138 +418,130 @@ export function AuthorPhotoField({
             </p>
           ) : null}
 
-          {rightsNotice ? (
-            <InlineMessage tone="warning">{rightsNotice}</InlineMessage>
-          ) : null}
+          {rightsNotice ? <InlineMessage tone="warning">{rightsNotice}</InlineMessage> : null}
 
           {file || selectedAsset ? (
             <>
-            {selectedAsset ? (
-              <div className="author-photo-preview">
-                <img
-                  alt=""
-                  className="author-photo-preview-image"
-                  {...mediaImageSources(selectedAsset, 960)}
-                  loading="lazy"
-                  decoding="async"
-                />
-                <p className="field-hint">
-                  Selected from the media library: {selectedAsset.name}.
-                </p>
-                {basis && !askBasis ? (
-                  <p className="field-hint">
-                    Rights: {AUTHOR_PHOTO_BASIS_LABELS[basis].label}.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-            {askBasis ? (
-              <fieldset className="author-photo-rights" disabled={disabled || uploading}>
-                <legend>
-                  How may NJ PBS use this photo? <span aria-hidden="true">*</span>
-                </legend>
-                {AUTHOR_PHOTO_RIGHTS_BASES.map((option) => (
-                  <div className="author-photo-rights-option" key={option}>
-                    <input
-                      checked={basis === option}
-                      id={id(`basis-${option}`)}
-                      name={id("basis")}
-                      onChange={() => setBasis(option)}
-                      type="radio"
-                      value={option}
-                    />
-                    <div className="editor-field-label-row"><label htmlFor={id(`basis-${option}`)}>
-                      {AUTHOR_PHOTO_BASIS_LABELS[option].label}
-                    </label><InfoTooltip label={AUTHOR_PHOTO_BASIS_LABELS[option].label} content={AUTHOR_PHOTO_BASIS_LABELS[option].description} /></div>
-                  </div>
-                ))}
-              </fieldset>
-            ) : null}
+              {selectedAsset ? (
+                <div className="author-photo-preview">
+                  <img
+                    alt=""
+                    className="author-photo-preview-image"
+                    {...mediaImageSources(selectedAsset, 960)}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <p className="field-hint">Selected from the media library: {selectedAsset.name}.</p>
+                  {basis && !askBasis ? (
+                    <p className="field-hint">Rights: {AUTHOR_PHOTO_BASIS_LABELS[basis].label}.</p>
+                  ) : null}
+                </div>
+              ) : null}
+              {askBasis ? (
+                <fieldset className="author-photo-rights" disabled={disabled || uploading}>
+                  <legend>
+                    How may NJ PBS use this photo? <span aria-hidden="true">*</span>
+                  </legend>
+                  {AUTHOR_PHOTO_RIGHTS_BASES.map((option) => (
+                    <div className="author-photo-rights-option" key={option}>
+                      <input
+                        checked={basis === option}
+                        id={id(`basis-${option}`)}
+                        name={id("basis")}
+                        onChange={() => setBasis(option)}
+                        type="radio"
+                        value={option}
+                      />
+                      <div className="editor-field-label-row">
+                        <label htmlFor={id(`basis-${option}`)}>{AUTHOR_PHOTO_BASIS_LABELS[option].label}</label>
+                        <InfoTooltip
+                          label={AUTHOR_PHOTO_BASIS_LABELS[option].label}
+                          content={AUTHOR_PHOTO_BASIS_LABELS[option].description}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </fieldset>
+              ) : null}
 
-            {creditRequired ? (
-              <div className="author-profile-field">
-                <label htmlFor={id("new-credit")}>
-                  Photographer's credit <span aria-hidden="true">*</span>
-                </label>
-                <TextInput
+              {creditRequired ? (
+                <div className="author-profile-field">
+                  <label htmlFor={id("new-credit")}>
+                    Photographer's credit <span aria-hidden="true">*</span>
+                  </label>
+                  <TextInput
+                    disabled={disabled || uploading}
+                    id={id("new-credit")}
+                    maxLength={AUTHOR_PROFILE_LIMITS.photoCredit}
+                    onChange={(event) => setCredit(event.target.value)}
+                    value={credit}
+                  />
+                </div>
+              ) : null}
+
+              <div className="author-photo-attest">
+                <input
+                  checked={confirmed}
                   disabled={disabled || uploading}
-                  id={id("new-credit")}
-                  maxLength={AUTHOR_PROFILE_LIMITS.photoCredit}
-                  onChange={(event) => setCredit(event.target.value)}
-                  value={credit}
+                  id={id("attest")}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                  type="checkbox"
                 />
+                <label htmlFor={id("attest")}>
+                  I confirm NJ PBS may publish this photo
+                  {subject === "self" ? "" : " of this person"}, and that the person shown agreed to it.{" "}
+                  <span aria-hidden="true">*</span>
+                </label>
               </div>
-            ) : null}
 
-            <div className="author-photo-attest">
-              <input
-                checked={confirmed}
-                disabled={disabled || uploading}
-                id={id("attest")}
-                onChange={(event) => setConfirmed(event.target.checked)}
-                type="checkbox"
-              />
-              <label htmlFor={id("attest")}>
-                I confirm NJ PBS may publish this photo
-                {subject === "self" ? "" : " of this person"}, and that the person
-                shown agreed to it. <span aria-hidden="true">*</span>
-              </label>
-            </div>
+              {uploadError ? <InlineMessage tone="error">{uploadError}</InlineMessage> : null}
 
-            {uploadError ? (
-              <InlineMessage tone="error">{uploadError}</InlineMessage>
-            ) : null}
-
-            <div className="author-profile-actions">
-              <AsyncActionButton
-                disabled={disabled || !readyToUse}
-                label={
-                  selectedAsset
-                    ? onUploaded
-                      ? "Use and save photo"
-                      : "Use photo"
-                    : onUploaded
-                      ? "Upload and save photo"
-                      : "Upload photo"
-                }
-                onClick={() => void usePhoto()}
-                pending={uploading}
-                pendingAnnouncement={
-                  selectedAsset
-                    ? onUploaded
-                      ? "Using and saving the photo."
-                      : "Using the photo."
-                    : onUploaded
-                      ? "Uploading and saving the photo."
-                      : "Uploading the photo."
-                }
-                pendingLabel={
-                  selectedAsset
-                    ? onUploaded
-                      ? "Using and saving…"
-                      : "Using…"
-                    : onUploaded
-                      ? "Uploading and saving…"
-                      : "Uploading…"
-                }
-                variant="secondary"
-              />
-              <Button
-                disabled={uploading}
-                onClick={resetChooser}
-                variant="ghost"
-              >
-                Cancel this choice
-              </Button>
-            </div>
-            <p className="field-hint">
-              {authorPhotoActionCopy({
-                assetSource: selectedAsset ? "library" : "upload",
-                profileIsPublished,
-                saveMode: onUploaded ? "immediate" : "profile-save",
-                subject,
-              })}
-            </p>
+              <div className="author-profile-actions">
+                <AsyncActionButton
+                  disabled={disabled || !readyToUse}
+                  label={
+                    selectedAsset
+                      ? onUploaded
+                        ? "Use and save photo"
+                        : "Use photo"
+                      : onUploaded
+                        ? "Upload and save photo"
+                        : "Upload photo"
+                  }
+                  onClick={() => void usePhoto()}
+                  pending={uploading}
+                  pendingAnnouncement={
+                    selectedAsset
+                      ? onUploaded
+                        ? "Using and saving the photo."
+                        : "Using the photo."
+                      : onUploaded
+                        ? "Uploading and saving the photo."
+                        : "Uploading the photo."
+                  }
+                  pendingLabel={
+                    selectedAsset
+                      ? onUploaded
+                        ? "Using and saving…"
+                        : "Using…"
+                      : onUploaded
+                        ? "Uploading and saving…"
+                        : "Uploading…"
+                  }
+                  variant="secondary"
+                />
+                <Button disabled={uploading} onClick={resetChooser} variant="ghost">
+                  Cancel this choice
+                </Button>
+              </div>
+              <p className="field-hint">
+                {authorPhotoActionCopy({
+                  assetSource: selectedAsset ? "library" : "upload",
+                  profileIsPublished,
+                  saveMode: onUploaded ? "immediate" : "profile-save",
+                  subject,
+                })}
+              </p>
             </>
           ) : null}
         </div>

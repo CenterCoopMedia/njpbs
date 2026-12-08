@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import {
-  cmsListAuthorPagePosts,
-  type AuthorPagePostSummary,
-} from "./functions";
+import { cmsListAuthorPagePosts, type AuthorPagePostSummary } from "./functions";
 
 export interface AuthorPagePostsState {
   posts: AuthorPagePostSummary[];
@@ -22,14 +19,10 @@ export interface AuthorPagePostsState {
  * response for the old selection is ignored. A later-page failure keeps the
  * options already loaded and retains the cursor so the same button can retry.
  */
-export function useAuthorPagePosts(
-  authorId: string | null,
-  enabled: boolean,
-): AuthorPagePostsState {
+export function useAuthorPagePosts(authorId: string | null, enabled: boolean): AuthorPagePostsState {
   const { getIdToken } = useAuth();
   const [posts, setPosts] = useState<AuthorPagePostSummary[]>([]);
-  const [state, setState] =
-    useState<AuthorPagePostsState["state"]>("loading");
+  const [state, setState] = useState<AuthorPagePostsState["state"]>("loading");
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
@@ -71,12 +64,7 @@ export function useAuthorPagePosts(
   }, [authorId, attempt, enabled, getIdToken]);
 
   const loadMore = useCallback(async () => {
-    if (
-      !enabled ||
-      authorId === null ||
-      nextCursor === null ||
-      loadingMore
-    ) {
+    if (!enabled || authorId === null || nextCursor === null || loadingMore) {
       return;
     }
 

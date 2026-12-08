@@ -27,9 +27,18 @@ export function validVideoMoment(seconds: unknown): seconds is number {
 }
 
 function validBookmark(value: unknown): value is Bookmark {
-  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
-    && "name" in value && typeof value.name === "string" && Boolean(value.name.trim()) && value.name.length <= maxBookmarkNameLength
-    && "seconds" in value && validVideoMoment(value.seconds);
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    Boolean(value.name.trim()) &&
+    value.name.length <= maxBookmarkNameLength &&
+    "seconds" in value &&
+    validVideoMoment(value.seconds)
+  );
 }
 
 function parseMoments(raw: string, now = Date.now()): VideoMoments | null {

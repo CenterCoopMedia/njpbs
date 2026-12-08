@@ -134,7 +134,10 @@ export function offPageCount(items: readonly SelectableMedia[], visible: readonl
 }
 
 /** The page checkbox's tri-state: none, some or all of the visible page. */
-export function pageSelectionState(items: readonly SelectableMedia[], visible: readonly SelectableMedia[]): PageSelectionState {
+export function pageSelectionState(
+  items: readonly SelectableMedia[],
+  visible: readonly SelectableMedia[],
+): PageSelectionState {
   const selected = new Set(items.map((item) => item.id));
   const count = visible.filter((item) => selected.has(item.id)).length;
   if (count === 0) return "none";

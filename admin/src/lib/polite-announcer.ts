@@ -43,10 +43,12 @@ function primeRegion(modal: Element): HTMLElement {
   priming.set(region, queued);
   // An animation frame callback runs before that frame renders, so wait for the second one: the
   // empty region has then been rendered before its content arrives.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    priming.delete(region);
-    if (region.isConnected) region.append(...queued);
-  }));
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      priming.delete(region);
+      if (region.isConnected) region.append(...queued);
+    }),
+  );
   return region;
 }
 
@@ -63,7 +65,7 @@ let visibility: MutationObserver | null = null;
 function place(node: HTMLElement, announcement: Announcement) {
   const modal = announcement.source.closest(MODAL);
   const region = modal
-    ? modal.querySelector<HTMLElement>(":scope > [data-polite-announcer]") ?? primeRegion(modal)
+    ? (modal.querySelector<HTMLElement>(":scope > [data-polite-announcer]") ?? primeRegion(modal))
     : politeAnnouncer();
   announcement.spoken = true;
   announcement.queue = priming.get(region);
@@ -96,7 +98,11 @@ export function announcePolitely(text: string, source?: Element | null): () => v
   if (!announcement.source.closest(CONCEALED)) place(node, announcement);
   if (!visibility) {
     visibility = new MutationObserver(syncVisibility);
-    visibility.observe(document.documentElement, { attributes: true, attributeFilter: ["hidden", "inert"], subtree: true });
+    visibility.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["hidden", "inert"],
+      subtree: true,
+    });
   }
   return () => {
     unplace(node, announcement);

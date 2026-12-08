@@ -38,11 +38,7 @@ function compareStatus(left: string, right: string): number {
   return normalizedLeft - normalizedRight || left.localeCompare(right);
 }
 
-function compareRecords(
-  left: ContentRecordSummary,
-  right: ContentRecordSummary,
-  query: ContentQuery,
-): number {
+function compareRecords(left: ContentRecordSummary, right: ContentRecordSummary, query: ContentQuery): number {
   const leftValue = sortValue(left, query.sortField);
   const rightValue = sortValue(right, query.sortField);
   // Missing dates stay after real dates in either direction; otherwise switching to ascending
@@ -80,43 +76,34 @@ export function selectLibraryRecords(
     query.ownerMode === "me"
       ? currentUserId
       : query.ownerMode === "specific"
-        ? query.ownerUid ?? undefined
+        ? (query.ownerUid ?? undefined)
         : undefined;
   const assigneeId =
     query.assignmentMode === "me"
       ? currentUserId
       : query.assignmentMode === "specific"
-        ? query.assigneeUid ?? undefined
+        ? (query.assigneeUid ?? undefined)
         : undefined;
 
   const beforeStatus = records.filter((record) => {
     if (query.types.length > 0 && !query.types.includes(record.kind)) return false;
     if (query.ownerMode !== "any" && (!ownerId || record.updatedBy !== ownerId)) return false;
-    if (
-      query.assignmentMode !== "any" &&
-      (!assigneeId || record.assignee !== assigneeId)
-    ) {
+    if (query.assignmentMode !== "any" && (!assigneeId || record.assignee !== assigneeId)) {
       return false;
     }
-    if (
-      search !== "" &&
-      !`${record.title} ${record.id} ${record.kind}`.toLocaleLowerCase().includes(search)
-    ) {
+    if (search !== "" && !`${record.title} ${record.id} ${record.kind}`.toLocaleLowerCase().includes(search)) {
       return false;
     }
     return true;
   });
 
   const statusCounts = Object.fromEntries(
-    CONTENT_STATUSES.map((status) => [
-      status,
-      beforeStatus.filter((record) => record.status === status).length,
-    ]),
+    CONTENT_STATUSES.map((status) => [status, beforeStatus.filter((record) => record.status === status).length]),
   ) as Record<ContentStatus, number>;
 
   const filtered = beforeStatus
-    .filter(
-      (record) => query.statuses.length === 0
+    .filter((record) =>
+      query.statuses.length === 0
         ? record.status !== "archived"
         : query.statuses.includes(record.status as ContentStatus),
     )
@@ -133,24 +120,18 @@ export function selectLibraryRecords(
       return compareRecords(left, right, query);
     });
 
-  const safePageSize = Number.isInteger(pageSize) && pageSize > 0
-    ? pageSize
-    : CONTENT_LIBRARY_PAGE_SIZE;
+  const safePageSize = Number.isInteger(pageSize) && pageSize > 0 ? pageSize : CONTENT_LIBRARY_PAGE_SIZE;
   const pageCount = Math.max(1, Math.ceil(filtered.length / safePageSize));
   const page = Math.min(query.page, pageCount);
   const start = (page - 1) * safePageSize;
-  const activeRecords = records.filter(record => record.status !== "archived");
+  const activeRecords = records.filter((record) => record.status !== "archived");
 
   return {
     records: filtered.slice(start, start + safePageSize),
     total: filtered.length,
     allCount: activeRecords.length,
-    mineCount: currentUserId
-      ? activeRecords.filter((record) => record.updatedBy === currentUserId).length
-      : 0,
-    assignedCount: currentUserId
-      ? activeRecords.filter((record) => record.assignee === currentUserId).length
-      : 0,
+    mineCount: currentUserId ? activeRecords.filter((record) => record.updatedBy === currentUserId).length : 0,
+    assignedCount: currentUserId ? activeRecords.filter((record) => record.assignee === currentUserId).length : 0,
     page,
     pageCount,
     statusCounts,

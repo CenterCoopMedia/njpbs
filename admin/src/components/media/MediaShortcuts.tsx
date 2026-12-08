@@ -58,14 +58,16 @@ export function MediaShortcuts({ anchorRef, onOpenChange, open }: MediaShortcuts
       <dl className="media-shortcuts-list">
         {shortcuts(apple).map(([key, action]) => (
           <div className="media-shortcuts-row" key={key}>
-            <dt><kbd>{key}</kbd></dt>
+            <dt>
+              <kbd>{key}</kbd>
+            </dt>
             <dd>{action}</dd>
           </div>
         ))}
       </dl>
       <p className="media-shortcuts-note">
-        While you type in a field, keys keep their usual meaning, so {selectPageShortcut(apple).label} selects the
-        text. The shortcuts also wait while a dialog is open.
+        While you type in a field, keys keep their usual meaning, so {selectPageShortcut(apple).label} selects the text.
+        The shortcuts also wait while a dialog is open.
       </p>
     </Popover>
   );

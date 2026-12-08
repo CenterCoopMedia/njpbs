@@ -20,10 +20,12 @@ const tabs = mediaTabs({
 function Strip() {
   const location = useLocation();
   const currentId = currentMediaTabId(parseMediaWorkspacePath(location.pathname), sources);
-  return <div className="media-workspace-bar">
-    <MediaTabs currentId={currentId} tabs={tabs} />
-    <WorkspaceUploadButton />
-  </div>;
+  return (
+    <div className="media-workspace-bar">
+      <MediaTabs currentId={currentId} tabs={tabs} />
+      <WorkspaceUploadButton />
+    </div>
+  );
 }
 
 // Gallery specimen for the media workspace bar on a tab that uses the shared upload control.

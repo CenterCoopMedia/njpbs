@@ -5,16 +5,7 @@ import { buttonClassName, Select, TextInput } from "./ui/Primitives";
 import { Checkbox } from "./ui/Checkbox";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
-import {
-  Fragment,
-  type FormEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useDismissibleOverlay } from "../hooks/useDismissibleOverlay";
 import {
@@ -36,37 +27,16 @@ import {
   type SavedContentViewMutation,
   type SavedContentView,
 } from "../lib/saved-content-views";
-import {
-  CONTENT_STATUSES,
-  RECORD_KINDS,
-  isRecordKind,
-  type ContentStatus,
-} from "../lib/content-vocab";
-import {
-  RECORD_DESTINATIONS,
-  contentKindLabel,
-  recordDestination,
-} from "../lib/content-nav";
+import { CONTENT_STATUSES, RECORD_KINDS, isRecordKind, type ContentStatus } from "../lib/content-vocab";
+import { RECORD_DESTINATIONS, contentKindLabel, recordDestination } from "../lib/content-nav";
 import type { ContentRecordSummary } from "../lib/content-records";
 import { isRetiredRecordKind } from "../../../packages/content-core/src/editor-admin";
 import { listOriginState } from "../lib/editor-back";
 import { createRecordPath, editRecordPath } from "../lib/routes";
 import { contentStatusTone, displayContentStatus, listRowNeedsPublicationWatch } from "../lib/content-status";
 import { useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
-import {
-  HttpError,
-  type BulkArchiveItem,
-  type BulkArchiveOutcome,
-  type BulkArchiveResponse,
-} from "../lib/functions";
-import {
-  AsyncActionButton,
-  Button,
-  EmptyState,
-  InlineMessage,
-  StatusBadge,
-  TableFrame,
-} from "./ui/Primitives";
+import { HttpError, type BulkArchiveItem, type BulkArchiveOutcome, type BulkArchiveResponse } from "../lib/functions";
+import { AsyncActionButton, Button, EmptyState, InlineMessage, StatusBadge, TableFrame } from "./ui/Primitives";
 import { SkeletonRegion } from "./ui/Skeleton";
 import { ContentLibraryBodyShapes, ContentLibraryCreateShape, ContentLibraryToolbarShape } from "./EditorSkeleton";
 import { ActionControl } from "./ui/ActionControl";
@@ -89,9 +59,7 @@ interface ContentLibraryProps {
   loadSelection?: (query: ContentQuery) => Promise<LibrarySelection>;
   loadRecords?: () => Promise<ContentRecordSummary[]>;
   loadSavedViews?: () => Promise<SavedContentView[]>;
-  mutateSavedViews?: (
-    mutation: SavedContentViewMutation,
-  ) => Promise<SavedContentView[]>;
+  mutateSavedViews?: (mutation: SavedContentViewMutation) => Promise<SavedContentView[]>;
   onMutatingChange?: (mutating: boolean) => void;
 }
 
@@ -106,9 +74,7 @@ type LibraryState =
   | { status: "error"; message: string };
 
 type SavedViewsState =
-  | { status: "loading" }
-  | { status: "ready"; views: SavedContentView[] }
-  | { status: "error"; message: string };
+  { status: "loading" } | { status: "ready"; views: SavedContentView[] } | { status: "error"; message: string };
 
 interface ArchiveResultRow extends BulkArchiveOutcome {
   title: string;
@@ -142,9 +108,7 @@ function hasArchivableVersion(value: unknown): value is number {
 }
 
 function toggleValue<T extends string>(values: readonly T[], value: T): T[] {
-  return values.includes(value)
-    ? values.filter((candidate) => candidate !== value)
-    : [...values, value];
+  return values.includes(value) ? values.filter((candidate) => candidate !== value) : [...values, value];
 }
 
 function queryForStatus(query: ContentQuery, status: ContentStatus): ContentQuery {
@@ -166,13 +130,7 @@ function archiveOutcomeCopy(outcome: BulkArchiveOutcome): string {
   }
 }
 
-function BulkArchiveFeedback({
-  error,
-  rows,
-}: {
-  error: ArchiveRequestError | null;
-  rows: ArchiveResultRow[] | null;
-}) {
+function BulkArchiveFeedback({ error, rows }: { error: ArchiveRequestError | null; rows: ArchiveResultRow[] | null }) {
   if (error) {
     return (
       <InlineMessage tone="error" title={error.title}>
@@ -182,24 +140,32 @@ function BulkArchiveFeedback({
   }
   if (!rows) return null;
 
-  const incomplete = rows.some((row) =>
-    ["conflict", "missing", "failed"].includes(row.status),
-  );
+  const incomplete = rows.some((row) => ["conflict", "missing", "failed"].includes(row.status));
   const removalFailed = rows.some((row) => row.publication?.status === "failed");
   return (
     <InlineMessage
       className="content-library-bulk-result"
       tone={incomplete || removalFailed ? "error" : "success"}
-      title={incomplete ? "Some records were not moved to Recycle bin"
-        : removalFailed ? "Moved to Recycle bin; public removal needs attention" : "Move to Recycle bin complete"}
+      title={
+        incomplete
+          ? "Some records were not moved to Recycle bin"
+          : removalFailed
+            ? "Moved to Recycle bin; public removal needs attention"
+            : "Move to Recycle bin complete"
+      }
     >
       <ul>
         {rows.map((row) => (
           <li key={row.id}>
             <strong>{row.title}</strong> — {archiveOutcomeCopy(row)}
-            {row.publication ? <span> {row.publication.status === "queued"
-              ? "Public removal is queued. The current version can remain live until the build finishes."
-              : "Public removal did not start. Open the record in Recycle bin and retry removal."}</span> : null}
+            {row.publication ? (
+              <span>
+                {" "}
+                {row.publication.status === "queued"
+                  ? "Public removal is queued. The current version can remain live until the build finishes."
+                  : "Public removal did not start. Open the record in Recycle bin and retry removal."}
+              </span>
+            ) : null}
             {row.publication?.warnings?.length ? <span> {row.publication.warnings.join(" ")}</span> : null}
           </li>
         ))}
@@ -216,7 +182,11 @@ function BulkArchiveFeedback({
 // addressed page plus its aggregate counts. The optional snapshot loader remains for the gallery
 // and isolated tests, where a network boundary would make the specimen less useful.
 export function ContentLibrary(props: ContentLibraryProps) {
-  return <ControlSizingProvider size="standard"><ContentLibraryContent {...props} /></ControlSizingProvider>;
+  return (
+    <ControlSizingProvider size="standard">
+      <ContentLibraryContent {...props} />
+    </ControlSizingProvider>
+  );
 }
 
 function ContentLibraryContent({
@@ -260,7 +230,8 @@ function ContentLibraryContent({
   const savingViewRef = useRef(false);
   // Dataset modal state does not change the underlying content result set.
   const contentParams = new URLSearchParams(searchParams);
-  contentParams.delete("panel"); contentParams.delete("dataset");
+  contentParams.delete("panel");
+  contentParams.delete("dataset");
   const addressKey = contentParams.toString();
   const query = useMemo(() => {
     const parsed = parseContentQuery(addressKey);
@@ -271,15 +242,15 @@ function ContentLibraryContent({
   const activeQuery = useMemo(() => {
     const statuses = query.statuses.filter((status) => status !== "archived");
     // Old saved views can contain only archived. They now use the separate bin.
-    return { ...query, statuses: statuses.length ? statuses
-      : CONTENT_STATUSES.filter((status) => status !== "archived") };
+    return {
+      ...query,
+      statuses: statuses.length ? statuses : CONTENT_STATUSES.filter((status) => status !== "archived"),
+    };
   }, [query]);
   const filterQuery = postOnly ? { ...query, types: [] } : query;
   // Open when the address already narrows the list, so a saved view or a shared link never
   // arrives with its constraints hidden behind a closed disclosure.
-  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(
-    () => activeAdvancedFilterCount(filterQuery) > 0,
-  );
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(() => activeAdvancedFilterCount(filterQuery) > 0);
   const activeFilterCount = activeAdvancedFilterCount(filterQuery);
   useEffect(() => {
     const requested = requestedPanelFocus.current;
@@ -289,7 +260,9 @@ function ContentLibraryContent({
     // without stealing route focus when a saved URL initially opens the filters.
     const frame = requestAnimationFrame(() => {
       const panel = requested === "filters" ? advancedFiltersRef.current : saveViewFormRef.current;
-      const control = panel?.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), button:not(:disabled)");
+      const control = panel?.querySelector<HTMLElement>(
+        "input:not(:disabled), select:not(:disabled), button:not(:disabled)",
+      );
       control?.focus();
       control?.scrollIntoView?.({ block: "nearest" });
     });
@@ -311,8 +284,7 @@ function ContentLibraryContent({
     return () => cancelAnimationFrame(frame);
   }, [saveViewFormOpen, savingView, archiving]);
   const [archiveResult, setArchiveResult] = useState<ArchiveResultRow[] | null>(null);
-  const [archiveRequestError, setArchiveRequestError] =
-    useState<ArchiveRequestError | null>(null);
+  const [archiveRequestError, setArchiveRequestError] = useState<ArchiveRequestError | null>(null);
   const {
     dirty: quickEditDirty,
     saving: quickEditSaving,
@@ -381,10 +353,7 @@ function ContentLibraryContent({
           if (!cancelled) {
             setState({
               status: "error",
-              message:
-                error instanceof Error
-                  ? error.message
-                  : "All content could not be loaded. Reload to try again.",
+              message: error instanceof Error ? error.message : "All content could not be loaded. Reload to try again.",
             });
             setUpdating(false);
             // The stale table is gone in the error state, so retry is the only next action and it
@@ -428,8 +397,7 @@ function ContentLibraryContent({
   // Selection belongs to the exact URL-addressed page the person can see. Back/forward and any
   // filter, sort, search, or page change discard it before the old rows can be acted on.
   useEffect(() => {
-    const preserveArchiveFeedback =
-      preserveArchiveFeedbackQueryKey.current === queryKey;
+    const preserveArchiveFeedback = preserveArchiveFeedbackQueryKey.current === queryKey;
     preserveArchiveFeedbackQueryKey.current = null;
     setSelectedIds(new Set());
     setArchiveConfirmationOpen(false);
@@ -445,45 +413,40 @@ function ContentLibraryContent({
     if (quickEditDirty || quickEditSaving) setArchiveConfirmationOpen(false);
   }, [quickEditDirty, quickEditSaving]);
 
-  const selection = useMemo(
-    () => {
-      if (state.status !== "ready") {
-        return selectLibraryRecords([], activeQuery, currentUserId);
-      }
-      return (
-        state.serverSelection ?? selectLibraryRecords(state.records, activeQuery, currentUserId)
-      );
+  const selection = useMemo(() => {
+    if (state.status !== "ready") {
+      return selectLibraryRecords([], activeQuery, currentUserId);
+    }
+    return state.serverSelection ?? selectLibraryRecords(state.records, activeQuery, currentUserId);
+  }, [currentUserId, activeQuery, state]);
+  const loadDeletedPage = useCallback(
+    async (page: number): Promise<RecycleBinPage> => {
+      const deletedQuery: ContentQuery = { ...query, statuses: ["archived"], page };
+      const deleted = loadSelection
+        ? await loadSelection(deletedQuery)
+        : selectLibraryRecords(state.status === "ready" ? state.records : [], deletedQuery, currentUserId);
+      return {
+        page: deleted.page,
+        pageCount: deleted.pageCount,
+        items: deleted.records.map((record) => ({
+          id: `${record.kind}:${record.id}`,
+          title: record.title,
+          editorPath: isRetiredRecordKind(record.kind) ? undefined : editRecordPath(record.kind, record.id),
+          target: isRecordKind(record.kind) ? { kind: record.kind, recordId: record.id } : undefined,
+          restoreUnavailableReason: isRetiredRecordKind(record.kind)
+            ? "This retired content type cannot be restored."
+            : undefined,
+        })),
+      };
     },
-    [currentUserId, activeQuery, state],
+    [query, loadSelection, state, currentUserId],
   );
-  const loadDeletedPage = useCallback(async (page: number): Promise<RecycleBinPage> => {
-    const deletedQuery: ContentQuery = { ...query, statuses: ["archived"], page };
-    const deleted = loadSelection
-      ? await loadSelection(deletedQuery)
-      : selectLibraryRecords(state.status === "ready" ? state.records : [], deletedQuery, currentUserId);
-    return {
-      page: deleted.page,
-      pageCount: deleted.pageCount,
-      items: deleted.records.map((record) => ({
-        id: `${record.kind}:${record.id}`,
-        title: record.title,
-        editorPath: isRetiredRecordKind(record.kind) ? undefined : editRecordPath(record.kind, record.id),
-        target: isRecordKind(record.kind)
-          ? { kind: record.kind, recordId: record.id }
-          : undefined,
-        restoreUnavailableReason: isRetiredRecordKind(record.kind)
-          ? "This retired content type cannot be restored."
-          : undefined,
-      })),
-    };
-  }, [query, loadSelection, state, currentUserId]);
   const bulkArchiveAvailable = canArchive && archiveRecords !== undefined;
   const eligibleRecords = selection.records.filter(
     (record) => record.status !== "archived" && hasArchivableVersion(record.version),
   );
   const selectedRecords = eligibleRecords.filter((record) => selectedIds.has(record.id));
-  const allEligibleSelected =
-    eligibleRecords.length > 0 && selectedRecords.length === eligibleRecords.length;
+  const allEligibleSelected = eligibleRecords.length > 0 && selectedRecords.length === eligibleRecords.length;
 
   function finishArchiveReload(completedAttempt: number) {
     if (archiveReloadAttempt.current !== completedAttempt) return;
@@ -492,12 +455,7 @@ function ContentLibraryContent({
     onMutatingChange?.(false);
   }
 
-  function setQuery(
-    next: ContentQuery,
-    replace = false,
-    debounce = false,
-    preserveArchiveFeedback = false,
-  ) {
+  function setQuery(next: ContentQuery, replace = false, debounce = false, preserveArchiveFeedback = false) {
     // The outcome belongs to the exact rows shown when the request began. A query change while
     // transactions are settling would unmount that context and can make a partial result look as
     // though it belongs to a different page. Controls are disabled below; keep this guard as the
@@ -521,7 +479,7 @@ function ContentLibraryContent({
     options: { replace?: boolean; keepPage?: boolean; debounce?: boolean } = {},
   ) {
     setQuery(
-      { ...query, ...patch, page: options.keepPage ? patch.page ?? query.page : 1 },
+      { ...query, ...patch, page: options.keepPage ? (patch.page ?? query.page) : 1 },
       options.replace,
       options.debounce,
     );
@@ -562,9 +520,7 @@ function ContentLibraryContent({
         <BulkArchiveFeedback error={archiveRequestError} rows={archiveResult} />
         <InlineMessage tone="error" title={`${contentLabel} could not be loaded`}>
           <span>{state.message} Reload to get the latest records.</span>
-          <Button onClick={() => setAttempt((value) => value + 1)}>
-            Try loading {contentLabel} again
-          </Button>
+          <Button onClick={() => setAttempt((value) => value + 1)}>Try loading {contentLabel} again</Button>
         </InlineMessage>
       </div>
     );
@@ -580,14 +536,14 @@ function ContentLibraryContent({
   const assignedCount = selection.assignedCount;
   const allActive = contentQueriesEqual(query, defaultQuery);
   const mineActive = currentUserId ? contentQueriesEqual(query, mineQuery) : false;
-  const assignedActive = currentUserId
-    ? contentQueriesEqual(query, assignedQuery)
-    : false;
+  const assignedActive = currentUserId ? contentQueriesEqual(query, assignedQuery) : false;
   const savedViews = savedViewsState.status === "ready" ? savedViewsState.views : [];
-  const visibleSavedViews = postOnly ? savedViews.filter((view) => {
-    const types = parseContentQuery(view.query).types;
-    return types.length === 0 || (types.length === 1 && types[0] === "post");
-  }) : savedViews;
+  const visibleSavedViews = postOnly
+    ? savedViews.filter((view) => {
+        const types = parseContentQuery(view.query).types;
+        return types.length === 0 || (types.length === 1 && types[0] === "post");
+      })
+    : savedViews;
 
   function togglePostDetails(id: string) {
     if (!expandedPostIds.has(id)) setOpenedPostIds((current) => new Set(current).add(id));
@@ -599,10 +555,7 @@ function ContentLibraryContent({
     });
   }
 
-  async function persistSavedViewMutation(
-    mutation: SavedContentViewMutation,
-    afterSave?: () => void,
-  ) {
+  async function persistSavedViewMutation(mutation: SavedContentViewMutation, afterSave?: () => void) {
     if (!mutateSavedViews || archiving || savingViewRef.current) return;
     savingViewRef.current = true;
     setSavingView(true);
@@ -616,9 +569,7 @@ function ContentLibraryContent({
       afterSave?.();
     } catch (error) {
       const reason =
-        error instanceof SavedContentViewValidationError
-          ? error.message
-          : "The saved view could not be stored.";
+        error instanceof SavedContentViewValidationError ? error.message : "The saved view could not be stored.";
       setViewMutationError(`${reason} Your current filters are unchanged.`);
     } finally {
       savingViewRef.current = false;
@@ -674,13 +625,7 @@ function ContentLibraryContent({
   }
 
   async function archiveSelectedRecords() {
-    if (
-      !archiveRecords ||
-      selectedRecords.length === 0 ||
-      archiving ||
-      quickEditSaving ||
-      quickEditHasUnsavedWork()
-    ) {
+    if (!archiveRecords || selectedRecords.length === 0 || archiving || quickEditSaving || quickEditHasUnsavedWork()) {
       setArchiveConfirmationOpen(false);
       return;
     }
@@ -741,14 +686,25 @@ function ContentLibraryContent({
         </p>
       ) : null}
       <div className="content-library-actions">
-        <div className="content-library-view-row content-library-views" onFocus={event => revealInlineFocus(event.currentTarget, event.target)} role="group" aria-label={`${contentLabel} quick views`}>
+        <div
+          className="content-library-view-row content-library-views"
+          onFocus={(event) => revealInlineFocus(event.currentTarget, event.target)}
+          role="group"
+          aria-label={`${contentLabel} quick views`}
+        >
           <Button
             variant="ghost"
             aria-pressed={allActive}
             disabled={archiving}
             onClick={() => setQuery({ ...DEFAULT_CONTENT_QUERY })}
           >
-            {postOnly ? "All posts" : <>All <span>{selection.allCount}</span></>}
+            {postOnly ? (
+              "All posts"
+            ) : (
+              <>
+                All <span>{selection.allCount}</span>
+              </>
+            )}
           </Button>
           {currentUserId ? (
             <>
@@ -789,9 +745,7 @@ function ContentLibraryContent({
           })}
           {visibleSavedViews.map((view) => {
             const parsedSavedQuery = parseContentQuery(view.query);
-            const savedQuery = postOnly
-              ? { ...parsedSavedQuery, types: ["post" as const] }
-              : parsedSavedQuery;
+            const savedQuery = postOnly ? { ...parsedSavedQuery, types: ["post" as const] } : parsedSavedQuery;
             return (
               <span className="content-library-saved-view" key={view.id}>
                 <Button
@@ -802,9 +756,7 @@ function ContentLibraryContent({
                     setQuery(savedQuery);
                     // A saved view that narrows the list shows its constraints as it lands,
                     // the same way an address that arrives already narrowed does.
-                    const visibleQuery = postOnly
-                      ? { ...savedQuery, types: [] }
-                      : savedQuery;
+                    const visibleQuery = postOnly ? { ...savedQuery, types: [] } : savedQuery;
                     if (activeAdvancedFilterCount(visibleQuery) > 0) {
                       setAdvancedFiltersOpen(true);
                     }
@@ -819,9 +771,7 @@ function ContentLibraryContent({
                     variant="ghost"
                     aria-label={`Delete saved view ${view.name}`}
                     disabled={savingView || archiving}
-                    onClick={() =>
-                      void persistSavedViewMutation({ type: "delete", id: view.id })
-                    }
+                    onClick={() => void persistSavedViewMutation({ type: "delete", id: view.id })}
                   >
                     ×
                   </Button>
@@ -832,157 +782,154 @@ function ContentLibraryContent({
         </div>
       </div>
       <WorkspaceBrowseToolbar>
-      <div className="content-library-actions">
-        <div className="content-library-view-row" role="search" aria-label={`${contentLabel} tools`}>
-          <label className="content-library-search">
-            <span>{postOnly ? "Search posts" : "Search content"}</span>
-            <span className="content-browse-search-control">
-              <Icon name="search" />
-              <TextInput
-                className="field-control"
-                type="search"
-                value={query.q}
-                placeholder="Search by title or record ID"
-                disabled={archiving}
-                onChange={(event) =>
-                  updateQuery(
-                    { q: event.target.value },
-                    { replace: true, debounce: true },
-                  )
-                }
-              />
-            </span>
-          </label>
-          <div className="content-library-sort">
-            <label>
-              <span>Sort by</span>
-              <Select
-                className="field-control"
-                value={query.sortField}
-                disabled={archiving}
-                onChange={(event) =>
-                  updateQuery({ sortField: event.target.value as SortField })
-                }
-              >
-                {SORT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <Button
-              className="content-library-direction"
-              variant="secondary"
-              aria-label={`Direction: ${query.sortDirection === "desc" ? "descending" : "ascending"}. Switch to ${query.sortDirection === "desc" ? "ascending" : "descending"}`}
-              disabled={archiving}
-              onClick={() => updateQuery({ sortDirection: query.sortDirection === "desc" ? "asc" : "desc" })}
-            >
-              <Icon name={query.sortDirection === "desc" ? "arrow-down" : "arrow-up"} />
-              {query.sortDirection === "desc" ? "Descending" : "Ascending"}
-            </Button>
-          </div>
-          <Button
-            variant="secondary"
-            aria-controls={advancedFiltersId}
-            aria-expanded={advancedFiltersOpen}
-            disabled={archiving}
-            onClick={() => {
-              if (!advancedFiltersOpen) requestedPanelFocus.current = "filters";
-              setAdvancedFiltersOpen((open) => !open);
-            }}
-          >
-            <Icon name="sliders" />
-            <span className="button-compact-label">Filters</span>
-            {activeFilterCount > 0 ? (
-              <span className="content-library-filter-count">
-                <span aria-hidden="true">{activeFilterCount}</span>
-                <span className="sr-only">
-                  {`, ${activeFilterCount} ${activeFilterCount === 1 ? "filter" : "filters"} active`}
-                </span>
+        <div className="content-library-actions">
+          <div className="content-library-view-row" role="search" aria-label={`${contentLabel} tools`}>
+            <label className="content-library-search">
+              <span>{postOnly ? "Search posts" : "Search content"}</span>
+              <span className="content-browse-search-control">
+                <Icon name="search" />
+                <TextInput
+                  className="field-control"
+                  type="search"
+                  value={query.q}
+                  placeholder="Search by title or record ID"
+                  disabled={archiving}
+                  onChange={(event) => updateQuery({ q: event.target.value }, { replace: true, debounce: true })}
+                />
               </span>
-            ) : null}
-          </Button>
-          {mutateSavedViews ? (
+            </label>
+            <div className="content-library-sort">
+              <label>
+                <span>Sort by</span>
+                <Select
+                  className="field-control"
+                  value={query.sortField}
+                  disabled={archiving}
+                  onChange={(event) => updateQuery({ sortField: event.target.value as SortField })}
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <Button
+                className="content-library-direction"
+                variant="secondary"
+                aria-label={`Direction: ${query.sortDirection === "desc" ? "descending" : "ascending"}. Switch to ${query.sortDirection === "desc" ? "ascending" : "descending"}`}
+                disabled={archiving}
+                onClick={() => updateQuery({ sortDirection: query.sortDirection === "desc" ? "asc" : "desc" })}
+              >
+                <Icon name={query.sortDirection === "desc" ? "arrow-down" : "arrow-up"} />
+                {query.sortDirection === "desc" ? "Descending" : "Ascending"}
+              </Button>
+            </div>
             <Button
               variant="secondary"
-              aria-controls={saveViewFormId}
-              aria-expanded={saveViewFormOpen}
-              ref={saveViewTriggerRef}
-              disabled={savedViewsState.status !== "ready" || savingView || archiving}
+              aria-controls={advancedFiltersId}
+              aria-expanded={advancedFiltersOpen}
+              disabled={archiving}
               onClick={() => {
-                setViewMutationError(null);
-                if (!saveViewFormOpen) requestedPanelFocus.current = "save-view";
-                setSaveViewFormOpen((open) => !open);
+                if (!advancedFiltersOpen) requestedPanelFocus.current = "filters";
+                setAdvancedFiltersOpen((open) => !open);
               }}
             >
-              Save current view
-            </Button>
-          ) : null}
-        </div>
-        <div className="content-library-primary-actions">
-          {postOnly || !canCreate ? <Link className={buttonClassName("ghost", "standard")} to={postTemplatesPath()}>Post templates</Link> : null}
-          {canCreate ? (
-            <WorkspaceActions>
-              {postOnly ? (
-                archiving ? (
-                  <span className={buttonClassName("primary", "standard")} aria-disabled="true">
-                    New post
+              <Icon name="sliders" />
+              <span className="button-compact-label">Filters</span>
+              {activeFilterCount > 0 ? (
+                <span className="content-library-filter-count">
+                  <span aria-hidden="true">{activeFilterCount}</span>
+                  <span className="sr-only">
+                    {`, ${activeFilterCount} ${activeFilterCount === 1 ? "filter" : "filters"} active`}
                   </span>
+                </span>
+              ) : null}
+            </Button>
+            {mutateSavedViews ? (
+              <Button
+                variant="secondary"
+                aria-controls={saveViewFormId}
+                aria-expanded={saveViewFormOpen}
+                ref={saveViewTriggerRef}
+                disabled={savedViewsState.status !== "ready" || savingView || archiving}
+                onClick={() => {
+                  setViewMutationError(null);
+                  if (!saveViewFormOpen) requestedPanelFocus.current = "save-view";
+                  setSaveViewFormOpen((open) => !open);
+                }}
+              >
+                Save current view
+              </Button>
+            ) : null}
+          </div>
+          <div className="content-library-primary-actions">
+            {postOnly || !canCreate ? (
+              <Link className={buttonClassName("ghost", "standard")} to={postTemplatesPath()}>
+                Post templates
+              </Link>
+            ) : null}
+            {canCreate ? (
+              <WorkspaceActions>
+                {postOnly ? (
+                  archiving ? (
+                    <span className={buttonClassName("primary", "standard")} aria-disabled="true">
+                      New post
+                    </span>
+                  ) : (
+                    <NewPostChoice origin={origin} />
+                  )
                 ) : (
-                  <NewPostChoice origin={origin} />
-                )
-              ) : (
-                <div className="content-library-create" ref={createMenuRef}>
-                  <Button
-                    variant="primary"
-                    aria-controls={createOptionsId}
-                    aria-expanded={createOptionsOpen}
-                    disabled={archiving}
-                    onClick={() => setCreateOptionsOpen((open) => !open)}
-                    ref={createTriggerRef}
-                  >
-                    New content
-                  </Button>
-                  <nav
-                    id={createOptionsId}
-                    className="content-library-create-options"
-                    aria-label="Create a content record"
-                    hidden={!createOptionsOpen}
-                  >
-                    <ul>
-                      {RECORD_DESTINATIONS.filter(
-                        (destination) =>
-                          !isRetiredRecordKind(destination.record),
-                      ).map((destination) => (
-                        <li key={destination.record}>
-                          {archiving ? (
-                            <span
-                              className={buttonClassName("ghost", "standard")}
-                              aria-disabled="true"
-                            >
-                              New {destination.label.toLocaleLowerCase()}
-                            </span>
-                          ) : (
-                            <Link
-                              className={buttonClassName("ghost", "standard")}
-                              to={createRecordPath(destination.record)}
-                              state={origin}
-                            >
-                              New {destination.label.toLocaleLowerCase()}
-                            </Link>
-                          )}
+                  <div className="content-library-create" ref={createMenuRef}>
+                    <Button
+                      variant="primary"
+                      aria-controls={createOptionsId}
+                      aria-expanded={createOptionsOpen}
+                      disabled={archiving}
+                      onClick={() => setCreateOptionsOpen((open) => !open)}
+                      ref={createTriggerRef}
+                    >
+                      New content
+                    </Button>
+                    <nav
+                      id={createOptionsId}
+                      className="content-library-create-options"
+                      aria-label="Create a content record"
+                      hidden={!createOptionsOpen}
+                    >
+                      <ul>
+                        {RECORD_DESTINATIONS.filter((destination) => !isRetiredRecordKind(destination.record)).map(
+                          (destination) => (
+                            <li key={destination.record}>
+                              {archiving ? (
+                                <span className={buttonClassName("ghost", "standard")} aria-disabled="true">
+                                  New {destination.label.toLocaleLowerCase()}
+                                </span>
+                              ) : (
+                                <Link
+                                  className={buttonClassName("ghost", "standard")}
+                                  to={createRecordPath(destination.record)}
+                                  state={origin}
+                                >
+                                  New {destination.label.toLocaleLowerCase()}
+                                </Link>
+                              )}
+                            </li>
+                          ),
+                        )}
+                        <li>
+                          <Link className={buttonClassName("ghost", "standard")} to={postTemplatesPath()}>
+                            Post from template
+                          </Link>
                         </li>
-                      ))}
-                      <li><Link className={buttonClassName("ghost", "standard")} to={postTemplatesPath()}>Post from template</Link></li>
-                    </ul>
-                  </nav>
-                </div>
-              )}
-            </WorkspaceActions>
-          ) : null}
+                      </ul>
+                    </nav>
+                  </div>
+                )}
+              </WorkspaceActions>
+            ) : null}
+          </div>
         </div>
-      </div>
       </WorkspaceBrowseToolbar>
 
       {mutateSavedViews ? (
@@ -1044,22 +991,24 @@ function ContentLibraryContent({
 
       <div id={advancedFiltersId} hidden={!advancedFiltersOpen} ref={advancedFiltersRef}>
         <div className="content-library-filters">
-          {!postOnly ? <fieldset disabled={archiving}>
-            <legend>Content type</legend>
-            <div className="content-filter-options">
-              {RECORD_KINDS.map((kind) => (
-                <label key={kind}>
-                  <input
-                    type="checkbox"
-                    aria-label={recordDestination(kind).navLabel}
-                    checked={query.types.includes(kind)}
-                    onChange={() => updateQuery({ types: toggleValue(query.types, kind) })}
-                  />
-                  <span>{recordDestination(kind).navLabel}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset> : null}
+          {!postOnly ? (
+            <fieldset disabled={archiving}>
+              <legend>Content type</legend>
+              <div className="content-filter-options">
+                {RECORD_KINDS.map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="checkbox"
+                      aria-label={recordDestination(kind).navLabel}
+                      checked={query.types.includes(kind)}
+                      onChange={() => updateQuery({ types: toggleValue(query.types, kind) })}
+                    />
+                    <span>{recordDestination(kind).navLabel}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
 
           <fieldset disabled={archiving}>
             <legend>Status</legend>
@@ -1070,9 +1019,7 @@ function ContentLibraryContent({
                     type="checkbox"
                     aria-label={displayContentStatus(status)}
                     checked={query.statuses.includes(status)}
-                    onChange={() =>
-                      updateQuery({ statuses: toggleValue(query.statuses, status) })
-                    }
+                    onChange={() => updateQuery({ statuses: toggleValue(query.statuses, status) })}
                   />
                   <span>{displayContentStatus(status)}</span>
                 </label>
@@ -1111,10 +1058,7 @@ function ContentLibraryContent({
           {query.ownerMode === "specific" ? (
             <InlineMessage tone="info">
               <span>Filtering by user {query.ownerUid}.</span>
-              <Button
-                disabled={archiving}
-                onClick={() => updateQuery({ ownerMode: "any", ownerUid: null })}
-              >
+              <Button disabled={archiving} onClick={() => updateQuery({ ownerMode: "any", ownerUid: null })}>
                 Clear owner filter
               </Button>
             </InlineMessage>
@@ -1122,17 +1066,11 @@ function ContentLibraryContent({
           {query.assignmentMode === "specific" ? (
             <InlineMessage tone="info">
               <span>Filtering by assignment to user {query.assigneeUid}.</span>
-              <Button
-                disabled={archiving}
-                onClick={() =>
-                  updateQuery({ assignmentMode: "any", assigneeUid: null })
-                }
-              >
+              <Button disabled={archiving} onClick={() => updateQuery({ assignmentMode: "any", assigneeUid: null })}>
                 Clear assignment filter
               </Button>
             </InlineMessage>
           ) : null}
-
         </div>
       </div>
 
@@ -1141,11 +1079,7 @@ function ContentLibraryContent({
           <strong>{selection.total}</strong> {selection.total === 1 ? "record" : "records"}
         </p>
         {!allActive ? (
-          <Button
-            variant="ghost"
-            disabled={archiving}
-            onClick={() => setQuery({ ...DEFAULT_CONTENT_QUERY })}
-          >
+          <Button variant="ghost" disabled={archiving} onClick={() => setQuery({ ...DEFAULT_CONTENT_QUERY })}>
             Clear filters
           </Button>
         ) : null}
@@ -1171,13 +1105,7 @@ function ContentLibraryContent({
             <Button
               className="content-library-trash-action"
               variant="danger"
-              disabled={
-                selectedRecords.length === 0 ||
-                updating ||
-                archiving ||
-                quickEditDirty ||
-                quickEditSaving
-              }
+              disabled={selectedRecords.length === 0 || updating || archiving || quickEditDirty || quickEditSaving}
               onClick={() => {
                 if (quickEditSaving || quickEditHasUnsavedWork()) {
                   setArchiveConfirmationOpen(false);
@@ -1198,15 +1126,11 @@ function ContentLibraryContent({
             </p>
           ) : null}
           {archiveConfirmationOpen ? (
-            <section
-              className="content-library-bulk-confirmation"
-              aria-labelledby={bulkConfirmTitleId}
-            >
+            <section className="content-library-bulk-confirmation" aria-labelledby={bulkConfirmTitleId}>
               <h3 id={bulkConfirmTitleId}>Move the selected records to Recycle bin?</h3>
               <p>
-                This moves {selectedRecords.length === 1 ? "it" : "them"} to Recycle bin.
-                It does not publish or deploy the site. A record that changed since this page
-                loaded will be left alone and reported separately.
+                This moves {selectedRecords.length === 1 ? "it" : "them"} to Recycle bin. It does not publish or deploy
+                the site. A record that changed since this page loaded will be left alone and reported separately.
               </p>
               <div>
                 <AsyncActionButton
@@ -1218,11 +1142,7 @@ function ContentLibraryContent({
                   pendingAnnouncement="Moving selected records to Recycle bin."
                   pendingLabel="Moving…"
                 />
-                <Button
-                  variant="ghost"
-                  disabled={archiving}
-                  onClick={() => setArchiveConfirmationOpen(false)}
-                >
+                <Button variant="ghost" disabled={archiving} onClick={() => setArchiveConfirmationOpen(false)}>
                   Cancel
                 </Button>
               </div>
@@ -1241,10 +1161,7 @@ function ContentLibraryContent({
           }
           action={
             selection.allCount > 0 ? (
-              <Button
-                disabled={archiving}
-                onClick={() => setQuery({ ...DEFAULT_CONTENT_QUERY })}
-              >
+              <Button disabled={archiving} onClick={() => setQuery({ ...DEFAULT_CONTENT_QUERY })}>
                 Clear filters
               </Button>
             ) : canCreate ? (
@@ -1264,26 +1181,35 @@ function ContentLibraryContent({
             <table className="data-table browse-table content-browse-table" aria-label={`${contentLabel} results`}>
               <thead>
                 <tr>
-                  {bulkArchiveAvailable ? <th scope="col" className="content-library-select-cell">
-                    <Checkbox size="compact" className="content-library-select-all"
-                        hideLabel label="Select all eligible records on this page"
+                  {bulkArchiveAvailable ? (
+                    <th scope="col" className="content-library-select-cell">
+                      <Checkbox
+                        size="compact"
+                        className="content-library-select-all"
+                        hideLabel
+                        label="Select all eligible records on this page"
                         checked={allEligibleSelected}
                         indeterminate={selectedRecords.length > 0 && !allEligibleSelected}
                         disabled={eligibleRecords.length === 0 || updating || archiving}
                         onChange={(event) => {
                           setArchiveConfirmationOpen(false);
-                          setSelectedIds(event.target.checked
-                            ? new Set(eligibleRecords.map((record) => record.id))
-                            : new Set());
+                          setSelectedIds(
+                            event.target.checked ? new Set(eligibleRecords.map((record) => record.id)) : new Set(),
+                          );
                         }}
-                    />
-                  </th> : null}
+                      />
+                    </th>
+                  ) : null}
                   <th scope="col">Name</th>
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
                   <th scope="col">Assignment</th>
-                  <th scope="col" className="content-index-updated">Last updated</th>
-                  <th scope="col" className="content-index-actions-cell"><span className="sr-only">Actions</span></th>
+                  <th scope="col" className="content-index-updated">
+                    Last updated
+                  </th>
+                  <th scope="col" className="content-index-actions-cell">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1293,150 +1219,180 @@ function ContentLibraryContent({
                   const detailsId = `${detailsPrefix}-${record.id}`;
                   const expanded = expandedPostIds.has(record.id);
                   const updatedAt = displayDate(record.updatedAt);
-                  const thumbnailIcon = record.kind === "event"
-                    ? "activity"
-                    : record.kind === "program"
-                      ? "media"
-                      : "file";
-                  const selectionLabel = record.status === "archived"
-                    ? `${record.title} is already in Recycle bin`
-                    : hasVersion
-                      ? `Select ${record.title}`
-                      : `${record.title} has no current version and cannot be moved to Recycle bin`;
+                  const thumbnailIcon =
+                    record.kind === "event" ? "activity" : record.kind === "program" ? "media" : "file";
+                  const selectionLabel =
+                    record.status === "archived"
+                      ? `${record.title} is already in Recycle bin`
+                      : hasVersion
+                        ? `Select ${record.title}`
+                        : `${record.title} has no current version and cannot be moved to Recycle bin`;
                   return (
                     <Fragment key={`${record.kind}:${record.id}`}>
-                    <tr
-                      className="content-index-row"
-                      data-selected={selectedIds.has(record.id) ? "true" : undefined}
-                      data-expanded={expanded ? "true" : undefined}
-                    >
-                      {bulkArchiveAvailable ? (
-                        <td data-label="Select" className="content-library-select-cell">
-                          <Checkbox size="compact" hideLabel label={selectionLabel}
-                            checked={recordEligible && selectedIds.has(record.id)}
-                            disabled={!recordEligible || updating || archiving}
-                            onChange={() => toggleRecordSelection(record.id)}
-                          />
-                        </td>
-                      ) : null}
-                      <td data-label="Name" className="content-title">
-                        <div className="content-index-identity">
-                          {archiving || isRetiredRecordKind(record.kind) ? (
-                            <span className="content-index-title-static" aria-disabled="true">
-                              <ContentRowThumbnail
-                                src={record.thumbnailUrl}
-                                icon={thumbnailIcon}
-                              />
-                              <span>{record.title}</span>
-                            </span>
-                          ) : (
-                            <Link
-                              className="content-index-title-link"
-                              to={editRecordPath(record.kind, record.id)}
-                              state={origin}
-                            >
-                              <ContentRowThumbnail
-                                src={record.thumbnailUrl}
-                                icon={thumbnailIcon}
-                              />
-                              <span>{record.title}</span>
-                            </Link>
-                          )}
-                          {record.contentLinkDomain ? <small>Links to {record.contentLinkDomain}</small> : null}
-                          <span className="content-index-date-inline">
-                            Last updated: {updatedAt ? <time dateTime={record.updatedAt}>{updatedAt.date} · {updatedAt.time}</time> : "Not recorded"}
-                          </span>
-                          {record.kind === "post" ? <ScheduledPublicationTime status={record.status} publishAt={record.publishAt} className="content-index-secondary" /> : null}
-                        </div>
-                      </td>
-                      <td data-label="Type">{contentKindLabel(record.kind)}</td>
-                      <td data-label="Status">
-                        {record.kind !== "post" ? <div>
-                          <StatusBadge tone={contentStatusTone(record.status)}>
-                            {displayContentStatus(record.status)}
-                          </StatusBadge>
-                        </div> : null}
-                        <PublishedVersionStatus
-                          collection="cmsPosts"
-                          workingStatus={record.kind === "post" ? record.status : undefined}
-                          recordTitle={record.title}
-                          compact
-                          documentId={record.id}
-                          contentVersion={record.contentVersion}
-                          publishedSourceVersion={record.publishedSourceVersion}
-                          publishedContentVersion={record.publishedContentVersion}
-                          liveSourceVersion={record.liveSourceVersion}
-                          recordPublication={record.recordPublication}
-                          publicBuildQueueId={record.publicBuildQueueId}
-                          publicUpdatePending={record.publicUpdatePending}
-                          pendingSourceVersion={record.pendingSourceVersion}
-                          workingVersion={record.version}
-                          loadPublicationMetadata={listRowNeedsPublicationWatch(record)}
-                        />
-                      </td>
-                      <td data-label="Assignment">
-                        {record.assignee === currentUserId
-                          ? "You"
-                          : record.assignee
-                            ? "Another staff\u00a0member"
-                            : "Unassigned"}
-                      </td>
-                      <td data-label="Last updated" className="content-index-date">
-                        {updatedAt ? (
-                          <time dateTime={record.updatedAt}>
-                            <span>{updatedAt.date}</span>
-                            <span className="content-index-date-time">{updatedAt.time}</span>
-                          </time>
-                        ) : (
-                          "Not recorded"
-                        )}
-                      </td>
-                      <td data-label="Actions" className="content-index-actions-cell">
-                        {!archiving && !isRetiredRecordKind(record.kind) ? (
-                          <BrowseRowActions
-                            name={record.title}
-                            primaryAction={
+                      <tr
+                        className="content-index-row"
+                        data-selected={selectedIds.has(record.id) ? "true" : undefined}
+                        data-expanded={expanded ? "true" : undefined}
+                      >
+                        {bulkArchiveAvailable ? (
+                          <td data-label="Select" className="content-library-select-cell">
+                            <Checkbox
+                              size="compact"
+                              hideLabel
+                              label={selectionLabel}
+                              checked={recordEligible && selectedIds.has(record.id)}
+                              disabled={!recordEligible || updating || archiving}
+                              onChange={() => toggleRecordSelection(record.id)}
+                            />
+                          </td>
+                        ) : null}
+                        <td data-label="Name" className="content-title">
+                          <div className="content-index-identity">
+                            {archiving || isRetiredRecordKind(record.kind) ? (
+                              <span className="content-index-title-static" aria-disabled="true">
+                                <ContentRowThumbnail src={record.thumbnailUrl} icon={thumbnailIcon} />
+                                <span>{record.title}</span>
+                              </span>
+                            ) : (
                               <Link
-                                className={buttonClassName("secondary", "compact", "browse-row-edit")}
-                                aria-label={`Edit ${record.title}`}
+                                className="content-index-title-link"
                                 to={editRecordPath(record.kind, record.id)}
                                 state={origin}
                               >
-                                <Icon name="pencil" />
-                                Edit
+                                <ContentRowThumbnail src={record.thumbnailUrl} icon={thumbnailIcon} />
+                                <span>{record.title}</span>
                               </Link>
-                            }
-                          >
-                            {record.kind === "post" ? <Button
-                              className="content-index-action-link"
-                              variant="ghost"
-                              type="button"
-                              aria-controls={detailsId}
-                              aria-expanded={expanded}
-                              aria-label={`${expanded ? "Hide" : "Show"} details for ${record.title}`}
-                              onClick={() => togglePostDetails(record.id)}
-                            >{expanded ? "Hide details" : "Details"}</Button> : null}
-                          </BrowseRowActions>
-                        ) : null}
-                      </td>
-                    </tr>
-                    {record.kind === "post" && openedPostIds.has(record.id) ? (
-                      <tr className="content-index-detail-row" hidden={!expanded}>
-                        <td colSpan={bulkArchiveAvailable ? 7 : 6}>
-                          <section className="content-index-detail-panel" id={detailsId} aria-label={`${record.title} details`}>
-                            <div className="content-index-detail-heading"><strong>{record.title}</strong><span>Post details</span></div>
-                            <p className="field-hint">Record ID: <code>{record.id}</code>{record.version ? ` · Working version ${record.contentVersion ?? record.version}` : ""}</p>
-                            <ContentQuickEdit
-                              label={record.title}
-                              persistentEditorDirty={persistentEditorDirty}
-                              target={{ kind: "post", recordId: record.id }}
-                              onDocumentChange={() => setAttempt((value) => value + 1)}
-                            />
-                            <Link className={buttonClassName("secondary", "standard")} to={editRecordPath("post", record.id)} state={origin}>Open full editor</Link>
-                          </section>
+                            )}
+                            {record.contentLinkDomain ? <small>Links to {record.contentLinkDomain}</small> : null}
+                            <span className="content-index-date-inline">
+                              Last updated:{" "}
+                              {updatedAt ? (
+                                <time dateTime={record.updatedAt}>
+                                  {updatedAt.date} · {updatedAt.time}
+                                </time>
+                              ) : (
+                                "Not recorded"
+                              )}
+                            </span>
+                            {record.kind === "post" ? (
+                              <ScheduledPublicationTime
+                                status={record.status}
+                                publishAt={record.publishAt}
+                                className="content-index-secondary"
+                              />
+                            ) : null}
+                          </div>
+                        </td>
+                        <td data-label="Type">{contentKindLabel(record.kind)}</td>
+                        <td data-label="Status">
+                          {record.kind !== "post" ? (
+                            <div>
+                              <StatusBadge tone={contentStatusTone(record.status)}>
+                                {displayContentStatus(record.status)}
+                              </StatusBadge>
+                            </div>
+                          ) : null}
+                          <PublishedVersionStatus
+                            collection="cmsPosts"
+                            workingStatus={record.kind === "post" ? record.status : undefined}
+                            recordTitle={record.title}
+                            compact
+                            documentId={record.id}
+                            contentVersion={record.contentVersion}
+                            publishedSourceVersion={record.publishedSourceVersion}
+                            publishedContentVersion={record.publishedContentVersion}
+                            liveSourceVersion={record.liveSourceVersion}
+                            recordPublication={record.recordPublication}
+                            publicBuildQueueId={record.publicBuildQueueId}
+                            publicUpdatePending={record.publicUpdatePending}
+                            pendingSourceVersion={record.pendingSourceVersion}
+                            workingVersion={record.version}
+                            loadPublicationMetadata={listRowNeedsPublicationWatch(record)}
+                          />
+                        </td>
+                        <td data-label="Assignment">
+                          {record.assignee === currentUserId
+                            ? "You"
+                            : record.assignee
+                              ? "Another staff\u00a0member"
+                              : "Unassigned"}
+                        </td>
+                        <td data-label="Last updated" className="content-index-date">
+                          {updatedAt ? (
+                            <time dateTime={record.updatedAt}>
+                              <span>{updatedAt.date}</span>
+                              <span className="content-index-date-time">{updatedAt.time}</span>
+                            </time>
+                          ) : (
+                            "Not recorded"
+                          )}
+                        </td>
+                        <td data-label="Actions" className="content-index-actions-cell">
+                          {!archiving && !isRetiredRecordKind(record.kind) ? (
+                            <BrowseRowActions
+                              name={record.title}
+                              primaryAction={
+                                <Link
+                                  className={buttonClassName("secondary", "compact", "browse-row-edit")}
+                                  aria-label={`Edit ${record.title}`}
+                                  to={editRecordPath(record.kind, record.id)}
+                                  state={origin}
+                                >
+                                  <Icon name="pencil" />
+                                  Edit
+                                </Link>
+                              }
+                            >
+                              {record.kind === "post" ? (
+                                <Button
+                                  className="content-index-action-link"
+                                  variant="ghost"
+                                  type="button"
+                                  aria-controls={detailsId}
+                                  aria-expanded={expanded}
+                                  aria-label={`${expanded ? "Hide" : "Show"} details for ${record.title}`}
+                                  onClick={() => togglePostDetails(record.id)}
+                                >
+                                  {expanded ? "Hide details" : "Details"}
+                                </Button>
+                              ) : null}
+                            </BrowseRowActions>
+                          ) : null}
                         </td>
                       </tr>
-                    ) : null}
+                      {record.kind === "post" && openedPostIds.has(record.id) ? (
+                        <tr className="content-index-detail-row" hidden={!expanded}>
+                          <td colSpan={bulkArchiveAvailable ? 7 : 6}>
+                            <section
+                              className="content-index-detail-panel"
+                              id={detailsId}
+                              aria-label={`${record.title} details`}
+                            >
+                              <div className="content-index-detail-heading">
+                                <strong>{record.title}</strong>
+                                <span>Post details</span>
+                              </div>
+                              <p className="field-hint">
+                                Record ID: <code>{record.id}</code>
+                                {record.version ? ` · Working version ${record.contentVersion ?? record.version}` : ""}
+                              </p>
+                              <ContentQuickEdit
+                                label={record.title}
+                                persistentEditorDirty={persistentEditorDirty}
+                                target={{ kind: "post", recordId: record.id }}
+                                onDocumentChange={() => setAttempt((value) => value + 1)}
+                              />
+                              <Link
+                                className={buttonClassName("secondary", "standard")}
+                                to={editRecordPath("post", record.id)}
+                                state={origin}
+                              >
+                                Open full editor
+                              </Link>
+                            </section>
+                          </td>
+                        </tr>
+                      ) : null}
                     </Fragment>
                   );
                 })}
@@ -1449,12 +1405,7 @@ function ContentLibraryContent({
                 action="previous-page"
                 label="Previous"
                 disabled={selection.page === 1 || archiving}
-                onClick={() =>
-                  updateQuery(
-                    { page: selection.page - 1 },
-                    { keepPage: true },
-                  )
-                }
+                onClick={() => updateQuery({ page: selection.page - 1 }, { keepPage: true })}
               />
               <span>
                 Page {selection.page} of {selection.pageCount}
@@ -1463,12 +1414,7 @@ function ContentLibraryContent({
                 action="next-page"
                 label="Next"
                 disabled={selection.page === selection.pageCount || archiving}
-                onClick={() =>
-                  updateQuery(
-                    { page: selection.page + 1 },
-                    { keepPage: true },
-                  )
-                }
+                onClick={() => updateQuery({ page: selection.page + 1 }, { keepPage: true })}
               />
             </nav>
           ) : null}
@@ -1508,10 +1454,12 @@ function ContentLibrarySkeleton({
         contentLabel={contentLabel}
         withSelect={withSelect}
         postOnly={postOnly}
-        tools={<>
-          <ContentLibraryToolbarShape postOnly={postOnly} canCreate={canCreate} canSaveViews={canSaveViews} />
-          {canCreate ? <ContentLibraryCreateShape postOnly={postOnly} /> : null}
-        </>}
+        tools={
+          <>
+            <ContentLibraryToolbarShape postOnly={postOnly} canCreate={canCreate} canSaveViews={canSaveViews} />
+            {canCreate ? <ContentLibraryCreateShape postOnly={postOnly} /> : null}
+          </>
+        }
       />
     </SkeletonRegion>
   );

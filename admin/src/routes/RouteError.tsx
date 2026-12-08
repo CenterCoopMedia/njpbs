@@ -65,22 +65,17 @@ export function RouteErrorBoundary() {
 
   return (
     <Panel className="route-error-panel" aria-labelledby="route-error-heading">
-      <h2 id="route-error-heading">
-        This part of the newsroom stopped working
-      </h2>
+      <h2 id="route-error-heading">This part of the newsroom stopped working</h2>
       <p>
-        The rest of the CMS is still running, so your other work is unaffected.
-        Reloading usually clears it; if it keeps happening, send the detail
-        below along with what you were doing.
+        The rest of the CMS is still running, so your other work is unaffected. Reloading usually clears it; if it keeps
+        happening, send the detail below along with what you were doing.
       </p>
       <p className="route-error-detail">{detail}</p>
       <div className="button-row">
         <Button variant="primary" onClick={() => navigate(dashboardPath())}>
           Go to newsroom home
         </Button>
-        <Button onClick={() => pageReload.now()}>
-          Reload the page
-        </Button>
+        <Button onClick={() => pageReload.now()}>Reload the page</Button>
       </div>
     </Panel>
   );

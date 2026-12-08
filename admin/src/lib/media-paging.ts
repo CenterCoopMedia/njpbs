@@ -60,13 +60,13 @@ export function loadMorePagingRules({
   loading?: boolean;
 }): LoadMorePagingRules {
   const boundedLoaded = Number.isSafeInteger(loaded) && loaded > 0 ? loaded : 0;
-  const boundedTotal = total !== null && total !== undefined && Number.isSafeInteger(total) && total >= boundedLoaded
-    ? total
-    : null;
+  const boundedTotal =
+    total !== null && total !== undefined && Number.isSafeInteger(total) && total >= boundedLoaded ? total : null;
   return {
-    announcement: boundedTotal === null
-      ? `${boundedLoaded} ${boundedLoaded === 1 ? "item" : "items"} loaded`
-      : `${boundedLoaded} of ${boundedTotal} items`,
+    announcement:
+      boundedTotal === null
+        ? `${boundedLoaded} ${boundedLoaded === 1 ? "item" : "items"} loaded`
+        : `${boundedLoaded} of ${boundedTotal} items`,
     more: {
       label: loading ? "Loading more items" : hasMore ? "Load more items" : "All items loaded",
       disabled: loading || !hasMore,

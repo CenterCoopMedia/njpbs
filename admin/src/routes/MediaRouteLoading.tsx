@@ -14,10 +14,7 @@ export function MediaLoading() {
       <LoadingIndicator
         label="Loading media library"
         layout="stack"
-        stages={[
-          "Asking the CMS for the first page of media",
-          "Waiting for the media list",
-        ]}
+        stages={["Asking the CMS for the first page of media", "Waiting for the media list"]}
       />
     </div>
   );

@@ -62,8 +62,9 @@ export function QuickLook({ getIdToken, item, position, count, onClose, onStep, 
       if (!panel || event.composedPath().includes(panel)) return;
       const target = event.target instanceof Element ? event.target : null;
       const label = target?.closest("label");
-      const interactive = target?.closest(`${FOCUSABLE}, [data-media-item]`)
-        || (label instanceof HTMLLabelElement && label.control?.matches(FOCUSABLE) && !label.control.matches(":disabled"));
+      const interactive =
+        target?.closest(`${FOCUSABLE}, [data-media-item]`) ||
+        (label instanceof HTMLLabelElement && label.control?.matches(FOCUSABLE) && !label.control.matches(":disabled"));
       if (!interactive) event.preventDefault();
       close.current(!interactive);
     };
@@ -78,9 +79,11 @@ export function QuickLook({ getIdToken, item, position, count, onClose, onStep, 
   }
 
   function step(direction: "previous" | "next") {
-    if ((direction === "previous" && position === 2 && document.activeElement === previousRef.current)
-      || (direction === "next" && position === count - 1 && document.activeElement === nextRef.current)
-      || panelRef.current?.querySelector(".media-quick-look-frame")?.contains(document.activeElement)) {
+    if (
+      (direction === "previous" && position === 2 && document.activeElement === previousRef.current) ||
+      (direction === "next" && position === count - 1 && document.activeElement === nextRef.current) ||
+      panelRef.current?.querySelector(".media-quick-look-frame")?.contains(document.activeElement)
+    ) {
       closeRef.current?.focus();
     }
     onStep(direction);
@@ -139,7 +142,9 @@ export function QuickLook({ getIdToken, item, position, count, onClose, onStep, 
       </header>
 
       <div className="media-quick-look-frame">
-        {item.kind === "audio" && item.audio ? <AudioPlayback asset={item.audio} getIdToken={getIdToken} /> : item.kind === "document" ? (
+        {item.kind === "audio" && item.audio ? (
+          <AudioPlayback asset={item.audio} getIdToken={getIdToken} />
+        ) : item.kind === "document" ? (
           <div className="media-quick-look-document">
             <Icon name="file" />
             <strong>PDF</strong>
@@ -151,10 +156,15 @@ export function QuickLook({ getIdToken, item, position, count, onClose, onStep, 
             ) : null}
           </div>
         ) : item.previewUrl && failedPreview !== previewKey ? (
-          <img alt={item.alt ?? ""} decoding="async" src={item.previewUrl} onError={() => {
-            setFailedPreview(previewKey);
-            onPreviewError?.(item);
-          }} />
+          <img
+            alt={item.alt ?? ""}
+            decoding="async"
+            src={item.previewUrl}
+            onError={() => {
+              setFailedPreview(previewKey);
+              onPreviewError?.(item);
+            }}
+          />
         ) : (
           <div className="media-quick-look-placeholder">
             <Icon name={item.kind === "video" ? "video" : "image"} />
@@ -164,7 +174,12 @@ export function QuickLook({ getIdToken, item, position, count, onClose, onStep, 
       </div>
 
       <footer className="media-quick-look-foot">
-        <Button aria-label="Previous item" disabled={!previousAvailable} onClick={() => step("previous")} ref={previousRef}>
+        <Button
+          aria-label="Previous item"
+          disabled={!previousAvailable}
+          onClick={() => step("previous")}
+          ref={previousRef}
+        >
           <Icon name="arrow-left" />
           <span className="button-compact-label">Previous</span>
         </Button>

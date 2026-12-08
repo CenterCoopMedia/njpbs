@@ -1,4 +1,11 @@
-import type { ListMediaResponse, MediaAssetSummary, MediaKind, MediaListQuery, MediaSortDirection, MediaSortField } from "./functions";
+import type {
+  ListMediaResponse,
+  MediaAssetSummary,
+  MediaKind,
+  MediaListQuery,
+  MediaSortDirection,
+  MediaSortField,
+} from "./functions";
 import { MEDIA_ASPECTS, type MediaMetadataBounds } from "./media-browse-metadata";
 import type {
   CollectionsMediaLocationState,
@@ -37,7 +44,11 @@ export function sortDirectionLabel(field: MediaSortField, direction: MediaSortDi
   return DIRECTION_LABELS[field][direction];
 }
 
-const HEADING_SORT_FIELDS: Readonly<Record<string, MediaSortField>> = { name: "name", size: "sizeBytes", updated: "updatedAt" };
+const HEADING_SORT_FIELDS: Readonly<Record<string, MediaSortField>> = {
+  name: "name",
+  size: "sizeBytes",
+  updated: "updatedAt",
+};
 
 /** The sort a list heading applies: Name, Size and Updated have one; other columns do not. */
 export function headingSortField(column: string): MediaSortField | null {
@@ -60,9 +71,7 @@ export function headingSort(
 }
 
 export function toggleValue<T extends string>(values: readonly T[], value: T): T[] {
-  return values.includes(value)
-    ? values.filter((candidate) => candidate !== value)
-    : [...values, value];
+  return values.includes(value) ? values.filter((candidate) => candidate !== value) : [...values, value];
 }
 
 /**
@@ -94,30 +103,64 @@ export function metadataFilterChips(query: MediaMetadataBounds, requested: boole
   const { updatedFrom, updatedTo, minDuration, maxDuration, aspect } = query;
   const chips: MetadataFilterChip[] = [];
   if (updatedFrom || updatedTo) {
-    const value = updatedFrom && updatedTo ? `${updatedFrom} to ${updatedTo}` : updatedFrom ? `from ${updatedFrom}` : `through ${updatedTo}`;
+    const value =
+      updatedFrom && updatedTo
+        ? `${updatedFrom} to ${updatedTo}`
+        : updatedFrom
+          ? `from ${updatedFrom}`
+          : `through ${updatedTo}`;
     chips.push({ key: `updated:${value}`, field: "updated", value, label: `Last updated ${value}` });
   }
   if (minDuration !== undefined || maxDuration !== undefined) {
-    const value = minDuration !== undefined && maxDuration !== undefined ? `${minDuration}–${maxDuration} seconds`
-      : minDuration !== undefined ? `at least ${minDuration} seconds` : `up to ${maxDuration} seconds`;
+    const value =
+      minDuration !== undefined && maxDuration !== undefined
+        ? `${minDuration}–${maxDuration} seconds`
+        : minDuration !== undefined
+          ? `at least ${minDuration} seconds`
+          : `up to ${maxDuration} seconds`;
     chips.push({ key: `duration:${value}`, field: "duration", value, label: `Duration: ${value}` });
   }
-  if (aspect) chips.push({ key: `aspect:${aspect}`, field: "aspect", value: aspect,
-    label: `Aspect: ${MEDIA_ASPECTS.find(option => option.value === aspect)?.label}` });
-  if (requested) chips.push({ key: "metadata:requested", field: "metadata", value: "requested", label: "Metadata update requested" });
+  if (aspect)
+    chips.push({
+      key: `aspect:${aspect}`,
+      field: "aspect",
+      value: aspect,
+      label: `Aspect: ${MEDIA_ASPECTS.find((option) => option.value === aspect)?.label}`,
+    });
+  if (requested)
+    chips.push({
+      key: "metadata:requested",
+      field: "metadata",
+      value: "requested",
+      label: "Metadata update requested",
+    });
   return chips;
 }
 
 export function filterChips(query: MediaListQuery, categoryLabel: (id: string) => string): FilterChip[] {
   return [
-    ...query.kinds.map((kind) => ({ key: `kind:${kind}`, field: "kind" as const, value: kind, label: `Type: ${KIND_LABELS[kind]}` })),
-    ...query.categories.map((id) => ({ key: `category:${id}`, field: "category" as const, value: id, label: `Category: ${categoryLabel(id)}` })),
+    ...query.kinds.map((kind) => ({
+      key: `kind:${kind}`,
+      field: "kind" as const,
+      value: kind,
+      label: `Type: ${KIND_LABELS[kind]}`,
+    })),
+    ...query.categories.map((id) => ({
+      key: `category:${id}`,
+      field: "category" as const,
+      value: id,
+      label: `Category: ${categoryLabel(id)}`,
+    })),
     ...metadataFilterChips(query, query.metadataUpdateRequested === true),
   ];
 }
 
 export function appliedFilterCount(query: MediaListQuery): number {
-  return query.kinds.length + query.categories.length + metadataFilterChips(query, query.metadataUpdateRequested === true).length;
+  return (
+    query.kinds.length +
+    query.categories.length +
+    metadataFilterChips(query, query.metadataUpdateRequested === true).length
+  );
 }
 
 function withQuery(state: MediaLocationState, query: Partial<MediaListQuery>): MediaLocationState {
@@ -126,31 +169,52 @@ function withQuery(state: MediaLocationState, query: Partial<MediaListQuery>): M
 
 export function removeFilterChip(state: MediaLocationState, chip: FilterChip): MediaLocationState {
   switch (chip.field) {
-    case "kind": return withQuery(state, { kinds: state.query.kinds.filter((kind) => kind !== chip.value) });
-    case "category": return withQuery(state, { categories: state.query.categories.filter((id) => id !== chip.value) });
-    case "updated": return withQuery(state, { updatedFrom: undefined, updatedTo: undefined });
-    case "duration": return withQuery(state, { minDuration: undefined, maxDuration: undefined });
-    case "aspect": return withQuery(state, { aspect: undefined });
-    case "metadata": return withQuery(state, { metadataUpdateRequested: undefined });
+    case "kind":
+      return withQuery(state, { kinds: state.query.kinds.filter((kind) => kind !== chip.value) });
+    case "category":
+      return withQuery(state, { categories: state.query.categories.filter((id) => id !== chip.value) });
+    case "updated":
+      return withQuery(state, { updatedFrom: undefined, updatedTo: undefined });
+    case "duration":
+      return withQuery(state, { minDuration: undefined, maxDuration: undefined });
+    case "aspect":
+      return withQuery(state, { aspect: undefined });
+    case "metadata":
+      return withQuery(state, { metadataUpdateRequested: undefined });
   }
 }
 
 /** Clear all: removes every chip and the search text; sort, view and selection stay. */
 export function clearFilterChips(state: MediaLocationState): MediaLocationState {
-  return withQuery(state, { kinds: [], categories: [], q: "", updatedFrom: undefined, updatedTo: undefined,
-    minDuration: undefined, maxDuration: undefined, aspect: undefined, metadataUpdateRequested: undefined });
+  return withQuery(state, {
+    kinds: [],
+    categories: [],
+    q: "",
+    updatedFrom: undefined,
+    updatedTo: undefined,
+    minDuration: undefined,
+    maxDuration: undefined,
+    aspect: undefined,
+    metadataUpdateRequested: undefined,
+  });
 }
 
 export function applyFilterDraft(
   state: MediaLocationState,
   draft: { kinds: MediaKind[]; categories: string[] },
 ): MediaLocationState {
-  return withQuery(state, { kinds: [...draft.kinds], categories: [...draft.categories],
-    ...(draft.kinds.length && !draft.kinds.includes("image") ? { aspect: undefined } : {}) });
+  return withQuery(state, {
+    kinds: [...draft.kinds],
+    categories: [...draft.categories],
+    ...(draft.kinds.length && !draft.kinds.includes("image") ? { aspect: undefined } : {}),
+  });
 }
 
 /** After removing chip `index` of `count`, focus the next remove button, else the previous, else Filter. */
-export function focusAfterChipRemoval(index: number, count: number): { target: "chip"; index: number } | { target: "filter" } {
+export function focusAfterChipRemoval(
+  index: number,
+  count: number,
+): { target: "chip"; index: number } | { target: "filter" } {
   const remaining = count - 1;
   if (remaining <= 0) return { target: "filter" };
   return { target: "chip", index: Math.min(index, remaining - 1) };
@@ -194,11 +258,7 @@ export function resultStatus({
   filterLabels?: readonly string[];
 }): { text: string; hidden: string } {
   const count = `${total.toLocaleString("en-US")} ${keyword ? "keyword " : ""}${total === 1 ? "result" : "results"}`;
-  const text = refreshing
-    ? `${count}, updating`
-    : pageCount > 1
-      ? `${count} · Page ${page} of ${pageCount}`
-      : count;
+  const text = refreshing ? `${count}, updating` : pageCount > 1 ? `${count} · Page ${page} of ${pageCount}` : count;
   return { text, hidden: filterLabels.length ? `Filtered by ${filterLabels.join(", ")}. ` : "" };
 }
 
@@ -208,21 +268,33 @@ const EMPTY_QUERY_CHARS = 60;
  * The title, advice and clear label for an empty media result. It names what narrowed the list:
  * the search words, the filters, both or neither. The library and every media picker use it.
  */
-export function mediaEmptyMessage({ q, filterCount, plural }: {
-  q: string; filterCount: number; plural: string;
-}): { title: string; description: string; clearLabel: string | null } {
+export function mediaEmptyMessage({ q, filterCount, plural }: { q: string; filterCount: number; plural: string }): {
+  title: string;
+  description: string;
+  clearLabel: string | null;
+} {
   const words = q.trim().replace(/\s+/g, " ");
   const quoted = `"${words.length > EMPTY_QUERY_CHARS ? `${words.slice(0, EMPTY_QUERY_CHARS - 1)}…` : words}"`;
   if (words && filterCount) {
-    return { title: `No ${plural} match ${quoted} with these filters`,
-      description: "Clear the filters, or try other words.", clearLabel: "Clear search and filters" };
+    return {
+      title: `No ${plural} match ${quoted} with these filters`,
+      description: "Clear the filters, or try other words.",
+      clearLabel: "Clear search and filters",
+    };
   }
   if (words) {
-    return { title: `No ${plural} match ${quoted}`,
-      description: "Check the spelling, or try fewer or other words.", clearLabel: "Clear search" };
+    return {
+      title: `No ${plural} match ${quoted}`,
+      description: "Check the spelling, or try fewer or other words.",
+      clearLabel: "Clear search",
+    };
   }
   if (filterCount) {
-    return { title: `No ${plural} match these filters`, description: "Change or clear the filters.", clearLabel: "Clear filters" };
+    return {
+      title: `No ${plural} match these filters`,
+      description: "Change or clear the filters.",
+      clearLabel: "Clear filters",
+    };
   }
   return { title: `No ${plural} found`, description: "This library has no items yet.", clearLabel: null };
 }
@@ -270,11 +342,20 @@ export function videoFilterChips(
     return [{ key: `tag:${state.query.tag}`, field: "tag", value: state.query.tag, label: `Tag: ${state.query.tag}` }];
   }
   if (state.query.by) {
-    return [{ key: `by:${state.query.by}`, field: "by", value: state.query.by, label: `Uploader: ${uploaderLabel(state.query.by)}` }];
+    return [
+      {
+        key: `by:${state.query.by}`,
+        field: "by",
+        value: state.query.by,
+        label: `Uploader: ${uploaderLabel(state.query.by)}`,
+      },
+    ];
   }
   if (state.query.rights) {
     const label = state.query.rights === "pending" ? "Needs review" : "Recorded";
-    return [{ key: `rights:${state.query.rights}`, field: "rights", value: state.query.rights, label: `Rights: ${label}` }];
+    return [
+      { key: `rights:${state.query.rights}`, field: "rights", value: state.query.rights, label: `Rights: ${label}` },
+    ];
   }
   return metadataFilterChips(state.query, state.query.metadata === "requested");
 }
@@ -293,13 +374,17 @@ const FAVORITE_KIND_LABELS = {
 } as const;
 
 export function favoritesFilterChips(state: FavoritesMediaLocationState): SurfaceFilterChip[] {
-  return state.kind ? [{
-    key: `kind:${state.kind}`,
-    field: "kind",
-    value: state.kind,
-    label: `Type: ${FAVORITE_KIND_LABELS[state.kind]}`,
-    scopeLabel: "On this page",
-  }] : [];
+  return state.kind
+    ? [
+        {
+          key: `kind:${state.kind}`,
+          field: "kind",
+          value: state.kind,
+          label: `Type: ${FAVORITE_KIND_LABELS[state.kind]}`,
+          scopeLabel: "On this page",
+        },
+      ]
+    : [];
 }
 
 export function clearFavoritesFilterChips(state: FavoritesMediaLocationState): FavoritesMediaLocationState {
@@ -310,19 +395,27 @@ const COLLECTION_SCOPE_LABELS = { private: "Private", all_staff: "All staff" } a
 
 export function collectionsFilterChips(state: CollectionsMediaLocationState): SurfaceFilterChip[] {
   return [
-    ...(state.show === "archived" ? [{
-      key: "show:archived",
-      field: "show" as const,
-      value: "archived",
-      label: "Status: Archived",
-    }] : []),
-    ...(state.scope ? [{
-      key: `scope:${state.scope}`,
-      field: "scope" as const,
-      value: state.scope,
-      label: `Scope: ${COLLECTION_SCOPE_LABELS[state.scope]}`,
-      scopeLabel: "On this page" as const,
-    }] : []),
+    ...(state.show === "archived"
+      ? [
+          {
+            key: "show:archived",
+            field: "show" as const,
+            value: "archived",
+            label: "Status: Archived",
+          },
+        ]
+      : []),
+    ...(state.scope
+      ? [
+          {
+            key: `scope:${state.scope}`,
+            field: "scope" as const,
+            value: state.scope,
+            label: `Scope: ${COLLECTION_SCOPE_LABELS[state.scope]}`,
+            scopeLabel: "On this page" as const,
+          },
+        ]
+      : []),
   ];
 }
 

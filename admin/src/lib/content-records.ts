@@ -1,7 +1,4 @@
-import {
-  recordFieldsFor,
-  type RecordKind,
-} from "../../../packages/content-core/src/editor-admin";
+import { recordFieldsFor, type RecordKind } from "../../../packages/content-core/src/editor-admin";
 import type { LibraryRecordKind } from "./content-vocab";
 
 export interface ContentRecordSummary {
@@ -19,7 +16,13 @@ export interface ContentRecordSummary {
   publishedContentVersion?: number;
   /** Immutable published snapshot that is still admitted on the public site. */
   liveSourceVersion?: number;
-  recordPublication?: { queueId: string; sourceVersion: number; withdrawal: boolean; status: "success"; missingConsumers: string[] };
+  recordPublication?: {
+    queueId: string;
+    sourceVersion: number;
+    withdrawal: boolean;
+    status: "success";
+    missingConsumers: string[];
+  };
   /** A public build was requested but has not confirmed its deployed snapshot. */
   publicUpdatePending?: boolean;
   /** Queue that owns the pending publication. Null means the CMS must retry it. */
@@ -40,11 +43,7 @@ function dateString(value: unknown): string | undefined {
   if (value instanceof Date && Number.isFinite(value.getTime())) {
     return value.toISOString();
   }
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { toDate?: unknown }).toDate === "function"
-  ) {
+  if (typeof value === "object" && value !== null && typeof (value as { toDate?: unknown }).toDate === "function") {
     const date = (value as { toDate: () => Date }).toDate();
     if (date instanceof Date && Number.isFinite(date.getTime())) {
       return date.toISOString();
@@ -64,9 +63,7 @@ function dateString(value: unknown): string | undefined {
       (serialized._nanoseconds as number) >= 0 &&
       (serialized._nanoseconds as number) < 1_000_000_000
     ) {
-      const milliseconds =
-        (serialized._seconds as number) * 1_000 +
-        (serialized._nanoseconds as number) / 1_000_000;
+      const milliseconds = (serialized._seconds as number) * 1_000 + (serialized._nanoseconds as number) / 1_000_000;
       const date = new Date(milliseconds);
       if (Number.isFinite(date.getTime())) return date.toISOString();
     }
@@ -85,10 +82,7 @@ function postCalendarDate(value: unknown): string | undefined {
     const datePrefix = value.match(ISO_INSTANT_DATE_PREFIX)?.[1];
     if (datePrefix === undefined) return undefined;
     const literalDate = new Date(`${datePrefix}T00:00:00.000Z`);
-    if (
-      !Number.isFinite(literalDate.getTime()) ||
-      literalDate.toISOString().slice(0, 10) !== datePrefix
-    ) {
+    if (!Number.isFinite(literalDate.getTime()) || literalDate.toISOString().slice(0, 10) !== datePrefix) {
       return undefined;
     }
     if (!Number.isFinite(new Date(value).getTime())) return undefined;
@@ -97,9 +91,7 @@ function postCalendarDate(value: unknown): string | undefined {
   const date = dateString(value);
   if (date === undefined) return undefined;
   const instant = new Date(date);
-  return Number.isFinite(instant.getTime())
-    ? instant.toISOString().slice(0, 10)
-    : undefined;
+  return Number.isFinite(instant.getTime()) ? instant.toISOString().slice(0, 10) : undefined;
 }
 
 // Firestore returns Timestamp objects for stored instants, while the editor and save function
@@ -114,10 +106,7 @@ function postCalendarDate(value: unknown): string | undefined {
 // Both dated kinds are collected. Reading only `date` would leave an event's startsAt and endsAt
 // as Timestamps once they moved to the `datetime` control (#509), which is the exact shape #671
 // exists to keep out of the save boundary.
-export function normalizeEditorRecordDates(
-  kind: RecordKind,
-  record: Record<string, unknown>,
-): Record<string, unknown> {
+export function normalizeEditorRecordDates(kind: RecordKind, record: Record<string, unknown>): Record<string, unknown> {
   let normalized = record;
   const dateKeys = new Set<string>(["publishAt"]);
   for (const field of recordFieldsFor(kind)) {

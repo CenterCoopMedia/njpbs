@@ -17,8 +17,8 @@ export function useOverlayRoot(): HTMLElement | null {
 }
 
 export function useMediaQuery(query: string): boolean {
-  const read = () => typeof window !== "undefined" && typeof window.matchMedia === "function"
-    && window.matchMedia(query).matches;
+  const read = () =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
   const [matches, setMatches] = useState(read);
 
   useEffect(() => {

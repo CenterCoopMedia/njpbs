@@ -18,15 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Link,
-  NavLink,
-  Navigate,
-  Outlet,
-  useLocation,
-  useMatches,
-  useNavigation,
-} from "react-router";
+import { Link, NavLink, Navigate, Outlet, useLocation, useMatches, useNavigation } from "react-router";
 import { WorkspaceFinder } from "../components/WorkspaceFinder";
 import { useFloatingPosition } from "../components/ui/floating";
 import { useDismissibleOverlay } from "../hooks/useDismissibleOverlay";
@@ -49,15 +41,8 @@ import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { EDITOR_BENTO_PREFERENCES_EVENT } from "../lib/layout-preferences";
 import { EditorWorkspacePane } from "../components/EditorWorkspacePanes";
 import { editorBackDestination, readListOrigin } from "../lib/editor-back";
-import {
-  eligibleNavDestinations,
-  type NavDestinationDef,
-} from "../lib/nav-destinations";
-import {
-  readNavigationPreferences,
-  resolveNavigation,
-  visibleNavigation,
-} from "../lib/navigation-preferences";
+import { eligibleNavDestinations, type NavDestinationDef } from "../lib/nav-destinations";
+import { readNavigationPreferences, resolveNavigation, visibleNavigation } from "../lib/navigation-preferences";
 import {
   accountProfilePath,
   accountSettingsPath,
@@ -67,11 +52,7 @@ import {
   ROUTE_PATHS,
   stripTrailingSlash,
 } from "../lib/routes";
-import {
-  createRoutePrefetcher,
-  routePrefetchHandlers,
-  type RoutePrefetcher,
-} from "../lib/route-prefetch";
+import { createRoutePrefetcher, routePrefetchHandlers, type RoutePrefetcher } from "../lib/route-prefetch";
 import {
   LAYOUT_DENSITIES,
   readLayoutDensity,
@@ -173,8 +154,7 @@ function NavDestinationLink({
   // exactly as it did before whether or not its module was already started.
   // Keep the `button` class alongside `nav-item`: the sidebar CSS targets `.nav-item.button` for
   // the full-width layout, padding, hover, and focus treatment the old Button component supplied.
-  const className = (active: boolean) =>
-    active ? "nav-item button active" : "nav-item button";
+  const className = (active: boolean) => (active ? "nav-item button active" : "nav-item button");
   const body = (
     <>
       <Icon name={destination.icon} />
@@ -193,7 +173,9 @@ function NavDestinationLink({
         title={`Open ${destination.label} in a new tab`}
       >
         {body}
-        {destination.customItem && destination.icon !== "external-link" ? <Icon name="external-link" className="nav-external-indicator" /> : null}
+        {destination.customItem && destination.icon !== "external-link" ? (
+          <Icon name="external-link" className="nav-external-indicator" />
+        ) : null}
       </a>
     );
   }
@@ -276,9 +258,18 @@ function usesContextHeader(pathname: string): boolean {
 // is never torn down and recreated mid-navigation.
 export function ShellLayout() {
   const route = parseContentPath(useLocation().pathname);
-  const kind = route.kind === "edit-page" ? "page"
-    : (route.kind === "edit-record" || route.kind === "create-record") && route.type === "post" ? "post" : null;
-  return <EditorWorkspaceViewProvider kind={kind}><BoardwalkUsageAnalytics /><ShellLayoutContents /></EditorWorkspaceViewProvider>;
+  const kind =
+    route.kind === "edit-page"
+      ? "page"
+      : (route.kind === "edit-record" || route.kind === "create-record") && route.type === "post"
+        ? "post"
+        : null;
+  return (
+    <EditorWorkspaceViewProvider kind={kind}>
+      <BoardwalkUsageAnalytics />
+      <ShellLayoutContents />
+    </EditorWorkspaceViewProvider>
+  );
 }
 
 function ShellLayoutContents() {
@@ -289,30 +280,43 @@ function ShellLayoutContents() {
     // release removed it. The workspace never reloads itself, which could cost unsaved edits; the
     // update notice checks for the newer build and offers the reload behind the exit guard.
     let mounted = true;
-    void loadWorkspaceStylesheet().then(error => {
+    void loadWorkspaceStylesheet().then((error) => {
       if (mounted && error) window.dispatchEvent(new Event(ADMIN_UPDATE_CHECK_EVENT));
     });
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, []);
   const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
-  const { shares } = useNavigationShares(injectedShares, Boolean(getIdToken), readNavigationPreferences(userDoc)?.shared);
+  const { shares } = useNavigationShares(
+    injectedShares,
+    Boolean(getIdToken),
+    readNavigationPreferences(userDoc)?.shared,
+  );
   const location = useLocation();
   const noticeVisit = useRef({ pathname: location.pathname, generation: 0 });
   // Settings sections share mounted save owners; rotate their notice scope only on departure.
   if (noticeVisit.current.pathname !== location.pathname) {
     noticeVisit.current = { pathname: location.pathname, generation: noticeVisit.current.generation + 1 };
   }
-  const noticeScope = location.pathname === ROUTE_PATHS.adminSettings ? `settings-visit-${noticeVisit.current.generation}` : location.key;
+  const noticeScope =
+    location.pathname === ROUTE_PATHS.adminSettings ? `settings-visit-${noticeVisit.current.generation}` : location.key;
   const matches = useMatches();
   const navigation = useNavigation();
   const handle = activeHandle(matches);
   const contentRoute = parseContentPath(location.pathname);
   const contentPath = contentRoute.kind !== "not-found";
-  const templatePath = location.pathname === ROUTE_PATHS.postTemplates || location.pathname.startsWith(`${ROUTE_PATHS.postTemplates}/`);
-  const browsingContent = contentRoute.kind === "page-list" || contentRoute.kind === "record-list" || contentRoute.kind === "library";
-  const browsingMedia = location.pathname === ROUTE_PATHS.mediaLibrary || location.pathname.startsWith(`${ROUTE_PATHS.mediaLibrary}/`) || location.pathname === ROUTE_PATHS.voiceovers;
+  const templatePath =
+    location.pathname === ROUTE_PATHS.postTemplates || location.pathname.startsWith(`${ROUTE_PATHS.postTemplates}/`);
+  const browsingContent =
+    contentRoute.kind === "page-list" || contentRoute.kind === "record-list" || contentRoute.kind === "library";
+  const browsingMedia =
+    location.pathname === ROUTE_PATHS.mediaLibrary ||
+    location.pathname.startsWith(`${ROUTE_PATHS.mediaLibrary}/`) ||
+    location.pathname === ROUTE_PATHS.voiceovers;
   const browsingQueue = location.pathname === ROUTE_PATHS.publishQueue;
-  const liveProduction = liveProductionEnabled() && stripTrailingSlash(location.pathname) === ROUTE_PATHS.liveProduction;
+  const liveProduction =
+    liveProductionEnabled() && stripTrailingSlash(location.pathname) === ROUTE_PATHS.liveProduction;
   const browsingCosts = stripTrailingSlash(location.pathname) === ROUTE_PATHS.adminCosts;
   // The plugin figure picker keeps its page controls below the same header as Plugins.
   const figurePagePicker = contentRoute.kind === "page-list" && Boolean(pageFigureDataset(location.search));
@@ -321,18 +325,34 @@ function ShellLayoutContents() {
   const editorHeader = contentPath && !browsingContent;
   const headerMenu = sharedChrome || editorHeader;
   const mediaPath = parseMediaWorkspacePath(location.pathname);
-  const mediaTitle = mediaPath.kind === "images" ? "Images" : mediaPath.kind === "videos" ? "Videos" : mediaPath.kind === "favorites" ? "Favorites" : mediaPath.kind === "collections" ? "Collections" : mediaPath.kind === "voiceovers" ? "Audio" : mediaPath.kind === "submissions" ? "Public submissions" : "Media library";
+  const mediaTitle =
+    mediaPath.kind === "images"
+      ? "Images"
+      : mediaPath.kind === "videos"
+        ? "Videos"
+        : mediaPath.kind === "favorites"
+          ? "Favorites"
+          : mediaPath.kind === "collections"
+            ? "Collections"
+            : mediaPath.kind === "voiceovers"
+              ? "Audio"
+              : mediaPath.kind === "submissions"
+                ? "Public submissions"
+                : "Media library";
   const routeLoading = navigation.state === "loading";
   const showRouteProgress = useDelayedFlag(routeLoading, ROUTE_PROGRESS_DELAY_MS);
   // The menu belongs to the page it opened on, so a destination never inherits an open drawer.
   const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
   const menuOpen = menuOpenPath === location.pathname;
-  const setMenuOpen = useCallback((next: SetStateAction<boolean>) => {
-    setMenuOpenPath((current) => {
-      const open = typeof next === "function" ? next(current === location.pathname) : next;
-      return open ? location.pathname : null;
-    });
-  }, [location.pathname]);
+  const setMenuOpen = useCallback(
+    (next: SetStateAction<boolean>) => {
+      setMenuOpenPath((current) => {
+        const open = typeof next === "function" ? next(current === location.pathname) : next;
+        return open ? location.pathname : null;
+      });
+    },
+    [location.pathname],
+  );
   const [sidebarChoice, setSidebarChoice] = useState(() => readStoredLayoutDisclosure("navigation"));
   // Until staff choose, editors keep the canvas room and other destinations show their labels.
   // The shell stays mounted across routes; an unsaved default must follow the active workspace.
@@ -341,7 +361,9 @@ function ShellLayoutContents() {
   // Presentation changes leave the editor mounted. The document also owns portal density.
   useEffect(() => {
     document.documentElement.dataset.density = density;
-    return () => { delete document.documentElement.dataset.density; };
+    return () => {
+      delete document.documentElement.dataset.density;
+    };
   }, [density]);
   const [viewOptionsOpen, setViewOptionsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -352,15 +374,19 @@ function ShellLayoutContents() {
   // destination it settled on, never the ten it passed.
   const prefetch = useMemo(() => createRoutePrefetcher(), []);
   const [chromeElement, setChromeElement] = useState<HTMLDivElement | null>(null);
-  const registerChrome = useCallback((element: HTMLDivElement | null) => {
-    setChromeElement(element);
-    editorView.setChromeElement(element);
-  }, [editorView.setChromeElement]);
+  const registerChrome = useCallback(
+    (element: HTMLDivElement | null) => {
+      setChromeElement(element);
+      editorView.setChromeElement(element);
+    },
+    [editorView.setChromeElement],
+  );
   useLayoutEffect(() => {
     if (!sharedChrome || !chromeElement?.parentElement) return;
     const workspace = chromeElement.parentElement;
     const previous = workspace.style.getPropertyValue("--workspace-header-height");
-    const measure = () => workspace.style.setProperty("--workspace-header-height", `${chromeElement.getBoundingClientRect().height}px`);
+    const measure = () =>
+      workspace.style.setProperty("--workspace-header-height", `${chromeElement.getBoundingClientRect().height}px`);
     measure();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     observer?.observe(chromeElement);
@@ -378,19 +404,27 @@ function ShellLayoutContents() {
   const [narrowScreen, setNarrowScreen] = useState(isNarrowScreen);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const morePanelRef = useRef<HTMLDivElement>(null);
-  const morePosition = useFloatingPosition(moreActionsOpen && headerMenu,
+  const morePosition = useFloatingPosition(
+    moreActionsOpen && headerMenu,
     () => moreActionsTrigger.current?.getBoundingClientRect() ?? null,
-    morePanelRef, "bottom-end", () => moreActionsTrigger.current, true);
+    morePanelRef,
+    "bottom-end",
+    () => moreActionsTrigger.current,
+    true,
+  );
   const moreActionsRef = useRef<HTMLDivElement>(null);
   const moreActionsTrigger = useRef<HTMLButtonElement>(null);
   const editorFinderTrigger = useRef<HTMLButtonElement>(null);
   const browseFinderTrigger = useRef<HTMLButtonElement>(null);
-  const browseFinderFallback = useMemo(() => ({
-    get current() {
-      const trigger = browseFinderTrigger.current;
-      return trigger?.checkVisibility() ? trigger : moreActionsTrigger.current;
-    },
-  }), []);
+  const browseFinderFallback = useMemo(
+    () => ({
+      get current() {
+        const trigger = browseFinderTrigger.current;
+        return trigger?.checkVisibility() ? trigger : moreActionsTrigger.current;
+      },
+    }),
+    [],
+  );
   const mobileControls = contentPath && narrowScreen;
   // A phone workspace has no room for the rail, so a menu control in the document bar opens the
   // whole rail as a drawer: focus enters it, the workspace behind it is inert, and Escape, the
@@ -421,16 +455,22 @@ function ShellLayoutContents() {
       const gap = parseFloat(getComputedStyle(sidebar).rowGap) || 0;
       const available = footer.getBoundingClientRect().top - top - gap;
       if (available <= 0 || nav.clientHeight === 0) return;
-      if (nav.scrollHeight <= available) { nav.style.maxHeight = `${available}px`; return; }
+      if (nav.scrollHeight <= available) {
+        nav.style.maxHeight = `${available}px`;
+        return;
+      }
       const ends = [...nav.querySelectorAll<HTMLElement>(".nav-item")]
-        .filter(item => item.getClientRects().length && item.getBoundingClientRect().height > 0)
-        .map(item => item.getBoundingClientRect().bottom - top + nav.scrollTop)
-        .filter(bottom => bottom > 0 && bottom <= available);
+        .filter((item) => item.getClientRects().length && item.getBoundingClientRect().height > 0)
+        .map((item) => item.getBoundingClientRect().bottom - top + nav.scrollTop)
+        .filter((bottom) => bottom > 0 && bottom <= available);
       if (ends.length) nav.style.maxHeight = `${Math.max(...ends)}px`;
     };
     const schedule = () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => { frame = undefined; fit(); });
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        fit();
+      });
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
     for (const element of [sidebar, footer, ...nav.children]) observer?.observe(element);
@@ -461,11 +501,12 @@ function ShellLayoutContents() {
     if (!phoneNavigationMenu || !menuOpen || !sidebar || !shell) return;
     // Everything beside the drawer goes inert, the skip link and the notices outside the shell
     // included, so Tab and a screen reader's browse mode stay in the rail.
-    const background = [...shell.children, ...document.querySelectorAll(".success-notice-region")]
-      .filter((element): element is HTMLElement =>
-        element instanceof HTMLElement && element !== sidebar && !element.classList.contains("editor-nav-scrim"));
-    background.forEach(element => element.setAttribute("inert", ""));
-    const release = () => background.forEach(element => element.removeAttribute("inert"));
+    const background = [...shell.children, ...document.querySelectorAll(".success-notice-region")].filter(
+      (element): element is HTMLElement =>
+        element instanceof HTMLElement && element !== sidebar && !element.classList.contains("editor-nav-scrim"),
+    );
+    background.forEach((element) => element.setAttribute("inert", ""));
+    const release = () => background.forEach((element) => element.removeAttribute("inert"));
     releaseDrawer.current = release;
     sidebar.querySelector<HTMLElement>("#primary-navigation a[href]")?.focus();
     // Read the layers before any handler runs: a menu that closes on this Escape has already
@@ -473,7 +514,8 @@ function ShellLayoutContents() {
     let escapeOwnedElsewhere = false;
     const noteEscapeOwner = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      escapeOwnedElsewhere = railPopoverOpen.current ||
+      escapeOwnedElsewhere =
+        railPopoverOpen.current ||
         Boolean(document.querySelector('[aria-modal="true"], dialog[open]:not([role="presentation"])'));
     };
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -493,13 +535,21 @@ function ShellLayoutContents() {
     // stays out of reach behind the scrim.
     const keepTabInDrawer = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
-      const focusable = [...sidebar.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])')]
-        .filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0);
+      const focusable = [
+        ...sidebar.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (!first || !last) return;
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", noteEscapeOwner, true);
     document.addEventListener("keydown", closeOnEscape);
@@ -536,14 +586,19 @@ function ShellLayoutContents() {
     if (!heading || !header || editorView.kind || !narrowScreen || !contentPath || browsingContent) return;
     const measure = () => {
       const style = getComputedStyle(header);
-      const offset = heading.getBoundingClientRect().height +
-        (Number.parseFloat(style.rowGap) || 0) + (Number.parseFloat(style.paddingTop) || 0);
+      const offset =
+        heading.getBoundingClientRect().height +
+        (Number.parseFloat(style.rowGap) || 0) +
+        (Number.parseFloat(style.paddingTop) || 0);
       header.style.setProperty("--workspace-heading-offset", `${offset}px`);
     };
     measure();
     const revealHeading = (event: FocusEvent) => {
-      if (event.target instanceof HTMLElement && heading.contains(event.target) &&
-          event.target.getBoundingClientRect().top < 0) {
+      if (
+        event.target instanceof HTMLElement &&
+        heading.contains(event.target) &&
+        event.target.getBoundingClientRect().top < 0
+      ) {
         header.parentElement?.scrollIntoView({ block: "start" });
       }
     };
@@ -590,22 +645,26 @@ function ShellLayoutContents() {
     const closeAfterTab = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return;
       requestAnimationFrame(() => {
-        if (!panel.contains(document.activeElement) && !document.querySelector('dialog[open]:not([role="presentation"])')) setMoreActionsOpen(false);
+        if (
+          !panel.contains(document.activeElement) &&
+          !document.querySelector('dialog[open]:not([role="presentation"])')
+        )
+          setMoreActionsOpen(false);
       });
     };
     panel.addEventListener("keydown", closeAfterTab);
     return () => panel.removeEventListener("keydown", closeAfterTab);
   }, [headerMenu, moreActionsOpen]);
   const guideOnly = isGuideOnly(principal);
-  const guidePath =
-    location.pathname === ROUTE_PATHS.guide ||
-    location.pathname.startsWith(`${ROUTE_PATHS.guide}/`);
+  const guidePath = location.pathname === ROUTE_PATHS.guide || location.pathname.startsWith(`${ROUTE_PATHS.guide}/`);
   const guideOnlyPathAllowed =
     guidePath ||
     location.pathname.replace(/\/+$/, "") === ROUTE_PATHS.whatsNew ||
     location.pathname.replace(/\/+$/, "") === ROUTE_PATHS.politicsResource ||
-    (location.pathname === ROUTE_PATHS.mediaLibrary || location.pathname.startsWith(`${ROUTE_PATHS.mediaLibrary}/`)) ||
-    (location.pathname === ROUTE_PATHS.reports || location.pathname.startsWith(`${ROUTE_PATHS.reports}/`)) ||
+    location.pathname === ROUTE_PATHS.mediaLibrary ||
+    location.pathname.startsWith(`${ROUTE_PATHS.mediaLibrary}/`) ||
+    location.pathname === ROUTE_PATHS.reports ||
+    location.pathname.startsWith(`${ROUTE_PATHS.reports}/`) ||
     location.pathname === ROUTE_PATHS.accountSettings;
 
   /*
@@ -665,9 +724,7 @@ function ShellLayoutContents() {
     writeLayoutDensity(next);
     if (closePanel) {
       setViewOptionsOpen(false);
-      viewOptionsRef.current
-        ?.querySelector<HTMLButtonElement>(".view-options-toggle")
-        ?.focus();
+      viewOptionsRef.current?.querySelector<HTMLButtonElement>(".view-options-toggle")?.focus();
     }
   }
 
@@ -679,12 +736,7 @@ function ShellLayoutContents() {
   const { message, announce } = useRouteAnnouncer();
   useRouteFocus({ label: handle.title, announce });
 
-  const displayName =
-    userDoc?.displayName ||
-    user.displayName ||
-    user.email ||
-    userDoc?.email ||
-    "Staff member";
+  const displayName = userDoc?.displayName || user.displayName || user.email || userDoc?.email || "Staff member";
   const displayEmail = user.email || userDoc?.email || "No email";
 
   /*
@@ -730,28 +782,29 @@ function ShellLayoutContents() {
     },
     [user.uid],
   );
-  const [workspaceActionsTarget, setWorkspaceActionsTarget] =
-    useState<HTMLElement | null>(null);
-  const [workspaceSecondaryTarget, setWorkspaceSecondaryTarget] =
-    useState<HTMLElement | null>(null);
+  const [workspaceActionsTarget, setWorkspaceActionsTarget] = useState<HTMLElement | null>(null);
+  const [workspaceSecondaryTarget, setWorkspaceSecondaryTarget] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!editorHeader || !workspaceSecondaryTarget) return;
     // Action slots are portals: native bubbling reaches their physical menu owner.
     const closeAfterAction = (event: Event) => {
       if (!(event.target instanceof Element)) return;
       const action = event.target.closest("button, a[href]");
-      if (!action || action.matches(":disabled, [aria-disabled='true'], [data-lifecycle-help]") || action.closest("dialog") || action.hasAttribute("aria-haspopup")) return;
+      if (
+        !action ||
+        action.matches(":disabled, [aria-disabled='true'], [data-lifecycle-help]") ||
+        action.closest("dialog") ||
+        action.hasAttribute("aria-haspopup")
+      )
+        return;
       setMoreActionsOpen(false);
     };
     workspaceSecondaryTarget.addEventListener("click", closeAfterAction);
     return () => workspaceSecondaryTarget.removeEventListener("click", closeAfterAction);
   }, [editorHeader, workspaceSecondaryTarget]);
-  const [workspaceStatusTarget, setWorkspaceStatusTarget] =
-    useState<HTMLElement | null>(null);
-  const [workspaceTitleTarget, setWorkspaceTitleTarget] =
-    useState<HTMLElement | null>(null);
-  const [workspaceFeedbackTarget, setWorkspaceFeedbackTarget] =
-    useState<HTMLElement | null>(null);
+  const [workspaceStatusTarget, setWorkspaceStatusTarget] = useState<HTMLElement | null>(null);
+  const [workspaceTitleTarget, setWorkspaceTitleTarget] = useState<HTMLElement | null>(null);
+  const [workspaceFeedbackTarget, setWorkspaceFeedbackTarget] = useState<HTMLElement | null>(null);
   const [browseToolbarTarget, setBrowseToolbarTarget] = useState<HTMLDivElement | null>(null);
   const [browseToolbarTrailingTarget, setBrowseToolbarTrailingTarget] = useState<HTMLDivElement | null>(null);
 
@@ -780,29 +833,27 @@ function ShellLayoutContents() {
     ? { to: ROUTE_PATHS.adminSettings, label: "Settings", shortLabel: "Settings" }
     : { to: ROUTE_PATHS.dashboard, label: "Home", shortLabel: "Home" };
 
-  const breadcrumb = editorView.kind ? editorBackDestination({
-    surface: editorView.kind === "post" ? { kind: "record", record: "post" } : { kind: "page" },
-    listLabel: "Posts",
-    origin: readListOrigin(location.state),
-  }) : browsingWorkspace ? browsingDestination : null;
+  const breadcrumb = editorView.kind
+    ? editorBackDestination({
+        surface: editorView.kind === "post" ? { kind: "record", record: "post" } : { kind: "page" },
+        listLabel: "Posts",
+        origin: readListOrigin(location.state),
+      })
+    : browsingWorkspace
+      ? browsingDestination
+      : null;
 
   const navigationFooter = (
     <ControlPresentationProvider value="icons">
       <div className="sidebar-footer" id="sidebar-utilities">
-        <div
-          className="sidebar-footer-utilities"
-          aria-label="View and account controls"
-          role="group"
-        >
+        <div className="sidebar-footer-utilities" aria-label="View and account controls" role="group">
           <div
             className="view-options"
             ref={viewOptionsRef}
             onKeyDown={(event) => {
               if (event.key !== "Escape") return;
               setViewOptionsOpen(false);
-              event.currentTarget
-                .querySelector<HTMLButtonElement>(".view-options-toggle")
-                ?.focus();
+              event.currentTarget.querySelector<HTMLButtonElement>(".view-options-toggle")?.focus();
             }}
           >
             <ActionControl
@@ -814,75 +865,68 @@ function ShellLayoutContents() {
               aria-expanded={viewOptionsOpen}
               onClick={() => setViewOptionsOpen((open) => !open)}
             />
-            {viewOptionsOpen ? <div
-              className="view-options-panel"
-              id="workspace-view-options"
-            >
-              <div className="editor-field-label-row">
-                <span className="view-options-label" id="density-label">Density</span>
-                <InfoTooltip label="layout density" content="Compact reduces space between rows and sections. Comfortable balances reading and editing. Loose adds breathing room. This affects your workspace only; it does not change the public site." />
-              </div>
-              <div
-                className="density-options"
-                role="radiogroup"
-                aria-labelledby="density-label"
-                onKeyDown={(event) => {
-                  if (
-                    ![
-                      "ArrowDown",
-                      "ArrowLeft",
-                      "ArrowRight",
-                      "ArrowUp",
-                      "End",
-                      "Home",
-                    ].includes(event.key)
-                  ) {
-                    return;
-                  }
-                  const options = Array.from(
-                    event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                      '[role="radio"]',
-                    ),
-                  );
-                  const current =
-                    event.target instanceof Element
-                      ? event.target.closest<HTMLButtonElement>('[role="radio"]')
-                      : null;
-                  const currentIndex = current ? options.indexOf(current) : -1;
-                  if (currentIndex < 0) return;
+            {viewOptionsOpen ? (
+              <div className="view-options-panel" id="workspace-view-options">
+                <div className="editor-field-label-row">
+                  <span className="view-options-label" id="density-label">
+                    Density
+                  </span>
+                  <InfoTooltip
+                    label="layout density"
+                    content="Compact reduces space between rows and sections. Comfortable balances reading and editing. Loose adds breathing room. This affects your workspace only; it does not change the public site."
+                  />
+                </div>
+                <div
+                  className="density-options"
+                  role="radiogroup"
+                  aria-labelledby="density-label"
+                  onKeyDown={(event) => {
+                    if (!["ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "End", "Home"].includes(event.key)) {
+                      return;
+                    }
+                    const options = Array.from(
+                      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+                    );
+                    const current =
+                      event.target instanceof Element
+                        ? event.target.closest<HTMLButtonElement>('[role="radio"]')
+                        : null;
+                    const currentIndex = current ? options.indexOf(current) : -1;
+                    if (currentIndex < 0) return;
 
-                  event.preventDefault();
-                  const nextIndex =
-                    event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? options.length - 1
-                        : event.key === "ArrowRight" || event.key === "ArrowDown"
-                          ? (currentIndex + 1) % options.length
-                          : (currentIndex - 1 + options.length) % options.length;
-                  const nextOption = options[nextIndex];
-                  const nextDensity = LAYOUT_DENSITIES[nextIndex];
-                  if (!nextOption || !nextDensity) return;
+                    event.preventDefault();
+                    const nextIndex =
+                      event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? options.length - 1
+                          : event.key === "ArrowRight" || event.key === "ArrowDown"
+                            ? (currentIndex + 1) % options.length
+                            : (currentIndex - 1 + options.length) % options.length;
+                    const nextOption = options[nextIndex];
+                    const nextDensity = LAYOUT_DENSITIES[nextIndex];
+                    if (!nextOption || !nextDensity) return;
 
-                  nextOption.focus();
-                  selectDensity(nextDensity, false);
-                }}
-              >
-                {LAYOUT_DENSITIES.map((option) => (
-                  <Button
-                    key={option}
-                    className="density-option"
-                    variant="ghost"
-                    role="radio"
-                    aria-checked={density === option}
-                    tabIndex={density === option ? 0 : -1}
-                    onClick={() => selectDensity(option)}
-                  >
-                    {DENSITY_LABELS[option]}
-                  </Button>
-                ))}
+                    nextOption.focus();
+                    selectDensity(nextDensity, false);
+                  }}
+                >
+                  {LAYOUT_DENSITIES.map((option) => (
+                    <Button
+                      key={option}
+                      className="density-option"
+                      variant="ghost"
+                      role="radio"
+                      aria-checked={density === option}
+                      tabIndex={density === option ? 0 : -1}
+                      onClick={() => selectDensity(option)}
+                    >
+                      {DENSITY_LABELS[option]}
+                    </Button>
+                  ))}
+                </div>
               </div>
-            </div> : null}
+            ) : null}
           </div>
           <ShellAccountMenu
             displayName={displayName}
@@ -898,68 +942,75 @@ function ShellLayoutContents() {
     </ControlPresentationProvider>
   );
 
-  const densityControl = <ActionControl action="change-density" variant={editorView.kind && narrowScreen ? "menu" : "ghost"} size="compact" tooltipLabel={`Density: ${DENSITY_LABELS[density]}`}
-                accessibleName={`Density: ${DENSITY_LABELS[density]}. Change to ${DENSITY_LABELS[LAYOUT_DENSITIES[(LAYOUT_DENSITIES.indexOf(density) + 1) % LAYOUT_DENSITIES.length]]}`}
-                onClick={() => selectDensity(LAYOUT_DENSITIES[(LAYOUT_DENSITIES.indexOf(density) + 1) % LAYOUT_DENSITIES.length], false)} />;
+  const densityControl = (
+    <ActionControl
+      action="change-density"
+      variant={editorView.kind && narrowScreen ? "menu" : "ghost"}
+      size="compact"
+      tooltipLabel={`Density: ${DENSITY_LABELS[density]}`}
+      accessibleName={`Density: ${DENSITY_LABELS[density]}. Change to ${DENSITY_LABELS[LAYOUT_DENSITIES[(LAYOUT_DENSITIES.indexOf(density) + 1) % LAYOUT_DENSITIES.length]]}`}
+      onClick={() =>
+        selectDensity(LAYOUT_DENSITIES[(LAYOUT_DENSITIES.indexOf(density) + 1) % LAYOUT_DENSITIES.length], false)
+      }
+    />
+  );
   return (
     <ExitGuardProvider>
-    <PublicContentStatusProvider key={user.uid} getIdToken={getIdToken}>
-    <SuccessNoticeProvider routeKey={`${user.uid}:${noticeScope}`}>
-    <OwnAuthorPhotoProvider
-      value={{ photo: ownPhoto, setPhoto: publishOwnPhoto }}
-    >
-    <WorkspaceActionsProvider
-      target={workspaceActionsTarget}
-      secondaryTarget={editorHeader || mobileControls || moreMode === "costs-phone" ? workspaceSecondaryTarget : null}
-      statusTarget={workspaceStatusTarget}
-      titleTarget={workspaceTitleTarget}
-      feedbackTarget={workspaceFeedbackTarget}
-      browseToolbarTarget={browsingWorkspace ? browseToolbarTarget : null}
-      browseToolbarTrailingTarget={browsingWorkspace ? browseToolbarTrailingTarget : null}
-    >
-      <div
-        className={guidePath ? "app-shell app-shell-guide" : "app-shell"}
-        data-editor-kind={editorView.kind ?? undefined}
-        data-shared-chrome={sharedChrome || undefined}
-        data-live-production={liveProduction || undefined}
-        data-browsing-workspace={browsingWorkspace || undefined}
-        data-density={density}
-        data-sidebar-collapsed={railCollapsed ? "true" : "false"}
-        onBlurCapture={(event) => {
-          const target = event.nativeEvent.target;
-          // A visible control lost focus by choice. A resize-hidden control retains its
-          // handoff flag until the media listener exposes the desktop rail.
-          if (target instanceof HTMLElement && target.getClientRects().length > 0) restoreRailFocus.current = false;
-        }}
-        onFocusCapture={(event) => {
-          // CSS can hide a focused phone control before matchMedia reports the wider viewport.
-          // Retain the last focused control so that resize still has a meaningful return target.
-          const target = event.nativeEvent.target;
-          restoreRailFocus.current = target instanceof HTMLElement &&
-            (target === editorMenuTrigger.current || target.matches(".sidebar .menu-toggle"));
-        }}
-      >
-        <a
-          className="skip-link"
-          href="#main-content"
-          onClick={focusMainContent}
-        >
-          Skip to main content
-        </a>
-        <aside
-          className="sidebar"
-          ref={sidebarRef}
-          data-collapsed={railCollapsed ? "true" : "false"}
-          data-menu-open={menuOpen ? "true" : "false"}
-        >
-          {/*
+      <PublicContentStatusProvider key={user.uid} getIdToken={getIdToken}>
+        <SuccessNoticeProvider routeKey={`${user.uid}:${noticeScope}`}>
+          <OwnAuthorPhotoProvider value={{ photo: ownPhoto, setPhoto: publishOwnPhoto }}>
+            <WorkspaceActionsProvider
+              target={workspaceActionsTarget}
+              secondaryTarget={
+                editorHeader || mobileControls || moreMode === "costs-phone" ? workspaceSecondaryTarget : null
+              }
+              statusTarget={workspaceStatusTarget}
+              titleTarget={workspaceTitleTarget}
+              feedbackTarget={workspaceFeedbackTarget}
+              browseToolbarTarget={browsingWorkspace ? browseToolbarTarget : null}
+              browseToolbarTrailingTarget={browsingWorkspace ? browseToolbarTrailingTarget : null}
+            >
+              <div
+                className={guidePath ? "app-shell app-shell-guide" : "app-shell"}
+                data-editor-kind={editorView.kind ?? undefined}
+                data-shared-chrome={sharedChrome || undefined}
+                data-live-production={liveProduction || undefined}
+                data-browsing-workspace={browsingWorkspace || undefined}
+                data-density={density}
+                data-sidebar-collapsed={railCollapsed ? "true" : "false"}
+                onBlurCapture={(event) => {
+                  const target = event.nativeEvent.target;
+                  // A visible control lost focus by choice. A resize-hidden control retains its
+                  // handoff flag until the media listener exposes the desktop rail.
+                  if (target instanceof HTMLElement && target.getClientRects().length > 0)
+                    restoreRailFocus.current = false;
+                }}
+                onFocusCapture={(event) => {
+                  // CSS can hide a focused phone control before matchMedia reports the wider viewport.
+                  // Retain the last focused control so that resize still has a meaningful return target.
+                  const target = event.nativeEvent.target;
+                  restoreRailFocus.current =
+                    target instanceof HTMLElement &&
+                    (target === editorMenuTrigger.current || target.matches(".sidebar .menu-toggle"));
+                }}
+              >
+                <a className="skip-link" href="#main-content" onClick={focusMainContent}>
+                  Skip to main content
+                </a>
+                <aside
+                  className="sidebar"
+                  ref={sidebarRef}
+                  data-collapsed={railCollapsed ? "true" : "false"}
+                  data-menu-open={menuOpen ? "true" : "false"}
+                >
+                  {/*
             The rail's own header: the lockup, the control that collapses the rail, and the
             small-screen menu toggle. View and account controls have their own footer below the
             scrollable destination list, so they stay available without reading as destinations.
           */}
-          <div className="sidebar-header">
-            <BrandLockup />
-            {/*
+                  <div className="sidebar-header">
+                    <BrandLockup />
+                    {/*
               The rail control stays an icon whatever the account's control preference says.
               "Collapse primary navigation" as written text does not fit a 13rem rail — it
               pushes the lockup out of the header — and in the collapsed rail it spills
@@ -967,247 +1018,410 @@ function ShellLayoutContents() {
               keeps the tooltip and the same accessible name, which is how the rail's own links
               already behave once collapsed: the label lives in the accessibility tree.
             */}
-            <ControlPresentationProvider value="icons">
-              <ActionControl
-                action={
-                  sidebarCollapsed ? "sidebar-expand" : "sidebar-collapse"
-                }
-                size="standard"
-                className="sidebar-collapse-toggle"
-                variant="ghost"
-                aria-controls="primary-navigation"
-                aria-expanded={!sidebarCollapsed}
-                onClick={toggleSidebar}
-              />
-              <ActionControl
-                action={menuOpen ? "close-menu" : "open-menu"}
-                className="menu-toggle"
-                variant="ghost"
-                aria-controls="primary-navigation sidebar-utilities"
-                aria-expanded={menuOpen}
-                onClick={() => (phoneNavigationMenu && menuOpen ? closeEditorMenu() : setMenuOpen((open) => !open))}
-              />
-            </ControlPresentationProvider>
-          </div>
-          <nav
-            className="primary-nav"
-            id="primary-navigation"
-            aria-label="Primary"
-          >
-            <WorkspaceFinder fallbackFocusRef={moreActionsTrigger} shortcutEnabled={() => !sharedChrome || !isNarrowScreen()} destinations={railDestinations.map((row) => row.destination)} />
-            <ul className="primary-nav-list">
-              {railDestinations.map((row, index) => (
-                <li key={row.destination.id}>
-                  {row.destination.group && row.destination.group !== railDestinations[index - 1]?.destination.group ? (
-                    <span className="nav-section-label">{row.destination.group}</span>
-                  ) : null}
-                  {row.destination.subitems ? (
-                    <SidebarDestination
-                      destination={row.destination}
-                      expanded={expandedNavId === row.destination.id}
-                      onExpandedChange={(expanded) => {
-                        // The phone drawer shows the rail open; the stored wide-screen preference stays.
-                        if (expanded && row.destination.sectionOnly && railCollapsed) {
-                          setSidebarChoice(false);
-                          writeLayoutDisclosure("navigation", false);
+                    <ControlPresentationProvider value="icons">
+                      <ActionControl
+                        action={sidebarCollapsed ? "sidebar-expand" : "sidebar-collapse"}
+                        size="standard"
+                        className="sidebar-collapse-toggle"
+                        variant="ghost"
+                        aria-controls="primary-navigation"
+                        aria-expanded={!sidebarCollapsed}
+                        onClick={toggleSidebar}
+                      />
+                      <ActionControl
+                        action={menuOpen ? "close-menu" : "open-menu"}
+                        className="menu-toggle"
+                        variant="ghost"
+                        aria-controls="primary-navigation sidebar-utilities"
+                        aria-expanded={menuOpen}
+                        onClick={() =>
+                          phoneNavigationMenu && menuOpen ? closeEditorMenu() : setMenuOpen((open) => !open)
                         }
-                        setExpandedNavId((current) =>
-                          expanded
-                            ? row.destination.id
-                            : current === row.destination.id
-                              ? null
-                              : current,
-                        );
-                      }}
-                      pathname={location.pathname}
-                      prefetch={prefetch}
-                    />
-                  ) : (
-                    <NavDestinationLink
-                      destination={row.destination}
-                      pathname={location.pathname}
-                      prefetch={prefetch}
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </nav>
-          {navigationFooter}
-        </aside>
-        {phoneNavigationMenu && menuOpen ? <div className="editor-nav-scrim" aria-hidden="true" onClick={closeEditorMenu} /> : null}
-
-        <div className="workspace-shell" ref={editorView.setWorkspaceElement}>
-        <ControlSizingProvider size={sharedChrome ? "standard" : "legacy"}>
-          <div className="workspace-chrome" ref={registerChrome}>
-          <header
-            className={
-              sharedChrome ? "workspace-header workspace-editor-document-bar" : contentPath && !browsingContent
-                ? "workspace-header workspace-header-studio"
-                : contextHeader
-                  ? "workspace-header workspace-header-context"
-                  : "workspace-header"
-            }
-          >
-            <div className="workspace-document-bar">
-            {phoneNavigationMenu ? <ActionControl action="open-menu" label="Menu" accessibleName="Open navigation" tooltipLabel="Open navigation"
-              ref={editorMenuTrigger} className="editor-menu-trigger" size="standard" variant="ghost"
-              aria-controls="primary-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)} /> : null}
-            <div className="workspace-heading" ref={workspaceHeadingRef}>
-              {breadcrumb ? <Link className="editor-document-breadcrumb" to={breadcrumb.to} aria-label={breadcrumb.label}>
-                {breadcrumb.shortLabel}<Icon name="chevron-right" />
-              </Link> : null}
-              <div className="workspace-title" ref={setWorkspaceTitleTarget}>
-                {contentPath || templatePath ? null : (
-                  <h1 id="page-title" className="programmatic-focus-target">
-                    {browsingMedia ? mediaTitle : handle.title}
-                  </h1>
-                )}
-              </div>
-              {editorView.kind ? <span className="editor-document-kind">{editorView.kind === "post" ? "Post" : "Page"}</span> : null}
-              <div
-                className="workspace-status"
-                ref={setWorkspaceStatusTarget}
-              />
-            </div>
-            <div className="workspace-tools">
-              {browsingWorkspace ? <div className="editor-workspace-find browse-workspace-find"><WorkspaceFinder triggerRef={browseFinderTrigger} fallbackFocusRef={browseFinderFallback} shortcutEnabled={isNarrowScreen} destinations={railDestinations.map(row => row.destination)} /></div> : null}
-              <div
-                className="workspace-actions"
-                id="workspace-actions"
-                role="group"
-                aria-label="Editor actions"
-                ref={setWorkspaceActionsTarget}
-              />
-              <div
-                className="workspace-more-actions"
-                ref={moreActionsRef}
-                onKeyDown={(event) => {
-                  // The native report dialog owns Escape until it closes.
-                  if (event.key === "Escape" && moreActionsRef.current?.querySelector("dialog[open]")) {
-                    event.stopPropagation();
-                  }
-                }}
-              >
-                {sharedChrome ? <ActionControl action="open-menu" graphic={<Icon name={morePresentation.icon} />} label={morePresentation.label} accessibleName={morePresentation.name} tooltipLabel={morePresentation.name}
-                  ref={moreActionsTrigger} className="workspace-more-trigger" size="standard" variant="ghost"
-                  aria-expanded={moreActionsOpen} aria-controls="workspace-more-panel" onClick={() => {
-                    setMoreActionsOpen(value => !value);
-                    if (!moreActionsOpen) requestAnimationFrame(() => moreActionsRef.current?.querySelector<HTMLElement>('.workspace-more-panel:not([hidden]) button:not(:disabled):not([aria-disabled="true"]), .workspace-more-panel:not([hidden]) a[href]')?.focus());
-                  }} /> : <Button
-                  ref={moreActionsTrigger} className="workspace-more-trigger" variant="ghost"
-                  aria-expanded={moreActionsOpen} aria-controls="workspace-more-panel" onClick={() => setMoreActionsOpen(value => !value)}>More</Button>}
-                <div
-                  className="workspace-more-panel"
-                  id="workspace-more-panel"
-                  ref={morePanelRef}
-                  style={morePosition ? { position: "fixed", left: morePosition.left, top: morePosition.top, right: "auto", maxHeight: morePosition.maxHeight } : undefined}
-                  hidden={headerMenu && !moreActionsOpen}
-                >
-                  <div className="workspace-secondary-actions" ref={setWorkspaceSecondaryTarget} />
-                  {headerMenu ? <div className="ui-menu-separator workspace-secondary-separator" role="separator" /> : null}
-                  {browsingCosts && narrowScreen ? <Button variant="menu" aria-haspopup="dialog" onClick={() => {
-                    setMoreActionsOpen(false);
-                    moreActionsTrigger.current?.focus();
-                    browseFinderTrigger.current?.click();
-                  }}><Icon name="search" /><span>Find a workspace</span></Button> : null}
-                  {editorView.kind && narrowScreen ? <div className="editor-phone-overflow-actions">
-                    <ControlPresentationProvider value="text">{densityControl}
-                    {editorView.kind === "page" && editorView.historyAvailable ? <ActionControl action="revision-history" variant="menu" size="compact" onClick={() => { editorView.openPane("details"); editorView.setHistoryOpen(true); }} /> : null}
+                      />
                     </ControlPresentationProvider>
-                    <Button variant="menu" aria-haspopup="dialog" onClick={() => { setMoreActionsOpen(false); moreActionsTrigger.current?.focus(); editorFinderTrigger.current?.click(); }}><Icon name="search" /><span>Find a workspace</span></Button>
-                  </div> : null}
-                  {editorView.kind ? <Button variant="menu" onClick={event => {
-                    document.querySelector(".editor-bento")?.dispatchEvent(new CustomEvent(EDITOR_BENTO_PREFERENCES_EVENT, { detail: moreActionsTrigger.current ?? event.currentTarget }));
-                    setMoreActionsOpen(false);
-                  }}><Icon name="sliders" /><span>Workspace preferences</span></Button> : null}
-                  {editorView.kind ? <div className="ui-menu-separator" role="separator" /> : null}
-                  <a
-                    aria-label="Open Boardwalk guide in a new tab"
-                    className={buttonClassName(headerMenu ? "menu" : "ghost", "legacy", "cms-guide-link")}
-                    href={ROUTE_PATHS.guide}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                    title="Open Boardwalk guide"
-                  >
-                    <Icon name="file" />
-                    <span className={headerMenu ? undefined : "workspace-more-label"}>Boardwalk guide</span>
-                  </a>
-                  <WhatsNewDialog userId={user.uid} menuItem={headerMenu} initiallyOpen={new URLSearchParams(location.search).get("whats-new") === "1"} />
-                  {canSubmitProblemReport(principal) ? (
-                    <ReportProblemDialog
-                      menuItem={headerMenu}
-                      canOpenReport={canViewReports(principal)}
-                      currentPath={location.pathname}
-                      getIdToken={getIdToken}
+                  </div>
+                  <nav className="primary-nav" id="primary-navigation" aria-label="Primary">
+                    <WorkspaceFinder
+                      fallbackFocusRef={moreActionsTrigger}
+                      shortcutEnabled={() => !sharedChrome || !isNarrowScreen()}
+                      destinations={railDestinations.map((row) => row.destination)}
                     />
-                  ) : null}
+                    <ul className="primary-nav-list">
+                      {railDestinations.map((row, index) => (
+                        <li key={row.destination.id}>
+                          {row.destination.group &&
+                          row.destination.group !== railDestinations[index - 1]?.destination.group ? (
+                            <span className="nav-section-label">{row.destination.group}</span>
+                          ) : null}
+                          {row.destination.subitems ? (
+                            <SidebarDestination
+                              destination={row.destination}
+                              expanded={expandedNavId === row.destination.id}
+                              onExpandedChange={(expanded) => {
+                                // The phone drawer shows the rail open; the stored wide-screen preference stays.
+                                if (expanded && row.destination.sectionOnly && railCollapsed) {
+                                  setSidebarChoice(false);
+                                  writeLayoutDisclosure("navigation", false);
+                                }
+                                setExpandedNavId((current) =>
+                                  expanded ? row.destination.id : current === row.destination.id ? null : current,
+                                );
+                              }}
+                              pathname={location.pathname}
+                              prefetch={prefetch}
+                            />
+                          ) : (
+                            <NavDestinationLink
+                              destination={row.destination}
+                              pathname={location.pathname}
+                              prefetch={prefetch}
+                            />
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </nav>
+                  {navigationFooter}
+                </aside>
+                {phoneNavigationMenu && menuOpen ? (
+                  <div className="editor-nav-scrim" aria-hidden="true" onClick={closeEditorMenu} />
+                ) : null}
+
+                <div className="workspace-shell" ref={editorView.setWorkspaceElement}>
+                  <ControlSizingProvider size={sharedChrome ? "standard" : "legacy"}>
+                    <div className="workspace-chrome" ref={registerChrome}>
+                      <header
+                        className={
+                          sharedChrome
+                            ? "workspace-header workspace-editor-document-bar"
+                            : contentPath && !browsingContent
+                              ? "workspace-header workspace-header-studio"
+                              : contextHeader
+                                ? "workspace-header workspace-header-context"
+                                : "workspace-header"
+                        }
+                      >
+                        <div className="workspace-document-bar">
+                          {phoneNavigationMenu ? (
+                            <ActionControl
+                              action="open-menu"
+                              label="Menu"
+                              accessibleName="Open navigation"
+                              tooltipLabel="Open navigation"
+                              ref={editorMenuTrigger}
+                              className="editor-menu-trigger"
+                              size="standard"
+                              variant="ghost"
+                              aria-controls="primary-navigation"
+                              aria-expanded={menuOpen}
+                              onClick={() => setMenuOpen(true)}
+                            />
+                          ) : null}
+                          <div className="workspace-heading" ref={workspaceHeadingRef}>
+                            {breadcrumb ? (
+                              <Link
+                                className="editor-document-breadcrumb"
+                                to={breadcrumb.to}
+                                aria-label={breadcrumb.label}
+                              >
+                                {breadcrumb.shortLabel}
+                                <Icon name="chevron-right" />
+                              </Link>
+                            ) : null}
+                            <div className="workspace-title" ref={setWorkspaceTitleTarget}>
+                              {contentPath || templatePath ? null : (
+                                <h1 id="page-title" className="programmatic-focus-target">
+                                  {browsingMedia ? mediaTitle : handle.title}
+                                </h1>
+                              )}
+                            </div>
+                            {editorView.kind ? (
+                              <span className="editor-document-kind">
+                                {editorView.kind === "post" ? "Post" : "Page"}
+                              </span>
+                            ) : null}
+                            <div className="workspace-status" ref={setWorkspaceStatusTarget} />
+                          </div>
+                          <div className="workspace-tools">
+                            {browsingWorkspace ? (
+                              <div className="editor-workspace-find browse-workspace-find">
+                                <WorkspaceFinder
+                                  triggerRef={browseFinderTrigger}
+                                  fallbackFocusRef={browseFinderFallback}
+                                  shortcutEnabled={isNarrowScreen}
+                                  destinations={railDestinations.map((row) => row.destination)}
+                                />
+                              </div>
+                            ) : null}
+                            <div
+                              className="workspace-actions"
+                              id="workspace-actions"
+                              role="group"
+                              aria-label="Editor actions"
+                              ref={setWorkspaceActionsTarget}
+                            />
+                            <div
+                              className="workspace-more-actions"
+                              ref={moreActionsRef}
+                              onKeyDown={(event) => {
+                                // The native report dialog owns Escape until it closes.
+                                if (event.key === "Escape" && moreActionsRef.current?.querySelector("dialog[open]")) {
+                                  event.stopPropagation();
+                                }
+                              }}
+                            >
+                              {sharedChrome ? (
+                                <ActionControl
+                                  action="open-menu"
+                                  graphic={<Icon name={morePresentation.icon} />}
+                                  label={morePresentation.label}
+                                  accessibleName={morePresentation.name}
+                                  tooltipLabel={morePresentation.name}
+                                  ref={moreActionsTrigger}
+                                  className="workspace-more-trigger"
+                                  size="standard"
+                                  variant="ghost"
+                                  aria-expanded={moreActionsOpen}
+                                  aria-controls="workspace-more-panel"
+                                  onClick={() => {
+                                    setMoreActionsOpen((value) => !value);
+                                    if (!moreActionsOpen)
+                                      requestAnimationFrame(() =>
+                                        moreActionsRef.current
+                                          ?.querySelector<HTMLElement>(
+                                            '.workspace-more-panel:not([hidden]) button:not(:disabled):not([aria-disabled="true"]), .workspace-more-panel:not([hidden]) a[href]',
+                                          )
+                                          ?.focus(),
+                                      );
+                                  }}
+                                />
+                              ) : (
+                                <Button
+                                  ref={moreActionsTrigger}
+                                  className="workspace-more-trigger"
+                                  variant="ghost"
+                                  aria-expanded={moreActionsOpen}
+                                  aria-controls="workspace-more-panel"
+                                  onClick={() => setMoreActionsOpen((value) => !value)}
+                                >
+                                  More
+                                </Button>
+                              )}
+                              <div
+                                className="workspace-more-panel"
+                                id="workspace-more-panel"
+                                ref={morePanelRef}
+                                style={
+                                  morePosition
+                                    ? {
+                                        position: "fixed",
+                                        left: morePosition.left,
+                                        top: morePosition.top,
+                                        right: "auto",
+                                        maxHeight: morePosition.maxHeight,
+                                      }
+                                    : undefined
+                                }
+                                hidden={headerMenu && !moreActionsOpen}
+                              >
+                                <div className="workspace-secondary-actions" ref={setWorkspaceSecondaryTarget} />
+                                {headerMenu ? (
+                                  <div className="ui-menu-separator workspace-secondary-separator" role="separator" />
+                                ) : null}
+                                {browsingCosts && narrowScreen ? (
+                                  <Button
+                                    variant="menu"
+                                    aria-haspopup="dialog"
+                                    onClick={() => {
+                                      setMoreActionsOpen(false);
+                                      moreActionsTrigger.current?.focus();
+                                      browseFinderTrigger.current?.click();
+                                    }}
+                                  >
+                                    <Icon name="search" />
+                                    <span>Find a workspace</span>
+                                  </Button>
+                                ) : null}
+                                {editorView.kind && narrowScreen ? (
+                                  <div className="editor-phone-overflow-actions">
+                                    <ControlPresentationProvider value="text">
+                                      {densityControl}
+                                      {editorView.kind === "page" && editorView.historyAvailable ? (
+                                        <ActionControl
+                                          action="revision-history"
+                                          variant="menu"
+                                          size="compact"
+                                          onClick={() => {
+                                            editorView.openPane("details");
+                                            editorView.setHistoryOpen(true);
+                                          }}
+                                        />
+                                      ) : null}
+                                    </ControlPresentationProvider>
+                                    <Button
+                                      variant="menu"
+                                      aria-haspopup="dialog"
+                                      onClick={() => {
+                                        setMoreActionsOpen(false);
+                                        moreActionsTrigger.current?.focus();
+                                        editorFinderTrigger.current?.click();
+                                      }}
+                                    >
+                                      <Icon name="search" />
+                                      <span>Find a workspace</span>
+                                    </Button>
+                                  </div>
+                                ) : null}
+                                {editorView.kind ? (
+                                  <Button
+                                    variant="menu"
+                                    onClick={(event) => {
+                                      document.querySelector(".editor-bento")?.dispatchEvent(
+                                        new CustomEvent(EDITOR_BENTO_PREFERENCES_EVENT, {
+                                          detail: moreActionsTrigger.current ?? event.currentTarget,
+                                        }),
+                                      );
+                                      setMoreActionsOpen(false);
+                                    }}
+                                  >
+                                    <Icon name="sliders" />
+                                    <span>Workspace preferences</span>
+                                  </Button>
+                                ) : null}
+                                {editorView.kind ? <div className="ui-menu-separator" role="separator" /> : null}
+                                <a
+                                  aria-label="Open Boardwalk guide in a new tab"
+                                  className={buttonClassName(headerMenu ? "menu" : "ghost", "legacy", "cms-guide-link")}
+                                  href={ROUTE_PATHS.guide}
+                                  rel="noopener noreferrer"
+                                  target="_blank"
+                                  title="Open Boardwalk guide"
+                                >
+                                  <Icon name="file" />
+                                  <span className={headerMenu ? undefined : "workspace-more-label"}>
+                                    Boardwalk guide
+                                  </span>
+                                </a>
+                                <WhatsNewDialog
+                                  userId={user.uid}
+                                  menuItem={headerMenu}
+                                  initiallyOpen={new URLSearchParams(location.search).get("whats-new") === "1"}
+                                />
+                                {canSubmitProblemReport(principal) ? (
+                                  <ReportProblemDialog
+                                    menuItem={headerMenu}
+                                    canOpenReport={canViewReports(principal)}
+                                    currentPath={location.pathname}
+                                    getIdToken={getIdToken}
+                                  />
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </header>
+                      {browsingWorkspace ? (
+                        <div className="workspace-editing-bar workspace-browse-toolbar">
+                          <div className="workspace-browse-main" ref={setBrowseToolbarTarget} />
+                          <div className="workspace-browse-trailing" ref={setBrowseToolbarTrailingTarget} />
+                        </div>
+                      ) : null}
+                      <div className="workspace-editing-bar" hidden={!editorView.kind}>
+                        <div
+                          className="workspace-editing-start"
+                          role="toolbar"
+                          aria-label={editorView.kind === "post" ? "Post editing commands" : "Page editing commands"}
+                          ref={editorView.setEditingTarget}
+                        />
+                        <div className="workspace-formatting" ref={editorView.setFormattingTarget} />
+                        <div className="workspace-editing-end">
+                          {editorView.historyAvailable && (editorView.kind === "post" || !narrowScreen) ? (
+                            <ActionControl
+                              action="revision-history"
+                              variant="ghost"
+                              size="compact"
+                              onClick={() => {
+                                editorView.openPane("details");
+                                editorView.setHistoryOpen(true);
+                              }}
+                            />
+                          ) : null}
+                          {editorView.kind === "post" ? (
+                            <ActionControl
+                              action="focus-writing"
+                              variant="ghost"
+                              size="compact"
+                              aria-pressed={editorView.focusWriting}
+                              onClick={() => editorView.setFocusWriting(!editorView.focusWriting)}
+                            />
+                          ) : null}
+                          <div className="editor-workspace-find">
+                            <WorkspaceFinder
+                              fallbackFocusRef={moreActionsTrigger}
+                              triggerRef={editorFinderTrigger}
+                              shortcutEnabled={() => Boolean(editorView.kind && isNarrowScreen())}
+                              destinations={railDestinations.map((row) => row.destination)}
+                            />
+                          </div>
+                          {!narrowScreen ? densityControl : null}
+                          <ActionControl
+                            action={editorView.detailsOpen ? "inspector-close" : "inspector-open"}
+                            label="Details"
+                            size="compact"
+                            graphic={<Icon name="panel-right" />}
+                            ref={editorView.detailsTrigger}
+                            aria-expanded={editorView.detailsOpen}
+                            aria-controls="editor-details-pane"
+                            onClick={() => editorView.togglePane("details")}
+                          />
+                        </div>
+                      </div>
+                      <div className="workspace-feedback" ref={setWorkspaceFeedbackTarget} />
+                      <AdminUpdateNotice />
+                    </div>
+                    <div
+                      className="workspace-body"
+                      data-phone={editorView.phone}
+                      data-outline-open={editorView.outlineOpen && !editorView.phone ? "true" : "false"}
+                      data-details-open={editorView.detailsOpen && !editorView.phone ? "true" : "false"}
+                    >
+                      <EditorWorkspacePane pane="outline" />
+                      <main
+                        className={
+                          contentPath && !browsingContent ? "content-area content-area-studio" : "content-area"
+                        }
+                        id="main-content"
+                        tabIndex={-1}
+                        aria-labelledby="page-title"
+                        aria-busy={routeLoading}
+                      >
+                        {showRouteProgress ? (
+                          <div className="route-loading">
+                            <LoadingIndicator label="Opening this workspace" stages={ROUTE_CHANGE_STAGES} />
+                          </div>
+                        ) : null}
+                        {notice ? (
+                          <InlineMessage tone="warning" title="Access notice">
+                            {notice}
+                          </InlineMessage>
+                        ) : null}
+                        {!guideOnly && canUseContentStudio(principal) && <NewRecordRecoveryNotice actorId={user.uid} />}
+                        <Outlet />
+                        <ShellUploadTray />
+                      </main>
+                      <EditorWorkspacePane pane="details" />
+                    </div>
+                  </ControlSizingProvider>
+                </div>
+
+                <div aria-live="polite" aria-atomic="true" style={SR_ONLY}>
+                  {message}
                 </div>
               </div>
-            </div>
-            </div>
-          </header>
-          {browsingWorkspace ? <div className="workspace-editing-bar workspace-browse-toolbar">
-            <div className="workspace-browse-main" ref={setBrowseToolbarTarget} />
-            <div className="workspace-browse-trailing" ref={setBrowseToolbarTrailingTarget} />
-          </div> : null}
-          <div className="workspace-editing-bar" hidden={!editorView.kind}>
-            <div className="workspace-editing-start" role="toolbar" aria-label={editorView.kind === "post" ? "Post editing commands" : "Page editing commands"} ref={editorView.setEditingTarget} />
-            <div className="workspace-formatting" ref={editorView.setFormattingTarget} />
-            <div className="workspace-editing-end">
-              {editorView.historyAvailable && (editorView.kind === "post" || !narrowScreen) ? <ActionControl action="revision-history" variant="ghost" size="compact" onClick={() => { editorView.openPane("details"); editorView.setHistoryOpen(true); }} /> : null}
-              {editorView.kind === "post" ? <ActionControl action="focus-writing" variant="ghost" size="compact" aria-pressed={editorView.focusWriting} onClick={() => editorView.setFocusWriting(!editorView.focusWriting)} /> : null}
-              <div className="editor-workspace-find"><WorkspaceFinder fallbackFocusRef={moreActionsTrigger} triggerRef={editorFinderTrigger} shortcutEnabled={() => Boolean(editorView.kind && isNarrowScreen())} destinations={railDestinations.map(row => row.destination)} /></div>
-              {!narrowScreen ? densityControl : null}
-              <ActionControl action={editorView.detailsOpen ? "inspector-close" : "inspector-open"} label="Details" size="compact"
-                graphic={<Icon name="panel-right" />} ref={editorView.detailsTrigger}
-                aria-expanded={editorView.detailsOpen} aria-controls="editor-details-pane" onClick={() => editorView.togglePane("details")} />
-            </div>
-          </div>
-          <div className="workspace-feedback" ref={setWorkspaceFeedbackTarget} />
-          <AdminUpdateNotice />
-          </div>
-          <div className="workspace-body" data-phone={editorView.phone} data-outline-open={editorView.outlineOpen && !editorView.phone ? "true" : "false"} data-details-open={editorView.detailsOpen && !editorView.phone ? "true" : "false"}>
-          <EditorWorkspacePane pane="outline" />
-          <main
-            className={
-              contentPath && !browsingContent ? "content-area content-area-studio" : "content-area"
-            }
-            id="main-content"
-            tabIndex={-1}
-            aria-labelledby="page-title"
-            aria-busy={routeLoading}
-          >
-            {showRouteProgress ? (
-              <div className="route-loading">
-                <LoadingIndicator
-                  label="Opening this workspace"
-                  stages={ROUTE_CHANGE_STAGES}
-                />
-              </div>
-            ) : null}
-            {notice ? (
-              <InlineMessage tone="warning" title="Access notice">
-                {notice}
-              </InlineMessage>
-            ) : null}
-            {!guideOnly && canUseContentStudio(principal) && <NewRecordRecoveryNotice actorId={user.uid} />}
-            <Outlet />
-            <ShellUploadTray />
-          </main>
-          <EditorWorkspacePane pane="details" />
-          </div>
-        </ControlSizingProvider>
-        </div>
-
-        <div aria-live="polite" aria-atomic="true" style={SR_ONLY}>
-          {message}
-        </div>
-      </div>
-    </WorkspaceActionsProvider>
-    </OwnAuthorPhotoProvider>
-    </SuccessNoticeProvider>
-    </PublicContentStatusProvider>
+            </WorkspaceActionsProvider>
+          </OwnAuthorPhotoProvider>
+        </SuccessNoticeProvider>
+      </PublicContentStatusProvider>
     </ExitGuardProvider>
   );
 }
@@ -1243,12 +1457,14 @@ function ShellAccountMenu({
       photo={photo}
       items={[
         ...(showProfile
-          ? [{
-              key: "profile",
-              label: "Profile",
-              icon: "users" as const,
-              to: accountProfilePath(),
-            }]
+          ? [
+              {
+                key: "profile",
+                label: "Profile",
+                icon: "users" as const,
+                to: accountProfilePath(),
+              },
+            ]
           : []),
         {
           key: "settings",

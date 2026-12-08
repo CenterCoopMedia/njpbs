@@ -36,11 +36,15 @@ export function WhatsNewNotes({ notes, inDialog = false }: { notes: readonly Wha
       {!inDialog && groups.length > 1 && (
         <nav aria-label="Jump to a month" className="whats-new-month-links">
           <ul role="list">
-            {groups.map(group => <li key={group.id}><a href={`#${group.id}`}>{group.month}</a></li>)}
+            {groups.map((group) => (
+              <li key={group.id}>
+                <a href={`#${group.id}`}>{group.month}</a>
+              </li>
+            ))}
           </ul>
         </nav>
       )}
-      {groups.map(group => (
+      {groups.map((group) => (
         <section key={group.id} aria-label={group.month}>
           <MonthHeading
             className="whats-new-month"
@@ -50,7 +54,7 @@ export function WhatsNewNotes({ notes, inDialog = false }: { notes: readonly Wha
             {group.month}
           </MonthHeading>
           <ul role="list">
-            {group.notes.map(note => (
+            {group.notes.map((note) => (
               <li key={`${note.date}-${note.title}`}>
                 <p className="whats-new-meta">
                   <time dateTime={note.date}>{dayLabel.format(new Date(`${note.date}T00:00:00Z`))}</time>

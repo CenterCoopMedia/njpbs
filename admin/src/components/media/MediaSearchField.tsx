@@ -127,7 +127,9 @@ export function MediaSearchField({
       }}
       role="search"
     >
-      <label className="sr-only" htmlFor={id}>{label}</label>
+      <label className="sr-only" htmlFor={id}>
+        {label}
+      </label>
       <Icon className="media-search-field-icon" name="search" />
       <input
         aria-describedby={locked ? describedById : undefined}
@@ -154,7 +156,9 @@ export function MediaSearchField({
       {locked ? (
         <>
           <Icon className="media-search-field-lock" name="lock" />
-          <span className="sr-only" id={describedById}>Save or discard details first.</span>
+          <span className="sr-only" id={describedById}>
+            Save or discard details first.
+          </span>
         </>
       ) : null}
       {draft ? (
@@ -170,7 +174,9 @@ export function MediaSearchField({
           <Icon name="close" />
         </button>
       ) : null}
-      <kbd aria-hidden="true" className="media-search-field-hint">/</kbd>
+      <kbd aria-hidden="true" className="media-search-field-hint">
+        /
+      </kbd>
     </form>
   );
 }

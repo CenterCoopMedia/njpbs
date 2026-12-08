@@ -9,16 +9,34 @@ import type { MediaSourceSummary, SourceMediaAssetSummary } from "../lib/source-
 import { useMetadataBatch, type BatchEntry, type MetadataBatch } from "../lib/use-metadata-batch";
 import { invalidateVideoSearchCorpus } from "../lib/video-search-session-cache";
 import {
-  MAX_BULK_VIDEOS, buildBulkMetadataPlan, buildImageBulkPlan, emptyBulkMetadataDraft,
-  hasBulkMetadataIntent, pendingBulkResults, type BulkAsset, type BulkMetadataDraft,
-  type BulkMetadataPlan, type ImageBulkPatch, type MetadataPatch, type TextField,
+  MAX_BULK_VIDEOS,
+  buildBulkMetadataPlan,
+  buildImageBulkPlan,
+  emptyBulkMetadataDraft,
+  hasBulkMetadataIntent,
+  pendingBulkResults,
+  type BulkAsset,
+  type BulkMetadataDraft,
+  type BulkMetadataPlan,
+  type ImageBulkPatch,
+  type MetadataPatch,
+  type TextField,
 } from "../lib/source-media-bulk";
 import "./SourceMediaBulkEditor.css";
 import { mediaCollectionsPath } from "../lib/routes";
 import { SelectionBar } from "./media/SelectionBar";
 import {
-  VIDEO_SELECTION_CAP, collectionCapError, emptySelection, offPageCount, pageSelectionState, refreshSelected,
-  removeSelected, selectionSummary, setPageSelection, type MediaSelection, type SelectionRules,
+  VIDEO_SELECTION_CAP,
+  collectionCapError,
+  emptySelection,
+  offPageCount,
+  pageSelectionState,
+  refreshSelected,
+  removeSelected,
+  selectionSummary,
+  setPageSelection,
+  type MediaSelection,
+  type SelectionRules,
 } from "../lib/media-selection";
 import { mediaBarActions, mediaSelectionActions, type MediaTileActionId } from "../lib/media-tile-actions";
 import { MediaBulkInspector } from "./media/MediaBulkInspector";
@@ -31,7 +49,13 @@ interface NavigationGuard {
   onKeepNavigation: () => void;
   onDiscardNavigation: () => void;
 }
-const fieldLabels = { description: "Description", credit: "Credit", license: "License", tags: "Tags", rightsStatus: "Rights review" };
+const fieldLabels = {
+  description: "Description",
+  credit: "Credit",
+  license: "License",
+  tags: "Tags",
+  rightsStatus: "Rights review",
+};
 const statusLabels = { pending: "Not attempted", unchanged: "Unchanged" };
 
 function displayValue(key: string, value: unknown) {
@@ -55,26 +79,27 @@ export type BatchStart<P = MetadataPatch> = {
   start: (operationKey: number, entries: BatchEntry<P>[]) => Promise<void>;
 };
 
-export type SourceMediaBulkEditorProps = BulkEditorCommonProps & (
-  | {
-    surface?: "video";
-    sourceId: string;
-    assets: readonly SourceMediaAssetSummary[];
-    canEdit?: never;
-    batch: BatchStart;
-    onClose: () => void;
-  }
-  | {
-    surface: "images";
-    sourceId?: never;
-    assets: readonly MediaAssetSummary[];
-    canEdit: (asset: MediaAssetSummary) => boolean;
-    batch: BatchStart<ImageBulkPatch>;
-    /** The inspector owns image editing, so image review always starts from its frozen draft. */
-    initialDraft: BulkMetadataDraft;
-    onClose: () => void;
-  }
-);
+export type SourceMediaBulkEditorProps = BulkEditorCommonProps &
+  (
+    | {
+        surface?: "video";
+        sourceId: string;
+        assets: readonly SourceMediaAssetSummary[];
+        canEdit?: never;
+        batch: BatchStart;
+        onClose: () => void;
+      }
+    | {
+        surface: "images";
+        sourceId?: never;
+        assets: readonly MediaAssetSummary[];
+        canEdit: (asset: MediaAssetSummary) => boolean;
+        batch: BatchStart<ImageBulkPatch>;
+        /** The inspector owns image editing, so image review always starts from its frozen draft. */
+        initialDraft: BulkMetadataDraft;
+        onClose: () => void;
+      }
+  );
 
 type ReviewAsset = BulkAsset & { name: string; originalName: string; kind?: string };
 
@@ -91,18 +116,39 @@ interface BulkEditorCoreProps<T extends ReviewAsset, P extends object> extends B
 export function SourceMediaBulkEditor(props: SourceMediaBulkEditorProps) {
   if (props.surface === "images") {
     const { assets, canEdit, ...common } = props;
-    return <BulkEditorCore<MediaAssetSummary, ImageBulkPatch> {...common} assets={assets}
-      surface="images" buildPlan={draft => buildImageBulkPlan(assets, draft, canEdit)} />;
+    return (
+      <BulkEditorCore<MediaAssetSummary, ImageBulkPatch>
+        {...common}
+        assets={assets}
+        surface="images"
+        buildPlan={(draft) => buildImageBulkPlan(assets, draft, canEdit)}
+      />
+    );
   }
   const { assets, sourceId, onClose, ...common } = props;
-  return <BulkEditorCore<SourceMediaAssetSummary, MetadataPatch> {...common} assets={assets}
-    surface="video" onClose={onClose}
-    buildPlan={draft => buildBulkMetadataPlan(sourceId, assets, draft)} />;
+  return (
+    <BulkEditorCore<SourceMediaAssetSummary, MetadataPatch>
+      {...common}
+      assets={assets}
+      surface="video"
+      onClose={onClose}
+      buildPlan={(draft) => buildBulkMetadataPlan(sourceId, assets, draft)}
+    />
+  );
 }
 
 function BulkEditorCore<T extends ReviewAsset, P extends object>({
-  surface, assets, initialDraft, onBackToEditing, onClose, onDirtyChange,
-  onSavingChange, navigationBlocked, onKeepNavigation, onDiscardNavigation, buildPlan,
+  surface,
+  assets,
+  initialDraft,
+  onBackToEditing,
+  onClose,
+  onDirtyChange,
+  onSavingChange,
+  navigationBlocked,
+  onKeepNavigation,
+  onDiscardNavigation,
+  buildPlan,
   batch,
 }: BulkEditorCoreProps<T, P>) {
   const id = useId();
@@ -115,21 +161,32 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
   const keepEditing = useRef<HTMLButtonElement>(null);
   const plan = useMemo(() => buildPlan(draft), [buildPlan, draft]);
   const excluded = plan.excluded ?? [];
-  const kinds = new Set(assets.map(asset => asset.kind).filter((kind): kind is string => Boolean(kind)));
-  const imageNoun = kinds.size === 1 && kinds.has("image")
-    ? ["image", "images"]
-    : kinds.size === 1 && kinds.has("document")
-      ? ["document", "documents"]
-      : ["item", "items"];
+  const kinds = new Set(assets.map((asset) => asset.kind).filter((kind): kind is string => Boolean(kind)));
+  const imageNoun =
+    kinds.size === 1 && kinds.has("image")
+      ? ["image", "images"]
+      : kinds.size === 1 && kinds.has("document")
+        ? ["document", "documents"]
+        : ["item", "items"];
   const [singular, plural] = surface === "images" ? imageNoun : ["video", "videos"];
-  const countLabel = (count: number) => count === 1 ? singular : plural;
-  const changedCount = plan.entries.filter(entry => Object.keys(entry.changes).length > 0).length;
+  const countLabel = (count: number) => (count === 1 ? singular : plural);
+  const changedCount = plan.entries.filter((entry) => Object.keys(entry.changes).length > 0).length;
   const saving = batch.starting;
   const dirty = hasBulkMetadataIntent(draft);
-  useEffect(() => { onDirtyChange(dirty); return () => onDirtyChange(false); }, [dirty, onDirtyChange]);
-  useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
-  useEffect(() => { if (reviewing) reviewHeading.current?.focus(); }, [reviewing]);
-  useEffect(() => { if (confirmClose) keepEditing.current?.focus(); }, [confirmClose]);
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    onSavingChange(saving);
+    return () => onSavingChange(false);
+  }, [saving, onSavingChange]);
+  useEffect(() => {
+    if (reviewing) reviewHeading.current?.focus();
+  }, [reviewing]);
+  useEffect(() => {
+    if (confirmClose) keepEditing.current?.focus();
+  }, [confirmClose]);
 
   function close() {
     if (saving) return;
@@ -141,91 +198,301 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
     const operationKey = submittedKey.current ?? batch.nextKey;
     if (operationKey === undefined) return;
     submittedKey.current = operationKey;
-    await batch.start(operationKey, plan.entries.map(({ asset, changes }) => ({
-      assetId: asset.id, expectedVersion: asset.version, changes,
-    })));
+    await batch.start(
+      operationKey,
+      plan.entries.map(({ asset, changes }) => ({
+        assetId: asset.id,
+        expectedVersion: asset.version,
+        changes,
+      })),
+    );
   }
   function setText(field: TextField, change: Partial<BulkMetadataDraft[TextField]>) {
-    setDraft(previous => ({ ...previous, [field]: { ...previous[field], ...change } }));
+    setDraft((previous) => ({ ...previous, [field]: { ...previous[field], ...change } }));
   }
   const rows = pendingBulkResults(plan);
 
-  return <ComponentEditorDialog open title={`Edit selected ${plural}`} description={`${assets.length} selected ${plural}. Only the fields you choose will change.`}
-    onClose={close} closeDisabled={saving} closeLabel="Cancel" focusTargetId={initialDraft ? undefined : `${id}-tags-action`}
-    footerNote="Updates affect staff-library metadata only, not the original files or public site."
-    footerActions={<>
-      {reviewing && !saving ? <Button onClick={() => {
-        if (onBackToEditing) { onBackToEditing(); return; }
-        submittedKey.current = undefined;
-        setReviewing(false);
-        requestAnimationFrame(() => document.getElementById(`${id}-tags-action`)?.focus());
-      }}>Back to editing</Button> : null}
-      <Button variant="primary" type="submit" form={`${id}-form`}
-        disabled={saving || (reviewing && (changedCount === 0 || plan.errors.length > 0 || (batch.nextKey === undefined && submittedKey.current === undefined)))}>
-        {reviewing ? `Apply to ${changedCount} ${countLabel(changedCount)}` : "Review changes"}
-      </Button>
-    </>}>
-    <div className="source-bulk-editor">
-      {navigationBlocked ? <InlineMessage tone="warning" title="Leave with unsaved batch changes?">
-        <p>Leaving discards this batch form. Already saved files are not undone.</p>
-        <Button onClick={onDiscardNavigation}>Leave without saving</Button><Button onClick={onKeepNavigation}>Keep editing</Button>
-      </InlineMessage> : null}
-      {confirmClose ? <InlineMessage tone="warning" title="Discard batch changes?">
-        <p>This discards the unapplied form. Previously saved changes are not undone.</p><Button onClick={() => onClose()}>Discard batch changes</Button><Button ref={keepEditing} onClick={() => { setConfirmClose(false); requestAnimationFrame(() => reviewing ? reviewHeading.current?.focus() : document.getElementById(`${id}-tags-action`)?.focus()); }}>Keep editing</Button>
-      </InlineMessage> : null}
-      {batch.error ? <InlineMessage tone="error" title="Batch needs attention">{batch.error} Close this review to check the latest batch from the library.</InlineMessage> : null}
-      {batch.starting ? <p role="status">Starting {singular} batch…</p> : null}
-      <form id={`${id}-form`} onSubmit={event => {
-        event.preventDefault();
-        if (reviewing) { void apply(); return; }
-        setValidationRequested(true);
-        if (!plan.errors.length) { setReviewing(true); setConfirmClose(false); }
-      }}>
-        {!reviewing ? <div className="source-bulk-fields">
-          <p>Leave unchanged preserves each video's own value, even when the selected videos have different metadata. Titles and filenames are not changed in bulk.</p>
-          <fieldset><legend>Tags</legend>
-            <label htmlFor={`${id}-tags-action`}>Tag action</label>
-            <Select id={`${id}-tags-action`} value={draft.tags.mode} onChange={event => setDraft(previous => ({ ...previous, tags: { ...previous.tags, mode: event.target.value as BulkMetadataDraft["tags"]["mode"] } }))}>
-              <option value="keep">Leave unchanged</option><option value="add">Add tags</option><option value="remove">Remove specific tags</option><option value="replace">Replace all tags</option><option value="clear">Clear all tags</option>
-            </Select>
-            {!["keep", "clear"].includes(draft.tags.mode) ? <label>Tags to {draft.tags.mode === "replace" ? "use" : draft.tags.mode}
-              <Textarea maxLength={2460} aria-describedby={`${id}-tag-help`} value={draft.tags.value} onChange={event => setDraft(previous => ({ ...previous, tags: { ...previous.tags, value: event.target.value } }))} />
-            </label> : null}
-            <p id={`${id}-tag-help`}>Separate tags with commas or new lines. Spelling and case must match existing tags. Each video can have 30 tags; each tag can have 80 characters.</p>
-            {draft.tags.mode === "replace" || draft.tags.mode === "clear" ? <p className="source-bulk-warning">This removes the selected videos' existing tags. Check the before-and-after review before applying.</p> : null}
-          </fieldset>
-          <details className="source-bulk-metadata"><summary>Other metadata</summary>
-            {(["description", "credit", "license"] as const).map(field => <fieldset key={field}><legend>{fieldLabels[field]}</legend>
-              <label>{fieldLabels[field]} action<Select value={draft[field].mode} onChange={event => setText(field, { mode: event.target.value as BulkMetadataDraft[TextField]["mode"] })}>
-                <option value="keep">Leave unchanged</option><option value="set">Set the same value</option><option value="clear">Clear this field</option>
-              </Select></label>
-              {draft[field].mode === "set" ? <label>New {field}{field === "description"
-                ? <Textarea maxLength={2000} value={draft[field].value} onChange={event => setText(field, { value: event.target.value })} />
-                : <TextInput maxLength={500} value={draft[field].value} onChange={event => setText(field, { value: event.target.value })} />}</label> : null}
-            </fieldset>)}
-            <fieldset><legend>Rights review</legend><label>Rights review action<Select value={draft.rightsStatus} onChange={event => setDraft(previous => ({ ...previous, rightsStatus: event.target.value as BulkMetadataDraft["rightsStatus"] }))}>
-              <option value="keep">Leave unchanged</option><option value="pending">Needs review</option><option value="complete">Recorded</option>
-            </Select></label><p>Recorded means staff completed the review. It does not grant permission to publish or use a video.</p></fieldset>
-          </details>
-          {validationRequested && plan.errors.length ? <InlineMessage tone="error" title="Fix these changes before reviewing"><ul>{plan.errors.map((error, index) => <li key={index}>{error}</li>)}</ul></InlineMessage> : null}
-        </div> : <section aria-labelledby={`${id}-review`}>
-          <h3 ref={reviewHeading} id={`${id}-review`} tabIndex={-1}>Review changes</h3>
-          {plan.errors.length ? <InlineMessage tone="error" title="Fix these changes before applying"><ul>{plan.errors.map((error, index) => <li key={index}>{error}</li>)}</ul></InlineMessage> : null}
-          <p>{changedCount} {countLabel(changedCount)} will change; {plan.entries.length - changedCount} already match. Expand a {singular} to compare its current and proposed values. Nothing is saved until you select Apply.</p>
-          {excluded.length ? <section aria-labelledby={`${id}-excluded`}><h4 id={`${id}-excluded`}>Images left out</h4>
-            <ul>{excluded.map(({ asset, reason }) => <li key={asset.id}><strong>{asset.name}</strong>: {reason}</li>)}</ul>
-          </section> : null}
-          <ul className="source-bulk-review" aria-label={`Selected ${plural} and changes`}>{rows.map((row, index) => <li key={row.asset.id}>
-            <div className="source-bulk-review-heading"><strong>{row.asset.name}</strong><span>{statusLabels[row.status]}</span></div>
-            <p>{row.asset.originalName}</p>
-            {Object.keys(row.changes).length ? <details><summary>Changes for {row.asset.name}</summary><dl>{Object.entries(row.changes).map(([key, value]) => <div key={key}>
-              <dt>{fieldLabels[key as keyof typeof fieldLabels]}</dt><dd><span>Before: {displayValue(key, (plan.entries[index].asset as unknown as Record<string, unknown>)[key])}</span><span>After: {displayValue(key, value)}</span></dd>
-            </div>)}</dl></details> : <p>Already matches; no save needed.</p>}
-          </li>)}</ul>
-        </section>}
-      </form>
-    </div>
-  </ComponentEditorDialog>;
+  return (
+    <ComponentEditorDialog
+      open
+      title={`Edit selected ${plural}`}
+      description={`${assets.length} selected ${plural}. Only the fields you choose will change.`}
+      onClose={close}
+      closeDisabled={saving}
+      closeLabel="Cancel"
+      focusTargetId={initialDraft ? undefined : `${id}-tags-action`}
+      footerNote="Updates affect staff-library metadata only, not the original files or public site."
+      footerActions={
+        <>
+          {reviewing && !saving ? (
+            <Button
+              onClick={() => {
+                if (onBackToEditing) {
+                  onBackToEditing();
+                  return;
+                }
+                submittedKey.current = undefined;
+                setReviewing(false);
+                requestAnimationFrame(() => document.getElementById(`${id}-tags-action`)?.focus());
+              }}
+            >
+              Back to editing
+            </Button>
+          ) : null}
+          <Button
+            variant="primary"
+            type="submit"
+            form={`${id}-form`}
+            disabled={
+              saving ||
+              (reviewing &&
+                (changedCount === 0 ||
+                  plan.errors.length > 0 ||
+                  (batch.nextKey === undefined && submittedKey.current === undefined)))
+            }
+          >
+            {reviewing ? `Apply to ${changedCount} ${countLabel(changedCount)}` : "Review changes"}
+          </Button>
+        </>
+      }
+    >
+      <div className="source-bulk-editor">
+        {navigationBlocked ? (
+          <InlineMessage tone="warning" title="Leave with unsaved batch changes?">
+            <p>Leaving discards this batch form. Already saved files are not undone.</p>
+            <Button onClick={onDiscardNavigation}>Leave without saving</Button>
+            <Button onClick={onKeepNavigation}>Keep editing</Button>
+          </InlineMessage>
+        ) : null}
+        {confirmClose ? (
+          <InlineMessage tone="warning" title="Discard batch changes?">
+            <p>This discards the unapplied form. Previously saved changes are not undone.</p>
+            <Button onClick={() => onClose()}>Discard batch changes</Button>
+            <Button
+              ref={keepEditing}
+              onClick={() => {
+                setConfirmClose(false);
+                requestAnimationFrame(() =>
+                  reviewing ? reviewHeading.current?.focus() : document.getElementById(`${id}-tags-action`)?.focus(),
+                );
+              }}
+            >
+              Keep editing
+            </Button>
+          </InlineMessage>
+        ) : null}
+        {batch.error ? (
+          <InlineMessage tone="error" title="Batch needs attention">
+            {batch.error} Close this review to check the latest batch from the library.
+          </InlineMessage>
+        ) : null}
+        {batch.starting ? <p role="status">Starting {singular} batch…</p> : null}
+        <form
+          id={`${id}-form`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (reviewing) {
+              void apply();
+              return;
+            }
+            setValidationRequested(true);
+            if (!plan.errors.length) {
+              setReviewing(true);
+              setConfirmClose(false);
+            }
+          }}
+        >
+          {!reviewing ? (
+            <div className="source-bulk-fields">
+              <p>
+                Leave unchanged preserves each video's own value, even when the selected videos have different metadata.
+                Titles and filenames are not changed in bulk.
+              </p>
+              <fieldset>
+                <legend>Tags</legend>
+                <label htmlFor={`${id}-tags-action`}>Tag action</label>
+                <Select
+                  id={`${id}-tags-action`}
+                  value={draft.tags.mode}
+                  onChange={(event) =>
+                    setDraft((previous) => ({
+                      ...previous,
+                      tags: { ...previous.tags, mode: event.target.value as BulkMetadataDraft["tags"]["mode"] },
+                    }))
+                  }
+                >
+                  <option value="keep">Leave unchanged</option>
+                  <option value="add">Add tags</option>
+                  <option value="remove">Remove specific tags</option>
+                  <option value="replace">Replace all tags</option>
+                  <option value="clear">Clear all tags</option>
+                </Select>
+                {!["keep", "clear"].includes(draft.tags.mode) ? (
+                  <label>
+                    Tags to {draft.tags.mode === "replace" ? "use" : draft.tags.mode}
+                    <Textarea
+                      maxLength={2460}
+                      aria-describedby={`${id}-tag-help`}
+                      value={draft.tags.value}
+                      onChange={(event) =>
+                        setDraft((previous) => ({ ...previous, tags: { ...previous.tags, value: event.target.value } }))
+                      }
+                    />
+                  </label>
+                ) : null}
+                <p id={`${id}-tag-help`}>
+                  Separate tags with commas or new lines. Spelling and case must match existing tags. Each video can
+                  have 30 tags; each tag can have 80 characters.
+                </p>
+                {draft.tags.mode === "replace" || draft.tags.mode === "clear" ? (
+                  <p className="source-bulk-warning">
+                    This removes the selected videos' existing tags. Check the before-and-after review before applying.
+                  </p>
+                ) : null}
+              </fieldset>
+              <details className="source-bulk-metadata">
+                <summary>Other metadata</summary>
+                {(["description", "credit", "license"] as const).map((field) => (
+                  <fieldset key={field}>
+                    <legend>{fieldLabels[field]}</legend>
+                    <label>
+                      {fieldLabels[field]} action
+                      <Select
+                        value={draft[field].mode}
+                        onChange={(event) =>
+                          setText(field, { mode: event.target.value as BulkMetadataDraft[TextField]["mode"] })
+                        }
+                      >
+                        <option value="keep">Leave unchanged</option>
+                        <option value="set">Set the same value</option>
+                        <option value="clear">Clear this field</option>
+                      </Select>
+                    </label>
+                    {draft[field].mode === "set" ? (
+                      <label>
+                        New {field}
+                        {field === "description" ? (
+                          <Textarea
+                            maxLength={2000}
+                            value={draft[field].value}
+                            onChange={(event) => setText(field, { value: event.target.value })}
+                          />
+                        ) : (
+                          <TextInput
+                            maxLength={500}
+                            value={draft[field].value}
+                            onChange={(event) => setText(field, { value: event.target.value })}
+                          />
+                        )}
+                      </label>
+                    ) : null}
+                  </fieldset>
+                ))}
+                <fieldset>
+                  <legend>Rights review</legend>
+                  <label>
+                    Rights review action
+                    <Select
+                      value={draft.rightsStatus}
+                      onChange={(event) =>
+                        setDraft((previous) => ({
+                          ...previous,
+                          rightsStatus: event.target.value as BulkMetadataDraft["rightsStatus"],
+                        }))
+                      }
+                    >
+                      <option value="keep">Leave unchanged</option>
+                      <option value="pending">Needs review</option>
+                      <option value="complete">Recorded</option>
+                    </Select>
+                  </label>
+                  <p>
+                    Recorded means staff completed the review. It does not grant permission to publish or use a video.
+                  </p>
+                </fieldset>
+              </details>
+              {validationRequested && plan.errors.length ? (
+                <InlineMessage tone="error" title="Fix these changes before reviewing">
+                  <ul>
+                    {plan.errors.map((error, index) => (
+                      <li key={index}>{error}</li>
+                    ))}
+                  </ul>
+                </InlineMessage>
+              ) : null}
+            </div>
+          ) : (
+            <section aria-labelledby={`${id}-review`}>
+              <h3 ref={reviewHeading} id={`${id}-review`} tabIndex={-1}>
+                Review changes
+              </h3>
+              {plan.errors.length ? (
+                <InlineMessage tone="error" title="Fix these changes before applying">
+                  <ul>
+                    {plan.errors.map((error, index) => (
+                      <li key={index}>{error}</li>
+                    ))}
+                  </ul>
+                </InlineMessage>
+              ) : null}
+              <p>
+                {changedCount} {countLabel(changedCount)} will change; {plan.entries.length - changedCount} already
+                match. Expand a {singular} to compare its current and proposed values. Nothing is saved until you select
+                Apply.
+              </p>
+              {excluded.length ? (
+                <section aria-labelledby={`${id}-excluded`}>
+                  <h4 id={`${id}-excluded`}>Images left out</h4>
+                  <ul>
+                    {excluded.map(({ asset, reason }) => (
+                      <li key={asset.id}>
+                        <strong>{asset.name}</strong>: {reason}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              <ul className="source-bulk-review" aria-label={`Selected ${plural} and changes`}>
+                {rows.map((row, index) => (
+                  <li key={row.asset.id}>
+                    <div className="source-bulk-review-heading">
+                      <strong>{row.asset.name}</strong>
+                      <span>{statusLabels[row.status]}</span>
+                    </div>
+                    <p>{row.asset.originalName}</p>
+                    {Object.keys(row.changes).length ? (
+                      <details>
+                        <summary>Changes for {row.asset.name}</summary>
+                        <dl>
+                          {Object.entries(row.changes).map(([key, value]) => (
+                            <div key={key}>
+                              <dt>{fieldLabels[key as keyof typeof fieldLabels]}</dt>
+                              <dd>
+                                <span>
+                                  Before:{" "}
+                                  {displayValue(
+                                    key,
+                                    (plan.entries[index].asset as unknown as Record<string, unknown>)[key],
+                                  )}
+                                </span>
+                                <span>After: {displayValue(key, value)}</span>
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </details>
+                    ) : (
+                      <p>Already matches; no save needed.</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </form>
+      </div>
+    </ComponentEditorDialog>
+  );
 }
 
 /**
@@ -233,11 +500,29 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
  * grid (MediaGrid) changes the selection through changeSelection and rules; this hook owns the
  * shared SelectionBar, the collection picker and the batch editor.
  */
-export function useSourceMediaBulkEditing({ source, userId, records, favorites, pageTags = [], recentTags = [], getIdToken, disabled, onRefresh, onTagsSaved, returnFocus, onDownload }: {
-  source: MediaSourceSummary; userId: string; records: SourceMediaAssetSummary[];
+export function useSourceMediaBulkEditing({
+  source,
+  userId,
+  records,
+  favorites,
+  pageTags = [],
+  recentTags = [],
+  getIdToken,
+  disabled,
+  onRefresh,
+  onTagsSaved,
+  returnFocus,
+  onDownload,
+}: {
+  source: MediaSourceSummary;
+  userId: string;
+  records: SourceMediaAssetSummary[];
   favorites: Pick<ReturnType<typeof useMediaFavorites>, "retryDisabled" | "reconcile">;
-  pageTags?: readonly string[]; recentTags?: readonly string[];
-  getIdToken: () => Promise<string>; disabled: boolean; onRefresh: () => void;
+  pageTags?: readonly string[];
+  recentTags?: readonly string[];
+  getIdToken: () => Promise<string>;
+  disabled: boolean;
+  onRefresh: () => void;
   onTagsSaved?: (tags: readonly string[]) => void;
   /** Decision 3: after Clear selection or a bulk action. Defaults to the search field. */
   returnFocus?: () => void;
@@ -250,19 +535,34 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
   const currentScope = useRef({ scope });
   if (currentScope.current.scope !== scope) currentScope.current = { scope };
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const favoriteRequest = useRef<symbol>();
   const [favoriteFeedback, setFavoriteFeedback] = useState({ scope, saving: false, status: "", error: "" });
   const favoriteState = favoriteFeedback.scope === scope ? favoriteFeedback : undefined;
   const favoritesSaving = favoriteState?.saving === true;
-  const [scoped, setScoped] = useState<{ scope: string; selection: MediaSelection<SourceMediaAssetSummary> }>({ scope, selection: emptySelection() });
-  const [session, setSession] = useState<{ scope: string; assets: SourceMediaAssetSummary[]; reviewing: boolean; draft?: BulkMetadataDraft }>();
+  const [scoped, setScoped] = useState<{ scope: string; selection: MediaSelection<SourceMediaAssetSummary> }>({
+    scope,
+    selection: emptySelection(),
+  });
+  const [session, setSession] = useState<{
+    scope: string;
+    assets: SourceMediaAssetSummary[];
+    reviewing: boolean;
+    draft?: BulkMetadataDraft;
+  }>();
   const [inspectorDirty, setInspectorDirty] = useState(false);
   const [reviewDirty, setReviewDirty] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [saving, setSaving] = useState(false);
   const recovery = useMetadataBatch(userId, source.canEditMetadata, getIdToken, {
-    endpoint: "cmsSourceMediaMetadataBatch", scope: { sourceId: source.id }, noun: "video",
+    endpoint: "cmsSourceMediaMetadataBatch",
+    scope: { sourceId: source.id },
+    noun: "video",
     // A lost advance found settled outside a run refreshes the list now; a run's refresh waits for its results to close.
     onAdvanced: (recovered) => {
       invalidateVideoSearchCorpus(source.id);
@@ -275,22 +575,27 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
   // A card's Add to collection names its one video and keeps the selection; the bar's names
   // the selection and clears it once the videos are added.
   const [pickerTarget, setPickerTarget] = useState<{
-    assets: SourceMediaAssetSummary[]; bulk: boolean; opener: Element | null;
+    assets: SourceMediaAssetSummary[];
+    bulk: boolean;
+    opener: Element | null;
   }>();
   const [collectionSuccess, setCollectionSuccess] = useState("");
   const selection = scoped.scope === scope ? scoped.selection : emptySelection<SourceMediaAssetSummary>();
   const assets = selection.items;
-  const visible = records.filter(asset => asset.sourceId === source.id);
+  const visible = records.filter((asset) => asset.sourceId === source.id);
   const editing = Boolean(session && session.scope === scope && source.canEditMetadata);
   const open = editing || batchOpen;
   const reviewOpen = editing && session?.reviewing === true;
   const pickerOpen = Boolean(pickerTarget);
   const selectionBusy = open || pickerOpen || favoritesSaving;
   const locked = disabled || selectionBusy;
-  const rules = useMemo<SelectionRules<SourceMediaAssetSummary>>(() => ({
-    cap: VIDEO_SELECTION_CAP,
-    accepts: asset => asset.sourceId === source.id,
-  }), [source.id]);
+  const rules = useMemo<SelectionRules<SourceMediaAssetSummary>>(
+    () => ({
+      cap: VIDEO_SELECTION_CAP,
+      accepts: (asset) => asset.sourceId === source.id,
+    }),
+    [source.id],
+  );
   const focusAfter = () => requestAnimationFrame(() => (returnFocus ?? focusVideoSearch)());
   useEffect(() => {
     setScoped({ scope, selection: emptySelection() });
@@ -306,9 +611,13 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
   }, [scope]);
   useEffect(() => {
     if (selectionBusy || !records.length) return;
-    setScoped(previous => {
+    setScoped((previous) => {
       if (previous.scope !== scope) return previous;
-      const next = refreshSelected(previous.selection, records, (item, record) => record.sourceId === source.id && record.id === item.id);
+      const next = refreshSelected(
+        previous.selection,
+        records,
+        (item, record) => record.sourceId === source.id && record.id === item.id,
+      );
       return next === previous.selection ? previous : { scope, selection: next };
     });
   }, [records, scope, source.id, selectionBusy]);
@@ -324,19 +633,29 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
     focusAfter();
   }
   function refreshAsset(asset: SourceMediaAssetSummary) {
-    setScoped(previous => previous.scope !== scope ? previous : {
-      scope,
-      selection: { ...previous.selection, items: previous.selection.items.map(item => item.id === asset.id && item.sourceId === asset.sourceId ? asset : item) },
-    });
+    setScoped((previous) =>
+      previous.scope !== scope
+        ? previous
+        : {
+            scope,
+            selection: {
+              ...previous.selection,
+              items: previous.selection.items.map((item) =>
+                item.id === asset.id && item.sourceId === asset.sourceId ? asset : item,
+              ),
+            },
+          },
+    );
   }
   function removeAsset(id: string) {
-    setScoped(previous => ({ ...previous, selection: removeSelected(previous.selection, id) }));
+    setScoped((previous) => ({ ...previous, selection: removeSelected(previous.selection, id) }));
   }
   function collect(target?: SourceMediaAssetSummary) {
     if (locked) return;
     const opener = document.activeElement;
     if (target) setPickerTarget({ assets: [target], bulk: false, opener });
-    else if (assets.length && !collectionCapError(assets.length, "videos")) setPickerTarget({ assets: [...assets], bulk: true, opener });
+    else if (assets.length && !collectionCapError(assets.length, "videos"))
+      setPickerTarget({ assets: [...assets], bulk: true, opener });
   }
   function edit() {
     if (locked || !assets.length || !source.canEditMetadata) return;
@@ -352,17 +671,34 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
     void recovery.run({ action: "inspect" });
   }
   function startBatch(operationKey: number, entries: BatchEntry[]) {
-    return recovery.run({ action: "start", operationKey, entries, onStarted(batch) {
-      submitted.current = { operationKey: batch.operationKey, entries: new Map(entries.map(entry => [entry.assetId, entry.changes.tags ?? []])) };
-      close();
-      setBatchOpenScope(scope);
-    } });
+    return recovery.run({
+      action: "start",
+      operationKey,
+      entries,
+      onStarted(batch) {
+        submitted.current = {
+          operationKey: batch.operationKey,
+          entries: new Map(entries.map((entry) => [entry.assetId, entry.changes.tags ?? []])),
+        };
+        close();
+        setBatchOpenScope(scope);
+      },
+    });
   }
   async function favoriteSelection(favorite: boolean) {
-    if (locked || favorites.retryDisabled || favoriteRequest.current || !userId || !assets.length || assets.length > 100) return;
+    if (
+      locked ||
+      favorites.retryDisabled ||
+      favoriteRequest.current ||
+      !userId ||
+      !assets.length ||
+      assets.length > 100
+    )
+      return;
     const request = Symbol();
     const requestScope = currentScope.current;
-    const isCurrent = () => mounted.current && currentScope.current === requestScope && favoriteRequest.current === request;
+    const isCurrent = () =>
+      mounted.current && currentScope.current === requestScope && favoriteRequest.current === request;
     favoriteRequest.current = request;
     // A prior single-item Undo must not race this selection's new intent.
     notice.show("Saving favorites.");
@@ -370,24 +706,42 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
     try {
       const token = await getIdToken();
       if (!isCurrent()) return;
-      const result = await setMediaFavorites(token, assets.map(asset => ({ backend: "s3", sourceId: asset.sourceId, id: asset.id })), favorite);
+      const result = await setMediaFavorites(
+        token,
+        assets.map((asset) => ({ backend: "s3", sourceId: asset.sourceId, id: asset.id })),
+        favorite,
+      );
       if (!isCurrent()) return;
-      const saved = result.results.filter(item => "changed" in item);
-      const changed = saved.filter(item => item.changed).length;
+      const saved = result.results.filter((item) => "changed" in item);
+      const changed = saved.filter((item) => item.changed).length;
       const unchanged = saved.length - changed;
       const failed = result.results.length - saved.length;
-      const savedIds = new Set(saved.map(item => item.ref.id));
-      setScoped(previous => previous.scope !== scope ? previous : {
-        scope, selection: { ...previous.selection, items: previous.selection.items.filter(asset => !savedIds.has(asset.id)), error: "" },
-      });
+      const savedIds = new Set(saved.map((item) => item.ref.id));
+      setScoped((previous) =>
+        previous.scope !== scope
+          ? previous
+          : {
+              scope,
+              selection: {
+                ...previous.selection,
+                items: previous.selection.items.filter((asset) => !savedIds.has(asset.id)),
+                error: "",
+              },
+            },
+      );
       const message = [
         `${favorite ? "Added" : "Removed"} ${changed} ${favorite ? "to" : "from"} favorites.`,
         unchanged ? `${unchanged} already ${favorite ? "a favorite" : "not a favorite"}.` : "",
         failed ? `${failed} could not be changed. They remain selected; try again.` : "",
-      ].filter(Boolean).join(" ");
+      ]
+        .filter(Boolean)
+        .join(" ");
       setFavoriteFeedback({ scope, saving: true, status: failed ? "" : message, error: failed ? message : "" });
       notice.show(message, failed ? { tone: "error" } : undefined);
-      if (!failed) requestAnimationFrame(() => { if (mounted.current && currentScope.current === requestScope) (returnFocus ?? focusVideoSearch)(); });
+      if (!failed)
+        requestAnimationFrame(() => {
+          if (mounted.current && currentScope.current === requestScope) (returnFocus ?? focusVideoSearch)();
+        });
     } catch {
       if (!isCurrent()) return;
       markMediaTabCountsStale();
@@ -399,7 +753,7 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
         favorites.reconcile();
         publishFavoritesChange();
         favoriteRequest.current = undefined;
-        setFavoriteFeedback(previous => ({ ...previous, saving: false }));
+        setFavoriteFeedback((previous) => ({ ...previous, saving: false }));
       }
     }
   }
@@ -430,9 +784,15 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
           completedIds.add(item.assetId);
           recorded.entries.delete(item.assetId);
         }
-        if (completedIds.size) setScoped(previous => ({
-          ...previous, selection: { ...previous.selection, items: previous.selection.items.filter(asset => !completedIds.has(asset.id)), error: "" },
-        }));
+        if (completedIds.size)
+          setScoped((previous) => ({
+            ...previous,
+            selection: {
+              ...previous.selection,
+              items: previous.selection.items.filter((asset) => !completedIds.has(asset.id)),
+              error: "",
+            },
+          }));
         if (tags.length) onTagsSaved?.(tags);
       }
     }
@@ -446,16 +806,36 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
   }
   const offPage = offPageCount(assets, visible);
   const pageState = pageSelectionState(assets, visible);
-  const selectionActions = mediaSelectionActions({ surface: "video", count: assets.length, canEdit: source.canEditMetadata, download: Boolean(onDownload) }).map(action =>
+  const selectionActions = mediaSelectionActions({
+    surface: "video",
+    count: assets.length,
+    canEdit: source.canEditMetadata,
+    download: Boolean(onDownload),
+  }).map((action) =>
     favorites.retryDisabled && (action.id === "favorite-add" || action.id === "favorite-remove")
       ? { ...action, hidden: true, disabledReason: "Wait for the favorite save to finish." }
-      : action);
+      : action,
+  );
   return {
-    open, reviewOpen, dirty: editing && (reviewOpen ? reviewDirty : inspectorDirty),
-    saving: (editing && saving) || (batchOpen && (recovery.activity === "saving" || recovery.activity === "canceling")) || favoritesSaving,
-    discard, refreshAsset, removeAsset,
-    selectionActions, selectionBusy,
-    selection, rules, changeSelection, clear, collect, edit, selectionAction,
+    open,
+    reviewOpen,
+    dirty: editing && (reviewOpen ? reviewDirty : inspectorDirty),
+    saving:
+      (editing && saving) ||
+      (batchOpen && (recovery.activity === "saving" || recovery.activity === "canceling")) ||
+      favoritesSaving,
+    discard,
+    refreshAsset,
+    removeAsset,
+    selectionActions,
+    selectionBusy,
+    selection,
+    rules,
+    changeSelection,
+    clear,
+    collect,
+    edit,
+    selectionAction,
     /** The list header's Select this page: the same state and change as the bar's. */
     pageSelection: {
       state: pageState,
@@ -463,55 +843,126 @@ export function useSourceMediaBulkEditing({ source, userId, records, favorites, 
       onChange: (checked: boolean) => changeSelection(setPageSelection(selection, visible, checked, rules)),
     },
     /** Selecting and card actions wait while the viewer, the batch editor or the picker is open. */
-    locked, pickerOpen,
+    locked,
+    pickerOpen,
     /** The always-mounted announcement of the count; the bar has no live region of its own. */
     summary: assets.length ? selectionSummary({ count: assets.length, offPage, cap: MAX_BULK_VIDEOS }) : "",
-    notice: <>{collectionSuccess ? <InlineMessage tone="success" title="Items added to collection">{collectionSuccess}</InlineMessage> : null}
-      {source.canEditMetadata && (recovery.batch || recovery.error) ? <div>
-        <Button disabled={locked || Boolean(recovery.activity)} onClick={inspectBatch}>{recovery.batch ? "Latest video batch" : "Check video batch"}</Button>
-      </div> : null}
-      {!notice.available && favoritesSaving ? <p role="status">Saving favorites…</p> : null}
-      {!notice.available && favoriteState?.status ? <InlineMessage tone="success" title="Favorites updated">{favoriteState.status}</InlineMessage> : null}
-      {!notice.available && favoriteState?.error ? <InlineMessage tone="error" title="Favorites need attention">{favoriteState.error}</InlineMessage> : null}
-      {/* A refused change with nothing selected has no bar to carry its message. */}
-      {!assets.length && selection.error ? <p className="source-bulk-selection-error" role="alert">{selection.error}</p> : null}
-      {pickerTarget ? <MediaCollectionPicker open userId={userId}
-        refs={pickerTarget.assets.map(asset => ({ backend: "s3" as const, sourceId: asset.sourceId, id: asset.id }))}
-        getIdToken={getIdToken}
-        onClose={() => setPickerTarget(undefined)}
-        focusOpener={pickerTarget.opener}
-        onFocusFallback={returnFocus ?? focusVideoSearch}
-        onOpenCollections={() => navigate(mediaCollectionsPath())}
-        onAdded={collection => {
-          const count = pickerTarget.assets.length;
-          setPickerTarget(undefined);
-          if (pickerTarget.bulk) setScoped({ scope, selection: emptySelection() });
-          if (!notice.available) setCollectionSuccess(`${count} ${count === 1 ? "video was" : "videos were"} added to ${collection.name}.`);
-        }} /> : null}</>,
-    bar: <SelectionBar
-      actions={mediaBarActions(selectionActions)}
-      actionsDisabled={locked}
-      cap={MAX_BULK_VIDEOS}
-      clearDisabled={selectionBusy}
-      count={assets.length}
-      error={selection.error}
-      info="Selection carries across pages and filters."
-      label="Video selection"
-      offPage={offPage}
-      onAction={selectionAction}
-      onClear={clear}
-      onPageChange={checked => changeSelection(setPageSelection(selection, visible, checked, rules))}
-      pageDisabled={locked || !visible.length}
-      pageState={pageState} />,
-    inspector: editing && session ? <MediaBulkInspector key={`inspector:${scope}`} open={!reviewOpen} reviewing={reviewOpen}
-      surface="video" assets={session.assets} pageTags={pageTags} recentTags={recentTags} offPageCount={offPage} focusRequest={focusRequest}
-      onCancel={() => close()} onReview={draft => { setReviewDirty(true); setSession(previous => previous ? { ...previous, draft, reviewing: true } : previous); }}
-      onDirtyChange={setInspectorDirty} /> : null,
-    editor: (navigation: NavigationGuard) => batchOpen ? <MetadataBatchDialog key={`batch:${scope}`} recovery={recovery} noun="video" onClose={closeBatch} />
-      : reviewOpen && session?.draft ? <SourceMediaBulkEditor key={`review:${scope}`} sourceId={source.id} assets={session.assets}
-      batch={batchStart(recovery, startBatch)}
-      initialDraft={session.draft} onBackToEditing={() => { setSession(previous => previous ? { ...previous, reviewing: false } : previous); setFocusRequest(value => value + 1); }}
-      onClose={close} onDirtyChange={setReviewDirty} onSavingChange={setSaving} {...navigation} /> : null,
+    notice: (
+      <>
+        {collectionSuccess ? (
+          <InlineMessage tone="success" title="Items added to collection">
+            {collectionSuccess}
+          </InlineMessage>
+        ) : null}
+        {source.canEditMetadata && (recovery.batch || recovery.error) ? (
+          <div>
+            <Button disabled={locked || Boolean(recovery.activity)} onClick={inspectBatch}>
+              {recovery.batch ? "Latest video batch" : "Check video batch"}
+            </Button>
+          </div>
+        ) : null}
+        {!notice.available && favoritesSaving ? <p role="status">Saving favorites…</p> : null}
+        {!notice.available && favoriteState?.status ? (
+          <InlineMessage tone="success" title="Favorites updated">
+            {favoriteState.status}
+          </InlineMessage>
+        ) : null}
+        {!notice.available && favoriteState?.error ? (
+          <InlineMessage tone="error" title="Favorites need attention">
+            {favoriteState.error}
+          </InlineMessage>
+        ) : null}
+        {/* A refused change with nothing selected has no bar to carry its message. */}
+        {!assets.length && selection.error ? (
+          <p className="source-bulk-selection-error" role="alert">
+            {selection.error}
+          </p>
+        ) : null}
+        {pickerTarget ? (
+          <MediaCollectionPicker
+            open
+            userId={userId}
+            refs={pickerTarget.assets.map((asset) => ({
+              backend: "s3" as const,
+              sourceId: asset.sourceId,
+              id: asset.id,
+            }))}
+            getIdToken={getIdToken}
+            onClose={() => setPickerTarget(undefined)}
+            focusOpener={pickerTarget.opener}
+            onFocusFallback={returnFocus ?? focusVideoSearch}
+            onOpenCollections={() => navigate(mediaCollectionsPath())}
+            onAdded={(collection) => {
+              const count = pickerTarget.assets.length;
+              setPickerTarget(undefined);
+              if (pickerTarget.bulk) setScoped({ scope, selection: emptySelection() });
+              if (!notice.available)
+                setCollectionSuccess(
+                  `${count} ${count === 1 ? "video was" : "videos were"} added to ${collection.name}.`,
+                );
+            }}
+          />
+        ) : null}
+      </>
+    ),
+    bar: (
+      <SelectionBar
+        actions={mediaBarActions(selectionActions)}
+        actionsDisabled={locked}
+        cap={MAX_BULK_VIDEOS}
+        clearDisabled={selectionBusy}
+        count={assets.length}
+        error={selection.error}
+        info="Selection carries across pages and filters."
+        label="Video selection"
+        offPage={offPage}
+        onAction={selectionAction}
+        onClear={clear}
+        onPageChange={(checked) => changeSelection(setPageSelection(selection, visible, checked, rules))}
+        pageDisabled={locked || !visible.length}
+        pageState={pageState}
+      />
+    ),
+    inspector:
+      editing && session ? (
+        <MediaBulkInspector
+          key={`inspector:${scope}`}
+          open={!reviewOpen}
+          reviewing={reviewOpen}
+          surface="video"
+          assets={session.assets}
+          pageTags={pageTags}
+          recentTags={recentTags}
+          offPageCount={offPage}
+          focusRequest={focusRequest}
+          onCancel={() => close()}
+          onReview={(draft) => {
+            setReviewDirty(true);
+            setSession((previous) => (previous ? { ...previous, draft, reviewing: true } : previous));
+          }}
+          onDirtyChange={setInspectorDirty}
+        />
+      ) : null,
+    editor: (navigation: NavigationGuard) =>
+      batchOpen ? (
+        <MetadataBatchDialog key={`batch:${scope}`} recovery={recovery} noun="video" onClose={closeBatch} />
+      ) : reviewOpen && session?.draft ? (
+        <SourceMediaBulkEditor
+          key={`review:${scope}`}
+          sourceId={source.id}
+          assets={session.assets}
+          batch={batchStart(recovery, startBatch)}
+          initialDraft={session.draft}
+          onBackToEditing={() => {
+            setSession((previous) => (previous ? { ...previous, reviewing: false } : previous));
+            setFocusRequest((value) => value + 1);
+          }}
+          onClose={close}
+          onDirtyChange={setReviewDirty}
+          onSavingChange={setSaving}
+          {...navigation}
+        />
+      ) : null,
   };
 }
 
@@ -520,26 +971,40 @@ export function batchStart<P>(recovery: MetadataBatchRecovery, start: BatchStart
   const { batch } = recovery;
   return {
     nextKey: batch === undefined || batch?.status === "active" ? undefined : (batch?.operationKey ?? 0) + 1,
-    starting: recovery.activity === "saving", error: recovery.error, start,
+    starting: recovery.activity === "saving",
+    error: recovery.error,
+    start,
   };
 }
 
 type MetadataBatchRecovery = ReturnType<typeof useMetadataBatch>;
 
 const batchStatus = {
-  pending: "Pending", saved: "Saved", unchanged: "Unchanged", stale: "Changed elsewhere",
-  unavailable: "Unavailable", canceled: "Canceled",
+  pending: "Pending",
+  saved: "Saved",
+  unchanged: "Unchanged",
+  stale: "Changed elsewhere",
+  unavailable: "Unavailable",
+  canceled: "Canceled",
 } satisfies Record<MetadataBatch["items"][number]["status"], string>;
 
 /** The latest batch for one library: its results, with resume and cancel while items are pending. */
-export function MetadataBatchDialog({ recovery, noun, onClose }: { recovery: MetadataBatchRecovery; noun: string; onClose: () => void }) {
+export function MetadataBatchDialog({
+  recovery,
+  noun,
+  onClose,
+}: {
+  recovery: MetadataBatchRecovery;
+  noun: string;
+  onClose: () => void;
+}) {
   const { batch, activity, error, pausing, pause, run } = recovery;
   const [confirmKey, setConfirmKey] = useState<number>();
   const summaryId = useId();
   const summary = useRef<HTMLParagraphElement>(null);
   const keepBatch = useRef<HTMLButtonElement>(null);
-  const pending = batch?.items.filter(item => item.status === "pending").length ?? 0;
-  const saved = batch?.items.filter(item => item.status === "saved").length ?? 0;
+  const pending = batch?.items.filter((item) => item.status === "pending").length ?? 0;
+  const saved = batch?.items.filter((item) => item.status === "saved").length ?? 0;
   const canContinue = batch?.status === "active" && !activity && !error;
   const confirming = canContinue && confirmKey === batch.operationKey;
   const title = `${noun[0].toUpperCase()}${noun.slice(1)}`;
@@ -547,35 +1012,88 @@ export function MetadataBatchDialog({ recovery, noun, onClose }: { recovery: Met
     if (confirming) keepBatch.current?.focus();
     else summary.current?.focus();
   }, [activity, confirming]);
-  return <ComponentEditorDialog open title={`${title} batch results`} focusTargetId={summaryId}
-    onClose={onClose} closeDisabled={activity === "saving" || activity === "canceling"} closeLabel="Back to library"
-    footerNote="The library keeps your latest batch results."
-    footerActions={activity === "saving" ? <Button disabled={pausing} onClick={pause}>{pausing ? `Pausing after current ${noun}` : `Pause after current ${noun}`}</Button>
-      : error ? <Button disabled={Boolean(activity)} onClick={() => void run({ action: "inspect" })}>Check batch status</Button>
-      : canContinue && !confirming ? <>
-        <Button onClick={() => setConfirmKey(batch.operationKey)}>Cancel remaining {noun}s</Button>
-        <Button variant="primary" onClick={() => void run({ action: "resume", operationKey: batch.operationKey })}>Resume batch</Button>
-      </> : undefined}>
-    <div className="source-bulk-editor">
-      <p ref={summary} id={summaryId} tabIndex={-1} role="status">
-        {activity === "checking" ? "Checking latest batch…"
-          : activity === "canceling" ? `Canceling remaining ${noun}s…`
-          : batch ? `${saved} saved · ${pending} pending${activity === "saving" ? " · Saving" : ""}`
-          : error ? "Batch results are unavailable." : `No ${noun} batch yet.`}
-      </p>
-      {error ? <InlineMessage tone="error" title="Batch needs attention">{error}</InlineMessage> : null}
-      {confirming ? <InlineMessage tone="warning" title={`Cancel the remaining ${noun}s?`}>
-        <p>Saved {noun} changes will stay in the library.</p>
-        <Button onClick={() => { setConfirmKey(undefined); void run({ action: "cancel", operationKey: batch.operationKey }); }}>Confirm cancellation</Button>
-        <Button ref={keepBatch} onClick={() => setConfirmKey(undefined)}>Keep batch</Button>
-      </InlineMessage> : null}
-      {batch ? <ul className="source-bulk-review">{batch.items.map((item, index) => <li key={item.assetId}>
-        <div className="source-bulk-review-heading"><strong>{item.name || item.originalName || `${title} ${index + 1}`}</strong><span>{batchStatus[item.status]}</span></div>
-        {item.originalName && item.originalName !== item.name ? <p>{item.originalName}</p> : null}
-        {item.status === "stale" ? <p>Open the {noun} to review its latest details before making another change.</p> : null}
-      </li>)}</ul> : null}
-    </div>
-  </ComponentEditorDialog>;
+  return (
+    <ComponentEditorDialog
+      open
+      title={`${title} batch results`}
+      focusTargetId={summaryId}
+      onClose={onClose}
+      closeDisabled={activity === "saving" || activity === "canceling"}
+      closeLabel="Back to library"
+      footerNote="The library keeps your latest batch results."
+      footerActions={
+        activity === "saving" ? (
+          <Button disabled={pausing} onClick={pause}>
+            {pausing ? `Pausing after current ${noun}` : `Pause after current ${noun}`}
+          </Button>
+        ) : error ? (
+          <Button disabled={Boolean(activity)} onClick={() => void run({ action: "inspect" })}>
+            Check batch status
+          </Button>
+        ) : canContinue && !confirming ? (
+          <>
+            <Button onClick={() => setConfirmKey(batch.operationKey)}>Cancel remaining {noun}s</Button>
+            <Button variant="primary" onClick={() => void run({ action: "resume", operationKey: batch.operationKey })}>
+              Resume batch
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      <div className="source-bulk-editor">
+        <p ref={summary} id={summaryId} tabIndex={-1} role="status">
+          {activity === "checking"
+            ? "Checking latest batch…"
+            : activity === "canceling"
+              ? `Canceling remaining ${noun}s…`
+              : batch
+                ? `${saved} saved · ${pending} pending${activity === "saving" ? " · Saving" : ""}`
+                : error
+                  ? "Batch results are unavailable."
+                  : `No ${noun} batch yet.`}
+        </p>
+        {error ? (
+          <InlineMessage tone="error" title="Batch needs attention">
+            {error}
+          </InlineMessage>
+        ) : null}
+        {confirming ? (
+          <InlineMessage tone="warning" title={`Cancel the remaining ${noun}s?`}>
+            <p>Saved {noun} changes will stay in the library.</p>
+            <Button
+              onClick={() => {
+                setConfirmKey(undefined);
+                void run({ action: "cancel", operationKey: batch.operationKey });
+              }}
+            >
+              Confirm cancellation
+            </Button>
+            <Button ref={keepBatch} onClick={() => setConfirmKey(undefined)}>
+              Keep batch
+            </Button>
+          </InlineMessage>
+        ) : null}
+        {batch ? (
+          <ul className="source-bulk-review">
+            {batch.items.map((item, index) => (
+              <li key={item.assetId}>
+                <div className="source-bulk-review-heading">
+                  <strong>{item.name || item.originalName || `${title} ${index + 1}`}</strong>
+                  <span>{batchStatus[item.status]}</span>
+                </div>
+                {item.originalName && item.originalName !== item.name ? <p>{item.originalName}</p> : null}
+                {item.status === "stale" ? (
+                  <p>Open the {noun} to review its latest details before making another change.</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </ComponentEditorDialog>
+  );
 }
 
-function focusVideoSearch() { document.getElementById("video-search")?.focus(); }
+function focusVideoSearch() {
+  document.getElementById("video-search")?.focus();
+}

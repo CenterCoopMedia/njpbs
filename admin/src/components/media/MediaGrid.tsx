@@ -137,8 +137,10 @@ export function MediaGrid<T extends SelectableMedia>({
   const columns = list ? 1 : measuredColumns;
   const selectedIds = useMemo(() => new Set(selection.items.map((item) => item.id)), [selection.items]);
   const selectionMode = selection.items.length > 0;
-  useLayoutEffect(() => { gridRef.current?.toggleAttribute("inert", inert); }, [inert]);
-  const active = items.some((item) => item.id === activeId) ? activeId : items[0]?.id ?? null;
+  useLayoutEffect(() => {
+    gridRef.current?.toggleAttribute("inert", inert);
+  }, [inert]);
+  const active = items.some((item) => item.id === activeId) ? activeId : (items[0]?.id ?? null);
 
   // Focus that sits in a card before a regroup, so the card can take it back after the move.
   const focusBeforeCommit = useRef<Element | null>(null);
@@ -203,8 +205,12 @@ export function MediaGrid<T extends SelectableMedia>({
     });
     const focused = focusBeforeCommit.current;
     focusBeforeCommit.current = null;
-    if (focused instanceof HTMLElement && focused.isConnected && document.activeElement !== focused
-      && (document.activeElement === null || document.activeElement === document.body)) {
+    if (
+      focused instanceof HTMLElement &&
+      focused.isConnected &&
+      document.activeElement !== focused &&
+      (document.activeElement === null || document.activeElement === document.body)
+    ) {
       focused.focus({ preventScroll: true });
     }
   });
@@ -218,8 +224,9 @@ export function MediaGrid<T extends SelectableMedia>({
   }
 
   function openControl(id: string): HTMLElement | null {
-    const holder = [...(gridRef.current?.querySelectorAll<HTMLElement>("[data-media-item]") ?? [])]
-      .find((element) => element.dataset.mediaItem === id);
+    const holder = [...(gridRef.current?.querySelectorAll<HTMLElement>("[data-media-item]") ?? [])].find(
+      (element) => element.dataset.mediaItem === id,
+    );
     return holder?.querySelector<HTMLElement>("[data-media-open]") ?? null;
   }
 
@@ -284,9 +291,10 @@ export function MediaGrid<T extends SelectableMedia>({
         return;
       case "extend": {
         event.preventDefault();
-        const anchor = selection.anchor !== null && items.some((item) => item.id === selection.anchor)
-          ? selection.anchor
-          : items[index].id;
+        const anchor =
+          selection.anchor !== null && items.some((item) => item.id === selection.anchor)
+            ? selection.anchor
+            : items[index].id;
         onSelectionChange(selectRange({ ...selection, anchor }, items, items[action.index].id, true, rules));
         focusItem(action.index);
         return;
@@ -345,7 +353,8 @@ export function MediaGrid<T extends SelectableMedia>({
 
   function onMouseDown(event: MouseEvent<HTMLDivElement>) {
     // Shift-click extends a selection; it should not also select the text between cards.
-    if (event.shiftKey && itemIndex(event.target) >= 0 && !(event.target as Element).closest("input")) event.preventDefault();
+    if (event.shiftKey && itemIndex(event.target) >= 0 && !(event.target as Element).closest("input"))
+      event.preventDefault();
   }
 
   function onFocus(event: { target: EventTarget | null }) {

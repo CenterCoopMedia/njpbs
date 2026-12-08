@@ -28,7 +28,10 @@ export function BoardwalkUsageAnalytics() {
     });
     collector.current = active;
     lastPath.current = currentPath.current;
-    return () => { active.stop(); collector.current = null; };
+    return () => {
+      active.stop();
+      collector.current = null;
+    };
   }, [getIdToken, user.uid]);
   // The initial path is collected by start; only later path changes create a view.
   useEffect(() => {

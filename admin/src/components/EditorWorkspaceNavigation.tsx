@@ -23,18 +23,11 @@ export function renderIsolatedSurfacePicker(
   isSameSurface: (current: Surface, value: Surface) => boolean,
 ) {
   return (
-    <div
-      className="content-surface-picker"
-      aria-label="Component surface picker"
-    >
+    <div className="content-surface-picker" aria-label="Component surface picker">
       {RECORD_DESTINATIONS.map((choice) => (
         <Button
           aria-label={choice.label}
-          aria-current={
-            surface.kind === "record" && surface.record === choice.record
-              ? "page"
-              : undefined
-          }
+          aria-current={surface.kind === "record" && surface.record === choice.record ? "page" : undefined}
           disabled={saving}
           key={choice.record}
           onClick={() =>
@@ -59,9 +52,7 @@ export function renderIsolatedSurfacePicker(
         return (
           <Button
             aria-label={choice.label}
-            aria-current={
-              isSameSurface(surface, value) ? "page" : undefined
-            }
+            aria-current={isSameSurface(surface, value) ? "page" : undefined}
             disabled={saving}
             key={choice.pageId}
             onClick={() => selectIsolatedSurface(value)}
@@ -89,17 +80,11 @@ export function renderUnavailableRecord(
       description={description}
       action={
         <div className="button-row">
-          <Link
-            className="button button-secondary"
-            to={recordListPath(recordSurface.record)}
-          >
+          <Link className="button button-secondary" to={recordListPath(recordSurface.record)}>
             Back to {label} list
           </Link>
           {canCreate ? (
-            <Link
-              className="button button-primary"
-              to={createRecordPath(recordSurface.record)}
-            >
+            <Link className="button button-primary" to={createRecordPath(recordSurface.record)}>
               Create a new {label}
             </Link>
           ) : null}

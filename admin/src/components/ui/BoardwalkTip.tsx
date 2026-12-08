@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { BOARDWALK_TIPS, pickBoardwalkTipIndex } from "../../lib/boardwalk-tips";
 
-export function BoardwalkTip({ intervalMs, stopped = false, className = "" }: {
+export function BoardwalkTip({
+  intervalMs,
+  stopped = false,
+  className = "",
+}: {
   intervalMs: number;
   stopped?: boolean;
   className?: string;
@@ -49,7 +53,9 @@ export function BoardwalkTip({ intervalMs, stopped = false, className = "" }: {
         </button>
       ) : stopped && !reducedMotion ? (
         // Tips that stop keep the control's line, so the row below does not move up.
-        <span className="loading-indicator-pause loading-indicator-pause-reserve" aria-hidden="true">Pause text</span>
+        <span className="loading-indicator-pause loading-indicator-pause-reserve" aria-hidden="true">
+          Pause text
+        </span>
       ) : null}
     </span>
   );

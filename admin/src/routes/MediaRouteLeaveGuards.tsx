@@ -5,7 +5,10 @@ import { finishVideoUpload } from "../lib/upload-router";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 
-export function DeferredMediaTransferGuard({ videoActive, onDiscardVideo }: {
+export function DeferredMediaTransferGuard({
+  videoActive,
+  onDiscardVideo,
+}: {
   videoActive: boolean;
   onDiscardVideo: () => void;
 }) {
@@ -18,16 +21,19 @@ export function DeferredMediaTransferGuard({ videoActive, onDiscardVideo }: {
     event.preventDefault();
     event.returnValue = "";
   });
-  const blocker = useBlocker(({ nextLocation }) =>
-    videoActive && parseMediaWorkspacePath(nextLocation.pathname).kind === "not-found");
+  const blocker = useBlocker(
+    ({ nextLocation }) => videoActive && parseMediaWorkspacePath(nextLocation.pathname).kind === "not-found",
+  );
   if (blocker.state !== "blocked") return null;
-  return <LeaveGuardDialog
-    onConfirm={() => {
-      onDiscardVideo();
-      blocker.proceed();
-    }}
-    onCancel={() => blocker.reset()}
-  />;
+  return (
+    <LeaveGuardDialog
+      onConfirm={() => {
+        onDiscardVideo();
+        blocker.proceed();
+      }}
+      onCancel={() => blocker.reset()}
+    />
+  );
 }
 
 export function RoutedVideoLeaveGuard() {
@@ -42,11 +48,13 @@ export function RoutedVideoLeaveGuard() {
   const hasUnsavedWork = useCallback(() => true, []);
   useRegisterExitGuard({ saving: false, hasUnsavedWork });
   if (blocker.state !== "blocked") return null;
-  return <LeaveGuardDialog
-    onConfirm={() => {
-      finishVideoUpload();
-      blocker.proceed();
-    }}
-    onCancel={() => blocker.reset()}
-  />;
+  return (
+    <LeaveGuardDialog
+      onConfirm={() => {
+        finishVideoUpload();
+        blocker.proceed();
+      }}
+      onCancel={() => blocker.reset()}
+    />
+  );
 }

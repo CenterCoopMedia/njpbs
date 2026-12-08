@@ -13,17 +13,12 @@ export function StaffRoute() {
   const { principal } = useShell();
   const canManage = canManageRoles(principal);
   return (
-    <RequireCapability
-      allowed={canViewUsers}
-      notice="Staff access isn't available for your account."
-    >
+    <RequireCapability allowed={canViewUsers} notice="Staff access isn't available for your account.">
       <div className="staff-access-route">
         <header className="staff-access-overview">
           <div>
             <h2>Staff access</h2>
-            <p>
-              Review staff access and sign-in. Change one account at a time.
-            </p>
+            <p>Review staff access and sign-in. Change one account at a time.</p>
           </div>
           <dl className="staff-access-model" aria-label="Access model">
             <div>
