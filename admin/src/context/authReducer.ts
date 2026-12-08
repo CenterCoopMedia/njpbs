@@ -56,9 +56,7 @@ export function authReducer(_state: AuthState, action: AuthAction): AuthState {
     case "loading":
       return { status: "loading", stage: action.stage };
     case "signed-out":
-      return action.sessionEnded
-        ? { status: "signed-out", sessionEnded: true }
-        : { status: "signed-out" };
+      return action.sessionEnded ? { status: "signed-out", sessionEnded: true } : { status: "signed-out" };
     case "email-unverified":
       return {
         status: "email-unverified",

@@ -44,11 +44,11 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run functions:build
-      - name: Check Admin hook formatting
+      - name: Check Admin formatting
         if: matrix.shard == 1
         run: |
           if ! npm run format:admin:check; then
-            echo '::error::Run npm run format:admin to fix Admin hook formatting.'
+            echo '::error::Run npm run format:admin to fix Admin formatting.'
             exit 1
           fi
       - name: Admin build

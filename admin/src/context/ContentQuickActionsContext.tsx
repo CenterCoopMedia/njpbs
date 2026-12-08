@@ -1,26 +1,9 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "./AuthContext";
-import {
-  cmsGetContent,
-  cmsSaveContent,
-  cmsTransitionContent,
-  type LifecycleAction,
-} from "../lib/functions";
+import { cmsGetContent, cmsSaveContent, cmsTransitionContent, type LifecycleAction } from "../lib/functions";
 import type { ExitSaveOutcome } from "../lib/exit-save";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
-import {
-  publicPage,
-  type PublicPageId,
-} from "../../../packages/content-core/src/public-pages";
+import { publicPage, type PublicPageId } from "../../../packages/content-core/src/public-pages";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 
 export interface ContentQuickActionsApi {
@@ -31,10 +14,7 @@ export interface ContentQuickActionsApi {
     values: { title: string; description: string },
     baseVersion: number,
   ) => Promise<Record<string, unknown>>;
-  loadRecord: (
-    kind: RecordKind,
-    recordId: string,
-  ) => Promise<Record<string, unknown> | null>;
+  loadRecord: (kind: RecordKind, recordId: string) => Promise<Record<string, unknown> | null>;
   saveRecordMetadata: (
     kind: RecordKind,
     recordId: string,
@@ -69,12 +49,9 @@ interface ContentQuickEditGuardRegistry {
   unregister: (id: symbol) => void;
 }
 
-const ContentQuickActionsContext =
-  createContext<ContentQuickActionsApi | null>(null);
-const ContentQuickEditGuardRegistryContext =
-  createContext<ContentQuickEditGuardRegistry | null>(null);
-const ContentQuickEditGuardStateContext =
-  createContext<ContentQuickEditGuardState | null>(null);
+const ContentQuickActionsContext = createContext<ContentQuickActionsApi | null>(null);
+const ContentQuickEditGuardRegistryContext = createContext<ContentQuickEditGuardRegistry | null>(null);
+const ContentQuickEditGuardStateContext = createContext<ContentQuickEditGuardState | null>(null);
 
 const EMPTY_QUICK_EDIT_GUARD: ContentQuickEditGuardState = {
   dirty: false,
@@ -84,20 +61,15 @@ const EMPTY_QUICK_EDIT_GUARD: ContentQuickEditGuardState = {
 };
 
 function ContentQuickEditGuardProvider({ children }: { children: ReactNode }) {
-  const [contracts, setContracts] = useState(
-    () => new Map<symbol, ContentQuickEditGuardContract>(),
-  );
+  const [contracts, setContracts] = useState(() => new Map<symbol, ContentQuickEditGuardContract>());
 
-  const register = useCallback(
-    (id: symbol, contract: ContentQuickEditGuardContract) => {
-      setContracts((current) => {
-        const next = new Map(current);
-        next.set(id, contract);
-        return next;
-      });
-    },
-    [],
-  );
+  const register = useCallback((id: symbol, contract: ContentQuickEditGuardContract) => {
+    setContracts((current) => {
+      const next = new Map(current);
+      next.set(id, contract);
+      return next;
+    });
+  }, []);
 
   const unregister = useCallback((id: symbol) => {
     setContracts((current) => {
@@ -108,10 +80,7 @@ function ContentQuickEditGuardProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const registry = useMemo(
-    () => ({ register, unregister }),
-    [register, unregister],
-  );
+  const registry = useMemo(() => ({ register, unregister }), [register, unregister]);
 
   const state = useMemo<ContentQuickEditGuardState>(() => {
     const active = [...contracts.values()];
@@ -148,9 +117,7 @@ function ContentQuickEditGuardProvider({ children }: { children: ReactNode }) {
 
   return (
     <ContentQuickEditGuardRegistryContext.Provider value={registry}>
-      <ContentQuickEditGuardStateContext.Provider value={state}>
-        {children}
-      </ContentQuickEditGuardStateContext.Provider>
+      <ContentQuickEditGuardStateContext.Provider value={state}>{children}</ContentQuickEditGuardStateContext.Provider>
     </ContentQuickEditGuardRegistryContext.Provider>
   );
 }
@@ -183,9 +150,7 @@ export function useContentQuickEditGuard(): ContentQuickEditGuardState {
   return useContext(ContentQuickEditGuardStateContext) ?? EMPTY_QUICK_EDIT_GUARD;
 }
 
-export function useRegisterContentQuickEditGuard(
-  contract: ContentQuickEditGuardContract,
-): void {
+export function useRegisterContentQuickEditGuard(contract: ContentQuickEditGuardContract): void {
   const registry = useContext(ContentQuickEditGuardRegistryContext);
   const idRef = useRef<symbol>(Symbol("content-quick-edit"));
   const latestRef = useRef(contract);
@@ -255,12 +220,7 @@ export function ContentQuickActionsProvider({ children }: { children: ReactNode 
         if (!response.found || !response.document) return null;
         return response.document.type === kind ? response.document : null;
       },
-      saveRecordMetadata: async (
-        kind,
-        recordId,
-        values,
-        baseVersion,
-      ) => {
+      saveRecordMetadata: async (kind, recordId, values, baseVersion) => {
         const idToken = await getIdToken();
         const response = await cmsSaveContent(idToken, {
           collection: "cmsPosts",
@@ -282,9 +242,5 @@ export function ContentQuickActionsProvider({ children }: { children: ReactNode 
     };
   }, [getIdToken, state]);
 
-  return (
-    <ContentQuickActionsBoundary value={value}>
-      {children}
-    </ContentQuickActionsBoundary>
-  );
+  return <ContentQuickActionsBoundary value={value}>{children}</ContentQuickActionsBoundary>;
 }

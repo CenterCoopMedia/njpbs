@@ -14,7 +14,13 @@ export const MediaDialogContext = createContext<{
   commandsTarget: HTMLDivElement | null;
   navigation?: MediaDialogNavigation;
   compactActions: boolean;
-}>({ actionsInHeader: false, noticeTarget: null, contextActionsTarget: null, commandsTarget: null, compactActions: false });
+}>({
+  actionsInHeader: false,
+  noticeTarget: null,
+  contextActionsTarget: null,
+  commandsTarget: null,
+  compactActions: false,
+});
 
 /** Keep an owner's existing prompt outside the scrolling media body. */
 export function MediaDialogNotice({ children }: { children: ReactNode }) {

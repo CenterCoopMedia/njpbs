@@ -1,5 +1,17 @@
 import { EditorTextHistoryProvider } from "./EditorTextHistory";
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type Dispatch, type SetStateAction } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { readLayoutDisclosure, writeLayoutDisclosure } from "../lib/layout-preferences";
 import { readStoredInspectorWidth, rootFontSize, type InspectorWidthBounds } from "../lib/inspector-width";
 import { useStoredState } from "../lib/use-stored-state";
@@ -74,13 +86,26 @@ export function EditorWorkspaceViewProvider({ kind, children }: { kind: EditorKi
   const [historyTarget, setHistoryTarget] = useState<HTMLDivElement | null>(null);
   const [formattingTarget, setFormattingTarget] = useState<HTMLDivElement | null>(null);
   const [specialSelection, setSpecialSelection] = useState<"home-hero" | null>(null);
-  useLayoutEffect(() => { setArranging(false); setFocusWriting(false); setHistoryOpen(false); setSpecialSelection(null); }, [kind, documentIdentity]);
+  useLayoutEffect(() => {
+    setArranging(false);
+    setFocusWriting(false);
+    setHistoryOpen(false);
+    setSpecialSelection(null);
+  }, [kind, documentIdentity]);
   const [workspace, setWorkspaceElement] = useState<HTMLDivElement | null>(null);
   const [chrome, setChromeElement] = useState<HTMLDivElement | null>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(() => Math.max(0, window.innerWidth - 60));
   const [remPixels, setRemPixels] = useState(rootFontSize);
-  const [preferredOutlineWidth, setOutlineWidth] = useStoredState(`cms.inspector.editor-${kind}.outline.width`, kind === "post" ? readPostOutlineWidth : readOutlineWidth, serializeWidth);
-  const [preferredDetailsWidth, setDetailsWidth] = useStoredState(`cms.inspector.editor-${kind}.details.width`, readDetailsWidth, serializeWidth);
+  const [preferredOutlineWidth, setOutlineWidth] = useStoredState(
+    `cms.inspector.editor-${kind}.outline.width`,
+    kind === "post" ? readPostOutlineWidth : readOutlineWidth,
+    serializeWidth,
+  );
+  const [preferredDetailsWidth, setDetailsWidth] = useStoredState(
+    `cms.inspector.editor-${kind}.details.width`,
+    readDetailsWidth,
+    serializeWidth,
+  );
   const phone = workspaceWidth < 720;
   const [requested, setRequested] = useState(() => ({
     outline: window.innerWidth - 60 >= 720 && !readLayoutDisclosure("outline", undefined, false),
@@ -90,10 +115,15 @@ export function EditorWorkspaceViewProvider({ kind, children }: { kind: EditorKi
   const retainedPanes = useRef({ outline: 0, details: 0 });
   const retainPane = useCallback((pane: Pane) => {
     retainedPanes.current[pane] += 1;
-    return () => { retainedPanes.current[pane] -= 1; };
+    return () => {
+      retainedPanes.current[pane] -= 1;
+    };
   }, []);
   const [detailsTab, setDetailsTab] = useState<EditorDetailsTab>(kind === "post" ? "document" : "selection");
-  useLayoutEffect(() => { setArranging(false); setDetailsTab(kind === "post" ? "document" : "selection"); }, [kind, documentIdentity]);
+  useLayoutEffect(() => {
+    setArranging(false);
+    setDetailsTab(kind === "post" ? "document" : "selection");
+  }, [kind, documentIdentity]);
   const outlineTrigger = useRef<HTMLButtonElement>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const [outlineTarget, setOutlineTarget] = useState<HTMLDivElement | null>(null);
@@ -109,7 +139,10 @@ export function EditorWorkspaceViewProvider({ kind, children }: { kind: EditorKi
       const width = workspace.getBoundingClientRect().width;
       const height = chrome.getBoundingClientRect().height;
       setRemPixels(rootFontSize());
-      if (width > 0 && width !== measuredWidth) { measuredWidth = width; setWorkspaceWidth(width); }
+      if (width > 0 && width !== measuredWidth) {
+        measuredWidth = width;
+        setWorkspaceWidth(width);
+      }
       if (height !== measuredHeight) {
         measuredHeight = height;
         workspace.style.setProperty("--editor-chrome-height", `${height}px`);
@@ -133,28 +166,59 @@ export function EditorWorkspaceViewProvider({ kind, children }: { kind: EditorKi
   useLayoutEffect(() => {
     if (previousPhone.current !== phone) {
       const held = retainedPanes.current.details ? "details" : retainedPanes.current.outline ? "outline" : null;
-      setRequested(current => ({ ...(phone ? { outline: false, details: false } : {
-        outline: !readLayoutDisclosure("outline", undefined, false),
-        details: !readLayoutDisclosure("inspector"),
-      }), ...(held ? { [held]: current[held] } : {}) }));
+      setRequested((current) => ({
+        ...(phone
+          ? { outline: false, details: false }
+          : {
+              outline: !readLayoutDisclosure("outline", undefined, false),
+              details: !readLayoutDisclosure("inspector"),
+            }),
+        ...(held ? { [held]: current[held] } : {}),
+      }));
       if (held) setLastPane(held);
       previousPhone.current = phone;
     }
   }, [phone]);
 
-  const bothFit = !phone && workspaceWidth >= Math.max(kind === "post" ? 1220 : 1240, (OUTLINE_WIDTH.min + DETAILS_WIDTH.min) * remPixels + 640);
-  const outlineOpen = Boolean(kind && !focusWriting && !arranging && requested.outline && (bothFit || !requested.details || lastPane === "outline"));
-  const detailsOpen = Boolean(kind && !focusWriting && requested.details && (bothFit || !requested.outline || lastPane === "details"));
+  const bothFit =
+    !phone &&
+    workspaceWidth >=
+      Math.max(kind === "post" ? 1220 : 1240, (OUTLINE_WIDTH.min + DETAILS_WIDTH.min) * remPixels + 640);
+  const outlineOpen = Boolean(
+    kind &&
+    !focusWriting &&
+    !arranging &&
+    requested.outline &&
+    (bothFit || !requested.details || lastPane === "outline"),
+  );
+  const detailsOpen = Boolean(
+    kind && !focusWriting && requested.details && (bothFit || !requested.outline || lastPane === "details"),
+  );
   // Keep the saved preference when a smaller workspace temporarily limits the pane.
   const paneBudget = Math.floor(((workspaceWidth - 640) / remPixels) * 4) / 4;
-  const outlineWidth = Math.min(preferredOutlineWidth, Math.max(OUTLINE_WIDTH.min, paneBudget - (detailsOpen ? DETAILS_WIDTH.min : 0)));
-  const detailsWidth = Math.min(preferredDetailsWidth, Math.max(DETAILS_WIDTH.min, paneBudget - (outlineOpen ? outlineWidth : 0)));
-  const outlineWidthBounds = useMemo(() => ({ ...OUTLINE_WIDTH, defaultWidth: kind === "post" ? POST_OUTLINE_WIDTH.defaultWidth : OUTLINE_WIDTH.defaultWidth,
-    max: Math.max(OUTLINE_WIDTH.min, Math.min(OUTLINE_WIDTH.max, paneBudget - (detailsOpen ? detailsWidth : 0))),
-  }), [detailsOpen, detailsWidth, kind, paneBudget]);
-  const detailsWidthBounds = useMemo(() => ({ ...DETAILS_WIDTH,
-    max: Math.max(DETAILS_WIDTH.min, Math.min(DETAILS_WIDTH.max, paneBudget - (outlineOpen ? outlineWidth : 0))),
-  }), [outlineOpen, outlineWidth, paneBudget]);
+  const outlineWidth = Math.min(
+    preferredOutlineWidth,
+    Math.max(OUTLINE_WIDTH.min, paneBudget - (detailsOpen ? DETAILS_WIDTH.min : 0)),
+  );
+  const detailsWidth = Math.min(
+    preferredDetailsWidth,
+    Math.max(DETAILS_WIDTH.min, paneBudget - (outlineOpen ? outlineWidth : 0)),
+  );
+  const outlineWidthBounds = useMemo(
+    () => ({
+      ...OUTLINE_WIDTH,
+      defaultWidth: kind === "post" ? POST_OUTLINE_WIDTH.defaultWidth : OUTLINE_WIDTH.defaultWidth,
+      max: Math.max(OUTLINE_WIDTH.min, Math.min(OUTLINE_WIDTH.max, paneBudget - (detailsOpen ? detailsWidth : 0))),
+    }),
+    [detailsOpen, detailsWidth, kind, paneBudget],
+  );
+  const detailsWidthBounds = useMemo(
+    () => ({
+      ...DETAILS_WIDTH,
+      max: Math.max(DETAILS_WIDTH.min, Math.min(DETAILS_WIDTH.max, paneBudget - (outlineOpen ? outlineWidth : 0))),
+    }),
+    [outlineOpen, outlineWidth, paneBudget],
+  );
 
   useLayoutEffect(() => {
     if (!workspace) return;
@@ -169,31 +233,111 @@ export function EditorWorkspaceViewProvider({ kind, children }: { kind: EditorKi
     if (pane === "outline") setArranging(false);
     setFocusWriting(false);
     setHistoryOpen(false);
-    setRequested(current => ({ ...current, [pane]: true }));
+    setRequested((current) => ({ ...current, [pane]: true }));
     setLastPane(pane);
     if (tab) setDetailsTab(tab);
     writeLayoutDisclosure(pane === "details" ? "inspector" : "outline", false);
   }, []);
   const closePane = useCallback((pane: Pane, returnFocus = true) => {
-    setRequested(current => ({ ...current, [pane]: false }));
+    setRequested((current) => ({ ...current, [pane]: false }));
     writeLayoutDisclosure(pane === "details" ? "inspector" : "outline", true);
-    if (returnFocus) requestAnimationFrame(() => (pane === "outline" ? outlineTrigger : detailsTrigger).current?.focus({ preventScroll: true }));
+    if (returnFocus)
+      requestAnimationFrame(() =>
+        (pane === "outline" ? outlineTrigger : detailsTrigger).current?.focus({ preventScroll: true }),
+      );
   }, []);
-  const togglePane = useCallback((pane: Pane) => {
-    if (pane === "outline" ? outlineOpen : detailsOpen) closePane(pane);
-    else openPane(pane);
-  }, [outlineOpen, detailsOpen, closePane, openPane]);
+  const togglePane = useCallback(
+    (pane: Pane) => {
+      if (pane === "outline" ? outlineOpen : detailsOpen) closePane(pane);
+      else openPane(pane);
+    },
+    [outlineOpen, detailsOpen, closePane, openPane],
+  );
 
-  const value = useMemo<EditorWorkspaceView>(() => ({
-    arranging, setArranging, focusWriting, setFocusWriting, historyOpen, setHistoryOpen, historyAvailable, setHistoryAvailable, historyTarget, setHistoryTarget, formattingTarget, setFormattingTarget, specialSelection, setSpecialSelection,
-    kind, setDocumentIdentity, phone, workspaceWidth, outlineWidth, detailsWidth, outlineWidthBounds, detailsWidthBounds, setOutlineWidth, setDetailsWidth, outlineOpen, detailsOpen, detailsTab, setDetailsTab,
-    openPane, closePane, togglePane, retainPane, outlineTrigger, detailsTrigger,
-    outlineTarget, documentTarget, selectionTarget, editingTarget,
-    setOutlineTarget, setDocumentTarget, setSelectionTarget, setEditingTarget,
-    setWorkspaceElement, setChromeElement,
-  }), [arranging, focusWriting, historyOpen, historyAvailable, historyTarget, formattingTarget, specialSelection, kind, phone, workspaceWidth, outlineWidth, detailsWidth, outlineWidthBounds, detailsWidthBounds, setOutlineWidth, setDetailsWidth, outlineOpen, detailsOpen, detailsTab, openPane, closePane, togglePane, retainPane,
-    outlineTarget, documentTarget, selectionTarget, editingTarget]);
-  return <EditorTextHistoryProvider><Context.Provider value={value}>{children}</Context.Provider></EditorTextHistoryProvider>;
+  const value = useMemo<EditorWorkspaceView>(
+    () => ({
+      arranging,
+      setArranging,
+      focusWriting,
+      setFocusWriting,
+      historyOpen,
+      setHistoryOpen,
+      historyAvailable,
+      setHistoryAvailable,
+      historyTarget,
+      setHistoryTarget,
+      formattingTarget,
+      setFormattingTarget,
+      specialSelection,
+      setSpecialSelection,
+      kind,
+      setDocumentIdentity,
+      phone,
+      workspaceWidth,
+      outlineWidth,
+      detailsWidth,
+      outlineWidthBounds,
+      detailsWidthBounds,
+      setOutlineWidth,
+      setDetailsWidth,
+      outlineOpen,
+      detailsOpen,
+      detailsTab,
+      setDetailsTab,
+      openPane,
+      closePane,
+      togglePane,
+      retainPane,
+      outlineTrigger,
+      detailsTrigger,
+      outlineTarget,
+      documentTarget,
+      selectionTarget,
+      editingTarget,
+      setOutlineTarget,
+      setDocumentTarget,
+      setSelectionTarget,
+      setEditingTarget,
+      setWorkspaceElement,
+      setChromeElement,
+    }),
+    [
+      arranging,
+      focusWriting,
+      historyOpen,
+      historyAvailable,
+      historyTarget,
+      formattingTarget,
+      specialSelection,
+      kind,
+      phone,
+      workspaceWidth,
+      outlineWidth,
+      detailsWidth,
+      outlineWidthBounds,
+      detailsWidthBounds,
+      setOutlineWidth,
+      setDetailsWidth,
+      outlineOpen,
+      detailsOpen,
+      detailsTab,
+      openPane,
+      closePane,
+      togglePane,
+      retainPane,
+      outlineTarget,
+      documentTarget,
+      selectionTarget,
+      editingTarget,
+    ],
+  );
+  return (
+    <EditorTextHistoryProvider>
+      <Context.Provider value={value}>{children}</Context.Provider>
+    </EditorTextHistoryProvider>
+  );
 }
 
-export function useEditorWorkspaceView() { return useContext(Context); }
+export function useEditorWorkspaceView() {
+  return useContext(Context);
+}

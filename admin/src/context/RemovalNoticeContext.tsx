@@ -16,18 +16,8 @@ export type RemovalReporter = (itemName: string) => void;
 const ignoreRemoval: RemovalReporter = () => {};
 const RemovalNoticeContext = createContext<RemovalReporter>(ignoreRemoval);
 
-export function RemovalNoticeProvider({
-  children,
-  value,
-}: {
-  children: ReactNode;
-  value: RemovalReporter;
-}) {
-  return (
-    <RemovalNoticeContext.Provider value={value}>
-      {children}
-    </RemovalNoticeContext.Provider>
-  );
+export function RemovalNoticeProvider({ children, value }: { children: ReactNode; value: RemovalReporter }) {
+  return <RemovalNoticeContext.Provider value={value}>{children}</RemovalNoticeContext.Provider>;
 }
 
 // Report that an item was just removed, naming it the way `destructive-actions` names things

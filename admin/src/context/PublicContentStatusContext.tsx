@@ -8,8 +8,14 @@ import {
   type PublicContentRoute,
   type PublicPageStatus,
 } from "../lib/public-content-status";
-import { cmsGetPublicationStatus, cmsRetryPublication, cmsRecheckPublication,
-  type PublicationRecheckResult, type ContentPublicationMetadata, type SaveCollection } from "../lib/functions";
+import {
+  cmsGetPublicationStatus,
+  cmsRetryPublication,
+  cmsRecheckPublication,
+  type PublicationRecheckResult,
+  type ContentPublicationMetadata,
+  type SaveCollection,
+} from "../lib/functions";
 
 interface PublicStatus {
   state: "checking" | "current" | "unavailable";
@@ -20,11 +26,25 @@ const PublicContentStatusContext = createContext<PublicStatus | null>(null);
 const PublicContentStatusControlContext = createContext<{
   subscribe: () => () => void;
 } | null>(null);
-type MetadataResult = { data: ContentPublicationMetadata | null; unavailable: boolean;
-  publicPage?: PublicPageStatus; publicPageChecking?: boolean;
-  lastRecheck?: PublicationRecheckResult; lastRecheckSourceVersion?: number | null };
-interface WatchedRecord { collection: SaveCollection; id: string; count: number; loading: boolean; poll: boolean;
-  pageRetried?: boolean; pageCheckedAt?: number; probing?: boolean; queued?: boolean }
+type MetadataResult = {
+  data: ContentPublicationMetadata | null;
+  unavailable: boolean;
+  publicPage?: PublicPageStatus;
+  publicPageChecking?: boolean;
+  lastRecheck?: PublicationRecheckResult;
+  lastRecheckSourceVersion?: number | null;
+};
+interface WatchedRecord {
+  collection: SaveCollection;
+  id: string;
+  count: number;
+  loading: boolean;
+  poll: boolean;
+  pageRetried?: boolean;
+  pageCheckedAt?: number;
+  probing?: boolean;
+  queued?: boolean;
+}
 // The public projection of an unowned Page can change without a CMS or inventory change.
 const PAGE_RECHECK_MS = 60_000;
 const PublicationMetadataContext = createContext<{
@@ -39,7 +59,10 @@ function startInterval(callback: () => void, intervalMs = 5_000) {
   return window.setInterval(callback, intervalMs);
 }
 
-export function PublicContentStatusProvider({ children, getIdToken }: {
+export function PublicContentStatusProvider({
+  children,
+  getIdToken,
+}: {
   children: ReactNode;
   getIdToken?: () => Promise<string>;
 }) {
@@ -55,94 +78,134 @@ export function PublicContentStatusProvider({ children, getIdToken }: {
     };
   }, []);
   const control = useMemo(() => ({ subscribe }), [subscribe]);
-  const readMetadata = useCallback(async function read(record: WatchedRecord, queue = record.probing): Promise<void> {
-    if (record.loading && queue) record.queued = true;
-    if (!getIdToken || record.loading || document.visibilityState === "hidden") return;
-    const identity = `${record.collection}/${record.id}`;
-    record.loading = true;
-    const controller = new AbortController();
-    let timeout = window.setTimeout(() => controller.abort(), 8_000);
-    try {
-      const response = await cmsGetPublicationStatus(await getIdToken(), {
-        collection: record.collection, id: record.id,
-      }, controller.signal);
-      window.clearTimeout(timeout);
-      if (!response.publication) throw new Error("Publication status is unavailable.");
-      const publication = response.publication;
-      const pagePath = record.collection === "cmsPages" && publication.publicationTransport !== "page-no-build-v1"
-        ? publication.pagePublicPath : undefined;
-      if (!pagePath) record.pageCheckedAt = undefined;
-      record.poll = response.publication.postProofPending === true ||
-        response.publication.recordPublication?.status === "pending" ||
-        ["reserved", "pending", "publishing", "unavailable"].includes(response.publication.queueStatus ?? "");
-      if (watched.current.get(identity) === record) {
-        setRecords((previous) => {
-          const old = previous[identity];
-          const operationId = publication.publicBuildQueueId ?? publication.recheckQueueId ??
-            publication.postProofQueueId ?? publication.pageReceipt?.operationId;
-          const retainOutcome = old?.lastRecheck && old.lastRecheckSourceVersion === publication.publishedSourceVersion &&
-            (!operationId || operationId === old.lastRecheck.queueId);
-          const publicPage = !old?.unavailable && old?.data?.pagePublicPath === publication.pagePublicPath &&
-            old?.data?.publiclyVisible === publication.publiclyVisible &&
-            old?.data?.publishedSourceVersion === publication.publishedSourceVersion ? old?.publicPage : undefined;
-          return { ...previous, [identity]: { data: publication, unavailable: false,
-            publicPage: pagePath ? publicPage : undefined, publicPageChecking: Boolean(pagePath),
-            ...(retainOutcome ? { lastRecheck: old.lastRecheck, lastRecheckSourceVersion: old.lastRecheckSourceVersion } : {}) } };
-        });
-      }
-      if (pagePath && watched.current.get(identity) === record) {
-        record.probing = true;
-        timeout = window.setTimeout(() => controller.abort(), PUBLIC_PAGE_STATUS_TIMEOUT_MS);
-        const publicPage = await loadPublicPageStatus(pagePath, record.id, controller.signal);
-        record.pageCheckedAt = Date.now();
-        if (publicPage) record.pageRetried = false;
-        else if (!record.poll && !record.pageRetried) {
-          record.pageRetried = true;
-          record.poll = true;
-        }
+  const readMetadata = useCallback(
+    async function read(record: WatchedRecord, queue = record.probing): Promise<void> {
+      if (record.loading && queue) record.queued = true;
+      if (!getIdToken || record.loading || document.visibilityState === "hidden") return;
+      const identity = `${record.collection}/${record.id}`;
+      record.loading = true;
+      const controller = new AbortController();
+      let timeout = window.setTimeout(() => controller.abort(), 8_000);
+      try {
+        const response = await cmsGetPublicationStatus(
+          await getIdToken(),
+          {
+            collection: record.collection,
+            id: record.id,
+          },
+          controller.signal,
+        );
+        window.clearTimeout(timeout);
+        if (!response.publication) throw new Error("Publication status is unavailable.");
+        const publication = response.publication;
+        const pagePath =
+          record.collection === "cmsPages" && publication.publicationTransport !== "page-no-build-v1"
+            ? publication.pagePublicPath
+            : undefined;
+        if (!pagePath) record.pageCheckedAt = undefined;
+        record.poll =
+          response.publication.postProofPending === true ||
+          response.publication.recordPublication?.status === "pending" ||
+          ["reserved", "pending", "publishing", "unavailable"].includes(response.publication.queueStatus ?? "");
         if (watched.current.get(identity) === record) {
-          setRecords(previous => ({ ...previous, [identity]: { ...previous[identity], publicPage, publicPageChecking: false } }));
+          setRecords((previous) => {
+            const old = previous[identity];
+            const operationId =
+              publication.publicBuildQueueId ??
+              publication.recheckQueueId ??
+              publication.postProofQueueId ??
+              publication.pageReceipt?.operationId;
+            const retainOutcome =
+              old?.lastRecheck &&
+              old.lastRecheckSourceVersion === publication.publishedSourceVersion &&
+              (!operationId || operationId === old.lastRecheck.queueId);
+            const publicPage =
+              !old?.unavailable &&
+              old?.data?.pagePublicPath === publication.pagePublicPath &&
+              old?.data?.publiclyVisible === publication.publiclyVisible &&
+              old?.data?.publishedSourceVersion === publication.publishedSourceVersion
+                ? old?.publicPage
+                : undefined;
+            return {
+              ...previous,
+              [identity]: {
+                data: publication,
+                unavailable: false,
+                publicPage: pagePath ? publicPage : undefined,
+                publicPageChecking: Boolean(pagePath),
+                ...(retainOutcome
+                  ? { lastRecheck: old.lastRecheck, lastRecheckSourceVersion: old.lastRecheckSourceVersion }
+                  : {}),
+              },
+            };
+          });
         }
+        if (pagePath && watched.current.get(identity) === record) {
+          record.probing = true;
+          timeout = window.setTimeout(() => controller.abort(), PUBLIC_PAGE_STATUS_TIMEOUT_MS);
+          const publicPage = await loadPublicPageStatus(pagePath, record.id, controller.signal);
+          record.pageCheckedAt = Date.now();
+          if (publicPage) record.pageRetried = false;
+          else if (!record.poll && !record.pageRetried) {
+            record.pageRetried = true;
+            record.poll = true;
+          }
+          if (watched.current.get(identity) === record) {
+            setRecords((previous) => ({
+              ...previous,
+              [identity]: { ...previous[identity], publicPage, publicPageChecking: false },
+            }));
+          }
+        }
+      } catch {
+        record.poll = true;
+        if (watched.current.get(identity) === record) {
+          setRecords((previous) => ({
+            ...previous,
+            [identity]: {
+              ...previous[identity],
+              data: previous[identity]?.data ?? null,
+              unavailable: true,
+            },
+          }));
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        record.loading = false;
+        record.probing = false;
       }
-    } catch {
-      record.poll = true;
-      if (watched.current.get(identity) === record) {
-        setRecords((previous) => ({ ...previous, [identity]: {
-          ...previous[identity], data: previous[identity]?.data ?? null, unavailable: true,
-        } }));
+      if (record.queued && watched.current.get(identity) === record) {
+        record.queued = false;
+        await read(record);
       }
-    } finally {
-      window.clearTimeout(timeout);
-      record.loading = false;
-      record.probing = false;
-    }
-    if (record.queued && watched.current.get(identity) === record) {
-      record.queued = false;
-      await read(record);
-    }
-  }, [getIdToken]);
-  const watch = useCallback((collection: SaveCollection, id: string) => {
-    const identity = `${collection}/${id}`;
-    let record = watched.current.get(identity);
-    if (record) record.count += 1;
-    else {
-      record = { collection, id, count: 1, loading: false, poll: true };
-      watched.current.set(identity, record);
-    }
-    void readMetadata(record);
-    const entry = record;
-    return () => {
-      entry.count -= 1;
-      if (!entry.count) {
-        watched.current.delete(identity);
-        setRecords((previous) => {
-          const next = { ...previous };
-          delete next[identity];
-          return next;
-        });
+    },
+    [getIdToken],
+  );
+  const watch = useCallback(
+    (collection: SaveCollection, id: string) => {
+      const identity = `${collection}/${id}`;
+      let record = watched.current.get(identity);
+      if (record) record.count += 1;
+      else {
+        record = { collection, id, count: 1, loading: false, poll: true };
+        watched.current.set(identity, record);
       }
-    };
-  }, [readMetadata]);
+      void readMetadata(record);
+      const entry = record;
+      return () => {
+        entry.count -= 1;
+        if (!entry.count) {
+          watched.current.delete(identity);
+          setRecords((previous) => {
+            const next = { ...previous };
+            delete next[identity];
+            return next;
+          });
+        }
+      };
+    },
+    [readMetadata],
+  );
   useEffect(() => {
     const refresh = (pendingOnly = false) => {
       if (document.visibilityState === "hidden") return;
@@ -174,30 +237,40 @@ export function PublicContentStatusProvider({ children, getIdToken }: {
       watched.current.clear();
     };
   }, [readMetadata]);
-  const retry = useCallback(async (request: Parameters<typeof cmsRetryPublication>[1]) => {
-    if (!getIdToken) throw new Error("Sign in before retrying publication.");
-    await cmsRetryPublication(await getIdToken(), request);
-    const record = watched.current.get(`${request.collection}/${request.id}`);
-    if (record) await readMetadata(record, true);
-  }, [getIdToken, readMetadata]);
-  const recheck = useCallback(async (queueId: string, collection: SaveCollection, id: string) => {
-    if (!getIdToken) throw new Error("Sign in before checking publication.");
-    const result = await cmsRecheckPublication(await getIdToken(), queueId);
-    const identity = `${collection}/${id}`;
-    if (watched.current.has(identity)) setRecords(previous => ({ ...previous,
-      [identity]: { ...previous[identity], lastRecheck: result,
-        lastRecheckSourceVersion: previous[identity]?.data?.publishedSourceVersion } }));
-    const record = watched.current.get(identity);
-    if (record) await readMetadata(record, true);
-    return result;
-  }, [getIdToken, readMetadata]);
+  const retry = useCallback(
+    async (request: Parameters<typeof cmsRetryPublication>[1]) => {
+      if (!getIdToken) throw new Error("Sign in before retrying publication.");
+      await cmsRetryPublication(await getIdToken(), request);
+      const record = watched.current.get(`${request.collection}/${request.id}`);
+      if (record) await readMetadata(record, true);
+    },
+    [getIdToken, readMetadata],
+  );
+  const recheck = useCallback(
+    async (queueId: string, collection: SaveCollection, id: string) => {
+      if (!getIdToken) throw new Error("Sign in before checking publication.");
+      const result = await cmsRecheckPublication(await getIdToken(), queueId);
+      const identity = `${collection}/${id}`;
+      if (watched.current.has(identity))
+        setRecords((previous) => ({
+          ...previous,
+          [identity]: {
+            ...previous[identity],
+            lastRecheck: result,
+            lastRecheckSourceVersion: previous[identity]?.data?.publishedSourceVersion,
+          },
+        }));
+      const record = watched.current.get(identity);
+      if (record) await readMetadata(record, true);
+      return result;
+    },
+    [getIdToken, readMetadata],
+  );
   const metadata = useMemo(() => ({ records, watch, retry, recheck }), [records, watch, retry, recheck]);
   const watchingPublicReceipts = publicWatchers > 0;
   useEffect(() => {
     if (!watchingPublicReceipts) return;
-    setStatus((previous) => (
-      previous.state === "checking" ? previous : { ...previous, state: "checking" }
-    ));
+    setStatus((previous) => (previous.state === "checking" ? previous : { ...previous, state: "checking" }));
     let stopped = false;
     let active: AbortController | null = null;
     async function refresh() {
@@ -213,9 +286,7 @@ export function PublicContentStatusProvider({ children, getIdToken }: {
       try {
         const previous = inventory.current;
         // Release the refresh slot on abort even if the network/body read has not settled.
-        const result = await Promise.race([
-          loadPublicContentStatus(controller.signal, previous ?? undefined), aborted,
-        ]);
+        const result = await Promise.race([loadPublicContentStatus(controller.signal, previous ?? undefined), aborted]);
         if (!stopped) {
           inventory.current = result;
           setStatus((current) => ({ ...current, state: "current", routes: result.routes }));
@@ -232,8 +303,12 @@ export function PublicContentStatusProvider({ children, getIdToken }: {
         active = null;
       }
     }
-    let interval = startInterval(() => { void refresh(); }, 10_000);
-    const onFocus = () => { void refresh(); };
+    let interval = startInterval(() => {
+      void refresh();
+    }, 10_000);
+    const onFocus = () => {
+      void refresh();
+    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         window.clearInterval(interval);
@@ -242,7 +317,10 @@ export function PublicContentStatusProvider({ children, getIdToken }: {
         return;
       }
       void refresh();
-      if (!interval) interval = startInterval(() => { void refresh(); }, 10_000);
+      if (!interval)
+        interval = startInterval(() => {
+          void refresh();
+        }, 10_000);
     };
     void refresh();
     window.addEventListener("focus", onFocus);
@@ -257,11 +335,13 @@ export function PublicContentStatusProvider({ children, getIdToken }: {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [watchingPublicReceipts, readMetadata]);
-  return <PublicContentStatusContext.Provider value={status}>
-    <PublicContentStatusControlContext.Provider value={control}>
-      <PublicationMetadataContext.Provider value={metadata}>{children}</PublicationMetadataContext.Provider>
-    </PublicContentStatusControlContext.Provider>
-  </PublicContentStatusContext.Provider>;
+  return (
+    <PublicContentStatusContext.Provider value={status}>
+      <PublicContentStatusControlContext.Provider value={control}>
+        <PublicationMetadataContext.Provider value={metadata}>{children}</PublicationMetadataContext.Provider>
+      </PublicContentStatusControlContext.Provider>
+    </PublicContentStatusContext.Provider>
+  );
 }
 
 export function usePublicContentStatus(options?: { watch?: boolean }) {
@@ -282,11 +362,13 @@ export function usePublicContentRoute(collection?: SaveCollection, id?: string) 
   useEffect(() => {
     if (!collection || !id || !identity) return;
     let stopped = false;
-    void publicContentKey(collection, id).then((value) => {
-      if (!stopped) setKey({ identity, value });
-    }).catch(() => {
-      if (!stopped) setKey(null);
-    });
+    void publicContentKey(collection, id)
+      .then((value) => {
+        if (!stopped) setKey({ identity, value });
+      })
+      .catch(() => {
+        if (!stopped) setKey(null);
+      });
     return () => {
       stopped = true;
     };
