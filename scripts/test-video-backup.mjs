@@ -3,19 +3,12 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolatedEmulatorPorts } from "./firebase-emulator-config.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
-  const port = server.address().port;
-  await new Promise(resolve => server.close(resolve));
-  return port;
-}
 async function child(command, args, options) {
   const childProcess = spawn(command, args, options);
   const forward = () => childProcess.kill("SIGINT");
@@ -36,9 +29,7 @@ async function main() {
   assert(!process.env.FIRESTORE_EMULATOR_HOST, "Refusing an existing emulator target");
   const directory = await mkdtemp(join(tmpdir(), "njpbs-video-backup-"));
   const project = `demo-video-backup-${randomBytes(4).toString("hex")}`;
-  const ports = new Set();
-  while (ports.size < 4) ports.add(await freePort());
-  const [firestore, hub, logging, websocketPort] = ports;
+  const [firestore, hub, logging, websocketPort] = await isolatedEmulatorPorts(4);
   const config = join(directory, "firebase.json");
   const fixture = join(repo, "tests/fixtures/video-backup-drill.mjs");
   const startedAt = new Date().toISOString();

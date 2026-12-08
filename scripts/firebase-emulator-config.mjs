@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { createServer } from "node:net";
+
 const DEFAULT_PROJECT = "demo-njpbs";
 const MIN_PORT = 1;
 const MAX_PORT = 65_535;
@@ -111,4 +114,41 @@ export function emulatorCliArgs({
   }
 
   throw new Error('The emulator mode must be either "start" or "exec".');
+}
+
+// Ports for an isolated emulator suite must sit below every operating system's
+// ephemeral range (Linux 32768 and up, macOS and Windows 49152 and up). A port
+// taken from listen(0) is ephemeral: once the probe closes it, an outgoing
+// connection can use it as its local port. firebase-tools checks the Logging
+// port, starts Firestore, then binds the Logging WebSocket with no error
+// listener, so that collision ends the CLI with "An unexpected error has
+// occurred" (#549). Below the ephemeral range only a listener can hold a port.
+function firstEphemeralPort() {
+  try {
+    return Number(readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/)[0]);
+  } catch {
+    return 32_768;
+  }
+}
+
+function listenable(port) {
+  const server = createServer();
+  return new Promise(resolve => {
+    server.once("error", () => resolve(false));
+    server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
+  });
+}
+
+export async function isolatedEmulatorPorts(count) {
+  const first = 20_000;
+  const end = Math.min(firstEphemeralPort(), 32_768);
+  if (end - first < count) throw new Error(`The ephemeral port range starts at ${end}; isolated emulator ports need ${first} to ${first + count}.`);
+  const ports = [];
+  const start = first + Math.floor(Math.random() * (end - first));
+  for (let offset = 0; offset < end - first && ports.length < count; offset++) {
+    const port = first + ((start - first + offset) % (end - first));
+    if (await listenable(port)) ports.push(port);
+  }
+  if (ports.length < count) throw new Error(`Found ${ports.length} of ${count} free ports from ${first} to ${end - 1}.`);
+  return ports;
 }

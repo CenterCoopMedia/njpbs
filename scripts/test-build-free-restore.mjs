@@ -6,32 +6,19 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolatedEmulatorPorts } from "./firebase-emulator-config.mjs";
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-
-async function availablePort() {
-  const server = createServer();
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = server.address();
-  await new Promise(resolve => server.close(resolve));
-  return port;
-}
 
 async function run() {
   assert.equal(process.argv.length, 2, "This drill accepts no target, import or credential arguments");
   assert(!process.env.FIRESTORE_EMULATOR_HOST, "Run outside an existing emulator session");
   const directory = await mkdtemp(join(tmpdir(), "njpbs-restore-"));
   const project = `demo-njpbs-restore-${randomBytes(4).toString("hex")}`;
-  const ports = new Set();
-  while (ports.size < 4) ports.add(await availablePort());
-  const [firestore, hub, logging, websocketPort] = ports;
+  const [firestore, hub, logging, websocketPort] = await isolatedEmulatorPorts(4);
   const config = join(directory, "firebase.json");
   const backup = join(directory, "firestore-backup");
   const fixture = join(repo, "tests/fixtures/build-free-restore.mjs");
