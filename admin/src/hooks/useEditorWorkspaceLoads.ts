@@ -45,7 +45,7 @@ export function useEditorWorkspaceLoads({
     if (restorePageDraft(surface)) return;
     onPageReadStarted(surface);
     loadPage(pageId, section)
-      .then(content => {
+      .then((content) => {
         if (!cancelled) onPageRead(surface, content);
       })
       .catch((error: unknown) => {
@@ -66,7 +66,7 @@ export function useEditorWorkspaceLoads({
     if (restoreRecordDraft(addressedSurface)) return;
     onRecordReadStarted(addressedSurface);
     loadRecord(surface.record, surface.id)
-      .then(result => {
+      .then((result) => {
         if (cancelled) return;
         onRecordRead(addressedSurface, result);
       })
