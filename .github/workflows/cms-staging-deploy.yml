@@ -791,7 +791,7 @@ jobs:
             --summary "$RUNNER_TEMP/cms-public-contract-summary-preflight.json" \
             --state-directory "$RUNNER_TEMP/cms-public-contract-private" 4<<< "$CMS_PREVIEW_R2_CREDENTIAL"
       - name: Retain only the sanitized singleton contract summary
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cms-public-contract-preflight
           path: ${{ runner.temp }}/cms-public-contract-summary-preflight.json
@@ -2331,7 +2331,7 @@ jobs:
             --summary "$RUNNER_TEMP/cms-public-contract-summary-before-upload.json" \
             --state-directory "$RUNNER_TEMP/cms-public-contract-private" --previous-summary "$RUNNER_TEMP/cms-contract-proof/cms-public-contract-summary-preflight.json" 4<<< "$CMS_PREVIEW_R2_CREDENTIAL"
       - name: Retain only the sanitized singleton contract summary
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cms-public-contract-before-upload
           path: ${{ runner.temp }}/cms-public-contract-summary-before-upload.json
@@ -2482,7 +2482,7 @@ jobs:
             --summary "$RUNNER_TEMP/cms-public-contract-summary-settlement.json" \
             --state-directory "$RUNNER_TEMP/cms-public-contract-private" --previous-summary "$RUNNER_TEMP/cms-contract-proof/cms-public-contract-summary-before-upload.json" 4<<< "$CMS_PREVIEW_R2_CREDENTIAL"
       - name: Retain only the sanitized singleton contract summary
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cms-public-contract-settlement-${{ github.run_attempt }}
           path: ${{ runner.temp }}/cms-public-contract-summary-settlement.json
