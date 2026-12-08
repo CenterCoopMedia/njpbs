@@ -18,11 +18,24 @@ export const MAX_CSP_REPORT_BYTES = 16 * 1024;
 // the cap are counted in one overflow line.
 export const MAX_CSP_LOG_LINES = 20;
 
+// The browser can report element and attribute variants of the source directives.
+const CSP_EFFECTIVE_DIRECTIVES = new Set([
+  "base-uri", "child-src", "connect-src", "default-src", "font-src", "form-action",
+  "frame-ancestors", "frame-src", "img-src", "manifest-src", "media-src", "object-src",
+  "script-src", "script-src-attr", "script-src-elem", "style-src", "style-src-attr",
+  "style-src-elem", "worker-src",
+]);
+const CSP_BLOCKED_KEYWORDS = new Set(["inline", "eval", "wasm-eval", "null"]);
+const CSP_OPAQUE_SCHEMES = new Set([
+  "about:", "blob:", "chrome-extension:", "data:", "file:", "filesystem:",
+  "javascript:", "moz-extension:", "safari-web-extension:",
+]);
+
 export interface CspViolation {
   directive: string;
   blocked: string;
   page: string;
-  disposition: string;
+  disposition: "report" | "enforce";
 }
 
 // A URL reduced to its origin; keywords such as "inline" or "eval" pass through.
@@ -30,9 +43,10 @@ function originOf(value: unknown): string {
   if (typeof value !== "string" || !value) return "";
   try {
     const url = new URL(value);
-    return url.origin === "null" ? `${url.protocol}` : url.origin;
+    if (url.origin !== "null") return url.origin;
+    return CSP_OPAQUE_SCHEMES.has(url.protocol) ? url.protocol : "";
   } catch {
-    return value.slice(0, 40);
+    return CSP_BLOCKED_KEYWORDS.has(value) ? value : "";
   }
 }
 
@@ -46,21 +60,23 @@ function pageOf(value: unknown): string {
   }
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value.slice(0, 60) : "";
-}
-
-// Reduced again here: the sender is any browser. Anything else gives no violations.
+// The endpoint is public, so validate the browser's directive and disposition.
 export function cspViolations(body: unknown): CspViolation[] {
   if (!Array.isArray(body)) return [];
-  return body
-    .filter((report) => report && typeof report === "object")
-    .map((report) => ({
-      directive: text(report.directive),
+  const violations: CspViolation[] = [];
+  for (const report of body) {
+    if (!report || typeof report !== "object") continue;
+    const { directive, disposition } = report;
+    if (!CSP_EFFECTIVE_DIRECTIVES.has(directive)) continue;
+    if (disposition !== "report" && disposition !== "enforce") continue;
+    violations.push({
+      directive,
       blocked: originOf(report.blocked),
       page: pageOf(report.page),
-      disposition: text(report.disposition),
-    }));
+      disposition,
+    });
+  }
+  return violations;
 }
 
 export async function handleCspReport(

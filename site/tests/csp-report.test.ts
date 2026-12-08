@@ -86,8 +86,38 @@ describe("CSP violation collector", () => {
       page: "njpbs.org/", disposition: "report", count: 20 }]);
   });
 
+  it("discards unknown directives and dispositions in a batch with a valid violation", async () => {
+    const valid = { directive: "style-src-attr", blocked: "inline", page: "https://njpbs.org/", disposition: "enforce" };
+    const { status, logged } = await collect(post(JSON.stringify([
+      { ...valid, directive: "reader-provided text" },
+      { ...valid, disposition: "reader-provided text" },
+      { ...valid, disposition: undefined },
+      valid,
+    ])));
+    expect(status).toBe(204);
+    expect(logged).toEqual([{
+      event: "csp-violation", directive: "style-src-attr", blocked: "inline",
+      page: "njpbs.org/", disposition: "enforce", count: 1,
+    }]);
+  });
+
+  it("keeps recognized browser categories and drops arbitrary blocked text", async () => {
+    const report = { directive: "script-src-elem", page: "https://njpbs.org/", disposition: "report" };
+    const { logged } = await collect(post(JSON.stringify([
+      { ...report, blocked: "local item label" },
+      { ...report, blocked: "custom-label:local item label" },
+      { ...report, blocked: "data:text/javascript,0" },
+      { ...report, blocked: "wasm-eval" },
+    ])));
+    expect(logged.map((line) => [line.blocked, line.count])).toEqual([
+      ["", 2], ["data:", 1], ["wasm-eval", 1],
+    ]);
+  });
+
   it("bounds the log lines of one request however many distinct reports it carries", async () => {
-    const reports = Array.from({ length: 150 }, (_, i) => ({ directive: "script-src-elem", blocked: "inline", page: `https://njpbs.org/p${i}` }));
+    const reports = Array.from({ length: 150 }, (_, i) => ({
+      directive: "script-src-elem", blocked: "inline", page: `https://njpbs.org/p${i}`, disposition: "report",
+    }));
     const { status, logged } = await collect(post(JSON.stringify(reports)));
     expect(status).toBe(204);
     expect(logged).toHaveLength(MAX_CSP_LOG_LINES + 1);
