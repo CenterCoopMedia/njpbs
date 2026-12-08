@@ -14,6 +14,7 @@ import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { createDatasetDownloadReader } from "./public-dataset-download";
+import { admitReleaseAuthority, admitReleaseIngress } from "./public-release-rate-control";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
 type PublicEnv = Omit<Env, "CMS_API"> & {
@@ -58,6 +59,11 @@ export default {
 
 async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, target: Target, scheduleProof: boolean): Promise<Response> {
   const download = await createDatasetDownloadReader({ origin: target.origin, cache: caches.default,
+    admit: async viewerRequest => {
+      const deadline = performance.now() + 3_000;
+      await admitReleaseIngress(viewerRequest, env.CMS_API, deadline);
+      await admitReleaseAuthority(env.CMS_API, deadline);
+    },
     read: wanted => env.CMS_API.getDatasetDownload(wanted, target.environment), waitUntil: task => ctx.waitUntil(task) })(request);
   if (download) return download;
   const assets = (assetRequest: Request) => env.ASSETS.fetch(assetRequest);
