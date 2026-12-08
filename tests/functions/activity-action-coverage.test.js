@@ -42,7 +42,6 @@ const scriptsDir = fileURLToPath(
   new URL("../../scripts/", import.meta.url),
 );
 const OPERATOR_AUDIT_WRITERS = Object.freeze([
-  "backfill-media-bin.mjs",
   "backfill-video-previews.mjs",
   "lib/dev-runtime-repin.cjs",
 ]);

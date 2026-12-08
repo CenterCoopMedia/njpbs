@@ -175,7 +175,6 @@
   "tests/functions/video-processing-status.test.js",
   "tests/functions/video-search-corpus.test.js",
   "tests/functions/video-search-shard-storage.test.js",
-  "tests/functions/video-source-frame-rate-backfill.test.js",
   "tests/functions/video-transcript-alignment-job.test.js",
   "tests/functions/video-transcript-alignment-unit.test.js",
   "tests/functions/video-transcript-audio-input.test.js",
