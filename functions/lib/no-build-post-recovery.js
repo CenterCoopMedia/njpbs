@@ -39,20 +39,37 @@ function publicReadbackHeaders(target, value) {
 
 const PUBLIC_READ_TIMEOUT = "public-read-timeout";
 
+function publicReadTimeout() {
+  return Object.assign(new Error("Public Post confirmation timed out"), { code: PUBLIC_READ_TIMEOUT });
+}
+
+function wakeReadTimeout() {
+  return Object.assign(publicReadTimeout(), { wakeDeadline: true });
+}
+
+function endedByWake(error) {
+  return error?.code === PUBLIC_READ_TIMEOUT && error.wakeDeadline === true;
+}
+
 // Bound headers AND body consumption. Aborting alone need not settle a stalled
 // stream; the deadline also prevents any late result from reaching settlement.
-async function withinDeadline(milliseconds, work, stopped) {
+async function withinDeadline(milliseconds, work, stopped, timeoutError = publicReadTimeout) {
   stopped?.throwIfAborted();
   const controller = new AbortController();
   let timer, stop;
   const ended = new Promise((resolve, reject) => {
-    const end = error => { controller.abort(error); reject(error); };
-    timer = setTimeout(() => end(Object.assign(new Error("Public Post confirmation timed out"), { code: PUBLIC_READ_TIMEOUT })), milliseconds);
+    // Settle with the guard's reason before the read can reject on abort.
+    const end = error => { reject(error); controller.abort(error); };
+    timer = setTimeout(() => end(timeoutError()), milliseconds);
     stop = () => end(stopped.reason);
     stopped?.addEventListener("abort", stop);
   });
   try { return await Promise.race([work(controller.signal), ended]); }
   finally { clearTimeout(timer); stopped?.removeEventListener("abort", stop); controller.abort(); }
+}
+
+function withinWakeDeadline(milliseconds, work) {
+  return withinDeadline(milliseconds, work, undefined, wakeReadTimeout);
 }
 
 async function purgePostRoutes(state, config, fetchImpl, target) {
@@ -715,4 +732,5 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
 }
 module.exports = { purgePublicHome, recoverNoBuildPostDetail, existingNoBuildPostPublication, verifyNoBuildPostPublicRoute,
   assertCurrentPostReceipt, assertReadbackTarget, publicReadbackHeaders, readPublicPostAfterRefresh, readPublicPostReceipt,
-  postProofError, withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes, CANDIDATE_ROLLOUT, PUBLIC_READ_TIMEOUT };
+  postProofError, withinDeadline, withinWakeDeadline, wakeReadTimeout, endedByWake, verifyPublicHtml, verifyOwnedPostRoutes,
+  CANDIDATE_ROLLOUT, PUBLIC_READ_TIMEOUT };

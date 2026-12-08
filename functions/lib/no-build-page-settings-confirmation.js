@@ -14,8 +14,8 @@ const { readPageAuthorityInTransaction } = require("./no-build-page-serving");
 const { PUBLIC_PAGE_HTML_MAX_BYTES, readPublicPageReceipt, recoverNoBuildHomeCatalog } = require("./no-build-page-recovery");
 const { readNoBuildPageContextDecision } = require("./no-build-page-context-decision");
 const { projectPublishedCmsSettings } = require("./cms-settings-contract");
-const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
-const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs, endedByWake } = require("./no-build-post-settings-confirmation");
+const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, endedByWake, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
+const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs } = require("./no-build-post-settings-confirmation");
 
 const { readRenderedRecordSourceReceipt, assertRecordSourceBinding, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
 const { claimPageConsumerProof, proofKey, publicationIdentity } = require("./page-consumer-proof");
@@ -273,7 +273,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     // Catalog repair never acknowledges the settings family by itself.
     try { await recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPublic, now, deadline }); }
     catch (error) {
-      if (endedByWake(error, now, deadline)) return { confirmed: false, wakeEnded: true };
+      if (endedByWake(error)) return { confirmed: false, wakeEnded: true };
       return { ...unavailablePageConsumers([{ pageId: "home", error }], log),
         waitingForInputs: prerequisites.missingPages.length > 0 };
     }
@@ -333,19 +333,21 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
         return { kind: "missing" };
       },
     });
+    if (failures.some(({ error }) => endedByWake(error))) {
+      return failures.every(({ error }) => endedByWake(error))
+        ? { confirmed: false, wakeEnded: true }
+        : unavailablePageConsumers(failures, log);
+    }
     // A prior-slug redirect has no settings frame. Check canonical Post details
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
-    if (endedByWake(error, now, deadline) && failures.every(failure => endedByWake(failure.error, now, deadline))) {
+    if (endedByWake(error) && failures.every(({ error }) => endedByWake(error))) {
       return { confirmed: false, wakeEnded: true };
     }
     if (failures.length) unavailablePageConsumers(failures, log);
     throw error;
   }
-  // A read the wake's deadline cut is pending, not failed: the next wake reads the family again.
-  // Any other recorded failure still fails this attempt.
-  if (failures.length && failures.every(({ error }) => endedByWake(error, now, deadline))) return { confirmed: false, wakeEnded: true };
   if (failures.length) return unavailablePageConsumers(failures, log);
   if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced, wakeEnded: true };
   const receipts = results.filter(result => result.kind === "page");
