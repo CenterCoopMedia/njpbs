@@ -141,22 +141,18 @@ it("confirms canonical bytes and every manual redirect, then exposes exact compl
   expect(response.code).toBe(200);
   expect(response.body.pages[0]).toMatchObject({ pageReceipt: metadata.pageReceipt, publicationTransport: "page-no-build-v1" });
 });
-it("retains exact operation after lost public response and resumes with an empty render cache", async () => {
-  await recover({ fetchPublic: async () => { throw new Error("Lost response"); } });
-  expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1, claim: null });
-  await recover({ now: () => Date.now() + 120_000 });
-  expect((await queueRef().get()).data()).toMatchObject({ status: "success", attempts: 2 });
-  expect((await firestore.collection("cmsPublishQueue").get()).size).toBe(1);
-});
-it("exposes only the check stage of a pending Page queue to the Admin", async () => {
+it("retries the same Page after a lost response and reports its active claim to Admin", async () => {
   const state = async () => (await getContent.publicationMetadata(firestore,
     (await firestore.doc(`cmsPages/${pageId}`).get()).data(), "cmsPages", pageId)).pageConfirmation;
   expect(await state()).toEqual({ checking: false, attempts: 0, nextAttemptAt: 0 });
   let during;
   await recover({ fetchPublic: async () => { during = await state(); throw new Error("Lost response"); } });
   expect(during).toEqual({ checking: true, attempts: 1, nextAttemptAt: expect.any(Number) });
+  expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1, claim: null });
   expect(await state()).toEqual({ checking: false, attempts: 1, nextAttemptAt: expect.any(Number) });
   await recover({ now: () => Date.now() + 120_000 });
+  expect((await queueRef().get()).data()).toMatchObject({ status: "success", attempts: 2 });
+  expect((await firestore.collection("cmsPublishQueue").get()).size).toBe(1);
   expect(await state()).toBeUndefined();
 });
 it("deduplicates duplicate wakes with the durable queue claim", async () => {

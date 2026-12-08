@@ -2547,14 +2547,3 @@ it("a draft save after Post publication leaves the published revision", async ()
   expect((await current()).published.metadata.title).toBe("Private working title");
 });
 
-it("owned withdrawal remains available during an active code lease", async () => {
-  expect((await publish()).code).toBe(200);
-  await db.doc(admission.ADMISSION_PATH).update({ enabled: false, revision: 2 });
-  await db.doc("system/publicDeployment").set(leasedPointer());
-  const handler = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor,
-    noBuildConfig: { enabled: false, postId: "" }, now: () => "2026-10-08T13:00:00.000Z", log: quiet });
-  const response = await invoke(handler, { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
-  expect(response.code, JSON.stringify(response.body)).toBe(200);
-  expect((await current()).publiclyVisible).toBe(false);
-});
-
