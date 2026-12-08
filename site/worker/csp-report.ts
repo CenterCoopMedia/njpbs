@@ -46,7 +46,8 @@ function originOf(value: unknown): string {
     if (url.origin !== "null") return url.origin;
     return CSP_OPAQUE_SCHEMES.has(url.protocol) ? url.protocol : "";
   } catch {
-    return CSP_BLOCKED_KEYWORDS.has(value) ? value : "";
+    // CSP reports can contain a bare scheme instead of a URL.
+    return CSP_BLOCKED_KEYWORDS.has(value) || CSP_OPAQUE_SCHEMES.has(`${value}:`) ? value : "";
   }
 }
 

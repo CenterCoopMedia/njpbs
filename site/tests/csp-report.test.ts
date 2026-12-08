@@ -107,10 +107,12 @@ describe("CSP violation collector", () => {
       { ...report, blocked: "local item label" },
       { ...report, blocked: "custom-label:local item label" },
       { ...report, blocked: "data:text/javascript,0" },
+      { ...report, blocked: "data" },
+      { ...report, blocked: "chrome-extension" },
       { ...report, blocked: "wasm-eval" },
     ])));
     expect(logged.map((line) => [line.blocked, line.count])).toEqual([
-      ["", 2], ["data:", 1], ["wasm-eval", 1],
+      ["", 2], ["data:", 1], ["data", 1], ["chrome-extension", 1], ["wasm-eval", 1],
     ]);
   });
 
