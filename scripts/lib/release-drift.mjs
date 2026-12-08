@@ -314,7 +314,7 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
         await r.cloudflare("Access policies", `/accounts/${ACCOUNT}/access/apps/${admin[0].id}/policies?per_page=100`, env.CMS_ADMIN_ACCESS_API_TOKEN);
       });
     }
-    // The release tool holds these two on landofjawn; they are checked only where they are set.
+    // Check these two release-tool credentials only when they are set.
     if (env.NJPBS_PUBLISHER_CLOUDFLARE_TOKEN) {
       await step("publisher token", async () => {
         const publisher = partName({ name: "njpbs-cms-publisher", dev: "njpbs-dev-cms-publisher" }, target.environment, env);
