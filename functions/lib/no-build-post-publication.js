@@ -116,7 +116,7 @@ function createPostMediaReader(firestore, transaction) {
 }
 
 async function supportsPostMediaInTransaction(transaction, firestore, document, {
-  accepting = false, readMedia = createPostMediaReader(firestore, transaction), deployment,
+  accepting = false, readMedia = createPostMediaReader(firestore, transaction), deployment = undefined,
 } = {}) {
   const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: document.published });
   if (assetIds.length > 100) return false;
