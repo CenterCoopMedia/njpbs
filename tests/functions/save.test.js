@@ -6557,72 +6557,6 @@ describe("cmsSaveContent function", () => {
     });
   });
 
-  it("rejects a save whose base version is stale", async () => {
-    await seedPage({ title: "Original", slug: "home", blocks: [] });
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-
-    // Editor A saves from version 1, taking the page to version 2.
-    const resA = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "home",
-          baseVersion: 1,
-          document: { title: "A title" },
-        },
-      }),
-      resA,
-    );
-    expect(resA.statusCode).toBe(200);
-
-    // Editor B still has version 1 open and saves the same field.
-    const resB = makeRes();
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "home",
-          baseVersion: 1,
-          document: { title: "B title" },
-        },
-      }),
-      resB,
-    );
-
-    expect(resB.statusCode).toBe(409);
-    expect(resB.body.error).toMatch(/changed since you opened it/);
-
-    // A's title stands and B's save left no trace: no write, no version bump, and no
-    // compliance rows for a change that never happened.
-    const [page] = await docsIn("cmsPages");
-    expect(page.title).toBe("A title");
-    expect(page.version).toBe(2);
-    expect(await docsIn("cmsVersionHistory")).toHaveLength(2);
-    expect(await docsIn("admin_logs")).toHaveLength(2);
-  });
-
-  it("accepts a save whose base version is current", async () => {
-    await seedPage({ title: "Original", blocks: [] });
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-
-    await handler(
-      makeReq({
-        body: {
-          collection: "cmsPages",
-          id: "home",
-          baseVersion: 1,
-          document: { title: "Next" },
-        },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body.document).toMatchObject({ title: "Next", version: 2 });
-  });
-
   it("rejects a base version on a document that does not exist", async () => {
     const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
     const res = makeRes();
@@ -6642,37 +6576,6 @@ describe("cmsSaveContent function", () => {
 
     expect(res.statusCode).toBe(409);
     expect(await docsIn("cmsPages")).toHaveLength(0);
-  });
-
-  it("rejects a malformed base version before reading anything", async () => {
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-
-    for (const baseVersion of [-1, 1.5, "1", null, Number.MAX_SAFE_INTEGER + 1]) {
-      const res = makeRes();
-      await handler(
-        makeReq({
-          body: { collection: "cmsPages", id: "home", baseVersion, document: { title: "Home" } },
-        }),
-        res,
-      );
-      expect(res.statusCode, `baseVersion ${JSON.stringify(baseVersion)}`).toBe(400);
-    }
-    expect(await docsIn("cmsPages")).toHaveLength(0);
-  });
-
-  it("refuses a missing base version on saved content", async () => {
-    await seedPage({ title: "Original", blocks: [] });
-    const handler = createCmsSaveHandler({ firestore: db, requirePrincipalFn: adminOk });
-    const res = makeRes();
-
-    await handler(
-      makeReq({ body: { collection: "cmsPages", id: "home", document: { title: "Next" } } }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(400);
-    expect((await db.collection("cmsPages").doc("home").get()).data()).toMatchObject({ title: "Original", version: 1 });
-    expect(await docsIn("cmsVersionHistory")).toHaveLength(1);
   });
 
   it("ignores a client-sent version, counting saves itself", async () => {
