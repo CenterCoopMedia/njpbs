@@ -997,7 +997,7 @@ it("waits past 10 seconds for a cold Schedule Page read in the page-consumers pr
   expect(first).toBe(false);
 }, 45_000);
 
-async function confirmWithSchedulePastWake(settingsOperationId, read, log) {
+async function confirmWhenWakeEndsRead(settingsOperationId, read, log, endsWithWake = path => path === "/schedule/") {
   const started = Promise.withResolvers();
   const now = Date.now();
   const wakeBudget = 31_000;
@@ -1013,7 +1013,7 @@ async function confirmWithSchedulePastWake(settingsOperationId, read, log) {
       firestore, operationId: settingsOperationId, target, headers, log, now: () => now,
       deadline: now + wakeBudget, currentCodeRequest: scheduleFixture.request,
       fetchPublic(url, options) {
-        if (new URL(url).pathname !== "/schedule/") return read(url, options);
+        if (!endsWithWake(new URL(url).pathname)) return read(url, options);
         return new Promise((_resolve, reject) => {
           options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
           started.resolve(expireRead);
@@ -1021,7 +1021,7 @@ async function confirmWithSchedulePastWake(settingsOperationId, read, log) {
       },
     });
     // Fire the pending read's guard with the wall clock still unchanged.
-    const expire = await Promise.race([started.promise, result.then(() => { throw new Error("Schedule read did not start"); })]);
+    const expire = await Promise.race([started.promise, result.then(() => { throw new Error("The wake-ended read did not start"); })]);
     expire();
     return await result;
   } finally { timers.mockRestore(); }
@@ -1031,7 +1031,7 @@ it("leaves the page-consumers proof pending when the wake deadline ends a Page r
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const read = settingsPublicFetch(home);
   const log = { warn: vi.fn(), error: vi.fn() };
-  expect(await confirmWithSchedulePastWake(settingsOperationId, read, log)).toEqual({ confirmed: false });
+  expect(await confirmWhenWakeEndsRead(settingsOperationId, read, log)).toEqual({ confirmed: false });
   const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
   expect(proof).toMatchObject({ status: "waiting", attempts: 0, claim: null });
   expect(proof.failureReason).toBeUndefined();
@@ -1046,7 +1046,7 @@ it("still fails the page-consumers attempt when a Page fails beside a read the w
   const log = { warn: vi.fn(), error: vi.fn() };
   const mixed = (url, options) => new URL(url).pathname === "/live/"
     ? Promise.resolve(new Response("Unavailable", { status: 503 })) : read(url, options);
-  expect(await confirmWithSchedulePastWake(settingsOperationId, mixed, log)).toMatchObject({ confirmed: false });
+  expect(await confirmWhenWakeEndsRead(settingsOperationId, mixed, log)).toMatchObject({ confirmed: false });
   const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
   expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
   expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", expect.objectContaining({
@@ -1246,20 +1246,12 @@ it("leaves a proof that its wake's budget ended pending, with no attempt spent",
   // A Page failure followed by a Post read cut short at the deadline also counts.
   await seedSettingsPosts(1);
   await proofRef.update({ nextAttemptAt: 0 });
-  time = Date.now();
-  const mixedFetch = vi.fn(async (url, options) => {
-    const path = new URL(url).pathname;
-    if (path === "/watch/") return new Response("Unavailable", { status: 503 });
-    if (path.startsWith("/posts/")) {
-      time += 46_000;
-      throw Object.assign(new Error("Public Post confirmation timed out"), { code: "public-read-timeout" });
-    }
-    return publicFetch(url, options);
-  });
-  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
-    currentCodeRequest: scheduleFixture.request, now: () => time, deadline: time + 45_000, log: { warn: vi.fn(), error: vi.fn() },
-    fetchPublic: mixedFetch })).toMatchObject({ confirmed: false, missingPages: ["watch"] });
-  expect(mixedFetch.mock.calls.some(([url]) => new URL(url).pathname.startsWith("/posts/"))).toBe(true);
+  const endsWithWake = vi.fn(path => path.startsWith("/posts/"));
+  const mixedFetch = (url, options) => new URL(url).pathname === "/watch/"
+    ? Promise.resolve(new Response("Unavailable", { status: 503 })) : publicFetch(url, options);
+  expect(await confirmWhenWakeEndsRead(settingsOperationId, mixedFetch,
+    { warn: vi.fn(), error: vi.fn() }, endsWithWake)).toMatchObject({ confirmed: false, missingPages: ["watch"] });
+  expect(endsWithWake).toHaveBeenCalledWith(expect.stringMatching(/^\/posts\//));
   expect((await proofRef.get()).data()).toMatchObject({ status: "failed", attempts: 2, failureReason: { code: "page_readback_failed" } });
 });
 
