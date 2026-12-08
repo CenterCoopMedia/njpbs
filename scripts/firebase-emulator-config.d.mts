@@ -20,3 +20,5 @@ export interface EmulatorCliOptions {
 }
 
 export function emulatorCliArgs(options: EmulatorCliOptions): string[];
+
+export function isolatedEmulatorPorts(count: number): Promise<number[]>;
