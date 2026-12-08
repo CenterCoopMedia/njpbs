@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "kind": "fixed",
+  "title": "Boardwalk text stays in place while loading",
+  "body": "Boardwalk starts loading its fonts sooner so text and controls are less likely to move as a screen opens on a slow connection.",
+  "prs": [1350]
+}
