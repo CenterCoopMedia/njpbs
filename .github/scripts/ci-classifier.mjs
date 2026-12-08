@@ -324,6 +324,7 @@ export function classifyPath(value) {
     path === "scripts/lib/functions-configuration.mjs" ||
     path === "scripts/lib/functions-secret-versions.mjs" ||
     path === "scripts/backfill-page-seed-media.mjs" ||
+    path === "scripts/backfill-media-thumbnail-jobs.mjs" ||
     path === "scripts/backfill-media-thumbnails.mjs" ||
     path === "scripts/backfill-byline-projections.mjs" ||
     path === "scripts/inventory-article-posts-read-only.mjs" ||

@@ -14,6 +14,7 @@ export const CMS_RELEASE_CHECK_FILES = Object.freeze([
   "scripts/lib/studio-title-files.mjs",
   "agents/vmix/configuration.mjs",
   "scripts/backfill-page-seed-media.mjs",
+  "scripts/backfill-media-thumbnail-jobs.mjs",
   "scripts/backfill-media-thumbnails.mjs",
   "scripts/seed-media-categories.mjs",
   "scripts/backfill-media-category-assignments.mjs",

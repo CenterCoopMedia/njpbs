@@ -1728,7 +1728,7 @@ jobs:
         if: needs.firebase-preflight.outputs.functions_mutated == 'true'
         # The new Functions queue new retries. Fill jobs that old writers left
         # implicit, including uploads made while Functions were rolling out.
-        run: node scripts/backfill-media-thumbnails.mjs --queue-retries < "$GOOGLE_APPLICATION_CREDENTIALS"
+        run: node scripts/backfill-media-thumbnail-jobs.mjs < "$GOOGLE_APPLICATION_CREDENTIALS"
       - name: Backfill byline projections
         if: >-
           ${{ !cancelled() &&

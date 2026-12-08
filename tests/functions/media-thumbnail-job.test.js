@@ -5,7 +5,7 @@ import { memoryMediaStore } from "../helpers/memory-media-store.js";
 import thumbnails from "../../functions/lib/media-thumbnails.js";
 import job from "../../functions/lib/media-thumbnail-job.js";
 import queue from "../../functions/lib/media-thumbnail-queue.js";
-import { queueLegacyThumbnailRetries } from "../../scripts/backfill-media-thumbnails.mjs";
+import { queueLegacyThumbnailRetries } from "../../scripts/backfill-media-thumbnail-jobs.mjs";
 
 const { addMediaThumbnails } = thumbnails;
 const { JOBS, processThumbnailTick, claimThumbnailJob, LEASE_MS, MAX_ATTEMPTS } = job;

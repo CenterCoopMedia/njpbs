@@ -22,7 +22,7 @@ const MIN_OUTAGE_CANDIDATES = 3;
 const PROJECT_ID = cmsTarget().projectId;
 const { finalObjectKey, MAX_IMAGE_PIXELS, MAX_WEB_COPY_PIXELS, MEDIA_TYPES } = mediaContract;
 const { createMediaThumbnails, MediaThumbnailError, thumbnailWidths } = thumbnailModule;
-const { jobRef, enqueueThumbnailJob, ensureThumbnailJob, isRetryableThumbnailAsset } = thumbnailQueue;
+const { jobRef, enqueueThumbnailJob, isRetryableThumbnailAsset } = thumbnailQueue;
 const { R2MediaStorage } = storageModule;
 
 function validImageRecord(id, asset) {
@@ -287,31 +287,10 @@ export function uploadedMediaReleaseReady(applied, verified) {
     verified.eligibleIds.every((id) => retryableIds.has(id));
 }
 
-// Seed the jobs that were implicit before the due query. Remove this pass and
-// its deploy step after the first release that completes it in both environments.
-export async function queueLegacyThumbnailRetries(firestore) {
-  const retryable = firestore.collection("media_assets")
-    .where("thumbnailStatus", "==", "retryable").where("lifecycle", "==", "active").where("kind", "==", "image");
-  let query = retryable.limit(PAGE_SIZE);
-  let queued = 0;
-  for (;;) {
-    const page = await query.get();
-    await mapWithConcurrency(page.docs, async document => {
-      const added = await firestore.runTransaction(async transaction => {
-        const asset = (await transaction.get(document.ref)).data();
-        return ensureThumbnailJob(transaction, jobRef(firestore, document.id), asset);
-      });
-      queued += Number(added);
-    });
-    if (page.size < PAGE_SIZE) return { queued };
-    query = retryable.startAfter(page.docs.at(-1)).limit(PAGE_SIZE);
-  }
-}
-
 async function main() {
   const args = process.argv.slice(2);
-  if (args.some((arg) => !["--apply", "--queue-retries"].includes(arg)) || args.length > 1) {
-    throw new Error("Usage: node scripts/backfill-media-thumbnails.mjs [--apply|--queue-retries]");
+  if (args.some((arg) => arg !== "--apply") || args.length > 1) {
+    throw new Error("Usage: node scripts/backfill-media-thumbnails.mjs [--apply]");
   }
   const apply = args.includes("--apply");
   const env = process.env;
@@ -333,10 +312,6 @@ async function main() {
   if (credential.project_id !== PROJECT_ID) throw new Error("Wrong Firebase project");
   const app = initializeApp({ credential: cert(credential), projectId: PROJECT_ID });
   try {
-    if (args.includes("--queue-retries")) {
-      console.log(JSON.stringify(await queueLegacyThumbnailRetries(getFirestore(app))));
-      return;
-    }
     const storage = apply ? new R2MediaStorage({
       endpoint: env.CMS_MEDIA_R2_ENDPOINT,
       bucket: env.CMS_MEDIA_R2_BUCKET,
