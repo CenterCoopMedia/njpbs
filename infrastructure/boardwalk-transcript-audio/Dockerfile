@@ -42,8 +42,10 @@ RUN ffmpeg_sha="$(sha256sum /build/install/bin/ffmpeg | cut -d' ' -f1)" \
 
 FROM public.ecr.aws/lambda/python:3.15@sha256:d43d961eff5c5f693a53a5844369b7b1c741efb365193665e9ae9667801aedc1
 
-# ALAS2023-2026-3430 fixes the runtime RPM packages in this repository release.
-RUN dnf upgrade -y --releasever=2023.12.20261112 && dnf clean all
+# Repository release 2023.12.20261204 has the fixed glibc, gpgme, krb5-libs, sqlite-libs and rpm packages.
+# The worker never runs pip. Its vendored msgpack, setuptools and urllib3 carry HIGH findings.
+RUN dnf upgrade -y --releasever=2023.12.20261204 && dnf clean all \
+    && python3 -m pip uninstall --yes pip
 
 COPY --from=build /build/install/bin/ffmpeg /opt/bin/ffmpeg
 COPY --from=build /build/install/bin/ffprobe /opt/bin/ffprobe
