@@ -12,6 +12,8 @@
     "cms-api"
   ],
   "scripts": {
+    "format:admin": "prettier --write \"admin/src/hooks/**/*.{ts,tsx}\"",
+    "format:admin:check": "prettier --check \"admin/src/hooks/**/*.{ts,tsx}\"",
     "dev": "vite admin --config admin/vite.config.ts",
     "admin:dev": "npm run dev -w njpbs-admin",
     "admin:build": "npm run build -w njpbs-admin",
@@ -67,6 +69,7 @@
     "firebase": "^11",
     "firebase-admin": "14.5.0",
     "firebase-tools": "15.36.0",
+    "prettier": "3.9.4",
     "vitest": "^4.1.12"
   },
   "dependencies": {

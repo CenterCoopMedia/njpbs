@@ -11,10 +11,7 @@ import {
 } from "../lib/editor-locks";
 
 type Presence =
-  | { status: "disabled" }
-  | { status: "checking" }
-  | { status: "ready"; lock: EditorLock | null }
-  | { status: "error" };
+  { status: "disabled" } | { status: "checking" } | { status: "ready"; lock: EditorLock | null } | { status: "error" };
 
 const STALE_CLAIM_RETRY_MS = 1_000;
 
@@ -31,23 +28,14 @@ interface UseEditorLockOptions {
   surfaceKey: string | null;
 }
 
-export function useEditorLock({
-  actor,
-  canTakeOver,
-  client,
-  mutable,
-  surfaceKey,
-}: UseEditorLockOptions) {
+export function useEditorLock({ actor, canTakeOver, client, mutable, surfaceKey }: UseEditorLockOptions) {
   const actorId = actor?.id;
   const [restoredVisit, setRestoredVisit] = useState(0);
   const pageHidden = useRef(false);
   // A session identifies one mounted visit to one persisted surface, not the whole browser tab.
   // Returning to a surface therefore gets a fresh generation token: a delayed release from the
   // earlier visit cannot match and clear the newer reservation in Firestore.
-  const sessionId = useMemo(
-    () => globalThis.crypto.randomUUID(),
-    [actorId, client, restoredVisit, surfaceKey],
-  );
+  const sessionId = useMemo(() => globalThis.crypto.randomUUID(), [actorId, client, restoredVisit, surfaceKey]);
   const actorNameRef = useRef(actor?.name);
   actorNameRef.current = actor?.name;
   // Lease identity is owner id plus this surface visit's session id. Keep the subscription keyed
@@ -68,9 +56,7 @@ export function useEditorLock({
   // the displaced draft and offer recovery; it clears only when this tab owns the lease again.
   const [displacedBy, setDisplacedBy] = useState<string | null>(null);
   const [observationNowMs, setObservationNowMs] = useState(editorLockObservationNow);
-  const ownership = useRef<{ surfaceKey: string; actorId: string; sessionId: string } | null>(
-    null,
-  );
+  const ownership = useRef<{ surfaceKey: string; actorId: string; sessionId: string } | null>(null);
   const generation = useRef(0);
   // The context currently mounted in this hook. A superseded claim may finish after navigation;
   // it may release its result only when this tab has not since returned to the same surface with
@@ -140,9 +126,12 @@ export function useEditorLock({
     let exitRelease: (() => void) | undefined;
     const prepare = () => {
       if (!client.prepareExitRelease || pageHidden.current) return;
-      void client.prepareExitRelease(surfaceKey, actorId, sessionId).then((release) => {
-        if (!disposed) exitRelease = release;
-      }).catch(() => {});
+      void client
+        .prepareExitRelease(surfaceKey, actorId, sessionId)
+        .then((release) => {
+          if (!disposed) exitRelease = release;
+        })
+        .catch(() => {});
     };
     prepare();
     // getIdToken refreshes expiring tokens while the page is active, never during unload.
@@ -177,10 +166,7 @@ export function useEditorLock({
 
   const lock = presence.status === "ready" ? presence.lock : null;
   const subscribedOwnsLock =
-    lock !== null &&
-    actorId !== undefined &&
-    lock.ownerId === actorId &&
-    lock.sessionId === sessionId;
+    lock !== null && actorId !== undefined && lock.ownerId === actorId && lock.sessionId === sessionId;
   const ownsLock = subscribedOwnsLock && !releasing;
   // One refused wall-clock attempt per heartbeat value. A workstation whose clock runs fast will
   // therefore cost one denied transaction per remote heartbeat instead of a retry loop, and the
@@ -190,29 +176,25 @@ export function useEditorLock({
     lock !== null &&
     !subscribedOwnsLock &&
     (isEditorLockStale(lock, observationNowMs) ||
-      (isEditorLockAbandoned(lock) &&
-        refusedAbandonedHeartbeat.current !== lock.heartbeatAtMs));
+      (isEditorLockAbandoned(lock) && refusedAbandonedHeartbeat.current !== lock.heartbeatAtMs));
   const blockingLock = lock !== null && !subscribedOwnsLock && !stale ? lock : null;
 
   useEffect(() => {
     if (!lock || subscribedOwnsLock) return;
-    const timer = globalThis.setInterval(
-      () => setObservationNowMs(editorLockObservationNow()),
-      5_000,
-    );
+    const timer = globalThis.setInterval(() => setObservationNowMs(editorLockObservationNow()), 5_000);
     return () => globalThis.clearInterval(timer);
   }, [lock, subscribedOwnsLock]);
 
   const claim = useCallback(
-    async (
-      force = false,
-      observedStale = false,
-      observedLock?: EditorLock,
-    ): Promise<boolean> => {
+    async (force = false, observedStale = false, observedLock?: EditorLock): Promise<boolean> => {
       const actorName = actorNameRef.current;
       if (
-        pageHidden.current || !client || actorId === undefined ||
-        actorName === undefined || !surfaceKey || claiming
+        pageHidden.current ||
+        !client ||
+        actorId === undefined ||
+        actorName === undefined ||
+        !surfaceKey ||
+        claiming
       ) {
         return false;
       }
@@ -268,9 +250,7 @@ export function useEditorLock({
         return result.status === "acquired";
       } catch {
         const active = activeLeaseContext.current;
-        const claimIsStillActive =
-          generation.current === currentGeneration &&
-          active?.generation === currentGeneration;
+        const claimIsStillActive = generation.current === currentGeneration && active?.generation === currentGeneration;
         if (claimIsStillActive) {
           setPresence({ status: "error" });
           // Presence is advisory and deliberately fails open. The version-conflict boundary still
@@ -279,10 +259,7 @@ export function useEditorLock({
         }
         return false;
       } finally {
-        if (
-          generation.current === currentGeneration &&
-          activeLeaseContext.current?.generation === currentGeneration
-        ) {
+        if (generation.current === currentGeneration && activeLeaseContext.current?.generation === currentGeneration) {
           setClaiming(false);
         }
       }
@@ -316,7 +293,7 @@ export function useEditorLock({
     ) {
       return;
     }
-    void claim(false, stale, stale ? lock ?? undefined : undefined);
+    void claim(false, stale, stale ? (lock ?? undefined) : undefined);
   }, [
     blockingLock,
     claim,
@@ -339,25 +316,26 @@ export function useEditorLock({
     const heartbeatGeneration = generation.current;
     const timer = globalThis.setInterval(() => {
       if (pageHidden.current) return;
-      void client.heartbeat(surfaceKey, actorId, sessionId).then((retained) => {
-        if (generation.current !== heartbeatGeneration) return;
-        if (!retained && ownership.current?.surfaceKey === surfaceKey) {
-          ownership.current = null;
-          // The transaction has authoritatively said this exact session no longer owns the
-          // document. Do not leave Save enabled from a lagging snapshot; clear only this tab's
-          // stale local lease and let the claim effect recover or surface the new owner.
-          setPresence((current) =>
-            current.status === "ready" &&
-            current.lock?.ownerId === actorId &&
-            current.lock.sessionId === sessionId
-              ? { status: "ready", lock: null }
-              : current,
-          );
-        }
-      }).catch(() => {
-        // The live subscription is authoritative. A transient heartbeat failure leaves the
-        // lease to expire and the optimistic version guard still protects every save.
-      });
+      void client
+        .heartbeat(surfaceKey, actorId, sessionId)
+        .then((retained) => {
+          if (generation.current !== heartbeatGeneration) return;
+          if (!retained && ownership.current?.surfaceKey === surfaceKey) {
+            ownership.current = null;
+            // The transaction has authoritatively said this exact session no longer owns the
+            // document. Do not leave Save enabled from a lagging snapshot; clear only this tab's
+            // stale local lease and let the claim effect recover or surface the new owner.
+            setPresence((current) =>
+              current.status === "ready" && current.lock?.ownerId === actorId && current.lock.sessionId === sessionId
+                ? { status: "ready", lock: null }
+                : current,
+            );
+          }
+        })
+        .catch(() => {
+          // The live subscription is authoritative. A transient heartbeat failure leaves the
+          // lease to expire and the optimistic version guard still protects every save.
+        });
     }, EDITOR_LOCK_HEARTBEAT_MS);
     return () => globalThis.clearInterval(timer);
   }, [actorId, client, ownsLock, sessionId, surfaceKey]);
@@ -376,9 +354,7 @@ export function useEditorLock({
   // Somebody else is already waiting. The lease carries one ask, so a later asker joins no queue
   // and must not silently replace the person ahead of them.
   const requestedByOther: EditorLockRequest | null =
-    blockingLock && blockingLock.request && blockingLock.request.byId !== actorId
-      ? blockingLock.request
-      : null;
+    blockingLock && blockingLock.request && blockingLock.request.byId !== actorId ? blockingLock.request : null;
 
   const requestTakeover = useCallback(async (): Promise<boolean> => {
     const actorName = actorNameRef.current;
@@ -393,11 +369,7 @@ export function useEditorLock({
       return false;
     }
     try {
-      return await client.requestTakeover(
-        surfaceKey,
-        { id: actorId, name: actorName },
-        blockingLock.sessionId,
-      );
+      return await client.requestTakeover(surfaceKey, { id: actorId, name: actorName }, blockingLock.sessionId);
     } catch {
       return false;
     }
@@ -420,9 +392,7 @@ export function useEditorLock({
       await client.release(surfaceKey, actorId, sessionId);
       if (generation.current !== currentGeneration) return true;
       setPresence((current) =>
-        current.status === "ready" &&
-        current.lock?.ownerId === actorId &&
-        current.lock.sessionId === sessionId
+        current.status === "ready" && current.lock?.ownerId === actorId && current.lock.sessionId === sessionId
           ? { status: "ready", lock: null }
           : current,
       );
@@ -461,19 +431,8 @@ export function useEditorLock({
     ) {
       return false;
     }
-    return claim(false, stale, stale ? lock ?? undefined : undefined);
-  }, [
-    blockingLock,
-    claim,
-    claiming,
-    lock,
-    ownsLock,
-    presence.status,
-    releasing,
-    retryingStaleClaim,
-    stale,
-    yielded,
-  ]);
+    return claim(false, stale, stale ? (lock ?? undefined) : undefined);
+  }, [blockingLock, claim, claiming, lock, ownsLock, presence.status, releasing, retryingStaleClaim, stale, yielded]);
 
   return useMemo(
     () => ({

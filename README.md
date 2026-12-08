@@ -91,6 +91,9 @@ checks all four areas unless the same tree has valid full-CI proof. Independent
 review uses a different model provider from the author, with verified findings
 fixed before submission.
 
+Run `npm run format:admin` to format the Admin hooks in `admin/src/hooks`.
+Admin CI runs `npm run format:admin:check` against the same paths.
+
 After changing a pull request's base branch, push an updated head or reopen
 the pull request to run CI for the new base.
 

@@ -86,51 +86,79 @@ export function useBlockEditor(
     [dispatch, newId],
   );
 
-  const removeBlock = useCallback((id: string) => {
-    dispatch({ kind: "apply", op: { kind: "remove", id } });
-  }, [dispatch]);
+  const removeBlock = useCallback(
+    (id: string) => {
+      dispatch({ kind: "apply", op: { kind: "remove", id } });
+    },
+    [dispatch],
+  );
 
   const editRows = useCallback((edit: ContentRowEdit) => dispatch({ kind: "editRows", edit }), [dispatch]);
-  const duplicateContent = useCallback((id: string, column?: number) => {
-    const newIds: Record<string, string> = {};
-    for (const block of stateRef.current.blocks) {
-      if (block.id === id || block.layout?.rowId === id) newIds[block.id] = newId();
-    }
-    dispatch({ kind: "editRows", edit: { kind: "duplicate", id, column, newIds } });
-  }, [dispatch, newId]);
-  const insertContent = useCallback((type: BlockType, destination: ContentDestination, data?: Record<string, unknown>) => {
-    const block = createBlock(type, newId());
-    if (data) block.data = { ...block.data, ...data };
-    const next = dispatch({ kind: "editRows", edit: { kind: "insert", block, destination } });
-    return !next.error && next.blocks.some(candidate => candidate.id === block.id) ? block.id : null;
-  }, [dispatch, newId]);
+  const duplicateContent = useCallback(
+    (id: string, column?: number) => {
+      const newIds: Record<string, string> = {};
+      for (const block of stateRef.current.blocks) {
+        if (block.id === id || block.layout?.rowId === id) newIds[block.id] = newId();
+      }
+      dispatch({ kind: "editRows", edit: { kind: "duplicate", id, column, newIds } });
+    },
+    [dispatch, newId],
+  );
+  const insertContent = useCallback(
+    (type: BlockType, destination: ContentDestination, data?: Record<string, unknown>) => {
+      const block = createBlock(type, newId());
+      if (data) block.data = { ...block.data, ...data };
+      const next = dispatch({ kind: "editRows", edit: { kind: "insert", block, destination } });
+      return !next.error && next.blocks.some((candidate) => candidate.id === block.id) ? block.id : null;
+    },
+    [dispatch, newId],
+  );
 
-  const moveBlock = useCallback((id: string, toIndex: number) => {
-    dispatch({ kind: "apply", op: { kind: "move", id, toIndex } });
-  }, [dispatch]);
+  const moveBlock = useCallback(
+    (id: string, toIndex: number) => {
+      dispatch({ kind: "apply", op: { kind: "move", id, toIndex } });
+    },
+    [dispatch],
+  );
 
-  const setBlockData = useCallback((id: string, data: Record<string, unknown>, discrete = false) => {
-    dispatch({ kind: "setData", id, data, discrete });
-  }, [dispatch]);
-  const replaceBlock = useCallback((id: string, type: BlockType, data: Record<string, unknown>) => {
-    dispatch({ kind: "replaceBlock", id, type, data });
-  }, [dispatch]);
-  const setHomeText = useCallback((id: string, field: HomeTextField, value: string) => {
-    dispatch({ kind: "setHomeText", id, field, value });
-  }, [dispatch]);
+  const setBlockData = useCallback(
+    (id: string, data: Record<string, unknown>, discrete = false) => {
+      dispatch({ kind: "setData", id, data, discrete });
+    },
+    [dispatch],
+  );
+  const replaceBlock = useCallback(
+    (id: string, type: BlockType, data: Record<string, unknown>) => {
+      dispatch({ kind: "replaceBlock", id, type, data });
+    },
+    [dispatch],
+  );
+  const setHomeText = useCallback(
+    (id: string, field: HomeTextField, value: string) => {
+      dispatch({ kind: "setHomeText", id, field, value });
+    },
+    [dispatch],
+  );
 
-  const setLiveBlogSidebar = useCallback((id: string, sidebar: boolean) => {
-    dispatch({ kind: "setLiveBlogSidebar", id, sidebar });
-  }, [dispatch]);
-  const setBlockVisible = useCallback((id: string, visible: boolean, homeSection = false) => {
-    dispatch({ kind: "setVisible", id, visible, homeSection });
-  }, [dispatch]);
+  const setLiveBlogSidebar = useCallback(
+    (id: string, sidebar: boolean) => {
+      dispatch({ kind: "setLiveBlogSidebar", id, sidebar });
+    },
+    [dispatch],
+  );
+  const setBlockVisible = useCallback(
+    (id: string, visible: boolean, homeSection = false) => {
+      dispatch({ kind: "setVisible", id, visible, homeSection });
+    },
+    [dispatch],
+  );
 
   const undo = useCallback(() => dispatch({ kind: "undo" }), [dispatch]);
   const redo = useCallback(() => dispatch({ kind: "redo" }), [dispatch]);
   const clearError = useCallback(() => dispatch({ kind: "clearError" }), [dispatch]);
   const reconcileSavedIds = useCallback(
-    (idMap: Record<string, string>, savedBlocks?: readonly AdminBlock[]) => dispatch({ kind: "reconcileIds", idMap, savedBlocks }),
+    (idMap: Record<string, string>, savedBlocks?: readonly AdminBlock[]) =>
+      dispatch({ kind: "reconcileIds", idMap, savedBlocks }),
     [dispatch],
   );
 
@@ -157,5 +185,3 @@ export function useBlockEditor(
     reconcileSavedIds,
   };
 }
-
-

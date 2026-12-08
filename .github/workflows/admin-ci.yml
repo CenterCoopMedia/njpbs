@@ -44,6 +44,13 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run functions:build
+      - name: Check Admin hook formatting
+        if: matrix.shard == 1
+        run: |
+          if ! npm run format:admin:check; then
+            echo '::error::Run npm run format:admin to fix Admin hook formatting.'
+            exit 1
+          fi
       - name: Admin build
         if: matrix.shard == 1
         env:

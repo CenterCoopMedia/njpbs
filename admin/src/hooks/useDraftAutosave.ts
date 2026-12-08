@@ -30,7 +30,9 @@ export function useDraftAutosave({
     let online = navigator.onLine !== false;
     let connection = 0;
     let attempted: { key: string; version?: number; connection: number; failed: boolean } | null = null;
-    const offline = () => { online = false; };
+    const offline = () => {
+      online = false;
+    };
     const reconnected = () => {
       if (navigator.onLine === false || online) return;
       online = true;
@@ -43,9 +45,16 @@ export function useDraftAutosave({
       const editor = current.current;
       if (stopped || inFlight || !online || navigator.onLine === false || !editor.enabled || editor.saving) return;
       const key = editor.draftKey();
-      if (key === null) { attempted = null; return; }
-      if (key === attempted?.key && editor.savedVersion === attempted.version &&
-        (!attempted.failed || attempted.connection === connection)) return;
+      if (key === null) {
+        attempted = null;
+        return;
+      }
+      if (
+        key === attempted?.key &&
+        editor.savedVersion === attempted.version &&
+        (!attempted.failed || attempted.connection === connection)
+      )
+        return;
       // A failure can retry once after a real reconnect, on the ordinary timer.
       // Otherwise unchanged invalid drafts still wait for an edit or manual save.
       const attempt = { key, version: editor.savedVersion, connection, failed: false };
@@ -60,7 +69,9 @@ export function useDraftAutosave({
         } catch {
           attempt.failed = true;
           if (!stopped) setState("error");
-        } finally { inFlight = false; }
+        } finally {
+          inFlight = false;
+        }
       })();
     }, intervalMs);
     return () => {
