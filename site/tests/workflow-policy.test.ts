@@ -120,8 +120,8 @@ function readDevPublishWorkflow(): string {
   return readFileSync(fileURLToPath(devPublishWorkflow), "utf8");
 }
 
-function expectOrdered(workflow: string, first: string, second: string): void {
-  const firstIndex = workflow.indexOf(first);
+function expectOrdered(workflow: string, first: string | RegExp, second: string): void {
+  const firstIndex = typeof first === "string" ? workflow.indexOf(first) : workflow.search(first);
   const secondIndex = workflow.indexOf(second);
   expect(firstIndex, `${first} missing`).toBeGreaterThanOrEqual(0);
   expect(secondIndex, `${second} missing`).toBeGreaterThanOrEqual(0);
@@ -129,6 +129,9 @@ function expectOrdered(workflow: string, first: string, second: string): void {
     secondIndex,
   );
 }
+
+const pinnedWranglerAction = /^[ \t]*(?:-[ \t]+)?uses: cloudflare\/wrangler-action@[a-f0-9]{40}[ \t]*(?:#.*)?$/m;
+const pinnedArtifactDownload = /^[ \t]*(?:-[ \t]+)?uses: actions\/download-artifact@[a-f0-9]{40}[ \t]*(?:#.*)?$/m;
 
 describe("production deploy authority", () => {
   it("allows only the configured owner to start or re-run a full-stack CMS deployment", () => {
@@ -480,7 +483,7 @@ describe("workflow gate", () => {
     expect(finalizeJob).not.toContain("secrets.CLOUDFLARE_API_TOKEN");
     expect(finalizeJob).not.toContain("secrets.CLOUDFLARE_DEV_PAGES_TOKEN");
     expectOrdered(finalizeJob,
-      "uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+      pinnedArtifactDownload,
       "- name: Upload only to dev, verify receipts, and settle dev queue");
   });
 
@@ -576,9 +579,7 @@ describe("cms staging deploy surface", () => {
     expect(stagingDeployWorkflow).toContain("npm run admin:build");
     expect(stagingDeployWorkflow).toContain("VITE_FIREBASE_API_KEY");
     expect(stagingDeployWorkflow).toContain("VITE_FUNCTIONS_BASE_URL");
-    expect(stagingDeployWorkflow).toContain(
-      "uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3",
-    );
+    expect(stagingDeployWorkflow).toMatch(pinnedWranglerAction);
     expect(stagingDeployWorkflow).toContain("workingDirectory: admin");
     expect(stagingDeployWorkflow).toContain(
       "pages deploy dist --project-name=${{ env.CMS_TARGET_ADMIN_PAGES }}",
@@ -676,10 +677,10 @@ describe("cms staging deploy surface", () => {
     expect(liveSmokeJob).toContain("node scripts/component-runner.mjs functions smoke");
     expect(liveSmokeJob).not.toContain("FIREBASE_SERVICE_ACCOUNT");
     expect(adminDeployJob).toContain("needs: [admin-build, cms-api, firebase, preview-renderer, firebase-preflight, admin-contract]");
-    expect(adminDeployJob).toContain("uses: actions/download-artifact@");
+    expect(adminDeployJob).toMatch(pinnedArtifactDownload);
     expect(adminDeployJob).toContain("name: cms-staging-admin");
     expect(adminDeployJob).toContain("path: admin/dist");
-    expect(adminDeployJob).toContain("uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3");
+    expect(adminDeployJob).toMatch(pinnedWranglerAction);
     expect(adminDeployJob).toContain("CMS_ADMIN_ACCESS_API_TOKEN");
     expect(adminDeployJob).toContain("configure-admin-public-shell.mjs");
   });

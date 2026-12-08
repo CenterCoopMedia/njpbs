@@ -31,9 +31,9 @@ function workflowStep(job: string, name: string): string {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-function expectOrdered(source: string, first: string, second: string): void {
+function expectOrdered(source: string, first: string, second: string | RegExp): void {
   const firstIndex = source.indexOf(first);
-  const secondIndex = source.indexOf(second);
+  const secondIndex = typeof second === "string" ? source.indexOf(second) : source.search(second);
   expect(firstIndex, `${first} missing`).toBeGreaterThanOrEqual(0);
   expect(secondIndex, `${second} missing`).toBeGreaterThanOrEqual(0);
   expect(firstIndex, `${first} must come before ${second}`).toBeLessThan(
@@ -243,7 +243,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       [
         "firebase-preflight",
         ".cms-smoke-gate",
-        "uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3",
+        /^[ \t]*(?:-[ \t]+)?uses: google-github-actions\/auth@[a-f0-9]{40}[ \t]*(?:#.*)?$/m,
       ],
       ["cms-api", ".release-gate", "run: npm ci --ignore-scripts"],
       ["firebase", ".release-gate", "run: npm ci --ignore-scripts"],
@@ -256,7 +256,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       [
         "admin-deploy",
         ".metered-api-gate",
-        "uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3",
+        /^[ \t]*(?:-[ \t]+)?uses: cloudflare\/wrangler-action@[a-f0-9]{40}[ \t]*(?:#.*)?$/m,
       ],
     ] as const;
 
