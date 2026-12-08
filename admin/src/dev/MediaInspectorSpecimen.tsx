@@ -177,10 +177,18 @@ function useTypedQuery(query: string) {
   useEffect(() => {
     const input = ref.current?.querySelector<HTMLInputElement>("input[role='combobox']");
     if (!input || input.value === query) return;
-    input.focus();
-    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    setValue?.call(input, query);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    // The phone inspector slides in. Seed its query once the floating list's anchor
+    // has reached its resting position, as it would when a user opens the suggestions.
+    const opening = input.closest("[role='dialog']")?.getAnimations() ?? [];
+    let cancelled = false;
+    void Promise.allSettled(opening.map((animation) => animation.finished)).then(() => {
+      if (cancelled) return;
+      input.focus();
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setValue?.call(input, query);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return () => { cancelled = true; };
   }, [query]);
   return ref;
 }
