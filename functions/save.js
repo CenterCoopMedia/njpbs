@@ -12,12 +12,8 @@ const { contentVersion, hasContentChanges } = require("./lib/content-version");
 const { DEFAULT_SCHEDULE_COPY, parseScheduleCopy } = require("./lib/schedule-copy");
 const { parsePublishInstant } = require("./lib/publish-instant");
 const { changesPublicLibraryFields } = require("./lib/library-card-publication");
-const { stampDocumentLists } = require("./lib/document-list");
 const { recordCardSaveWarnings } = require("./lib/record-card-warnings");
 const { publicationScheduleError } = require("./lib/publication-schedule");
-const { readTemplateDraft } = require("./lib/post-templates");
-const { planHomeCompositionV2 } = require("./lib/home-composition-v2");
-const { changesCustomHtml } = require("./lib/custom-html");
 const { isCustomPageId, isAvailablePageSlug, publicPageDefinition } = require("./lib/public-page-contract");
 
 // cmsSaveContent: the transactional content half of the CMS publishing model.
@@ -94,12 +90,10 @@ const {
   requireCurrentPrincipalInTransaction,
   requirePrincipal,
 } = require("./lib/auth");
-const { can, canEditContent, hasCapability } = require("./lib/rbac");
-const { SPANISH_EDITION_REVIEW_REQUIRED, isSpanishEdition, spanishPostEditionId, hasSpanishTranslationApproval } = require("./lib/spanish-edition");
+const { can, hasCapability } = require("./lib/rbac");
+const { SPANISH_EDITION_REVIEW_REQUIRED, spanishPostEditionId, hasSpanishTranslationApproval } = require("./lib/spanish-edition");
 const {
-  authorizeContentRead,
   authorizeContentWrite,
-  contentResourceSection,
   contentResource,
   isUnassignedPostDraft,
   mayReachContentWrite,
@@ -112,23 +106,14 @@ const {
 const { parseBlocks } = require("./lib/content-blocks");
 const { isBoundedDocumentId } = require("./get-content");
 const { blockContentError } = require("./lib/block-content-validation");
-const { remapRowMembership } = require("./lib/content-layout");
 const {
-  CONTENT_DOCUMENT_CONTRACTS,
   SERVER_MANAGED_CONTENT_FIELDS,
   unsupportedContentFields,
   validateContentFieldValues,
 } = require("./lib/content-document-contract");
 const { validateSection } = require("./lib/editor-section-contract");
-const {
-  MAX_DOCUMENT_BYTES,
-  documentSizeError,
-  firestoreDocumentBytes,
-} = require("./lib/document-size");
+const { documentSizeError } = require("./lib/document-size");
 const { editorTemplateForPage } = require("./lib/public-page-contract");
-const { homeEditorBoundaryError } = require("./lib/home-editor-boundary");
-const { homeCompositionError, HOME_OPTIONAL_REGIONS } = require("./lib/home-composition-contract");
-const { verifyHomeSelections } = require("./lib/home-source-selection-admission");
 const { serviceCompositionError } = require("./lib/service-composition");
 // The scoped-grant desk registry (#619). Unrelated to `validateSection` above, which
 // checks a page-builder block section; these two "section" concepts share a word and
@@ -139,6 +124,7 @@ const {
   unregisteredSections,
 } = require("./lib/content-sections");
 const {
+  isPlainObject,
   normalizeLegacyPostDate,
   normalizePublishAt,
   validateKnownMetadata,
@@ -173,7 +159,6 @@ const {
 } = require("./lib/story-credit-directory");
 const { PublicVideoError, withPublicVideos } = require("./lib/public-video");
 const { withoutPublicLeadVideo } = require("./lib/post-lead-media");
-const { withoutPublicVideoData } = require("./lib/video-block");
 const {
   MediaUsageError,
   collectPublishedMediaUsage,
@@ -186,6 +171,10 @@ const {
   PUBLIC_SOURCE_VERSION_FIELD,
 } = require("./lib/publish-build-state");
 const { CONTENT_STATUSES } = require("./lib/content-statuses");
+const { assignBlockIds, needsCanonicalId, prepareSaveBlocks, TEMP_ID_PREFIX } = require("./lib/save-blocks");
+const { isProtectiveLifecycleOnlyTransition, prepareSaveHistory } = require("./lib/save-history");
+const { FORBIDDEN_MESSAGE, SaveRejection } = require("./lib/save-rejection");
+const { readSaveSource } = require("./lib/save-source");
 
 // The two content collections and their id strategy:
 //  - cmsPages holds one document per canonical public page id ("home", "contact", ...).
@@ -194,20 +183,6 @@ const { CONTENT_STATUSES } = require("./lib/content-statuses");
 //    An absent id means "create"; a present id means "update that record".
 const SAVE_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
 
-// Save persists whatever valid status the document carries. Only the explicit
-// publish and schedule actions may enter their public lifecycle states; an
-// ordinary save cannot smuggle either transition through `status`.
-// A block arriving without a canonical id gets one minted here (#515). The client
-// uses a temporary key for React identity while a block is unsaved; that key is
-// never persisted as canonical. Absent, empty, and temp-prefixed ids are all treated
-// as "needs a canonical id"; any other string is an existing block id and is kept.
-const TEMP_ID_PREFIX = "tmp-";
-
-// What a refused caller sees. The precise reason (which capability was missing,
-// whose record it is) goes to the server log instead: it describes other people's
-// authority and the record's ownership, neither of which the refused client should
-// learn from a 403 body.
-const FORBIDDEN_MESSAGE = "You do not have permission to save this record.";
 const SCHEDULED_PUBLISH_ACTOR = "system:scheduler";
 
 async function defaultAssertPublishReady(fields) {
@@ -220,11 +195,6 @@ async function defaultAssertPublishedMediaSafe(fields) {
   return assertPublishedMediaSafe(fields);
 }
 
-// Keep the tombstone response aligned with cmsGetContent. A deleted record is
-// neither a blank create base nor an editable stored record, so the editor must
-// not hydrate, clone, or save it back into existence.
-const DELETED_MESSAGE = "This record is no longer available.";
-
 // Server-owned document fields the client must never set through a save. They are
 // stripped from the incoming document and re-applied from server state so a confused
 // or hostile client cannot forge a creation time, an author, a publish snapshot, or a
@@ -233,19 +203,6 @@ const DELETED_MESSAGE = "This record is no longer available.";
 // checks; the number stored on the document is the server's own count of saves, and a
 // client that could set it could defeat the check by echoing its own answer.
 const SERVER_OWNED_FIELDS = SERVER_MANAGED_CONTENT_FIELDS;
-
-// A rejection that carries the status the client should see. Thrown from inside the
-// transaction so the read-dependent checks can refuse without a response object in
-// scope, then mapped back to a response by the catch below. This rides the `err.status`
-// convention the auth helpers already use.
-class SaveRejection extends Error {
-  constructor(status, message, details = {}) {
-    super(message);
-    this.name = "SaveRejection";
-    this.status = status;
-    this.details = details;
-  }
-}
 
 class PublicationReadinessRequired extends Error {}
 
@@ -305,10 +262,6 @@ async function withPublicVideosOrReject(withPublicVideosFn, args) {
 
 function getClientIp(req) {
   return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
-}
-
-function isPlainObject(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function confirmedPublicSourceVersion(document) {
@@ -400,77 +353,6 @@ function liveBlogUpdateScopeRefusal(previous, next) {
   return null;
 }
 
-// A legacy document already above the new safety budget must still be able to
-// cross a protective lifecycle boundary. Compare the complete before and after
-// content while ignoring only the fields this transaction necessarily changes
-// for that status transition. A changed title, block, metadata field, routing
-// field, snapshot, or assignment therefore cannot ride the exception.
-const LIFECYCLE_COMPARISON_IGNORED_FIELDS = new Set([
-  "status",
-  "createdAt",
-  "updatedAt",
-  "updatedBy",
-  "version",
-]);
-
-function lifecycleContent(document, { ignorePublishAt = false } = {}) {
-  return Object.fromEntries(
-    Object.entries(document ?? {}).filter(
-      ([key]) =>
-        !LIFECYCLE_COMPARISON_IGNORED_FIELDS.has(key) &&
-        !(ignorePublishAt && key === "publishAt"),
-    ),
-  );
-}
-
-function isProtectiveLifecycleOnlyTransition(
-  stored,
-  composed,
-  { collection, expectedPageTemplate } = {},
-) {
-  if (!stored || !composed || stored.status === composed.status) return false;
-  // Entering a public state is never a size-relief operation. The exception is
-  // only for cancelling a scheduled publish, unpublishing, entering archived,
-  // or restoring archived to a non-public workflow state.
-  if (composed.status === "published" || composed.status === "scheduled") {
-    return false;
-  }
-  const crossesProtectiveBoundary =
-    stored.status === "published" ||
-    stored.status === "scheduled" ||
-    stored.status === "archived" ||
-    composed.status === "archived";
-
-  // Leaving scheduled state also cancels the pending instant. The editor sends
-  // a cleared date as an empty string, which normalization replaces with the
-  // current timestamp before this comparison. Ignore that scheduling metadata
-  // only on the way out of scheduled; entering either public state was refused
-  // above, so a content edit cannot use this exception to change a live date.
-  const ignorePublishAt = stored.status === "scheduled";
-  let storedContent = lifecycleContent(stored, { ignorePublishAt });
-  const composedContent = lifecycleContent(composed, { ignorePublishAt });
-  // The page-id contract deterministically backfills the canonical editor
-  // template on every save. Treat that one server-owned legacy migration as
-  // content-preserving, but only when the stored page lacked a template and the
-  // composed value is the template derived and validated for this page id.
-  if (
-    collection === "cmsPages" &&
-    storedContent.template === undefined &&
-    typeof expectedPageTemplate === "string" &&
-    composedContent.template === expectedPageTemplate
-  ) {
-    storedContent = { ...storedContent, template: expectedPageTemplate };
-  }
-  return (
-    crossesProtectiveBoundary &&
-    isDeepStrictEqual(storedContent, composedContent)
-  );
-}
-
-function needsCanonicalId(id) {
-  return typeof id !== "string" || id.length === 0 || id.startsWith(TEMP_ID_PREFIX);
-}
-
 // A create is the one save whose address the client cannot name: a record's canonical id
 // is server-owned (#515), so the client omits it and adopts the id from the response. When
 // that response is lost -- a timeout, a dropped connection, a closed tab -- the retry omits
@@ -509,27 +391,6 @@ function canonicalJson(value) {
     return `{${entries.join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
-}
-
-// Start remains recovery data; the hero stays in metadata.
-// The Newsletter starts as an empty slot; no source content is invented.
-// Remaining authored content keeps its
-// existing v1 visual order, including manual shelf placements and row children.
-function editorialHomeBlocks(blocks, mintId) {
-  const planned = planHomeCompositionV2(blocks);
-  if (HOME_OPTIONAL_REGIONS.some(([section, type]) => section === "home-newscast" && type === "home_newscast")) {
-    planned.push({ id: mintId(), type: "home_newscast", section: "home-newscast", order: planned.length, visible: true,
-      data: { showId: "ad1f378e-9779-4ef1-a629-40a8a6f8f8d5", heading: "Latest newscast", summary: "", layout: "feature",
-        watchLabel: "Watch the latest", pastLabel: "Past newscasts", liveLabel: "Watch live" } });
-  }
-  planned.push({ id: mintId(), section: "home-newsletter", type: "newsletter_signup", order: planned.length,
-    visible: true, data: { newsletterIds: [], actionLabel: "Sign up by email" } });
-  const sections = ["home-start", "home-start-action", "home-spotlight", "home-newscast",
-    "home-featured", "home-more", "home-newsletter", "home-passport-copy",
-    "home-passport-action", "home-posts", "home-donor"];
-  const named = sections.flatMap(section => planned.filter(block => block.section === section));
-  return [...named, ...planned.filter(block => !sections.includes(block.section))]
-    .map((block, order) => ({ ...block, order }));
 }
 
 function homeConversionRequestError(body) {
@@ -655,87 +516,6 @@ function recordIdForCreateAttempt(key, document, section, collection = "cmsPosts
     .update(`${collection}:create:${key}:${scope}:${canonicalJson(document)}${slug === undefined ? "" : `:slug:${slug}`}`)
     .digest("hex")
     .slice(0, 32);
-}
-
-// A duplicate starts from the exact saved Post the server read, never from the
-// mutable browser form. Copy only editor-owned Post fields, then clear every
-// publication and story-date decision that must belong to the new record.
-function duplicatedPostDocument(source) {
-  const copied = {};
-  for (const field of Object.keys(CONTENT_DOCUMENT_CONTRACTS.post.fields)) {
-    if (Object.prototype.hasOwnProperty.call(source, field)) copied[field] = source[field];
-  }
-  delete copied.publishAt;
-  delete copied.scheduledPublicationTransport;
-  if (copied.liveBlog) copied.liveBlog = { ...copied.liveBlog,
-    updates: copied.liveBlog.updates.filter(entry => entry.withdrawal === undefined).map((entry, index) => {
-      const copy = { ...entry, id: `tmp-copy-${index}` };
-      delete copy.correction;
-      if (copy.followUps !== undefined) copy.followUps = copy.followUps.filter(item => item.withdrawal === undefined).map((item, followIndex) => {
-        const followUp = { ...item, id: `tmp-copy-${index}-${followIndex}` };
-        delete followUp.correction;
-        delete followUp.withdrawal;
-        return followUp;
-      });
-      return copy;
-    }),
-  };
-  return {
-    ...copied,
-    type: "post",
-    status: "draft",
-    title: `Copy of ${typeof source.title === "string" && source.title.trim() ? source.title : "Untitled Post"}`,
-    date: "",
-    recordMeaningfulUpdate: false,
-    showUpdatedDate: false,
-    credits: resolveStoryCredits(source),
-  };
-}
-
-// Assign a canonical id to every block the stored document does not already own,
-// leaving stored ids untouched (#515). The server -- not the client -- owns canonical
-// block ids: on a create nothing is stored yet, so every id is minted; on an update
-// only ids already present in the stored blocks are kept, and any other id (an absent
-// or empty id, a "tmp-" editor key, a client-chosen UUID, or an attempt to reassign an
-// existing block's id) is minted server-side. `knownIds` is the set of stored canonical
-// block ids. Only plain-object entries are minted for; malformed entries pass through so
-// parseBlocks -- not this step -- rejects them, keeping one source of validation truth.
-//
-// It also reports what it minted, so the response can tell the client which id
-// replaced which instead of leaving it to infer that from position (#538). The map
-// carries a sent id only when that id is a non-empty string and appears once in the
-// request: an omitted id is nothing to key on, and a repeated one cannot name a
-// single canonical result. Position is still what the client uses, so an omitted
-// entry costs it nothing; the map is additive and there is nothing to fall back
-// from yet.
-function assignBlockIds(blocks, mintId, knownIds, preserveKnownIds = false) {
-  const sentIdCounts = new Map();
-  for (const block of blocks) {
-    if (!isPlainObject(block) || typeof block.id !== "string" || block.id.length === 0) {
-      continue;
-    }
-    sentIdCounts.set(block.id, (sentIdCounts.get(block.id) ?? 0) + 1);
-  }
-  // Collected in a Map and converted at the end: assigning "__proto__" as a key
-  // on a plain object hits the prototype's setter instead of creating an own
-  // property, so that one id would go unreported while the code claimed
-  // otherwise. Object.fromEntries defines rather than assigns.
-  const minted = new Map();
-  const assigned = blocks.map((block) => {
-    if (
-      !isPlainObject(block) ||
-      (preserveKnownIds && knownIds.has(block.id)) ||
-      !(needsCanonicalId(block.id) || !knownIds.has(block.id))
-    ) {
-      return block;
-    }
-    const canonicalId = mintId();
-    if (typeof block.id === "string" && sentIdCounts.get(block.id) === 1) {
-      minted.set(block.id, canonicalId);
-    }
-    return { ...block, id: canonicalId };
-  });
-  return { blocks: assigned, mintedIds: Object.fromEntries(minted) };
 }
 
 // Slugs are routing aliases, not identity. Derive one from editor-owned display metadata and
@@ -1301,233 +1081,17 @@ function createCmsSaveHandler(deps = {}) {
           firestore,
           transaction: tx,
         });
-        // The read: create-vs-update, the version-history "before" snapshot, status
-        // preservation, the base-version check, and canonical block-id ownership all
-        // depend on it. cmsPosts with a minted id is always a create.
-        const snap = await tx.get(ref);
-        const stored = snap.exists ? snap.data() : null;
-        const creating = stored === null;
-        const spanishEdition = spanishEditionRequest || isSpanishEdition(stored);
-        const templateCreateReceipt = templateCreateRef === null ? null : (await tx.get(templateCreateRef)).data();
-        let duplicateSource = null;
-        if ((creating || spanishEditionRequest) && postSource !== undefined) {
-          const sourceRef = firestore.collection("cmsPosts").doc(postSource.id);
-          const sourceSnap = await tx.get(sourceRef);
-          duplicateSource = sourceSnap.exists ? sourceSnap.data() : null;
-          const sourceSection = contentResourceSection({
-            collection: "cmsPosts",
-            documentId: postSource.id,
-            stored: duplicateSource,
-          });
-          const sourceDecision = authorizeContentRead(currentPrincipal, {
-            exists: true,
-            resource: {
-              ownerId: duplicateSource?.createdBy,
-              section: sourceSection,
-              ...(isUnassignedPostDraft(duplicateSource) ? { unassignedDraft: true } : {}),
-            },
-          });
-          if (!sourceDecision.allowed) {
-            log.warn("cmsSaveContent denied", {
-              uid: user.uid,
-              collection,
-              documentId: docId,
-              sourceDocumentId: postSource.id,
-              reason: `duplicate source: ${sourceDecision.reason}`,
-            });
-            throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-          }
-          if (!sourceSnap.exists || duplicateSource?.deleted === true) {
-            throw new SaveRejection(404, "The Post to duplicate is no longer available.");
-          }
-          if (duplicateSource.type !== "post") {
-            throw new SaveRejection(400, spanishEditionRequest
-              ? "Only a saved Post can have a Spanish edition."
-              : "Only a saved Post can be duplicated.");
-          }
-          if (isSpanishEdition(duplicateSource)) {
-            throw new SaveRejection(409, "A Spanish edition cannot be used to create another Post.");
-          }
-          if (spanishEditionRequest) {
-            if (automationAccount || !can(currentPrincipal, "content.create", { ownerId: user.uid, section: sourceSection })) {
-              throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-            }
-            if (duplicateSource.status === "archived" || !isSectionId(sourceSection) ||
-                (duplicateSource.locale !== undefined && duplicateSource.locale !== "en")) {
-              throw new SaveRejection(409, "Choose an active English Post with an editorial area.");
-            }
-            if (stored) {
-              const editionResource = contentResource({ collection, documentId: docId, stored });
-              if (!canEditContent(currentPrincipal, editionResource)) {
-                throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-              }
-              if (stored.editionOf !== postSource.id || stored.locale !== "es" || stored.deleted === true) {
-                throw new SaveRejection(409, "The Spanish edition is unavailable.");
-              }
-              return { persisted: stored, isCreate: false, mintedIds: {}, replayed: true };
-            }
-          }
-          if (duplicateSource.version !== postSource.version) {
-            throw new SaveRejection(409, spanishEditionRequest
-              ? "The original Post changed. Reload it before creating the Spanish edition."
-              : "This Post changed since you opened it. Reload before duplicating it.");
-          }
-          if (duplicateSource.section !== undefined && !isSectionId(duplicateSource.section)) {
-            throw new SaveRejection(409, "This Post's editing group is no longer available. Reload before duplicating it.");
-          }
-        }
-        // Read the versioned snapshot in this same transaction. A lost-response
-        // retry returns its existing draft even if the template was later retired.
-        const document = spanishEditionRequest
-          ? { type: "post", title: "", blocks: [], tags: [] }
-          : creating && postTemplate !== undefined
-          ? { ...await readTemplateDraft({ firestore, transaction: tx, principal: currentPrincipal, selection: postTemplate }), ...requestedDocument }
-          : duplicateSource === null
-            ? requestedDocument
-            : duplicatedPostDocument(duplicateSource);
-        const effectiveRequestedSection = duplicateSource?.section ?? requestedSection;
-
-        // The desk every authorization decision below is made against (#845), resolved
-        // once so the tombstone read, the legacy-seed read and the write decision cannot
-        // disagree about which section this document sits in. A page takes its
-        // server-owned area; an existing record its stored desk; a record create the desk
-        // it asks to be created into, which the registry check further down still has to
-        // accept before the document commits.
-        const resourceSection = contentResourceSection({
-          collection,
-          documentId: docId,
-          stored,
-          requestedSection: effectiveRequestedSection,
+        const saveSource = await readSaveSource({
+          tx, firestore, ref, collection, docId,
+          currentPrincipal, user, log, automationAccount,
+          requestedDocument, requestedSection, recordIdWasProvided,
+          seedFromLegacyPage, postSource, postTemplate, templateCreateRef, spanishEditionRequest,
         });
-
-        // A tombstone is not a composition base. First apply the same read
-        // decision as cmsGetContent so this check does not reveal deleted state
-        // to somebody who could not read the record; an authorized editor gets
-        // the same unavailable answer as the read boundary. This must precede
-        // createOnly, version, status, and write authorization so no save can
-        // mutate or return the deleted document.
-        if (stored?.deleted === true) {
-          const deletedDecision = authorizeContentRead(currentPrincipal, {
-            exists: true,
-            resource: { ownerId: stored.createdBy, section: resourceSection },
-          });
-          if (!deletedDecision.allowed) {
-            log.warn("cmsSaveContent denied", {
-              uid: user.uid,
-              collection,
-              documentId: docId,
-              reason: `deleted target: ${deletedDecision.reason}`,
-            });
-            throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-          }
-          log.warn("cmsSaveContent refused a save of a deleted record", {
-            uid: user.uid,
-            collection,
-            documentId: docId,
-          });
-          throw new SaveRejection(404, DELETED_MESSAGE);
-        }
-
-        // A supplied cmsPosts id is update-only. Treat an absent id like an
-        // existing record with unknown ownership before returning the more useful
-        // bad-request answer: only a principal who could read every record may
-        // learn that this one is absent. Contributors and scoped editors get the
-        // same refusal they would get for a stored record they do not own.
-        if (recordIdWasProvided && creating) {
-          const absentRecordDecision = authorizeContentRead(currentPrincipal, {
-            exists: true,
-            resource: {},
-          });
-          if (!absentRecordDecision.allowed) {
-            log.warn("cmsSaveContent denied", {
-              uid: user.uid,
-              collection,
-              documentId: docId,
-              reason: `absent update target: ${absentRecordDecision.reason}`,
-            });
-            throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-          }
-          throw new SaveRejection(
-            400,
-            "Unknown record id (omit id to create a record; the server mints it)",
-          );
-        }
-
-        // When the client opened blocks from a legacy template singleton, clone that source as
-        // the base for this new page-id document. This second read stays in the same transaction
-        // as the create-only check and write, so the page cannot appear between the checks. A
-        // versioned source must still be the exact source the editor saw; otherwise its blocks
-        // and the metadata cloned here would describe different revisions. An existing target
-        // never reaches the seed: it is authorized and rejected by createOnly below.
-        let legacySeed = null;
-        if (creating && seedFromLegacyPage !== undefined) {
-          const legacyRef = firestore
-            .collection("cmsPages")
-            .doc(seedFromLegacyPage.id);
-          const legacySnap = await tx.get(legacyRef);
-
-          // Authorize the seed before reporting absence, version, or deletion.
-          // For an absent source, simulate an existing record with unknown
-          // ownership: a site-wide edit-any principal may receive the useful
-          // conflict, while a caller who could be denied a stored source gets the
-          // same 403 either way.
-          legacySeed = legacySnap.exists ? legacySnap.data() : null;
-          // Authorized against the SOURCE document's desk, not the target page's
-          // (#845). Reading the legacy singleton is a read of that document, and a
-          // template-keyed singleton belongs to no public area, so it carries no desk
-          // and a scoped grant is refused: cloning a shared legacy template into a new
-          // canonical page is site-wide work. Borrowing the target's desk here would
-          // hand a scoped editor a read of a document their grant does not cover.
-          const seedDecision = authorizeContentRead(currentPrincipal, {
-            exists: true,
-            resource: {
-              ownerId: legacySeed?.createdBy,
-              section: contentResourceSection({
-                collection: "cmsPages",
-                documentId: seedFromLegacyPage.id,
-                stored: legacySeed,
-              }),
-            },
-          });
-          if (!seedDecision.allowed) {
-            log.warn("cmsSaveContent denied", {
-              uid: user.uid,
-              collection,
-              documentId: docId,
-              seedDocumentId: seedFromLegacyPage.id,
-              reason: `legacy seed: ${seedDecision.reason}`,
-            });
-            throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-          }
-          if (!legacySnap.exists) {
-            throw new SaveRejection(
-              409,
-              "The legacy page changed since you opened it. Reload before saving this page.",
-            );
-          }
-          // A soft-deleted legacy singleton is unavailable through the read
-          // boundary and must be unavailable as a hidden composition source too.
-          // Run this only after source authorization so the answer does not tell
-          // an unauthorized caller that the seed exists or is deleted.
-          if (legacySeed.deleted === true) {
-            log.warn("cmsSaveContent refused a deleted legacy seed", {
-              uid: user.uid,
-              collection,
-              documentId: docId,
-              seedDocumentId: seedFromLegacyPage.id,
-            });
-            throw new SaveRejection(404, DELETED_MESSAGE);
-          }
-          if (
-            seedFromLegacyPage.version === 0 ? legacySeed.version !== undefined : seedFromLegacyPage.version !== legacySeed.version
-          ) {
-            throw new SaveRejection(
-              409,
-              "The legacy page changed since you opened it. Reload before saving this page.",
-            );
-          }
-        }
-        const compositionBase = stored ?? legacySeed;
+        if (saveSource.replayed) return saveSource;
+        const {
+          compositionBase, creating, document, duplicateSource, effectiveRequestedSection,
+          legacySeed, spanishEdition, stored, templateCreateReceipt,
+        } = saveSource;
 
         // Status is needed for lifecycle authorization. Use a sentinel for a
         // malformed value so record-level authority is still decided before a
@@ -2082,115 +1646,13 @@ function createCmsSaveHandler(deps = {}) {
           }
         }
 
-        // Blocks: mint a canonical id for every block the stored document does not
-        // already own (#515), then re-validate the whole array with the shared
-        // parseBlocks contract. A page/post carries blocks; other records do not.
-        const hasBlocks = document.blocks !== undefined || (conversionFingerprint !== null && conversionTarget === 2);
-        let outBlocks;
-        let mintedIds = {};
-        if (hasBlocks) {
-          let conversionBlocks = document.blocks;
-          if (conversionFingerprint !== null && conversionTarget === 2) {
-            const parsedStored = parseBlocksFn(stored.blocks, { complete: !incompleteDraftIsAllowed, pageId: docId });
-            if (!parsedStored.ok) throw new SaveRejection(400, parsedStored.error);
-            try { conversionBlocks = editorialHomeBlocks(parsedStored.blocks, mintId); }
-            catch (error) { throw new SaveRejection(400, error.message); }
-          } else if (conversionFingerprint !== null) {
-            if (!Array.isArray(stored.blocks)) {
-              throw new SaveRejection(400, "Home recovery content is not readable. Conversion has not changed it.");
-            }
-            const manual = stored.blocks.filter(block => block?.type === "promotion_playlist");
-            if (manual.length > 8) {
-              throw new SaveRejection(400, "Home contains more than eight manual shelves. Review them before conversion.");
-            }
-            // Retain the stored shelves, never client replacements. Their positions
-            // are owned by data.placement; array order follows the seven regions.
-            conversionBlocks = [
-              ...document.blocks,
-              ...manual.map((block, index) => ({ ...block, order: 7 + index })),
-            ];
-          }
-          if (conversionTarget !== 2 || conversionFingerprint === null) conversionBlocks = stampDocumentLists(conversionBlocks, stored?.blocks, timestamp);
-          // `public` on a video block is server-owned: only the publish
-          // transaction stamps it, from cmsPublicVideos (#2751).
-          if (conversionTarget !== 2 || conversionFingerprint === null) conversionBlocks = withoutPublicVideoData(conversionBlocks);
-          let withIds = conversionBlocks;
-          const hasLayout = Array.isArray(conversionBlocks) && conversionBlocks.some(block =>
-            isPlainObject(block) && (block.type === "row" || block.layout !== undefined));
-          // Validate temporary identities before minting: duplicate row IDs
-          // cannot ambiguously bind a child to one of two newly minted rows.
-          if (hasLayout) {
-            const proposed = parseBlocksFn(conversionBlocks, { complete: !incompleteDraftIsAllowed, pageId: collection === "cmsPages" ? docId : undefined });
-            if (!proposed.ok) throw new SaveRejection(400, proposed.error);
-          }
-          if (Array.isArray(conversionBlocks) && !(conversionFingerprint !== null && conversionTarget === 2)) {
-            const storedBlocks = Array.isArray(stored?.blocks) ? stored.blocks : [];
-            const knownIds = new Set(
-              storedBlocks
-                .map((b) => (isPlainObject(b) ? b.id : undefined))
-                .filter((id) => typeof id === "string" && id.length > 0),
-            );
-            const assigned = assignBlockIds(conversionBlocks, mintId, knownIds,
-              collection === "cmsPages" && docId === "home" && stored?.homeCompositionVersion === 2);
-            withIds = hasLayout
-              ? remapRowMembership(assigned.blocks, assigned.mintedIds)
-              : assigned.blocks;
-            mintedIds = assigned.mintedIds;
-          }
-          const parsed = parseBlocksFn(withIds, { complete: !incompleteDraftIsAllowed, pageId: collection === "cmsPages" ? docId : undefined });
-          if (!parsed.ok) throw new SaveRejection(400, parsed.error);
-          const section =
-            collection === "cmsPages"
-              ? expectedPageTemplate
-              : (document.type ?? stored?.type) === "post"
-                ? "post"
-                : null;
-          if (section !== null) {
-            const sectionError = validateSectionFn(section, parsed.blocks);
-            if (sectionError) {
-              throw new SaveRejection(400, sectionError.reason);
-            }
-          }
-          const contentError = blockContentError(parsed.blocks, { complete: !incompleteDraftIsAllowed });
-          if (contentError) throw new SaveRejection(400, contentError);
-          outBlocks = parsed.blocks;
-          if (
-            !can(currentPrincipal, "content.publish", writeResource) &&
-            changesCustomHtml(stored?.blocks, outBlocks)
-          ) {
-            throw new SaveRejection(403, "Only editors and admins can add or change custom HTML.");
-          }
-          if (conversionFingerprint !== null) {
-            const homeError = homeCompositionError(docId, conversionTarget, outBlocks, { complete: !incompleteDraftIsAllowed });
-            if (homeError) throw new SaveRejection(400, homeError);
-          } else if (enforceHomeEditorBoundary) {
-            const boundaryError = homeEditorBoundaryError({
-              collection,
-              documentId: docId,
-              storedBlocks: stored?.blocks,
-              nextBlocks: outBlocks,
-              storedVersion: stored?.homeCompositionVersion,
-              nextVersion: document.homeCompositionVersion ?? stored?.homeCompositionVersion,
-              complete: !incompleteDraftIsAllowed,
-            });
-            if (boundaryError) throw new SaveRejection(400, boundaryError);
-          }
-        }
-
-        if (collection === "cmsPages" && stored?.homeCompositionVersion !== undefined) {
-          const parsedHome = parseBlocksFn(outBlocks ?? stored.blocks, { complete: !incompleteDraftIsAllowed, pageId: docId });
-          if (!parsedHome.ok) throw new SaveRejection(400, parsedHome.error);
-          const homeError = homeCompositionError(docId, conversionFingerprint === null ? stored.homeCompositionVersion : conversionTarget, parsedHome.blocks, { complete: !incompleteDraftIsAllowed });
-          if (homeError) throw new SaveRejection(400, homeError);
-        }
-
-        if (collection === "cmsPages" && docId === "home" && stored?.homeCompositionVersion === 2 && outBlocks) {
-          try { await verifyHomeSelections({ firestore, transaction: tx, blocks: outBlocks, previousBlocks: stored.blocks }); }
-          catch (error) {
-            if (error.code === "HOME_SELECTION_ADMISSION") throw new SaveRejection(409, error.publicMessage);
-            throw error;
-          }
-        }
+        const { hasBlocks, mintedIds, outBlocks } = await prepareSaveBlocks({
+          tx, firestore, collection, docId, document, stored,
+          currentPrincipal, writeResource,
+          expectedPageTemplate, conversionFingerprint, conversionTarget,
+          enforceHomeEditorBoundary, incompleteDraftIsAllowed,
+          timestamp, mintId, parseBlocksFn, validateSectionFn,
+        });
 
         // Compose the persisted doc. tx.set() replaces the whole document, so a save
         // that leaves a field out would delete it. Start from the stored target, or from
@@ -2725,124 +2187,16 @@ function createCmsSaveHandler(deps = {}) {
           return { persisted, isCreate: false, mintedIds: {}, replayed: false, publication: null, liveBlogPresentationPending };
         }
 
-        // Size is checked here, on the fully composed document, because that is the
-        // only point where it is known: the publish branch above folds a snapshot of
-        // the page into the same document, so a save that fits and a publish that
-        // does not are the same request until this line (#531). Firestore would
-        // otherwise refuse the commit with an opaque INVALID_ARGUMENT naming no
-        // field, at the moment the editor is trying to go live.
-        // Both documents this write stores, not only the visible one. The
-        // version-history row carries the full before AND after, so it runs to
-        // roughly their sum and is what actually hits the ceiling first when a
-        // large page is re-published. Checking only `composed` would let that
-        // through to the failure this guard exists to replace.
-        let historyEntry = versionHistoryEntryFn({
-          collection,
-          documentId: docId,
-          action: liveBlogUpdate === true
-            ? "live-blog-update"
-            : publishesSnapshot
-            ? "publish"
-            : schedulesPublication
-              ? "schedule"
-              : creating
-                ? "create"
-                : "update",
-          before: stored,
-          after: composed,
-          actorUid: user.uid,
-          actorEmail: user.email ?? null,
-          source,
+        const {
+          boundedLegacyBefore, documentPath, effectiveContentSizeError,
+          historyEntry: initialHistoryEntry, historyPath, historyRef, historySizeError,
+        } = prepareSaveHistory({
+          firestore, collection, docId, stored, composed,
+          creating, liveBlogUpdate, publishesSnapshot, schedulesPublication,
+          expectedPageTemplate, conversionFingerprint,
+          user, source, versionHistoryEntryFn, documentSizeErrorFn,
         });
-        const documentPath = `${collection}/${docId}`;
-        const historyRef = firestore
-          .collection(AUDIT_COLLECTIONS.versionHistory)
-          .doc();
-        const historyPath = historyRef.path;
-        let boundedLegacyBefore = null;
-        const contentSizeError = documentSizeErrorFn(composed, documentPath, {
-          publishing: publishesSnapshot,
-        });
-        let historySizeError = documentSizeErrorFn(historyEntry, historyPath, {
-          publishing: publishesSnapshot,
-          label: "the version-history row for this save",
-        });
-
-        const storedBytes = stored
-          ? firestoreDocumentBytes(stored, documentPath)
-          : null;
-        const composedBytes = firestoreDocumentBytes(composed, documentPath);
-        const legacyLifecycleOnly = Boolean(
-          historySizeError &&
-          !publishesSnapshot &&
-          storedBytes !== null &&
-          storedBytes <= MAX_DOCUMENT_BYTES &&
-          composedBytes <= MAX_DOCUMENT_BYTES &&
-          isProtectiveLifecycleOnlyTransition(stored, composed, {
-            collection,
-            expectedPageTemplate,
-          }),
-        );
-        const effectiveContentSizeError = legacyLifecycleOnly
-          ? null
-          : contentSizeError;
-
-        // Requiring a document's full before-state beside its repaired after-state
-        // can make shortening it impossible even when both content documents fit:
-        // the history row stores their sum. Only when the saved document fits and
-        // is strictly smaller do we replace that before-state with a bounded
-        // receipt in both history and the compliance log. The repaired after-state
-        // remains complete.
-        // A content-preserving lifecycle transition receives the same bounded
-        // before receipt even though its after-state remains above the safety
-        // budget. That lets an authorized operator unpublish or archive it
-        // without weakening the guard for any content edit.
-        if (!effectiveContentSizeError && historySizeError && stored && conversionFingerprint === null &&
-            !(collection === "cmsPages" && docId === "home" && stored.homeCompositionVersion === 2)) {
-          if (
-            composedBytes < storedBytes ||
-            legacyLifecycleOnly
-          ) {
-            boundedLegacyBefore = {
-              ...(stored.id === undefined ? {} : { id: stored.id }),
-              ...(stored.status === undefined ? {} : { status: stored.status }),
-              ...(stored.version === undefined ? {} : { version: stored.version }),
-              beforeTruncated: true,
-              beforeEstimatedBytes: storedBytes,
-            };
-            historyEntry = {
-              ...versionHistoryEntryFn({
-                collection,
-                documentId: docId,
-                action: liveBlogUpdate === true ? "live-blog-update" : publishesSnapshot ? "publish" : "update",
-                before: boundedLegacyBefore,
-                after: composed,
-                actorUid: user.uid,
-                actorEmail: user.email ?? null,
-                source,
-              }),
-              beforeTruncated: true,
-              beforeEstimatedBytes: storedBytes,
-            };
-            historySizeError = documentSizeErrorFn(historyEntry, historyPath, {
-              publishing: publishesSnapshot,
-              label: "the bounded version-history row for this repair",
-            });
-
-            // The ordinary reserve keeps new content comfortably below the hard
-            // limit. A legacy lifecycle-only row may consist almost entirely of
-            // the already-stored after-state, so accept it only when the measured
-            // complete row still fits Firestore's actual limit.
-            if (
-              legacyLifecycleOnly &&
-              historySizeError &&
-              firestoreDocumentBytes(historyEntry, historyPath) <=
-                MAX_DOCUMENT_BYTES
-            ) {
-              historySizeError = null;
-            }
-          }
-        }
+        let historyEntry = initialHistoryEntry;
 
         // Scheduling is a publish decision taken in advance. For pages and post
         // records the scheduler supports, size the document and version-history
