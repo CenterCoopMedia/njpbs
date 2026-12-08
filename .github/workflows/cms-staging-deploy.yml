@@ -101,7 +101,6 @@ env:
   CMS_TARGET_ADMIN_ORIGIN: ${{ inputs.target == 'development' && 'https://dev-admin.njpbs.org' || 'https://admin.njpbs.org' }}
   CMS_TARGET_API_ORIGIN: ${{ inputs.target == 'development' && 'https://dev-cms-api.njpbs.org' || vars.CMS_PRODUCTION_API_ORIGIN }}
   CMS_TARGET_PUBLIC_ORIGIN: ${{ inputs.target == 'development' && 'https://dev.njpbs.org' || 'https://njpbs.org' }}
-  CMS_TARGET_MEDIA_ORIGIN: ${{ inputs.target == 'development' && 'https://dev-media.njpbs.org' || 'https://media.njpbs.org' }}
   CMS_TARGET_MEDIA_BUCKET: ${{ inputs.target == 'development' && 'njpbs-dev-media' || vars.CMS_MEDIA_R2_BUCKET }}
   # Each target reads its own master bucket setting: development never falls back to the production
   # repository variable, and an unset dev variable leaves the Studio steps off (jawn-ops#1273).
@@ -1519,7 +1518,10 @@ jobs:
           )"
           export CMS_MEDIA_R2_SECRET_ACCESS_KEY
           export CMS_MEDIA_R2_ENDPOINT="https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com"
-          export CMS_MEDIA_PUBLIC_ORIGIN="$CMS_TARGET_MEDIA_ORIGIN"
+          CMS_MEDIA_PUBLIC_ORIGIN="$(
+            node --input-type=module -e 'import { cmsTarget } from "./scripts/lib/cms-target.mjs"; console.log(cmsTarget().mediaOrigin)'
+          )"
+          export CMS_MEDIA_PUBLIC_ORIGIN
           node scripts/backfill-media-thumbnails.mjs --apply < "$GOOGLE_APPLICATION_CREDENTIALS"
       - name: Seed and verify the managed media-category registry
         if: needs.firebase-preflight.outputs.functions_mutated == 'true' || contains(format(',{0},', needs.firebase-preflight.outputs.selected_migrations), ',media-categories,')

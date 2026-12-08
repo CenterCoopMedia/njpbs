@@ -447,7 +447,7 @@ describe("pre-mutation Containers reads", () => {
 
 describe("renderer release credentials", () => {
   const dev = { CMS_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "https://dev-admin.njpbs.org", CMS_DEV_API_ORIGIN: "https://dev-cms-api.njpbs.org",
-    CMS_DEV_PUBLIC_ORIGIN: "https://dev.njpbs.org", CMS_DEV_MEDIA_ORIGIN: "https://dev-media.njpbs.org",
+    CMS_DEV_PUBLIC_ORIGIN: "https://dev.njpbs.org", CMS_DEV_MEDIA_ORIGIN: "https://dev-media.example.org",
     CMS_DEV_API_WORKER: "njpbs-dev-cms-api", CMS_DEV_PREVIEW_RENDERER: "njpbs-dev-cms-preview-renderer", CMS_DEV_ADMIN_PAGES: "njpbs-dev-admin" };
   const full = { CMS_PREVIEW_FIREBASE_ACCOUNT: "account", CMS_PREVIEW_R2_CREDENTIAL: "storage", CLOUDFLARE_API_TOKEN: "token",
     CMS_DEV_ACCESS_CLIENT_ID: "client", CMS_DEV_ACCESS_CLIENT_SECRET: "secret" };

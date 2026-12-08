@@ -74,8 +74,8 @@ export const FUNCTION_RUNTIME_VARIABLES = Object.freeze([...new Set(Object.value
 // - a CMS_DEV_* variable: a dev-only value; unset leaves the table default.
 // - "off": the table default (the feature stays off or empty in dev).
 // - "target": the code value below.
-// - "production": the production variable. Only the two zone ids (dev-media.njpbs.org
-//   is in the njpbs.org zone; purges name only dev hostnames and dev cache tags)
+// - "production": the production variable. Only the two shared zone ids
+//   (development purges name only dev hostnames and dev cache tags)
 //   and the GitHub publish app, because dev publishes through GitHub with
 //   writeback (docs/cms/cloud-publisher.md).
 function developmentInputs(env, variables) {

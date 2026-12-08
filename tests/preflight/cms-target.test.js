@@ -10,7 +10,7 @@ import { configurationInputs, runtimeParameters, validateConfigurationTable } fr
 const read = path => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
 const devEnv = {
   CMS_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "https://dev-admin.njpbs.org", CMS_DEV_API_ORIGIN: "https://dev-cms-api.njpbs.org",
-  CMS_DEV_PUBLIC_ORIGIN: "https://dev.njpbs.org", CMS_DEV_MEDIA_ORIGIN: "https://dev-media.njpbs.org",
+  CMS_DEV_PUBLIC_ORIGIN: "https://dev.njpbs.org", CMS_DEV_MEDIA_ORIGIN: "https://dev-media.example.org",
   CMS_DEV_API_WORKER: "njpbs-dev-cms-api", CMS_DEV_PREVIEW_RENDERER: "njpbs-dev-cms-preview-renderer", CMS_DEV_ADMIN_PAGES: "njpbs-dev-admin",
 };
 
@@ -19,7 +19,7 @@ describe("CMS deploy target", () => {
     expect(cmsTarget({})).toMatchObject({ environment: "production", projectId: "njpbs-site", cmsApiWorker: "njpbs-cms-api",
       adminPages: "njpbs-admin", mediaOrigin: "https://media.njpbs.org", firebaseConfig: "firebase.json", codebase: "default" });
     expect(cmsTarget(devEnv)).toMatchObject({ environment: "development", projectId: "njpbs-site-dev", cmsApiWorker: "njpbs-dev-cms-api",
-      adminPages: "njpbs-dev-admin", mediaOrigin: "https://dev-media.njpbs.org", firebaseConfig: "firebase.dev.json", codebase: "dev",
+      adminPages: "njpbs-dev-admin", mediaOrigin: "https://dev-media.example.org", firebaseConfig: "firebase.dev.json", codebase: "dev",
       functionsOrigin: "https://us-central1-njpbs-site-dev.cloudfunctions.net" });
     expect(() => cmsTarget({ CMS_TARGET: "staging" })).toThrow(/production or development/);
   });
@@ -27,7 +27,7 @@ describe("CMS deploy target", () => {
   it.each([
     ["CMS_DEV_API_WORKER", "njpbs-cms-api"], ["CMS_DEV_PREVIEW_RENDERER", "njpbs-cms-preview-renderer"], ["CMS_DEV_ADMIN_PAGES", "njpbs-admin"],
     ["CMS_DEV_API_WORKER", ""], ["CMS_DEV_ADMIN_ORIGIN", "https://admin.njpbs.org"], ["CMS_DEV_API_ORIGIN", "https://cms-api.njpbs.org"],
-    ["CMS_DEV_MEDIA_ORIGIN", "https://media.njpbs.org"], ["CMS_DEV_PUBLIC_ORIGIN", "https://njpbs.org"], ["CMS_DEV_MEDIA_ORIGIN", "https://dev-media.njpbs.org/"],
+    ["CMS_DEV_MEDIA_ORIGIN", "https://media.njpbs.org"], ["CMS_DEV_PUBLIC_ORIGIN", "https://njpbs.org"], ["CMS_DEV_MEDIA_ORIGIN", "https://dev-media.example.org/"],
   ])("refuses a development target whose %s names production (%j)", (name, value) => {
     expect(() => cmsTarget({ ...devEnv, [name]: value })).toThrow(name);
   });
@@ -35,7 +35,7 @@ describe("CMS deploy target", () => {
   it("recognizes dev names and hostnames only", () => {
     for (const name of ["njpbs-dev-cms-api", "template-dev-cms-api", "njpbs-dev"]) expect(isDevelopmentName(name)).toBe(true);
     for (const name of ["njpbs-cms-api", "njpbs", "njpbs-devtools", "njpbs-media"]) expect(isDevelopmentName(name)).toBe(false);
-    for (const host of ["dev.njpbs.org", "dev-media.njpbs.org", "dev-api.example.org"]) expect(isDevelopmentHostname(host)).toBe(true);
+    for (const host of ["dev.njpbs.org", "dev-media.example.org", "dev-api.example.org"]) expect(isDevelopmentHostname(host)).toBe(true);
     for (const host of ["media.njpbs.org", "njpbs.org", "devmedia.njpbs.org", "cms-api.njpbs.org"]) expect(isDevelopmentHostname(host)).toBe(false);
   });
 });
@@ -130,7 +130,7 @@ describe("development Cloudflare writes", () => {
       "COST_LEDGER_CLOUDFLARE_PULL", "COST_LEDGER_AWS_PULL", "COST_LEDGER_GITHUB_PULL"].map(name => [name, "false"]).concat(["COST_LEDGER_GCP_PROJECT",
       "COST_LEDGER_GCP_BILLING_TABLE", "COST_LEDGER_CLOUDFLARE_ACCOUNT_ID", "COST_LEDGER_GITHUB_ACCOUNT", "COST_LEDGER_GITHUB_ACCOUNT_TYPE"].map(name => [name, ""])));
     const parameters = runtimeParameters(input, discovery, cmsTarget(env));
-    expect(parameters.CMS_MEDIA_PUBLIC_ORIGIN).toBe("https://dev-media.njpbs.org");
+    expect(parameters.CMS_MEDIA_PUBLIC_ORIGIN).toBe("https://dev-media.example.org");
     expect(() => configurationInputs({ ...env, CMS_DEV_MEDIA_BUCKET: "njpbs" })).toThrow("CMS_DEV_MEDIA_BUCKET");
 
     const require = createRequire(import.meta.url);
@@ -147,7 +147,7 @@ describe("development Cloudflare writes", () => {
     const named = requests.flatMap(({ url, body }) => [url, ...JSON.stringify(body ?? {}).match(/https?:\/\/[^"\\]+|[a-z0-9.-]+\.njpbs\.org[^"\\]*/g) ?? []])
       .filter(value => !value.startsWith("https://api.cloudflare.com/"));
     expect(named.length).toBeGreaterThan(0);
-    for (const value of named) expect(new URL(value.startsWith("http") ? value : `https://${value}`).hostname).toBe("dev-media.njpbs.org");
+    for (const value of named) expect(new URL(value.startsWith("http") ? value : `https://${value}`).hostname).toBe("dev-media.example.org");
   });
 });
 

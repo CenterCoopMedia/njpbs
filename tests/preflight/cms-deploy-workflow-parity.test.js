@@ -366,18 +366,19 @@ describe("CMS deploy target", () => {
     expect(environments).toHaveLength(10);
     for (const name of environments) expect(workflow.jobs[name].environment).toBe("${{ inputs.target == 'development' && 'development' || 'production' }}");
     expect(Object.fromEntries(["CMS_TARGET", "CMS_TARGET_FIREBASE_PROJECT", "CMS_TARGET_ADMIN_ORIGIN", "CMS_TARGET_API_ORIGIN",
-      "CMS_TARGET_PUBLIC_ORIGIN", "CMS_TARGET_MEDIA_ORIGIN", "CMS_TARGET_MEDIA_BUCKET", "CMS_TARGET_ADMIN_PAGES", "CMS_TARGET_RENDER_SCOPE"]
+      "CMS_TARGET_PUBLIC_ORIGIN", "CMS_TARGET_MEDIA_BUCKET", "CMS_TARGET_ADMIN_PAGES", "CMS_TARGET_RENDER_SCOPE"]
       .map(name => [name, branches(name)]))).toEqual({
       CMS_TARGET: ["'development'", "'production'"],
       CMS_TARGET_FIREBASE_PROJECT: ["'njpbs-site-dev'", "'njpbs-site'"],
       CMS_TARGET_ADMIN_ORIGIN: ["'https://dev-admin.njpbs.org'", "'https://admin.njpbs.org'"],
       CMS_TARGET_API_ORIGIN: ["'https://dev-cms-api.njpbs.org'", "vars.CMS_PRODUCTION_API_ORIGIN"],
       CMS_TARGET_PUBLIC_ORIGIN: ["'https://dev.njpbs.org'", "'https://njpbs.org'"],
-      CMS_TARGET_MEDIA_ORIGIN: ["'https://dev-media.njpbs.org'", "'https://media.njpbs.org'"],
       CMS_TARGET_MEDIA_BUCKET: ["'njpbs-dev-media'", "vars.CMS_MEDIA_R2_BUCKET"],
       CMS_TARGET_ADMIN_PAGES: ["'njpbs-dev-admin'", "'njpbs-admin'"],
       CMS_TARGET_RENDER_SCOPE: ["'--development'", "'--production'"],
     });
+    expect(workflow.env).not.toHaveProperty("CMS_TARGET_MEDIA_ORIGIN");
+    expect(deploy).toContain("console.log(cmsTarget().mediaOrigin)");
     // Dev render inputs are empty in production, where the renderer ignores them.
     for (const name of Object.keys(workflow.env).filter(name => name.startsWith("CMS_DEV_") || name === "CLOUDFLARE_DEV_PUBLIC_WORKER")) {
       expect(branches(name)).toEqual([`vars.${name}`, "''"]);

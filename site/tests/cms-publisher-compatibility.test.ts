@@ -148,9 +148,9 @@ beforeAll(async () => {
   writeFileSync(join(root, "firestore.rules"), read("firestore.rules"));
   git("init", "--quiet");
   // One fast-import writes every fixture commit. A git process per add, commit and rev-parse made
-  // about 40 synchronous spawns here: 146-169 ms on a4000 (Dec. 3, 2026), but over the 10 s hook
+  // about 40 synchronous spawns here: 146-169 ms on the measured worker (Dec. 3, 2026), but over the 10 s hook
   // limit on a loaded hosted runner (merge queue run 47149667761), where each spawn forks a large
-  // test worker. This setup spawns git four times and took 75-88 ms on a4000, with the same trees,
+  // test worker. This setup spawns git four times and took 75-88 ms on the same worker, with the same trees,
   // parents and index.
   const catalog = (model = currentModel, routes = currentRoutes) => ({ [modelPath]: model, [routesPath]: routes });
   [withoutVideoSha, libraryEventSha, currentSha, sameCatalogSha, futureBlockSha, podcastSha, invalidCatalogSha,
