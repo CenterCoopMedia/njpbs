@@ -11,6 +11,7 @@
   "vars": {
     "LIVE_PRODUCTION_STREAM_ENABLED": "true",
     "CMS_BYLINE_EDGE_ENABLED": "false",
+    "PUBLIC_RELEASE_RATE_CONTROLS_ENABLED": "true",
     "CMS_DEPLOYMENT_ENVIRONMENT": "development",
     "CMS_DEV_REPORT_INTAKE_MODE": "stored-only",
     "CMS_READER_BRIDGE_ENABLED": "false",

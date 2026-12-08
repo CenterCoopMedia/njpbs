@@ -13,6 +13,7 @@
   "vars": {
     "LIVE_PRODUCTION_STREAM_ENABLED": "true",
     "CMS_BYLINE_EDGE_ENABLED": "true",
+    "PUBLIC_RELEASE_RATE_CONTROLS_ENABLED": "true",
     "ALLOW_LOCAL_ORIGINS": "false",
     "FIREBASE_PROJECT_ID": "njpbs-site",
     "FUNCTIONS_ORIGIN": "https://us-central1-njpbs-site.cloudfunctions.net"

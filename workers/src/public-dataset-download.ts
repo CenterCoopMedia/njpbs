@@ -1,8 +1,13 @@
+/**
+ * Dataset admission belongs immediately after the edge-cache lookup: only a miss can start billed authority work, while
+ * malformed paths and cache hits must remain local. Requiring the caller's admission here keeps every reader fail-closed.
+ */
 import {
   datasetDownloadCsv, datasetDownloadJson, isDatasetDownloadPath, parseDatasetDownloadUrl, type DatasetDownloadReply,
 } from "../../packages/content-core/src/dataset-downloads";
 import type { DatasetDownloadRequest } from "../../packages/content-core/src/datasets";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { ingressRateRefusal } from "./public-release-rate-control";
 import { withUnavailableReason } from "./public-unavailable-reason";
 
 /**
@@ -14,12 +19,14 @@ export const DATASET_DOWNLOAD_IMMUTABLE = "public, max-age=3600, immutable";
 export const DATASET_DOWNLOAD_CURRENT = "public, max-age=60";
 
 /**
- * Serves /api/v1/datasets/<datasetId>/<releaseId|latest>.json|.csv (#1179) from the edge cache. A miss reads the
- * approved projection once through the CMS API (three Firestore documents) and caches the answer, a 404 or 410 included.
+ * Serves /api/v1/datasets/<datasetId>/<releaseId|latest>.json|.csv (#1179) from the edge cache. Every attacker-selected
+ * cache miss is admitted before it can read the approved projection through the CMS API; malformed paths and cache hits
+ * do not spend admission or CMS capacity. The answer, including a 404 or 410, is cached after an admitted read.
  */
-export function createDatasetDownloadReader({ origin, cache, read, waitUntil }: {
+export function createDatasetDownloadReader({ origin, cache, admit, read, waitUntil }: {
   origin: string;
   cache: Pick<Cache, "match" | "put">;
+  admit(request: Request): Promise<void>;
   read(request: DatasetDownloadRequest): Promise<DatasetDownloadReply>;
   waitUntil(task: Promise<unknown>): void;
 }) {
@@ -36,6 +43,13 @@ export function createDatasetDownloadReader({ origin, cache, read, waitUntil }: 
     const key = new Request(`${origin}/__dataset-download/v1${url.pathname}${url.search}`);
     const cached = await cache.match(key).catch(() => undefined);
     if (cached) return head(cached);
+    try {
+      await admit(request);
+    } catch (error) {
+      const refusal = ingressRateRefusal(error);
+      for (const [name, value] of Object.entries(base)) refusal.headers.set(name, value);
+      return head(refusal);
+    }
     let reply: DatasetDownloadReply;
     try {
       reply = await read(wanted);
