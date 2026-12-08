@@ -9,7 +9,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { CONTRACT_SETTINGS, CmsPublicContractError, assertUnchangedPlan, contractTarget,
   encodeContractValue, decodeContractValue, writePrivateCapsule, readPrivateCapsule, boundedContractProof,
   contractDigest, contractSummary, recheckContractSummary } from "../../scripts/lib/cms-public-contract.mjs";
-import { assertActiveRendererCheckpoint, prepareContractRuntime, productionPlanCommands, refusalLine, replayDockerArguments, replayRefusal, restoreRendererArchive, retainRendererArchive } from "../../scripts/check-cms-public-contract.mjs";
+import { assertActiveRendererCheckpoint, prepareContractRuntime, productionPlanCommands, refusalLine, replayDockerArguments, replayProgress, replayRefusal, restoreRendererArchive, retainRendererArchive } from "../../scripts/check-cms-public-contract.mjs";
 import { createCmsPublicationCloudStorage } from "../../site/scripts/cms-publication-cloud-storage.ts";
 import { copyImportClosure } from "../helpers/isolated-checkout.mjs";
 
@@ -239,6 +239,12 @@ describe("fresh summary binding", () => {
 
 describe("isolated replay refusal", () => {
   const diagnostic = { schemaVersion: 1, result: "refused", code: "sdk-replay-refused", failedTests: [digest], counts: [16, 15, 1, 0], failureKind: "test" };
+  it("reports only fixed progress markers from an interrupted replay", () => {
+    const stderr = ["cms-contract-progress: container-ready", "cms-contract-progress: sdk-started",
+      "cms-contract-progress: sdk-completed private trailing text", "cms-contract-progress: private text"].join("\n");
+    expect(replayProgress(stderr)).toEqual(["container-ready", "sdk-started"]);
+    expect(replayProgress("private candidate log")).toEqual([]);
+  });
   it("keeps the sanitized corpus diagnostic and drops private stderr", () => {
     const error = replayRefusal(["private candidate log: secret-looking value", JSON.stringify(diagnostic), "{not json"].join("\n"));
     expect(error).toMatchObject({ code: "sdk-replay-refused" });
