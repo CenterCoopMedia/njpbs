@@ -149,13 +149,24 @@ describe("background thumbnail job", () => {
     const leased = asset("leased");
     await media.doc("leased").set(leased);
     await jobDoc(firestore, "leased").set({ state: "leased", contentHash: leased.contentHash, attempts: 0, leaseUntil: NOW + LEASE_MS });
-    await media.doc("ready").set(asset("ready", { thumbnailStatus: "ready" }));
-    await media.doc("failed").set(asset("failed", { thumbnailStatus: "failed" }));
-    await media.doc("archived").set(asset("archived", { lifecycle: "archived" }));
-    await media.doc("document").set(asset("document", { kind: "document" }));
-    await media.doc("legacy").set(asset("legacy", { thumbnailStatus: undefined }));
-    const storage = store(new Map());
-    expect(await tick(firestore, storage)).toEqual([]);
+    const ineligible = {
+      ready: { thumbnailStatus: "ready" },
+      failed: { thumbnailStatus: "failed" },
+      archived: { lifecycle: "archived" },
+      purged: { lifecycle: "purged" },
+      document: { kind: "document" },
+      legacy: { thumbnailStatus: undefined },
+      replaced: { contentHash: "new-original" },
+    };
+    for (const [id, overrides] of Object.entries(ineligible)) {
+      await media.doc(id).set(asset(id, overrides));
+      await jobDoc(firestore, id).set(pendingJob(asset(id), 1, NOW));
+    }
+    const storageFactory = vi.fn();
+    expect(await processThumbnailTick({ firestore, storageFactory, log: quiet, now: () => NOW,
+      limit: Object.keys(ineligible).length })).toEqual([]);
+    expect(storageFactory).not.toHaveBeenCalled();
+    for (const id of Object.keys(ineligible)) expect(await jobOf(firestore, id)).toBeUndefined();
     expect((await jobOf(firestore, "leased")).leaseUntil).toBe(NOW + LEASE_MS);
   });
 
