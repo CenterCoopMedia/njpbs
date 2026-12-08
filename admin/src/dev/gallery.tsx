@@ -4668,11 +4668,16 @@ if (root) {
       <GalleryRoot />
     </StrictMode>,
   );
-  if (readEmbeddedShot()) {
-    // Fix the gallery's type metrics before the specimen's first paint. Font swaps can
-    // shift an otherwise identical layout or leave native selects using fallback glyphs.
+  const embeddedShot = readEmbeddedShot();
+  if (embeddedShot && new URLSearchParams(window.location.search).has("delay")) {
+    // The throttled fixtures use stable type metrics from their first paint so the
+    // layout-shift check can measure specimen changes as the fixture data arrives.
     const fonts = [...document.fonts].filter((face) => face.family === "PBS Sans");
     void Promise.allSettled(fonts.map((face) => face.load())).then(mount);
+  } else if (embeddedShot?.id === "post-metadata") {
+    // #3707: native selects retain fallback glyphs when PBS Sans arrives after mount,
+    // even after fonts.ready. Load their exact face before creating this specimen.
+    void document.fonts.load('400 14px "PBS Sans"').then(mount, mount);
   } else {
     mount();
   }
