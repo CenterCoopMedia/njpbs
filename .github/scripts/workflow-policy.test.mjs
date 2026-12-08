@@ -98,8 +98,8 @@ describe("workflow policy", () => {
     const npmCacheRestore = /^uses: \.\/(?:candidate\/)?\.github\/actions\/npm-cache$/m;
     for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) {
       const [, jobs] = readRepo(`.github/workflows/${name}.yml`).split("\njobs:\n");
-      const nodeJobs = jobs.split(/^  [\w-]+:\n/m).slice(1).map(job => {
-        const steps = job.split(/\n      - /);
+      const nodeJobs = jobs.split(/^ {2}[\w-]+:\n/m).slice(1).map(job => {
+        const steps = job.split(/\n {6}- /);
         const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@") ? [index] : []);
         return { steps, setups };
       }).filter(({ setups }) => setups.length > 0);
