@@ -96,9 +96,8 @@ export async function startAgentProcess(preset: TemplateMapping = simulatorMappi
   child.stderr.on('data', data => { stderr += String(data); });
   const exited = once(child, 'exit');
   child.stdin.end(JSON.stringify({ apiKey: 'synthetic-key', refreshToken: 'synthetic-refresh' }));
-  const waitFor = async (predicate: () => boolean, timeout = 16000) => {
-    const signal = AbortSignal.timeout(timeout);
-    while (!predicate()) await once(events, 'request', { signal });
+  const waitFor = async (predicate: () => boolean) => {
+    while (!predicate()) await once(events, 'request');
   };
   return { directory, simulator, mapping, fences, observations, requests, waitFor,
     advanceClock: (milliseconds: number) => {

@@ -136,7 +136,7 @@ describe("publication build process boundary", () => {
     });
   });
 
-  it.each(["SIGTERM", "SIGINT"] as const)("drains when %s arrives during loader initialization", async (signal) => {
+  it.for(["SIGTERM", "SIGINT"] as const)("drains when %s arrives during loader initialization", async (signal, context) => {
     const directory = mkdtempSync(fileURLToPath(new URL("../.build-signal-", import.meta.url)));
     const loader = `${directory}/loader.mjs`;
     const main = `${directory}/build.mjs`;
@@ -168,7 +168,8 @@ describe("publication build process boundary", () => {
     let output = "";
     child.stdout!.on("data", (data) => { output += String(data); });
     try {
-      await once(child.stdout!, "data", { signal: AbortSignal.timeout(5_000) });
+      // The test's own timeout aborts this wait, so the finally block still stops the child.
+      await once(child.stdout!, "data", { signal: context.signal });
       expect(output).toContain("loader waiting");
       expect(child.kill(signal)).toBe(true);
       // Keep module initialization gated until the OS has delivered the signal.

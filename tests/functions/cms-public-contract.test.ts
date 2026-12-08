@@ -579,7 +579,7 @@ it("keeps old and new saved-preview request and result contracts on the retained
 // The host acceptance case runs the actual sealed executor. The inner corpus
 // receives inputs and must not recursively create another Docker boundary.
 // Only the hosted functions-sealed CI job selects it; Functions shards run on fleet runners without Docker.
-if (!inputs && process.env.CMS_PUBLIC_CONTRACT_SEALED === "1") it("replays a native captured capsule through sealed Docker and the real API RPC contract", async () => {
+if (!inputs && process.env.CMS_PUBLIC_CONTRACT_SEALED === "1") it("replays a native captured capsule through sealed Docker and the real API RPC contract", async ({ signal }) => {
   const directory = await mkdtemp(join(tmpdir(), "cms-contract-sealed-"));
   const previousTrusted = process.env.CMS_TRUSTED_WORKFLOW_SHA;
   try {
@@ -602,8 +602,9 @@ if (!inputs && process.env.CMS_PUBLIC_CONTRACT_SEALED === "1") it("replays a nat
     const archive = join(directory, "archive");
     await cp(artifact, join(archive, "renderer"), { recursive: true });
     const result = await replay({ capsule: captured, candidateSha, baselineSha, rendererSha, cwd: c1,
-      directory, image: await prepareContractRuntime(join(directory, "runtime")), archive,
-      signal: AbortSignal.timeout(60_000), dependencyRoots: { trusted: root, C0: root, C1: root, "R-source": root } });
+      // The test's own timeout ends the Docker child through this signal; the replay has no separate clock.
+      directory, image: await prepareContractRuntime(join(directory, "runtime")), archive, signal,
+      dependencyRoots: { trusted: root, C0: root, C1: root, "R-source": root } });
     const summary = contractSummary({ candidateSha, identity: fixture.identity, capsuleDigest: contractDigest(captured),
       replay: result, capturedAt: captured.capturedAt });
     expect(summary.result).toBe("proved");
