@@ -204,7 +204,7 @@ describe("Functions configuration contract", () => {
     }), client: { request: vi.fn(async ({ url, method }) => {
       const name = url.match(/\/secrets\/([^/:]+)/)[1];
       if (method === "POST") {
-        ready.add(name); writeFileSync(join(root, name), "ENABLED");
+        ready.add(name); writeFileSync(join(root, name), "ENABLED\n");
         return { data: { name: `projects/njpbs-site/secrets/${name}/versions/1`, state: "ENABLED" } };
       }
       if (url.endsWith("/versions/latest")) throw { response: { status: 404 } };
@@ -216,9 +216,21 @@ describe("Functions configuration contract", () => {
       cpSync(join(repo, "scripts"), join(root, "scripts"), { recursive: true });
       symlinkSync(join(repo, "node_modules"), join(root, "node_modules"), "dir");
       symlinkSync(join(repo, "packages"), join(root, "packages"), "dir");
-      writeFileSync(join(root, "gcloud"), `#!${process.execPath}\nconst {readFileSync}=require('node:fs');
-        const name=process.argv.find(arg=>arg.startsWith('--secret=')).slice(9);
-        try { process.stdout.write(readFileSync(${JSON.stringify(root)}+'/'+name)); } catch { console.error('ERROR: (gcloud.secrets.versions.describe) NOT_FOUND: Secret not found or has no versions.'); process.exitCode=1; }\n`, { mode: 0o755 });
+      // The real discovery scripts probe each secret separately. Answer their
+      // fake gcloud calls without starting a second Node process per probe.
+      writeFileSync(join(root, "gcloud"), `#!/bin/sh
+for arg do
+  case "$arg" in
+    --secret=*) name=\${arg#--secret=} ;;
+  esac
+done
+if [ -n "$name" ] && [ -f "$name" ] && IFS= read -r state < "$name"; then
+  printf '%s' "$state"
+else
+  printf '%s\\n' 'ERROR: (gcloud.secrets.versions.describe) NOT_FOUND: Secret not found or has no versions.' >&2
+  exit 1
+fi
+`, { mode: 0o755 });
       const requested = { ...input(), ...values, PATH: `${root}:${process.env.PATH}`,
         COST_LEDGER_GCP_PULL: "true", COST_LEDGER_GCP_PROJECT: "fixture-project", COST_LEDGER_GCP_BILLING_TABLE: "fixture.billing.table",
         COST_LEDGER_CLOUDFLARE_PULL: "true", COST_LEDGER_CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), COST_LEDGER_AWS_PULL: "true",
