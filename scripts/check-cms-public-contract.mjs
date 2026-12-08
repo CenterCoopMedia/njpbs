@@ -405,6 +405,19 @@ const REPLAY_FAILURE_KINDS = new Set(["startup", "filesystem", "dependency", "ti
   "handler-auth-refused:auth/argument-error", "handler-auth-refused:auth/invalid-id-token", "handler-auth-refused:auth/id-token-revoked",
   "handler-auth-refused:auth/internal-error", "handler-auth-refused:app/invalid-credential", "handler-auth-refused:unknown"]);
 
+const REPLAY_PROGRESS_PREFIX = "cms-contract-progress: ";
+const REPLAY_PHASES = ["container-ready", "sdk-started", "sdk-completed", "api-started", "api-completed"];
+
+// Replay stderr is private. Return only exact phase markers for the CI failure report.
+export function replayProgress(stderr) {
+  const lines = new Set(stderr.split("\n"));
+  return REPLAY_PHASES.filter(phase => lines.has(`${REPLAY_PROGRESS_PREFIX}${phase}`));
+}
+
+function reportReplayProgress(phase) {
+  process.stderr.write(`${REPLAY_PROGRESS_PREFIX}${phase}\n`);
+}
+
 // The isolated corpus writes one sanitized diagnostic line to its private stderr. Keep only that
 // line's allowlisted fields; every other stderr byte stays private.
 export function replayRefusal(stderr) {
@@ -491,6 +504,7 @@ export async function assertReplayIsolation() {
 }
 
 async function runReplayCorpus(args, { phase, report, directory, env }) {
+  reportReplayProgress(`${phase}-started`);
   try {
     await privateCommand(process.execPath, args, { directory, cwd: directory, env });
   } catch {
@@ -512,10 +526,12 @@ async function runReplayCorpus(args, { phase, report, directory, env }) {
     process.stderr.write(JSON.stringify({ schemaVersion: 1, result: "refused", code: `${phase}-replay-refused`, failedTests, counts, failureKind }) + "\n");
     refuse(`${phase}-replay-refused`);
   }
+  reportReplayProgress(`${phase}-completed`);
 }
 
 async function inside() {
   await assertReplayIsolation();
+  reportReplayProgress("container-ready");
   const directory = await privateDirectory("/tmp", "execution-");
   await mkdir("/tmp/home", { mode: 0o700 });
   await symlink("/inputs/trusted/node_modules", join(directory, "node_modules"));

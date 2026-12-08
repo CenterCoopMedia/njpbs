@@ -18,7 +18,7 @@ import { getAuth, connectAuthEmulator, signInWithCustomToken } from "firebase/au
 import { getFirestore as clientFirestore, connectFirestoreEmulator, updateDoc, doc, terminate } from "firebase/firestore";
 import { CONTRACT_SETTINGS, contractDigest, contractTarget, contractIdentity, decodeContractValue, captureNativeContract, compareContractInputs, discoverAdminWrites,
   contractSummary, recheckContractSummary } from "../../scripts/lib/cms-public-contract.mjs";
-import { prepareContractRuntime, replay } from "../../scripts/check-cms-public-contract.mjs";
+import { prepareContractRuntime, replay, replayProgress } from "../../scripts/check-cms-public-contract.mjs";
 import { writeFunctionsContracts } from "../../scripts/lib/functions-contracts.mjs";
 import postFixture from "../../site/tests/fixtures/shadow-posts/post.json";
 import { chromeSettings } from "../../site/tests/fixtures/shadow-posts/chrome";
@@ -610,8 +610,9 @@ if (!inputs && process.env.CMS_PUBLIC_CONTRACT_SEALED === "1") it("replays a nat
     expect(result.apiPassThroughDigest).toMatch(/^[a-f0-9]{64}$/);
     expect(recheckContractSummary(summary, summary, { candidateSha, settlement: true })).toBe(summary);
   } catch (error) {
-    const lines = (await readFile(join(directory, "replay.stderr"), "utf8").catch(() => "")).split("\n");
-    for (const line of lines) {
+    const stderr = await readFile(join(directory, "replay.stderr"), "utf8").catch(() => "");
+    console.error("Sealed replay progress:", replayProgress(stderr).join(", ") || "no container phase reached");
+    for (const line of stderr.split("\n")) {
       try {
         const diagnostic = JSON.parse(line);
         if (["sdk-replay-refused", "api-replay-refused"].includes(diagnostic.code) && Array.isArray(diagnostic.failedTests) &&
