@@ -4668,10 +4668,11 @@ if (root) {
       <GalleryRoot />
     </StrictMode>,
   );
-  // #3707: native selects retain fallback glyphs when PBS Sans arrives after mount,
-  // even after fonts.ready. Load their exact face before creating this specimen.
-  if (readEmbeddedShot()?.id === "post-metadata") {
-    void document.fonts.load('400 14px "PBS Sans"').then(mount, mount);
+  if (readEmbeddedShot()) {
+    // Fix the gallery's type metrics before the specimen's first paint. Font swaps can
+    // shift an otherwise identical layout or leave native selects using fallback glyphs.
+    const fonts = [...document.fonts].filter((face) => face.family === "PBS Sans");
+    void Promise.allSettled(fonts.map((face) => face.load())).then(mount);
   } else {
     mount();
   }
