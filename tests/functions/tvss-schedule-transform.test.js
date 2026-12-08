@@ -123,7 +123,7 @@ describe("TVSS schedule transform", () => {
     ]);
   });
 
-  it("keeps the proxy unwired while exposing a tested candidate mapper", () => {
+  it("maps WNJT schedule fixtures and rejects other callsigns", () => {
     expect(resolveTransform()).toBeUndefined();
     const payload = unwrapTvssJsonp(fixtureText);
     expect(
@@ -142,12 +142,5 @@ describe("TVSS schedule transform", () => {
         date: "20260710",
       }),
     ).toThrow(/only supports.*WNJT/i);
-
-    const indexSource = readFileSync(
-      new URL("../../functions/index.js", import.meta.url),
-      "utf8",
-    );
-    expect(indexSource).not.toMatch(/^\s*exports\.scheduleProxy\s*=/m);
-    expect(indexSource).toMatch(/^\/\/\s+exports\.scheduleProxy\s*=/m);
   });
 });

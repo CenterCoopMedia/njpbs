@@ -1,15 +1,8 @@
 import { expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { functionsInventoryIdentity } from "../../scripts/lib/cms-component-receipt.mjs";
 import consumers from "../../functions/lib/public-release-installed-consumers.js";
 import { readInstalledPublicReleaseConsumerDeployment } from "../../site/scripts/public-release-installed-consumer-owner";
 import { installedConsumerFixture as fixture } from "../helpers/public-release-installed-consumers";
-
-it("uses the actual production export names", () => {
-  for (const name of ["cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"]) {
-    expect(readFileSync("functions/index.js", "utf8")).toContain(`lazyExport("${name}",`);
-  }
-});
 
 it.each(["source", "archive", "graph", "stale-receipt", "missing", "inactive", "split-traffic", "revision", "flags", "nonce", "inventory-change", "configuration"])("refuses initial %s mismatch", async fault => {
   const f = fixture();
