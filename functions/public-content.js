@@ -120,7 +120,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
       if (!validatorKey || !storable(result)) return { result };
       const body = JSON.stringify(result);
       const gzip = gzipSync(body);
-      return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip) };
+      // The admitted Post catalog follows validator documents. Page and Post
+      // projections also depend on publication times and keep the shorter TTL.
+      const postCatalog = validator.cacheable && result.kind === "receipts";
+      return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog) };
     };
     const answer = built => built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
     if (!validatorKey) return answer(await rebuild());

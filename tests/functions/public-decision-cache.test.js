@@ -330,4 +330,60 @@ describe("public Post decisions", () => {
     await db.doc("system/noBuildPostAdmission").update({ revision: 2, enabled: false });
     expect((await measured(cached, post("/posts/first-story/"))).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
   });
+
+  it("keeps admitted Post catalogs warm for five minutes and invalidates them on withdrawal", async () => {
+    expect((await invoke(saveHandler(), { collection: "cmsPosts", id: "first", baseVersion: 1, publish: true, document: {} })).code).toBe(200);
+    let now = 0;
+    const cached = content.createCmsGetPublicPageHandler({ firestore: db, log: quiet,
+      decisionCache: cache.createPublicDecisionCache({ clock: () => now }) });
+    const catalog = post("/_publication.json");
+    const detail = post("/posts/first-story/");
+    expect((await measured(cached, catalog)).body.kind).toBe("receipts");
+    expect((await measured(cached, detail)).body.kind).toBe("post");
+    now = 60_000;
+    expect((await measured(cached, catalog)).reads).toBe(cache.VALIDATOR_PATHS.length);
+    expect((await measured(cached, detail)).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
+    now = 300_000;
+    expect((await measured(cached, catalog)).reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
+    const removal = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
+      requirePrincipalFn: async () => actor, log: quiet }), { collection: "cmsPosts", id: "first", baseVersion: 2, action: "unpublish" });
+    expect(removal.code, JSON.stringify(removal.body)).toBe(200);
+    const changed = await measured(cached, catalog);
+    expect(changed.reads).toBeGreaterThan(cache.VALIDATOR_PATHS.length);
+    expect(changed.body).not.toMatchObject({ receipt: { visible: true } });
+  });
+
+  it("reads shared media and its deployment fence once per detail or catalog transaction", async () => {
+    const projection = { mimeType: "image/webp", width: 1600, height: 900,
+      url: "https://media.njpbs.org/cms-media/news/shared/photo.webp", altText: "Shared image" };
+    await db.doc("media_assets/shared-image").set({ lifecycle: "active", source: "upload", ...projection });
+    await db.doc("media_assets_public/shared-image").set(projection);
+    const first = db.doc("cmsPosts/first");
+    await first.update({ heroImage: "shared-image", heroImageAlt: "Shared image" });
+    await db.doc("cmsPosts/second").set({ ...(await first.get()).data(), id: "second", slug: "second-story" });
+    for (const id of ["first", "second"]) {
+      const saved = await invoke(saveHandler(), { collection: "cmsPosts", id, baseVersion: 1, publish: true, document: {} });
+      expect(saved.code, JSON.stringify(saved.body)).toBe(200);
+    }
+    const handler = content.createCmsGetPublicPageHandler({ firestore: db, log: quiet });
+    for (const [path, kind] of [["/posts/first-story/", "post"], ["/_publication.json", "receipts"]]) {
+      vi.mocked(Transaction.prototype.getAll).mockClear();
+      vi.mocked(Transaction.prototype.get).mockClear();
+      const result = await measured(handler, post(path));
+      expect(result.body.kind).toBe(kind);
+      const paths = vi.mocked(Transaction.prototype.getAll).mock.calls.flat()
+        .filter(ref => ref instanceof DocumentReference).map(ref => ref.path);
+      const singleReads = vi.mocked(Transaction.prototype.get).mock.calls.flat()
+        .filter(ref => ref instanceof DocumentReference).map(ref => ref.path);
+      expect(paths.filter(path => path === "media_assets/shared-image")).toHaveLength(1);
+      expect(paths.filter(path => path === "media_assets_public/shared-image")).toHaveLength(1);
+      expect(singleReads.filter(path => path === "system/publicDeployment")).toHaveLength(1);
+      expect(singleReads.filter(path => path === "cmsPages/home")).toHaveLength(1);
+      if (kind === "receipts") expect(result.body.catalog.posts).toHaveLength(2);
+      else {
+        expect(result.body.published.assets).toEqual([{ id: "shared-image", url: projection.url,
+          mimeType: projection.mimeType, width: projection.width, height: projection.height }]);
+      }
+    }
+  });
 });
