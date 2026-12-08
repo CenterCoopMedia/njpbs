@@ -95,14 +95,22 @@ describe("workflow policy", () => {
   });
 
   it("restores one shared npm cache in the main consumers and saves it only from the npm cache workflow on main", () => {
+    const npmCacheRestore = /^uses: \.\/(?:candidate\/)?\.github\/actions\/npm-cache$/m;
     for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) {
-      const steps = readRepo(`.github/workflows/${name}.yml`).split(/\n      - /);
-      const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@") ? [index] : []);
-      assert.ok(setups.length > 0);
-      for (const index of setups) {
-        assert.match(steps[index], /^ {10}package-manager-cache: false$/m);
-        assert.doesNotMatch(steps[index], /^ {10}cache(?:-dependency-path)?:/m);
-        assert.match(steps[index + 1], /^uses: \.\/(?:candidate\/)?\.github\/actions\/npm-cache$/m);
+      const [, jobs] = readRepo(`.github/workflows/${name}.yml`).split("\njobs:\n");
+      const nodeJobs = jobs.split(/^  [\w-]+:\n/m).slice(1).map(job => {
+        const steps = job.split(/\n      - /);
+        const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@") ? [index] : []);
+        return { steps, setups };
+      }).filter(({ setups }) => setups.length > 0);
+      assert.ok(nodeJobs.length > 0, name);
+      for (const { steps, setups } of nodeJobs) {
+        for (const index of setups) {
+          assert.match(steps[index], /^ {10}package-manager-cache: false$/m);
+          assert.doesNotMatch(steps[index], /^ {10}cache(?:-dependency-path)?:/m);
+        }
+        const restores = steps.flatMap((step, index) => npmCacheRestore.test(step) ? [index] : []);
+        assert.deepEqual(restores, [setups[0] + 1], name);
       }
     }
     for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) assert.doesNotMatch(readRepo(`.github/workflows/${name}.yml`), /save: 'true'/);
