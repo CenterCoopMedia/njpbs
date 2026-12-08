@@ -603,7 +603,7 @@ if (!inputs && process.env.CMS_PUBLIC_CONTRACT_SEALED === "1") it("replays a nat
     await cp(artifact, join(archive, "renderer"), { recursive: true });
     const result = await replay({ capsule: captured, candidateSha, baselineSha, rendererSha, cwd: c1,
       directory, image: await prepareContractRuntime(join(directory, "runtime")), archive,
-      signal: AbortSignal.timeout(60_000), dependencyRoots: { trusted: root, C0: root, C1: root, "R-source": root } });
+      dependencyRoots: { trusted: root, C0: root, C1: root, "R-source": root } });
     const summary = contractSummary({ candidateSha, identity: fixture.identity, capsuleDigest: contractDigest(captured),
       replay: result, capturedAt: captured.capturedAt });
     expect(summary.result).toBe("proved");

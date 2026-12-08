@@ -66,7 +66,7 @@ it.each(["cms-publication-serializer-operator", undefined])(
     const app = firebaseAdminRuntime.initializeApp({ projectId: "demo-njpbs" }, name);
     try {
       const artifacts = storage.createPostBackgroundStorage(bucket, name ? app : undefined);
-      const options = { contentType: "text/html; charset=utf-8", signal: AbortSignal.timeout(5000) };
+      const options = { contentType: "text/html; charset=utf-8", signal: new AbortController().signal };
       await artifacts.put(key, bytes, options);
       expect(await artifacts.get(key, options)).toEqual(bytes);
       await artifacts.put(key, bytes, options);

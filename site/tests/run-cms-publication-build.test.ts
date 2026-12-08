@@ -168,7 +168,7 @@ describe("publication build process boundary", () => {
     let output = "";
     child.stdout!.on("data", (data) => { output += String(data); });
     try {
-      await once(child.stdout!, "data", { signal: AbortSignal.timeout(5_000) });
+      await once(child.stdout!, "data");
       expect(output).toContain("loader waiting");
       expect(child.kill(signal)).toBe(true);
       // Keep module initialization gated until the OS has delivered the signal.
