@@ -39,6 +39,7 @@ const {
   withMediaDiscovery,
 } = require("./lib/media-discovery");
 const { mediaPurgeRef } = require("./lib/media-bin");
+const { jobRef, ensureThumbnailJob } = require("./lib/media-thumbnail-queue");
 const { normalizeMediaCategoryAssignments } = require("./lib/media-contract");
 const { requireManagedMediaCategories } = require("./lib/media-categories");
 const { R2MediaStorage } = require("./lib/r2-media");
@@ -548,6 +549,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           writeMediaAdmission(transaction, firestore, admission.activeCount, admission.revision);
           return new MediaLifecycleRejection(409, "The active media library is full.");
         }
+        await ensureThumbnailJob(transaction, jobRef(firestore, assetId), updated, Date.parse(timestamp));
         transaction.set(assetRef, updated);
         bumpMediaDiscoveryRevision(transaction, firestore, {
           admissionCount: admission.activeCount + 1, admissionRevision: admission.revision + 1,

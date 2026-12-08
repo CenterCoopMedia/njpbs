@@ -22,16 +22,18 @@ export function memoryMediaStore() {
     return {
       doc: (id) => docIn(records, id),
       orderBy() { return this; },
-      // Equality filters only, as the media jobs use them.
       where(field, op, value) {
-        if (op !== "==") throw new Error(`memoryMediaStore supports only == filters, not ${op}`);
-        return query(records, cursor, count, [...filters, [field, value]]);
+        if (!["==", "<="].includes(op)) throw new Error(`Unsupported memoryMediaStore filter: ${op}`);
+        return query(records, cursor, count, [...filters, [field, op, value]]);
       },
       limit(value) { return query(records, cursor, value, filters); },
       startAfter(value) { return query(records, value?.id ?? value, count, filters); },
       async get() {
         const ids = [...records.keys()].sort().filter((id) => cursor === null || id > cursor)
-          .filter((id) => filters.every(([field, value]) => records.get(id)?.[field] === value)).slice(0, count);
+          .filter((id) => filters.every(([field, op, value]) => {
+            const actual = records.get(id)[field];
+            return op === "==" ? actual === value : actual !== undefined && actual <= value;
+          })).slice(0, count);
         const docs = await Promise.all(ids.map((id) => docIn(records, id).get()));
         return { docs, size: docs.length, empty: docs.length === 0 };
       },

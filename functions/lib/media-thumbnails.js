@@ -1,6 +1,7 @@
 "use strict";
 
 const sharp = require("sharp");
+const { jobRef, isRetryableThumbnailAsset } = require("./media-thumbnail-queue");
 const {
   MAX_WEB_COPY_PIXELS,
   publicMediaUrl,
@@ -148,6 +149,7 @@ async function addMediaThumbnails({
         return { ...current, id: record.id };
       }
       transaction.update(ref, patch);
+      if (isRetryableThumbnailAsset(current)) transaction.delete(jobRef(firestore, ref.id));
       return { ...current, id: record.id, ...patch };
     });
     if (updated === "stale") {

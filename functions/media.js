@@ -66,6 +66,7 @@ const {
 } = require("./lib/r2-media-masters");
 const { cleanupUploadMaster, queueUploadMasterCleanup } = require("./lib/media-master-cleanup");
 const { addMediaThumbnails, thumbnailWidths } = require("./lib/media-thumbnails");
+const { jobRef, isRetryableThumbnailAsset, enqueueThumbnailJob } = require("./lib/media-thumbnail-queue");
 const { readImageCredits, webCopyExif } = require("./lib/image-credits");
 
 // Retain the upload admission cap independently of the larger active-list scan
@@ -974,6 +975,9 @@ async function commitUpload({
       .collection("media_assets_public")
       .doc(record.id);
     transaction.create(privateRef, record);
+    if (isRetryableThumbnailAsset(record)) {
+      enqueueThumbnailJob(transaction, jobRef(firestore, record.id), record, Date.parse(nowIso));
+    }
     transaction.create(publicRef, projection);
     bumpMediaDiscoveryRevision(transaction, firestore, {
       admissionCount: admission.activeCount + 1, admissionRevision: admission.revision + 1,

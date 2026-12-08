@@ -824,8 +824,10 @@ describe("cmsUploadMedia", () => {
     expect(res.body.asset).not.toHaveProperty("thumbnails");
     expect((await db.collection("media_assets").doc("asset-one").get()).data())
       .not.toHaveProperty("thumbnails");
-    expect((await db.collection("media_assets").doc("asset-one").get()).data())
-      .toHaveProperty("thumbnailStatus", "retryable");
+    const record = (await db.collection("media_assets").doc("asset-one").get()).data();
+    expect(record).toHaveProperty("thumbnailStatus", "retryable");
+    expect((await db.collection("media_thumbnail_jobs").doc("asset-one").get()).data())
+      .toMatchObject({ state: "pending", contentHash: record.contentHash, leaseUntil: Date.parse(record.createdAt), attempts: 0 });
     expect(log.warn).toHaveBeenCalledWith(
       "Media thumbnails could not be saved",
       expect.objectContaining({ assetId: "asset-one" }),

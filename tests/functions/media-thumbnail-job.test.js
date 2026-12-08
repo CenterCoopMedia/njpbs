@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { memoryMediaStore } from "../helpers/memory-media-store.js";
 import thumbnails from "../../functions/lib/media-thumbnails.js";
 import job from "../../functions/lib/media-thumbnail-job.js";
+import queue from "../../functions/lib/media-thumbnail-queue.js";
+import { queueLegacyThumbnailRetries } from "../../scripts/backfill-media-thumbnails.mjs";
 
 const { addMediaThumbnails } = thumbnails;
 const { JOBS, processThumbnailTick, claimThumbnailJob, LEASE_MS, MAX_ATTEMPTS } = job;
@@ -30,13 +32,19 @@ const pendingJob = (record, attempts, leaseUntil) =>
   ({ state: "pending", contentHash: record.contentHash, attempts, leaseUntil, lastError: "Error" });
 const jobDoc = (firestore, id) => firestore.collection(JOBS).doc(id);
 const jobOf = async (firestore, id) => (await jobDoc(firestore, id).get()).data();
+async function commitAsset(firestore, id, record) {
+  await firestore.runTransaction(async transaction => {
+    transaction.set(firestore.collection("media_assets").doc(id), record);
+    queue.enqueueThumbnailJob(transaction, jobDoc(firestore, id), record);
+  });
+}
 
 describe("background thumbnail job", () => {
   it("leaves an image above the request budget retryable, then renders it in the background", async () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("large");
     const record = asset("large");
-    await ref.set(record);
+    await commitAsset(firestore, ref.id, record);
     const buffer = await image(2000, 1000);
     const storage = store(new Map([[record.storageKey, buffer]]));
     // The request-time attempt runs within a budget this image exceeds.
@@ -56,7 +64,7 @@ describe("background thumbnail job", () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("flaky");
     const record = asset("flaky");
-    await ref.set(record);
+    await commitAsset(firestore, ref.id, record);
     const storage = store(new Map());
     let at = NOW;
     for (const [attempts, wait] of [[1, 60_000], [2, 600_000], [3, 3_600_000], [4, 21_600_000], [5, 86_400_000]]) {
@@ -77,9 +85,9 @@ describe("background thumbnail job", () => {
     const ref = firestore.collection("media_assets").doc("replaced");
     const old = asset("replaced-old");
     const record = asset("replaced");
-    // The old original's job is still waiting; the replacement's new hash voids it.
-    await ref.set(record);
+    // Committing the replacement queues its new hash in the same transaction.
     await jobDoc(firestore, "replaced").set(pendingJob(old, 4, NOW + 480_000));
+    await commitAsset(firestore, ref.id, record);
     const storage = store(new Map([[record.storageKey, await image(600, 300)]]));
     await ref.update({ width: 600, height: 300 });
     expect(await tick(firestore, storage)).toEqual([{ assetId: "replaced", state: "ready" }]);
@@ -99,7 +107,7 @@ describe("background thumbnail job", () => {
       await jobDoc(firestore, id).set(pendingJob(record, 1, NOW + 60_000));
     }
     const record = asset("z-active", { width: 600, height: 300 });
-    await media.doc("z-active").set(record);
+    await commitAsset(firestore, "z-active", record);
     const storage = store(new Map([[record.storageKey, await image(600, 300)]]));
     expect(await tick(firestore, storage)).toEqual([{ assetId: "z-active", state: "ready" }]);
   });
@@ -108,7 +116,7 @@ describe("background thumbnail job", () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("later");
     const record = asset("later", { width: 600, height: 300 });
-    await ref.set(record);
+    await commitAsset(firestore, ref.id, record);
     const buffers = new Map();
     const storage = store(buffers);
     expect(await tick(firestore, storage)).toEqual([{ assetId: "later", state: "retryable" }]);
@@ -120,7 +128,7 @@ describe("background thumbnail job", () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("broken");
     const record = asset("broken");
-    await ref.set(record);
+    await commitAsset(firestore, ref.id, record);
     const storage = store(new Map([[record.storageKey, Buffer.from("not an image")]]));
     expect(await tick(firestore, storage)).toEqual([{ assetId: "broken", state: "unavailable" }]);
   });
@@ -128,7 +136,7 @@ describe("background thumbnail job", () => {
   it("refuses an image outside the decode bound", async () => {
     const firestore = memoryMediaStore();
     const record = asset("huge", { width: 2000, height: 1000 });
-    await firestore.collection("media_assets").doc("huge").set(record);
+    await commitAsset(firestore, "huge", record);
     const storage = store(new Map([[record.storageKey, await image(2000, 1000)]]));
     expect(await tick(firestore, storage, { maxInputPixels: 1_000_000 }))
       .toEqual([{ assetId: "huge", state: "unavailable" }]);
@@ -155,8 +163,8 @@ describe("background thumbnail job", () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("editing");
     const record = asset("editing");
-    await ref.set(record);
-    expect(await claimThumbnailJob(firestore, ref, NOW)).toMatchObject({ id: "editing" });
+    await commitAsset(firestore, ref.id, record);
+    expect(await claimThumbnailJob(firestore, ref, NOW)).toMatchObject({ record: { id: "editing" } });
     expect((await ref.get()).data()).toEqual(record);
     expect(await jobOf(firestore, "editing")).toEqual({ state: "leased", contentHash: record.contentHash,
       attempts: 0, leaseUntil: NOW + LEASE_MS });
@@ -167,8 +175,42 @@ describe("background thumbnail job", () => {
     const ref = firestore.collection("media_assets").doc("attached");
     const record = asset("attached", { width: 600, height: 300,
       thumbnails: [{ width: 480, height: 240, storageKey: "thumbs/attached-480.webp", url: "https://media.njpbs.org/a" }] });
-    await ref.set(record);
+    await commitAsset(firestore, ref.id, record);
     const storage = store(new Map([[record.storageKey, await image(600, 300)]]));
     expect(await tick(firestore, storage)).toEqual([{ assetId: "attached", state: "ready" }]);
+  });
+
+  it("makes one empty due query and no asset reads with a future retry backlog", async () => {
+    const firestore = memoryMediaStore();
+    for (let index = 0; index < 30; index++) {
+      const id = `waiting-${index}`;
+      const record = asset(id);
+      await firestore.collection("media_assets").doc(id).set(record);
+      await jobDoc(firestore, id).set(pendingJob(record, 1, NOW + 60_000));
+    }
+    const readCollection = vi.spyOn(firestore, "collection");
+    const transact = vi.spyOn(firestore, "runTransaction");
+    const getStorage = vi.fn();
+    expect(await processThumbnailTick({ firestore, storageFactory: getStorage, log: quiet, now: () => NOW })).toEqual([]);
+    expect(readCollection.mock.calls).toEqual([[JOBS]]);
+    expect(transact).not.toHaveBeenCalled();
+    expect(getStorage).not.toHaveBeenCalled();
+  });
+
+  it("queues older retryable originals without changing existing backoff", async () => {
+    const firestore = memoryMediaStore();
+    const media = firestore.collection("media_assets");
+    const orphan = asset("orphan");
+    const waiting = asset("waiting");
+    await media.doc("orphan").set(orphan);
+    await media.doc("waiting").set(waiting);
+    await media.doc("withdrawn").set(asset("withdrawn", { lifecycle: "tombstoned" }));
+    await jobDoc(firestore, "waiting").set(pendingJob(waiting, 2, NOW + 120_000));
+
+    expect(await queueLegacyThumbnailRetries(firestore)).toEqual({ queued: 1 });
+    expect(await queueLegacyThumbnailRetries(firestore)).toEqual({ queued: 0 });
+    expect(await jobOf(firestore, "orphan")).toMatchObject({ state: "pending", contentHash: orphan.contentHash, leaseUntil: 0 });
+    expect(await jobOf(firestore, "waiting")).toEqual(pendingJob(waiting, 2, NOW + 120_000));
+    expect(await jobOf(firestore, "withdrawn")).toBeUndefined();
   });
 });
