@@ -11,6 +11,10 @@ id = "GHSA-3g3m-2fjr-6pw4"
 reason = "glob comes only through rimraf, which gaxios and google-gax declare but never load."
 
 [[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+reason = "The billing handler does not load rimraf or glob and does not pass filesystem paths or glob patterns to its Billing client."
+
+[[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
 reason = "minimatch comes only through glob and rimraf, which gaxios and google-gax declare but never load."
 
