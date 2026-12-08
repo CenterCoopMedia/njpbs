@@ -65,17 +65,10 @@
   background: var(--cms-sidebar);
 }
 
-/* Audio has no visual thumbnail. Keep its controls in a short header and use the
-   saved space for recorded take details and playback. */
+/* Keep a line below the controls for badges that arrive after the card paints. */
 .media-tile[data-kind="audio"] .media-tile-thumb {
-  height: 3.5rem;
-  aspect-ratio: auto;
-}
-
-/* Audio's short header needs a separate state line below the checkbox and More.
-   Reserve it by content, so hover/focus never makes the card jump. */
-.media-tile[data-kind="audio"] .media-tile-thumb:has(> .media-tile-badges > .media-tile-badge) {
   min-height: calc(3.5rem + 1.5rem + var(--cms-space-2) + (2 * var(--cms-border-width)));
+  aspect-ratio: auto;
 }
 
 .media-tile[data-kind="audio"] .media-tile-document {

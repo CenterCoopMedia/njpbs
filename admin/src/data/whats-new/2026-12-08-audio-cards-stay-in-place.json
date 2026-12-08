@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "kind": "fixed",
+  "title": "Audio cards stay in place when favorites load",
+  "body": "The Audio library keeps room for favorite badges so cards and playback controls stay in place while the list loads.",
+  "prs": []
+}
