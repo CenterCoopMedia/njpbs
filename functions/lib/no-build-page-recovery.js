@@ -25,7 +25,7 @@ async function assertPageContextInRange(firestore, transaction, receipt, page) {
 const { settleBuildQueue } = require("./publish-build-state");
 const { can, canEditContent } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
-const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
+const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, withinWakeDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
 
 const { readRenderedRecordSourceReceipt, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
 
@@ -171,7 +171,7 @@ async function recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPubl
   if (now() >= deadline) return;
   headers = publicReadbackHeaders(target, headers);
   headers.set("cache-control", "no-cache");
-  const receipt = await withinDeadline(deadline - now(),
+  const receipt = await withinWakeDeadline(deadline - now(),
     signal => readPublicPageReceipt({ state, target, headers, fetchPublic, signal }));
   if (now() >= deadline) return;
   await registerVerifiedHomeCatalog({ firestore, receipt });

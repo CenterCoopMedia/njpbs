@@ -9,7 +9,7 @@ const { readNoBuildPostDecisionInTransaction } = require("./no-build-post-public
 const { joinedRecordIds } = require("./joined-records");
 const { contentLink } = require("./content-link");
 const { readPublicContextRevisionInTransaction, publicContextDigest, publicContextDigestInRange } = require("./public-context-revision");
-const { withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh, PUBLIC_READ_TIMEOUT } = require("./no-build-post-recovery");
+const { withinWakeDeadline, wakeReadTimeout, endedByWake, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
 
 const { readSettingsInputs } = require("./settings-proof-transaction");
 
@@ -126,19 +126,22 @@ async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, si
 async function readSettingsProofs(values, read, { deadline, now, onFailure = undefined }) {
   const results = [];
   for (let offset = 0; offset < values.length; offset += PROOF_BATCH_SIZE) {
-    if (now() >= deadline) throw Object.assign(new Error("Settings consumer confirmation timed out"), { code: PUBLIC_READ_TIMEOUT });
+    if (now() >= deadline) throw wakeReadTimeout();
+    let wakeEnded = false;
     const batch = await Promise.allSettled(values.slice(offset, offset + PROOF_BATCH_SIZE).map(async value => {
-      try { return await withinDeadline(deadline - now(), signal => read(value, signal)); }
+      try { return await withinWakeDeadline(deadline - now(), signal => read(value, signal)); }
       catch (error) {
         if (!onFailure) throw error;
+        wakeEnded ||= endedByWake(error);
         return onFailure(value, error);
       }
     }));
     // A genuine read failure wins over a sibling read the deadline cut, so it is never taken for a wake end.
     const rejected = batch.filter(result => result.status === "rejected");
-    const failed = rejected.find(result => result.reason?.code !== PUBLIC_READ_TIMEOUT) ?? rejected[0];
+    const failed = rejected.find(result => !endedByWake(result.reason)) ?? rejected[0];
     if (failed) throw failed.reason;
     results.push(...batch.map(result => result.value));
+    if (wakeEnded) break;
   }
   return results;
 }
@@ -158,7 +161,7 @@ async function readPostSettingsProof({ coverage, target, headers, fetchPublic, n
     try {
       await readSettingsProofs(batch, (entry, signal) => readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }), { deadline, now });
     } catch (error) {
-      if (!endedByWake(error, now, deadline)) throw error;
+      if (!endedByWake(error)) throw error;
       break;
     }
     verified += batch.length;
@@ -170,9 +173,4 @@ async function readPostSettingsProof({ coverage, target, headers, fetchPublic, n
   return { ready, advanced };
 }
 
-/** A read cut by the wake's own deadline did not fail; the next wake reads it again. */
-function endedByWake(error, now, deadline) {
-  return error?.code === PUBLIC_READ_TIMEOUT && now() >= deadline;
-}
-
-module.exports = { postSettingsCoverage, readPostSettingsReceipt, readSettingsProofs, readPostSettingsProof, endedByWake };
+module.exports = { postSettingsCoverage, readPostSettingsReceipt, readSettingsProofs, readPostSettingsProof };
