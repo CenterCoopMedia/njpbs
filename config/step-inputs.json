@@ -14,6 +14,7 @@
   "scripts/backfill-byline-projections.mjs": ["GOOGLE_APPLICATION_CREDENTIALS"],
   "scripts/backfill-media-category-assignments.mjs": ["GOOGLE_APPLICATION_CREDENTIALS"],
   "scripts/backfill-media-discovery.mjs": [],
+  "scripts/backfill-media-thumbnail-jobs.mjs": [],
   "scripts/backfill-media-thumbnails.mjs": [
     "CMS_MEDIA_PUBLIC_ORIGIN",
     "CMS_MEDIA_R2_ACCESS_KEY_ID",

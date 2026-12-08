@@ -133,7 +133,7 @@ test("every parallel CI group starts both branches, waits, and propagates either
 
 test("production post-deploy readbacks overlap with scoped inputs and publish only the IAM prerequisite", async () => {
   const release = readFileSync(new URL("../workflows/cms-staging-deploy.yml", import.meta.url), "utf8");
-  const step = release.match(/- name: Verify event trigger IAM and deployed Functions configuration\n([\s\S]+?)\n      - name: Backfill byline projections/);
+  const step = release.match(/- name: Verify event trigger IAM and deployed Functions configuration\n([\s\S]+?)\n      - name: /);
   assert.ok(step);
   const [envBlock, run] = step[1].split("        run: |\n");
   const helperPath = new URL("../../scripts/lib/functions-readbacks.sh", import.meta.url);

@@ -9,6 +9,7 @@ import { FieldPath, getFirestore } from "firebase-admin/firestore";
 import sharp from "sharp";
 import mediaContract from "../functions/lib/media-contract.js";
 import thumbnailModule from "../functions/lib/media-thumbnails.js";
+import thumbnailQueue from "../functions/lib/media-thumbnail-queue.js";
 import storageModule from "../functions/lib/r2-media.js";
 import { cmsTarget } from "./lib/cms-target.mjs";
 import { faultKind, kindCause } from "./lib/provider-call.mjs";
@@ -21,6 +22,7 @@ const MIN_OUTAGE_CANDIDATES = 3;
 const PROJECT_ID = cmsTarget().projectId;
 const { finalObjectKey, MAX_IMAGE_PIXELS, MAX_WEB_COPY_PIXELS, MEDIA_TYPES } = mediaContract;
 const { createMediaThumbnails, MediaThumbnailError, thumbnailWidths } = thumbnailModule;
+const { jobRef, enqueueThumbnailJob, isRetryableThumbnailAsset } = thumbnailQueue;
 const { R2MediaStorage } = storageModule;
 
 function validImageRecord(id, asset) {
@@ -174,6 +176,9 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
       }
       if (Object.keys(patch).length === 0) return "skipped";
       transaction.update(document.ref, patch);
+      if (patch.thumbnailStatus && isRetryableThumbnailAsset(stored)) {
+        transaction.delete(jobRef(firestore, document.id));
+      }
       return unavailable ? "unavailable" : "updated";
     });
     if (updated === "stale") {
@@ -212,6 +217,7 @@ async function requeueLegacyLargeImage(firestore, document) {
     if (!current.exists || !legacyLargeUnavailable(document.id, current.data()) ||
         current.data().contentHash !== document.data().contentHash) return false;
     transaction.update(document.ref, { thumbnailStatus: "retryable", thumbnailRequeued: true });
+    enqueueThumbnailJob(transaction, jobRef(firestore, document.id), current.data());
     return true;
   });
 }

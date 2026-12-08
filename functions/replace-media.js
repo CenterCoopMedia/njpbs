@@ -41,6 +41,7 @@ const {
 } = require("./lib/media-discovery");
 const { MASTER_EXTENSIONS, masterObjectKey } = require("./lib/r2-media-masters");
 const { addMediaThumbnails } = require("./lib/media-thumbnails");
+const { jobRef, isRetryableThumbnailAsset, enqueueThumbnailJob } = require("./lib/media-thumbnail-queue");
 const { assertPublicDeploymentPointer } = require("./lib/public-deployment");
 const { publicDeploymentRef } = require("./lib/public-deployment-coordinator");
 const {
@@ -767,6 +768,11 @@ async function commitReplacement({
       reason: "superseded",
     });
     transaction.set(assetRef, record);
+    if (isRetryableThumbnailAsset(record)) {
+      enqueueThumbnailJob(transaction, jobRef(firestore, assetRef.id), record, Date.parse(nowIso));
+    } else if (isRetryableThumbnailAsset(stored)) {
+      transaction.delete(jobRef(firestore, assetRef.id));
+    }
     transaction.set(publicRef, mediaProjection(record));
     bumpMediaDiscoveryRevision(transaction, firestore, { preserveAdmission: true });
     transaction.set(nextOwnerRef, {
