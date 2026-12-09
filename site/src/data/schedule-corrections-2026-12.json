@@ -9,13 +9,9 @@
   },
   "revisedWorkbook": {
     "file": "DEC26NJPBS.xlsx",
-    "sha256": "c6203915bb495f07220145406f30287d549affa64121a619125705b3e8e7f090",
-    "revision": "2026-11-20",
+    "sha256": "46a0436dc2c91ceb93a5346113f5c2681f8f68daa7b3011ce10f2811080e4827",
+    "revision": "2026-12-09",
     "sheet": "Sheet1"
-  },
-  "stationEpisodeChange": {
-    "source": "NJ PBS December schedule change: Think Tank With Steve Adubato #828 replaces #826",
-    "revision": "2026-12-09"
   },
   "verifiedPbsBoundaries": {},
   "programmingChanges": {
@@ -8751,7 +8747,7 @@
     },
     {
       "date": "2026-12-29",
-      "sourceRevision": "2026-11-20",
+      "sourceRevision": "2026-12-09",
       "entries": [
         {
           "cells": "AN4:AN9",
@@ -8837,7 +8833,8 @@
           "cells": "AN40:AN42",
           "startTime": "06:00",
           "title": "Think Tank With Steve Adubato",
-          "episodeCode": "826",
+          "episodeCode": "828",
+          "replacesFeedEpisode": true,
           "isKids": false,
           "endTime": "06:30"
         },

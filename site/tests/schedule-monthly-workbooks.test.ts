@@ -47,7 +47,7 @@ describe("approved November and December lineups", () => {
       const day = corrected.days.broadcast.find((item) => item.date === date)!;
       const actual = day.entries.filter((entry) =>
         entry.startsAt >= instant(times[0]) && entry.startsAt < instant(times[4]));
-      expect(day.sourceRevision).toBe("2026-11-20");
+      expect(day.sourceRevision).toBe(date === "2026-12-29" ? "2026-12-09" : "2026-11-20");
       expect(actual.map(({ title, startsAt, endsAt, isKids }) => ({ title, startsAt, endsAt, isKids })))
         .toEqual(times.slice(0, -1).map((time, i) => ({
           title: i === 0 ? "Grandma Stand" : "How We Grieve",
@@ -213,10 +213,10 @@ describe("approved November and December lineups", () => {
     }
   });
 
-  it("shows Think Tank #828 without the feed's old episode details on December 26 and 27", () => {
+  it("shows Think Tank #828 without the feed's old episode details in the six December slots", () => {
     const description = "Steve Adubato holds four-person round table discussions that explore issues facing society.";
     const slots = [["2026-12-26", "05:30"], ["2026-12-26", "08:30"],
-      ["2026-12-27", "05:30"], ["2026-12-27", "08:30"], ["2026-12-27", "11:30"]];
+      ["2026-12-27", "05:30"], ["2026-12-27", "08:30"], ["2026-12-27", "11:30"], ["2026-12-29", "06:00"]];
     const feedDay = (date: string, times: readonly string[]) => ({
       date, callsign: "wnjt", kind: "broadcast" as const, feedCid: "4211290e-ce30-49e5-9be1-2c412c5b3278",
       timeZone: "America/New_York" as const, entries: times.map((time) => ({
@@ -231,6 +231,7 @@ describe("approved November and December lineups", () => {
       feedDay("2026-12-20", ["05:30"]),
       feedDay("2026-12-26", ["05:30", "08:30"]),
       feedDay("2026-12-27", ["05:30", "08:30", "11:30"]),
+      feedDay("2026-12-29", ["06:00"]),
     ] } });
     for (const [date, time] of slots) {
       expect(december.days.find((day) => day.date === date)?.entries
