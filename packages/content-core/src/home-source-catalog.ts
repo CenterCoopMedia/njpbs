@@ -12,6 +12,7 @@ import { homeCatalogJson, isHomeSelectionReceipt, type HomeSelectionReceipt } fr
 export { homeCatalogJson, isHomeSelectedIds, isHomeSelectionReceipt } from "./home-source-selection.ts";
 
 import { readHomeServiceSources, type HomeServiceSources } from "./home-service-sources.ts";
+import { HOME_SPOTLIGHT_POST_LABEL } from "./home-station-posts-source.ts";
 import { adaptHomeNewsletter } from "./home-newsletter-source.ts";
 import { isPostRouteSlug, postRoutePaths, SPOTLIGHT_POST_ROUTE_BASE } from "./post-slugs.ts";
 
@@ -125,9 +126,11 @@ export function readHomeEditorialSourceReceipt(value: unknown): HomeEditorialSou
 }
 
 /** Same saved selection, same current published catalog, same output on every reader. */
-/** A station Post card for the automatic "From NJ PBS" shelf; NJ Spotlight News section posts are not. */
-export function isHomeStationCard(card: { href: string }): boolean {
-  return !card.href.startsWith(SPOTLIGHT_POST_ROUTE_BASE);
+/** A station Post card for the automatic "From NJ PBS" shelf. NJ Spotlight News
+ * posts are not, by their source label (kept when a custom destination replaces
+ * the link) or by their section route. */
+export function isHomeStationCard(card: { href: string; sourceLabel?: string }): boolean {
+  return card.sourceLabel !== HOME_SPOTLIGHT_POST_LABEL && !card.href.startsWith(SPOTLIGHT_POST_ROUTE_BASE);
 }
 
 /** The bounded Home Post pool (#1411), taken from eligible cards in date order:
@@ -135,7 +138,7 @@ export function isHomeStationCard(card: { href: string }): boolean {
  * then the newest cards of either kind for the picker. Newer NJ Spotlight News
  * section posts cannot crowd out the station shelf, and recent Spotlight posts
  * stay available to hand-pick. The result keeps date order. */
-export function homePostPool<T extends { id: string; href: string }>(
+export function homePostPool<T extends { id: string; href: string; sourceLabel?: string }>(
   cards: readonly T[],
   selectedIds: Iterable<string>,
   limit = 200,

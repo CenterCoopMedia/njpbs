@@ -70,6 +70,30 @@ describe("Home station news", () => {
     expect(resolveHomeShelf(shelf({}) as never, catalog).cards.map((card) => card.id)).toEqual(["post-1"]);
   });
 
+  it("treats a Spotlight post with a custom destination as Spotlight, not station news", () => {
+    const source = createHomeSourceSnapshot(media, spotlightFeed, fixture.editorial.receipt);
+    const custom = Array.from({ length: 24 }, (_, index) => ({
+      ...spotlight(500 + index),
+      sortInstant: 500 + index,
+      contentLinkMode: "custom",
+      contentLinkUrl: `https://example.org/story-${index}/`,
+    }));
+    const many = [...Array.from({ length: 200 }, (_, index) => spotlight(index)), ...custom, station(1)];
+    const { catalog } = createHomeEditorialCatalog(
+      source,
+      spotlightFeed,
+      many as never,
+      fixture.editorial.catalog.cutoffAt,
+      [],
+    );
+    const pool = catalog.sources["home-posts"];
+    if (pool.status !== "ready") throw new Error("fixture");
+    expect(pool.cards.some((card) => card.href.startsWith("https://example.org/"))).toBe(false);
+    expect(pool.cards.some((card) => card.id === "spot-1")).toBe(true);
+    expect(pool.cards.some((card) => card.id === "post-1")).toBe(true);
+    expect(resolveHomeShelf(shelf({}) as never, catalog).cards.map((card) => card.id)).toEqual(["post-1"]);
+  });
+
   it("leaves Spotlight posts out of automatic station news but keeps a staff pick", () => {
     const source = createHomeSourceSnapshot(media, spotlightFeed, fixture.editorial.receipt);
     const many = [...Array.from({ length: 205 }, (_, index) => spotlight(index)), station(1), station(2)];
