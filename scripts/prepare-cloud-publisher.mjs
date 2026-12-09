@@ -15,30 +15,34 @@ const repository = fileURLToPath(new URL("..", import.meta.url));
 /** A shallow Git fetch copies only committed files. Ignored credentials, local
  * dependencies and other worktrees can never enter the Docker build context.
  */
-export async function prepareCloudPublisher(commitSha, { sourceRepository = repository, environment: targetEnvironment = "production" } = {}) {
+export async function prepareCloudPublisher(
+  commitSha,
+  { sourceRepository = repository, environment: targetEnvironment = "production" } = {},
+) {
   if (!["production", "development"].includes(targetEnvironment)) throw new Error("Invalid publisher environment");
-  if (!/^[a-f0-9]{40}$/.test(commitSha ?? ""))
-    throw new Error("An exact publisher commit is required");
+  if (!/^[a-f0-9]{40}$/.test(commitSha ?? "")) throw new Error("An exact publisher commit is required");
   if (!path.isAbsolute(sourceRepository)) throw new Error("An absolute publisher source repository is required");
   // Image-only preparation also runs without deployment settings. Keep its
   // binding unconfigured; supplied deployment accounts must still validate.
   const account = process.env.CLOUDFLARE_ACCOUNT_ID ? cloudflareAccount() : undefined;
   // A development deployment carries its account pin into the container, which
   // checks it before every upload. Production never receives the pin.
-  const devAccountPin = account !== undefined && targetEnvironment === "development"
-    ? devCloudflareAccount(process.env) : undefined;
+  const devAccountPin =
+    account !== undefined && targetEnvironment === "development" ? devCloudflareAccount(process.env) : undefined;
   const workerTag = process.env.CLOUDFLARE_PUBLIC_WORKER_TAG ? cloudflarePublicWorkerTag() : "";
   const uploadOrigin = process.env.PUBLIC_SHARE_UPLOAD_ORIGIN ?? "";
   if (uploadOrigin) {
     let parsed;
-    try { parsed = new URL(uploadOrigin); } catch { /* Refuse below. */ }
+    try {
+      parsed = new URL(uploadOrigin);
+    } catch {
+      /* Refuse below. */
+    }
     if (!parsed || parsed.protocol !== "https:" || parsed.origin !== uploadOrigin) {
       throw new Error("PUBLIC_SHARE_UPLOAD_ORIGIN must be an exact HTTPS origin");
     }
   }
-  const directory = await mkdtemp(
-    path.join(tmpdir(), "njpbs-publisher-build-"),
-  );
+  const directory = await mkdtemp(path.join(tmpdir(), "njpbs-publisher-build-"));
   const source = path.join(directory, "source");
   const environment = {
     PATH: process.env.PATH,
@@ -62,7 +66,11 @@ export async function prepareCloudPublisher(commitSha, { sourceRepository = repo
   ) {
     throw new Error("Prepared publisher source differs from its commit");
   }
-  renderDevelopmentConfig(source, process.env, targetEnvironment === "development" ? undefined : { only: productionDeploymentInputs });
+  renderDevelopmentConfig(
+    source,
+    process.env,
+    targetEnvironment === "development" ? undefined : { only: productionDeploymentInputs },
+  );
   if (existsSync(path.join(source, contractRecipe))) {
     await writeFunctionsContracts(source, createRequire(path.join(sourceRepository, "package.json")));
   }
@@ -77,9 +85,7 @@ export async function prepareCloudPublisher(commitSha, { sourceRepository = repo
     path.join(directory, ".dockerignore"),
     "*\n!source/\n!source/**\nsource/**/node_modules\nsource/**/.wrangler\n",
   );
-  const config = JSON.parse(
-    await readFile(path.join(publisherDirectory, "wrangler.json"), "utf8"),
-  );
+  const config = JSON.parse(await readFile(path.join(publisherDirectory, "wrangler.json"), "utf8"));
   if (account !== undefined) {
     config.account_id = account;
     config.vars.CLOUDFLARE_ACCOUNT_ID = account;
@@ -98,19 +104,15 @@ export async function prepareCloudPublisher(commitSha, { sourceRepository = repo
     directory,
     source,
     configPath,
-    wrangler: path.join(
-      publisherDirectory,
-      "node_modules/wrangler/bin/wrangler.js",
-    ),
+    wrangler: path.join(publisherDirectory, "node_modules/wrangler/bin/wrangler.js"),
   };
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 3 && process.argv.length !== 4)
     throw new Error("Usage: prepare-cloud-publisher <exact commit> [production|development]");
   cloudflarePublicWorkerTag();
-  console.log(JSON.stringify(await prepareCloudPublisher(process.argv[2], { environment: process.argv[3] ?? "production" })));
+  console.log(
+    JSON.stringify(await prepareCloudPublisher(process.argv[2], { environment: process.argv[3] ?? "production" })),
+  );
 }

@@ -19,12 +19,7 @@ function record(value, name) {
 }
 
 function cleanString(value, name, maxLength) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > maxLength ||
-    value.trim() !== value
-  ) {
+  if (typeof value !== "string" || value.length === 0 || value.length > maxLength || value.trim() !== value) {
     fail(`${name} must be a non-empty trimmed string`);
   }
   return value;
@@ -52,8 +47,7 @@ function milestoneStatus(rawMilestone, repository) {
   if (milestone.state !== "open" && milestone.state !== "closed") {
     fail("milestone state must be open or closed");
   }
-  const expectedUrl =
-    `https://github.com/${repository}/milestone/${milestone.number}`;
+  const expectedUrl = `https://github.com/${repository}/milestone/${milestone.number}`;
   if (milestone.html_url !== expectedUrl) {
     fail("milestone URL does not match the Admin repository and milestone");
   }
@@ -88,16 +82,12 @@ export function createAdminStatusManifest({
     fail("version must be empty or vX.Y.Z");
   }
   const buildTime = normalizedTimestamp(generatedAt, "generatedAt");
-  if (
-    !Array.isArray(rawMilestones) ||
-    rawMilestones.length === 0 ||
-    rawMilestones.length > MAX_ADMIN_MILESTONES
-  ) {
+  if (!Array.isArray(rawMilestones) || rawMilestones.length === 0 || rawMilestones.length > MAX_ADMIN_MILESTONES) {
     fail(`milestones must contain from 1 to ${MAX_ADMIN_MILESTONES} entries`);
   }
-  const milestones = rawMilestones.map(value => milestoneStatus(value, repository)).sort(
-    (left, right) => left.number - right.number,
-  );
+  const milestones = rawMilestones
+    .map((value) => milestoneStatus(value, repository))
+    .sort((left, right) => left.number - right.number);
   if (new Set(milestones.map(({ number }) => number)).size !== milestones.length) {
     fail("milestone numbers must be unique");
   }

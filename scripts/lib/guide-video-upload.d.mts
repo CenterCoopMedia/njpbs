@@ -21,10 +21,7 @@ export interface GuideVideoUploadClient {
   put: (file: GuideVideoUploadFile) => Promise<void>;
 }
 
-export function planGuideVideoUpload(
-  memberNames: string[],
-  videos: Array<{ id: string }>,
-): GuideVideoPlanItem[];
+export function planGuideVideoUpload(memberNames: string[], videos: Array<{ id: string }>): GuideVideoPlanItem[];
 
 export function tarExtractArgs(archive: string, directory: string, members: string[]): string[];
 

@@ -13,14 +13,17 @@ const { ensureThumbnailJob, jobRef } = thumbnailQueue;
 const PAGE_SIZE = 100;
 
 export async function queueLegacyThumbnailRetries(firestore) {
-  const retryable = firestore.collection("media_assets")
-    .where("thumbnailStatus", "==", "retryable").where("lifecycle", "==", "active").where("kind", "==", "image");
+  const retryable = firestore
+    .collection("media_assets")
+    .where("thumbnailStatus", "==", "retryable")
+    .where("lifecycle", "==", "active")
+    .where("kind", "==", "image");
   let query = retryable.limit(PAGE_SIZE);
   let queued = 0;
   for (;;) {
     const page = await query.get();
     for (const document of page.docs) {
-      const added = await firestore.runTransaction(async transaction => {
+      const added = await firestore.runTransaction(async (transaction) => {
         const asset = (await transaction.get(document.ref)).data();
         return ensureThumbnailJob(transaction, jobRef(firestore, document.id), asset);
       });
@@ -44,7 +47,7 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(error => {
+  main().catch((error) => {
     console.error(`Thumbnail job backfill failed: ${faultKind(error)}`);
     process.exitCode = 1;
   });

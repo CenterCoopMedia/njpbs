@@ -31,21 +31,28 @@ function validImageRecord(id, asset) {
   if (!Number.isSafeInteger(asset.width) || asset.width < 1) return false;
   if (!Number.isSafeInteger(asset.height) || asset.height < 1) return false;
   try {
-    return asset.storageKey === finalObjectKey({
-      category: asset.category,
-      assetId: id,
-      contentHash: asset.contentHash,
-      mimeType: asset.mimeType,
-    });
+    return (
+      asset.storageKey ===
+      finalObjectKey({
+        category: asset.category,
+        assetId: id,
+        contentHash: asset.contentHash,
+        mimeType: asset.mimeType,
+      })
+    );
   } catch {
     return false;
   }
 }
 
 function needsThumbnails(id, asset) {
-  return validImageRecord(id, asset) && !(Array.isArray(asset.thumbnails) &&
-    thumbnailWidths(asset.width).every((width) =>
-      asset.thumbnails.some((thumbnail) => thumbnail.width === width)));
+  return (
+    validImageRecord(id, asset) &&
+    !(
+      Array.isArray(asset.thumbnails) &&
+      thumbnailWidths(asset.width).every((width) => asset.thumbnails.some((thumbnail) => thumbnail.width === width))
+    )
+  );
 }
 
 function needsAnimationFlag(id, asset) {
@@ -59,13 +66,14 @@ function needsAnimationFlag(id, asset) {
 // an original's thumbnails alone while the job owns it or after the job failed,
 // and still records its animation flag.
 function needsThumbnailsHere(id, asset) {
-  return needsThumbnails(id, asset) &&
-    !(["retryable", "failed"].includes(asset.thumbnailStatus) && asset.width * asset.height > MAX_WEB_COPY_PIXELS);
+  return (
+    needsThumbnails(id, asset) &&
+    !(["retryable", "failed"].includes(asset.thumbnailStatus) && asset.width * asset.height > MAX_WEB_COPY_PIXELS)
+  );
 }
 
 function needsBackfill(id, asset) {
-  return asset?.thumbnailStatus !== "unavailable" &&
-    (needsThumbnailsHere(id, asset) || needsAnimationFlag(id, asset));
+  return asset?.thumbnailStatus !== "unavailable" && (needsThumbnailsHere(id, asset) || needsAnimationFlag(id, asset));
 }
 
 async function mapWithConcurrency(values, callback) {
@@ -93,17 +101,17 @@ async function checkedImageWidth(buffer, asset) {
     throw new MediaThumbnailError("The image cannot be decoded safely", kindCause(error));
   }
   const frameHeight = metadata.pageHeight ?? metadata.height;
-  const width = metadata.orientation >= 5 && metadata.orientation <= 8
-    ? frameHeight
-    : metadata.width;
-  const height = metadata.orientation >= 5 && metadata.orientation <= 8
-    ? metadata.width
-    : frameHeight;
+  const width = metadata.orientation >= 5 && metadata.orientation <= 8 ? frameHeight : metadata.width;
+  const height = metadata.orientation >= 5 && metadata.orientation <= 8 ? metadata.width : frameHeight;
   if (
     metadata.format !== MEDIA_TYPES[asset.mimeType].sharpFormat ||
-    !Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
-    width < 1 || height < 1 || width * height > MAX_IMAGE_PIXELS ||
-    width !== asset.width || height !== asset.height
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    width * height > MAX_IMAGE_PIXELS ||
+    width !== asset.width ||
+    height !== asset.height
   ) {
     throw new MediaThumbnailError("Source image does not match the asset record");
   }
@@ -115,8 +123,10 @@ function isTransientFailure(error) {
   if (status === 429 || (status >= 500 && status <= 599)) return true;
   // gRPC deadline, quota, aborted transaction and unavailable statuses.
   if ([4, 8, 10, 14].includes(error?.code)) return true;
-  return ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ETIMEDOUT", "EAI_AGAIN"].includes(error?.code) ||
-    ["TimeoutError", "RequestTimeout", "RequestTimeoutException"].includes(error?.name);
+  return (
+    ["ECONNRESET", "ECONNREFUSED", "EPIPE", "ETIMEDOUT", "EAI_AGAIN"].includes(error?.code) ||
+    ["TimeoutError", "RequestTimeout", "RequestTimeoutException"].includes(error?.name)
+  );
 }
 
 async function backfillOne({ firestore, storage, publicOrigin, document }) {
@@ -135,15 +145,15 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
       animated = checked.animated;
       thumbnails = needsThumbnailsHere(document.id, asset)
         ? await createMediaThumbnails({
-          buffer,
-          width: checked.width,
-          category: asset.category,
-          assetId: document.id,
-          contentHash: asset.contentHash,
-          publicOrigin,
-          storage,
-          createdKeys,
-        })
+            buffer,
+            width: checked.width,
+            category: asset.category,
+            assetId: document.id,
+            contentHash: asset.contentHash,
+            publicOrigin,
+            storage,
+            createdKeys,
+          })
         : null;
     } catch (error) {
       if (!(error instanceof MediaThumbnailError)) throw error;
@@ -160,7 +170,8 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
         stored.storageKey !== asset.storageKey ||
         stored.width !== asset.width ||
         stored.height !== asset.height
-      ) return "stale";
+      )
+        return "stale";
       if (!needsBackfill(document.id, stored)) return "skipped";
       const patch = {};
       if (unavailable) {
@@ -207,27 +218,32 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
 // the job then refuses from being requeued by every later release.
 function legacyLargeUnavailable(id, asset) {
   const pixels = asset?.width * asset?.height;
-  return validImageRecord(id, asset) && asset.lifecycle === "active" && asset.thumbnailStatus === "unavailable" &&
-    asset.thumbnailRequeued !== true && pixels > MAX_WEB_COPY_PIXELS && pixels <= MAX_IMAGE_PIXELS;
+  return (
+    validImageRecord(id, asset) &&
+    asset.lifecycle === "active" &&
+    asset.thumbnailStatus === "unavailable" &&
+    asset.thumbnailRequeued !== true &&
+    pixels > MAX_WEB_COPY_PIXELS &&
+    pixels <= MAX_IMAGE_PIXELS
+  );
 }
 
 async function requeueLegacyLargeImage(firestore, document) {
   return firestore.runTransaction(async (transaction) => {
     const current = await transaction.get(document.ref);
-    if (!current.exists || !legacyLargeUnavailable(document.id, current.data()) ||
-        current.data().contentHash !== document.data().contentHash) return false;
+    if (
+      !current.exists ||
+      !legacyLargeUnavailable(document.id, current.data()) ||
+      current.data().contentHash !== document.data().contentHash
+    )
+      return false;
     transaction.update(document.ref, { thumbnailStatus: "retryable", thumbnailRequeued: true });
     enqueueThumbnailJob(transaction, jobRef(firestore, document.id), current.data());
     return true;
   });
 }
 
-export async function backfillMediaThumbnails({
-  firestore,
-  storage,
-  publicOrigin,
-  apply = false,
-} = {}) {
+export async function backfillMediaThumbnails({ firestore, storage, publicOrigin, apply = false } = {}) {
   if (!firestore || typeof firestore.collection !== "function") {
     throw new Error("A Firestore Admin client is required");
   }
@@ -236,33 +252,42 @@ export async function backfillMediaThumbnails({
   }
 
   const result = {
-    apply, scanned: 0, eligible: 0, updated: 0, skipped: 0, unavailable: 0, failed: 0,
-    retryable: 0, retryableIds: [], eligibleIds: [], requeued: 0,
+    apply,
+    scanned: 0,
+    eligible: 0,
+    updated: 0,
+    skipped: 0,
+    unavailable: 0,
+    failed: 0,
+    retryable: 0,
+    retryableIds: [],
+    eligibleIds: [],
+    requeued: 0,
   };
   let cursor = null;
   while (true) {
-    let query = firestore.collection("media_assets")
-      .orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
+    let query = firestore.collection("media_assets").orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
     if (cursor !== null) query = query.startAfter(cursor);
     const page = await query.get();
     if (page.empty) break;
     result.scanned += page.size;
-    result.unavailable += page.docs.filter((document) =>
-      validImageRecord(document.id, document.data()) &&
-      document.data().thumbnailStatus === "unavailable").length;
+    result.unavailable += page.docs.filter(
+      (document) => validImageRecord(document.id, document.data()) && document.data().thumbnailStatus === "unavailable",
+    ).length;
     // A requeued image is read again, so this pass still records its animation flag.
-    const docs = await Promise.all(page.docs.map(async (document) => {
-      if (!legacyLargeUnavailable(document.id, document.data())) return document;
-      if (!apply) {
+    const docs = await Promise.all(
+      page.docs.map(async (document) => {
+        if (!legacyLargeUnavailable(document.id, document.data())) return document;
+        if (!apply) {
+          result.requeued += 1;
+          return document;
+        }
+        if (!(await requeueLegacyLargeImage(firestore, document))) return document;
         result.requeued += 1;
-        return document;
-      }
-      if (!await requeueLegacyLargeImage(firestore, document)) return document;
-      result.requeued += 1;
-      return document.ref.get();
-    }));
-    const candidates = docs.filter((document) =>
-      needsBackfill(document.id, document.data()));
+        return document.ref.get();
+      }),
+    );
+    const candidates = docs.filter((document) => needsBackfill(document.id, document.data()));
     result.eligible += candidates.length;
     result.eligibleIds.push(...candidates.map((document) => document.id));
     if (apply) {
@@ -283,8 +308,11 @@ export function uploadedMediaReleaseReady(applied, verified) {
   if (applied.eligible >= MIN_OUTAGE_CANDIDATES && applied.retryable === applied.eligible) return false;
   if (verified.eligible === 0) return true;
   const retryableIds = new Set(applied.retryableIds ?? []);
-  return Array.isArray(verified.eligibleIds) && verified.eligibleIds.length === verified.eligible &&
-    verified.eligibleIds.every((id) => retryableIds.has(id));
+  return (
+    Array.isArray(verified.eligibleIds) &&
+    verified.eligibleIds.length === verified.eligible &&
+    verified.eligibleIds.every((id) => retryableIds.has(id))
+  );
 }
 
 async function main() {
@@ -295,8 +323,10 @@ async function main() {
   const apply = args.includes("--apply");
   const env = process.env;
   const requiredR2 = [
-    "CMS_MEDIA_R2_ENDPOINT", "CMS_MEDIA_R2_BUCKET",
-    "CMS_MEDIA_R2_ACCESS_KEY_ID", "CMS_MEDIA_R2_SECRET_ACCESS_KEY",
+    "CMS_MEDIA_R2_ENDPOINT",
+    "CMS_MEDIA_R2_BUCKET",
+    "CMS_MEDIA_R2_ACCESS_KEY_ID",
+    "CMS_MEDIA_R2_SECRET_ACCESS_KEY",
     "CMS_MEDIA_PUBLIC_ORIGIN",
   ];
   // config-input: CMS_MEDIA_PUBLIC_ORIGIN, CMS_MEDIA_R2_ACCESS_KEY_ID, CMS_MEDIA_R2_BUCKET, CMS_MEDIA_R2_ENDPOINT
@@ -312,12 +342,14 @@ async function main() {
   if (credential.project_id !== PROJECT_ID) throw new Error("Wrong Firebase project");
   const app = initializeApp({ credential: cert(credential), projectId: PROJECT_ID });
   try {
-    const storage = apply ? new R2MediaStorage({
-      endpoint: env.CMS_MEDIA_R2_ENDPOINT,
-      bucket: env.CMS_MEDIA_R2_BUCKET,
-      accessKeyId: env.CMS_MEDIA_R2_ACCESS_KEY_ID,
-      secretAccessKey: env.CMS_MEDIA_R2_SECRET_ACCESS_KEY,
-    }) : null;
+    const storage = apply
+      ? new R2MediaStorage({
+          endpoint: env.CMS_MEDIA_R2_ENDPOINT,
+          bucket: env.CMS_MEDIA_R2_BUCKET,
+          accessKeyId: env.CMS_MEDIA_R2_ACCESS_KEY_ID,
+          secretAccessKey: env.CMS_MEDIA_R2_SECRET_ACCESS_KEY,
+        })
+      : null;
     const result = await backfillMediaThumbnails({
       firestore: getFirestore(app),
       storage,

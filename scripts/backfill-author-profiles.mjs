@@ -66,15 +66,11 @@ export function resolveSeedName({ uid, userDoc, mappingEntry, staffContentById }
     if (contentId) {
       const record = staffContentById.get(contentId);
       if (!record) {
-        throw new Error(
-          `Mapping for ${uid} names staff content record ${contentId}, which does not exist`,
-        );
+        throw new Error(`Mapping for ${uid} names staff content record ${contentId}, which does not exist`);
       }
       const name = trimmedString(record.name);
       if (!name) {
-        throw new Error(
-          `Staff content record ${contentId} has no name to seed ${uid} with`,
-        );
+        throw new Error(`Staff content record ${contentId} has no name to seed ${uid} with`);
       }
       return {
         displayName: name.slice(0, AUTHOR_NAME_MAX),
@@ -82,9 +78,7 @@ export function resolveSeedName({ uid, userDoc, mappingEntry, staffContentById }
         staffContentId: contentId,
       };
     }
-    throw new Error(
-      `Mapping for ${uid} must supply displayName or staffContentId`,
-    );
+    throw new Error(`Mapping for ${uid} must supply displayName or staffContentId`);
   }
 
   const stored = trimmedString(userDoc?.displayName);
@@ -99,10 +93,7 @@ export function resolveSeedName({ uid, userDoc, mappingEntry, staffContentById }
  * name an operator has explicitly pointed at; never scanned for a match.
  */
 async function readStaffContentRecords(firestore) {
-  const snapshot = await firestore
-    .collection(STAFF_CONTENT_COLLECTION)
-    .where("type", "==", "staff")
-    .get();
+  const snapshot = await firestore.collection(STAFF_CONTENT_COLLECTION).where("type", "==", "staff").get();
   return new Map(snapshot.docs.map((doc) => [doc.id, doc.data()]));
 }
 
@@ -137,16 +128,12 @@ export async function backfillAuthorProfiles({
     readStaffContentRecords(firestore),
   ]);
 
-  const unknownMappings = Object.keys(mapping).filter(
-    (uid) => !usersSnapshot.docs.some((doc) => doc.id === uid),
-  );
+  const unknownMappings = Object.keys(mapping).filter((uid) => !usersSnapshot.docs.some((doc) => doc.id === uid));
   if (unknownMappings.length > 0) {
     // Fail before writing anything. A mapping entry for a uid that is not in the
     // roster is almost always a typo, and half-applying the batch would leave an
     // operator guessing which half ran.
-    throw new Error(
-      `Mapping names uids that are not CMS users: ${unknownMappings.join(", ")}`,
-    );
+    throw new Error(`Mapping names uids that are not CMS users: ${unknownMappings.join(", ")}`);
   }
 
   const created = [];
@@ -228,19 +215,14 @@ async function main() {
       // Not a failure. These accounts have no stored display name, so they get
       // their linkage when the person opens their own profile -- or sooner, if
       // an operator supplies AUTHOR_PROFILE_MAPPING and reruns.
-      console.log(
-        `Needs an explicit mapping (no stored display name): ${result.needsMapping.join(", ")}`,
-      );
+      console.log(`Needs an explicit mapping (no stored display name): ${result.needsMapping.join(", ")}`);
     }
   } finally {
     await deleteApp(app);
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

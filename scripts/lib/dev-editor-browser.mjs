@@ -3,10 +3,7 @@ import { execFile } from "node:child_process";
 import { createReadStream, fstatSync } from "node:fs";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
-import {
-  launchCmsBrowser,
-  readBrowserCredential,
-} from "../cms-debug-browser.mjs";
+import { launchCmsBrowser, readBrowserCredential } from "../cms-debug-browser.mjs";
 
 export const ADMIN_ORIGIN = "https://dev-admin.example.org";
 export const PUBLIC_ORIGIN = "https://dev-public.example.org";
@@ -24,10 +21,8 @@ export function openCredentialPipe(fd) {
     if (![3, 4].includes(fd) || !expected) throw new Error();
     const stat = fstatSync(fd, { bigint: true });
     const type = stat.isFIFO() ? "fifo" : stat.isSocket() ? "socket" : null;
-    if (
-      !type || expected.type !== type ||
-      expected.dev !== String(stat.dev) || expected.ino !== String(stat.ino)
-    ) throw new Error();
+    if (!type || expected.type !== type || expected.dev !== String(stat.dev) || expected.ino !== String(stat.ino))
+      throw new Error();
   } catch {
     // Do not read, wrap or close a descriptor whose provenance is unknown.
     throw new Error("credential_pipe_required");
@@ -39,29 +34,24 @@ export function openCredentialPipe(fd) {
 // Keep only the password line. Pass metadata never reaches a browser or report.
 export async function readDevEditorCredential(stream) {
   let input = "";
-  const timeout = setTimeout(
-    () => stream.destroy(new Error("credential_timeout")),
-    10_000,
-  );
+  const timeout = setTimeout(() => stream.destroy(new Error("credential_timeout")), 10_000);
   try {
     for await (const chunk of stream) {
       input += chunk.toString();
-      if (Buffer.byteLength(input) > 16 * 1024)
-        throw new Error("invalid_credential");
+      if (Buffer.byteLength(input) > 16 * 1024) throw new Error("invalid_credential");
     }
   } finally {
     clearTimeout(timeout);
   }
-  return readBrowserCredential(
-    Readable.from([`${input.split(/\r?\n/)[0]}\nemail: ${EMAIL}\n`]),
-  );
+  return readBrowserCredential(Readable.from([`${input.split(/\r?\n/)[0]}\nemail: ${EMAIL}\n`]));
 }
 
 async function inboxRequest(operation, params) {
   const command = process.env.CMS_DEV_INBOX_COMMAND;
   if (!command?.startsWith("/")) throw new Error("inbox_command_required");
   const { stdout } = await run(command, [operation, JSON.stringify(params)], {
-    timeout: 15_000, maxBuffer: 1024 * 1024,
+    timeout: 15_000,
+    maxBuffer: 1024 * 1024,
   });
   return JSON.parse(stdout);
 }
@@ -101,33 +91,23 @@ export async function passDevAccess(page, destination) {
   // Allow a small clock offset from the mail service.
   const since = Date.now() - 5_000;
   await page.getByRole("textbox", { name: "Email", exact: true }).fill(EMAIL);
-  await page
-    .getByRole("button", { name: "Send login code", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Send login code", exact: true }).click();
   const codeBox = page.getByRole("textbox").first();
   await codeBox.waitFor();
   const code = await accessCode(since);
   await codeBox.fill(code);
   try {
-    await page
-      .getByRole("button", { name: /sign in|submit|verify|continue/i })
-      .click();
+    await page.getByRole("button", { name: /sign in|submit|verify|continue/i }).click();
     await page.waitForURL((url) => url.origin === new URL(destination).origin, {
       timeout: 60_000,
     });
   } finally {
     // No snapshot after typing. Clear only our code field if the login did not leave.
-    if (new URL(page.url()).origin === ACCESS_ORIGIN)
-      await codeBox.fill("").catch(() => {});
+    if (new URL(page.url()).origin === ACCESS_ORIGIN) await codeBox.fill("").catch(() => {});
   }
 }
 
-export async function openDevEditor({
-  chromium,
-  credentialStream,
-  dryRun,
-  onStage = () => {},
-}) {
+export async function openDevEditor({ chromium, credentialStream, dryRun, onStage = () => {} }) {
   devAccessOrigin();
   deploymentEmail("CMS_DEV_EDITOR_EMAIL");
   const browser = await launchCmsBrowser(chromium);
@@ -138,9 +118,7 @@ export async function openDevEditor({
       await context.route("**/*", async (route) => {
         const path = new URL(route.request().url()).pathname;
         if (
-          /\/cms(?:Save|Publish|Transition|Upload|Replace|Delete|Update|Create|Assign|Set|Acquire|Renew)/.test(
-            path,
-          )
+          /\/cms(?:Save|Publish|Transition|Upload|Replace|Delete|Update|Create|Assign|Set|Acquire|Renew)/.test(path)
         ) {
           return route.abort("blockedbyclient");
         }
@@ -150,8 +128,7 @@ export async function openDevEditor({
     page.setDefaultTimeout(30_000);
     await onStage("admin-access");
     await passDevAccess(page, `${ADMIN_ORIGIN}/`);
-    if (new URL(page.url()).origin !== ADMIN_ORIGIN)
-      throw new Error("dev_target_required");
+    if (new URL(page.url()).origin !== ADMIN_ORIGIN) throw new Error("dev_target_required");
     await page.getByLabel("Password", { exact: true }).waitFor();
     await page.locator("body").ariaSnapshot();
     await onStage("cms-login");
@@ -162,9 +139,8 @@ export async function openDevEditor({
     const identity = page
       .waitForResponse(
         (response) =>
-          new URL(response.url()).pathname.endsWith(
-            "/accounts:signInWithPassword",
-          ) && response.request().method() === "POST",
+          new URL(response.url()).pathname.endsWith("/accounts:signInWithPassword") &&
+          response.request().method() === "POST",
       )
       .then(async (response) => {
         const value = await response.json();
@@ -183,17 +159,12 @@ export async function openDevEditor({
     await passwordField.fill(credential.password);
     credential.password = "";
     try {
-      await page
-        .locator("form")
-        .getByRole("button", { name: "Sign in", exact: true })
-        .click();
+      await page.locator("form").getByRole("button", { name: "Sign in", exact: true }).click();
       await page.getByRole("button", { name: /^Account menu for / }).waitFor();
     } finally {
-      if (await passwordField.count())
-        await passwordField.fill("").catch(() => {});
+      if (await passwordField.count()) await passwordField.fill("").catch(() => {});
     }
-    if (new URL(page.url()).origin !== ADMIN_ORIGIN)
-      throw new Error("dev_target_required");
+    if (new URL(page.url()).origin !== ADMIN_ORIGIN) throw new Error("dev_target_required");
     // The top-level public visit obtains Access admission and the existing staff handoff.
     const publicPage = await context.newPage();
     publicPage.setDefaultTimeout(30_000);

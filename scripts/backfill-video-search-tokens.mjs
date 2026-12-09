@@ -50,7 +50,7 @@ async function writeTokens(firestore, refs) {
   } catch (error) {
     if (refs.length < 2 || error?.code !== 3 || !/Transaction too big/.test(String(error.message))) throw error;
     const half = Math.ceil(refs.length / 2);
-    return await writeTokens(firestore, refs.slice(0, half)) + await writeTokens(firestore, refs.slice(half));
+    return (await writeTokens(firestore, refs.slice(0, half))) + (await writeTokens(firestore, refs.slice(half)));
   }
 }
 
@@ -61,8 +61,11 @@ export async function backfillVideoSearchTokens({ firestore, apply = false, page
   const result = { dryRun: !apply, pages: 0, scanned: 0, current: 0, eligible: 0, updated: 0, skipped: 0 };
   let cursor = null;
   for (;;) {
-    let query = firestore.collection(COLLECTION).where("kind", "==", "video")
-      .orderBy(FieldPath.documentId()).limit(pageSize);
+    let query = firestore
+      .collection(COLLECTION)
+      .where("kind", "==", "video")
+      .orderBy(FieldPath.documentId())
+      .limit(pageSize);
     if (cursor !== null) query = query.startAfter(cursor);
     const page = await query.get();
     if (page.empty) break;
@@ -97,7 +100,8 @@ export function parseBackfillArgs(args, { emulator, targetProject }) {
     else if (args[index] === "--project" && project === null && !emulator) project = args[++index] ?? "";
     else throw new Error("Use --project <configured project> and the optional --apply flag");
   }
-  if (!emulator && project !== targetProject()) throw new Error("--project must name the configured CMS_TARGET project");
+  if (!emulator && project !== targetProject())
+    throw new Error("--project must name the configured CMS_TARGET project");
   return { apply, project };
 }
 
@@ -115,7 +119,8 @@ function connect(project) {
 
 async function main() {
   const { apply, project } = parseBackfillArgs(process.argv.slice(2), {
-    emulator: Boolean(process.env.FIRESTORE_EMULATOR_HOST), targetProject: () => cmsTarget().projectId,
+    emulator: Boolean(process.env.FIRESTORE_EMULATOR_HOST),
+    targetProject: () => cmsTarget().projectId,
   });
   const app = connect(project);
   try {

@@ -2,10 +2,7 @@ import { execFileSync } from "node:child_process";
 import { developmentInputs } from "./render-development-config.mjs";
 import { rm } from "node:fs/promises";
 import { prepareCloudPublisher } from "./prepare-cloud-publisher.mjs";
-import {
-  prepareDevPreviewRenderer,
-  preparePreviewRenderer,
-} from "./prepare-preview-renderer.mjs";
+import { prepareDevPreviewRenderer, preparePreviewRenderer } from "./prepare-preview-renderer.mjs";
 
 const prepare = {
   "preview-renderer": preparePreviewRenderer,
@@ -23,22 +20,23 @@ if (process.argv.length !== 4 || !Object.hasOwn(prepare, target)) {
 // config. Repository-root dependencies must not mask undeclared Worker imports.
 // This command is exclusively an offline bundle check. Synthetic suppliers keep
 // account resource names and protected origins out of public CI configuration.
-Object.assign(process.env, Object.fromEntries(Object.entries(developmentInputs).map(([name, input]) =>
-  [name, input.kind === "resource" ? "fixture-" + name.toLowerCase().replaceAll("_", "-")
-    : input.placeholder.replace("example.org", "fixture.test")])));
+Object.assign(
+  process.env,
+  Object.fromEntries(
+    Object.entries(developmentInputs).map(([name, input]) => [
+      name,
+      input.kind === "resource"
+        ? "fixture-" + name.toLowerCase().replaceAll("_", "-")
+        : input.placeholder.replace("example.org", "fixture.test"),
+    ]),
+  ),
+);
 const prepared = await prepare[target](commit);
 try {
   console.log(`Checking prepared ${target} at ${commit}`);
   execFileSync(
     process.execPath,
-    [
-      prepared.wrangler,
-      "deploy",
-      "--config",
-      prepared.configPath,
-      "--dry-run",
-      "--containers-rollout=none",
-    ],
+    [prepared.wrangler, "deploy", "--config", prepared.configPath, "--dry-run", "--containers-rollout=none"],
     {
       cwd: prepared.source,
       env: {

@@ -19,9 +19,7 @@ function normalizedCategories(document) {
   try {
     return normalizeMediaCategoryAssignments(stored.categories, stored.category);
   } catch (error) {
-    throw new Error(
-      `Media asset ${document.id} has invalid category assignments: ${error.message}`,
-    );
+    throw new Error(`Media asset ${document.id} has invalid category assignments: ${error.message}`);
   }
 }
 
@@ -41,29 +39,23 @@ async function migrateMissingAssignments({ firestore, reference, nowIso }) {
         categories,
       }),
     });
-    transaction.create(
-      firestore.collection("admin_logs").doc(),
-      {
-        actorUid: SYSTEM_ACTOR,
-        actorEmail: null,
-        action: "media.categories.backfill",
-        target: `media_assets/${snapshot.id}`,
-        before: { category: stored.category, categories: null },
-        after: { category: stored.category, categories },
-        source: "cms_staging_deploy",
-        timestamp: FieldValue.serverTimestamp(),
-        at: nowIso,
-      },
-    );
+    transaction.create(firestore.collection("admin_logs").doc(), {
+      actorUid: SYSTEM_ACTOR,
+      actorEmail: null,
+      action: "media.categories.backfill",
+      target: `media_assets/${snapshot.id}`,
+      before: { category: stored.category, categories: null },
+      after: { category: stored.category, categories },
+      source: "cms_staging_deploy",
+      timestamp: FieldValue.serverTimestamp(),
+      at: nowIso,
+    });
     bumpMediaDiscoveryRevision(transaction, firestore);
     return { migrated: 1, verified: 0 };
   });
 }
 
-export async function backfillMediaCategoryAssignments({
-  firestore,
-  nowIso = new Date().toISOString(),
-} = {}) {
+export async function backfillMediaCategoryAssignments({ firestore, nowIso = new Date().toISOString() } = {}) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw new Error("A Firestore Admin client is required");
   }
@@ -75,10 +67,7 @@ export async function backfillMediaCategoryAssignments({
   let migrated = 0;
   let verified = 0;
   do {
-    let query = firestore
-      .collection("media_assets")
-      .orderBy(FieldPath.documentId())
-      .limit(PAGE_SIZE);
+    let query = firestore.collection("media_assets").orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
     if (cursor !== null) query = query.startAfter(cursor);
     const page = await query.get();
     if (page.empty) break;
@@ -130,9 +119,7 @@ async function main() {
   try {
     const firestore = getFirestore(app);
     const result = await backfillMediaCategoryAssignments({ firestore });
-    console.log(
-      `Media assignments ready: ${result.migrated} migrated, ${result.verified} verified.`,
-    );
+    console.log(`Media assignments ready: ${result.migrated} migrated, ${result.verified} verified.`);
     const verification = await verifyMediaCategoryAssignments({ firestore });
     console.log(`Assignments verified: ${verification.verified} media assets.`);
   } finally {
@@ -140,10 +127,7 @@ async function main() {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

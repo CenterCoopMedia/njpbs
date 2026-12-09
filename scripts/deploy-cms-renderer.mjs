@@ -18,40 +18,78 @@ const target = cmsTarget();
 const dev = target.environment === "development";
 const env = process.env;
 const firestore = getFirestore(initializeApp({ credential: applicationDefault(), projectId: target.projectId }));
-const sleep = seconds => new Promise(done => setTimeout(done, seconds * 1000));
+const sleep = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
 
 const live = (await firestore.doc(PREVIEW_RUNTIME_DOCUMENT).get()).data();
-if (!always && live?.phase === "ready" && live.rendererSha === sha) { console.log(`The renderer is live at ${sha}`); process.exit(0); }
+if (!always && live?.phase === "ready" && live.rendererSha === sha) {
+  console.log(`The renderer is live at ${sha}`);
+  process.exit(0);
+}
 
 if (dev) {
   // The container never reports ready when this client cannot read the dev site, and reports no reason.
-  const reply = await fetch(`${target.publicOrigin}/_publication.json`, { redirect: "manual",
-    headers: { "CF-Access-Client-Id": env.CMS_DEV_ACCESS_CLIENT_ID, "CF-Access-Client-Secret": env.CMS_DEV_ACCESS_CLIENT_SECRET } });
-  if (reply.status !== 200) throw new Error(`CMS_DEV_ACCESS_CLIENT_ID cannot read ${target.publicOrigin}: HTTP ${reply.status}`);
+  const reply = await fetch(`${target.publicOrigin}/_publication.json`, {
+    redirect: "manual",
+    headers: {
+      "CF-Access-Client-Id": env.CMS_DEV_ACCESS_CLIENT_ID,
+      "CF-Access-Client-Secret": env.CMS_DEV_ACCESS_CLIENT_SECRET,
+    },
+  });
+  if (reply.status !== 200)
+    throw new Error(`CMS_DEV_ACCESS_CLIENT_ID cannot read ${target.publicOrigin}: HTTP ${reply.status}`);
 }
 const api = async (path, init) => {
-  const reply = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}${path}`,
-    { ...init, headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" }, signal: AbortSignal.timeout(60_000) });
+  const reply = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" },
+    signal: AbortSignal.timeout(60_000),
+  });
   const body = await reply.json().catch(() => null);
   if (reply.status === 404) return null;
   if (!reply.ok) throw new Error(`Cloudflare HTTP ${reply.status}: ${JSON.stringify(body?.errors)}`);
   return body.result;
 };
 const prepared = await (dev ? prepareDevPreviewRenderer : preparePreviewRenderer)(sha);
-const run = (command, args) => new Promise((done, reject) => {
-  let output = "";
-  const child = spawn(command, args, { cwd: prepared.source, stdio: ["ignore", "pipe", "pipe"], env: { PATH: env.PATH, HOME: env.HOME, CI: "true", WRANGLER_SEND_METRICS: "false",
-    CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID } });
-  for (const stream of ["stdout", "stderr"]) child[stream].on("data", chunk => { process[stream].write(chunk); output = (output + chunk).slice(-6000); });
-  child.on("error", reject).on("close", code => code === 0 ? done()
-    : reject(Object.assign(new Error(`${args.slice(1, 3).join(" ")} exited ${code}`), { output })));
-});
-const wrangler = (...args) => repeatNetworkFault(`wrangler ${args[0]}`, () => run(process.execPath, [prepared.wrangler, ...args]));
+const run = (command, args) =>
+  new Promise((done, reject) => {
+    let output = "";
+    const child = spawn(command, args, {
+      cwd: prepared.source,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        PATH: env.PATH,
+        HOME: env.HOME,
+        CI: "true",
+        WRANGLER_SEND_METRICS: "false",
+        CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN,
+        CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
+      },
+    });
+    for (const stream of ["stdout", "stderr"])
+      child[stream].on("data", (chunk) => {
+        process[stream].write(chunk);
+        output = (output + chunk).slice(-6000);
+      });
+    child
+      .on("error", reject)
+      .on("close", (code) =>
+        code === 0
+          ? done()
+          : reject(Object.assign(new Error(`${args.slice(1, 3).join(" ")} exited ${code}`), { output })),
+      );
+  });
+const wrangler = (...args) =>
+  repeatNetworkFault(`wrangler ${args[0]}`, () => run(process.execPath, [prepared.wrangler, ...args]));
 const config = JSON.parse(readFileSync(prepared.configPath, "utf8"));
 const image = `${config.containers[0].name}:${sha.slice(0, 12)}-${Date.now()}`;
 const registryImage = `registry.cloudflare.com/${env.CLOUDFLARE_ACCOUNT_ID}/${image}`;
 try {
-  await deployPreviewRenderer({ firestore, sha, name: target.rendererWorker, api, sleep,
+  await deployPreviewRenderer({
+    firestore,
+    sha,
+    name: target.rendererWorker,
+    api,
+    sleep,
     async pushImage() {
       copyFileSync(config.containers[0].image, join(prepared.directory, "Dockerfile"));
       await wrangler("containers", "build", prepared.directory, "--tag", image);
@@ -63,10 +101,23 @@ try {
     },
     async deploy() {
       const secrets = join(prepared.directory, "secrets.json");
-      writeFileSync(secrets, JSON.stringify({ FIREBASE_SERVICE_ACCOUNT: env.CMS_PREVIEW_FIREBASE_ACCOUNT, R2_PREVIEW_CREDENTIAL: env.CMS_PREVIEW_R2_CREDENTIAL,
-        ...(dev ? { CMS_DEV_ACCESS_CLIENT_ID: env.CMS_DEV_ACCESS_CLIENT_ID, CMS_DEV_ACCESS_CLIENT_SECRET: env.CMS_DEV_ACCESS_CLIENT_SECRET } : {}) }), { mode: 0o600 });
+      writeFileSync(
+        secrets,
+        JSON.stringify({
+          FIREBASE_SERVICE_ACCOUNT: env.CMS_PREVIEW_FIREBASE_ACCOUNT,
+          R2_PREVIEW_CREDENTIAL: env.CMS_PREVIEW_R2_CREDENTIAL,
+          ...(dev
+            ? {
+                CMS_DEV_ACCESS_CLIENT_ID: env.CMS_DEV_ACCESS_CLIENT_ID,
+                CMS_DEV_ACCESS_CLIENT_SECRET: env.CMS_DEV_ACCESS_CLIENT_SECRET,
+              }
+            : {}),
+        }),
+        { mode: 0o600 },
+      );
       await wrangler("deploy", "--config", prepared.configPath, "--secrets-file", secrets);
-    } });
+    },
+  });
   console.log(`Preview renderer ready at ${sha}`);
 } finally {
   await run("docker", ["image", "rm", image, registryImage]).catch(() => {}); // absent after a failed build

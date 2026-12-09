@@ -11,11 +11,7 @@ import mediaDiscovery from "../functions/lib/media-discovery.js";
 import mediaDiscoveryQuery from "../functions/lib/media-discovery-query.js";
 import { cmsTarget } from "./lib/cms-target.mjs";
 
-const {
-  MEDIA_DISCOVERY_SCHEMA,
-  MEDIA_DISCOVERY_STATE,
-  deriveMediaDiscovery,
-} = mediaDiscovery;
+const { MEDIA_DISCOVERY_SCHEMA, MEDIA_DISCOVERY_STATE, deriveMediaDiscovery } = mediaDiscovery;
 const { probeDiscoveryIndexes } = mediaDiscoveryQuery;
 
 const PROJECT_ID = cmsTarget().projectId;
@@ -28,9 +24,7 @@ function stateRef(firestore) {
 }
 
 function revisionOf(checkpoint) {
-  return Number.isSafeInteger(checkpoint?.revision) && checkpoint.revision >= 0
-    ? checkpoint.revision
-    : 0;
+  return Number.isSafeInteger(checkpoint?.revision) && checkpoint.revision >= 0 ? checkpoint.revision : 0;
 }
 
 function validSourceSha(value) {
@@ -39,9 +33,11 @@ function validSourceSha(value) {
 
 function isTransactionTooBig(error) {
   if (error?.code !== 3 && error?.code !== "invalid-argument") return false;
-  return error.details === TRANSACTION_TOO_BIG ||
+  return (
+    error.details === TRANSACTION_TOO_BIG ||
     error.message === TRANSACTION_TOO_BIG ||
-    error.message === `3 INVALID_ARGUMENT: ${TRANSACTION_TOO_BIG}`;
+    error.message === `3 INVALID_ARGUMENT: ${TRANSACTION_TOO_BIG}`
+  );
 }
 
 function leaseExpiry(nowMs, leaseMs = LEASE_MS) {
@@ -50,31 +46,20 @@ function leaseExpiry(nowMs, leaseMs = LEASE_MS) {
 
 function assertLease(checkpoint, owner, nowMs) {
   const expiresAt = Date.parse(checkpoint?.leaseExpiresAt ?? "");
-  if (
-    checkpoint?.leaseOwner &&
-    checkpoint.leaseOwner !== owner &&
-    Number.isFinite(expiresAt) &&
-    expiresAt > nowMs
-  ) {
+  if (checkpoint?.leaseOwner && checkpoint.leaseOwner !== owner && Number.isFinite(expiresAt) && expiresAt > nowMs) {
     throw new Error("Media discovery backfill lease is held by another process");
   }
 }
 
 function assertBuildingCheckpoint(checkpoint, owner, nowMs, phase) {
-  if (
-    checkpoint?.schema !== MEDIA_DISCOVERY_SCHEMA ||
-    checkpoint.state !== "building" ||
-    checkpoint.phase !== phase
-  ) {
+  if (checkpoint?.schema !== MEDIA_DISCOVERY_SCHEMA || checkpoint.state !== "building" || checkpoint.phase !== phase) {
     throw new Error(`Media discovery checkpoint is not in ${phase}`);
   }
   assertLease(checkpoint, owner, nowMs);
 }
 
 function queryPage(firestore, afterId, pageSize = PAGE_SIZE) {
-  let query = firestore.collection("media_assets")
-    .orderBy(FieldPath.documentId())
-    .limit(pageSize);
+  let query = firestore.collection("media_assets").orderBy(FieldPath.documentId()).limit(pageSize);
   if (afterId) query = query.startAfter(afterId);
   return query;
 }
@@ -90,21 +75,12 @@ function invalidResult(document, error) {
   };
 }
 
-async function acquireCheckpoint({
-  firestore,
-  owner,
-  sourceSha,
-  nowMs,
-  leaseMs,
-}) {
+async function acquireCheckpoint({ firestore, owner, sourceSha, nowMs, leaseMs }) {
   return firestore.runTransaction(async (transaction) => {
     const ref = stateRef(firestore);
     const snapshot = await transaction.get(ref);
     const checkpoint = snapshot.exists ? snapshot.data() : {};
-    if (
-      checkpoint.schema !== undefined &&
-      checkpoint.schema !== MEDIA_DISCOVERY_SCHEMA
-    ) {
+    if (checkpoint.schema !== undefined && checkpoint.schema !== MEDIA_DISCOVERY_SCHEMA) {
       throw new Error("Media discovery checkpoint has an unsupported schema");
     }
     if (checkpoint.state === "ready") {
@@ -116,33 +92,34 @@ async function acquireCheckpoint({
     }
     assertLease(checkpoint, owner, nowMs);
 
-    const canResume = checkpoint.state === "building" &&
+    const canResume =
+      checkpoint.state === "building" &&
       checkpoint.sourceSha === sourceSha &&
       ["write", "verify"].includes(checkpoint.phase);
-    transaction.set(ref, {
-      schema: MEDIA_DISCOVERY_SCHEMA,
-      state: "building",
-      phase: canResume ? checkpoint.phase : "write",
-      afterId: canResume && typeof checkpoint.afterId === "string"
-        ? checkpoint.afterId
-        : null,
-      sourceSha,
-      revision: revisionOf(checkpoint),
-      verifyRevision: canResume && Number.isSafeInteger(checkpoint.verifyRevision)
-        ? checkpoint.verifyRevision
-        : null,
-      verificationComplete: canResume && checkpoint.verificationComplete === true,
-      leaseOwner: owner,
-      leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
-      error: null,
-      updatedAt: new Date(nowMs).toISOString(),
-      ...(!canResume
-        ? {
-          readyAt: FieldValue.delete(),
-          verifiedRevision: FieldValue.delete(),
-        }
-        : {}),
-    }, { merge: true });
+    transaction.set(
+      ref,
+      {
+        schema: MEDIA_DISCOVERY_SCHEMA,
+        state: "building",
+        phase: canResume ? checkpoint.phase : "write",
+        afterId: canResume && typeof checkpoint.afterId === "string" ? checkpoint.afterId : null,
+        sourceSha,
+        revision: revisionOf(checkpoint),
+        verifyRevision: canResume && Number.isSafeInteger(checkpoint.verifyRevision) ? checkpoint.verifyRevision : null,
+        verificationComplete: canResume && checkpoint.verificationComplete === true,
+        leaseOwner: owner,
+        leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
+        error: null,
+        updatedAt: new Date(nowMs).toISOString(),
+        ...(!canResume
+          ? {
+              readyAt: FieldValue.delete(),
+              verifiedRevision: FieldValue.delete(),
+            }
+          : {}),
+      },
+      { merge: true },
+    );
     return { status: "building" };
   });
 }
@@ -170,12 +147,16 @@ async function writePage({ firestore, owner, sourceSha, nowMs, leaseMs, pageSize
 
     const updatedAt = new Date(nowMs).toISOString();
     if (invalid) {
-      transaction.set(checkpointRef, {
-        error: { code: "invalid_asset", ...invalid },
-        leaseOwner: null,
-        leaseExpiresAt: null,
-        updatedAt,
-      }, { merge: true });
+      transaction.set(
+        checkpointRef,
+        {
+          error: { code: "invalid_asset", ...invalid },
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          updatedAt,
+        },
+        { merge: true },
+      );
       return { status: "blocked", invalid };
     }
 
@@ -185,20 +166,22 @@ async function writePage({ firestore, owner, sourceSha, nowMs, leaseMs, pageSize
     const done = page.size < pageSize;
     const currentRevision = revisionOf(checkpoint);
     const nextRevision = currentRevision + (updates.length > 0 ? 1 : 0);
-    transaction.set(checkpointRef, {
-      phase: done ? "verify" : "write",
-      afterId: done ? null : page.docs.at(-1).id,
-      sourceSha,
-      verifyRevision: done ? nextRevision : null,
-      verificationComplete: false,
-      leaseOwner: owner,
-      leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
-      error: null,
-      updatedAt,
-      ...(updates.length > 0
-        ? { revision: FieldValue.increment(1) }
-        : {}),
-    }, { merge: true });
+    transaction.set(
+      checkpointRef,
+      {
+        phase: done ? "verify" : "write",
+        afterId: done ? null : page.docs.at(-1).id,
+        sourceSha,
+        verifyRevision: done ? nextRevision : null,
+        verificationComplete: false,
+        leaseOwner: owner,
+        leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
+        error: null,
+        updatedAt,
+        ...(updates.length > 0 ? { revision: FieldValue.increment(1) } : {}),
+      },
+      { merge: true },
+    );
     return {
       status: done ? "verify" : "write",
       scanned: page.size,
@@ -217,16 +200,20 @@ async function verifyPage({ firestore, owner, sourceSha, nowMs, leaseMs, pageSiz
     const revision = revisionOf(checkpoint);
     const updatedAt = new Date(nowMs).toISOString();
     if (checkpoint.verifyRevision !== revision) {
-      transaction.set(checkpointRef, {
-        afterId: null,
-        sourceSha,
-        verifyRevision: revision,
-        verificationComplete: false,
-        leaseOwner: owner,
-        leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
-        error: null,
-        updatedAt,
-      }, { merge: true });
+      transaction.set(
+        checkpointRef,
+        {
+          afterId: null,
+          sourceSha,
+          verifyRevision: revision,
+          verificationComplete: false,
+          leaseOwner: owner,
+          leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
+          error: null,
+          updatedAt,
+        },
+        { merge: true },
+      );
       return { status: "verify_restarted", scanned: 0 };
     }
     if (checkpoint.verificationComplete === true) {
@@ -247,25 +234,33 @@ async function verifyPage({ firestore, owner, sourceSha, nowMs, leaseMs, pageSiz
       }
     }
     if (invalid) {
-      transaction.set(checkpointRef, {
-        error: { code: "verification_failed", ...invalid },
-        leaseOwner: null,
-        leaseExpiresAt: null,
-        updatedAt,
-      }, { merge: true });
+      transaction.set(
+        checkpointRef,
+        {
+          error: { code: "verification_failed", ...invalid },
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          updatedAt,
+        },
+        { merge: true },
+      );
       return { status: "blocked", invalid };
     }
 
     const done = page.size < pageSize;
-    transaction.set(checkpointRef, {
-      afterId: done ? null : page.docs.at(-1).id,
-      sourceSha,
-      verificationComplete: done,
-      leaseOwner: owner,
-      leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
-      error: null,
-      updatedAt,
-    }, { merge: true });
+    transaction.set(
+      checkpointRef,
+      {
+        afterId: done ? null : page.docs.at(-1).id,
+        sourceSha,
+        verificationComplete: done,
+        leaseOwner: owner,
+        leaseExpiresAt: leaseExpiry(nowMs, leaseMs),
+        error: null,
+        updatedAt,
+      },
+      { merge: true },
+    );
     return { status: done ? "probe" : "verify", scanned: page.size };
   });
 }
@@ -275,17 +270,17 @@ async function recordProbeFailure({ firestore, owner, nowMs, message }) {
     const ref = stateRef(firestore);
     const snapshot = await transaction.get(ref);
     const checkpoint = snapshot.data();
-    if (
-      checkpoint?.state !== "building" ||
-      checkpoint.phase !== "verify" ||
-      checkpoint.leaseOwner !== owner
-    ) return;
-    transaction.set(ref, {
-      error: { code: "index_probe_failed", message },
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      updatedAt: new Date(nowMs).toISOString(),
-    }, { merge: true });
+    if (checkpoint?.state !== "building" || checkpoint.phase !== "verify" || checkpoint.leaseOwner !== owner) return;
+    transaction.set(
+      ref,
+      {
+        error: { code: "index_probe_failed", message },
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        updatedAt: new Date(nowMs).toISOString(),
+      },
+      { merge: true },
+    );
   });
 }
 
@@ -295,22 +290,19 @@ async function releaseLease({ firestore, owner, nowMs }) {
     const snapshot = await transaction.get(ref);
     const checkpoint = snapshot.data();
     if (checkpoint?.state !== "building" || checkpoint.leaseOwner !== owner) return;
-    transaction.set(ref, {
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      updatedAt: new Date(nowMs).toISOString(),
-    }, { merge: true });
+    transaction.set(
+      ref,
+      {
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        updatedAt: new Date(nowMs).toISOString(),
+      },
+      { merge: true },
+    );
   });
 }
 
-async function probeReadyState({
-  firestore,
-  sourceSha,
-  probeIndexes,
-  expectedReadyAt,
-  expectedSourceSha,
-  nowMs,
-}) {
+async function probeReadyState({ firestore, sourceSha, probeIndexes, expectedReadyAt, expectedSourceSha, nowMs }) {
   try {
     const probeResult = await probeIndexes({ firestore });
     if (probeResult === false || probeResult?.ok === false) {
@@ -330,17 +322,21 @@ async function probeReadyState({
       }
       const revision = revisionOf(checkpoint);
       const at = new Date(nowMs).toISOString();
-      transaction.set(ref, {
-        sourceSha,
-        lastProbe: {
+      transaction.set(
+        ref,
+        {
           sourceSha,
-          revision,
-          at,
-          ...(Number.isSafeInteger(probe.shapes) ? { shapes: probe.shapes } : {}),
+          lastProbe: {
+            sourceSha,
+            revision,
+            at,
+            ...(Number.isSafeInteger(probe.shapes) ? { shapes: probe.shapes } : {}),
+          },
+          error: null,
+          updatedAt: at,
         },
-        error: null,
-        updatedAt: at,
-      }, { merge: true });
+        { merge: true },
+      );
       return { revision, probe };
     });
   } catch (error) {
@@ -354,11 +350,16 @@ async function probeReadyState({
         checkpoint.state !== "ready" ||
         (checkpoint.readyAt ?? null) !== expectedReadyAt ||
         (checkpoint.sourceSha ?? null) !== expectedSourceSha
-      ) return;
-      transaction.set(ref, {
-        error: { code: "index_probe_failed", message },
-        updatedAt: new Date(nowMs).toISOString(),
-      }, { merge: true });
+      )
+        return;
+      transaction.set(
+        ref,
+        {
+          error: { code: "index_probe_failed", message },
+          updatedAt: new Date(nowMs).toISOString(),
+        },
+        { merge: true },
+      );
     });
     throw error;
   }
@@ -371,41 +372,46 @@ async function markReady({ firestore, owner, sourceSha, probe, nowMs }) {
     const checkpoint = snapshot.data();
     assertBuildingCheckpoint(checkpoint, owner, nowMs, "verify");
     const revision = revisionOf(checkpoint);
-    if (
-      checkpoint.verificationComplete !== true ||
-      checkpoint.verifyRevision !== revision
-    ) {
-      transaction.set(ref, {
-        afterId: null,
-        verifyRevision: revision,
-        verificationComplete: false,
-        leaseExpiresAt: leaseExpiry(nowMs),
-        error: null,
-        updatedAt: new Date(nowMs).toISOString(),
-      }, { merge: true });
+    if (checkpoint.verificationComplete !== true || checkpoint.verifyRevision !== revision) {
+      transaction.set(
+        ref,
+        {
+          afterId: null,
+          verifyRevision: revision,
+          verificationComplete: false,
+          leaseExpiresAt: leaseExpiry(nowMs),
+          error: null,
+          updatedAt: new Date(nowMs).toISOString(),
+        },
+        { merge: true },
+      );
       return { status: "verify_restarted" };
     }
     const at = new Date(nowMs).toISOString();
-    transaction.set(ref, {
-      schema: MEDIA_DISCOVERY_SCHEMA,
-      state: "ready",
-      phase: "verify",
-      afterId: null,
-      sourceSha,
-      verifiedRevision: revision,
-      lastProbe: {
+    transaction.set(
+      ref,
+      {
+        schema: MEDIA_DISCOVERY_SCHEMA,
+        state: "ready",
+        phase: "verify",
+        afterId: null,
         sourceSha,
-        revision,
-        at,
-        ...(Number.isSafeInteger(probe.shapes) ? { shapes: probe.shapes } : {}),
+        verifiedRevision: revision,
+        lastProbe: {
+          sourceSha,
+          revision,
+          at,
+          ...(Number.isSafeInteger(probe.shapes) ? { shapes: probe.shapes } : {}),
+        },
+        verificationComplete: true,
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        error: null,
+        updatedAt: at,
+        readyAt: at,
       },
-      verificationComplete: true,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      error: null,
-      updatedAt: at,
-      readyAt: at,
-    }, { merge: true });
+      { merge: true },
+    );
     return { status: "ready", revision };
   });
 }
@@ -468,7 +474,11 @@ export async function backfillMediaDiscovery({
   let writePageSize = pageSize;
   let nowMs = now();
   const acquired = await acquireCheckpoint({
-    firestore, owner, sourceSha, nowMs, leaseMs,
+    firestore,
+    owner,
+    sourceSha,
+    nowMs,
+    leaseMs,
   });
   if (acquired.status === "ready") {
     const ready = await probeReadyState({
@@ -500,7 +510,12 @@ export async function backfillMediaDiscovery({
     if (checkpoint.phase === "write") {
       try {
         page = await writePage({
-          firestore, owner, sourceSha, nowMs, leaseMs, pageSize: writePageSize,
+          firestore,
+          owner,
+          sourceSha,
+          nowMs,
+          leaseMs,
+          pageSize: writePageSize,
         });
       } catch (error) {
         if (!isTransactionTooBig(error) || writePageSize === 1) throw error;
@@ -511,7 +526,12 @@ export async function backfillMediaDiscovery({
       result.updated += page.updated ?? 0;
     } else if (checkpoint.phase === "verify") {
       page = await verifyPage({
-        firestore, owner, sourceSha, nowMs, leaseMs, pageSize,
+        firestore,
+        owner,
+        sourceSha,
+        nowMs,
+        leaseMs,
+        pageSize,
       });
       result.verifyScanned += page.scanned ?? 0;
       if (page.status === "verify_restarted") result.verificationRestarts += 1;
@@ -532,7 +552,11 @@ export async function backfillMediaDiscovery({
       const probe = probeResult ?? { ok: true };
       nowMs = now();
       const ready = await markReady({
-        firestore, owner, sourceSha, probe, nowMs,
+        firestore,
+        owner,
+        sourceSha,
+        probe,
+        nowMs,
       });
       if (ready.status === "ready") {
         return { ...result, state: "ready", revision: ready.revision, probe };
@@ -568,7 +592,8 @@ function parseArgs(args) {
     throw new Error("--apply requires --source-sha with a full commit SHA");
   }
   // A caller that runs this again after a dropped connection passes one owner, so the retry resumes its own lease.
-  if (owner !== undefined && !/^[A-Za-z0-9-]{8,80}$/.test(owner)) throw new Error("--owner must be 8 to 80 letters, digits or hyphens");
+  if (owner !== undefined && !/^[A-Za-z0-9-]{8,80}$/.test(owner))
+    throw new Error("--owner must be 8 to 80 letters, digits or hyphens");
   return { apply, project, sourceSha, owner };
 }
 
@@ -576,10 +601,13 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   const credential = JSON.parse(readFileSync(0, "utf8"));
   if (credential.project_id !== options.project) throw new Error("Wrong Firebase project");
-  const app = initializeApp({
-    credential: cert(credential),
-    projectId: options.project,
-  }, "media-discovery-backfill");
+  const app = initializeApp(
+    {
+      credential: cert(credential),
+      projectId: options.project,
+    },
+    "media-discovery-backfill",
+  );
   try {
     const result = await backfillMediaDiscovery({
       firestore: getFirestore(app),
@@ -588,9 +616,9 @@ async function main() {
       ...(options.owner ? { owner: options.owner } : {}),
       probeIndexes: options.apply
         ? async ({ firestore }) => {
-          const shapes = await probeDiscoveryIndexes(firestore);
-          return { ok: true, shapes };
-        }
+            const shapes = await probeDiscoveryIndexes(firestore);
+            return { ok: true, shapes };
+          }
         : undefined,
     });
     console.log(JSON.stringify(result));

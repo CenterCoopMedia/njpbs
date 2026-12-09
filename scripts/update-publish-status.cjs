@@ -1,49 +1,20 @@
 "use strict";
 
-const {
-  applicationDefault,
-  cert,
-  initializeApp,
-} = require("firebase-admin/app");
-const {
-  FieldValue,
-  Timestamp,
-  getFirestore,
-} = require("firebase-admin/firestore");
+const { applicationDefault, cert, initializeApp } = require("firebase-admin/app");
+const { FieldValue, Timestamp, getFirestore } = require("firebase-admin/firestore");
 const fs = require("fs");
 const path = require("path");
-const {
-  addressedPublishChanges,
-  settleBuildQueue,
-} = require("../functions/lib/publish-build-state");
-const {
-  queueIncludesArtifact,
-} = require("../functions/lib/cms-publish-artifact");
+const { addressedPublishChanges, settleBuildQueue } = require("../functions/lib/publish-build-state");
+const { queueIncludesArtifact } = require("../functions/lib/cms-publish-artifact");
 
-const VALID_STATUSES = new Set([
-  "success",
-  "public_unconfirmed",
-  "failed",
-  "cancelled",
-]);
+const VALID_STATUSES = new Set(["success", "public_unconfirmed", "failed", "cancelled"]);
 // Accept the v1 identity until the v2 marker is present, then require the Pages
 // deployment id in every claim and terminal receipt.
-const DEPLOYMENT_IDENTITY_FIELDS_V1 = [
-  "buildBatchId",
-  "publicUrl",
-  "runAttempt",
-  "runId",
-].sort();
-const DEPLOYMENT_IDENTITY_FIELDS_V2 = [
-  ...DEPLOYMENT_IDENTITY_FIELDS_V1,
-  "pagesDeploymentId",
-].sort();
+const DEPLOYMENT_IDENTITY_FIELDS_V1 = ["buildBatchId", "publicUrl", "runAttempt", "runId"].sort();
+const DEPLOYMENT_IDENTITY_FIELDS_V2 = [...DEPLOYMENT_IDENTITY_FIELDS_V1, "pagesDeploymentId"].sort();
 
 function sameFields(fields, expected) {
-  return (
-    fields.length === expected.length &&
-    fields.every((field, index) => field === expected[index])
-  );
+  return fields.length === expected.length && fields.every((field, index) => field === expected[index]);
 }
 
 function deploymentIdentity(value) {
@@ -99,11 +70,9 @@ function deploymentReceipt(value) {
   const fields = Object.keys(value).sort();
   const v1TimedFields = [...DEPLOYMENT_IDENTITY_FIELDS_V1, "visibleAtMs"].sort();
   const v2TimedFields = [...DEPLOYMENT_IDENTITY_FIELDS_V2, "visibleAtMs"].sort();
-  const hasTiming =
-    sameFields(fields, v1TimedFields) || sameFields(fields, v2TimedFields);
+  const hasTiming = sameFields(fields, v1TimedFields) || sameFields(fields, v2TimedFields);
   const hasIdentityOnly =
-    sameFields(fields, DEPLOYMENT_IDENTITY_FIELDS_V1) ||
-    sameFields(fields, DEPLOYMENT_IDENTITY_FIELDS_V2);
+    sameFields(fields, DEPLOYMENT_IDENTITY_FIELDS_V1) || sameFields(fields, DEPLOYMENT_IDENTITY_FIELDS_V2);
   if (!hasTiming && !hasIdentityOnly) {
     throw new Error("deployment receipt is invalid");
   }
@@ -158,13 +127,7 @@ function exactDeploymentReceiptEvidence(queue, projected, commitSha) {
   };
 }
 
-function deploymentQueueUpdate({
-  queueId,
-  commitSha,
-  deployment,
-  status,
-  baseUpdate,
-}) {
+function deploymentQueueUpdate({ queueId, commitSha, deployment, status, baseUpdate }) {
   const projected = deploymentReceipt(deployment);
   if (!/^[a-f0-9]{40}$/.test(commitSha ?? "")) {
     throw new Error("deployed source commit is invalid");
@@ -174,19 +137,17 @@ function deploymentQueueUpdate({
     if (triggeredAtMs === null) {
       throw new Error("publish queue trigger time is invalid");
     }
-    if (!queueHasDeploymentClaim(queue, {
-      queueId,
-      commitSha,
-      deployment: projected,
-    })) {
+    if (
+      !queueHasDeploymentClaim(queue, {
+        queueId,
+        commitSha,
+        deployment: projected,
+      })
+    ) {
       throw new Error(`Publish queue ${queueId} deployment claim does not match`);
     }
     const { visibleAtMs, ...identity } = projected;
-    const exactEvidence = exactDeploymentReceiptEvidence(
-      queue,
-      projected,
-      commitSha,
-    );
+    const exactEvidence = exactDeploymentReceiptEvidence(queue, projected, commitSha);
     const deploymentReceipt = {
       ...(exactEvidence ?? {}),
       queueId,
@@ -194,14 +155,10 @@ function deploymentQueueUpdate({
       commitSha,
     };
     if (visibleAtMs === null) {
-      deploymentReceipt.timingStatus =
-        status === "public_unconfirmed" ? "public_unconfirmed" : "unavailable";
+      deploymentReceipt.timingStatus = status === "public_unconfirmed" ? "public_unconfirmed" : "unavailable";
     } else {
       deploymentReceipt.visibleAt = Timestamp.fromMillis(visibleAtMs);
-      deploymentReceipt.publishToVisibleMs = Math.max(
-        0,
-        visibleAtMs - triggeredAtMs,
-      );
+      deploymentReceipt.publishToVisibleMs = Math.max(0, visibleAtMs - triggeredAtMs);
     }
     return {
       ...baseUpdate,
@@ -218,9 +175,7 @@ function deploymentClaimIdentity({ queueId, commitSha, queue, deployment }) {
     commitSha,
     runId: deployment.runId,
     runAttempt: deployment.runAttempt,
-    ...(Object.hasOwn(deployment, "pagesDeploymentId")
-      ? { pagesDeploymentId: deployment.pagesDeploymentId }
-      : {}),
+    ...(Object.hasOwn(deployment, "pagesDeploymentId") ? { pagesDeploymentId: deployment.pagesDeploymentId } : {}),
   };
 }
 
@@ -235,38 +190,21 @@ function queueHasDeploymentClaim(queue, { queueId, commitSha, deployment }) {
   });
   const fields = Object.keys(claim).sort();
   const expectedFields = [...Object.keys(expected), "claimedAt"].sort();
-  if (
-    !sameFields(fields, expectedFields) ||
-    timestampMillis(claim.claimedAt) === null
-  ) {
+  if (!sameFields(fields, expectedFields) || timestampMillis(claim.claimedAt) === null) {
     return false;
   }
-  return Object.entries(expected).every(
-    ([field, value]) => claim[field] === value,
-  );
+  return Object.entries(expected).every(([field, value]) => claim[field] === value);
 }
 
-async function verifyDeploymentWriteback(
-  db,
-  { queueId, commitSha, artifactReceipt, deployment },
-) {
+async function verifyDeploymentWriteback(db, { queueId, commitSha, artifactReceipt, deployment }) {
   const projected = deploymentIdentity(deployment);
   const queueRef = db.collection("cmsPublishQueue").doc(queueId);
   const pointerRef = db.collection("system").doc("publicDeployment");
   return db.runTransaction(async (transaction) => {
-    const [snapshot, pointerSnapshot] = await Promise.all([
-      transaction.get(queueRef),
-      transaction.get(pointerRef),
-    ]);
+    const [snapshot, pointerSnapshot] = await Promise.all([transaction.get(queueRef), transaction.get(pointerRef)]);
     if (!snapshot.exists) throw new Error(`Publish queue ${queueId} was not found`);
     const queue = snapshot.data();
-    if (![
-      "pending",
-      "publishing",
-      "public_unconfirmed",
-      "failed",
-      "cancelled",
-    ].includes(queue.status)) {
+    if (!["pending", "publishing", "public_unconfirmed", "failed", "cancelled"].includes(queue.status)) {
       throw new Error(`Publish queue ${queueId} is already ${String(queue.status)}`);
     }
     if (!queueIncludesArtifact(queue, artifactReceipt)) {
@@ -275,10 +213,7 @@ async function verifyDeploymentWriteback(
     if (queue.artifactBuild.buildBatchId !== projected.buildBatchId) {
       throw new Error(`Publish queue ${queueId} deployment batch does not match`);
     }
-    if (
-      !/^[a-f0-9]{40}$/.test(commitSha ?? "") ||
-      queue.artifactBuild.commitSha !== commitSha
-    ) {
+    if (!/^[a-f0-9]{40}$/.test(commitSha ?? "") || queue.artifactBuild.commitSha !== commitSha) {
       throw new Error(`Publish queue ${queueId} source commit does not match`);
     }
     if (timestampMillis(queue.triggeredAt) === null) {
@@ -291,15 +226,15 @@ async function verifyDeploymentWriteback(
       latestGeneration < 1 ||
       latestGeneration !== queue.artifactBuild.generation
     ) {
-      throw new Error(
-        `Publish queue ${queueId} is not the newest public artifact`,
-      );
+      throw new Error(`Publish queue ${queueId} is not the newest public artifact`);
     }
-    if (queueHasDeploymentClaim(queue, {
-      queueId,
-      commitSha,
-      deployment: projected,
-    })) {
+    if (
+      queueHasDeploymentClaim(queue, {
+        queueId,
+        commitSha,
+        deployment: projected,
+      })
+    ) {
       return projected;
     }
     if (
@@ -342,21 +277,10 @@ function initFirebase() {
   return getFirestore();
 }
 
-async function updatePublishStatus(
-  db,
-  {
-    queueId,
-    status,
-    commitSha,
-    artifactReceipt = null,
-    deployment = null,
-  },
-) {
+async function updatePublishStatus(db, { queueId, status, commitSha, artifactReceipt = null, deployment = null }) {
   if (!queueId) throw new Error("queueId is required");
   if (!VALID_STATUSES.has(status)) {
-    throw new Error(
-      "status must be: success | public_unconfirmed | failed | cancelled",
-    );
+    throw new Error("status must be: success | public_unconfirmed | failed | cancelled");
   }
 
   let update = {
@@ -377,9 +301,7 @@ async function updatePublishStatus(
   }
   if (deployment !== null) {
     if (status !== "success" && status !== "public_unconfirmed") {
-      throw new Error(
-        "deployment receipt requires success or public_unconfirmed status",
-      );
+      throw new Error("deployment receipt requires success or public_unconfirmed status");
     }
     update = deploymentQueueUpdate({
       queueId,
@@ -397,15 +319,11 @@ async function updatePublishStatus(
     acceptQueue:
       status === "success" || status === "public_unconfirmed"
         ? (queue) =>
-            queue.artifactBuild === undefined
-              ? artifactReceipt === null
-              : queueIncludesArtifact(queue, artifactReceipt)
+            queue.artifactBuild === undefined ? artifactReceipt === null : queueIncludesArtifact(queue, artifactReceipt)
         : null,
   });
   if (!settled) {
-    throw new Error(
-      `Publish queue ${queueId} was not found or its artifact receipt does not match`,
-    );
+    throw new Error(`Publish queue ${queueId} was not found or its artifact receipt does not match`);
   }
   return update;
 }
@@ -440,12 +358,8 @@ async function main() {
   }
 
   try {
-    const artifactReceipt = artifactReceiptPath
-      ? JSON.parse(fs.readFileSync(artifactReceiptPath, "utf8"))
-      : null;
-    const deployment = deploymentPath
-      ? JSON.parse(fs.readFileSync(deploymentPath, "utf8"))
-      : null;
+    const artifactReceipt = artifactReceiptPath ? JSON.parse(fs.readFileSync(artifactReceiptPath, "utf8")) : null;
+    const deployment = deploymentPath ? JSON.parse(fs.readFileSync(deploymentPath, "utf8")) : null;
     const db = initFirebase();
     await updatePublishStatus(db, {
       queueId,

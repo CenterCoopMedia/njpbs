@@ -9,19 +9,14 @@ const {
   bootstrapPublicDeployment,
   projectPublicDeploymentBootstrapEvidence,
 } = require("../functions/lib/public-deployment-bootstrap");
-const {
-  PublicDeploymentStateError,
-  isCommitSha,
-} = require("../functions/lib/public-deployment");
-const {
-  projectCloudflareActiveDeploymentObservation,
-} = require("../functions/lib/public-deployment-cloudflare");
+const { PublicDeploymentStateError, isCommitSha } = require("../functions/lib/public-deployment");
+const { projectCloudflareActiveDeploymentObservation } = require("../functions/lib/public-deployment-cloudflare");
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
-const CLOUDFLARE_ACCOUNT_ID = (process.env.CLOUDFLARE_ACCOUNT_ID ?? "");
+const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID ?? "";
 const FIREBASE_PROJECT_ID = "njpbs-site";
 const PUBLIC_WORKER_NAME = "njpbs-production";
-const PUBLIC_WORKER_TAG = (process.env.CLOUDFLARE_PUBLIC_WORKER_TAG ?? "");
+const PUBLIC_WORKER_TAG = process.env.CLOUDFLARE_PUBLIC_WORKER_TAG ?? "";
 const CLOUDFLARE_TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
 const MAX_SERVICE_ACCOUNT_BYTES = 64 * 1024;
 
@@ -41,15 +36,8 @@ function plainObject(value) {
 }
 
 function parseApplyArguments(args) {
-  if (
-    !Array.isArray(args) ||
-    args.length !== 2 ||
-    args[0] !== "--apply" ||
-    !isCommitSha(args[1])
-  ) {
-    operatorError(
-      "Usage: node scripts/bootstrap-public-deployment.cjs --apply <40-character-production-commit>",
-    );
+  if (!Array.isArray(args) || args.length !== 2 || args[0] !== "--apply" || !isCommitSha(args[1])) {
+    operatorError("Usage: node scripts/bootstrap-public-deployment.cjs --apply <40-character-production-commit>");
   }
   return { expectedCommitSha: args[1] };
 }
@@ -66,10 +54,7 @@ function parseCloudflareToken(value) {
 }
 
 function parseFirebaseServiceAccount(value) {
-  if (
-    typeof value !== "string" ||
-    Buffer.byteLength(value, "utf8") > MAX_SERVICE_ACCOUNT_BYTES
-  ) {
+  if (typeof value !== "string" || Buffer.byteLength(value, "utf8") > MAX_SERVICE_ACCOUNT_BYTES) {
     operatorError("The Firebase credential input is invalid");
   }
   let serviceAccount;
@@ -93,16 +78,10 @@ function parseFirebaseServiceAccount(value) {
 }
 
 function assertCloudflareWorkerIdentity(response) {
-  if (
-    !plainObject(response) ||
-    response.success !== true ||
-    !Array.isArray(response.result)
-  ) {
+  if (!plainObject(response) || response.success !== true || !Array.isArray(response.result)) {
     operatorError("The Cloudflare Worker list response is invalid");
   }
-  const matches = response.result.filter(
-    (worker) => plainObject(worker) && worker.id === PUBLIC_WORKER_NAME,
-  );
+  const matches = response.result.filter((worker) => plainObject(worker) && worker.id === PUBLIC_WORKER_NAME);
   if (matches.length !== 1 || matches[0].tag !== PUBLIC_WORKER_TAG) {
     operatorError("The Cloudflare Worker identity is invalid");
   }
@@ -136,11 +115,7 @@ function workerApiPath(suffix) {
   return `${CLOUDFLARE_API}/accounts/${CLOUDFLARE_ACCOUNT_ID}${suffix}`;
 }
 
-async function collectActiveEvidence({
-  cloudflareApiToken,
-  expectedExternalScriptId,
-  requestJson,
-}) {
+async function collectActiveEvidence({ cloudflareApiToken, expectedExternalScriptId, requestJson }) {
   const deploymentsResponse = await requestJson(
     workerApiPath(`/workers/scripts/${PUBLIC_WORKER_NAME}/deployments`),
     cloudflareApiToken,
@@ -187,10 +162,7 @@ async function runPublicDeploymentBootstrapOperator({
     operatorError("The public deployment bootstrap operator input is invalid");
   }
 
-  const workersResponse = await requestJson(
-    workerApiPath("/workers/scripts"),
-    cloudflareApiToken,
-  );
+  const workersResponse = await requestJson(workerApiPath("/workers/scripts"), cloudflareApiToken);
   const expectedExternalScriptId = assertCloudflareWorkerIdentity(workersResponse);
   const before = await collectActiveEvidence({
     cloudflareApiToken,
@@ -198,9 +170,7 @@ async function runPublicDeploymentBootstrapOperator({
     requestJson,
   });
   if (before.commitSha !== expectedCommitSha) {
-    operatorError(
-      "The active Worker does not match the expected production commit",
-    );
+    operatorError("The active Worker does not match the expected production commit");
   }
 
   const result = await bootstrapFn({ firestore, evidence: before });
@@ -212,14 +182,10 @@ async function runPublicDeploymentBootstrapOperator({
       requestJson,
     });
   } catch {
-    operatorError(
-      "The active Cloudflare deployment could not be verified after bootstrap; reconciliation is required",
-    );
+    operatorError("The active Cloudflare deployment could not be verified after bootstrap; reconciliation is required");
   }
   if (after.evidenceDigest !== before.evidenceDigest) {
-    operatorError(
-      "The active Cloudflare deployment changed during bootstrap; reconciliation is required",
-    );
+    operatorError("The active Cloudflare deployment changed during bootstrap; reconciliation is required");
   }
   return result;
 }

@@ -2,11 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const REQUIRED_ROBOTS_DIRECTIVES = Object.freeze([
-  "noindex",
-  "nofollow",
-  "noarchive",
-]);
+export const REQUIRED_ROBOTS_DIRECTIVES = Object.freeze(["noindex", "nofollow", "noarchive"]);
 
 const HEAD_METADATA_ELEMENTS = new Set([
   "base",
@@ -56,11 +52,7 @@ function unscopedRobotsDirectives(values) {
       if (separator > 0) {
         const prefix = part.slice(0, separator).trim();
         const scopedDirective = part.slice(separator + 1).trim();
-        if (
-          prefix &&
-          scopedDirective &&
-          !ROBOTS_DIRECTIVE_NAMES.has(prefix)
-        ) {
+        if (prefix && scopedDirective && !ROBOTS_DIRECTIVE_NAMES.has(prefix)) {
           userAgentScope = prefix;
           part = scopedDirective;
         }
@@ -75,9 +67,7 @@ function unscopedRobotsDirectives(values) {
 
 function missingDirectives(values) {
   const directives = unscopedRobotsDirectives(values);
-  return REQUIRED_ROBOTS_DIRECTIVES.filter(
-    (directive) => !directives.has(directive),
-  );
+  return REQUIRED_ROBOTS_DIRECTIVES.filter((directive) => !directives.has(directive));
 }
 
 function headerBlocks(source) {
@@ -152,32 +142,20 @@ export function validateRobotsHeaders(source) {
   const errors = [];
   const globalMissing = missingDirectives(globalValues);
   if (globalMissing.length > 0) {
-    errors.push(
-      `the global X-Robots-Tag is missing: ${globalMissing.join(", ")}`,
-    );
+    errors.push(`the global X-Robots-Tag is missing: ${globalMissing.join(", ")}`);
   }
 
   for (const block of blocks) {
     if (block.pattern === "/*") continue;
-    const robotsOperations = block.operations.filter(
-      (operation) => operation.name === "x-robots-tag",
-    );
+    const robotsOperations = block.operations.filter((operation) => operation.name === "x-robots-tag");
     if (robotsOperations.length === 0) continue;
 
-    const effectiveValues = applyRobotsOperations(
-      globalValues,
-      robotsOperations,
-      { replaceOnSet: true },
-    );
+    const effectiveValues = applyRobotsOperations(globalValues, robotsOperations, { replaceOnSet: true });
     const missing = missingDirectives(effectiveValues);
     if (effectiveValues.length === 0) {
-      errors.push(
-        `the ${block.pattern} rule removes the required X-Robots-Tag header`,
-      );
+      errors.push(`the ${block.pattern} rule removes the required X-Robots-Tag header`);
     } else if (missing.length > 0) {
-      errors.push(
-        `the ${block.pattern} X-Robots-Tag override is missing: ${missing.join(", ")}`,
-      );
+      errors.push(`the ${block.pattern} X-Robots-Tag override is missing: ${missing.join(", ")}`);
     }
   }
 
@@ -187,11 +165,8 @@ export function validateRobotsHeaders(source) {
 function metaAttributes(tag) {
   const attributes = new Map();
   const duplicates = new Set();
-  const body = tag
-    .replace(/^<\s*meta\b/i, "")
-    .replace(/\/?>\s*$/i, "");
-  const attributePattern =
-    /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  const body = tag.replace(/^<\s*meta\b/i, "").replace(/\/?>\s*$/i, "");
+  const attributePattern = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
   for (const match of body.matchAll(attributePattern)) {
     const name = match[1].toLowerCase();
@@ -343,9 +318,7 @@ export function validateRobotsMeta(source) {
       continue;
     }
 
-    const duplicatedSecurityAttributes = ["name", "content"].filter((name) =>
-      duplicates.has(name),
-    );
+    const duplicatedSecurityAttributes = ["name", "content"].filter((name) => duplicates.has(name));
     if (duplicatedSecurityAttributes.length > 0) {
       errors.push(
         `the robots meta tag has duplicate ${duplicatedSecurityAttributes.join(
@@ -373,18 +346,13 @@ export function validateRobotsMeta(source) {
 }
 
 export function validateAdminPublicShell({ headersSource, htmlSource }) {
-  return [
-    ...validateRobotsHeaders(headersSource),
-    ...validateRobotsMeta(htmlSource),
-  ];
+  return [...validateRobotsHeaders(headersSource), ...validateRobotsMeta(htmlSource)];
 }
 
 function runCli() {
   const [, , headersPath, htmlPath] = process.argv;
   if (!headersPath || !htmlPath) {
-    console.error(
-      "usage: node scripts/lib/admin-public-shell.mjs <_headers> <index.html>",
-    );
+    console.error("usage: node scripts/lib/admin-public-shell.mjs <_headers> <index.html>");
     return 2;
   }
 
@@ -405,7 +373,5 @@ function runCli() {
   return errors.length === 0 ? 0 : 1;
 }
 
-const invokedUrl = process.argv[1]
-  ? pathToFileURL(resolve(process.argv[1])).href
-  : null;
+const invokedUrl = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : null;
 if (invokedUrl === import.meta.url) process.exitCode = runCli();

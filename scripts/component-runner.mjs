@@ -8,7 +8,7 @@ import { failureText } from "./lib/provider-call.mjs";
 // This dispatcher supplies neither credentials nor authorization. The existing
 // source gates, workflow permission boundaries, locks and adapter checks still
 // apply. Never interpret a plan or command exit as a completed deployment.
-export async function runComponentOperation(component, operation, argv = [], load = url => import(url)) {
+export async function runComponentOperation(component, operation, argv = [], load = (url) => import(url)) {
   const row = Object.hasOwn(DEPLOYMENT_COMPONENTS, component) && DEPLOYMENT_COMPONENTS[component];
   const adapter = row && Object.hasOwn(row.operations, operation) && row.operations[operation];
   if (!adapter) throw new Error("Unsupported component operation");
@@ -17,9 +17,13 @@ export async function runComponentOperation(component, operation, argv = [], loa
     const sourceSha = requireSha(argv[0], "Source SHA");
     return { component, sourceSha, inputFingerprint: await fingerprintPaths(sourceSha, row.inputPaths) };
   }
-  if (!Array.isArray(argv) || argv.some(value => typeof value !== "string")
-    || argv.some(value => value === "--component" || value.startsWith("--component="))
-    || (!adapter.args.length && argv.length)) throw new Error("Invalid component arguments");
+  if (
+    !Array.isArray(argv) ||
+    argv.some((value) => typeof value !== "string") ||
+    argv.some((value) => value === "--component" || value.startsWith("--component=")) ||
+    (!adapter.args.length && argv.length)
+  )
+    throw new Error("Invalid component arguments");
   const args = [...adapter.args, ...argv];
   const { main } = await load(new URL(adapter.module, import.meta.url).href);
   return main(args);
@@ -28,8 +32,10 @@ export async function runComponentOperation(component, operation, argv = [], loa
 export function componentFailureDiagnostic(error) {
   // Only deliberate adapter refusals are safe to display. Native parse, SDK
   // and subprocess errors can contain credentials or secret-derived inputs.
-  return error instanceof ComponentReceiptError || ["CmsSmokeError", "FunctionsDeployInventoryError", "FunctionsConfigurationError"].includes(error?.name)
-    ? failureText(error) : "Component operation did not complete";
+  return error instanceof ComponentReceiptError ||
+    ["CmsSmokeError", "FunctionsDeployInventoryError", "FunctionsConfigurationError"].includes(error?.name)
+    ? failureText(error)
+    : "Component operation did not complete";
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -40,7 +46,7 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(error => {
+  main().catch((error) => {
     process.stderr.write(`${componentFailureDiagnostic(error)}\n`);
     process.exitCode = 1;
   });

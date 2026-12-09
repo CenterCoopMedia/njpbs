@@ -7,7 +7,10 @@ export function studioTitleFilesParameter(encoded, enabled) {
     const { titleFiles } = parseStudioConfiguration(JSON.parse(encoded));
     // Single-quoted dotenv values preserve JSON escapes and # characters. Encode
     // apostrophes inside JSON so none can terminate the surrounding dotenv quote.
-    return JSON.stringify({ headline: titleFiles.headline, name_title: titleFiles.name_title }).replaceAll("'", "\\u0027");
+    return JSON.stringify({ headline: titleFiles.headline, name_title: titleFiles.name_title }).replaceAll(
+      "'",
+      "\\u0027",
+    );
   } catch (error) {
     if (enabled === "false") return "";
     // The staged rollback helpers load this module without provider-call.

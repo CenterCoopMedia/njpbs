@@ -11,8 +11,10 @@ export function argumentsFor(args) {
   const result = { apply: false, pages: 1 };
   for (let index = 0; index < args.length; index++) {
     if (args[index] === "--apply" && !result.apply) result.apply = true;
-    else if (args[index] === "--retry-failed" && /^[a-f0-9]{64}$/.test(args[index + 1] ?? "")) result.retryId = args[++index];
-    else if (args[index] === "--pages" && /^[1-9]\d?$/.test(args[index + 1] ?? "")) result.pages = Number(args[++index]);
+    else if (args[index] === "--retry-failed" && /^[a-f0-9]{64}$/.test(args[index + 1] ?? ""))
+      result.retryId = args[++index];
+    else if (args[index] === "--pages" && /^[1-9]\d?$/.test(args[index + 1] ?? ""))
+      result.pages = Number(args[++index]);
     else throw Error("Invalid arguments");
   }
   return result;
@@ -37,13 +39,19 @@ export async function backfillPage({ firestore, source, apply = false, documentI
     if (apply) await enqueueCopy({ firestore, source, assetId: snapshot.id });
   }
   // Only advance after every enqueue has committed; replay is idempotent after a crash.
-  if (apply) await firestore.runTransaction(async tx => {
-    const current = (await tx.get(progress)).data() ?? {};
-    if (current.cursor !== saved.cursor) throw Error("Backfill cursor changed");
-    tx.set(progress, { cursor: page.docs.at(-1)?.id ?? saved.cursor ?? null,
-    complete: page.size < 50, counts: Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, value + (saved.counts?.[key] ?? 0)])),
-    updatedAt: new Date().toISOString() });
-  });
+  if (apply)
+    await firestore.runTransaction(async (tx) => {
+      const current = (await tx.get(progress)).data() ?? {};
+      if (current.cursor !== saved.cursor) throw Error("Backfill cursor changed");
+      tx.set(progress, {
+        cursor: page.docs.at(-1)?.id ?? saved.cursor ?? null,
+        complete: page.size < 50,
+        counts: Object.fromEntries(
+          Object.entries(counts).map(([key, value]) => [key, value + (saved.counts?.[key] ?? 0)]),
+        ),
+        updatedAt: new Date().toISOString(),
+      });
+    });
   return { ...counts, complete: page.size < 50, apply };
 }
 
@@ -68,16 +76,29 @@ async function main() {
       return;
     }
     for (let page = 0; page < (apply ? pages : 1); page++) {
-      const result = await backfillPage({ firestore: getFirestore(app), source, apply, documentId: FieldPath.documentId() });
+      const result = await backfillPage({
+        firestore: getFirestore(app),
+        source,
+        apply,
+        documentId: FieldPath.documentId(),
+      });
       console.log(JSON.stringify(result));
       if (result.complete) break;
     }
-  } finally { await deleteApp(app); }
+  } finally {
+    await deleteApp(app);
+  }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(error => {
-    const refusals = ["Invalid arguments", "Deployed video bucket required", "Wrong Firebase project", "Failed copy required",
-      "Copy binding changed", "Backfill cursor changed"];
+  main().catch((error) => {
+    const refusals = [
+      "Invalid arguments",
+      "Deployed video bucket required",
+      "Wrong Firebase project",
+      "Failed copy required",
+      "Copy binding changed",
+      "Backfill cursor changed",
+    ];
     console.error(refusals.includes(error?.message) ? error.message : "Private video backfill failed");
     process.exitCode = 1;
   });

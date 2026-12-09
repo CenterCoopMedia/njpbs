@@ -16,17 +16,20 @@ const DEFAULT_BASE_URL = "https://api.example.org"; // scripts/smoke-cms-functio
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const CMS_ENDPOINTS = new Map([
-  ["cmsListMedia", "read"], ["cmsListContent", "read"], ["cmsGetContent", "read"],
-  ["cmsUpdateMediaMetadata", "metadata"], ["cmsSaveContent", "mutation"],
+  ["cmsListMedia", "read"],
+  ["cmsListContent", "read"],
+  ["cmsGetContent", "read"],
+  ["cmsUpdateMediaMetadata", "metadata"],
+  ["cmsSaveContent", "mutation"],
 ]);
 // Match the actor refill of the shared read bucket in cms-api/src/config.ts.
 const CMS_READ_INTERVAL_MS = 500;
 const MAX_CMS_RETRIES = 3;
 const MAX_CMS_RETRY_DELAY_MS = 60_000;
 const SAVABLE_STATUSES = new Set(["draft", "published"]);
-const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const empty = value => value == null || (typeof value === "string" && !value.trim());
-const brief = value => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 600) : "";
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const empty = (value) => value == null || (typeof value === "string" && !value.trim());
+const brief = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 600) : "");
 class SkipImage extends Error {}
 class ReportWriteError extends Error {}
 class CmsHttpError extends Error {
@@ -63,21 +66,29 @@ function invalidReply(detail) {
 }
 
 function parseJson(text) {
-  try { return JSON.parse(text); }
-  catch { throw invalidReply("not_json"); }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw invalidReply("not_json");
+  }
 }
 
 export function parseModelReply(output) {
   let value = typeof output === "string" ? parseJson(output) : output;
   // Current Claude Code prints the whole event list for --output-format json;
   // the answer is in its final result event.
-  if (Array.isArray(value)) value = value.findLast(event => isObject(event) && event.type === "result");
+  if (Array.isArray(value)) value = value.findLast((event) => isObject(event) && event.type === "result");
   if (isObject(value) && value.is_error === true) throw invalidReply("cli_error");
   if (isObject(value) && typeof value.result === "string") {
     value = parseJson(value.result.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
   }
-  if (!isObject(value) || typeof value.alt !== "string" || typeof value.description !== "string" ||
-      typeof value.people !== "boolean") throw invalidReply("missing_fields");
+  if (
+    !isObject(value) ||
+    typeof value.alt !== "string" ||
+    typeof value.description !== "string" ||
+    typeof value.people !== "boolean"
+  )
+    throw invalidReply("missing_fields");
   if (!value.alt.trim()) throw invalidReply("alt_empty");
   if (value.alt.length > 125) throw invalidReply("alt_too_long");
   if (/[\r\n]/.test(value.alt)) throw invalidReply("alt_line_break");
@@ -90,18 +101,41 @@ export function parseModelReply(output) {
 const RETRY_NOTES = {
   alt_too_long: "Your previous alt text was longer than 125 characters. Keep alt text under 100 characters.",
   alt_line_break: "Your previous alt text had a line break. Write alt text as one line.",
-  description_too_long: "Your previous description was longer than 400 characters. Keep the description under 300 characters.",
+  description_too_long:
+    "Your previous description was longer than 400 characters. Keep the description under 300 characters.",
 };
 
 export async function claudeModel({ imagePath, title, context, retryNote = "" }, runCli = execFile) {
   const prompt = `Read the image at ${JSON.stringify(imagePath)} with the Read tool. Return only JSON with keys alt, description, people. Alt must be at most 125 characters; aim for 100 or fewer. Description must be at most 400 characters; aim for 300 or fewer. people is a boolean. Describe only what is visible. Never name or guess the identity of a person, even if the title or context names them. Use generic descriptions of people, their actions, clothing, and setting. Do not include a person's name in either text field. Document title: ${JSON.stringify(brief(title))}. Nearby text: ${JSON.stringify(brief(context))}.${retryNote ? ` ${retryNote}` : ""}`;
   const stdout = await new Promise((resolve, reject) => {
-    const child = runCli("claude", ["-p", "--model", "claude-opus-5-5", "--effort", "medium", "--output-format", "json",
-      "--restricted", "--strict-mcp-config", "--no-session-persistence", "--permission-prompts", "none",
-      "--tools", "Read", "--allowedTools", "Read"],
-      { cwd: dirname(imagePath), timeout: 120_000, maxBuffer: 1024 * 1024,
-        env: { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" } },
-      (error, output) => error ? reject(error) : resolve(output));
+    const child = runCli(
+      "claude",
+      [
+        "-p",
+        "--model",
+        "claude-opus-5-5",
+        "--effort",
+        "medium",
+        "--output-format",
+        "json",
+        "--restricted",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--permission-prompts",
+        "none",
+        "--tools",
+        "Read",
+        "--allowedTools",
+        "Read",
+      ],
+      {
+        cwd: dirname(imagePath),
+        timeout: 120_000,
+        maxBuffer: 1024 * 1024,
+        env: { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
+      },
+      (error, output) => (error ? reject(error) : resolve(output)),
+    );
     child.stdin.end(prompt);
   });
   return parseModelReply(stdout);
@@ -113,7 +147,14 @@ function retryAfterMs(retryAfter, now) {
   return Number.isFinite(date) ? Math.max(0, date - now) : null;
 }
 
-export function createCmsClient({ fetchImpl, credential, apiKey, baseUrl = DEFAULT_BASE_URL, now = Date.now, wait = sleep }) {
+export function createCmsClient({
+  fetchImpl,
+  credential,
+  apiKey,
+  baseUrl = DEFAULT_BASE_URL,
+  now = Date.now,
+  wait = sleep,
+}) {
   if (!apiKey || !/^https?:\/\//.test(baseUrl)) throw new Error("invalid_configuration");
   let session;
   let nextReadAt = 0;
@@ -123,9 +164,22 @@ export function createCmsClient({ fetchImpl, credential, apiKey, baseUrl = DEFAU
     const url = refresh
       ? `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`
       : `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetchImpl(url, refresh
-      ? { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken }), signal: AbortSignal.timeout(30_000) }
-      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...credential, returnSecureToken: true }), signal: AbortSignal.timeout(30_000) });
+    const response = await fetchImpl(
+      url,
+      refresh
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: session.refreshToken }),
+            signal: AbortSignal.timeout(30_000),
+          }
+        : {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...credential, returnSecureToken: true }),
+            signal: AbortSignal.timeout(30_000),
+          },
+    );
     if (!response.ok) throw new Error("authentication_failed");
     const data = await response.json();
     const idToken = data.idToken ?? data.id_token;
@@ -147,8 +201,10 @@ export function createCmsClient({ fetchImpl, credential, apiKey, baseUrl = DEFAU
         nextReadAt = now() + CMS_READ_INTERVAL_MS;
       }
       const response = await fetchImpl(`${baseUrl.replace(/\/$/, "")}/${endpoint}`, {
-        method: "POST", headers: { "Content-Type": "application/json", Authorization: authorization, ...headers },
-        body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: authorization, ...headers },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000),
       });
       if (response.ok) return response.json();
       const error = new CmsHttpError(endpoint, response, now());
@@ -166,9 +222,10 @@ function imageUrl(asset) {
   const thumbnails = asset.thumbnails;
   if (thumbnails && typeof thumbnails === "object") {
     const entries = Array.isArray(thumbnails) ? thumbnails : Object.values(thumbnails);
-    const candidates = entries.map(item => typeof item === "string" ? { url: item, width: 960 } : item)
-      .filter(item => isObject(item) && typeof item.url === "string" && /^https?:\/\//.test(item.url))
-      .filter(item => item.width === undefined || (Number.isFinite(Number(item.width)) && Number(item.width) >= 320));
+    const candidates = entries
+      .map((item) => (typeof item === "string" ? { url: item, width: 960 } : item))
+      .filter((item) => isObject(item) && typeof item.url === "string" && /^https?:\/\//.test(item.url))
+      .filter((item) => item.width === undefined || (Number.isFinite(Number(item.width)) && Number(item.width) >= 320));
     candidates.sort((a, b) => Math.abs(Number(a.width ?? 960) - 960) - Math.abs(Number(b.width ?? 960) - 960));
     if (candidates.length) return candidates[0].url;
   }
@@ -183,20 +240,35 @@ export async function downloadImage(asset, { fetchImpl, tempRoot = tmpdir() }) {
   const response = await fetchImpl(url, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok || !response.body) throw new Error("image_download_failed");
   const type = (response.headers.get("content-type") || asset.mimeType || "").split(";")[0].trim().toLowerCase();
-  if (!IMAGE_TYPES.has(type)) { await response.body.cancel(); throw new SkipImage("unsupported_image_type"); }
+  if (!IMAGE_TYPES.has(type)) {
+    await response.body.cancel();
+    throw new SkipImage("unsupported_image_type");
+  }
   if (Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) {
     await response.body.cancel();
     throw new SkipImage("image_too_large");
   }
   const dir = await mkdtemp(join(tempRoot, "njpbs-alt-"));
-  const extension = type.includes("webp") ? "webp" : type.includes("png") ? "png" : type.includes("gif") ? "gif" : "jpg";
+  const extension = type.includes("webp")
+    ? "webp"
+    : type.includes("png")
+      ? "png"
+      : type.includes("gif")
+        ? "gif"
+        : "jpg";
   const path = join(dir, `image.${extension}`);
   let bytes = 0;
   try {
-    await pipeline(Readable.fromWeb(response.body), new Transform({ transform(chunk, _encoding, done) {
-      bytes += chunk.length;
-      done(bytes > MAX_IMAGE_BYTES ? new SkipImage("image_too_large") : null, chunk);
-    } }), createWriteStream(path, { mode: 0o600 }));
+    await pipeline(
+      Readable.fromWeb(response.body),
+      new Transform({
+        transform(chunk, _encoding, done) {
+          bytes += chunk.length;
+          done(bytes > MAX_IMAGE_BYTES ? new SkipImage("image_too_large") : null, chunk);
+        },
+      }),
+      createWriteStream(path, { mode: 0o600 }),
+    );
     return { path, cleanup: () => rm(dir, { recursive: true, force: true }) };
   } catch (error) {
     await rm(dir, { recursive: true, force: true });
@@ -209,21 +281,42 @@ export async function downloadImage(asset, { fetchImpl, tempRoot = tmpdir() }) {
 export function findImageUses(collection, document) {
   const uses = [];
   const add = (holder, altKey, assetKey, decorativeKey, path, context) => {
-    if (isObject(holder) && typeof holder[assetKey] === "string" && holder[assetKey] &&
-        empty(holder[altKey]) && holder[decorativeKey] !== true) {
+    if (
+      isObject(holder) &&
+      typeof holder[assetKey] === "string" &&
+      holder[assetKey] &&
+      empty(holder[altKey]) &&
+      holder[decorativeKey] !== true
+    ) {
       uses.push({ holder, altKey, assetId: holder[assetKey], path, context: brief(context) });
     }
   };
   if (collection === "cmsPosts") {
     if (document.type === "post") {
       if (document.leadMedia === undefined)
-        add(document, "heroImageAlt", "heroImage", "heroImageDecorative", "heroImageAlt", document.heroImageCaption || document.excerpt);
+        add(
+          document,
+          "heroImageAlt",
+          "heroImage",
+          "heroImageDecorative",
+          "heroImageAlt",
+          document.heroImageCaption || document.excerpt,
+        );
       else {
         const lead = readPostLeadMedia(document);
-        if (lead?.kind === "image") add(lead.data, "alt", "assetId", "altDecorative", "leadMedia.data.alt", lead.data.caption || document.excerpt);
+        if (lead?.kind === "image")
+          add(
+            lead.data,
+            "alt",
+            "assetId",
+            "altDecorative",
+            "leadMedia.data.alt",
+            lead.data.caption || document.excerpt,
+          );
       }
     }
-    if (document.type === "sponsor") add(document, "logoAlt", "logoAssetId", "logoDecorative", "logoAlt", document.name);
+    if (document.type === "sponsor")
+      add(document, "logoAlt", "logoAssetId", "logoDecorative", "logoAlt", document.name);
   }
   const hero = document.homeHero;
   if (isObject(hero) && hero.mode === "manual" && Array.isArray(hero.items)) {
@@ -233,7 +326,14 @@ export function findImageUses(collection, document) {
       if (!isObject(item) || !brief(item.title) || !validHeroHref(item.href) || seen.has(item.href)) continue;
       seen.add(item.href);
       if (++shown > (hero.limit ?? 10)) break;
-      add(item, "alt", "imageAssetId", "altDecorative", `homeHero.items[${index}].alt`, `${item.title} ${item.summary ?? ""}`);
+      add(
+        item,
+        "alt",
+        "imageAssetId",
+        "altDecorative",
+        `homeHero.items[${index}].alt`,
+        `${item.title} ${item.summary ?? ""}`,
+      );
     }
   }
   const blocks = Array.isArray(document.blocks) ? document.blocks : [];
@@ -242,12 +342,19 @@ export function findImageUses(collection, document) {
     if (!isObject(block) || block.visible === false || !isObject(block.data)) continue;
     if (block.type === "headline") heading = brief(block.data.text);
     const data = block.data;
-    if (block.type === "image") add(data, "alt", "assetId", "altDecorative", `blocks[${index}].data.alt`, `${heading} ${data.caption ?? ""}`);
+    if (block.type === "image")
+      add(data, "alt", "assetId", "altDecorative", `blocks[${index}].data.alt`, `${heading} ${data.caption ?? ""}`);
     const listKey = block.type === "image_gallery" ? "images" : block.type === "promotion_playlist" ? "cards" : null;
     if (listKey && Array.isArray(data[listKey])) {
       for (const [itemIndex, item] of data[listKey].entries()) {
-        add(item, "alt", block.type === "image_gallery" ? "assetId" : "imageAssetId", "altDecorative",
-          `blocks[${index}].data.${listKey}[${itemIndex}].alt`, `${heading} ${item?.caption ?? item?.title ?? ""} ${item?.summary ?? ""}`);
+        add(
+          item,
+          "alt",
+          block.type === "image_gallery" ? "assetId" : "imageAssetId",
+          "altDecorative",
+          `blocks[${index}].data.${listKey}[${itemIndex}].alt`,
+          `${heading} ${item?.caption ?? item?.title ?? ""} ${item?.summary ?? ""}`,
+        );
       }
     }
   }
@@ -256,18 +363,48 @@ export function findImageUses(collection, document) {
 
 function validHeroHref(value) {
   if (typeof value !== "string" || /[\s\\]/.test(value) || !/^(https?:\/\/|\/(?!\/))/.test(value)) return false;
-  try { const url = new URL(value, "https://njpbs.org"); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password; }
-  catch { return false; }
+  try {
+    const url = new URL(value, "https://njpbs.org");
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
-export async function runSweep({ apply = false, maxCalls = 120, call, model = claudeModel, fetchImpl = fetch, tempRoot = tmpdir(), onProgress = async () => {} }) {
-  const report = { mode: apply ? "apply" : "dry_run", modelCalls: 0, assetsScanned: 0, documentsScanned: 0,
-    changes: [], skipped: [], errors: [], stopped: null };
+export async function runSweep({
+  apply = false,
+  maxCalls = 120,
+  call,
+  model = claudeModel,
+  fetchImpl = fetch,
+  tempRoot = tmpdir(),
+  onProgress = async () => {},
+}) {
+  const report = {
+    mode: apply ? "apply" : "dry_run",
+    modelCalls: 0,
+    assetsScanned: 0,
+    documentsScanned: 0,
+    changes: [],
+    skipped: [],
+    errors: [],
+    stopped: null,
+  };
   let consecutiveErrors = 0;
   const failed = (target, error) => {
     if (error instanceof ReportWriteError) throw error;
-    const safeReasons = new Set(["invalid_model_reply", "invalid_image_url", "image_download_failed", "image_too_large", "authentication_failed"]);
-    const reason = error?.status ? `cms_${error.status}` : safeReasons.has(error?.message) ? error.message : "operation_failed";
+    const safeReasons = new Set([
+      "invalid_model_reply",
+      "invalid_image_url",
+      "image_download_failed",
+      "image_too_large",
+      "authentication_failed",
+    ]);
+    const reason = error?.status
+      ? `cms_${error.status}`
+      : safeReasons.has(error?.message)
+        ? error.message
+        : "operation_failed";
     const entry = { target, reason };
     if (error instanceof CmsHttpError) {
       entry.endpoint = error.endpoint;
@@ -280,29 +417,44 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
     if (error instanceof CmsHttpError && error.status === 429) report.stopped = "cms_rate_limit";
     else if (++consecutiveErrors >= 3) report.stopped = "three_consecutive_errors";
   };
-  const succeeded = () => { consecutiveErrors = 0; };
+  const succeeded = () => {
+    consecutiveErrors = 0;
+  };
   const canContinue = () => !report.stopped && report.modelCalls < maxCalls;
   async function suggest(asset, title, context) {
     const image = await downloadImage(asset, { fetchImpl, tempRoot });
     try {
-      try { report.modelCalls++; return parseModelReply(await model({ imagePath: image.path, title, context })); }
-      catch (error) {
+      try {
+        report.modelCalls++;
+        return parseModelReply(await model({ imagePath: image.path, title, context }));
+      } catch (error) {
         const retryNote = RETRY_NOTES[error?.detail];
         if (!retryNote || report.modelCalls >= maxCalls) throw error;
         report.modelCalls++;
         return parseModelReply(await model({ imagePath: image.path, title, context, retryNote }));
       }
-    } finally { await image.cleanup(); }
+    } finally {
+      await image.cleanup();
+    }
   }
   const assets = new Map();
   for (let page = 1; canContinue(); page++) {
     let listing;
-    try { listing = await call("cmsListMedia", { kinds: ["image"], sort: "createdAt", direction: "asc", page }); }
-    catch (error) { failed(`media page ${page}`, error); break; }
+    try {
+      listing = await call("cmsListMedia", { kinds: ["image"], sort: "createdAt", direction: "asc", page });
+    } catch (error) {
+      failed(`media page ${page}`, error);
+      break;
+    }
     for (const asset of listing.records ?? []) {
       if (!canContinue()) break;
-      if (asset?.lifecycle !== "active" || asset.kind !== "image" ||
-          asset.altDecorative === true || asset.decorative === true) continue;
+      if (
+        asset?.lifecycle !== "active" ||
+        asset.kind !== "image" ||
+        asset.altDecorative === true ||
+        asset.decorative === true
+      )
+        continue;
       assets.set(asset.id, asset);
       report.assetsScanned++;
       if (!empty(asset.altText)) continue;
@@ -311,14 +463,29 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
         const metadata = { altText: reply.alt, altTextGenerated: true };
         if (empty(asset.description) && reply.description) metadata.description = reply.description;
         if (apply) {
-          try { await call("cmsUpdateMediaMetadata", { assetId: asset.id, metadata }, { "If-Match": asset.etag }); }
-          catch (error) {
-            if (error.status === 412) { report.skipped.push({ assetId: asset.id, reason: "etag_conflict" }); continue; }
+          try {
+            await call("cmsUpdateMediaMetadata", { assetId: asset.id, metadata }, { "If-Match": asset.etag });
+          } catch (error) {
+            if (error.status === 412) {
+              report.skipped.push({ assetId: asset.id, reason: "etag_conflict" });
+              continue;
+            }
             throw error;
           }
         }
-        report.changes.push({ assetId: asset.id, fieldPath: "altText", oldValue: asset.altText ?? "", newText: reply.alt });
-        if (metadata.description) report.changes.push({ assetId: asset.id, fieldPath: "description", oldValue: asset.description ?? "", newText: reply.description });
+        report.changes.push({
+          assetId: asset.id,
+          fieldPath: "altText",
+          oldValue: asset.altText ?? "",
+          newText: reply.alt,
+        });
+        if (metadata.description)
+          report.changes.push({
+            assetId: asset.id,
+            fieldPath: "description",
+            oldValue: asset.description ?? "",
+            newText: reply.description,
+          });
         await onProgress(report);
         succeeded();
       } catch (error) {
@@ -328,7 +495,10 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
     }
     if (page >= (listing.pageCount ?? 1)) break;
   }
-  if (!canContinue()) { if (!report.stopped) report.stopped = "max_calls"; return report; }
+  if (!canContinue()) {
+    if (!report.stopped) report.stopped = "max_calls";
+    return report;
+  }
 
   const documents = [];
   try {
@@ -336,10 +506,14 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
     for (const page of pages.pages ?? []) documents.push({ collection: "cmsPages", id: page.id, title: page.title });
     for (let page = 1; ; page++) {
       const list = await call("cmsListContent", { query: `v=1&page=${page}` });
-      for (const record of list.records ?? []) documents.push({ collection: "cmsPosts", id: record.id, title: record.title });
+      for (const record of list.records ?? [])
+        documents.push({ collection: "cmsPosts", id: record.id, title: record.title });
       if (page >= (list.pageCount ?? 1)) break;
     }
-  } catch (error) { failed("content list", error); return report; }
+  } catch (error) {
+    failed("content list", error);
+    return report;
+  }
   for (const item of documents) {
     if (!canContinue()) break;
     try {
@@ -352,7 +526,12 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
       // Approved and scheduled content is skipped, so approved text never
       // changes after its approval.
       if (!SAVABLE_STATUSES.has(document.status)) {
-        report.skipped.push({ collection: item.collection, id: item.id, reason: "reviewed_or_scheduled_status", status: document.status ?? "unknown" });
+        report.skipped.push({
+          collection: item.collection,
+          id: item.id,
+          reason: "reviewed_or_scheduled_status",
+          status: document.status ?? "unknown",
+        });
         continue;
       }
       const pending = [];
@@ -362,24 +541,43 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
           let asset = assets.get(use.assetId);
           if (!asset) {
             const found = await call("cmsListMedia", { assetIds: [use.assetId] });
-            asset = found.records?.find(row => row.id === use.assetId && row.kind === "image" && row.lifecycle === "active");
+            asset = found.records?.find(
+              (row) => row.id === use.assetId && row.kind === "image" && row.lifecycle === "active",
+            );
             if (asset) assets.set(asset.id, asset);
           }
           if (!asset || asset.altDecorative === true || asset.decorative === true) {
-            report.skipped.push({ collection: item.collection, id: item.id, fieldPath: use.path, reason: "image_unavailable_or_decorative" });
+            report.skipped.push({
+              collection: item.collection,
+              id: item.id,
+              fieldPath: use.path,
+              reason: "image_unavailable_or_decorative",
+            });
             continue;
           }
           const reply = await suggest(asset, document.title ?? item.title, use.context);
           pending.push({ ...use, alt: reply.alt });
           succeeded();
         } catch (error) {
-          if (error instanceof SkipImage) report.skipped.push({ collection: item.collection, id: item.id, fieldPath: use.path, reason: error.message });
+          if (error instanceof SkipImage)
+            report.skipped.push({
+              collection: item.collection,
+              id: item.id,
+              fieldPath: use.path,
+              reason: error.message,
+            });
           else failed(`${item.collection}/${item.id}/${use.path}`, error);
           if (report.stopped) break;
         }
       }
       if (pending.length && !report.stopped) {
-        const changes = pending.map(use => ({ collection: item.collection, id: item.id, fieldPath: use.path, oldValue: use.holder[use.altKey] ?? "", newText: use.alt }));
+        const changes = pending.map((use) => ({
+          collection: item.collection,
+          id: item.id,
+          fieldPath: use.path,
+          oldValue: use.holder[use.altKey] ?? "",
+          newText: use.alt,
+        }));
         if (apply) {
           if (!Number.isSafeInteger(document.version) || document.version < 1) {
             report.skipped.push({ collection: item.collection, id: item.id, reason: "missing_version" });
@@ -393,16 +591,27 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
             else if (use.path.startsWith("leadMedia.")) overlay.leadMedia = document.leadMedia;
             else overlay[use.altKey] = use.alt;
           }
-          try { await call("cmsSaveContent", { collection: item.collection, id: item.id, baseVersion: document.version, document: overlay }); }
-          catch (error) {
-            if (error.status === 409) { report.skipped.push({ collection: item.collection, id: item.id, reason: "version_conflict" }); continue; }
+          try {
+            await call("cmsSaveContent", {
+              collection: item.collection,
+              id: item.id,
+              baseVersion: document.version,
+              document: overlay,
+            });
+          } catch (error) {
+            if (error.status === 409) {
+              report.skipped.push({ collection: item.collection, id: item.id, reason: "version_conflict" });
+              continue;
+            }
             throw error;
           }
         }
         report.changes.push(...changes);
         await onProgress(report);
       }
-    } catch (error) { failed(`${item.collection}/${item.id}`, error); }
+    } catch (error) {
+      failed(`${item.collection}/${item.id}`, error);
+    }
   }
   if (!report.stopped && report.modelCalls >= maxCalls) report.stopped = "max_calls";
   return report;
@@ -410,13 +619,17 @@ export async function runSweep({ apply = false, maxCalls = 120, call, model = cl
 
 export function writeSweepErrors(report, stderr = process.stderr) {
   if (!report.errors.length) return;
-  const failures = new Set(report.errors.map(({ reason, endpoint, status, scope, retryAfterSeconds }) => {
-    if (!endpoint) return reason;
-    const limit = scope ? ` (${scope} limit)` : "";
-    const retry = retryAfterSeconds == null ? "" : ` with Retry-After ${retryAfterSeconds}s`;
-    return `${endpoint} HTTP ${status}${limit}${retry}`;
-  }));
-  stderr.write(`Alt-text sweep failed after scanning ${report.assetsScanned} assets and ${report.documentsScanned} documents with ${report.changes.length} field changes. Encountered ${[...failures].join(", ")}.\n`);
+  const failures = new Set(
+    report.errors.map(({ reason, endpoint, status, scope, retryAfterSeconds }) => {
+      if (!endpoint) return reason;
+      const limit = scope ? ` (${scope} limit)` : "";
+      const retry = retryAfterSeconds == null ? "" : ` with Retry-After ${retryAfterSeconds}s`;
+      return `${endpoint} HTTP ${status}${limit}${retry}`;
+    }),
+  );
+  stderr.write(
+    `Alt-text sweep failed after scanning ${report.assetsScanned} assets and ${report.documentsScanned} documents with ${report.changes.length} field changes. Encountered ${[...failures].join(", ")}.\n`,
+  );
 }
 
 async function readCredential() {
@@ -436,33 +649,52 @@ async function main() {
     const options = parseArgs(process.argv.slice(2));
     lock = await open(lockPath, "wx", 0o600);
     await lock.writeFile(String(process.pid));
-    const persist = async report => {
+    const persist = async (report) => {
       if (!options.report) return;
       const tempPath = `${options.report}.tmp-${process.pid}`;
       try {
         await writeFile(tempPath, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
         await rename(tempPath, options.report);
-      } catch { throw new ReportWriteError("report_write_failed"); }
+      } catch {
+        throw new ReportWriteError("report_write_failed");
+      }
     };
     // Check the report destination before any CMS write, then replace it atomically
     // after each committed change so an interrupted apply keeps a useful record.
-    await persist({ mode: options.apply ? "apply" : "dry_run", changes: [], skipped: [], errors: [], state: "starting" });
+    await persist({
+      mode: options.apply ? "apply" : "dry_run",
+      changes: [],
+      skipped: [],
+      errors: [],
+      state: "starting",
+    });
     const credential = await readCredential();
-    const call = createCmsClient({ fetchImpl: fetch, credential, apiKey: process.env.NJPBS_FIREBASE_WEB_API_KEY,
-      baseUrl: process.env.VITE_FUNCTIONS_BASE_URL || DEFAULT_BASE_URL });
+    const call = createCmsClient({
+      fetchImpl: fetch,
+      credential,
+      apiKey: process.env.NJPBS_FIREBASE_WEB_API_KEY,
+      baseUrl: process.env.VITE_FUNCTIONS_BASE_URL || DEFAULT_BASE_URL,
+    });
     const report = await runSweep({ ...options, call, onProgress: persist });
     if (options.report) await persist(report);
     else process.stdout.write(`${JSON.stringify(report)}\n`);
-    process.stdout.write(`Alt-text sweep: ${report.mode}, ${report.modelCalls} model calls, ${report.changes.length} field changes, ${report.skipped.length} skipped, ${report.errors.length} errors${report.stopped ? `, stopped: ${report.stopped}` : ""}.\n`);
+    process.stdout.write(
+      `Alt-text sweep: ${report.mode}, ${report.modelCalls} model calls, ${report.changes.length} field changes, ${report.skipped.length} skipped, ${report.errors.length} errors${report.stopped ? `, stopped: ${report.stopped}` : ""}.\n`,
+    );
     if (report.errors.length) {
       writeSweepErrors(report);
       process.exitCode = 1;
     }
   } catch (error) {
-    process.stderr.write(`Alt-text sweep failed: ${["invalid_arguments", "invalid_credential", "invalid_configuration", "EEXIST"].includes(error?.code || error?.message) ? error.code || error.message : "run_error"}.\n`);
+    process.stderr.write(
+      `Alt-text sweep failed: ${["invalid_arguments", "invalid_credential", "invalid_configuration", "EEXIST"].includes(error?.code || error?.message) ? error.code || error.message : "run_error"}.\n`,
+    );
     process.exitCode = 1;
   } finally {
-    if (lock) { await lock.close(); await rm(lockPath, { force: true }); }
+    if (lock) {
+      await lock.close();
+      await rm(lockPath, { force: true });
+    }
   }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

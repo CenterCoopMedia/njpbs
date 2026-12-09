@@ -10,9 +10,14 @@ try {
   const run = await requireMainCi({
     repository: repositoryIdentity().repository,
     sha,
-    request: endpoint => JSON.parse(execFileSync("gh", ["api", endpoint], {
-      encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"],
-    })),
+    request: (endpoint) =>
+      JSON.parse(
+        execFileSync("gh", ["api", endpoint], {
+          encoding: "utf8",
+          timeout: 30_000,
+          stdio: ["ignore", "pipe", "pipe"],
+        }),
+      ),
   });
   console.log(`Admin release ${sha} passed main CI run ${run}.`);
 } catch (error) {
@@ -20,8 +25,11 @@ try {
     console.error(MERGE_GROUP_NOT_ON_MAIN);
   } else {
     const noProof = error?.message === `No successful main CI/ci proof for deploy SHA ${process.argv[2]}`;
-    console.error(noProof ? "Standalone Admin release has no matching main CI proof." :
-      "Standalone Admin release CI lookup failed.");
+    console.error(
+      noProof
+        ? "Standalone Admin release has no matching main CI proof."
+        : "Standalone Admin release CI lookup failed.",
+    );
   }
   process.exitCode = 1;
 }

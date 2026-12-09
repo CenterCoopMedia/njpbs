@@ -3,6 +3,4 @@ export interface AdminBuildRevisionInput {
   gitRevision?: string | null;
 }
 
-export function resolveAdminBuildRevision(
-  input?: AdminBuildRevisionInput,
-): string | null;
+export function resolveAdminBuildRevision(input?: AdminBuildRevisionInput): string | null;

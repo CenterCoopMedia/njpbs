@@ -14,7 +14,7 @@ import { ArchiveInputError, readWordPressArchive, sha256 } from "./lib/wordpress
 
 const COLLECTION = "wordpressArchiveItems";
 const FORMAT_VERSION = 1;
-const digest = parts => sha256(JSON.stringify(parts));
+const digest = (parts) => sha256(JSON.stringify(parts));
 
 export function archiveItemRef(firestore, source, postId) {
   return firestore.collection(COLLECTION).doc(digest([source, "item", postId]));
@@ -22,11 +22,14 @@ export function archiveItemRef(firestore, source, postId) {
 
 export function fitsFirestoreDepth(value, depth = 0) {
   if (value === null || typeof value !== "object") return true;
-  return depth <= 20 && Object.values(value).every(child => fitsFirestoreDepth(child, depth + 1));
+  return depth <= 20 && Object.values(value).every((child) => fitsFirestoreDepth(child, depth + 1));
 }
 
 function stageConversion(document, path) {
-  const { record: { html, permalink }, sourceRef } = document;
+  const {
+    record: { html, permalink },
+    sourceRef,
+  } = document;
   const conversion = converter.convertWordPressStory({ html, permalink, sourceRef });
   const withConversion = { ...document, conversion };
   const fitsSize = documentSize.firestoreDocumentBytes(withConversion, path) <= documentSize.DOCUMENT_SIZE_BUDGET_BYTES;
@@ -35,16 +38,25 @@ function stageConversion(document, path) {
 
   // The raw row fits the reserved budget. This fixed-size report fits in the
   // reserve even when the converted blocks would exceed Firestore's limits.
-  return { blocks: [], report: { sourceRef, status: "manual_review", issues: [
-    { code: fitsDepth ? "staging_conversion_size_limit" : "staging_conversion_depth_limit", start: 0, end: 0 },
-  ] } };
+  return {
+    blocks: [],
+    report: {
+      sourceRef,
+      status: "manual_review",
+      issues: [
+        { code: fitsDepth ? "staging_conversion_size_limit" : "staging_conversion_depth_limit", start: 0, end: 0 },
+      ],
+    },
+  };
 }
 
 function candidate(firestore, source, record) {
-  const sourceRef = record.kind === "author" ? { source, authorId: record.authorId } : { source, postId: record.postId };
-  const ref = record.kind === "author"
-    ? firestore.collection(COLLECTION).doc(digest([source, "author", record.authorId]))
-    : archiveItemRef(firestore, source, record.postId);
+  const sourceRef =
+    record.kind === "author" ? { source, authorId: record.authorId } : { source, postId: record.postId };
+  const ref =
+    record.kind === "author"
+      ? firestore.collection(COLLECTION).doc(digest([source, "author", record.authorId]))
+      : archiveItemRef(firestore, source, record.postId);
   const receipts = ref.collection("archiveImportReceipts");
   const document = { formatVersion: FORMAT_VERSION, version: 1, kind: record.kind, sourceRef, record };
   const oversized = documentSize.firestoreDocumentBytes(document, ref.path) > documentSize.DOCUMENT_SIZE_BUDGET_BYTES;
@@ -68,28 +80,49 @@ function decide(item, current, accepted, expectedVersion = versionOf(current)) {
     if (item.oversized) return { action: "review", reason: "staging-size-limit" };
     return { action: "create" };
   }
-  if (version === null || !accepted || current.formatVersion !== FORMAT_VERSION ||
-      current.sourceRef?.source !== sourceRef.source || current.sourceRef?.postId !== sourceRef.postId ||
-      current.sourceRef?.authorId !== sourceRef.authorId || !current.record?.revision) {
+  if (
+    version === null ||
+    !accepted ||
+    current.formatVersion !== FORMAT_VERSION ||
+    current.sourceRef?.source !== sourceRef.source ||
+    current.sourceRef?.postId !== sourceRef.postId ||
+    current.sourceRef?.authorId !== sourceRef.authorId ||
+    !current.record?.revision
+  ) {
     return { action: "review", reason: "invalid-staging-state" };
   }
   const saved = current.record.revision;
-  if (current.kind === kind && saved.sha256 === record.revision.sha256 && saved.modifiedAt === record.revision.modifiedAt) {
+  if (
+    current.kind === kind &&
+    saved.sha256 === record.revision.sha256 &&
+    saved.modifiedAt === record.revision.modifiedAt
+  ) {
     return { action: "skip", reason: "already-staged" };
   }
   return { action: "review", reason: version === expectedVersion ? "source-revision-conflict" : "staging-changed" };
 }
 
 async function commit(firestore, item, expectedVersion) {
-  return firestore.runTransaction(async transaction => {
+  return firestore.runTransaction(async (transaction) => {
     const [snapshot, accepted] = await transaction.getAll(item.ref, item.accepted);
     const current = snapshot.data();
     const result = decide(item, current, accepted.exists, expectedVersion);
     if (result.action === "skip") return result;
 
-    const { sourceRef, kind, record: { revision } } = item.document;
-    const receipt = { sourceRef, kind, revision, ...result, expectedVersion,
-      observedVersion: versionOf(current), recordedAt: FieldValue.serverTimestamp() };
+    const {
+      sourceRef,
+      kind,
+      record: { revision },
+    } = item.document;
+    const receipt = {
+      sourceRef,
+      kind,
+      revision,
+      ...result,
+      expectedVersion,
+      observedVersion: versionOf(current),
+      recordedAt: FieldValue.serverTimestamp(),
+    };
     if (result.action === "create") {
       transaction.create(item.ref, item.document);
       transaction.create(item.accepted, receipt);
@@ -103,8 +136,14 @@ async function commit(firestore, item, expectedVersion) {
 
 function reportRow(phase, number, item, result) {
   const { kind, sourceRef, conversion } = item.document;
-  return { phase, line: number, kind, sourceRef, ...result,
-    ...(conversion && { conversionStatus: conversion.report.status }) };
+  return {
+    phase,
+    line: number,
+    kind,
+    sourceRef,
+    ...result,
+    ...(conversion && { conversionStatus: conversion.report.status }),
+  };
 }
 
 async function plan(firestore, input, report) {
@@ -124,7 +163,13 @@ async function plan(firestore, input, report) {
     const result = decide(item, current, planned ? true : snapshots[1].exists);
     expectedVersions[number] = versionOf(current);
     if (result.action === "create") {
-      const { formatVersion, version, kind, sourceRef, record: { revision } } = item.document;
+      const {
+        formatVersion,
+        version,
+        kind,
+        sourceRef,
+        record: { revision },
+      } = item.document;
       plannedCreates.set(item.ref.id, { formatVersion, version, kind, sourceRef, record: { revision } });
     }
     counts[result.action]++;
@@ -206,7 +251,7 @@ export async function firebaseOptions(projectId) {
 
 export function writeArchiveReportRow(row) {
   return new Promise((resolveWrite, reject) => {
-    process.stdout.write(`${JSON.stringify(row)}\n`, error => error ? reject(error) : resolveWrite());
+    process.stdout.write(`${JSON.stringify(row)}\n`, (error) => (error ? reject(error) : resolveWrite()));
   });
 }
 
@@ -231,15 +276,25 @@ function failureMessage(error) {
 async function main() {
   let app;
   try {
-    const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-      project: { type: "string" }, apply: { type: "boolean", default: false },
-    } });
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: {
+        project: { type: "string" },
+        apply: { type: "boolean", default: false },
+      },
+    });
     if (positionals.length !== 1 || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(values.project ?? "")) {
-      throw new ArchiveInputError("Usage: node scripts/stage-wordpress-archive.mjs <archive.ndjson> --project <project-id> [--apply]");
+      throw new ArchiveInputError(
+        "Usage: node scripts/stage-wordpress-archive.mjs <archive.ndjson> --project <project-id> [--apply]",
+      );
     }
     app = initializeApp(await firebaseOptions(values.project), "wordpress-archive-import");
-    await stageWordPressArchive({ firestore: getFirestore(app), file: positionals[0],
-      apply: values.apply, report: writeArchiveReportRow });
+    await stageWordPressArchive({
+      firestore: getFirestore(app),
+      file: positionals[0],
+      apply: values.apply,
+      report: writeArchiveReportRow,
+    });
   } catch (error) {
     console.error(failureMessage(error));
     process.exitCode = 1;

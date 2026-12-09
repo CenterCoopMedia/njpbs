@@ -29,13 +29,7 @@ export async function forwardSignalAndWait(child, signal) {
   await exited;
 }
 
-export function waitForOwnedPreview({
-  child,
-  origin,
-  expectedStatusBody,
-  fetchFn = fetch,
-  timeoutMs = 30_000,
-}) {
+export function waitForOwnedPreview({ child, origin, expectedStatusBody, fetchFn = fetch, timeoutMs = 30_000 }) {
   if (!Number.isSafeInteger(child.pid) || child.pid <= 0) {
     return Promise.reject(new Error("Admin E2E preview has no process id."));
   }
@@ -62,10 +56,10 @@ export function waitForOwnedPreview({
       verifying = true;
       void (async () => {
         try {
-          const response = await fetchFn(
-            `${origin}/admin-status.json?admin-e2e-preview=1`,
-            { cache: "no-store", redirect: "manual" },
-          );
+          const response = await fetchFn(`${origin}/admin-status.json?admin-e2e-preview=1`, {
+            cache: "no-store",
+            redirect: "manual",
+          });
           const body = await response.text();
           if (
             !response.ok ||
@@ -82,10 +76,7 @@ export function waitForOwnedPreview({
         }
       })();
     };
-    const timer = setTimeout(
-      () => finish(new Error("Admin E2E preview did not become ready.")),
-      timeoutMs,
-    );
+    const timer = setTimeout(() => finish(new Error("Admin E2E preview did not become ready.")), timeoutMs);
     child.stdout.on("data", onOutput);
     child.once("error", onError);
     child.once("exit", onExit);

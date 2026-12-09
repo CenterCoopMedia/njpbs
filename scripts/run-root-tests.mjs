@@ -42,7 +42,10 @@ const NODE_TEST_IMPORT = /^import\b[^;]*\bfrom\s+["']node:test["']/m;
 
 /** Plan the root test run. `read` returns a repository file's text. */
 export function planRootTests({ files, read, owned = OWNED_ROOT_TESTS }) {
-  const roots = files.filter((name) => ROOT_TEST.test(name)).map((name) => `tests/${name}`).sort();
+  const roots = files
+    .filter((name) => ROOT_TEST.test(name))
+    .map((name) => `tests/${name}`)
+    .sort();
   const problems = Object.entries(owned).flatMap(([test, owner]) => {
     if (!roots.includes(test)) return [`${test} is listed as owned but does not exist.`];
     return read(owner).includes(test) ? [] : [`${owner} no longer names ${test}.`];

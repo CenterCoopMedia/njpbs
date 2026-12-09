@@ -205,11 +205,7 @@ export function scenario(id, profile = ADMIN_PERF_PROFILE) {
 export function scenarioPath(entry, values = {}) {
   const supplied = {
     ...(entry.defaults ?? {}),
-    ...Object.fromEntries(
-      Object.entries(values).filter(
-        ([, value]) => typeof value === "string" && value !== "",
-      ),
-    ),
+    ...Object.fromEntries(Object.entries(values).filter(([, value]) => typeof value === "string" && value !== "")),
   };
   const missing = [];
   const path = entry.path.replace(/\{(\w+)\}/g, (_match, key) => {

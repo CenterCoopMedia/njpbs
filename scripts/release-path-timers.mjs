@@ -13,7 +13,9 @@ import { dirname, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "..");
 // Tracked files only: build outputs differ between machines.
-const TRACKED = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean));
+const TRACKED = new Set(
+  execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean),
+);
 
 // The release run, the candidate build, the publish path, the confirmation and
 // recovery functions, and the dev and production deploy workflows.
@@ -57,18 +59,21 @@ function npmScriptCommands(prefix, name) {
 // Repository paths named by a workflow, shell script or npm script command.
 function namedPaths(text, prefix = "") {
   const found = [];
-  const pathPattern = /(?:^|[\s"'=/])((?:site\/)?(?:\.github\/scripts|scripts|functions|publisher|deploy|ops)\/[\w./-]+\.(?:mjs|cjs|js|ts|mts|sh))/g;
+  const pathPattern =
+    /(?:^|[\s"'=/])((?:site\/)?(?:\.github\/scripts|scripts|functions|publisher|deploy|ops)\/[\w./-]+\.(?:mjs|cjs|js|ts|mts|sh))/g;
   // A command can name a site script from the root or from inside site/.
   for (const [, path] of text.matchAll(pathPattern)) found.push(join(prefix, path), join("site", path));
   for (const [, runPrefix = "", name] of text.matchAll(/npm\s+(?:--prefix\s+([\w./-]+)\s+)?run\s+([\w:.-]+)/g)) {
-    for (const script of npmScriptCommands(runPrefix || prefix, name)) found.push(...namedPaths(script.command, script.prefix));
+    for (const script of npmScriptCommands(runPrefix || prefix, name))
+      found.push(...namedPaths(script.command, script.prefix));
   }
-  return found.filter(path => TRACKED.has(path));
+  return found.filter((path) => TRACKED.has(path));
 }
 
 function codeImports(file, text) {
   const specs = [];
-  const pattern = /\brequire\(\s*["']([^"']+)["']\s*\)|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\bfrom\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']/gm;
+  const pattern =
+    /\brequire\(\s*["']([^"']+)["']\s*\)|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\bfrom\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']/gm;
   for (const match of text.matchAll(pattern)) {
     const spec = match[1] ?? match[2] ?? match[3] ?? match[4];
     if (!spec.startsWith(".")) continue;
@@ -86,16 +91,18 @@ function namedCode(file, text) {
   const found = [];
   for (const [, name] of text.matchAll(/["'`]((?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.-]+)*\.(?:(?:c|m)?[jt]s|sh))["'`]/g)) {
     if (name.startsWith(".")) found.push(relative(ROOT, resolve(dirname(join(ROOT, file)), name)));
-    else if (!name.includes("/")) for (let directory = dirname(file); directory !== "."; directory = dirname(directory)) {
-      found.push(join(directory, name));
-    }
+    else if (!name.includes("/"))
+      for (let directory = dirname(file); directory !== "."; directory = dirname(directory)) {
+        found.push(join(directory, name));
+      }
   }
   for (const [, name] of text.matchAll(/process\.execPath,\s*\[\s*["']([\w@./-]+)["']/g)) found.push(name);
-  return found.filter(path => TRACKED.has(path) && !path.startsWith("tests/"));
+  return found.filter((path) => TRACKED.has(path) && !path.startsWith("tests/"));
 }
 
 function listReleasePathFiles() {
-  const seen = new Set(), queue = [...RELEASE_ENTRIES];
+  const seen = new Set(),
+    queue = [...RELEASE_ENTRIES];
   while (queue.length) {
     const file = queue.shift();
     if (seen.has(file) || !TRACKED.has(file)) continue;
@@ -119,8 +126,14 @@ const CODE_CONSTRUCTS = [
   ["timeout option", /\btimeout(?:Ms|MS|Millis|Seconds|Minutes)?\s*[:=]\s*[\d(]/],
   // Not wait limits: lock leases, credential, cache and session expiry, clock
   // skew, retention and media lengths. Their names say which.
-  ["duration constant", /\b(?![A-Z0-9_]*(?:LEASE|TTL|SKEW|RETENTION|LIFETIME|SESSION|DURATION|TIMESTAMP|PASSAGE|AUDIO_SECONDS|_AGE))[A-Z][A-Z0-9_]*(?:_MS|_SECONDS|_MINUTES|TIMEOUT|DEADLINE|STALL|BUDGET|BACKSTOP)\b[A-Z0-9_]*\s*=/],
-  ["attempt cap", /\b[A-Z][A-Z0-9_]*(?:ATTEMPTS|RETRIES|ROUNDS|POLLS|ATTEMPT_LIMIT|RETRY_LIMIT)\b[A-Z0-9_]*\s*=\s*[\d(]|\bmax(?:Attempts|Retries|Rounds|Polls)\b|\b(?:attempts?|failures|retries|tries|rounds|polls)\s*(?:>=|>|===|<=|<)\s*(?:[2-9]|[1-9]\d+)\b/],
+  [
+    "duration constant",
+    /\b(?![A-Z0-9_]*(?:LEASE|TTL|SKEW|RETENTION|LIFETIME|SESSION|DURATION|TIMESTAMP|PASSAGE|AUDIO_SECONDS|_AGE))[A-Z][A-Z0-9_]*(?:_MS|_SECONDS|_MINUTES|TIMEOUT|DEADLINE|STALL|BUDGET|BACKSTOP)\b[A-Z0-9_]*\s*=/,
+  ],
+  [
+    "attempt cap",
+    /\b[A-Z][A-Z0-9_]*(?:ATTEMPTS|RETRIES|ROUNDS|POLLS|ATTEMPT_LIMIT|RETRY_LIMIT)\b[A-Z0-9_]*\s*=\s*[\d(]|\bmax(?:Attempts|Retries|Rounds|Polls)\b|\b(?:attempts?|failures|retries|tries|rounds|polls)\s*(?:>=|>|===|<=|<)\s*(?:[2-9]|[1-9]\d+)\b/,
+  ],
   // "deadline-exceeded" is a gRPC status name, not a limit. Text in quotes,
   // such as an editorial tag, is content (see codeOutsideStrings).
   ["deadline", /\bdeadline\b(?!-exceeded)/i, { outsideStrings: true }],
@@ -143,21 +156,35 @@ function timeSites(files) {
   const sites = [];
   for (const file of files) {
     const constructs = CODE.test(file) ? CODE_CONSTRUCTS : SHELL_CONSTRUCTS;
-    readFileSync(join(ROOT, file), "utf8").split("\n").forEach((line, index) => {
-      if (/^\s*(?:\/\/|\/?\*|#)/.test(line)) return;
-      for (const [name, pattern, options] of constructs) {
-        if (pattern.test(options?.outsideStrings ? codeOutsideStrings(line) : line)) {
-          sites.push({ file, line: index + 1, construct: name, text: line.trim().slice(0, 160) });
-          break;
+    readFileSync(join(ROOT, file), "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        if (/^\s*(?:\/\/|\/?\*|#)/.test(line)) return;
+        for (const [name, pattern, options] of constructs) {
+          if (pattern.test(options?.outsideStrings ? codeOutsideStrings(line) : line)) {
+            sites.push({ file, line: index + 1, construct: name, text: line.trim().slice(0, 160) });
+            break;
+          }
         }
-      }
-    });
+      });
   }
   return sites;
 }
 
-const tally = (sites, key) => Object.fromEntries(Object.entries(Object.groupBy(sites, site => site[key]))
-  .map(([name, group]) => [name, group.length]).sort(([, a], [, b]) => b - a));
-const files = listReleasePathFiles(), sites = timeSites(files);
-console.log(JSON.stringify({ files: files.length, sites: sites.length, byConstruct: tally(sites, "construct"), byFile: tally(sites, "file") }, null, 1));
-if (process.argv.includes("--list")) for (const site of sites) console.log(`${site.file}:${site.line}\t${site.construct}\t${site.text}`);
+const tally = (sites, key) =>
+  Object.fromEntries(
+    Object.entries(Object.groupBy(sites, (site) => site[key]))
+      .map(([name, group]) => [name, group.length])
+      .sort(([, a], [, b]) => b - a),
+  );
+const files = listReleasePathFiles(),
+  sites = timeSites(files);
+console.log(
+  JSON.stringify(
+    { files: files.length, sites: sites.length, byConstruct: tally(sites, "construct"), byFile: tally(sites, "file") },
+    null,
+    1,
+  ),
+);
+if (process.argv.includes("--list"))
+  for (const site of sites) console.log(`${site.file}:${site.line}\t${site.construct}\t${site.text}`);

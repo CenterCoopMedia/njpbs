@@ -4,8 +4,7 @@ import { resolve } from "node:path";
 const REQUIRED_STAGING_MAX_AGE_SECONDS = 604800; // seven days
 const IMMUTABLE_PREFIX = "cms-media/";
 const STAGING_PREFIX = "cms-media-staging/";
-const LIFECYCLE_ERROR =
-  "R2 must delete cms-media-staging/ after seven days and retain cms-media/";
+const LIFECYCLE_ERROR = "R2 must delete cms-media-staging/ after seven days and retain cms-media/";
 
 // A delete rule with key prefix P removes every object whose key starts with P,
 // so it touches a namespace N when P is a parent of N (N startsWith P) or a child
@@ -20,25 +19,19 @@ export function assertR2Lifecycle(response) {
     throw new Error(LIFECYCLE_ERROR);
   }
 
-  const deletes = rules.filter(
-    (rule) =>
-      rule?.enabled === true && rule?.deleteObjectsTransition?.condition,
-  );
+  const deletes = rules.filter((rule) => rule?.enabled === true && rule?.deleteObjectsTransition?.condition);
 
   // The exact retention rule for staging objects must exist.
   const stagingRetained = deletes.some(
     (rule) =>
       rule?.conditions?.prefix === STAGING_PREFIX &&
       rule.deleteObjectsTransition.condition.type === "Age" &&
-      rule.deleteObjectsTransition.condition.maxAge ===
-        REQUIRED_STAGING_MAX_AGE_SECONDS,
+      rule.deleteObjectsTransition.condition.maxAge === REQUIRED_STAGING_MAX_AGE_SECONDS,
   );
 
   // No delete rule may reach the immutable cms-media/ namespace, whether its
   // prefix is a parent or a child of it.
-  const immutableRisk = deletes.some((rule) =>
-    overlaps(rule?.conditions?.prefix ?? "", IMMUTABLE_PREFIX),
-  );
+  const immutableRisk = deletes.some((rule) => overlaps(rule?.conditions?.prefix ?? "", IMMUTABLE_PREFIX));
 
   // No rule that overlaps the staging namespace may expire its objects before
   // seven days, even when the correct retention rule also exists.

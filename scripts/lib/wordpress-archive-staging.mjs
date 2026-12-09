@@ -26,13 +26,21 @@ export async function readRegularFile(path, limit) {
 }
 
 export function matchesStagingReceipt(staged, receipt, sourceRef, kind) {
-  return staged?.kind === kind && staged.record?.kind === kind &&
-    staged.formatVersion === 1 && Number.isSafeInteger(staged.version) && staged.version >= 1 &&
-    staged.record.lifecycle === "staged" && staged.record.postId === sourceRef.postId &&
+  return (
+    staged?.kind === kind &&
+    staged.record?.kind === kind &&
+    staged.formatVersion === 1 &&
+    Number.isSafeInteger(staged.version) &&
+    staged.version >= 1 &&
+    staged.record.lifecycle === "staged" &&
+    staged.record.postId === sourceRef.postId &&
     matches(staged.record.revision?.sha256, HEX_DIGEST) &&
-    isDeepStrictEqual(staged.sourceRef, sourceRef) && isDeepStrictEqual(receipt?.sourceRef, sourceRef) &&
-    receipt.kind === kind && receipt.action === "create" &&
-    isDeepStrictEqual(receipt.revision, staged.record.revision);
+    isDeepStrictEqual(staged.sourceRef, sourceRef) &&
+    isDeepStrictEqual(receipt?.sourceRef, sourceRef) &&
+    receipt.kind === kind &&
+    receipt.action === "create" &&
+    isDeepStrictEqual(receipt.revision, staged.record.revision)
+  );
 }
 
 export async function attachmentProblem({ firestore, reader, staged, receipt, sourceRef, revisionSha256 }) {

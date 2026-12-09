@@ -16,12 +16,8 @@ import { kindCause } from "./lib/provider-call.mjs";
 
 const SYSTEM_ACTOR = "system:media-category-seed";
 const MAX_CATEGORIES_PER_TRANSACTION = 250;
-const {
-  MEDIA_CATEGORIES_COLLECTION,
-  SEEDED_MEDIA_CATEGORIES,
-  normalizeMediaCategoryId,
-  parseMediaCategoryDefinition,
-} = mediaCategories;
+const { MEDIA_CATEGORIES_COLLECTION, SEEDED_MEDIA_CATEGORIES, normalizeMediaCategoryId, parseMediaCategoryDefinition } =
+  mediaCategories;
 
 function labelFromId(id) {
   return id
@@ -48,10 +44,7 @@ function categoryRecord(category, nowIso) {
 async function referencedCategoryIds(firestore) {
   const [assets, receipts] = await Promise.all([
     firestore.collection("media_assets").select("category", "categories").get(),
-    firestore
-      .collectionGroup("hashOwners")
-      .select("category", "recordSeed.metadata.categories")
-      .get(),
+    firestore.collectionGroup("hashOwners").select("category", "recordSeed.metadata.categories").get(),
   ]);
   const ids = new Set();
   for (const document of [...assets.docs, ...receipts.docs]) {
@@ -59,29 +52,21 @@ async function referencedCategoryIds(firestore) {
     const values = [
       data?.category,
       ...(Array.isArray(data?.categories) ? data.categories : []),
-      ...(Array.isArray(data?.recordSeed?.metadata?.categories)
-        ? data.recordSeed.metadata.categories
-        : []),
+      ...(Array.isArray(data?.recordSeed?.metadata?.categories) ? data.recordSeed.metadata.categories : []),
     ];
     for (const value of values) {
       if (typeof value !== "string") continue;
       try {
         ids.add(normalizeMediaCategoryId(value));
       } catch (error) {
-        throw new Error(
-          `Stored media record ${document.ref.path} has an invalid category id`,
-          kindCause(error),
-        );
+        throw new Error(`Stored media record ${document.ref.path} has an invalid category id`, kindCause(error));
       }
     }
   }
   return ids;
 }
 
-export async function seedMediaCategories({
-  firestore,
-  nowIso = new Date().toISOString(),
-} = {}) {
+export async function seedMediaCategories({ firestore, nowIso = new Date().toISOString() } = {}) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw new Error("A Firestore Admin client is required");
   }
@@ -89,9 +74,7 @@ export async function seedMediaCategories({
     throw new Error("The media category seed timestamp is invalid");
   }
 
-  const reserved = new Map(
-    SEEDED_MEDIA_CATEGORIES.map((category) => [category.id, category]),
-  );
+  const reserved = new Map(SEEDED_MEDIA_CATEGORIES.map((category) => [category.id, category]));
   const discovered = await referencedCategoryIds(firestore);
   const ids = new Set([...reserved.keys(), ...discovered]);
   const planned = [...ids].sort().map((id, index) => {
@@ -108,19 +91,10 @@ export async function seedMediaCategories({
   });
 
   const result = { created: 0, verified: 0 };
-  for (
-    let offset = 0;
-    offset < planned.length;
-    offset += MAX_CATEGORIES_PER_TRANSACTION
-  ) {
-    const chunk = planned.slice(
-      offset,
-      offset + MAX_CATEGORIES_PER_TRANSACTION,
-    );
+  for (let offset = 0; offset < planned.length; offset += MAX_CATEGORIES_PER_TRANSACTION) {
+    const chunk = planned.slice(offset, offset + MAX_CATEGORIES_PER_TRANSACTION);
     const chunkResult = await firestore.runTransaction(async (transaction) => {
-      const snapshots = await Promise.all(
-        chunk.map((entry) => transaction.get(entry.ref)),
-      );
+      const snapshots = await Promise.all(chunk.map((entry) => transaction.get(entry.ref)));
       let verified = 0;
       const missing = [];
       for (const [index, entry] of chunk.entries()) {
@@ -130,9 +104,7 @@ export async function seedMediaCategories({
           continue;
         }
         if (!parseMediaCategoryDefinition(snapshot.id, snapshot.data())) {
-          throw new Error(
-            `Existing media category ${entry.record.id} is invalid`,
-          );
+          throw new Error(`Existing media category ${entry.record.id} is invalid`);
         }
         verified += 1;
       }
@@ -179,10 +151,7 @@ async function readMediaCategoryRegistry(firestore) {
     }
     registered.add(document.id);
   }
-  const required = new Set([
-    ...SEEDED_MEDIA_CATEGORIES.map((category) => category.id),
-    ...referenced,
-  ]);
+  const required = new Set([...SEEDED_MEDIA_CATEGORIES.map((category) => category.id), ...referenced]);
   const missing = [...required].filter((id) => !registered.has(id)).sort();
   return { registered: registered.size, missing };
 }
@@ -212,20 +181,22 @@ async function main() {
   const app = getApps()[0] || initializeApp({ projectId: cmsTarget().projectId });
   try {
     const firestore = getFirestore(app);
-    const { seed, registered } = await prepareMediaCategoryRegistry({ firestore, onlyIfNeeded: process.argv[2] === "--if-needed" });
-    console.log(seed
-      ? `Media categories ready: ${seed.created} created, ${seed.verified} verified.`
-      : "Media category seeding skipped after live verification.");
+    const { seed, registered } = await prepareMediaCategoryRegistry({
+      firestore,
+      onlyIfNeeded: process.argv[2] === "--if-needed",
+    });
+    console.log(
+      seed
+        ? `Media categories ready: ${seed.created} created, ${seed.verified} verified.`
+        : "Media category seeding skipped after live verification.",
+    );
     console.log(`Registry verified: ${registered} categories readable.`);
   } finally {
     await deleteApp(app);
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

@@ -6,8 +6,11 @@ import { test } from "node:test";
 const actual = JSON.parse(readFileSync(new URL("./fixtures/dev-targets.json", import.meta.url), "utf8"));
 let sequence = 0;
 async function configured(expectedWebApp) {
-  const keys = { CMS_DEV_FIREBASE_WEB_APP_ID: expectedWebApp, CMS_DEV_CLOUDFLARE_ACCOUNT_ID: actual.CLOUDFLARE_ACCOUNT_ID };
-  const previous = Object.fromEntries(Object.keys(keys).map(key => [key, process.env[key]]));
+  const keys = {
+    CMS_DEV_FIREBASE_WEB_APP_ID: expectedWebApp,
+    CMS_DEV_CLOUDFLARE_ACCOUNT_ID: actual.CLOUDFLARE_ACCOUNT_ID,
+  };
+  const previous = Object.fromEntries(Object.keys(keys).map((key) => [key, process.env[key]]));
   try {
     for (const [key, value] of Object.entries(keys)) {
       if (value === undefined) delete process.env[key];

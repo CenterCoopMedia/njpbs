@@ -2,10 +2,7 @@ export interface FirebaseEmulatorEnvironment {
   FIRESTORE_EMULATOR_PORT?: string;
 }
 
-export function resolveFirebaseEmulatorConfig<T>(
-  config: T,
-  env?: FirebaseEmulatorEnvironment,
-): T;
+export function resolveFirebaseEmulatorConfig<T>(config: T, env?: FirebaseEmulatorEnvironment): T;
 
 export function shouldForwardEmulatorSignal(platform?: NodeJS.Platform): boolean;
 

@@ -557,7 +557,7 @@ describe("read-only Article and Post inventory", () => {
     );
     expect(source).not.toMatch(/\b(?:FieldValue|WriteBatch|Transaction)\b/);
     expect(source.match(/\.runTransaction\s*\(/g)).toHaveLength(1);
-    expect(source).toMatch(/\.runTransaction\([\s\S]*\{ readOnly: true \}\)/);
+    expect(source).toMatch(/\.runTransaction\([\s\S]*\{\s*readOnly:\s*true\s*,?\s*\}\s*,?\s*\)/);
   });
 
 

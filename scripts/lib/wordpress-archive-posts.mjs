@@ -6,7 +6,10 @@ import { termLabel } from "./wordpress-archive-taxonomy.mjs";
 
 const require = createRequire(import.meta.url);
 const converter = require("../../functions/wordpress-archive-content.js");
-const { validateContentFieldValues, unsupportedContentFields } = require("../../functions/lib/content-document-contract.js");
+const {
+  validateContentFieldValues,
+  unsupportedContentFields,
+} = require("../../functions/lib/content-document-contract.js");
 const { parseBlocks } = require("../../functions/lib/content-blocks.js");
 const { validateSection } = require("../../functions/lib/editor-section-contract.js");
 const { blockContentError } = require("../../functions/lib/block-content-validation.js");
@@ -33,7 +36,8 @@ export function archivePostId(source, postId) {
 
 /** Display names for byline terms ("cap-<login>"): guest authors first, then users. */
 export function bylineNames(rows) {
-  const users = new Map(), guests = new Map();
+  const users = new Map(),
+    guests = new Map();
   for (const row of rows) {
     if (row.kind === "author" && row.displayName.trim()) users.set(row.login, termLabel(row.displayName));
     if (row.kind === "guestAuthor" && row.displayName.trim()) guests.set(row.login, termLabel(row.displayName));
@@ -45,8 +49,8 @@ export function bylineNames(rows) {
 // contributor, and the WordPress author can be the editor who entered the story.
 function storyCredits(story, names) {
   const credits = [];
-  const add = name => {
-    if (name && !credits.some(credit => credit.name === name)) credits.push({ kind: "custom", name });
+  const add = (name) => {
+    if (name && !credits.some((credit) => credit.name === name)) credits.push({ kind: "custom", name });
   };
   const terms = story.taxonomy.filter(({ taxonomy }) => taxonomy === "author");
   for (const { slug } of terms) {
@@ -77,14 +81,29 @@ function issueCounts(report) {
 export function archiveDraft(story, { source, terms, names, slug, now }) {
   const id = archivePostId(source, story.postId);
   const sourceRef = { source, postId: story.postId };
-  const { blocks, report } = converter.convertWordPressStory({ html: story.html, permalink: story.permalink, sourceRef });
+  const { blocks, report } = converter.convertWordPressStory({
+    html: story.html,
+    permalink: story.permalink,
+    sourceRef,
+  });
   const credits = storyCredits(story, names);
   if (!credits) return { error: "unresolved-byline" };
   if (!credits.ok) return { error: "invalid-credits" };
   const post = {
-    id, type: "post", status: "draft", version: 1, contentVersion: 1,
-    title: termLabel(story.title), slug, previousSlugs: [], locale: "en", publishAt: now,
-    createdAt: now, createdBy: IMPORT_ACTOR, updatedAt: now, updatedBy: IMPORT_ACTOR,
+    id,
+    type: "post",
+    status: "draft",
+    version: 1,
+    contentVersion: 1,
+    title: termLabel(story.title),
+    slug,
+    previousSlugs: [],
+    locale: "en",
+    publishAt: now,
+    createdAt: now,
+    createdBy: IMPORT_ACTOR,
+    updatedAt: now,
+    updatedBy: IMPORT_ACTOR,
     // Staff choose the section when they review the draft (#1403 serves Spotlight posts).
     unassignedDraft: true,
     summary: termLabel(story.excerpt),
@@ -108,11 +127,21 @@ export function archiveDraft(story, { source, terms, names, slug, now }) {
   // The original dates, address and source revision stay with the import record. The
   // archive publication step uses them; a draft carries no backdate.
   const record = {
-    formatVersion: 1, postId: id, sourceRef, postType: story.postType, sourceStatus: story.sourceStatus,
-    permalink: story.permalink, wordpressSlug: story.slug, slug, postDate: story.postDate, postDateUtc: story.postDateUtc,
-    featuredAttachmentId: story.featuredAttachmentId, sourceRevision: story.revision,
+    formatVersion: 1,
+    postId: id,
+    sourceRef,
+    postType: story.postType,
+    sourceStatus: story.sourceStatus,
+    permalink: story.permalink,
+    wordpressSlug: story.slug,
+    slug,
+    postDate: story.postDate,
+    postDateUtc: story.postDateUtc,
+    featuredAttachmentId: story.featuredAttachmentId,
+    sourceRevision: story.revision,
     conversion: { status: report.status, issues: issueCounts(report) },
-    importedAt: now, importedBy: IMPORT_ACTOR,
+    importedAt: now,
+    importedBy: IMPORT_ACTOR,
   };
   return { post, record };
 }

@@ -8,19 +8,12 @@ import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import {
-  ADMIN_ORIGIN,
-  PUBLIC_ORIGIN,
-  openDevEditor,
-  openCredentialPipe,
-} from "./lib/dev-editor-browser.mjs";
+import { ADMIN_ORIGIN, PUBLIC_ORIGIN, openDevEditor, openCredentialPipe } from "./lib/dev-editor-browser.mjs";
 import { openDevAdmission } from "./lib/dev-proof-admission.mjs";
 
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
-const {
-  projectNoBuildFamilyAdmission,
-} = require("../functions/lib/no-build-family-admission.js");
+const { projectNoBuildFamilyAdmission } = require("../functions/lib/no-build-family-admission.js");
 const { publicationTarget } = require("../functions/lib/publication-target.js");
 const { principalFromUserDoc } = require("../functions/lib/principal.js");
 const { can } = require("../functions/lib/rbac.js");
@@ -48,11 +41,7 @@ export function parseOptions(args) {
       options.dryRun = true;
       continue;
     }
-    if (
-      flag !== "--output" ||
-      !args[index + 1] ||
-      args[index + 1].startsWith("--")
-    ) {
+    if (flag !== "--output" || !args[index + 1] || args[index + 1].startsWith("--")) {
       throw new Error("invalid_arguments");
     }
     options[flag.slice(2)] = args[++index];
@@ -75,10 +64,7 @@ export function assertDevUrl(value) {
   return url.href;
 }
 
-export function publicReceiptEvidence(
-  response,
-  { operationId, sourceVersion, withdrawn, texts },
-) {
+export function publicReceiptEvidence(response, { operationId, sourceVersion, withdrawn, texts }) {
   const headers = response.headers;
   if (
     !OPERATION.test(operationId) ||
@@ -93,18 +79,14 @@ export function publicReceiptEvidence(
   if (
     response.status !== 200 ||
     !SHA.test(headers.get("x-njpbs-input-sha256") ?? "") ||
-    headers.get("x-njpbs-html-sha256") !==
-      createHash("sha256").update(response.body).digest("hex")
+    headers.get("x-njpbs-html-sha256") !== createHash("sha256").update(response.body).digest("hex")
   )
     return false;
   return texts.every((text) => response.body.includes(escaped(text)));
 }
 
 export function publicEvidence(response, expected) {
-  return (
-    publicReceiptEvidence(response, expected) &&
-    (expected.withdrawn || response.renderedVisible === true)
-  );
+  return publicReceiptEvidence(response, expected) && (expected.withdrawn || response.renderedVisible === true);
 }
 
 export function assertOrdinaryEditor(uid, profile) {
@@ -120,12 +102,9 @@ export function assertOrdinaryEditor(uid, profile) {
   const principal = principalFromUserDoc(uid, profile, true);
   const resource = { section: "news", ownerId: uid, type: "post" };
   if (
-    [
-      "content.create",
-      "content.edit.any",
-      "content.publish",
-      "content.unpublish",
-    ].some((capability) => !can(principal, capability, resource))
+    ["content.create", "content.edit.any", "content.publish", "content.unpublish"].some(
+      (capability) => !can(principal, capability, resource),
+    )
   ) {
     throw new Error("ordinary_editor_required");
   }
@@ -159,31 +138,16 @@ export function createAttemptId(request, title) {
 }
 
 export function proofPass(publicResult, cmsSeconds, noFullBuild) {
-  return (
-    publicResult.pass &&
-    Number.isFinite(cmsSeconds) &&
-    cmsSeconds <= 20 &&
-    noFullBuild
-  );
+  return publicResult.pass && Number.isFinite(cmsSeconds) && cmsSeconds <= 20 && noFullBuild;
 }
 
 // Only the network and clock are replaceable. Tests use real HTTP serialization.
-export async function pollPublic({
-  url,
-  expected,
-  startedAt,
-  fetchResponse,
-  now = Date.now,
-  wait = sleep,
-}) {
+export async function pollPublic({ url, expected, startedAt, fetchResponse, now = Date.now, wait = sleep }) {
   assertDevUrl(url);
   const deadline = startedAt + 60_000;
   while (now() <= deadline) {
     try {
-      const response = await fetchResponse(
-        url,
-        Math.max(1, Math.min(5_000, deadline - now())),
-      );
+      const response = await fetchResponse(url, Math.max(1, Math.min(5_000, deadline - now())));
       if (publicEvidence(response, expected)) {
         return {
           pass: now() - startedAt <= 20_000,
@@ -230,8 +194,7 @@ export function assertFamilyAdmission(value) {
 
 export function markdownReceipt(receipt) {
   const rows = receipt.steps.map(
-    (step) =>
-      `| ${step.step} | ${step.seconds ?? "-"} | ${step.receiptId ?? "-"} | ${step.pass ? "Pass" : "Fail"} |`,
+    (step) => `| ${step.step} | ${step.seconds ?? "-"} | ${step.receiptId ?? "-"} | ${step.pass ? "Pass" : "Fail"} |`,
   );
   return (
     `# Dev fast publication proof\n\nMode: ${receipt.mode}. Result: ${receipt.result}.\n\n` +
@@ -242,11 +205,10 @@ export function markdownReceipt(receipt) {
 }
 
 async function ghRead(path) {
-  const { stdout } = await run(
-    "gh",
-    ["api", `repos/${repositoryIdentity().repository}/${path}`],
-    { timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
-  );
+  const { stdout } = await run("gh", ["api", `repos/${repositoryIdentity().repository}/${path}`], {
+    timeout: 30_000,
+    maxBuffer: 4 * 1024 * 1024,
+  });
   return JSON.parse(stdout);
 }
 
@@ -257,38 +219,24 @@ async function publishEnabled(admission) {
 }
 
 async function buildState(context) {
-  const response = await context.request.get(
-    `${PUBLIC_ORIGIN}/_publication.json?cms-context=code`,
-    {
-      maxRedirects: 0,
-      timeout: 10_000,
-    },
-  );
+  const response = await context.request.get(`${PUBLIC_ORIGIN}/_publication.json?cms-context=code`, {
+    maxRedirects: 0,
+    timeout: 10_000,
+  });
   if (response.status() !== 200) throw new Error("dev_receipt_unavailable");
   const receipt = await response.json();
-  if (
-    !/^[A-Za-z0-9_-]{1,128}$/.test(receipt.buildBatchId ?? "") ||
-    !Number.isSafeInteger(receipt.generation)
-  )
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(receipt.buildBatchId ?? "") || !Number.isSafeInteger(receipt.generation))
     throw new Error("dev_receipt_unavailable");
-  const runs = await ghRead(
-    "actions/workflows/cms-dev-publish.yml/runs?per_page=100",
-  );
+  const runs = await ghRead("actions/workflows/cms-dev-publish.yml/runs?per_page=100");
   if (
     !Array.isArray(runs.workflow_runs) ||
-    runs.workflow_runs.some(
-      (item) =>
-        !Number.isSafeInteger(item.id) ||
-        !Number.isSafeInteger(item.run_attempt),
-    )
+    runs.workflow_runs.some((item) => !Number.isSafeInteger(item.id) || !Number.isSafeInteger(item.run_attempt))
   )
     throw new Error("build_audit_unavailable");
   return {
     buildBatchId: receipt.buildBatchId,
     generation: receipt.generation,
-    runAttempts: runs.workflow_runs.map(
-      (item) => `${item.id}:${item.run_attempt}`,
-    ),
+    runAttempts: runs.workflow_runs.map((item) => `${item.id}:${item.run_attempt}`),
   };
 }
 
@@ -311,10 +259,7 @@ function responseFor(page, endpoint) {
   const pending = page
     .waitForResponse((response) => {
       const url = new URL(response.url());
-      return (
-        url.pathname.endsWith(`/${endpoint}`) &&
-        response.request().method() === "POST"
-      );
+      return url.pathname.endsWith(`/${endpoint}`) && response.request().method() === "POST";
     })
     .then(async (response) => {
       if (!response.ok()) throw new Error("cms_action_failed");
@@ -331,12 +276,7 @@ function responseFor(page, endpoint) {
 export function savedPost(result, title, id, receipt = {}) {
   // Capture a successful create before validating its remaining response fields.
   // A malformed version must still leave an exact cleanup target in the receipt.
-  if (
-    !id &&
-    result.created === true &&
-    result.collection === "cmsPosts" &&
-    POST_ID.test(result.id ?? "")
-  ) {
+  if (!id && result.created === true && result.collection === "cmsPosts" && POST_ID.test(result.id ?? "")) {
     receipt.postId = result.id;
     receipt.cleanup = "pending";
   }
@@ -360,9 +300,7 @@ async function savePost(page, receipt, admission, title, id) {
   const request = !id
     ? page
         .waitForRequest(
-          (request) =>
-            new URL(request.url()).pathname.endsWith("/cmsSaveContent") &&
-            request.method() === "POST",
+          (request) => new URL(request.url()).pathname.endsWith("/cmsSaveContent") && request.method() === "POST",
         )
         .then((request) => {
           receipt.postId = createAttemptId(request.postDataJSON(), title);
@@ -379,12 +317,8 @@ async function savePost(page, receipt, admission, title, id) {
 
 async function prepareFixture(page, fixture) {
   await page.getByRole("link", { name: "New post", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Post title", exact: true })
-    .fill(fixture.title);
-  await page
-    .getByRole("textbox", { name: "Summary", exact: true })
-    .fill(fixture.summary);
+  await page.getByRole("textbox", { name: "Post title", exact: true }).fill(fixture.title);
+  await page.getByRole("textbox", { name: "Summary", exact: true }).fill(fixture.summary);
   const section = page.getByRole("combobox", { name: "Area", exact: true });
   if (await section.count()) await section.selectOption({ label: "News" });
   // The original pilot excludes registered credits. Exercise the minimal path first.
@@ -392,17 +326,11 @@ async function prepareFixture(page, fixture) {
     name: "Byline, in order",
     exact: true,
   });
-  for (const button of await byline
-    .getByRole("button", { name: /^Remove .* from the byline$/ })
-    .all())
+  for (const button of await byline.getByRole("button", { name: /^Remove .* from the byline$/ }).all())
     await button.click();
-  await page
-    .getByRole("textbox", { name: "Add a custom credit", exact: true })
-    .fill(fixture.byline);
+  await page.getByRole("textbox", { name: "Add a custom credit", exact: true }).fill(fixture.byline);
   await click(page, "Add custom credit");
-  await page
-    .getByRole("textbox", { name: "Body", exact: true })
-    .fill(fixture.body);
+  await page.getByRole("textbox", { name: "Body", exact: true }).fill(fixture.body);
 }
 
 export function publicationOperation(result, transition = false) {
@@ -410,9 +338,7 @@ export function publicationOperation(result, transition = false) {
   if (
     publication.transport !== "post-no-build-v1" ||
     !OPERATION.test(publication.queueId ?? "") ||
-    (transition
-      ? publication.status !== "queued"
-      : publication.dispatched !== false)
+    (transition ? publication.status !== "queued" : publication.dispatched !== false)
   )
     throw new Error("no_build_transport_required");
   const sourceVersion = result.document?.published?.sourceVersion;
@@ -439,33 +365,21 @@ export function cmsPublicationEvidence(metadata, expected) {
   if (
     metadata?.publishedSourceVersion !== expected.sourceVersion ||
     metadata.publishedContentVersion !== expected.editorialVersion ||
-    (expected.workingVersion !== undefined &&
-      !(metadata.workingVersion >= expected.workingVersion))
+    (expected.workingVersion !== undefined && !(metadata.workingVersion >= expected.workingVersion))
   )
     return false;
   return expected.withdrawn
-    ? metadata.publiclyVisible === false &&
-        metadata.publicSourceVersion === null
-    : metadata.publiclyVisible === true &&
-        metadata.publicSourceVersion === expected.sourceVersion;
+    ? metadata.publiclyVisible === false && metadata.publicSourceVersion === null
+    : metadata.publiclyVisible === true && metadata.publicSourceVersion === expected.sourceVersion;
 }
 
 function watchCmsPublication(page, postId) {
   let latest = null;
   page.on("response", async (response) => {
     try {
-      if (
-        !new URL(response.url()).pathname.endsWith("/cmsGetContent") ||
-        !response.ok()
-      )
-        return;
+      if (!new URL(response.url()).pathname.endsWith("/cmsGetContent") || !response.ok()) return;
       const request = response.request().postDataJSON();
-      if (
-        request?.collection !== "cmsPosts" ||
-        request.id !== postId ||
-        request.publicationOnly !== true
-      )
-        return;
+      if (request?.collection !== "cmsPosts" || request.id !== postId || request.publicationOnly !== true) return;
       latest = (await response.json()).publication ?? null;
     } catch {
       /* Never report network payloads or Playwright exceptions. */
@@ -474,14 +388,7 @@ function watchCmsPublication(page, postId) {
   return { read: () => latest };
 }
 
-async function readPublic(
-  context,
-  url,
-  timeout,
-  expected,
-  publicPage,
-  adminPage,
-) {
+async function readPublic(context, url, timeout, expected, publicPage, adminPage) {
   const response = await context.request.get(url, { maxRedirects: 0, timeout });
   const result = {
     status: response.status(),
@@ -489,8 +396,7 @@ async function readPublic(
     body: await response.text(),
     renderedVisible: false,
   };
-  if (expected.withdrawn || !publicReceiptEvidence(result, expected))
-    return result;
+  if (expected.withdrawn || !publicReceiptEvidence(result, expected)) return result;
   try {
     const navigation = await publicPage.goto(url, {
       waitUntil: "domcontentloaded",
@@ -522,37 +428,21 @@ async function readPublic(
       (await article.getByText(fixture.body, { exact: true }).isVisible()) &&
       (await article.getByText(fixture.summary, { exact: true }).isVisible()) &&
       (await byline.isVisible()) &&
-      (await byline.textContent()).replace(/\s+/g, " ").trim() ===
-        `By ${fixture.byline}`;
+      (await byline.textContent()).replace(/\s+/g, " ").trim() === `By ${fixture.byline}`;
   } finally {
     await adminPage.bringToFront();
   }
   return result;
 }
 
-async function measureStep({
-  page,
-  context,
-  receipt,
-  step,
-  expected,
-  startedAt,
-  cmsStatus,
-  publicPage,
-}) {
+async function measureStep({ page, context, receipt, step, expected, startedAt, cmsStatus, publicPage }) {
   const cmsConfirmation = (async () => {
-    const status = page.getByText(
-      expected.withdrawn
-        ? "Not live"
-        : `Version ${expected.editorialVersion} live`,
-      { exact: true },
-    );
+    const status = page.getByText(expected.withdrawn ? "Not live" : `Version ${expected.editorialVersion} live`, {
+      exact: true,
+    });
     const deadline = startedAt + 60_000;
     while (Date.now() <= deadline) {
-      if (
-        cmsPublicationEvidence(cmsStatus.read(), expected) &&
-        (await status.isVisible())
-      )
+      if (cmsPublicationEvidence(cmsStatus.read(), expected) && (await status.isVisible()))
         return (Date.now() - startedAt) / 1000;
       if (Date.now() >= deadline) break;
       await sleep(Math.min(1000, deadline - Date.now()));
@@ -565,8 +455,7 @@ async function measureStep({
       url: receipt.publicUrl,
       expected,
       startedAt,
-      fetchResponse: (url, timeout) =>
-        readPublic(context, url, timeout, expected, publicPage, page),
+      fetchResponse: (url, timeout) => readPublic(context, url, timeout, expected, publicPage, page),
     }),
     cmsConfirmation,
   ]);
@@ -583,10 +472,7 @@ async function measureStep({
     ...result,
     publicSeconds: result.seconds,
     cmsSeconds,
-    seconds:
-      cmsSeconds == null || result.seconds == null
-        ? null
-        : Math.max(cmsSeconds, result.seconds),
+    seconds: cmsSeconds == null || result.seconds == null ? null : Math.max(cmsSeconds, result.seconds),
     receiptId: expected.operationId,
     sourceVersion: expected.sourceVersion,
     editorialVersion: expected.editorialVersion,
@@ -596,28 +482,15 @@ async function measureStep({
     pass: proofPass(result, cmsSeconds, noFullBuild),
   });
   if (!noFullBuild) throw new Error("full_build_observed");
-  if (!proofPass(result, cmsSeconds, noFullBuild))
-    throw new Error("publication_proof_failed");
+  if (!proofPass(result, cmsSeconds, noFullBuild)) throw new Error("publication_proof_failed");
 }
 
-async function cleanup(
-  page,
-  context,
-  admission,
-  post,
-  title,
-  publicUrl,
-  withdrawal,
-) {
+async function cleanup(page, context, admission, post, title, publicUrl, withdrawal) {
   const cmsStatus = watchCmsPublication(page, post.id);
   await page.goto(`${ADMIN_ORIGIN}/content/post/${post.id}/edit`, {
     waitUntil: "domcontentloaded",
   });
-  if (
-    (await page
-      .getByRole("textbox", { name: "Post title", exact: true })
-      .inputValue()) !== title
-  )
+  if ((await page.getByRole("textbox", { name: "Post title", exact: true }).inputValue()) !== title)
     throw new Error("cleanup_ownership_mismatch");
   // The normal Editor cannot delete. Confirm withdrawal and retain the owned
   // draft ID for the coordinator's later recycle-bin removal.
@@ -625,8 +498,7 @@ async function cleanup(
   while (!cmsStatus.read() && Date.now() < deadline) await sleep(1000);
   const current = cmsStatus.read();
   if (!current) throw new Error("cleanup_unconfirmed");
-  if (!current.publishedSourceVersion)
-    return { state: "draft-retained", status: null };
+  if (!current.publishedSourceVersion) return { state: "draft-retained", status: null };
   let expected = {
     sourceVersion: current.publishedSourceVersion,
     editorialVersion: current.publishedContentVersion,
@@ -643,18 +515,12 @@ async function cleanup(
       withdrawn: true,
     };
   }
-  if (!OPERATION.test(expected.operationId ?? ""))
-    throw new Error("cleanup_unconfirmed");
+  if (!OPERATION.test(expected.operationId ?? "")) throw new Error("cleanup_unconfirmed");
   const url = assertDevUrl(publicUrl);
   while (Date.now() < deadline) {
     let result;
     try {
-      result = await readPublic(
-        context,
-        url,
-        Math.max(1, Math.min(5000, deadline - Date.now())),
-        expected,
-      );
+      result = await readPublic(context, url, Math.max(1, Math.min(5000, deadline - Date.now())), expected);
     } catch {
       await sleep(Math.max(0, Math.min(1000, deadline - Date.now())));
       continue;
@@ -663,13 +529,8 @@ async function cleanup(
     const metadata = cmsStatus.read();
     const settled =
       metadata?.publicUpdatePending === false &&
-      (metadata.queueStatus === "success" ||
-        (!metadata.queueStatus && !metadata.publicBuildQueueId));
-    if (
-      publicEvidence(result, expected) &&
-      cmsPublicationEvidence(metadata, expected) &&
-      settled
-    ) {
+      (metadata.queueStatus === "success" || (!metadata.queueStatus && !metadata.publicBuildQueueId));
+    if (publicEvidence(result, expected) && cmsPublicationEvidence(metadata, expected) && settled) {
       return {
         state: "withdrawn-draft-retained",
         status: 410,
@@ -683,8 +544,7 @@ async function cleanup(
 
 export async function main(args = process.argv.slice(2)) {
   const options = parseOptions(args);
-  if (process.env.DEBUG || process.env.PWDEBUG)
-    throw new Error("debug_logging_not_allowed");
+  if (process.env.DEBUG || process.env.PWDEBUG) throw new Error("debug_logging_not_allowed");
   const receipt = {
     schemaVersion: 1,
     mode: options.publish ? "publish" : "dry-run",
@@ -718,9 +578,7 @@ export async function main(args = process.argv.slice(2)) {
       admission = await openDevAdmission(operatorStream);
       receipt.admissionRevision = assertFamilyAdmission(await admission.read());
     }
-    const require = createRequire(
-      new URL("../admin/package.json", import.meta.url),
-    );
+    const require = createRequire(new URL("../admin/package.json", import.meta.url));
     const { chromium } = require("@playwright/test");
     session = await openDevEditor({
       chromium,
@@ -728,19 +586,12 @@ export async function main(args = process.argv.slice(2)) {
       dryRun: !options.publish,
       onStage: async (stage) => {
         receipt.stage = stage;
-        await writeFile(
-          join(options.output, "receipt.json"),
-          `${JSON.stringify(receipt, null, 2)}\n`,
-          { mode: 0o600 },
-        );
+        await writeFile(join(options.output, "receipt.json"), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
       },
     });
     const { page, context, publicPage } = session;
     if (options.publish) {
-      receipt.editor = assertOrdinaryEditor(
-        session.authUid,
-        await admission.readEditor(session.authUid),
-      );
+      receipt.editor = assertOrdinaryEditor(session.authUid, await admission.readEditor(session.authUid));
       receipt.accessTier = receipt.editor.accessTier;
     }
     await page.getByRole("link", { name: "Posts", exact: true }).click();
@@ -759,9 +610,7 @@ export async function main(args = process.argv.slice(2)) {
     await prepareFixture(page, fixture);
     post = await savePost(page, receipt, admission, title);
     receipt.postId = post.id;
-    receipt.publicUrl = assertDevUrl(
-      `${PUBLIC_ORIGIN}/posts/${post.document.slug}/`,
-    );
+    receipt.publicUrl = assertDevUrl(`${PUBLIC_ORIGIN}/posts/${post.document.slug}/`);
     receipt.cleanup = "pending";
     const cmsStatus = watchCmsPublication(page, post.id);
     const publishResponse = responseFor(page, "cmsSaveContent");
@@ -783,9 +632,7 @@ export async function main(args = process.argv.slice(2)) {
     });
 
     const editText = `Proof edited summary ${receipt.startedAt}`;
-    await page
-      .getByRole("textbox", { name: "Summary", exact: true })
-      .fill(editText);
+    await page.getByRole("textbox", { name: "Summary", exact: true }).fill(editText);
     post = await savePost(page, receipt, admission, title, post.id);
     const editResponse = responseFor(page, "cmsSaveContent");
     await lifecycle(page, "Publish");
@@ -842,9 +689,7 @@ export async function main(args = process.argv.slice(2)) {
       "dev_editor_profile_read_failed",
       "create_request_required",
     ];
-    receipt.error = codes.includes(error.message)
-      ? error.message
-      : "proof_failed";
+    receipt.error = codes.includes(error.message) ? error.message : "proof_failed";
   } finally {
     if (receipt.postId && session) {
       try {
@@ -869,24 +714,13 @@ export async function main(args = process.argv.slice(2)) {
     credentialStream?.destroy();
     operatorStream?.destroy();
     await mkdir(options.output, { recursive: true });
-    await writeFile(
-      join(options.output, "receipt.json"),
-      `${JSON.stringify(receipt, null, 2)}\n`,
-      { mode: 0o600 },
-    );
-    await writeFile(
-      join(options.output, "receipt.md"),
-      markdownReceipt(receipt),
-      { mode: 0o600 },
-    );
+    await writeFile(join(options.output, "receipt.json"), `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(join(options.output, "receipt.md"), markdownReceipt(receipt), { mode: 0o600 });
   }
   return receipt;
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const receipt = await main();
     process.stdout.write(
@@ -894,9 +728,7 @@ if (
     );
     if (receipt.result !== "pass") process.exitCode = 1;
   } catch {
-    process.stderr.write(
-      "Dev proof could not start. Check arguments and fd 3.\n",
-    );
+    process.stderr.write("Dev proof could not start. Check arguments and fd 3.\n");
     process.exitCode = 1;
   }
 }

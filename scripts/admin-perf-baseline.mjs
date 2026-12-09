@@ -156,9 +156,7 @@ async function loadPlaywright() {
     const globalRoot = execFileSync("npm", ["root", "-g"], {
       encoding: "utf8",
     }).trim();
-    return playwrightExports(
-      await import(pathToFileURL(resolve(globalRoot, "playwright/index.js")).href),
-    );
+    return playwrightExports(await import(pathToFileURL(resolve(globalRoot, "playwright/index.js")).href));
   }
 }
 
@@ -174,30 +172,20 @@ const UNSAFE = [
   /[/<]/,
 ];
 const SAFE_NAME = /^njpbs\.admin\.[a-z.-]+$/;
-const SAFE_RECEIPT_VALUES = new Set(
-  ADMIN_PERF_PROFILE.scenarios.map((entry) => entry.route),
-);
+const SAFE_RECEIPT_VALUES = new Set(ADMIN_PERF_PROFILE.scenarios.map((entry) => entry.route));
 
 function unsafeValues(value, path = "") {
   if (typeof value === "string") {
-    if (
-      UUID.test(value) ||
-      SAFE_NAME.test(value) ||
-      SAFE_RECEIPT_VALUES.has(value)
-    ) {
+    if (UUID.test(value) || SAFE_NAME.test(value) || SAFE_RECEIPT_VALUES.has(value)) {
       return [];
     }
     return UNSAFE.some((pattern) => pattern.test(value)) ? [path] : [];
   }
   if (value === null || typeof value !== "object") return [];
   if (Array.isArray(value)) {
-    return value.flatMap((entry, index) =>
-      unsafeValues(entry, path ? `${path}.${index}` : String(index)),
-    );
+    return value.flatMap((entry, index) => unsafeValues(entry, path ? `${path}.${index}` : String(index)));
   }
-  return Object.entries(value).flatMap(([key, entry]) =>
-    unsafeValues(entry, path ? `${path}.${key}` : key),
-  );
+  return Object.entries(value).flatMap(([key, entry]) => unsafeValues(entry, path ? `${path}.${key}` : key));
 }
 
 async function readReceipt(page) {
@@ -262,10 +250,11 @@ async function signInOnThisPage(page, options) {
   }
   await emailField.fill(options.email);
   await page.locator("#auth-password").fill(options.password);
-  await page.locator("form").getByRole("button", { name: /^sign in$/i }).click();
   await page
-    .locator("#auth-email")
-    .waitFor({ state: "detached", timeout: READY_TIMEOUT_MS });
+    .locator("form")
+    .getByRole("button", { name: /^sign in$/i })
+    .click();
+  await page.locator("#auth-email").waitFor({ state: "detached", timeout: READY_TIMEOUT_MS });
 }
 
 function successfulTransportCount(receipt, operation) {
@@ -281,10 +270,7 @@ function successfulTransportCount(receipt, operation) {
 // or the save short-circuits as "already saved", and the scenario would time a no-op.
 async function editAndSave(page) {
   const before = await readReceipt(page);
-  const beforeWrites = successfulTransportCount(
-    before ?? { measures: [] },
-    "content-write",
-  );
+  const beforeWrites = successfulTransportCount(before ?? { measures: [] }, "content-write");
   const field = page.getByRole("textbox", {
     name: "Post title",
     exact: true,
@@ -306,31 +292,23 @@ async function editAndSave(page) {
 
   const committed = await waitForReceipt(
     page,
-    (receipt) =>
-      successfulTransportCount(receipt, "content-write") > beforeWrites &&
-      receipt.counts.open === 0,
+    (receipt) => successfulTransportCount(receipt, "content-write") > beforeWrites && receipt.counts.open === 0,
   );
-  return committed
-    ? { ok: true }
-    : { ok: false, reason: "the save transaction did not commit in time" };
+  return committed ? { ok: true } : { ok: false, reason: "the save transaction did not commit in time" };
 }
 
 // The restore a person actually performs: open a revision, ask to restore it, confirm the
 // warning. Clicking a bare "restore" control without inspecting a revision restores nothing.
 async function inspectRestoreConfirm(page) {
   const before = await readReceipt(page);
-  const inspect = page
-    .getByRole("button", { name: /^Inspect version \d+$/ })
-    .nth(1);
+  const inspect = page.getByRole("button", { name: /^Inspect version \d+$/ }).nth(1);
   try {
     await inspect.click({ timeout: READY_TIMEOUT_MS });
   } catch {
     return { ok: false, reason: "no revision available to inspect" };
   }
 
-  const restore = page
-    .getByRole("button", { name: /^Restore version \d+$/ })
-    .first();
+  const restore = page.getByRole("button", { name: /^Restore version \d+$/ }).first();
   try {
     await restore.click({ timeout: READY_TIMEOUT_MS });
     await page
@@ -345,15 +323,9 @@ async function inspectRestoreConfirm(page) {
     page,
     (receipt) =>
       successfulTransportCount(receipt, "revision-write") >
-        successfulTransportCount(
-          before ?? { measures: [] },
-          "revision-write",
-        ) &&
-      receipt.counts.open === 0,
+        successfulTransportCount(before ?? { measures: [] }, "revision-write") && receipt.counts.open === 0,
   );
-  return restored
-    ? { ok: true }
-    : { ok: false, reason: "the restore did not commit in time" };
+  return restored ? { ok: true } : { ok: false, reason: "the restore did not commit in time" };
 }
 
 const SCENARIO_ACTIONS = {
@@ -373,10 +345,7 @@ async function leaveEditor(page) {
   const back = page.locator("a.editor-back");
   await back.waitFor({ state: "visible", timeout: READY_TIMEOUT_MS });
   await back.click();
-  await page.waitForURL(
-    (current) => !current.pathname.endsWith("/edit"),
-    { timeout: READY_TIMEOUT_MS },
-  );
+  await page.waitForURL((current) => !current.pathname.endsWith("/edit"), { timeout: READY_TIMEOUT_MS });
   // The editor releases its Firestore courtesy lease after the route unmounts. Keep the live
   // page available for that bounded local write before closing the tab.
   await page.waitForTimeout(EDITOR_LEASE_CLEANUP_MS);
@@ -392,9 +361,7 @@ async function closeJourneyPage(page, session) {
   try {
     await leaveEditorIfNeeded(page);
   } catch {
-    console.warn(
-      "Admin perf warning: the editor courtesy lease was not released before tab close.",
-    );
+    console.warn("Admin perf warning: the editor courtesy lease was not released before tab close.");
   } finally {
     await session.detach().catch(() => undefined);
     if (!page.isClosed()) await page.close();
@@ -446,11 +413,7 @@ async function captureScenario(context, entry, options, temperature, needsSignIn
     return {
       scenario: entry.id,
       temperature,
-      status: !receipt
-        ? "no-receipt"
-        : settled
-          ? "captured"
-          : "incomplete-open-operations",
+      status: !receipt ? "no-receipt" : settled ? "captured" : "incomplete-open-operations",
       receipt,
     };
   } finally {
@@ -482,10 +445,7 @@ function receiptDelta(receipt, before) {
       routeLoad: receipt.counts.routeLoad - before.counts.routeLoad,
       cmsRequest: receipt.counts.cmsRequest - before.counts.cmsRequest,
       save: receipt.counts.save - before.counts.save,
-      byOperation: subtractRecord(
-        receipt.counts.byOperation,
-        before.counts.byOperation,
-      ),
+      byOperation: subtractRecord(receipt.counts.byOperation, before.counts.byOperation),
       byRoute: subtractRecord(receipt.counts.byRoute, before.counts.byRoute),
     },
   };
@@ -514,20 +474,10 @@ function resourceSummary(resources) {
   });
   const aggregate = (entries) => ({
     requests: entries.length,
-    transferredBytes: entries.reduce(
-      (total, entry) => total + entry.transferSize,
-      0,
-    ),
-    encodedBytes: entries.reduce(
-      (total, entry) => total + entry.encodedBodySize,
-      0,
-    ),
-    cacheHits: entries.filter(
-      (entry) => entry.transferSize === 0 && entry.encodedBodySize > 0,
-    ).length,
-    durationMs: Math.round(
-      entries.reduce((total, entry) => total + entry.duration, 0) * 10,
-    ) / 10,
+    transferredBytes: entries.reduce((total, entry) => total + entry.transferSize, 0),
+    encodedBytes: entries.reduce((total, entry) => total + entry.encodedBodySize, 0),
+    cacheHits: entries.filter((entry) => entry.transferSize === 0 && entry.encodedBodySize > 0).length,
+    durationMs: Math.round(entries.reduce((total, entry) => total + entry.duration, 0) * 10) / 10,
   });
   return {
     all: aggregate(resources),
@@ -537,38 +487,23 @@ function resourceSummary(resources) {
 
 function latestActivityMs(receipt, startTime) {
   if (!receipt) return 0;
-  return receipt.marks.reduce(
-    (latest, mark) => Math.max(latest, mark.startTime - startTime),
-    0,
-  );
+  return receipt.marks.reduce((latest, mark) => Math.max(latest, mark.startTime - startTime), 0);
 }
 
 async function waitForSurface(page, path, heading) {
   const expected = new URL(path, "http://127.0.0.1");
-  await page.waitForURL(
-    (current) =>
-      current.pathname === expected.pathname && current.search === expected.search,
-    { timeout: READY_TIMEOUT_MS },
-  );
+  await page.waitForURL((current) => current.pathname === expected.pathname && current.search === expected.search, {
+    timeout: READY_TIMEOUT_MS,
+  });
   const title =
     typeof heading === "string"
       ? page.getByRole("heading", { level: 1, name: heading, exact: true })
       : page.locator("#page-title");
   await title.waitFor({ state: "visible", timeout: READY_TIMEOUT_MS });
-  await page
-    .locator(".route-loading")
-    .waitFor({ state: "hidden", timeout: READY_TIMEOUT_MS });
+  await page.locator(".route-loading").waitFor({ state: "hidden", timeout: READY_TIMEOUT_MS });
 }
 
-async function finishJourneySample({
-  page,
-  before,
-  beforeTiming,
-  entry,
-  path,
-  visit,
-  documentStart = false,
-}) {
+async function finishJourneySample({ page, before, beforeTiming, entry, path, visit, documentStart = false }) {
   try {
     await waitForSurface(page, surfaceLandingPath(entry, path), entry.heading);
   } catch {
@@ -584,37 +519,21 @@ async function finishJourneySample({
   const afterTiming = await browserTimingState(page);
   const startTime = documentStart ? 0 : beforeTiming.now;
   const surfaceReadyMs = Math.max(0, surfaceTiming.now - startTime);
-  const activityReadyMs = Math.max(
-    0,
-    latestActivityMs(receiptDelta(receipt, before), startTime),
-  );
+  const activityReadyMs = Math.max(0, latestActivityMs(receiptDelta(receipt, before), startTime));
   return {
     scenario: entry.id,
     visit,
-    status: !receipt
-      ? "no-receipt"
-      : settled
-        ? "captured"
-        : "incomplete-open-operations",
+    status: !receipt ? "no-receipt" : settled ? "captured" : "incomplete-open-operations",
     readyMs: {
       surface: Math.round(surfaceReadyMs * 10) / 10,
-      settledActivity:
-        Math.round(Math.max(surfaceReadyMs, activityReadyMs) * 10) / 10,
+      settledActivity: Math.round(Math.max(surfaceReadyMs, activityReadyMs) * 10) / 10,
     },
-    resources: resourceSummary(
-      afterTiming.resources.slice(documentStart ? 0 : beforeTiming.resources.length),
-    ),
+    resources: resourceSummary(afterTiming.resources.slice(documentStart ? 0 : beforeTiming.resources.length)),
     receipt: receiptDelta(receipt, before),
   };
 }
 
-async function captureDocumentVisit({
-  page,
-  entry,
-  path,
-  visit,
-  action,
-}) {
+async function captureDocumentVisit({ page, entry, path, visit, action }) {
   try {
     await action();
   } catch {
@@ -636,13 +555,7 @@ async function captureDocumentVisit({
   });
 }
 
-async function captureSameDocumentVisit({
-  page,
-  entry,
-  path,
-  visit,
-  action,
-}) {
+async function captureSameDocumentVisit({ page, entry, path, visit, action }) {
   const before = await readReceipt(page);
   const beforeTiming = await browserTimingState(page);
   await action();
@@ -663,9 +576,7 @@ async function clickPath(page, path) {
     if (await menu.isVisible()) await menu.click();
   }
   if (!(await link.isVisible())) {
-    const group = link.locator(
-      "xpath=ancestor::div[contains(@class, 'nav-destination-group')]",
-    );
+    const group = link.locator("xpath=ancestor::div[contains(@class, 'nav-destination-group')]");
     const toggle = group.locator(".nav-destination-toggle");
     if (await toggle.isVisible()) await toggle.click();
   }
@@ -788,11 +699,7 @@ async function captureHistoryJourneys(context, entry, options, path) {
         }),
       );
     } catch {
-      for (const visit of [
-        "in-app-navigation",
-        "history-back",
-        "history-forward",
-      ]) {
+      for (const visit of ["in-app-navigation", "history-back", "history-forward"]) {
         samples.push({
           scenario: entry.id,
           visit,
@@ -817,8 +724,7 @@ async function captureHistoryJourneys(context, entry, options, path) {
         entry,
         path,
         visit: "history-forward",
-        action: () =>
-          page.goForward({ waitUntil: "commit", timeout: NAV_TIMEOUT_MS }),
+        action: () => page.goForward({ waitUntil: "commit", timeout: NAV_TIMEOUT_MS }),
       });
     } catch {
       for (const visit of ["history-back", "history-forward"]) {
@@ -846,8 +752,7 @@ async function captureHistoryJourneys(context, entry, options, path) {
         entry,
         path,
         visit: "history-back",
-        action: () =>
-          page.goBack({ waitUntil: "commit", timeout: NAV_TIMEOUT_MS }),
+        action: () => page.goBack({ waitUntil: "commit", timeout: NAV_TIMEOUT_MS }),
       });
       samples.push(historyBack, historyForward);
     } catch {
@@ -886,12 +791,7 @@ async function captureReadJourneys(browser, entry, options, viewport) {
   const historyContext = await browser.newContext({ viewport });
   let historySamples;
   try {
-    historySamples = await captureHistoryJourneys(
-      historyContext,
-      entry,
-      options,
-      path,
-    );
+    historySamples = await captureHistoryJourneys(historyContext, entry, options, path);
   } finally {
     await historyContext.close();
   }
@@ -899,12 +799,7 @@ async function captureReadJourneys(browser, entry, options, viewport) {
   const documentContext = await browser.newContext({ viewport });
   let documentSamples;
   try {
-    documentSamples = await captureDocumentJourneys(
-      documentContext,
-      entry,
-      options,
-      path,
-    );
+    documentSamples = await captureDocumentJourneys(documentContext, entry, options, path);
   } finally {
     await documentContext.close();
   }
@@ -938,9 +833,7 @@ async function main() {
 
   try {
     for (const viewportName of options.viewports) {
-      const viewport = ADMIN_PERF_PROFILE.viewports.find(
-        (entry) => entry.name === viewportName,
-      );
+      const viewport = ADMIN_PERF_PROFILE.viewports.find((entry) => entry.name === viewportName);
       if (!viewport) throw new Error(`Unknown viewport: ${viewportName}`);
 
       if (options.bootstrapOnly) {
@@ -962,19 +855,13 @@ async function main() {
                 timeout: NAV_TIMEOUT_MS,
               });
             }
-            await page
-              .locator("#auth-email")
-              .waitFor({ state: "visible", timeout: READY_TIMEOUT_MS });
+            await page.locator("#auth-email").waitFor({ state: "visible", timeout: READY_TIMEOUT_MS });
             const { receipt, settled } = await settledReceipt(page);
             run.samples.push({
               viewport: viewport.name,
               scenario: "bootstrap",
               visit,
-              status: !receipt
-                ? "no-receipt"
-                : settled
-                  ? "captured"
-                  : "incomplete-open-operations",
+              status: !receipt ? "no-receipt" : settled ? "captured" : "incomplete-open-operations",
               receipt,
             });
           }
@@ -986,18 +873,14 @@ async function main() {
       }
 
       for (const scenarioId of options.scenarios) {
-        const entry = ADMIN_PERF_PROFILE.scenarios.find(
-          (candidate) => candidate.id === scenarioId,
-        );
+        const entry = ADMIN_PERF_PROFILE.scenarios.find((candidate) => candidate.id === scenarioId);
         if (!entry) throw new Error(`Unknown scenario: ${scenarioId}`);
         if (entry.kind === "read") {
           const samples = await captureReadJourneys(browser, entry, options, {
             width: viewport.width,
             height: viewport.height,
           });
-          run.samples.push(
-            ...samples.map((sample) => ({ viewport: viewport.name, ...sample })),
-          );
+          run.samples.push(...samples.map((sample) => ({ viewport: viewport.name, ...sample })));
           continue;
         }
         // Cold: a brand-new context, so the HTTP cache, storage, and the session all start
@@ -1007,26 +890,11 @@ async function main() {
           viewport: { width: viewport.width, height: viewport.height },
         });
         try {
-          const cold = await captureScenario(
-            context,
-            entry,
-            options,
-            "cold",
-            true,
-          );
+          const cold = await captureScenario(context, entry, options, "cold", true);
           // Warm: the same context, so the cache and the restored session are what a working
           // editor actually has by their second navigation.
-          const warm = await captureScenario(
-            context,
-            entry,
-            options,
-            "warm",
-            false,
-          );
-          run.samples.push(
-            { viewport: viewport.name, ...cold },
-            { viewport: viewport.name, ...warm },
-          );
+          const warm = await captureScenario(context, entry, options, "warm", false);
+          run.samples.push({ viewport: viewport.name, ...cold }, { viewport: viewport.name, ...warm });
         } finally {
           await context.close();
         }
@@ -1038,15 +906,10 @@ async function main() {
 
   // Scan what the app produced, not the fixed profile labels this script wrote itself.
   const violations = run.samples.flatMap((sample) =>
-    unsafeValues(
-      sample.receipt ?? null,
-      `${sample.viewport}.${sample.scenario}.${sample.visit ?? sample.temperature}`,
-    ),
+    unsafeValues(sample.receipt ?? null, `${sample.viewport}.${sample.scenario}.${sample.visit ?? sample.temperature}`),
   );
   if (violations.length > 0) {
-    throw new Error(
-      `Captured receipt failed the privacy scan at: ${violations.join(", ")}`,
-    );
+    throw new Error(`Captured receipt failed the privacy scan at: ${violations.join(", ")}`);
   }
 
   const serialized = `${JSON.stringify(run, null, 2)}\n`;

@@ -129,21 +129,26 @@ async function fileSha256(file) {
   return hash.digest("hex");
 }
 
-export function storageClient(credentials, client = new S3Client({
+export function storageClient(
+  credentials,
+  client = new S3Client({
     region: "auto",
     endpoint: `https://${credentials.accountId}.r2.cloudflarestorage.com`,
     credentials: {
       accessKeyId: credentials.accessKeyId,
       secretAccessKey: credentials.secretAccessKey,
     },
-  })) {
+  }),
+) {
   return {
     head: async (key) => {
       try {
-        const result = await client.send(new GetObjectCommand({
-          Bucket: credentials.bucket,
-          Key: key,
-        }));
+        const result = await client.send(
+          new GetObjectCommand({
+            Bucket: credentials.bucket,
+            Key: key,
+          }),
+        );
         // Hash stored bytes, never caller-supplied metadata. Stream large MP4s.
         if (!result.Body) throw new Error("Stored guide video has no readable body.");
         const hash = createHash("sha256");
@@ -160,15 +165,17 @@ export function storageClient(credentials, client = new S3Client({
       }
     },
     put: async (file) => {
-      await client.send(new PutObjectCommand({
-        Bucket: credentials.bucket,
-        Key: file.key,
-        Body: file.body ?? createReadStream(file.file),
-        ContentLength: file.size,
-        ContentType: file.contentType,
-        CacheControl: "private, no-store",
-        Metadata: { sha256: file.sha256 },
-      }));
+      await client.send(
+        new PutObjectCommand({
+          Bucket: credentials.bucket,
+          Key: file.key,
+          Body: file.body ?? createReadStream(file.file),
+          ContentLength: file.size,
+          ContentType: file.contentType,
+          CacheControl: "private, no-store",
+          Metadata: { sha256: file.sha256 },
+        }),
+      );
     },
   };
 }
@@ -179,21 +186,32 @@ async function main() {
   const listing = await exec("tar", ["-tzf", archive], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
   const names = listing.stdout.split("\n").filter(Boolean);
   const plan = planGuideVideoUpload(names, catalog);
-  const transcripts = guideTranscriptFiles(await readFile(
-    path.join(root, "site/src/pages/_admin-docs/video-tutorials/index.md"), "utf8",
-  ), catalog);
+  const transcripts = guideTranscriptFiles(
+    await readFile(path.join(root, "site/src/pages/_admin-docs/video-tutorials/index.md"), "utf8"),
+    catalog,
+  );
   const apply = process.env.GUIDE_VIDEOS_UPLOAD === "apply";
   if (!apply) {
     for (const item of [...plan, ...transcripts]) console.log(`plan ${item.key}`);
-    console.log(`Guide video upload plan: ${plan.length + transcripts.length} objects. Set GUIDE_VIDEOS_UPLOAD=apply to write them.`);
+    console.log(
+      `Guide video upload plan: ${plan.length + transcripts.length} objects. Set GUIDE_VIDEOS_UPLOAD=apply to write them.`,
+    );
     return;
   }
   const credentials = requireCredentials(await readCredentials());
   const temp = await mkdtemp(path.join(tmpdir(), "guide-videos-"));
   try {
-    await exec("tar", tarExtractArgs(archive, temp, plan.map((item) => item.member)), {
-      maxBuffer: 16 * 1024 * 1024,
-    });
+    await exec(
+      "tar",
+      tarExtractArgs(
+        archive,
+        temp,
+        plan.map((item) => item.member),
+      ),
+      {
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    );
     const files = [...transcripts];
     for (const item of plan) {
       const file = await containedGuideFile(temp, item.member);
@@ -209,12 +227,14 @@ async function main() {
     const release = await publishGuideVideoRelease(files, storageClient(credentials));
     console.log(`Guide video upload: release ${release} is current.`);
   } catch (error) {
-    throw new Error(safeMessage(error, [
-      credentials.secretAccessKey,
-      credentials.accessKeyId,
-      credentials.accountId,
-      credentials.apiToken,
-    ]));
+    throw new Error(
+      safeMessage(error, [
+        credentials.secretAccessKey,
+        credentials.accessKeyId,
+        credentials.accountId,
+        credentials.apiToken,
+      ]),
+    );
   } finally {
     await rm(temp, { recursive: true, force: true });
   }

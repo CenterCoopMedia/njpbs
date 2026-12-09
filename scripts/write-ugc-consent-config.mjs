@@ -7,22 +7,31 @@ const TEXT_FIELDS = ["release", "checkbox", "age", "ageHelp", "privacy", "closed
 const PROJECT_ID = "njpbs-site";
 
 export function validateUgcConsentFile(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
-      typeof value.open !== "boolean" ||
-      typeof value.consentVersion !== "string" ||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.consentVersion) ||
-      typeof value.approvedBy !== "string" || !value.approvedBy.trim() ||
-      !value.texts || typeof value.texts !== "object" || Array.isArray(value.texts) ||
-      TEXT_FIELDS.some((field) => typeof value.texts[field] !== "string" ||
-        !value.texts[field].trim())) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    typeof value.open !== "boolean" ||
+    typeof value.consentVersion !== "string" ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.consentVersion) ||
+    typeof value.approvedBy !== "string" ||
+    !value.approvedBy.trim() ||
+    !value.texts ||
+    typeof value.texts !== "object" ||
+    Array.isArray(value.texts) ||
+    TEXT_FIELDS.some((field) => typeof value.texts[field] !== "string" || !value.texts[field].trim())
+  ) {
     throw new Error("Consent file requires open, consentVersion, approvedBy and all seven nonempty texts");
   }
-  if (Object.keys(value).some((field) => !["open", "consentVersion", "approvedBy", "texts"].includes(field)) ||
-      Object.keys(value.texts).some((field) => !TEXT_FIELDS.includes(field))) {
+  if (
+    Object.keys(value).some((field) => !["open", "consentVersion", "approvedBy", "texts"].includes(field)) ||
+    Object.keys(value.texts).some((field) => !TEXT_FIELDS.includes(field))
+  ) {
     throw new Error("Consent file contains an unsupported field");
   }
   return {
-    open: value.open, consentVersion: value.consentVersion,
+    open: value.open,
+    consentVersion: value.consentVersion,
     approvedBy: value.approvedBy,
     texts: Object.fromEntries(TEXT_FIELDS.map((field) => [field, value.texts[field]])),
     consentTextHash: createHash("sha256").update(value.texts.release, "utf8").digest("hex"),
@@ -30,14 +39,17 @@ export function validateUgcConsentFile(value) {
 }
 
 export function assertConsentVersionChange(current, next) {
-  if (current?.consentVersion === next.consentVersion && current?.texts &&
-      TEXT_FIELDS.some((field) => current.texts[field] !== next.texts[field])) {
+  if (
+    current?.consentVersion === next.consentVersion &&
+    current?.texts &&
+    TEXT_FIELDS.some((field) => current.texts[field] !== next.texts[field])
+  ) {
     throw new Error("Changed consent wording requires a new consentVersion");
   }
 }
 
 export async function run(args, env = process.env) {
-  if (args.length < 1 || args.length > 2 || args[1] !== undefined && args[1] !== "--apply") {
+  if (args.length < 1 || args.length > 2 || (args[1] !== undefined && args[1] !== "--apply")) {
     throw new Error("Usage: node scripts/write-ugc-consent-config.mjs <reviewed.json> [--apply]");
   }
   const next = validateUgcConsentFile(JSON.parse(await readFile(args[0], "utf8")));
@@ -62,12 +74,15 @@ export async function run(args, env = process.env) {
       const version = await transaction.get(versionRef);
       assertConsentVersionChange(snapshot.data(), next);
       assertConsentVersionChange(version.data(), next);
-      if (!version.exists) transaction.create(versionRef, {
-        consentVersion: next.consentVersion, texts: next.texts,
-        consentTextHash: next.consentTextHash,
-      });
+      if (!version.exists)
+        transaction.create(versionRef, {
+          consentVersion: next.consentVersion,
+          texts: next.texts,
+          consentTextHash: next.consentTextHash,
+        });
       transaction.set(ref, {
-        consentVersion: next.consentVersion, approvedBy: next.approvedBy,
+        consentVersion: next.consentVersion,
+        approvedBy: next.approvedBy,
         approvedAt: next.open ? FieldValue.serverTimestamp() : null,
         texts: next.texts,
       });

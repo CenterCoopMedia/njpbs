@@ -22,9 +22,7 @@ const routes = process.env.BENCH_ROUTES
   ? process.env.BENCH_ROUTES.split(",")
   : ["Home", "Pages", "All content", "Media library"];
 const repeats = Number(process.env.BENCH_REPEATS || 3);
-const caches = process.env.BENCH_CACHE
-  ? [process.env.BENCH_CACHE]
-  : ["cold-browser-cache", "warm-browser-cache"];
+const caches = process.env.BENCH_CACHE ? [process.env.BENCH_CACHE] : ["cold-browser-cache", "warm-browser-cache"];
 if (
   !output ||
   !expectedBuild ||
@@ -34,30 +32,20 @@ if (
   !Number.isInteger(repeats) ||
   repeats < 1 ||
   repeats > 5 ||
-  routes.some(
-    (r) => !["Home", "Pages", "All content", "Media library"].includes(r),
-  ) ||
+  routes.some((r) => !["Home", "Pages", "All content", "Media library"].includes(r)) ||
   caches.some((c) => !["cold-browser-cache", "warm-browser-cache"].includes(c))
 ) {
-  console.error(
-    "Usage: BENCH_BUILD=SOURCE_SHA node scripts/benchmark-cms-readonly.cjs NEW_OUTPUT.json [1280|390]",
-  );
+  console.error("Usage: BENCH_BUILD=SOURCE_SHA node scripts/benchmark-cms-readonly.cjs NEW_OUTPUT.json [1280|390]");
   process.exit(1);
 }
 // Refuse overwrites. A partial receipt remains available if the run fails.
 const file = path.resolve(output);
-fs.writeFileSync(
-  file,
-  JSON.stringify({ schemaVersion: 1, complete: false, samples: [] }),
-  { flag: "wx", mode: 0o600 },
-);
+fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, complete: false, samples: [] }), { flag: "wx", mode: 0o600 });
 let phase = "authenticate";
 
 (async () => {
   const { chromium } = adminRequire("@playwright/test");
-  const { openAuthenticatedCmsBrowser, readBrowserCredential } = await import(
-    "./cms-debug-browser.mjs"
-  );
+  const { openAuthenticatedCmsBrowser, readBrowserCredential } = await import("./cms-debug-browser.mjs");
   let credential = await readBrowserCredential(process.stdin);
   const session = await openAuthenticatedCmsBrowser({ chromium, credential });
   credential = undefined;
@@ -78,16 +66,12 @@ let phase = "authenticate";
 
     for (const route of routes) {
       phase = "navigate";
-      if (width < 600)
-        await page
-          .getByRole("button", { name: /^Open (?:menu|navigation)$/ })
-          .click();
+      if (width < 600) await page.getByRole("button", { name: /^Open (?:menu|navigation)$/ }).click();
       const link = page
         .getByRole("navigation", { name: "Primary", exact: true })
         .getByRole("link", { name: route, exact: true });
       const expectedPath = routePaths[route];
-      if ((await link.getAttribute("href")) !== expectedPath)
-        throw new Error("Unexpected route target");
+      if ((await link.getAttribute("href")) !== expectedPath) throw new Error("Unexpected route target");
       const landingPath = landingPaths[route] ?? expectedPath;
       await link.click();
       await page.waitForURL((u) => u.pathname === landingPath, {
@@ -101,8 +85,7 @@ let phase = "authenticate";
       for (let i = 0; i < repeats; i++)
         for (const cache of caches) {
           if (route === "Pages") await page.waitForTimeout(12000);
-          if (cache === "cold-browser-cache")
-            await cdp.send("Network.clearBrowserCache");
+          if (cache === "cold-browser-cache") await cdp.send("Network.clearBrowserCache");
           phase = "sample";
           network.start();
           pageErrors = 0;
@@ -113,18 +96,11 @@ let phase = "authenticate";
           if (width < 600)
             await page.waitForFunction(
               () =>
-                globalThis.__njpbsAdminPerf
-                  ?.receipt?.()
-                  ?.marks.some(
-                    (m) => m.name === "njpbs.admin.profile-confirmed",
-                  ),
+                globalThis.__njpbsAdminPerf?.receipt?.()?.marks.some((m) => m.name === "njpbs.admin.profile-confirmed"),
               {},
               { timeout: 60000 },
             );
-          else
-            await page
-              .getByRole("button", { name: /^Account menu for / })
-              .waitFor({ timeout: 60000 });
+          else await page.getByRole("button", { name: /^Account menu for / }).waitFor({ timeout: 60000 });
           await page.waitForFunction(
             () => globalThis.__njpbsAdminPerf?.receipt?.()?.counts.open === 0,
             {},
@@ -163,35 +139,25 @@ let phase = "authenticate";
                   file: new URL(x.name).pathname.split("/").pop(),
                   bytes: x.encodedBodySize,
                 })),
-              publicPolls: resources.filter((x) =>
-                x.name.startsWith("https://njpbs.org/_publication"),
-              ).length,
-              recaptchaRequests: resources.filter((x) =>
-                /recaptcha/.test(x.name),
-              ).length,
+              publicPolls: resources.filter((x) => x.name.startsWith("https://njpbs.org/_publication")).length,
+              recaptchaRequests: resources.filter((x) => /recaptcha/.test(x.name)).length,
               layout: {
                 width: innerWidth,
                 scrollWidth: document.documentElement.scrollWidth,
               },
             };
           });
-          if (data.path !== landingPath)
-            throw new Error("Wrong benchmark route");
+          if (data.path !== landingPath) throw new Error("Wrong benchmark route");
           const view = await page.evaluate((route) => {
             const visible = (selector) =>
-              [...document.querySelectorAll(selector)].some(
-                (el) => el.getClientRects().length > 0,
-              );
+              [...document.querySelectorAll(selector)].some((el) => el.getClientRects().length > 0);
             const readySelectors = {
               Home: ".recent-work-list, .recent-work-panel .empty-state",
               Pages: 'table[aria-label="Live site pages"]',
-              "All content":
-                'table[aria-label="All content results"], .content-library .empty-state',
+              "All content": 'table[aria-label="All content results"], .content-library .empty-state',
               "Media library": ".source-video-result-summary, .empty-state",
             };
-            const errors = visible(
-              '[role="alert"], .inline-message-error, .newsroom-status-retry',
-            );
+            const errors = visible('[role="alert"], .inline-message-error, .newsroom-status-retry');
             const loading = visible('.loading-indicator, [aria-busy="true"]');
             return { ready: visible(readySelectors[route]), errors, loading };
           }, route);
@@ -219,10 +185,7 @@ let phase = "authenticate";
             iteration: i + 1,
             startedAt,
             elapsedMs,
-            appWorkFinishedMs: Math.max(
-              0,
-              ...(data.receipt?.marks ?? []).map((m) => m.startTime),
-            ),
+            appWorkFinishedMs: Math.max(0, ...(data.receipt?.marks ?? []).map((m) => m.startTime)),
             ...data,
             ...capture,
           };
@@ -233,8 +196,7 @@ let phase = "authenticate";
               {
                 schemaVersion: 1,
                 complete:
-                  samples.length === routes.length * repeats * caches.length &&
-                  samples.every((sample) => sample.valid),
+                  samples.length === routes.length * repeats * caches.length && samples.every((sample) => sample.valid),
                 profile: {
                   build,
                   routes,
@@ -273,14 +235,7 @@ let phase = "authenticate";
   }
 })().catch((e) => {
   const receipt = JSON.parse(fs.readFileSync(file, "utf8"));
-  fs.writeFileSync(
-    file,
-    JSON.stringify(
-      { ...receipt, complete: false, failure: { phase, type: e.name } },
-      null,
-      2,
-    ),
-  );
+  fs.writeFileSync(file, JSON.stringify({ ...receipt, complete: false, failure: { phase, type: e.name } }, null, 2));
   console.error(
     JSON.stringify({
       error: e.name,

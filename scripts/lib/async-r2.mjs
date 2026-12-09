@@ -53,17 +53,30 @@ export default { async fetch(request, bindings) {
  * take `worker`, and each rejects the other. */
 /** @param {Record<string, string>} buckets @param {Record<string, unknown>} [forward] */
 export function asyncR2Worker(buckets, forward) {
-  const bindings = Object.fromEntries(Object.entries(buckets).map(([binding, name]) => [binding, { type: "r2", name }]));
+  const bindings = Object.fromEntries(
+    Object.entries(buckets).map(([binding, name]) => [binding, { type: "r2", name }]),
+  );
   if (forward) bindings.ASYNC_R2_NEXT = forward;
-  return { config: { name: ASYNC_R2_WORKER, type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: source } } }, env: bindings } };
+  return {
+    config: {
+      name: ASYNC_R2_WORKER,
+      type: "worker",
+      compatibilityDate: "2026-07-09",
+      manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: source } } },
+      env: bindings,
+    },
+  };
 }
-
 
 function object(described) {
   const sha256 = described.checksums.sha256;
-  return { ...described, uploaded: new Date(described.uploaded),
-    checksums: { sha256: sha256 ? Uint8Array.from(sha256.match(/../g), byte => parseInt(byte, 16)).buffer : undefined } };
+  return {
+    ...described,
+    uploaded: new Date(described.uploaded),
+    checksums: {
+      sha256: sha256 ? Uint8Array.from(sha256.match(/../g), (byte) => parseInt(byte, 16)).buffer : undefined,
+    },
+  };
 }
 async function failed(response, operation) {
   const text = await response.text();
@@ -80,15 +93,27 @@ export function asyncR2Bucket(runtime, binding) {
     for (const [name, value] of Object.entries(params)) if (value !== undefined) search.set(name, value);
     return `${ORIGIN}${path}?${search}`;
   };
-  const read = response => object(JSON.parse(decodeURIComponent(response.headers.get("x-async-r2-object"))));
+  const read = (response) => object(JSON.parse(decodeURIComponent(response.headers.get("x-async-r2-object"))));
   const store = {
     async get(key, options) {
       if (options !== undefined) throw new Error("R2 GET options are unsupported");
       const response = await runtime.dispatchFetch(url("/object", { key }));
-      if (response.status === 404) { await response.body?.cancel(); return null; }
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
       if (!response.ok || !response.body) return failed(response, "GET");
-      return { ...read(response), body: response.body, get bodyUsed() { return response.bodyUsed; },
-        arrayBuffer: () => response.arrayBuffer(), text: () => response.text(), json: () => response.json(), blob: () => response.blob() };
+      return {
+        ...read(response),
+        body: response.body,
+        get bodyUsed() {
+          return response.bodyUsed;
+        },
+        arrayBuffer: () => response.arrayBuffer(),
+        text: () => response.text(),
+        json: () => response.json(),
+        blob: () => response.blob(),
+      };
     },
     async head(key) {
       const response = await runtime.dispatchFetch(url("/object", { key }), { method: "HEAD" });
@@ -96,8 +121,10 @@ export function asyncR2Bucket(runtime, binding) {
       return response.ok ? read(response) : failed(response, "HEAD");
     },
     async put(key, value, options) {
-      const response = await runtime.dispatchFetch(url("/object", { key, options: options && JSON.stringify(options) }),
-        { method: "PUT", body: bytesOf(value) });
+      const response = await runtime.dispatchFetch(
+        url("/object", { key, options: options && JSON.stringify(options) }),
+        { method: "PUT", body: bytesOf(value) },
+      );
       if (response.status === 412) return null;
       return response.ok ? object(await response.json()) : failed(response, "PUT");
     },

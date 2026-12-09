@@ -15,7 +15,13 @@ import {
   readReceipt,
   startReceipt,
 } from "./lib/cms-component-receipt.mjs";
-import { assertLegacyCmsWorkflow, fingerprintWorkerUpload, fingerprintReceiptWorkerUpload, identitiesMatch, planCmsApiRelease } from "./lib/cms-release-plan.mjs";
+import {
+  assertLegacyCmsWorkflow,
+  fingerprintWorkerUpload,
+  fingerprintReceiptWorkerUpload,
+  identitiesMatch,
+  planCmsApiRelease,
+} from "./lib/cms-release-plan.mjs";
 
 function fail(message) {
   throw new ComponentReceiptError(message);
@@ -27,7 +33,10 @@ function arg(name, argv) {
   return argv[index + 1];
 }
 
-const quiet = (promise) => Promise.resolve().then(() => promise).catch(() => null);
+const quiet = (promise) =>
+  Promise.resolve()
+    .then(() => promise)
+    .catch(() => null);
 
 function optionalArg(name, argv) {
   const index = argv.indexOf(name);
@@ -64,7 +73,10 @@ function writeConfigurationFingerprint(argv) {
   return { configurationFingerprint: digest, edgeOriginSecretFingerprint: edgeFingerprint };
 }
 
-async function readWorkerPlan(firestore, { pairing, cwd, sourceSha, trustedWorkflowSha, configurationFingerprint: digest }) {
+async function readWorkerPlan(
+  firestore,
+  { pairing, cwd, sourceSha, trustedWorkflowSha, configurationFingerprint: digest },
+) {
   const receipt = await quiet(readReceipt(firestore, "cmsApi"));
   const baseline = receipt?.state === "complete" ? receipt.mutation : null;
   const [inputFingerprint, trustedFingerprint, trustedReceiptFingerprint, liveIdentities] = await Promise.all([
@@ -73,16 +85,29 @@ async function readWorkerPlan(firestore, { pairing, cwd, sourceSha, trustedWorkf
     fingerprintReceiptWorkerUpload(baseline, { cwd }),
     quiet(collectLiveIdentities("cmsApi", { firestore })),
   ]);
-  return planCmsApiRelease({ ...pairing, receipt, inputFingerprint, trustedFingerprint, trustedReceiptFingerprint,
-    configurationFingerprint: digest, liveIdentities });
+  return planCmsApiRelease({
+    ...pairing,
+    receipt,
+    inputFingerprint,
+    trustedFingerprint,
+    trustedReceiptFingerprint,
+    configurationFingerprint: digest,
+    liveIdentities,
+  });
 }
 
 // The Worker plan before the Functions plan: whether the Worker changes on its own inputs.
 export async function planUnpairedWorker(firestore, { secrets, ...source }) {
   const edgeOriginSecret = edgeOriginSecretFingerprint(secrets);
-  return readWorkerPlan(firestore, { ...source, configurationFingerprint: configurationFingerprint(secrets),
-    pairing: { configurationRequiresRelease: "false", edgeOriginSecretFingerprint: edgeOriginSecret,
-      expectedEdgeOriginSecretFingerprint: edgeOriginSecret } });
+  return readWorkerPlan(firestore, {
+    ...source,
+    configurationFingerprint: configurationFingerprint(secrets),
+    pairing: {
+      configurationRequiresRelease: "false",
+      edgeOriginSecretFingerprint: edgeOriginSecret,
+      expectedEdgeOriginSecretFingerprint: edgeOriginSecret,
+    },
+  });
 }
 
 // After secret agreement, unavailable deployment metadata selects a deploy.
@@ -106,9 +131,15 @@ async function planWorker(argv) {
   const paired = planCmsApiRelease(pairing);
   if (paired.abort || paired.reason === "paired_release") return paired;
   try {
-    return await withFirestore((firestore) => readWorkerPlan(firestore, { pairing, cwd,
-      sourceSha: arg("--source-sha", argv), trustedWorkflowSha: arg("--trusted-workflow-sha", argv),
-      configurationFingerprint: fingerprints.configurationFingerprint }));
+    return await withFirestore((firestore) =>
+      readWorkerPlan(firestore, {
+        pairing,
+        cwd,
+        sourceSha: arg("--source-sha", argv),
+        trustedWorkflowSha: arg("--trusted-workflow-sha", argv),
+        configurationFingerprint: fingerprints.configurationFingerprint,
+      }),
+    );
   } catch {
     return { mutated: true, reason: "plan_unavailable" };
   }
@@ -119,9 +150,8 @@ function credential() {
     ? readFileSync(process.env.GOOGLE_APPLICATION_CREDENTIALS, "utf8")
     : process.env.CMS_PREVIEW_FIREBASE_ACCOUNT || process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!json) fail("Firebase credentials are required");
-  const parsed = typeof json === "string" && json.trim().startsWith("{")
-    ? JSON.parse(json)
-    : JSON.parse(readFileSync(json, "utf8"));
+  const parsed =
+    typeof json === "string" && json.trim().startsWith("{") ? JSON.parse(json) : JSON.parse(readFileSync(json, "utf8"));
   const { projectId } = cmsTarget();
   if (parsed.project_id !== projectId) fail(`Firebase project must be ${projectId}`);
   return parsed;
@@ -156,8 +186,10 @@ async function main(argv = process.argv.slice(2)) {
       await assertLegacyCmsWorkflow(firestore);
       const receipt = await readReceipt(firestore, component);
       const resume = selectiveReceiptResumable(receipt, {
-        component, sourceSha: optionalArg("--resume-source-sha", argv),
-        runId: optionalArg("--resume-run-id", argv), runAttempt: optionalArg("--resume-run-attempt", argv),
+        component,
+        sourceSha: optionalArg("--resume-source-sha", argv),
+        runId: optionalArg("--resume-run-id", argv),
+        runAttempt: optionalArg("--resume-run-attempt", argv),
       });
       if (resume && receipt.state === "in_progress") {
         process.stdout.write("Resuming this run's interrupted Functions mutation at the same source\n");
@@ -208,11 +240,13 @@ async function main(argv = process.argv.slice(2)) {
     if (component !== "functions") fail("Only the functions receipt can be abandoned");
     const runId = arg("--run-id", argv);
     const runAttempt = arg("--run-attempt", argv);
-    const result = await withFirestore((firestore) => abandonReceipt(firestore, {
-      component,
-      runId,
-      runAttempt,
-    }));
+    const result = await withFirestore((firestore) =>
+      abandonReceipt(firestore, {
+        component,
+        runId,
+        runAttempt,
+      }),
+    );
     process.stdout.write(`${component} receipt ${result.receipt.state}\n`);
     return;
   }
@@ -220,15 +254,17 @@ async function main(argv = process.argv.slice(2)) {
   const runId = arg("--run-id", argv);
   const runAttempt = arg("--run-attempt", argv);
   if (command === "start") {
-    const result = await withFirestore((firestore) => startReceipt(firestore, {
-      component,
-      sourceSha,
-      trustedWorkflowSha: arg("--trusted-workflow-sha", argv),
-      previewRendererSha: process.env.RENDERER_TARGET_SHA,
-      inputFingerprint: optionalArg("--input-fingerprint", argv) ?? undefined,
-      runId,
-      runAttempt,
-    }));
+    const result = await withFirestore((firestore) =>
+      startReceipt(firestore, {
+        component,
+        sourceSha,
+        trustedWorkflowSha: arg("--trusted-workflow-sha", argv),
+        previewRendererSha: process.env.RENDERER_TARGET_SHA,
+        inputFingerprint: optionalArg("--input-fingerprint", argv) ?? undefined,
+        runId,
+        runAttempt,
+      }),
+    );
     process.stdout.write(`${component} receipt ${result.changed ? "started" : "already in progress"}\n`);
     return;
   }
@@ -243,9 +279,9 @@ async function main(argv = process.argv.slice(2)) {
     const result = await withFirestore(async (firestore) => {
       const providerIdentities = live
         ? await collectLiveIdentities(component, { firestore, expectedWorkerVersion })
-        : (identities && !identities.trim().startsWith("{")
+        : identities && !identities.trim().startsWith("{")
           ? readFileSync(resolve(identities), "utf8")
-          : identities);
+          : identities;
       return completeReceipt(firestore, {
         component,
         sourceSha,
@@ -262,17 +298,23 @@ async function main(argv = process.argv.slice(2)) {
   fail("Receipt command must be start, complete, confirm, read, or abandon");
 }
 
-
-
 export { main, recordedIdentityMatchesSource, withFirestore };
 
 export function selectiveReceiptResumable(receipt, input) {
   const mutation = receipt?.mutation;
-  return input.component === "functions" && receipt?.component === "functions" && receipt.schemaVersion === 1
-    && ["in_progress", "complete"].includes(receipt.state)
-    && /^[a-f0-9]{40}$/.test(input.sourceSha ?? "") && mutation?.sourceSha === input.sourceSha
-    && /^[0-9]{1,20}$/.test(input.runId ?? "") && mutation.runId === input.runId
-    && Number.isSafeInteger(Number(input.runAttempt)) && Number(input.runAttempt) > 1
-    && Number.isSafeInteger(mutation.runAttempt) && mutation.runAttempt >= 1
-    && mutation.runAttempt < Number(input.runAttempt);
+  return (
+    input.component === "functions" &&
+    receipt?.component === "functions" &&
+    receipt.schemaVersion === 1 &&
+    ["in_progress", "complete"].includes(receipt.state) &&
+    /^[a-f0-9]{40}$/.test(input.sourceSha ?? "") &&
+    mutation?.sourceSha === input.sourceSha &&
+    /^[0-9]{1,20}$/.test(input.runId ?? "") &&
+    mutation.runId === input.runId &&
+    Number.isSafeInteger(Number(input.runAttempt)) &&
+    Number(input.runAttempt) > 1 &&
+    Number.isSafeInteger(mutation.runAttempt) &&
+    mutation.runAttempt >= 1 &&
+    mutation.runAttempt < Number(input.runAttempt)
+  );
 }

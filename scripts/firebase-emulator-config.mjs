@@ -16,16 +16,12 @@ function firestorePort(env) {
 
   const value = String(raw).trim();
   if (!/^\d+$/.test(value)) {
-    throw new Error(
-      `FIRESTORE_EMULATOR_PORT must be an integer from ${MIN_PORT} to ${MAX_PORT}.`,
-    );
+    throw new Error(`FIRESTORE_EMULATOR_PORT must be an integer from ${MIN_PORT} to ${MAX_PORT}.`);
   }
 
   const port = Number(value);
   if (port < MIN_PORT || port > MAX_PORT) {
-    throw new Error(
-      `FIRESTORE_EMULATOR_PORT must be an integer from ${MIN_PORT} to ${MAX_PORT}.`,
-    );
+    throw new Error(`FIRESTORE_EMULATOR_PORT must be an integer from ${MIN_PORT} to ${MAX_PORT}.`);
   }
   return port;
 }
@@ -40,13 +36,9 @@ export function resolveFirebaseEmulatorConfig(config, env = process.env) {
       name: `${name[0].toUpperCase()}${name.slice(1)}`,
       port: value.port,
     }));
-  const conflict = [...declaredPorts, ...FIREBASE_INTERNAL_PORTS].find(
-    (entry) => entry.port === port,
-  );
+  const conflict = [...declaredPorts, ...FIREBASE_INTERNAL_PORTS].find((entry) => entry.port === port);
   if (conflict) {
-    throw new Error(
-      `FIRESTORE_EMULATOR_PORT ${port} conflicts with the ${conflict.name} port.`,
-    );
+    throw new Error(`FIRESTORE_EMULATOR_PORT ${port} conflicts with the ${conflict.name} port.`);
   }
 
   return {
@@ -71,18 +63,11 @@ export function firebaseEmulatorEnv(env = process.env) {
     // Emulator subprocesses never need Compute Engine metadata. Firebase Admin
     // 14 otherwise probes it on non-GCP hosts, which adds avoidable latency and
     // can push the first emulator assertion past the default test timeout.
-    METADATA_SERVER_DETECTION:
-      String(env.METADATA_SERVER_DETECTION ?? "").trim() || "none",
+    METADATA_SERVER_DETECTION: String(env.METADATA_SERVER_DETECTION ?? "").trim() || "none",
   };
 }
 
-export function emulatorCliArgs({
-  mode,
-  only,
-  command,
-  configPath,
-  project = DEFAULT_PROJECT,
-}) {
+export function emulatorCliArgs({ mode, only, command, configPath, project = DEFAULT_PROJECT }) {
   if (typeof configPath !== "string" || configPath.length === 0) {
     throw new Error("The Firebase emulator config path is required.");
   }
@@ -101,16 +86,7 @@ export function emulatorCliArgs({
     if (typeof command !== "string" || command.length === 0) {
       throw new Error("The test command is required for exec mode.");
     }
-    return [
-      "emulators:exec",
-      "--project",
-      project,
-      "--only",
-      only,
-      "--config",
-      configPath,
-      command,
-    ];
+    return ["emulators:exec", "--project", project, "--only", only, "--config", configPath, command];
   }
 
   throw new Error('The emulator mode must be either "start" or "exec".');
@@ -133,7 +109,7 @@ function firstEphemeralPort() {
 
 function listenable(port) {
   const server = createServer();
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     server.once("error", () => resolve(false));
     server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
   });
@@ -142,13 +118,17 @@ function listenable(port) {
 export async function isolatedEmulatorPorts(count) {
   const first = 20_000;
   const end = Math.min(firstEphemeralPort(), 32_768);
-  if (end - first < count) throw new Error(`The ephemeral port range starts at ${end}; isolated emulator ports need ${first} to ${first + count}.`);
+  if (end - first < count)
+    throw new Error(
+      `The ephemeral port range starts at ${end}; isolated emulator ports need ${first} to ${first + count}.`,
+    );
   const ports = [];
   const start = first + Math.floor(Math.random() * (end - first));
   for (let offset = 0; offset < end - first && ports.length < count; offset++) {
     const port = first + ((start - first + offset) % (end - first));
     if (await listenable(port)) ports.push(port);
   }
-  if (ports.length < count) throw new Error(`Found ${ports.length} of ${count} free ports from ${first} to ${end - 1}.`);
+  if (ports.length < count)
+    throw new Error(`Found ${ports.length} of ${count} free ports from ${first} to ${end - 1}.`);
   return ports;
 }

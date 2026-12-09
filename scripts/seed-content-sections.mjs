@@ -63,10 +63,7 @@ function auditEntry({ action, target, after }, nowIso) {
   };
 }
 
-export async function seedContentSections({
-  firestore,
-  nowIso = new Date().toISOString(),
-} = {}) {
+export async function seedContentSections({ firestore, nowIso = new Date().toISOString() } = {}) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw new Error("A Firestore Admin client is required");
   }
@@ -85,12 +82,8 @@ export async function seedContentSections({
   }));
 
   return firestore.runTransaction(async (transaction) => {
-    const sectionSnapshots = await Promise.all(
-      plannedSections.map((entry) => transaction.get(entry.ref)),
-    );
-    const pageSnapshots = await Promise.all(
-      plannedPages.map((entry) => transaction.get(entry.ref)),
-    );
+    const sectionSnapshots = await Promise.all(plannedSections.map((entry) => transaction.get(entry.ref)));
+    const pageSnapshots = await Promise.all(plannedPages.map((entry) => transaction.get(entry.ref)));
 
     const missingSections = [];
     let verifiedSections = 0;
@@ -101,9 +94,7 @@ export async function seedContentSections({
         continue;
       }
       if (!sameSection(snapshot.data(), entry.record)) {
-        throw new Error(
-          `Existing section ${entry.record.id} does not match the repository registry`,
-        );
+        throw new Error(`Existing section ${entry.record.id} does not match the repository registry`);
       }
       verifiedSections += 1;
     }
@@ -126,9 +117,7 @@ export async function seedContentSections({
         continue;
       }
       if (stored.section !== undefined && stored.section !== null) {
-        throw new Error(
-          `Page ${entry.pageId} is stored in section ${stored.section}, not ${entry.section}`,
-        );
+        throw new Error(`Page ${entry.pageId} is stored in section ${stored.section}, not ${entry.section}`);
       }
       pagesToStamp.push(entry);
     }
@@ -192,9 +181,7 @@ export async function verifyContentSectionsRegistered({ firestore } = {}) {
   }
   const snapshot = await firestore.collection(CONTENT_SECTIONS_COLLECTION).get();
   const registered = new Set(snapshot.docs.map((doc) => doc.id));
-  const missing = SEEDED_CONTENT_SECTIONS.map((section) => section.id).filter(
-    (id) => !registered.has(id),
-  );
+  const missing = SEEDED_CONTENT_SECTIONS.map((section) => section.id).filter((id) => !registered.has(id));
   if (missing.length > 0) {
     throw new Error(
       `The content section registry is missing ${missing.join(", ")}; ` +
@@ -209,9 +196,10 @@ export async function prepareContentSectionRegistry({ firestore, onlyIfNeeded = 
     const sections = SEEDED_CONTENT_SECTIONS.map(({ id }) => firestore.collection(CONTENT_SECTIONS_COLLECTION).doc(id));
     const pages = canonicalPageSections.map(([pageId]) => firestore.collection("cmsPages").doc(pageId));
     const snapshots = await firestore.getAll(...sections, ...pages, { fieldMask: ["id", "section"] });
-    const ready = snapshots.length === sections.length + pages.length
-      && sections.every((ref, index) => snapshots[index].exists && sameSection(snapshots[index].data(), ref))
-      && canonicalPageSections.every(([, section], index) => {
+    const ready =
+      snapshots.length === sections.length + pages.length &&
+      sections.every((ref, index) => snapshots[index].exists && sameSection(snapshots[index].data(), ref)) &&
+      canonicalPageSections.every(([, section], index) => {
         const snapshot = snapshots[sections.length + index];
         return !snapshot.exists || snapshot.data().section === section;
       });
@@ -229,21 +217,23 @@ async function main() {
   const app = getApps()[0] || initializeApp({ projectId: cmsTarget().projectId });
   try {
     const firestore = getFirestore(app);
-    const { seed, registered } = await prepareContentSectionRegistry({ firestore, onlyIfNeeded: process.argv[2] === "--if-needed" });
-    console.log(seed
-      ? `Sections ready: ${seed.sectionsCreated} created, ${seed.sectionsVerified} verified. ` +
-        `Pages: ${seed.pagesStamped} stamped, ${seed.pagesVerified} verified, ${seed.pagesAbsent} not yet saved.`
-      : "Content section seeding skipped after live verification.");
+    const { seed, registered } = await prepareContentSectionRegistry({
+      firestore,
+      onlyIfNeeded: process.argv[2] === "--if-needed",
+    });
+    console.log(
+      seed
+        ? `Sections ready: ${seed.sectionsCreated} created, ${seed.sectionsVerified} verified. ` +
+            `Pages: ${seed.pagesStamped} stamped, ${seed.pagesVerified} verified, ${seed.pagesAbsent} not yet saved.`
+        : "Content section seeding skipped after live verification.",
+    );
     console.log(`Registry verified: ${registered} desks readable.`);
   } finally {
     await deleteApp(app);
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

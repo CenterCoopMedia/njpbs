@@ -38,10 +38,19 @@ export function rulesTargets(dev) {
  * get(label, url) reads one Firebase Rules API answer as JSON.
  */
 export async function liveRulesSource(get, projectId, kind) {
-  const releases = (await get("rules releases", `https://firebaserules.googleapis.com/v1/projects/${projectId}/releases?pageSize=100`)).releases ?? [];
-  const found = releases.find(item => kind === "firestore" ? item.name.endsWith("/releases/cloud.firestore") : /\/releases\/firebase\.storage\//.test(item.name));
+  const releases =
+    (await get("rules releases", `https://firebaserules.googleapis.com/v1/projects/${projectId}/releases?pageSize=100`))
+      .releases ?? [];
+  const found = releases.find((item) =>
+    kind === "firestore"
+      ? item.name.endsWith("/releases/cloud.firestore")
+      : /\/releases\/firebase\.storage\//.test(item.name),
+  );
   if (!found) return null;
-  return (await get("ruleset", `https://firebaserules.googleapis.com/v1/${found.rulesetName}`)).source?.files?.[0]?.content ?? "";
+  return (
+    (await get("ruleset", `https://firebaserules.googleapis.com/v1/${found.rulesetName}`)).source?.files?.[0]
+      ?.content ?? ""
+  );
 }
 
 // The rules parts whose file (named in the Firebase `config` file) differs from the live release. A failed read
@@ -53,19 +62,29 @@ export async function changedRules({ client, project, config, parts, unreadIsCha
   const { firestore, storage } = JSON.parse(readFileSync(config, "utf8"));
   const get = async (label, url) => (await client.request({ url })).data;
   const unchanged = {
-    "firestore:rules": async () => await liveRulesSource(get, project, "firestore") === readFileSync(firestore.rules, "utf8"),
-    storage: async () => await liveRulesSource(get, project, "storage") === readFileSync(storage.rules, "utf8"),
+    "firestore:rules": async () =>
+      (await liveRulesSource(get, project, "firestore")) === readFileSync(firestore.rules, "utf8"),
+    storage: async () => (await liveRulesSource(get, project, "storage")) === readFileSync(storage.rules, "utf8"),
     "firestore:indexes": async () => {
       const database = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`;
-      const read = async path => (await client.request({ url: `${database}${path}` })).data;
-      return indexesUnchanged({ file: JSON.parse(readFileSync(firestore.indexes, "utf8")), ...await readIndexInventory(read),
-        edition: (await read("")).databaseEdition ?? "STANDARD", retained: true });
+      const read = async (path) => (await client.request({ url: `${database}${path}` })).data;
+      return indexesUnchanged({
+        file: JSON.parse(readFileSync(firestore.indexes, "utf8")),
+        ...(await readIndexInventory(read)),
+        edition: (await read("")).databaseEdition ?? "STANDARD",
+        retained: true,
+      });
     },
   };
   const changed = [];
   for (const part of parts) {
-    const read = unreadIsChanged ? unchanged[part]().catch(error => { log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; }) : unchanged[part]();
-    if (!await read) changed.push(part);
+    const read = unreadIsChanged
+      ? unchanged[part]().catch((error) => {
+          log(`${part} not compared: ${String(error.message).slice(0, 200)}`);
+          return false;
+        })
+      : unchanged[part]();
+    if (!(await read)) changed.push(part);
   }
   return changed;
 }
@@ -75,10 +94,19 @@ export const CLEANUP_POLICY_DAYS = 7;
 
 // True when the Functions artifact repository has the release's cleanup policy, undefined while it does not.
 export async function cleanupPolicySet(client, project) {
-  const { GCF_REPO_ID, hasSameCleanupPolicy } = createRequire(import.meta.url)("firebase-tools/lib/functions/artifacts");
-  return hasSameCleanupPolicy((await client.request({
-    url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data,
-  CLEANUP_POLICY_DAYS) || undefined;
+  const { GCF_REPO_ID, hasSameCleanupPolicy } = createRequire(import.meta.url)(
+    "firebase-tools/lib/functions/artifacts",
+  );
+  return (
+    hasSameCleanupPolicy(
+      (
+        await client.request({
+          url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}`,
+        })
+      ).data,
+      CLEANUP_POLICY_DAYS,
+    ) || undefined
+  );
 }
 
 // Whether the live indexes and field overrides already equal the indexes file by the rules `firebase deploy` applies.
@@ -96,10 +124,15 @@ export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD", 
     const name = parseFieldName(field.name);
     return name.collectionGroupId === row.collectionGroup && name.fieldPath === row.fieldPath;
   };
-  const deployed = spec.indexes.every(row => indexes.some(index => api.indexMatchesSpec(index, row, edition)))
-    && spec.fieldOverrides.every(row => fields.some(field => api.fieldMatchesSpec(field, row)));
-  return deployed && (retained || indexes.every(index => spec.indexes.some(row => api.indexMatchesSpec(index, row, edition)))
-    && fields.every(field => spec.fieldOverrides.some(row => named(field, row))));
+  const deployed =
+    spec.indexes.every((row) => indexes.some((index) => api.indexMatchesSpec(index, row, edition))) &&
+    spec.fieldOverrides.every((row) => fields.some((field) => api.fieldMatchesSpec(field, row)));
+  return (
+    deployed &&
+    (retained ||
+      (indexes.every((index) => spec.indexes.some((row) => api.indexMatchesSpec(index, row, edition))) &&
+        fields.every((field) => spec.fieldOverrides.some((row) => named(field, row)))))
+  );
 }
 
 // Every live index and field override, as the Firestore Admin API lists them across pages. `read(path)` answers one
@@ -108,29 +141,53 @@ export async function readIndexInventory(read) {
   const all = async (path, key) => {
     const rows = [];
     for (let page = ""; page !== undefined;) {
-      const answer = await read(`${path}${page ? `${path.includes("?") ? "&" : "?"}pageToken=${encodeURIComponent(page)}` : ""}`);
+      const answer = await read(
+        `${path}${page ? `${path.includes("?") ? "&" : "?"}pageToken=${encodeURIComponent(page)}` : ""}`,
+      );
       rows.push(...(answer[key] ?? []));
       page = answer.nextPageToken || undefined;
     }
     return rows;
   };
   const overrides = encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*");
-  return { indexes: await all("/collectionGroups/-/indexes", "indexes"),
-    fields: (await all(`/collectionGroups/-/fields?filter=${overrides}`, "fields")).filter(field => !field.name.includes("__default__")) };
+  return {
+    indexes: await all("/collectionGroups/-/indexes", "indexes"),
+    fields: (await all(`/collectionGroups/-/fields?filter=${overrides}`, "fields")).filter(
+      (field) => !field.name.includes("__default__"),
+    ),
+  };
 }
 
 export function functionTargets(names, codebase) {
   if (!names.length) throw new Error("The source exports no Function");
-  return names.map(name => codebase === "default" ? `functions:${name}` : `functions:${codebase}:${name}`).join(",");
+  return names
+    .map((name) => (codebase === "default" ? `functions:${name}` : `functions:${codebase}:${name}`))
+    .join(",");
 }
 
-const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
+const askedToDelete =
+  /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
-export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), changed, deploy,
-  wait, say = console.log }) {
+export async function deployFirebase({
+  project,
+  config,
+  dev,
+  codebase,
+  exported,
+  selected = null,
+  rules = rulesTargets(dev),
+  changed,
+  deploy,
+  wait,
+  say = console.log,
+}) {
   if (rules.length) {
     await repeating(rules.join(","));
-    await readBackWrite(`Firebase ${rules.join(", ")}`, async () => (await changed(rules)).length ? undefined : true, { wait });
+    await readBackWrite(
+      `Firebase ${rules.join(", ")}`,
+      async () => ((await changed(rules)).length ? undefined : true),
+      { wait },
+    );
     say(`Read back the live ${rules.join(", ")}: each equals its file`);
   }
   // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
@@ -140,7 +197,9 @@ export async function deployFirebase({ project, config, dev, codebase, exported,
   }
   const kept = await repeating("functions", true);
   if (kept.length) {
-    say(`Live Functions that the source does not export: ${kept.join(", ")}. They stay; each export is deployed by name.`);
+    say(
+      `Live Functions that the source does not export: ${kept.join(", ")}. They stay; each export is deployed by name.`,
+    );
     await repeating(functionTargets(exported, codebase));
   }
 
@@ -150,13 +209,17 @@ export async function deployFirebase({ project, config, dev, codebase, exported,
     for (let only = first; ;) {
       const { ok, log = "", error } = await deploy(firebaseDeployArgs({ project, config, only }));
       if (ok) return [];
-      const kept = [...(stripVTControlCharacters(log).match(askedToDelete)?.[1] ?? "").matchAll(/(\S+)\([\w-]+\)/g)].map(match => match[1]);
+      const kept = [
+        ...(stripVTControlCharacters(log).match(askedToDelete)?.[1] ?? "").matchAll(/(\S+)\([\w-]+\)/g),
+      ].map((match) => match[1]);
       // Firebase asks after a whole deploy planned its changes and before it makes any.
       if (whole && only === first && kept.length) return kept;
       const repeat = repeatAfterProviderLimit(log, only);
       if (!repeat) throw error;
       ({ only } = repeat);
-      say(`${repeat.error}\nWaiting 60 s for the provider's minute, then deploying ${repeat.left.length ? repeat.left.join(", ") : "everything again"}`);
+      say(
+        `${repeat.error}\nWaiting 60 s for the provider's minute, then deploying ${repeat.left.length ? repeat.left.join(", ") : "everything again"}`,
+      );
       await wait(60_000);
     }
   }
