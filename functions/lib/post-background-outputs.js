@@ -144,7 +144,8 @@ function dependency(document) {
       meaningfulUpdatedAt: metadata.meaningfulUpdatedAt ?? null,
     },
     taxonomyDigest: digest([metadata.categories ?? [], metadata.tags ?? []]),
-    canonicalPath: postPathForMetadata(metadata) };
+    canonicalPath: postPathForMetadata(metadata),
+  };
 }
 
 // Page authority owns the root/catalog pair. Validate the durable pair before
@@ -190,10 +191,11 @@ function validateGenerationInput(generation, task) {
   // Routes match by slug: a renderer without the Spotlight section lists a
   // labeled Post under /posts/, and one with it under /njspotlight/.
   const canonicalSlug = postSlugForPath(after.canonicalPath);
-  const current = input.routes.find(route => postSlugForPath(route.path) === canonicalSlug);
-  if (!task.contextOnly && after.visible) requireValue(current?.sourceVersion === after.sourceVersion && current.digest === after.digest);
+  const current = input.routes.find((route) => postSlugForPath(route.path) === canonicalSlug);
+  if (!task.contextOnly && after.visible)
+    requireValue(current?.sourceVersion === after.sourceVersion && current.digest === after.digest);
   for (const slug of task.contextOnly ? [] : task.dependencies.slugs) {
-    const route = input.routes.find(value => postSlugForPath(value.path) === slug);
+    const route = input.routes.find((value) => postSlugForPath(value.path) === slug);
     if (!after.visible || slug !== canonicalSlug) requireValue(!route);
   }
   return input;

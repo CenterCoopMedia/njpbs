@@ -7,7 +7,14 @@ const { contentLink } = require("./content-link");
 const { setTimeout: delay } = require("node:timers/promises");
 const { FieldValue } = require("firebase-admin/firestore");
 const { TRANSPORT, readNoBuildPostDecisionInTransaction } = require("./no-build-post-publication");
-const { isNoBuildPostId, readNoBuildPostOwner, listNoBuildPostOwners, withdrawnNoBuildPostStates, readNoBuildPostCapability, effectiveNoBuildPostState } = require("./no-build-post-ownership");
+const {
+  isNoBuildPostId,
+  readNoBuildPostOwner,
+  listNoBuildPostOwners,
+  withdrawnNoBuildPostStates,
+  readNoBuildPostCapability,
+  effectiveNoBuildPostState,
+} = require("./no-build-post-ownership");
 const { spotlightRouteFor } = require("./no-build-post-state");
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
 const { publishedBlockResourceError } = require("./published-resource-check");
@@ -162,7 +169,13 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, obs
 async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
   const path = postRoutePath(state.slug, state.spotlight === true);
   const read = async () => {
-    const response = await readPublicPostAfterRefresh(`${target.origin}${path}`, fetchPublic, signal, headers, observed);
+    const response = await readPublicPostAfterRefresh(
+      `${target.origin}${path}`,
+      fetchPublic,
+      signal,
+      headers,
+      observed,
+    );
     // A renderer activated after acceptance can serve the Post from the other
     // section of its slug. Follow that single 301 to the address it serves.
     const location = response.status === 301 && response.headers.get("location");
@@ -314,8 +327,12 @@ async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) 
       preflight: async () => {
         const owner = (await readNoBuildPostOwner({ firestore, transaction, postId: state.postId })).state;
         const serving = effectiveNoBuildPostState(owner, await readNoBuildPostCapability({ firestore, transaction }));
-        const reply = await readNoBuildPostDecisionInTransaction({ firestore, transaction,
-          path: postRoutePath(state.slug, state.spotlight === true), rendererSha: serving?.rendererSha });
+        const reply = await readNoBuildPostDecisionInTransaction({
+          firestore,
+          transaction,
+          path: postRoutePath(state.slug, state.spotlight === true),
+          rendererSha: serving?.rendererSha,
+        });
         const document = (await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data();
         if (
           reply.kind !== "post" ||
@@ -905,63 +922,131 @@ async function readTogether(items, read) {
 // owner read before the readback is judged once more against the owner read
 // after it, so a Post published or unpublished during the readback does not
 // fail the release. Static proofs keep their own expectations.
-async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, spotlight = false, candidate, admission, fetchPublic, target, headers,
-  previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT, currentState, currentSpotlight }) {
+async function verifyOwnedPostRoutes({
+  state,
+  staticProof,
+  contentRedirectUrl,
+  spotlight = false,
+  candidate,
+  admission,
+  fetchPublic,
+  target,
+  headers,
+  previousRendererSha,
+  stopped,
+  rollout = CANDIDATE_ROLLOUT,
+  currentState,
+  currentSpotlight,
+}) {
   const slugs = staticProof?.ownedSlugs ?? state.ownedSlugs;
-  let owner = state, redirect = contentRedirectUrl;
+  let owner = state,
+    redirect = contentRedirectUrl;
   // The candidate serves every owned slug of a Spotlight Post under its section.
   let section = spotlight;
   const checks = (slug, response) => {
     // New-admission selection cannot discard an already accepted route.
     // Invalid metadata still refuses visible proof; retained withdrawals stay absent.
-    const enabled = !!staticProof || !owner.visible || (candidate.noBuildPost.enabled &&
-      admission.valid);
-    const expected = !enabled ? 503 : !(staticProof?.visible ?? owner.visible) ? 410 : slug === (staticProof?.slug ?? owner.slug) ? redirect ? 302 : 200 : 308;
-    const header = name => response.headers.get(name);
-    return { expected, list: [
-      ["status", expected, response.status],
-      ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
-      ...enabled ? [
-        ["x-njpbs-content-source", staticProof ? "cms-static-return" : "cms-no-build", header("x-njpbs-content-source")],
-        ["x-njpbs-publication-operation", owner.operationId, header("x-njpbs-publication-operation")],
-        ["x-njpbs-source-version", String(staticProof?.sourceVersion ?? owner.sourceVersion), header("x-njpbs-source-version")],
-        ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
-      ] : [],
-      ...enabled && !staticProof ? [["x-njpbs-admission-revision", String(admission.admissionRevision ?? "unavailable"), header("x-njpbs-admission-revision")]] : [],
-      ...expected === 308 ? [["location", postRoutePath(staticProof?.slug ?? owner.slug, section), header("location")]] : [],
-      ...expected === 302 ? [["location", redirect, header("location")], ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
-    ] };
+    const enabled = !!staticProof || !owner.visible || (candidate.noBuildPost.enabled && admission.valid);
+    const expected = !enabled
+      ? 503
+      : !(staticProof?.visible ?? owner.visible)
+        ? 410
+        : slug === (staticProof?.slug ?? owner.slug)
+          ? redirect
+            ? 302
+            : 200
+          : 308;
+    const header = (name) => response.headers.get(name);
+    return {
+      expected,
+      list: [
+        ["status", expected, response.status],
+        ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
+        ...(enabled
+          ? [
+              [
+                "x-njpbs-content-source",
+                staticProof ? "cms-static-return" : "cms-no-build",
+                header("x-njpbs-content-source"),
+              ],
+              ["x-njpbs-publication-operation", owner.operationId, header("x-njpbs-publication-operation")],
+              [
+                "x-njpbs-source-version",
+                String(staticProof?.sourceVersion ?? owner.sourceVersion),
+                header("x-njpbs-source-version"),
+              ],
+              ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
+            ]
+          : []),
+        ...(enabled && !staticProof
+          ? [
+              [
+                "x-njpbs-admission-revision",
+                String(admission.admissionRevision ?? "unavailable"),
+                header("x-njpbs-admission-revision"),
+              ],
+            ]
+          : []),
+        ...(expected === 308
+          ? [["location", postRoutePath(staticProof?.slug ?? owner.slug, section), header("location")]]
+          : []),
+        ...(expected === 302
+          ? [
+              ["location", redirect, header("location")],
+              ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")],
+            ]
+          : []),
+      ],
+    };
   };
   // A newer owner is read in full again: it can own more routes (a slug
   // change) or turn an already read alias back into its canonical route.
   const read = new Set();
   for (let slug; (slug = (staticProof ? slugs : owner.ownedSlugs).find((next) => !read.has(next))) !== undefined;) {
     read.add(slug);
-    await judgeCandidateAnswer({ url: `${target.origin}${postRoutePath(slug, section)}?cms-code=${candidate.workerVersionId}`,
-      fetchPublic, headers, candidate, previousRendererSha, stopped, rollout }, async response => {
-    let judged = checks(slug, response);
-    if (firstMismatch(judged.list) && currentState && !staticProof) {
-      const current = await currentState();
-      if (current?.operationId && current.mode !== "static" && current.ownedSlugs.includes(slug) &&
-          (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)) {
-        owner = current;
-        redirect = current.contentRedirectUrl;
-        const currentSection = Boolean(await currentSpotlight?.());
-        read.clear();
-        if (currentSection !== section) {
-          // The answer came from the old section address; read this slug again at the new one.
-          section = currentSection;
-          await response.body?.cancel();
-          return;
+    await judgeCandidateAnswer(
+      {
+        url: `${target.origin}${postRoutePath(slug, section)}?cms-code=${candidate.workerVersionId}`,
+        fetchPublic,
+        headers,
+        candidate,
+        previousRendererSha,
+        stopped,
+        rollout,
+      },
+      async (response) => {
+        let judged = checks(slug, response);
+        if (firstMismatch(judged.list) && currentState && !staticProof) {
+          const current = await currentState();
+          if (
+            current?.operationId &&
+            current.mode !== "static" &&
+            current.ownedSlugs.includes(slug) &&
+            (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)
+          ) {
+            owner = current;
+            redirect = current.contentRedirectUrl;
+            const currentSection = Boolean(await currentSpotlight?.());
+            read.clear();
+            if (currentSection !== section) {
+              // The answer came from the old section address; read this slug again at the new one.
+              section = currentSection;
+              await response.body?.cancel();
+              return;
+            }
+            read.add(slug);
+            judged = checks(slug, response);
+          }
         }
-        read.add(slug);
-        judged = checks(slug, response);
-      }
-    }
-    await refuseFirstMismatch(response, `The public candidate did not preserve its instant Post routes (${postRoutePath(slug, section)})`, judged.list);
-    if (judged.expected === 200) await verifyPublicHtml(response);
-    else await response.body?.cancel();
-    });
+        await refuseFirstMismatch(
+          response,
+          `The public candidate did not preserve its instant Post routes (${postRoutePath(slug, section)})`,
+          judged.list,
+        );
+        if (judged.expected === 200) await verifyPublicHtml(response);
+        else await response.body?.cancel();
+      },
+    );
   }
 }
 
@@ -1061,15 +1146,26 @@ async function verifyNoBuildPostPublicRoute({
           ? state.staticProof
           : null;
     let contentRedirectUrl = state.contentRedirectUrl;
-    const readMetadata = async () => (await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {};
+    const readMetadata = async () =>
+      (await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {};
     if (staticProof) {
-      const link = staticProof.visible ? contentLink(await readMetadata(), postRoutePath(staticProof.slug, false)) : null;
+      const link = staticProof.visible
+        ? contentLink(await readMetadata(), postRoutePath(staticProof.slug, false))
+        : null;
       contentRedirectUrl = link?.external ? link.href : undefined;
     }
     const currentSpotlight = async () => spotlightRouteFor(candidate.noBuildPost, await readMetadata());
-    await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl,
-      spotlight: (staticProof?.visible ?? state.visible) && await currentSpotlight(), currentSpotlight,
-      currentState: async () => (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state });
+    await verifyOwnedPostRoutes({
+      ...options,
+      stopped,
+      state,
+      staticProof,
+      contentRedirectUrl,
+      spotlight: (staticProof?.visible ?? state.visible) && (await currentSpotlight()),
+      currentSpotlight,
+      currentState: async () =>
+        (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state,
+    });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
   };
   await readTogether(owners, async ({ state }, stopped) => {

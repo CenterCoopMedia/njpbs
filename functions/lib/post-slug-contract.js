@@ -54,7 +54,9 @@ function isPostRouteSlug(value) {
 const SPOTLIGHT_POST_ROUTE_BASE = "/njspotlight/";
 
 function isSpotlightPostRoute(metadata) {
-  return metadata?.spotlightNews === true && metadata.spotlightArchive !== true && isServerMintableSlugShape(metadata.slug);
+  return (
+    metadata?.spotlightNews === true && metadata.spotlightArchive !== true && isServerMintableSlugShape(metadata.slug)
+  );
 }
 
 function postRoutePath(slug, spotlight) {
@@ -69,7 +71,9 @@ function postPathForMetadata(metadata) {
 }
 
 function postRoutePaths(slug) {
-  return isSpanishPostSlug(slug) ? [postRoutePath(slug, false)] : [postRoutePath(slug, false), postRoutePath(slug, true)];
+  return isSpanishPostSlug(slug)
+    ? [postRoutePath(slug, false)]
+    : [postRoutePath(slug, false), postRoutePath(slug, true)];
 }
 
 function postSlugForPath(path) {

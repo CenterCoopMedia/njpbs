@@ -84,7 +84,7 @@ async function prepareDatasetUsageWrites({
           typeof snapshot.metadata?.title === "string" ? snapshot.metadata.title.slice(0, 300) : "Published content",
         publicPath:
           collection === "cmsPosts"
-            ? postRoutePath(snapshot.metadata.slug)
+            ? postPathForMetadata(snapshot.metadata)
             : require("./public-page-contract").publicPagePath(documentId, snapshot.metadata),
         operationId,
         ownerSnapshotDigest,
@@ -99,15 +99,6 @@ async function prepareDatasetUsageWrites({
         state: "published",
       });
     }
-    const identity = { collection, documentId, blockId: block.id };
-    rows.set(useId(identity), { schemaVersion: 1, ...identity, datasetId: binding.datasetId,
-      ownerTitle: typeof snapshot.metadata?.title === "string" ? snapshot.metadata.title.slice(0, 300) : "Published content",
-      publicPath: collection === "cmsPosts" ? postPathForMetadata(snapshot.metadata) : require("./public-page-contract").publicPagePath(documentId, snapshot.metadata),
-      operationId, ownerSnapshotDigest, editorialSnapshotDigest: editorialDigest,
-      releasePolicy: block.data.version.mode, releaseId: binding.releaseId, revision: binding.revision,
-      approvedDigest: binding.digest, sourceVersion: snapshot.sourceVersion, snapshotDigest: digest(snapshot),
-      datasetFiguresDigest: digest(snapshot.datasetFigures), state: "published" });
-  }
   // Bound the fan-out at admission, including uses on other owners. Concurrent
   // publishers conflict on each dataset record read and versioned usage counter.
   const datasetIds = [
