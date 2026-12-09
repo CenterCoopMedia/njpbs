@@ -9,32 +9,47 @@ function fixture() {
   const uid = crypto.randomUUID();
   const worker = createCmsApiHandler({
     now: () => nowMs,
-    verifyToken: async token => ({ uid: token }),
+    verifyToken: async (token) => ({ uid: token }),
     fetchOrigin: async (_url, init) => {
       const body = JSON.parse(new TextDecoder().decode(init?.body as ArrayBuffer));
       upstreamBodies.push(body);
       // A missing epoch returns a cheap invalidation, requiring a manifest.
-      return Response.json(body.action === "check"
-        ? { schema: 1, unchanged: false, freshnessMs: 60_000 }
-        : { schema: 1, initializing: true, shards: [], tombstones: [] });
+      return Response.json(
+        body.action === "check"
+          ? { schema: 1, unchanged: false, freshnessMs: 60_000 }
+          : { schema: 1, initializing: true, shards: [], tombstones: [] },
+      );
     },
   });
-  const bindings: CmsApiEnv = { ...env, PREVIEW_RENDERER: undefined,
-    ALLOW_LOCAL_ORIGINS: "false", CMS_EDGE_ORIGIN_SECRET: "test-edge-secret" };
+  const bindings: CmsApiEnv = {
+    ...env,
+    PREVIEW_RENDERER: undefined,
+    ALLOW_LOCAL_ORIGINS: "false",
+    CMS_EDGE_ORIGIN_SECRET: "test-edge-secret",
+  };
   return {
     upstreamBodies,
-    advance: (milliseconds: number) => { nowMs += milliseconds; },
-    send: (action: string, actor = uid) => worker.fetch(new Request(
-      "https://api.example.org/cmsGetVideoSearchCorpus", {
-        method: "POST", headers: { authorization: `Bearer ${actor}`,
-          "cf-connecting-ip": ip, "content-type": "application/json" },
-        body: JSON.stringify({ sourceId: "video-library", action }),
-      }), bindings),
+    advance: (milliseconds: number) => {
+      nowMs += milliseconds;
+    },
+    send: (action: string, actor = uid) =>
+      worker.fetch(
+        new Request("https://api.example.org/cmsGetVideoSearchCorpus", {
+          method: "POST",
+          headers: { authorization: `Bearer ${actor}`, "cf-connecting-ip": ip, "content-type": "application/json" },
+          body: JSON.stringify({ sourceId: "video-library", action }),
+        }),
+        bindings,
+      ),
   };
 }
 
-beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => undefined); });
-afterEach(() => { vi.restoreAllMocks(); });
+beforeEach(() => {
+  vi.spyOn(console, "log").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("video search manifest work budget", () => {
   it("allows entry and two conflict retries, then refuses scans until refill", async () => {
@@ -49,8 +64,13 @@ describe("video search manifest work budget", () => {
     expect((await api.send("shards")).status).toBe(200);
     api.advance(60_000);
     expect((await api.send("manifest")).status).toBe(200);
-    expect(api.upstreamBodies.map(body => body.action)).toEqual([
-      "manifest", "manifest", "manifest", "check", "shards", "manifest",
+    expect(api.upstreamBodies.map((body) => body.action)).toEqual([
+      "manifest",
+      "manifest",
+      "manifest",
+      "check",
+      "shards",
+      "manifest",
     ]);
   });
 
@@ -60,7 +80,7 @@ describe("video search manifest work budget", () => {
     expect(await check.json()).toMatchObject({ unchanged: false });
     for (let index = 0; index < 3; index++) expect((await api.send("manifest")).status).toBe(200);
     expect((await api.send("manifest")).status).toBe(429);
-    expect(api.upstreamBodies.map(body => body.action)).toEqual(["check", "manifest", "manifest", "manifest"]);
+    expect(api.upstreamBodies.map((body) => body.action)).toEqual(["check", "manifest", "manifest", "manifest"]);
   });
 
   it("shares a bounded IP budget across accounts and refills one scan per 15 seconds", async () => {

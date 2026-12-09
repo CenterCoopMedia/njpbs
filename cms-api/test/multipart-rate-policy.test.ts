@@ -63,14 +63,16 @@ describe("source multipart rate policy", () => {
   it("sustains four part-sign batches per second", async () => {
     const results = [];
     for (let second = 0; second < 60; second += 1) {
-      results.push(...await Promise.all(
-        Array.from({ length: 4 }, () =>
-          limiter("sustained-part-signing").consume({
-            ...RATE_POLICIES.multipartControl.actor,
-            nowMs: 10_000 + second * 1_000,
-          }),
-        ),
-      ));
+      results.push(
+        ...(await Promise.all(
+          Array.from({ length: 4 }, () =>
+            limiter("sustained-part-signing").consume({
+              ...RATE_POLICIES.multipartControl.actor,
+              nowMs: 10_000 + second * 1_000,
+            }),
+          ),
+        )),
+      );
     }
 
     expect(results.every((result) => result.allowed)).toBe(true);
@@ -81,25 +83,41 @@ describe("image byte admission through the Worker and real limiter", () => {
   it("does not earn refill twice when an older upload resumes after a newer request", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     let now = 0;
-    const worker = createCmsApiHandler({ now: () => now,
+    const worker = createCmsApiHandler({
+      now: () => now,
       verifyToken: async () => ({ uid: "interleaved-image-uploads" }),
       fetchOrigin: async () => Response.json({ success: true }),
     });
-    const environment = { ...env, FIREBASE_PROJECT_ID: "demo-njpbs",
-      FUNCTIONS_ORIGIN: "https://origin.example.test", CMS_EDGE_ORIGIN_SECRET: "synthetic-edge",
+    const environment = {
+      ...env,
+      FIREBASE_PROJECT_ID: "demo-njpbs",
+      FUNCTIONS_ORIGIN: "https://origin.example.test",
+      CMS_EDGE_ORIGIN_SECRET: "synthetic-edge",
     } as unknown as CmsApiEnv;
     function request(body: BodyInit) {
       return new Request("https://cms-api.njpbs.org/cmsUploadMedia", {
-        method: "POST", body, headers: { authorization: "Bearer synthetic-token",
-          "cf-connecting-ip": "203.0.113.93", "content-type": "multipart/form-data; boundary=fixture" },
+        method: "POST",
+        body,
+        headers: {
+          authorization: "Bearer synthetic-token",
+          "cf-connecting-ip": "203.0.113.93",
+          "content-type": "multipart/form-data; boundary=fixture",
+        },
       });
     }
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     let reading!: () => void;
-    const firstRead = new Promise<void>(resolve => { reading = resolve; });
+    const firstRead = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
     const body = new ReadableStream<Uint8Array>({
-      start(value) { controller = value; controller.enqueue(new Uint8Array(2 * 1024 * 1024)); },
-      pull() { reading(); },
+      start(value) {
+        controller = value;
+        controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+      },
+      pull() {
+        reading();
+      },
     });
     const older = worker.fetch(request(body), environment);
     await firstRead;
@@ -113,38 +131,52 @@ describe("image byte admission through the Worker and real limiter", () => {
       outcomes.push((await worker.fetch(request("small"), environment)).status);
     }
     // 40 initial units + one refill - two units for A - one for B = 38.
-    expect(outcomes.filter(status => status === 200)).toHaveLength(38);
+    expect(outcomes.filter((status) => status === 200)).toHaveLength(38);
     expect(outcomes.at(-1)).toBe(429);
   });
 
   it.each(["cmsUploadMedia", "cmsReplaceMediaBinary"])(
     "bounds chunked %s before forwarding and preserves a small photo batch",
-    async endpoint => {
+    async (endpoint) => {
       vi.spyOn(console, "log").mockImplementation(() => undefined);
       const fetchOrigin = vi.fn<typeof fetch>(async (_url, init) =>
-        Response.json({ received: (init?.body as ArrayBuffer).byteLength }));
+        Response.json({ received: (init?.body as ArrayBuffer).byteLength }),
+      );
       let now = 1_000;
-      const worker = createCmsApiHandler({ fetchOrigin, now: () => now,
-        verifyToken: async () => ({ uid: `byte-admission-${endpoint}` }) });
-      const environment = { ...env, FIREBASE_PROJECT_ID: "demo-njpbs",
-        FUNCTIONS_ORIGIN: "https://origin.example.test", CMS_EDGE_ORIGIN_SECRET: "synthetic-edge",
+      const worker = createCmsApiHandler({
+        fetchOrigin,
+        now: () => now,
+        verifyToken: async () => ({ uid: `byte-admission-${endpoint}` }),
+      });
+      const environment = {
+        ...env,
+        FIREBASE_PROJECT_ID: "demo-njpbs",
+        FUNCTIONS_ORIGIN: "https://origin.example.test",
+        CMS_EDGE_ORIGIN_SECRET: "synthetic-edge",
       } as unknown as CmsApiEnv;
       let cancelled = false;
       function request(bytes: number) {
         let remaining = bytes;
         return new Request(`https://cms-api.njpbs.org/${endpoint}`, {
           method: "POST",
-          headers: { authorization: "Bearer synthetic-token",
+          headers: {
+            authorization: "Bearer synthetic-token",
             "cf-connecting-ip": endpoint === "cmsUploadMedia" ? "203.0.113.91" : "203.0.113.92",
-            "content-type": "multipart/form-data; boundary=fixture" },
+            "content-type": "multipart/form-data; boundary=fixture",
+          },
           body: new ReadableStream<Uint8Array>({
             pull(controller) {
-              if (!remaining) { controller.close(); return; }
+              if (!remaining) {
+                controller.close();
+                return;
+              }
               const size = Math.min(remaining, 1024 * 1024);
               controller.enqueue(new Uint8Array(size));
               remaining -= size;
             },
-            cancel() { cancelled = true; },
+            cancel() {
+              cancelled = true;
+            },
           }),
         });
       }

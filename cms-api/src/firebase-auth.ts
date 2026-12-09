@@ -1,14 +1,7 @@
-import {
-  createRemoteJWKSet,
-  errors,
-  jwtVerify,
-  type JWTVerifyGetKey,
-} from "jose";
+import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 const FIREBASE_JWKS = createRemoteJWKSet(
-  new URL(
-    "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-  ),
+  new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"),
   {
     cacheMaxAge: 60 * 60 * 1_000,
     cooldownDuration: 5 * 60 * 1_000,
@@ -21,7 +14,10 @@ const FIREBASE_JWKS = createRemoteJWKSet(
 export const MAX_SESSION_AGE_SECONDS = 60 * 24 * 60 * 60;
 
 export class FirebaseTokenError extends Error {
-  constructor(message = "Invalid or expired authentication token", readonly reason?: "token_expired") {
+  constructor(
+    message = "Invalid or expired authentication token",
+    readonly reason?: "token_expired",
+  ) {
     super(message);
     this.name = "FirebaseTokenError";
   }
@@ -41,8 +37,8 @@ export async function verifyFirebaseIdToken(
     const getKey: JWTVerifyGetKey = async (header, jwt) => {
       // A warm remote set skips the network for an unknown key during cooldown.
       // That miss cannot establish that a newly rotated signing key is invalid.
-      const unchecked = "fresh" in keySet && keySet.fresh === true &&
-        "coolingDown" in keySet && keySet.coolingDown === true;
+      const unchecked =
+        "fresh" in keySet && keySet.fresh === true && "coolingDown" in keySet && keySet.coolingDown === true;
       try {
         return await keySet(header, jwt);
       } catch (error) {
@@ -60,17 +56,10 @@ export async function verifyFirebaseIdToken(
       issuer: `https://securetoken.google.com/${projectId}`,
       requiredClaims: ["sub", "iat", "exp", "auth_time"],
     });
-    if (
-      typeof payload.sub !== "string" ||
-      payload.sub.length === 0 ||
-      payload.sub.length > 128
-    ) {
+    if (typeof payload.sub !== "string" || payload.sub.length === 0 || payload.sub.length > 128) {
       throw new FirebaseTokenError();
     }
-    if (
-      typeof payload.auth_time !== "number" ||
-      payload.auth_time > Math.floor(currentDate.getTime() / 1_000) + 5
-    ) {
+    if (typeof payload.auth_time !== "number" || payload.auth_time > Math.floor(currentDate.getTime() / 1_000) + 5) {
       throw new FirebaseTokenError();
     }
     // A studio connector holds a server-issued device identity, not a staff sign-in. Its refresh
@@ -81,14 +70,14 @@ export async function verifyFirebaseIdToken(
     ) {
       throw new FirebaseTokenError();
     }
-    if (
-      typeof payload.iat !== "number" ||
-      payload.iat > Math.floor(currentDate.getTime() / 1_000) + 5
-    ) {
+    if (typeof payload.iat !== "number" || payload.iat > Math.floor(currentDate.getTime() / 1_000) + 5) {
       throw new FirebaseTokenError();
     }
-    return { uid: payload.sub, authTime: payload.auth_time,
-      ...(typeof payload.liveProductionDeviceId === "string" ? { deviceIdentity: true as const } : {}) };
+    return {
+      uid: payload.sub,
+      authTime: payload.auth_time,
+      ...(typeof payload.liveProductionDeviceId === "string" ? { deviceIdentity: true as const } : {}),
+    };
   } catch (error) {
     if (error instanceof FirebaseTokenError) throw error;
     if (error instanceof errors.JWTExpired) throw new FirebaseTokenError(undefined, "token_expired");
@@ -103,7 +92,8 @@ export async function verifyFirebaseIdToken(
       error instanceof errors.JWKSMultipleMatchingKeys ||
       error instanceof errors.JWSSignatureVerificationFailed ||
       error instanceof errors.JWKSNoMatchingKey
-    ) throw new FirebaseTokenError();
+    )
+      throw new FirebaseTokenError();
     throw error;
   }
 }

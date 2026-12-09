@@ -14,48 +14,69 @@ import type { ReleaseAdmissionReply } from "../../workers/src/public-release-rat
 import type { CodePostReply } from "../../packages/content-core/src/code-post-context";
 import { handlePrivateRecordCode, type RecordCodeBinding } from "./record-code";
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { LiveProductionRelay, LIVE_STREAM_PATH, streamBinding, readLiveReply, isLiveCommandRequest } from "./live-production-relay";
+import {
+  LiveProductionRelay,
+  LIVE_STREAM_PATH,
+  streamBinding,
+  readLiveReply,
+  isLiveCommandRequest,
+} from "./live-production-relay";
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
 import { endpointPolicy, RATE_POLICIES, type RateClass } from "./config";
 import { cmsReaderVersion, dispatchCmsReaderMount, READER_POLICY } from "./cms-reader-mount";
 import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
+import { FirebaseTokenError, verifyFirebaseIdToken } from "./firebase-auth";
+import { CmsRateLimiter, type ConsumeResult } from "./rate-limiter";
 import {
-  FirebaseTokenError,
-  verifyFirebaseIdToken,
-} from "./firebase-auth";
-import {
-  CmsRateLimiter,
-  type ConsumeResult,
-} from "./rate-limiter";
-import { PUBLIC_CONTENT_FUNCTION, PublicContentRpcError, boundedJson, fetchPublicPageProjection, type PublicPageProjection } from "./public-page-projection";
+  PUBLIC_CONTENT_FUNCTION,
+  PublicContentRpcError,
+  boundedJson,
+  fetchPublicPageProjection,
+  type PublicPageProjection,
+} from "./public-page-projection";
 import type { DatasetDownloadReply } from "../../packages/content-core/src/dataset-downloads";
-import { datasetReleaseDownloadable, isDatasetDownloadRequest, type DatasetDownloadRequest } from "../../packages/content-core/src/datasets";
+import {
+  datasetReleaseDownloadable,
+  isDatasetDownloadRequest,
+  type DatasetDownloadRequest,
+} from "../../packages/content-core/src/datasets";
 import { isDatasetPublicProjection } from "../../packages/content-core/src/data-figure-render";
 
 export { CmsRateLimiter, LiveProductionRelay };
 
-export type CmsApiEnv = PreviewPairWakeEnvironment & Omit<Env, "ALLOW_LOCAL_ORIGINS" | "CMS_BYLINE_EDGE_ENABLED" | "RATE_LIMITERS" | "PREVIEW_RENDERER" | "FIREBASE_PROJECT_ID" | "FUNCTIONS_ORIGIN" | "LIVE_PRODUCTION_RELAYS" | "LIVE_PRODUCTION_STREAM_ENABLED"> & {
-  ALLOW_LOCAL_ORIGINS: string;
-  CMS_DEPLOYMENT_ENVIRONMENT?: string;
-  CMS_DEV_REPORT_INTAKE_MODE?: string;
-  PUBLIC_RELEASE_READERS_ENABLED?: string;
-  PUBLIC_RELEASE_RATE_CONTROLS_ENABLED?: string;
-  CMS_READER_BRIDGE_ENABLED?: string;
-  CMS_READER_BRIDGE_OPERATION_ID?: string;
-  CMS_API_WORKER_VERSION?: { id: string };
-  FIREBASE_PROJECT_ID: string;
-  FUNCTIONS_ORIGIN: string;
-  ADMIN_ORIGIN?: string;
-  CMS_EDGE_ORIGIN_SECRET: string;
-  CMS_BYLINE_EDGE_ENABLED?: string;
-  FIREBASE_WEB_API_KEY?: string;
-  RATE_LIMITERS: DurableObjectNamespace<CmsRateLimiter>;
-  LIVE_PRODUCTION_RELAYS?: DurableObjectNamespace<LiveProductionRelay>;
-  LIVE_PRODUCTION_STREAM_ENABLED?: string;
-  PREVIEW_RENDERER?: { wake(rendererSha: string, requestId?: string): Promise<void> } & RecordCodeBinding;
-};
+export type CmsApiEnv = PreviewPairWakeEnvironment &
+  Omit<
+    Env,
+    | "ALLOW_LOCAL_ORIGINS"
+    | "CMS_BYLINE_EDGE_ENABLED"
+    | "RATE_LIMITERS"
+    | "PREVIEW_RENDERER"
+    | "FIREBASE_PROJECT_ID"
+    | "FUNCTIONS_ORIGIN"
+    | "LIVE_PRODUCTION_RELAYS"
+    | "LIVE_PRODUCTION_STREAM_ENABLED"
+  > & {
+    ALLOW_LOCAL_ORIGINS: string;
+    CMS_DEPLOYMENT_ENVIRONMENT?: string;
+    CMS_DEV_REPORT_INTAKE_MODE?: string;
+    PUBLIC_RELEASE_READERS_ENABLED?: string;
+    PUBLIC_RELEASE_RATE_CONTROLS_ENABLED?: string;
+    CMS_READER_BRIDGE_ENABLED?: string;
+    CMS_READER_BRIDGE_OPERATION_ID?: string;
+    CMS_API_WORKER_VERSION?: { id: string };
+    FIREBASE_PROJECT_ID: string;
+    FUNCTIONS_ORIGIN: string;
+    ADMIN_ORIGIN?: string;
+    CMS_EDGE_ORIGIN_SECRET: string;
+    CMS_BYLINE_EDGE_ENABLED?: string;
+    FIREBASE_WEB_API_KEY?: string;
+    RATE_LIMITERS: DurableObjectNamespace<CmsRateLimiter>;
+    LIVE_PRODUCTION_RELAYS?: DurableObjectNamespace<LiveProductionRelay>;
+    LIVE_PRODUCTION_STREAM_ENABLED?: string;
+    PREVIEW_RENDERER?: { wake(rendererSha: string, requestId?: string): Promise<void> } & RecordCodeBinding;
+  };
 
 interface HandlerDependencies {
   fetchOrigin?: typeof fetch;
@@ -66,13 +87,14 @@ interface HandlerDependencies {
 
 // The gateway checks this tuple over RPC before trusting the dev binding.
 function staffSiteEnvironment(env: CmsApiEnv): "production" | "development" | null {
-  const dev = env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
-    env.FIREBASE_PROJECT_ID === "njpbs-site-dev";
+  const dev = env.CMS_DEPLOYMENT_ENVIRONMENT === "development" || env.FIREBASE_PROJECT_ID === "njpbs-site-dev";
   if (!dev) return "production";
   return env.CMS_DEPLOYMENT_ENVIRONMENT === "development" &&
     env.FIREBASE_PROJECT_ID === "njpbs-site-dev" &&
     env.FUNCTIONS_ORIGIN === "https://us-central1-njpbs-site-dev.cloudfunctions.net" &&
-    env.ADMIN_ORIGIN === "https://dev-admin.example.org" ? "development" : null;
+    env.ADMIN_ORIGIN === "https://dev-admin.example.org"
+    ? "development"
+    : null;
 }
 
 export async function validateStaffSiteAccess(
@@ -83,8 +105,14 @@ export async function validateStaffSiteAccess(
   preview?: { schemaVersion: 1; queueId: string; persistent: boolean },
 ): Promise<number> {
   if (staffSiteEnvironment(env) === null) return 503;
-  if (preview && (preview.schemaVersion !== 1 || typeof preview.queueId !== "string" || !/^[A-Za-z0-9]{20}$/.test(preview.queueId) ||
-      typeof preview.persistent !== "boolean")) return 404;
+  if (
+    preview &&
+    (preview.schemaVersion !== 1 ||
+      typeof preview.queueId !== "string" ||
+      !/^[A-Za-z0-9]{20}$/.test(preview.queueId) ||
+      typeof preview.persistent !== "boolean")
+  )
+    return 404;
   if (!/^[A-Za-z0-9._-]{1,3500}$/.test(token)) return 401;
   if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) return 503;
   const now = (deps.now ?? Date.now)();
@@ -130,25 +158,59 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     return validateStaffSiteAccess(this.env, token, ip);
   }
 
-  async validatePreviewAccess(token: string, ip: string,
-    target: { schemaVersion: 1; queueId: string; persistent: boolean }): Promise<number> {
+  async validatePreviewAccess(
+    token: string,
+    ip: string,
+    target: { schemaVersion: 1; queueId: string; persistent: boolean },
+  ): Promise<number> {
     // Missing identity must never fall through to generic admission.
     if (!target) return 404;
     return validateStaffSiteAccess(this.env, token, ip, {}, target);
   }
 }
 
-export type NoBuildPostReadOptions = { buildBatchId: string; versionId: string } |
-  { withdrawalCatalog?: true; withdrawnAddresses?: true; meaningWithdrawalSources?: true; retainedAggregate?: true };
+export type NoBuildPostReadOptions =
+  | { buildBatchId: string; versionId: string }
+  | { withdrawalCatalog?: true; withdrawnAddresses?: true; meaningWithdrawalSources?: true; retainedAggregate?: true };
 
 export interface NoBuildPostReply {
-  kind: "pass" | "post" | "alias" | "gone" | "receipts" | "partial-receipts" | "background" | "record" | "baseline-probe" | "static";
-  receipt?: { schemaVersion: 1; postId: string; operationId: string; rendererSha: string;
-    sourceVersion: number; slug: string; ownedSlugs: string[]; generation: number; visible: boolean; contextDigest: string;
-    admissionRevision?: number | null; snapshotDigest?: string; datasetFiguresDigest?: string; contentRedirectUrl?: string; mode?: "static" };
-  catalog?: { schemaVersion: 1; rendererSha: string; generation: number; contextDigest: string;
-    admissionRevision: number; posts: NonNullable<NoBuildPostReply["receipt"]>[];
-    refusedPosts?: { postId: string; ownedSlugs: string[] }[] };
+  kind:
+    | "pass"
+    | "post"
+    | "alias"
+    | "gone"
+    | "receipts"
+    | "partial-receipts"
+    | "background"
+    | "record"
+    | "baseline-probe"
+    | "static";
+  receipt?: {
+    schemaVersion: 1;
+    postId: string;
+    operationId: string;
+    rendererSha: string;
+    sourceVersion: number;
+    slug: string;
+    ownedSlugs: string[];
+    generation: number;
+    visible: boolean;
+    contextDigest: string;
+    admissionRevision?: number | null;
+    snapshotDigest?: string;
+    datasetFiguresDigest?: string;
+    contentRedirectUrl?: string;
+    mode?: "static";
+  };
+  catalog?: {
+    schemaVersion: 1;
+    rendererSha: string;
+    generation: number;
+    contextDigest: string;
+    admissionRevision: number;
+    posts: NonNullable<NoBuildPostReply["receipt"]>[];
+    refusedPosts?: { postId: string; ownedSlugs: string[] }[];
+  };
   staticFile?: { path: string; bytes: number; digest: string } | null;
   published?: unknown;
   location?: string;
@@ -161,42 +223,90 @@ export interface NoBuildPostReply {
 
 export interface NoBuildPageReply {
   decisionCacheUntil?: number;
-  kind: "pass" | "page" | "alias" | "gone" | "home-sources" | "context-page" | "context-home-sources" | "redirect" | "schedule-export" | "schedule-unavailable";
+  kind:
+    | "pass"
+    | "page"
+    | "alias"
+    | "gone"
+    | "home-sources"
+    | "context-page"
+    | "context-home-sources"
+    | "redirect"
+    | "schedule-export"
+    | "schedule-unavailable";
   path?: string;
   pageId?: "schedule" | "live";
   // Imported from the type-only module: the packet module that also exports this
   // type reaches PDF code this package does not install.
   scheduleReceipt?: import("../../site/src/lib/page-schedule-receipt").PageScheduleReceipt;
   bytes?: string;
-  contextReceipt?: { rendererSha: string; contextRevision: number; contextDigest: string;
-    codeGeneration: number; path: string; source: "cms" | "site"; sourceVersion?: number; contentKey?: string };
+  contextReceipt?: {
+    rendererSha: string;
+    contextRevision: number;
+    contextDigest: string;
+    codeGeneration: number;
+    path: string;
+    source: "cms" | "site";
+    sourceVersion?: number;
+    contentKey?: string;
+  };
   renderContext?: unknown;
-  receipt?: { schemaVersion: 1; pageId: string; operationId: string; rendererSha: string;
-    sourceVersion: number; snapshotDigest: string; path: string; ownedPaths: string[]; generation: number; operationGeneration?: number; codeGeneration: number;
-    visible: boolean; contextDigest: string; admissionRevision: number | null; datasetFiguresDigest?: string; homeRefreshRevision?: number };
+  receipt?: {
+    schemaVersion: 1;
+    pageId: string;
+    operationId: string;
+    rendererSha: string;
+    sourceVersion: number;
+    snapshotDigest: string;
+    path: string;
+    ownedPaths: string[];
+    generation: number;
+    operationGeneration?: number;
+    codeGeneration: number;
+    visible: boolean;
+    contextDigest: string;
+    admissionRevision: number | null;
+    datasetFiguresDigest?: string;
+    homeRefreshRevision?: number;
+  };
   location?: string;
   published?: unknown;
   homeSources?: import("../../site/src/lib/home-sources").HomeSourceSnapshot | null;
   publication?: import("../../site/src/lib/home-sources").HomeSourceSnapshot["publication"];
   needsBaseline?: boolean;
-  homeRefresh?: { schemaVersion: number; revision: number; status: string; taskPath: string;
-    sourceOperationId: string; postId: string; sourceVersion: number } | null;
+  homeRefresh?: {
+    schemaVersion: number;
+    revision: number;
+    status: string;
+    taskPath: string;
+    sourceOperationId: string;
+    postId: string;
+    sourceVersion: number;
+  } | null;
 }
 
 function pageReaderEnvironment(env: CmsApiEnv): "production" | "development" | null {
   const development = env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
   const project = development ? "njpbs-site-dev" : "njpbs-site";
   const origin = development ? "https://dev-admin.example.org" : PRODUCTION_ADMIN_ORIGIN;
-  if (env.CMS_DEPLOYMENT_ENVIRONMENT !== undefined && !["production", "development"].includes(env.CMS_DEPLOYMENT_ENVIRONMENT) ||
-      env.FIREBASE_PROJECT_ID !== project || env.FUNCTIONS_ORIGIN !== `https://us-central1-${project}.cloudfunctions.net` ||
-      (env.ADMIN_ORIGIN ?? PRODUCTION_ADMIN_ORIGIN) !== origin) return null;
+  if (
+    (env.CMS_DEPLOYMENT_ENVIRONMENT !== undefined &&
+      !["production", "development"].includes(env.CMS_DEPLOYMENT_ENVIRONMENT)) ||
+    env.FIREBASE_PROJECT_ID !== project ||
+    env.FUNCTIONS_ORIGIN !== `https://us-central1-${project}.cloudfunctions.net` ||
+    (env.ADMIN_ORIGIN ?? PRODUCTION_ADMIN_ORIGIN) !== origin
+  )
+    return null;
   return development ? "development" : "production";
 }
 
 // The runtime decompresses a gzip reply before boundedJson reads it, and the
 // decompressed size bound still applies. Gzip cuts Cloud Run egress.
-const publicDecisionHeaders = (secret: string) => ({ "content-type": "application/json",
-  "accept-encoding": "gzip", "x-njpbs-cms-edge": secret });
+const publicDecisionHeaders = (secret: string) => ({
+  "content-type": "application/json",
+  "accept-encoding": "gzip",
+  "x-njpbs-cms-edge": secret,
+});
 
 export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   /** Private service binding only. No HTTP request exposes these admissions. */
@@ -209,180 +319,336 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   async consumeReleaseProof(budgetMs: number): Promise<ReleaseAdmissionReply> {
     return this.releaseAdmission("proof", budgetMs);
   }
-  private async releaseAdmission(role: "viewer" | "authority" | "proof", budgetMs: number, ip?: string): Promise<ReleaseAdmissionReply> {
+  private async releaseAdmission(
+    role: "viewer" | "authority" | "proof",
+    budgetMs: number,
+    ip?: string,
+  ): Promise<ReleaseAdmissionReply> {
     try {
       if (!pageReaderEnvironment(this.env) || !Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 3_000) {
         const refusal = new ReleaseRateRefusal(503, 1, "malformed");
-        reportReleaseRateRefusal(role, refusal); throw refusal;
+        reportReleaseRateRefusal(role, refusal);
+        throw refusal;
       }
       await consumeReleaseRate(this.env, role, performance.now() + budgetMs, ip);
       return { status: 200 };
     } catch (error) {
-      return { status: error instanceof ReleaseRateRefusal ? error.status : 503,
-        retryAfterSeconds: error instanceof ReleaseRateRefusal ? error.retryAfterSeconds : 1 };
+      return {
+        status: error instanceof ReleaseRateRefusal ? error.status : 503,
+        retryAfterSeconds: error instanceof ReleaseRateRefusal ? error.retryAfterSeconds : 1,
+      };
     }
   }
   /** Private binding only. The default HTTP router exposes no selector mode. */
   async getReleaseSelector(budgetMs = 3_000, proof = false): Promise<SelectorReceipt> {
     const deadline = performance.now() + budgetMs;
     const environment = pageReaderEnvironment(this.env);
-    if (this.env.PUBLIC_RELEASE_READERS_ENABLED !== "true" || !environment || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
-        !Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 3_000 || typeof proof !== "boolean") throw new PublicContentRpcError("Release selector request was refused");
+    if (
+      this.env.PUBLIC_RELEASE_READERS_ENABLED !== "true" ||
+      !environment ||
+      !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+      !Number.isSafeInteger(budgetMs) ||
+      budgetMs < 1 ||
+      budgetMs > 3_000 ||
+      typeof proof !== "boolean"
+    )
+      throw new PublicContentRpcError("Release selector request was refused");
     await consumeReleaseRate(this.env, proof ? "proof" : "rpc", deadline);
     const remaining = Math.floor(deadline - performance.now());
     if (remaining < 1) throw new PublicContentRpcError("Release selector is unavailable");
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET), redirect: "manual",
-      body: JSON.stringify({ mode: "release-selector-v2" }), signal: AbortSignal.timeout(remaining),
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      redirect: "manual",
+      body: JSON.stringify({ mode: "release-selector-v2" }),
+      signal: AbortSignal.timeout(remaining),
     });
     if (!response.ok) throw new PublicContentRpcError("Release selector is unavailable");
     return parseSelectorReceipt(await boundedJson(response, 32 * 1024), environment);
   }
 
   async getNoBuildCodePost(path: string, rendererSha: string, method = "GET"): Promise<CodePostReply> {
-    if (!pageReaderEnvironment(this.env) || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
-        typeof path !== "string" || path.length > 512 || !postSlugForPath(path) ||
-        !/^[a-f0-9]{40}$/.test(rendererSha) || !["GET", "HEAD"].includes(method)) throw new PublicContentRpcError("Code Post request was refused");
+    if (
+      !pageReaderEnvironment(this.env) ||
+      !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+      typeof path !== "string" ||
+      path.length > 512 ||
+      !postSlugForPath(path) ||
+      !/^[a-f0-9]{40}$/.test(rendererSha) ||
+      !["GET", "HEAD"].includes(method)
+    )
+      throw new PublicContentRpcError("Code Post request was refused");
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET), redirect: "manual",
-      body: JSON.stringify({ mode: "no-build-code-post-v1", path, rendererSha, method }), signal: AbortSignal.timeout(10_000),
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      redirect: "manual",
+      body: JSON.stringify({ mode: "no-build-code-post-v1", path, rendererSha, method }),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Code Post context is unavailable");
-    const value = await boundedJson(response, 8 * 1024 * 1024) as CodePostReply;
-    if (!value || !["pass", "code-post-unavailable", "code-post", "code-post-alias"].includes(value.kind) ||
-        (value.kind === "code-post" || value.kind === "code-post-alias") &&
-          (value.receipt?.rendererSha !== rendererSha || value.receipt.path !== path)) throw new PublicContentRpcError("Invalid code Post context");
+    const value = (await boundedJson(response, 8 * 1024 * 1024)) as CodePostReply;
+    if (
+      !value ||
+      !["pass", "code-post-unavailable", "code-post", "code-post-alias"].includes(value.kind) ||
+      ((value.kind === "code-post" || value.kind === "code-post-alias") &&
+        (value.receipt?.rendererSha !== rendererSha || value.receipt.path !== path))
+    )
+      throw new PublicContentRpcError("Invalid code Post context");
     return value;
   }
 
   /** The approved projection a public dataset download serves, or why there is none (#1179). */
-  async getDatasetDownload(request: DatasetDownloadRequest, environment: SelectorReceipt["environment"], budgetMs = 5_000): Promise<DatasetDownloadReply> {
+  async getDatasetDownload(
+    request: DatasetDownloadRequest,
+    environment: SelectorReceipt["environment"],
+    budgetMs = 5_000,
+  ): Promise<DatasetDownloadReply> {
     const owner = pageReaderEnvironment(this.env);
-    if (!owner || owner !== environment || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
-        !isDatasetDownloadRequest(request) || !Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 5_000) {
+    if (
+      !owner ||
+      owner !== environment ||
+      !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+      !isDatasetDownloadRequest(request) ||
+      !Number.isSafeInteger(budgetMs) ||
+      budgetMs < 1 ||
+      budgetMs > 5_000
+    ) {
       throw new PublicContentRpcError("Dataset download request was refused");
     }
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "dataset-download-v1", request }), redirect: "manual", signal: AbortSignal.timeout(budgetMs),
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "dataset-download-v1", request }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(budgetMs),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
-    const value = await boundedJson(response, 1024 * 1024) as { kind?: unknown; projection?: unknown };
+    const value = (await boundedJson(response, 1024 * 1024)) as { kind?: unknown; projection?: unknown };
     if (value?.kind === "missing" || value?.kind === "gone") return { kind: value.kind };
     const projection = value?.projection;
-    if (value?.kind !== "download" || !isDatasetPublicProjection(projection) || projection.datasetId !== request.datasetId ||
-        (request.releaseId !== null && projection.releaseId !== request.releaseId) ||
-        (request.revision !== null && projection.revision !== request.revision) ||
-        !datasetReleaseDownloadable(projection.release.reuse)) throw new PublicContentRpcError("Invalid dataset download reply");
+    if (
+      value?.kind !== "download" ||
+      !isDatasetPublicProjection(projection) ||
+      projection.datasetId !== request.datasetId ||
+      (request.releaseId !== null && projection.releaseId !== request.releaseId) ||
+      (request.revision !== null && projection.revision !== request.revision) ||
+      !datasetReleaseDownloadable(projection.release.reuse)
+    )
+      throw new PublicContentRpcError("Invalid dataset download reply");
     return { kind: "download", projection };
   }
 
   /** True when the owned content at this path is withdrawn now. A failure is unknown, never "visible". */
   async getPublicAbsence(path: string): Promise<boolean> {
-    if (!pageReaderEnvironment(this.env) || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
-        typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path)) {
+    if (
+      !pageReaderEnvironment(this.env) ||
+      !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+      typeof path !== "string" ||
+      path.length > 512 ||
+      !/^\/(?:[^/%?#\\]+\/)+$/.test(path)
+    ) {
       throw new PublicContentRpcError("Public absence request was refused");
     }
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "public-absence-v1", path }), redirect: "manual", signal: AbortSignal.timeout(3_000),
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "public-absence-v1", path }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(3_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
-    const value = await boundedJson(response, 1024) as { absent?: unknown };
+    const value = (await boundedJson(response, 1024)) as { absent?: unknown };
     if (typeof value?.absent !== "boolean") throw new PublicContentRpcError("Invalid public absence reply");
     return value.absent;
   }
 
-  async getNoBuildPage(path: string, rendererSha: string, method = "GET", includeCacheLease = false,
-    scheduleProof = false, pageStatus = false): Promise<NoBuildPageReply> {
+  async getNoBuildPage(
+    path: string,
+    rendererSha: string,
+    method = "GET",
+    includeCacheLease = false,
+    scheduleProof = false,
+    pageStatus = false,
+  ): Promise<NoBuildPageReply> {
     const environment = pageReaderEnvironment(this.env);
     const schedulePath = ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"].includes(path);
-    if (!environment || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
-        typeof path !== "string" || !path.startsWith("/") || path.length > 512 || /[%?#\\]/.test(path) ||
-        !/^[a-f0-9]{40}$/.test(rendererSha) || !["GET", "HEAD"].includes(method) ||
-        typeof pageStatus !== "boolean" || (pageStatus && method !== "HEAD") ||
-        typeof scheduleProof !== "boolean" || (scheduleProof && (environment !== "development" || !schedulePath || method !== "GET"))) {
+    if (
+      !environment ||
+      !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+      typeof path !== "string" ||
+      !path.startsWith("/") ||
+      path.length > 512 ||
+      /[%?#\\]/.test(path) ||
+      !/^[a-f0-9]{40}$/.test(rendererSha) ||
+      !["GET", "HEAD"].includes(method) ||
+      typeof pageStatus !== "boolean" ||
+      (pageStatus && method !== "HEAD") ||
+      typeof scheduleProof !== "boolean" ||
+      (scheduleProof && (environment !== "development" || !schedulePath || method !== "GET"))
+    ) {
       throw new PublicContentRpcError("Dev Page request was refused");
     }
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "no-build-page-v1", path, rendererSha, method,
-        ...(scheduleProof ? { scheduleProof } : {}), ...(pageStatus ? { pageStatus } : {}) }),
-      redirect: "manual", signal: AbortSignal.timeout(10_000),
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({
+        mode: "no-build-page-v1",
+        path,
+        rendererSha,
+        method,
+        ...(scheduleProof ? { scheduleProof } : {}),
+        ...(pageStatus ? { pageStatus } : {}),
+      }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public Page service is unavailable");
-    const value = await boundedJson(response, (schedulePath ? 24 : 8) * 1024 * 1024 + CONTENT_LINK_DIRECTORY_MAX_BYTES) as NoBuildPageReply;
+    const value = (await boundedJson(
+      response,
+      (schedulePath ? 24 : 8) * 1024 * 1024 + CONTENT_LINK_DIRECTORY_MAX_BYTES,
+    )) as NoBuildPageReply;
     if (schedulePath) {
-      if (value?.kind !== "schedule-export" || value.path !== path ||
-          !/^[a-f0-9]{40}$/.test(value.scheduleReceipt?.code?.commitSha ?? "") ||
-          (!scheduleProof && value.scheduleReceipt?.code.commitSha !== rendererSha) || typeof value.bytes !== "string") {
+      if (
+        value?.kind !== "schedule-export" ||
+        value.path !== path ||
+        !/^[a-f0-9]{40}$/.test(value.scheduleReceipt?.code?.commitSha ?? "") ||
+        (!scheduleProof && value.scheduleReceipt?.code.commitSha !== rendererSha) ||
+        typeof value.bytes !== "string"
+      ) {
         throw new PublicContentRpcError("Invalid Page schedule projection");
       }
     } else if (value?.kind === "schedule-unavailable") {
-      if (value.path !== path || !["schedule", "live"].includes(value.pageId ?? "") || value.receipt || value.contextReceipt || value.bytes) {
+      if (
+        value.path !== path ||
+        !["schedule", "live"].includes(value.pageId ?? "") ||
+        value.receipt ||
+        value.contextReceipt ||
+        value.bytes
+      ) {
         throw new PublicContentRpcError("Invalid Page schedule refusal");
       }
-    } else if (!value || !["pass", "page", "alias", "gone", "home-sources", "context-page", "context-home-sources", "redirect"].includes(value.kind) ||
-        value.kind !== "pass" && (value.receipt ?? value.contextReceipt)?.rendererSha !== rendererSha) throw new PublicContentRpcError("Invalid Page projection");
+    } else if (
+      !value ||
+      !["pass", "page", "alias", "gone", "home-sources", "context-page", "context-home-sources", "redirect"].includes(
+        value.kind,
+      ) ||
+      (value.kind !== "pass" && (value.receipt ?? value.contextReceipt)?.rendererSha !== rendererSha)
+    )
+      throw new PublicContentRpcError("Invalid Page projection");
     delete value.decisionCacheUntil;
     const until = Number(response.headers.get("x-njpbs-public-decision-valid-until"));
     // The origin's existing cache owns the lifetime. Missing, expired or
     // implausible metadata cannot authorize an edge response-cache hit.
     const now = Date.now();
-    if (includeCacheLease === true && Number.isSafeInteger(until) && until > now && until <= now + 65_000 &&
-        !["schedule-export", "schedule-unavailable"].includes(value.kind) &&
-        !["schedule", "live"].includes(value.receipt?.pageId ?? (value.renderContext as { pageId?: string })?.pageId ?? "")) {
+    if (
+      includeCacheLease === true &&
+      Number.isSafeInteger(until) &&
+      until > now &&
+      until <= now + 65_000 &&
+      !["schedule-export", "schedule-unavailable"].includes(value.kind) &&
+      !["schedule", "live"].includes(
+        value.receipt?.pageId ?? (value.renderContext as { pageId?: string })?.pageId ?? "",
+      )
+    ) {
       value.decisionCacheUntil = Math.min(until, now + 60_000);
     }
     return value;
   }
 
-  async getNoBuildPost(path: string, rendererSha: string, method = "GET",
-    options?: NoBuildPostReadOptions): Promise<NoBuildPostReply> {
-    const dev = this.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
+  async getNoBuildPost(
+    path: string,
+    rendererSha: string,
+    method = "GET",
+    options?: NoBuildPostReadOptions,
+  ): Promise<NoBuildPostReply> {
+    const dev =
+      this.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
       this.env.FIREBASE_PROJECT_ID === "njpbs-site-dev" ||
       this.env.FUNCTIONS_ORIGIN === "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
       this.env.ADMIN_ORIGIN === "https://dev-admin.example.org";
-    const invalidEnvironment = this.env.CMS_DEPLOYMENT_ENVIRONMENT !== undefined &&
+    const invalidEnvironment =
+      this.env.CMS_DEPLOYMENT_ENVIRONMENT !== undefined &&
       !["production", "development"].includes(this.env.CMS_DEPLOYMENT_ENVIRONMENT);
-    if (invalidEnvironment || dev && staffSiteEnvironment(this.env) !== "development") {
+    if (invalidEnvironment || (dev && staffSiteEnvironment(this.env) !== "development")) {
       throw new PublicContentRpcError("Dev API target was refused");
     }
-    if (!this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !path.startsWith("/") || path.length > 512 ||
-        !/^[a-f0-9]{40}$/.test(rendererSha) || !["GET", "HEAD"].includes(method)) {
+    if (
+      !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+      !path.startsWith("/") ||
+      path.length > 512 ||
+      !/^[a-f0-9]{40}$/.test(rendererSha) ||
+      !["GET", "HEAD"].includes(method)
+    ) {
       throw new PublicContentRpcError("Public content request was refused");
     }
     const probe = options && "buildBatchId" in options ? options : undefined;
     const withdrawalCatalog = options && "withdrawalCatalog" in options ? options.withdrawalCatalog : undefined;
     const withdrawnAddresses = options && "withdrawnAddresses" in options ? options.withdrawnAddresses : undefined;
-    const meaningWithdrawalSources = options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
+    const meaningWithdrawalSources =
+      options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
     const retainedAggregate = options && "retainedAggregate" in options ? options.retainedAggregate : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe, withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources, retainedAggregate }),
-      redirect: "manual", signal: AbortSignal.timeout(10_000),
+      method: "POST",
+      headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({
+        mode: "no-build-post-v1",
+        path,
+        rendererSha,
+        method,
+        probe,
+        withdrawalCatalog,
+        withdrawnAddresses,
+        meaningWithdrawalSources,
+        retainedAggregate,
+      }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
-    const value = await boundedJson(response, 24 * 1024 * 1024) as NoBuildPostReply;
-    if (!value || !["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "record", "baseline-probe", "static"].includes(value.kind)) {
+    const value = (await boundedJson(response, 24 * 1024 * 1024)) as NoBuildPostReply;
+    if (
+      !value ||
+      ![
+        "pass",
+        "post",
+        "alias",
+        "gone",
+        "receipts",
+        "partial-receipts",
+        "background",
+        "record",
+        "baseline-probe",
+        "static",
+      ].includes(value.kind)
+    ) {
       throw new PublicContentRpcError("Invalid projection");
     }
-    if (["post", "alias", "gone", "receipts", "partial-receipts"].includes(value.kind) && value.receipt?.mode !== "static") {
-      const catalogReceipt = value.kind === "partial-receipts" || value.kind === "receipts" && value.receipt === undefined;
+    if (
+      ["post", "alias", "gone", "receipts", "partial-receipts"].includes(value.kind) &&
+      value.receipt?.mode !== "static"
+    ) {
+      const catalogReceipt =
+        value.kind === "partial-receipts" || (value.kind === "receipts" && value.receipt === undefined);
       const catalog = value.catalog;
       const identity = catalogReceipt ? catalog : value.receipt;
-      if (catalogReceipt && (!catalog || catalog.schemaVersion !== 1 ||
-          !Number.isSafeInteger(catalog.generation) || catalog.generation < 1 ||
-          !/^[a-f0-9]{64}$/.test(catalog.contextDigest) || !Array.isArray(catalog.posts) ||
-          (value.kind === "partial-receipts" ? !Array.isArray(catalog.refusedPosts) || !catalog.refusedPosts.length
-            : catalog.refusedPosts !== undefined))) {
+      if (
+        catalogReceipt &&
+        (!catalog ||
+          catalog.schemaVersion !== 1 ||
+          !Number.isSafeInteger(catalog.generation) ||
+          catalog.generation < 1 ||
+          !/^[a-f0-9]{64}$/.test(catalog.contextDigest) ||
+          !Array.isArray(catalog.posts) ||
+          (value.kind === "partial-receipts"
+            ? !Array.isArray(catalog.refusedPosts) || !catalog.refusedPosts.length
+            : catalog.refusedPosts !== undefined))
+      ) {
         throw new PublicContentRpcError("Invalid admission receipt");
       }
       const revision = identity?.admissionRevision;
       const validRevision = Number.isSafeInteger(revision) && revision! > 0;
       // A missing or paused admission must not restore a withdrawn route.
-      if ((!validRevision && !(value.kind === "gone" && revision === null)) ||
-          identity?.rendererSha !== rendererSha) {
+      if ((!validRevision && !(value.kind === "gone" && revision === null)) || identity?.rendererSha !== rendererSha) {
         throw new PublicContentRpcError("Invalid admission receipt");
       }
     }
@@ -404,16 +670,11 @@ const SETTINGS_CONTRACT_ENDPOINTS = new Set([
   "cmsPublishSettings",
   "cmsSaveSettings",
 ]);
-const ALLOWED_REQUEST_HEADERS =
-  "authorization, content-type, if-match, x-firebase-appcheck";
+const ALLOWED_REQUEST_HEADERS = "authorization, content-type, if-match, x-firebase-appcheck";
 const EXPOSED_RESPONSE_HEADERS =
   "etag, retry-after, x-njpbs-request-id, x-rate-limit-scope, x-njpbs-cms-settings-contract, x-njpbs-byline-runtime";
 
-function jsonResponse(
-  status: number,
-  body: Record<string, unknown>,
-  headers: HeadersInit = {},
-): Response {
+function jsonResponse(status: number, body: Record<string, unknown>, headers: HeadersInit = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
@@ -435,10 +696,7 @@ function allowedOrigin(origin: string, allowLocalOrigins: boolean, adminOrigin =
   } catch {
     return false;
   }
-  if (
-    url.protocol === "https:" &&
-    /^(?:[a-z0-9-]+\.)?njpbs-admin\.pages\.dev$/.test(url.hostname)
-  ) {
+  if (url.protocol === "https:" && /^(?:[a-z0-9-]+\.)?njpbs-admin\.pages\.dev$/.test(url.hostname)) {
     return true;
   }
   return (
@@ -495,15 +753,10 @@ function contentTypeAllowed(request: Request, type: "json" | "multipart") {
   if (type === "json") {
     return value.split(";", 1)[0]?.trim().toLowerCase() === "application/json";
   }
-  return /^multipart\/form-data\s*;.*\bboundary=(?:"[^"]+"|[^;\s]+)(?:;|$)/i.test(
-    value,
-  );
+  return /^multipart\/form-data\s*;.*\bboundary=(?:"[^"]+"|[^;\s]+)(?:;|$)/i.test(value);
 }
 
-function declaredBodyError(
-  request: Request,
-  maxBytes: number,
-): Response | null {
+function declaredBodyError(request: Request, maxBytes: number): Response | null {
   const declared = request.headers.get("content-length");
   if (declared !== null) {
     const declaredBytes = Number(declared);
@@ -542,8 +795,9 @@ async function boundedBody(
         return refused;
       }
       if (body.byteLength < bytesRead + value.byteLength) {
-        const expanded = new Uint8Array(Math.min(maxBytes,
-          Math.max(body.byteLength * 2, bytesRead + value.byteLength)));
+        const expanded = new Uint8Array(
+          Math.min(maxBytes, Math.max(body.byteLength * 2, bytesRead + value.byteLength)),
+        );
         expanded.set(body);
         body = expanded;
       }
@@ -559,11 +813,7 @@ async function boundedBody(
   return body.buffer.slice(0, bytesRead);
 }
 
-async function hashedName(
-  scope: "actor" | "ip",
-  rateClass: RateClass,
-  value: string,
-): Promise<string> {
+async function hashedName(scope: "actor" | "ip", rateClass: RateClass, value: string): Promise<string> {
   const bytes = new TextEncoder().encode(`${scope}\0${rateClass}\0${value}`);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   const encoded = btoa(String.fromCharCode(...digest))
@@ -639,31 +889,51 @@ function logEvent(event: Record<string, unknown>) {
   console.log(JSON.stringify(event));
 }
 
-function scheduleAcceptedPreviewWake({ endpoint, status, headers, env, ctx, requestId, now }: {
-  endpoint: string; status: number; headers: Headers; env: CmsApiEnv;
-  ctx?: ExecutionContext; requestId: string; now: () => number;
+function scheduleAcceptedPreviewWake({
+  endpoint,
+  status,
+  headers,
+  env,
+  ctx,
+  requestId,
+  now,
+}: {
+  endpoint: string;
+  status: number;
+  headers: Headers;
+  env: CmsApiEnv;
+  ctx?: ExecutionContext;
+  requestId: string;
+  now: () => number;
 }) {
   const wakeSha = headers.get("x-njpbs-preview-wake");
   const wakePair = headers.get("x-njpbs-preview-pair");
   headers.delete("x-njpbs-preview-wake");
   headers.delete("x-njpbs-preview-pair");
-  if (endpoint === "cmsPreview" && status === 202 &&
-      wakeSha && /^[a-f0-9]{40}$/.test(wakeSha) && ctx) {
+  if (endpoint === "cmsPreview" && status === 202 && wakeSha && /^[a-f0-9]{40}$/.test(wakeSha) && ctx) {
     // Acceptance is already durable. Missing bindings, old targets and wake
     // failures leave this response intact; cron recovers the existing queue.
     try {
-      ctx.waitUntil(Promise.resolve().then(async () => {
-        const wakeStartedAt = now();
-        if (wakePair !== null) await wakeAcceptedPreviewPair(env, wakePair, wakeSha, requestId);
-        else {
-          if (!env.PREVIEW_RENDERER) throw new Error("Wake binding unavailable");
-          await env.PREVIEW_RENDERER.wake(wakeSha, requestId);
-        }
-        logEvent({ event: "cms_preview_wake_completed", requestId,
-          rendererSha: wakeSha, durationMs: Math.max(0, now() - wakeStartedAt) });
-      }).catch(() => {
-        console.warn("CMS preview wake failed", { requestId });
-      }));
+      ctx.waitUntil(
+        Promise.resolve()
+          .then(async () => {
+            const wakeStartedAt = now();
+            if (wakePair !== null) await wakeAcceptedPreviewPair(env, wakePair, wakeSha, requestId);
+            else {
+              if (!env.PREVIEW_RENDERER) throw new Error("Wake binding unavailable");
+              await env.PREVIEW_RENDERER.wake(wakeSha, requestId);
+            }
+            logEvent({
+              event: "cms_preview_wake_completed",
+              requestId,
+              rendererSha: wakeSha,
+              durationMs: Math.max(0, now() - wakeStartedAt),
+            });
+          })
+          .catch(() => {
+            console.warn("CMS preview wake failed", { requestId });
+          }),
+      );
     } catch {
       console.warn("CMS preview wake could not be scheduled", { requestId });
     }
@@ -679,9 +949,26 @@ const SIGN_IN_AUDIT_ENDPOINT = "registerStaffProfile";
 const SIGN_IN_AUDIT_TIMEOUT_MS = 20_000;
 const SIGN_IN_AUDIT_RETRY_MS = 60_000;
 
-function scheduleSignInAudit({ nextAttempt, sessionKey, token, ip, env, ctx, fetchOrigin, requestId, now }: {
-  nextAttempt: Map<string, number>; sessionKey: string; token: string; ip: string | null; env: CmsApiEnv;
-  ctx: ExecutionContext; fetchOrigin: typeof fetch; requestId: string; now: () => number;
+function scheduleSignInAudit({
+  nextAttempt,
+  sessionKey,
+  token,
+  ip,
+  env,
+  ctx,
+  fetchOrigin,
+  requestId,
+  now,
+}: {
+  nextAttempt: Map<string, number>;
+  sessionKey: string;
+  token: string;
+  ip: string | null;
+  env: CmsApiEnv;
+  ctx: ExecutionContext;
+  fetchOrigin: typeof fetch;
+  requestId: string;
+  now: () => number;
 }) {
   if ((nextAttempt.get(sessionKey) ?? 0) > now()) return;
   if (nextAttempt.size >= SIGN_IN_AUDIT_MEMORY) nextAttempt.clear();
@@ -693,20 +980,28 @@ function scheduleSignInAudit({ nextAttempt, sessionKey, token, ip, env, ctx, fet
     "x-njpbs-request-id": requestId,
   });
   if (ip) headers.set("x-njpbs-client-ip", ip);
-  ctx.waitUntil(fetchOrigin(`${env.FUNCTIONS_ORIGIN}/${SIGN_IN_AUDIT_ENDPOINT}`, {
-    method: "POST", headers, body: "{}", redirect: "manual", signal: AbortSignal.timeout(SIGN_IN_AUDIT_TIMEOUT_MS),
-  }).then(async response => {
-    // Only a success or a named admission refusal has reached the audit writer. An unverified
-    // address writes no row, and neither verification nor a token refresh changes auth_time.
-    const reply = await response.json().catch(() => null) as { code?: unknown; auditPending?: unknown } | null;
-    const refused = response.status === 403 && typeof reply?.code === "string" && reply.code !== "unverified_email";
-    if (reply === null || (!response.ok && !refused) || reply.auditPending === true) {
-      throw new Error("Sign-in audit incomplete");
-    }
-    nextAttempt.set(sessionKey, Number.POSITIVE_INFINITY);
-  }).catch(() => {
-    console.warn("CMS sign-in audit failed", { requestId });
-  }));
+  ctx.waitUntil(
+    fetchOrigin(`${env.FUNCTIONS_ORIGIN}/${SIGN_IN_AUDIT_ENDPOINT}`, {
+      method: "POST",
+      headers,
+      body: "{}",
+      redirect: "manual",
+      signal: AbortSignal.timeout(SIGN_IN_AUDIT_TIMEOUT_MS),
+    })
+      .then(async (response) => {
+        // Only a success or a named admission refusal has reached the audit writer. An unverified
+        // address writes no row, and neither verification nor a token refresh changes auth_time.
+        const reply = (await response.json().catch(() => null)) as { code?: unknown; auditPending?: unknown } | null;
+        const refused = response.status === 403 && typeof reply?.code === "string" && reply.code !== "unverified_email";
+        if (reply === null || (!response.ok && !refused) || reply.auditPending === true) {
+          throw new Error("Sign-in audit incomplete");
+        }
+        nextAttempt.set(sessionKey, Number.POSITIVE_INFINITY);
+      })
+      .catch(() => {
+        console.warn("CMS sign-in audit failed", { requestId });
+      }),
+  );
 }
 
 export function createCmsApiHandler(deps: HandlerDependencies = {}) {
@@ -724,18 +1019,20 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       const origin = request.headers.get("origin");
       const pathname = new URL(request.url).pathname;
       const readerVersion = cmsReaderVersion(pathname);
-      const route = endpointPolicy(pathname) ?? (readerVersion && env.CMS_READER_BRIDGE_ENABLED === "true"
-        ? { endpoint: `cmsReaderV${readerVersion}`, policy: READER_POLICY } : null) ??
-        (pathname === `/${CONTENT_OPS_ENDPOINT}` ? { endpoint: CONTENT_OPS_ENDPOINT, policy: CONTENT_OPS_POLICY } : null);
+      const route =
+        endpointPolicy(pathname) ??
+        (readerVersion && env.CMS_READER_BRIDGE_ENABLED === "true"
+          ? { endpoint: `cmsReaderV${readerVersion}`, policy: READER_POLICY }
+          : null) ??
+        (pathname === `/${CONTENT_OPS_ENDPOINT}`
+          ? { endpoint: CONTENT_OPS_ENDPOINT, policy: CONTENT_OPS_POLICY }
+          : null);
       const allowLocalOrigins = !isDev && env.ALLOW_LOCAL_ORIGINS === "true";
 
       const respond = (response: Response, endpoint = "unknown") => {
         const headers = new Headers(response.headers);
         headers.set("x-njpbs-request-id", requestId);
-        if (
-          response.status === 401 &&
-          SETTINGS_CONTRACT_ENDPOINTS.has(endpoint)
-        ) {
+        if (response.status === 401 && SETTINGS_CONTRACT_ENDPOINTS.has(endpoint)) {
           headers.set(SETTINGS_CONTRACT_HEADER, SETTINGS_CONTRACT);
         }
         const finalResponse = withCors(
@@ -758,12 +1055,14 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         return finalResponse;
       };
 
-      if (isDev &&
-          (env.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
-           env.FIREBASE_PROJECT_ID !== "njpbs-site-dev" ||
-           env.FUNCTIONS_ORIGIN !== "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
-           env.ADMIN_ORIGIN !== "https://dev-admin.example.org" ||
-           env.ALLOW_LOCAL_ORIGINS !== "false")) {
+      if (
+        isDev &&
+        (env.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
+          env.FIREBASE_PROJECT_ID !== "njpbs-site-dev" ||
+          env.FUNCTIONS_ORIGIN !== "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
+          env.ADMIN_ORIGIN !== "https://dev-admin.example.org" ||
+          env.ALLOW_LOCAL_ORIGINS !== "false")
+      ) {
         return respond(jsonResponse(503, { error: "Dev API target was refused" }), route?.endpoint);
       }
 
@@ -772,36 +1071,53 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       }
       if (pathname === LIVE_STREAM_PATH) {
         const streamResponse = (response: Response) => {
-          logEvent({ event: "cms_live_stream_upgrade", requestId, status: response.status, durationMs: Math.max(0, now() - startedAt) });
+          logEvent({
+            event: "cms_live_stream_upgrade",
+            requestId,
+            status: response.status,
+            durationMs: Math.max(0, now() - startedAt),
+          });
           return response;
         };
-        if (env.LIVE_PRODUCTION_STREAM_ENABLED !== "true" || !env.LIVE_PRODUCTION_RELAYS) return streamResponse(new Response(null, { status: 503 }));
+        if (env.LIVE_PRODUCTION_STREAM_ENABLED !== "true" || !env.LIVE_PRODUCTION_RELAYS)
+          return streamResponse(new Response(null, { status: 503 }));
         const binding = streamBinding(request);
         // Only the outbound native connector subscribes. Browser origins are refused.
-        if (!binding || origin || request.method !== "GET" || request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        if (
+          !binding ||
+          origin ||
+          request.method !== "GET" ||
+          request.headers.get("upgrade")?.toLowerCase() !== "websocket"
+        ) {
           return streamResponse(new Response(null, { status: 400 }));
         }
         try {
           const limit = await consume(env, "ip", "liveProductionConnect", clientIp(request) ?? "missing", startedAt);
-          if (!limit.allowed) return streamResponse(new Response(null, { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }));
+          if (!limit.allowed)
+            return streamResponse(
+              new Response(null, { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } }),
+            );
           const token = bearerToken(request);
           if (!token) return streamResponse(new Response(null, { status: 401 }));
           let uid: string;
-          try { ({ uid } = await verifyToken(token, env.FIREBASE_PROJECT_ID)); }
-          catch (error) {
+          try {
+            ({ uid } = await verifyToken(token, env.FIREBASE_PROJECT_ID));
+          } catch (error) {
             return streamResponse(new Response(null, { status: error instanceof FirebaseTokenError ? 401 : 503 }));
           }
           const actorLimit = await consume(env, "actor", "liveProductionConnect", uid, startedAt);
-          if (!actorLimit.allowed) return streamResponse(new Response(null, { status: 429, headers: { "retry-after": String(actorLimit.retryAfterSeconds) } }));
+          if (!actorLimit.allowed)
+            return streamResponse(
+              new Response(null, { status: 429, headers: { "retry-after": String(actorLimit.retryAfterSeconds) } }),
+            );
           return streamResponse(await env.LIVE_PRODUCTION_RELAYS.getByName(binding.deviceId).fetch(request));
-        } catch { return streamResponse(new Response(null, { status: 503 })); }
+        } catch {
+          return streamResponse(new Response(null, { status: 503 }));
+        }
       }
       if (pathname === "/health") {
         if (request.method !== "GET" && request.method !== "HEAD") {
-          return respond(
-            jsonResponse(405, { error: "Method not allowed" }, { allow: "GET, HEAD" }),
-            "health",
-          );
+          return respond(jsonResponse(405, { error: "Method not allowed" }, { allow: "GET, HEAD" }), "health");
         }
         return respond(
           request.method === "HEAD"
@@ -814,22 +1130,22 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         return respond(jsonResponse(404, { error: "Endpoint not found" }));
       }
       if (origin && !allowedOrigin(origin, allowLocalOrigins, env.ADMIN_ORIGIN)) {
-        return respond(
-          jsonResponse(403, { error: "Origin is not allowed" }),
-          route.endpoint,
-        );
+        return respond(jsonResponse(403, { error: "Origin is not allowed" }), route.endpoint);
       }
-      if (route.endpoint === "cmsSubmitBugReport" &&
-          (isDev || env.CMS_DEV_REPORT_INTAKE_MODE !== undefined ||
-            new URL(request.url).hostname === "dev-api.example.org" ||
-            env.FUNCTIONS_ORIGIN === "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
-            env.ADMIN_ORIGIN === "https://dev-admin.example.org") &&
-          (env.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
-            env.FIREBASE_PROJECT_ID !== "njpbs-site-dev" ||
-            env.FUNCTIONS_ORIGIN !== "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
-            env.ADMIN_ORIGIN !== "https://dev-admin.example.org" ||
-            env.ALLOW_LOCAL_ORIGINS !== "false" ||
-            env.CMS_DEV_REPORT_INTAKE_MODE !== "stored-only")) {
+      if (
+        route.endpoint === "cmsSubmitBugReport" &&
+        (isDev ||
+          env.CMS_DEV_REPORT_INTAKE_MODE !== undefined ||
+          new URL(request.url).hostname === "dev-api.example.org" ||
+          env.FUNCTIONS_ORIGIN === "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
+          env.ADMIN_ORIGIN === "https://dev-admin.example.org") &&
+        (env.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
+          env.FIREBASE_PROJECT_ID !== "njpbs-site-dev" ||
+          env.FUNCTIONS_ORIGIN !== "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
+          env.ADMIN_ORIGIN !== "https://dev-admin.example.org" ||
+          env.ALLOW_LOCAL_ORIGINS !== "false" ||
+          env.CMS_DEV_REPORT_INTAKE_MODE !== "stored-only")
+      ) {
         return respond(jsonResponse(503, { error: "Dev report intake is not configured" }), route.endpoint);
       }
       if (request.method === "OPTIONS") {
@@ -839,31 +1155,24 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         return respond(jsonResponse(404, { error: "Endpoint not found" }), route.endpoint);
       }
       if (request.method !== "POST") {
-        return respond(
-          jsonResponse(405, { error: "Method not allowed" }, { allow: "POST, OPTIONS" }),
-          route.endpoint,
-        );
+        return respond(jsonResponse(405, { error: "Method not allowed" }, { allow: "POST, OPTIONS" }), route.endpoint);
       }
 
       const encoding = request.headers.get("content-encoding");
       if (encoding && encoding.toLowerCase() !== "identity") {
-        return respond(
-          jsonResponse(415, { error: "Compressed request bodies are not allowed" }),
-          route.endpoint,
-        );
+        return respond(jsonResponse(415, { error: "Compressed request bodies are not allowed" }), route.endpoint);
       }
       if (!contentTypeAllowed(request, route.policy.contentType)) {
-        return respond(
-          jsonResponse(415, { error: "Content-Type is not allowed" }),
-          route.endpoint,
-        );
+        return respond(jsonResponse(415, { error: "Content-Type is not allowed" }), route.endpoint);
       }
       const declaredError = declaredBodyError(request, route.policy.maxBytes);
       if (declaredError) return respond(declaredError, route.endpoint);
 
       const checkLimit = async (
-        scope: "ip" | "actor", value: string,
-        rateClass: RateClass = route.policy.rateClass, cost = 1,
+        scope: "ip" | "actor",
+        value: string,
+        rateClass: RateClass = route.policy.rateClass,
+        cost = 1,
       ): Promise<ConsumeResult | Response> => {
         try {
           return await consume(env, scope, rateClass, value, now(), cost);
@@ -903,10 +1212,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       let deviceIdentity: true | undefined;
       if (worker) {
         if (!token || !/^[A-Za-z0-9]{48}$/.test(token)) {
-          return respond(
-            jsonResponse(401, { error: "Worker authentication required" }),
-            route.endpoint,
-          );
+          return respond(jsonResponse(401, { error: "Worker authentication required" }), route.endpoint);
         }
       } else if (githubOidc) {
         // The Function checks the signature and claims against the install record; the edge bounds the shape.
@@ -931,16 +1237,16 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         } catch (error) {
           if (error instanceof FirebaseTokenError) {
             return respond(
-              jsonResponse(401, { error: error.message, code: "session_expired",
-                ...(error.reason === "token_expired" ? { reason: error.reason } : {}) }),
+              jsonResponse(401, {
+                error: error.message,
+                code: "session_expired",
+                ...(error.reason === "token_expired" ? { reason: error.reason } : {}),
+              }),
               route.endpoint,
             );
           }
           console.error("Firebase token verification failed", { requestId, error });
-          return respond(
-            jsonResponse(503, { error: "Authentication service is unavailable" }),
-            route.endpoint,
-          );
+          return respond(jsonResponse(503, { error: "Authentication service is unavailable" }), route.endpoint);
         }
 
         const actorLimit = await checkLimit("actor", uid);
@@ -958,77 +1264,111 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
             route.endpoint,
           );
         }
-      } else if (
-        anonymous &&
-        !request.headers.get("x-firebase-appcheck")?.trim()
-      ) {
-        return respond(
-          jsonResponse(401, { error: "Missing App Check token" }),
-          route.endpoint,
-        );
+      } else if (anonymous && !request.headers.get("x-firebase-appcheck")?.trim()) {
+        return respond(jsonResponse(401, { error: "Missing App Check token" }), route.endpoint);
       }
 
       if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) {
         console.error("CMS edge origin secret is missing", { requestId });
-        return respond(
-          jsonResponse(503, { error: "CMS API edge is not configured" }),
-          route.endpoint,
-        );
+        return respond(jsonResponse(503, { error: "CMS API edge is not configured" }), route.endpoint);
       }
 
       // Initial actor/IP admission already paid for the first 2 MiB. Charge actual
       // received bytes before retaining them, even without a Content-Length.
       let imageUnits = 1;
-      const admitImageBytes = route.policy.rateClass === "imageUpload"
-        ? async (bytes: number): Promise<Response | null> => {
-          const units = Math.max(1, Math.ceil(bytes / (2 * 1024 * 1024)));
-          const cost = units - imageUnits;
-          if (cost <= 0) return null;
-          for (const scope of ["actor", "ip"] as const) {
-            const limit = await checkLimit(scope, scope === "actor" ? uid! : ip ?? "missing", "imageUpload", cost);
-            if (limit instanceof Response) return limit;
-            if (!limit.allowed) {
-              // A streamed refusal already spent some units. Let a retry rebuild
-              // enough allowance for a whole maximum-size upload, rather than
-              // repeatedly consuming its partial budget and never finishing.
-              const wholeUpload = Math.ceil(route.policy.maxBytes / (2 * 1024 * 1024));
-              const retryAfterSeconds = Math.max(limit.retryAfterSeconds,
-                Math.ceil((wholeUpload - limit.remaining) / RATE_POLICIES.imageUpload[scope].refillPerSecond));
-              return jsonResponse(429, { error: "Too many image upload bytes. Try again later." }, {
-                "retry-after": String(retryAfterSeconds), "x-rate-limit-scope": scope,
-              });
+      const admitImageBytes =
+        route.policy.rateClass === "imageUpload"
+          ? async (bytes: number): Promise<Response | null> => {
+              const units = Math.max(1, Math.ceil(bytes / (2 * 1024 * 1024)));
+              const cost = units - imageUnits;
+              if (cost <= 0) return null;
+              for (const scope of ["actor", "ip"] as const) {
+                const limit = await checkLimit(
+                  scope,
+                  scope === "actor" ? uid! : (ip ?? "missing"),
+                  "imageUpload",
+                  cost,
+                );
+                if (limit instanceof Response) return limit;
+                if (!limit.allowed) {
+                  // A streamed refusal already spent some units. Let a retry rebuild
+                  // enough allowance for a whole maximum-size upload, rather than
+                  // repeatedly consuming its partial budget and never finishing.
+                  const wholeUpload = Math.ceil(route.policy.maxBytes / (2 * 1024 * 1024));
+                  const retryAfterSeconds = Math.max(
+                    limit.retryAfterSeconds,
+                    Math.ceil((wholeUpload - limit.remaining) / RATE_POLICIES.imageUpload[scope].refillPerSecond),
+                  );
+                  return jsonResponse(
+                    429,
+                    { error: "Too many image upload bytes. Try again later." },
+                    {
+                      "retry-after": String(retryAfterSeconds),
+                      "x-rate-limit-scope": scope,
+                    },
+                  );
+                }
+              }
+              imageUnits = units;
+              return null;
             }
-          }
-          imageUnits = units;
-          return null;
-        } : undefined;
+          : undefined;
       let body = await boundedBody(request, route.policy.maxBytes, admitImageBytes);
       if (body instanceof Response) return respond(body, route.endpoint);
 
       // A client's own admission call can fail before it reaches the audit writer, so it never
       // stands in for this check. A studio connector is not a person signing in.
       if (uid && authTime !== undefined && !deviceIdentity && ctx && route.endpoint !== SIGN_IN_AUDIT_ENDPOINT) {
-        scheduleSignInAudit({ nextAttempt: signInAuditNextAttempt, sessionKey: `${uid}:${authTime}`, token: token!,
-          ip, env, ctx, fetchOrigin, requestId, now });
+        scheduleSignInAudit({
+          nextAttempt: signInAuditNextAttempt,
+          sessionKey: `${uid}:${authTime}`,
+          token: token!,
+          ip,
+          env,
+          ctx,
+          fetchOrigin,
+          requestId,
+          now,
+        });
       }
 
       if (readerVersion) {
-        const result = await dispatchCmsReaderMount({ request, body, version: readerVersion, env,
-          context: { requestId, clientIp: ip }, fetchOrigin, verifyToken,
-          checkRate: async rateClass => {
+        const result = await dispatchCmsReaderMount({
+          request,
+          body,
+          version: readerVersion,
+          env,
+          context: { requestId, clientIp: ip },
+          fetchOrigin,
+          verifyToken,
+          checkRate: async (rateClass) => {
             for (const scope of ["actor", "ip"] as const) {
-              const limited = await checkLimit(scope, scope === "actor" ? uid! : ip ?? "missing", rateClass);
+              const limited = await checkLimit(scope, scope === "actor" ? uid! : (ip ?? "missing"), rateClass);
               if (limited instanceof Response) return limited;
-              if (!limited.allowed) return jsonResponse(429, { error: "Too many requests. Try again later." }, {
-                "retry-after": String(limited.retryAfterSeconds), "x-rate-limit-scope": scope,
-              });
+              if (!limited.allowed)
+                return jsonResponse(
+                  429,
+                  { error: "Too many requests. Try again later." },
+                  {
+                    "retry-after": String(limited.retryAfterSeconds),
+                    "x-rate-limit-scope": scope,
+                  },
+                );
             }
             return null;
-          } });
+          },
+        });
         const headers = new Headers(result.headers);
         // The bridge forwards this header only for a parsed cmsPreview request.
-        scheduleAcceptedPreviewWake({ endpoint: headers.has("x-njpbs-preview-wake") ? "cmsPreview" : "",
-          status: result.status, headers, env, ctx, requestId, now });
+        scheduleAcceptedPreviewWake({
+          endpoint: headers.has("x-njpbs-preview-wake") ? "cmsPreview" : "",
+          status: result.status,
+          headers,
+          env,
+          ctx,
+          requestId,
+          now,
+        });
         return respond(new Response(result.body, { status: result.status, headers }), route.endpoint);
       }
 
@@ -1039,10 +1379,17 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           const limit = await checkLimit(scope, value, "videoSearchManifest");
           if (limit instanceof Response) return limit;
           if (!limit.allowed) {
-            return respond(jsonResponse(429, { error: "Too many search refreshes. Try again later." }, {
-              "retry-after": String(limit.retryAfterSeconds),
-              "x-rate-limit-scope": scope,
-            }), route.endpoint);
+            return respond(
+              jsonResponse(
+                429,
+                { error: "Too many search refreshes. Try again later." },
+                {
+                  "retry-after": String(limit.retryAfterSeconds),
+                  "x-rate-limit-scope": scope,
+                },
+              ),
+              route.endpoint,
+            );
           }
         }
       }
@@ -1055,12 +1402,20 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           const limit = await checkLimit(scope, value, "liveBlogUpdate");
           if (limit instanceof Response) return limit;
           if (!limit.allowed) {
-            return respond(jsonResponse(429, {
-              error: "Too many live updates were published in a short time. Wait a few seconds, then publish again.",
-            }, {
-              "retry-after": String(limit.retryAfterSeconds),
-              "x-rate-limit-scope": scope,
-            }), route.endpoint);
+            return respond(
+              jsonResponse(
+                429,
+                {
+                  error:
+                    "Too many live updates were published in a short time. Wait a few seconds, then publish again.",
+                },
+                {
+                  "retry-after": String(limit.retryAfterSeconds),
+                  "x-rate-limit-scope": scope,
+                },
+              ),
+              route.endpoint,
+            );
           }
         }
       }
@@ -1071,10 +1426,17 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           const limit = await checkLimit(scope, scope === "ip" ? (ip ?? "missing") : (uid ?? "missing"), "publish");
           if (limit instanceof Response) return limit;
           if (!limit.allowed) {
-            return respond(jsonResponse(429, { error: "Too many requests. Try again later." }, {
-              "retry-after": String(limit.retryAfterSeconds),
-              "x-rate-limit-scope": scope,
-            }), route.endpoint);
+            return respond(
+              jsonResponse(
+                429,
+                { error: "Too many requests. Try again later." },
+                {
+                  "retry-after": String(limit.retryAfterSeconds),
+                  "x-rate-limit-scope": scope,
+                },
+              ),
+              route.endpoint,
+            );
           }
         }
       }
@@ -1099,8 +1461,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         }
       }
 
-      if (route.endpoint === "cmsListBylineAuthors" &&
-          env.CMS_BYLINE_EDGE_ENABLED === "true") {
+      if (route.endpoint === "cmsListBylineAuthors" && env.CMS_BYLINE_EDGE_ENABLED === "true") {
         if (token && uid && authTime !== undefined && env.FIREBASE_WEB_API_KEY) {
           let stage = "request";
           try {
@@ -1112,11 +1473,20 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
               projectId: env.FIREBASE_PROJECT_ID,
               body,
               fetcher: fetchOrigin,
-              onStage: current => { stage = current; },
+              onStage: (current) => {
+                stage = current;
+              },
             });
-            return respond(jsonResponse(200, { ...result }, {
-              "x-njpbs-byline-runtime": "cloudflare",
-            }), route.endpoint);
+            return respond(
+              jsonResponse(
+                200,
+                { ...result },
+                {
+                  "x-njpbs-byline-runtime": "cloudflare",
+                },
+              ),
+              route.endpoint,
+            );
           } catch (error) {
             console.warn("CMS byline edge read failed", { requestId, stage, reason: bylineFailureReason(error) });
           }
@@ -1145,17 +1515,33 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
               return jsonResponse(503, { error: "Request limit service is unavailable. Try again later." });
             }
             if (!limit.allowed) {
-              return jsonResponse(429, { error: "Too many video copies in a short time. Try again later." }, {
-                "retry-after": String(limit.retryAfterSeconds),
-                "x-rate-limit-scope": scope,
-              });
+              return jsonResponse(
+                429,
+                { error: "Too many video copies in a short time. Try again later." },
+                {
+                  "retry-after": String(limit.retryAfterSeconds),
+                  "x-rate-limit-scope": scope,
+                },
+              );
             }
           }
           return null;
         };
-        return respond(await handleContentOps({ body, token: token!, uid: uid!, projectId: env.FIREBASE_PROJECT_ID,
-          functionsOrigin: env.FUNCTIONS_ORIGIN, forwardHeaders, fetcher: (input, init) => fetchOrigin(input, init), now, randomUUID, chargeVideoCopy }),
-        route.endpoint);
+        return respond(
+          await handleContentOps({
+            body,
+            token: token!,
+            uid: uid!,
+            projectId: env.FIREBASE_PROJECT_ID,
+            functionsOrigin: env.FUNCTIONS_ORIGIN,
+            forwardHeaders,
+            fetcher: (input, init) => fetchOrigin(input, init),
+            now,
+            randomUUID,
+            chargeVideoCopy,
+          }),
+          route.endpoint,
+        );
       }
       const ifMatch = request.headers.get("if-match");
       if (ifMatch) forwardHeaders.set("if-match", ifMatch);
@@ -1168,46 +1554,68 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       if (route.endpoint === "cmsPreviewStatus") {
         try {
           const statusBody = JSON.parse(new TextDecoder().decode(body));
-          statusWait = statusBody.pageId === undefined && typeof statusBody.queueId === "string" &&
-            Number.isInteger(statusBody.waitMs) && statusBody.waitMs > 0 && statusBody.waitMs <= 5000 &&
+          statusWait =
+            statusBody.pageId === undefined &&
+            typeof statusBody.queueId === "string" &&
+            Number.isInteger(statusBody.waitMs) &&
+            statusBody.waitMs > 0 &&
+            statusBody.waitMs <= 5000 &&
             ["pending", "building"].includes(statusBody.observedStatus);
-        } catch { /* Body validation stays with the Function. */ }
+        } catch {
+          /* Body validation stays with the Function. */
+        }
       }
       let upstream: Response;
       try {
-        upstream = await fetchOrigin(
-          `${env.FUNCTIONS_ORIGIN}/${route.endpoint}`,
-          {
-            method: "POST",
-            headers: forwardHeaders,
-            body,
-            redirect: "manual",
-            ...(statusWait ? { signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]) } : {}),
-          },
-        );
+        upstream = await fetchOrigin(`${env.FUNCTIONS_ORIGIN}/${route.endpoint}`, {
+          method: "POST",
+          headers: forwardHeaders,
+          body,
+          redirect: "manual",
+          ...(statusWait ? { signal: AbortSignal.any([request.signal, AbortSignal.timeout(10000)]) } : {}),
+        });
       } catch (error) {
         console.error("CMS Function request failed", { requestId, error });
-        return respond(
-          jsonResponse(502, { error: "CMS service is unavailable" }),
-          route.endpoint,
-        );
+        return respond(jsonResponse(502, { error: "CMS service is unavailable" }), route.endpoint);
       }
 
       const responseHeaders = new Headers(upstream.headers);
-      if (route.endpoint === "cmsLiveProduction" && upstream.ok && isLiveCommandRequest(body) &&
-          env.LIVE_PRODUCTION_STREAM_ENABLED === "true" &&
-          env.LIVE_PRODUCTION_RELAYS && ctx) {
+      if (
+        route.endpoint === "cmsLiveProduction" &&
+        upstream.ok &&
+        isLiveCommandRequest(body) &&
+        env.LIVE_PRODUCTION_STREAM_ENABLED === "true" &&
+        env.LIVE_PRODUCTION_RELAYS &&
+        ctx
+      ) {
         // Admission is already durable. A missed wake is recovered by the same one-second journal scan.
         const relay = env.LIVE_PRODUCTION_RELAYS;
-        ctx.waitUntil(readLiveReply(upstream.clone())
-          .then(async result => {
-            const command = result.command ? parseLiveCommand(result.command) : undefined;
-            if (command) await relay.getByName(command.deviceId).notify({ sessionId: command.sessionId, deviceId: command.deviceId,
-              sessionGeneration: command.sessionGeneration, mappingVersion: command.mappingVersion });
-          }).catch(() => { console.warn("Live production wake unavailable", { requestId }); }));
+        ctx.waitUntil(
+          readLiveReply(upstream.clone())
+            .then(async (result) => {
+              const command = result.command ? parseLiveCommand(result.command) : undefined;
+              if (command)
+                await relay.getByName(command.deviceId).notify({
+                  sessionId: command.sessionId,
+                  deviceId: command.deviceId,
+                  sessionGeneration: command.sessionGeneration,
+                  mappingVersion: command.mappingVersion,
+                });
+            })
+            .catch(() => {
+              console.warn("Live production wake unavailable", { requestId });
+            }),
+        );
       }
-      scheduleAcceptedPreviewWake({ endpoint: route.endpoint, status: upstream.status,
-        headers: responseHeaders, env, ctx, requestId, now });
+      scheduleAcceptedPreviewWake({
+        endpoint: route.endpoint,
+        status: upstream.status,
+        headers: responseHeaders,
+        env,
+        ctx,
+        requestId,
+        now,
+      });
       for (const name of [...responseHeaders.keys()]) {
         if (name.toLowerCase().startsWith("access-control-")) {
           responseHeaders.delete(name);

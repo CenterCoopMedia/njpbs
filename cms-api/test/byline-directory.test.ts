@@ -4,14 +4,18 @@ import { bylineFailureReason, readBylineDirectory } from "../src/byline-director
 describe("byline failure diagnostics", () => {
   it("maps known errors without logging arbitrary private text", () => {
     expect(bylineFailureReason(new Error("Account lookup failed"))).toBe("account_lookup_rejected");
-    expect(bylineFailureReason(new Error("secret-token private staff response https://example.org/?key=private"))).toBe("unexpected");
+    expect(bylineFailureReason(new Error("secret-token private staff response https://example.org/?key=private"))).toBe(
+      "unexpected",
+    );
     expect(bylineFailureReason({ message: "Account lookup failed", token: "private" })).toBe("unexpected");
   });
   it("identifies the failed transport stage without altering the exception", async () => {
     const stages: string[] = [];
     const failure = new Error("private transport detail");
     const fetcher = vi.fn().mockRejectedValue(failure);
-    await expect(readBylineDirectory({ ...input(fetcher), onStage: stage => stages.push(stage) })).rejects.toBe(failure);
+    await expect(readBylineDirectory({ ...input(fetcher), onStage: (stage) => stages.push(stage) })).rejects.toBe(
+      failure,
+    );
     expect(stages).toEqual(["account_lookup"]);
   });
 });
@@ -36,15 +40,21 @@ function row(id: string, eligible: boolean, name?: string) {
       fields: {
         authorId: { stringValue: id },
         eligible: { booleanValue: eligible },
-        ...(eligible ? {
-          displayName: { stringValue: name },
-          jobTitle: { nullValue: "NULL_VALUE" },
-          profileReadiness: { mapValue: { fields: Object.fromEntries(
-            Object.entries(EMPTY_READINESS).map(([key, value]) => [key, { booleanValue: value }]),
-          ) } },
-          uid: { stringValue: "must-not-leak" },
-          email: { stringValue: "must-not-leak@example.org" },
-        } : {}),
+        ...(eligible
+          ? {
+              displayName: { stringValue: name },
+              jobTitle: { nullValue: "NULL_VALUE" },
+              profileReadiness: {
+                mapValue: {
+                  fields: Object.fromEntries(
+                    Object.entries(EMPTY_READINESS).map(([key, value]) => [key, { booleanValue: value }]),
+                  ),
+                },
+              },
+              uid: { stringValue: "must-not-leak" },
+              email: { stringValue: "must-not-leak@example.org" },
+            }
+          : {}),
       },
     },
   };
@@ -75,10 +85,11 @@ describe("Cloudflare byline directory", () => {
       return json({ fields: { authorId: { stringValue: AUTHOR_A } } });
     };
     const result = await readBylineDirectory(input(fetcher));
-    expect(result.authors).toEqual([{ authorId: AUTHOR_A, displayName: "Amy", jobTitle: null,
-      profileReadiness: EMPTY_READINESS }]);
+    expect(result.authors).toEqual([
+      { authorId: AUTHOR_A, displayName: "Amy", jobTitle: null, profileReadiness: EMPTY_READINESS },
+    ]);
     expect(receivers).toHaveLength(4);
-    expect(receivers.every(receiver => receiver === undefined || receiver === globalThis)).toBe(true);
+    expect(receivers.every((receiver) => receiver === undefined || receiver === globalThis)).toBe(true);
   });
 
   it("preserves raw-page cursors, filters tombstones, and returns only byline fields", async () => {
@@ -119,9 +130,7 @@ describe("Cloudflare byline directory", () => {
   });
 
   it("stops before any directory read when the Firebase token was revoked", async () => {
-    const fetcher = vi.fn<typeof fetch>(async () =>
-      json({ users: [{ localId: "editor-1", validSince: "101" }] }),
-    );
+    const fetcher = vi.fn<typeof fetch>(async () => json({ users: [{ localId: "editor-1", validSince: "101" }] }));
     await expect(readBylineDirectory(input(fetcher))).rejects.toThrow("Account is unavailable");
     expect(fetcher).toHaveBeenCalledOnce();
   });
@@ -170,8 +179,14 @@ describe("Cloudflare byline directory", () => {
       }
       if (address.includes("/users/editor-1")) return json({});
       if (address.includes(":runQuery")) {
-        return json([{ document: { name: `${ROOT}/cmsBylineDirectory/${AUTHOR_A}`,
-          fields: { authorId: { stringValue: AUTHOR_A }, eligible: { booleanValue: true } } } }]);
+        return json([
+          {
+            document: {
+              name: `${ROOT}/cmsBylineDirectory/${AUTHOR_A}`,
+              fields: { authorId: { stringValue: AUTHOR_A }, eligible: { booleanValue: true } },
+            },
+          },
+        ]);
       }
       if (address.includes("/cmsBylineSelf/editor-1")) return json({}, 404);
       throw new Error("Unexpected URL");

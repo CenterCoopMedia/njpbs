@@ -14,6 +14,8 @@
   "scripts": {
     "format:admin": "prettier --write \"admin/src/**/*.{ts,tsx}\"",
     "format:admin:check": "prettier --check \"admin/src/**/*.{ts,tsx}\"",
+    "format:cms-api": "prettier --write \"cms-api/**/*.ts\" \"!cms-api/**/*.d.ts\"",
+    "format:cms-api:check": "prettier --check \"cms-api/**/*.ts\" \"!cms-api/**/*.d.ts\"",
     "dev": "vite admin --config admin/vite.config.ts",
     "admin:dev": "npm run dev -w njpbs-admin",
     "admin:build": "npm run build -w njpbs-admin",

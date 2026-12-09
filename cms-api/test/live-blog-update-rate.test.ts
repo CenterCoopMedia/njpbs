@@ -10,23 +10,55 @@ function gateway() {
   const ip = crypto.randomUUID();
   const uid: string = crypto.randomUUID();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  const worker = createCmsApiHandler({ now: () => now,
+  const worker = createCmsApiHandler({
+    now: () => now,
     verifyToken: async (token) => ({ uid: token }),
-    fetchOrigin: async () => { forwarded++; return new Response("{}"); },
+    fetchOrigin: async () => {
+      forwarded++;
+      return new Response("{}");
+    },
   });
-  const bindings: CmsApiEnv = { ...env, PREVIEW_RENDERER: undefined,
-    ALLOW_LOCAL_ORIGINS: "false", CMS_EDGE_ORIGIN_SECRET: "test-edge-secret" };
-  const send = (body: Record<string, unknown>, actor = uid) => worker.fetch(new Request("https://api.example.org/cmsSaveContent", {
-    method: "POST", headers: { authorization: `Bearer ${actor}`, "cf-connecting-ip": ip,
-      origin: "https://admin.njpbs.org", "content-type": "application/json" },
-    body: JSON.stringify(body),
-  }), bindings);
+  const bindings: CmsApiEnv = {
+    ...env,
+    PREVIEW_RENDERER: undefined,
+    ALLOW_LOCAL_ORIGINS: "false",
+    CMS_EDGE_ORIGIN_SECRET: "test-edge-secret",
+  };
+  const send = (body: Record<string, unknown>, actor = uid) =>
+    worker.fetch(
+      new Request("https://api.example.org/cmsSaveContent", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${actor}`,
+          "cf-connecting-ip": ip,
+          origin: "https://admin.njpbs.org",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      }),
+      bindings,
+    );
   return {
-    advance: (milliseconds: number) => { now += milliseconds; },
-    get forwarded() { return forwarded; },
-    liveUpdate: (actor?: string) => send({ collection: "cmsPosts", id: "post-one", baseVersion: 5, publish: true,
-      liveBlogUpdate: true, document: { liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [] } } }, actor),
-    save: (actor?: string) => send({ collection: "cmsPosts", id: "post-one", baseVersion: 5, document: { title: "Election night" } }, actor),
+    advance: (milliseconds: number) => {
+      now += milliseconds;
+    },
+    get forwarded() {
+      return forwarded;
+    },
+    liveUpdate: (actor?: string) =>
+      send(
+        {
+          collection: "cmsPosts",
+          id: "post-one",
+          baseVersion: 5,
+          publish: true,
+          liveBlogUpdate: true,
+          document: { liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [] } },
+        },
+        actor,
+      ),
+    save: (actor?: string) =>
+      send({ collection: "cmsPosts", id: "post-one", baseVersion: 5, document: { title: "Election night" } }, actor),
   };
 }
 
@@ -38,7 +70,7 @@ describe("direct live blog update budget", () => {
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("x-rate-limit-scope")).toBe("actor");
     expect(blocked.headers.get("retry-after")).toBe("10");
-    expect((await blocked.json() as { error: string }).error).toContain("Too many live updates");
+    expect(((await blocked.json()) as { error: string }).error).toContain("Too many live updates");
     expect(api.forwarded).toBe(6);
     api.advance(10_000);
     expect((await api.liveUpdate()).status).toBe(200);

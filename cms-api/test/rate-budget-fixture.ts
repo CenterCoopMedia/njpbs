@@ -6,8 +6,13 @@ import type { CmsRateLimiter } from "../src/rate-limiter";
 
 // First exercise real admission, then verify its persisted capacity/debit before
 // moving to the last token. Avoid hundreds of identical transport round trips.
-export async function leaveOneRateToken(scope: "actor" | "ip", rateClass: "staffSite" | "upload",
-  subject: string, expectedRemaining: number, nowMs: number) {
+export async function leaveOneRateToken(
+  scope: "actor" | "ip",
+  rateClass: "staffSite" | "upload",
+  subject: string,
+  expectedRemaining: number,
+  nowMs: number,
+) {
   const key = createHash("sha256").update(`${scope}\0${rateClass}\0${subject}`).digest("base64url");
   const namespace = env.RATE_LIMITERS as unknown as DurableObjectNamespace<CmsRateLimiter>;
   const rows = await runInDurableObject(namespace.getByName(`v1:${scope}:${rateClass}:${key}`), (_instance, state) => {

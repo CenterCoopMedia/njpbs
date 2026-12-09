@@ -46,9 +46,19 @@ export const ENDPOINTS = Object.freeze({
   cmsCuezConfirmImport: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
   cmsCuezRetry: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
   cmsCuezReconcile: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
-  cmsStartPremierePairing: { contentType: "json", maxBytes: 2 * KIB, rateClass: "desktopPairingStart", auth: "desktop-pairing" },
+  cmsStartPremierePairing: {
+    contentType: "json",
+    maxBytes: 2 * KIB,
+    rateClass: "desktopPairingStart",
+    auth: "desktop-pairing",
+  },
   cmsApprovePremierePairing: { contentType: "json", maxBytes: 2 * KIB, rateClass: "mutation" },
-  cmsPollPremierePairing: { contentType: "json", maxBytes: 2 * KIB, rateClass: "desktopPairingPoll", auth: "desktop-pairing" },
+  cmsPollPremierePairing: {
+    contentType: "json",
+    maxBytes: 2 * KIB,
+    rateClass: "desktopPairingPoll",
+    auth: "desktop-pairing",
+  },
   cmsPremiereRequest: { contentType: "json", maxBytes: 96 * KIB, rateClass: "desktop", auth: "desktop" },
   cmsRevokePremiereSession: { contentType: "json", maxBytes: 2 * KIB, rateClass: "desktop", auth: "desktop" },
   cmsGetAnalytics: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
@@ -76,7 +86,12 @@ export const ENDPOINTS = Object.freeze({
   cmsSaveContent: { contentType: "json", maxBytes: 1.25 * MIB, rateClass: "mutation" },
   cmsGetContent: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
   cmsLiveProductionDevices: { contentType: "json", maxBytes: 2 * KIB, rateClass: "mutation" },
-  cmsPairLiveProductionDevice: { contentType: "json", maxBytes: 2 * KIB, rateClass: "desktopPairingPoll", auth: "desktop-pairing" },
+  cmsPairLiveProductionDevice: {
+    contentType: "json",
+    maxBytes: 2 * KIB,
+    rateClass: "desktopPairingPoll",
+    auth: "desktop-pairing",
+  },
   cmsLiveProduction: { contentType: "json", maxBytes: 256 * KIB, rateClass: "liveProduction" },
   cmsRundownSource: { contentType: "json", maxBytes: 8 * KIB, rateClass: "liveProduction" },
   cmsRundownParser: { contentType: "json", maxBytes: 2 * KIB, rateClass: "liveProduction" },
@@ -385,9 +400,7 @@ export const RATE_POLICIES = Object.freeze({
   },
 } satisfies Record<RateClass, RatePolicy>);
 
-export function endpointPolicy(pathname: string):
-  | { endpoint: CmsEndpoint; policy: EndpointPolicy }
-  | null {
+export function endpointPolicy(pathname: string): { endpoint: CmsEndpoint; policy: EndpointPolicy } | null {
   const match = /^\/([A-Za-z][A-Za-z0-9]*)$/.exec(pathname);
   if (!match) return null;
   const endpoint = match[1] as CmsEndpoint;

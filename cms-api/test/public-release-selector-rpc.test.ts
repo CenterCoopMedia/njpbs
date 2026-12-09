@@ -13,9 +13,18 @@ const rateLimiters = {
     },
   }),
 } as unknown as CmsApiEnv["RATE_LIMITERS"];
-const environment = (): CmsApiEnv => ({ ...workerEnv, PREVIEW_RENDERER: undefined, PUBLIC_RELEASE_READERS_ENABLED: "true", PUBLIC_RELEASE_RATE_CONTROLS_ENABLED: "true", CMS_EDGE_ORIGIN_SECRET: "fixture-edge",
-  CMS_DEPLOYMENT_ENVIRONMENT: "development", FIREBASE_PROJECT_ID: "njpbs-site-dev", FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net",
-  ADMIN_ORIGIN: "https://dev-admin.example.org", RATE_LIMITERS: rateLimiters });
+const environment = (): CmsApiEnv => ({
+  ...workerEnv,
+  PREVIEW_RENDERER: undefined,
+  PUBLIC_RELEASE_READERS_ENABLED: "true",
+  PUBLIC_RELEASE_RATE_CONTROLS_ENABLED: "true",
+  CMS_EDGE_ORIGIN_SECRET: "fixture-edge",
+  CMS_DEPLOYMENT_ENVIRONMENT: "development",
+  FIREBASE_PROJECT_ID: "njpbs-site-dev",
+  FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net",
+  ADMIN_ORIGIN: "https://dev-admin.example.org",
+  RATE_LIMITERS: rateLimiters,
+});
 const entry = (changes = {}) => new PublicContentEntrypoint(createExecutionContext(), { ...environment(), ...changes });
 beforeEach(() => {
   now = 0;
@@ -29,20 +38,28 @@ it("uses the fixed private selector mode with a bounded authority timeout", asyn
   const timeout = vi.spyOn(AbortSignal, "timeout");
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
     expect(url).toBe(environment().FUNCTIONS_ORIGIN + "/cmsGetPublicPage");
-    expect(options.redirect).toBe("manual"); expect(options.signal).toBeInstanceOf(AbortSignal);
+    expect(options.redirect).toBe("manual");
+    expect(options.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(String(options.body))).toEqual({ mode: "release-selector-v2" });
     return Response.json({ environment: "development", selector: releaseSelector(), readStartedAt: Date.now() });
   });
   expect((await entry().getReleaseSelector(900)).selector).toEqual(releaseSelector());
   expect(timeout).toHaveBeenCalledExactlyOnceWith(890);
 });
-it.each([{ PUBLIC_RELEASE_READERS_ENABLED: "false" }, { FIREBASE_PROJECT_ID: "foreign" }, { FUNCTIONS_ORIGIN: "https://foreign.invalid" }])(
-  "refuses disabled or mixed identities before I/O %j", async changes => {
-    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
-    await expect(entry(changes).getReleaseSelector()).rejects.toThrow(); expect(fetch).not.toHaveBeenCalled();
-  });
+it.each([
+  { PUBLIC_RELEASE_READERS_ENABLED: "false" },
+  { FIREBASE_PROJECT_ID: "foreign" },
+  { FUNCTIONS_ORIGIN: "https://foreign.invalid" },
+])("refuses disabled or mixed identities before I/O %j", async (changes) => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  await expect(entry(changes).getReleaseSelector()).rejects.toThrow();
+  expect(fetch).not.toHaveBeenCalled();
+});
 it("refuses over-budget calls and malformed authority", async () => {
   await expect(entry().getReleaseSelector(3001)).rejects.toThrow();
-  vi.stubGlobal("fetch", async () => Response.json({ environment: "development", selector: {}, readStartedAt: Date.now() }));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ environment: "development", selector: {}, readStartedAt: Date.now() }),
+  );
   await expect(entry().getReleaseSelector()).rejects.toThrow();
 });

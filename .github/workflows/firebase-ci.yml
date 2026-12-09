@@ -98,6 +98,10 @@ jobs:
           python -m unittest discover -s infrastructure/boardwalk-original-clips -p test_worker.py -k ContractTest -v
       - name: CMS API Worker checks
         run: |
+          if ! npm run format:cms-api:check; then
+            echo '::error::Run npm run format:cms-api to fix CMS API formatting.'
+            exit 1
+          fi
           npm run cms-api:check
           npm run cms-api:test
           npx --no-install wrangler deploy --cwd cms-api --dry-run

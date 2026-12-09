@@ -4,9 +4,15 @@ import { PublicContentEntrypoint, type CmsApiEnv } from "../src/index";
 import { downloadableProjection } from "../../tests/fixtures/dataset-download";
 
 const origin = "https://us-central1-njpbs-site-dev.cloudfunctions.net";
-const environment = (): CmsApiEnv => ({ ...workerEnv, PREVIEW_RENDERER: undefined, CMS_EDGE_ORIGIN_SECRET: "fixture-edge",
-  CMS_DEPLOYMENT_ENVIRONMENT: "development", FIREBASE_PROJECT_ID: "njpbs-site-dev",
-  FUNCTIONS_ORIGIN: origin, ADMIN_ORIGIN: "https://dev-admin.example.org" });
+const environment = (): CmsApiEnv => ({
+  ...workerEnv,
+  PREVIEW_RENDERER: undefined,
+  CMS_EDGE_ORIGIN_SECRET: "fixture-edge",
+  CMS_DEPLOYMENT_ENVIRONMENT: "development",
+  FIREBASE_PROJECT_ID: "njpbs-site-dev",
+  FUNCTIONS_ORIGIN: origin,
+  ADMIN_ORIGIN: "https://dev-admin.example.org",
+});
 const entry = () => new PublicContentEntrypoint(createExecutionContext(), environment());
 const request = { datasetId: "synthetic-rate", releaseId: "september-2026", revision: 2, format: "csv" as const };
 const read = () => entry().getDatasetDownload(request, "development");
@@ -39,9 +45,15 @@ it("relays one dataset download read and returns only a matching downloadable pr
 });
 
 it("refuses malformed requests, expired budgets and a mismatched owner before a network read", async () => {
-  vi.stubGlobal("fetch", () => { throw new Error("Unexpected network request"); });
-  await expect(entry().getDatasetDownload({ ...request, releaseId: "latest" }, "development")).rejects.toThrow("request was refused");
-  await expect(entry().getDatasetDownload({ ...request, releaseId: null }, "development")).rejects.toThrow("request was refused");
+  vi.stubGlobal("fetch", () => {
+    throw new Error("Unexpected network request");
+  });
+  await expect(entry().getDatasetDownload({ ...request, releaseId: "latest" }, "development")).rejects.toThrow(
+    "request was refused",
+  );
+  await expect(entry().getDatasetDownload({ ...request, releaseId: null }, "development")).rejects.toThrow(
+    "request was refused",
+  );
   await expect(entry().getDatasetDownload(request, "development", 0)).rejects.toThrow("request was refused");
   await expect(entry().getDatasetDownload(request, "production")).rejects.toThrow("request was refused");
 });

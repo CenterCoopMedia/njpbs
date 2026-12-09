@@ -9,23 +9,47 @@ function gateway(ip: string) {
   let now = 1_000;
   let forwarded = 0;
   vi.spyOn(console, "log").mockImplementation(() => {});
-  const worker = createCmsApiHandler({ now: () => now,
+  const worker = createCmsApiHandler({
+    now: () => now,
     verifyToken: async (token) => ({ uid: token }),
-    fetchOrigin: async () => { forwarded++; return new Response("{}"); },
+    fetchOrigin: async () => {
+      forwarded++;
+      return new Response("{}");
+    },
   });
   const bindings: CmsApiEnv = {
     RATE_LIMITERS: env.RATE_LIMITERS,
-    ALLOW_LOCAL_ORIGINS: "false", CMS_EDGE_ORIGIN_SECRET: "test-edge-secret",
-    FIREBASE_PROJECT_ID: "njpbs-site", FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site.cloudfunctions.net",
+    ALLOW_LOCAL_ORIGINS: "false",
+    CMS_EDGE_ORIGIN_SECRET: "test-edge-secret",
+    FIREBASE_PROJECT_ID: "njpbs-site",
+    FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site.cloudfunctions.net",
   };
-  return { advance: (milliseconds: number) => { now += milliseconds; },
-    get forwarded() { return forwarded; },
-    save: (actor = ip, endpoint = "cmsSaveVideoTranscript") => worker.fetch(new Request(`https://api.example.org/${endpoint}`, {
-      method: "POST", headers: { authorization: `Bearer ${actor}`, "cf-connecting-ip": ip,
-        origin: "https://admin.njpbs.org", "content-type": "application/json" },
-      body: JSON.stringify({ sourceId: "video-library", assetId: "asset", revision: 0,
-        segments: [{ index: 0, text: "Corrected" }] }),
-    }), bindings),
+  return {
+    advance: (milliseconds: number) => {
+      now += milliseconds;
+    },
+    get forwarded() {
+      return forwarded;
+    },
+    save: (actor = ip, endpoint = "cmsSaveVideoTranscript") =>
+      worker.fetch(
+        new Request(`https://api.example.org/${endpoint}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${actor}`,
+            "cf-connecting-ip": ip,
+            origin: "https://admin.njpbs.org",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            sourceId: "video-library",
+            assetId: "asset",
+            revision: 0,
+            segments: [{ index: 0, text: "Corrected" }],
+          }),
+        }),
+        bindings,
+      ),
   };
 }
 
