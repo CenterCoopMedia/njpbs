@@ -7,8 +7,21 @@ import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-
 import { parseBlocks } from "../../../packages/content-core/src/content-model.ts";
 import { isPublishable } from "./publish-gate.ts";
 import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle.ts";
-import { projectCmsPost, assertPostRouteUniqueness, postAssetIds, type CmsPostDoc, type CmsPostBuildData } from "./cms-posts-projection.ts";
-export { projectCmsPost, resolveImage, assertPostRouteUniqueness, postAssetIds, publishedCredits, publicCredits } from "./cms-posts-projection.ts";
+import {
+  projectCmsPost,
+  assertPostRouteUniqueness,
+  postAssetIds,
+  type CmsPostDoc,
+  type CmsPostBuildData,
+} from "./cms-posts-projection.ts";
+export {
+  projectCmsPost,
+  resolveImage,
+  assertPostRouteUniqueness,
+  postAssetIds,
+  publishedCredits,
+  publicCredits,
+} from "./cms-posts-projection.ts";
 export type { CmsPostDoc, CmsPostBuildData, CmsPublicImage, PublicCredit } from "./cms-posts-projection.ts";
 type Env = Record<string, string | undefined>;
 
@@ -31,12 +44,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function resolveFirestoreConnection(env: Env = process.env):
-  | { mode: "emulator"; projectId: string }
-  | { mode: "credentials"; projectId: string; credentialsPath: string }
-  | null {
-  const projectId =
-    env.FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT || "";
+export function resolveFirestoreConnection(
+  env: Env = process.env,
+):
+  { mode: "emulator"; projectId: string } | { mode: "credentials"; projectId: string; credentialsPath: string } | null {
+  const projectId = env.FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT || "";
   if (env.FIRESTORE_EMULATOR_HOST) {
     return { mode: "emulator", projectId: projectId || "demo-njpbs" };
   }
@@ -89,9 +101,7 @@ export async function readCmsPostsFromDatabase(
     for (const id of postAssetIds(post.published.metadata, blocks)) ids.add(id);
   }
   const assetCollection = database.collection("media_assets_public");
-  const snapshots = await Promise.all(
-    [...ids].sort().map((id) => assetCollection.doc(id).get()),
-  );
+  const snapshots = await Promise.all([...ids].sort().map((id) => assetCollection.doc(id).get()));
   return {
     posts,
     assets: snapshots
@@ -105,8 +115,7 @@ async function readCmsPosts(
   now: Date,
 ): Promise<{ posts: CmsPostDoc[]; assets: Record<string, unknown>[] }> {
   const requireModule = createRequire(import.meta.url);
-  const { initializeApp, getApps, deleteApp, applicationDefault } =
-    requireModule("firebase-admin/app");
+  const { initializeApp, getApps, deleteApp, applicationDefault } = requireModule("firebase-admin/app");
   const { getFirestore } = requireModule("firebase-admin/firestore");
   const appName = "cms-posts-loader";
   const existing = getApps().find((app: { name: string }) => app.name === appName);
@@ -123,25 +132,28 @@ async function readCmsPosts(
       appName,
     );
   try {
-    return await readCmsPostsFromDatabase(
-      getFirestore(app) as unknown as FirestoreDatabase,
-      now,
-    );
+    return await readCmsPostsFromDatabase(getFirestore(app) as unknown as FirestoreDatabase, now);
   } finally {
     if (!existing) await deleteApp(app).catch(() => {});
   }
 }
 
-export function cmsPostsLoader(previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource()): Loader {
+export function cmsPostsLoader(
+  previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource(),
+): Loader {
   const artifactBundlePath = resolvePublicArtifactBundlePath();
   const previewInput = previewContent?.request;
   return {
-    name: previewInput ? `cms-posts-preview-${previewInput.sha256}`
-      : artifactBundlePath ? "cms-posts-artifact-v3" : "cms-posts-firestore",
+    name: previewInput
+      ? `cms-posts-preview-${previewInput.sha256}`
+      : artifactBundlePath
+        ? "cms-posts-artifact-v3"
+        : "cms-posts-firestore",
     load: async ({ store, logger, parseData }) => {
       if (previewInput || artifactBundlePath) {
         const content = previewContent
-          ? await previewContent.load() : await readPublicArtifactBundle(artifactBundlePath!);
+          ? await previewContent.load()
+          : await readPublicArtifactBundle(artifactBundlePath!);
         const posts = content.posts;
         store.clear();
         for (const post of posts) {
@@ -150,9 +162,11 @@ export function cmsPostsLoader(previewContent: CmsPreviewContentSource | null = 
             data: await parseData({ id: post.postId, data: { ...post } }),
           });
         }
-        logger.info(`cmsPosts loader: loaded ${posts.length} post(s) from ${
-          previewContent ? "the exact private preview input" : "the exact public artifact bundle"
-        }.`);
+        logger.info(
+          `cmsPosts loader: loaded ${posts.length} post(s) from ${
+            previewContent ? "the exact private preview input" : "the exact public artifact bundle"
+          }.`,
+        );
         return;
       }
       const strict = isStrictLoaderMode();
@@ -184,9 +198,7 @@ export function cmsPostsLoader(previewContent: CmsPreviewContentSource | null = 
         return;
       }
 
-      const assetMap = new Map(
-        assets.map((asset) => [String(asset.id), asset as Record<string, unknown>]),
-      );
+      const assetMap = new Map(assets.map((asset) => [String(asset.id), asset as Record<string, unknown>]));
       const projected: CmsPostBuildData[] = [];
       let skipped = 0;
       for (const doc of posts) {
@@ -212,9 +224,7 @@ export function cmsPostsLoader(previewContent: CmsPreviewContentSource | null = 
         store.set({ id: post.postId, data: await parseData({ id: post.postId, data: { ...post } }) });
       }
       logger.info(
-        `cmsPosts loader: loaded ${projected.length} post(s)${
-          skipped ? `, skipped ${skipped} malformed` : ""
-        }.`,
+        `cmsPosts loader: loaded ${projected.length} post(s)${skipped ? `, skipped ${skipped} malformed` : ""}.`,
       );
     },
   };

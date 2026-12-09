@@ -6,19 +6,35 @@ import { dataHubPageEnabled } from "../src/lib/build-target.ts";
 // The deployed CMS must accept version 3 before public candidates advertise it.
 const PUBLIC_PAGE_READER_SEAL_VERSION = 2;
 
-export function publicPostRendererRelease(rendererSha: string, environment: "production" | "development", env: NodeJS.ProcessEnv) {
-  return { schemaVersion: 1, rendererSha, liveBlogVersion: 1, electionResultsVersion: 2,
+export function publicPostRendererRelease(
+  rendererSha: string,
+  environment: "production" | "development",
+  env: NodeJS.ProcessEnv,
+) {
+  return {
+    schemaVersion: 1,
+    rendererSha,
+    liveBlogVersion: 1,
+    electionResultsVersion: 2,
     ...(SPANISH_POST_SEAL_ENABLED ? { spanishPostVersion: 1 } : {}),
     pageReaderVersion: PUBLIC_PAGE_READER_SEAL_VERSION,
     ...(dataHubPageEnabled(env) ? { dataHubReportingVersion: 1, dataHubCompositionVersion: 1 } : {}),
-    ...(environment === "development" ? { environment } : {}) };
+    ...(environment === "development" ? { environment } : {}),
+  };
 }
 
 /** A development seal must name development; the rest is the production contract. */
-export function publicWorkerCandidateRendererSeal(rendererRelease: unknown, environment: "production" | "development" = "production"): unknown {
+export function publicWorkerCandidateRendererSeal(
+  rendererRelease: unknown,
+  environment: "production" | "development" = "production",
+): unknown {
   if (environment === "production") return rendererRelease;
-  if (!rendererRelease || typeof rendererRelease !== "object" || Array.isArray(rendererRelease) ||
-      (rendererRelease as { environment?: unknown }).environment !== "development") {
+  if (
+    !rendererRelease ||
+    typeof rendererRelease !== "object" ||
+    Array.isArray(rendererRelease) ||
+    (rendererRelease as { environment?: unknown }).environment !== "development"
+  ) {
     throw new Error("The public Post renderer does not match its prepared development artifact");
   }
   const seal = { ...rendererRelease } as Record<string, unknown>;
@@ -27,26 +43,48 @@ export function publicWorkerCandidateRendererSeal(rendererRelease: unknown, envi
 }
 
 export function publicWorkerCandidateRendererContract(rendererRelease: unknown, commitSha: string) {
-  const dataHubPublic = rendererRelease !== null && typeof rendererRelease === "object" &&
-    "dataHubReportingVersion" in rendererRelease && rendererRelease.dataHubReportingVersion === 1;
-  const dataHubComposition = dataHubPublic && "dataHubCompositionVersion" in rendererRelease && rendererRelease.dataHubCompositionVersion === 1;
-  const electionResults = rendererRelease !== null && typeof rendererRelease === "object" &&
-    "electionResultsVersion" in rendererRelease && [1, 2].includes(rendererRelease.electionResultsVersion as number)
-    ? rendererRelease.electionResultsVersion as 1 | 2 : undefined;
-  const liveBlog = rendererRelease !== null && typeof rendererRelease === "object" &&
-    "liveBlogVersion" in rendererRelease && rendererRelease.liveBlogVersion === 1;
-  const spanishPosts = rendererRelease !== null && typeof rendererRelease === "object" &&
-    "spanishPostVersion" in rendererRelease && rendererRelease.spanishPostVersion === 1;
-  const pageReaderVersion = rendererRelease !== null && typeof rendererRelease === "object" &&
-    "pageReaderVersion" in rendererRelease ? rendererRelease.pageReaderVersion : undefined;
-  if (pageReaderVersion !== undefined && !pageReaderContract.isPageReaderVersion(pageReaderVersion)) throw new Error("Unsupported Page reader contract");
-  if (!isDeepStrictEqual(rendererRelease, { schemaVersion: 1, rendererSha: commitSha,
-    ...(dataHubPublic ? { dataHubReportingVersion: 1 } : {}),
-    ...(dataHubComposition ? { dataHubCompositionVersion: 1 } : {}),
-    ...(liveBlog ? { liveBlogVersion: 1 } : {}),
-    ...(spanishPosts ? { spanishPostVersion: 1 } : {}),
-    ...(pageReaderVersion !== undefined ? { pageReaderVersion } : {}),
-    ...(electionResults ? { electionResultsVersion: electionResults } : {}) })) {
+  const dataHubPublic =
+    rendererRelease !== null &&
+    typeof rendererRelease === "object" &&
+    "dataHubReportingVersion" in rendererRelease &&
+    rendererRelease.dataHubReportingVersion === 1;
+  const dataHubComposition =
+    dataHubPublic && "dataHubCompositionVersion" in rendererRelease && rendererRelease.dataHubCompositionVersion === 1;
+  const electionResults =
+    rendererRelease !== null &&
+    typeof rendererRelease === "object" &&
+    "electionResultsVersion" in rendererRelease &&
+    [1, 2].includes(rendererRelease.electionResultsVersion as number)
+      ? (rendererRelease.electionResultsVersion as 1 | 2)
+      : undefined;
+  const liveBlog =
+    rendererRelease !== null &&
+    typeof rendererRelease === "object" &&
+    "liveBlogVersion" in rendererRelease &&
+    rendererRelease.liveBlogVersion === 1;
+  const spanishPosts =
+    rendererRelease !== null &&
+    typeof rendererRelease === "object" &&
+    "spanishPostVersion" in rendererRelease &&
+    rendererRelease.spanishPostVersion === 1;
+  const pageReaderVersion =
+    rendererRelease !== null && typeof rendererRelease === "object" && "pageReaderVersion" in rendererRelease
+      ? rendererRelease.pageReaderVersion
+      : undefined;
+  if (pageReaderVersion !== undefined && !pageReaderContract.isPageReaderVersion(pageReaderVersion))
+    throw new Error("Unsupported Page reader contract");
+  if (
+    !isDeepStrictEqual(rendererRelease, {
+      schemaVersion: 1,
+      rendererSha: commitSha,
+      ...(dataHubPublic ? { dataHubReportingVersion: 1 } : {}),
+      ...(dataHubComposition ? { dataHubCompositionVersion: 1 } : {}),
+      ...(liveBlog ? { liveBlogVersion: 1 } : {}),
+      ...(spanishPosts ? { spanishPostVersion: 1 } : {}),
+      ...(pageReaderVersion !== undefined ? { pageReaderVersion } : {}),
+      ...(electionResults ? { electionResultsVersion: electionResults } : {}),
+    })
+  ) {
     throw new Error("The public Post renderer does not match its prepared production artifact");
   }
   // Fixed metadata attests the family reader. Each request reads admission;

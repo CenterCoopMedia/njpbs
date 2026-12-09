@@ -33,16 +33,21 @@ interface WorkbookSource {
   days: readonly WorkbookDay[];
 }
 
-const workbooks: readonly WorkbookSource[] = [october, november.workbook, {
-  ...december,
-  days: applyDecemberProgrammingChanges(),
-}];
+const workbooks: readonly WorkbookSource[] = [
+  october,
+  november.workbook,
+  {
+    ...december,
+    days: applyDecemberProgrammingChanges(),
+  },
+];
 const workbookOnlyDates = new Set(october.days.map((day) => day.date));
 
 function workbookSlot(day: WorkbookDay, startTime: string, endTime: string) {
   const first = day.entries.findIndex((entry) => entry.startTime === startTime);
   const last = day.entries.findIndex((entry) => entry.endTime === endTime);
-  if (first < 0 || last < first) throw new Error(`The programming change does not match a workbook slot on ${day.date}.`);
+  if (first < 0 || last < first)
+    throw new Error(`The programming change does not match a workbook slot on ${day.date}.`);
   return { first, end: last + 1 };
 }
 
@@ -94,8 +99,12 @@ function identity(value: string): string {
 }
 
 function programWords(value: string): string {
-  return value.toLowerCase().replace(/^the\s+/, "").replace(/&/g, "and")
-    .replace(/[^a-z0-9]+/g, " ").trim()
+  return value
+    .toLowerCase()
+    .replace(/^the\s+/, "")
+    .replace(/&/g, "and")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
     .replace(/^dw (?=focus on europe$)/, "")
     .replace(/\bchitmacha\b/, "chitimacha");
 }
@@ -103,37 +112,50 @@ function programWords(value: string): string {
 function truncatedProgramTitle(feedTitle: string, workbookTitle: string): boolean {
   const feed = programWords(feedTitle);
   const workbook = programWords(workbookTitle);
-  return feed.length >= 30 && workbook.startsWith(feed) &&
-    /^[a-z]/.test(workbook.slice(feed.length, feed.length + 1));
+  return feed.length >= 30 && workbook.startsWith(feed) && /^[a-z]/.test(workbook.slice(feed.length, feed.length + 1));
 }
 
 /** Titles can omit an article, name a special after a colon, or be cut short by PBS. */
 export function sameScheduleProgram(feedTitle: string, workbookTitle: string): boolean {
-  return programWords(feedTitle) === programWords(workbookTitle) ||
+  return (
+    programWords(feedTitle) === programWords(workbookTitle) ||
     programWords(feedTitle.split(":")[0]) === programWords(workbookTitle) ||
-    truncatedProgramTitle(feedTitle, workbookTitle);
+    truncatedProgramTitle(feedTitle, workbookTitle)
+  );
 }
 
 function episodeIdentity(value: string): string {
-  const parts: Record<string, string> = { one: "1", two: "2", three: "3", four: "4", i: "1", ii: "2", iii: "3", iv: "4" };
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/^the\s+/, "").replace(/&/g, "and").replace(/\+/g, "plus").replace(/=/g, "equals")
-    .replace(/\b(?:part|pt\.?)\s*(one|two|three|four|i{1,3}|iv|[1-9]\d*)\b/g,
-      (_match, part: string) => `part${parts[part] ?? part}`)
+  const parts: Record<string, string> = {
+    one: "1",
+    two: "2",
+    three: "3",
+    four: "4",
+    i: "1",
+    ii: "2",
+    iii: "3",
+    iv: "4",
+  };
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/^the\s+/, "")
+    .replace(/&/g, "and")
+    .replace(/\+/g, "plus")
+    .replace(/=/g, "equals")
+    .replace(
+      /\b(?:part|pt\.?)\s*(one|two|three|four|i{1,3}|iv|[1-9]\d*)\b/g,
+      (_match, part: string) => `part${parts[part] ?? part}`,
+    )
     .replace(/[^a-z0-9]/g, "");
 }
 
 /** House/catalog numbers do not establish episode identity; explicit titles do. */
-export function scheduleEpisodeDiffers(
-  feed: Pick<ScheduleListing, "episodeTitle">,
-  title?: string,
-): boolean {
+export function scheduleEpisodeDiffers(feed: Pick<ScheduleListing, "episodeTitle">, title?: string): boolean {
   return Boolean(title && episodeIdentity(title) !== episodeIdentity(feed.episodeTitle ?? ""));
 }
 
-function consistentSeriesDescriptions(
-  days: readonly ScheduleFeedDay[],
-): ReadonlyMap<string, string> {
+function consistentSeriesDescriptions(days: readonly ScheduleFeedDay[]): ReadonlyMap<string, string> {
   const descriptions = new Map<string, string | null>();
   for (const entry of days.flatMap((day) => day.entries)) {
     if (!entry.description) continue;
@@ -144,9 +166,7 @@ function consistentSeriesDescriptions(
       descriptions.set(key, null);
     }
   }
-  return new Map(
-    [...descriptions].filter((entry): entry is [string, string] => entry[1] !== null),
-  );
+  return new Map([...descriptions].filter((entry): entry is [string, string] => entry[1] !== null));
 }
 
 function listing(
@@ -159,20 +179,28 @@ function listing(
   if (!entry.startTime || !entry.endTime) throw new Error("The correction has an unresolved interval.");
   // Match the new lineups by program and clock time. October's episode-specific
   // correction retains its stricter explicit episode match.
-  const matching = description ? undefined : metadata.find((candidate) => {
-    if (!date.startsWith("2026-10")) {
-      const start = Date.parse(instant(date, entry.startTime!));
-      return sameScheduleProgram(candidate.title, entry.title) &&
-        Date.parse(candidate.startsAt) <= start && Date.parse(candidate.endsAt) > start;
-    }
-    return identity(candidate.title) === identity(entry.title) &&
-      entry.episodeTitle && candidate.episodeTitle &&
-      identity(candidate.episodeTitle) === identity(entry.episodeTitle);
-  });
-  const resolvedDescription = description ??
-    matching?.description ??
-    seriesDescriptions.get(identity(entry.title));
-  const episodeDiffers = !date.startsWith("2026-10") && matching &&
+  const matching = description
+    ? undefined
+    : metadata.find((candidate) => {
+        if (!date.startsWith("2026-10")) {
+          const start = Date.parse(instant(date, entry.startTime!));
+          return (
+            sameScheduleProgram(candidate.title, entry.title) &&
+            Date.parse(candidate.startsAt) <= start &&
+            Date.parse(candidate.endsAt) > start
+          );
+        }
+        return (
+          identity(candidate.title) === identity(entry.title) &&
+          entry.episodeTitle &&
+          candidate.episodeTitle &&
+          identity(candidate.episodeTitle) === identity(entry.episodeTitle)
+        );
+      });
+  const resolvedDescription = description ?? matching?.description ?? seriesDescriptions.get(identity(entry.title));
+  const episodeDiffers =
+    !date.startsWith("2026-10") &&
+    matching &&
     (entry.replacesFeedEpisode || scheduleEpisodeDiffers(matching, entry.episodeTitle));
   const retained = matching ? { ...matching } : undefined;
   if (retained && episodeDiffers) {
@@ -187,11 +215,17 @@ function listing(
   }
   return {
     ...(retained ?? {
-      seasonNumber: null, episodeNumber: null, nolaRoot: null,
-      programId: null, programExternalId: null, cid: null,
+      seasonNumber: null,
+      episodeNumber: null,
+      nolaRoot: null,
+      programId: null,
+      programExternalId: null,
+      cid: null,
     }),
-    title: matching && !date.startsWith("2026-10") && !truncatedProgramTitle(matching.title, entry.title)
-      ? matching.title : entry.title,
+    title:
+      matching && !date.startsWith("2026-10") && !truncatedProgramTitle(matching.title, entry.title)
+        ? matching.title
+        : entry.title,
     ...((!matching || episodeDiffers) && entry.episodeTitle ? { episodeTitle: entry.episodeTitle } : {}),
     ...(resolvedDescription ? { description: resolvedDescription } : {}),
     startsAt: instant(date, entry.startTime),
@@ -219,8 +253,9 @@ function correctedDay(
     while (group.at(-1)!.endTime === null) {
       const previous = group.at(-1)!;
       const next = day.entries[++index];
-      const documented = source.unresolved.some((item) => item.date === day.date &&
-        item.cells[0] === previous.cells && item.cells[1] === next?.cells);
+      const documented = source.unresolved.some(
+        (item) => item.date === day.date && item.cells[0] === previous.cells && item.cells[1] === next?.cells,
+      );
       if (!documented || !entry.startTime || next?.startTime !== null) {
         throw new Error("The schedule has an undocumented unresolved boundary.");
       }
@@ -228,19 +263,44 @@ function correctedDay(
     }
     const programs = group.filter((item) => item.title !== "Fill");
     if (programs.length === 1 && programs.length < group.length) {
-      const airing = listing(day.date, { ...programs[0], endTime: group.at(-1)!.endTime }, metadata, seriesDescriptions);
-      entries.push({ ...airing, title: `${airing.title.replace(/: Timing to be confirmed$/, "")}: Timing to be confirmed` });
+      const airing = listing(
+        day.date,
+        { ...programs[0], endTime: group.at(-1)!.endTime },
+        metadata,
+        seriesDescriptions,
+      );
+      entries.push({
+        ...airing,
+        title: `${airing.title.replace(/: Timing to be confirmed$/, "")}: Timing to be confirmed`,
+      });
       continue;
     }
     const titles = programs.map((item) => item.title);
-    entries.push(listing(day.date, {
-      ...entry, title: `${titles.join(" / ")}: Timing to be confirmed`,
-      episodeTitle: undefined, episodeCode: null, isKids: false, endTime: group.at(-1)!.endTime,
-    }, [], seriesDescriptions, `${titles.join(" is followed by ")}. The program order is confirmed; the exact changeover time is awaiting confirmation.`));
+    entries.push(
+      listing(
+        day.date,
+        {
+          ...entry,
+          title: `${titles.join(" / ")}: Timing to be confirmed`,
+          episodeTitle: undefined,
+          episodeCode: null,
+          isKids: false,
+          endTime: group.at(-1)!.endTime,
+        },
+        [],
+        seriesDescriptions,
+        `${titles.join(" is followed by ")}. The program order is confirmed; the exact changeover time is awaiting confirmation.`,
+      ),
+    );
   }
   return {
-    date: day.date, callsign: "wnjt", kind: "broadcast", feedCid: TVSS_WNJT_FEED_CID,
-    timeZone: TVSS_TIME_ZONE, sourceRevision: day.sourceRevision ?? source.source.revision, entries,
+    date: day.date,
+    callsign: "wnjt",
+    kind: "broadcast",
+    feedCid: TVSS_WNJT_FEED_CID,
+    timeZone: TVSS_TIME_ZONE,
+    sourceRevision: day.sourceRevision ?? source.source.revision,
+    entries,
   };
 }
 
@@ -258,21 +318,18 @@ function applyWorkbookScheduleCorrections(data: BakedScheduleData): BakedSchedul
   for (const source of workbooks) {
     for (const day of source.days) {
       if (!includedDates.has(day.date)) continue;
-      const corrected = correctedDay(
-        day,
-        broadcast.get(day.date)?.entries ?? [],
-        seriesDescriptions,
-        source,
-      );
+      const corrected = correctedDay(day, broadcast.get(day.date)?.entries ?? [], seriesDescriptions, source);
       broadcast.set(day.date, corrected);
       kids.set(day.date, {
-        ...corrected, kind: "kids",
+        ...corrected,
+        kind: "kids",
         entries: corrected.entries.map((entry) => ({ ...entry, feedKind: "kids" })),
       });
     }
   }
   return {
-    ...data, source: "pbs-tvss-with-njpbs-corrections",
+    ...data,
+    source: "pbs-tvss-with-njpbs-corrections",
     request: { ...data.request, dates },
     days: {
       broadcast: [...broadcast.values()].sort((a, b) => a.date.localeCompare(b.date)),
@@ -306,9 +363,7 @@ function applyNovemberEpisodeCorrections(data: BakedScheduleData): BakedSchedule
   }
   const broadcast = data.days.broadcast.map(correctDay);
   const kids = data.days.kids.map(correctDay);
-  return changed
-    ? { ...data, source: "pbs-tvss-with-njpbs-corrections", days: { broadcast, kids } }
-    : data;
+  return changed ? { ...data, source: "pbs-tvss-with-njpbs-corrections", days: { broadcast, kids } } : data;
 }
 
 /** Apply the same dated sources to baked pages, publisher input and refresh checks. */

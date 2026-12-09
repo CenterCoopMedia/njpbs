@@ -14,8 +14,7 @@ const output = await encoder("Search model readiness check.", {
   pooling: "mean",
   normalize: true,
 });
-if (output.data.length !== 384)
-  throw new Error("Search model dimensions differ");
+if (output.data.length !== 384) throw new Error("Search model dimensions differ");
 await encoder.dispose();
 if (!offline) {
   // A fresh process prevents an in-memory metadata cache from hiding missing files.
@@ -23,16 +22,12 @@ if (!offline) {
     process.execPath,
     [
       "--import",
-      fileURLToPath(
-        new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url),
-      ),
+      fileURLToPath(new URL("../node_modules/tsx/dist/loader.mjs", import.meta.url)),
       fileURLToPath(import.meta.url),
       "--offline",
     ],
     { stdio: "inherit" },
   );
 } else {
-  console.log(
-    "Search model cache passed a fresh-process offline inference check.",
-  );
+  console.log("Search model cache passed a fresh-process offline inference check.");
 }

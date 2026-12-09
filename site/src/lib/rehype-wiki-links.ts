@@ -32,39 +32,31 @@ export function rehypeWikiLinks(opts: RehypeWikiLinksOptions) {
     if (idx === -1) return; // not a wiki source file — leave it alone
     const fromId = path.slice(idx + marker.length).replace(/\.md$/i, "");
 
-    visit(
-      tree,
-      "element",
-      (node: Element, index, parent) => {
-        if (node.tagName !== "a" || !node.properties) return undefined;
-        const href = node.properties.href;
-        if (typeof href !== "string") return undefined;
+    visit(tree, "element", (node: Element, index, parent) => {
+      if (node.tagName !== "a" || !node.properties) return undefined;
+      const href = node.properties.href;
+      if (typeof href !== "string") return undefined;
 
-        const resolved = resolveWikiHref(href, fromId, publics);
+      const resolved = resolveWikiHref(href, fromId, publics);
 
-        if (resolved.kind === "redact") {
-          // Unwrap: replace the <a> with its children (the link text), so the
-          // internal target is not reachable from the public render.
-          if (parent && typeof index === "number") {
-            parent.children.splice(
-              index,
-              1,
-              ...(node.children as ElementContent[]),
-            );
-            return index; // re-visit at this position (now the former children)
-          }
-          return undefined;
-        }
-
-        node.properties.href = resolved.href;
-        // Real external links open safely in a new tab — also what the QA audit
-        // expects of off-site anchors.
-        if (resolved.kind === "external" && /^https?:\/\//i.test(resolved.href)) {
-          node.properties.rel = ["noopener", "noreferrer"];
-          node.properties.target = "_blank";
+      if (resolved.kind === "redact") {
+        // Unwrap: replace the <a> with its children (the link text), so the
+        // internal target is not reachable from the public render.
+        if (parent && typeof index === "number") {
+          parent.children.splice(index, 1, ...(node.children as ElementContent[]));
+          return index; // re-visit at this position (now the former children)
         }
         return undefined;
-      },
-    );
+      }
+
+      node.properties.href = resolved.href;
+      // Real external links open safely in a new tab — also what the QA audit
+      // expects of off-site anchors.
+      if (resolved.kind === "external" && /^https?:\/\//i.test(resolved.href)) {
+        node.properties.rel = ["noopener", "noreferrer"];
+        node.properties.target = "_blank";
+      }
+      return undefined;
+    });
   };
 }

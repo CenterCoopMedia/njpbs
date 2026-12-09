@@ -55,9 +55,7 @@ export function hreflangAlternates(
     }
   }
 
-  const alternates: HreflangAlternate[] = [
-    { hreflang: defaultLocale, href: abs(basePath) },
-  ];
+  const alternates: HreflangAlternate[] = [{ hreflang: defaultLocale, href: abs(basePath) }];
   for (const locale of rest) {
     alternates.push({ hreflang: locale, href: abs(`/${locale}${basePath}`) });
   }

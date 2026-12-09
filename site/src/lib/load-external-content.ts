@@ -15,11 +15,11 @@ export async function loadExternalContent(site: URL) {
   ]);
   return createExternalContentManifest({
     site,
-    posts: posts.map(entry => entry.data),
-    contentLinks: pages.map(entry => entry.data),
-    programs: programs.map(entry => entry.data),
-    authors: authors.map(entry => entry.data),
-    recordCards: recordCards.map(entry => entry.data),
+    posts: posts.map((entry) => entry.data),
+    contentLinks: pages.map((entry) => entry.data),
+    programs: programs.map((entry) => entry.data),
+    authors: authors.map((entry) => entry.data),
+    recordCards: recordCards.map((entry) => entry.data),
     rssProvider: externalRssProvider(launch as { newscast?: unknown; videoCatalog?: unknown }, new Date()),
   });
 }

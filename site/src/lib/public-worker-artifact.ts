@@ -1,14 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import {
-  lstat,
-  open,
-  readdir,
-  realpath,
-  rename,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, open, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -69,56 +61,43 @@ async function hashFile(filePath: string): Promise<{ bytes: number; digest: stri
       digest.update(chunk);
     }
     const after = await handle.stat();
-    if (
-      !after.isFile() ||
-      after.size !== before.size ||
-      after.mtimeMs !== before.mtimeMs
-    ) {
+    if (!after.isFile() || after.size !== before.size || after.mtimeMs !== before.mtimeMs) {
       invalid("The public Worker artifact changed while it was hashed");
     }
     return { bytes: before.size, digest: digest.digest("hex") };
   } catch (error) {
     if (error instanceof PublicWorkerArtifactError) throw error;
-    throw new PublicWorkerArtifactError(
-      "The public Worker artifact file could not be hashed",
-    );
+    throw new PublicWorkerArtifactError("The public Worker artifact file could not be hashed");
   } finally {
     await handle?.close().catch(() => {});
   }
 }
 
-export async function artifactFiles(
-  distRoot: string,
-  directory = distRoot,
-): Promise<ArtifactFileReceipt[]> {
-  const entries = await readdir(directory, { withFileTypes: true })
-    .catch(() => invalid("The public Worker artifact directory could not be read"));
+export async function artifactFiles(distRoot: string, directory = distRoot): Promise<ArtifactFileReceipt[]> {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() =>
+    invalid("The public Worker artifact directory could not be read"),
+  );
   entries.sort((left, right) => compareText(left.name, right.name));
   const files: ArtifactFileReceipt[] = [];
   for (const entry of entries) {
     if (directory === distRoot && entry.name === PUBLIC_PUBLICATION_PATH) continue;
     const target = path.join(directory, entry.name);
-    const status = await lstat(target)
-      .catch(() => invalid("The public Worker artifact entry could not be read"));
+    const status = await lstat(target).catch(() => invalid("The public Worker artifact entry could not be read"));
     if (status.isSymbolicLink()) {
       invalid("The public Worker artifact contains a symbolic link");
     }
     if (status.isDirectory()) {
-      files.push(...await artifactFiles(distRoot, target));
+      files.push(...(await artifactFiles(distRoot, target)));
       continue;
     }
     if (!status.isFile()) {
       invalid("The public Worker artifact contains a non-file entry");
     }
     const relativePath = path.relative(distRoot, target).split(path.sep).join("/");
-    if (
-      relativePath === "" ||
-      relativePath.startsWith("../") ||
-      path.isAbsolute(relativePath)
-    ) {
+    if (relativePath === "" || relativePath.startsWith("../") || path.isAbsolute(relativePath)) {
       invalid("The public Worker artifact path is invalid");
     }
-    files.push({ path: relativePath, ...await hashFile(target) });
+    files.push({ path: relativePath, ...(await hashFile(target)) });
     if (files.length > MAX_ARTIFACT_FILES) {
       invalid("The public Worker artifact file limit was exceeded");
     }
@@ -143,11 +122,13 @@ async function artifactContentSummary(distRoot: string): Promise<{
     invalid("The public Worker artifact size is invalid");
   }
   return {
-    artifactDigest: sha256(JSON.stringify({
-      schemaVersion: 1,
-      digestAlgorithm: "sha256",
-      files,
-    })),
+    artifactDigest: sha256(
+      JSON.stringify({
+        schemaVersion: 1,
+        digestAlgorithm: "sha256",
+        files,
+      }),
+    ),
     fileCount: files.length,
     bytes,
   };
@@ -179,9 +160,7 @@ export async function preparePublicWorkerArtifact({
   distDirectory: string;
   outputPath: string;
 }): Promise<PreparedPublicWorkerArtifact> {
-  const canonicalArtifactReceipt = assertPublicArtifactInventoryReceipt(
-    artifactReceipt,
-  );
+  const canonicalArtifactReceipt = assertPublicArtifactInventoryReceipt(artifactReceipt);
   if (!path.isAbsolute(outputPath)) {
     invalid("The prepared public Worker artifact path must be absolute");
   }
@@ -191,10 +170,7 @@ export async function preparePublicWorkerArtifact({
   ]).catch(() => invalid("The prepared public Worker artifact path is invalid"));
   const resolvedOutput = path.join(outputParent, path.basename(outputPath));
   const outputRelation = path.relative(distRoot, resolvedOutput);
-  if (
-    outputRelation === "" ||
-    (!outputRelation.startsWith("..") && !path.isAbsolute(outputRelation))
-  ) {
+  if (outputRelation === "" || (!outputRelation.startsWith("..") && !path.isAbsolute(outputRelation))) {
     invalid("The prepared public Worker artifact receipt must stay outside site/dist");
   }
 
@@ -233,8 +209,9 @@ export async function verifyPreparedPublicWorkerArtifact({
   distDirectory: string;
 }): Promise<PreparedPublicWorkerArtifact> {
   const prepared = assertPreparedPublicWorkerArtifact(preparedArtifact);
-  const distRoot = await realpath(distDirectory)
-    .catch(() => invalid("The public Worker artifact directory could not be read"));
+  const distRoot = await realpath(distDirectory).catch(() =>
+    invalid("The public Worker artifact directory could not be read"),
+  );
   const [content, publication] = await Promise.all([
     artifactContentSummary(distRoot),
     hashFile(path.join(distRoot, PUBLIC_PUBLICATION_PATH)),

@@ -10,16 +10,22 @@ import snapshot from "../src/data/data-hub-revisions/2026-12-01.json";
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 
 function countMain(node: DefaultTreeAdapterMap["node"]): number {
-  return ("tagName" in node && node.tagName === "main" ? 1 : 0)
-    + ("childNodes" in node ? node.childNodes.reduce((sum, child) => sum + countMain(child), 0) : 0);
+  return (
+    ("tagName" in node && node.tagName === "main" ? 1 : 0) +
+    ("childNodes" in node ? node.childNodes.reduce((sum, child) => sum + countMain(child), 0) : 0)
+  );
 }
 
 // Portable-figure templates in script text contain their own robots strings.
 function countRobots(node: DefaultTreeAdapterMap["node"]): number {
-  const isRobots = "tagName" in node && node.tagName === "meta"
-    && node.attrs.some(attr => attr.name === "name" && attr.value === "robots");
-  return (isRobots ? 1 : 0)
-    + ("childNodes" in node ? node.childNodes.reduce((sum, child) => sum + countRobots(child), 0) : 0);
+  const isRobots =
+    "tagName" in node &&
+    node.tagName === "meta" &&
+    node.attrs.some((attr) => attr.name === "name" && attr.value === "robots");
+  return (
+    (isRobots ? 1 : 0) +
+    ("childNodes" in node ? node.childNodes.reduce((sum, child) => sum + countRobots(child), 0) : 0)
+  );
 }
 
 describe("Data Hub HTML route emission", () => {
@@ -52,13 +58,12 @@ describe("Data Hub HTML route emission", () => {
     expect(countRobots(parse(html))).toBe(0);
     const headers = readFileSync(`${dist}_headers`, "utf8");
     expect(headers).not.toMatch(/^\/data-hub(?:\/\*)?$/m);
-    expect(readFileSync(`${dist}sitemap-0.xml`, "utf8"))
-      .toContain("<loc>https://njpbs.org/data-hub/</loc>");
+    expect(readFileSync(`${dist}sitemap-0.xml`, "utf8")).toContain("<loc>https://njpbs.org/data-hub/</loc>");
     // [...hub].astro renders the composed root when the CMS composition is on.
     expect(html).toMatch(/class="data-hub(?: data-hub--composed)?"/);
-    expect(html).not.toContain('Editorial design preview — not published on NJ PBS');
-    expect(html).toContain('Published on NJ PBS. Downloads preserve this dated source snapshot.');
-    expect(html).not.toContain('data-pagefind-body');
+    expect(html).not.toContain("Editorial design preview — not published on NJ PBS");
+    expect(html).toContain("Published on NJ PBS. Downloads preserve this dated source snapshot.");
+    expect(html).not.toContain("data-pagefind-body");
     expect(countMain(parse(html))).toBe(1);
     expect(html).not.toMatch(/staff-mode-toggle|editor-dialog|figure-cms-panel/);
 
@@ -67,12 +72,17 @@ describe("Data Hub HTML route emission", () => {
     if (!index) throw new Error("Pagefind index was not created");
     try {
       await index.addHTMLFile({ url: "/data-hub/", content: html });
-      await index.addHTMLFile({ url: "/about/", content:
-        '<html lang="en"><body><main data-pagefind-body>Public station information</main></body></html>' });
+      await index.addHTMLFile({
+        url: "/about/",
+        content: '<html lang="en"><body><main data-pagefind-body>Public station information</main></body></html>',
+      });
       const result = await index.getFiles();
       expect(result.errors).toEqual([]);
-      expect(result.files?.filter(file => file.path.includes("fragment/"))
-        .map(file => decodePagefindFragment(file.content).url)).toEqual(["/about/"]);
+      expect(
+        result.files
+          ?.filter((file) => file.path.includes("fragment/"))
+          .map((file) => decodePagefindFragment(file.content).url),
+      ).toEqual(["/about/"]);
     } finally {
       await index.deleteIndex();
       await pagefind.close();

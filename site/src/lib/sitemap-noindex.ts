@@ -26,10 +26,7 @@ import { parse } from "parse5";
  * Path traversal is refused rather than clamped: a URL that escapes dist is not
  * a page this build emitted, and reading it would be reading something else.
  */
-export function distFileForPage(
-  pageUrl: string,
-  distDirectory: string,
-): string | null {
+export function distFileForPage(pageUrl: string, distDirectory: string): string | null {
   let pathname: string;
   try {
     pathname = new URL(pageUrl).pathname;
@@ -47,14 +44,14 @@ export function distFileForPage(
 /** Read document metadata without matching HTML examples inside scripts. */
 export function htmlDeclaresNoindex(source: string): boolean {
   const document = parse(source);
-  const html = document.childNodes.find(node => node.nodeName === "html");
+  const html = document.childNodes.find((node) => node.nodeName === "html");
   if (!html || !("childNodes" in html)) return false;
-  const head = html.childNodes.find(node => node.nodeName === "head");
+  const head = html.childNodes.find((node) => node.nodeName === "head");
   if (!head || !("childNodes" in head)) return false;
-  return head.childNodes.some(node => {
+  return head.childNodes.some((node) => {
     if (!("tagName" in node) || node.tagName !== "meta") return false;
-    const name = node.attrs.find(attr => attr.name === "name")?.value;
-    const content = node.attrs.find(attr => attr.name === "content")?.value;
+    const name = node.attrs.find((attr) => attr.name === "name")?.value;
+    const content = node.attrs.find((attr) => attr.name === "content")?.value;
     return name?.toLowerCase() === "robots" && /\bnoindex\b/i.test(content ?? "");
   });
 }

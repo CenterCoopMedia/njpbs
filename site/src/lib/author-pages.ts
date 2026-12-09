@@ -82,7 +82,9 @@ function listingFor(post: CmsPostBuildData, pinned: boolean): AuthorPostListing 
   return {
     postId: post.postId,
     path: contentLink(post, post.path).href,
-    contentLinkMode: post.contentLinkMode, contentLinkUrl: post.contentLinkUrl, contentLinkNewTab: post.contentLinkNewTab,
+    contentLinkMode: post.contentLinkMode,
+    contentLinkUrl: post.contentLinkUrl,
+    contentLinkNewTab: post.contentLinkNewTab,
     title: post.title,
     spotlightNews: post.spotlightNews === true,
     ...(post.coverageLabelId ? { coverageLabelId: post.coverageLabelId } : {}),
@@ -127,14 +129,9 @@ export function authorPageContent(
   // has not hidden. A stale pin -- the post was unpublished, deleted, or the
   // byline changed -- is ignored rather than emitted as an empty first row.
   const pinned = visible.find((post) => post.postId === author.pinnedPostId) ?? null;
-  const rest = visible
-    .filter((post) => post !== pinned)
-    .sort(compareEditorialRecency);
+  const rest = visible.filter((post) => post !== pinned).sort(compareEditorialRecency);
 
   return {
-    listings: [
-      ...(pinned ? [listingFor(pinned, true)] : []),
-      ...rest.map((post) => listingFor(post, false)),
-    ],
+    listings: [...(pinned ? [listingFor(pinned, true)] : []), ...rest.map((post) => listingFor(post, false))],
   };
 }

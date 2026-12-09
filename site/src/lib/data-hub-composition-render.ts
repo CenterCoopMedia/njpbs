@@ -1,13 +1,35 @@
-import { escapeHtml, parseBlocks, type DataHubSectionBlock, type PageBlock } from "../../../packages/content-core/src/content-model.ts";
-import { DATA_HUB_SECTIONS, dataHubFigureSection, dataHubPageError, isDefaultDataHubComposition, type DataHubSectionData } from "../../../packages/content-core/src/data-hub-composition.ts";
+import {
+  escapeHtml,
+  parseBlocks,
+  type DataHubSectionBlock,
+  type PageBlock,
+} from "../../../packages/content-core/src/content-model.ts";
+import {
+  DATA_HUB_SECTIONS,
+  dataHubFigureSection,
+  dataHubPageError,
+  isDefaultDataHubComposition,
+  type DataHubSectionData,
+} from "../../../packages/content-core/src/data-hub-composition.ts";
 import { visibleLayoutBlocks } from "../../../packages/content-core/src/content-layout.ts";
 
 function replaceOnce(html: string, needle: string, replacement: string): string {
-  if (!html.includes(needle) || html.indexOf(needle) !== html.lastIndexOf(needle)) throw new Error("The compiled Data Hub composition slot is unavailable.");
+  if (!html.includes(needle) || html.indexOf(needle) !== html.lastIndexOf(needle))
+    throw new Error("The compiled Data Hub composition slot is unavailable.");
   return html.replace(needle, () => replacement);
 }
-const json = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-const inheritedCopy = (data: DataHubSectionData) => ({ ...data, heading: data.heading.trim(), introduction: data.introduction.trim() });
+const json = (value: unknown) =>
+  JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+const inheritedCopy = (data: DataHubSectionData) => ({
+  ...data,
+  heading: data.heading.trim(),
+  introduction: data.introduction.trim(),
+});
 
 /** Legacy and untouched migrated compositions retain the exact reviewed bytes. */
 export function dataHubCompositionHtml(html: string, blocks: readonly PageBlock[], version?: 1): string {
@@ -20,14 +42,32 @@ export function dataHubCompositionHtml(html: string, blocks: readonly PageBlock[
   const parsed = parseBlocks(blocks, { pageId: "data-hub", complete: false });
   if (!parsed.ok) throw new Error(parsed.error);
   if (isDefaultDataHubComposition(blocks)) return html;
-  const sections = visibleLayoutBlocks(blocks).filter((block): block is DataHubSectionBlock => block.type === "data_hub_section").map(block => inheritedCopy(block.data));
+  const sections = visibleLayoutBlocks(blocks)
+    .filter((block): block is DataHubSectionBlock => block.type === "data_hub_section")
+    .map((block) => inheritedCopy(block.data));
   const payload = `const hubSections=${json(sections)};\n${COMPOSITION_READER}`;
   html = replaceOnce(html, '<div id="data-hub-content">', '<div id="data-hub-content" hidden>');
-  html = replaceOnce(html, '  function allMetrics() { return seed.metrics; }', `${payload}\n  function allMetrics() { return seed.metrics; }`);
-  html = replaceOnce(html, 'allMetrics().filter(m => m.status', 'allMetrics().filter(m => hubMetricIds.has(m.id)).filter(m => m.status');
-  html = replaceOnce(html, "$('metric-results').addEventListener('click'", "$('data-hub-content').parentElement.addEventListener('click'");
-  html = replaceOnce(html, '    v7Decorate();', '    v7Decorate();\n    applyHubComposition();');
-  html = replaceOnce(html, "article.querySelector('h4')", "article.querySelector('.measure__summary [tabindex=\"-1\"]')");
+  html = replaceOnce(
+    html,
+    "  function allMetrics() { return seed.metrics; }",
+    `${payload}\n  function allMetrics() { return seed.metrics; }`,
+  );
+  html = replaceOnce(
+    html,
+    "allMetrics().filter(m => m.status",
+    "allMetrics().filter(m => hubMetricIds.has(m.id)).filter(m => m.status",
+  );
+  html = replaceOnce(
+    html,
+    "$('metric-results').addEventListener('click'",
+    "$('data-hub-content').parentElement.addEventListener('click'",
+  );
+  html = replaceOnce(html, "    v7Decorate();", "    v7Decorate();\n    applyHubComposition();");
+  html = replaceOnce(
+    html,
+    "article.querySelector('h4')",
+    "article.querySelector('.measure__summary [tabindex=\"-1\"]')",
+  );
   return html;
 }
 
@@ -91,7 +131,19 @@ const COMPOSITION_READER = String.raw`
   }
 `;
 
-interface CompiledMetric {id: string; title: string; description?: string; display: string; period: string; source: string; sourceUrl: string; methodNote?: string; released?: string; checked?: string; datasetRelease?: {credit: string}}
+interface CompiledMetric {
+  id: string;
+  title: string;
+  description?: string;
+  display: string;
+  period: string;
+  source: string;
+  sourceUrl: string;
+  methodNote?: string;
+  released?: string;
+  checked?: string;
+  datasetRelease?: { credit: string };
+}
 function compiledMetrics(html: string): CompiledMetric[] {
   const source = html.match(/<script id="source-data" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
   if (!source) throw new Error("The compiled Data Hub source slot is unavailable.");
@@ -112,9 +164,16 @@ function compiledSectionFallback(html: string, data: DataHubSectionData, level: 
   if (dataHubFigureSection(data.sectionId)) return "";
   let fragment = html.match(COMPILED_SECTION_FRAGMENTS[data.sectionId])?.[0];
   if (!fragment) throw new Error("The compiled Data Hub section is unavailable.");
-  if (data.heading) fragment = fragment.replace(/(<h[1-6]\b[^>]*>)[\s\S]*?(<\/h[1-6]>)/, (_all, open, close) => open + escapeHtml(data.heading) + close);
+  if (data.heading)
+    fragment = fragment.replace(
+      /(<h[1-6]\b[^>]*>)[\s\S]*?(<\/h[1-6]>)/,
+      (_all, open, close) => open + escapeHtml(data.heading) + close,
+    );
   if (data.introduction) {
-    const paragraph = data.sectionId === "featured" ? /(<p class="featured-finding__lead">)[\s\S]*?(<\/p>)/ : /(<p\b[^>]*>)[\s\S]*?(<\/p>)/;
+    const paragraph =
+      data.sectionId === "featured"
+        ? /(<p class="featured-finding__lead">)[\s\S]*?(<\/p>)/
+        : /(<p\b[^>]*>)[\s\S]*?(<\/p>)/;
     fragment = fragment.replace(paragraph, (_all, open, close) => open + escapeHtml(data.introduction) + close);
   }
   const original = Number(fragment.match(/<h([1-6])\b/)?.[1] ?? 2);
@@ -125,7 +184,8 @@ function compiledSectionFallback(html: string, data: DataHubSectionData, level: 
     first = false;
     return `<h${next}${attributes}>${content}</h${next}>`;
   });
-  return fragment.replace(/<nav\b[\s\S]*?<\/nav>|<button\b[\s\S]*?<\/button>/g, "")
+  return fragment
+    .replace(/<nav\b[\s\S]*?<\/nav>|<button\b[\s\S]*?<\/button>/g, "")
     .replace(/<a\b[^>]*href="#[^"]*"[^>]*>([\s\S]*?)<\/a>/g, "$1")
     .replace(/ (?:id|aria-labelledby|aria-describedby|aria-controls)="[^"]*"/g, "");
 }
@@ -133,10 +193,14 @@ function compiledSectionFallback(html: string, data: DataHubSectionData, level: 
 /** A readable no-JavaScript fallback comes from the same immutable source. */
 export function dataHubSectionHtml(html: string, input: DataHubSectionData, level: number): string {
   const data = inheritedCopy(input);
-  const metric = dataHubFigureSection(data.sectionId) ? compiledMetrics(html).find(metric => metric.id === data.sectionId) : undefined;
+  const metric = dataHubFigureSection(data.sectionId)
+    ? compiledMetrics(html).find((metric) => metric.id === data.sectionId)
+    : undefined;
   const heading = data.heading || metric?.title || DATA_HUB_SECTIONS[data.sectionId];
   const introduction = data.introduction || metric?.description || "";
-  const fallback = metric ? `<h${level}>${escapeHtml(heading)}</h${level}>${introduction ? `<p>${escapeHtml(introduction)}</p>` : ""}` +
-    `<table><caption>${escapeHtml(metric.title)}</caption><thead><tr><th scope="col">Value</th><th scope="col">Reporting period</th><th scope="col">Source</th></tr></thead><tbody><tr><td>${escapeHtml(metric.display)}</td><td>${escapeHtml(metric.period)}</td><td><a href="${escapeHtml(metric.sourceUrl)}">${escapeHtml(metric.source)}</a>${metric.datasetRelease?.credit ? ` · ${escapeHtml(metric.datasetRelease.credit)}` : ""}</td></tr></tbody></table><p>${escapeHtml(metric.methodNote || "")}</p><p>Source published: ${escapeHtml(metric.released || "")}. Checked: ${escapeHtml(metric.checked || "")}.</p>` : compiledSectionFallback(html, data, level);
+  const fallback = metric
+    ? `<h${level}>${escapeHtml(heading)}</h${level}>${introduction ? `<p>${escapeHtml(introduction)}</p>` : ""}` +
+      `<table><caption>${escapeHtml(metric.title)}</caption><thead><tr><th scope="col">Value</th><th scope="col">Reporting period</th><th scope="col">Source</th></tr></thead><tbody><tr><td>${escapeHtml(metric.display)}</td><td>${escapeHtml(metric.period)}</td><td><a href="${escapeHtml(metric.sourceUrl)}">${escapeHtml(metric.source)}</a>${metric.datasetRelease?.credit ? ` · ${escapeHtml(metric.datasetRelease.credit)}` : ""}</td></tr></tbody></table><p>${escapeHtml(metric.methodNote || "")}</p><p>Source published: ${escapeHtml(metric.released || "")}. Checked: ${escapeHtml(metric.checked || "")}.</p>`
+    : compiledSectionFallback(html, data, level);
   return `<section data-data-hub-section="${data.sectionId}" data-data-hub-heading="${level}" class="data-hub-composed-section"><noscript>${fallback}</noscript></section>`;
 }

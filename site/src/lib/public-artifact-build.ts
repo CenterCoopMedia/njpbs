@@ -34,24 +34,21 @@ export async function preparePublicArtifactBundle(
     throw new Error("The public artifact build requires Firestore credentials");
   }
   const requireModule = createRequire(import.meta.url);
-  const { initializeApp, getApps, deleteApp, applicationDefault } =
-    requireModule("firebase-admin/app");
+  const { initializeApp, getApps, deleteApp, applicationDefault } = requireModule("firebase-admin/app");
   const { getFirestore } = requireModule("firebase-admin/firestore");
   const appName = "public-artifact-bundle-v3";
   const existing = getApps().find((app: { name: string }) => app.name === appName);
   if (connection.mode === "credentials") realpathSync(connection.credentialsPath);
-  const app = existing || initializeApp(
-    connection.mode === "credentials"
-      ? { projectId: connection.projectId, credential: applicationDefault() }
-      : { projectId: connection.projectId },
-    appName,
-  );
-  try {
-    const read = await readPublicArtifactContentFromDatabase(
-      getFirestore(app) as never,
-      request,
-      wallClock,
+  const app =
+    existing ||
+    initializeApp(
+      connection.mode === "credentials"
+        ? { projectId: connection.projectId, credential: applicationDefault() }
+        : { projectId: connection.projectId },
+      appName,
     );
+  try {
+    const read = await readPublicArtifactContentFromDatabase(getFirestore(app) as never, request, wallClock);
     const projected = projectPublicArtifactContent(read);
     await writePublicArtifactBundle(request.bundlePath, {
       schemaVersion: PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION,

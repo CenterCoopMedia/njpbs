@@ -4,10 +4,7 @@ import { cloudflarePublicWorkerTag } from "./cloudflare-account.mjs";
 
 import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
-import type {
-  DocumentReference,
-  Firestore,
-} from "firebase-admin/firestore";
+import type { DocumentReference, Firestore } from "firebase-admin/firestore";
 import {
   assertPreparedPublicWorkerArtifact,
   publicPublicationReceiptMatchesPreparedArtifact,
@@ -34,47 +31,37 @@ import {
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 
 const requireModule = createRequire(import.meta.url);
-const { ownsPublication, assertPublicationOwner, assertRuntimeSource } = requireModule("../../functions/lib/publication-runtime-owner.js");
+const { ownsPublication, assertPublicationOwner, assertRuntimeSource } = requireModule(
+  "../../functions/lib/publication-runtime-owner.js",
+);
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
-  verifyNoBuildPostPublicRoute(input: { firestore: Firestore; candidate: PublicWorkerCandidate; target?: PublicationTarget;
-    headers?: Record<string, string> }): Promise<void> };
-const deploymentModule = requireModule(
-  "../../functions/lib/public-deployment.js",
-) as {
+  verifyNoBuildPostPublicRoute(input: {
+    firestore: Firestore;
+    candidate: PublicWorkerCandidate;
+    target?: PublicationTarget;
+    headers?: Record<string, string>;
+  }): Promise<void>;
+};
+const deploymentModule = requireModule("../../functions/lib/public-deployment.js") as {
   assertPublicDeploymentPointer(value: unknown): PublicDeploymentPointer;
-  projectPublicDeploymentLease(
-    value: unknown,
-    expectedBuildBatchId: string,
-  ): PublicDeploymentLease;
+  projectPublicDeploymentLease(value: unknown, expectedBuildBatchId: string): PublicDeploymentLease;
   timestampMillis(value: unknown): number | null;
   isPublicDeploymentIdentifier(value: unknown): boolean;
 };
-const coordinatorModule = requireModule(
-  "../../functions/lib/public-deployment-coordinator.js",
-) as {
-  publicBuildBatchRef(
-    firestore: Firestore,
-    buildBatchId: string,
-  ): DocumentReference;
+const coordinatorModule = requireModule("../../functions/lib/public-deployment-coordinator.js") as {
+  publicBuildBatchRef(firestore: Firestore, buildBatchId: string): DocumentReference;
   publicDeploymentRef(firestore: Firestore): DocumentReference;
-  publicWorkerCandidateRef(
-    firestore: Firestore,
-    buildBatchId: string,
-  ): DocumentReference;
+  publicWorkerCandidateRef(firestore: Firestore, buildBatchId: string): DocumentReference;
 };
-const candidateModule = requireModule(
-  "../../functions/lib/public-worker-candidate.js",
-) as {
+const candidateModule = requireModule("../../functions/lib/public-worker-candidate.js") as {
   assertPublicWorkerCandidateMatchesBatch(
     candidate: unknown,
     batch: unknown,
     options?: { target?: PublicationTarget },
   ): PublicWorkerCandidate;
 };
-const activationEvidenceModule = requireModule(
-  "../../functions/lib/public-worker-activation.js",
-) as {
+const activationEvidenceModule = requireModule("../../functions/lib/public-worker-activation.js") as {
   planPublicWorkerActivationEvidence(input: {
     lease: PublicDeploymentLease;
     candidate: PublicWorkerCandidate;
@@ -89,9 +76,7 @@ const { publicDeploymentCloudflareEvidenceDigest } = requireModule(
 ) as {
   publicDeploymentCloudflareEvidenceDigest(evidence: ActivationEvidence, buildBatchId: string): string;
 };
-const outcomeStoreModule = requireModule(
-  "../../functions/lib/public-deployment-outcome-store.js",
-) as {
+const outcomeStoreModule = requireModule("../../functions/lib/public-deployment-outcome-store.js") as {
   PublicDeploymentTerminalEvidenceError: new (message: string) => Error;
   settlePublicDeploymentOutcome(input: {
     firestore: Firestore;
@@ -100,22 +85,20 @@ const outcomeStoreModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<ReconciliationResult>;
-  readPublicDeploymentPredecessorRestore(input: { firestore: Firestore; buildBatchId: string; predecessorBuildBatchId: string; runtime?: PublicationRuntime }):
-    Promise<{ lease: PublicDeploymentLease; candidate: PublicWorkerCandidate; predecessor: PublicWorkerCandidate } |
-      { completed: { lease: PublicDeploymentLease; evidence: ActivationEvidence } }>;
+  readPublicDeploymentPredecessorRestore(input: {
+    firestore: Firestore;
+    buildBatchId: string;
+    predecessorBuildBatchId: string;
+    runtime?: PublicationRuntime;
+  }): Promise<
+    | { lease: PublicDeploymentLease; candidate: PublicWorkerCandidate; predecessor: PublicWorkerCandidate }
+    | { completed: { lease: PublicDeploymentLease; evidence: ActivationEvidence } }
+  >;
 };
 
-const {
-  assertPublicDeploymentPointer,
-  projectPublicDeploymentLease,
-  timestampMillis,
-  isPublicDeploymentIdentifier,
-} = deploymentModule;
-const {
-  publicBuildBatchRef,
-  publicDeploymentRef,
-  publicWorkerCandidateRef,
-} = coordinatorModule;
+const { assertPublicDeploymentPointer, projectPublicDeploymentLease, timestampMillis, isPublicDeploymentIdentifier } =
+  deploymentModule;
+const { publicBuildBatchRef, publicDeploymentRef, publicWorkerCandidateRef } = coordinatorModule;
 const { assertPublicWorkerCandidateMatchesBatch } = candidateModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { projectApiDeploymentStatus } = activationEvidenceModule;
@@ -201,7 +184,11 @@ interface CloudflareRequest {
 
 type RequestJson = (request: CloudflareRequest) => Promise<unknown>;
 type RequestPublication = (url: string, access?: PublicationAccess) => Promise<string>;
-type ReadState = (firestore: Firestore, runtime?: PublicationRuntime, target?: PublicationTarget) => Promise<ReconciliationState | null>;
+type ReadState = (
+  firestore: Firestore,
+  runtime?: PublicationRuntime,
+  target?: PublicationTarget,
+) => Promise<ReconciliationState | null>;
 type SettleOutcome = (input: {
   runtime?: PublicationRuntime;
   target?: PublicationTarget;
@@ -229,8 +216,7 @@ function snapshotExists(value: unknown): value is {
   exists: true;
   data(): unknown;
 } {
-  return plainObject(value) && value.exists === true &&
-    typeof value.data === "function";
+  return plainObject(value) && value.exists === true && typeof value.data === "function";
 }
 
 function sameTimestamp(left: unknown, right: unknown): boolean {
@@ -243,7 +229,8 @@ function assertPointerLeaseAlignment(
   batch: Record<string, unknown>,
   lease: PublicDeploymentLease,
 ): void {
-  const matchingReconciliation = pointer.state !== "reconciling" ||
+  const matchingReconciliation =
+    pointer.state !== "reconciling" ||
     (sameTimestamp(pointer.reconcilingAt, batch.reconcilingAt) &&
       pointer.cloudflareEvidenceDigest === batch.cloudflareEvidenceDigest);
   if (
@@ -259,9 +246,7 @@ function assertPointerLeaseAlignment(
     pointer.predecessorDeploymentId !== lease.predecessorDeploymentId ||
     pointer.predecessorCommitSha !== lease.predecessorCommitSha
   ) {
-    reconciliationError(
-      "The public deployment reconciliation lease is invalid",
-    );
+    reconciliationError("The public deployment reconciliation lease is invalid");
   }
 }
 
@@ -270,14 +255,8 @@ export async function readPublicDeploymentReconciliationState(
   runtime?: PublicationRuntime,
   target?: PublicationTarget,
 ): Promise<ReconciliationState | null> {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
-    reconciliationError(
-      "Firestore is required for public deployment reconciliation",
-    );
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
+    reconciliationError("Firestore is required for public deployment reconciliation");
   }
   return firestore.runTransaction(async (transaction) => {
     const pointerSnapshot = await transaction.get(publicDeploymentRef(firestore));
@@ -291,40 +270,28 @@ export async function readPublicDeploymentReconciliationState(
     if (pointer.runtime !== undefined) assertRuntimeSource(executor, pointer.candidateCommitSha);
     const buildBatchId = pointer.candidateBuildBatchId;
     if (typeof buildBatchId !== "string") {
-      reconciliationError(
-        "The public deployment reconciliation lease is invalid",
-      );
+      reconciliationError("The public deployment reconciliation lease is invalid");
     }
     const [batchSnapshot, candidateSnapshot] = await transaction.getAll(
       publicBuildBatchRef(firestore, buildBatchId),
       publicWorkerCandidateRef(firestore, buildBatchId),
     );
     if (!snapshotExists(batchSnapshot) || !snapshotExists(candidateSnapshot)) {
-      reconciliationError(
-        "The public deployment reconciliation state is incomplete",
-      );
+      reconciliationError("The public deployment reconciliation state is incomplete");
     }
     const batchValue = batchSnapshot.data();
     if (!plainObject(batchValue)) {
-      reconciliationError(
-        "The public deployment reconciliation batch is invalid",
-      );
+      reconciliationError("The public deployment reconciliation batch is invalid");
     }
     assertPublicationOwner(batchValue, executor);
     const lease = projectPublicDeploymentLease(batchValue, buildBatchId);
     assertPointerLeaseAlignment(pointer, batchValue, lease);
-    const candidate = assertPublicWorkerCandidateMatchesBatch(
-      candidateSnapshot.data(),
-      batchValue,
-      { target },
-    );
+    const candidate = assertPublicWorkerCandidateMatchesBatch(candidateSnapshot.data(), batchValue, { target });
     return Object.freeze({ lease, candidate });
   });
 }
 
-function preparedFromCandidate(
-  candidate: PublicWorkerCandidate,
-): PreparedPublicWorkerArtifact {
+function preparedFromCandidate(candidate: PublicWorkerCandidate): PreparedPublicWorkerArtifact {
   return assertPreparedPublicWorkerArtifact({
     schemaVersion: candidate.schemaVersion,
     digestAlgorithm: "sha256",
@@ -396,8 +363,11 @@ async function collectActivationEvidence({
       reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
       return { action: "reconcile" };
     }
-    await verifyNoBuildPostPublicRoute({ firestore, candidate: state.candidate,
-      ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}) });
+    await verifyNoBuildPostPublicRoute({
+      firestore,
+      candidate: state.candidate,
+      ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}),
+    });
     const finalTriggerResponse = await requestJson({
       url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
       method: "GET",
@@ -428,9 +398,7 @@ async function settleWithFallback({
   } catch (error) {
     if (error instanceof PublicDeploymentTerminalEvidenceError) throw error;
     if (evidence.action === "reconcile") {
-      reconciliationError(
-        "The public deployment reconciliation was not persisted",
-      );
+      reconciliationError("The public deployment reconciliation was not persisted");
     }
     try {
       const fallback = await settleOutcome({
@@ -440,15 +408,16 @@ async function settleWithFallback({
       });
       // A competing owner may have settled while the first request failed.
       // A terminal success must still match the caller's original evidence.
-      if (fallback.outcome === "deployed" &&
-        fallback.receipt?.cloudflareEvidenceDigest !== publicDeploymentCloudflareEvidenceDigest(evidence, lease.buildBatchId)) {
+      if (
+        fallback.outcome === "deployed" &&
+        fallback.receipt?.cloudflareEvidenceDigest !==
+          publicDeploymentCloudflareEvidenceDigest(evidence, lease.buildBatchId)
+      ) {
         throw new PublicDeploymentTerminalEvidenceError("The public deployment terminal receipt is invalid");
       }
       return fallback;
     } catch {
-      reconciliationError(
-        "The public deployment outcome is ambiguous; reconciliation remains required",
-      );
+      reconciliationError("The public deployment outcome is ambiguous; reconciliation remains required");
     }
   }
 }
@@ -489,8 +458,8 @@ export async function reconcilePublicWorkerDeployment({
   const state = await (selected ? readState(firestore, runtime, selected) : readState(firestore, runtime));
   if (state === null) return { outcome: "idle", idempotent: true };
   assertPublicationOwner(state.lease, runtime ?? { owner: "node-compute", release: state.lease.commitSha });
-  const settleOwned: SettleOutcome = input => settleOutcome({ ...input, ...(runtime ? { runtime } : {}),
-    ...(selected ? { target: selected } : {}) });
+  const settleOwned: SettleOutcome = (input) =>
+    settleOutcome({ ...input, ...(runtime ? { runtime } : {}), ...(selected ? { target: selected } : {}) });
   const evidence = await collectActivationEvidence({
     firestore,
     state,
@@ -499,7 +468,7 @@ export async function reconcilePublicWorkerDeployment({
     requestPublication,
     target: selected,
     access,
-  });;
+  });
   return settleWithFallback({
     firestore,
     lease: state.lease,
@@ -510,53 +479,125 @@ export async function reconcilePublicWorkerDeployment({
 
 /** Operator-only escape from a stale static candidate. The normal listener
  * never calls this entry and cannot infer restore intent from a paused flag. */
-export async function restorePublicWorkerPredecessor({ firestore, cloudflareApiToken, buildBatchId, predecessorBuildBatchId, runtime,
-  requestJson = requestCloudflareJson, requestPublication = requestPublicPublicationReceipt }: {
-  firestore: Firestore; cloudflareApiToken: string; buildBatchId: string; predecessorBuildBatchId: string;
-  runtime?: PublicationRuntime; requestJson?: RequestJson; requestPublication?: RequestPublication;
+export async function restorePublicWorkerPredecessor({
+  firestore,
+  cloudflareApiToken,
+  buildBatchId,
+  predecessorBuildBatchId,
+  runtime,
+  requestJson = requestCloudflareJson,
+  requestPublication = requestPublicPublicationReceipt,
+}: {
+  firestore: Firestore;
+  cloudflareApiToken: string;
+  buildBatchId: string;
+  predecessorBuildBatchId: string;
+  runtime?: PublicationRuntime;
+  requestJson?: RequestJson;
+  requestPublication?: RequestPublication;
 }): Promise<ReconciliationResult> {
-  if (!firestore || !CLOUDFLARE_TOKEN.test(cloudflareApiToken ?? "") || !isPublicDeploymentIdentifier(buildBatchId) ||
-      !isPublicDeploymentIdentifier(predecessorBuildBatchId) || typeof requestJson !== "function" || typeof requestPublication !== "function") {
+  if (
+    !firestore ||
+    !CLOUDFLARE_TOKEN.test(cloudflareApiToken ?? "") ||
+    !isPublicDeploymentIdentifier(buildBatchId) ||
+    !isPublicDeploymentIdentifier(predecessorBuildBatchId) ||
+    typeof requestJson !== "function" ||
+    typeof requestPublication !== "function"
+  ) {
     reconciliationError("The predecessor restore input is invalid");
   }
   cloudflarePublicWorkerTag();
-  const state = await readPublicDeploymentPredecessorRestore({ firestore, buildBatchId, predecessorBuildBatchId, runtime });
-  const settleOwned: SettleOutcome = input => settlePublicDeploymentOutcome({ ...input, ...(runtime ? { runtime } : {}) });
+  const state = await readPublicDeploymentPredecessorRestore({
+    firestore,
+    buildBatchId,
+    predecessorBuildBatchId,
+    runtime,
+  });
+  const settleOwned: SettleOutcome = (input) =>
+    settlePublicDeploymentOutcome({ ...input, ...(runtime ? { runtime } : {}) });
   if ("completed" in state) return settleOwned({ firestore, ...state.completed });
   let evidence: ActivationEvidence = { action: "reconcile" };
   try {
-    const workerTag = assertPublicWorkerIdentity(await requestJson({ url: workerApiPath("/workers/scripts"), method: "GET", token: cloudflareApiToken }));
+    const workerTag = assertPublicWorkerIdentity(
+      await requestJson({ url: workerApiPath("/workers/scripts"), method: "GET", token: cloudflareApiToken }),
+    );
     const triggerUrl = workerApiPath(`/builds/workers/${workerTag}/triggers`);
-    assertUploadOnlyProductionTrigger(await requestJson({ url: triggerUrl, method: "GET", token: cloudflareApiToken }), workerTag);
+    assertUploadOnlyProductionTrigger(
+      await requestJson({ url: triggerUrl, method: "GET", token: cloudflareApiToken }),
+      workerTag,
+    );
     const deploymentsUrl = workerApiPath(`/workers/scripts/${PUBLIC_WORKER_NAME}/deployments`);
-    let active = projectApiDeploymentStatus(activeDeployment(await requestJson({ url: deploymentsUrl, method: "GET", token: cloudflareApiToken })));
-    if (active.versionId !== state.candidate.workerVersionId && active.versionId !== state.predecessor.workerVersionId) {
+    let active = projectApiDeploymentStatus(
+      activeDeployment(await requestJson({ url: deploymentsUrl, method: "GET", token: cloudflareApiToken })),
+    );
+    if (
+      active.versionId !== state.candidate.workerVersionId &&
+      active.versionId !== state.predecessor.workerVersionId
+    ) {
       throw new Error("The active Worker is outside this retained restore lease");
     }
-    const current = await readPublicDeploymentPredecessorRestore({ firestore, buildBatchId, predecessorBuildBatchId, runtime });
+    const current = await readPublicDeploymentPredecessorRestore({
+      firestore,
+      buildBatchId,
+      predecessorBuildBatchId,
+      runtime,
+    });
     if ("completed" in current || !isDeepStrictEqual(current, state)) throw new Error("The restore lease changed");
     if (active.versionId !== state.predecessor.workerVersionId) {
       // A dropped POST response is resolved by the authoritative read below.
       try {
-        await requestJson({ url: deploymentsUrl, method: "POST", token: cloudflareApiToken,
-          body: { strategy: "percentage", versions: [{ version_id: state.predecessor.workerVersionId, percentage: 100 }] } });
-      } catch { /* The exact active-version receipt decides the outcome. */ }
+        await requestJson({
+          url: deploymentsUrl,
+          method: "POST",
+          token: cloudflareApiToken,
+          body: {
+            strategy: "percentage",
+            versions: [{ version_id: state.predecessor.workerVersionId, percentage: 100 }],
+          },
+        });
+      } catch {
+        /* The exact active-version receipt decides the outcome. */
+      }
     }
-    active = projectApiDeploymentStatus(activeDeployment(await requestJson({ url: deploymentsUrl, method: "GET", token: cloudflareApiToken })));
-    if (active.versionId !== state.predecessor.workerVersionId) throw new Error("The predecessor version was not restored");
+    active = projectApiDeploymentStatus(
+      activeDeployment(await requestJson({ url: deploymentsUrl, method: "GET", token: cloudflareApiToken })),
+    );
+    if (active.versionId !== state.predecessor.workerVersionId)
+      throw new Error("The predecessor version was not restored");
     const probe = new URL(PUBLICATION_PROBE_PATH, PUBLICATION_PROBE_ORIGIN);
     probe.searchParams.set("cms-context", "code");
-    if (!publicPublicationReceiptMatchesPreparedArtifact(await requestPublication(probe.toString()), preparedFromCandidate(state.predecessor))) {
+    if (
+      !publicPublicationReceiptMatchesPreparedArtifact(
+        await requestPublication(probe.toString()),
+        preparedFromCandidate(state.predecessor),
+      )
+    ) {
       throw new Error("The restored predecessor artifact receipt changed");
     }
-    assertUploadOnlyProductionTrigger(await requestJson({ url: triggerUrl, method: "GET", token: cloudflareApiToken }), workerTag);
-    const finalActive = projectApiDeploymentStatus(activeDeployment(await requestJson({ url: deploymentsUrl, method: "GET", token: cloudflareApiToken })));
+    assertUploadOnlyProductionTrigger(
+      await requestJson({ url: triggerUrl, method: "GET", token: cloudflareApiToken }),
+      workerTag,
+    );
+    const finalActive = projectApiDeploymentStatus(
+      activeDeployment(await requestJson({ url: deploymentsUrl, method: "GET", token: cloudflareApiToken })),
+    );
     if (!isDeepStrictEqual(finalActive, active)) throw new Error("The restored deployment changed during verification");
     const previous = state.predecessor;
-    evidence = { action: "restore-predecessor", buildBatchId, predecessor: { buildBatchId: previous.buildBatchId,
-      generation: previous.generation, commitSha: previous.commitSha, deploymentId: active.deploymentId, versionId: active.versionId,
-      artifactDigest: previous.artifactDigest, artifactReceiptDigest: previous.artifactReceiptDigest,
-      publicationReceiptDigest: previous.publicationReceiptDigest, mediaManifestDigest: previous.mediaManifestDigest } };
+    evidence = {
+      action: "restore-predecessor",
+      buildBatchId,
+      predecessor: {
+        buildBatchId: previous.buildBatchId,
+        generation: previous.generation,
+        commitSha: previous.commitSha,
+        deploymentId: active.deploymentId,
+        versionId: active.versionId,
+        artifactDigest: previous.artifactDigest,
+        artifactReceiptDigest: previous.artifactReceiptDigest,
+        publicationReceiptDigest: previous.publicationReceiptDigest,
+        mediaManifestDigest: previous.mediaManifestDigest,
+      },
+    };
   } catch (error) {
     // Ambiguity retains the same reconciliation lease.
     reportActivationFault("predecessor restore", error);

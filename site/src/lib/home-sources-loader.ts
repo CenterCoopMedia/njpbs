@@ -22,26 +22,53 @@ export async function loadHomeSourceSnapshot(env: Record<string, string | undefi
   if (bundle?.homeSources) {
     const retained = bundle.homeSources;
     if (!retained.editorial) return retained;
-    const newsletterIds = (bundle.pages.find(page => page.pageId === "home")?.blocks ?? []).flatMap(block =>
-      block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : []);
+    const newsletterIds = (bundle.pages.find((page) => page.pageId === "home")?.blocks ?? []).flatMap((block) =>
+      block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : [],
+    );
     const cutoffAt = retained.editorial.catalog.cutoffAt;
-    const catalog = boundHomeNewsletterCatalog({ ...retained.editorial.catalog,
-      services: { ...retained.editorial.catalog.services, newsletters: createHomeNewsletterSnapshot(bundle.recordCards ?? [], cutoffAt, cutoffAt, newsletterIds) } }, newsletterIds);
-    return { ...retained, editorial: { catalog, receipt: { ...retained.editorial.receipt,
-      digest: createHash("sha256").update(homeCatalogJson(catalog)).digest("hex") } } };
+    const catalog = boundHomeNewsletterCatalog(
+      {
+        ...retained.editorial.catalog,
+        services: {
+          ...retained.editorial.catalog.services,
+          newsletters: createHomeNewsletterSnapshot(bundle.recordCards ?? [], cutoffAt, cutoffAt, newsletterIds),
+        },
+      },
+      newsletterIds,
+    );
+    return {
+      ...retained,
+      editorial: {
+        catalog,
+        receipt: {
+          ...retained.editorial.receipt,
+          digest: createHash("sha256").update(homeCatalogJson(catalog)).digest("hex"),
+        },
+      },
+    };
   }
   const sources = createHomeSourceSnapshot(media, spotlight, bundle?.receipt ?? null);
   if (bundle) {
     // Source fetch receipts can follow the CMS export cutoff. This later catalog
     // cutoff is retained with this publication, without changing CMS admission.
-    const publicationCutoff = new Date(bundle.receipt.cutoffAt.seconds * 1000 + bundle.receipt.cutoffAt.nanoseconds / 1_000_000).toISOString();
+    const publicationCutoff = new Date(
+      bundle.receipt.cutoffAt.seconds * 1000 + bundle.receipt.cutoffAt.nanoseconds / 1_000_000,
+    ).toISOString();
     const cutoffAt = [publicationCutoff, media.checkedAt, sources.pbs.newscast?.checkedAt, spotlight.checkedAt]
       .filter((value): value is string => typeof value === "string" && Number.isFinite(Date.parse(value)))
       .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-    sources.editorial = createHomeEditorialCatalog(sources, spotlight, bundle.posts, cutoffAt, homeSelectedPostIds(bundle.pages.find(page => page.pageId === "home") ?? {}), bundle.recordCards,
-      (bundle.pages.find(page => page.pageId === "home")?.blocks ?? []).flatMap(block =>
-        block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : []),
-      stationProgramHrefs(media));
+    sources.editorial = createHomeEditorialCatalog(
+      sources,
+      spotlight,
+      bundle.posts,
+      cutoffAt,
+      homeSelectedPostIds(bundle.pages.find((page) => page.pageId === "home") ?? {}),
+      bundle.recordCards,
+      (bundle.pages.find((page) => page.pageId === "home")?.blocks ?? []).flatMap((block) =>
+        block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : [],
+      ),
+      stationProgramHrefs(media),
+    );
   }
   return sources;
 }

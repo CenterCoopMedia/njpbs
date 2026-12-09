@@ -56,9 +56,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === thisFile) {
       () => process.exit(0),
       (error: unknown) => {
         let identity: string | null = null;
-        try { identity = safeExternalErrorIdentity(error); } catch {}
-        const line = identity && identity.length <= 256
-          ? `${failurePrefix}${identity}\n` : "CMS publication build failed\n";
+        try {
+          identity = safeExternalErrorIdentity(error);
+        } catch {}
+        const line =
+          identity && identity.length <= 256 ? `${failurePrefix}${identity}\n` : "CMS publication build failed\n";
         process.stderr.write(line, () => process.exit(1));
       },
     );

@@ -19,9 +19,7 @@ function plainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-export function assertProductionFirestoreRouting(
-  environment: NodeJS.ProcessEnv,
-): void {
+export function assertProductionFirestoreRouting(environment: NodeJS.ProcessEnv): void {
   if (Object.hasOwn(environment, "FIRESTORE_EMULATOR_HOST")) {
     operatorError("The Firestore emulator route is not allowed");
   }

@@ -26,15 +26,7 @@ const SAFE_EXTERNAL_ERROR_CODES = new Set([
   "UNIMPLEMENTED",
   "UNKNOWN",
 ]);
-const SAFE_SYSTEM_ERROR_CODES = new Set([
-  "EACCES",
-  "ECONNRESET",
-  "ENOENT",
-  "ENOTFOUND",
-  "EPERM",
-  "EROFS",
-  "ETIMEDOUT",
-]);
+const SAFE_SYSTEM_ERROR_CODES = new Set(["EACCES", "ECONNRESET", "ENOENT", "ENOTFOUND", "EPERM", "EROFS", "ETIMEDOUT"]);
 const SAFE_FIREBASE_ERROR_CODE = /^(?:app|firestore)\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GRPC_STATUS_NAMES = [
   "OK",
@@ -60,18 +52,10 @@ const SAFE_FIREBASE_GRPC_CODES = new Set(
 );
 
 export function safeGrpcErrorCode(code: unknown): string | null {
-  if (
-    typeof code === "number" &&
-    Number.isInteger(code) &&
-    code > 0 &&
-    code < GRPC_STATUS_NAMES.length
-  ) {
+  if (typeof code === "number" && Number.isInteger(code) && code > 0 && code < GRPC_STATUS_NAMES.length) {
     return GRPC_STATUS_NAMES[code] ?? null;
   }
-  if (
-    typeof code === "string" &&
-    SAFE_EXTERNAL_ERROR_CODES.has(code.toUpperCase())
-  ) {
+  if (typeof code === "string" && SAFE_EXTERNAL_ERROR_CODES.has(code.toUpperCase())) {
     return code.toUpperCase();
   }
   return null;
@@ -86,21 +70,15 @@ export function safeExternalErrorIdentity(error: unknown): string | null {
     const safeCode = safeGrpcErrorCode(code);
     return safeCode ? `name GoogleError, code ${safeCode}` : null;
   }
-  if (
-    error instanceof SiteFirebaseError ||
-    error instanceof firebaseAdminRuntime.FirebaseError
-  ) {
+  if (error instanceof SiteFirebaseError || error instanceof firebaseAdminRuntime.FirebaseError) {
     const normalizedCode = typeof code === "string" ? code.toLowerCase() : "";
-    const safeCode = SAFE_FIREBASE_ERROR_CODE.test(normalizedCode) ||
-        SAFE_FIREBASE_GRPC_CODES.has(normalizedCode)
-      ? normalizedCode
-      : safeGrpcErrorCode(code);
+    const safeCode =
+      SAFE_FIREBASE_ERROR_CODE.test(normalizedCode) || SAFE_FIREBASE_GRPC_CODES.has(normalizedCode)
+        ? normalizedCode
+        : safeGrpcErrorCode(code);
     return safeCode ? `name FirebaseError, code ${safeCode}` : null;
   }
-  if (
-    typeof code === "string" &&
-    SAFE_SYSTEM_ERROR_CODES.has(code.toUpperCase())
-  ) {
+  if (typeof code === "string" && SAFE_SYSTEM_ERROR_CODES.has(code.toUpperCase())) {
     return `code ${code.toUpperCase()}`;
   }
   return null;
@@ -118,11 +96,11 @@ export function cmsPublicationErrorFromIdentity(identity: string): Error {
   const fallback = new Error("The CMS publication build child failed");
   const match = /^(?:name (FirebaseError|GoogleError), )?code ([A-Za-z0-9/_-]{1,128})$/.exec(identity);
   if (!match) return fallback;
-  const error = match[1] === "FirebaseError"
-    ? new SiteFirebaseError({ code: match[2], message: fallback.message })
-    : match[1] === "GoogleError"
-    ? new GoogleError(match[2])
-    : Object.assign(fallback, { code: match[2] });
+  const error =
+    match[1] === "FirebaseError"
+      ? new SiteFirebaseError({ code: match[2], message: fallback.message })
+      : match[1] === "GoogleError"
+        ? new GoogleError(match[2])
+        : Object.assign(fallback, { code: match[2] });
   return safeExternalErrorIdentity(error) === identity ? error : new Error(fallback.message);
 }
-

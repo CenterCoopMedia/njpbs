@@ -2,11 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  findGuardrailViolations,
-  isScannableAsset,
-  isGuardrailExemptPath,
-} from "../src/lib/guardrails";
+import { findGuardrailViolations, isScannableAsset, isGuardrailExemptPath } from "../src/lib/guardrails";
 
 // Post-build guardrail gate. Runs ONLY via its own config (npm run guardrails),
 // after a build has produced dist/. It hard-fails when dist/ is missing or empty
@@ -34,10 +30,7 @@ describe("built public HTML obeys the binding guardrails", () => {
     // forbidden mark in a kit stylesheet if the gate actually feeds it CSS.
     const files = (readdirSync(distDir, { recursive: true }) as string[])
       .map(normalizeRel)
-      .filter(
-        (f): f is string =>
-          isScannableAsset(f) && !isGuardrailExemptPath(f),
-      );
+      .filter((f): f is string => isScannableAsset(f) && !isGuardrailExemptPath(f));
     const offenders = files
       .map((rel) => ({
         file: rel,

@@ -45,14 +45,22 @@ export interface ScheduleExport {
 
 export function formatScheduleExportInstant(value: string): string {
   return new Intl.DateTimeFormat("en-US", {
-    month: "short", day: "numeric", year: "numeric", hour: "numeric",
-    minute: "2-digit", timeZone: TVSS_TIME_ZONE, timeZoneName: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: TVSS_TIME_ZONE,
+    timeZoneName: "short",
   }).format(new Date(value));
 }
 
 export function formatScheduleExportDate(date: string): string {
   return new Intl.DateTimeFormat("en-US", {
-    month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
@@ -61,23 +69,26 @@ function sourceState(days: readonly ScheduleFeedDay[], exportedAt: Date) {
   const pbsDays = days.filter((day) => !day.sourceRevision);
   const revisionDates = [...new Set(correctedDays.map((day) => day.sourceRevision!))].sort();
   const sourceRevisionDates = revisionDates.filter(isBroadcastDate);
-  const checkedTimes = pbsDays.flatMap((day) =>
-    day.sourceCheckedAt ? [Date.parse(day.sourceCheckedAt)] : [],
-  );
+  const checkedTimes = pbsDays.flatMap((day) => (day.sourceCheckedAt ? [Date.parse(day.sourceCheckedAt)] : []));
   const correctedDayCount = correctedDays.length;
   const pbsCheckedDayCount = checkedTimes.length;
   const unknownDayCount = pbsDays.length - pbsCheckedDayCount;
-  const correctionText = sourceRevisionDates.map((revision) => {
-    const count = correctedDays.filter((day) => day.sourceRevision === revision).length;
-    return `${count} corrected listing ${count === 1 ? "date comes" : "dates come"} from the NJ PBS replacement lineup dated ${formatScheduleExportDate(revision)}.`;
-  }).join(" ");
+  const correctionText = sourceRevisionDates
+    .map((revision) => {
+      const count = correctedDays.filter((day) => day.sourceRevision === revision).length;
+      return `${count} corrected listing ${count === 1 ? "date comes" : "dates come"} from the NJ PBS replacement lineup dated ${formatScheduleExportDate(revision)}.`;
+    })
+    .join(" ");
   let sourceCheckedAt: string | null = null;
   let sourceStatus: ScheduleSourceStatus;
   let freshnessText: string;
-  if (revisionDates.some((date) => !isBroadcastDate(date)) ||
-    checkedTimes.some((time) => !Number.isFinite(time) || time > exportedAt.getTime())) {
+  if (
+    revisionDates.some((date) => !isBroadcastDate(date)) ||
+    checkedTimes.some((time) => !Number.isFinite(time) || time > exportedAt.getTime())
+  ) {
     sourceStatus = "invalid";
-    freshnessText = "Source evidence is invalid or later than the export. Source freshness is unknown; listings may have changed.";
+    freshnessText =
+      "Source evidence is invalid or later than the export. Source freshness is unknown; listings may have changed.";
   } else {
     if (checkedTimes.length) sourceCheckedAt = new Date(Math.min(...checkedTimes)).toISOString();
     if (!days.length || unknownDayCount > 0) {
@@ -90,7 +101,8 @@ function sourceState(days: readonly ScheduleFeedDay[], exportedAt: Date) {
       freshnessText = "PBS retrieval checks do not apply to these corrected dates. Listings may change.";
     } else if (exportedAt.getTime() - Math.min(...checkedTimes) > SCHEDULE_STALE_AFTER_MS) {
       sourceStatus = "stale";
-      freshnessText = "At least one PBS date was last retrieved more than 20 hours before export. Listings may have changed.";
+      freshnessText =
+        "At least one PBS date was last retrieved more than 20 hours before export. Listings may have changed.";
     } else {
       sourceStatus = "fresh";
       freshnessText = "Every supplied PBS date was retrieved within 20 hours of export. Listings may still change.";
@@ -105,8 +117,13 @@ function sourceState(days: readonly ScheduleFeedDay[], exportedAt: Date) {
     ? ` No check recorded for ${unknownDayCount} listing ${unknownDayCount === 1 ? "date" : "dates"} with no correction revision.`
     : "";
   return {
-    sourceRevisionDates, correctedDayCount, pbsCheckedDayCount, unknownDayCount,
-    sourceCheckedAt, sourceCheckText: sourceCheckText + unknownText, sourceStatus,
+    sourceRevisionDates,
+    correctedDayCount,
+    pbsCheckedDayCount,
+    unknownDayCount,
+    sourceCheckedAt,
+    sourceCheckText: sourceCheckText + unknownText,
+    sourceStatus,
     notice: [correctionText, freshnessText].filter(Boolean).join(" "),
   };
 }
@@ -128,9 +145,13 @@ export function buildScheduleExport(data: BakedScheduleData, exportedAt: Date): 
   const endDate = dates[13];
   const rangeLabel = `${formatScheduleExportDate(startDate)} – ${formatScheduleExportDate(endDate)}`;
   const shortRangeLabel = new Intl.DateTimeFormat("en-US", {
-    month: "long", day: "numeric", timeZone: "UTC",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
     year: startDate.slice(0, 4) === endDate.slice(0, 4) ? undefined : "numeric",
-  }).formatRange(start, new Date(`${endDate}T12:00:00Z`)).replace(/\s*–\s*/, " - ");
+  })
+    .formatRange(start, new Date(`${endDate}T12:00:00Z`))
+    .replace(/\s*–\s*/, " - ");
   const byDate = new Map(data.days.broadcast.map((day) => [day.date, day]));
   const days = dates.flatMap((date) => {
     const day = byDate.get(date);
@@ -138,9 +159,14 @@ export function buildScheduleExport(data: BakedScheduleData, exportedAt: Date): 
   });
   const missingDates = dates.filter((date) => !byDate.get(date)?.entries.length);
   return {
-    startDate, endDate, dates,
-    rangeLabel, shortRangeLabel, title: "NJ PBS schedule",
-    days, dayCount: days.filter((day) => day.entries.length > 0).length,
+    startDate,
+    endDate,
+    dates,
+    rangeLabel,
+    shortRangeLabel,
+    title: "NJ PBS schedule",
+    days,
+    dayCount: days.filter((day) => day.entries.length > 0).length,
     listingCount: days.reduce((total, day) => total + day.entries.length, 0),
     missingDates,
     coverageNotice: missingDates.length
@@ -149,9 +175,15 @@ export function buildScheduleExport(data: BakedScheduleData, exportedAt: Date): 
     filename: `nj-pbs-schedule-${startDate}-to-${endDate}.pdf`,
     href: "/schedule/downloads/nj-pbs-schedule.pdf",
     sourceLabel: days.some((day) => day.sourceRevision)
-      ? days.every((day) => day.sourceRevision) ? "NJ PBS replacement lineup" : "PBS TVSS and NJ PBS replacement lineup"
-      : data.source === "pbs-tvss-with-njpbs-corrections" ? "PBS TVSS and NJ PBS episode details" : "PBS TVSS",
-    generatedAt: data.generatedAt, exportedAt: exportedAt.toISOString(), timeZone: TVSS_TIME_ZONE,
+      ? days.every((day) => day.sourceRevision)
+        ? "NJ PBS replacement lineup"
+        : "PBS TVSS and NJ PBS replacement lineup"
+      : data.source === "pbs-tvss-with-njpbs-corrections"
+        ? "PBS TVSS and NJ PBS episode details"
+        : "PBS TVSS",
+    generatedAt: data.generatedAt,
+    exportedAt: exportedAt.toISOString(),
+    timeZone: TVSS_TIME_ZONE,
     ...sourceState(days, exportedAt),
   };
 }

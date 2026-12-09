@@ -12,8 +12,7 @@ const COLLECTION = "cmsPublicationSerializerJournals";
 const SERIALIZER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const QUEUE_ID = /^[A-Za-z0-9]{20}$/;
 const COMMIT_SHA = /^[a-f0-9]{40}$/;
-const CLAIM_TOKEN =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const CLAIM_TOKEN = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 function fail(message: string): never {
   throw new CmsPublicationTokenJournalError(message);
@@ -23,17 +22,16 @@ function fail(message: string): never {
  * that the settle replaces, and the new publisher would refuse it (#1047). The
  * request stays queued for the publisher that owns the release after the settle. */
 export class PublicDeploymentInProgressError extends CmsPublicationTokenJournalError {
-  constructor() { super("A public deployment is in progress; the release request stays queued"); }
+  constructor() {
+    super("A public deployment is in progress; the release request stays queued");
+  }
 }
 
 function matches(value: unknown, pattern: RegExp): value is string {
   return typeof value === "string" && pattern.test(value);
 }
 
-function exactFields(
-  value: unknown,
-  fields: string[],
-): value is Record<string, unknown> {
+function exactFields(value: unknown, fields: string[]): value is Record<string, unknown> {
   return (
     value !== null &&
     typeof value === "object" &&
@@ -45,13 +43,7 @@ function exactFields(
 
 function projectJob(value: unknown): CmsPublicationJournalJob {
   if (
-    !exactFields(value, [
-      "queueId",
-      "buildBatchId",
-      "commitSha",
-      "claimToken",
-      "createdAt",
-    ]) ||
+    !exactFields(value, ["queueId", "buildBatchId", "commitSha", "claimToken", "createdAt"]) ||
     !matches(value.queueId, QUEUE_ID) ||
     value.buildBatchId !== `cms-${value.queueId}` ||
     !matches(value.commitSha, COMMIT_SHA) ||
@@ -71,11 +63,7 @@ function projectJob(value: unknown): CmsPublicationJournalJob {
   });
 }
 
-function projectState(
-  value: unknown,
-  serializerId: string,
-  runtime?: Runtime,
-): CmsPublicationJournalJob | null {
+function projectState(value: unknown, serializerId: string, runtime?: Runtime): CmsPublicationJournalJob | null {
   if (
     !exactFields(value, ["schemaVersion", "serializerId", "job", ...(runtime ? ["runtime"] : [])]) ||
     value.schemaVersion !== 1 ||
@@ -83,9 +71,13 @@ function projectState(
   ) {
     fail("The CMS publication cloud token journal is invalid");
   }
-  if (runtime && (!exactFields(value.runtime, ["owner", "release"]) ||
-      value.runtime.owner !== runtime.owner || !COMMIT_SHA.test(String(value.runtime.release)) ||
-      (value.job !== null && value.runtime.release !== runtime.release))) {
+  if (
+    runtime &&
+    (!exactFields(value.runtime, ["owner", "release"]) ||
+      value.runtime.owner !== runtime.owner ||
+      !COMMIT_SHA.test(String(value.runtime.release)) ||
+      (value.job !== null && value.runtime.release !== runtime.release))
+  ) {
     fail("The cloud journal belongs to another runtime");
   }
   const job = value.job === null ? null : projectJob(value.job);
@@ -108,7 +100,8 @@ export async function openCmsPublicationCloudTokenJournal({
   if (!matches(serializerId, SERIALIZER_ID)) {
     fail("The CMS publication cloud token journal serializer id is invalid");
   }
-  if (runtime && (runtime.owner !== "cloudflare" || !COMMIT_SHA.test(runtime.release))) fail("Invalid cloud journal runtime");
+  if (runtime && (runtime.owner !== "cloudflare" || !COMMIT_SHA.test(runtime.release)))
+    fail("Invalid cloud journal runtime");
   const ref = firestore.collection(COLLECTION).doc(serializerId);
   const state = (job: CmsPublicationJournalJob | null) => ({
     schemaVersion: 1,
@@ -122,14 +115,13 @@ export async function openCmsPublicationCloudTokenJournal({
   return Object.freeze({
     journalPath: `firestore:${COLLECTION}/${serializerId}`,
     read: async () => readSnapshot(await ref.get()),
-    reserve: async (
-      input: Parameters<CmsPublicationTokenJournal["reserve"]>[0],
-    ) => {
+    reserve: async (input: Parameters<CmsPublicationTokenJournal["reserve"]>[0]) => {
       if (
         !exactFields(input, ["queueId", "buildBatchId", "commitSha"]) ||
         !matches(input.queueId, QUEUE_ID) ||
         input.buildBatchId !== `cms-${input.queueId}` ||
-        !matches(input.commitSha, COMMIT_SHA) || (runtime !== undefined && input.commitSha !== runtime.release)
+        !matches(input.commitSha, COMMIT_SHA) ||
+        (runtime !== undefined && input.commitSha !== runtime.release)
       ) {
         fail("The CMS publication cloud token reservation is invalid");
       }
@@ -146,9 +138,7 @@ export async function openCmsPublicationCloudTokenJournal({
             job.buildBatchId !== input.buildBatchId ||
             job.commitSha !== input.commitSha
           ) {
-            fail(
-              "The CMS publication cloud token journal already has another job",
-            );
+            fail("The CMS publication cloud token journal already has another job");
           }
           return { idempotent: true, job };
         }
@@ -161,28 +151,19 @@ export async function openCmsPublicationCloudTokenJournal({
         return { idempotent: false, job: candidate };
       });
     },
-    clear: async (
-      input: Parameters<CmsPublicationTokenJournal["clear"]>[0],
-    ) => {
+    clear: async (input: Parameters<CmsPublicationTokenJournal["clear"]>[0]) => {
       if (
         !exactFields(input, ["queueId", "claimToken"]) ||
         !matches(input.queueId, QUEUE_ID) ||
         !matches(input.claimToken, CLAIM_TOKEN)
       ) {
-        fail(
-          "The CMS publication cloud token journal clear request is invalid",
-        );
+        fail("The CMS publication cloud token journal clear request is invalid");
       }
       return firestore.runTransaction(async (transaction) => {
         const job = readSnapshot(await transaction.get(ref));
         if (!job) return { idempotent: true };
-        if (
-          job.queueId !== input.queueId ||
-          job.claimToken !== input.claimToken
-        ) {
-          fail(
-            "The CMS publication cloud token journal clear request conflicts",
-          );
+        if (job.queueId !== input.queueId || job.claimToken !== input.claimToken) {
+          fail("The CMS publication cloud token journal clear request conflicts");
         }
         transaction.set(ref, state(null));
         return { idempotent: false };

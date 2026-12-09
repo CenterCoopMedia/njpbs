@@ -22,8 +22,7 @@ export type DonatePortalFailure =
  *     unavailable state and do not re-link the failing host.
  */
 export type DonatePortalSignal =
-  | { readonly kind: "reachable" }
-  | { readonly kind: "outage"; readonly status: DonatePortalFailure };
+  { readonly kind: "reachable" } | { readonly kind: "outage"; readonly status: DonatePortalFailure };
 
 /**
  * What the donate CTA renders, as a closed set. Neither is a broken state: `donate`
@@ -61,8 +60,7 @@ export const DONATE_ALTERNATE_LABEL = "Contact NJ PBS to give another way";
  * to give in front of the donor, and invites a retry, which is honest only for a
  * transient failure. A 403 lapse uses {@link DONATE_LAPSED_NOTICE} instead.
  */
-export const DONATE_UNAVAILABLE_NOTICE =
-  `Online donations through PBS are temporarily unavailable, so a gift can't be completed here right now. ${DONATE_ALTERNATE_LABEL}, or try again shortly.`;
+export const DONATE_UNAVAILABLE_NOTICE = `Online donations through PBS are temporarily unavailable, so a gift can't be completed here right now. ${DONATE_ALTERNATE_LABEL}, or try again shortly.`;
 
 /**
  * Shown for a 403 from the donation endpoint. A forbidden is a service-side rejection,
@@ -71,8 +69,7 @@ export const DONATE_UNAVAILABLE_NOTICE =
  * invite a retry that will not clear; it points at the CCM reach path and says access
  * is being restored, staying honest without the futile retry.
  */
-export const DONATE_LAPSED_NOTICE =
-  `Online donations through PBS are temporarily unavailable, so a gift can't be completed here right now. ${DONATE_ALTERNATE_LABEL} while online donations are restored.`;
+export const DONATE_LAPSED_NOTICE = `Online donations through PBS are temporarily unavailable, so a gift can't be completed here right now. ${DONATE_ALTERNATE_LABEL} while online donations are restored.`;
 
 /**
  * The honest unavailable notice for an outage, chosen by whether it was a transient
@@ -80,9 +77,7 @@ export const DONATE_LAPSED_NOTICE =
  * notice that does not invite a retry.
  */
 function unavailableNotice(status: DonatePortalFailure): string {
-  return status === "forbidden"
-    ? DONATE_LAPSED_NOTICE
-    : DONATE_UNAVAILABLE_NOTICE;
+  return status === "forbidden" ? DONATE_LAPSED_NOTICE : DONATE_UNAVAILABLE_NOTICE;
 }
 
 /** A failed check worth retrying: any transport failure except a 403 lapse, which

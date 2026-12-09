@@ -1,16 +1,29 @@
-import { isCoverageLabelsBuildData, type CoverageLabelsBuildData } from "../../../packages/content-core/src/coverage-labels.ts";
+import {
+  isCoverageLabelsBuildData,
+  type CoverageLabelsBuildData,
+} from "../../../packages/content-core/src/coverage-labels.ts";
 import { isStoryCtasBuildData, type StoryCtasBuildData } from "../../../packages/content-core/src/story-ctas.ts";
 import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
 import { serviceCompositionError } from "../../../packages/content-core/src/service-composition.ts";
 import { parseScheduleCopy } from "../../../packages/content-core/src/schedule-copy.ts";
 import { assertHomeSourcePublication } from "./home-editorial-catalog.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { assertProgramImageCatalog, programImageBytes, ProgramImagePreparationError, type ProgramImageCatalog } from "./published-record-images.ts";
+import {
+  assertProgramImageCatalog,
+  programImageBytes,
+  ProgramImagePreparationError,
+  type ProgramImageCatalog,
+} from "./published-record-images.ts";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles.ts";
-import { publicPage, isPublicPagePath, isAvailablePageSlug, publicPageAliases } from "../../../packages/content-core/src/public-pages.ts";
+import {
+  publicPage,
+  isPublicPagePath,
+  isAvailablePageSlug,
+  publicPageAliases,
+} from "../../../packages/content-core/src/public-pages.ts";
 import { parseBlocks, safeHref } from "../../../packages/content-core/src/content-model.ts";
 import { figureSelections } from "../../../packages/content-core/src/scroll-story.ts";
 import { homeCompositionError } from "../../../packages/content-core/src/home-composition-contract.ts";
@@ -86,10 +99,7 @@ function assertArray(value: unknown, label: string): asserts value is Record<str
   }
 }
 
-function projectedAliases(
-  value: unknown,
-  pathFor: (slug: string) => string,
-): string[] | null {
+function projectedAliases(value: unknown, pathFor: (slug: string) => string): string[] | null {
   if (!Array.isArray(value) || value.some((slug) => typeof slug !== "string")) {
     return null;
   }
@@ -100,11 +110,7 @@ function projectedAliases(
   }
 }
 
-function projectedCanonicalPath(
-  storedPath: unknown,
-  slug: unknown,
-  pathFor: (slug: string) => string,
-): string | null {
+function projectedCanonicalPath(storedPath: unknown, slug: unknown, pathFor: (slug: string) => string): string | null {
   if (typeof storedPath !== "string" || typeof slug !== "string") return null;
   try {
     const projected = pathFor(slug);
@@ -123,7 +129,7 @@ function canonicalInstantString(value: unknown): boolean {
 function assertSiteNavigationSetting(setting: Record<string, unknown>): void {
   const allowed = new Set(["settingId", "header", "footer", "sourceVersion", "publishedAt", "postsBrowse"]);
   if (
-    !["settingId", "header", "footer", "sourceVersion", "publishedAt"].every(key => Object.hasOwn(setting, key)) ||
+    !["settingId", "header", "footer", "sourceVersion", "publishedAt"].every((key) => Object.hasOwn(setting, key)) ||
     Object.keys(setting).some((field) => !allowed.has(field)) ||
     !Number.isSafeInteger(setting.sourceVersion) ||
     Number(setting.sourceVersion) < 1 ||
@@ -133,7 +139,11 @@ function assertSiteNavigationSetting(setting: Record<string, unknown>): void {
   }
   const schema = cmsSettingsSchemaFor(SITE_NAVIGATION_SETTINGS_ID, setting.postsBrowse === undefined ? 1 : 2);
   const settingsError = schema
-    ? validateCmsSettingsValues(schema, { header: setting.header, footer: setting.footer, ...(setting.postsBrowse === undefined ? {} : { postsBrowse: setting.postsBrowse }) })
+    ? validateCmsSettingsValues(schema, {
+        header: setting.header,
+        footer: setting.footer,
+        ...(setting.postsBrowse === undefined ? {} : { postsBrowse: setting.postsBrowse }),
+      })
     : "The site navigation settings schema is missing";
   if (settingsError) {
     throw new Error(`The public artifact bundle settings list is invalid: ${settingsError}`);
@@ -177,37 +187,67 @@ function assertPublicSiteChromeSetting(setting: Record<string, unknown>): void {
 function validSponsorCard(value: unknown, id: unknown): boolean {
   if (!plainObject(value)) return false;
   const fields = ["sponsorId", "name", "href", "logoUrl", "logoAlt", "logoDecorative", "tier", "description"];
-  return Object.keys(value).every(field => fields.includes(field)) &&
-    value.sponsorId === id && typeof value.name === "string" && !!value.name.trim() &&
-    (value.href === null || (typeof value.href === "string" && /^https?:\/\//i.test(value.href) && !!safeHref(value.href))) &&
+  return (
+    Object.keys(value).every((field) => fields.includes(field)) &&
+    value.sponsorId === id &&
+    typeof value.name === "string" &&
+    !!value.name.trim() &&
+    (value.href === null ||
+      (typeof value.href === "string" && /^https?:\/\//i.test(value.href) && !!safeHref(value.href))) &&
     (value.logoUrl === null || (typeof value.logoUrl === "string" && value.logoUrl.startsWith("https://"))) &&
-    typeof value.logoAlt === "string" && typeof value.logoDecorative === "boolean" &&
+    typeof value.logoAlt === "string" &&
+    typeof value.logoDecorative === "boolean" &&
     (value.tier === undefined || typeof value.tier === "string") &&
-    (value.description === undefined || typeof value.description === "string");
+    (value.description === undefined || typeof value.description === "string")
+  );
 }
 
 function validNewsletterCard(value: unknown, title: unknown): boolean {
-  if (!plainObject(value) || !plainObject(value.card) ||
-    Object.keys(value).some(key => !["card", "image"].includes(key))) return false;
+  if (
+    !plainObject(value) ||
+    !plainObject(value.card) ||
+    Object.keys(value).some((key) => !["card", "image"].includes(key))
+  )
+    return false;
   const card = value.card;
-  if (card.title !== title || Object.keys(card).some(key => ![
-    "title", "signupUrl", "frequency", "summary", "imageAssetId", "imageAlt", "imageDecorative",
-  ].includes(key))) return false;
+  if (
+    card.title !== title ||
+    Object.keys(card).some(
+      (key) =>
+        !["title", "signupUrl", "frequency", "summary", "imageAssetId", "imageAlt", "imageDecorative"].includes(key),
+    )
+  )
+    return false;
   if (typeof card.signupUrl !== "string") return false;
   try {
     const url = new URL(card.signupUrl);
     if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return false;
-  } catch { return false; }
-  if (["frequency", "summary", "imageAssetId", "imageAlt"].some(key =>
-    card[key] !== undefined && typeof card[key] !== "string")) return false;
+  } catch {
+    return false;
+  }
+  if (
+    ["frequency", "summary", "imageAssetId", "imageAlt"].some(
+      (key) => card[key] !== undefined && typeof card[key] !== "string",
+    )
+  )
+    return false;
   if (card.imageDecorative !== undefined && typeof card.imageDecorative !== "boolean") return false;
   if (value.image !== undefined) {
     const image = value.image;
-    if (!plainObject(image) || Object.keys(image).some(key => !["url", "mimeType", "width", "height"].includes(key)) ||
-      typeof image.url !== "string" || !image.url.startsWith("https://") ||
-      typeof image.mimeType !== "string" || !/^image\/(png|jpeg|webp|gif|avif)$/.test(image.mimeType) ||
-      !Number.isSafeInteger(image.width) || Number(image.width) < 1 ||
-      !Number.isSafeInteger(image.height) || Number(image.height) < 1 || !card.imageAssetId) return false;
+    if (
+      !plainObject(image) ||
+      Object.keys(image).some((key) => !["url", "mimeType", "width", "height"].includes(key)) ||
+      typeof image.url !== "string" ||
+      !image.url.startsWith("https://") ||
+      typeof image.mimeType !== "string" ||
+      !/^image\/(png|jpeg|webp|gif|avif)$/.test(image.mimeType) ||
+      !Number.isSafeInteger(image.width) ||
+      Number(image.width) < 1 ||
+      !Number.isSafeInteger(image.height) ||
+      Number(image.height) < 1 ||
+      !card.imageAssetId
+    )
+      return false;
   }
   return true;
 }
@@ -217,22 +257,34 @@ export function assertRecordCards(value: unknown): asserts value is RecordCardPa
   const seenCards = new Set<string>();
   for (const card of value) {
     const key = `${card.kind}:${card.id}`;
-    if (!["program", "event", "sponsor", "newsletter"].includes(String(card.kind)) ||
-      typeof card.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(card.id) ||
-      typeof card.title !== "string" || !card.title.trim() ||
+    if (
+      !["program", "event", "sponsor", "newsletter"].includes(String(card.kind)) ||
+      typeof card.id !== "string" ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(card.id) ||
+      typeof card.title !== "string" ||
+      !card.title.trim() ||
       ((card.kind === "program" || card.kind === "event") &&
         (typeof card.href !== "string" || !/^\/(?!\/)/.test(card.href))) ||
       (card.kind === "sponsor" &&
         !(card.href === null || (typeof card.href === "string" && /^https?:\/\//i.test(card.href)))) ||
       (card.kind === "newsletter" && card.href !== null) ||
-      Object.keys(card).some(field => !["kind", "id", "title", "href", "program", "event", "sponsor", "newsletter", "sourceVersion"].includes(field)) ||
-      (card.sourceVersion !== undefined && (!Number.isSafeInteger(card.sourceVersion) || Number(card.sourceVersion) < 1 ||
-        (card.kind !== "sponsor" && card.kind !== "newsletter"))) ||
+      Object.keys(card).some(
+        (field) =>
+          !["kind", "id", "title", "href", "program", "event", "sponsor", "newsletter", "sourceVersion"].includes(
+            field,
+          ),
+      ) ||
+      (card.sourceVersion !== undefined &&
+        (!Number.isSafeInteger(card.sourceVersion) ||
+          Number(card.sourceVersion) < 1 ||
+          (card.kind !== "sponsor" && card.kind !== "newsletter"))) ||
       (card.sponsor !== undefined && (card.kind !== "sponsor" || !validSponsorCard(card.sponsor, card.id))) ||
-      (card.newsletter !== undefined && (card.kind !== "newsletter" || !validNewsletterCard(card.newsletter, card.title))) ||
+      (card.newsletter !== undefined &&
+        (card.kind !== "newsletter" || !validNewsletterCard(card.newsletter, card.title))) ||
       (card.program !== undefined && card.kind !== "program") ||
       (card.event !== undefined && card.kind !== "event") ||
-      seenCards.has(key)) {
+      seenCards.has(key)
+    ) {
       throw new Error("The public artifact bundle record card list is invalid");
     }
     seenCards.add(key);
@@ -242,11 +294,24 @@ export function assertRecordCards(value: unknown): asserts value is RecordCardPa
 export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle {
   if (
     !plainObject(value) ||
-    Object.keys(value).some(key => ![
-      "schemaVersion", "pages", "posts", "programs", "events", "recordCards", "authors", "settings", "receipt", "homeSources", "programImageDescriptors",
-    ].includes(key)) ||
-    !["schemaVersion", "pages", "posts", "programs", "authors", "settings", "receipt"].every(
-      (field) => Object.hasOwn(value, field),
+    Object.keys(value).some(
+      (key) =>
+        ![
+          "schemaVersion",
+          "pages",
+          "posts",
+          "programs",
+          "events",
+          "recordCards",
+          "authors",
+          "settings",
+          "receipt",
+          "homeSources",
+          "programImageDescriptors",
+        ].includes(key),
+    ) ||
+    !["schemaVersion", "pages", "posts", "programs", "authors", "settings", "receipt"].every((field) =>
+      Object.hasOwn(value, field),
     ) ||
     value.schemaVersion !== PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION
   ) {
@@ -255,9 +320,13 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
   assertArray(value.pages, "Page");
   assertArray(value.posts, "Post");
   assertArray(value.programs, "Program");
-  for (const [label, records] of [["Page", value.pages], ["Post", value.posts]] as const) {
+  for (const [label, records] of [
+    ["Page", value.pages],
+    ["Post", value.posts],
+  ] as const) {
     for (const record of records) {
-      const hasDataFigure = Array.isArray(record.blocks) && record.blocks.some(block => figureSelections(block).length > 0);
+      const hasDataFigure =
+        Array.isArray(record.blocks) && record.blocks.some((block) => figureSelections(block).length > 0);
       if (record.datasetFigures === undefined && !hasDataFigure) continue;
       const parsed = parseBlocks(record.blocks);
       if (!parsed.ok) throw new Error(`The public artifact bundle ${label} blocks are invalid`);
@@ -272,13 +341,15 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
   if (Array.isArray(value.recordCards)) {
     for (const card of value.recordCards) {
       if (card.kind === "program" && card.program !== undefined) {
-        const source = value.programs.find(program => program.programId === card.id);
+        const source = value.programs.find((program) => program.programId === card.id);
         if (!source || !isDeepStrictEqual(card.program, programCardData(source as unknown as CmsProgramBuildData))) {
           throw new Error("The public artifact bundle record card list is invalid");
         }
       }
       if (card.kind === "event" && card.event !== undefined) {
-        const source = (Array.isArray(value.events) ? value.events : []).find((event: Record<string, unknown>) => event.eventId === card.id);
+        const source = (Array.isArray(value.events) ? value.events : []).find(
+          (event: Record<string, unknown>) => event.eventId === card.id,
+        );
         if (!source || !isDeepStrictEqual(card.event, eventCardData(source as unknown as CmsEventBuildData))) {
           throw new Error("The public artifact bundle record card list is invalid");
         }
@@ -299,10 +370,7 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     if (error) throw new Error(error);
   }
   const settingIds = value.settings.map((setting) => setting.settingId);
-  if (
-    value.settings.length > 7 ||
-    new Set(settingIds).size !== settingIds.length
-  ) {
+  if (value.settings.length > 7 || new Set(settingIds).size !== settingIds.length) {
     throw new Error("The public artifact bundle settings list is invalid");
   }
   for (const setting of value.settings) {
@@ -345,9 +413,7 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
       "sourceVersion",
       "publishedAt",
     ]);
-    const parsedAt = typeof setting.publishedAt === "string"
-      ? new Date(setting.publishedAt)
-      : null;
+    const parsedAt = typeof setting.publishedAt === "string" ? new Date(setting.publishedAt) : null;
     if (
       Object.keys(setting).some((field) => !allowed.has(field)) ||
       !Object.hasOwn(setting, "settingId") ||
@@ -363,14 +429,18 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
       !parsedAt ||
       Number.isNaN(parsedAt.getTime()) ||
       parsedAt.toISOString() !== setting.publishedAt ||
-      (setting.link !== undefined && (
-        !plainObject(setting.link) || Object.keys(setting.link).length !== 2 ||
-        typeof setting.link.label !== "string" || setting.link.label.trim() === "" || typeof setting.link.href !== "string"
-      )) ||
-      (setting.secondLink !== undefined && (
-        !plainObject(setting.secondLink) || Object.keys(setting.secondLink).length !== 2 ||
-        typeof setting.secondLink.label !== "string" || setting.secondLink.label.trim() === "" || typeof setting.secondLink.href !== "string"
-      ))
+      (setting.link !== undefined &&
+        (!plainObject(setting.link) ||
+          Object.keys(setting.link).length !== 2 ||
+          typeof setting.link.label !== "string" ||
+          setting.link.label.trim() === "" ||
+          typeof setting.link.href !== "string")) ||
+      (setting.secondLink !== undefined &&
+        (!plainObject(setting.secondLink) ||
+          Object.keys(setting.secondLink).length !== 2 ||
+          typeof setting.secondLink.label !== "string" ||
+          setting.secondLink.label.trim() === "" ||
+          typeof setting.secondLink.href !== "string"))
     ) {
       throw new Error("The public artifact bundle settings list is invalid");
     }
@@ -390,22 +460,30 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     if (settingsError) {
       throw new Error(`The public artifact bundle settings list is invalid: ${settingsError}`);
     }
-    if (setting.standardPresentation !== undefined && (
-      setting.njDecides !== false ||
-      validateStandardHomepageBannerPresentation(setting.standardPresentation)
-    )) {
+    if (
+      setting.standardPresentation !== undefined &&
+      (setting.njDecides !== false || validateStandardHomepageBannerPresentation(setting.standardPresentation))
+    ) {
       throw new Error("The standard homepage banner presentation is invalid");
     }
   }
   const receipt = assertPublicArtifactInventoryReceipt(value.receipt);
-  for (const setting of value.settings) if (isNjDecidesBuildData(setting) || isUnderwritingBuildData(setting)) {
-    const owner = receipt.owners.find(row => row.collection === "cmsSettings" && row.documentId === setting.settingId);
-    if (!owner || !isDeepStrictEqual(owner.assetIds, Object.keys(setting.assets).sort())) {
-      throw new Error("A settings image inventory differs from its rendered assets");
+  for (const setting of value.settings)
+    if (isNjDecidesBuildData(setting) || isUnderwritingBuildData(setting)) {
+      const owner = receipt.owners.find(
+        (row) => row.collection === "cmsSettings" && row.documentId === setting.settingId,
+      );
+      if (!owner || !isDeepStrictEqual(owner.assetIds, Object.keys(setting.assets).sort())) {
+        throw new Error("A settings image inventory differs from its rendered assets");
+      }
     }
-  }
-  const homeSources = value.homeSources === undefined ? undefined : assertHomeSourcePublication(
-    value.homeSources as import("../../../packages/content-core/src/home-rail-render").HomeSourceSnapshot, receipt);
+  const homeSources =
+    value.homeSources === undefined
+      ? undefined
+      : assertHomeSourcePublication(
+          value.homeSources as import("../../../packages/content-core/src/home-rail-render").HomeSourceSnapshot,
+          receipt,
+        );
   const familyVersions = new Map(
     receipt.families.map((family) => [
       family.collection,
@@ -435,30 +513,30 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
         !artifact ||
         artifact.sourceVersion !== entry.sourceVersion ||
         artifact.canonicalPath !== entry.canonicalPath ||
-        !isDeepStrictEqual(
-          artifact.aliases,
-          Array.isArray(entry.aliases) ? [...entry.aliases].sort() : null,
-        )
+        !isDeepStrictEqual(artifact.aliases, Array.isArray(entry.aliases) ? [...entry.aliases].sort() : null)
       ) {
         throw new Error(`The public artifact bundle ${collection} coverage is invalid`);
       }
       seen.add(id);
     }
   };
-  exactVersions("cmsPages", value.pages.map((entry) => {
-    const definition = typeof entry.pageId === "string"
-      ? publicPage(entry.pageId)
-      : undefined;
-    const previous = entry.previousSlugs ?? [];
-    const validPrevious = definition && Array.isArray(previous) && previous.every(slug => isAvailablePageSlug(definition.id, slug));
-    const canonicalPath = definition && isPublicPagePath(definition.id, entry.path) ? entry.path : null;
-    return {
-      id: entry.pageId,
-      sourceVersion: entry.sourceVersion,
-      canonicalPath,
-      aliases: definition && canonicalPath && validPrevious ? publicPageAliases(definition, canonicalPath, previous) : null,
-    };
-  }));
+  exactVersions(
+    "cmsPages",
+    value.pages.map((entry) => {
+      const definition = typeof entry.pageId === "string" ? publicPage(entry.pageId) : undefined;
+      const previous = entry.previousSlugs ?? [];
+      const validPrevious =
+        definition && Array.isArray(previous) && previous.every((slug) => isAvailablePageSlug(definition.id, slug));
+      const canonicalPath = definition && isPublicPagePath(definition.id, entry.path) ? entry.path : null;
+      return {
+        id: entry.pageId,
+        sourceVersion: entry.sourceVersion,
+        canonicalPath,
+        aliases:
+          definition && canonicalPath && validPrevious ? publicPageAliases(definition, canonicalPath, previous) : null,
+      };
+    }),
+  );
   // Programs use a different public id field while sharing the cmsPosts family.
   exactVersions("cmsPosts", [
     ...value.posts.map((entry) => ({
@@ -468,7 +546,8 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
       aliases: projectedAliases(entry.previousSlugs, postPublicPath),
     })),
     ...(value.events ?? []).map((entry) => ({
-      id: entry.eventId, sourceVersion: entry.sourceVersion,
+      id: entry.eventId,
+      sourceVersion: entry.sourceVersion,
       canonicalPath: projectedCanonicalPath(entry.path, entry.slug, eventPublicPath),
       aliases: projectedAliases(entry.previousSlugs, eventPublicPath),
     })),
@@ -478,17 +557,20 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
       canonicalPath: projectedCanonicalPath(entry.path, entry.slug, programPublicPath),
       aliases: projectedAliases(entry.previousSlugs, programPublicPath),
     })),
-    ...(value.recordCards ?? []).flatMap(card => {
+    ...(value.recordCards ?? []).flatMap((card) => {
       if ((card.kind !== "sponsor" && card.kind !== "newsletter") || card.sourceVersion === undefined) return [];
       return [{ id: card.id, sourceVersion: card.sourceVersion, canonicalPath: null, aliases: [] }];
     }),
   ]);
-  exactVersions("cmsAuthorProfilesPublic", value.authors.map((entry) => ({
-    id: entry.authorId,
-    sourceVersion: entry.sourceVersion,
-    canonicalPath: projectedCanonicalPath(entry.path, entry.slug, authorPublicPath),
-    aliases: projectedAliases(entry.previousSlugs, authorPublicPath),
-  })));
+  exactVersions(
+    "cmsAuthorProfilesPublic",
+    value.authors.map((entry) => ({
+      id: entry.authorId,
+      sourceVersion: entry.sourceVersion,
+      canonicalPath: projectedCanonicalPath(entry.path, entry.slug, authorPublicPath),
+      aliases: projectedAliases(entry.previousSlugs, authorPublicPath),
+    })),
+  );
   // A navigation snapshot that failed the contract at cutoff is rendered from
   // the seed. The receipt still names its exact version and records the fallback.
   exactVersions("cmsSettings", [
@@ -505,11 +587,15 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
       aliases: [],
     })),
   ]);
-  const programImageDescriptors = value.programImageDescriptors === undefined ? undefined :
-    assertProgramImageCatalog(value.programImageDescriptors, value.programs as unknown as CmsProgramBuildData[], {
-      rendererSha: receipt.commitSha, buildBatchId: receipt.buildBatchId, generation: receipt.generation,
-      mediaManifestDigest: receipt.mediaManifestDigest,
-    });
+  const programImageDescriptors =
+    value.programImageDescriptors === undefined
+      ? undefined
+      : assertProgramImageCatalog(value.programImageDescriptors, value.programs as unknown as CmsProgramBuildData[], {
+          rendererSha: receipt.commitSha,
+          buildBatchId: receipt.buildBatchId,
+          generation: receipt.generation,
+          mediaManifestDigest: receipt.mediaManifestDigest,
+        });
   for (const file of programImageDescriptors?.files ?? []) {
     if (createHash("sha256").update(programImageBytes(file)).digest("hex") !== file.digest) {
       throw new ProgramImagePreparationError("program_image_integrity");
@@ -551,35 +637,62 @@ export function normalizePublicArtifactBundle(value: unknown): PublicArtifactBun
   // from /shows/ to /programs/. Normalize its route and receipt together before
   // the normal exact-coverage check; malformed routes still fail that check.
   if (plainObject(value) && Array.isArray(value.programs) && plainObject(value.receipt)) {
-    const oldPrograms = value.programs.filter(program => plainObject(program) &&
-      typeof program.slug === "string" && program.path === `/shows/${program.slug}/`);
+    const oldPrograms = value.programs.filter(
+      (program) =>
+        plainObject(program) && typeof program.slug === "string" && program.path === `/shows/${program.slug}/`,
+    );
     if (oldPrograms.length > 0) {
-      const oldIds = new Set(oldPrograms.map(program => program.programId));
-      value.programs = value.programs.map(program => plainObject(program) && oldIds.has(program.programId)
-        ? { ...program, path: programPublicPath(String(program.slug)) }
-        : program);
+      const oldIds = new Set(oldPrograms.map((program) => program.programId));
+      value.programs = value.programs.map((program) =>
+        plainObject(program) && oldIds.has(program.programId)
+          ? { ...program, path: programPublicPath(String(program.slug)) }
+          : program,
+      );
       if (Array.isArray(value.receipt.families)) {
-        value.receipt = { ...value.receipt, families: value.receipt.families.map(family =>
-          plainObject(family) && family.collection === "cmsPosts" && Array.isArray(family.artifacts)
-            ? { ...family, artifacts: family.artifacts.map(artifact =>
-              plainObject(artifact) && oldIds.has(artifact.documentId)
-                ? { ...artifact,
-                    canonicalPath: typeof artifact.canonicalPath === "string" ? artifact.canonicalPath.replace(/^\/shows\//, "/programs/") : artifact.canonicalPath,
-                    aliases: Array.isArray(artifact.aliases) ? artifact.aliases.map(alias => typeof alias === "string" ? alias.replace(/^\/shows\//, "/programs/") : alias) : artifact.aliases }
-                : artifact) }
-            : family) };
+        value.receipt = {
+          ...value.receipt,
+          families: value.receipt.families.map((family) =>
+            plainObject(family) && family.collection === "cmsPosts" && Array.isArray(family.artifacts)
+              ? {
+                  ...family,
+                  artifacts: family.artifacts.map((artifact) =>
+                    plainObject(artifact) && oldIds.has(artifact.documentId)
+                      ? {
+                          ...artifact,
+                          canonicalPath:
+                            typeof artifact.canonicalPath === "string"
+                              ? artifact.canonicalPath.replace(/^\/shows\//, "/programs/")
+                              : artifact.canonicalPath,
+                          aliases: Array.isArray(artifact.aliases)
+                            ? artifact.aliases.map((alias) =>
+                                typeof alias === "string" ? alias.replace(/^\/shows\//, "/programs/") : alias,
+                              )
+                            : artifact.aliases,
+                        }
+                      : artifact,
+                  ),
+                }
+              : family,
+          ),
+        };
       }
     }
-    value.programs = (value.programs as unknown[]).map(program => plainObject(program) ? {
-      ...program,
-      keyArt: program.keyArt ?? null,
-      keyArtAlt: program.keyArtAlt ?? "",
-      keyArtDecorative: program.keyArtDecorative ?? false,
-      watchUrl: program.watchUrl ?? null,
-    } : program);
+    value.programs = (value.programs as unknown[]).map((program) =>
+      plainObject(program)
+        ? {
+            ...program,
+            keyArt: program.keyArt ?? null,
+            keyArtAlt: program.keyArtAlt ?? "",
+            keyArtDecorative: program.keyArtDecorative ?? false,
+            watchUrl: program.watchUrl ?? null,
+          }
+        : program,
+    );
     const receipt = value.receipt as Record<string, unknown>;
-    if (isDeepStrictEqual(receipt.aggregateRoutes, ["/posts/", "/staff/"]) ||
-        isDeepStrictEqual(receipt.aggregateRoutes, ["/posts/", "/programs/", "/staff/"])) {
+    if (
+      isDeepStrictEqual(receipt.aggregateRoutes, ["/posts/", "/staff/"]) ||
+      isDeepStrictEqual(receipt.aggregateRoutes, ["/posts/", "/programs/", "/staff/"])
+    ) {
       value.receipt = { ...receipt, aggregateRoutes: ["/posts/", "/programs/", "/events/", "/staff/"] };
     }
   }
@@ -615,10 +728,7 @@ export async function readPublicArtifactBundle(
   return bundle;
 }
 
-export async function writePublicArtifactBundle(
-  outputPath: string,
-  value: PublicArtifactBundle,
-): Promise<void> {
+export async function writePublicArtifactBundle(outputPath: string, value: PublicArtifactBundle): Promise<void> {
   if (!path.isAbsolute(outputPath)) {
     throw new Error("The public artifact bundle path must be absolute");
   }

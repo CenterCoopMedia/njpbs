@@ -32,7 +32,8 @@ function elements(root: DefaultTreeAdapterTypes.ParentNode): Element[] {
   }
   return found;
 }
-const attr = (element: Element | undefined, name: string) => element?.attrs.find(item => item.name === name)?.value ?? null;
+const attr = (element: Element | undefined, name: string) =>
+  element?.attrs.find((item) => item.name === name)?.value ?? null;
 const hasClass = (element: Element, name: string) => (attr(element, "class") ?? "").split(/\s+/).includes(name);
 
 // Wiki, script-free figure embeds and opt-in staff specimens use separate shells. Redirect
@@ -42,30 +43,48 @@ describe.skipIf(isPublicOnlyBuild(process.env))("every built public page uses th
   it("renders the shared logo, primary navigation, menu control and skip target", () => {
     expect(headerClass).not.toMatch(/\s/);
     const pages = (readdirSync(dist, { recursive: true }) as string[])
-      .map(path => path.replaceAll("\\", "/"))
-      .filter(path => path.endsWith(".html") && !separateShell.test(path) && !path.startsWith(POLITICS_PREVIEW_ROOT.slice(1)));
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter(
+        (path) =>
+          path.endsWith(".html") && !separateShell.test(path) && !path.startsWith(POLITICS_PREVIEW_ROOT.slice(1)),
+      );
     expect(pages).toContain("404.html");
     expect(pages).toContain("index.html");
     for (const path of pages) {
       const all = elements(parse(readFileSync(join(dist, path), "utf8")));
-      if (all.some(element => element.tagName === "meta" && attr(element, "http-equiv")?.toLowerCase() === "refresh")) continue;
-      const headers = all.filter(element => element.tagName === "header" && hasClass(element, headerClass));
+      if (all.some((element) => element.tagName === "meta" && attr(element, "http-equiv")?.toLowerCase() === "refresh"))
+        continue;
+      const headers = all.filter((element) => element.tagName === "header" && hasClass(element, headerClass));
       expect(headers.length, path).toBe(1);
       const inHeader = elements(headers[0]);
-      const brandLink = inHeader.find(element => element.tagName === "a" && hasClass(element, "brand"));
-      const logo = brandLink && elements(brandLink).find(element => element.tagName === "img");
+      const brandLink = inHeader.find((element) => element.tagName === "a" && hasClass(element, "brand"));
+      const logo = brandLink && elements(brandLink).find((element) => element.tagName === "img");
       for (const name of ["src", "alt", "width", "height"]) {
         expect(attr(logo, name), `${path}: logo ${name}`).toBe(expectedLogo.getAttribute(name));
       }
-      const primary = inHeader.filter(element => element.tagName === "nav" && attr(element, "aria-label") === "Primary");
-      expect(primary.some(nav => elements(nav).some(element => element.tagName === "a")), `${path}: primary links`).toBe(true);
-      const menu = inHeader.find(element => element.tagName === "button" && attr(element, "aria-controls") !== null);
+      const primary = inHeader.filter(
+        (element) => element.tagName === "nav" && attr(element, "aria-label") === "Primary",
+      );
+      expect(
+        primary.some((nav) => elements(nav).some((element) => element.tagName === "a")),
+        `${path}: primary links`,
+      ).toBe(true);
+      const menu = inHeader.find((element) => element.tagName === "button" && attr(element, "aria-controls") !== null);
       expect(menu, `${path}: menu`).toBeDefined();
-      expect(inHeader.some(element => attr(element, "id") === attr(menu, "aria-controls")), `${path}: menu target`).toBe(true);
-      const skip = all.find(element => element.tagName === "a" && hasClass(element, "skip") && (attr(element, "href") ?? "").startsWith("#"));
+      expect(
+        inHeader.some((element) => attr(element, "id") === attr(menu, "aria-controls")),
+        `${path}: menu target`,
+      ).toBe(true);
+      const skip = all.find(
+        (element) =>
+          element.tagName === "a" && hasClass(element, "skip") && (attr(element, "href") ?? "").startsWith("#"),
+      );
       expect(skip, `${path}: skip`).toBeDefined();
-      expect(all.some(element => attr(element, "id") === attr(skip, "href")!.slice(1)), `${path}: skip target`).toBe(true);
-      expect(all.filter(element => element.tagName === "main").length, `${path}: main landmark`).toBe(1);
+      expect(
+        all.some((element) => attr(element, "id") === attr(skip, "href")!.slice(1)),
+        `${path}: skip target`,
+      ).toBe(true);
+      expect(all.filter((element) => element.tagName === "main").length, `${path}: main landmark`).toBe(1);
     }
   });
 });

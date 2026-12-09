@@ -24,11 +24,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  decodePagefindFragment,
-  findBannedContent,
-  type PagefindFragment,
-} from "../src/lib/pagefind-index";
+import { decodePagefindFragment, findBannedContent, type PagefindFragment } from "../src/lib/pagefind-index";
 
 // Phrases that only appear in a verbatim transcript body, not in a synopsis or a
 // link label. Kept narrow so an episode description that mentions the word

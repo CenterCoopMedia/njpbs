@@ -13,10 +13,14 @@ export function parsePreviewStorageCredential(value: string): PreviewStorageCred
   }
   const accessKeyId = credential?.accessKeyId;
   const secretAccessKey = credential?.secretAccessKey;
-  if (!credential
-    || Object.keys(credential).sort().join(",") !== "accessKeyId,secretAccessKey"
-    || typeof accessKeyId !== "string" || !/^[A-Za-z0-9]{16,128}$/.test(accessKeyId)
-    || typeof secretAccessKey !== "string" || !/^[A-Za-z0-9/+=]{32,128}$/.test(secretAccessKey)) {
+  if (
+    !credential ||
+    Object.keys(credential).sort().join(",") !== "accessKeyId,secretAccessKey" ||
+    typeof accessKeyId !== "string" ||
+    !/^[A-Za-z0-9]{16,128}$/.test(accessKeyId) ||
+    typeof secretAccessKey !== "string" ||
+    !/^[A-Za-z0-9/+=]{32,128}$/.test(secretAccessKey)
+  ) {
     throw new Error("Invalid private preview storage credential");
   }
   return { accessKeyId, secretAccessKey };

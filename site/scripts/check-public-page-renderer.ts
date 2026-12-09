@@ -9,7 +9,14 @@ import { readFile, writeFile, cp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { publishedPageRead, retainedHomeSources, pageIds, fallbackPageRead, fallbackPageIds, now } from "../tests/fixtures/published-pages/fixtures";
+import {
+  publishedPageRead,
+  retainedHomeSources,
+  pageIds,
+  fallbackPageRead,
+  fallbackPageIds,
+  now,
+} from "../tests/fixtures/published-pages/fixtures";
 import { projectPublishedPageRead } from "../src/lib/published-page-render";
 import { projectPublicPageContextRead } from "../src/lib/public-page-context-render";
 import { comparePostHtml } from "../src/lib/post-html-comparison";
@@ -25,44 +32,117 @@ const require = createRequire(new URL("../../tests/public-post-runtime/package.j
 const { Miniflare, Response: WorkerResponse } = require("miniflare");
 const site = fileURLToPath(new URL("../", import.meta.url));
 const repo = fileURLToPath(new URL("../../", import.meta.url));
-const scheduleDataPath = fileURLToPath(new URL("../tests/fixtures/schedule-corrections-2026-10-source.json", import.meta.url));
-const release = JSON.parse(await readFile(new URL("../.public-page-renderer/renderer-release.json", import.meta.url), "utf8"));
+const scheduleDataPath = fileURLToPath(
+  new URL("../tests/fixtures/schedule-corrections-2026-10-source.json", import.meta.url),
+);
+const release = JSON.parse(
+  await readFile(new URL("../.public-page-renderer/renderer-release.json", import.meta.url), "utf8"),
+);
 assert.equal(release.environment, "development");
 const rendererSha: string = release.rendererSha;
-execFileSync(process.execPath, [fileURLToPath(new URL("../node_modules/astro/bin/astro.mjs", import.meta.url)),
-  "build", "--config", "astro.public-page-fixtures.config.mjs"], { cwd: site, stdio: "inherit",
-  env: { PATH: "/usr/local/bin:/usr/bin:/bin", NODE_ENV: "production", CMS_CONTENT_MODE: "published",
-    SCHEDULE_DATA_PATH: scheduleDataPath,
-    CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_DEV_FROZEN_BUILD: "1", CMS_OFFLINE_BUILD: "1", PUBLIC_GA4_REQUIRED: "0", PUBLIC_REPORT_REQUIRED: "0",
-    PUBLIC_SHARE_REQUIRED: "0", CMS_COMPILED_RENDERER_SHA: rendererSha, ASTRO_TELEMETRY_DISABLED: "1" } });
-const reads = pageIds.map(pageId => publishedPageRead(pageId, rendererSha));
+execFileSync(
+  process.execPath,
+  [
+    fileURLToPath(new URL("../node_modules/astro/bin/astro.mjs", import.meta.url)),
+    "build",
+    "--config",
+    "astro.public-page-fixtures.config.mjs",
+  ],
+  {
+    cwd: site,
+    stdio: "inherit",
+    env: {
+      PATH: "/usr/local/bin:/usr/bin:/bin",
+      NODE_ENV: "production",
+      CMS_CONTENT_MODE: "published",
+      SCHEDULE_DATA_PATH: scheduleDataPath,
+      CMS_DEPLOYMENT_ENVIRONMENT: "development",
+      CMS_DEV_FROZEN_BUILD: "1",
+      CMS_OFFLINE_BUILD: "1",
+      PUBLIC_GA4_REQUIRED: "0",
+      PUBLIC_REPORT_REQUIRED: "0",
+      PUBLIC_SHARE_REQUIRED: "0",
+      CMS_COMPILED_RENDERER_SHA: rendererSha,
+      ASTRO_TELEMETRY_DISABLED: "1",
+    },
+  },
+);
+const reads = pageIds.map((pageId) => publishedPageRead(pageId, rendererSha));
 const sources = retainedHomeSources(rendererSha);
 const originalHomeRead = publishedPageRead("home", rendererSha);
-const emptyNewsletterRead = { ...originalHomeRead, page: { ...originalHomeRead.page, homeCompositionVersion: 2,
-  blocks: [...originalHomeRead.page.blocks, createHomeNewsletterBlock("public-empty-newsletter")].map((block, order) => ({ ...block, order })) } };
-const frames = [...fallbackPageIds.map(pageId => fallbackPageRead(pageId, rendererSha)),
-  { ...fallbackPageRead("give", rendererSha), path: "/donate/" }];
+const emptyNewsletterRead = {
+  ...originalHomeRead,
+  page: {
+    ...originalHomeRead.page,
+    homeCompositionVersion: 2,
+    blocks: [...originalHomeRead.page.blocks, createHomeNewsletterBlock("public-empty-newsletter")].map(
+      (block, order) => ({ ...block, order }),
+    ),
+  },
+};
+const frames = [
+  ...fallbackPageIds.map((pageId) => fallbackPageRead(pageId, rendererSha)),
+  { ...fallbackPageRead("give", rendererSha), path: "/donate/" },
+];
 const schedule = await loadScheduleData(scheduleData as BakedScheduleData, {});
 const exported = buildScheduleExport(schedule, new Date(schedule.generatedAt));
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const scheduleRead = publishedPageRead("schedule", rendererSha);
-const scheduleReceipt = { schemaVersion: 1, contextRevision: scheduleRead.sourceSeal.contextRevision,
+const scheduleReceipt = {
+  schemaVersion: 1,
+  contextRevision: scheduleRead.sourceSeal.contextRevision,
   contextDigest: scheduleRead.sourceSeal.contextDigest,
-  code: { schemaVersion: 1, digestAlgorithm: "sha256", buildBatchId: "schedule-budget", generation: 5,
-    commitSha: rendererSha, deploymentId: "schedule-budget", contextDigest: "a".repeat(64),
-    artifactDigest: "a".repeat(64), artifactReceiptDigest: "b".repeat(64), mediaManifestDigest: "c".repeat(64) },
-  source: { operationId: "S".repeat(20), runtime: { owner: "cloudflare", release: rendererSha },
-    contentDigest: "d".repeat(64), scheduleDigest: hash(schedule), checkedAt: Date.parse(exported.exportedAt) },
-  generatedAt: schedule.generatedAt, exportedAt: exported.exportedAt,
-  inputDigest: hash({ data: schedule, exported }) };
-const scheduleReply = { kind: "page", published: { ...scheduleRead,
-  sourceSeal: { ...scheduleRead.sourceSeal, codeGeneration: 5 },
-  schedule: { data: schedule, exported, receipt: scheduleReceipt } },
-  receipt: { schemaVersion: 1, pageId: "schedule", operationId: "S".repeat(20), sourceVersion: 7,
-    snapshotDigest: "a".repeat(64), path: "/schedule/", ownedPaths: ["/schedule/"], rendererSha,
-    generation: 5, operationGeneration: 5, codeGeneration: 5, visible: true, admissionRevision: 2,
-    contextDigest: scheduleRead.sourceSeal.contextDigest } };
-const bundle = await build({ stdin: { resolveDir: repo, contents: `
+  code: {
+    schemaVersion: 1,
+    digestAlgorithm: "sha256",
+    buildBatchId: "schedule-budget",
+    generation: 5,
+    commitSha: rendererSha,
+    deploymentId: "schedule-budget",
+    contextDigest: "a".repeat(64),
+    artifactDigest: "a".repeat(64),
+    artifactReceiptDigest: "b".repeat(64),
+    mediaManifestDigest: "c".repeat(64),
+  },
+  source: {
+    operationId: "S".repeat(20),
+    runtime: { owner: "cloudflare", release: rendererSha },
+    contentDigest: "d".repeat(64),
+    scheduleDigest: hash(schedule),
+    checkedAt: Date.parse(exported.exportedAt),
+  },
+  generatedAt: schedule.generatedAt,
+  exportedAt: exported.exportedAt,
+  inputDigest: hash({ data: schedule, exported }),
+};
+const scheduleReply = {
+  kind: "page",
+  published: {
+    ...scheduleRead,
+    sourceSeal: { ...scheduleRead.sourceSeal, codeGeneration: 5 },
+    schedule: { data: schedule, exported, receipt: scheduleReceipt },
+  },
+  receipt: {
+    schemaVersion: 1,
+    pageId: "schedule",
+    operationId: "S".repeat(20),
+    sourceVersion: 7,
+    snapshotDigest: "a".repeat(64),
+    path: "/schedule/",
+    ownedPaths: ["/schedule/"],
+    rendererSha,
+    generation: 5,
+    operationGeneration: 5,
+    codeGeneration: 5,
+    visible: true,
+    admissionRevision: 2,
+    contextDigest: scheduleRead.sourceSeal.contextDigest,
+  },
+};
+const bundle = await build({
+  stdin: {
+    resolveDir: repo,
+    contents: `
   import { renderPublishedPage, renderPublicPageContext, rendererSha } from './site/.public-page-renderer/server/entry.mjs';
   import { projectPublishedPageRead } from './site/src/lib/published-page-render.ts';
   import { projectPublicPageContextRead } from './site/src/lib/public-page-context-render.ts';
@@ -98,11 +178,29 @@ const bundle = await build({ stdin: { resolveDir: repo, contents: `
     const html = await renderPublishedPage(content);
     return new Response(html, { headers: { 'content-type': 'text/html' } });
   } };
-` }, bundle: true, write: false, platform: "browser", format: "esm" });
-const runtime = new Miniflare({ workers: [{ config: { name: "public-page-runtime", type: "worker",
-  compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js",
-    modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } } },
-  dev: { outboundService: { type: "fetcher", handler: () => new WorkerResponse(null, { status: 502 }) } } }] });
+`,
+  },
+  bundle: true,
+  write: false,
+  platform: "browser",
+  format: "esm",
+});
+const runtime = new Miniflare({
+  workers: [
+    {
+      config: {
+        name: "public-page-runtime",
+        type: "worker",
+        compatibilityDate: "2026-07-09",
+        manifest: {
+          mainModule: "index.js",
+          modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } },
+        },
+      },
+      dev: { outboundService: { type: "fetcher", handler: () => new WorkerResponse(null, { status: 502 }) } },
+    },
+  ],
+});
 try {
   await runtime.ready;
   // Use the corrected monthly provider shape, including descriptions and the
@@ -123,20 +221,36 @@ try {
     const embedded = html.match(/<script[^>]*data-now-next-data[^>]*>([\s\S]*?)<\/script>/);
     assert(embedded, "Now/next data is present");
     assert(Buffer.byteLength(embedded[1]) < 160_000, "Now/next payload excludes full feed metadata");
-    assert.deepEqual(JSON.parse(embedded[1]), schedule.days.broadcast.map(({date, callsign, entries}) => ({
-      date, callsign, entries: entries.map(({title, episodeTitle, startsAt, endsAt}) => ({
-        title, ...(episodeTitle === undefined ? {} : {episodeTitle}), startsAt, endsAt,
+    assert.deepEqual(
+      JSON.parse(embedded[1]),
+      schedule.days.broadcast.map(({ date, callsign, entries }) => ({
+        date,
+        callsign,
+        entries: entries.map(({ title, episodeTitle, startsAt, endsAt }) => ({
+          title,
+          ...(episodeTitle === undefined ? {} : { episodeTitle }),
+          startsAt,
+          endsAt,
+        })),
       })),
-    })));
+    );
     assert.equal((html.match(/data-schedule-day-template(?=[\s>])/g) ?? []).length, schedule.days.broadcast.length);
-    console.log(JSON.stringify({ event: "schedule-render-budget", sample, days: schedule.days.broadcast.length,
-      bytes: Buffer.byteLength(html), elapsedMs, serverTiming }));
+    console.log(
+      JSON.stringify({
+        event: "schedule-render-budget",
+        sample,
+        days: schedule.days.broadcast.length,
+        bytes: Buffer.byteLength(html),
+        elapsedMs,
+        serverTiming,
+      }),
+    );
   }
   const compiled = await import(new URL("../.public-page-renderer/server/entry.mjs", import.meta.url).href);
   const homeBannerRead = publishedPageRead("home", rendererSha);
-  const bannerSetting = homeBannerRead.settings.find(setting => setting.id === "public-homepage-banner")!;
+  const bannerSetting = homeBannerRead.settings.find((setting) => setting.id === "public-homepage-banner")!;
   const disabledHomeRead = structuredClone(homeBannerRead);
-  const disabledSetting = disabledHomeRead.settings.find(setting => setting.id === "public-homepage-banner")!;
+  const disabledSetting = disabledHomeRead.settings.find((setting) => setting.id === "public-homepage-banner")!;
   (disabledSetting.published.values as { enabled: boolean }).enabled = false;
   const disabledHomeContent = await projectPublishedPageRead(disabledHomeRead, "home", rendererSha, now, sources);
   assert.doesNotMatch(await compiled.renderPublishedPage(disabledHomeContent), /aria-label="Homepage announcement"/);
@@ -155,28 +269,47 @@ try {
     const electionSetting = structuredClone(bannerSetting);
     Object.assign(electionSetting.published, { schemaVersion: 2 });
     Object.assign(electionSetting.published.values, {
-      enabled: scenario.enabled, njDecides: true, message: "Published election announcement",
+      enabled: scenario.enabled,
+      njDecides: true,
+      message: "Published election announcement",
     });
     read.settings.push(electionSetting);
     const content = await projectPublishedPageRead(read, scenario.pageId, rendererSha, now);
     const html = await compiled.renderPublishedPage(content);
-    assert.equal((html.match(/data-nj-decides-band(?=[\s>])/g) ?? []).length, 1,
-      `One election identity: ${JSON.stringify(scenario)}`);
+    assert.equal(
+      (html.match(/data-nj-decides-band(?=[\s>])/g) ?? []).length,
+      1,
+      `One election identity: ${JSON.stringify(scenario)}`,
+    );
     assert.equal(html.includes('data-page-theme="nj-decides"'), scenario.heading);
     assert.equal(html.includes('aria-label="Election announcement"'), scenario.enabled && !scenario.heading);
   }
   const staffRead = publishedPageRead("staff", rendererSha);
   const staffProfile = staffRead.authors[0] as Record<string, unknown>;
-  staffProfile.photo = { url: "https://media.njpbs.org/cms-media/staff/portrait.webp", mimeType: "image/webp",
-    width: 800, height: 800, focalX: 0.5, focalY: 0.5, credit: "Public portrait credit" };
+  staffProfile.photo = {
+    url: "https://media.njpbs.org/cms-media/staff/portrait.webp",
+    mimeType: "image/webp",
+    width: 800,
+    height: 800,
+    focalX: 0.5,
+    focalY: 0.5,
+    credit: "Public portrait credit",
+  };
   staffProfile.email = "PRIVATE working email";
   staffProfile.role = "PRIVATE working role";
   const staffContent = await projectPublishedPageRead(staffRead, "staff", rendererSha, now);
   const staffHtml = await compiled.renderPublishedPage(staffContent);
   const staffAuthorLink = 'href="/authors/ada-reporter/"';
-  for (const value of ["Ada Reporter", "Statehouse reporter", "Covers the Legislature for NJ PBS.",
-    staffAuthorLink, 'href="https://x.com/adareporter"',
-    'src="https://media.njpbs.org/cms-media/staff/portrait.webp"', "Public portrait credit"]) assert(staffHtml.includes(value), value);
+  for (const value of [
+    "Ada Reporter",
+    "Statehouse reporter",
+    "Covers the Legislature for NJ PBS.",
+    staffAuthorLink,
+    'href="https://x.com/adareporter"',
+    'src="https://media.njpbs.org/cms-media/staff/portrait.webp"',
+    "Public portrait credit",
+  ])
+    assert(staffHtml.includes(value), value);
   assert.doesNotMatch(staffHtml, /PRIVATE/);
   assert.equal(staffHtml.split(staffAuthorLink).length - 1, 1);
   assert.ok(staffHtml.includes(staffPage.edited.title));
@@ -193,7 +326,10 @@ try {
   const emptyResponse = await runtime.dispatchFetch("https://dev-public.example.org/?empty-newsletter");
   assert.equal(emptyResponse.status, 200);
   const emptyNewsletterHtml = await emptyResponse.text();
-  assert.doesNotMatch(emptyNewsletterHtml, /Choose a newsletter for this block|standard newsletter band appears|data-cms-draft-placeholder|id="newsletter-band-heading"/);
+  assert.doesNotMatch(
+    emptyNewsletterHtml,
+    /Choose a newsletter for this block|standard newsletter band appears|data-cms-draft-placeholder|id="newsletter-band-heading"/,
+  );
   assert.equal((emptyNewsletterHtml.match(/data-home-section="home-newsletter"/g) ?? []).length, 1);
   assert.ok(emptyNewsletterHtml.includes('id="public-empty-newsletter-heading">Get the NJ PBS email newsletter</h2>'));
   assert.ok(emptyNewsletterHtml.includes("Station news and programming updates, delivered to your inbox."));
@@ -212,7 +348,10 @@ try {
     assert.equal(response.status, 200);
     const html = await response.text();
     assertPublishedResources(html, read.page.path, "https://dev-public.example.org");
-    const baseline = await readFile(new URL(`../.public-page-static-fixtures${read.page.path}index.html`, import.meta.url), "utf8");
+    const baseline = await readFile(
+      new URL(`../.public-page-static-fixtures${read.page.path}index.html`, import.meta.url),
+      "utf8",
+    );
     assert.deepEqual(comparePostHtml(baseline, html), [], `Full-build/workerd Page parity for ${read.page.pageId}`);
     if (read.page.path === "/newsletters/") await checkNewslettersSignup(html);
     else assert.doesNotMatch(html, /id="njpbssignup"/);
@@ -223,8 +362,13 @@ try {
       assert(bannerIndex >= 0 && heroIndex > bannerIndex, "Enabled Home banner precedes the hero");
       assert(html.includes("Published Home announcement"));
     } else assert.doesNotMatch(html, /aria-label="Homepage announcement"/);
-    const content = await projectPublishedPageRead(read, read.page.pageId, rendererSha, now,
-      read.page.pageId === "home" ? sources : undefined);
+    const content = await projectPublishedPageRead(
+      read,
+      read.page.pageId,
+      rendererSha,
+      now,
+      read.page.pageId === "home" ? sources : undefined,
+    );
     assert.deepEqual(comparePostHtml(html, await compiled.renderPublishedPage(content)), []);
     if (read.page.pageId === "give" || read.page.pageId === "passport") {
       assertGivingPageOrder(html, ["giving-actions", "giving-cards", "giving-notice"]);
@@ -232,44 +376,99 @@ try {
     if (read.page.path === "/newsletters/") {
       const moved = structuredClone(read);
       const pageBlocks: PageBlock[] = moved.page.blocks;
-      const signup = pageBlocks.find(block => block.type === "embed_anchor")!;
-      moved.page.blocks = [signup, ...pageBlocks.filter(block => block !== signup)].map((block, order) => ({ ...block, order }));
+      const signup = pageBlocks.find((block) => block.type === "embed_anchor")!;
+      moved.page.blocks = [signup, ...pageBlocks.filter((block) => block !== signup)].map((block, order) => ({
+        ...block,
+        order,
+      }));
       const movedContent = await projectPublishedPageRead(moved, moved.page.pageId, rendererSha, now);
       const movedHtml = await compiled.renderPublishedPage(movedContent);
       assert.equal((movedHtml.match(/id="njpbssignup"/g) ?? []).length, 1);
-      assert(movedHtml.indexOf('id="njpbssignup"') < movedHtml.indexOf('data-block-id="row"'), "Signup follows staff ordering");
+      assert(
+        movedHtml.indexOf('id="njpbssignup"') < movedHtml.indexOf('data-block-id="row"'),
+        "Signup follows staff ordering",
+      );
       moved.page.blocks[0].visible = false;
       const hiddenContent = await projectPublishedPageRead(moved, moved.page.pageId, rendererSha, now);
       assert.doesNotMatch(await compiled.renderPublishedPage(hiddenContent), /id="njpbssignup"/);
     }
     await assert.rejects(() => compiled.renderPublishedPage({ ...content, kind: "private-preview" }));
-    await assert.rejects(() => compiled.renderPublishedPage({ ...content, target: { ...content.target, rendererSha: "f".repeat(40) } }));
+    await assert.rejects(() =>
+      compiled.renderPublishedPage({ ...content, target: { ...content.target, rendererSha: "f".repeat(40) } }),
+    );
   }
-  const donateAlias = await readFile(new URL("../.public-page-static-fixtures/donate/index.html", import.meta.url), "utf8");
+  const donateAlias = await readFile(
+    new URL("../.public-page-static-fixtures/donate/index.html", import.meta.url),
+    "utf8",
+  );
   assert.match(donateAlias, /rel="canonical" href="https:\/\/njpbs\.org\/give\/"/);
   assert.match(donateAlias, /href="\/give\/">Continue to/);
-  execFileSync(process.execPath, [fileURLToPath(new URL("../node_modules/astro/bin/astro.mjs", import.meta.url)),
-    "build", "--config", "astro.public-page-fixtures.config.mjs"], { cwd: site, stdio: "inherit",
-    env: { PATH: "/usr/local/bin:/usr/bin:/bin", NODE_ENV: "production", CMS_CONTENT_MODE: "published",
-      CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_DEV_FROZEN_BUILD: "1", CMS_OFFLINE_BUILD: "1", CMS_PAGE_FIXTURE_FALLBACK: "1",
-      PUBLIC_GA4_REQUIRED: "0", PUBLIC_REPORT_REQUIRED: "0", PUBLIC_SHARE_REQUIRED: "0",
-      CMS_COMPILED_RENDERER_SHA: rendererSha, ASTRO_TELEMETRY_DISABLED: "1", SCHEDULE_DATA_PATH: scheduleDataPath } });
+  execFileSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("../node_modules/astro/bin/astro.mjs", import.meta.url)),
+      "build",
+      "--config",
+      "astro.public-page-fixtures.config.mjs",
+    ],
+    {
+      cwd: site,
+      stdio: "inherit",
+      env: {
+        PATH: "/usr/local/bin:/usr/bin:/bin",
+        NODE_ENV: "production",
+        CMS_CONTENT_MODE: "published",
+        CMS_DEPLOYMENT_ENVIRONMENT: "development",
+        CMS_DEV_FROZEN_BUILD: "1",
+        CMS_OFFLINE_BUILD: "1",
+        CMS_PAGE_FIXTURE_FALLBACK: "1",
+        PUBLIC_GA4_REQUIRED: "0",
+        PUBLIC_REPORT_REQUIRED: "0",
+        PUBLIC_SHARE_REQUIRED: "0",
+        CMS_COMPILED_RENDERER_SHA: rendererSha,
+        ASTRO_TELEMETRY_DISABLED: "1",
+        SCHEDULE_DATA_PATH: scheduleDataPath,
+      },
+    },
+  );
   for (const frame of frames) {
     const response = await runtime.dispatchFetch(`https://dev-public.example.org${frame.path}?fallback`);
     assert.equal(response.status, 200);
     const html = await response.text();
     assertPublishedResources(html, frame.path, "https://dev-public.example.org");
-    const baseline = await readFile(new URL(`../.public-page-static-fixtures${frame.path}index.html`, import.meta.url), "utf8");
+    const baseline = await readFile(
+      new URL(`../.public-page-static-fixtures${frame.path}index.html`, import.meta.url),
+      "utf8",
+    );
     assert.deepEqual(comparePostHtml(baseline, html), [], `Full-build/workerd frame parity for ${frame.pageId}`);
     assert(!html.includes("PRIVATE"));
     if (frame.pageId === "staff") {
       assert.equal(html.split(staffAuthorLink).length - 1, 1);
       assert.doesNotMatch(html, /data-block-id="staff-contact"/);
     }
-    const content = await projectPublicPageContextRead(frame, rendererSha, now, frame.pageId === "home" ? { homeSources: sources } : {});
+    const content = await projectPublicPageContextRead(
+      frame,
+      rendererSha,
+      now,
+      frame.pageId === "home" ? { homeSources: sources } : {},
+    );
     assert.deepEqual(comparePostHtml(html, await compiled.renderPublicPageContext(content)), []);
-    await assert.rejects(() => compiled.renderPublicPageContext({ ...content, target: { ...content.target, sourceVersion: 1 } }));
-    await assert.rejects(() => compiled.renderPublicPageContext({ ...content, target: { ...content.target, rendererSha: "f".repeat(40) } }));
+    await assert.rejects(() =>
+      compiled.renderPublicPageContext({ ...content, target: { ...content.target, sourceVersion: 1 } }),
+    );
+    await assert.rejects(() =>
+      compiled.renderPublicPageContext({ ...content, target: { ...content.target, rendererSha: "f".repeat(40) } }),
+    );
   }
-  console.log(JSON.stringify({ event: "compiled-public-page-parity", rendererSha, pages: pageIds, committedFrames: frames.map(frame => frame.path), network: "denied" }));
-} finally { await runtime.dispose(); }
+  console.log(
+    JSON.stringify({
+      event: "compiled-public-page-parity",
+      rendererSha,
+      pages: pageIds,
+      committedFrames: frames.map((frame) => frame.path),
+      network: "denied",
+    }),
+  );
+} finally {
+  await runtime.dispose();
+}

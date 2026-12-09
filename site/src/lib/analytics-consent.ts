@@ -63,9 +63,7 @@ export function readAnalyticsConsent(cookieHeader: string): ConsentDecision {
 }
 
 function writeAnalyticsConsent(documentRef: Document, decision: ConsentDecision): void {
-  const value = decision === "granted"
-    ? ANALYTICS_CONSENT_GRANTED
-    : ANALYTICS_CONSENT_DENIED;
+  const value = decision === "granted" ? ANALYTICS_CONSENT_GRANTED : ANALYTICS_CONSENT_DENIED;
   documentRef.cookie =
     `${ANALYTICS_CONSENT_COOKIE}=${encodeURIComponent(value)}` +
     `; Path=/; Max-Age=${CONSENT_MAX_AGE_SECONDS}; SameSite=Lax; Secure`;
@@ -81,15 +79,13 @@ function deleteAnalyticsCookies(documentRef: Document, hostname: string): void {
     const expires = "Expires=Thu, 01 Jan 1970 00:00:00 GMT";
     documentRef.cookie = `${name}=; Path=/; ${expires}; SameSite=Lax`;
     if (hostname === "njpbs.org" || hostname.endsWith(".njpbs.org")) {
-      documentRef.cookie =
-        `${name}=; Domain=.njpbs.org; Path=/; ${expires}; SameSite=Lax`;
+      documentRef.cookie = `${name}=; Domain=.njpbs.org; Path=/; ${expires}; SameSite=Lax`;
     }
   }
 }
 
 function isGlobalPrivacyControlEnabled(navigatorRef: Navigator): boolean {
-  return (navigatorRef as Navigator & { globalPrivacyControl?: boolean })
-    .globalPrivacyControl === true;
+  return (navigatorRef as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
 }
 
 export function trackEvent<Name extends keyof EventParams>(
@@ -97,44 +93,25 @@ export function trackEvent<Name extends keyof EventParams>(
   params: EventParams[Name],
   windowRef: AnalyticsWindow = window,
 ): void {
-  const consentRoot = windowRef.document.querySelector<HTMLElement>(
-    "[data-analytics-consent]",
-  );
+  const consentRoot = windowRef.document.querySelector<HTMLElement>("[data-analytics-consent]");
   const measurementId = consentRoot?.dataset.measurementId;
   if (!isGa4MeasurementId(measurementId)) return;
   if (readAnalyticsConsent(windowRef.document.cookie) !== "granted") return;
   if (isGlobalPrivacyControlEnabled(windowRef.navigator)) return;
-  if (
-    (windowRef as unknown as Record<string, unknown>)[
-      `ga-disable-${measurementId}`
-    ] !== false
-  ) return;
+  if ((windowRef as unknown as Record<string, unknown>)[`ga-disable-${measurementId}`] !== false) return;
   windowRef.gtag?.("event", name, params);
 }
 
-export function recordSiteSearch(
-  term: string,
-  resultsCount: number,
-  windowRef: AnalyticsWindow = window,
-): void {
+export function recordSiteSearch(term: string, resultsCount: number, windowRef: AnalyticsWindow = window): void {
   if (!term.trim() || !Number.isSafeInteger(resultsCount) || resultsCount < 0) return;
   trackEvent("search", { search_term: term, results_count: resultsCount }, windowRef);
 }
 
-export function recordDonateClick(
-  event: MouseEvent,
-  windowRef: AnalyticsWindow = window,
-): void {
-  const anchor = (event.target as Element | null)?.closest?.(
-    "a[href]",
-  ) as HTMLAnchorElement | null;
+export function recordDonateClick(event: MouseEvent, windowRef: AnalyticsWindow = window): void {
+  const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
   if (anchor?.href !== donateUrl) return;
 
-  const placement = anchor.closest("header")
-    ? "header"
-    : anchor.closest("footer")
-      ? "footer"
-      : "content";
+  const placement = anchor.closest("header") ? "header" : anchor.closest("footer") ? "footer" : "content";
   const params = { placement, currency: "USD" } as const;
   trackEvent("donate_cta_click", params, windowRef);
   trackEvent("donate_form_redirect", params, windowRef);
@@ -156,30 +133,19 @@ function loadGoogleTag(documentRef: Document, measurementId: string): void {
   const script = documentRef.createElement("script");
   script.async = true;
   script.dataset.njpbsGoogleTag = "";
-  script.src =
-    `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
   documentRef.head.append(script);
 }
 
-function setGoogleTagDisabled(
-  windowRef: AnalyticsWindow,
-  measurementId: string,
-  disabled: boolean,
-): void {
-  (windowRef as unknown as Record<string, unknown>)[
-    `ga-disable-${measurementId}`
-  ] = disabled;
+function setGoogleTagDisabled(windowRef: AnalyticsWindow, measurementId: string, disabled: boolean): void {
+  (windowRef as unknown as Record<string, unknown>)[`ga-disable-${measurementId}`] = disabled;
 }
 
 function clearMailchimpOptOut(documentRef: Document): void {
-  documentRef.cookie =
-    "mc_user_optin=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; SameSite=Lax; Secure";
+  documentRef.cookie = "mc_user_optin=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; SameSite=Lax; Secure";
 }
 
-function grantMailchimp(
-  documentRef: Document,
-  windowRef: AnalyticsWindow,
-): void {
+function grantMailchimp(documentRef: Document, windowRef: AnalyticsWindow): void {
   if (windowRef.$mcSite) {
     windowRef.$mcSite.enableOptIn();
     return;
@@ -189,21 +155,12 @@ function grantMailchimp(
   windowRef.njpbsLoadMailchimp?.();
 }
 
-function denyMailchimp(
-  documentRef: Document,
-  windowRef: AnalyticsWindow,
-): void {
-  documentRef.cookie =
-    `mc_user_optin=false; Path=/; Max-Age=${CONSENT_MAX_AGE_SECONDS}; ` +
-    "SameSite=Lax; Secure";
+function denyMailchimp(documentRef: Document, windowRef: AnalyticsWindow): void {
+  documentRef.cookie = `mc_user_optin=false; Path=/; Max-Age=${CONSENT_MAX_AGE_SECONDS}; ` + "SameSite=Lax; Secure";
   windowRef.$mcSite?.createCookie("mc_user_optin", false, 365);
 }
 
-function grantAnalytics(
-  documentRef: Document,
-  windowRef: AnalyticsWindow,
-  measurementId: string,
-): void {
+function grantAnalytics(documentRef: Document, windowRef: AnalyticsWindow, measurementId: string): void {
   writeAnalyticsConsent(documentRef, "granted");
   setGoogleTagDisabled(windowRef, measurementId, false);
   const gtag = getGtag(windowRef);
@@ -215,9 +172,10 @@ function grantAnalytics(
   });
   grantMailchimp(documentRef, windowRef);
   windowRef.njpbsLoadWisepops?.();
-  loadActiveCampaign(windowRef, () =>
-    readAnalyticsConsent(documentRef.cookie) === "granted" &&
-    !isGlobalPrivacyControlEnabled(windowRef.navigator));
+  loadActiveCampaign(
+    windowRef,
+    () => readAnalyticsConsent(documentRef.cookie) === "granted" && !isGlobalPrivacyControlEnabled(windowRef.navigator),
+  );
   if (documentRef.querySelector("script[data-njpbs-google-tag]")) return;
 
   gtag("js", new Date());
@@ -271,10 +229,7 @@ function setBannerState(root: HTMLElement, gpcEnabled: boolean): void {
   root.querySelector<HTMLButtonElement>("[data-consent-close]")!.hidden = !gpcEnabled;
 }
 
-export function initAnalyticsConsent(
-  root: HTMLElement,
-  windowRef: AnalyticsWindow = window,
-): void {
+export function initAnalyticsConsent(root: HTMLElement, windowRef: AnalyticsWindow = window): void {
   const measurementId = root.dataset.measurementId;
   if (!isGa4MeasurementId(measurementId)) return;
 
@@ -344,23 +299,13 @@ export function initAnalyticsConsent(
   });
 
   if (gpcEnabled) {
-    denyAnalytics(
-      documentRef,
-      windowRef,
-      windowRef.location.hostname,
-      measurementId,
-    );
+    denyAnalytics(documentRef, windowRef, windowRef.location.hostname, measurementId);
     postDenial();
     if (storedDecision !== "denied") setBannerState(root, true);
   } else if (storedDecision === "granted") {
     grantAnalytics(documentRef, windowRef, measurementId);
   } else if (storedDecision === "denied") {
-    denyAnalytics(
-      documentRef,
-      windowRef,
-      windowRef.location.hostname,
-      measurementId,
-    );
+    denyAnalytics(documentRef, windowRef, windowRef.location.hostname, measurementId);
     postDenial();
   } else if (storedDecision === null) {
     setBannerState(root, false);
@@ -368,12 +313,7 @@ export function initAnalyticsConsent(
 
   grantButton.addEventListener("click", () => {
     if (isGlobalPrivacyControlEnabled(navigatorRef)) {
-      denyAnalytics(
-        documentRef,
-        windowRef,
-        windowRef.location.hostname,
-        measurementId,
-      );
+      denyAnalytics(documentRef, windowRef, windowRef.location.hostname, measurementId);
       postDenial();
       setBannerState(root, true);
       return;
@@ -383,12 +323,7 @@ export function initAnalyticsConsent(
   });
 
   denyButton.addEventListener("click", () => {
-    denyAnalytics(
-      documentRef,
-      windowRef,
-      windowRef.location.hostname,
-      measurementId,
-    );
+    denyAnalytics(documentRef, windowRef, windowRef.location.hostname, measurementId);
     postDenial();
     root.hidden = true;
   });
@@ -401,9 +336,7 @@ export function initAnalyticsConsent(
     button.addEventListener("click", () => {
       setBannerState(root, isGlobalPrivacyControlEnabled(navigatorRef));
       const firstAction = root.querySelector<HTMLButtonElement>(
-        isGlobalPrivacyControlEnabled(navigatorRef)
-          ? "[data-consent-close]"
-          : "[data-consent-grant]",
+        isGlobalPrivacyControlEnabled(navigatorRef) ? "[data-consent-close]" : "[data-consent-grant]",
       );
       firstAction?.focus();
     });

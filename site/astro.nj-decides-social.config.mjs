@@ -8,11 +8,16 @@ export default defineConfig({
   cacheDir: "./.astro/nj-decides-social/cache",
   outDir: "./.astro/nj-decides-social/dist",
   image: { service: { entrypoint: "astro/assets/services/noop" }, remotePatterns: [] },
-  integrations: [{ name: "nj-decides-social-routes", hooks: {
-    "astro:config:setup": ({ injectRoute }) => {
-      // These fixed routes have no props; render the real entrypoints directly.
-      injectRoute({ pattern: "/data-hub/", entrypoint: "./src/pages/data-hub/[...hub].astro", prerender: true });
-      injectRoute({ pattern: "/staff/", entrypoint: "./src/pages/staff/[...index].astro", prerender: true });
+  integrations: [
+    {
+      name: "nj-decides-social-routes",
+      hooks: {
+        "astro:config:setup": ({ injectRoute }) => {
+          // These fixed routes have no props; render the real entrypoints directly.
+          injectRoute({ pattern: "/data-hub/", entrypoint: "./src/pages/data-hub/[...hub].astro", prerender: true });
+          injectRoute({ pattern: "/staff/", entrypoint: "./src/pages/staff/[...index].astro", prerender: true });
+        },
+      },
     },
-  } }],
+  ],
 });

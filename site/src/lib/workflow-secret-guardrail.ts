@@ -24,10 +24,7 @@ import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
 export interface WorkflowSecretViolation {
   rule:
-    | "pr-trigger-secret"
-    | "pr-trigger-inherited-secrets"
-    | "pr-trigger-workflow-structure"
-    | "pr-target-head-checkout";
+    "pr-trigger-secret" | "pr-trigger-inherited-secrets" | "pr-trigger-workflow-structure" | "pr-target-head-checkout";
   /** The offending expression, as written, for the failure message. */
   match: string;
 }
@@ -113,15 +110,12 @@ function findInheritedSecretViolations(source: string): WorkflowSecretViolation[
 
   const root = document.contents;
   const hasWorkflowTrigger = root.items.some(
-    (pair) =>
-      isScalar(pair.key) && (pair.key.value === "on" || pair.key.value === true),
+    (pair) => isScalar(pair.key) && (pair.key.value === "on" || pair.key.value === true),
   );
   const jobsPairs = root.items.filter((pair) => scalarKey(pair.key) === "jobs");
 
   if (jobsPairs.length === 0) {
-    return hasWorkflowTrigger
-      ? [{ rule: "pr-trigger-workflow-structure", match: "jobs must be a mapping" }]
-      : [];
+    return hasWorkflowTrigger ? [{ rule: "pr-trigger-workflow-structure", match: "jobs must be a mapping" }] : [];
   }
   if (jobsPairs.length !== 1 || !isMap(jobsPairs[0].value)) {
     return [{ rule: "pr-trigger-workflow-structure", match: "jobs must be a mapping" }];
@@ -176,11 +170,7 @@ function findInheritedSecretViolations(source: string): WorkflowSecretViolation[
     // are not present in this mapping's explicit pairs, so those shapes fail closed.
     // Aliases nested under unrelated values such as `env:` or `steps:` cannot alter
     // the job-level reusable-workflow boundary and remain valid, low-noise controls.
-    if (
-      jobNode.items.some(
-        (pair) => isAlias(pair.key) || scalarKey(pair.key) === "<<",
-      )
-    ) {
+    if (jobNode.items.some((pair) => isAlias(pair.key) || scalarKey(pair.key) === "<<")) {
       violations.push({
         rule: "pr-trigger-workflow-structure",
         match: `jobs.${jobName} uses an alias or top-level merge`,
@@ -189,9 +179,7 @@ function findInheritedSecretViolations(source: string): WorkflowSecretViolation[
     }
 
     const usesPairs = jobNode.items.filter((pair) => scalarKey(pair.key) === "uses");
-    const secretsPairs = jobNode.items.filter(
-      (pair) => scalarKey(pair.key) === "secrets",
-    );
+    const secretsPairs = jobNode.items.filter((pair) => scalarKey(pair.key) === "secrets");
     if (usesPairs.length > 1 || secretsPairs.length > 1) {
       violations.push({
         rule: "pr-trigger-workflow-structure",
@@ -279,8 +267,7 @@ export function workflowTriggers(source: string): string[] {
   if (document.errors.length > 0 || !isMap(document.contents)) return [];
 
   const triggerPairs = document.contents.items.filter(
-    (pair) =>
-      isScalar(pair.key) && (pair.key.value === "on" || pair.key.value === true),
+    (pair) => isScalar(pair.key) && (pair.key.value === "on" || pair.key.value === true),
   );
   if (triggerPairs.length !== 1 || triggerPairs[0].value == null) return [];
 
@@ -288,11 +275,7 @@ export function workflowTriggers(source: string): string[] {
   let hasReference = false;
   visit(triggerNode, (_key, node) => {
     const nestedAnchor =
-      node !== null &&
-      typeof node === "object" &&
-      node !== triggerNode &&
-      "anchor" in node &&
-      node.anchor;
+      node !== null && typeof node === "object" && node !== triggerNode && "anchor" in node && node.anchor;
     if (isAlias(node) || nestedAnchor) {
       hasReference = true;
       return visit.BREAK;
@@ -339,10 +322,7 @@ export function workflowTriggers(source: string): string[] {
  * prose as code would flag the sentence explaining why the workflow was safe. A guardrail that punishes its own
  * documentation teaches people to delete the documentation.
  */
-export function findWorkflowSecretViolations(
-  triggers: string[],
-  source: string,
-): WorkflowSecretViolation[] {
+export function findWorkflowSecretViolations(triggers: string[], source: string): WorkflowSecretViolation[] {
   const violations: WorkflowSecretViolation[] = [];
   const code = normalizeIndexAccess(source.split(/\r?\n/).map(stripComment).join("\n"));
 

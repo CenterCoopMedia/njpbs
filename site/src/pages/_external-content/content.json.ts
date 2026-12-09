@@ -1,9 +1,6 @@
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
-import {
-  createExternalContentManifest,
-  createExternalContentStaticFeed,
-} from "../../lib/external-content-feed";
+import { createExternalContentManifest, createExternalContentStaticFeed } from "../../lib/external-content-feed";
 
 export const prerender = true;
 

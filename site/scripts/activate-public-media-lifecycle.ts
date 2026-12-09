@@ -1,4 +1,8 @@
-import { CloudflareConfigurationError, cloudflarePublicZone, cloudflarePublicWorkerTag } from "./cloudflare-account.mjs";
+import {
+  CloudflareConfigurationError,
+  cloudflarePublicZone,
+  cloudflarePublicWorkerTag,
+} from "./cloudflare-account.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -25,30 +29,23 @@ import {
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
 
 const requireModule = createRequire(import.meta.url);
-const bootstrapModule = requireModule(
-  "../../scripts/bootstrap-public-deployment.cjs",
-) as {
+const bootstrapModule = requireModule("../../scripts/bootstrap-public-deployment.cjs") as {
   parseCloudflareToken(value: string): string;
   parseFirebaseServiceAccount(value: string): ServiceAccount;
 };
-const mediaActivationModule = requireModule(
-  "../../functions/lib/public-media-lifecycle-activation.js",
-) as {
+const mediaActivationModule = requireModule("../../functions/lib/public-media-lifecycle-activation.js") as {
   PUBLIC_RECEIPT_URL: string;
   activatePublicMediaLifecycle(input: {
     firestore: Firestore;
     proof: PublicMediaLifecycleProof;
   }): Promise<PublicMediaLifecycleActivationResult>;
 };
-const workerActivationModule = requireModule(
-  "../../functions/lib/public-worker-activation.js",
-) as {
+const workerActivationModule = requireModule("../../functions/lib/public-worker-activation.js") as {
   projectApiDeploymentStatus(value: unknown): ActiveDeployment;
 };
 
 const { parseCloudflareToken, parseFirebaseServiceAccount } = bootstrapModule;
-const { PUBLIC_RECEIPT_URL, activatePublicMediaLifecycle } =
-  mediaActivationModule;
+const { PUBLIC_RECEIPT_URL, activatePublicMediaLifecycle } = mediaActivationModule;
 const { projectApiDeploymentStatus } = workerActivationModule;
 
 const FULL_APEX_ROUTE_PATTERN = "https://njpbs.org/*";
@@ -108,45 +105,40 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 
 function targetsApex(pattern: unknown): boolean {
   if (typeof pattern !== "string") return false;
-  const route = pattern.trim().toLowerCase().replace(
-    /^(?:https?|\*):\/\//,
-    "",
-  );
+  const route = pattern
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:https?|\*):\/\//, "");
   const host = route.split("/", 1)[0];
   return host === "njpbs.org" || host === "*njpbs.org";
 }
 
 export function assertFullApexWorkerRoute(response: unknown): string {
-  if (!plainObject(response) || response.success !== true ||
-      !Array.isArray(response.result)) {
+  if (!plainObject(response) || response.success !== true || !Array.isArray(response.result)) {
     operatorError("The Cloudflare Worker route response is invalid");
   }
-  const matches = response.result.filter((route) =>
-    plainObject(route) &&
-    route.pattern === FULL_APEX_ROUTE_PATTERN &&
-    route.script === PUBLIC_WORKER_NAME &&
-    typeof route.id === "string" &&
-    ROUTE_ID.test(route.id)
+  const matches = response.result.filter(
+    (route) =>
+      plainObject(route) &&
+      route.pattern === FULL_APEX_ROUTE_PATTERN &&
+      route.script === PUBLIC_WORKER_NAME &&
+      typeof route.id === "string" &&
+      ROUTE_ID.test(route.id),
   );
   if (matches.length !== 1) {
     operatorError("The full apex Worker route is not active");
   }
-  const apexRoutes = response.result.filter((route) =>
-    plainObject(route) && targetsApex(route.pattern)
-  );
+  const apexRoutes = response.result.filter((route) => plainObject(route) && targetsApex(route.pattern));
   if (apexRoutes.length !== 1) {
     operatorError("Another apex Worker route overlaps the public artifact");
   }
   return String(matches[0].id).toLowerCase();
 }
 
-function sameActiveDeployment(
-  left: ActiveDeployment,
-  right: ActiveDeployment,
-): boolean {
-  return left.deploymentId === right.deploymentId &&
-    left.versionId === right.versionId &&
-    left.createdOn === right.createdOn;
+function sameActiveDeployment(left: ActiveDeployment, right: ActiveDeployment): boolean {
+  return (
+    left.deploymentId === right.deploymentId && left.versionId === right.versionId && left.createdOn === right.createdOn
+  );
 }
 
 async function exactPublicReceipt({
@@ -189,8 +181,12 @@ export async function runPublicMediaLifecycleActivationOperator({
   requestPublication?: RequestPublication;
   activateFn?: Activate;
 }): Promise<PublicMediaLifecycleActivationResult> {
-  if (!firestore || typeof requestJson !== "function" ||
-      typeof requestPublication !== "function" || typeof activateFn !== "function") {
+  if (
+    !firestore ||
+    typeof requestJson !== "function" ||
+    typeof requestPublication !== "function" ||
+    typeof activateFn !== "function"
+  ) {
     operatorError("The public media lifecycle operator input is invalid");
   }
   cloudflarePublicWorkerTag();
@@ -206,24 +202,23 @@ export async function runPublicMediaLifecycleActivationOperator({
   const workerTag = assertPublicWorkerIdentity(workerResponse);
 
   const observe = async (): Promise<ActiveDeployment> => {
-    const [triggerResponse, routesResponse, deploymentsResponse] =
-      await Promise.all([
-        requestJson({
-          url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
-          method: "GET",
-          token: workerApiToken,
-        }),
-        requestJson({
-          url: routesUrl,
-          method: "GET",
-          token: routeApiToken,
-        }),
-        requestJson({
-          url: workerApiPath(`/workers/scripts/${PUBLIC_WORKER_NAME}/deployments`),
-          method: "GET",
-          token: workerApiToken,
-        }),
-      ]);
+    const [triggerResponse, routesResponse, deploymentsResponse] = await Promise.all([
+      requestJson({
+        url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
+        method: "GET",
+        token: workerApiToken,
+      }),
+      requestJson({
+        url: routesUrl,
+        method: "GET",
+        token: routeApiToken,
+      }),
+      requestJson({
+        url: workerApiPath(`/workers/scripts/${PUBLIC_WORKER_NAME}/deployments`),
+        method: "GET",
+        token: workerApiToken,
+      }),
+    ]);
     assertUploadOnlyProductionTrigger(triggerResponse, workerTag);
     assertFullApexWorkerRoute(routesResponse);
     return projectApiDeploymentStatus(activeDeployment(deploymentsResponse));
@@ -254,9 +249,7 @@ export async function runPublicMediaLifecycleActivationOperator({
 
 function parseApplyArguments(args: string[]): string {
   if (args.length !== 2 || args[0] !== "--apply" || !path.isAbsolute(args[1])) {
-    operatorError(
-      "Usage: npm run activate:public-media-lifecycle -- --apply <absolute-prepared-artifact-path>",
-    );
+    operatorError("Usage: npm run activate:public-media-lifecycle -- --apply <absolute-prepared-artifact-path>");
   }
   return args[1];
 }
@@ -302,9 +295,7 @@ function projectResult(result: PublicMediaLifecycleActivationResult) {
   };
 }
 
-export function assertProductionFirestoreRouting(
-  environment: NodeJS.ProcessEnv,
-): void {
+export function assertProductionFirestoreRouting(environment: NodeJS.ProcessEnv): void {
   if (Object.hasOwn(environment, "FIRESTORE_EMULATOR_HOST")) {
     operatorError("The Firestore emulator route is not allowed");
   }
@@ -322,20 +313,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   try {
     assertProductionFirestoreRouting(process.env);
     const preparedPath = parseApplyArguments(args);
-    const cloudflareWorkerApiToken = parseCloudflareToken(
-      readFileSync(CLOUDFLARE_WORKER_CREDENTIAL_FD, "utf8"),
-    );
-    const cloudflareRouteApiToken = parseCloudflareToken(
-      readFileSync(CLOUDFLARE_ROUTE_CREDENTIAL_FD, "utf8"),
-    );
-    const serviceAccount = parseFirebaseServiceAccount(
-      readFileSync(FIREBASE_CREDENTIAL_FD, "utf8"),
-    );
+    const cloudflareWorkerApiToken = parseCloudflareToken(readFileSync(CLOUDFLARE_WORKER_CREDENTIAL_FD, "utf8"));
+    const cloudflareRouteApiToken = parseCloudflareToken(readFileSync(CLOUDFLARE_ROUTE_CREDENTIAL_FD, "utf8"));
+    const serviceAccount = parseFirebaseServiceAccount(readFileSync(FIREBASE_CREDENTIAL_FD, "utf8"));
     const preparedArtifact = await readPreparedArtifact(preparedPath);
-    app = firebaseAdminRuntime.initializeApp({
-      credential: firebaseAdminRuntime.cert(serviceAccount),
-      projectId: FIREBASE_PROJECT_ID,
-    }, "public-media-lifecycle-activation-operator");
+    app = firebaseAdminRuntime.initializeApp(
+      {
+        credential: firebaseAdminRuntime.cert(serviceAccount),
+        projectId: FIREBASE_PROJECT_ID,
+      },
+      "public-media-lifecycle-activation-operator",
+    );
     const result = await runPublicMediaLifecycleActivationOperator({
       firestore: firebaseAdminRuntime.getFirestore(app),
       cloudflareWorkerApiToken,
@@ -344,14 +332,13 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     });
     process.stdout.write(`${JSON.stringify(projectResult(result))}\n`);
   } catch (error) {
-    process.stderr.write(
-      `Media lifecycle activation refused: ${controlledErrorMessage(error)}\n`,
-    );
+    process.stderr.write(`Media lifecycle activation refused: ${controlledErrorMessage(error)}\n`);
     process.exitCode = 1;
   } finally {
-    if (app) await firebaseAdminRuntime.deleteApp(app).catch(() => {
-      process.exitCode = 1;
-    });
+    if (app)
+      await firebaseAdminRuntime.deleteApp(app).catch(() => {
+        process.exitCode = 1;
+      });
   }
 }
 

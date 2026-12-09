@@ -32,10 +32,7 @@ export function isDataSaver(conn?: ConnectionLike | null): boolean {
  * `include3g` for heavier enhancements (e.g. a WebGL engine) where 3g is also
  * too slow to be worth the payload. Unknown/absent effectiveType → false.
  */
-export function isSlowConnection(
-  conn?: ConnectionLike | null,
-  opts: { include3g?: boolean } = {},
-): boolean {
+export function isSlowConnection(conn?: ConnectionLike | null, opts: { include3g?: boolean } = {}): boolean {
   const et = conn?.effectiveType;
   if (!et) return false;
   if (VERY_SLOW.has(et)) return true;

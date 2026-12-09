@@ -22,9 +22,7 @@ export type ScheduleDayState =
       readonly kidsKind: "empty" | "ready";
     };
 
-export function filterKidsListings(
-  entries: readonly ScheduleListing[],
-): readonly ScheduleListing[] {
+export function filterKidsListings(entries: readonly ScheduleListing[]): readonly ScheduleListing[] {
   return entries.filter((entry) => entry.isKids === true);
 }
 
@@ -48,10 +46,7 @@ export function getScheduleDayState(day: ScheduleFeedDay): ScheduleDayState {
   };
 }
 
-export function resolveInitialScheduleDay(
-  days: readonly ScheduleFeedDay[],
-  at: Date,
-): ScheduleFeedDay | null {
+export function resolveInitialScheduleDay(days: readonly ScheduleFeedDay[], at: Date): ScheduleFeedDay | null {
   const fallback = days[0];
   if (!fallback) return null;
 

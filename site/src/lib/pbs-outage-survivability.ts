@@ -38,11 +38,7 @@ export const PBS_BACKED_SURFACES = [
 
 /** Editorial content, navigation and the donation landing page make no PBS call.
  * Upstream failure cannot break these independently modeled surfaces. */
-export const PBS_FREE_SURFACES = [
-  "editorialContent",
-  "navigation",
-  "giveLandingPage",
-] as const;
+export const PBS_FREE_SURFACES = ["editorialContent", "navigation", "giveLandingPage"] as const;
 
 /**
  * The PBS-backed surfaces whose fallback a component renders today: the player's
@@ -62,9 +58,7 @@ export const SURFACES_WITH_WIRED_FALLBACK = [
  * assessOutage reports them through surfacesAwaitingWiring, so noSurfaceBroken
  * does not imply that these policies were exercised by a rendered surface.
  */
-export const SURFACES_WITH_POLICY_ONLY_FALLBACK = [
-  "nowNextStrip",
-] as const;
+export const SURFACES_WITH_POLICY_ONLY_FALLBACK = ["nowNextStrip"] as const;
 
 /**
  * Every PBS-backed surface with a defined, built fallback, wired or policy-ready.
@@ -72,10 +66,7 @@ export const SURFACES_WITH_POLICY_ONLY_FALLBACK = [
  * without declaring which kind of fallback it has. A surface's usability in an
  * outage is membership here, not an assumption.
  */
-export const SURFACES_WITH_FALLBACK = [
-  ...SURFACES_WITH_WIRED_FALLBACK,
-  ...SURFACES_WITH_POLICY_ONLY_FALLBACK,
-] as const;
+export const SURFACES_WITH_FALLBACK = [...SURFACES_WITH_WIRED_FALLBACK, ...SURFACES_WITH_POLICY_ONLY_FALLBACK] as const;
 
 /**
  * The outcome for one surface under a given outage, as two booleans encoding the
@@ -121,10 +112,7 @@ export interface PageOutage {
 const PBS_BACKED = new Set<PbsSurface>(PBS_BACKED_SURFACES);
 const HAS_FALLBACK = new Set<PbsSurface>(SURFACES_WITH_FALLBACK);
 const POLICY_ONLY_FALLBACK = new Set<PbsSurface>(SURFACES_WITH_POLICY_ONLY_FALLBACK);
-const ALL_SURFACES: readonly PbsSurface[] = [
-  ...PBS_BACKED_SURFACES,
-  ...PBS_FREE_SURFACES,
-];
+const ALL_SURFACES: readonly PbsSurface[] = [...PBS_BACKED_SURFACES, ...PBS_FREE_SURFACES];
 
 /**
  * The outcome for a single surface, as a pure truth table over its three facts:
@@ -138,11 +126,7 @@ const ALL_SURFACES: readonly PbsSurface[] = [
  * live when its call is fine, and `degraded` once it is failing -- usable if it
  * has a built fallback to serve, broken if it does not.
  */
-export function surfaceOutcome(
-  pbsBacked: boolean,
-  failing: boolean,
-  hasFallback: boolean,
-): SurfaceOutcome {
+export function surfaceOutcome(pbsBacked: boolean, failing: boolean, hasFallback: boolean): SurfaceOutcome {
   if (!pbsBacked) return { usable: true, degraded: false };
   return { usable: !failing || hasFallback, degraded: failing };
 }
@@ -172,11 +156,7 @@ export function assessOutage(failing: ReadonlySet<PbsSurface>): PageOutage {
   for (const surface of ALL_SURFACES) {
     if (PBS_BACKED.has(surface)) {
       // Reads this surface's own status only, never a sibling's.
-      surfaces[surface] = surfaceOutcome(
-        true,
-        failing.has(surface),
-        HAS_FALLBACK.has(surface),
-      );
+      surfaces[surface] = surfaceOutcome(true, failing.has(surface), HAS_FALLBACK.has(surface));
     } else {
       // A PBS-free surface never consults `failing` -- there is no PBS call
       // behind it to have failed.
@@ -184,12 +164,8 @@ export function assessOutage(failing: ReadonlySet<PbsSurface>): PageOutage {
     }
   }
 
-  const editorialShellUsable = PBS_FREE_SURFACES.every(
-    (surface) => surfaces[surface].usable,
-  );
-  const noSurfaceBroken = ALL_SURFACES.every(
-    (surface) => surfaces[surface].usable,
-  );
+  const editorialShellUsable = PBS_FREE_SURFACES.every((surface) => surfaces[surface].usable);
+  const noSurfaceBroken = ALL_SURFACES.every((surface) => surfaces[surface].usable);
   // Read off `failing` rather than off `surfaces`, because a policy-ready surface
   // that is not failing is serving its own live content and is waiting on nothing.
   const surfacesAwaitingWiring = PBS_BACKED_SURFACES.filter(

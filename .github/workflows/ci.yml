@@ -312,8 +312,10 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm --prefix .. run functions:build
-      - name: Check Site template formatting
-        run: npm --prefix site run format:templates:check
+      - name: Check Site formatting
+        run: |
+          npm --prefix site run format:templates:check
+          npm --prefix site run format:code:check
       - name: Install public Post runtime test dependencies
         working-directory: tests/public-post-runtime
         run: npm ci --ignore-scripts

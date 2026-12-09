@@ -12,10 +12,7 @@ export function normalizeScheduleSearchText(value: string): string {
     .toLocaleLowerCase("en-US");
 }
 
-export function matchesScheduleSearch(
-  candidate: ScheduleSearchCandidate,
-  query: string,
-): boolean {
+export function matchesScheduleSearch(candidate: ScheduleSearchCandidate, query: string): boolean {
   const normalizedQuery = normalizeScheduleSearchText(query);
   if (!normalizedQuery) return false;
 

@@ -26,8 +26,7 @@ export interface GuardrailViolation {
 
 const RULE_MESSAGES: Record<string, string> = {
   "logo-image": "Replace this legacy logo image with an approved asset from /brand/.",
-  "operator-ownership":
-    "Rewrite this claim to say Montclair operates NJ PBS; the State/NJPBA holds the licenses.",
+  "operator-ownership": "Rewrite this claim to say Montclair operates NJ PBS; the State/NJPBA holds the licenses.",
   "legacy-host":
     'Replace this link with a current destination. To keep an intentional WNET-era link, open its CMS link settings and select "Allow this WNET-era host link." Source authors can add data-allow-legacy-host="true" to that <a>.',
   "legacy-path":
@@ -42,10 +41,8 @@ function violation(rule: string, match: string): GuardrailViolation {
 const FORBIDDEN_ASSET =
   /(?:src|href)\s*=\s*["']([^"']*(?:pbs[-_]?p?head|p-?head|pbs[-_]?logo|pbs[-_]?wordmark|njpbs[-_]?logo|njpbs[-_]?wordmark)[^"']*)["']|url\(\s*["']?([^)"']*(?:pbs[-_]?p?head|p-?head|pbs[-_]?logo|pbs[-_]?wordmark|njpbs[-_]?logo|njpbs[-_]?wordmark)[^)"']*)["']?\s*\)/gi;
 
-const OPERATOR_ENTITY =
-  "(?:Montclair(?: State University)?|MSU|CCM|College of Communication and Media)";
-const NJPBS_TARGET =
-  "(?:NJ PBS|the NJ PBS licenses?|the NJ PBS stations?|the stations?|the licenses?)";
+const OPERATOR_ENTITY = "(?:Montclair(?: State University)?|MSU|CCM|College of Communication and Media)";
+const NJPBS_TARGET = "(?:NJ PBS|the NJ PBS licenses?|the NJ PBS stations?|the stations?|the licenses?)";
 const FORBIDDEN_OPERATOR_OWNERSHIP = new RegExp(
   String.raw`\b${OPERATOR_ENTITY}\b[\s\S]{0,80}\bowns?\b[\s\S]{0,60}\b${NJPBS_TARGET}\b|\b${NJPBS_TARGET}\b[\s\S]{0,80}\b(?:is|are)\b[\s\S]{0,30}\bowned by\b[\s\S]{0,60}\b${OPERATOR_ENTITY}\b`,
   "gi",
@@ -60,8 +57,7 @@ const FORBIDDEN_OPERATOR_OWNERSHIP = new RegExp(
 // quote or parenthesis, or whitespace, so thirteen.organic.org and
 // foo.wnet.org.example.com are other people's domains and do not fail this build.
 const LEGACY_HOST =
-  String.raw`(?:[a-z0-9-]+\.)*(?:njtvonline\.org|thirteen\.org|wnet\.org)` +
-  String.raw`(?=[/?#:,"')\s]|$)`;
+  String.raw`(?:[a-z0-9-]+\.)*(?:njtvonline\.org|thirteen\.org|wnet\.org)` + String.raw`(?=[/?#:,"')\s]|$)`;
 
 // Link and resource contexts only, because the rule is about where a CTA sends a
 // reader or which host supplies an asset rather than which hosts a page is
@@ -105,10 +101,7 @@ const LEGACY_HOST_OPT_IN = new RegExp(
 
 // The opt-in belongs to one anchor href. A marker on a parent, sibling, image,
 // stylesheet, or other resource reference cannot suppress the legacy-host rule.
-function hasLegacyHostLinkOptIn(
-  html: string,
-  match: RegExpMatchArray,
-): boolean {
+function hasLegacyHostLinkOptIn(html: string, match: RegExpMatchArray): boolean {
   if (!/^href\s*=/i.test(match[0]) || match.index === undefined) return false;
 
   const tagStart = html.lastIndexOf("<", match.index);
@@ -153,10 +146,7 @@ function collectLegacyPathViolations(html: string): GuardrailViolation[] {
       continue;
     }
 
-    if (
-      NJPBS_APEX_HOSTS.has(url.hostname.toLowerCase()) &&
-      classify(url.pathname) !== null
-    ) {
+    if (NJPBS_APEX_HOSTS.has(url.hostname.toLowerCase()) && classify(url.pathname) !== null) {
       out.push(violation("legacy-path", match[0].trim()));
     }
   }
@@ -164,11 +154,7 @@ function collectLegacyPathViolations(html: string): GuardrailViolation[] {
   return out;
 }
 
-function collect(
-  html: string,
-  pattern: RegExp,
-  rule: string,
-): GuardrailViolation[] {
+function collect(html: string, pattern: RegExp, rule: string): GuardrailViolation[] {
   const out: GuardrailViolation[] = [];
   // matchAll needs the /g flag (all three patterns have it) and iterates every hit
   // without the manual lastIndex bookkeeping a stateful loop would require.

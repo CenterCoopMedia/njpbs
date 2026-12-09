@@ -74,9 +74,7 @@ export function compareStaffDirectoryEntries(
  * snapshot projection and therefore cannot leak an email, CMS role, uid, grant,
  * or private status.
  */
-export function staffDirectoryEntries(
-  authors: readonly StaffDirectorySource[],
-): StaffDirectoryEntry[] {
+export function staffDirectoryEntries(authors: readonly StaffDirectorySource[]): StaffDirectoryEntry[] {
   return authors
     .map((author) => ({
       ...author,

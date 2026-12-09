@@ -76,11 +76,7 @@ export const DESIGN_CONTRAST_PAIRINGS: readonly DesignContrastPairing[] = [
   },
 ] as const;
 
-function resolveHex(
-  values: ReadonlyMap<string, string>,
-  name: string,
-  seen = new Set<string>(),
-): string {
+function resolveHex(values: ReadonlyMap<string, string>, name: string, seen = new Set<string>()): string {
   if (seen.has(name)) throw new Error(`CSS token cycle at ${name}`);
   seen.add(name);
 
@@ -95,9 +91,7 @@ function resolveHex(
 }
 
 export function measureDesignContrast(source: string): MeasuredDesignContrast[] {
-  const values = new Map(
-    parseDesignTokens(source).map((token) => [token.name, token.value]),
-  );
+  const values = new Map(parseDesignTokens(source).map((token) => [token.name, token.value]));
 
   return DESIGN_CONTRAST_PAIRINGS.map((pairing) => {
     const foregroundValue = resolveHex(values, pairing.foreground);

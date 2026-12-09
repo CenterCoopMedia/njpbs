@@ -1,5 +1,8 @@
 import type { ContentLinkMetadata } from "../../../packages/content-core/src/content-link.ts";
-import { COVERAGE_LABELS_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
+import {
+  COVERAGE_LABELS_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+} from "../../../packages/content-core/src/cms-settings.ts";
 import { underwritingCreativeAssetIds } from "../../../packages/content-core/src/public-underwriting.ts";
 import { projectUnderwritingSettings } from "./underwriting-settings.ts";
 import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
@@ -26,9 +29,7 @@ import {
   type SearchMetadata,
   type SocialMetadata,
 } from "../../../packages/content-core/src/content-model.ts";
-import {
-  type SectionId,
-} from "../../../packages/content-core/src/editor-admin.ts";
+import { type SectionId } from "../../../packages/content-core/src/editor-admin.ts";
 import type { DatasetFigures } from "../../../packages/content-core/src/dataset-figures.ts";
 import {
   isAvailablePageSlug,
@@ -54,23 +55,12 @@ import {
   type CmsPostBuildData,
   type CmsPostDoc,
 } from "./cms-posts-loader.ts";
-import {
-  assertProgramRouteUniqueness,
-  projectCmsProgram,
-  type CmsProgramBuildData,
-} from "./cms-programs-loader.ts";
+import { assertProgramRouteUniqueness, projectCmsProgram, type CmsProgramBuildData } from "./cms-programs-loader.ts";
 import { assertEventRouteUniqueness, projectCmsEvent, type CmsEventBuildData } from "./cms-events-loader.ts";
-import {
-  assertAuthorRouteUniqueness,
-  projectAuthorSnapshot,
-  type CmsAuthorBuildData,
-} from "./cms-authors-loader.ts";
+import { assertAuthorRouteUniqueness, projectAuthorSnapshot, type CmsAuthorBuildData } from "./cms-authors-loader.ts";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles.ts";
 import { eventPublicPath, postPublicPath, programPublicPath } from "./public-content-routes.ts";
-import {
-  readPublicArtifactBundle,
-  resolvePublicArtifactBundlePath,
-} from "./public-artifact-bundle.ts";
+import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle.ts";
 import {
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   projectPublicHomepageBannerArtifact,
@@ -91,9 +81,7 @@ import { NJ_DECIDES_SETTINGS_ID } from "../../../packages/content-core/src/cms-s
 import { projectNjDecidesSettings } from "./nj-decides-settings.ts";
 
 const requireModule = createRequire(import.meta.url);
-const { collectPublishedMediaUsage } = requireModule(
-  "../../../functions/lib/media-usage.js",
-) as {
+const { collectPublishedMediaUsage } = requireModule("../../../functions/lib/media-usage.js") as {
   collectPublishedMediaUsage: (input: {
     collection: "cmsPages" | "cmsPosts" | "cmsAuthorProfilesPublic";
     snapshot: unknown;
@@ -160,18 +148,14 @@ export interface CmsPageBuildData extends ContentLinkMetadata {
   datasetFigures?: DatasetFigures;
   assets: Record<
     string,
-    {
-      url: string;
-      mimeType:
-        | "image/jpeg"
-        | "image/png"
-        | "image/webp"
-        | "image/gif"
-        | "image/avif";
-      width: number;
-      height: number;
-      thumbnails?: import("../../../packages/content-core/src/cms-image-variants").CmsImageThumbnail[];
-    } | { url: string; mimeType: "application/pdf" }
+    | {
+        url: string;
+        mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif";
+        width: number;
+        height: number;
+        thumbnails?: import("../../../packages/content-core/src/cms-image-variants").CmsImageThumbnail[];
+      }
+    | { url: string; mimeType: "application/pdf" }
   >;
   contentMode: "published" | "draft";
   sourceVersion: number | null;
@@ -198,8 +182,7 @@ export type CmsContentSelection =
     };
 
 type FirestoreConnection =
-  | { mode: "emulator"; projectId: string }
-  | { mode: "credentials"; projectId: string; credentialsPath: string };
+  { mode: "emulator"; projectId: string } | { mode: "credentials"; projectId: string; credentialsPath: string };
 
 interface CmsFirestoreDocumentSnapshot {
   id: string;
@@ -218,12 +201,8 @@ interface CmsFirestoreCollection {
 }
 
 interface CmsFirestoreReadTransaction {
-  get: (
-    query: CmsFirestoreCollection | HistoryQuery,
-  ) => Promise<{ docs: CmsFirestoreDocumentSnapshot[] }>;
-  getAll: (
-    ...refs: CmsFirestoreDocumentReference[]
-  ) => Promise<CmsFirestoreDocumentSnapshot[]>;
+  get: (query: CmsFirestoreCollection | HistoryQuery) => Promise<{ docs: CmsFirestoreDocumentSnapshot[] }>;
+  getAll: (...refs: CmsFirestoreDocumentReference[]) => Promise<CmsFirestoreDocumentSnapshot[]>;
 }
 
 interface CmsFirestoreDatabase {
@@ -268,19 +247,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function hasToMillis(value: unknown): value is { toMillis(): number } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "toMillis" in value &&
-    typeof value.toMillis === "function"
-  );
+  return typeof value === "object" && value !== null && "toMillis" in value && typeof value.toMillis === "function";
 }
 
-function assetIdsForBuild(
-  docs: readonly CmsPageDoc[],
-  selection: CmsContentSelection,
-  buildNow: Date,
-): string[] {
+function assetIdsForBuild(docs: readonly CmsPageDoc[], selection: CmsContentSelection, buildNow: Date): string[] {
   const ids = new Set<string>();
   for (const doc of docs) {
     if (!publicPage(doc.id)) continue;
@@ -306,21 +276,14 @@ function assetIdsForBuild(
     }
 
     const rawBlocks =
-      selection.mode === "published" && isPlainObject(doc.published)
-        ? doc.published.blocks
-        : doc.blocks;
+      selection.mode === "published" && isPlainObject(doc.published) ? doc.published.blocks : doc.blocks;
     const parsed = parseBlocks(rawBlocks, { complete: selection.mode === "published" });
     if (parsed.ok) {
-      for (const id of referencedAssetIds(
-        visibleLayoutBlocks(parsed.blocks),
-      )) {
+      for (const id of referencedAssetIds(visibleLayoutBlocks(parsed.blocks))) {
         ids.add(id);
       }
     }
-    const rawMetadata =
-      selection.mode === "published" && isPlainObject(doc.published)
-        ? doc.published.metadata
-        : doc;
+    const rawMetadata = selection.mode === "published" && isPlainObject(doc.published) ? doc.published.metadata : doc;
     if (isPlainObject(rawMetadata)) for (const id of homeHeroAssetIds(rawMetadata.homeHero)) ids.add(id);
     if (isPlainObject(rawMetadata) && typeof rawMetadata.heroBackgroundImage === "string") {
       ids.add(rawMetadata.heroBackgroundImage);
@@ -345,9 +308,7 @@ export function resolveCmsContentMode(env: Env = process.env): CmsContentSelecti
   const rendererSha = (env.CMS_PREVIEW_RENDERER_SHA ?? "").trim();
   if (raw === "published") {
     if (queueId || rendererSha) {
-      throw new Error(
-        "CMS preview queue settings are only valid when CMS_CONTENT_MODE=draft",
-      );
+      throw new Error("CMS preview queue settings are only valid when CMS_CONTENT_MODE=draft");
     }
     return { mode: "published" };
   }
@@ -366,14 +327,10 @@ export function resolveCmsContentMode(env: Env = process.env): CmsContentSelecti
     throw new Error("CMS_PREVIEW_QUEUE_ID is invalid");
   }
   if (queueId && !/^[0-9a-f]{40}$/i.test(rendererSha)) {
-    throw new Error(
-      "CMS_PREVIEW_RENDERER_SHA is required for a queued preview",
-    );
+    throw new Error("CMS_PREVIEW_RENDERER_SHA is required for a queued preview");
   }
   if (!queueId && rendererSha) {
-    throw new Error(
-      "CMS_PREVIEW_RENDERER_SHA is only valid with CMS_PREVIEW_QUEUE_ID",
-    );
+    throw new Error("CMS_PREVIEW_RENDERER_SHA is only valid with CMS_PREVIEW_QUEUE_ID");
   }
   return {
     mode: "draft",
@@ -397,16 +354,12 @@ export function resolvePublicArtifactBuildRequest(
   const batchMode = (env.PUBLIC_ARTIFACT_BATCH_MODE ?? "reserved").trim();
   if (present === 0) {
     if (env.PUBLIC_ARTIFACT_BATCH_MODE?.trim()) {
-      throw new Error(
-        "PUBLIC_ARTIFACT_BATCH_MODE requires an exact public artifact build",
-      );
+      throw new Error("PUBLIC_ARTIFACT_BATCH_MODE requires an exact public artifact build");
     }
     return null;
   }
   if (present !== Object.keys(values).length) {
-    throw new Error(
-      "Public artifact inventory settings must be configured together",
-    );
+    throw new Error("Public artifact inventory settings must be configured together");
   }
   if (selection.mode !== "published") {
     throw new Error("Public artifact inventory requires published CMS content");
@@ -426,14 +379,8 @@ export function resolvePublicArtifactBuildRequest(
   return { ...values, batchMode: batchMode as PublicArtifactBuildRequest["batchMode"] };
 }
 
-export function resolveFirestoreConnection(
-  env: Env = process.env,
-): FirestoreConnection | null {
-  const projectId =
-    env.FIREBASE_PROJECT_ID ||
-    env.GCLOUD_PROJECT ||
-    env.GOOGLE_CLOUD_PROJECT ||
-    "";
+export function resolveFirestoreConnection(env: Env = process.env): FirestoreConnection | null {
+  const projectId = env.FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT || "";
   if (env.FIRESTORE_EMULATOR_HOST) {
     return { mode: "emulator", projectId: projectId || "demo-njpbs" };
   }
@@ -459,9 +406,7 @@ export async function readCmsContentFromDatabase(
 ): Promise<{ pages: CmsPageDoc[]; assets: CmsPublicAsset[] }> {
   const pageCollection = database.collection("cmsPages");
   const pageDocuments =
-    selection.mode === "draft"
-      ? [await pageCollection.doc(selection.pageId).get()]
-      : (await pageCollection.get()).docs;
+    selection.mode === "draft" ? [await pageCollection.doc(selection.pageId).get()] : (await pageCollection.get()).docs;
   const pages = pageDocuments
     .filter((document) => document.exists)
     .map((document) => ({
@@ -472,9 +417,7 @@ export async function readCmsContentFromDatabase(
     }));
   const assetCollection = database.collection("media_assets_public");
   const assetDocuments = await Promise.all(
-    assetIdsForBuild(pages, selection, buildNow).map((id) =>
-      assetCollection.doc(id).get(),
-    ),
+    assetIdsForBuild(pages, selection, buildNow).map((id) => assetCollection.doc(id).get()),
   );
   return {
     pages,
@@ -496,169 +439,242 @@ export async function readPublicArtifactContentFromDatabase(
   if (typeof database.runTransaction !== "function") {
     throw new Error("Public artifact inventory requires a read-time transaction");
   }
-  if (request.preparationId !== undefined &&
-      (request.batchMode !== undefined || request.buildBatchId !== `cms-${request.preparationId}`)) {
+  if (
+    request.preparationId !== undefined &&
+    (request.batchMode !== undefined || request.buildBatchId !== `cms-${request.preparationId}`)
+  ) {
     throw new Error("Invalid detached release preparation request");
   }
-  const background = request.batchMode === "background"
-    ? /^post-background-([A-Za-z0-9]{20})-([a-f0-9]{64})$/.exec(request.buildBatchId) : null;
+  const background =
+    request.batchMode === "background"
+      ? /^post-background-([A-Za-z0-9]{20})-([a-f0-9]{64})$/.exec(request.buildBatchId)
+      : null;
   if (request.batchMode === "background" && !background) throw new Error("Invalid background publication identity");
-  const batchSnapshot = await database.collection(request.preparationId !== undefined ? "system/publicReleasePreparations/entries" : background
-    ? `cmsPublishQueue/${background[1]}/backgroundPreparation` : "system/publicDeployment/buildBatches")
-    .doc(request.preparationId ?? (background ? background[2] : request.buildBatchId)).get();
+  const batchSnapshot = await database
+    .collection(
+      request.preparationId !== undefined
+        ? "system/publicReleasePreparations/entries"
+        : background
+          ? `cmsPublishQueue/${background[1]}/backgroundPreparation`
+          : "system/publicDeployment/buildBatches",
+    )
+    .doc(request.preparationId ?? (background ? background[2] : request.buildBatchId))
+    .get();
   if (!batchSnapshot.exists) throw new Error("The public publication reservation does not exist");
-  const stored = request.preparationId === undefined ? batchSnapshot.data() :
-    requireModule("../../../functions/lib/public-release-preparation.js").projectPublicReleasePreparationReservation(
-      batchSnapshot.data(), { preparationId: request.preparationId, commitSha: request.commitSha });
+  const stored =
+    request.preparationId === undefined
+      ? batchSnapshot.data()
+      : requireModule(
+          "../../../functions/lib/public-release-preparation.js",
+        ).projectPublicReleasePreparationReservation(batchSnapshot.data(), {
+          preparationId: request.preparationId,
+          commitSha: request.commitSha,
+        });
   const backgroundReservation = isPlainObject(stored?.reservation) ? stored.reservation : null;
-  if (background && (stored?.schemaVersion !== 1 || stored.status !== "building" ||
-      stored.contextDigest !== background[2] || backgroundReservation?.commitSha !== request.commitSha)) {
+  if (
+    background &&
+    (stored?.schemaVersion !== 1 ||
+      stored.status !== "building" ||
+      stored.contextDigest !== background[2] ||
+      backgroundReservation?.commitSha !== request.commitSha)
+  ) {
     throw new Error("The background publication reservation is unavailable");
   }
-  const validateStoredBatch = request.batchMode === "deployed"
-    ? assertStoredDeployedPublicArtifactBatch
-    : background ? assertStoredBackgroundArtifactReservation : assertStoredPublicArtifactReservation;
-  const reservation = validateStoredBatch({ value: background ? backgroundReservation : stored,
-    buildBatchId: request.buildBatchId, commitSha: request.commitSha, now: wallClock });
+  const validateStoredBatch =
+    request.batchMode === "deployed"
+      ? assertStoredDeployedPublicArtifactBatch
+      : background
+        ? assertStoredBackgroundArtifactReservation
+        : assertStoredPublicArtifactReservation;
+  const reservation = validateStoredBatch({
+    value: background ? backgroundReservation : stored,
+    buildBatchId: request.buildBatchId,
+    commitSha: request.commitSha,
+    now: wallClock,
+  });
   const admissionTime = new Date(reservation.cutoffAt.toMillis());
   const pageCollection = database.collection("cmsPages");
   const postCollection = database.collection("cmsPosts");
   const authorCollection = database.collection("cmsAuthorProfilesPublic");
   const settingsCollection = database.collection("cmsSettings");
   const assetCollection = database.collection("media_assets_public");
-  return database.runTransaction(async (transaction) => {
-    const [pageSnapshot, settingsSnapshots, postSnapshot, authorSnapshot] = await Promise.all([
-      transaction.get(pageCollection),
-      transaction.getAll(
-        settingsCollection.doc(PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID),
-        settingsCollection.doc(SITE_NAVIGATION_SETTINGS_ID),
-        settingsCollection.doc(PUBLIC_SITE_CHROME_SETTINGS_ID),
-        settingsCollection.doc(NJ_DECIDES_SETTINGS_ID),
-        settingsCollection.doc(COVERAGE_LABELS_SETTINGS_ID),
-        settingsCollection.doc(STORY_CTAS_SETTINGS_ID),
-        settingsCollection.doc(PUBLIC_UNDERWRITING_SETTINGS_ID),
-      ),
-      transaction.get(postCollection),
-      transaction.get(authorCollection),
-    ]);
-    if (settingsSnapshots.length !== 7) throw new Error("The canonical settings read is incomplete");
-    const [settingsSnapshot, navigationSnapshot, chromeSnapshot, njDecidesSnapshot, coverageLabelsSnapshot, storyCtasSnapshot, underwritingSnapshot] = settingsSnapshots;
-    // All page identities, including custom pages, share this reservation's historical read time.
-    const pages = pageSnapshot.docs.filter(snapshot => snapshot.exists)
-      .map(snapshot => ({ ...snapshot.data(), id: snapshot.id }) as CmsPageDoc);
-    const storedPosts = postSnapshot.docs
-      .filter((snapshot) => snapshot.exists)
-      .map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }) as CmsPostDoc);
-    const posts = await resolveApprovedLibraryVersions(database, storedPosts, query => transaction.get(query));
-    const authors = authorSnapshot.docs
-      .filter((snapshot) => snapshot.exists)
-      .map((snapshot) => ({ authorId: snapshot.id, data: snapshot.data() }));
-    if (settingsSnapshot.id !== PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID) {
-      throw new Error("The canonical cmsSettings read returned the wrong document");
-    }
-    if (
-      navigationSnapshot.id !== SITE_NAVIGATION_SETTINGS_ID ||
-      chromeSnapshot.id !== PUBLIC_SITE_CHROME_SETTINGS_ID || njDecidesSnapshot.id !== NJ_DECIDES_SETTINGS_ID ||
-      coverageLabelsSnapshot.id !== COVERAGE_LABELS_SETTINGS_ID || storyCtasSnapshot.id !== STORY_CTAS_SETTINGS_ID ||
-      underwritingSnapshot.id !== PUBLIC_UNDERWRITING_SETTINGS_ID
-    ) {
-      throw new Error("The canonical cmsSettings read returned the wrong document");
-    }
-    const setting = settingsSnapshot.exists
-      ? {
-          ...settingsSnapshot.data(),
-          id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
-        }
-      : undefined;
-    const navigation = navigationSnapshot.exists
-      ? {
-          ...navigationSnapshot.data(),
-          id: SITE_NAVIGATION_SETTINGS_ID,
-        }
-      : undefined;
-    const chrome = chromeSnapshot.exists
-      ? {
-          ...chromeSnapshot.data(),
-          id: PUBLIC_SITE_CHROME_SETTINGS_ID,
-        }
-      : undefined;
-    const assetIdSet = new Set(
-      assetIdsForBuild(pages, { mode: "published" }, admissionTime),
-    );
-    const coverageLabels = coverageLabelsSnapshot.exists ? { ...coverageLabelsSnapshot.data(), id: COVERAGE_LABELS_SETTINGS_ID } : undefined;
-    const storyCtas = storyCtasSnapshot.exists ? { ...storyCtasSnapshot.data(), id: STORY_CTAS_SETTINGS_ID } : undefined;
-    const njDecides = njDecidesSnapshot.exists ? { ...njDecidesSnapshot.data(), id: NJ_DECIDES_SETTINGS_ID } : undefined;
-    const brand = projectNjDecidesSettings(njDecides);
-    const optionalBrandAssets = new Set<string>();
-    if (brand.status === "published") {
-      for (const id of [brand.data.logoAssetId, brand.data.backgroundAssetId]) if (id) {
-        if (!assetIdSet.has(id)) optionalBrandAssets.add(id);
-        assetIdSet.add(id);
+  return database.runTransaction(
+    async (transaction) => {
+      const [pageSnapshot, settingsSnapshots, postSnapshot, authorSnapshot] = await Promise.all([
+        transaction.get(pageCollection),
+        transaction.getAll(
+          settingsCollection.doc(PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID),
+          settingsCollection.doc(SITE_NAVIGATION_SETTINGS_ID),
+          settingsCollection.doc(PUBLIC_SITE_CHROME_SETTINGS_ID),
+          settingsCollection.doc(NJ_DECIDES_SETTINGS_ID),
+          settingsCollection.doc(COVERAGE_LABELS_SETTINGS_ID),
+          settingsCollection.doc(STORY_CTAS_SETTINGS_ID),
+          settingsCollection.doc(PUBLIC_UNDERWRITING_SETTINGS_ID),
+        ),
+        transaction.get(postCollection),
+        transaction.get(authorCollection),
+      ]);
+      if (settingsSnapshots.length !== 7) throw new Error("The canonical settings read is incomplete");
+      const [
+        settingsSnapshot,
+        navigationSnapshot,
+        chromeSnapshot,
+        njDecidesSnapshot,
+        coverageLabelsSnapshot,
+        storyCtasSnapshot,
+        underwritingSnapshot,
+      ] = settingsSnapshots;
+      // All page identities, including custom pages, share this reservation's historical read time.
+      const pages = pageSnapshot.docs
+        .filter((snapshot) => snapshot.exists)
+        .map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }) as CmsPageDoc);
+      const storedPosts = postSnapshot.docs
+        .filter((snapshot) => snapshot.exists)
+        .map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }) as CmsPostDoc);
+      const posts = await resolveApprovedLibraryVersions(database, storedPosts, (query) => transaction.get(query));
+      const authors = authorSnapshot.docs
+        .filter((snapshot) => snapshot.exists)
+        .map((snapshot) => ({ authorId: snapshot.id, data: snapshot.data() }));
+      if (settingsSnapshot.id !== PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID) {
+        throw new Error("The canonical cmsSettings read returned the wrong document");
       }
-    }
-    const underwriting = underwritingSnapshot.exists ? { ...underwritingSnapshot.data(), id: PUBLIC_UNDERWRITING_SETTINGS_ID } : undefined;
-    const underwritingProjection = projectUnderwritingSettings(underwriting);
-    if (underwritingProjection.status === "published") {
-      for (const id of underwritingCreativeAssetIds(underwritingProjection.data.items)) {
-        if (!assetIdSet.has(id)) optionalBrandAssets.add(id);
-        assetIdSet.add(id);
-      }
-    }
-    for (const post of posts) {
-      for (const id of approvedLibraryCardAssetIds(post, admissionTime)) { assetIdSet.add(id); optionalBrandAssets.delete(id); }
       if (
-        !isPublishable(
-          {
-            status: post.status as never,
-            publishAt: post.publishAt as never,
-            publiclyVisible: post.publiclyVisible as never,
-            published: post.published,
-            deleted: post.deleted as never,
-          },
-          admissionTime,
-        ) ||
-        !isPlainObject(post.published) ||
-        !isPlainObject(post.published.metadata) ||
-        !["post", "program", "event"].includes(String(post.published.metadata.type))
+        navigationSnapshot.id !== SITE_NAVIGATION_SETTINGS_ID ||
+        chromeSnapshot.id !== PUBLIC_SITE_CHROME_SETTINGS_ID ||
+        njDecidesSnapshot.id !== NJ_DECIDES_SETTINGS_ID ||
+        coverageLabelsSnapshot.id !== COVERAGE_LABELS_SETTINGS_ID ||
+        storyCtasSnapshot.id !== STORY_CTAS_SETTINGS_ID ||
+        underwritingSnapshot.id !== PUBLIC_UNDERWRITING_SETTINGS_ID
       ) {
-        continue;
+        throw new Error("The canonical cmsSettings read returned the wrong document");
       }
-      const usage = collectPublishedMediaUsage({
-        collection: "cmsPosts",
-        snapshot: post.published,
-      });
-      for (const assetId of usage.assetIds) { assetIdSet.add(assetId); optionalBrandAssets.delete(assetId); }
-    }
-    for (const author of authors) {
-      const usage = collectPublishedMediaUsage({
-        collection: "cmsAuthorProfilesPublic",
-        snapshot: author.data,
-      });
-      for (const assetId of usage.assetIds) { assetIdSet.add(assetId); optionalBrandAssets.delete(assetId); }
-    }
-    const assetIds = [...assetIdSet].sort();
-    const assetSnapshots = assetIds.length === 0
-      ? []
-      : await transaction.getAll(...assetIds.map((id) => assetCollection.doc(id)));
-    if (
-      assetSnapshots.length !== assetIds.length ||
-      assetSnapshots.some((snapshot, index) => snapshot.id !== assetIds[index] || (!snapshot.exists && !optionalBrandAssets.has(snapshot.id)))
-    ) {
-      throw new Error("The exact public media read is incomplete");
-    }
-    const assets = assetSnapshots
-      .filter((snapshot) => snapshot.exists)
-      .map((snapshot) => ({
-        id: snapshot.id,
-        ...snapshot.data(),
-      })) as CmsPublicAsset[];
-    return { pages, posts, authors, setting, navigation, chrome, njDecides, coverageLabels, storyCtas, underwriting, assets, reservation, admissionTime };
-  }, { readOnly: true, readTime: reservation.cutoffAt });
+      const setting = settingsSnapshot.exists
+        ? {
+            ...settingsSnapshot.data(),
+            id: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+          }
+        : undefined;
+      const navigation = navigationSnapshot.exists
+        ? {
+            ...navigationSnapshot.data(),
+            id: SITE_NAVIGATION_SETTINGS_ID,
+          }
+        : undefined;
+      const chrome = chromeSnapshot.exists
+        ? {
+            ...chromeSnapshot.data(),
+            id: PUBLIC_SITE_CHROME_SETTINGS_ID,
+          }
+        : undefined;
+      const assetIdSet = new Set(assetIdsForBuild(pages, { mode: "published" }, admissionTime));
+      const coverageLabels = coverageLabelsSnapshot.exists
+        ? { ...coverageLabelsSnapshot.data(), id: COVERAGE_LABELS_SETTINGS_ID }
+        : undefined;
+      const storyCtas = storyCtasSnapshot.exists
+        ? { ...storyCtasSnapshot.data(), id: STORY_CTAS_SETTINGS_ID }
+        : undefined;
+      const njDecides = njDecidesSnapshot.exists
+        ? { ...njDecidesSnapshot.data(), id: NJ_DECIDES_SETTINGS_ID }
+        : undefined;
+      const brand = projectNjDecidesSettings(njDecides);
+      const optionalBrandAssets = new Set<string>();
+      if (brand.status === "published") {
+        for (const id of [brand.data.logoAssetId, brand.data.backgroundAssetId])
+          if (id) {
+            if (!assetIdSet.has(id)) optionalBrandAssets.add(id);
+            assetIdSet.add(id);
+          }
+      }
+      const underwriting = underwritingSnapshot.exists
+        ? { ...underwritingSnapshot.data(), id: PUBLIC_UNDERWRITING_SETTINGS_ID }
+        : undefined;
+      const underwritingProjection = projectUnderwritingSettings(underwriting);
+      if (underwritingProjection.status === "published") {
+        for (const id of underwritingCreativeAssetIds(underwritingProjection.data.items)) {
+          if (!assetIdSet.has(id)) optionalBrandAssets.add(id);
+          assetIdSet.add(id);
+        }
+      }
+      for (const post of posts) {
+        for (const id of approvedLibraryCardAssetIds(post, admissionTime)) {
+          assetIdSet.add(id);
+          optionalBrandAssets.delete(id);
+        }
+        if (
+          !isPublishable(
+            {
+              status: post.status as never,
+              publishAt: post.publishAt as never,
+              publiclyVisible: post.publiclyVisible as never,
+              published: post.published,
+              deleted: post.deleted as never,
+            },
+            admissionTime,
+          ) ||
+          !isPlainObject(post.published) ||
+          !isPlainObject(post.published.metadata) ||
+          !["post", "program", "event"].includes(String(post.published.metadata.type))
+        ) {
+          continue;
+        }
+        const usage = collectPublishedMediaUsage({
+          collection: "cmsPosts",
+          snapshot: post.published,
+        });
+        for (const assetId of usage.assetIds) {
+          assetIdSet.add(assetId);
+          optionalBrandAssets.delete(assetId);
+        }
+      }
+      for (const author of authors) {
+        const usage = collectPublishedMediaUsage({
+          collection: "cmsAuthorProfilesPublic",
+          snapshot: author.data,
+        });
+        for (const assetId of usage.assetIds) {
+          assetIdSet.add(assetId);
+          optionalBrandAssets.delete(assetId);
+        }
+      }
+      const assetIds = [...assetIdSet].sort();
+      const assetSnapshots =
+        assetIds.length === 0 ? [] : await transaction.getAll(...assetIds.map((id) => assetCollection.doc(id)));
+      if (
+        assetSnapshots.length !== assetIds.length ||
+        assetSnapshots.some(
+          (snapshot, index) =>
+            snapshot.id !== assetIds[index] || (!snapshot.exists && !optionalBrandAssets.has(snapshot.id)),
+        )
+      ) {
+        throw new Error("The exact public media read is incomplete");
+      }
+      const assets = assetSnapshots
+        .filter((snapshot) => snapshot.exists)
+        .map((snapshot) => ({
+          id: snapshot.id,
+          ...snapshot.data(),
+        })) as CmsPublicAsset[];
+      return {
+        pages,
+        posts,
+        authors,
+        setting,
+        navigation,
+        chrome,
+        njDecides,
+        coverageLabels,
+        storyCtas,
+        underwriting,
+        assets,
+        reservation,
+        admissionTime,
+      };
+    },
+    { readOnly: true, readTime: reservation.cutoffAt },
+  );
 }
 
-export function projectPublicArtifactContent(
-  read: PublicArtifactContentRead,
-): {
+export function projectPublicArtifactContent(read: PublicArtifactContentRead): {
   pages: CmsPageBuildData[];
   posts: CmsPostBuildData[];
   programs: CmsProgramBuildData[];
@@ -669,9 +685,7 @@ export function projectPublicArtifactContent(
   receipt: PublicArtifactInventoryReceipt;
 } {
   const pageAssetMap = new Map(read.assets.map((asset) => [asset.id, asset]));
-  const postAssetMap = new Map(
-    read.assets.map((asset) => [asset.id, { ...asset } as Record<string, unknown>]),
-  );
+  const postAssetMap = new Map(read.assets.map((asset) => [asset.id, { ...asset } as Record<string, unknown>]));
   const eventAssetMap = new Map(read.assets.map((asset) => [asset.id, asset]));
   const documents = new Map(read.pages.map((document) => [document.id, document]));
   const projectedPages: CmsPageBuildData[] = [];
@@ -747,22 +761,37 @@ export function projectPublicArtifactContent(
   const receiptSettings: PublicArtifactSettingsInput[] = [];
   if (projectedStoryCtas) {
     settings.push(projectedStoryCtas.data);
-    receiptSettings.push({ documentId: STORY_CTAS_SETTINGS_ID, sourceVersion: projectedStoryCtas.data.sourceVersion,
-      publishedSnapshot: projectedStoryCtas.publishedSnapshot });
+    receiptSettings.push({
+      documentId: STORY_CTAS_SETTINGS_ID,
+      sourceVersion: projectedStoryCtas.data.sourceVersion,
+      publishedSnapshot: projectedStoryCtas.publishedSnapshot,
+    });
   }
   if (projectedCoverageLabels) {
     settings.push(projectedCoverageLabels.data);
-    receiptSettings.push({ documentId: COVERAGE_LABELS_SETTINGS_ID, sourceVersion: projectedCoverageLabels.data.sourceVersion, publishedSnapshot: projectedCoverageLabels.publishedSnapshot });
+    receiptSettings.push({
+      documentId: COVERAGE_LABELS_SETTINGS_ID,
+      sourceVersion: projectedCoverageLabels.data.sourceVersion,
+      publishedSnapshot: projectedCoverageLabels.publishedSnapshot,
+    });
   }
   if (projectedNjDecides.status === "published") {
     settings.push(projectedNjDecides.data);
-    receiptSettings.push({ documentId: NJ_DECIDES_SETTINGS_ID, sourceVersion: projectedNjDecides.data.sourceVersion,
-      publishedSnapshot: projectedNjDecides.publishedSnapshot, assetIds: Object.keys(projectedNjDecides.data.assets).sort() });
+    receiptSettings.push({
+      documentId: NJ_DECIDES_SETTINGS_ID,
+      sourceVersion: projectedNjDecides.data.sourceVersion,
+      publishedSnapshot: projectedNjDecides.publishedSnapshot,
+      assetIds: Object.keys(projectedNjDecides.data.assets).sort(),
+    });
   }
   if (projectedUnderwriting.status === "published") {
     settings.push(projectedUnderwriting.data);
-    receiptSettings.push({ documentId: PUBLIC_UNDERWRITING_SETTINGS_ID, sourceVersion: projectedUnderwriting.data.sourceVersion,
-      publishedSnapshot: projectedUnderwriting.publishedSnapshot, assetIds: Object.keys(projectedUnderwriting.data.assets).sort() });
+    receiptSettings.push({
+      documentId: PUBLIC_UNDERWRITING_SETTINGS_ID,
+      sourceVersion: projectedUnderwriting.data.sourceVersion,
+      publishedSnapshot: projectedUnderwriting.publishedSnapshot,
+      assetIds: Object.keys(projectedUnderwriting.data.assets).sort(),
+    });
   }
   if (projectedSetting) {
     settings.push(projectedSetting.data);
@@ -801,7 +830,10 @@ export function projectPublicArtifactContent(
     settingsFallbacks.push({ documentId: NJ_DECIDES_SETTINGS_ID, sourceVersion: projectedNjDecides.sourceVersion });
   }
   if (projectedUnderwriting.status === "invalid" && projectedUnderwriting.sourceVersion !== null) {
-    settingsFallbacks.push({ documentId: PUBLIC_UNDERWRITING_SETTINGS_ID, sourceVersion: projectedUnderwriting.sourceVersion });
+    settingsFallbacks.push({
+      documentId: PUBLIC_UNDERWRITING_SETTINGS_ID,
+      sourceVersion: projectedUnderwriting.sourceVersion,
+    });
   }
   if (projectedNavigation.status === "invalid" && projectedNavigation.sourceVersion !== null) {
     settingsFallbacks.push({
@@ -816,19 +848,32 @@ export function projectPublicArtifactContent(
     });
   }
 
-  const recordCards = exportRecordCards(read.posts, projectedPrograms, read.admissionTime, read.assets, projectedEvents);
+  const recordCards = exportRecordCards(
+    read.posts,
+    projectedPrograms,
+    read.admissionTime,
+    read.assets,
+    projectedEvents,
+  );
   const libraryCards = recordCards.flatMap((card) => {
     if (card.kind !== "sponsor" && card.kind !== "newsletter") return [];
     const source = postDocuments.get(card.id);
-    const imageId = card.kind === "sponsor"
-      ? card.sponsor?.logoUrl && source ? approvedLibraryCardAssetIds(source, read.admissionTime)[0] : null
-      : card.newsletter?.image ? card.newsletter.card.imageAssetId : null;
-    return [{
-      documentId: card.id,
-      sourceVersion: card.sourceVersion ?? 1,
-      kind: card.kind,
-      assetIds: imageId ? [imageId] : [],
-    }];
+    const imageId =
+      card.kind === "sponsor"
+        ? card.sponsor?.logoUrl && source
+          ? approvedLibraryCardAssetIds(source, read.admissionTime)[0]
+          : null
+        : card.newsletter?.image
+          ? card.newsletter.card.imageAssetId
+          : null;
+    return [
+      {
+        documentId: card.id,
+        sourceVersion: card.sourceVersion ?? 1,
+        kind: card.kind,
+        assetIds: imageId ? [imageId] : [],
+      },
+    ];
   });
 
   return {
@@ -851,8 +896,11 @@ export function projectPublicArtifactContent(
         publishedSnapshot: postDocuments.get(post.postId)?.published,
       })),
       events: projectedEvents.map((event) => ({
-        kind: "event", documentId: event.eventId, sourceVersion: event.sourceVersion,
-        canonicalPath: event.path, aliases: event.previousSlugs.map(eventPublicPath),
+        kind: "event",
+        documentId: event.eventId,
+        sourceVersion: event.sourceVersion,
+        canonicalPath: event.path,
+        aliases: event.previousSlugs.map(eventPublicPath),
         publishedSnapshot: postDocuments.get(event.eventId)?.published,
       })),
       programs: projectedPrograms.map((program) => ({
@@ -882,13 +930,9 @@ async function readCmsContent(
   selection: CmsContentSelection,
   buildNow: Date,
   publicArtifactBuild: PublicArtifactBuildRequest | null,
-): Promise<
-  | { pages: CmsPageDoc[]; assets: CmsPublicAsset[] }
-  | PublicArtifactContentRead
-> {
+): Promise<{ pages: CmsPageDoc[]; assets: CmsPublicAsset[] } | PublicArtifactContentRead> {
   const requireModule = createRequire(import.meta.url);
-  const { initializeApp, getApps, deleteApp, applicationDefault } =
-    requireModule("firebase-admin/app");
+  const { initializeApp, getApps, deleteApp, applicationDefault } = requireModule("firebase-admin/app");
   const { getFirestore } = requireModule("firebase-admin/firestore");
   const appName = "cms-pages-loader";
   const existing = getApps().find((app: { name: string }) => app.name === appName);
@@ -904,10 +948,7 @@ async function readCmsContent(
   try {
     const database = getFirestore(app);
     if (selection.mode === "draft" && selection.queueId) {
-      const queueSnapshot = await database
-        .collection("cmsPreviewQueue")
-        .doc(selection.queueId)
-        .get();
+      const queueSnapshot = await database.collection("cmsPreviewQueue").doc(selection.queueId).get();
       if (!queueSnapshot.exists) {
         throw new Error(`preview queue ${selection.queueId} was not found`);
       }
@@ -916,57 +957,33 @@ async function readCmsContent(
         throw new Error(`preview queue ${selection.queueId} is malformed`);
       }
       if (queue.transport !== "github") {
-        throw new Error(
-          `preview queue ${selection.queueId} is not owned by the GitHub preview transport`,
-        );
+        throw new Error(`preview queue ${selection.queueId} is not owned by the GitHub preview transport`);
       }
       if (queue.status !== "pending" && queue.status !== "building") {
-        throw new Error(
-          `preview queue ${selection.queueId} is ${String(queue.status)}`,
-        );
+        throw new Error(`preview queue ${selection.queueId} is ${String(queue.status)}`);
       }
       if (queue.pageId !== selection.pageId) {
-        throw new Error(
-          `preview queue ${selection.queueId} belongs to ${String(queue.pageId)}`,
-        );
+        throw new Error(`preview queue ${selection.queueId} belongs to ${String(queue.pageId)}`);
       }
       if (queue.rendererSha !== selection.rendererSha) {
-        throw new Error(
-          `preview queue ${selection.queueId} renderer revision does not match its request`,
-        );
+        throw new Error(`preview queue ${selection.queueId} renderer revision does not match its request`);
       }
-      if (
-        !Number.isInteger(queue.sourceVersion) ||
-        Number(queue.sourceVersion) < 1
-      ) {
-        throw new Error(
-          `preview queue ${selection.queueId} has no source version`,
-        );
+      if (!Number.isInteger(queue.sourceVersion) || Number(queue.sourceVersion) < 1) {
+        throw new Error(`preview queue ${selection.queueId} has no source version`);
       }
       if (!isPlainObject(queue.snapshot)) {
-        throw new Error(
-          `preview queue ${selection.queueId} has no content snapshot`,
-        );
+        throw new Error(`preview queue ${selection.queueId} has no content snapshot`);
       }
       const assets = previewAssetSnapshots(queue.assets, selection.queueId);
-      if (
-        queue.snapshot.id !== selection.pageId ||
-        queue.snapshot.version !== queue.sourceVersion
-      ) {
-        throw new Error(
-          `preview queue ${selection.queueId} snapshot identity does not match its request`,
-        );
+      if (queue.snapshot.id !== selection.pageId || queue.snapshot.version !== queue.sourceVersion) {
+        throw new Error(`preview queue ${selection.queueId} snapshot identity does not match its request`);
       }
       if (!hasToMillis(queue.expiresAt)) {
-        throw new Error(
-          `preview queue ${selection.queueId} has no valid expiry`,
-        );
+        throw new Error(`preview queue ${selection.queueId} has no valid expiry`);
       }
       const expiresAtMillis = queue.expiresAt.toMillis();
       if (!Number.isFinite(expiresAtMillis)) {
-        throw new Error(
-          `preview queue ${selection.queueId} has no valid expiry`,
-        );
+        throw new Error(`preview queue ${selection.queueId} has no valid expiry`);
       }
       if (expiresAtMillis <= buildNow.getTime()) {
         throw new Error(`preview queue ${selection.queueId} is expired`);
@@ -983,24 +1000,27 @@ async function readCmsContent(
           publicArtifactBuild,
           buildNow,
         )
-      : readCmsContentFromDatabase(
-          database as unknown as CmsFirestoreDatabase,
-          selection,
-          buildNow,
-        );
+      : readCmsContentFromDatabase(database as unknown as CmsFirestoreDatabase, selection, buildNow);
   } finally {
     if (!existing) await deleteApp(app).catch(() => {});
   }
 }
 
-export function cmsPagesLoader(previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource()): Loader {
+export function cmsPagesLoader(
+  previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource(),
+): Loader {
   // The mode and page id are part of loader identity, not just values read in
   // `load`. Astro persists the content store between builds; a fixed name lets a
   // published build's cached entries survive into a later draft build in the
   // same checkout without invoking the loader again.
   const previewInput = previewContent?.request;
   const selection: CmsContentSelection = previewInput
-    ? { mode: "draft", pageId: previewInput.pageId, queueId: previewInput.queueId, rendererSha: previewInput.rendererSha }
+    ? {
+        mode: "draft",
+        pageId: previewInput.pageId,
+        queueId: previewInput.queueId,
+        rendererSha: previewInput.rendererSha,
+      }
     : resolveCmsContentMode();
   const artifactBundlePath = resolvePublicArtifactBundlePath();
   const publicArtifactBuild = resolvePublicArtifactBuildRequest(selection);
@@ -1017,8 +1037,7 @@ export function cmsPagesLoader(previewContent: CmsPreviewContentSource | null = 
         const content = await previewContent.load();
         store.clear();
         for (const page of content.pages) {
-          store.set({ id: page.pageId,
-            data: await parseData({ id: page.pageId, data: { ...page } }) });
+          store.set({ id: page.pageId, data: await parseData({ id: page.pageId, data: { ...page } }) });
         }
         logger.info("cmsPages loader: loaded the exact private preview input without Firestore.");
         return;
@@ -1053,19 +1072,12 @@ export function cmsPagesLoader(previewContent: CmsPreviewContentSource | null = 
       // differently based on iteration timing.
       let buildNow = new Date();
       try {
-        const read = await readCmsContent(
-          conn,
-          selection,
-          buildNow,
-          publicArtifactBuild,
-        );
+        const read = await readCmsContent(conn, selection, buildNow, publicArtifactBuild);
         ({ pages: docs, assets } = read);
       } catch (error) {
         if (strict) {
           const message = error instanceof Error ? error.message : String(error);
-          throw new Error(
-            `cmsPages loader: Firestore read failed in strict mode: ${message}`,
-          );
+          throw new Error(`cmsPages loader: Firestore read failed in strict mode: ${message}`);
         }
         store.clear();
         logger.warn(
@@ -1080,20 +1092,17 @@ export function cmsPagesLoader(previewContent: CmsPreviewContentSource | null = 
       const assetMap = new Map(assets.map((asset) => [asset.id, asset]));
       for (const doc of docs) {
         try {
-          if (
-            selection.mode === "published" &&
-            isLegacyBlockOnlySnapshot(doc)
-          ) {
+          if (selection.mode === "published" && isLegacyBlockOnlySnapshot(doc)) {
             logger.warn(
               `cmsPages loader: ${doc.id} uses a legacy block-only snapshot; retaining the committed route until it is republished.`,
             );
             continue;
           }
           const projected = projectCmsPage(doc, {
-              ...selection,
-              now: buildNow,
-              assets: assetMap,
-            } as ProjectOptions);
+            ...selection,
+            now: buildNow,
+            assets: assetMap,
+          } as ProjectOptions);
           if (!projected) continue;
           const data = await parseData({ id: doc.id, data: { ...projected } });
           store.set({ id: doc.id, data });
@@ -1101,9 +1110,7 @@ export function cmsPagesLoader(previewContent: CmsPreviewContentSource | null = 
         } catch (error) {
           if (strict) {
             throw new Error(
-              `cmsPages loader: invalid document ${doc.id}: ${
-                error instanceof Error ? error.message : String(error)
-              }`,
+              `cmsPages loader: invalid document ${doc.id}: ${error instanceof Error ? error.message : String(error)}`,
             );
           }
           skipped += 1;
@@ -1115,9 +1122,7 @@ export function cmsPagesLoader(previewContent: CmsPreviewContentSource | null = 
         }
       }
       if (strict && selection.mode === "draft" && loaded !== 1) {
-        throw new Error(
-          `cmsPages loader: draft page ${selection.pageId} was not found or is deleted.`,
-        );
+        throw new Error(`cmsPages loader: draft page ${selection.pageId} was not found or is deleted.`);
       }
       logger.info(
         `cmsPages loader: loaded ${loaded} page(s)${

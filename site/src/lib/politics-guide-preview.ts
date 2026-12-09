@@ -3,27 +3,41 @@ import { internalSurfaceRoutesEnabled } from "./build-target";
 type Env = Record<string, string | undefined>;
 export const POLITICS_PREVIEW_ROOT = "/resources/nj-politics/";
 export const POLITICS_PREVIEW_ASSETS = ["guide.js", "guide.css", "nj-politics.json", "nj-election-2026.json"] as const;
-export type PoliticsPreviewAsset = typeof POLITICS_PREVIEW_ASSETS[number];
+export type PoliticsPreviewAsset = (typeof POLITICS_PREVIEW_ASSETS)[number];
 
 /** Build exclusion only. The existing Dev gateway authorizes every request. */
 export function politicsGuidePreviewEnabled(env: Env = {}, frozenPreview = false): boolean {
-  return internalSurfaceRoutesEnabled(env)
-    && !frozenPreview
-    && !["1", "true", "yes", "on"].includes((env.WORKERS_CI ?? "").trim().toLowerCase())
+  return (
+    internalSurfaceRoutesEnabled(env) &&
+    !frozenPreview &&
+    !["1", "true", "yes", "on"].includes((env.WORKERS_CI ?? "").trim().toLowerCase()) &&
     // config-input: CMS_PREVIEW_INPUT_PATH, CMS_PREVIEW_INPUT_SHA256, PUBLIC_ARTIFACT_BUNDLE_PATH, PUBLIC_BUILD_BATCH_ID
-    && !["PUBLIC_BUILD_BATCH_ID", "PUBLIC_ARTIFACT_BUNDLE_PATH", "CMS_PREVIEW_INPUT_PATH", "CMS_PREVIEW_INPUT_SHA256"].some(key => (env[key] ?? "").trim());
+    ![
+      "PUBLIC_BUILD_BATCH_ID",
+      "PUBLIC_ARTIFACT_BUNDLE_PATH",
+      "CMS_PREVIEW_INPUT_PATH",
+      "CMS_PREVIEW_INPUT_SHA256",
+    ].some((key) => (env[key] ?? "").trim())
+  );
 }
 
 export function politicsGuidePreviewRoutes(env: Env = {}, frozenPreview = false) {
-  return politicsGuidePreviewEnabled(env, frozenPreview) ? [
-    { pattern: `${POLITICS_PREVIEW_ROOT}index.html`, entrypoint: "./src/pages/_politics-guide-preview.ts" },
-    { pattern: `${POLITICS_PREVIEW_ROOT}_preview/[asset]`, entrypoint: "./src/pages/_politics-guide-preview-asset.ts" },
-  ] : [];
+  return politicsGuidePreviewEnabled(env, frozenPreview)
+    ? [
+        { pattern: `${POLITICS_PREVIEW_ROOT}index.html`, entrypoint: "./src/pages/_politics-guide-preview.ts" },
+        {
+          pattern: `${POLITICS_PREVIEW_ROOT}_preview/[asset]`,
+          entrypoint: "./src/pages/_politics-guide-preview-asset.ts",
+        },
+      ]
+    : [];
 }
 
 /** Look inside renamed assets as well as checking reserved output paths. */
 export function containsPoliticsGuidePreview(source: string): boolean {
-  return /nj-politics-dev-preview|politics-preview-shell|person-shirley-emehelu|candidate-[a-f0-9]{18}|nj-politics-study-workbook-audited\.xlsx|person-example-official|candidate-one/.test(source);
+  return /nj-politics-dev-preview|politics-preview-shell|person-shirley-emehelu|candidate-[a-f0-9]{18}|nj-politics-study-workbook-audited\.xlsx|person-example-official|candidate-one/.test(
+    source,
+  );
 }
 
 export function politicsGuidePreviewHtml(): string {

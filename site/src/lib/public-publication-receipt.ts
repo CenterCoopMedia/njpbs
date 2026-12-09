@@ -61,22 +61,19 @@ function plainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-function hasExactFields(
-  value: unknown,
-  fields: Set<string>,
-): value is Record<string, unknown> {
-  return plainObject(value) &&
+function hasExactFields(value: unknown, fields: Set<string>): value is Record<string, unknown> {
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function sha256(value: string | Buffer): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export function canonicalPublicationReceipt(
-  value: unknown,
-): PublicPublicationReceipt {
+export function canonicalPublicationReceipt(value: unknown): PublicPublicationReceipt {
   if (
     !hasExactFields(value, PUBLICATION_FIELDS) ||
     value.schemaVersion !== PUBLIC_PUBLICATION_RECEIPT_SCHEMA_VERSION ||
@@ -113,9 +110,7 @@ export function canonicalPublicationReceipt(
   };
 }
 
-export function assertPreparedPublicWorkerArtifact(
-  value: unknown,
-): PreparedPublicWorkerArtifact {
+export function assertPreparedPublicWorkerArtifact(value: unknown): PreparedPublicWorkerArtifact {
   if (
     !hasExactFields(value, PREPARED_FIELDS) ||
     typeof value.publicationReceiptDigest !== "string" ||
@@ -130,9 +125,7 @@ export function assertPreparedPublicWorkerArtifact(
     invalid();
   }
   const publication = canonicalPublicationReceipt(
-    Object.fromEntries(
-      Object.entries(value).filter(([field]) => PUBLICATION_FIELDS.has(field)),
-    ),
+    Object.fromEntries(Object.entries(value).filter(([field]) => PUBLICATION_FIELDS.has(field))),
   );
   return {
     ...publication,
@@ -142,9 +135,7 @@ export function assertPreparedPublicWorkerArtifact(
   };
 }
 
-export function publicationFromPrepared(
-  prepared: PreparedPublicWorkerArtifact,
-): PublicPublicationReceipt {
+export function publicationFromPrepared(prepared: PreparedPublicWorkerArtifact): PublicPublicationReceipt {
   return {
     schemaVersion: prepared.schemaVersion,
     digestAlgorithm: prepared.digestAlgorithm,
@@ -157,10 +148,7 @@ export function publicationFromPrepared(
   };
 }
 
-export function publicPublicationReceiptMatchesPreparedArtifact(
-  body: unknown,
-  preparedArtifact: unknown,
-): boolean {
+export function publicPublicationReceiptMatchesPreparedArtifact(body: unknown, preparedArtifact: unknown): boolean {
   let prepared: PreparedPublicWorkerArtifact;
   try {
     prepared = assertPreparedPublicWorkerArtifact(preparedArtifact);
@@ -175,10 +163,7 @@ export function publicPublicationReceiptMatchesPreparedArtifact(
     return false;
   }
   try {
-    return isDeepStrictEqual(
-      canonicalPublicationReceipt(JSON.parse(body)),
-      publicationFromPrepared(prepared),
-    );
+    return isDeepStrictEqual(canonicalPublicationReceipt(JSON.parse(body)), publicationFromPrepared(prepared));
   } catch {
     return false;
   }

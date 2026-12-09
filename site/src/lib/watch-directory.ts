@@ -1,8 +1,4 @@
-import {
-  watchDeliveryTypes,
-  type WatchDeliveryType,
-  type WatchOption,
-} from "../data/watch-options";
+import { watchDeliveryTypes, type WatchDeliveryType, type WatchOption } from "../data/watch-options";
 
 export type WatchSortKey = "provider" | "area" | "channel" | "delivery";
 export type WatchSortDirection = "asc" | "desc";
@@ -30,9 +26,7 @@ export const defaultWatchDirectoryState: WatchDirectoryState = {
   selectedId: "",
 };
 
-const validDeliveryTypes = new Set<WatchDeliveryType>(
-  watchDeliveryTypes.map((delivery) => delivery.id),
-);
+const validDeliveryTypes = new Set<WatchDeliveryType>(watchDeliveryTypes.map((delivery) => delivery.id));
 const validSortKeys = new Set<WatchSortKey>(["provider", "area", "channel", "delivery"]);
 const deliverySearchText = new Map(
   watchDeliveryTypes.map((delivery) => [
@@ -46,21 +40,20 @@ function normalize(value: string): string {
 }
 
 function optionSearchText(option: WatchOption): string {
-  return normalize([
-    option.provider,
-    option.area,
-    option.channel,
-    option.access,
-    option.notes ?? "",
-    ...(option.aliases ?? []),
-    deliverySearchText.get(option.delivery) ?? option.delivery,
-  ].join(" "));
+  return normalize(
+    [
+      option.provider,
+      option.area,
+      option.channel,
+      option.access,
+      option.notes ?? "",
+      ...(option.aliases ?? []),
+      deliverySearchText.get(option.delivery) ?? option.delivery,
+    ].join(" "),
+  );
 }
 
-export function filterWatchOptions(
-  options: readonly WatchOption[],
-  filters: WatchDirectoryFilters,
-): WatchOption[] {
+export function filterWatchOptions(options: readonly WatchOption[], filters: WatchDirectoryFilters): WatchOption[] {
   const queryTerms = normalize(filters.query).split(" ").filter(Boolean);
 
   return options.filter((option) => {
@@ -99,12 +92,9 @@ export function sortWatchOptions(
   });
 }
 
-export function uniqueWatchValues(
-  options: readonly WatchOption[],
-  field: "provider" | "area",
-): string[] {
+export function uniqueWatchValues(options: readonly WatchOption[], field: "provider" | "area"): string[] {
   return [...new Set(options.map((option) => option[field]))].sort((left, right) =>
-    left.localeCompare(right, "en-US", { numeric: true, sensitivity: "base" })
+    left.localeCompare(right, "en-US", { numeric: true, sensitivity: "base" }),
   );
 }
 
@@ -112,9 +102,8 @@ export function parseWatchDirectoryState(
   input: string | URLSearchParams,
   options: readonly WatchOption[],
 ): WatchDirectoryState {
-  const params = typeof input === "string"
-    ? new URLSearchParams(input.startsWith("?") ? input.slice(1) : input)
-    : input;
+  const params =
+    typeof input === "string" ? new URLSearchParams(input.startsWith("?") ? input.slice(1) : input) : input;
   const delivery = params.get("watch_delivery") ?? "";
   const sort = params.get("watch_sort") ?? "";
   const direction = params.get("watch_dir") ?? "";
@@ -128,13 +117,11 @@ export function parseWatchDirectoryState(
   return {
     query: params.get("watch_q")?.trim() ?? "",
     delivery: validDeliveryTypes.has(delivery as WatchDeliveryType)
-      ? delivery as WatchDeliveryType
+      ? (delivery as WatchDeliveryType)
       : defaultWatchDirectoryState.delivery,
     provider: providers.has(provider) ? provider : "",
     area: areas.has(area) ? area : "",
-    sort: validSortKeys.has(sort as WatchSortKey)
-      ? sort as WatchSortKey
-      : defaultWatchDirectoryState.sort,
+    sort: validSortKeys.has(sort as WatchSortKey) ? (sort as WatchSortKey) : defaultWatchDirectoryState.sort,
     direction: direction === "desc" ? "desc" : "asc",
     selectedId: ids.has(selectedId) ? selectedId : "",
   };

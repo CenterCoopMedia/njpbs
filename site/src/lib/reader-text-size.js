@@ -5,7 +5,7 @@ export const READER_TEXT_SIZES = ["standard", "large", "largest"];
 
 /** @param {unknown} value @returns {ReaderTextSize} */
 function textSize(value) {
-  return READER_TEXT_SIZES.find(size => size === value) ?? "standard";
+  return READER_TEXT_SIZES.find((size) => size === value) ?? "standard";
 }
 
 /** A local reading preference; storage denial must never disable the controls.
@@ -18,26 +18,29 @@ export function installReaderTextSize(doc, win) {
   if (controls.length === 0) return () => {};
   const copy = doc.querySelectorAll(
     ".cms-block--prose :is(p, ul, ol, blockquote), .public-article__body > :is(p, ul, ol, blockquote), " +
-    ".public-page__copy :is(p, ul, ol, blockquote):not(.public-page__summary, .public-page__section-links), " +
-    ".public-page__cms-note :is(p, ul, ol, blockquote), .live-blog__body, " +
-    ".live-blog__correction, .data-hub .featured-finding__lead, .data-hub .notes__body p",
+      ".public-page__copy :is(p, ul, ol, blockquote):not(.public-page__summary, .public-page__section-links), " +
+      ".public-page__cms-note :is(p, ul, ol, blockquote), .live-blog__body, " +
+      ".live-blog__correction, .data-hub .featured-finding__lead, .data-hub .notes__body p",
   );
-  if (![...copy].some(node => node.textContent?.trim())) return () => {};
+  if (![...copy].some((node) => node.textContent?.trim())) return () => {};
 
   /** @param {unknown} value */
   const apply = (value) => {
     const size = textSize(value);
     doc.documentElement.dataset.readerTextSize = size;
-    controls.forEach(control => {
-      control.querySelectorAll("input[type=radio]").forEach(node => {
+    controls.forEach((control) => {
+      control.querySelectorAll("input[type=radio]").forEach((node) => {
         const input = /** @type {HTMLInputElement} */ (node);
         input.checked = input.value === size;
       });
     });
   };
   const restore = () => {
-    try { apply(win.localStorage.getItem(READER_TEXT_SIZE_KEY)); }
-    catch { /* Keep the current in-memory preference when storage is blocked. */ }
+    try {
+      apply(win.localStorage.getItem(READER_TEXT_SIZE_KEY));
+    } catch {
+      /* Keep the current in-memory preference when storage is blocked. */
+    }
   };
   apply(doc.documentElement.dataset.readerTextSize);
   restore();
@@ -48,10 +51,13 @@ export function installReaderTextSize(doc, win) {
     if (input.tagName !== "INPUT" || input.type !== "radio" || !input.checked) return;
     const size = textSize(input.value);
     apply(size);
-    try { win.localStorage.setItem(READER_TEXT_SIZE_KEY, size); }
-    catch { /* The choice still works for this visit. */ }
+    try {
+      win.localStorage.setItem(READER_TEXT_SIZE_KEY, size);
+    } catch {
+      /* The choice still works for this visit. */
+    }
   };
-  controls.forEach(control => {
+  controls.forEach((control) => {
     // Data Hub owns its introduction as compiled HTML and may move that whole
     // section during composition. Keep its picker with the introduction.
     if (control.dataset.readerWithin === "data-hub") {
@@ -68,7 +74,7 @@ export function installReaderTextSize(doc, win) {
   win.addEventListener("storage", storage);
   win.addEventListener("pageshow", restore);
   return () => {
-    controls.forEach(control => control.removeEventListener("change", change));
+    controls.forEach((control) => control.removeEventListener("change", change));
     win.removeEventListener("storage", storage);
     win.removeEventListener("pageshow", restore);
   };

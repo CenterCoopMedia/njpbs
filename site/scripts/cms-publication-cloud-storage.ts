@@ -1,48 +1,26 @@
 import { cloudflareR2Endpoint } from "./cloudflare-account.mjs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { transferEach } from "./bounded-transfer";
-import { publicationTarget, assertPublicationTarget, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import {
-  S3Client,
-  GetObjectCommand,
-  PutObjectCommand,
-  HeadBucketCommand,
-} from "@aws-sdk/client-s3";
+  publicationTarget,
+  assertPublicationTarget,
+  type PublicationTarget,
+} from "../../functions/lib/publication-target.js";
+import { S3Client, GetObjectCommand, PutObjectCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 
-const require = createRequire(
-  new URL("../../functions/package.json", import.meta.url),
-);
-const {
-  isConditionalConflict,
-  normalizeMetadata,
-  r2ClientConfig,
-} = require("./lib/r2-media.js");
+const require = createRequire(new URL("../../functions/package.json", import.meta.url));
+const { isConditionalConflict, normalizeMetadata, r2ClientConfig } = require("./lib/r2-media.js");
 const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
 const MAX_ARTIFACT_BYTES = 4 * 1024 * 1024 * 1024;
 const MAX_FILES = 100_000;
 const CACHE_CONTROL = "private, no-store, max-age=0";
 const CONTENT_TYPE = "application/octet-stream";
 const DIGEST = /^[a-f0-9]{64}$/;
-const TOP_FILES = [
-  "artifact-inventory.json",
-  "prepared-worker.json",
-  "public-context.json",
-];
-const digest = (bytes: Buffer) =>
-  createHash("sha256").update(bytes).digest("hex");
+const TOP_FILES = ["artifact-inventory.json", "prepared-worker.json", "public-context.json"];
+const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 export interface CloudPublicationIdentity {
   queueId: string;
@@ -83,8 +61,7 @@ async function writeNewFile(target: string, payload: Buffer) {
 }
 
 function prefix(queueId: string) {
-  if (!/^[A-Za-z0-9]{20}$/.test(queueId))
-    throw new Error("Invalid cloud publication queue identity");
+  if (!/^[A-Za-z0-9]{20}$/.test(queueId)) throw new Error("Invalid cloud publication queue identity");
   return `publication/${queueId}`;
 }
 function assertIdentity(identity: CloudPublicationIdentity) {
@@ -107,19 +84,13 @@ function assertFilePath(file: string) {
     throw new Error("Invalid cloud publication artifact path");
   }
 }
-function parseManifest(
-  bytes: Buffer,
-  identity: CloudPublicationIdentity,
-  includeRenderer = false,
-): ArtifactManifest {
+function parseManifest(bytes: Buffer, identity: CloudPublicationIdentity, includeRenderer = false): ArtifactManifest {
   assertIdentity(identity);
   const manifest = JSON.parse(bytes.toString("utf8")) as ArtifactManifest;
   if (
     !manifest ||
     manifest.schemaVersion !== 1 ||
-    Object.entries(identity).some(
-      ([key, value]) => manifest[key as keyof ArtifactManifest] !== value,
-    ) ||
+    Object.entries(identity).some(([key, value]) => manifest[key as keyof ArtifactManifest] !== value) ||
     !Array.isArray(manifest.files) ||
     manifest.files.length < TOP_FILES.length + 1 ||
     manifest.files.length > MAX_FILES
@@ -131,8 +102,7 @@ function parseManifest(
   const sizes = new Map<string, number>();
   let total = 0;
   for (const file of manifest.files) {
-    if (!file || typeof file.path !== "string")
-      throw new Error("Invalid cloud publication artifact file");
+    if (!file || typeof file.path !== "string") throw new Error("Invalid cloud publication artifact file");
     assertFilePath(file.path);
     if (
       paths.has(file.path) ||
@@ -154,16 +124,13 @@ function parseManifest(
     TOP_FILES.some((file) => !paths.has(file)) ||
     (includeRenderer && (!paths.has("renderer/renderer-release.json") || !paths.has("renderer/server/entry.mjs")))
   ) {
-    throw new Error(
-      "Cloud publication artifact is incomplete or exceeds its size limit",
-    );
+    throw new Error("Cloud publication artifact is incomplete or exceeds its size limit");
   }
   for (const file of paths) {
     const parts = file.split("/");
     while (parts.length > 1) {
       parts.pop();
-      if (paths.has(parts.join("/")))
-        throw new Error("Conflicting cloud publication artifact paths");
+      if (paths.has(parts.join("/"))) throw new Error("Conflicting cloud publication artifact paths");
     }
   }
   return manifest;
@@ -177,9 +144,7 @@ async function privateDirectory(directory: string) {
     (stat.mode & 0o077) !== 0 ||
     (await realpath(directory)) !== directory
   ) {
-    throw new Error(
-      "Cloud publication job directory must be private and canonical",
-    );
+    throw new Error("Cloud publication job directory must be private and canonical");
   }
 }
 async function artifactFiles(directory: string, includeRenderer = false): Promise<ArtifactFile[]> {
@@ -188,13 +153,11 @@ async function artifactFiles(directory: string, includeRenderer = false): Promis
   async function visit(relative: string): Promise<void> {
     const absolute = path.join(directory, relative);
     const stat = await lstat(absolute);
-    if (stat.isSymbolicLink())
-      throw new Error("Cloud publication artifact contains a symbolic link");
+    if (stat.isSymbolicLink()) throw new Error("Cloud publication artifact contains a symbolic link");
     if (stat.isDirectory()) {
-      if (!["dist", "renderer"].some(root => relative === root || relative.startsWith(`${root}/`)))
+      if (!["dist", "renderer"].some((root) => relative === root || relative.startsWith(`${root}/`)))
         throw new Error("Invalid artifact directory");
-      for (const entry of (await readdir(absolute)).sort())
-        await visit(`${relative}/${entry}`);
+      for (const entry of (await readdir(absolute)).sort()) await visit(`${relative}/${entry}`);
       return;
     }
     assertFilePath(relative);
@@ -204,8 +167,7 @@ async function artifactFiles(directory: string, includeRenderer = false): Promis
     if (total > MAX_ARTIFACT_BYTES || files.length >= MAX_FILES)
       throw new Error("Cloud publication artifact exceeds its size limit");
     const bytes = await readFile(absolute);
-    if (bytes.length !== stat.size)
-      throw new Error("Cloud publication artifact changed during checkpoint");
+    if (bytes.length !== stat.size) throw new Error("Cloud publication artifact changed during checkpoint");
     files.push({
       path: relative,
       byteLength: bytes.length,
@@ -239,8 +201,7 @@ export function createCmsPublicationCloudStorage({
     client ??
     new S3Client({
       ...r2ClientConfig({
-        endpoint:
-          cloudflareR2Endpoint(),
+        endpoint: cloudflareR2Endpoint(),
         accessKeyId,
         secretAccessKey,
       }),
@@ -253,16 +214,9 @@ export function createCmsPublicationCloudStorage({
   async function read(key: string, signal?: AbortSignal): Promise<Buffer | null> {
     let object;
     try {
-      object = await storage.send(
-        new GetObjectCommand({ Bucket: BUCKET, Key: key }),
-        options(signal),
-      );
+      object = await storage.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }), options(signal));
     } catch (error) {
-      if (
-        (error as { $metadata?: { httpStatusCode?: number } }).$metadata
-          ?.httpStatusCode === 404
-      )
-        return null;
+      if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
       throw error;
     }
     if (
@@ -280,10 +234,7 @@ export function createCmsPublicationCloudStorage({
     let size = 0;
     for await (const chunk of object.Body.transformToWebStream()) {
       size += chunk.length;
-      if (size > MAX_OBJECT_BYTES)
-        throw new Error(
-          "Cloud publication storage object exceeds its size limit",
-        );
+      if (size > MAX_OBJECT_BYTES) throw new Error("Cloud publication storage object exceeds its size limit");
       chunks.push(Buffer.from(chunk));
     }
     const bytes = Buffer.concat(chunks, size);
@@ -331,21 +282,15 @@ export function createCmsPublicationCloudStorage({
     await privateDirectory(directory);
     const bytes = await read(`${prefix(identity.queueId)}/manifest.json`, signal);
     if (!bytes) return false;
-    if (expectedDigest !== undefined && (!DIGEST.test(expectedDigest) || digest(bytes) !== expectedDigest)) throw new Error("Cloud release manifest digest differs");
+    if (expectedDigest !== undefined && (!DIGEST.test(expectedDigest) || digest(bytes) !== expectedDigest))
+      throw new Error("Cloud release manifest digest differs");
     const manifest = parseManifest(bytes, identity, includeRenderer);
     const staging = await mkdtemp(path.join(directory, ".restore-"));
     try {
       const paths = pathsByDigest(manifest.files);
       await transferEach(uniqueByDigest(manifest.files), TRANSFER_WIDTH, async (file) => {
-        const payload = await read(
-          `${prefix(identity.queueId)}/files/${file.sha256}`,
-          signal,
-        );
-        if (
-          !payload ||
-          payload.length !== file.byteLength ||
-          digest(payload) !== file.sha256
-        ) {
+        const payload = await read(`${prefix(identity.queueId)}/files/${file.sha256}`, signal);
+        if (!payload || payload.length !== file.byteLength || digest(payload) !== file.sha256) {
           throw new Error("Cloud publication artifact bytes differ");
         }
         for (const filePath of paths.get(file.sha256)!) await writeNewFile(path.join(staging, filePath), payload);
@@ -368,14 +313,9 @@ export function createCmsPublicationCloudStorage({
       await storage.send(new HeadBucketCommand({ Bucket: BUCKET }), options());
     },
     readInput: (queueId: string) => read(`${prefix(queueId)}/input.json`),
-    freezeInput: (queueId: string, bytes: Buffer) =>
-      put(`${prefix(queueId)}/input.json`, bytes),
+    freezeInput: (queueId: string, bytes: Buffer) => put(`${prefix(queueId)}/input.json`, bytes),
     restoreArtifact,
-    checkpointArtifact: async (
-      identity: CloudPublicationIdentity,
-      directory: string,
-      onRestore?: () => void,
-    ) => {
+    checkpointArtifact: async (identity: CloudPublicationIdentity, directory: string, onRestore?: () => void) => {
       assertIdentity(identity);
       await privateDirectory(directory);
       const manifest: ArtifactManifest = {
@@ -387,22 +327,12 @@ export function createCmsPublicationCloudStorage({
       parseManifest(encoded, identity, includeRenderer);
       await transferEach(uniqueByDigest(manifest.files), TRANSFER_WIDTH, async (file) => {
         const payload = await readFile(path.join(directory, file.path));
-        if (
-          payload.length !== file.byteLength ||
-          digest(payload) !== file.sha256
-        )
+        if (payload.length !== file.byteLength || digest(payload) !== file.sha256)
           throw new Error("Artifact changed during checkpoint");
-        const stored = await put(
-          `${prefix(identity.queueId)}/files/${file.sha256}`,
-          payload,
-        );
-        if (!stored.equals(payload))
-          throw new Error("Cloud publication artifact digest conflict");
+        const stored = await put(`${prefix(identity.queueId)}/files/${file.sha256}`, payload);
+        if (!stored.equals(payload)) throw new Error("Cloud publication artifact digest conflict");
       });
-      const committed = await put(
-        `${prefix(identity.queueId)}/manifest.json`,
-        encoded,
-      );
+      const committed = await put(`${prefix(identity.queueId)}/manifest.json`, encoded);
       parseManifest(committed, identity, includeRenderer);
       // A retry can finish a different build from the same frozen input. The
       // first complete checkpoint wins and must be used before inclusion.

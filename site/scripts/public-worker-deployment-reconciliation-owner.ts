@@ -5,22 +5,16 @@
 
 import { createRequire } from "node:module";
 import type { Firestore } from "firebase-admin/firestore";
-import {
-  reconcilePublicWorkerDeployment,
-} from "./reconcile-public-worker-deployment";
+import { reconcilePublicWorkerDeployment } from "./reconcile-public-worker-deployment";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import type { PublicationAccess } from "./activate-public-worker-candidate";
 
 const requireModule = createRequire(import.meta.url);
 const { ownsPublication, publicationRuntime } = requireModule("../../functions/lib/publication-runtime-owner.js");
-const deploymentModule = requireModule(
-  "../../functions/lib/public-deployment.js",
-) as {
+const deploymentModule = requireModule("../../functions/lib/public-deployment.js") as {
   assertPublicDeploymentPointer(value: unknown): PublicDeploymentPointer;
 };
-const coordinatorModule = requireModule(
-  "../../functions/lib/public-deployment-coordinator.js",
-) as {
+const coordinatorModule = requireModule("../../functions/lib/public-deployment-coordinator.js") as {
   publicDeploymentRef(firestore: Firestore): PublicDeploymentDocumentReference;
 };
 const { assertPublicDeploymentPointer } = deploymentModule;
@@ -29,15 +23,7 @@ const { publicDeploymentRef } = coordinatorModule;
 const CLOUDFLARE_TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
 
 export const PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS = Object.freeze([
-  1_000,
-  2_000,
-  4_000,
-  8_000,
-  15_000,
-  25_000,
-  60_000,
-  120_000,
-  300_000,
+  1_000, 2_000, 4_000, 8_000, 15_000, 25_000, 60_000, 120_000, 300_000,
 ]);
 
 interface PublicDeploymentPointer {
@@ -55,10 +41,7 @@ interface PublicDeploymentSnapshot {
 }
 
 interface PublicDeploymentDocumentReference {
-  onSnapshot(
-    next: (snapshot: PublicDeploymentSnapshot) => void,
-    error: (error: unknown) => void,
-  ): () => void;
+  onSnapshot(next: (snapshot: PublicDeploymentSnapshot) => void, error: (error: unknown) => void): () => void;
 }
 
 type ReconciliationResult =
@@ -96,8 +79,7 @@ export class PublicDeploymentReconciliationOwnerError extends Error {
   }
 }
 
-export class PublicDeploymentReconciliationOwnerStoppedError
-  extends PublicDeploymentReconciliationOwnerError {
+export class PublicDeploymentReconciliationOwnerStoppedError extends PublicDeploymentReconciliationOwnerError {
   constructor(message: string) {
     super(message);
     this.name = "PublicDeploymentReconciliationOwnerStoppedError";
@@ -116,9 +98,7 @@ function asError(value: unknown, fallback: string): Error {
   return value instanceof Error ? value : new Error(fallback);
 }
 
-function assertReconciliationResult(
-  value: unknown,
-): asserts value is ReconciliationResult {
+function assertReconciliationResult(value: unknown): asserts value is ReconciliationResult {
   if (
     !plainObject(value) ||
     typeof value.idempotent !== "boolean" ||
@@ -241,9 +221,10 @@ export function startPublicWorkerDeploymentReconciliationOwner({
     runRequested = false;
     cancelScheduledRetry();
     rejectIdleWaiters(
-      error ?? new PublicDeploymentReconciliationOwnerStoppedError(
-        "The public deployment reconciliation owner stopped before deployment became idle",
-      ),
+      error ??
+        new PublicDeploymentReconciliationOwnerStoppedError(
+          "The public deployment reconciliation owner stopped before deployment became idle",
+        ),
     );
     detach?.();
     settleClosed();
@@ -257,10 +238,7 @@ export function startPublicWorkerDeploymentReconciliationOwner({
 
   const scheduleNextRetry = (leaseKey: string) => {
     cancelScheduledRetry();
-    const delayIndex = Math.min(
-      retryIndex,
-      PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS.length - 1,
-    );
+    const delayIndex = Math.min(retryIndex, PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS.length - 1);
     const delayMs = PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS[delayIndex];
     retryIndex += 1;
     let handle: unknown;
@@ -289,11 +267,7 @@ export function startPublicWorkerDeploymentReconciliationOwner({
         ...(publicationAccess ? { publicationAccess } : {}),
       });
       assertReconciliationResult(result);
-      if (
-        !closing &&
-        activeKey === leaseKey &&
-        result.outcome === "reconciling"
-      ) {
+      if (!closing && activeKey === leaseKey && result.outcome === "reconciling") {
         scheduleNextRetry(leaseKey);
       }
     } catch (error) {
@@ -308,11 +282,7 @@ export function startPublicWorkerDeploymentReconciliationOwner({
   const receive = (snapshot: PublicDeploymentSnapshot) => {
     if (closing) return;
     try {
-      if (
-        !snapshot ||
-        snapshot.exists !== true ||
-        typeof snapshot.data !== "function"
-      ) {
+      if (!snapshot || snapshot.exists !== true || typeof snapshot.data !== "function") {
         ownerError("The public deployment coordinator is missing");
       }
       const pointer = assertPublicDeploymentPointer(snapshot.data());
@@ -352,12 +322,9 @@ export function startPublicWorkerDeploymentReconciliationOwner({
   };
 
   try {
-    const possibleDetach: unknown = publicDeploymentRef(firestore)
-      .onSnapshot(receive, fail);
+    const possibleDetach: unknown = publicDeploymentRef(firestore).onSnapshot(receive, fail);
     if (typeof possibleDetach !== "function") {
-      close(new Error(
-        "The public deployment listener did not return a detach function",
-      ));
+      close(new Error("The public deployment listener did not return a detach function"));
     } else {
       const verifiedDetach = possibleDetach as () => void;
       detach = verifiedDetach;
@@ -368,20 +335,17 @@ export function startPublicWorkerDeploymentReconciliationOwner({
   }
 
   const waitForIdleAfter = (checkpoint: number): Promise<void> => {
-    if (
-      !Number.isSafeInteger(checkpoint) ||
-      checkpoint < 0 ||
-      checkpoint > snapshotVersion
-    ) {
-      return Promise.reject(new PublicDeploymentReconciliationOwnerError(
-        "The public deployment observation checkpoint is invalid",
-      ));
+    if (!Number.isSafeInteger(checkpoint) || checkpoint < 0 || checkpoint > snapshotVersion) {
+      return Promise.reject(
+        new PublicDeploymentReconciliationOwnerError("The public deployment observation checkpoint is invalid"),
+      );
     }
     if (closing) {
       return Promise.reject(
-        closeError ?? new PublicDeploymentReconciliationOwnerStoppedError(
-          "The public deployment reconciliation owner stopped before deployment became idle",
-        ),
+        closeError ??
+          new PublicDeploymentReconciliationOwnerStoppedError(
+            "The public deployment reconciliation owner stopped before deployment became idle",
+          ),
       );
     }
     if (idleVersion > checkpoint) return Promise.resolve();

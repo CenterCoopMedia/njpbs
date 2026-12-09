@@ -297,7 +297,6 @@ body {
   border-block-end: 2px solid var(--admin-docs-paper-heading);
 }
 
-
 .admin-docs-article-header h1 {
   margin: 0;
   color: var(--admin-docs-paper-heading);
@@ -866,7 +865,6 @@ body {
   }
 }
 
-
 /* Screenshots remain ordinary links: zoom and tutorials work without JavaScript. */
 .admin-docs-prose .admin-docs-screenshot {
   margin: 1.75rem 0 2rem;
@@ -926,7 +924,9 @@ body {
   margin-block-end: 2rem;
   border-block-end: 1px solid var(--admin-docs-paper-line);
 }
-.admin-docs-start h2 { margin-block-start: 0; }
+.admin-docs-start h2 {
+  margin-block-start: 0;
+}
 .admin-docs-start-link {
   display: inline-flex;
   align-items: center;
@@ -940,11 +940,23 @@ body {
 }
 @media (max-width: 48rem) {
   .admin-docs-start,
-  .admin-docs-details-layout { grid-template-columns: minmax(0, 1fr); }
+  .admin-docs-details-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media print {
-  .admin-docs-screenshot > a::after { content: none; }
-  .admin-docs-image-note { display: none; }
-  .admin-docs-screenshot img { max-height: 16cm; object-fit: contain; }
-  .admin-docs-details-preview { max-height: none; overflow: visible; }
+  .admin-docs-screenshot > a::after {
+    content: none;
+  }
+  .admin-docs-image-note {
+    display: none;
+  }
+  .admin-docs-screenshot img {
+    max-height: 16cm;
+    object-fit: contain;
+  }
+  .admin-docs-details-preview {
+    max-height: none;
+    overflow: visible;
+  }
 }

@@ -109,9 +109,7 @@ function isRetryable(status: ScheduleFetchStatus): boolean {
  * never mutates its inputs, so a caller can re-run it on every fetch result and
  * get a stable, render-ready answer.
  */
-export function resolveScheduleAvailability<T>(
-  inputs: ScheduleAvailabilityInputs<T>,
-): ScheduleAvailabilityResult<T> {
+export function resolveScheduleAvailability<T>(inputs: ScheduleAvailabilityInputs<T>): ScheduleAvailabilityResult<T> {
   const { status, fresh, cache, now } = inputs;
   const staleAfterMs = inputs.staleAfterMs ?? SCHEDULE_STALE_AFTER_MS;
 

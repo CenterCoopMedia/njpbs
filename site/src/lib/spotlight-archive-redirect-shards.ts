@@ -10,7 +10,7 @@ export function buildSpotlightArchiveRedirectShards(posts: readonly ArchivePost[
     for (const path of post.archiveLegacyPaths ?? []) {
       const key = spotlightArchiveRedirectShard(path);
       let shard = shards.get(key);
-      if (!shard) shards.set(key, shard = new Map());
+      if (!shard) shards.set(key, (shard = new Map()));
       if (shard.has(path)) throw new Error(`Archive Posts claim the same path: ${path}`);
       shard.set(path, post.path);
     }

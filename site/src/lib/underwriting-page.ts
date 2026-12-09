@@ -33,13 +33,22 @@ export function blocksUnderwriting(html: string, nonce: string): boolean {
 }
 
 function blocksAsElement(element: DefaultTreeAdapterTypes.Element): boolean {
-  const attribute = (name: string) => element.attrs.find(attr => attr.name === name)?.value;
+  const attribute = (name: string) => element.attrs.find((attr) => attr.name === name)?.value;
   switch (element.tagName) {
-    case "video": return true;
-    case "section": return attribute("data-post-lead-player") !== undefined || attribute("data-home-newscast-player") !== undefined;
-    case "iframe": return attribute("srcdoc") !== undefined || isVideoSource(attribute("src")) || isVideoSource(attribute("data-deferred-youtube-src"));
-    case "script": return isVideoSource(attribute("src"));
-    default: return false;
+    case "video":
+      return true;
+    case "section":
+      return attribute("data-post-lead-player") !== undefined || attribute("data-home-newscast-player") !== undefined;
+    case "iframe":
+      return (
+        attribute("srcdoc") !== undefined ||
+        isVideoSource(attribute("src")) ||
+        isVideoSource(attribute("data-deferred-youtube-src"))
+      );
+    case "script":
+      return isVideoSource(attribute("src"));
+    default:
+      return false;
   }
 }
 

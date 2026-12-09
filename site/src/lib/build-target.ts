@@ -56,8 +56,5 @@ export function cmsRoutedContentEnabled(env: Env = {}): boolean {
 }
 
 export function internalSurfaceRoutesEnabled(env: Env = {}): boolean {
-  return (
-    !isPublicOnlyBuild(env) &&
-    TRUTHY.has((env.INTERNAL_SURFACES ?? "").trim().toLowerCase())
-  );
+  return !isPublicOnlyBuild(env) && TRUTHY.has((env.INTERNAL_SURFACES ?? "").trim().toLowerCase());
 }

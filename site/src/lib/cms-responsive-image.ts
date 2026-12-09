@@ -12,10 +12,20 @@ export interface CmsResponsiveImageAsset {
 }
 
 /** Page assets can include PDFs; hero slots accept dimensioned images only. */
-export function cmsImageAsset(asset: CmsResponsiveImageAsset | undefined):
-  (CmsResponsiveImageAsset & { width: number; height: number }) | undefined {
-  if (!asset || !asset.mimeType.startsWith("image/") || typeof asset.width !== "number" || typeof asset.height !== "number"
-    || !Number.isSafeInteger(asset.width) || !Number.isSafeInteger(asset.height) || asset.width <= 0 || asset.height <= 0) return undefined;
+export function cmsImageAsset(
+  asset: CmsResponsiveImageAsset | undefined,
+): (CmsResponsiveImageAsset & { width: number; height: number }) | undefined {
+  if (
+    !asset ||
+    !asset.mimeType.startsWith("image/") ||
+    typeof asset.width !== "number" ||
+    typeof asset.height !== "number" ||
+    !Number.isSafeInteger(asset.width) ||
+    !Number.isSafeInteger(asset.height) ||
+    asset.width <= 0 ||
+    asset.height <= 0
+  )
+    return undefined;
   return { ...asset, width: asset.width, height: asset.height };
 }
 
@@ -50,27 +60,21 @@ interface CmsImageTransformResult {
   };
 }
 
-export type CmsImageOptimizer = (
-  options: CmsImageTransform,
-) => Promise<CmsImageTransformResult>;
+export type CmsImageOptimizer = (options: CmsImageTransform) => Promise<CmsImageTransformResult>;
 
 export interface CmsResponsiveImageRequest {
   assetId: string;
   placement: CmsImagePlacement;
 }
 
-const PLACEMENT_CONTRACTS: Record<
-  CmsImagePlacement,
-  { widths: readonly number[]; sizes: string }
-> = {
+const PLACEMENT_CONTRACTS: Record<CmsImagePlacement, { widths: readonly number[]; sizes: string }> = {
   content: {
     widths: [320, 480, 640, 960, 1280],
     sizes: "(max-width: 1184px) calc(100vw - 64px), 1120px",
   },
   grid: {
     widths: [240, 320, 480, 640],
-    sizes:
-      "(max-width: 560px) calc(100vw - 48px), (max-width: 1120px) calc(50vw - 32px), 320px",
+    sizes: "(max-width: 560px) calc(100vw - 48px), (max-width: 1120px) calc(50vw - 32px), 320px",
   },
 };
 
@@ -81,23 +85,15 @@ const FALLBACK_FORMATS: Readonly<Record<string, CmsImageOutputFormat>> = {
   "image/webp": "webp",
 };
 
-function requiredDimension(
-  value: number | undefined,
-  field: "width" | "height",
-): number {
+function requiredDimension(value: number | undefined, field: "width" | "height"): number {
   if (!Number.isSafeInteger(value) || (value ?? 0) <= 0) {
     throw new Error(`CMS responsive image ${field} must be a positive integer`);
   }
   return value as number;
 }
 
-function responsiveWidths(
-  intrinsicWidth: number,
-  placement: CmsImagePlacement,
-): number[] {
-  const fixed = PLACEMENT_CONTRACTS[placement].widths.filter(
-    (width) => width <= intrinsicWidth,
-  );
+function responsiveWidths(intrinsicWidth: number, placement: CmsImagePlacement): number[] {
+  const fixed = PLACEMENT_CONTRACTS[placement].widths.filter((width) => width <= intrinsicWidth);
   const ceiling = PLACEMENT_CONTRACTS[placement].widths.at(-1) ?? intrinsicWidth;
   return [
     ...new Set([
@@ -112,10 +108,7 @@ function responsiveWidths(
  * Return one stable key for an asset in one layout. One asset can appear in both
  * a full-width block and a grid, so the placement is part of the cache key.
  */
-export function responsiveImageKey(
-  assetId: string,
-  placement: CmsImagePlacement,
-): string {
+export function responsiveImageKey(assetId: string, placement: CmsImagePlacement): string {
   return `${placement}:${assetId}`;
 }
 
@@ -123,9 +116,7 @@ export function responsiveImageKey(
  * Collect only image references that the shared page renderer can emit. The set
  * keeps repeated gallery or card references from adding duplicate build work.
  */
-export function cmsResponsiveImageRequests(
-  blocks: readonly PageBlock[],
-): CmsResponsiveImageRequest[] {
+export function cmsResponsiveImageRequests(blocks: readonly PageBlock[]): CmsResponsiveImageRequest[] {
   const requests: CmsResponsiveImageRequest[] = [];
   const seen = new Set<string>();
 
@@ -152,7 +143,8 @@ export function cmsResponsiveImageRequests(
       continue;
     }
     if (block.type === "election_results") {
-      for (const race of block.data.races) for (const candidate of race.candidates) if (candidate.photo) add(candidate.photo.assetId, "grid");
+      for (const race of block.data.races)
+        for (const candidate of race.candidates) if (candidate.photo) add(candidate.photo.assetId, "grid");
       continue;
     }
     if (block.type === "image_gallery") {
@@ -209,15 +201,8 @@ export async function resolveCmsResponsiveImage(
   const outputWidth = widths.at(-1);
   if (!outputWidth) throw new Error("CMS image width variants are empty");
   const outputHeight = Math.max(1, Math.round((height * outputWidth) / width));
-  const formats = [...new Set<CmsImageOutputFormat>([
-    "avif",
-    "webp",
-    fallbackFormat,
-  ])];
-  const transformed = new Map<
-    CmsImageOutputFormat,
-    CmsImageTransformResult
-  >();
+  const formats = [...new Set<CmsImageOutputFormat>(["avif", "webp", fallbackFormat])];
+  const transformed = new Map<CmsImageOutputFormat, CmsImageTransformResult>();
 
   await Promise.all(
     formats.map(async (format) => {
@@ -239,7 +224,13 @@ export async function resolveCmsResponsiveImage(
   // A remote URL outside the optimizer allowlist is returned unchanged. It
   // has no generated width or format variants to advertise in a picture.
   if (fallback.src === asset.url) {
-    return { ...(asset.credit ? { credit: asset.credit } : {}), url: asset.url, mimeType: asset.mimeType, width, height };
+    return {
+      ...(asset.credit ? { credit: asset.credit } : {}),
+      url: asset.url,
+      mimeType: asset.mimeType,
+      width,
+      height,
+    };
   }
 
   return {
@@ -282,7 +273,6 @@ export async function resolveCmsResponsiveAssets(
 
   return new Map<string, ResolvedRenderAsset>(entries);
 }
-
 
 /** Posts use their immutable public originals in both static and compiled builds.
  * Build-time derivatives cannot exist for an image first published after the

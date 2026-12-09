@@ -14,11 +14,7 @@
 // the slot key interpolated from console-capture.ts. That string is the single
 // early-capture implementation; the test evaluates it directly.
 
-import {
-  EARLY_CAPTURE_GLOBAL_KEY,
-  MAX_ENTRIES,
-  MAX_MESSAGE_LENGTH,
-} from "./console-capture";
+import { EARLY_CAPTURE_GLOBAL_KEY, MAX_ENTRIES, MAX_MESSAGE_LENGTH } from "./console-capture";
 
 // The exact JavaScript emitted inside the head <script>. Defensive throughout — a
 // capture path that breaks logging is worse than a missed line — so a non-writable

@@ -11,29 +11,20 @@ function requiredElement<T extends Element>(root: HTMLElement, selector: string)
   return element;
 }
 
-export function mountPostShareControls(
-  root: HTMLElement,
-  browser: ShareNavigator,
-): void {
+export function mountPostShareControls(root: HTMLElement, browser: ShareNavigator): void {
   if (root.dataset.postShareMounted === "true") return;
 
   const title = root.dataset.postShareTitle;
   const url = root.dataset.postShareUrl;
   if (!title || !url) throw new Error("Post sharing data is incomplete");
 
-  const disclosure = requiredElement<HTMLDetailsElement>(
-    root,
-    "[data-post-share-disclosure]",
-  );
+  const disclosure = requiredElement<HTMLDetailsElement>(root, "[data-post-share-disclosure]");
   const summary = requiredElement<HTMLElement>(root, "[data-post-share-summary]");
   const copy = requiredElement<HTMLButtonElement>(root, "[data-post-share-copy]");
   const native = requiredElement<HTMLButtonElement>(root, "[data-post-share-native]");
   const status = requiredElement<HTMLElement>(root, "[data-post-share-status]");
   const fallback = requiredElement<HTMLElement>(root, "[data-post-share-fallback]");
-  const fallbackUrl = requiredElement<HTMLInputElement>(
-    root,
-    "[data-post-share-fallback-url]",
-  );
+  const fallbackUrl = requiredElement<HTMLInputElement>(root, "[data-post-share-fallback-url]");
 
   const clearFeedback = () => {
     status.textContent = "";
@@ -81,11 +72,7 @@ export function mountPostShareControls(
   });
 
   root.ownerDocument.addEventListener("click", (event) => {
-    if (
-      disclosure.open &&
-      event.target instanceof Node &&
-      !root.contains(event.target)
-    ) {
+    if (disclosure.open && event.target instanceof Node && !root.contains(event.target)) {
       disclosure.open = false;
     }
   });

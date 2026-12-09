@@ -24,17 +24,12 @@ const normalizeRel = (rel: string): string => rel.replaceAll("\\", "/");
 // "wikipedia" is not excluded by a loose substring match on "wiki".
 const isIndexedPage = (rel: string): boolean => {
   const segments = rel.split("/");
-  return (
-    rel.endsWith(".html") &&
-    !segments.includes("prototype") &&
-    !segments.includes("wiki")
-  );
+  return rel.endsWith(".html") && !segments.includes("prototype") && !segments.includes("wiki");
 };
 
 // Each <a ...> ... </a>. Anchors never nest, so the first </a> closes the match.
 const ANCHOR = /<a\b[^>]*>[\s\S]*?<\/a>/g;
-const opensNewTab = (anchor: string): boolean =>
-  /\btarget=["']_blank["']/.test(anchor);
+const opensNewTab = (anchor: string): boolean => /\btarget=["']_blank["']/.test(anchor);
 
 describe("indexed pages cue every new-tab link for screen readers (#174)", () => {
   it("dist/ exists — run a build first", () => {
@@ -42,9 +37,7 @@ describe("indexed pages cue every new-tab link for screen readers (#174)", () =>
   });
 
   const pages = existsSync(distDir)
-    ? (readdirSync(distDir, { recursive: true }) as string[])
-        .map(normalizeRel)
-        .filter(isIndexedPage)
+    ? (readdirSync(distDir, { recursive: true }) as string[]).map(normalizeRel).filter(isIndexedPage)
     : [];
 
   it("emits at least one indexed HTML page to scan", () => {

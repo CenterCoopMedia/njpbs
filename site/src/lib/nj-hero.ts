@@ -29,19 +29,8 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 
-import {
-  DEFAULT_CONFIG,
-  mergeHeroConfig,
-  parseHexColor,
-  type NJHeroConfig,
-} from "./hero-config";
-import {
-  toHomePoint,
-  scrollProgress,
-  repelOffset,
-  approach,
-  easeFactor,
-} from "./nj-points-transform";
+import { DEFAULT_CONFIG, mergeHeroConfig, parseHexColor, type NJHeroConfig } from "./hero-config";
+import { toHomePoint, scrollProgress, repelOffset, approach, easeFactor } from "./nj-points-transform";
 
 // Re-export so existing import sites (NJHero.astro) keep resolving via nj-hero,
 // while hero-config remains the single source of truth for the type + defaults.
@@ -93,25 +82,16 @@ function resolveColorReference(color: string): string {
   const variable = trimmed.match(/^var\(--([a-zA-Z0-9-]+)\)$/)?.[1];
   if (!variable || typeof window === "undefined") return trimmed;
 
-  const resolved = window
-    .getComputedStyle(document.documentElement)
-    .getPropertyValue(`--${variable}`)
-    .trim();
+  const resolved = window.getComputedStyle(document.documentElement).getPropertyValue(`--${variable}`).trim();
   return resolved ? resolveColorReference(resolved) : trimmed;
 }
 
 function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
-  );
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
 function isCoarsePointer(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(pointer: coarse)").matches === true
-  );
+  return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 }
 
 /**
@@ -162,12 +142,8 @@ export function mountNJHero(
   pushAll(points.edge, true);
 
   const count = all.length;
-  const fill = parseHexColor(
-    resolveColorReference(coarse ? config.compactFill : config.fill),
-  );
-  const edge = parseHexColor(
-    resolveColorReference(coarse ? config.compactEdge : config.edge),
-  );
+  const fill = parseHexColor(resolveColorReference(coarse ? config.compactFill : config.fill));
+  const edge = parseHexColor(resolveColorReference(coarse ? config.compactEdge : config.edge));
   const pointSize = coarse ? config.compactPointSize : config.pointSize;
 
   // positions: re-uploaded every animated frame. colors: written once.
@@ -197,8 +173,7 @@ export function mountNJHero(
   // and WebView. PointsCloudSystem auto-picked 16-bit the same way; a Uint32Array
   // would force the 32-bit path and regress those devices. 32-bit only kicks in if
   // a point set ever exceeds what 16-bit can address.
-  const indices =
-    count > 65536 ? new Uint32Array(count) : new Uint16Array(count);
+  const indices = count > 65536 ? new Uint32Array(count) : new Uint16Array(count);
   for (let i = 0; i < count; i++) indices[i] = i;
   vertexData.indices = indices;
   vertexData.applyToMesh(mesh, true); // updatable: positions change every frame
@@ -270,15 +245,7 @@ export function mountNJHero(
       let targetX = 0;
       let targetY = 0;
       if (pointerWorld) {
-        repelOffset(
-          repelTarget,
-          x,
-          y,
-          pointerWorld.x,
-          pointerWorld.y,
-          config.repelRadius,
-          config.repelStrength,
-        );
+        repelOffset(repelTarget, x, y, pointerWorld.x, pointerWorld.y, config.repelRadius, config.repelStrength);
         targetX = repelTarget.dx;
         targetY = repelTarget.dy;
       }

@@ -16,14 +16,19 @@ export function cloudflareR2Endpoint(env = process.env) {
 }
 
 export class CloudflareConfigurationError extends Error {
-  constructor(message) { super(message); this.name = "CloudflareConfigurationError"; }
+  constructor(message) {
+    super(message);
+    this.name = "CloudflareConfigurationError";
+  }
 }
 
 /** Resolve resource pins locally without disclosing their configured values. */
 export function cloudflarePublicZone(env = process.env) {
   const zone = env.CLOUDFLARE_PUBLIC_ZONE_ID;
   if (typeof zone !== "string" || zone.length !== 32 || !/^[a-f0-9]{32}$/.test(zone)) {
-    throw new CloudflareConfigurationError("CLOUDFLARE_PUBLIC_ZONE_ID must be configured as a 32-character lowercase hex zone ID");
+    throw new CloudflareConfigurationError(
+      "CLOUDFLARE_PUBLIC_ZONE_ID must be configured as a 32-character lowercase hex zone ID",
+    );
   }
   return zone;
 }
@@ -31,7 +36,9 @@ export function cloudflarePublicZone(env = process.env) {
 export function cloudflarePublicWorkerTag(env = process.env) {
   const tag = env.CLOUDFLARE_PUBLIC_WORKER_TAG;
   if (typeof tag !== "string" || tag.length !== 32 || !/^[a-f0-9]{32}$/.test(tag)) {
-    throw new CloudflareConfigurationError("CLOUDFLARE_PUBLIC_WORKER_TAG must be configured as a 32-character lowercase hex worker tag");
+    throw new CloudflareConfigurationError(
+      "CLOUDFLARE_PUBLIC_WORKER_TAG must be configured as a 32-character lowercase hex worker tag",
+    );
   }
   return tag;
 }

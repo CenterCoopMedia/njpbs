@@ -68,9 +68,7 @@ export interface RGBA {
 }
 
 /** Merge a partial theme config over the defaults, returning a fresh object. */
-export function mergeHeroConfig(
-  userConfig: Partial<NJHeroConfig> = {},
-): NJHeroConfig {
+export function mergeHeroConfig(userConfig: Partial<NJHeroConfig> = {}): NJHeroConfig {
   const config = { ...DEFAULT_CONFIG, ...userConfig };
   if (userConfig.fill !== undefined && userConfig.compactFill === undefined) {
     config.compactFill = config.fill;

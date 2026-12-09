@@ -14,3 +14,25 @@ src/pages/index.astro
 # The Astro ESLint parser cannot read these templates after formatting.
 src/components/GuideSearch.astro
 src/pages/_design-system-public-specimens.astro
+
+# The preview renderer graph pins these launch contract blobs.
+astro.renderer.config.mjs
+scripts/build-compiled-renderer.ts
+scripts/build-preview-runtime.mjs
+scripts/cms-preview-operator-checks.ts
+scripts/cms-publication-runtime-guard.ts
+scripts/compiled-renderer-adapter.mjs
+scripts/deploy-cms-preview-cloud.ts
+scripts/process-cms-preview.ts
+scripts/render-compiled-preview.ts
+scripts/run-cms-preview-cloud.ts
+src/lib/data-hub-embed-pages.ts
+src/lib/public-content-links.ts
+
+# The recovered-service source inventory pins these bytes.
+worker-media-fanout/njpbs-media-fanout.mjs
+worker-newnjpbs-redirect/newnjpbs-redirect.mjs
+worker-subdomain-redirects/njpbs-subdomain-redirects.js
+
+# The design token generator owns this stylesheet.
+src/styles/design-tokens.css

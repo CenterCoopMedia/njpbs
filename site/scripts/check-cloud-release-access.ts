@@ -49,8 +49,11 @@ export async function checkCloudReleaseAccess({
   return failed ? 1 : 0;
 }
 
-export async function main(environment = process.env, fetchImpl: typeof fetch = fetch,
-  write = (line: string) => process.stdout.write(line)): Promise<number> {
+export async function main(
+  environment = process.env,
+  fetchImpl: typeof fetch = fetch,
+  write = (line: string) => process.stdout.write(line),
+): Promise<number> {
   const cloudflareApiToken = environment.CLOUDFLARE_API_TOKEN ?? "";
   delete environment.CLOUDFLARE_API_TOKEN;
   return checkCloudReleaseAccess({ cloudflareApiToken, fetchImpl, write });

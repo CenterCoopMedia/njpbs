@@ -13,7 +13,9 @@ export function inlineDisplay(style) {
   try {
     const declarations = parse(style, {
       context: "declarationList",
-      onParseError(error) { throw error; },
+      onParseError(error) {
+        throw error;
+      },
     });
     for (const declaration of declarations.children) {
       if (declaration.type !== "Declaration") continue;

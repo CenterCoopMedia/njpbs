@@ -4,16 +4,10 @@ import { createRequire } from "node:module";
 import { realpathSync } from "node:fs";
 import type { Loader } from "astro/loaders";
 import { isPublishable } from "./publish-gate.ts";
-import {
-  PROGRAM_PUBLIC_ROUTE_BASE,
-  programPublicPath,
-} from "./public-content-routes.ts";
+import { PROGRAM_PUBLIC_ROUTE_BASE, programPublicPath } from "./public-content-routes.ts";
 import { projectCmsProgram, type CmsProgramBuildData, type CmsProgramDoc } from "./cms-programs-projection.ts";
 export { projectCmsProgram, type CmsProgramBuildData, type CmsProgramDoc };
-import {
-  readPublicArtifactBundle,
-  resolvePublicArtifactBundlePath,
-} from "./public-artifact-bundle.ts";
+import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -24,16 +18,11 @@ type Env = Record<string, string | undefined>;
  * renamed to the same thing, or a new program taking a slug an older one still
  * redirects from.
  */
-export function assertProgramRouteUniqueness(
-  programs: readonly CmsProgramBuildData[],
-): void {
+export function assertProgramRouteUniqueness(programs: readonly CmsProgramBuildData[]): void {
   const owners = new Map<string, string>();
   const collisions: string[] = [];
   for (const program of programs) {
-    for (const route of [
-      program.path,
-      ...program.previousSlugs.map(programPublicPath),
-    ]) {
+    for (const route of [program.path, ...program.previousSlugs.map(programPublicPath)]) {
       const existing = owners.get(route);
       if (existing !== undefined && existing !== program.programId) {
         collisions.push(`${route} is claimed by ${existing} and ${program.programId}`);
@@ -43,18 +32,15 @@ export function assertProgramRouteUniqueness(
     }
   }
   if (collisions.length > 0) {
-    throw new Error(
-      `${PROGRAM_PUBLIC_ROUTE_BASE} routes collide: ${collisions.sort().join("; ")}`,
-    );
+    throw new Error(`${PROGRAM_PUBLIC_ROUTE_BASE} routes collide: ${collisions.sort().join("; ")}`);
   }
 }
 
-export function resolveFirestoreConnection(env: Env = process.env):
-  | { mode: "emulator"; projectId: string }
-  | { mode: "credentials"; projectId: string; credentialsPath: string }
-  | null {
-  const projectId =
-    env.FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT || "";
+export function resolveFirestoreConnection(
+  env: Env = process.env,
+):
+  { mode: "emulator"; projectId: string } | { mode: "credentials"; projectId: string; credentialsPath: string } | null {
+  const projectId = env.FIREBASE_PROJECT_ID || env.GCLOUD_PROJECT || env.GOOGLE_CLOUD_PROJECT || "";
   if (env.FIRESTORE_EMULATOR_HOST) {
     return { mode: "emulator", projectId: projectId || "demo-njpbs" };
   }
@@ -87,9 +73,7 @@ interface FirestoreDatabase {
   collection: (name: string) => FirestoreCollection;
 }
 
-export async function readCmsProgramsFromDatabase(
-  database: FirestoreDatabase,
-): Promise<CmsProgramDoc[]> {
+export async function readCmsProgramsFromDatabase(database: FirestoreDatabase): Promise<CmsProgramDoc[]> {
   const documents = (await database.collection("cmsPosts").get()).docs;
   return (
     documents
@@ -105,8 +89,7 @@ export async function readCmsPrograms(
   conn: NonNullable<ReturnType<typeof resolveFirestoreConnection>>,
 ): Promise<CmsProgramDoc[]> {
   const requireModule = createRequire(import.meta.url);
-  const { initializeApp, getApps, deleteApp, applicationDefault } =
-    requireModule("firebase-admin/app");
+  const { initializeApp, getApps, deleteApp, applicationDefault } = requireModule("firebase-admin/app");
   const { getFirestore } = requireModule("firebase-admin/firestore");
   const appName = "cms-programs-loader";
   const existing = getApps().find((app: { name: string }) => app.name === appName);
@@ -123,20 +106,23 @@ export async function readCmsPrograms(
       appName,
     );
   try {
-    return await readCmsProgramsFromDatabase(
-      getFirestore(app) as unknown as FirestoreDatabase,
-    );
+    return await readCmsProgramsFromDatabase(getFirestore(app) as unknown as FirestoreDatabase);
   } finally {
     if (!existing) await deleteApp(app).catch(() => {});
   }
 }
 
-export function cmsProgramsLoader(previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource()): Loader {
+export function cmsProgramsLoader(
+  previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource(),
+): Loader {
   const artifactBundlePath = resolvePublicArtifactBundlePath();
   const previewInput = previewContent?.request;
   return {
-    name: previewInput ? `cms-programs-preview-${previewInput.sha256}`
-      : artifactBundlePath ? "cms-programs-artifact-v3" : "cms-programs-firestore",
+    name: previewInput
+      ? `cms-programs-preview-${previewInput.sha256}`
+      : artifactBundlePath
+        ? "cms-programs-artifact-v3"
+        : "cms-programs-firestore",
     load: async ({ store, logger, parseData }) => {
       if (previewInput || artifactBundlePath) {
         const bundle = previewContent
@@ -149,16 +135,16 @@ export function cmsProgramsLoader(previewContent: CmsPreviewContentSource | null
             data: await parseData({ id: program.programId, data: { ...program } }),
           });
         }
-        logger.info(`cmsPrograms loader: loaded ${bundle.programs.length} program(s) from the exact public artifact bundle.`);
+        logger.info(
+          `cmsPrograms loader: loaded ${bundle.programs.length} program(s) from the exact public artifact bundle.`,
+        );
         return;
       }
       const strict = isStrictLoaderMode();
       const conn = resolveFirestoreConnection();
       if (!conn) {
         if (strict) {
-          throw new Error(
-            "cmsPrograms loader: Firestore is not configured in strict mode.",
-          );
+          throw new Error("cmsPrograms loader: Firestore is not configured in strict mode.");
         }
         store.clear();
         logger.info("cmsPrograms loader: Firestore not configured; skipping (0 programs).");
@@ -173,30 +159,47 @@ export function cmsProgramsLoader(previewContent: CmsPreviewContentSource | null
       let assetMap = new Map<string, Record<string, unknown>>();
       try {
         programs = await readCmsPrograms(conn);
-        const ids = [...new Set(programs.flatMap((doc) => {
-          if (!isPublishable({ status: doc.status as never, publishAt: doc.publishAt as never, publiclyVisible: doc.publiclyVisible as never, published: doc.published, deleted: doc.deleted as never }, now)) return [];
-          const published = doc.published as { metadata?: { keyArtAssetId?: unknown; type?: unknown } } | undefined;
-          const id = published?.metadata?.type === "program" ? published.metadata.keyArtAssetId : null;
-          return typeof id === "string" && id && !id.includes("/") ? [id] : [];
-        }))];
+        const ids = [
+          ...new Set(
+            programs.flatMap((doc) => {
+              if (
+                !isPublishable(
+                  {
+                    status: doc.status as never,
+                    publishAt: doc.publishAt as never,
+                    publiclyVisible: doc.publiclyVisible as never,
+                    published: doc.published,
+                    deleted: doc.deleted as never,
+                  },
+                  now,
+                )
+              )
+                return [];
+              const published = doc.published as { metadata?: { keyArtAssetId?: unknown; type?: unknown } } | undefined;
+              const id = published?.metadata?.type === "program" ? published.metadata.keyArtAssetId : null;
+              return typeof id === "string" && id && !id.includes("/") ? [id] : [];
+            }),
+          ),
+        ];
         if (ids.length) {
           const requireModule = createRequire(import.meta.url);
           const { initializeApp, getApps, deleteApp, applicationDefault } = requireModule("firebase-admin/app");
           const { getFirestore } = requireModule("firebase-admin/firestore");
           const appName = "cms-programs-assets";
           const existing = getApps().find((app: { name: string }) => app.name === appName);
-          const app = existing || initializeApp(
-            conn.mode === "credentials"
-              ? { projectId: conn.projectId, credential: applicationDefault() }
-              : { projectId: conn.projectId },
-            appName,
-          );
+          const app =
+            existing ||
+            initializeApp(
+              conn.mode === "credentials"
+                ? { projectId: conn.projectId, credential: applicationDefault() }
+                : { projectId: conn.projectId },
+              appName,
+            );
           try {
             const collection = getFirestore(app).collection("media_assets_public");
             const snapshots = await Promise.all(ids.map((id) => collection.doc(id).get()));
             assetMap = new Map(
-              snapshots.filter((snapshot) => snapshot.exists)
-                .map((snapshot) => [snapshot.id, snapshot.data()]),
+              snapshots.filter((snapshot) => snapshot.exists).map((snapshot) => [snapshot.id, snapshot.data()]),
             );
           } finally {
             if (!existing) await deleteApp(app).catch(() => {});
@@ -205,9 +208,7 @@ export function cmsProgramsLoader(previewContent: CmsPreviewContentSource | null
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (strict) {
-          throw new Error(
-            `cmsPrograms loader: Firestore read failed in strict mode: ${message}`,
-          );
+          throw new Error(`cmsPrograms loader: Firestore read failed in strict mode: ${message}`);
         }
         store.clear();
         logger.warn(`cmsPrograms loader: Firestore unreachable, skipping (${message}).`);
@@ -226,9 +227,7 @@ export function cmsProgramsLoader(previewContent: CmsPreviewContentSource | null
             throw new Error(`cmsPrograms loader: invalid document ${doc.id}: ${message}`);
           }
           skipped += 1;
-          logger.warn(
-            `cmsPrograms loader: skipped malformed document ${doc.id} (${message}).`,
-          );
+          logger.warn(`cmsPrograms loader: skipped malformed document ${doc.id} (${message}).`);
         }
       }
       // Route collisions fail every build, strict or not. A non-strict build that
@@ -244,9 +243,7 @@ export function cmsProgramsLoader(previewContent: CmsPreviewContentSource | null
         });
       }
       logger.info(
-        `cmsPrograms loader: loaded ${projected.length} program(s)${
-          skipped ? `, skipped ${skipped} malformed` : ""
-        }.`,
+        `cmsPrograms loader: loaded ${projected.length} program(s)${skipped ? `, skipped ${skipped} malformed` : ""}.`,
       );
     },
   };

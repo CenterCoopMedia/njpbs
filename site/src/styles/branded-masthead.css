@@ -38,5 +38,11 @@
   background: var(--pbs-blue-bright);
 }
 
-.branded-signal span:nth-child(2) { background: var(--color-nj-green); opacity: 0.72; }
-.branded-signal span:nth-child(3) { background: var(--text-quiet); opacity: 0.58; }
+.branded-signal span:nth-child(2) {
+  background: var(--color-nj-green);
+  opacity: 0.72;
+}
+.branded-signal span:nth-child(3) {
+  background: var(--text-quiet);
+  opacity: 0.58;
+}

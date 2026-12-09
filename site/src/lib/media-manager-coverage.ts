@@ -55,9 +55,7 @@ export interface MediaCoverageReport {
  * transcripts list are the transform's verified signals, so this never assumes an
  * asset exists.
  */
-export function summarizeMediaCoverage(
-  programs: CatalogProgram[],
-): MediaCoverageReport {
+export function summarizeMediaCoverage(programs: CatalogProgram[]): MediaCoverageReport {
   let publicEpisodes = 0;
   let captioned = 0;
   let transcribed = 0;
@@ -123,21 +121,32 @@ function coverageLine(
  * log stays readable) and saying what to do, so the log is actionable rather than
  * a bare count.
  */
-export function formatMediaCoverageWarning(
-  report: MediaCoverageReport,
-  maxNamed = 10,
-): string | null {
+export function formatMediaCoverageWarning(report: MediaCoverageReport, maxNamed = 10): string | null {
   const lines: string[] = [];
   if (report.uncaptioned.length > 0) {
     lines.push(
-      coverageLine("Caption", "captions", report.captioned, report.publicEpisodes,
-        report.captionCoverageRatio, report.uncaptioned, maxNamed),
+      coverageLine(
+        "Caption",
+        "captions",
+        report.captioned,
+        report.publicEpisodes,
+        report.captionCoverageRatio,
+        report.uncaptioned,
+        maxNamed,
+      ),
     );
   }
   if (report.untranscribed.length > 0) {
     lines.push(
-      coverageLine("Transcript", "transcripts", report.transcribed, report.publicEpisodes,
-        report.transcriptCoverageRatio, report.untranscribed, maxNamed),
+      coverageLine(
+        "Transcript",
+        "transcripts",
+        report.transcribed,
+        report.publicEpisodes,
+        report.transcriptCoverageRatio,
+        report.untranscribed,
+        maxNamed,
+      ),
     );
   }
   return lines.length > 0 ? lines.join(" ") : null;
@@ -218,10 +227,22 @@ export function reportMediaCoverage(
     // Both shortfalls in one throw. Reporting only the first would make a
     // catalog short on captions and transcripts take two rebuilds to discover.
     const shortfalls = [
-      shortfall("Caption", "captioned", report.captioned, report.publicEpisodes,
-        report.captionCoverageRatio, policy.minCaptionCoverage),
-      shortfall("Transcript", "transcribed", report.transcribed, report.publicEpisodes,
-        report.transcriptCoverageRatio, policy.minTranscriptCoverage),
+      shortfall(
+        "Caption",
+        "captioned",
+        report.captioned,
+        report.publicEpisodes,
+        report.captionCoverageRatio,
+        policy.minCaptionCoverage,
+      ),
+      shortfall(
+        "Transcript",
+        "transcribed",
+        report.transcribed,
+        report.publicEpisodes,
+        report.transcriptCoverageRatio,
+        policy.minTranscriptCoverage,
+      ),
     ].filter((line): line is string => line !== null);
 
     if (shortfalls.length > 0) {

@@ -63,10 +63,7 @@ function unwrapExpression(expression: ts.Expression): ts.Expression {
   return current;
 }
 
-function combineValues(
-  left: ReadonlySet<string>,
-  right: ReadonlySet<string>,
-): Set<string> | null {
+function combineValues(left: ReadonlySet<string>, right: ReadonlySet<string>): Set<string> | null {
   if (left.size * right.size > 64) return null;
   const values = new Set<string>();
   for (const a of left) {
@@ -81,39 +78,23 @@ type ScopedBinding = {
   initializer: ts.Expression | null;
 };
 
-const scopedBindingsBySource = new WeakMap<
-  ts.SourceFile,
-  ReadonlyMap<string, readonly ScopedBinding[]>
->();
+const scopedBindingsBySource = new WeakMap<ts.SourceFile, ReadonlyMap<string, readonly ScopedBinding[]>>();
 
-type ScopedInitializerResolution =
-  | { found: false }
-  | { found: true; initializer: ts.Expression | null };
+type ScopedInitializerResolution = { found: false } | { found: true; initializer: ts.Expression | null };
 
-function scopedInitializerFor(
-  identifier: ts.Identifier,
-): ScopedInitializerResolution {
-  const bindings = scopedBindingsBySource
-    .get(identifier.getSourceFile())
-    ?.get(identifier.text);
+function scopedInitializerFor(identifier: ts.Identifier): ScopedInitializerResolution {
+  const bindings = scopedBindingsBySource.get(identifier.getSourceFile())?.get(identifier.text);
   if (!bindings || bindings.length === 0) return { found: false };
 
   const containing = bindings.filter(
-    (binding) =>
-      binding.scope.pos <= identifier.pos && identifier.end <= binding.scope.end,
+    (binding) => binding.scope.pos <= identifier.pos && identifier.end <= binding.scope.end,
   );
   if (containing.length === 0) return { found: false };
 
-  const closestSpan = Math.min(
-    ...containing.map((binding) => binding.scope.end - binding.scope.pos),
-  );
-  const closest = containing.filter(
-    (binding) => binding.scope.end - binding.scope.pos === closestSpan,
-  );
+  const closestSpan = Math.min(...containing.map((binding) => binding.scope.end - binding.scope.pos));
+  const closest = containing.filter((binding) => binding.scope.end - binding.scope.pos === closestSpan);
   const closestScope = closest[0]?.scope;
-  const declarations = containing.filter(
-    (binding) => binding.scope === closestScope,
-  );
+  const declarations = containing.filter((binding) => binding.scope === closestScope);
   if (declarations.length !== 1) {
     return { found: true, initializer: null };
   }
@@ -136,9 +117,7 @@ function stringValues(
   if (ts.isIdentifier(node)) {
     const scoped = scopedInitializerFor(node);
     if (scoped.found) {
-      return scoped.initializer
-        ? stringValues(scoped.initializer, constants, depth + 1)
-        : null;
+      return scoped.initializer ? stringValues(scoped.initializer, constants, depth + 1) : null;
     }
     const values = constants.get(node.text);
     return values ? new Set(values) : null;
@@ -149,10 +128,7 @@ function stringValues(
     if (!whenTrue || !whenFalse) return null;
     return new Set([...whenTrue, ...whenFalse]);
   }
-  if (
-    ts.isBinaryExpression(node) &&
-    node.operatorToken.kind === ts.SyntaxKind.PlusToken
-  ) {
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
     const left = stringValues(node.left, constants, depth + 1);
     const right = stringValues(node.right, constants, depth + 1);
     return left && right ? combineValues(left, right) : null;
@@ -160,17 +136,11 @@ function stringValues(
   if (ts.isTemplateExpression(node)) {
     let values = new Set([node.head.text]);
     for (const span of node.templateSpans) {
-      const expressionValues = stringValues(
-        span.expression,
-        constants,
-        depth + 1,
-      );
+      const expressionValues = stringValues(span.expression, constants, depth + 1);
       if (!expressionValues) return null;
       const combined = combineValues(values, expressionValues);
       if (!combined) return null;
-      values = new Set(
-        [...combined].map((value) => value + span.literal.text),
-      );
+      values = new Set([...combined].map((value) => value + span.literal.text));
     }
     return values;
   }
@@ -182,10 +152,7 @@ type Initializers = {
   objects: Map<string, ts.ObjectLiteralExpression>;
 };
 
-function nearestScope(
-  node: ts.Node,
-  predicate: (candidate: ts.Node) => boolean,
-): ts.Node {
+function nearestScope(node: ts.Node, predicate: (candidate: ts.Node) => boolean): ts.Node {
   let current: ts.Node | undefined = node.parent;
   while (current && !predicate(current)) current = current.parent;
   return current ?? node.getSourceFile();
@@ -198,60 +165,40 @@ function lexicalScopeForVariable(node: ts.VariableDeclaration): ts.Node {
     (declarationList.flags & (ts.NodeFlags.Const | ts.NodeFlags.Let)) !== 0;
 
   if (!blockScoped) {
-    return nearestScope(
-      node,
-      (candidate) => ts.isFunctionLike(candidate) || ts.isSourceFile(candidate),
-    );
+    return nearestScope(node, (candidate) => ts.isFunctionLike(candidate) || ts.isSourceFile(candidate));
   }
 
   const owner = declarationList.parent;
-  if (
-    ts.isForStatement(owner) ||
-    ts.isForInStatement(owner) ||
-    ts.isForOfStatement(owner)
-  ) {
+  if (ts.isForStatement(owner) || ts.isForInStatement(owner) || ts.isForOfStatement(owner)) {
     return owner;
   }
   return nearestScope(
     node,
-    (candidate) =>
-      ts.isBlock(candidate) ||
-      ts.isCaseBlock(candidate) ||
-      ts.isSourceFile(candidate),
+    (candidate) => ts.isBlock(candidate) || ts.isCaseBlock(candidate) || ts.isSourceFile(candidate),
   );
 }
 
 function enclosingLexicalScope(node: ts.Node): ts.Node {
   return nearestScope(
     node,
-    (candidate) =>
-      ts.isBlock(candidate) ||
-      ts.isCaseBlock(candidate) ||
-      ts.isSourceFile(candidate),
+    (candidate) => ts.isBlock(candidate) || ts.isCaseBlock(candidate) || ts.isSourceFile(candidate),
   );
 }
 
 function bindingNames(name: ts.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
-  return name.elements.flatMap((element) =>
-    ts.isOmittedExpression(element) ? [] : bindingNames(element.name),
-  );
+  return name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : bindingNames(element.name)));
 }
 
 function assignedRootNames(expression: ts.Expression): string[] {
   const node = unwrapExpression(expression);
   if (ts.isIdentifier(node)) return [node.text];
-  if (
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node)
-  ) {
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
     return assignedRootNames(node.expression);
   }
   if (ts.isArrayLiteralExpression(node)) {
     return node.elements.flatMap((element) =>
-      ts.isOmittedExpression(element) || ts.isSpreadElement(element)
-        ? []
-        : assignedRootNames(element),
+      ts.isOmittedExpression(element) || ts.isSpreadElement(element) ? [] : assignedRootNames(element),
     );
   }
   if (ts.isObjectLiteralExpression(node)) {
@@ -297,17 +244,14 @@ function collectInitializers(sourceFile: ts.SourceFile): Initializers {
       for (const name of names) count(name);
       const declarationList = node.parent;
       const isConst =
-        ts.isVariableDeclarationList(declarationList) &&
-        (declarationList.flags & ts.NodeFlags.Const) !== 0;
+        ts.isVariableDeclarationList(declarationList) && (declarationList.flags & ts.NodeFlags.Const) !== 0;
       const scope = lexicalScopeForVariable(node);
       for (const name of names) {
         recordBinding(name, {
           scope,
           declaration: node,
           initializer:
-            isConst && ts.isIdentifier(node.name) && node.name.text === name
-              ? (node.initializer ?? null)
-              : null,
+            isConst && ts.isIdentifier(node.name) && node.name.text === name ? (node.initializer ?? null) : null,
         });
       }
       if (ts.isIdentifier(node.name) && node.initializer) {
@@ -330,9 +274,7 @@ function collectInitializers(sourceFile: ts.SourceFile): Initializers {
         recordBinding(name, { scope: node, declaration: node, initializer: null });
       }
     } else if (
-      (ts.isFunctionDeclaration(node) ||
-        ts.isClassDeclaration(node) ||
-        ts.isEnumDeclaration(node)) &&
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node)) &&
       node.name
     ) {
       count(node.name.text);
@@ -371,15 +313,11 @@ function collectInitializers(sourceFile: ts.SourceFile): Initializers {
       }
     }
 
-    if (
-      ts.isBinaryExpression(node) &&
-      ASSIGNMENT_OPERATORS.has(node.operatorToken.kind)
-    ) {
+    if (ts.isBinaryExpression(node) && ASSIGNMENT_OPERATORS.has(node.operatorToken.kind)) {
       for (const name of assignedRootNames(node.left)) mutated.add(name);
     } else if (
       (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-      (node.operator === ts.SyntaxKind.PlusPlusToken ||
-        node.operator === ts.SyntaxKind.MinusMinusToken)
+      (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)
     ) {
       for (const name of assignedRootNames(node.operand)) mutated.add(name);
     }
@@ -393,11 +331,7 @@ function collectInitializers(sourceFile: ts.SourceFile): Initializers {
   const strings = new Map<string, ts.Expression>();
   const objects = new Map<string, ts.ObjectLiteralExpression>();
   for (const declaration of variableDeclarations) {
-    if (
-      !declaration.isConst ||
-      bindingCounts.get(declaration.name) !== 1 ||
-      mutated.has(declaration.name)
-    ) {
+    if (!declaration.isConst || bindingCounts.get(declaration.name) !== 1 || mutated.has(declaration.name)) {
       continue;
     }
     strings.set(declaration.name, declaration.initializer);
@@ -410,9 +344,7 @@ function collectInitializers(sourceFile: ts.SourceFile): Initializers {
   return { strings, objects };
 }
 
-function resolveConstants(
-  initializers: ReadonlyMap<string, ts.Expression>,
-): Map<string, ReadonlySet<string>> {
+function resolveConstants(initializers: ReadonlyMap<string, ts.Expression>): Map<string, ReadonlySet<string>> {
   const constants = new Map<string, ReadonlySet<string>>();
   for (let pass = 0; pass < Math.max(2, initializers.size + 1); pass += 1) {
     let changed = false;
@@ -440,17 +372,11 @@ function propertyName(
   return values?.size === 1 ? [...values][0] : null;
 }
 
-function expressionPath(
-  expression: ts.Expression,
-  constants: ReadonlyMap<string, ReadonlySet<string>>,
-): string | null {
+function expressionPath(expression: ts.Expression, constants: ReadonlyMap<string, ReadonlySet<string>>): string | null {
   const node = unwrapExpression(expression);
   if (ts.isIdentifier(node)) return node.text;
   if (node.kind === ts.SyntaxKind.ThisKeyword) return "this";
-  if (
-    ts.isPropertyAccessExpression(node) ||
-    ts.isElementAccessExpression(node)
-  ) {
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
     const owner = expressionPath(node.expression, constants);
     const member = propertyName(node, constants);
     return owner && member ? `${owner}.${member}` : null;
@@ -468,10 +394,7 @@ function objectLiteralFor(
   return null;
 }
 
-type PropertyResolution =
-  | { kind: "missing" }
-  | { kind: "unknown" }
-  | { kind: "value"; expression: ts.Expression };
+type PropertyResolution = { kind: "missing" } | { kind: "unknown" } | { kind: "value"; expression: ts.Expression };
 
 function objectProperty(
   object: ts.ObjectLiteralExpression,
@@ -528,10 +451,7 @@ function calleeOwnerAndMember(
   constants: ReadonlyMap<string, ReadonlySet<string>>,
 ): { owner: ts.Expression; member: string | null } | null {
   const node = unwrapExpression(expression);
-  if (
-    !ts.isPropertyAccessExpression(node) &&
-    !ts.isElementAccessExpression(node)
-  ) {
+  if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) {
     return null;
   }
   return { owner: node.expression, member: propertyName(node, constants) };
@@ -546,11 +466,7 @@ type AliasAssignment = { name: string; value: ts.Expression };
 function aliasAssignments(sourceFile: ts.SourceFile): AliasAssignment[] {
   const assignments: AliasAssignment[] = [];
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer
-    ) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
       assignments.push({ name: node.name.text, value: node.initializer });
     } else if (
       ts.isBinaryExpression(node) &&
@@ -578,10 +494,7 @@ function buildAliases(
     for (const assignment of assignments) {
       const path = expressionPath(assignment.value, constants);
       const node = unwrapExpression(assignment.value);
-      if (
-        isNamedPath(path, targetName) ||
-        (ts.isIdentifier(node) && aliases.has(node.text))
-      ) {
+      if (isNamedPath(path, targetName) || (ts.isIdentifier(node) && aliases.has(node.text))) {
         if (!aliases.has(assignment.name)) {
           aliases.add(assignment.name);
           changed = true;
@@ -612,10 +525,7 @@ function isAliasedMember(
   memberName: string,
 ): boolean {
   const node = unwrapExpression(expression);
-  if (
-    !ts.isPropertyAccessExpression(node) &&
-    !ts.isElementAccessExpression(node)
-  ) {
+  if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) {
     return false;
   }
   return (
@@ -641,16 +551,7 @@ function buildCallableMemberAliases(
     }
     if (ts.isCallExpression(node)) {
       const callee = calleeOwnerAndMember(node.expression, constants);
-      return (
-        callee?.member === "bind" &&
-        isAliasedMember(
-          callee.owner,
-          ownerAliases,
-          constants,
-          ownerName,
-          memberName,
-        )
-      );
+      return callee?.member === "bind" && isAliasedMember(callee.owner, ownerAliases, constants, ownerName, memberName);
     }
     return ts.isIdentifier(node) && aliases.has(node.text);
   };
@@ -703,9 +604,7 @@ function fetchMethods(
   if (method.kind === "missing") return new Set(["GET"]);
   if (method.kind === "unknown") return null;
   const values = stringValues(method.expression, constants);
-  return values
-    ? new Set([...values].map((value) => value.trim().toUpperCase()))
-    : null;
+  return values ? new Set([...values].map((value) => value.trim().toUpperCase())) : null;
 }
 
 function isFetchExpression(
@@ -725,10 +624,7 @@ function isXmlHttpRequestConstructor(
   constants: ReadonlyMap<string, ReadonlySet<string>>,
 ): boolean {
   const node = unwrapExpression(expression);
-  return (
-    ts.isNewExpression(node) &&
-    isNamedPath(expressionPath(node.expression, constants), "XMLHttpRequest")
-  );
+  return ts.isNewExpression(node) && isNamedPath(expressionPath(node.expression, constants), "XMLHttpRequest");
 }
 
 function xmlHttpRequestAliases(
@@ -759,18 +655,10 @@ function isCallCallee(node: ts.Expression): boolean {
 }
 
 function sourceFileFor(source: string): ts.SourceFile {
-  return ts.createSourceFile(
-    "kids-output.js",
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.JS,
-  );
+  return ts.createSourceFile("kids-output.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 }
 
-export function analyzeModuleDependencies(
-  source: string,
-): ModuleDependencyAnalysis {
+export function analyzeModuleDependencies(source: string): ModuleDependencyAnalysis {
   const sourceFile = sourceFileFor(source);
   const initializers = collectInitializers(sourceFile);
   const constants = resolveConstants(initializers.strings);
@@ -784,10 +672,7 @@ export function analyzeModuleDependencies(
       ts.isStringLiteralLike(node.moduleSpecifier)
     ) {
       specifiers.add(node.moduleSpecifier.text);
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword
-    ) {
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const values = stringValues(node.arguments[0], constants);
       if (values && values.size > 0) {
         for (const value of values) specifiers.add(value);
@@ -809,20 +694,10 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
   const storageAliases = buildAliases(sourceFile, constants, "localStorage");
   const documentAliases = buildAliases(sourceFile, constants, "document");
   const navigatorAliases = buildAliases(sourceFile, constants, "navigator");
-  const sessionStorageAliases = buildAliases(
-    sourceFile,
-    constants,
-    "sessionStorage",
-  );
+  const sessionStorageAliases = buildAliases(sourceFile, constants, "sessionStorage");
   const indexedDbAliases = buildAliases(sourceFile, constants, "indexedDB");
   const fetchAliases = buildAliases(sourceFile, constants, "fetch");
-  const beaconAliases = buildCallableMemberAliases(
-    sourceFile,
-    constants,
-    navigatorAliases,
-    "navigator",
-    "sendBeacon",
-  );
+  const beaconAliases = buildCallableMemberAliases(sourceFile, constants, navigatorAliases, "navigator", "sendBeacon");
   const xhrAliases = xmlHttpRequestAliases(sourceFile, constants);
   const forbiddenApis = new Set<string>();
   const storageAccesses: StorageAccess[] = [];
@@ -830,81 +705,35 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
 
   const addForbiddenPath = (expression: ts.Expression): void => {
     const node = unwrapExpression(expression);
-    if (
-      ts.isPropertyAccessExpression(node) ||
-      ts.isElementAccessExpression(node)
-    ) {
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       const member = propertyName(node, constants);
-      if (
-        member === "cookie" &&
-        isAliasedExpression(
-          node.expression,
-          documentAliases,
-          constants,
-          "document",
-        )
-      ) {
+      if (member === "cookie" && isAliasedExpression(node.expression, documentAliases, constants, "document")) {
         forbiddenApis.add("document.cookie");
       }
-      if (
-        member === "sendBeacon" &&
-        isAliasedExpression(
-          node.expression,
-          navigatorAliases,
-          constants,
-          "navigator",
-        )
-      ) {
+      if (member === "sendBeacon" && isAliasedExpression(node.expression, navigatorAliases, constants, "navigator")) {
         forbiddenApis.add("sendBeacon");
       }
-      if (
-        member === null &&
-        isAliasedExpression(
-          node.expression,
-          documentAliases,
-          constants,
-          "document",
-        )
-      ) {
+      if (member === null && isAliasedExpression(node.expression, documentAliases, constants, "document")) {
         forbiddenApis.add("document[computed]");
       }
     }
   };
 
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isPropertyAccessExpression(node) ||
-      ts.isElementAccessExpression(node)
-    ) {
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       addForbiddenPath(node);
-      if (
-        isAliasedExpression(
-          node,
-          sessionStorageAliases,
-          constants,
-          "sessionStorage",
-        )
-      ) {
+      if (isAliasedExpression(node, sessionStorageAliases, constants, "sessionStorage")) {
         forbiddenApis.add("sessionStorage");
       }
-      if (
-        isAliasedExpression(node, indexedDbAliases, constants, "indexedDB")
-      ) {
+      if (isAliasedExpression(node, indexedDbAliases, constants, "indexedDB")) {
         forbiddenApis.add("indexedDB");
       }
       const member = propertyName(node, constants);
       if (
-        isAliasedExpression(
-          node.expression,
-          storageAliases,
-          constants,
-          "localStorage",
-        ) &&
+        isAliasedExpression(node.expression, storageAliases, constants, "localStorage") &&
         !isAssignmentLeft(node) &&
         !isCallCallee(node) &&
-        (!member ||
-          (!STORAGE_METHODS.has(member) &&
-            !STORAGE_NON_KEY_MEMBERS.has(member)))
+        (!member || (!STORAGE_METHODS.has(member) && !STORAGE_NON_KEY_MEMBERS.has(member)))
       ) {
         storageAccesses.push({
           operation: "get",
@@ -926,40 +755,18 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
       const callee = calleeOwnerAndMember(node.expression, constants);
       if (
         (ts.isIdentifier(calleeNode) && beaconAliases.has(calleeNode.text)) ||
-        (callee?.member === "sendBeacon" &&
-          isAliasedExpression(
-            callee.owner,
-            navigatorAliases,
-            constants,
-            "navigator",
-          ))
+        (callee?.member === "sendBeacon" && isAliasedExpression(callee.owner, navigatorAliases, constants, "navigator"))
       ) {
         forbiddenApis.add("sendBeacon");
       }
 
-      if (
-        callee &&
-        isAliasedExpression(
-          callee.owner,
-          storageAliases,
-          constants,
-          "localStorage",
-        )
-      ) {
+      if (callee && isAliasedExpression(callee.owner, storageAliases, constants, "localStorage")) {
         const method = callee.member;
         if (method && STORAGE_METHODS.has(method)) {
           const keys = stringValues(node.arguments[0], constants);
-          const values =
-            method === "setItem"
-              ? stringValues(node.arguments[1], constants)
-              : null;
+          const values = method === "setItem" ? stringValues(node.arguments[1], constants) : null;
           storageAccesses.push({
-            operation:
-              method === "getItem"
-                ? "get"
-                : method === "removeItem"
-                  ? "remove"
-                  : "set",
+            operation: method === "getItem" ? "get" : method === "removeItem" ? "remove" : "set",
             keys: keys ? [...keys] : null,
             values: method === "setItem" && values ? [...values] : null,
             expression: callText,
@@ -975,15 +782,8 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
       }
 
       if (isFetchExpression(node.expression, fetchAliases, constants)) {
-        const methods = fetchMethods(
-          node.arguments[1],
-          initializers.objects,
-          constants,
-        );
-        if (
-          !methods ||
-          [...methods].some((method) => WRITE_METHODS.has(method))
-        ) {
+        const methods = fetchMethods(node.arguments[1], initializers.objects, constants);
+        if (!methods || [...methods].some((method) => WRITE_METHODS.has(method))) {
           const targets = stringValues(node.arguments[0], constants);
           networkWrites.push({
             api: "fetch",
@@ -999,15 +799,8 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
         const isXhr = ts.isIdentifier(owner) && xhrAliases.has(owner.text);
         if (isXhr) {
           const methods = stringValues(node.arguments[0], constants);
-          const normalized = methods
-            ? new Set(
-                [...methods].map((method) => method.trim().toUpperCase()),
-              )
-            : null;
-          if (
-            !normalized ||
-            [...normalized].some((method) => WRITE_METHODS.has(method))
-          ) {
+          const normalized = methods ? new Set([...methods].map((method) => method.trim().toUpperCase())) : null;
+          if (!normalized || [...normalized].some((method) => WRITE_METHODS.has(method))) {
             const targets = stringValues(node.arguments[1], constants);
             networkWrites.push({
               api: "XMLHttpRequest",
@@ -1020,23 +813,10 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
       }
     }
 
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    ) {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
       const left = unwrapExpression(node.left);
-      if (
-        ts.isPropertyAccessExpression(left) ||
-        ts.isElementAccessExpression(left)
-      ) {
-        if (
-          isAliasedExpression(
-            left.expression,
-            storageAliases,
-            constants,
-            "localStorage",
-          )
-        ) {
+      if (ts.isPropertyAccessExpression(left) || ts.isElementAccessExpression(left)) {
+        if (isAliasedExpression(left.expression, storageAliases, constants, "localStorage")) {
           const key = propertyName(left, constants);
           const values = stringValues(node.right, constants);
           storageAccesses.push({
@@ -1060,10 +840,7 @@ export function analyzeClientCode(source: string): ClientCodeAnalysis {
   };
 }
 
-export function storagePolicyViolations(
-  accesses: readonly StorageAccess[],
-  policy: StoragePolicy,
-): string[] {
+export function storagePolicyViolations(accesses: readonly StorageAccess[], policy: StoragePolicy): string[] {
   const violations: string[] = [];
   for (const access of accesses) {
     if (!access.keys || access.keys.length === 0) {
@@ -1073,28 +850,19 @@ export function storagePolicyViolations(
     for (const key of access.keys) {
       const allowedValues = policy.get(key);
       if (!allowedValues) {
-        violations.push(
-          `unreviewed storage key ${JSON.stringify(key)}: ${access.expression}`,
-        );
+        violations.push(`unreviewed storage key ${JSON.stringify(key)}: ${access.expression}`);
         continue;
       }
-      if (
-        access.operation !== "set" &&
-        access.operation !== "property-write"
-      ) {
+      if (access.operation !== "set" && access.operation !== "property-write") {
         continue;
       }
       if (!access.values || access.values.length === 0) {
-        violations.push(
-          `unresolved value for ${JSON.stringify(key)}: ${access.expression}`,
-        );
+        violations.push(`unresolved value for ${JSON.stringify(key)}: ${access.expression}`);
         continue;
       }
       for (const value of access.values) {
         if (!allowedValues.has(value)) {
-          violations.push(
-            `unreviewed value ${JSON.stringify(value)} for ${JSON.stringify(key)}: ${access.expression}`,
-          );
+          violations.push(`unreviewed value ${JSON.stringify(value)} for ${JSON.stringify(key)}: ${access.expression}`);
         }
       }
     }

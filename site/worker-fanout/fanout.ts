@@ -27,17 +27,12 @@ const PROGRAMMING_DESTINATIONS = [
 
 /** Configurable destination groups. */
 const DESK_DESTINATIONS = [
-  ...DEFAULT_DESTINATIONS.filter(
-    (address) => address !== "editor-a@example.org" && address !== "editor-b@example.org",
-  ),
+  ...DEFAULT_DESTINATIONS.filter((address) => address !== "editor-a@example.org" && address !== "editor-b@example.org"),
   "desk-a@example.org",
 ] as const;
 
 /** Placeholder membership for the admin group, which admin@ and support@ share. */
-const ADMIN_DESTINATIONS = [
-  "admin-a@example.org",
-  ...DEFAULT_DESTINATIONS,
-] as const;
+const ADMIN_DESTINATIONS = ["admin-a@example.org", ...DEFAULT_DESTINATIONS] as const;
 
 /**
  * The shared addresses that serve the station generally.
@@ -97,9 +92,7 @@ export const DEPARTMENT_DESTINATIONS: ReadonlyMap<string, readonly string[]> = n
 export const ZONE = "njpbs.org";
 
 /** Configurable destination groups. */
-export const OFF_ZONE_ADDRESSES: ReadonlySet<string> = new Set([
-  "info@newnjpbs.org",
-]);
+export const OFF_ZONE_ADDRESSES: ReadonlySet<string> = new Set(["info@newnjpbs.org"]);
 
 /**
  * The local part, normalized the way both lookups expect it: trimmed,
@@ -170,8 +163,11 @@ export function configuredDestinations(raw?: string): DestinationGroups {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid destination configuration");
   for (const key of GROUP_NAMES) {
     const addresses = value[key];
-    if (!Array.isArray(addresses) || addresses.length === 0 ||
-      addresses.some(address => typeof address !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))) {
+    if (
+      !Array.isArray(addresses) ||
+      addresses.length === 0 ||
+      addresses.some((address) => typeof address !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
+    ) {
       throw new Error("Invalid destination configuration");
     }
   }
@@ -184,7 +180,5 @@ export function destinationsFor(recipient: string, groups?: DestinationGroups): 
     return group ? groups[group] : groups.default;
   }
   if (domainOf(recipient) !== ZONE) return DEFAULT_DESTINATIONS;
-  return (
-    DEPARTMENT_DESTINATIONS.get(localPartOf(recipient)) ?? DEFAULT_DESTINATIONS
-  );
+  return DEPARTMENT_DESTINATIONS.get(localPartOf(recipient)) ?? DEFAULT_DESTINATIONS;
 }

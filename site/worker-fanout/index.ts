@@ -9,7 +9,10 @@ interface EmailMessage {
   readonly headers?: Headers;
   forward(rcptTo: string): Promise<unknown>;
 }
-interface Env { FANOUT_DELIVERIES?: LedgerNamespace; FANOUT_DESTINATIONS_JSON?: string }
+interface Env {
+  FANOUT_DELIVERIES?: LedgerNamespace;
+  FANOUT_DESTINATIONS_JSON?: string;
+}
 
 function servedAlias(recipient: string): string {
   // Only known route aliases are loggable; strip sender-controlled +tags.
@@ -33,17 +36,26 @@ export default {
     const messageId = message.headers?.get("Message-ID")?.trim();
     // Require Message-ID; include the originating Date header to distinguish
     // common constant-ID mailers. Raw MIME and arrival time change on retry. Keep tags in the identity even though routing strips them.
-    const identity = messageId && message.from !== undefined
-      ? await digest(JSON.stringify(["fanout-v1", message.from, message.to.trim().toLowerCase(), messageId, message.headers?.get("Date") ?? ""]))
-      : undefined;
-    const ledger = identity && env?.FANOUT_DELIVERIES
-      ? ledgerClient(env.FANOUT_DELIVERIES, identity)
-      : undefined;
+    const identity =
+      messageId && message.from !== undefined
+        ? await digest(
+            JSON.stringify([
+              "fanout-v1",
+              message.from,
+              message.to.trim().toLowerCase(),
+              messageId,
+              message.headers?.get("Date") ?? "",
+            ]),
+          )
+        : undefined;
+    const ledger = identity && env?.FANOUT_DELIVERIES ? ledgerClient(env.FANOUT_DELIVERIES, identity) : undefined;
     const destinations = destinationsFor(message.to, groups);
     const unfinished: { key: string; token: string; receiptPending: boolean }[] = [];
     const failed = (index: number, key: string, token: string, category: string) => {
       unfinished.push({ key, token, receiptPending: category === "state-write" });
-      console.error(`njpbs-fanout: alias=${alias} destination=${index + 1}/${destinations.length} category=${category}`);
+      console.error(
+        `njpbs-fanout: alias=${alias} destination=${index + 1}/${destinations.length} category=${category}`,
+      );
     };
 
     for (const [index, destination] of destinations.entries()) {
@@ -51,13 +63,22 @@ export default {
       const key = await digest(destination);
       // A missing binding must not silently disable deduplication for an ID we
       // could already have delivered. This binding is required for identified mail.
-      if (identity && !ledger) { failed(index, key, token, "state-read"); continue; }
+      if (identity && !ledger) {
+        failed(index, key, token, "state-read");
+        continue;
+      }
       if (ledger) {
         try {
           const claim = await ledger.claim(key, token);
           if (claim === "accepted") continue;
-          if (claim === "busy") { failed(index, key, token, "in-flight"); continue; }
-        } catch { failed(index, key, token, "state-read"); continue; }
+          if (claim === "busy") {
+            failed(index, key, token, "in-flight");
+            continue;
+          }
+        } catch {
+          failed(index, key, token, "state-read");
+          continue;
+        }
       }
 
       try {
@@ -66,7 +87,11 @@ export default {
         // A rejected forward remains unfinished. Releasing its claim permits
         // a later platform/sender retry without repeating accepted legs.
         if (ledger) {
-          try { await ledger.release(key, token); } catch { /* Claim expires. */ }
+          try {
+            await ledger.release(key, token);
+          } catch {
+            /* Claim expires. */
+          }
         }
         failed(index, key, token, failureCategory(error));
         continue;
@@ -91,9 +116,18 @@ export default {
         if (receiptPending) {
           // A transient write outage need not turn a known acceptance into a
           // duplicate later. The token prevents overwriting a newer claim.
-          try { await ledger.accept(key, token); continue; } catch { /* Check status. */ }
+          try {
+            await ledger.accept(key, token);
+            continue;
+          } catch {
+            /* Check status. */
+          }
         }
-        try { if (await ledger.status(key, token) === "accepted") continue; } catch { /* Retry. */ }
+        try {
+          if ((await ledger.status(key, token)) === "accepted") continue;
+        } catch {
+          /* Retry. */
+        }
       }
       pending += 1;
     }

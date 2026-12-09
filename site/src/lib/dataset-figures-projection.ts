@@ -19,7 +19,8 @@ export function projectDatasetFigures(
   owner: string,
   { required = true }: { required?: boolean } = {},
 ): DatasetFigures | undefined {
-  const dataBlocks = visibleLayoutBlocks(blocks).flatMap(figureSelections)
+  const dataBlocks = visibleLayoutBlocks(blocks)
+    .flatMap(figureSelections)
     .filter((block): block is { id: string; data: DataFigureData } => isDataFigureData(block.data, true));
 
   if (value === undefined) {
@@ -32,20 +33,23 @@ export function projectDatasetFigures(
     throw new Error(`${owner} has invalid frozen dataset figures`);
   }
 
-  const figureKeys = value.figures.map(binding => binding.blockId);
-  const releaseKeys = value.releases.map(release => `${release.datasetId}/${release.releaseId}`);
+  const figureKeys = value.figures.map((binding) => binding.blockId);
+  const releaseKeys = value.releases.map((release) => `${release.datasetId}/${release.releaseId}`);
   if (!isSorted(figureKeys) || !isSorted(releaseKeys)) {
     throw new Error(`${owner} frozen dataset figures are not normalized`);
   }
 
-  const expected = new Map(dataBlocks.map(block => [block.id, block.data]));
-  if (value.figures.length !== dataBlocks.length || expected.size !== dataBlocks.length ||
-      value.figures.some(binding => expected.get(binding.blockId)?.datasetId !== binding.datasetId)) {
+  const expected = new Map(dataBlocks.map((block) => [block.id, block.data]));
+  if (
+    value.figures.length !== dataBlocks.length ||
+    expected.size !== dataBlocks.length ||
+    value.figures.some((binding) => expected.get(binding.blockId)?.datasetId !== binding.datasetId)
+  ) {
     throw new Error(`${owner} frozen dataset figures do not match its blocks`);
   }
   const resolve = createDatasetFigureResolver(value);
   for (const block of dataBlocks) {
-    const binding = value.figures.find(item => item.blockId === block.id);
+    const binding = value.figures.find((item) => item.blockId === block.id);
     if (!binding) throw new Error(`${owner} has an unfrozen data figure`);
     if ("withdrawn" in binding) continue;
     if (block.data.version.mode === "pinned" && binding.releaseId !== block.data.version.releaseId) {

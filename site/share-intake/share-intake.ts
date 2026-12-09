@@ -5,7 +5,11 @@ import type { ExpiredReservation, LimitAction, LimitResult } from "./rate-limit"
 export const MAX_BODY_BYTES = 8 * 1024;
 export const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const DEFAULT_ORIGIN = "https://njpbs.org";
-const ROUTES = { "/config": "ugcGetConfig", "/start": "ugcStartSubmission", "/complete": "ugcCompleteSubmission" } as const;
+const ROUTES = {
+  "/config": "ugcGetConfig",
+  "/start": "ugcStartSubmission",
+  "/complete": "ugcCompleteSubmission",
+} as const;
 
 export interface LimitStub {
   apply(input: LimitAction): Promise<LimitResult>;
@@ -53,14 +57,19 @@ function json(payload: Record<string, unknown>, status: number, headers: Record<
 }
 
 function refusal(admission: Extract<LimitResult, { allowed: false }>, headers: Record<string, string>): Response {
-  return json("error" in admission ? { error: admission.error } : { error: "rate_limited", retryAfter: admission.retryAfter }, 429, headers);
+  return json(
+    "error" in admission ? { error: admission.error } : { error: "rate_limited", retryAfter: admission.retryAfter },
+    429,
+    headers,
+  );
 }
 
 function configuredBase(env: Env): string | null {
   if (!env.FUNCTIONS_BASE_URL) return null;
   try {
     const url = new URL(env.FUNCTIONS_BASE_URL);
-    if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) return null;
+    if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash)
+      return null;
     return url.href.endsWith("/") ? url.href : `${url.href}/`;
   } catch {
     return null;
@@ -98,9 +107,7 @@ async function readJson(request: Request): Promise<Record<string, unknown> | "to
   }
   try {
     const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
-      : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
   }
@@ -140,7 +147,7 @@ async function forward(
   }
   try {
     const res = await deps.fetch(new URL(endpoint, base).href, init);
-    if (res.status < 200 || res.status >= 600 || res.status >= 300 && res.status < 400) return null;
+    if (res.status < 200 || res.status >= 600 || (res.status >= 300 && res.status < 400)) return null;
     const payload: unknown = await res.json();
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
     return { status: res.status, payload: payload as Record<string, unknown> };
@@ -152,29 +159,54 @@ async function forward(
 }
 
 async function reconcileReservations(
-  reservations: ExpiredReservation[], env: Env, deps: HandleDeps, base: string, ip: string,
+  reservations: ExpiredReservation[],
+  env: Env,
+  deps: HandleDeps,
+  base: string,
+  ip: string,
 ): Promise<boolean> {
-  const results = await Promise.all(reservations.map(async (reservation) => {
-    try {
-      const claim = await limit(env, { action: "claim_reconcile", ...reservation, now: deps.now() });
-      if (!claim.allowed || !claim.reconciliation) return false;
-      const result = await forward(ROUTES["/complete"], {
-        requestId: reservation.requestId, submissionId: reservation.submissionId,
-      }, ip, reservation.ipHash, base, env.CMS_EDGE_ORIGIN_SECRET!, deps, claim.reconciliation.leaseUntil, true);
-      const bytes = result?.payload.quotaBytes;
-      if (result?.status !== 200 || !Number.isSafeInteger(bytes) || (bytes as number) < 0) return false;
-      const settled = await limit(env, { action: "reconcile", ...reservation, bytes: bytes as number,
-        leaseUntil: claim.reconciliation.leaseUntil, now: deps.now() });
-      return settled.allowed;
-    } catch {
-      return false;
-    }
-  }));
+  const results = await Promise.all(
+    reservations.map(async (reservation) => {
+      try {
+        const claim = await limit(env, { action: "claim_reconcile", ...reservation, now: deps.now() });
+        if (!claim.allowed || !claim.reconciliation) return false;
+        const result = await forward(
+          ROUTES["/complete"],
+          {
+            requestId: reservation.requestId,
+            submissionId: reservation.submissionId,
+          },
+          ip,
+          reservation.ipHash,
+          base,
+          env.CMS_EDGE_ORIGIN_SECRET!,
+          deps,
+          claim.reconciliation.leaseUntil,
+          true,
+        );
+        const bytes = result?.payload.quotaBytes;
+        if (result?.status !== 200 || !Number.isSafeInteger(bytes) || (bytes as number) < 0) return false;
+        const settled = await limit(env, {
+          action: "reconcile",
+          ...reservation,
+          bytes: bytes as number,
+          leaseUntil: claim.reconciliation.leaseUntil,
+          now: deps.now(),
+        });
+        return settled.allowed;
+      } catch {
+        return false;
+      }
+    }),
+  );
   return results.some(Boolean);
 }
 
 function validId(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  return (
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+  );
 }
 
 export async function handleShareIntake(request: Request, env: Env, deps: HandleDeps): Promise<Response> {
@@ -189,7 +221,14 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
 
   const hostname = allowedTurnstileHostname(env);
   const base = configuredBase(env);
-  if (!hostname || !base || !env.CMS_EDGE_ORIGIN_SECRET || !env.IP_HASH_SALT || !env.RATE_LIMITER || !env.TURNSTILE_SECRET) {
+  if (
+    !hostname ||
+    !base ||
+    !env.CMS_EDGE_ORIGIN_SECRET ||
+    !env.IP_HASH_SALT ||
+    !env.RATE_LIMITER ||
+    !env.TURNSTILE_SECRET
+  ) {
     return json({ error: "misconfigured" }, 500, responseHeaders);
   }
   const ip = request.headers.get("CF-Connecting-IP") || "";
@@ -207,9 +246,11 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
       cache.payload = result.payload;
       cache.expiresAt = now + 60_000;
     }
-    return json(result.payload, result.status, result.status === 200
-      ? { ...responseHeaders, "Cache-Control": "public, max-age=60" }
-      : responseHeaders);
+    return json(
+      result.payload,
+      result.status,
+      result.status === 200 ? { ...responseHeaders, "Cache-Control": "public, max-age=60" } : responseHeaders,
+    );
   }
 
   const body = await readJson(request);
@@ -226,7 +267,7 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
     }
     if ((size as number) > MAX_FILE_BYTES) return json({ error: "too_large" }, 413, responseHeaders);
     const token = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
-    if (!await verifyTurnstile(token, env.TURNSTILE_SECRET, ip, hostname, SHARE_TURNSTILE_ACTION, deps)) {
+    if (!(await verifyTurnstile(token, env.TURNSTILE_SECRET, ip, hostname, SHARE_TURNSTILE_ACTION, deps))) {
       return json({ error: "turnstile" }, 403, responseHeaders);
     }
 
@@ -242,7 +283,7 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
     // Each successful reconciliation removes a candidate; failed origin calls
     // keep their charge and lease, so the loop cannot repeat a failed batch.
     while (!admission.allowed && "reservations" in admission && admission.reservations?.length) {
-      if (!await reconcileReservations(admission.reservations, env, deps, base, ip)) break;
+      if (!(await reconcileReservations(admission.reservations, env, deps, base, ip))) break;
       try {
         admission = await limit(env, { action: "reserve", requestId, ipHash, bytes: size as number, now: deps.now() });
       } catch {
@@ -254,14 +295,21 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
     const result = await forward(ROUTES[path], body, ip, ipHash, base, env.CMS_EDGE_ORIGIN_SECRET, deps);
     if (!result) return json({ error: "upstream" }, 502, responseHeaders);
     if (result.status >= 400) {
-      if (!admission.existing) await limit(env, { action: "cancel", requestId, ipHash, now: deps.now() }).catch(() => {});
+      if (!admission.existing)
+        await limit(env, { action: "cancel", requestId, ipHash, now: deps.now() }).catch(() => {});
       return json(result.payload, result.status, responseHeaders);
     }
     if (typeof result.payload.submissionId !== "string" || !result.payload.submissionId) {
       return json({ error: "upstream" }, 502, responseHeaders);
     }
     try {
-      const accepted = await limit(env, { action: "accept", requestId, ipHash, submissionId: result.payload.submissionId, now: deps.now() });
+      const accepted = await limit(env, {
+        action: "accept",
+        requestId,
+        ipHash,
+        submissionId: result.payload.submissionId,
+        now: deps.now(),
+      });
       if (!accepted.allowed) return json({ error: "upstream" }, 502, responseHeaders);
     } catch {
       return json({ error: "upstream" }, 502, responseHeaders);
@@ -275,7 +323,11 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
   let completion: { attempt: number; leaseUntil: number };
   try {
     const admission = await limit(env, {
-      action: "claim_complete", requestId: body.requestId, ipHash, submissionId: body.submissionId, now: deps.now(),
+      action: "claim_complete",
+      requestId: body.requestId,
+      ipHash,
+      submissionId: body.submissionId,
+      now: deps.now(),
     });
     if (!admission.allowed) return refusal(admission, responseHeaders);
     if (!admission.completion) return json({ error: "upstream" }, 502, responseHeaders);
@@ -283,11 +335,28 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
   } catch {
     return json({ error: "upstream" }, 502, responseHeaders);
   }
-  const result = await forward(ROUTES["/complete"], body, ip, ipHash, base, env.CMS_EDGE_ORIGIN_SECRET, deps, completion.leaseUntil);
-  const retryable = !result || result.status >= 500 || result.status === 404 && result.payload.error === "missing_upload";
+  const result = await forward(
+    ROUTES["/complete"],
+    body,
+    ip,
+    ipHash,
+    base,
+    env.CMS_EDGE_ORIGIN_SECRET,
+    deps,
+    completion.leaseUntil,
+  );
+  const retryable =
+    !result || result.status >= 500 || (result.status === 404 && result.payload.error === "missing_upload");
   if (retryable) {
     try {
-      await limit(env, { action: "retry_complete", requestId: body.requestId, ipHash, submissionId: body.submissionId, attempt: completion.attempt, now: deps.now() });
+      await limit(env, {
+        action: "retry_complete",
+        requestId: body.requestId,
+        ipHash,
+        submissionId: body.submissionId,
+        attempt: completion.attempt,
+        now: deps.now(),
+      });
     } catch {
       return json({ error: "upstream" }, 502, responseHeaders);
     }
@@ -295,13 +364,29 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
   if (!result) return json({ error: "upstream" }, 502, responseHeaders);
   if (!retryable) {
     const uploaded = result.status >= 200 && result.status < 300 && result.payload.ok === true;
-    const releaseSlot = uploaded || (result.status === 422 && result.payload.error === "rejected_file") ||
+    const releaseSlot =
+      uploaded ||
+      (result.status === 422 && result.payload.error === "rejected_file") ||
       (result.status === 410 && result.payload.error === "expired");
     // The origin outcome is definitive even when this bookkeeping RPC fails.
-    await limit(env, { action: "complete", requestId: body.requestId, ipHash, submissionId: body.submissionId,
-      attempt: completion.attempt, releaseSlot, uploaded, now: deps.now() }).catch(() => {});
+    await limit(env, {
+      action: "complete",
+      requestId: body.requestId,
+      ipHash,
+      submissionId: body.submissionId,
+      attempt: completion.attempt,
+      releaseSlot,
+      uploaded,
+      now: deps.now(),
+    }).catch(() => {});
     if (releaseSlot && !uploaded) {
-      await reconcileReservations([{ requestId: body.requestId, ipHash, submissionId: body.submissionId }], env, deps, base, ip);
+      await reconcileReservations(
+        [{ requestId: body.requestId, ipHash, submissionId: body.submissionId }],
+        env,
+        deps,
+        base,
+        ip,
+      );
     }
   }
   return json(result.payload, result.status, responseHeaders);

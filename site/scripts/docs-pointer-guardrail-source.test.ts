@@ -69,10 +69,7 @@ const resolvedFiles = new Map<string, boolean>();
 // A doc-relative link and a repo-relative code span are both legitimate, so a
 // pointer counts as resolved if either reading finds a file.
 function resolvesInRepo(pointer: string, fromFile: string): boolean {
-  const candidates = [
-    resolve(repoRoot, pointer.replace(/^\/+/, "")),
-    resolve(dirname(fromFile), pointer),
-  ];
+  const candidates = [resolve(repoRoot, pointer.replace(/^\/+/, "")), resolve(dirname(fromFile), pointer)];
   return candidates.some((abs) => {
     if (!abs.startsWith(repoRoot)) return false;
     if (!resolvedFiles.has(abs)) {
@@ -86,10 +83,7 @@ function resolvesInRepo(pointer: string, fromFile: string): boolean {
 // segments makes the pointer resolve, and null when the target is simply not in
 // this repo. The prefix keeps any leading slash the pointer had, so the
 // remediation names a string the document actually contains.
-export function checkoutPrefix(
-  pointer: string,
-  fromFile: string,
-): { prefix: string; target: string } | null {
+export function checkoutPrefix(pointer: string, fromFile: string): { prefix: string; target: string } | null {
   const leadingSlash = pointer.startsWith("/") ? "/" : "";
   const segments = pointer.replace(/^\/+/, "").split("/");
   for (let i = 1; i < segments.length; i++) {
@@ -106,10 +100,7 @@ export function checkoutPrefix(
 // #571 rule already owns. `docs` is the only base tried; see the header for why.
 const WRONG_BASE = "docs";
 
-export function wrongBasePointer(
-  pointer: string,
-  fromFile: string,
-): { base: string; target: string } | null {
+export function wrongBasePointer(pointer: string, fromFile: string): { base: string; target: string } | null {
   // Absolute, dot-relative and home-relative pointers already say where they
   // start from, so re-rooting them under docs/ would be inventing a reading the
   // document did not ask for.
@@ -191,8 +182,7 @@ function scanDocs(): string[] {
 }
 
 // Both citation forms the docs use: a backticked path and a markdown link.
-const POINTER =
-  /(?:`([^`\n]+?\.md)`|\]\(([^)\s]+?\.md)(?:#[^)]*)?\))/g;
+const POINTER = /(?:`([^`\n]+?\.md)`|\]\(([^)\s]+?\.md)(?:#[^)]*)?\))/g;
 
 function pointersIn(source: string): string[] {
   const found: string[] = [];
@@ -227,9 +217,7 @@ describe("docs pointer guardrail (#571)", () => {
 
     expect(
       findings,
-      findings.length
-        ? `Docs cite in-repo files through a checkout name:\n  ${findings.join("\n  ")}`
-        : "",
+      findings.length ? `Docs cite in-repo files through a checkout name:\n  ${findings.join("\n  ")}` : "",
     ).toEqual([]);
   });
 
@@ -250,9 +238,7 @@ describe("docs pointer guardrail (#571)", () => {
 
     expect(
       findings,
-      findings.length
-        ? `Docs cite files relative to the wrong base:\n  ${findings.join("\n  ")}`
-        : "",
+      findings.length ? `Docs cite files relative to the wrong base:\n  ${findings.join("\n  ")}` : "",
     ).toEqual([]);
   });
 
@@ -268,9 +254,7 @@ describe("docs pointer guardrail (#571)", () => {
 
     expect(
       findings,
-      findings.length
-        ? `Docs print machine-local absolute paths:\n  ${findings.join("\n  ")}`
-        : "",
+      findings.length ? `Docs print machine-local absolute paths:\n  ${findings.join("\n  ")}` : "",
     ).toEqual([]);
   });
 
@@ -290,24 +274,16 @@ describe("docs pointer guardrail (#571)", () => {
     });
     // An absolute path is the same mistake behind a longer prefix, and the
     // reported prefix has to keep its leading slash to match the document.
-    expect(
-      checkoutPrefix("/home/developer/projects/njpbs-site-pbs-wiki/site/README.md", from),
-    ).toEqual({
+    expect(checkoutPrefix("/home/developer/projects/njpbs-site-pbs-wiki/site/README.md", from)).toEqual({
       prefix: "/home/developer/projects/njpbs-site-pbs-wiki",
       target: "site/README.md",
     });
     // Genuinely external: no suffix of this resolves here, so it is left alone.
-    expect(
-      checkoutPrefix("confluence/5343868_roles-and-permissions.md", from),
-    ).toBeNull();
+    expect(checkoutPrefix("confluence/5343868_roles-and-permissions.md", from)).toBeNull();
     // Both citation forms have to be seen. Markdown links are lychee's job too;
     // a backticked path is this scan's alone.
-    expect(pointersIn("see `site/README.md` for the zone")).toEqual([
-      "site/README.md",
-    ]);
-    expect(pointersIn("see [the zone](../../site/README.md)")).toEqual([
-      "../../site/README.md",
-    ]);
+    expect(pointersIn("see `site/README.md` for the zone")).toEqual(["site/README.md"]);
+    expect(pointersIn("see [the zone](../../site/README.md)")).toEqual(["../../site/README.md"]);
   });
 
   // Same reasoning for the #869 widenings: both scans are green on this tree, so
@@ -322,13 +298,9 @@ describe("docs pointer guardrail (#571)", () => {
       target: "docs/requirements/compliance-matrix.md",
     });
     // Already correct from the repo root: not this rule's business.
-    expect(
-      wrongBasePointer("docs/requirements/compliance-matrix.md", from),
-    ).toBeNull();
+    expect(wrongBasePointer("docs/requirements/compliance-matrix.md", from)).toBeNull();
     // Nothing under docs/ answers to this, so it is external and left alone.
-    expect(
-      wrongBasePointer("confluence/5343868_roles-and-permissions.md", from),
-    ).toBeNull();
+    expect(wrongBasePointer("confluence/5343868_roles-and-permissions.md", from)).toBeNull();
     // A pointer that says where it starts from is taken at its word.
     expect(wrongBasePointer("../transition-assets.md", from)).toBeNull();
     expect(wrongBasePointer("~/njpbs-research/synthesis/site-spec.md", from)).toBeNull();
@@ -336,12 +308,8 @@ describe("docs pointer guardrail (#571)", () => {
     // A code span standing in prose is a pointer; the same span used as a link
     // label is not, because the href beside it is what a reader follows and
     // lychee already resolves that.
-    expect(proseCodeSpanPointersIn("the inventory (`transition-assets.md`)")).toEqual([
-      "transition-assets.md",
-    ]);
-    expect(
-      proseCodeSpanPointersIn("sourced to [`transition-assets.md`](../transition-assets.md)"),
-    ).toEqual([]);
+    expect(proseCodeSpanPointersIn("the inventory (`transition-assets.md`)")).toEqual(["transition-assets.md"]);
+    expect(proseCodeSpanPointersIn("sourced to [`transition-assets.md`](../transition-assets.md)")).toEqual([]);
   });
 
   it("catches a machine-local path at any extension (#869)", () => {
@@ -354,9 +322,9 @@ describe("docs pointer guardrail (#571)", () => {
     expect(isMachineLocalPointer("cd /home/user && ls")).toBe(false);
 
     // The extraction has to see spans the `.md` pattern never collects.
-    expect(
-      machineLocalPointersIn("run it from `/home/developer/projects/cjs2026/firebase.json`"),
-    ).toEqual(["/home/developer/projects/cjs2026/firebase.json"]);
+    expect(machineLocalPointersIn("run it from `/home/developer/projects/cjs2026/firebase.json`")).toEqual([
+      "/home/developer/projects/cjs2026/firebase.json",
+    ]);
     expect(machineLocalPointersIn("run it from `functions/index.ts`")).toEqual([]);
   });
 
@@ -364,9 +332,7 @@ describe("docs pointer guardrail (#571)", () => {
     // The quiet way for this guardrail to die is the pointer pattern drifting
     // out of step with how the docs cite things: every file still gets read,
     // nothing matches, and a silent zero reads exactly like a clean tree.
-    const withoutPointers = scanDocs().filter(
-      (file) => pointersIn(readFileSync(file, "utf8")).length === 0,
-    );
+    const withoutPointers = scanDocs().filter((file) => pointersIn(readFileSync(file, "utf8")).length === 0);
 
     expect(
       withoutPointers.length,

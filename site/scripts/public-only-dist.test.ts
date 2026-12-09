@@ -32,8 +32,6 @@ describe("PUBLIC_ONLY dist shape", () => {
       return;
     }
 
-    expect(existsSync(join(distDir, "admin", "docs", "index.html"))).toBe(
-      false,
-    );
+    expect(existsSync(join(distDir, "admin", "docs", "index.html"))).toBe(false);
   });
 });

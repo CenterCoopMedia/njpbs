@@ -97,19 +97,10 @@ export function categorizeDesignToken(name: string): DesignTokenCategory {
   if (name.startsWith("radius-") || name.startsWith("focus-")) {
     return "Shape and focus";
   }
-  if (
-    name === "wrap" ||
-    name === "gutter" ||
-    name.startsWith("space-") ||
-    name.startsWith("target-")
-  ) {
+  if (name === "wrap" || name === "gutter" || name.startsWith("space-") || name.startsWith("target-")) {
     return "Layout and spacing";
   }
-  if (
-    name.startsWith("font-") ||
-    name.startsWith("heading-") ||
-    name.startsWith("number-")
-  ) {
+  if (name.startsWith("font-") || name.startsWith("heading-") || name.startsWith("number-")) {
     return "Typography";
   }
   if (COMPONENT_COLOR_PREFIXES.some((prefix) => name.startsWith(prefix))) {
@@ -151,10 +142,8 @@ export function groupDesignTokens(tokens: readonly DesignToken[]) {
   })).filter((group) => group.tokens.length > 0);
 }
 
-const MARK_AVOID =
-  "Do not recolor, stretch, crop, rotate, or rebuild the mark from text.";
-const TOPIC_ART_AVOID =
-  "Do not use as evidence of a specific event, person, or location.";
+const MARK_AVOID = "Do not recolor, stretch, crop, rotate, or rebuild the mark from text.";
+const TOPIC_ART_AVOID = "Do not use as evidence of a specific event, person, or location.";
 
 const SPOTLIGHT_TOPICS = [
   ["about", "About NJ Spotlight News"],
@@ -227,10 +216,18 @@ export const DESIGN_ASSETS: readonly DesignAsset[] = [
     avoid: "Do not recolor, crop or stretch. Do not replace the NJ PBS station mark.",
   },
   {
-    id: "nj-decides-2026-reversed", name: "NJ Decides 2026 reversed", alt: NJ_DECIDES_LOGO.alt,
-    path: NJ_DECIDES_LOGO.reversedSrc, width: NJ_DECIDES_LOGO.width, height: NJ_DECIDES_LOGO.height,
-    background: "dark", format: NJ_DECIDES_LOGO.format, group: "Topic and campaign art",
-    status: "production", version: "2026-10-26", use: "Election identity for dark backgrounds. Staff can choose a Media library override.",
+    id: "nj-decides-2026-reversed",
+    name: "NJ Decides 2026 reversed",
+    alt: NJ_DECIDES_LOGO.alt,
+    path: NJ_DECIDES_LOGO.reversedSrc,
+    width: NJ_DECIDES_LOGO.width,
+    height: NJ_DECIDES_LOGO.height,
+    background: "dark",
+    format: NJ_DECIDES_LOGO.format,
+    group: "Topic and campaign art",
+    status: "production",
+    version: "2026-10-26",
+    use: "Election identity for dark backgrounds. Staff can choose a Media library override.",
     avoid: "Do not recolor, crop or stretch. Do not replace the NJ PBS station mark.",
   },
   {
@@ -353,9 +350,7 @@ export const DESIGN_ASSETS: readonly DesignAsset[] = [
     width: 640,
     height: 360,
   })),
-  ...SPOTLIGHT_TOPICS.filter(([slug]) =>
-    SPOTLIGHT_ROTATION_TOPICS.has(slug),
-  ).map(([slug, label]) => ({
+  ...SPOTLIGHT_TOPICS.filter(([slug]) => SPOTLIGHT_ROTATION_TOPICS.has(slug)).map(([slug, label]) => ({
     id: `spotlight-${slug}-02`,
     name: `${label} topic artwork — alternate 2`,
     group: "Topic and campaign art" as const,
@@ -477,8 +472,7 @@ const FONT_FILES = [
   ["black", "PBS Sans Black", "/brand/fonts/PBSSans-Black.woff2", 900],
 ] as const;
 
-export const DESIGN_FONT_ASSETS: readonly DesignFontAsset[] = FONT_FILES.map(
-  ([id, name, path, weight]) => ({
+export const DESIGN_FONT_ASSETS: readonly DesignFontAsset[] = FONT_FILES.map(([id, name, path, weight]) => ({
   id: `pbs-sans-${id}`,
   name,
   path,
@@ -487,5 +481,4 @@ export const DESIGN_FONT_ASSETS: readonly DesignFontAsset[] = FONT_FILES.map(
   version: "baseline",
   use: "Media-hosted font file; no source-distribution license is granted. Use the existing PBS Sans family declarations rather than creating a second font stack.",
   weight,
-  }),
-);
+}));

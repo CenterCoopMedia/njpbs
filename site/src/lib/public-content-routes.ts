@@ -1,5 +1,10 @@
 import { isServerMintableSlugShape } from "../../../packages/content-core/src/post-slugs.ts";
-export { isPostRouteSlug, isSpanishPostSlug, postRoutePath as postPublicPath, postSlugForPath } from "../../../packages/content-core/src/post-slugs.ts";
+export {
+  isPostRouteSlug,
+  isSpanishPostSlug,
+  postRoutePath as postPublicPath,
+  postSlugForPath,
+} from "../../../packages/content-core/src/post-slugs.ts";
 import { publicRouteBaseForRecordKind } from "../../../packages/content-core/src/public-record-kinds.ts";
 
 // The public Post route base and the exact slug shape the server can mint.

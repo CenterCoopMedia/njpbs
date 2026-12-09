@@ -20,18 +20,12 @@ const normalizeRel = (rel: string): string => rel.replaceAll("\\", "/");
 
 const isIndexedPath = (rel: string): boolean => {
   const segments = rel.split("/");
-  return (
-    rel.endsWith(".html") &&
-    !segments.includes("prototype") &&
-    !segments.includes("wiki")
-  );
+  return rel.endsWith(".html") && !segments.includes("prototype") && !segments.includes("wiki");
 };
 
-const JSON_LD =
-  /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g;
+const JSON_LD = /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g;
 
-const blocksIn = (html: string): unknown[] =>
-  [...html.matchAll(JSON_LD)].map((m) => JSON.parse(m[1]));
+const blocksIn = (html: string): unknown[] => [...html.matchAll(JSON_LD)].map((m) => JSON.parse(m[1]));
 
 describe("indexed pages carry valid structured data (#222)", () => {
   it("dist/ exists — run a build first", () => {
@@ -43,13 +37,9 @@ describe("indexed pages carry valid structured data (#222)", () => {
   // and which may emit no indexed page at all. Zero indexed pages is a legal
   // shape for the second; an empty dist is not legal for either.
   const all = existsSync(distDir)
-    ? (readdirSync(distDir, { recursive: true }) as string[])
-        .map(normalizeRel)
-        .filter(isIndexedPath)
+    ? (readdirSync(distDir, { recursive: true }) as string[]).map(normalizeRel).filter(isIndexedPath)
     : [];
-  const indexed = all.filter(
-    (rel) => !htmlDeclaresNoindex(readFileSync(join(distDir, rel), "utf8")),
-  );
+  const indexed = all.filter((rel) => !htmlDeclaresNoindex(readFileSync(join(distDir, rel), "utf8")));
   const noindexed = all.filter((rel) => !indexed.includes(rel));
 
   it("build emitted pages", () => {
@@ -68,9 +58,9 @@ describe("indexed pages carry valid structured data (#222)", () => {
     it(`${page} carries a parseable BreadcrumbList`, () => {
       const html = readFileSync(join(distDir, page), "utf8");
       const blocks = blocksIn(html);
-      const crumbs = blocks.filter(
-        (b) => (b as { "@type": string })["@type"] === "BreadcrumbList",
-      ) as Array<{ itemListElement: Array<{ item: string }> }>;
+      const crumbs = blocks.filter((b) => (b as { "@type": string })["@type"] === "BreadcrumbList") as Array<{
+        itemListElement: Array<{ item: string }>;
+      }>;
       expect(crumbs).toHaveLength(1);
       for (const item of crumbs[0].itemListElement) {
         expect(item.item.startsWith("https://njpbs.org/")).toBe(true);
@@ -78,9 +68,7 @@ describe("indexed pages carry valid structured data (#222)", () => {
       // The trail must advertise the same URL as the page's canonical tag —
       // an alias route (/donate/ canonicalizes to /give/) otherwise hands
       // crawlers two disagreeing signals on the same indexed duplicate.
-      const canonical = html.match(
-        /<link rel="canonical" href="([^"]*)"\s*\/?>/,
-      )?.[1];
+      const canonical = html.match(/<link rel="canonical" href="([^"]*)"\s*\/?>/)?.[1];
       const last = crumbs[0].itemListElement.at(-1);
       expect(last?.item).toBe(canonical);
     });

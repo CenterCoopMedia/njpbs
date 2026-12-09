@@ -12,14 +12,8 @@ import {
 } from "./schedule-timeline.ts";
 import { readNowNextDays } from "./schedule-now-next-dom.ts";
 import type { ScheduleDay } from "../../../packages/content-core/src/schedule-now-next.ts";
-import {
-  resolveScheduleClock,
-  scheduleDateKey,
-} from "./schedule-view.ts";
-import {
-  matchesScheduleSearch,
-  normalizeScheduleSearchText,
-} from "./schedule-search.ts";
+import { resolveScheduleClock, scheduleDateKey } from "./schedule-view.ts";
+import { matchesScheduleSearch, normalizeScheduleSearchText } from "./schedule-search.ts";
 
 export interface ScheduleScrollTarget {
   readonly date: string;
@@ -47,11 +41,7 @@ export interface ScheduleToolbarStickyState {
   readonly toolbarHeight: number;
 }
 
-export function resolveInitialScheduleDate(
-  dates: readonly string[],
-  search: string,
-  realNow: Date,
-): string | null {
+export function resolveInitialScheduleDate(dates: readonly string[], search: string, realNow: Date): string | null {
   const first = dates[0] ?? null;
   if (!first) return null;
 
@@ -79,10 +69,7 @@ export function activateInitialScheduleState(
   if (dates.length === 0) return false;
 
   const mockTime = new URLSearchParams(search).get("mock-time");
-  return activateExpiredScheduleWindow(
-    root,
-    resolveScheduleClock(realNow, mockTime),
-  );
+  return activateExpiredScheduleWindow(root, resolveScheduleClock(realNow, mockTime));
 }
 
 export function activateScheduleDay(root: HTMLElement, date: string): boolean {
@@ -98,9 +85,7 @@ export function activateScheduleDay(root: HTMLElement, date: string): boolean {
     return false;
   }
 
-  const panel = template.content.querySelector<HTMLElement>(
-    `[data-schedule-day-panel][data-schedule-date="${date}"]`,
-  );
+  const panel = template.content.querySelector<HTMLElement>(`[data-schedule-day-panel][data-schedule-date="${date}"]`);
   const label = template.dataset.scheduleDateLabel;
   const programCount = template.dataset.scheduleCount;
   if (!panel || !label || !programCount) return false;
@@ -124,10 +109,7 @@ export function activateScheduleDay(root: HTMLElement, date: string): boolean {
   return true;
 }
 
-export function activateExpiredScheduleWindow(
-  root: HTMLElement,
-  at: Date,
-): boolean {
+export function activateExpiredScheduleWindow(root: HTMLElement, at: Date): boolean {
   const host = root.querySelector<HTMLElement>("[data-schedule-panel-host]");
   const panel = host?.querySelector<HTMLElement>("[data-schedule-day-panel]");
   const dateLabel = root.querySelector<HTMLElement>("[data-schedule-active-date]");
@@ -176,11 +158,7 @@ export function activateExpiredScheduleWindow(
   return true;
 }
 
-export function updateScheduleNowLine(
-  root: HTMLElement,
-  activeDate: string,
-  at: Date,
-): boolean {
+export function updateScheduleNowLine(root: HTMLElement, activeDate: string, at: Date): boolean {
   updateScheduleGridNow(root, activeDate, at);
   const line = root.querySelector<HTMLElement>("[data-schedule-now-line]");
   if (!line) return false;
@@ -276,10 +254,15 @@ export function buildScheduleGrid(root: HTMLElement): boolean {
   callsign.textContent = "WNJT";
   channel.append(channelName, callsign);
 
-  const primetime = element("div", "schedule-grid__primetime", {
-    "data-schedule-grid-primetime": "",
-    "aria-hidden": "true",
-  }, { start: primeStart, span: primeEnd - primeStart });
+  const primetime = element(
+    "div",
+    "schedule-grid__primetime",
+    {
+      "data-schedule-grid-primetime": "",
+      "aria-hidden": "true",
+    },
+    { start: primeStart, span: primeEnd - primeStart },
+  );
 
   const row = element("ol", "schedule-grid__row", { "aria-label": "NJ PBS broadcast, WNJT" });
   buildScheduleRows(day.entries).forEach(({ listing, startMinute, durationMinutes }, index) => {
@@ -329,9 +312,7 @@ export function updateScheduleGridNow(root: HTMLElement, activeDate: string, at:
   const grid = root.querySelector<HTMLElement>("[data-schedule-panel-host] [data-schedule-grid]");
   const line = grid?.querySelector<HTMLElement>("[data-schedule-grid-now-line]");
   if (!grid || !line) return false;
-  const minute = scheduleDateKey(at) === activeDate
-    ? easternStartMinute(at.toISOString())
-    : Number.NaN;
+  const minute = scheduleDateKey(at) === activeDate ? easternStartMinute(at.toISOString()) : Number.NaN;
   const isToday = Number.isFinite(minute);
   line.hidden = !isToday;
   if (isToday) line.style.setProperty("--schedule-grid-start", minute.toFixed(1));
@@ -354,14 +335,13 @@ export function scrollScheduleGrid(root: HTMLElement, target: "now" | "primetime
   if (root.dataset.scheduleView !== "grid") return false;
   const grid = root.querySelector<HTMLElement>("[data-schedule-panel-host] [data-schedule-grid]");
   if (!grid) return false;
-  const channelWidth = grid.querySelector<HTMLElement>(".schedule-grid__channel")
-    ?.getBoundingClientRect().width ?? 0;
+  const channelWidth = grid.querySelector<HTMLElement>(".schedule-grid__channel")?.getBoundingClientRect().width ?? 0;
   const view = grid.clientWidth - channelWidth;
   // Distance of an element from the left of the time area, in scroll units.
-  const offset = (element: HTMLElement | null) => element
-    ? grid.scrollLeft + element.getBoundingClientRect().left -
-      grid.getBoundingClientRect().left - channelWidth
-    : null;
+  const offset = (element: HTMLElement | null) =>
+    element
+      ? grid.scrollLeft + element.getBoundingClientRect().left - grid.getBoundingClientRect().left - channelWidth
+      : null;
 
   let left = 0;
   if (target === "primetime") {
@@ -398,59 +378,35 @@ export function resolveJumpToNowTarget(
   return element ? { date, element } : null;
 }
 
-export function resolvePrimetimeTarget(
-  root: HTMLElement,
-  date: string,
-): ScheduleScrollTarget | null {
+export function resolvePrimetimeTarget(root: HTMLElement, date: string): ScheduleScrollTarget | null {
   if (!activateScheduleDay(root, date)) return null;
   const element = root.querySelector<HTMLElement>("[data-schedule-primetime]");
   return element ? { date, element } : null;
 }
 
-export function getScheduleScrollBehavior(
-  root: HTMLElement,
-  prefersReducedMotion: boolean,
-): ScrollBehavior {
-  const motionOff =
-    root.ownerDocument.documentElement.getAttribute("data-motion") === "off";
+export function getScheduleScrollBehavior(root: HTMLElement, prefersReducedMotion: boolean): ScrollBehavior {
+  const motionOff = root.ownerDocument.documentElement.getAttribute("data-motion") === "off";
   return prefersReducedMotion || motionOff ? "auto" : "smooth";
 }
 
-export function resolveScheduleToolbarSticky(
-  state: ScheduleToolbarStickyState,
-): boolean {
+export function resolveScheduleToolbarSticky(state: ScheduleToolbarStickyState): boolean {
   const stickyThreshold = state.headerHeight + 1;
   if (state.sentinelTop <= stickyThreshold) return true;
   if (!state.datesCollapsed) return false;
 
-  const collapsedHeightDelta = Math.max(
-    0,
-    state.expandedToolbarHeight - state.toolbarHeight,
-  );
+  const collapsedHeightDelta = Math.max(0, state.expandedToolbarHeight - state.toolbarHeight);
   return state.sentinelTop <= stickyThreshold + collapsedHeightDelta;
 }
 
-export function updateScheduleDateGridVisibility(
-  root: HTMLElement,
-  state: ScheduleDateGridVisibility,
-): boolean {
+export function updateScheduleDateGridVisibility(root: HTMLElement, state: ScheduleDateGridVisibility): boolean {
   const grid = root.querySelector<HTMLElement>("[data-schedule-date-grid]");
-  const toggle = root.querySelector<HTMLButtonElement>(
-    "[data-schedule-dates-toggle]",
-  );
+  const toggle = root.querySelector<HTMLButtonElement>("[data-schedule-dates-toggle]");
   if (!grid || !toggle) return false;
 
-  const focusWithinDates =
-    state.preserveFocusedDate &&
-    grid.contains(root.ownerDocument.activeElement);
-  const collapsed =
-    state.isDesktop &&
-    state.isSticky &&
-    !state.forceExpanded &&
-    !focusWithinDates;
+  const focusWithinDates = state.preserveFocusedDate && grid.contains(root.ownerDocument.activeElement);
+  const collapsed = state.isDesktop && state.isSticky && !state.forceExpanded && !focusWithinDates;
   const hideToggle = !state.isDesktop || !state.isSticky;
-  const moveFocusFromCollapsedDate =
-    collapsed && grid.contains(root.ownerDocument.activeElement);
+  const moveFocusFromCollapsedDate = collapsed && grid.contains(root.ownerDocument.activeElement);
 
   if (hideToggle && root.ownerDocument.activeElement === toggle) {
     const select = root.querySelector<HTMLSelectElement>("[data-schedule-day-select]");
@@ -458,14 +414,9 @@ export function updateScheduleDateGridVisibility(
     const toolbar = root.querySelector<HTMLElement>("[data-schedule-day-switcher]");
     const headingRect = heading?.getBoundingClientRect();
     const viewportHeight = root.ownerDocument.defaultView?.innerHeight ?? 0;
-    const headingIsVisible = Boolean(
-      headingRect && headingRect.bottom > 0 && headingRect.top < viewportHeight,
-    );
-    const focusTarget = !state.isDesktop && select && !select.disabled
-      ? select
-      : headingIsVisible
-        ? heading
-        : toolbar ?? heading;
+    const headingIsVisible = Boolean(headingRect && headingRect.bottom > 0 && headingRect.top < viewportHeight);
+    const focusTarget =
+      !state.isDesktop && select && !select.disabled ? select : headingIsVisible ? heading : (toolbar ?? heading);
     focusTarget?.focus({ preventScroll: true });
   }
 
@@ -477,10 +428,7 @@ export function updateScheduleDateGridVisibility(
   return collapsed;
 }
 
-export function updateScheduleSearch(
-  root: HTMLElement,
-  value: string,
-): ScheduleSearchSummary | null {
+export function updateScheduleSearch(root: HTMLElement, value: string): ScheduleSearchSummary | null {
   const input = root.querySelector<HTMLInputElement>("[data-schedule-search-input]");
   const clear = root.querySelector<HTMLButtonElement>("[data-schedule-search-clear]");
   const status = root.querySelector<HTMLElement>("[data-schedule-search-status]");
@@ -488,9 +436,7 @@ export function updateScheduleSearch(
   const results = root.querySelector<HTMLElement>("[data-schedule-search-results]");
   const groups = root.querySelector<HTMLElement>("[data-schedule-search-groups]");
   const empty = root.querySelector<HTMLElement>("[data-schedule-search-empty]");
-  const emptyCopy = root.querySelector<HTMLElement>(
-    "[data-schedule-search-empty-copy]",
-  );
+  const emptyCopy = root.querySelector<HTMLElement>("[data-schedule-search-empty-copy]");
   if (!input || !clear || !status || !host || !results || !groups || !empty || !emptyCopy) {
     return null;
   }
@@ -505,25 +451,22 @@ export function updateScheduleSearch(
   groups.replaceChildren();
   let showings = 0;
   let days = 0;
-  const templates = root.querySelectorAll<HTMLTemplateElement>(
-    "template[data-schedule-day-template]",
-  );
+  const templates = root.querySelectorAll<HTMLTemplateElement>("template[data-schedule-day-template]");
 
   for (const template of templates) {
     const date = template.dataset.scheduleDate;
     const dateLabel = template.dataset.scheduleDateLabel;
     if (!date || !dateLabel) continue;
 
-    const matches = Array.from(
-      template.content.querySelectorAll<HTMLElement>("[data-program-details]"),
-    ).filter((button) =>
-      matchesScheduleSearch(
-        {
-          title: button.dataset.programTitle ?? "",
-          episodeTitle: button.dataset.programEpisode,
-        },
-        query,
-      ),
+    const matches = Array.from(template.content.querySelectorAll<HTMLElement>("[data-program-details]")).filter(
+      (button) =>
+        matchesScheduleSearch(
+          {
+            title: button.dataset.programTitle ?? "",
+            episodeTitle: button.dataset.programEpisode,
+          },
+          query,
+        ),
     );
     if (matches.length === 0) continue;
 
@@ -579,27 +522,24 @@ export function clearScheduleSearch(root: HTMLElement): boolean {
  * when the markup or the button is missing a required piece, so the caller can
  * decline to open a dialog it would show empty.
  */
-export function populateProgramDialog(
-  dialog: HTMLDialogElement,
-  button: HTMLElement,
-): boolean {
+export function populateProgramDialog(dialog: HTMLDialogElement, button: HTMLElement): boolean {
   const title = dialog.querySelector<HTMLElement>("[data-program-dialog-title]");
   const episode = dialog.querySelector<HTMLElement>("[data-program-dialog-episode]");
   const time = dialog.querySelector<HTMLElement>("[data-program-dialog-time]");
   const meta = dialog.querySelector<HTMLElement>("[data-program-dialog-meta]");
-  const description = dialog.querySelector<HTMLElement>(
-    "[data-program-dialog-description]",
-  );
-  const episodeDescription = dialog.querySelector<HTMLElement>(
-    "[data-program-dialog-episode-description]",
-  );
-  const episodeDescriptionText = dialog.querySelector<HTMLElement>(
-    "[data-program-dialog-episode-description-text]",
-  );
+  const description = dialog.querySelector<HTMLElement>("[data-program-dialog-description]");
+  const episodeDescription = dialog.querySelector<HTMLElement>("[data-program-dialog-episode-description]");
+  const episodeDescriptionText = dialog.querySelector<HTMLElement>("[data-program-dialog-episode-description-text]");
   const programTitle = button.dataset.programTitle;
   if (
-    !title || !episode || !time || !meta || !description ||
-    !episodeDescription || !episodeDescriptionText || !programTitle
+    !title ||
+    !episode ||
+    !time ||
+    !meta ||
+    !description ||
+    !episodeDescription ||
+    !episodeDescriptionText ||
+    !programTitle
   ) {
     return false;
   }
@@ -613,23 +553,19 @@ export function populateProgramDialog(
   // deciding whether to watch tonight is asking. The series blurb stays underneath
   // for anyone meeting the show for the first time. The text lands on the inner
   // span so the sr-only label naming which paragraph is which survives the write.
-  episodeDescriptionText.textContent =
-    button.dataset.programEpisodeDescription ?? "";
+  episodeDescriptionText.textContent = button.dataset.programEpisodeDescription ?? "";
   episodeDescription.hidden = !button.dataset.programEpisodeDescription;
-  description.textContent =
-    button.dataset.programDescription ??
-    "A program description is not available in the feed.";
+  description.textContent = button.dataset.programDescription ?? "A program description is not available in the feed.";
 
   return true;
 }
 
-function findTemplate(
-  root: HTMLElement,
-  date: string,
-): HTMLTemplateElement | null {
-  return Array.from(
-    root.querySelectorAll<HTMLTemplateElement>("template[data-schedule-day-template]"),
-  ).find((template) => template.dataset.scheduleDate === date) ?? null;
+function findTemplate(root: HTMLElement, date: string): HTMLTemplateElement | null {
+  return (
+    Array.from(root.querySelectorAll<HTMLTemplateElement>("template[data-schedule-day-template]")).find(
+      (template) => template.dataset.scheduleDate === date,
+    ) ?? null
+  );
 }
 
 function buildScheduleSearchGroup(
@@ -674,21 +610,15 @@ function formatScheduleSearchSummary(showings: number, days: number): string {
 }
 
 function setScheduleShortcutsDisabled(root: HTMLElement, disabled: boolean): void {
-  root
-    .querySelectorAll<HTMLButtonElement>(
-      "[data-schedule-jump-now], [data-schedule-jump-prime]",
-    )
-    .forEach((button) => {
-      button.disabled = disabled;
-    });
+  root.querySelectorAll<HTMLButtonElement>("[data-schedule-jump-now], [data-schedule-jump-prime]").forEach((button) => {
+    button.disabled = disabled;
+  });
 }
 
 function setScheduleDayControlsDisabled(root: HTMLElement, disabled: boolean): void {
-  root
-    .querySelectorAll<HTMLButtonElement>("[data-schedule-day]")
-    .forEach((button) => {
-      button.disabled = disabled;
-    });
+  root.querySelectorAll<HTMLButtonElement>("[data-schedule-day]").forEach((button) => {
+    button.disabled = disabled;
+  });
 
   const select = root.querySelector<HTMLSelectElement>("[data-schedule-day-select]");
   if (select) select.disabled = disabled;
@@ -703,6 +633,5 @@ function setKidsUnavailableCopy(kidsEmpty: HTMLElement): void {
     return;
   }
 
-  kidsEmpty.textContent =
-    "Kids listings are temporarily unavailable. PBS Kids 24/7 livestream is still available.";
+  kidsEmpty.textContent = "Kids listings are temporarily unavailable. PBS Kids 24/7 livestream is still available.";
 }

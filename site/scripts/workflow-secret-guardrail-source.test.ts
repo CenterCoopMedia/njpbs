@@ -3,11 +3,7 @@ import { parse } from "yaml";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  findWorkflowSecretViolations,
-  workflowTriggers,
-  REMEDIATION,
-} from "../src/lib/workflow-secret-guardrail";
+import { findWorkflowSecretViolations, workflowTriggers, REMEDIATION } from "../src/lib/workflow-secret-guardrail";
 
 // Source-tree guardrail for issues #312 and #661: no repository secret may be
 // reachable from code a pull request author controls. Runs via npm run guardrails,
@@ -65,19 +61,14 @@ function describeViolation(file: string, rule: string, match: string): string {
 }
 
 describe("workflow secret guardrail (#312)", () => {
-
   it("keeps repository secrets out of pull-request-triggered workflows", () => {
     const findings = scanWorkflows().flatMap(({ file, triggers, source }) =>
-      findWorkflowSecretViolations(triggers, source).map((v) =>
-        describeViolation(file, v.rule, v.match),
-      ),
+      findWorkflowSecretViolations(triggers, source).map((v) => describeViolation(file, v.rule, v.match)),
     );
 
     expect(
       findings,
-      findings.length
-        ? `Repository secrets are reachable from PR-authored code:\n  ${findings.join("\n  ")}`
-        : "",
+      findings.length ? `Repository secrets are reachable from PR-authored code:\n  ${findings.join("\n  ")}` : "",
     ).toEqual([]);
   });
 

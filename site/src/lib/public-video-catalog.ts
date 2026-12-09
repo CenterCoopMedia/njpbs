@@ -16,16 +16,25 @@ type CatalogVideo = { slug: string; premieredOn: string | null };
  * Keep the newest videos per program (premiere date, then `tie`), using the largest per-program limit that keeps
  * the index, program and video pages within MAX_CATALOG_PAGES. Undefined when one video per program does not fit.
  */
-export function fitCatalogPages<P extends { episodes: CatalogVideo[] }>(programs: P[],
-    tie: (video: P["episodes"][number]) => string = video => video.slug): P[] | undefined {
+export function fitCatalogPages<P extends { episodes: CatalogVideo[] }>(
+  programs: P[],
+  tie: (video: P["episodes"][number]) => string = (video) => video.slug,
+): P[] | undefined {
   type V = P["episodes"][number];
-  const date = (video: V) => catalogDate(video.premieredOn) ? video.premieredOn : "";
+  const date = (video: V) => (catalogDate(video.premieredOn) ? video.premieredOn : "");
   for (let limit = MAX_PROGRAM_VIDEOS; limit > 0; limit -= 1) {
     const pages = 1 + programs.reduce((sum, program) => sum + 1 + Math.min(program.episodes.length, limit), 0);
     if (pages > MAX_CATALOG_PAGES) continue;
-    return programs.map(program => ({ ...program, episodes: [...program.episodes]
-      .sort((a, b) => date(b).localeCompare(date(a)) || (tie(a) < tie(b) ? -1 : tie(a) > tie(b) ? 1 : 0))
-      .slice(0, limit).sort((a, b) => a.slug.localeCompare(b.slug, "en")) }) as P);
+    return programs.map(
+      (program) =>
+        ({
+          ...program,
+          episodes: [...program.episodes]
+            .sort((a, b) => date(b).localeCompare(date(a)) || (tie(a) < tie(b) ? -1 : tie(a) > tie(b) ? 1 : 0))
+            .slice(0, limit)
+            .sort((a, b) => a.slug.localeCompare(b.slug, "en")),
+        }) as P,
+    );
   }
   return undefined;
 }
@@ -71,7 +80,8 @@ export function catalogCaptionLanguage(value: unknown): value is string {
 
 export function catalogRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown> : undefined;
+    ? (value as Record<string, unknown>)
+    : undefined;
 }
 
 function mapWindow(value: unknown): AssetAvailabilityWindow | null | undefined {
@@ -106,11 +116,7 @@ function validCalendarDate(value: string): string | null {
   const t = Date.parse(trimmed);
   if (!Number.isFinite(t)) return null;
   const d = new Date(t);
-  if (
-    d.getUTCFullYear() !== year ||
-    d.getUTCMonth() + 1 !== month ||
-    d.getUTCDate() !== day
-  ) {
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() + 1 !== month || d.getUTCDate() !== day) {
     return null;
   }
   return trimmed;
@@ -125,11 +131,7 @@ function easternDate(epochMs: number): string {
   }).format(epochMs);
 }
 
-type WindowBound =
-  | { kind: "open" }
-  | { kind: "day"; day: string }
-  | { kind: "instant"; ms: number }
-  | { kind: "bad" };
+type WindowBound = { kind: "open" } | { kind: "day"; day: string } | { kind: "instant"; ms: number } | { kind: "bad" };
 
 // Date-only bounds include the entire New Jersey day. Timestamps keep their instant.
 function parseWindowBound(bound: string | null | undefined): WindowBound {
@@ -138,8 +140,11 @@ function parseWindowBound(bound: string | null | undefined): WindowBound {
   if (trimmed === "") return { kind: "bad" };
   const dateOnly = validCalendarDate(trimmed);
   if (dateOnly !== null) return { kind: "day", day: dateOnly };
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(trimmed) ||
-      validCalendarDate(trimmed.slice(0, 10)) === null) return { kind: "bad" };
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(trimmed) ||
+    validCalendarDate(trimmed.slice(0, 10)) === null
+  )
+    return { kind: "bad" };
   const t = Date.parse(trimmed);
   if (Number.isFinite(t)) return { kind: "instant", ms: t };
   return { kind: "bad" };
@@ -173,9 +178,12 @@ export function catalogDate(value: unknown): value is string {
 }
 
 export function isCatalogImage(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 512 &&
+  return (
+    typeof value === "string" &&
+    value.length <= 512 &&
     /^https:\/\/image\.pbs\.org\/(?:contentchannels|video-assets)\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/.test(value) &&
-    !/\s/.test(value);
+    !/\s/.test(value)
+  );
 }
 
 /** Validate the observation and, when publishing, keep only currently open windows. */
@@ -183,43 +191,71 @@ export function readPublicVideoCatalog(value: unknown, now?: Date): PublicVideoC
   if (value === undefined) return undefined;
   const invalid = () => new Error("Invalid public video catalog snapshot");
   const catalog = catalogRecord(value);
-  if (!catalog || typeof catalog.checkedAt !== "string" || !Array.isArray(catalog.programs) ||
-      new TextEncoder().encode(JSON.stringify(catalog)).byteLength > MAX_CATALOG_BYTES) throw invalid();
+  if (
+    !catalog ||
+    typeof catalog.checkedAt !== "string" ||
+    !Array.isArray(catalog.programs) ||
+    new TextEncoder().encode(JSON.stringify(catalog)).byteLength > MAX_CATALOG_BYTES
+  )
+    throw invalid();
   const checked = new Date(catalog.checkedAt);
   if (!Number.isFinite(checked.getTime()) || checked.toISOString() !== catalog.checkedAt) throw invalid();
 
   const programSlugs = new Set<string>();
   for (const rawProgram of catalog.programs as unknown[]) {
     const program = catalogRecord(rawProgram);
-    if (!program || !catalogSlug(program.slug) || programSlugs.has(program.slug) || !text(program.title) ||
-        !text(program.description) || (program.image !== undefined && !isCatalogImage(program.image)) ||
-        (program.genre !== null && !text(program.genre)) ||
-        !Array.isArray(program.episodes) || program.episodes.length === 0) throw invalid();
+    if (
+      !program ||
+      !catalogSlug(program.slug) ||
+      programSlugs.has(program.slug) ||
+      !text(program.title) ||
+      !text(program.description) ||
+      (program.image !== undefined && !isCatalogImage(program.image)) ||
+      (program.genre !== null && !text(program.genre)) ||
+      !Array.isArray(program.episodes) ||
+      program.episodes.length === 0
+    )
+      throw invalid();
     programSlugs.add(program.slug);
     const episodeSlugs = new Set<string>();
     for (const rawEpisode of program.episodes as unknown[]) {
       const episode = catalogRecord(rawEpisode);
-      if (!episode || !catalogSlug(episode.slug) || episodeSlugs.has(episode.slug) || !text(episode.title) ||
-          !text(episode.description) || (episode.image !== undefined && !isCatalogImage(episode.image)) ||
-          (episode.kind !== "episode" && episode.kind !== "special") ||
-          (episode.seasonTitle !== null && !text(episode.seasonTitle)) || !ordinal(episode.seasonNumber) ||
-          !ordinal(episode.episodeNumber) || (episode.premieredOn !== null && !catalogDate(episode.premieredOn)) ||
-          (episode.durationSeconds !== undefined && (!Number.isSafeInteger(episode.durationSeconds) || Number(episode.durationSeconds) < 1)) ||
-          typeof episode.playerSrc !== "string" || extractPartnerPlayerSrc(episode.playerSrc) !== episode.playerSrc ||
-          typeof episode.hasCaptions !== "boolean" || !Array.isArray(episode.captionLanguages) ||
-          episode.captionLanguages.length > 20 || !episode.captionLanguages.every(catalogCaptionLanguage) ||
-          (!episode.hasCaptions && episode.captionLanguages.length > 0) ||
-          mediaManagerWindowAt(episode.window, checked) !== "open") throw invalid();
+      if (
+        !episode ||
+        !catalogSlug(episode.slug) ||
+        episodeSlugs.has(episode.slug) ||
+        !text(episode.title) ||
+        !text(episode.description) ||
+        (episode.image !== undefined && !isCatalogImage(episode.image)) ||
+        (episode.kind !== "episode" && episode.kind !== "special") ||
+        (episode.seasonTitle !== null && !text(episode.seasonTitle)) ||
+        !ordinal(episode.seasonNumber) ||
+        !ordinal(episode.episodeNumber) ||
+        (episode.premieredOn !== null && !catalogDate(episode.premieredOn)) ||
+        (episode.durationSeconds !== undefined &&
+          (!Number.isSafeInteger(episode.durationSeconds) || Number(episode.durationSeconds) < 1)) ||
+        typeof episode.playerSrc !== "string" ||
+        extractPartnerPlayerSrc(episode.playerSrc) !== episode.playerSrc ||
+        typeof episode.hasCaptions !== "boolean" ||
+        !Array.isArray(episode.captionLanguages) ||
+        episode.captionLanguages.length > 20 ||
+        !episode.captionLanguages.every(catalogCaptionLanguage) ||
+        (!episode.hasCaptions && episode.captionLanguages.length > 0) ||
+        mediaManagerWindowAt(episode.window, checked) !== "open"
+      )
+        throw invalid();
       episodeSlugs.add(episode.slug);
     }
   }
   const snapshot = value as PublicVideoCatalog;
   if (!now) return snapshot;
   // A retained catalog may predate the page limits; publish only what fits.
-  const programs = fitCatalogPages(snapshot.programs.flatMap(program => {
-    const episodes = program.episodes.filter(episode => mediaManagerWindowAt(episode.window, now) === "open");
-    return episodes.length ? [{ ...program, episodes }] : [];
-  }));
+  const programs = fitCatalogPages(
+    snapshot.programs.flatMap((program) => {
+      const episodes = program.episodes.filter((episode) => mediaManagerWindowAt(episode.window, now) === "open");
+      return episodes.length ? [{ ...program, episodes }] : [];
+    }),
+  );
   if (!programs) throw invalid();
   return { checkedAt: snapshot.checkedAt, programs };
 }

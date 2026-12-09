@@ -1,10 +1,14 @@
 import {
-  PUBLIC_UNDERWRITING_SETTINGS_ID, currentCmsSettingsSchemaFor, projectPublishedCmsSettings,
-  validateCmsSettingsValues, type CmsSettingsPublishedSnapshot,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+  currentCmsSettingsSchemaFor,
+  projectPublishedCmsSettings,
+  validateCmsSettingsValues,
+  type CmsSettingsPublishedSnapshot,
 } from "../../../packages/content-core/src/cms-settings.ts";
 import { resolveNjDecidesImage, type NjDecidesAssets } from "../../../packages/content-core/src/nj-decides-brand.ts";
 import {
-  underwritingCreativeAssetIds, type PublicUnderwritingSettingsValues,
+  underwritingCreativeAssetIds,
+  type PublicUnderwritingSettingsValues,
 } from "../../../packages/content-core/src/public-underwriting.ts";
 
 export interface UnderwritingBuildData extends PublicUnderwritingSettingsValues {
@@ -15,9 +19,11 @@ export interface UnderwritingBuildData extends PublicUnderwritingSettingsValues 
   assets: NjDecidesAssets;
 }
 
-export function projectUnderwritingSettings(document: { id: string; [key: string]: unknown } | undefined,
-  assets: ReadonlyMap<string, unknown> = new Map()):
-  { status: "published"; data: UnderwritingBuildData; publishedSnapshot: CmsSettingsPublishedSnapshot }
+export function projectUnderwritingSettings(
+  document: { id: string; [key: string]: unknown } | undefined,
+  assets: ReadonlyMap<string, unknown> = new Map(),
+):
+  | { status: "published"; data: UnderwritingBuildData; publishedSnapshot: CmsSettingsPublishedSnapshot }
   | { status: "missing" | "unpublished" }
   | { status: "invalid"; sourceVersion: number | null } {
   if (!document) return { status: "missing" };
@@ -30,13 +36,26 @@ export function projectUnderwritingSettings(document: { id: string; [key: string
       const image = resolveNjDecidesImage(assets.get(id));
       if (image) selected[id] = image;
     }
-    return { status: "published", publishedSnapshot: snapshot, data: {
-      settingId: PUBLIC_UNDERWRITING_SETTINGS_ID, ...values, assets: selected,
-      sourceVersion: snapshot.sourceVersion, publishedAt: snapshot.publishedAt,
-    } };
+    return {
+      status: "published",
+      publishedSnapshot: snapshot,
+      data: {
+        settingId: PUBLIC_UNDERWRITING_SETTINGS_ID,
+        ...values,
+        assets: selected,
+        sourceVersion: snapshot.sourceVersion,
+        publishedAt: snapshot.publishedAt,
+      },
+    };
   } catch {
     const published = document.published as Record<string, unknown> | undefined;
-    return { status: "invalid", sourceVersion: Number.isSafeInteger(published?.sourceVersion) && Number(published?.sourceVersion) > 0 ? Number(published?.sourceVersion) : null };
+    return {
+      status: "invalid",
+      sourceVersion:
+        Number.isSafeInteger(published?.sourceVersion) && Number(published?.sourceVersion) > 0
+          ? Number(published?.sourceVersion)
+          : null,
+    };
   }
 }
 
@@ -45,13 +64,30 @@ export function isUnderwritingBuildData(value: unknown): value is UnderwritingBu
   const row = value as Record<string, unknown>;
   const schema = currentCmsSettingsSchemaFor(PUBLIC_UNDERWRITING_SETTINGS_ID)!;
   const allowed = new Set([...Object.keys(schema.fields), "settingId", "sourceVersion", "publishedAt", "assets"]);
-  if (Object.keys(row).some(key => !allowed.has(key)) || row.settingId !== PUBLIC_UNDERWRITING_SETTINGS_ID ||
-      !Number.isSafeInteger(row.sourceVersion) || Number(row.sourceVersion) < 1 || typeof row.publishedAt !== "string" ||
-      Number.isNaN(Date.parse(row.publishedAt)) || new Date(row.publishedAt).toISOString() !== row.publishedAt ||
-      !row.assets || typeof row.assets !== "object" || Array.isArray(row.assets)) return false;
-  const values = Object.fromEntries(Object.keys(schema.fields).filter(key => row[key] !== undefined).map(key => [key, row[key]]));
+  if (
+    Object.keys(row).some((key) => !allowed.has(key)) ||
+    row.settingId !== PUBLIC_UNDERWRITING_SETTINGS_ID ||
+    !Number.isSafeInteger(row.sourceVersion) ||
+    Number(row.sourceVersion) < 1 ||
+    typeof row.publishedAt !== "string" ||
+    Number.isNaN(Date.parse(row.publishedAt)) ||
+    new Date(row.publishedAt).toISOString() !== row.publishedAt ||
+    !row.assets ||
+    typeof row.assets !== "object" ||
+    Array.isArray(row.assets)
+  )
+    return false;
+  const values = Object.fromEntries(
+    Object.keys(schema.fields)
+      .filter((key) => row[key] !== undefined)
+      .map((key) => [key, row[key]]),
+  );
   if (validateCmsSettingsValues(schema, values)) return false;
   const refs = new Set(underwritingCreativeAssetIds((values as unknown as PublicUnderwritingSettingsValues).items));
-  return Object.entries(row.assets).every(([id, asset]) => refs.has(id) && resolveNjDecidesImage(asset) !== undefined &&
-    Object.keys(asset as object).every(key => ["url", "mimeType", "width", "height"].includes(key)));
+  return Object.entries(row.assets).every(
+    ([id, asset]) =>
+      refs.has(id) &&
+      resolveNjDecidesImage(asset) !== undefined &&
+      Object.keys(asset as object).every((key) => ["url", "mimeType", "width", "height"].includes(key)),
+  );
 }

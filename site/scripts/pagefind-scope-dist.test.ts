@@ -42,22 +42,14 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
-import {
-  decodePagefindFragment,
-  findRedactedUrls,
-  type PagefindFragment,
-} from "../src/lib/pagefind-index";
+import { decodePagefindFragment, findRedactedUrls, type PagefindFragment } from "../src/lib/pagefind-index";
 import { isPublicOnlyBuild } from "../src/lib/build-target";
 
 // Subtrees that must never be queryable. /wiki/ is public but deliberately
 // outside site-wide search, while the retired /prototype/ prefix,
 // and the staff Boardwalk guide are noindexed internal
 // surfaces.
-const REDACTED_PREFIXES = [
-  "/wiki/",
-  "/prototype/",
-  "/admin/docs/",
-] as const;
+const REDACTED_PREFIXES = ["/wiki/", "/prototype/", "/admin/docs/"] as const;
 
 const distDir = fileURLToPath(new URL("../dist/", import.meta.url));
 const fragmentDir = join(distDir, "pagefind", "fragment");
@@ -120,15 +112,19 @@ describe("Pagefind index scope", () => {
     for (const fragment of readFragments()) {
       const url = new URL(fragment.url, "https://njpbs.org");
       expect(url.origin).toBe("https://njpbs.org");
-      const file = resolve(distDir, `.${decodeURIComponent(url.pathname)}`,
-        url.pathname.endsWith("/") ? "index.html" : "");
+      const file = resolve(
+        distDir,
+        `.${decodeURIComponent(url.pathname)}`,
+        url.pathname.endsWith("/") ? "index.html" : "",
+      );
       expect(file.startsWith(resolve(distDir) + sep)).toBe(true);
       const doc = new window.DOMParser().parseFromString(readFileSync(file, "utf8"), "text/html");
       const canonical = doc.querySelector('link[rel="canonical"]')?.getAttribute("href");
       expect(canonical, `${fragment.url} has no canonical URL`).toBeTruthy();
       expect(new URL(canonical!, url).href, `${fragment.url} is an alias`).toBe(url.href);
-      const robots = [...doc.querySelectorAll('meta[name="robots" i]')]
-        .flatMap((meta) => (meta.getAttribute("content") ?? "").toLowerCase().split(/[\s,]+/));
+      const robots = [...doc.querySelectorAll('meta[name="robots" i]')].flatMap((meta) =>
+        (meta.getAttribute("content") ?? "").toLowerCase().split(/[\s,]+/),
+      );
       expect(robots, `${fragment.url} is marked noindex`).not.toContain("noindex");
       expect(robots, `${fragment.url} is marked none`).not.toContain("none");
     }

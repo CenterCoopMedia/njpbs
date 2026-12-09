@@ -63,9 +63,7 @@ export interface ScheduleWidgetSignals {
  * and order-independent, so the caller can re-run it on any signal change (an
  * error event, the deadline firing) and get a stable answer.
  */
-export function resolveScheduleWidgetStatus(
-  signals: ScheduleWidgetSignals,
-): ScheduleWidgetStatus {
+export function resolveScheduleWidgetStatus(signals: ScheduleWidgetSignals): ScheduleWidgetStatus {
   if (signals.widgetRendered) return "ready";
   if (signals.loaderErrored) return "unavailable";
   if (signals.deadlineReached) return "unavailable";
@@ -133,10 +131,7 @@ export interface ScheduleWidgetElements {
  * observer running until this returns true. Pure but for the element mutations,
  * so it is unit-testable with plain objects.
  */
-export function applyScheduleWidgetStatus(
-  status: ScheduleWidgetStatus,
-  elements: ScheduleWidgetElements,
-): boolean {
+export function applyScheduleWidgetStatus(status: ScheduleWidgetStatus, elements: ScheduleWidgetElements): boolean {
   const { block, fallback, announcer } = elements;
   if (status === "loading") return false;
   if (status === "ready") {

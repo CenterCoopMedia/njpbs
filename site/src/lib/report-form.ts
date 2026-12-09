@@ -125,9 +125,7 @@ function normalizeConsoleLogs(logs: unknown): ConsoleEntry[] {
   if (!Array.isArray(logs)) return [];
   return logs.slice(-MAX_CONSOLE_ENTRIES).map((entry) => {
     const e = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
-    const level = CONSOLE_LEVELS.includes(e.level as ConsoleLevel)
-      ? (e.level as ConsoleLevel)
-      : "log";
+    const level = CONSOLE_LEVELS.includes(e.level as ConsoleLevel) ? (e.level as ConsoleLevel) : "log";
     const message = String(e.message ?? "").slice(0, MAX_CONSOLE_MESSAGE_LENGTH);
     const timestamp = typeof e.timestamp === "string" ? e.timestamp.slice(0, 40) : "";
     return { level, message, timestamp };
@@ -148,9 +146,7 @@ export function buildReportPayload(input: RawReportInput): ReportPayload {
     category: input.category,
     description: clampDescription(input.description),
     email: deliverableEmail(input.email),
-    url: typeof input.url === "string"
-      ? normalizeAccountProblemReportUrl(input.url).slice(0, MAX_URL_LENGTH)
-      : null,
+    url: typeof input.url === "string" ? normalizeAccountProblemReportUrl(input.url).slice(0, MAX_URL_LENGTH) : null,
     userAgent: clampStringOrNull(input.userAgent, MAX_USER_AGENT_LENGTH),
     screenSize: clampStringOrNull(input.screenSize, MAX_SCREEN_SIZE_LENGTH),
     consoleLogs: normalizeConsoleLogs(input.consoleLogs),

@@ -26,9 +26,7 @@ export function rehypeStripComments() {
       // unified still presents raw HTML to user plugins before rehype-raw.
       const rawNode = node as { type: string; value?: unknown };
       const isRawComment =
-        rawNode.type === "raw" &&
-        typeof rawNode.value === "string" &&
-        COMMENT_ONLY.test(rawNode.value);
+        rawNode.type === "raw" && typeof rawNode.value === "string" && COMMENT_ONLY.test(rawNode.value);
       if (isComment || isRawComment) {
         parent.children.splice(index, 1);
         // Re-visit this index, now holding the next sibling.

@@ -6,7 +6,10 @@ import { chromium } from "playwright";
 
 const require = createRequire(import.meta.url);
 const base = process.argv[2] ?? "http://127.0.0.1:4322";
-assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname), "Use a local build; failure tests intercept requests.");
+assert(
+  ["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname),
+  "Use a local build; failure tests intercept requests.",
+);
 const browser = await chromium.launch({ channel: "chrome", headless: false, chromiumSandbox: true });
 const searchbox = (page) => page.getByRole("searchbox", { name: "Search this site" });
 const results = (page) => page.getByRole("list", { name: "Search results", exact: true });
@@ -15,9 +18,13 @@ const waitStatus = (page, text) => status(page).filter({ hasText: text }).waitFo
 
 async function axe(page) {
   await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
-  const violations = await page.evaluate(async () => (await window.axe.run(document, {
-    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-  })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })));
+  const violations = await page.evaluate(async () =>
+    (
+      await window.axe.run(document, {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      })
+    ).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })),
+  );
   assert.deepEqual(violations, []);
 }
 
@@ -29,7 +36,13 @@ try {
   // Reach the header search using only Tab and Enter, without moving focus by script.
   for (let presses = 0; presses < 30; presses += 1) {
     await page.keyboard.press("Tab");
-    if (await page.getByRole("link", { name: "Search", exact: true }).filter({ visible: true }).evaluate((el) => el === document.activeElement)) break;
+    if (
+      await page
+        .getByRole("link", { name: "Search", exact: true })
+        .filter({ visible: true })
+        .evaluate((el) => el === document.activeElement)
+    )
+      break;
   }
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Search");
   await page.keyboard.press("Enter");
@@ -54,9 +67,16 @@ try {
   await page.getByRole("button", { name: "Show more results" }).focus();
   await page.keyboard.press("Enter");
   await waitStatus(page, /Showing (1[1-9]|[2-9]\d)\./);
-  assert(await results(page).getByRole("link").nth(10).evaluate((el) => el === document.activeElement));
+  assert(
+    await results(page)
+      .getByRole("link")
+      .nth(10)
+      .evaluate((el) => el === document.activeElement),
+  );
   // The real generated index must return only existing local pages.
-  for (const href of await results(page).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
+  for (const href of await results(page)
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
     assert.equal((await page.request.get(new URL(href, base).href)).status(), 200, href);
   }
   await searchbox(page).fill("zzzznosuchnjpbspage");
@@ -68,11 +88,22 @@ try {
   assert.equal(await searchbox(page).inputValue(), "");
   await searchbox(page).fill("donate");
   await waitStatus(page, "Showing");
-  assert.equal(await results(page).getByRole("link").filter({ hasText: "Give to NJ PBS" }).getAttribute("href"), "/give/");
-  assert.equal(await results(page).getByRole("link").evaluateAll((links) => links.some((link) => link.pathname === "/donate/")), false);
+  assert.equal(
+    await results(page).getByRole("link").filter({ hasText: "Give to NJ PBS" }).getAttribute("href"),
+    "/give/",
+  );
+  assert.equal(
+    await results(page)
+      .getByRole("link")
+      .evaluateAll((links) => links.some((link) => link.pathname === "/donate/")),
+    false,
+  );
   for (const width of [320, 390, 768, 1153, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `Overflow at ${width}px`);
+    assert(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `Overflow at ${width}px`,
+    );
     const button = await page.getByRole("button", { name: "Search", exact: true }).boundingBox();
     assert(button.height >= 44 && button.width >= 44);
   }
@@ -89,7 +120,10 @@ try {
   await nojs.goto(`${base}/search/`);
   await nojs.getByText("Search needs JavaScript.", { exact: false }).waitFor();
   assert.equal(await nojs.getByRole("searchbox").count(), 0);
-  for (const href of await nojs.getByRole("navigation", { name: "Browse NJ PBS" }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
+  for (const href of await nojs
+    .getByRole("navigation", { name: "Browse NJ PBS" })
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
     if (href.startsWith("/")) assert.equal((await nojs.request.get(new URL(href, base).href)).status(), 200);
   }
   await nojs.close();
@@ -109,9 +143,10 @@ try {
   console.log("PASS failed index import and reload recovery");
 
   const filtered = await browser.newPage();
-  await filtered.route("**/pagefind/pagefind.js", route => route.fulfill({
-    contentType: "text/javascript",
-    body: `export async function filters() {
+  await filtered.route("**/pagefind/pagefind.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `export async function filters() {
       return { show: { 'News NJ': 1 }, genre: { News: 1, Arts: 1 } };
     }
     export async function search(_term, { filters = {} } = {}) {
@@ -119,7 +154,8 @@ try {
         data: async () => ({ url: '/programs/news/', meta: { title: 'News NJ' }, excerpt: 'Local reporting' })
       }] };
     }`,
-  }));
+    }),
+  );
   await filtered.goto(`${base}/search/`);
   await filtered.getByRole("combobox", { name: "Program", exact: true }).selectOption("News NJ");
   await results(filtered).getByRole("link", { name: "News NJ", exact: true }).waitFor();
@@ -134,9 +170,10 @@ try {
   console.log("PASS program filters without query words, intersections and Clear");
 
   const race = await browser.newPage();
-  await race.route("**/pagefind/pagefind.js", (route) => route.fulfill({
-    contentType: "text/javascript",
-    body: `export async function filters() { return {}; }
+  await race.route("**/pagefind/pagefind.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `export async function filters() { return {}; }
     export async function search(term) {
       if (term === 'hang') return new Promise(() => {});
       return { results: [{ data: async () => {
@@ -144,7 +181,8 @@ try {
         return { url: '/about/', meta: { title: term }, excerpt: 'A result' };
       }}] };
     }`,
-  }));
+    }),
+  );
   await race.goto(`${base}/search/`);
   await searchbox(race).fill("old");
   await race.getByRole("button", { name: "Search", exact: true }).click();

@@ -13,8 +13,7 @@ import { parseHexColor } from "./hero-config";
  */
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = parseHexColor(hex);
-  const lin = (c: number) =>
-    c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
@@ -42,11 +41,7 @@ export function contrastRatio(a: string, b: string): number {
  * Compositing happens in gamma-encoded sRGB, which is what browsers do by
  * default, so this must run BEFORE relativeLuminance linearizes the channels.
  */
-export function compositeOver(
-  overlay: string,
-  alpha: number,
-  backdrop: string,
-): string {
+export function compositeOver(overlay: string, alpha: number, backdrop: string): string {
   if (!(alpha >= 0 && alpha <= 1)) {
     // Guards the easy typo of passing a percentage (72) instead of a fraction
     // (0.72), which would otherwise silently return an out-of-gamut color.
@@ -54,8 +49,7 @@ export function compositeOver(
   }
   const over = parseHexColor(overlay);
   const under = parseHexColor(backdrop);
-  const blend = (o: number, u: number) =>
-    Math.round((o * alpha + u * (1 - alpha)) * 255);
+  const blend = (o: number, u: number) => Math.round((o * alpha + u * (1 - alpha)) * 255);
   const channel = (n: number) => n.toString(16).padStart(2, "0");
   return `#${channel(blend(over.r, under.r))}${channel(blend(over.g, under.g))}${channel(blend(over.b, under.b))}`;
 }

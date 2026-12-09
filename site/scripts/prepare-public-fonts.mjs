@@ -14,9 +14,18 @@ export async function preparePublicFonts({
   fetchImpl = fetch,
 } = {}) {
   let cache;
-  try { cache = await lstat(directory); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  try {
+    cache = await lstat(directory);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
   if (cache && !cache.isDirectory()) throw new Error("Public font cache must be a real directory");
-  if (cache && (await readdir(directory, { withFileTypes: true })).some(file => !file.isFile() || !Object.hasOwn(fonts, file.name))) {
+  if (
+    cache &&
+    (await readdir(directory, { withFileTypes: true })).some(
+      (file) => !file.isFile() || !Object.hasOwn(fonts, file.name),
+    )
+  ) {
     throw new Error("Public font cache contains unexpected entries");
   }
   for (const [name, digest] of Object.entries(fonts)) {
@@ -29,7 +38,8 @@ export async function preparePublicFonts({
     }
     const cached = bytes !== undefined;
     if (!cached) {
-      if (offline) throw new Error(`Public font missing in offline/frozen build: ${name}. Seed verified fonts before the build.`);
+      if (offline)
+        throw new Error(`Public font missing in offline/frozen build: ${name}. Seed verified fonts before the build.`);
       const response = await fetchImpl(`https://njpbs.org/brand/fonts/${name}`, {
         headers: { "user-agent": "njpbs-build-fonts" },
         redirect: "error",

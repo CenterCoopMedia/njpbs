@@ -23,11 +23,7 @@ interface MeasurementProtocolCore {
   parseGaClientId(cookieHeader: string | null | undefined): string | null;
   parseConsentCookie(cookieHeader: string | null | undefined): ConsentState;
   decideServerEvent(signals: RequestSignals): ServerEventDecision;
-  buildEventPayload(
-    clientId: string,
-    name: string,
-    params?: Record<string, unknown>,
-  ): EventPayload;
+  buildEventPayload(clientId: string, name: string, params?: Record<string, unknown>): EventPayload;
 }
 
 const require = createRequire(import.meta.url);

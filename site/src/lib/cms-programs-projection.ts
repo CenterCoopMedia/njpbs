@@ -5,10 +5,7 @@ import {
 } from "../../../packages/content-core/src/content-model.ts";
 import { resolveImage, type CmsPublicImage } from "./cms-posts-projection.ts";
 import { isPublishable } from "./publish-gate.ts";
-import {
-  isPublicContentSlug,
-  programPublicPath,
-} from "./public-content-routes.ts";
+import { isPublicContentSlug, programPublicPath } from "./public-content-routes.ts";
 import { routesOf } from "./slug-routes.ts";
 
 export interface CmsProgramDoc {
@@ -53,9 +50,11 @@ function programWatchUrl(value: unknown): string | null {
   if (typeof value !== "string") throw new Error("published Program watch URL must be a string");
   try {
     const url = new URL(value);
-    if (url.protocol === "https:" && url.hostname === "watch.njpbs.org" &&
-        !url.username && !url.password && !url.port) return url.href;
-  } catch { /* One error below covers a malformed URL. */ }
+    if (url.protocol === "https:" && url.hostname === "watch.njpbs.org" && !url.username && !url.password && !url.port)
+      return url.href;
+  } catch {
+    /* One error below covers a malformed URL. */
+  }
   throw new Error("published Program watch URL must use watch.njpbs.org over HTTPS");
 }
 
@@ -65,7 +64,10 @@ function programWatchUrl(value: unknown): string | null {
  */
 export function projectCmsProgram(
   doc: CmsProgramDoc,
-  options: { now: Date; assets?: ReadonlyMap<string, { url?: unknown; mimeType?: unknown; width?: unknown; height?: unknown }> },
+  options: {
+    now: Date;
+    assets?: ReadonlyMap<string, { url?: unknown; mimeType?: unknown; width?: unknown; height?: unknown }>;
+  },
 ): CmsProgramBuildData | null {
   // Other record kinds share cmsPosts; see projectCmsPost.
   if (typeof doc.type === "string" && doc.type !== "program") return null;
@@ -101,15 +103,10 @@ export function projectCmsProgram(
   if (!isPublicContentSlug(metadata.slug)) {
     throw new Error(`program ${doc.id} has no route-safe published slug`);
   }
-  if (
-    !isRichTextDoc(metadata.description) ||
-    richTextRendersEmpty(metadata.description)
-  ) {
+  if (!isRichTextDoc(metadata.description) || richTextRendersEmpty(metadata.description)) {
     throw new Error(`program ${doc.id} has no readable published synopsis`);
   }
-  const previousSlugs = Array.isArray(metadata.previousSlugs)
-    ? metadata.previousSlugs
-    : [];
+  const previousSlugs = Array.isArray(metadata.previousSlugs) ? metadata.previousSlugs : [];
   if (previousSlugs.some((slug) => typeof slug !== "string")) {
     throw new Error(`program ${doc.id} has a malformed previousSlugs list`);
   }
@@ -125,11 +122,9 @@ export function projectCmsProgram(
     throw new Error(`program ${doc.id} published snapshot has no source version`);
   }
 
-  const genre =
-    typeof metadata.genre === "string" && metadata.genre.trim() !== ""
-      ? metadata.genre.trim()
-      : null;
-  const keyArtId = typeof metadata.keyArtAssetId === "string" && metadata.keyArtAssetId.trim() ? metadata.keyArtAssetId : null;
+  const genre = typeof metadata.genre === "string" && metadata.genre.trim() !== "" ? metadata.genre.trim() : null;
+  const keyArtId =
+    typeof metadata.keyArtAssetId === "string" && metadata.keyArtAssetId.trim() ? metadata.keyArtAssetId : null;
   const keyArt = keyArtId ? resolveImage(keyArtId, options.assets ?? new Map()) : null;
   const watchUrl = programWatchUrl(metadata.watchUrl);
 
@@ -137,10 +132,7 @@ export function projectCmsProgram(
     programId: doc.id,
     slug: metadata.slug,
     previousSlugs: routableRedirects,
-    locale:
-      typeof metadata.locale === "string" && metadata.locale !== ""
-        ? metadata.locale
-        : "en",
+    locale: typeof metadata.locale === "string" && metadata.locale !== "" ? metadata.locale : "en",
     path: programPublicPath(metadata.slug),
     title: metadata.title,
     genre,

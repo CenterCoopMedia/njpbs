@@ -3,11 +3,7 @@ function isHex(character: string | undefined): boolean {
 }
 
 function replacementForCodePoint(codePoint: number): string {
-  if (
-    codePoint === 0 ||
-    codePoint > 0x10ffff ||
-    (codePoint >= 0xd800 && codePoint <= 0xdfff)
-  ) {
+  if (codePoint === 0 || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
     return "\uFFFD";
   }
   return String.fromCodePoint(codePoint);
@@ -40,9 +36,7 @@ export function decodeCssText(value: string): string {
       while (end < value.length && end <= index + 6 && isHex(value[end])) {
         end += 1;
       }
-      decoded += replacementForCodePoint(
-        Number.parseInt(value.slice(index + 1, end), 16),
-      );
+      decoded += replacementForCodePoint(Number.parseInt(value.slice(index + 1, end), 16));
       if (/\s/.test(value[end] ?? "")) end += 1;
       index = end - 1;
       continue;
@@ -230,10 +224,7 @@ export function cssUrlValues(css: string): string[] {
 
 export function cssImageSetValues(css: string): string[] {
   const values: string[] = [];
-  for (const body of functionBodies(
-    css,
-    new Set(["image-set", "-webkit-image-set"]),
-  )) {
+  for (const body of functionBodies(css, new Set(["image-set", "-webkit-image-set"]))) {
     for (const option of splitTopLevel(body)) {
       const start = skipWhitespace(option, 0);
       const string = readCssString(option, start);

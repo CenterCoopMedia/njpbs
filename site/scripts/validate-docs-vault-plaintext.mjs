@@ -25,11 +25,7 @@ async function readRequest() {
     throw new Error("expected an absolute root and a documents array");
   }
   for (const document of request.documents) {
-    if (
-      typeof document?.rel !== "string" ||
-      document.rel === "" ||
-      typeof document?.text !== "string"
-    ) {
+    if (typeof document?.rel !== "string" || document.rel === "" || typeof document?.text !== "string") {
       throw new Error("every document needs a non-empty rel path and text");
     }
     const abs = path.resolve(request.root, document.rel);
@@ -56,9 +52,7 @@ function formatLintIssue(rel, issue) {
 
 async function validate(request) {
   const failures = [];
-  const strings = Object.fromEntries(
-    request.documents.map(({ rel, text }) => [rel, text]),
-  );
+  const strings = Object.fromEntries(request.documents.map(({ rel, text }) => [rel, text]));
   const lintResults = await lint({ strings, config: markdownlintConfig() });
   for (const { rel } of request.documents) {
     for (const issue of lintResults[rel] ?? []) {
@@ -78,9 +72,7 @@ async function validate(request) {
     });
     await links.run(links.parse(file), file);
     for (const message of file.messages) {
-      failures.push(
-        `${rel}:${message.line ?? 1}: ${message.ruleId ?? "relative-link"} ${message.reason}`,
-      );
+      failures.push(`${rel}:${message.line ?? 1}: ${message.ruleId ?? "relative-link"} ${message.reason}`);
     }
   }
   return failures;

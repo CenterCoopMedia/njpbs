@@ -8,8 +8,10 @@ import { blockVideoSelections, isPublicVideoData } from "../../../packages/conte
 export function postPrintVideoUrls(lead: unknown, blocks: readonly PageBlock[]): string[] {
   const urls = new Set<string>();
   if (isPostLeadMedia(lead) && lead.kind !== "image") {
-    const url = lead.kind === "library-video" ? lead.data.public?.url
-      : embedPlayer(lead.data.url, false)?.src ?? xVideoLink(lead.data.url) ?? safeHref(lead.data.url);
+    const url =
+      lead.kind === "library-video"
+        ? lead.data.public?.url
+        : (embedPlayer(lead.data.url, false)?.src ?? xVideoLink(lead.data.url) ?? safeHref(lead.data.url));
     if (url) urls.add(url);
   }
 

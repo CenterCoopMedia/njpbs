@@ -46,8 +46,7 @@ export function choosePostLayout(post: PostLayoutSource): PostLayout {
   if (post.leadMedia || post.heroImage) return "visual";
 
   const hasVisibleWideBlock = post.blocks.some(
-    (block) =>
-      block.visible !== false && MIXED_LAYOUT_BLOCKS.has(block.type),
+    (block) => block.visible !== false && MIXED_LAYOUT_BLOCKS.has(block.type),
   );
 
   return hasVisibleWideBlock ? "mixed" : "text";
@@ -64,10 +63,7 @@ function firstNonEmpty(values: readonly string[]): string | null {
  * category position. Keep that presentation and use the second tag beside it,
  * without writing inferred categories back into stored content.
  */
-export function postEyebrow(
-  categories: readonly string[],
-  tags: readonly string[],
-): PostEyebrow {
+export function postEyebrow(categories: readonly string[], tags: readonly string[]): PostEyebrow {
   const visibleTags = publicPostTopics(tags);
   const category = firstNonEmpty(categories);
   if (category) {
@@ -75,9 +71,7 @@ export function postEyebrow(
   }
   const legacyCategory = firstNonEmpty(visibleTags);
   if (!legacyCategory) return { category: "NJ PBS", tag: null };
-  const categoryIndex = visibleTags.findIndex(
-    (tag) => tag.trim() === legacyCategory,
-  );
+  const categoryIndex = visibleTags.findIndex((tag) => tag.trim() === legacyCategory);
   return {
     category: legacyCategory,
     tag: firstNonEmpty(visibleTags.slice(categoryIndex + 1)),

@@ -16,11 +16,7 @@ interface CoverageGroupElement {
 }
 
 function normalizedSearchText(value: string): string {
-  return value
-    .normalize("NFKD")
-    .replace(DIACRITIC_PATTERN, "")
-    .toLocaleLowerCase()
-    .trim();
+  return value.normalize("NFKD").replace(DIACRITIC_PATTERN, "").toLocaleLowerCase().trim();
 }
 
 const DIACRITIC_PATTERN = new RegExp(String.raw`\p{Diacritic}`, "gu");
@@ -43,15 +39,13 @@ function coverageGroups(root: HTMLElement): CoverageGroupElement[] {
     const list = element.querySelector<HTMLElement>(".coverage-list__grid");
     if (!list) throw new Error("Coverage list group is missing its card list.");
     const year = element.dataset.coverageYear ?? "";
-    const entries = [...element.querySelectorAll<HTMLElement>("[data-coverage-entry]")].map(
-      (entry, fallbackIndex) => ({
-        element: entry,
-        date: entry.dataset.coverageEntryDate ?? "",
-        year,
-        initialIndex: Number(entry.dataset.coverageEntryIndex ?? fallbackIndex),
-        searchText: normalizedSearchText(entry.dataset.coverageSearch ?? ""),
-      }),
-    );
+    const entries = [...element.querySelectorAll<HTMLElement>("[data-coverage-entry]")].map((entry, fallbackIndex) => ({
+      element: entry,
+      date: entry.dataset.coverageEntryDate ?? "",
+      year,
+      initialIndex: Number(entry.dataset.coverageEntryIndex ?? fallbackIndex),
+      searchText: normalizedSearchText(entry.dataset.coverageSearch ?? ""),
+    }));
     return {
       element,
       list,
@@ -61,11 +55,7 @@ function coverageGroups(root: HTMLElement): CoverageGroupElement[] {
   });
 }
 
-function compareCoverageGroups(
-  left: CoverageGroupElement,
-  right: CoverageGroupElement,
-  sort: CoverageSort,
-): number {
+function compareCoverageGroups(left: CoverageGroupElement, right: CoverageGroupElement, sort: CoverageSort): number {
   if (!left.year && !right.year) return 0;
   if (!left.year) return 1;
   if (!right.year) return -1;
@@ -99,8 +89,7 @@ export function setupCoverageListDirectory(root: HTMLElement): () => void {
     const selectedSort: CoverageSort = sort?.value === "oldest" ? "oldest" : "newest";
     let visibleCount = 0;
 
-    const sortedGroups = [...directoryGroups].sort((left, right) =>
-      compareCoverageGroups(left, right, selectedSort));
+    const sortedGroups = [...directoryGroups].sort((left, right) => compareCoverageGroups(left, right, selectedSort));
     for (const group of sortedGroups) {
       const sortedEntries = entries
         .filter((entry) => entry.year === group.year)

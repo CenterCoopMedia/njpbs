@@ -12,7 +12,12 @@ export const GET: APIRoute = async () => {
   const posts = await getCollection("cmsPosts");
   const authors = await getCollection("cmsAuthorsPublic");
   const home = await getEntry("cmsPages", "home");
-  const sources = homeSourcePreviewSnapshot(entry.data, posts.map(post => post.data), homeSelectedPostIds(home?.data ?? {}), authors.map(author => author.data));
+  const sources = homeSourcePreviewSnapshot(
+    entry.data,
+    posts.map((post) => post.data),
+    homeSelectedPostIds(home?.data ?? {}),
+    authors.map((author) => author.data),
+  );
   return new Response(`${JSON.stringify(sources)}\n`, {
     headers: { "content-type": "application/json; charset=utf-8" },
   });

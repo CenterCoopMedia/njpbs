@@ -22,9 +22,7 @@ export interface ScheduleWidget {
 }
 
 /** The single JAWS widget embedded. Exactly one -- see the file header. */
-export const SCHEDULE_WIDGETS: readonly ScheduleWidget[] = [
-  { name: "tvschedules", placeholderId: "tvschedule" },
-];
+export const SCHEDULE_WIDGETS: readonly ScheduleWidget[] = [{ name: "tvschedules", placeholderId: "tvschedule" }];
 
 /** Public client-side widget key (scoped to the JAWS widget API, not a secret). */
 export const SCHEDULE_WIDGET_API_KEY = "99dd2a8c-842a-4c38-873f-c664b93818b8";
@@ -41,8 +39,6 @@ export function buildScheduleWidgetConfig(
   widgets: readonly ScheduleWidget[] = SCHEDULE_WIDGETS,
   apiKey: string = SCHEDULE_WIDGET_API_KEY,
 ): string {
-  const declared = widgets
-    .map((w) => `${w.name}: { placeholder: '#${w.placeholderId}' }`)
-    .join(", ");
+  const declared = widgets.map((w) => `${w.name}: { placeholder: '#${w.placeholderId}' }`).join(", ");
   return `var PBS_CHROME_CONFIG = { api_key: '${apiKey}', widgets: { ${declared} } };`;
 }

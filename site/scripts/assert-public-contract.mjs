@@ -15,10 +15,8 @@ import { countSafeExternalLinks, serviceDonationLinks } from "./public-contract-
 const siteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(siteRoot, "..");
 const distRoot = path.join(siteRoot, "dist");
-const APPROVED_FAVICON_SHA256 =
-  "e41d8fd16cf275c8bdd8607e110e8d2ed6e3e8417db26db4ee047df764c59c2b";
-const DONATE_URL =
-  "https://www.pbs.org/donation/?station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f&campaign=passport";
+const APPROVED_FAVICON_SHA256 = "e41d8fd16cf275c8bdd8607e110e8d2ed6e3e8417db26db4ee047df764c59c2b";
+const DONATE_URL = "https://www.pbs.org/donation/?station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f&campaign=passport";
 const NJPBS_EMAIL_URL = "mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question";
 const MONTCLAIR_FOOTER_TEXT =
   "NJ PBS is housed at the College of Communication and Media at Montclair State University.";
@@ -60,14 +58,11 @@ function requirePattern(haystack, pattern, description, label) {
 }
 
 function requireCssRule(haystack, selector, declarations, label) {
-  const normalizedSelector = (candidate) =>
-    candidate.replace(/\[data-astro-cid-[^\]]+\]/g, "").trim();
+  const normalizedSelector = (candidate) => candidate.replace(/\[data-astro-cid-[^\]]+\]/g, "").trim();
   const found = [...haystack.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(
     ([, selectorList, body]) =>
-      selectorList
-        .split(",")
-        .map(normalizedSelector)
-        .includes(selector) && declarations.every((declaration) => body.includes(declaration)),
+      selectorList.split(",").map(normalizedSelector).includes(selector) &&
+      declarations.every((declaration) => body.includes(declaration)),
   );
   if (!found) fail(`${label} is missing: ${selector} with ${declarations.join(" and ")}`);
 }
@@ -264,11 +259,7 @@ for (const relDir of retiredSourceDirs) {
 }
 
 const indexSource = read(path.join(siteRoot, "src/pages/index.astro"));
-requireText(
-  indexSource,
-  'import PublicSiteLayout from "../layouts/PublicSiteLayout.astro"',
-  "src/pages/index.astro",
-);
+requireText(indexSource, 'import PublicSiteLayout from "../layouts/PublicSiteLayout.astro"', "src/pages/index.astro");
 requireText(
   indexSource,
   'import CinematicHomePage from "../components/CinematicHomePage.astro"',
@@ -281,11 +272,7 @@ forbidText(indexSource, "LaunchHome", "src/pages/index.astro");
 
 const scheduleRoute = "src/pages/schedule/[...schedule].astro";
 const scheduleSource = read(path.join(siteRoot, scheduleRoute));
-requireText(
-  scheduleSource,
-  'import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro"',
-  scheduleRoute,
-);
+requireText(scheduleSource, 'import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro"', scheduleRoute);
 requireText(
   scheduleSource,
   'import SchedulePageContent from "../../components/SchedulePageContent.astro"',
@@ -314,9 +301,7 @@ if (fs.existsSync(publicFavicon) && fs.existsSync(brandingFavicon)) {
   const publicHash = sha256(publicFavicon);
   const brandingHash = sha256(brandingFavicon);
   if (publicHash !== brandingHash) {
-    fail(
-      `site/public/favicon.png hash ${publicHash} does not match branding/njpbs-favicon.png ${brandingHash}`,
-    );
+    fail(`site/public/favicon.png hash ${publicHash} does not match branding/njpbs-favicon.png ${brandingHash}`);
   }
 }
 fileMustNotExist(path.join(siteRoot, "public/favicon.svg"));
@@ -334,11 +319,7 @@ requireText(indexHtml, 'type="image/png"', "dist/index.html");
 requireText(indexHtml, 'class="site-head"', "dist/index.html");
 requireText(indexHtml, "data-home-hero", "dist/index.html");
 requireText(indexHtml, "/brand/njpbs-horizontal-white.svg", "dist/index.html");
-forbidText(
-  indexHtml,
-  'aria-label="NJ Spotlight acquisition announcement"',
-  "dist/index.html",
-);
+forbidText(indexHtml, 'aria-label="NJ Spotlight acquisition announcement"', "dist/index.html");
 if (checkProductionContent("home")) {
   requirePattern(
     indexHtml,
@@ -380,9 +361,7 @@ if (fs.existsSync(distFavicon) && fs.existsSync(brandingFavicon)) {
   const distHash = sha256(distFavicon);
   const brandingHash = sha256(brandingFavicon);
   if (distHash !== brandingHash) {
-    fail(
-      `dist/favicon.png hash ${distHash} does not match branding/njpbs-favicon.png ${brandingHash}`,
-    );
+    fail(`dist/favicon.png hash ${distHash} does not match branding/njpbs-favicon.png ${brandingHash}`);
   }
 }
 fileMustNotExist(path.join(distRoot, "favicon.svg"));
@@ -393,7 +372,11 @@ requirePngDimensions(distOgImage, 1200, 630);
 
 if (checkProductionContent("watch")) {
   const watchHtml = read(path.join(distRoot, "watch", "index.html"));
-  requireText(watchHtml, "Find NJ PBS programs, PBS series, full episodes, specials, and Passport video on demand.", "dist/watch/index.html");
+  requireText(
+    watchHtml,
+    "Find NJ PBS programs, PBS series, full episodes, specials, and Passport video on demand.",
+    "dist/watch/index.html",
+  );
   requireText(watchHtml, `href="${hrefForHtml(PBS_VIDEO_URL)}"`, "dist/watch/index.html");
   requireText(watchHtml, "Learn about the member streaming benefit and account help.", "dist/watch/index.html");
   requireText(watchHtml, `href="${hrefForHtml(PASSPORT_LEARN_MORE_URL)}"`, "dist/watch/index.html");
@@ -437,11 +420,7 @@ if (checkProductionContent("live")) {
     "the named, described, focusable player frame",
     "dist/live/index.html",
   );
-  requireText(
-    liveHtml,
-    'href="#pbs-player-alternative-app"',
-    "dist/live/index.html",
-  );
+  requireText(liveHtml, 'href="#pbs-player-alternative-app"', "dist/live/index.html");
   requireText(liveHtml, 'id="pbs-player-alternatives"', "dist/live/index.html");
   requireText(liveHtml, 'id="pbs-player-alternative-app"', "dist/live/index.html");
   requireText(liveHtml, 'id="pbs-player-description"', "dist/live/index.html");
@@ -493,40 +472,24 @@ if (checkProductionContent("give")) {
   if (!serviceDonationLinks(giveHtml, DONATE_URL, "give").composed) {
     requireText(giveHtml, "Give to NJ PBS", "dist/give/index.html");
   }
-  requireServiceDonateLinks(
-    giveHtml,
-    "give",
-    "dist/give/index.html Donate links",
-  );
+  requireServiceDonateLinks(giveHtml, "give", "dist/give/index.html Donate links");
 }
 
 if (checkProductionContent("support")) {
   const supportHtml = normalizeHtmlEntities(read(path.join(distRoot, "support", "index.html")));
-  requireServiceDonateLinks(
-    supportHtml,
-    "support",
-    "dist/support/index.html Donate links",
-  );
+  requireServiceDonateLinks(supportHtml, "support", "dist/support/index.html Donate links");
 }
 
 const donateHtml = normalizeHtmlEntities(read(path.join(distRoot, "donate", "index.html")));
 requireText(donateHtml, 'rel="canonical" href="https://njpbs.org/give/"', "dist/donate/index.html");
 requireText(donateHtml, 'property="og:url" content="https://njpbs.org/give/"', "dist/donate/index.html");
 if (checkProductionContent("give")) {
-  requireServiceDonateLinks(
-    donateHtml,
-    "give",
-    "dist/donate/index.html Donate links",
-  );
+  requireServiceDonateLinks(donateHtml, "give", "dist/donate/index.html Donate links");
 }
 
 if (checkProductionContent("passport")) {
   const passportHtml = normalizeHtmlEntities(read(path.join(distRoot, "passport", "index.html")));
-  requireServiceDonateLinks(
-    passportHtml,
-    "passport",
-    "dist/passport/index.html Donate links",
-  );
+  requireServiceDonateLinks(passportHtml, "passport", "dist/passport/index.html Donate links");
 }
 
 const sitemapIndex = read(path.join(distRoot, "sitemap-index.xml"));
@@ -538,7 +501,11 @@ forbidText(sitemap, "https://njpbs.org/donate/", "dist/sitemap-0.xml");
 if (checkProductionContent("faq")) {
   const faqHtml = normalizeHtmlEntities(read(path.join(distRoot, "faq", "index.html")));
   requireText(faqHtml, "What is changing at NJ PBS?", "dist/faq/index.html");
-  requireText(faqHtml, "Beginning July 1, 2026, Montclair State University is the new operator of NJ PBS.", "dist/faq/index.html");
+  requireText(
+    faqHtml,
+    "Beginning July 1, 2026, Montclair State University is the new operator of NJ PBS.",
+    "dist/faq/index.html",
+  );
   requireText(faqHtml, 'name="robots" content="noindex, nofollow"', "dist/faq/index.html");
   requireText(faqHtml, DONATE_URL, "dist/faq/index.html");
   requireText(faqHtml, `href="${NJPBS_EMAIL_URL}"`, "dist/faq/index.html");
@@ -558,8 +525,16 @@ if (checkProductionContent("contact")) {
   forbidText(contactHtml, 'href="accessibility.md"', "dist/contact/index.html");
   forbidText(contactHtml, 'href="closed-captioning.md"', "dist/contact/index.html");
   forbidText(contactHtml, 'href="public-file.md"', "dist/contact/index.html");
-  forbidText(contactHtml, 'href="mailto:njpbs@montclair.edu" rel="noopener" target="_blank"', "dist/contact/index.html");
-  forbidText(contactHtml, 'href="mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question" rel="noopener" target="_blank"', "dist/contact/index.html");
+  forbidText(
+    contactHtml,
+    'href="mailto:njpbs@montclair.edu" rel="noopener" target="_blank"',
+    "dist/contact/index.html",
+  );
+  forbidText(
+    contactHtml,
+    'href="mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question" rel="noopener" target="_blank"',
+    "dist/contact/index.html",
+  );
   forbidText(contactHtml, "Prototype page", "dist/contact/index.html");
 }
 

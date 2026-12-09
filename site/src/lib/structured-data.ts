@@ -21,10 +21,18 @@ export function jsonLdHtml(data: JsonLd): string {
 }
 
 export function eventJsonLd(input: {
-  title: string; startsAt: string; endsAt: string | null; canonicalPath: string;
-  location: string | null; venueAddress: string | null; onlineUrl: string | null;
-  image: { url: string } | null; registrationUrl: string | null;
-  isFree: boolean; priceText: string | null; site: string | URL;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  canonicalPath: string;
+  location: string | null;
+  venueAddress: string | null;
+  onlineUrl: string | null;
+  image: { url: string } | null;
+  registrationUrl: string | null;
+  isFree: boolean;
+  priceText: string | null;
+  site: string | URL;
 }): JsonLd {
   return {
     "@context": "https://schema.org",
@@ -34,8 +42,29 @@ export function eventJsonLd(input: {
     startDate: input.startsAt,
     ...(input.endsAt ? { endDate: input.endsAt } : {}),
     ...(input.image ? { image: input.image.url } : {}),
-    ...(input.location || input.venueAddress ? { location: { "@type": "Place", name: input.location ?? input.venueAddress, ...(input.venueAddress ? { address: input.venueAddress } : {}) } } : input.onlineUrl ? { eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode", location: { "@type": "VirtualLocation", url: input.onlineUrl } } : {}),
-    ...(input.registrationUrl ? { offers: { "@type": "Offer", url: input.registrationUrl, ...(input.isFree ? { price: "0", priceCurrency: "USD" } : {}) } } : {}),
+    ...(input.location || input.venueAddress
+      ? {
+          location: {
+            "@type": "Place",
+            name: input.location ?? input.venueAddress,
+            ...(input.venueAddress ? { address: input.venueAddress } : {}),
+          },
+        }
+      : input.onlineUrl
+        ? {
+            eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
+            location: { "@type": "VirtualLocation", url: input.onlineUrl },
+          }
+        : {}),
+    ...(input.registrationUrl
+      ? {
+          offers: {
+            "@type": "Offer",
+            url: input.registrationUrl,
+            ...(input.isFree ? { price: "0", priceCurrency: "USD" } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -162,11 +191,7 @@ export function tvSeriesJsonLd(input: {
 
 // A two-level trail (home, then the current page). The launch site is flat, so
 // deeper trails wait until a nested section exists to describe.
-export function breadcrumbJsonLd(
-  title: string,
-  path: string,
-  site: string | URL,
-): JsonLd {
+export function breadcrumbJsonLd(title: string, path: string, site: string | URL): JsonLd {
   const abs = (p: string) => new URL(p, site).href;
   return {
     "@context": "https://schema.org",

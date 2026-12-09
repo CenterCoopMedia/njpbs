@@ -154,11 +154,7 @@ export function parseSpotlightFeed(xml, limit = 8) {
     .slice(0, limit);
 }
 
-export async function writeSpotlightNews(
-  config,
-  xml,
-  cards = parseSpotlightFeed(xml, config.limit),
-) {
+export async function writeSpotlightNews(config, xml, cards = parseSpotlightFeed(xml, config.limit)) {
   const output = {
     source: "nj-spotlight-news-rss",
     checkedAt: new Date().toISOString(),
@@ -179,11 +175,10 @@ export async function main(env = process.env, fetchImpl = fetch, options = {}) {
   try {
     xml = await fetchSpotlightFeed(config, fetchImpl);
   } catch (error) {
-    const status = Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599 ? error.status : undefined;
+    const status =
+      Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599 ? error.status : undefined;
     const reason = status === undefined ? "upstream error" : `HTTP ${status}`;
-    console.warn(
-      `NJ Spotlight News sync skipped; using committed data (${reason})`,
-    );
+    console.warn(`NJ Spotlight News sync skipped; using committed data (${reason})`);
     if (env.REQUIRE_FRESH_CONTENT === "1") {
       throw Object.assign(new Error("scheduled refresh requires fresh Spotlight data"), { status });
     }
@@ -254,7 +249,6 @@ function readAttributes(value = "") {
   }
   return attributes;
 }
-
 
 function positiveInteger(value) {
   if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) return undefined;
