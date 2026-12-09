@@ -315,7 +315,7 @@ async function serveStaticPost(
   head: boolean,
 ): Promise<Response> {
   const headers = receiptHeaders(reply, dependencies.target);
-  if (path === postPublicPath(reply.receipt!.slug, false) && reply.receipt?.contentRedirectUrl) {
+  if (path === receiptPath(reply) && reply.receipt?.contentRedirectUrl) {
     const redirect = contentLinkRedirect(
       { contentLinkMode: "custom", contentLinkUrl: reply.receipt.contentRedirectUrl },
       headers,

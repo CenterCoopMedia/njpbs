@@ -500,6 +500,19 @@ describe("public Worker candidate receipts", () => {
     expect(replies).toHaveLength(0);
     await expect(postRecovery.readPublicPostReceipt(state, async () => response({ marker: "B".repeat(20) }), ...input.slice(1)))
       .rejects.toThrow("Public Post receipt is unavailable");
+    // A renderer activated after acceptance serves the slug from its section:
+    // the proof follows that one 301 and judges the answer at the new address.
+    const urls = [];
+    const moved = async url => {
+      urls.push(url);
+      return url.endsWith("/posts/figure-post/")
+        ? new Response(null, { status: 301, headers: { location: "/njspotlight/figure-post/" } }) : response();
+    };
+    await expect(postRecovery.readPublicPostReceipt(state, moved, ...input.slice(1))).resolves.toMatchObject({ visible: false });
+    expect(urls).toEqual(["https://example.test/posts/figure-post/", "https://example.test/njspotlight/figure-post/"]);
+    const elsewhere = async () => new Response(null, { status: 301, headers: { location: "/njspotlight/other-post/" } });
+    await expect(postRecovery.readPublicPostReceipt(state, elsewhere, ...input.slice(1)))
+      .rejects.toThrow("Public Post receipt is unavailable");
   });
 
   it("accepts an owned visible data figure Page only with the compiled feature marker", async () => {

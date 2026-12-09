@@ -27,10 +27,10 @@ it("serves immediate, scheduled, uploaded and live-blog Posts in one compiled re
   const release = JSON.parse(await readFile(rendererRelease, "utf8"));
   const { rendererSha } = release;
   expect(release).toEqual({ schemaVersion: 1, rendererSha, liveBlogVersion: 1, electionResultsVersion: 2, pageReaderVersion: 2,
-    ...(SPANISH_POST_SEAL_ENABLED ? { spanishPostVersion: 1 } : {}),
+    ...(SPANISH_POST_SEAL_ENABLED ? { spanishPostVersion: 1 } : {}), spotlightRouteVersion: 1,
     ...(target.environment === "development" ? { environment: "development" } : {}) });
   const secondPost = { ...video, document: { ...video.document, id: "runtime-video" } };
-  const spanishPost = { ...prose, alternatePath: postRoutePath(prose.document.published.metadata.slug),
+  const spanishPost = { ...prose, alternatePath: postRoutePath(prose.document.published.metadata.slug, false),
     document: { ...prose.document, id: "runtime-spanish", published: { ...prose.document.published,
       metadata: { ...prose.document.published.metadata, locale: "es", slug: "es/noticias", editionOf: prose.document.id } } } };
   // A scheduled fire freezes the actual publication instant and scheduler actor.
@@ -59,7 +59,7 @@ it("serves immediate, scheduled, uploaded and live-blog Posts in one compiled re
     const replies = ${JSON.stringify(replies)};
     export default { fetch(request) { return createNoBuildPostWorker({
       rendererSha, render: renderPublishedPost, cache: caches.default, target: ${JSON.stringify(target)},
-      getDecision: async path => structuredClone(replies.find(reply => path === postRoutePath(reply.receipt.slug))),
+      getDecision: async path => structuredClone(replies.find(reply => path === postRoutePath(reply.receipt.slug, false))),
       fetchAsset: async () => new Response(null, { status: 404 }),
     }).fetch(request); } };
   ` }, bundle: true, write: false, platform: "browser", format: "esm" });
@@ -73,7 +73,7 @@ it("serves immediate, scheduled, uploaded and live-blog Posts in one compiled re
       const { receipt } = reply;
       const analytics = target.environment === "production" && !["runtime-live-blog-library-video", "runtime-live-blog-embed", "runtime-live-blog-linked-video"].includes(receipt.slug)
         && !reply.published.document.published.blocks.some(block => block.type === "video");
-      const pathname = postRoutePath(receipt.slug);
+      const pathname = postRoutePath(receipt.slug, false);
       const response = await runtime.dispatchFetch(`${target.origin}${pathname}`);
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toBe("no-store");

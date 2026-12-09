@@ -1,7 +1,7 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { postRoutePath } = require("./post-slug-contract");
+const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
 const { createHash, randomUUID } = require("node:crypto");
 const { contentLink } = require("./content-link");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -160,7 +160,16 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, obs
 }
 
 async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
-  const read = () => readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug, state.spotlight === true)}`, fetchPublic, signal, headers, observed);
+  const path = postRoutePath(state.slug, state.spotlight === true);
+  const read = async () => {
+    const response = await readPublicPostAfterRefresh(`${target.origin}${path}`, fetchPublic, signal, headers, observed);
+    // A renderer activated after acceptance can serve the Post from the other
+    // section of its slug. Follow that single 301 to the address it serves.
+    const location = response.status === 301 && response.headers.get("location");
+    if (!location || location === path || !postRoutePaths(state.slug).includes(location)) return response;
+    await response.body?.cancel();
+    return readPublicPostAfterRefresh(`${target.origin}${location}`, fetchPublic, signal, headers, observed);
+  };
   let response = await read();
   // The publisher writes the durable withdrawal marker while this check runs.
   while (!state.visible && response.status === 410 && !response.headers.has("x-njpbs-durable-withdrawal-operation")) {
@@ -901,7 +910,7 @@ async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, s
   const slugs = staticProof?.ownedSlugs ?? state.ownedSlugs;
   let owner = state, redirect = contentRedirectUrl;
   // The candidate serves every owned slug of a Spotlight Post under its section.
-  let section = !staticProof && spotlight;
+  let section = spotlight;
   const checks = (slug, response) => {
     // New-admission selection cannot discard an already accepted route.
     // Invalid metadata still refuses visible proof; retained withdrawals stay absent.
@@ -937,8 +946,14 @@ async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, s
           (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)) {
         owner = current;
         redirect = current.contentRedirectUrl;
-        section = Boolean(await currentSpotlight?.());
+        const currentSection = Boolean(await currentSpotlight?.());
         read.clear();
+        if (currentSection !== section) {
+          // The answer came from the old section address; read this slug again at the new one.
+          section = currentSection;
+          await response.body?.cancel();
+          return;
+        }
         read.add(slug);
         judged = checks(slug, response);
       }
@@ -1053,7 +1068,7 @@ async function verifyNoBuildPostPublicRoute({
     }
     const currentSpotlight = async () => spotlightRouteFor(candidate.noBuildPost, await readMetadata());
     await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl,
-      spotlight: !staticProof && state.visible && await currentSpotlight(), currentSpotlight,
+      spotlight: (staticProof?.visible ?? state.visible) && await currentSpotlight(), currentSpotlight,
       currentState: async () => (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
   };

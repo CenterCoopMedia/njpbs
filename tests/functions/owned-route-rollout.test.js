@@ -45,7 +45,7 @@ function republished(operationId, sourceVersion) {
   return answer(candidateSha, 200, { "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": String(sourceVersion) });
 }
 
-function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = () => answers, currentState } = {}) {
+function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = () => answers, currentState, currentSpotlight } = {}) {
   let clock = 0, reads = 0;
   const notices = [], paths = [], served = new Map();
   const fetchPublic = async url => {
@@ -57,7 +57,7 @@ function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = (
   };
   const rollout = { noticeMs, settleMs: 60_000, now: () => clock, report: notice => notices.push(notice), wait: async () => { clock += 1_000; } };
   const run = verifyOwnedPostRoutes({ state: routeState, candidate, admission, fetchPublic, target: publicationTarget("production"),
-    headers: {}, previousRendererSha: previous, rollout, currentState });
+    headers: {}, previousRendererSha: previous, rollout, currentState, currentSpotlight });
   return { run, reads: () => reads, clock: () => clock, notices, paths };
 }
 
@@ -196,4 +196,14 @@ it("still refuses a wrong answer when the owner has not moved", async () => {
   await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 500");
   expect(check.reads()).toBe(61);
   expect(reads).toBe(61);
+});
+
+it("reads a slug again at its new section when staff turn on the Spotlight label during the readback", async () => {
+  const labeled = { ...state, operationId: "op-2", sourceVersion: 3 };
+  const moved = () => answer(candidateSha, 301, { location: "/njspotlight/owned-story/",
+    "x-njpbs-publication-operation": "op-2", "x-njpbs-source-version": "3" });
+  const check = verify([], 60_000, { answersFor: path => path === "/posts/owned-story/" ? [moved] : [() => republished("op-2", 3)],
+    currentState: async () => labeled, currentSpotlight: async () => true });
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.paths).toEqual(["/posts/owned-story/", "/njspotlight/owned-story/"]);
 });
