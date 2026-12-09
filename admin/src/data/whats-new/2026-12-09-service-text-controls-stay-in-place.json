@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "fixed",
+  "title": "The livestream player stays in place while loading",
+  "body": "The livestream and other service pages reserve room for the text size controls as the page loads. The player and other page content stay in place on slow connections.",
+  "prs": []
+}

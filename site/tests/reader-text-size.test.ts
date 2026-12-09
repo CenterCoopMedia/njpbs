@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { installReaderTextSize, READER_TEXT_SIZE_KEY } from "../src/lib/reader-text-size";
+import { renderedServiceHasReadingCopy } from "../src/lib/reader-text-size-policy";
+
+it("reserves service-page controls for prose and leaves heading and link-only pages without a gap", () => {
+  const links = '<p class="public-page__section-links"><a href="/watch/">Watch</a></p>';
+  expect(renderedServiceHasReadingCopy(`<section><h2>Watch</h2>${links}<p>&nbsp;</p></section>`)).toBe(false);
+  expect(renderedServiceHasReadingCopy(`<section>${links}<ul><li><a href="/live/">Live schedule</a></li></ul></section>`)).toBe(true);
+});
 
 function picker() {
   document.body.innerHTML = `<div data-reader-text-size-picker hidden><fieldset><legend>Text size</legend>
