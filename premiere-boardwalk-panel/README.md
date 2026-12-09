@@ -28,6 +28,12 @@ and Admin development server separately; use synthetic accounts and owned media.
 
 For the station installer, build from the reviewed release commit with its verified deployment render, then
 use **Package** in the UXP Developer Tool actions menu for `dist/manifest.json`.
+Without the UXP Developer Tool, zip the contents of `dist/` with `manifest.json` at
+the archive root and name the file `.ccx`. Install it as the signed-in Windows user with
+`UnifiedPluginInstallerAgent.exe /install <file>.ccx` from Creative Cloud's
+`Adobe Desktop Common\RemoteComponents\UPI\UnifiedPluginInstallerAgent` folder.
+`/list all` then shows Boardwalk under Premiere Pro. Restart Premiere to load it.
+This method installed 0.1.1 on Premiere Pro 27.0.1 for Windows on December 9, 2026.
 Keep the independent distribution ID `org.njpbs.boardwalk.premiere`. Adobe supports
 private distribution of the resulting `.ccx` installer through Creative Cloud
 Desktop; a Marketplace listing is not required. Verify installation of that
