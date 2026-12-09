@@ -2215,7 +2215,7 @@ const POST_ORGANIZATION_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
   {
     key: "spotlightNews",
     label: "Spotlight News",
-    help: "Publish this post in the NJ Spotlight News section. Its address becomes /njspotlight/ and its URL slug, and its old /posts/ address forwards readers there. The NJ Spotlight News label shows above the headline and on post listings. Leave off for other posts. Save and publish to move the post.",
+    help: "Publish this post in the NJ Spotlight News section. Its address moves from /posts/ to /njspotlight/, and the old address forwards readers to the new one. The NJ Spotlight News label shows above the headline and on post listings. Leave off for other posts. Save and publish to move the post.",
     kind: "toggle",
     required: false,
   },
