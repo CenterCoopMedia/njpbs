@@ -20,6 +20,8 @@ export function installReaderTheme(doc, win) {
   const toggle = /** @type {HTMLButtonElement | null} */ (doc.querySelector("[data-reader-theme-toggle]"));
   if (!toggle) return () => {};
   const media = win.matchMedia?.("(prefers-color-scheme: light)");
+  // A choice the browser could not save. It outranks the saved value, which
+  // would otherwise undo it on the next pageshow or system change.
   /** @type {ReaderTheme | null} */
   let chosen = null;
 
@@ -35,17 +37,18 @@ export function installReaderTheme(doc, win) {
     doc.documentElement.dataset.theme = next;
     toggle.setAttribute("aria-pressed", String(next === "dark"));
   };
-  const restore = () => apply(saved() ?? chosen ?? (media?.matches ? "light" : "dark"));
+  const restore = () => apply(chosen ?? saved() ?? (media?.matches ? "light" : "dark"));
   restore();
 
   const click = () => {
     const next = doc.documentElement.dataset.theme === "light" ? "dark" : "light";
-    chosen = next;
     apply(next);
     try {
       win.localStorage.setItem(READER_THEME_KEY, next);
+      chosen = null;
     } catch {
-      /* The choice still works for this visit. */
+      // The choice still works for this visit.
+      chosen = next;
     }
   };
   /** @param {StorageEvent} event */

@@ -98,4 +98,24 @@ describe("reader theme", () => {
     expect(document.documentElement.dataset.theme).toBe("light");
     cleanup();
   });
+
+  it("keeps an in-visit choice over the saved value when the write fails", () => {
+    const media = systemLight(false);
+    // Storage that reads a saved dark choice but refuses writes, as when full.
+    const full = {
+      getItem: () => "dark",
+      setItem: () => {
+        throw new Error("full");
+      },
+    } as unknown as Storage;
+    vi.spyOn(window, "localStorage", "get").mockReturnValue(full);
+    const button = toggle();
+    const cleanup = installReaderTheme(document, window);
+    button.click();
+    window.dispatchEvent(new Event("pageshow"));
+    media.change(false);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    cleanup();
+  });
 });

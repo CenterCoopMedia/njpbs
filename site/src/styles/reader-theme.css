@@ -190,20 +190,26 @@ html[data-theme="light"] .data-hub {
   --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
 }
 
-/* These cards inherit their text color from the light editorial section, so
-   they set it again from the navy tokens. */
+/* These dark areas set no text color of their own, so text that inherits it,
+   such as the hero's slide counter, would take the page's ink. They set it
+   again from the navy tokens. */
+html[data-theme="light"] .site-head,
+html[data-theme="light"] .home-hero,
+html[data-theme="light"] .cms-hero-surface,
 html[data-theme="light"] .home-editorial__lead-link,
 html[data-theme="light"] .home-editorial__headline--image {
   color: var(--color-text-on-surface);
 }
 
 /* Schedule controls drawn on PBS blue keep white text, because PBS blue stays
-   dark in light mode while the schedule's text turns to ink. The now badge
+   dark in light mode while the schedule's text turns to ink. The channel's
+   callsign sets its own color, so it is named too. The now badge
    sits on the focus color, which turns dark blue, so its text turns white.
    The Kids live link tinted PBS blue over the page, so it takes solid blue. */
 html[data-theme="light"] .schedule-view-toggle button[aria-pressed="true"],
 html[data-theme="light"] .schedule-day-select-wrap select,
 html[data-theme="light"] .schedule-grid__channel,
+html[data-theme="light"] .schedule-grid__channel span,
 html[data-theme="light"] .schedule-now-line span {
   color: var(--color-text-on-brand);
 }
