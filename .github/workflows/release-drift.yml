@@ -15,7 +15,7 @@ on:
           - production
           - development
       source:
-        description: "Full commit SHA on main, Nov. 14, 2026 or later, to compare with (empty: main)"
+        description: "Full commit SHA, Nov. 14, 2026 or later, to compare with (empty: main). Production: on main. Development: on any branch of this repository"
         required: false
         default: ""
         type: string
