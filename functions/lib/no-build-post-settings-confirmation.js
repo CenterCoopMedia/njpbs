@@ -1,7 +1,7 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { postRoutePath } = require("./post-slug-contract");
+const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
 const { createHash } = require("node:crypto");
 const { publiclyVisible } = require("./public-video-references");
 const { readNoBuildPostOwner } = require("./no-build-post-ownership");
@@ -83,14 +83,20 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
     const destination = link.external ? { contentRedirectUrl: link.href } : {};
     if (!owner.state?.operationId || owner.state.mode === "static") {
       if (!codeCapture) return { missingPost: row.id };
-      const decision = await require("./no-build-code-post-consumer").readCodePostConsumerInTransaction({
-        firestore,
-        transaction,
-        path,
-        rendererSha: identity.rendererSha,
-        target,
-        capture: codeCapture,
-      });
+      const readCodePost = (codePath) =>
+        require("./no-build-code-post-consumer").readCodePostConsumerInTransaction({
+          firestore,
+          transaction,
+          path: codePath,
+          rendererSha: identity.rendererSha,
+          target,
+          capture: codeCapture,
+        });
+      let decision = await readCodePost(path);
+      // A code frame at the other section of the same slug names its canonical address.
+      if (decision.kind === "code-post-alias" && postRoutePaths(metadata.slug).includes(decision.location)) {
+        decision = await readCodePost(decision.location);
+      }
       if (
         decision.kind !== "code-post" ||
         decision.receipt.postId !== row.id ||
