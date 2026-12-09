@@ -12,8 +12,10 @@ import { createRequire } from "node:module";
 
 // Decode labels with the HTML parser the archive body converter uses, so every
 // named and numeric entity reads the same in a label as in a story body.
-const { parseFragment } = createRequire(new URL("../../functions/wordpress-archive-content.js", import.meta.url))("parse5");
-const textOf = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join("");
+const { parseFragment } = createRequire(new URL("../../functions/wordpress-archive-content.js", import.meta.url))(
+  "parse5",
+);
+const textOf = (node) => (node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join(""));
 // Bylines (author) are mapped by the post importer. Post formats are WordPress layout
 // flags (for example "Full Width"), not topics.
 const DROPPED_TAXONOMIES = new Set(["author", "post_format"]);
@@ -34,7 +36,8 @@ export function termKey(label) {
 }
 
 // The most used spelling wins; equal counts choose the smaller text so reruns agree.
-const byUse = ([labelA, countA], [labelB, countB]) => countB - countA || (labelA < labelB ? -1 : labelA > labelB ? 1 : 0);
+const byUse = ([labelA, countA], [labelB, countB]) =>
+  countB - countA || (labelA < labelB ? -1 : labelA > labelB ? 1 : 0);
 
 function njpbsSpellings(counts = {}) {
   const spellings = new Map();
@@ -54,8 +57,8 @@ function mapKind(terms, njpbs, dropKeys = new Set()) {
   }
   const rows = [];
   for (const [key, group] of groups) {
-    const ranked = group.map(term => [term.slug, term.posts]).sort(byUse);
-    const lead = group.find(term => term.slug === ranked[0][0]);
+    const ranked = group.map((term) => [term.slug, term.posts]).sort(byUse);
+    const lead = group.find((term) => term.slug === ranked[0][0]);
     const shared = njpbs.get(key);
     const boardwalk = termLabel(lead.label);
     for (const term of group) {
@@ -75,7 +78,10 @@ function mapKind(terms, njpbs, dropKeys = new Set()) {
  */
 export function mapArchiveTaxonomy(rows, { njpbs = {} } = {}) {
   // Maps, not objects: a taxonomy can be named like an inherited property ("constructor").
-  const found = new Map([["category", new Map()], ["post_tag", new Map()]]);
+  const found = new Map([
+    ["category", new Map()],
+    ["post_tag", new Map()],
+  ]);
   const dropped = new Map();
   for (const row of rows) {
     if (row.kind !== "story") continue;
@@ -96,23 +102,28 @@ export function mapArchiveTaxonomy(rows, { njpbs = {} } = {}) {
   const categories = mapKind(found.get("category"), njpbsSpellings(njpbs.categories), DROPPED_CATEGORY_KEYS);
   const tags = mapKind(found.get("post_tag"), njpbsSpellings(njpbs.tags));
   const count = (list, test) => list.filter(test).length;
-  const summary = Object.fromEntries(Object.entries({ categories, tags }).map(([kind, list]) => [kind, {
-    source: list.length,
-    boardwalk: new Set(list.filter(row => row.boardwalk).map(row => row.boardwalk)).size,
-    merged: count(list, row => row.action === "merge"),
-    dropped: count(list, row => row.action === "drop"),
-    sharedWithNjpbs: count(list, row => row.njpbs),
-  }]));
+  const summary = Object.fromEntries(
+    Object.entries({ categories, tags }).map(([kind, list]) => [
+      kind,
+      {
+        source: list.length,
+        boardwalk: new Set(list.filter((row) => row.boardwalk).map((row) => row.boardwalk)).size,
+        merged: count(list, (row) => row.action === "merge"),
+        dropped: count(list, (row) => row.action === "drop"),
+        sharedWithNjpbs: count(list, (row) => row.njpbs),
+      },
+    ]),
+  );
   return { categories, tags, summary: { ...summary, unknownTaxonomies: Object.fromEntries(dropped) } };
 }
 
 /** Returns a function that gives one story's Boardwalk categories and tags, in source order without repeats. */
 export function storyTermMapper(map) {
   const lookup = {
-    category: new Map(map.categories.map(row => [row.slug, row.boardwalk])),
-    post_tag: new Map(map.tags.map(row => [row.slug, row.boardwalk])),
+    category: new Map(map.categories.map((row) => [row.slug, row.boardwalk])),
+    post_tag: new Map(map.tags.map((row) => [row.slug, row.boardwalk])),
   };
-  return story => {
+  return (story) => {
     const result = { categories: [], tags: [] };
     for (const { taxonomy, slug } of story.taxonomy) {
       const target = taxonomy === "category" ? result.categories : taxonomy === "post_tag" ? result.tags : null;
