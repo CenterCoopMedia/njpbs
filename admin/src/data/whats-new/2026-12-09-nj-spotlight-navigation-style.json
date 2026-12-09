@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "new",
+  "title": "Show the NJ Spotlight header link in green",
+  "body": "Site navigation has an NJ Spotlight style for header links. Turn it on for a link to show its text and underline in green. The starting navigation now reads Live, On demand, Schedule, NJ Spotlight and Shows, followed by Posts, Kids and Support. The live header changes when you publish the navigation setting.",
+  "prs": []
+}

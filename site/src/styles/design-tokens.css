@@ -95,6 +95,9 @@
   --color-paper: #ffffff;
   --color-print-ink: #10131f;
   --color-nj-green: #00ac00;
+  /* The brand green lightened to keep 4.5:1 text on the translucent header
+     over any backdrop. */
+  --color-nav-spotlight: #5bd95b;
   --color-theme-navy: #0b1f3a;
   --color-support-appeal-light: #e2e6ff;
   --color-support-appeal-accent: #48d3cd;

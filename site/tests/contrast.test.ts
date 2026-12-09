@@ -401,6 +401,23 @@ describe("the donate button keeps a 3:1 boundary on the translucent header", () 
   );
 });
 
+describe("the NJ Spotlight navigation accent stays readable on the header", () => {
+  it.each(GLASS_LAYERS)("$label keeps the green text above 4.5:1 against any backdrop", ({ hex, alpha }) => {
+    const green = token("color-nav-spotlight");
+    for (const under of ["#000000", "#ffffff"]) {
+      const painted = compositeOver(hex, alpha, under);
+      const ratio = contrastRatio(green, painted);
+      expect(meetsAA(ratio), `${green} on header painted ${painted} (over ${under}) is ${ratio.toFixed(2)}:1`).toBe(
+        true,
+      );
+    }
+  });
+
+  it("keeps the green text above 4.5:1 in the opaque collapsed menu", () => {
+    expect(meetsAA(contrastRatio(token("color-nav-spotlight"), token("color-surface-page")))).toBe(true);
+  });
+});
+
 // Boardwalk's role colors remain independent of the public-site theme.
 const cmsTokens: Record<string, string> = JSON.parse(
   readSource("../../admin/src/design-system/tokens.json"),

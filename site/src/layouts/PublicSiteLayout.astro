@@ -310,7 +310,7 @@ const legalLinks: LayoutLink[] = [
             <li>
               <a
                 href={n.href}
-                class={isActive(n.href) ? "active" : ""}
+                class:list={{ active: isActive(n.href), spotlight: n.accent === "spotlight" }}
                 aria-current={isActive(n.href) ? "page" : undefined}
                 {...(n.opensInNewTab ? { rel: "noopener", target: "_blank" } : {})}
               >
@@ -896,6 +896,15 @@ const legalLinks: LayoutLink[] = [
       color: var(--color-text-on-surface);
       font-weight: 700;
       border-bottom-color: var(--pbs-blue-bright);
+    }
+    /* Staff mark the NJ Spotlight News item with the Spotlight accent. */
+    .primary a.spotlight,
+    .primary a.spotlight:not(.newsletter):hover {
+      color: var(--color-nav-spotlight);
+    }
+    .primary a.spotlight:hover,
+    .primary a.spotlight.active {
+      border-bottom-color: var(--color-nav-spotlight);
     }
 
     .utility {
