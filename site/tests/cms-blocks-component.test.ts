@@ -67,12 +67,11 @@ describe("CMS block presentation", () => {
     expect(frameRule).toContain("aspect-ratio: var(--embed-aspect-ratio, 16 / 9);");
     expect(iframeRule).toContain("width: 100%;");
     expect(iframeRule).toContain("height: 100%;");
-    expect(componentStyles).toContain(
-      ".cms-page__blocks > .cms-block .embed--video,\n  .cms-block .embed--video {",
-    );
-    expect(componentStyles).toContain(
-      ".cms-page__blocks > .cms-block .embed__heading,\n  .cms-block .embed__heading {",
-    );
+    for (const selector of ["embed--video", "embed__heading"]) {
+      expect(componentStyles).toMatch(
+        new RegExp(`\\.cms-page__blocks\\s*>\\s*\\.cms-block\\s+\\.${selector},\\s*\\.cms-block\\s+\\.${selector}\\s*\\{`),
+      );
+    }
     expect(componentStyles).not.toContain(
       ".cms-page__blocks > .cms-block .embed__frame",
     );

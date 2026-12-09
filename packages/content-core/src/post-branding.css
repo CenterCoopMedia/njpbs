@@ -7,7 +7,10 @@
   max-width: 100%;
   margin-block-end: 0.75rem;
 }
-.post-branding-group > .post-publication { margin-block-end: 0; align-self: center; }
+.post-branding-group > .post-publication {
+  margin-block-end: 0;
+  align-self: center;
+}
 .post-publication,
 .post-coverage {
   display: inline-flex;
@@ -43,26 +46,48 @@
   box-shadow: 0 0 0 0.5px currentColor;
 }
 .post-coverage[data-coverage-label="nj-decides-2026"]::before {
-  background: linear-gradient(to bottom,
+  background: linear-gradient(
+    to bottom,
     var(--coverage-red) 0% 33.333333%,
     white 33.333333% 66.666667%,
-    var(--coverage-blue) 66.666667% 100%);
+    var(--coverage-blue) 66.666667% 100%
+  );
   box-shadow: 0 0 0 1px var(--coverage-blue);
 }
-a.post-coverage { min-height: 44px; min-width: 44px; }
-a.post-coverage:hover { text-decoration: underline; }
-a.post-coverage:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.post-publication--headline { margin-block-end: 0.75rem; }
+a.post-coverage {
+  min-height: 44px;
+  min-width: 44px;
+}
+a.post-coverage:hover {
+  text-decoration: underline;
+}
+a.post-coverage:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.post-publication--headline {
+  margin-block-end: 0.75rem;
+}
 .post-publication--card,
-.post-coverage--card { font-size: 0.75rem; }
-.post-publication--card { margin-block-end: 0.4rem; }
+.post-coverage--card {
+  font-size: 0.75rem;
+}
+.post-publication--card {
+  margin-block-end: 0.4rem;
+}
 @media (forced-colors: active) {
-  .post-publication { border-color: CanvasText; }
-  .post-coverage { color: CanvasText; }
+  .post-publication {
+    border-color: CanvasText;
+  }
+  .post-coverage {
+    color: CanvasText;
+  }
   .post-coverage::before,
   .post-coverage[data-coverage-label="nj-decides-2026"]::before {
     background: CanvasText;
     box-shadow: none;
   }
-  a.post-coverage:focus-visible { outline-color: LinkText; }
+  a.post-coverage:focus-visible {
+    outline-color: LinkText;
+  }
 }

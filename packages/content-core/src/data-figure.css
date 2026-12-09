@@ -25,7 +25,7 @@
 .cms-data-figure__dates {
   display: flex;
   flex-wrap: wrap;
-  gap: .4rem 1.1rem;
+  gap: 0.4rem 1.1rem;
   color: var(--color-text-muted);
 }
 
@@ -57,7 +57,7 @@
 .cms-data-figure__chart {
   display: grid;
   min-width: 0;
-  gap: .75rem;
+  gap: 0.75rem;
 }
 
 .cms-data-figure__chart svg {
@@ -96,15 +96,15 @@
 }
 
 .cms-data-figure__unit {
-  font-size: .95rem;
+  font-size: 0.95rem;
   font-weight: 700;
 }
 
 .cms-data-figure__plot {
   display: grid;
   grid-template-columns: fit-content(6rem) minmax(0, 1fr);
-  gap: .6rem;
-  margin-block: .5rem;
+  gap: 0.6rem;
+  margin-block: 0.5rem;
 }
 
 .cms-data-figure__value-axis {
@@ -113,7 +113,7 @@
   grid-template-rows: 7.5% 78.75% 13.75%;
   min-width: 0;
   max-width: 6rem;
-  font-size: .95rem;
+  font-size: 0.95rem;
   line-height: 1.3;
   text-align: right;
 }
@@ -154,9 +154,9 @@
   grid-column: 2;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "start end";
-  gap: .75rem;
+  gap: 0.75rem;
   color: var(--color-text-muted);
-  font-size: .95rem;
+  font-size: 0.95rem;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -191,12 +191,12 @@
   box-sizing: border-box;
   width: fit-content;
   min-height: 44px;
-  padding-block: .65rem;
+  padding-block: 0.65rem;
   cursor: pointer;
   color: var(--color-link);
   font-weight: 700;
   text-decoration: underline;
-  text-underline-offset: .2em;
+  text-underline-offset: 0.2em;
 }
 
 .cms-data-figure__details > summary:focus-visible,
@@ -213,14 +213,14 @@
 .cms-data-figure__values {
   container-type: inline-size;
   display: grid;
-  gap: .5rem;
+  gap: 0.5rem;
   min-width: 0;
 }
 
 .cms-data-figure__scroll-cue {
   display: none;
   color: var(--color-text-muted);
-  font-size: .9rem;
+  font-size: 0.9rem;
 }
 
 .cms-data-figure__table-scroll {
@@ -244,14 +244,14 @@
   position: sticky;
   inset-inline-start: 0;
   inline-size: 100cqi;
-  padding: .85rem 1rem;
+  padding: 0.85rem 1rem;
   text-align: left;
   font-size: 1.1rem;
   font-weight: 750;
 }
 
 .cms-data-figure :is(th, td) {
-  padding: .7rem 1rem;
+  padding: 0.7rem 1rem;
   border-top: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
@@ -273,7 +273,7 @@
 .cms-data-figure__comparison,
 .cms-data-figure figcaption {
   display: grid;
-  gap: .75rem;
+  gap: 0.75rem;
 }
 
 .cms-data-figure__subheading {
@@ -288,13 +288,13 @@
 
 .cms-data-figure__comparison dl {
   display: grid;
-  gap: .5rem;
+  gap: 0.5rem;
   margin: 0;
 }
 
 .cms-data-figure__comparison dl > div {
   display: grid;
-  grid-template-columns: minmax(7rem, .4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(7rem, 0.4fr) minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -321,7 +321,7 @@
   .cms-data-figure__context,
   .cms-data-figure__dates {
     display: grid;
-    gap: .25rem;
+    gap: 0.25rem;
   }
 
   .cms-data-figure__context > span:not(:last-child)::after,
@@ -331,7 +331,7 @@
 
   .cms-data-figure__comparison dl > div {
     grid-template-columns: 1fr;
-    gap: .15rem;
+    gap: 0.15rem;
   }
 }
 
