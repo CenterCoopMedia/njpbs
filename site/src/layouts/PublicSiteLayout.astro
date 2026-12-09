@@ -439,11 +439,20 @@ const legalLinks: LayoutLink[] = [
       function shows(el) {
         return !!el && el.getClientRects().length > 0;
       }
+      // scrollWidth misses a row that only runs into the right padding, so also
+      // check each child against the content edge.
+      function overflows() {
+        if (inner.scrollWidth > inner.clientWidth + 1) return true;
+        var edge = inner.getBoundingClientRect().right - parseFloat(getComputedStyle(inner).paddingRight);
+        return Array.prototype.some.call(inner.children, function (child) {
+          return child.getBoundingClientRect().right > edge + 1;
+        });
+      }
       function fit() {
         frame = 0;
         var focused = head.contains(document.activeElement) ? document.activeElement : null;
         head.removeAttribute("data-nav-collapsed");
-        if (wide.matches && inner.scrollWidth > inner.clientWidth + 1) {
+        if (wide.matches && overflows()) {
           head.setAttribute("data-nav-collapsed", "");
         } else if (wide.matches) {
           // The links fit on one row, so an open menu has nothing to show.
@@ -857,7 +866,7 @@ const legalLinks: LayoutLink[] = [
       display: flex;
       flex-direction: row;
       flex-wrap: nowrap;
-      gap: 1.6rem;
+      gap: 1.25rem;
       list-style: none;
       margin: 0;
       padding: 0;
@@ -1192,7 +1201,7 @@ const legalLinks: LayoutLink[] = [
         gap: 1.25rem;
       }
       .primary ul {
-        gap: 0.8rem;
+        gap: 0.6rem;
       }
     }
 
