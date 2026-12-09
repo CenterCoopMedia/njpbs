@@ -1,6 +1,4 @@
 ---
-import ReaderTextSize from "./ReaderTextSize.astro";
-import { postHasReadingCopy } from "../lib/reader-text-size-policy";
 import { storyCtaComposition } from "../lib/story-ctas";
 import { createPageImageLoading } from "../../../packages/content-core/src/image-loading";
 import "../../../packages/content-core/src/component-blocks.css";
@@ -91,9 +89,6 @@ const composition = storyCtaComposition(authoredBody, settings, {
   optOut: archive || post.disableStoryCtas,
 });
 const bodyBlocks = composition.body;
-const reserveReaderTextSize =
-  (post.liveBlog?.updates.length ?? 0) > 0 ||
-  postHasReadingCopy([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
 const underwriting = await postUnderwriting(Astro.locals, post);
 const underwritingRail = underwriting.rail.length > 0;
 const printVideoUrls = postPrintVideoUrls(post.leadMedia, [
@@ -193,8 +188,6 @@ const sidebarGroups = groupLinkCardDirectories(
     </div>
     <span class="branded-masthead__art" aria-hidden="true"></span>
   </header>
-
-  <ReaderTextSize reserveSpace={reserveReaderTextSize} />
 
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 

@@ -1,5 +1,4 @@
 ---
-import ReaderTextSize from "./ReaderTextSize.astro";
 import { createPageImageLoading } from "../../../packages/content-core/src/image-loading";
 import { postSidebarSections } from "../../../packages/content-core/src/post-sidebar";
 import type { CollectionEntry } from "astro:content";
@@ -97,8 +96,6 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     )}
   </header>
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
-
-  <ReaderTextSize />
 
   <div class:list={["interactive-data__layout", { "interactive-data__layout--with-rail": sidebarSections.length > 0 }]}>
     {sidebarSections.length > 0 && (

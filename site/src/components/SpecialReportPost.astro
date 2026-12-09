@@ -1,5 +1,4 @@
 ---
-import ReaderTextSize from "./ReaderTextSize.astro";
 import { createPageImageLoading } from "../../../packages/content-core/src/image-loading";
 import type { CollectionEntry } from "astro:content";
 import PostPublication from "./PostPublication.astro";
@@ -87,8 +86,6 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     </div>
   </header>
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
-
-  <ReaderTextSize />
 
   <div class:list={["special-report__layout", { "special-report__layout--single": !showContents }]}>
     {showContents && (

@@ -1,7 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import CmsPage from "../src/components/CmsPage.astro";
-import CmsBlocks from "../src/components/CmsBlocks.astro";
 import PostPresentation from "../src/components/PostPresentation.astro";
 import ReaderTextSize from "../src/components/ReaderTextSize.astro";
 import { projectCmsPreviewContent } from "../src/lib/cms-preview-content";
@@ -16,15 +15,23 @@ beforeAll(async () => {
 });
 function expectPicker(html: string) {
   expect(html.match(/\bdata-reader-text-size-picker(?:\s|>)/g)).toHaveLength(1);
+  expect(html).toMatch(/<li class="reader-text-size">\s*<details[^>]*data-reader-text-size-picker/);
+  expect(html).toMatch(
+    /<summary[^>]*>[\s\S]*<span class="reader-text-size__label">Text size<\/span>[\s\S]*<\/summary>/,
+  );
   expect(html).toContain("<legend>Text size</legend>");
   for (const label of ["Standard text size", "Large text size", "Largest text size"]) {
     expect(html).toContain(`aria-label="${label}"`);
   }
-  expect(html).toMatch(/data-reader-text-size-picker[^>]*hidden/);
+  expect(html).not.toMatch(/data-reader-text-size-picker[^>]*hidden/);
 }
 
-describe("reading controls in real public templates", () => {
-  it.each(["/", "/kids/", "/kids", "/kids/activities/", "/Kids/", "/%6bids/activities/"])(
+describe("header reading control", () => {
+  it.each(["/", "/live/", "/contact/", "/posts/story/"])("renders one accessible picker on %s", async (path) => {
+    expectPicker(await container.renderToString(ReaderTextSize, { request: new Request(`https://njpbs.org${path}`) }));
+  });
+
+  it.each(["/kids/", "/kids", "/kids/activities/", "/Kids/", "/%6bids/activities/"])(
     "omits the picker and direct preference module on %s",
     async (path) => {
       const request = new Request(`https://njpbs.org${path}`);
@@ -34,7 +41,7 @@ describe("reading controls in real public templates", () => {
     },
   );
 
-  it.each(LEAD_LAYOUTS)("renders one accessible picker in the %s Post", async (layout) => {
+  it.each(LEAD_LAYOUTS)("leaves no picker or gap above the %s Post body", async (layout) => {
     const read = readingPostFixture(layout);
     const post = projectCmsPost(read.document, {
       now: new Date("2026-10-07T13:00:00Z"),
@@ -48,59 +55,16 @@ describe("reading controls in real public templates", () => {
         canonicalUrl: `https://njpbs.org${post.path}`,
       },
     });
-    expectPicker(html);
-    expect(html.indexOf("data-reader-text-size-picker")).toBeLessThan(html.indexOf('data-block-type="prose"'));
+    expect(html).toContain('data-block-type="prose"');
+    expect(html).not.toContain("data-reader-text-size-picker");
   });
 
-  it("uses the same picker for a CMS Page and keeps the ordinary block renderer free of duplicates", async () => {
+  it("leaves no picker in a CMS Page body", async () => {
     const f = fixture();
     const page = projectCmsPreviewContent(f.bytes, f.request, now).pages[0];
     const entry = { id: page.pageId, collection: "cmsPages" as const, data: page };
-    expectPicker(
+    expect(
       await container.renderToString(CmsPage, { request: new Request("https://njpbs.org/contact/"), props: { entry } }),
-    );
-    expect(
-      await container.renderToString(CmsBlocks, {
-        request: new Request("https://njpbs.org/contact/"),
-        props: { entry },
-      }),
-    ).not.toContain("data-reader-text-size-picker");
-    expectPicker(
-      await container.renderToString(CmsBlocks, {
-        request: new Request("https://njpbs.org/contact/"),
-        props: { entry, readerControls: true },
-      }),
-    );
-    expect(
-      await container.renderToString(CmsBlocks, {
-        request: new Request("https://njpbs.org/contact/"),
-        props: { entry: { ...entry, data: { ...page, blocks: [] } }, readerControls: true },
-      }),
-    ).not.toContain("data-reader-text-size-picker");
-  });
-
-  it("includes prose inside a visible row without record cards, and respects a hidden row", async () => {
-    const f = fixture();
-    const page = projectCmsPreviewContent(f.bytes, f.request, now).pages[0];
-    const prose = page.blocks.find((block) => block.type === "prose")!;
-    const row = { id: "reader-row", type: "row" as const, order: 0, visible: true, data: { columns: [6, 6] } };
-    const entry = {
-      id: page.pageId,
-      collection: "cmsPages" as const,
-      data: { ...page, blocks: [row, { ...prose, order: 1, layout: { rowId: row.id, column: 0 } }] },
-    };
-    expectPicker(
-      await container.renderToString(CmsBlocks, {
-        request: new Request("https://njpbs.org/contact/"),
-        props: { entry, readerControls: true },
-      }),
-    );
-    row.visible = false;
-    expect(
-      await container.renderToString(CmsBlocks, {
-        request: new Request("https://njpbs.org/contact/"),
-        props: { entry, readerControls: true },
-      }),
     ).not.toContain("data-reader-text-size-picker");
   });
 });

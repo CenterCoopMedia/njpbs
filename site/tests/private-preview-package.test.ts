@@ -413,20 +413,17 @@ it("rejects a missing static dependency instead of emitting an unresolved hint",
   await expect(pack(directory)).rejects.toThrow("Missing browser dependency: missing");
 });
 
-it("packages the real compiled reader module and leaves Home and Kids unscaled", async () => {
+it("packages the real compiled reader module in the header and leaves Kids without it", async () => {
   const { build } = await import("astro");
   const { fileURLToPath } = await import("node:url");
   const site = fileURLToPath(new URL("../", import.meta.url));
   const directory = await mkdtemp(path.join(site, ".reader-preview-"));
   directories.push(directory);
   const baseLayout = fileURLToPath(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url));
-  const picker = fileURLToPath(new URL("../src/components/ReaderTextSize.astro", import.meta.url));
   const page = `---
 import Base from ${JSON.stringify(baseLayout)};
-import ReaderTextSize from ${JSON.stringify(picker)};
 ---
 <Base title="Reading proof" description="Compiled reading proof" childDirected={Astro.url.pathname === "/learning/"} canonicalPath={Astro.url.pathname === "/alias/" ? "/kids/" : undefined} editTarget={Astro.url.pathname === "/young/" ? {type:"page",id:"kids"} : undefined}>
-  <ReaderTextSize />
   <div class="cms-block--prose"><p>Reading copy.</p></div>
 </Base>`;
   for (const route of ["contact", "kids", "kids/activities", "Kids", "learning", "alias", "young", ""]) {
@@ -458,11 +455,14 @@ import ReaderTextSize from ${JSON.stringify(picker)};
   );
   expect(scripts).toHaveLength(1);
   expect(packed.files.get(scripts[0])!.body.toString()).toContain("njpbs-reader-text-size");
-  const html = await readFile(path.join(output, "contact/index.html"), "utf8");
-  expect(html).toContain("data-reader-text-size-picker");
-  expect(html).toContain("njpbs-reader-text-size");
+  for (const file of ["index.html", "contact/index.html"]) {
+    const html = await readFile(path.join(output, file), "utf8");
+    const header = html.match(/<header class="site-head"[\s\S]*?<\/header>/)![0];
+    expect(html.match(/<[^>]*\bdata-reader-text-size-picker(?:\s|>)/g)).toHaveLength(1);
+    expect(header).toMatch(/<[^>]*\bdata-reader-text-size-picker(?:\s|>)/);
+    expect(html).toContain("njpbs-reader-text-size");
+  }
   for (const file of [
-    "index.html",
     "kids/index.html",
     "kids/activities/index.html",
     "Kids/index.html",
