@@ -23,7 +23,8 @@ html:not([data-theme]) .site-head .reader-theme {
   gap: 0.75rem;
   min-width: var(--target-comfortable, 44px);
   min-height: var(--target-comfortable, 44px);
-  border: 1px solid var(--line);
+  /* Same edge as the text size button: it keeps 3:1 on the frosted header. */
+  border: 1px solid var(--color-control-edge-on-glass);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
