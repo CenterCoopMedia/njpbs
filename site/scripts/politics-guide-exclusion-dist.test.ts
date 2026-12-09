@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { containsPoliticsGuidePreview, politicsGuidePreviewEnabled, POLITICS_PREVIEW_ASSETS } from "../src/lib/politics-guide-preview";
+import {
+  containsPoliticsGuidePreview,
+  politicsGuidePreviewEnabled,
+  POLITICS_PREVIEW_ASSETS,
+} from "../src/lib/politics-guide-preview";
 
 const dist = fileURLToPath(new URL("../dist/", import.meta.url));
 describe("politics guide publication boundary", () => {
@@ -13,9 +17,13 @@ describe("politics guide publication boundary", () => {
   });
   it("excludes the page, UI and datasets from every public/frozen output", () => {
     if (politicsGuidePreviewEnabled(process.env)) return;
-    const files = (readdirSync(dist, { recursive: true }) as string[]).map(p => p.replaceAll("\\", "/"));
-    expect(files.filter(p => /^resources\/nj-politics(?:\/|\.|$)/.test(p))).toEqual([]);
-    expect(files.filter(p => /\.(?:html?|[cm]?js|css|json|map|txt|xml)$/i.test(p)).filter(p => containsPoliticsGuidePreview(readFileSync(join(dist, p), "utf8")))).toEqual([]);
+    const files = (readdirSync(dist, { recursive: true }) as string[]).map((p) => p.replaceAll("\\", "/"));
+    expect(files.filter((p) => /^resources\/nj-politics(?:\/|\.|$)/.test(p))).toEqual([]);
+    expect(
+      files
+        .filter((p) => /\.(?:html?|[cm]?js|css|json|map|txt|xml)$/i.test(p))
+        .filter((p) => containsPoliticsGuidePreview(readFileSync(join(dist, p), "utf8"))),
+    ).toEqual([]);
   });
   it("includes only the intended private guide endpoints in an internal build", () => {
     if (!politicsGuidePreviewEnabled(process.env)) return;

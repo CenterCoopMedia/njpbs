@@ -4,9 +4,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 
-const workflowsDir = fileURLToPath(
-  new URL("../../.github/workflows", import.meta.url),
-);
+const workflowsDir = fileURLToPath(new URL("../../.github/workflows", import.meta.url));
 const allowedKeys = new Set(["group", "queue", "cancel-in-progress"]);
 const allowedQueueValues = new Set(["single", "max"]);
 
@@ -14,10 +12,7 @@ function isMapping(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function unsupportedKeys(
-  scope: string,
-  concurrency: Record<string, unknown>,
-): string[] {
+function unsupportedKeys(scope: string, concurrency: Record<string, unknown>): string[] {
   const findings = Object.keys(concurrency)
     .filter((key) => !allowedKeys.has(key))
     .map((key) => `${scope}: ${key}`);
@@ -33,9 +28,7 @@ function unsupportedKeys(
 
 describe("workflow concurrency contract (#1258)", () => {
   it("accepts supported queue values and combinations", () => {
-    expect(unsupportedKeys("test", { group: "pages", queue: "max" })).toEqual(
-      [],
-    );
+    expect(unsupportedKeys("test", { group: "pages", queue: "max" })).toEqual([]);
     expect(
       unsupportedKeys("test", {
         group: "pages",
@@ -57,9 +50,7 @@ describe("workflow concurrency contract (#1258)", () => {
         "cancel-in-progress": "${{ false }}",
       }),
     ).toEqual([]);
-    expect(
-      unsupportedKeys("test", { group: "pages", queue: "unbounded" }),
-    ).toEqual(["test: queue value unbounded"]);
+    expect(unsupportedKeys("test", { group: "pages", queue: "unbounded" })).toEqual(["test: queue value unbounded"]);
     expect(
       unsupportedKeys("test", {
         group: "pages",
@@ -89,16 +80,13 @@ describe("workflow concurrency contract (#1258)", () => {
           })),
         ];
 
-        return candidates.filter(
-          (candidate): candidate is { scope: string; concurrency: Record<string, unknown> } =>
-            isMapping(candidate.concurrency),
+        return candidates.filter((candidate): candidate is { scope: string; concurrency: Record<string, unknown> } =>
+          isMapping(candidate.concurrency),
         );
       });
     expect(scanned.length).toBeGreaterThan(0);
 
-    const findings = scanned.flatMap(({ scope, concurrency }) =>
-      unsupportedKeys(scope, concurrency),
-    );
+    const findings = scanned.flatMap(({ scope, concurrency }) => unsupportedKeys(scope, concurrency));
 
     expect(findings).toEqual([]);
   });

@@ -1,8 +1,5 @@
 import { createMeaningSearch } from "../../../packages/browser-search";
-import {
-  MODEL_ID,
-  MODEL_REVISION,
-} from "../../../packages/browser-search/contracts";
+import { MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
 
 export interface MeaningPassage {
   id: string;
@@ -14,10 +11,7 @@ export interface MeaningPassage {
   vector: number[];
 }
 
-function admittedPassage(
-  value: unknown,
-  scope: "public" | "guide",
-): value is MeaningPassage {
+function admittedPassage(value: unknown, scope: "public" | "guide"): value is MeaningPassage {
   if (!value || typeof value !== "object") return false;
   const passage = value as MeaningPassage;
   if (
@@ -35,9 +29,7 @@ function admittedPassage(
   if (url.origin !== "https://njpbs.org") return false;
   return scope === "guide"
     ? url.pathname.startsWith("/admin/docs/")
-    : !/^\/(admin|wiki|prototype|design-system)(\/|$)/.test(
-        url.pathname,
-      );
+    : !/^\/(admin|wiki|prototype|design-system)(\/|$)/.test(url.pathname);
 }
 
 export function createPageMeaningSearch(
@@ -61,12 +53,9 @@ export function createPageMeaningSearch(
   const started = client.start();
   void started.catch(() => undefined);
   void (async () => {
-    const response = await fetch(
-      scope === "guide"
-        ? "/admin/docs/meaning-index.json"
-        : "/search/meaning-index.json",
-      { signal: controller.signal },
-    );
+    const response = await fetch(scope === "guide" ? "/admin/docs/meaning-index.json" : "/search/meaning-index.json", {
+      signal: controller.signal,
+    });
     if (!response.ok) throw Error("Search index unavailable");
     const corpus = await response.json();
     if (
@@ -78,9 +67,7 @@ export function createPageMeaningSearch(
       throw Error("Search index mismatch");
     }
     if (!active) return;
-    passages = corpus.passages.filter((p: unknown) =>
-      admittedPassage(p, scope),
-    );
+    passages = corpus.passages.filter((p: unknown) => admittedPassage(p, scope));
     onReady(); // Guide keyword results can use the index before model readiness.
     await client.prepare(
       passages.map((p) => ({
@@ -117,23 +104,17 @@ export function createPageMeaningSearch(
     },
     async search(query: string) {
       if (!ready) return [];
-      const matches = await client
-        .search(query, { limit: 30, minScore: 0.55 })
-        .catch((error) => {
-          if (active && error?.name !== "AbortError") {
-            ready = false;
-            unavailable = true;
-            onStatus(
-              "Meaning search is unavailable. Keyword search still works.",
-            );
-          }
-          return [];
-        });
+      const matches = await client.search(query, { limit: 30, minScore: 0.55 }).catch((error) => {
+        if (active && error?.name !== "AbortError") {
+          ready = false;
+          unavailable = true;
+          onStatus("Meaning search is unavailable. Keyword search still works.");
+        }
+        return [];
+      });
       if (!active) return [];
       const byId = new Map(passages.map((p) => [p.id, p]));
-      return matches
-        .map((hit) => byId.get(hit.id))
-        .filter((p): p is MeaningPassage => Boolean(p));
+      return matches.map((hit) => byId.get(hit.id)).filter((p): p is MeaningPassage => Boolean(p));
     },
     dispose() {
       active = false;

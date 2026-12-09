@@ -26,8 +26,7 @@ export const HOMEPAGE_ANNOUNCEMENT: HomepageAnnouncementCopy = {
     "Montclair State University will acquire NJ Spotlight and has committed to continuing its watchdog journalism through NJ PBS.",
   link: {
     label: "Read the announcement",
-    href:
-      "https://inside.montclair.edu/news/montclair-state-university-acquire-nj-spotlight-commits-continuing-its-watchdog-journalism-through",
+    href: "https://inside.montclair.edu/news/montclair-state-university-acquire-nj-spotlight-commits-continuing-its-watchdog-journalism-through",
   },
   surfaceColor: "var(--color-announcement-surface)",
   copyColor: "var(--color-announcement-copy)",
@@ -39,13 +38,6 @@ export const HOMEPAGE_ANNOUNCEMENT: HomepageAnnouncementCopy = {
   ],
 };
 
-export function announcementTextStrings(
-  announcement: HomepageAnnouncementCopy = HOMEPAGE_ANNOUNCEMENT,
-): string[] {
-  return [
-    announcement.eyebrow,
-    announcement.heading,
-    announcement.aboutDescription,
-    announcement.link.label,
-  ];
+export function announcementTextStrings(announcement: HomepageAnnouncementCopy = HOMEPAGE_ANNOUNCEMENT): string[] {
+  return [announcement.eyebrow, announcement.heading, announcement.aboutDescription, announcement.link.label];
 }

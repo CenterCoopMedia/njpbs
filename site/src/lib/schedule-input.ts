@@ -9,4 +9,3 @@ export function isScheduleFixture(value: unknown): boolean {
 export function assertScheduleInput(value: unknown): asserts value is BakedScheduleData {
   assertScheduleInputShape(value);
 }
-

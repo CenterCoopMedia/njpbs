@@ -11,8 +11,7 @@ import { DEFAULT_SCHEDULE_DATA_PATH } from "../src/lib/build/schedule-data.ts";
 import { applyScheduleCorrections, uncorrectedScheduleDates } from "../src/lib/schedule-corrections.ts";
 
 const DEFAULT_REFERER = "https://njpbs.org/";
-const DEFAULT_BASE_URL =
-  "https://jaws.pbs.org/tvss/station/WNJT/providers-feed/day/";
+const DEFAULT_BASE_URL = "https://jaws.pbs.org/tvss/station/WNJT/providers-feed/day/";
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_REQUEST_CONCURRENCY = 4;
@@ -77,11 +76,7 @@ export function getEtBroadcastDates(now, count = DAYS_TO_BAKE) {
       if (part.type !== "literal") result[part.type] = part.value;
       return result;
     }, {});
-  const firstDay = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-  );
+  const firstDay = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
   return Array.from({ length: count }, (_, index) =>
     new Date(firstDay + index * 86_400_000).toISOString().slice(0, 10),
   );
@@ -90,10 +85,7 @@ export function getEtBroadcastDates(now, count = DAYS_TO_BAKE) {
 export async function fetchTvssDay(config, date, kind, fetchImpl = fetch) {
   const url = buildTvssUrl(date, kind, config.baseUrl);
   const controller = new AbortController();
-  const deadline = setTimeout(
-    () => controller.abort(),
-    config.requestTimeoutMs,
-  );
+  const deadline = setTimeout(() => controller.abort(), config.requestTimeoutMs);
   console.log(`Schedule sync request ${kind} ${date}`);
   try {
     const response = await fetchImpl(url, {
@@ -105,25 +97,17 @@ export async function fetchTvssDay(config, date, kind, fetchImpl = fetch) {
     });
     console.log(`Schedule sync response ${kind} ${date} HTTP ${response.status}`);
     if (!response.ok) {
-      throw new UpstreamError(
-        `TVSS ${kind} ${date} failed with HTTP ${response.status}`,
-      );
+      throw new UpstreamError(`TVSS ${kind} ${date} failed with HTTP ${response.status}`);
     }
     const text = await readScheduleResponseText(response);
     return shapeTvssScheduleDay(unwrapTvssJsonp(text), { date, kind });
   } catch (error) {
     if (error instanceof UpstreamError) throw error;
     if (controller.signal.aborted) {
-      throw new UpstreamError(
-        `TVSS ${kind} ${date} timed out after ${config.requestTimeoutMs}ms.`,
-        { cause: error },
-      );
+      throw new UpstreamError(`TVSS ${kind} ${date} timed out after ${config.requestTimeoutMs}ms.`, { cause: error });
     }
     const message = error instanceof Error ? error.message : String(error);
-    throw new UpstreamError(
-      `TVSS ${kind} ${date} request or payload failed: ${message}`,
-      { cause: error },
-    );
+    throw new UpstreamError(`TVSS ${kind} ${date} request or payload failed: ${message}`, { cause: error });
   } finally {
     clearTimeout(deadline);
     // Stop unread bodies on HTTP errors or size limits without waiting for EOF.
@@ -191,12 +175,7 @@ export async function mapWithConcurrency(items, concurrency, worker) {
     }
   }
 
-  await Promise.all(
-    Array.from(
-      { length: Math.min(concurrency, items.length) },
-      () => runWorker(),
-    ),
-  );
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker()));
   if (firstError !== undefined) throw firstError;
   return results;
 }
@@ -204,17 +183,10 @@ export async function mapWithConcurrency(items, concurrency, worker) {
 export async function writeScheduleData(config, output) {
   const outputPath = path.resolve(config.outputPath);
   const directory = path.dirname(outputPath);
-  const temporaryPath = path.join(
-    directory,
-    `.${path.basename(outputPath)}.${process.pid}.${Date.now()}.tmp`,
-  );
+  const temporaryPath = path.join(directory, `.${path.basename(outputPath)}.${process.pid}.${Date.now()}.tmp`);
   await mkdir(directory, { recursive: true });
   try {
-    await writeFile(
-      temporaryPath,
-      `${JSON.stringify(output, null, 2)}\n`,
-      "utf8",
-    );
+    await writeFile(temporaryPath, `${JSON.stringify(output, null, 2)}\n`, "utf8");
     await rename(temporaryPath, outputPath);
   } catch (error) {
     await rm(temporaryPath, { force: true });
@@ -222,12 +194,7 @@ export async function writeScheduleData(config, output) {
   }
 }
 
-export async function main(
-  env = process.env,
-  fetchImpl = fetch,
-  now = new Date(),
-  writeImpl = writeScheduleData,
-) {
+export async function main(env = process.env, fetchImpl = fetch, now = new Date(), writeImpl = writeScheduleData) {
   const config = buildScheduleConfig(env);
   const dates = getEtBroadcastDates(now);
   const feedDates = uncorrectedScheduleDates(dates);
@@ -241,10 +208,8 @@ export async function main(
       ...feedDates.map((date) => ({ date, kind: "broadcast" })),
       ...feedDates.map((date) => ({ date, kind: "kids" })),
     ];
-    const days = await mapWithConcurrency(
-      requests,
-      config.requestConcurrency,
-      ({ date, kind }) => fetchTvssDay(config, date, kind, fetchImpl),
+    const days = await mapWithConcurrency(requests, config.requestConcurrency, ({ date, kind }) =>
+      fetchTvssDay(config, date, kind, fetchImpl),
     );
     const sourceCheckedAt = now.toISOString();
     broadcast = days.slice(0, feedDates.length).map((day) => ({ ...day, sourceCheckedAt }));
@@ -252,8 +217,8 @@ export async function main(
   } catch (error) {
     if (!(error instanceof UpstreamError)) throw error;
     if (!hadPreviousBake) {
-      const releaseSync = env.REQUIRE_FRESH_CONTENT !== undefined ||
-        (env.WORKERS_CI === "1" && env.WORKERS_CI_BRANCH === "production");
+      const releaseSync =
+        env.REQUIRE_FRESH_CONTENT !== undefined || (env.WORKERS_CI === "1" && env.WORKERS_CI_BRANCH === "production");
       if (releaseSync || optionalEnv(env.SCHEDULE_OUTPUT)) throw error;
       console.warn("Schedule sync skipped; current listings are unavailable");
       return { reusedSavedData: false };
@@ -303,9 +268,7 @@ function isValidBakedScheduleData(value, today) {
   const dates = value.request.dates;
   if (
     !Array.isArray(dates) ||
-    (value.source === "pbs-tvss"
-      ? dates.length !== DAYS_TO_BAKE
-      : dates.length < DAYS_TO_BAKE || dates.length > 45) ||
+    (value.source === "pbs-tvss" ? dates.length !== DAYS_TO_BAKE : dates.length < DAYS_TO_BAKE || dates.length > 45) ||
     !dates.every(isBroadcastDate) ||
     new Set(dates).size !== dates.length ||
     !dates.includes(today)
@@ -354,54 +317,35 @@ function isValidScheduleEntry(entry, kind, date) {
   if (!isRecord(entry) || entry.feedKind !== kind) return false;
   if (entry.kids !== undefined && typeof entry.kids !== "boolean") return false;
   if (kind === "kids" && typeof entry.kids !== "boolean") return false;
-  if (
-    entry.nolaRoot !== null &&
-    (typeof entry.nolaRoot !== "string" || !entry.nolaRoot.trim())
-  ) {
+  if (entry.nolaRoot !== null && (typeof entry.nolaRoot !== "string" || !entry.nolaRoot.trim())) {
     return false;
   }
-  if (
-    entry.programId !== null &&
-    (typeof entry.programId !== "number" ||
-      !Number.isInteger(entry.programId))
-  ) {
+  if (entry.programId !== null && (typeof entry.programId !== "number" || !Number.isInteger(entry.programId))) {
     return false;
   }
   if (!isNullableNonBlankString(entry.programExternalId)) return false;
   if (!isNullableNonBlankString(entry.cid)) return false;
   if (typeof entry.isKids !== "boolean") return false;
   const expectedIsKids =
-    entry.kids === true ||
-    (typeof entry.nolaRoot === "string" &&
-      PBS_KIDS_NOLA_ROOTS.has(entry.nolaRoot));
+    entry.kids === true || (typeof entry.nolaRoot === "string" && PBS_KIDS_NOLA_ROOTS.has(entry.nolaRoot));
   if (entry.isKids !== expectedIsKids) return false;
   if (typeof entry.title !== "string" || !entry.title.trim()) return false;
-  if (
-    entry.episodeTitle !== undefined &&
-    (typeof entry.episodeTitle !== "string" || !entry.episodeTitle.trim())
-  ) {
+  if (entry.episodeTitle !== undefined && (typeof entry.episodeTitle !== "string" || !entry.episodeTitle.trim())) {
     return false;
   }
   if (
     entry.episodeDescription !== undefined &&
-    (typeof entry.episodeDescription !== "string" ||
-      !entry.episodeDescription.trim())
+    (typeof entry.episodeDescription !== "string" || !entry.episodeDescription.trim())
   ) {
     return false;
   }
-  if (
-    entry.description !== undefined &&
-    (typeof entry.description !== "string" || !entry.description.trim())
-  ) {
+  if (entry.description !== undefined && (typeof entry.description !== "string" || !entry.description.trim())) {
     return false;
   }
   if (!isIsoInstant(entry.startsAt) || !isIsoInstant(entry.endsAt)) {
     return false;
   }
-  return (
-    entry.startsAt.slice(0, 10) === date &&
-    Date.parse(entry.endsAt) > Date.parse(entry.startsAt)
-  );
+  return entry.startsAt.slice(0, 10) === date && Date.parse(entry.endsAt) > Date.parse(entry.startsAt);
 }
 
 function isNullableNonBlankString(value) {
@@ -411,9 +355,7 @@ function isNullableNonBlankString(value) {
 function isIsoInstant(value) {
   return (
     typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/.test(
-      value,
-    ) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
     Number.isFinite(Date.parse(value))
   );
 }
@@ -422,9 +364,7 @@ function isBroadcastDate(value) {
   if (typeof value !== "string") return false;
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return false;
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
-  );
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
   return (
     date.getUTCFullYear() === Number(match[1]) &&
     date.getUTCMonth() + 1 === Number(match[2]) &&

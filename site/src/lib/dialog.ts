@@ -138,10 +138,7 @@ function firstFocusable(root: ParentNode): HTMLElement | null {
   return null;
 }
 
-function resolveInitialFocus(
-  dialog: HTMLDialogElement,
-  initialFocus?: HTMLElement | string,
-): HTMLElement {
+function resolveInitialFocus(dialog: HTMLDialogElement, initialFocus?: HTMLElement | string): HTMLElement {
   const requested =
     initialFocus instanceof HTMLElement
       ? initialFocus
@@ -187,10 +184,7 @@ function hasAccessibleName(dialog: HTMLDialogElement): boolean {
  * accessible name (aria-labelledby or aria-label); a missing name is warned in
  * dev because a nameless modal fails 4.1.2.
  */
-export function createModalDialog(
-  dialog: HTMLDialogElement,
-  options: ModalDialogOptions = {},
-): ModalDialog {
+export function createModalDialog(dialog: HTMLDialogElement, options: ModalDialogOptions = {}): ModalDialog {
   let trigger: HTMLElement | null = null;
   let open = false;
   // Native `close` events we caused ourselves via close(): dialog.close() runs
@@ -225,11 +219,7 @@ export function createModalDialog(
     // decides focusability so the choice is deterministic without layout. A
     // caller whose trigger predictably vanishes can name a return target in
     // onClose.
-    for (
-      let node: HTMLElement | null = target.parentElement;
-      node;
-      node = node.parentElement
-    ) {
+    for (let node: HTMLElement | null = target.parentElement; node; node = node.parentElement) {
       if (node.matches(FOCUSABLE_SELECTOR) && isFocusableCandidate(node)) {
         node.focus();
         return;
@@ -281,10 +271,7 @@ export function createModalDialog(
     const rect = dialog.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return true;
     return (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
+      event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom
     );
   }
 
@@ -309,9 +296,7 @@ export function createModalDialog(
 
   function open_(nextTrigger?: HTMLElement | null): void {
     if (open) return;
-    trigger =
-      nextTrigger ??
-      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    trigger = nextTrigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (typeof dialog.showModal === "function") {
       if (!dialog.open) dialog.showModal();
     } else if (options.fallbackToNonModal) {

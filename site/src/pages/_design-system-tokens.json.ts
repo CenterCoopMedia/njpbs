@@ -1,8 +1,5 @@
 import tokenSource from "../styles/design-tokens.css?raw";
-import {
-  DESIGN_SYSTEM_VERSION,
-  parseDesignTokens,
-} from "../lib/design-system-catalog";
+import { DESIGN_SYSTEM_VERSION, parseDesignTokens } from "../lib/design-system-catalog";
 
 export const prerender = true;
 

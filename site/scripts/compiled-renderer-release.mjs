@@ -5,7 +5,7 @@ import path from "node:path";
 const manifestName = "renderer-release.json";
 const runtimeName = "runtime/cloud.mjs";
 const homeSourcesName = "server/home-sources.json";
-const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 async function releaseFiles(directory, prefix = "") {
   const files = {};
@@ -49,9 +49,15 @@ export async function verifyCompiledRenderer(directory, rendererSha) {
     throw new Error("Compiled renderer Home data must be in sealed files");
   }
   const actual = await releaseFiles(directory);
-  if (!manifest.files || Object.keys(actual).length !== Object.keys(manifest.files).length ||
-    !actual["server/entry.mjs"] || !actual["client/_preview-assets.json"] || !actual[homeSourcesName] || !actual[runtimeName] ||
-    Object.entries(actual).some(([file, hash]) => manifest.files[file] !== hash)) {
+  if (
+    !manifest.files ||
+    Object.keys(actual).length !== Object.keys(manifest.files).length ||
+    !actual["server/entry.mjs"] ||
+    !actual["client/_preview-assets.json"] ||
+    !actual[homeSourcesName] ||
+    !actual[runtimeName] ||
+    Object.entries(actual).some(([file, hash]) => manifest.files[file] !== hash)
+  ) {
     throw new Error("Compiled renderer release bytes do not match its manifest");
   }
   const homeSources = JSON.parse(await readFile(path.join(directory, homeSourcesName), "utf8"));

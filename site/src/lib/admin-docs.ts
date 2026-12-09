@@ -18,8 +18,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
   {
     id: "start-here",
     title: "Start here",
-    description:
-      "Understand the CMS, get approved access, and set up a workspace that matches how you work.",
+    description: "Understand the CMS, get approved access, and set up a workspace that matches how you work.",
     pages: [
       {
         slug: "boardwalk-usage",
@@ -37,8 +36,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
       {
         slug: "overview",
         title: "Overview",
-        description:
-          "What Boardwalk controls, how drafts relate to the public site, and where each task begins.",
+        description: "What Boardwalk controls, how drafts relate to the public site, and where each task begins.",
         audience: "All staff",
       },
       {
@@ -51,15 +49,13 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
       {
         slug: "navigation-and-preferences",
         title: "Rail and preferences",
-        description:
-          "Use Home, the rail, account controls, density settings, and the mobile rail.",
+        description: "Use Home, the rail, account controls, density settings, and the mobile rail.",
         audience: "All staff",
       },
       {
         slug: "video-tutorials",
         title: "Video tutorials",
-        description:
-          "Play the Boardwalk task videos and open the written section for each task.",
+        description: "Play the Boardwalk task videos and open the written section for each task.",
         audience: "All staff",
       },
     ],
@@ -67,8 +63,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
   {
     id: "create-and-edit",
     title: "Create and edit",
-    description:
-      "Find the right record, make an accessible change, and save a dependable draft.",
+    description: "Find the right record, make an accessible change, and save a dependable draft.",
     pages: [
       {
         slug: "pages-posts-and-library",
@@ -80,8 +75,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
       {
         slug: "nj-decides",
         title: "NJ Decides election night",
-        description:
-          "Set the election brand and banner, prepare the hub Page, and review manual or automatic results.",
+        description: "Set the election brand and banner, prepare the hub Page, and review manual or automatic results.",
         audience: "Election producers, editors and Managers",
       },
       {
@@ -94,7 +88,8 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
       {
         slug: "create-live-blog",
         title: "Create a live blog",
-        description: "Start a Post, prepare the first updates, choose election branding, and preview and publish the opening coverage.",
+        description:
+          "Start a Post, prepare the first updates, choose election branding, and preview and publish the opening coverage.",
         audience: "Writers and editors",
       },
       {
@@ -135,8 +130,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
   {
     id: "review-and-administer",
     title: "Review and administer",
-    description:
-      "Recover earlier work, move content through review, and use the administrative surfaces safely.",
+    description: "Recover earlier work, move content through review, and use the administrative surfaces safely.",
     pages: [
       {
         slug: "drafts-revisions-and-recovery",
@@ -148,15 +142,13 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
       {
         slug: "review-preview-and-publish",
         title: "Review, preview, and publish",
-        description:
-          "Save, review, preview, publish, and verify CMS content.",
+        description: "Save, review, preview, publish, and verify CMS content.",
         audience: "Editors and Managers",
       },
       {
         slug: "voiceover-library",
         title: "Audio",
-        description:
-          "Find, upload, organize, and review station audio in one Media library tab.",
+        description: "Find, upload, organize, and review station audio in one Media library tab.",
         audience: "All approved staff",
       },
       {
@@ -184,8 +176,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
   {
     id: "help",
     title: "Help",
-    description:
-      "Diagnose common problems, collect useful evidence, and use the CMS vocabulary consistently.",
+    description: "Diagnose common problems, collect useful evidence, and use the CMS vocabulary consistently.",
     pages: [
       {
         slug: "troubleshooting",
@@ -197,8 +188,7 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
       {
         slug: "glossary",
         title: "Glossary",
-        description:
-          "Plain-language definitions for the terms used throughout the NJ PBS editorial workflow.",
+        description: "Plain-language definitions for the terms used throughout the NJ PBS editorial workflow.",
         audience: "All staff",
       },
     ],
@@ -221,9 +211,7 @@ export function normalizeAdminDocsPath(pathname: string): string {
   return path.endsWith("/") ? path : `${path}/`;
 }
 
-export function findAdminDocPage(
-  pathname: string,
-): AdminDocPageWithSection | undefined {
+export function findAdminDocPage(pathname: string): AdminDocPageWithSection | undefined {
   const normalized = normalizeAdminDocsPath(pathname);
   return ADMIN_DOC_PAGES.find((page) => page.href === normalized);
 }
@@ -238,9 +226,6 @@ export function adminDocNeighbours(pathname: string): {
   const index = ADMIN_DOC_PAGES.findIndex((page) => page.href === current.href);
   return {
     previous: index > 0 ? ADMIN_DOC_PAGES[index - 1] : undefined,
-    next:
-      index < ADMIN_DOC_PAGES.length - 1
-        ? ADMIN_DOC_PAGES[index + 1]
-        : undefined,
+    next: index < ADMIN_DOC_PAGES.length - 1 ? ADMIN_DOC_PAGES[index + 1] : undefined,
   };
 }

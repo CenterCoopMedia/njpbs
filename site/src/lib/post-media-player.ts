@@ -5,9 +5,14 @@ export function installPostMediaPlayers(document: Document): void {
     const template = root.querySelector<HTMLTemplateElement>("[data-lead-template]");
     if (!button || !template || root.dataset.playerInstalled) continue;
     root.dataset.playerInstalled = "true";
-    button.addEventListener("click", () => {
-      button.replaceWith(template.content.cloneNode(true)); template.remove();
-      root.querySelector<HTMLIFrameElement>("iframe")?.focus();
-    }, { once: true });
+    button.addEventListener(
+      "click",
+      () => {
+        button.replaceWith(template.content.cloneNode(true));
+        template.remove();
+        root.querySelector<HTMLIFrameElement>("iframe")?.focus();
+      },
+      { once: true },
+    );
   }
 }

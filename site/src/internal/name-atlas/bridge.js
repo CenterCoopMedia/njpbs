@@ -1,13 +1,15 @@
 /* Shared by the shell and the frozen reader; no cross-origin navigation. */
 (() => {
   const origin = window.location.origin;
-  const validHash = (value) => typeof value === "string"
-    && (value === "" || /^#town=\d{4}(?:&event=[A-Za-z0-9_-]{1,64})?$/.test(value));
+  const validHash = (value) =>
+    typeof value === "string" && (value === "" || /^#town=\d{4}(?:&event=[A-Za-z0-9_-]{1,64})?$/.test(value));
   const frame = document.querySelector("[data-name-atlas-frame]");
   if (frame) {
     const standalone = document.querySelector("[data-name-atlas-standalone]");
     const readerUrl = (hash) => "/atlas/reader/" + (validHash(hash) ? hash : "");
-    const updateLink = () => { if (standalone) standalone.href = readerUrl(window.location.hash); };
+    const updateLink = () => {
+      if (standalone) standalone.href = readerUrl(window.location.hash);
+    };
     const navigateReader = () => {
       updateLink();
       if (validHash(window.location.hash)) {
@@ -17,8 +19,14 @@
     window.addEventListener("message", (event) => {
       if (event.origin !== origin || event.source !== frame.contentWindow) return;
       const data = event.data;
-      if (!data || data.type !== "njpbs-atlas-route" || !validHash(data.hash)
-        || typeof data.replace !== "boolean" || data.hash === window.location.hash) return;
+      if (
+        !data ||
+        data.type !== "njpbs-atlas-route" ||
+        !validHash(data.hash) ||
+        typeof data.replace !== "boolean" ||
+        data.hash === window.location.hash
+      )
+        return;
       const url = window.location.pathname + window.location.search + data.hash;
       window.history[data.replace ? "replaceState" : "pushState"](window.history.state, "", url);
       updateLink();
@@ -53,8 +61,8 @@
   window.addEventListener("message", (event) => {
     if (event.origin !== origin || event.source !== window.parent) return;
     const data = event.data;
-    if (!data || data.type !== "njpbs-atlas-navigate" || !validHash(data.hash)
-      || data.hash === window.location.hash) return;
+    if (!data || data.type !== "njpbs-atlas-navigate" || !validHash(data.hash) || data.hash === window.location.hash)
+      return;
     applyingParentRoute = true;
     try {
       nativeReplace(window.history.state, "", window.location.pathname + window.location.search + data.hash);

@@ -24,9 +24,7 @@ export function resolvePublicCreditLinks(
   credits: readonly PublishedCreditLinkInput[],
   authors: readonly PublicAuthorLinkInput[],
 ): PublicCreditLink[] {
-  const currentAuthors = new Map(
-    authors.map((author) => [author.authorId, author]),
-  );
+  const currentAuthors = new Map(authors.map((author) => [author.authorId, author]));
 
   return credits.map((credit) => {
     if (!credit.authorId) return { name: credit.name };

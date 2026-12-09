@@ -26,8 +26,13 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
   const addProgram = (slug: string, label: string, page: string): RssFeed => {
     const path = `/feeds/programs/${slug}.xml`;
     const feed: RssFeed = {
-      kind: "program", label, path, page,
-      title: `${label} | NJ PBS`, summary: `Updates about ${label} on NJ PBS.`, entries: [],
+      kind: "program",
+      label,
+      path,
+      page,
+      title: `${label} | NJ PBS`,
+      summary: `Updates about ${label} on NJ PBS.`,
+      entries: [],
     };
     feeds.set(path, feed);
     const key = termKey(label);
@@ -45,10 +50,15 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
   }
   const providers = manifest.rssProvider?.videoCatalog;
   for (const program of providers?.programs ?? []) {
-    if (!feeds.has(`/feeds/programs/${program.slug}.xml`)) addProgram(program.slug, program.title, videoProgramPath(program.slug));
+    if (!feeds.has(`/feeds/programs/${program.slug}.xml`))
+      addProgram(program.slug, program.title, videoProgramPath(program.slug));
   }
-  if (!feeds.has(`/feeds/programs/${newscastSlug}.xml`) && manifest.items.some(item =>
-    item.type === "post" && item.tags.some(label => termKey(label) === termKey(newscastTitle)))) {
+  if (
+    !feeds.has(`/feeds/programs/${newscastSlug}.xml`) &&
+    manifest.items.some(
+      (item) => item.type === "post" && item.tags.some((label) => termKey(label) === termKey(newscastTitle)),
+    )
+  ) {
     addProgram(newscastSlug, newscastTitle, videoProgramPath(newscastSlug));
   }
 
@@ -63,14 +73,18 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
         for (const label of labels) {
           const key = termKey(label);
           const slug = termSlug(key);
-          const path = kind === "section" ? `/feeds/${slug === "news" ? "news--section" : slug}.xml`
-            : `/feeds/topics/${slug}.xml`;
+          const path =
+            kind === "section" ? `/feeds/${slug === "news" ? "news--section" : slug}.xml` : `/feeds/topics/${slug}.xml`;
           let feed = feeds.get(path);
           if (!feed) {
             feed = {
-              kind, label, path,
+              kind,
+              label,
+              path,
               page: postIndexFilterHref(kind === "section" ? "category" : "tag", label),
-              title: `${label} | NJ PBS`, summary: `NJ PBS stories about ${label}.`, entries: [],
+              title: `${label} | NJ PBS`,
+              summary: `NJ PBS stories about ${label}.`,
+              entries: [],
             };
             feeds.set(path, feed);
           }
@@ -81,39 +95,58 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
       addTerms(item.categories, "section");
       addTerms(item.tags, "topic");
     }
-    const available = [...matching].filter(feed => feed.entries.length < RSS_ITEM_LIMIT);
+    const available = [...matching].filter((feed) => feed.entries.length < RSS_ITEM_LIMIT);
     if (!available.length) continue;
     for (const feed of available) feed.entries.push(entries.length);
     entries.push(renderRssEntry(item));
     dates.push(item.publishedAt);
   }
-  if (providers) for (const program of providers.programs) {
-    const feed = feeds.get(`/feeds/programs/${program.slug}.xml`)!;
-    const episodes = [...program.episodes].sort((a, b) => (b.premieredOn ?? "").localeCompare(a.premieredOn ?? "") || a.slug.localeCompare(b.slug));
-    for (const episode of episodes.slice(0, RSS_ITEM_LIMIT)) {
-      const publishedAt = episode.premieredOn ? `${episode.premieredOn}T00:00:00.000Z` : null;
-      const summary = episode.description.trim();
-      const url = new URL(videoEpisodePath(program.slug, episode.slug), manifest.homeUrl).href;
-      const poster = episode.image ?? program.image;
-      const thumbnailUrl = poster ? pbsImageAtWidth(poster, 960) : undefined;
-      feed.entries.push(entries.length);
-      dates.push(publishedAt ?? "");
-      entries.push(renderRssEntry({
-        id: `urn:njpbs:video:${program.slug}:${episode.slug}`, type: "video",
-        title: episode.title.trim(), summary, url,
-        contentHtml: `<p>${escapeHtml(summary)}</p><p><a href="${escapeHtml(url)}">Watch this episode</a></p>`,
-        modifiedAt: publishedAt ?? providers.checkedAt, publishedAt,
-        authors: [], categories: [], tags: [program.title],
-        video: { kind: "player", title: episode.title, url: episode.playerSrc, thumbnailUrl, durationSeconds: episode.durationSeconds },
-      }));
+  if (providers)
+    for (const program of providers.programs) {
+      const feed = feeds.get(`/feeds/programs/${program.slug}.xml`)!;
+      const episodes = [...program.episodes].sort(
+        (a, b) => (b.premieredOn ?? "").localeCompare(a.premieredOn ?? "") || a.slug.localeCompare(b.slug),
+      );
+      for (const episode of episodes.slice(0, RSS_ITEM_LIMIT)) {
+        const publishedAt = episode.premieredOn ? `${episode.premieredOn}T00:00:00.000Z` : null;
+        const summary = episode.description.trim();
+        const url = new URL(videoEpisodePath(program.slug, episode.slug), manifest.homeUrl).href;
+        const poster = episode.image ?? program.image;
+        const thumbnailUrl = poster ? pbsImageAtWidth(poster, 960) : undefined;
+        feed.entries.push(entries.length);
+        dates.push(publishedAt ?? "");
+        entries.push(
+          renderRssEntry({
+            id: `urn:njpbs:video:${program.slug}:${episode.slug}`,
+            type: "video",
+            title: episode.title.trim(),
+            summary,
+            url,
+            contentHtml: `<p>${escapeHtml(summary)}</p><p><a href="${escapeHtml(url)}">Watch this episode</a></p>`,
+            modifiedAt: publishedAt ?? providers.checkedAt,
+            publishedAt,
+            authors: [],
+            categories: [],
+            tags: [program.title],
+            video: {
+              kind: "player",
+              title: episode.title,
+              url: episode.playerSrc,
+              thumbnailUrl,
+              durationSeconds: episode.durationSeconds,
+            },
+          }),
+        );
+      }
+      feed.entries.sort((a, b) => dates[b].localeCompare(dates[a]));
+      feed.entries.length = Math.min(feed.entries.length, RSS_ITEM_LIMIT);
     }
-    feed.entries.sort((a, b) => dates[b].localeCompare(dates[a]));
-    feed.entries.length = Math.min(feed.entries.length, RSS_ITEM_LIMIT);
-  }
 
   return {
     origin: manifest.homeUrl,
-    feeds: [...feeds.values()].sort((a, b) => a.label.localeCompare(b.label, "en") || a.path.localeCompare(b.path, "en")),
+    feeds: [...feeds.values()].sort(
+      (a, b) => a.label.localeCompare(b.label, "en") || a.path.localeCompare(b.path, "en"),
+    ),
     entries,
   };
 }

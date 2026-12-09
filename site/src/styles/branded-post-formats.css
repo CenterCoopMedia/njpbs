@@ -10,7 +10,8 @@
 }
 
 :is(.post-body, .special-report__body, .multimedia-feature__body, .interactive-data__body)
-  .cms-block--prose > :is(p, ul, ol, blockquote) {
+  .cms-block--prose
+  > :is(p, ul, ol, blockquote) {
   max-inline-size: var(--post-prose-width);
 }
 

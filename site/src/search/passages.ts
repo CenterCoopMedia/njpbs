@@ -18,8 +18,7 @@ type Node = {
   attrs?: { name: string; value: string }[];
   childNodes?: Node[];
 };
-const attr = (node: Node, name: string) =>
-  node.attrs?.find((a) => a.name === name)?.value;
+const attr = (node: Node, name: string) => node.attrs?.find((a) => a.name === name)?.value;
 function find(node: Node, predicate: (n: Node) => boolean): Node | undefined {
   if (predicate(node)) return node;
   for (const child of node.childNodes ?? []) {
@@ -38,51 +37,29 @@ function textContent(node: Node | undefined): string {
   const content = (node.childNodes ?? []).map(textContent).join("");
   // Inline emphasis belongs to the surrounding word/sentence. Only structural
   // boundaries add whitespace; joining every node adds spaces before punctuation.
-  return /^(br|div|p|li|ul|ol|h[1-6]|tr|td|dd|dt)$/.test(node.tagName ?? "")
-    ? ` ${content} `
-    : content;
+  return /^(br|div|p|li|ul|ol|h[1-6]|tr|td|dd|dt)$/.test(node.tagName ?? "") ? ` ${content} ` : content;
 }
 function text(node: Node | undefined): string {
   return textContent(node).replace(/\s+/g, " ").trim();
 }
-export function extractPassages(
-  html: string,
-  url: string,
-  scope: "public" | "guide",
-): SearchPassage[] {
+export function extractPassages(html: string, url: string, scope: "public" | "guide"): SearchPassage[] {
   const document = parse(html) as Node;
   const root = find(document, (n) => n.tagName === "html");
   if (
     scope === "public" &&
-    (attr(root!, "data-pagefind-ignore") !== undefined ||
-      /^\/(admin|wiki|prototype|design-system)(\/|$)/.test(url))
+    (attr(root!, "data-pagefind-ignore") !== undefined || /^\/(admin|wiki|prototype|design-system)(\/|$)/.test(url))
   )
     return [];
   if (scope === "guide" && !url.startsWith("/admin/docs/")) return [];
-  const robots = find(
-    document,
-    (n) => n.tagName === "meta" && attr(n, "name")?.toLowerCase() === "robots",
-  );
-  if (
-    scope === "public" &&
-    /\bnoindex\b/i.test(attr(robots ?? document, "content") ?? "")
-  )
-    return [];
-  const body = find(
-    document,
-    (n) => attr(n, "data-pagefind-body") !== undefined,
-  );
+  const robots = find(document, (n) => n.tagName === "meta" && attr(n, "name")?.toLowerCase() === "robots");
+  if (scope === "public" && /\bnoindex\b/i.test(attr(robots ?? document, "content") ?? "")) return [];
+  const body = find(document, (n) => attr(n, "data-pagefind-body") !== undefined);
   if (!body) return [];
   // Only templates that render one Page or Post mark their source. Other
   // templates can index copied text whose source is absent from the result URL.
   const sourcePath = scope === "public" ? attr(body, "data-meaning-search-source") : undefined;
-  const title = text(
-    find(body, (n) => n.tagName === "h1") ??
-      find(document, (n) => n.tagName === "title")!,
-  );
-  const sections: { heading: string; anchor: string; parts: string[] }[] = [
-    { heading: title, anchor: "", parts: [] },
-  ];
+  const title = text(find(body, (n) => n.tagName === "h1") ?? find(document, (n) => n.tagName === "title")!);
+  const sections: { heading: string; anchor: string; parts: string[] }[] = [{ heading: title, anchor: "", parts: [] }];
   function walk(node: Node) {
     if (
       attr(node, "data-pagefind-ignore") !== undefined ||
@@ -110,16 +87,11 @@ export function extractPassages(
     for (let offset = 0; offset < words.length; offset += 150) {
       const content = words.slice(offset, offset + 180).join(" ");
       if (!content) continue;
-      const target =
-        url + (section.anchor ? `#${encodeURIComponent(section.anchor)}` : "");
+      const target = url + (section.anchor ? `#${encodeURIComponent(section.anchor)}` : "");
       result.push({
-        id: createHash("sha256")
-          .update(`${target}\n${offset}\n${content}`)
-          .digest("hex")
-          .slice(0, 24),
+        id: createHash("sha256").update(`${target}\n${offset}\n${content}`).digest("hex").slice(0, 24),
         url: target,
-        title:
-          section.heading === title ? title : `${title}: ${section.heading}`,
+        title: section.heading === title ? title : `${title}: ${section.heading}`,
         text: content,
         ...(sourcePath ? { sourcePath } : {}),
       });

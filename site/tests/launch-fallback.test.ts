@@ -398,7 +398,7 @@ describe("public launch copy", () => {
     }
     // A seamless loop: every block returns to identity at the end of the cycle.
     expect(styles).toMatch(
-      /@keyframes kids-t1 \{[\s\S]*?100% \{ transform: translate\(0, 0\) rotate\(-360deg\); \}/,
+      /@keyframes kids-t1\s*\{[\s\S]*?100%\s*\{\s*transform:\s*translate\(0,\s*0\)\s+rotate\(-360deg\);\s*\}/,
     );
     // Motion switches off under prefers-reduced-motion, leaving the tower assembled.
     expect(styles).toMatch(

@@ -6,14 +6,18 @@ export function mountHomepageBannerSchedule(element: HTMLElement) {
   function update() {
     clearTimeout(timer);
     const now = Date.now();
-    const state = homepageBannerWindow({ enabled: true,
-      startsAt: element.dataset.startsAt, endsAt: element.dataset.endsAt }, now);
+    const state = homepageBannerWindow(
+      { enabled: true, startsAt: element.dataset.startsAt, endsAt: element.dataset.endsAt },
+      now,
+    );
     element.hidden = !state.visible;
     if (state.nextBoundary !== undefined) {
       timer = setTimeout(update, Math.min(2_147_483_647, Math.max(1, state.nextBoundary - now)));
     }
   }
-  const visibility = () => { if (!document.hidden) update(); };
+  const visibility = () => {
+    if (!document.hidden) update();
+  };
   update();
   window.addEventListener("pageshow", update);
   document.addEventListener("visibilitychange", visibility);

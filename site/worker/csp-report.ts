@@ -20,15 +20,37 @@ export const MAX_CSP_LOG_LINES = 20;
 
 // The browser can report element and attribute variants of the source directives.
 const CSP_EFFECTIVE_DIRECTIVES = new Set([
-  "base-uri", "child-src", "connect-src", "default-src", "font-src", "form-action",
-  "frame-ancestors", "frame-src", "img-src", "manifest-src", "media-src", "object-src",
-  "script-src", "script-src-attr", "script-src-elem", "style-src", "style-src-attr",
-  "style-src-elem", "worker-src",
+  "base-uri",
+  "child-src",
+  "connect-src",
+  "default-src",
+  "font-src",
+  "form-action",
+  "frame-ancestors",
+  "frame-src",
+  "img-src",
+  "manifest-src",
+  "media-src",
+  "object-src",
+  "script-src",
+  "script-src-attr",
+  "script-src-elem",
+  "style-src",
+  "style-src-attr",
+  "style-src-elem",
+  "worker-src",
 ]);
 const CSP_BLOCKED_KEYWORDS = new Set(["inline", "eval", "wasm-eval", "null"]);
 const CSP_OPAQUE_SCHEMES = new Set([
-  "about:", "blob:", "chrome-extension:", "data:", "file:", "filesystem:",
-  "javascript:", "moz-extension:", "safari-web-extension:",
+  "about:",
+  "blob:",
+  "chrome-extension:",
+  "data:",
+  "file:",
+  "filesystem:",
+  "javascript:",
+  "moz-extension:",
+  "safari-web-extension:",
 ]);
 
 export interface CspViolation {
@@ -80,10 +102,7 @@ export function cspViolations(body: unknown): CspViolation[] {
   return violations;
 }
 
-export async function handleCspReport(
-  request: Request,
-  log: (line: string) => void,
-): Promise<Response> {
+export async function handleCspReport(request: Request, log: (line: string) => void): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   let capped;
   try {
@@ -103,7 +122,9 @@ export async function handleCspReport(
     const key = JSON.stringify(violation);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  let lines = 0, overflowDistinct = 0, overflowReports = 0;
+  let lines = 0,
+    overflowDistinct = 0,
+    overflowReports = 0;
   for (const [key, count] of counts) {
     if (lines < MAX_CSP_LOG_LINES) {
       log(JSON.stringify({ event: "csp-violation", ...JSON.parse(key), count }));
@@ -113,6 +134,7 @@ export async function handleCspReport(
       overflowReports += count;
     }
   }
-  if (overflowDistinct) log(JSON.stringify({ event: "csp-violation-overflow", distinct: overflowDistinct, reports: overflowReports }));
+  if (overflowDistinct)
+    log(JSON.stringify({ event: "csp-violation-overflow", distinct: overflowDistinct, reports: overflowReports }));
   return new Response(null, { status: 204 });
 }

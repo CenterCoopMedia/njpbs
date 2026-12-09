@@ -12,10 +12,24 @@ export const GET: APIRoute = async () => {
   for (const { data: program } of await getCollection("cmsPrograms")) {
     const art = program.keyArt;
     if (!art || isIncorrectProgramArtwork(program.path, art)) continue;
-    const { url, mimeType, width, height, credit, srcset, sizes, sources } = await resolveCmsResponsiveImage(art, "content", getImage);
-    programs.push({ programId: program.programId, sourceVersion: program.sourceVersion,
-      original: { assetId: art.assetId, url: art.url, mimeType: art.mimeType, width: art.width, height: art.height, credit: art.credit },
-      content: { url, mimeType, width, height, credit, srcset, sizes, sources } });
+    const { url, mimeType, width, height, credit, srcset, sizes, sources } = await resolveCmsResponsiveImage(
+      art,
+      "content",
+      getImage,
+    );
+    programs.push({
+      programId: program.programId,
+      sourceVersion: program.sourceVersion,
+      original: {
+        assetId: art.assetId,
+        url: art.url,
+        mimeType: art.mimeType,
+        width: art.width,
+        height: art.height,
+        credit: art.credit,
+      },
+      content: { url, mimeType, width, height, credit, srcset, sizes, sources },
+    });
   }
   return new Response(`${JSON.stringify({ schemaVersion: 1, programs })}\n`, {
     headers: { "content-type": "application/json; charset=utf-8" },

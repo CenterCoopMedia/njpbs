@@ -16,7 +16,8 @@ import {
 
 /** Internal template inputs. Admission and byte validation stay in the processor. */
 export interface CmsRenderContext {
-  content: CmsPreviewContent | PublishedPostContent | PublishedPageContent | PublicPageContextContent | PublishedRecordContent;
+  content:
+    CmsPreviewContent | PublishedPostContent | PublishedPageContent | PublicPageContextContent | PublishedRecordContent;
   homeSources: HomeSourceSnapshot;
 }
 
@@ -31,17 +32,22 @@ export function isPrivatePreviewRender(context: CmsRenderContext | undefined): b
 
 export function renderPage(context: CmsRenderContext, id: string | null): CollectionEntry<"cmsPages"> | undefined {
   if (id === null) return undefined;
-  const data = context.content.pages.find(page => page.pageId === id);
+  const data = context.content.pages.find((page) => page.pageId === id);
   if (!data) return undefined;
   const { template } = data;
   if (template !== "home" && template !== "programLanding" && template !== "genericPage") {
     throw new Error("Compiled renderer Page template is invalid");
   }
-  return { id, collection: "cmsPages", data: {
-    ...data, template,
-    seo: data.seo ? { ...data.seo } : undefined,
-    social: data.social ? { ...data.social } : undefined,
-  } };
+  return {
+    id,
+    collection: "cmsPages",
+    data: {
+      ...data,
+      template,
+      seo: data.seo ? { ...data.seo } : undefined,
+      social: data.social ? { ...data.social } : undefined,
+    },
+  };
 }
 
 /** Compiled Post routes read the projected cards. A full build keeps the collection. */
@@ -60,7 +66,7 @@ export function renderDatasetFigures(
 }
 
 export function renderAuthors(context: CmsRenderContext): CollectionEntry<"cmsAuthorsPublic">[] {
-  return context.content.authors.map(data => ({
+  return context.content.authors.map((data) => ({
     id: data.authorId,
     collection: "cmsAuthorsPublic",
     data: withAuthorPortraitDisplay(data),

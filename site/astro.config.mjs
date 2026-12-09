@@ -24,23 +24,19 @@ import { resolveCmsPreviewInput } from "./src/lib/cms-preview-input.ts";
 import { spotlightArchiveRedirectRoutes } from "./src/lib/spotlight-archive-redirect-routes.ts";
 import { nameAtlasRoutesEnabled } from "./src/lib/name-atlas-preview.ts";
 import { politicsGuidePreviewRoutes } from "./src/lib/politics-guide-preview.ts";
-import {
-  ADMIN_DOC_PAGES,
-  ADMIN_DOCS_BASE,
-} from "./src/lib/admin-docs.ts";
+import { ADMIN_DOC_PAGES, ADMIN_DOCS_BASE } from "./src/lib/admin-docs.ts";
 
 // The share page is opt-in. Reject missing/template upload configuration before
 // emitting an enabled form; ordinary builds keep the disabled feature inert.
 const shareUploadOrigin = resolveShareUploadOrigin(
-  process.env.PUBLIC_SHARE_UPLOAD_ORIGIN, sharePageEnabled(process.env),
+  process.env.PUBLIC_SHARE_UPLOAD_ORIGIN,
+  sharePageEnabled(process.env),
 );
 
 // The public OKF wiki (/wiki/) renders a curated subset of the repo-root wiki/
 // bundle. Scan it once at config time for the ids of public concepts, so the link
 // rewriter can point links to internal concepts at GitHub instead of 404-ing.
-const publicWikiIds = readPublicWikiIds(
-  fileURLToPath(new URL("../wiki", import.meta.url)),
-);
+const publicWikiIds = readPublicWikiIds(fileURLToPath(new URL("../wiki", import.meta.url)));
 
 /** @type {import('astro').AstroIntegration} */
 const internalSurfaceRoutes = {
@@ -116,10 +112,11 @@ const publicAuxiliaryRoutes = {
       const headersPath = new URL("_headers", dir);
       let headers = await readFile(headersPath, "utf8");
       headers = headers.replaceAll("https://uploads.example.org", () => shareUploadOrigin);
-      if (development) headers = headers.replace(
-        /^(\/_(?:home-sources|publication)\.json\n  Access-Control-Allow-Origin:) https:\/\/admin\.njpbs\.org$/gm,
-        "$1 https://dev-admin.example.org\n  Access-Control-Allow-Credentials: true",
-      );
+      if (development)
+        headers = headers.replace(
+          /^(\/_(?:home-sources|publication)\.json\n  Access-Control-Allow-Origin:) https:\/\/admin\.njpbs\.org$/gm,
+          "$1 https://dev-admin.example.org\n  Access-Control-Allow-Credentials: true",
+        );
       await writeFile(headersPath, headers);
     },
     "astro:config:setup": ({ injectRoute }) => {
@@ -232,18 +229,21 @@ export default defineConfig({
   image: {
     // Offline builds optimize only digest-verified retained bytes. Other offline
     // renderers keep public originals; full builds retain the remote allowlist.
-    remotePatterns: offlineBuild && !retainedImagesReady ? [] : [
-      {
-        protocol: "https",
-        hostname: "media.njpbs.org",
-        pathname: "/cms-media/**",
-      },
-      {
-        protocol: "https",
-        hostname: "njpbs.org",
-        pathname: "/brand/**",
-      },
-    ],
+    remotePatterns:
+      offlineBuild && !retainedImagesReady
+        ? []
+        : [
+            {
+              protocol: "https",
+              hostname: "media.njpbs.org",
+              pathname: "/cms-media/**",
+            },
+            {
+              protocol: "https",
+              hostname: "njpbs.org",
+              pathname: "/brand/**",
+            },
+          ],
   },
   integrations: [
     publicFonts,
@@ -292,16 +292,18 @@ export default defineConfig({
     // CI installs site dependencies without the workspace root. Resolve the
     // shared browser worker's model/runtime imports from this application.
     resolve: { dedupe: ["@huggingface/transformers", "onnxruntime-web"] },
-    plugins: [{
-      name: "njpbs-preview-asset-manifest",
-      configEnvironment(name) {
-        if (previewInput && name === "client") {
-          // Astro consumes/removes its own .vite manifests. Keep only the
-          // browser dependency graph for the private artifact packer.
-          return { build: { manifest: "_preview-assets.json" } };
-        }
+    plugins: [
+      {
+        name: "njpbs-preview-asset-manifest",
+        configEnvironment(name) {
+          if (previewInput && name === "client") {
+            // Astro consumes/removes its own .vite manifests. Keep only the
+            // browser dependency graph for the private artifact packer.
+            return { build: { manifest: "_preview-assets.json" } };
+          }
+        },
       },
-    }],
+    ],
     // Keep the 3D island's heavy dependency out of the shared bundle.
     build: {
       chunkSizeWarningLimit: 4000,

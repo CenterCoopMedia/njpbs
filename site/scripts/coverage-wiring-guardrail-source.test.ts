@@ -35,8 +35,13 @@ const siteRoot = fileURLToPath(new URL("..", import.meta.url));
 // that creates it. tests/ is the one deliberate omission -- a test that calls
 // buildProgram without reporting coverage is doing its job, not baking a catalog.
 const SCAN_ROOTS = [
-  "src", "scripts", "worker", "worker-fanout", "worker-media-fanout",
-  "worker-subdomain-redirects", "worker-newnjpbs-redirect",
+  "src",
+  "scripts",
+  "worker",
+  "worker-fanout",
+  "worker-media-fanout",
+  "worker-subdomain-redirects",
+  "worker-newnjpbs-redirect",
 ];
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".astro", ".mjs", ".js"];
 
@@ -53,10 +58,7 @@ const REMEDIATION =
 
 // A file that only re-exports types, or the two library modules themselves, is not
 // an adapter. Excluding them by path keeps the rule about production wiring.
-const EXCLUDED = new Set([
-  join("src", "lib", `${PRODUCER_MODULE}.ts`),
-  join("src", "lib", `${REPORTER_MODULE}.ts`),
-]);
+const EXCLUDED = new Set([join("src", "lib", `${PRODUCER_MODULE}.ts`), join("src", "lib", `${REPORTER_MODULE}.ts`)]);
 
 function isSourceFile(name: string): boolean {
   if (name.includes(".test.") || name.includes(".spec.")) return false;
@@ -171,15 +173,11 @@ describe("catalog coverage wiring guardrail (#386)", () => {
     // file would notice if the matchers stopped matching -- the guardrail would
     // go quietly decorative. These fixtures exercise the positive path directly.
     const named =
-      `import { ${PRODUCER} } from "./${PRODUCER_MODULE}";\n` +
-      `export const bake = (r) => r.map(${PRODUCER});`;
+      `import { ${PRODUCER} } from "./${PRODUCER_MODULE}";\n` + `export const bake = (r) => r.map(${PRODUCER});`;
     const namespaced =
-      `import * as catalog from "./${PRODUCER_MODULE}";\n` +
-      `export const bake = (r) => r.map(catalog.${PRODUCER});`;
-    const wired =
-      `${named}\nimport { ${REPORTER} } from "./${REPORTER_MODULE}";\n${REPORTER}(programs);`;
-    const mentionedInAComment =
-      `${named}\n// call ${REPORTER}(programs) here once the policy is agreed`;
+      `import * as catalog from "./${PRODUCER_MODULE}";\n` + `export const bake = (r) => r.map(catalog.${PRODUCER});`;
+    const wired = `${named}\nimport { ${REPORTER} } from "./${REPORTER_MODULE}";\n${REPORTER}(programs);`;
+    const mentionedInAComment = `${named}\n// call ${REPORTER}(programs) here once the policy is agreed`;
     const importedNeverCalled = `${named}\nimport { ${REPORTER} } from "./${REPORTER_MODULE}";`;
 
     for (const [label, fixture] of [

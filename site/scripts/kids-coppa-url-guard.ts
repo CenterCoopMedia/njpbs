@@ -35,28 +35,13 @@ export type ResolvedResource = {
   error: string | null;
 };
 
-const AUTO_FETCHED_ATTRS = new Set([
-  "src",
-  "srcset",
-  "imagesrcset",
-  "data",
-  "poster",
-]);
+const AUTO_FETCHED_ATTRS = new Set(["src", "srcset", "imagesrcset", "data", "poster"]);
 
 const POSTING_ATTRS = new Set(["action", "formaction", "ping"]);
 
 const NON_NETWORK_NAVIGATION_PROTOCOLS = new Set(["mailto:", "tel:"]);
 
-const DECLARED_LINK_RELS = new Set([
-  "canonical",
-  "alternate",
-  "author",
-  "license",
-  "next",
-  "prev",
-  "help",
-  "me",
-]);
+const DECLARED_LINK_RELS = new Set(["canonical", "alternate", "author", "license", "next", "prev", "help", "me"]);
 
 const HTML_WINDOW = new Window();
 const HTML_PARSER = new HTML_WINDOW.DOMParser();
@@ -78,10 +63,7 @@ function trimUrlCandidate(candidate: string): string {
   return candidate.replace(/[.,;!?]+$/g, "");
 }
 
-export function parseUrlReference(
-  raw: string,
-  baseUrl = KIDS_PAGE_URL,
-): UrlReference {
+export function parseUrlReference(raw: string, baseUrl = KIDS_PAGE_URL): UrlReference {
   const decoded = decodeHtml(raw.trim()).replaceAll("\\/", "/");
   try {
     const parsed = new URL(decoded, baseUrl);
@@ -121,15 +103,10 @@ export function parseUrlReference(
   }
 }
 
-export function absoluteUrlReferences(
-  text: string,
-  baseUrl = KIDS_PAGE_URL,
-): UrlReference[] {
+export function absoluteUrlReferences(text: string, baseUrl = KIDS_PAGE_URL): UrlReference[] {
   const flat = decodeHtml(text).replaceAll("\\/", "/");
   const found = new Map<string, UrlReference>();
-  for (const match of flat.matchAll(
-    /(?:https?:[\\/]{2}|[\\/]{2})[^\s"'`<>{}\[\])]+/gi,
-  )) {
+  for (const match of flat.matchAll(/(?:https?:[\\/]{2}|[\\/]{2})[^\s"'`<>{}\[\])]+/gi)) {
     const raw = trimUrlCandidate(match[0]);
     if (!raw) continue;
     const parsed = parseUrlReference(raw, baseUrl);
@@ -140,12 +117,7 @@ export function absoluteUrlReferences(
 
 function elementAttributes(element: HtmlElement): Map<string, string> {
   // DOM parsing follows the HTML rule that the first duplicate attribute wins.
-  return new Map(
-    [...element.attributes].map((attribute) => [
-      attribute.name.toLowerCase(),
-      attribute.value ?? "",
-    ]),
-  );
+  return new Map([...element.attributes].map((attribute) => [attribute.name.toLowerCase(), attribute.value ?? ""]));
 }
 
 function effectiveDocumentBase(document: HtmlDocument, fallback: string): string {
@@ -196,45 +168,26 @@ export function markupUrlSurface(
   for (const element of document.querySelectorAll("*")) {
     const tag = element.localName.toLowerCase();
     const attributes = elementAttributes(element);
-    const relValues = (attributes.get("rel") ?? "")
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
+    const relValues = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
     const hrefIsDestination =
       tag === "a" ||
       tag === "area" ||
-      (tag === "link" &&
-        relValues.length > 0 &&
-        relValues.every((value) => DECLARED_LINK_RELS.has(value)));
-    const isMetaRefresh =
-      tag === "meta" &&
-      (attributes.get("http-equiv") ?? "").trim().toLowerCase() === "refresh";
+      (tag === "link" && relValues.length > 0 && relValues.every((value) => DECLARED_LINK_RELS.has(value)));
+    const isMetaRefresh = tag === "meta" && (attributes.get("http-equiv") ?? "").trim().toLowerCase() === "refresh";
 
     for (const [name, value] of attributes) {
       if (!value || (isMetaRefresh && name === "content")) continue;
-      if (
-        /^on[a-z]/i.test(name) ||
-        value.trimStart().toLowerCase().startsWith("javascript:") ||
-        name === "style"
-      ) {
+      if (/^on[a-z]/i.test(name) || value.trimStart().toLowerCase().startsWith("javascript:") || name === "style") {
         continue;
       }
 
       if (POSTING_ATTRS.has(name)) {
-        posted.push(
-          ...urlCandidates(name, value).map((candidate) =>
-            parseUrlReference(candidate, effectiveBase),
-          ),
-        );
+        posted.push(...urlCandidates(name, value).map((candidate) => parseUrlReference(candidate, effectiveBase)));
         continue;
       }
 
       if (AUTO_FETCHED_ATTRS.has(name) || (name === "href" && !hrefIsDestination)) {
-        fetched.push(
-          ...urlCandidates(name, value).map((candidate) =>
-            parseUrlReference(candidate, effectiveBase),
-          ),
-        );
+        fetched.push(...urlCandidates(name, value).map((candidate) => parseUrlReference(candidate, effectiveBase)));
       } else if (name === "href") {
         linked.push(parseUrlReference(value, effectiveBase));
       } else {
@@ -256,9 +209,7 @@ export function markupUrlSurface(
     }
     element.remove();
   }
-  linked.push(
-    ...absoluteUrlReferences(textDocument.documentElement.textContent ?? "", effectiveBase),
-  );
+  linked.push(...absoluteUrlReferences(textDocument.documentElement.textContent ?? "", effectiveBase));
 
   return { fetched, linked, posted };
 }
@@ -291,10 +242,7 @@ export function executableUnits(source: GuardrailSource): GuardrailSource[] {
       const name = attribute.name.toLowerCase();
       const value = attribute.value ?? "";
       const isHandler = /^on[a-z]/i.test(name);
-      const isJavascriptUrl = value
-        .trimStart()
-        .toLowerCase()
-        .startsWith("javascript:");
+      const isJavascriptUrl = value.trimStart().toLowerCase().startsWith("javascript:");
       if (!isHandler && !isJavascriptUrl) continue;
       handlerIndex += 1;
       units.push({
@@ -341,10 +289,7 @@ export function styleUnits(source: GuardrailSource): GuardrailSource[] {
   return units;
 }
 
-export function htmlResourceReferences(
-  html: string,
-  baseUrl = KIDS_PAGE_URL,
-): ResourceReference[] {
+export function htmlResourceReferences(html: string, baseUrl = KIDS_PAGE_URL): ResourceReference[] {
   const document = parseHtmlDocument(html);
   const effectiveBase = effectiveDocumentBase(document, baseUrl);
   const refs: ResourceReference[] = [];
@@ -358,32 +303,20 @@ export function htmlResourceReferences(
       });
       continue;
     }
-    const rel = (element.getAttribute("rel") ?? "")
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
+    const rel = (element.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
     const href = element.getAttribute("href");
-    if (
-      href &&
-      (rel.includes("stylesheet") || href.split(/[?#]/, 1)[0].endsWith(".css"))
-    ) {
+    if (href && (rel.includes("stylesheet") || href.split(/[?#]/, 1)[0].endsWith(".css"))) {
       refs.push({ kind: "style", ref: href, baseUrl: effectiveBase });
     }
   }
   return refs;
 }
 
-export function cssImportReferences(
-  css: string,
-  baseUrl: string,
-): ResourceReference[] {
+export function cssImportReferences(css: string, baseUrl: string): ResourceReference[] {
   return cssImportValues(css).map((ref) => ({ kind: "style", ref, baseUrl }));
 }
 
-export function resolveResourceReference(
-  distDir: string,
-  reference: ResourceReference,
-): ResolvedResource {
+export function resolveResourceReference(distDir: string, reference: ResourceReference): ResolvedResource {
   let parsed: URL;
   try {
     parsed = new URL(decodeHtml(reference.ref).replaceAll("\\/", "/"), reference.baseUrl);

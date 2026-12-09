@@ -1,4 +1,7 @@
-import { COVERAGE_LABELS_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
+import {
+  COVERAGE_LABELS_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+} from "../../../packages/content-core/src/cms-settings.ts";
 import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
 import type { Loader } from "astro/loaders";
 import { createCmsPreviewContentSource, type CmsPreviewContentSource } from "./cms-preview-content.ts";
@@ -9,10 +12,7 @@ import {
   type CmsSettingsPublishedSnapshot,
   type PublicSiteChromeSettingsValues,
 } from "../../../packages/content-core/src/cms-settings.ts";
-import {
-  readPublicArtifactBundle,
-  resolvePublicArtifactBundlePath,
-} from "./public-artifact-bundle.ts";
+import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle.ts";
 
 export { PUBLIC_SITE_CHROME_SETTINGS_ID };
 
@@ -51,9 +51,7 @@ function addressableSourceVersion(document: PublicSiteChromeDocument): number | 
   const published = document.published;
   if (!plainObject(published)) return null;
   const sourceVersion = published.sourceVersion;
-  return Number.isSafeInteger(sourceVersion) && Number(sourceVersion) >= 1
-    ? Number(sourceVersion)
-    : null;
+  return Number.isSafeInteger(sourceVersion) && Number(sourceVersion) >= 1 ? Number(sourceVersion) : null;
 }
 
 /**
@@ -95,31 +93,34 @@ export function projectPublicSiteChromeArtifact(
 }
 
 /** Read only the immutable, cutoff-bound public bundle. */
-export function publicSiteChromeLoader(previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource()): Loader {
+export function publicSiteChromeLoader(
+  previewContent: CmsPreviewContentSource | null = createCmsPreviewContentSource(),
+): Loader {
   const artifactBundlePath = resolvePublicArtifactBundlePath();
   const previewInput = previewContent?.request;
   return {
-    name: previewInput ? `cms-public-site-chrome-preview-${previewInput.sha256}`
-      : "cms-public-site-chrome-artifact-v1",
+    name: previewInput ? `cms-public-site-chrome-preview-${previewInput.sha256}` : "cms-public-site-chrome-artifact-v1",
     load: async ({ store, logger, parseData }) => {
       store.clear();
       if (!previewInput && !artifactBundlePath) {
         logger.info("public-site chrome loader: no public artifact bundle; the layout renders the default.");
         return;
       }
-      const bundle = previewContent
-        ? await previewContent.load()
-        : await readPublicArtifactBundle(artifactBundlePath!);
+      const bundle = previewContent ? await previewContent.load() : await readPublicArtifactBundle(artifactBundlePath!);
       const chrome = bundle.settings.filter(
-        (setting) => setting.settingId === STORY_CTAS_SETTINGS_ID || setting.settingId === COVERAGE_LABELS_SETTINGS_ID || setting.settingId === PUBLIC_SITE_CHROME_SETTINGS_ID || setting.settingId === NJ_DECIDES_SETTINGS_ID || setting.settingId === PUBLIC_UNDERWRITING_SETTINGS_ID,
+        (setting) =>
+          setting.settingId === STORY_CTAS_SETTINGS_ID ||
+          setting.settingId === COVERAGE_LABELS_SETTINGS_ID ||
+          setting.settingId === PUBLIC_SITE_CHROME_SETTINGS_ID ||
+          setting.settingId === NJ_DECIDES_SETTINGS_ID ||
+          setting.settingId === PUBLIC_UNDERWRITING_SETTINGS_ID,
       );
-      for (const setting of chrome) store.set({
-        id: setting.settingId,
-        data: await parseData({ id: setting.settingId, data: { ...setting } }),
-      });
-      logger.info(
-        `public-site chrome loader: loaded ${chrome.length} published setting(s).`,
-      );
+      for (const setting of chrome)
+        store.set({
+          id: setting.settingId,
+          data: await parseData({ id: setting.settingId, data: { ...setting } }),
+        });
+      logger.info(`public-site chrome loader: loaded ${chrome.length} published setting(s).`);
     },
   };
 }

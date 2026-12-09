@@ -10,7 +10,8 @@ const EMPLOYEE_DETAIL =
 // A named action needs a nearby date or clock time, not just "at" or a number:
 // "Publishing begins at the top of the hour" and "Upload starts at 0 percent"
 // are ordinary guide instructions. Read across Markdown line wrapping.
-const PERSON_START = /\b[A-Z][a-z]*\s+(?:will\s+|is\s+)?(?:begins?|beginning|starts?|starting|arrives?|arriving|reports?|reporting|joins?|joining)\b[^.!?;]{0,80}?(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?:\/\d{2,4})?\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}\s*[aApP]\.?[mM]\b\.?|\bnext\s+(?:week|month)\b|\b(?:today|tomorrow|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b)/g;
+const PERSON_START =
+  /\b[A-Z][a-z]*\s+(?:will\s+|is\s+)?(?:begins?|beginning|starts?|starting|arrives?|arriving|reports?|reporting|joins?|joining)\b[^.!?;]{0,80}?(?:\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{4}-\d{2}-\d{2}\b|\b(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?:\/\d{2,4})?\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}\s*[aApP]\.?[mM]\b\.?|\bnext\s+(?:week|month)\b|\b(?:today|tomorrow|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day)\b)/g;
 // Guides need a person cue or an onboarding section. Capitalization alone
 // also matches products and actions.
 // Onboarding paths already supply the personnel context.
@@ -18,9 +19,7 @@ const EMPLOYEE_SUBJECT = /\b(?:[Ee]mployee|[Ss]taff member|[Nn]ew hire|[Cc]ollea
 const EMAIL = /[A-Z0-9._%+-]+@([A-Z0-9.-]+\.[A-Z]{2,})/gi;
 // Shared guide instructions may name shared contacts or synthetic tutorial
 // accounts. Onboarding records and snapshot rows retain the original no-email rule.
-const GUIDE_CONTACTS = new Set([
-  "user-0c949380b2@example.org", "user-dcf31f69a4@example.org", "njpbs@montclair.edu",
-]);
+const GUIDE_CONTACTS = new Set(["user-0c949380b2@example.org", "user-dcf31f69a4@example.org", "njpbs@montclair.edu"]);
 const EXAMPLE_DOMAINS = ["example.com", "example.org", "example.net"];
 
 function markdownFiles(directory) {
@@ -44,7 +43,11 @@ function scan(root) {
     const onboarding = onboardingFiles.includes(file);
     const source = readFileSync(file, "utf8");
     const fileFindings = new Set();
-    for (const [rule, pattern] of [["logistics", EMPLOYEE_DETAIL], ["named-start", PERSON_START], ["email", EMAIL]]) {
+    for (const [rule, pattern] of [
+      ["logistics", EMPLOYEE_DETAIL],
+      ["named-start", PERSON_START],
+      ["email", EMAIL],
+    ]) {
       for (const match of source.matchAll(pattern)) {
         if (rule === "named-start" && !onboarding) {
           const preceding = source.slice(0, match.index);
@@ -61,8 +64,10 @@ function scan(root) {
           if (!onboarding && !snapshot && permitted) continue;
         }
         const line = source.slice(0, match.index).split("\n").length;
-        fileFindings.add(`${relative(root, file).split("\\").join("/")}:${line}: ` +
-          `Employee-specific onboarding detail [${rule}]; keep it in the restricted personnel record.`);
+        fileFindings.add(
+          `${relative(root, file).split("\\").join("/")}:${line}: ` +
+            `Employee-specific onboarding detail [${rule}]; keep it in the restricted personnel record.`,
+        );
       }
     }
     findings.push(...fileFindings);

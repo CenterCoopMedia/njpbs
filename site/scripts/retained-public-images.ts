@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { resolveCmsResponsiveAssets, resolveCmsResponsiveImage, type CmsImageOptimizer } from "../src/lib/cms-responsive-image";
+import {
+  resolveCmsResponsiveAssets,
+  resolveCmsResponsiveImage,
+  type CmsImageOptimizer,
+} from "../src/lib/cms-responsive-image";
 import { newsletterSignupResolution } from "../src/lib/newsletter-signup";
 import type { PublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 
@@ -12,17 +16,33 @@ const MAX_IMAGES = 256;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/svg+xml"]);
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 export const retainedImageManifestFile = "remote-images.json";
-interface Identity { buildBatchId: string; commitSha: string }
-interface ImageReceipt { url: string; file: string; digest: string; size: number; contentType: string }
-interface ImageManifest extends Identity { schemaVersion: 1; images: ImageReceipt[] }
+interface Identity {
+  buildBatchId: string;
+  commitSha: string;
+}
+interface ImageReceipt {
+  url: string;
+  file: string;
+  digest: string;
+  size: number;
+  contentType: string;
+}
+interface ImageManifest extends Identity {
+  schemaVersion: 1;
+  images: ImageReceipt[];
+}
 
 function imageLocation(value: string): URL | null {
   try {
     const url = new URL(value);
     return url.protocol === "https:" &&
       ((url.hostname === "media.njpbs.org" && url.pathname.startsWith("/cms-media/")) ||
-        (url.hostname === "njpbs.org" && url.pathname.startsWith("/brand/"))) ? url : null;
-  } catch { return null; }
+        (url.hostname === "njpbs.org" && url.pathname.startsWith("/brand/")))
+      ? url
+      : null;
+  } catch {
+    return null;
+  }
 }
 function admittedImageUrl(value: string): boolean {
   const url = imageLocation(value);
@@ -43,7 +63,11 @@ async function optimizedImages(bundle: PublicArtifactBundle): Promise<Set<string
   const records = bundle.recordCards ?? [];
   for (const page of bundle.pages ?? []) {
     await resolveCmsResponsiveAssets(page.blocks ?? [], page.assets ?? {}, observe);
-    await newsletterSignupResolution(page.blocks ?? [], observe, page.pageId === "kids" ? records.filter(record => record.kind !== "newsletter") : records);
+    await newsletterSignupResolution(
+      page.blocks ?? [],
+      observe,
+      page.pageId === "kids" ? records.filter((record) => record.kind !== "newsletter") : records,
+    );
   }
   for (const program of bundle.programs ?? []) {
     if (program.keyArt) await resolveCmsResponsiveImage(program.keyArt, "content", observe);
@@ -65,13 +89,19 @@ async function imageBytes(response: Response): Promise<Buffer> {
       if (size > MAX_IMAGE_BYTES) throw new Error("Public image exceeds its checkpoint bound");
       chunks.push(Buffer.from(next.value));
     }
-  } finally { await reader.cancel(); }
+  } finally {
+    await reader.cancel();
+  }
   if (!size) throw new Error("Public image is empty");
   return Buffer.concat(chunks);
 }
 
 /** Fetch public originals only in the online operator, before input is sealed. */
-export async function freezeRetainedPublicImages(directory: string, identity: Identity, fetchImpl: typeof fetch = fetch): Promise<string[]> {
+export async function freezeRetainedPublicImages(
+  directory: string,
+  identity: Identity,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string[]> {
   const input = await readFile(path.join(directory, "input.json"));
   if (input.length > 16 * 1024 * 1024) throw new Error("Public image input exceeds its bound");
   const urls = await optimizedImages(JSON.parse(input.toString("utf8")) as PublicArtifactBundle);
@@ -96,7 +126,10 @@ export async function freezeRetainedPublicImages(directory: string, identity: Id
       throw Object.assign(new Error("Public image freeze request failed"), { status: response?.status });
     }
     const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
-    if (!IMAGE_TYPES.has(contentType)) { await response.body?.cancel(); throw new Error("Public image MIME type differs"); }
+    if (!IMAGE_TYPES.has(contentType)) {
+      await response.body?.cancel();
+      throw new Error("Public image MIME type differs");
+    }
     const bytes = await imageBytes(response);
     total += bytes.length;
     if (total > MAX_TOTAL_BYTES) throw new Error("Public images exceed their checkpoint bound");
@@ -105,48 +138,74 @@ export async function freezeRetainedPublicImages(directory: string, identity: Id
     await writeFile(path.join(directory, file), bytes, { mode: 0o600 });
     images.push({ url, file, digest, size: bytes.length, contentType });
   }
-  await writeFile(path.join(directory, retainedImageManifestFile), JSON.stringify({ schemaVersion: 1, ...identity, images }), { mode: 0o600 });
-  return [retainedImageManifestFile, ...new Set(images.map(image => image.file))];
+  await writeFile(
+    path.join(directory, retainedImageManifestFile),
+    JSON.stringify({ schemaVersion: 1, ...identity, images }),
+    { mode: 0o600 },
+  );
+  return [retainedImageManifestFile, ...new Set(images.map((image) => image.file))];
 }
 
 async function readManifest(manifestPath: string, identity: Identity): Promise<ImageManifest> {
   const stat = await lstat(manifestPath);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024) throw new Error("Invalid retained image manifest");
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 256 * 1024)
+    throw new Error("Invalid retained image manifest");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as ImageManifest;
-  if (manifest?.schemaVersion !== 1 || manifest.buildBatchId !== identity.buildBatchId || manifest.commitSha !== identity.commitSha ||
-      !Array.isArray(manifest.images) || manifest.images.length > MAX_IMAGES) throw new Error("Retained image identity differs");
+  if (
+    manifest?.schemaVersion !== 1 ||
+    manifest.buildBatchId !== identity.buildBatchId ||
+    manifest.commitSha !== identity.commitSha ||
+    !Array.isArray(manifest.images) ||
+    manifest.images.length > MAX_IMAGES
+  )
+    throw new Error("Retained image identity differs");
   const urls = new Set<string>();
   let total = 0;
   for (const image of manifest.images) {
-    if (!image || typeof image.url !== "string" || !admittedImageUrl(image.url) || urls.has(image.url) ||
-        !/^[a-f0-9]{64}$/.test(image.digest) || image.file !== `images/${image.digest}` ||
-        !Number.isSafeInteger(image.size) || image.size <= 0 || image.size > MAX_IMAGE_BYTES || !IMAGE_TYPES.has(image.contentType)) {
+    if (
+      !image ||
+      typeof image.url !== "string" ||
+      !admittedImageUrl(image.url) ||
+      urls.has(image.url) ||
+      !/^[a-f0-9]{64}$/.test(image.digest) ||
+      image.file !== `images/${image.digest}` ||
+      !Number.isSafeInteger(image.size) ||
+      image.size <= 0 ||
+      image.size > MAX_IMAGE_BYTES ||
+      !IMAGE_TYPES.has(image.contentType)
+    ) {
       throw new Error("Invalid retained image receipt");
     }
-    urls.add(image.url); total += image.size;
+    urls.add(image.url);
+    total += image.size;
   }
   if (total > MAX_TOTAL_BYTES) throw new Error("Retained images exceed their bound");
   return manifest;
 }
 
 /** The image catalog must be complete inside the same immutable checkpoint. */
-export async function assertRetainedImageCheckpoint(directory: string, identity: Identity,
-  files: { path: string; digest: string; size: number }[]) {
-  if (!files.some(file => file.path === retainedImageManifestFile)) return;
+export async function assertRetainedImageCheckpoint(
+  directory: string,
+  identity: Identity,
+  files: { path: string; digest: string; size: number }[],
+) {
+  if (!files.some((file) => file.path === retainedImageManifestFile)) return;
   const manifest = await readManifest(path.join(directory, retainedImageManifestFile), identity);
-  const retained = new Map(files.filter(file => file.path.startsWith("images/")).map(file => [file.path, file]));
+  const retained = new Map(files.filter((file) => file.path.startsWith("images/")).map((file) => [file.path, file]));
   for (const image of manifest.images) {
     const file = retained.get(image.file);
-    if (!file || file.digest !== image.digest || file.size !== image.size) throw new Error("Retained image checkpoint is incomplete");
+    if (!file || file.digest !== image.digest || file.size !== image.size)
+      throw new Error("Retained image checkpoint is incomplete");
   }
-  if (retained.size !== new Set(manifest.images.map(image => image.file)).size) throw new Error("Retained image checkpoint has extra files");
+  if (retained.size !== new Set(manifest.images.map((image) => image.file)).size)
+    throw new Error("Retained image checkpoint has extra files");
 }
 
 /** Preview requires the complete original media roster even without Astro. */
 export async function assertRetainedPreviewImages(directory: string, bundle: PublicArtifactBundle) {
   const manifest = await readManifest(path.join(directory, retainedImageManifestFile), bundle.receipt);
   const required = await optimizedImages(bundle);
-  if (manifest.images.length !== required.size || manifest.images.some(image => !required.has(image.url))) {
+  if (manifest.images.length !== required.size || manifest.images.some((image) => !required.has(image.url))) {
     throw new Error("Preview media catalog is incomplete");
   }
   for (const image of manifest.images) {
@@ -164,7 +223,14 @@ export async function installRetainedPublicImages(manifestPath: string, identity
   for (const image of manifest.images) {
     const file = path.join(directory, image.file);
     const stat = await lstat(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1 || stat.size !== image.size || await realpath(file) !== file) throw new Error("Invalid retained image file");
+    if (
+      !stat.isFile() ||
+      stat.isSymbolicLink() ||
+      stat.nlink !== 1 ||
+      stat.size !== image.size ||
+      (await realpath(file)) !== file
+    )
+      throw new Error("Invalid retained image file");
     const bytes = await readFile(file);
     if (bytes.length !== image.size || hash(bytes) !== image.digest) throw new Error("Retained image bytes differ");
     images.set(image.url, { bytes, contentType: image.contentType });
@@ -178,10 +244,17 @@ export async function installRetainedPublicImages(manifestPath: string, identity
     if (!image) throw new Error("Public image is missing from retained input");
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
     if (!["GET", "HEAD"].includes(method)) throw new Error("Invalid retained image request");
-    return new Response(method === "HEAD" ? null : new Uint8Array(image.bytes), { status: 200, headers: {
-      "content-type": image.contentType, "content-length": String(image.bytes.length), "cache-control": "public, max-age=31536000, immutable",
-    } });
+    return new Response(method === "HEAD" ? null : new Uint8Array(image.bytes), {
+      status: 200,
+      headers: {
+        "content-type": image.contentType,
+        "content-length": String(image.bytes.length),
+        "cache-control": "public, max-age=31536000, immutable",
+      },
+    });
   };
   globalThis.fetch = retainedFetch;
-  return () => { if (globalThis.fetch === retainedFetch) globalThis.fetch = previous; };
+  return () => {
+    if (globalThis.fetch === retainedFetch) globalThis.fetch = previous;
+  };
 }

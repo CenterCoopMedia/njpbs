@@ -9,18 +9,21 @@ type TrackingWindow = Window & { vgo?: Vgo; visitorGlobalObjectAlias?: string };
 /** The callback rechecks consent and GPC immediately before processing a visit.
  * No identification, email, custom event or form data is supplied by this code.
  */
-export function loadActiveCampaign(
-  windowRef: TrackingWindow,
-  allowed: () => boolean,
-): void {
+export function loadActiveCampaign(windowRef: TrackingWindow, allowed: () => boolean): void {
   const documentRef = windowRef.document;
-  if (!allowed() || isKidsPath(windowRef.location.pathname) ||
-      documentRef.querySelector("[data-child-directed]") ||
-      !documentRef.querySelector("[data-activecampaign-enabled]") ||
-      documentRef.querySelector(SELECTOR)) return;
+  if (
+    !allowed() ||
+    isKidsPath(windowRef.location.pathname) ||
+    documentRef.querySelector("[data-child-directed]") ||
+    !documentRef.querySelector("[data-activecampaign-enabled]") ||
+    documentRef.querySelector(SELECTOR)
+  )
+    return;
 
   // Own a fresh queue; never inherit identification commands from another script.
-  const vgo: Vgo = (...args) => { vgo.q!.push(args); };
+  const vgo: Vgo = (...args) => {
+    vgo.q!.push(args);
+  };
   vgo.q = [];
   vgo.l = Date.now();
   windowRef.visitorGlobalObjectAlias = "vgo";
@@ -33,8 +36,12 @@ export function loadActiveCampaign(
   script.src = SCRIPT_URL;
   script.referrerPolicy = "no-referrer";
   script.onload = () => {
-    if (script.isConnected && allowed() && !isKidsPath(windowRef.location.pathname) &&
-        !documentRef.querySelector("[data-child-directed]")) {
+    if (
+      script.isConnected &&
+      allowed() &&
+      !isKidsPath(windowRef.location.pathname) &&
+      !documentRef.querySelector("[data-child-directed]")
+    ) {
       script.onload = null;
       windowRef.vgo?.("process", "allowTracking");
     }

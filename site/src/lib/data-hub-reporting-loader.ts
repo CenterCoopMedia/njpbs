@@ -6,18 +6,25 @@ import { parseSpotlightReportingSnapshot } from "../../../packages/content-core/
 
 /** Full builds capture the existing provider file during content loading.
  * Callable renderers receive only their sealed context and never import Node I/O. */
-export async function loadDataHubReportingSnapshot(env: Record<string,string | undefined> = process.env) {
+export async function loadDataHubReportingSnapshot(env: Record<string, string | undefined> = process.env) {
   try {
-    const data = await loadSpotlightNewsData(committedSpotlight,env) as typeof committedSpotlight & {dataHubReporting?:unknown};
+    const data = (await loadSpotlightNewsData(committedSpotlight, env)) as typeof committedSpotlight & {
+      dataHubReporting?: unknown;
+    };
     return parseSpotlightReportingSnapshot(data.dataHubReporting);
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 export function dataHubReportingLoader(): Loader {
-  return {name:"public-data-hub-reporting",load:async ({store,parseData}) => {
-    store.clear();
-    if (!dataHubPageEnabled(process.env)) return;
-    const data = await loadDataHubReportingSnapshot();
-    if (data) store.set({id:"reporting",data:await parseData({id:"reporting",data:{...data}})});
-  }};
+  return {
+    name: "public-data-hub-reporting",
+    load: async ({ store, parseData }) => {
+      store.clear();
+      if (!dataHubPageEnabled(process.env)) return;
+      const data = await loadDataHubReportingSnapshot();
+      if (data) store.set({ id: "reporting", data: await parseData({ id: "reporting", data: { ...data } }) });
+    },
+  };
 }

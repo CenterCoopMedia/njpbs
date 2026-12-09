@@ -10,25 +10,37 @@ import { exportRecordCards, approvedLibraryCardAssetIds } from "./record-card-re
 
 type Asset = { id: string; url: string; mimeType: string; width?: number; height?: number };
 export async function readRecordCardAssetsFromDatabase(
-  database: { collection(name: string): { doc(id: string): { get(): Promise<{ exists: boolean; id: string; data(): Record<string, unknown> | undefined }> } } },
+  database: {
+    collection(name: string): {
+      doc(id: string): { get(): Promise<{ exists: boolean; id: string; data(): Record<string, unknown> | undefined }> };
+    };
+  },
   records: readonly (Record<string, unknown> & { id: string })[],
   now = new Date(),
 ): Promise<Asset[]> {
-  const ids = [...new Set(records.flatMap(record => approvedLibraryCardAssetIds(record, now)))];
-  const assets = await Promise.all(ids.map(id => database.collection("media_assets_public").doc(id).get()));
-  return assets.flatMap(asset => {
+  const ids = [...new Set(records.flatMap((record) => approvedLibraryCardAssetIds(record, now)))];
+  const assets = await Promise.all(ids.map((id) => database.collection("media_assets_public").doc(id).get()));
+  return assets.flatMap((asset) => {
     const data = asset.data();
     return asset.exists && typeof data?.url === "string" && typeof data.mimeType === "string"
-      ? [{ id: asset.id, url: data.url, mimeType: data.mimeType,
-          ...(Number.isInteger(data.width) ? { width: Number(data.width) } : {}),
-          ...(Number.isInteger(data.height) ? { height: Number(data.height) } : {}) }] : [];
+      ? [
+          {
+            id: asset.id,
+            url: data.url,
+            mimeType: data.mimeType,
+            ...(Number.isInteger(data.width) ? { width: Number(data.width) } : {}),
+            ...(Number.isInteger(data.height) ? { height: Number(data.height) } : {}),
+          },
+        ]
+      : [];
   });
 }
 
 /** Direct builds use the same history and media selection as reserved builds. */
 export async function readRecordCardSourcesFromDatabase(
   database: Parameters<typeof resolveApprovedLibraryVersions>[0] &
-    Parameters<typeof readCmsProgramsFromDatabase>[0] & Parameters<typeof readRecordCardAssetsFromDatabase>[0],
+    Parameters<typeof readCmsProgramsFromDatabase>[0] &
+    Parameters<typeof readRecordCardAssetsFromDatabase>[0],
   now = new Date(),
 ) {
   const stored = await readCmsProgramsFromDatabase(database);
@@ -46,9 +58,14 @@ async function readRecordCardSources(
   const { getFirestore } = requireModule("firebase-admin/firestore");
   const appName = "cms-record-card-assets";
   const existing = getApps().find((app: { name: string }) => app.name === appName);
-  const app = existing || initializeApp(conn.mode === "credentials"
-    ? { projectId: conn.projectId, credential: applicationDefault() }
-    : { projectId: conn.projectId }, appName);
+  const app =
+    existing ||
+    initializeApp(
+      conn.mode === "credentials"
+        ? { projectId: conn.projectId, credential: applicationDefault() }
+        : { projectId: conn.projectId },
+      appName,
+    );
   try {
     return await readRecordCardSourcesFromDatabase(getFirestore(app), now);
   } finally {
@@ -63,7 +80,9 @@ export function cmsRecordCardsLoader(
   return {
     name: previewContent?.request
       ? `cms-record-cards-preview-${previewContent.request.sha256}`
-      : artifactPath ? "cms-record-cards-artifact-v1" : "cms-record-cards-firestore-v1",
+      : artifactPath
+        ? "cms-record-cards-artifact-v1"
+        : "cms-record-cards-firestore-v1",
     load: async ({ store, parseData }) => {
       store.clear();
       let cards;
@@ -82,7 +101,7 @@ export function cmsRecordCardsLoader(
         try {
           const now = new Date();
           const { records, assets } = await readRecordCardSources(conn, now);
-          const programs = records.flatMap(record => {
+          const programs = records.flatMap((record) => {
             const program = projectCmsProgram(record, { now });
             return program ? [program] : [];
           });

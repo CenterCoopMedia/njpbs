@@ -3,16 +3,13 @@ import type { Firestore } from "firebase-admin/firestore";
 
 const requireModule = createRequire(import.meta.url);
 const liveBlog = requireModule("../../functions/lib/live-blog-compatibility.js");
-const runtimeControlModule = requireModule(
-  "../../functions/lib/cms-publication-runtime-control.js",
-) as {
+const runtimeControlModule = requireModule("../../functions/lib/cms-publication-runtime-control.js") as {
   RUNTIME_DOCUMENT_PATH: string;
   parseCmsPublicationRuntimeControl(value: unknown): PublicationRuntimeControl;
   cloudCmsPublicationRuntimeControl(value: unknown): CloudRuntimeControl;
 };
 
-export const PUBLICATION_RUNTIME_DOCUMENT =
-  runtimeControlModule.RUNTIME_DOCUMENT_PATH;
+export const PUBLICATION_RUNTIME_DOCUMENT = runtimeControlModule.RUNTIME_DOCUMENT_PATH;
 
 export type PublicationRuntimeControl = {
   schemaVersion: 1;
@@ -23,9 +20,7 @@ export type PublicationRuntimeControl = {
 };
 type CloudRuntimeControl = Pick<PublicationRuntimeControl, "phase" | "commitSha" | "serializerId">;
 
-export function parsePublicationRuntimeControl(
-  value: unknown,
-): PublicationRuntimeControl {
+export function parsePublicationRuntimeControl(value: unknown): PublicationRuntimeControl {
   return runtimeControlModule.parseCmsPublicationRuntimeControl(value);
 }
 

@@ -51,12 +51,15 @@ export interface Env {
   RATE_LIMIT?: ReportKV;
 }
 
-type FetchLike = (input: string, init?: {
-  method?: string;
-  headers?: Record<string, string>;
-  body?: string;
-  redirect?: "follow" | "manual" | "error";
-}) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+type FetchLike = (
+  input: string,
+  init?: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    redirect?: "follow" | "manual" | "error";
+  },
+) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
 export interface HandleDeps {
   fetch: FetchLike;
@@ -106,9 +109,9 @@ export function allowedTurnstileHostname(env: Env): string | null {
     const configuredOrigin = env.ALLOWED_ORIGIN || DEFAULT_ALLOWED_ORIGIN;
     const parsed = new URL(configuredOrigin);
     if (
-      (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-      || !parsed.hostname
-      || parsed.origin !== configuredOrigin
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname ||
+      parsed.origin !== configuredOrigin
     ) {
       return null;
     }
@@ -244,11 +247,7 @@ function corsHeaders(origin: string): Record<string, string> {
   };
 }
 
-function json(
-  payload: Record<string, unknown>,
-  status: number,
-  headers: Record<string, string>,
-): Response {
+function json(payload: Record<string, unknown>, status: number, headers: Record<string, string>): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: { "Content-Type": "application/json", ...headers },
@@ -265,11 +264,7 @@ function looksAutomated(body: Record<string, unknown>): boolean {
   return typeof honeypot === "string" ? honeypot.trim().length > 0 : Boolean(honeypot);
 }
 
-export async function handleReport(
-  request: Request,
-  env: Env,
-  deps: HandleDeps,
-): Promise<Response> {
+export async function handleReport(request: Request, env: Env, deps: HandleDeps): Promise<Response> {
   const origin = env.ALLOWED_ORIGIN || DEFAULT_ALLOWED_ORIGIN;
   const cors = corsHeaders(origin);
 
@@ -353,10 +348,10 @@ export async function handleReport(
   try {
     const intakeUrl = new URL(env.INTAKE_URL);
     if (
-      (intakeUrl.protocol !== "http:" && intakeUrl.protocol !== "https:")
-      || !intakeUrl.hostname
-      || intakeUrl.username
-      || intakeUrl.password
+      (intakeUrl.protocol !== "http:" && intakeUrl.protocol !== "https:") ||
+      !intakeUrl.hostname ||
+      intakeUrl.username ||
+      intakeUrl.password
     ) {
       return json({ success: false, error: "Reporting is misconfigured." }, 500, cors);
     }
@@ -400,9 +395,7 @@ export async function handleReport(
       url: typeof parsed.url === "string" ? parsed.url : null,
       userAgent: typeof parsed.userAgent === "string" ? parsed.userAgent : null,
       screenSize: typeof parsed.screenSize === "string" ? parsed.screenSize : null,
-      consoleLogs: Array.isArray(parsed.consoleLogs)
-        ? (parsed.consoleLogs as ConsoleEntry[])
-        : [],
+      consoleLogs: Array.isArray(parsed.consoleLogs) ? (parsed.consoleLogs as ConsoleEntry[]) : [],
       formOpenedAt: typeof parsed.formOpenedAt === "number" ? parsed.formOpenedAt : null,
       timeElapsed: typeof parsed.timeElapsed === "number" ? parsed.timeElapsed : null,
       turnstileToken: null,

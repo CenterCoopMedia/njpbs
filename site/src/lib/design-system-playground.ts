@@ -1,7 +1,4 @@
-import {
-  DESIGN_SYSTEM_VERSION,
-  parseDesignTokens,
-} from "./design-system-catalog";
+import { DESIGN_SYSTEM_VERSION, parseDesignTokens } from "./design-system-catalog";
 
 export const DESIGN_PLAYGROUND_GROUPS = [
   "Brand and focus",
@@ -84,14 +81,10 @@ export const DESIGN_PLAYGROUND_TOKEN_SPECS: readonly DesignPlaygroundTokenSpec[]
   },
 ] as const;
 
-const specByName = new Map(
-  DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => [spec.name, spec]),
-);
+const specByName = new Map(DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => [spec.name, spec]));
 
 export function getDesignPlaygroundTokens(source: string): DesignPlaygroundToken[] {
-  const liveValues = new Map(
-    parseDesignTokens(source).map((token) => [token.name, token.value]),
-  );
+  const liveValues = new Map(parseDesignTokens(source).map((token) => [token.name, token.value]));
 
   return DESIGN_PLAYGROUND_TOKEN_SPECS.map((spec) => {
     const baseline = liveValues.get(spec.name);
@@ -107,14 +100,9 @@ export function groupDesignPlaygroundTokens(tokens: readonly DesignPlaygroundTok
   })).filter((entry) => entry.tokens.length > 0);
 }
 
-export type DesignTokenOverrideValidation =
-  | { valid: true; value: string }
-  | { error: string; valid: false };
+export type DesignTokenOverrideValidation = { valid: true; value: string } | { error: string; valid: false };
 
-export function validateDesignTokenOverride(
-  name: string,
-  authoredValue: string,
-): DesignTokenOverrideValidation {
+export function validateDesignTokenOverride(name: string, authoredValue: string): DesignTokenOverrideValidation {
   const spec = specByName.get(name as `--${string}`);
   if (!spec) {
     return { valid: false, error: "This token is not available in the playground." };
@@ -134,13 +122,7 @@ export function validateDesignTokenOverride(
 
   if (spec.constraint.kind === "length") {
     const bounds = spec.constraint.units.find((candidate) => candidate.unit === unit);
-    if (
-      !match ||
-      !Number.isFinite(amount) ||
-      !bounds ||
-      amount < bounds.min ||
-      amount > bounds.max
-    ) {
+    if (!match || !Number.isFinite(amount) || !bounds || amount < bounds.min || amount > bounds.max) {
       const ranges = spec.constraint.units
         .map((candidate) => `${candidate.min}–${candidate.max}${candidate.unit}`)
         .join(" or ");
@@ -166,9 +148,7 @@ export function validateDesignTokenOverride(
   return { valid: true, value: `${amount}${unit}` };
 }
 
-function normalizeDesignTokenOverrides(
-  overrides: Readonly<Record<string, string>>,
-): Record<string, string> {
+function normalizeDesignTokenOverrides(overrides: Readonly<Record<string, string>>): Record<string, string> {
   for (const [name, value] of Object.entries(overrides)) {
     const result = validateDesignTokenOverride(name, value);
     if (!result.valid) throw new Error(`Invalid override for ${name}: ${result.error}`);
@@ -183,9 +163,7 @@ function normalizeDesignTokenOverrides(
   );
 }
 
-export function serializeDesignTokenCss(
-  overrides: Readonly<Record<string, string>>,
-): string {
+export function serializeDesignTokenCss(overrides: Readonly<Record<string, string>>): string {
   const normalized = normalizeDesignTokenOverrides(overrides);
   const declarations = Object.entries(normalized)
     .map(([name, value]) => `  ${name}: ${value};`)
@@ -194,9 +172,7 @@ export function serializeDesignTokenCss(
   return `/*\n * NJ PBS Design and Asset Lab draft\n * Based on v${DESIGN_SYSTEM_VERSION}\n * Status: experimental; not approved for production\n */\n:root {\n${declarations}\n}\n`;
 }
 
-export function serializeDesignTokenJson(
-  overrides: Readonly<Record<string, string>>,
-): string {
+export function serializeDesignTokenJson(overrides: Readonly<Record<string, string>>): string {
   return `${JSON.stringify(
     {
       schema: "njpbs-design-token-draft",

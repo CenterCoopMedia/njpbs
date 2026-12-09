@@ -252,7 +252,8 @@ export const watchOptions: readonly WatchOption[] = [
     verification: {
       source: "Frontier Monroe, New York channel lineup",
       checkedOn: "2026-12-05",
-      sourceUrl: "https://content.frontier.com/-/jssmedia/documents/helpcenter/tv/frontier-tv/frontier-tv-sny-channels.pdf?hash=691FCE4CBE8AF2E67DD67368324C3712&rev=b10a50636add47deb1097ede4c46f116",
+      sourceUrl:
+        "https://content.frontier.com/-/jssmedia/documents/helpcenter/tv/frontier-tv/frontier-tv-sny-channels.pdf?hash=691FCE4CBE8AF2E67DD67368324C3712&rev=b10a50636add47deb1097ede4c46f116",
     },
   },
   {

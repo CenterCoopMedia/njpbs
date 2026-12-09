@@ -3,6 +3,8 @@
 From the repository root, run `npm --prefix site run format:templates` to format
 Astro templates and fixture pages. Hosted Site CI runs the corresponding check.
 `site/.prettierignore` lists templates where formatting changes compiler output.
+Run `npm --prefix site run format:code` for JavaScript, TypeScript and CSS.
+That check also uses the ignore list for generated and byte-pinned files.
 
 The public website is an Astro static site. Shared rendering and content helpers
 live in `../packages/content-core`, and browser search helpers live in

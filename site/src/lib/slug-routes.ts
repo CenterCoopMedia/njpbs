@@ -151,10 +151,7 @@ export function findSlugConflicts(records: readonly SluggedRecord[]): SlugConfli
   }
 
   conflicts.sort(
-    (a, b) =>
-      a.slug.localeCompare(b.slug) ||
-      a.locale.localeCompare(b.locale) ||
-      a.kind.localeCompare(b.kind),
+    (a, b) => a.slug.localeCompare(b.slug) || a.locale.localeCompare(b.locale) || a.kind.localeCompare(b.kind),
   );
   return conflicts;
 }

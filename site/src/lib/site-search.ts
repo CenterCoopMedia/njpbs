@@ -22,36 +22,48 @@ interface SearchIndex {
 let indexPromise: Promise<SearchIndex> | undefined;
 function loadIndex(): Promise<SearchIndex> {
   const bundlePath = "/pagefind/pagefind.js";
-  return indexPromise ??= import(/* @vite-ignore */ bundlePath).catch(error => {
+  return (indexPromise ??= import(/* @vite-ignore */ bundlePath).catch((error) => {
     indexPromise = undefined;
     throw error;
-  });
+  }));
 }
 
 async function loadResults(term: string, limit: number, filters: Record<string, string>, spanish: boolean) {
   const index = await loadIndex();
-  const search = Object.keys(filters).length
-    ? await index.search(term || null, { filters })
-    : await index.search(term);
-  const matches = spanish ? search.results.filter(result => result.id.startsWith("es_")) : search.results;
-  const results = await Promise.all(matches.slice(0, limit).map(result => result.data()));
+  const search = Object.keys(filters).length ? await index.search(term || null, { filters }) : await index.search(term);
+  const matches = spanish ? search.results.filter((result) => result.id.startsWith("es_")) : search.results;
+  const results = await Promise.all(matches.slice(0, limit).map((result) => result.data()));
   return { results, total: matches.length };
 }
 
 function resultItem(result: SearchResult): HTMLLIElement {
   const url = new URL(result.url, location.origin);
-  if (url.origin !== location.origin)
-    throw new Error("Unexpected search result origin");
+  if (url.origin !== location.origin) throw new Error("Unexpected search result origin");
   const item = document.createElement("li");
   if (url.pathname.startsWith("/es/posts/")) item.lang = "es";
   const heading = document.createElement("h2");
   const link = document.createElement("a");
-  const destination = contentLink(result.meta.contentLinkUrl ? { contentLinkMode: "custom", contentLinkUrl: result.meta.contentLinkUrl, contentLinkNewTab: result.meta.contentLinkNewTab !== "false" } : {}, url.pathname + url.hash);
+  const destination = contentLink(
+    result.meta.contentLinkUrl
+      ? {
+          contentLinkMode: "custom",
+          contentLinkUrl: result.meta.contentLinkUrl,
+          contentLinkNewTab: result.meta.contentLinkNewTab !== "false",
+        }
+      : {},
+    url.pathname + url.hash,
+  );
   link.href = destination.href;
-  if (destination.newTab) { link.target = destination.target!; link.rel = destination.rel!; }
+  if (destination.newTab) {
+    link.target = destination.target!;
+    link.rel = destination.rel!;
+  }
   link.textContent = result.meta.title || url.pathname;
   if (destination.newTab) {
-    const notice = document.createElement("span"); notice.className = "sr-only"; notice.textContent = " (opens in new tab)"; link.append(notice);
+    const notice = document.createElement("span");
+    notice.className = "sr-only";
+    notice.textContent = " (opens in new tab)";
+    link.append(notice);
   }
   heading.append(link);
   const excerpt = document.createElement("p");
@@ -70,7 +82,11 @@ function resultItem(result: SearchResult): HTMLLIElement {
     item.append(label);
   }
   item.append(excerpt);
-  if (destination.external) { const domain = document.createElement("small"); domain.textContent = new URL(destination.href).hostname; item.append(domain); }
+  if (destination.external) {
+    const domain = document.createElement("small");
+    domain.textContent = new URL(destination.href).hostname;
+    item.append(domain);
+  }
   return item;
 }
 
@@ -89,26 +105,28 @@ export function mountSiteSearch(root: HTMLElement): void {
   const filterStatus = form.querySelector<HTMLElement>("[data-search-filter-status]");
   let filtersUnavailable = false;
   function selectedFilters(): Record<string, string> {
-    return Object.fromEntries(filterSelects.filter(select => select.value)
-      .map(select => [select.dataset.searchFilter!, select.value]));
+    return Object.fromEntries(
+      filterSelects.filter((select) => select.value).map((select) => [select.dataset.searchFilter!, select.value]),
+    );
   }
   const pageSize = 10;
   let revision = 0;
   let keywordPendingRevision: number | null = null;
   let debounce: ReturnType<typeof setTimeout>;
   let composing = false;
-  const meaningStatus = root.querySelector<HTMLElement>(
-    "[data-meaning-status]",
-  );
-  const meaning = meaningStatus && createPageMeaningSearch(
-    "public",
-    (message) => {
-      meaningStatus.textContent = message;
-    },
-    () => {
-      if (input.value.trim() && !Object.keys(selectedFilters()).length && keywordPendingRevision !== revision) void search();
-    },
-  );
+  const meaningStatus = root.querySelector<HTMLElement>("[data-meaning-status]");
+  const meaning =
+    meaningStatus &&
+    createPageMeaningSearch(
+      "public",
+      (message) => {
+        meaningStatus.textContent = message;
+      },
+      () => {
+        if (input.value.trim() && !Object.keys(selectedFilters()).length && keywordPendingRevision !== revision)
+          void search();
+      },
+    );
   window.addEventListener("pagehide", (event) => {
     if (!event.persisted) meaning?.dispose();
   });
@@ -125,8 +143,13 @@ export function mountSiteSearch(root: HTMLElement): void {
     const loadingMore = limit > pageSize;
     more.disabled = true;
     recovery.hidden = !filtersUnavailable;
-    status.textContent = spanish ? (loadingMore ? "Cargando más resultados…" : "Buscando…")
-      : loadingMore ? "Loading more results…" : "Searching…";
+    status.textContent = spanish
+      ? loadingMore
+        ? "Cargando más resultados…"
+        : "Buscando…"
+      : loadingMore
+        ? "Loading more results…"
+        : "Searching…";
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
       // Pagefind can leave a request pending after a failed index/worker fetch.
@@ -135,8 +158,7 @@ export function mountSiteSearch(root: HTMLElement): void {
       let movedFocus = false;
       function render(results: SearchResult[], total: number) {
         const focused =
-          document.activeElement instanceof HTMLAnchorElement &&
-          list.contains(document.activeElement)
+          document.activeElement instanceof HTMLAnchorElement && list.contains(document.activeElement)
             ? document.activeElement.href
             : null;
         const items = results.map(resultItem);
@@ -148,17 +170,24 @@ export function mountSiteSearch(root: HTMLElement): void {
             ?.focus();
         more.hidden = results.length >= total;
         more.disabled = false;
-        const queryLabel = term ? `for “${term}”` : archive && Object.keys(filters).length === 1
-          ? "in the archive" : "for the selected filters";
+        const queryLabel = term
+          ? `for “${term}”`
+          : archive && Object.keys(filters).length === 1
+            ? "in the archive"
+            : "for the selected filters";
         const emptyHint = filtered
-          ? archive ? "Try a different search term or filter." : "Change or clear the program filters."
+          ? archive
+            ? "Try a different search term or filter."
+            : "Change or clear the program filters."
           : "Try fewer words or a different spelling.";
-        status.textContent = spanish ? (total ? `${total} resultados para “${term}”. Se muestran ${results.length}.`
-          : `No hay resultados para “${term}”. Prueba con otras palabras.`) : total
-          ? `${total} ${total === 1 ? "result" : "results"} ${queryLabel}. Showing ${results.length}.`
-          : `No results ${queryLabel}. ${emptyHint}`;
-        if (keywordUnavailable)
-          status.textContent += " Keyword search is unavailable.";
+        status.textContent = spanish
+          ? total
+            ? `${total} resultados para “${term}”. Se muestran ${results.length}.`
+            : `No hay resultados para “${term}”. Prueba con otras palabras.`
+          : total
+            ? `${total} ${total === 1 ? "result" : "results"} ${queryLabel}. Showing ${results.length}.`
+            : `No results ${queryLabel}. ${emptyHint}`;
+        if (keywordUnavailable) status.textContent += " Keyword search is unavailable.";
         if (loadingMore && !movedFocus) {
           items[previousCount]?.querySelector("a")?.focus();
           movedFocus = true;
@@ -169,10 +198,7 @@ export function mountSiteSearch(root: HTMLElement): void {
       const keyword = await Promise.race([
         loadResults(term, limit, filters, spanish),
         new Promise<never>((_, reject) => {
-          timeout = setTimeout(
-            () => reject(new Error("Search timed out")),
-            10_000,
-          );
+          timeout = setTimeout(() => reject(new Error("Search timed out")), 10_000);
         }),
       ]).catch((error) => {
         if (filtered || !meaning?.ready) throw error;
@@ -190,13 +216,8 @@ export function mountSiteSearch(root: HTMLElement): void {
       if (meaning?.ready && !filtered) {
         const matches = await meaning.search(term).catch(() => []);
         if (request !== revision) return;
-        const merged = new Map<
-          string,
-          { result: SearchResult; score: number }
-        >();
-        keyword.results.forEach((result, index) =>
-          merged.set(result.url, { result, score: 1 / (60 + index + 1) }),
-        );
+        const merged = new Map<string, { result: SearchResult; score: number }>();
+        keyword.results.forEach((result, index) => merged.set(result.url, { result, score: 1 / (60 + index + 1) }));
         matches.forEach((passage, index) => {
           const existing = merged.get(passage.url);
           if (existing) {
@@ -209,7 +230,15 @@ export function mountSiteSearch(root: HTMLElement): void {
             result: {
               url: passage.url,
               excerpt: excerpt.innerHTML,
-              meta: { title: passage.title, ...(passage.contentLinkUrl ? { contentLinkUrl: passage.contentLinkUrl, contentLinkNewTab: String(passage.contentLinkNewTab !== false) } : {}) },
+              meta: {
+                title: passage.title,
+                ...(passage.contentLinkUrl
+                  ? {
+                      contentLinkUrl: passage.contentLinkUrl,
+                      contentLinkNewTab: String(passage.contentLinkNewTab !== false),
+                    }
+                  : {}),
+              },
             },
             score: 1 / (60 + index + 1),
           });
@@ -223,7 +252,8 @@ export function mountSiteSearch(root: HTMLElement): void {
       }
     } catch {
       if (request !== revision) return;
-      status.textContent = spanish ? "No se pudo cargar la búsqueda. Comprueba tu conexión e inténtalo de nuevo."
+      status.textContent = spanish
+        ? "No se pudo cargar la búsqueda. Comprueba tu conexión e inténtalo de nuevo."
         : "Search could not load. Your connection or the search service may be unavailable.";
       recovery.hidden = false;
       more.hidden = true;
@@ -244,16 +274,20 @@ export function mountSiteSearch(root: HTMLElement): void {
     const filtered = Object.keys(selectedFilters()).length > 0;
     if (meaningStatus) meaningStatus.hidden = filtered;
     const shouldSearch = archive || Boolean(input.value.trim()) || filtered;
-    status.textContent = spanish ? (shouldSearch ? "Buscando…" : "Escribe una palabra o frase para buscar.") : shouldSearch
-      ? "Searching…"
-      : "Enter a word or phrase to search.";
+    status.textContent = spanish
+      ? shouldSearch
+        ? "Buscando…"
+        : "Escribe una palabra o frase para buscar."
+      : shouldSearch
+        ? "Searching…"
+        : "Enter a word or phrase to search.";
     if (!shouldSearch || composing) return;
     if (immediate) void search(pageSize, record);
     else debounce = setTimeout(() => void search(), 200);
   }
 
   input.addEventListener("input", () => updateQuery());
-  filterSelects.forEach(select => select.addEventListener("change", () => updateQuery(true)));
+  filterSelects.forEach((select) => select.addEventListener("change", () => updateQuery(true)));
   input.addEventListener("compositionstart", () => {
     composing = true;
   });
@@ -268,42 +302,50 @@ export function mountSiteSearch(root: HTMLElement): void {
   form.addEventListener("reset", (event) => {
     event.preventDefault();
     input.value = "";
-    filterSelects.forEach(select => { select.value = ""; });
+    filterSelects.forEach((select) => {
+      select.value = "";
+    });
     updateQuery();
     input.focus();
   });
-  more.addEventListener(
-    "click",
-    () => void search(list.children.length + pageSize),
-  );
+  more.addEventListener("click", () => void search(list.children.length + pageSize));
   root.querySelector<HTMLElement>("[data-search-fallback]")!.hidden = true;
   form.hidden = false;
   if (filterGroup) {
-    void loadIndex().then(index => index.filters()).then(filters => {
-      if (archiveLink) archiveLink.hidden = !filters.archive?.[SPOTLIGHT_ARCHIVE_LABEL];
-      for (const select of filterSelects) {
-        const filter = select.dataset.searchFilter!;
-        const restored = select.value || (filter === "archive-topic" && revision === 0
-          ? new URLSearchParams(location.search).get("topic") ?? "" : "");
-        const values = Object.keys(filters[filter] ?? {}).sort((a, b) =>
-          filter === "archive-year" ? b.localeCompare(a) : a.localeCompare(b));
-        values.forEach(value => {
-          const option = document.createElement("option");
-          option.value = value;
-          option.textContent = value;
-          select.append(option);
-        });
-        select.disabled = values.length === 0;
-        select.value = values.includes(restored) ? restored : "";
-      }
-      filterGroup.hidden = filterSelects.every(select => select.disabled);
-    }).catch(() => {
-      filtersUnavailable = true;
-      if (filterStatus) filterStatus.textContent = `${archive ? "Archive" : "Program"} filters could not load. Reload search to try again.`;
-      recovery.hidden = false;
-    }).finally(() => {
-      if (archive && revision === 0) updateQuery();
-    });
+    void loadIndex()
+      .then((index) => index.filters())
+      .then((filters) => {
+        if (archiveLink) archiveLink.hidden = !filters.archive?.[SPOTLIGHT_ARCHIVE_LABEL];
+        for (const select of filterSelects) {
+          const filter = select.dataset.searchFilter!;
+          const restored =
+            select.value ||
+            (filter === "archive-topic" && revision === 0
+              ? (new URLSearchParams(location.search).get("topic") ?? "")
+              : "");
+          const values = Object.keys(filters[filter] ?? {}).sort((a, b) =>
+            filter === "archive-year" ? b.localeCompare(a) : a.localeCompare(b),
+          );
+          values.forEach((value) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            select.append(option);
+          });
+          select.disabled = values.length === 0;
+          select.value = values.includes(restored) ? restored : "";
+        }
+        filterGroup.hidden = filterSelects.every((select) => select.disabled);
+      })
+      .catch(() => {
+        filtersUnavailable = true;
+        if (filterStatus)
+          filterStatus.textContent = `${archive ? "Archive" : "Program"} filters could not load. Reload search to try again.`;
+        recovery.hidden = false;
+      })
+      .finally(() => {
+        if (archive && revision === 0) updateQuery();
+      });
   }
   // Browser form restoration (back/forward) can supply an existing query.
   if (!archive || !filterGroup) updateQuery();

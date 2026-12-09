@@ -90,24 +90,14 @@ export function projectPublicHomepageBannerArtifact(
       settingId: PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
       enabled: values.enabled,
       message: values.message,
-      ...(hasLink
-        ? { link: { label: values.linkLabel!, href: values.linkHref! } }
-        : {}),
+      ...(hasLink ? { link: { label: values.linkLabel!, href: values.linkHref! } } : {}),
       ...(hasLink && values.secondLinkLabel?.trim() && values.secondLinkHref?.trim()
         ? { secondLink: { label: values.secondLinkLabel, href: values.secondLinkHref } }
         : {}),
-      ...(typeof njDecides === "boolean"
-        ? { njDecides }
-        : {}),
-      ...(typeof values.liveLabel === "string"
-        ? { liveLabel: values.liveLabel }
-        : {}),
-      ...(!standardPresentation && typeof values.startsAt === "string"
-        ? { startsAt: values.startsAt }
-        : {}),
-      ...(!standardPresentation && typeof values.endsAt === "string"
-        ? { endsAt: values.endsAt }
-        : {}),
+      ...(typeof njDecides === "boolean" ? { njDecides } : {}),
+      ...(typeof values.liveLabel === "string" ? { liveLabel: values.liveLabel } : {}),
+      ...(!standardPresentation && typeof values.startsAt === "string" ? { startsAt: values.startsAt } : {}),
+      ...(!standardPresentation && typeof values.endsAt === "string" ? { endsAt: values.endsAt } : {}),
       ...(values.excludedPaths ? { excludedPaths: [...values.excludedPaths] } : {}),
       ...(standardPresentation ? { standardPresentation } : {}),
       sourceVersion: snapshot.sourceVersion,
@@ -122,4 +112,3 @@ export function projectPublicHomepageBanner(
 ): PublicHomepageBannerBuildData | null {
   return projectPublicHomepageBannerArtifact(document)?.data ?? null;
 }
-

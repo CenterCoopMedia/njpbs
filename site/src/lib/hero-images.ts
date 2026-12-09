@@ -93,9 +93,7 @@ function parseScrim(value: string | undefined): number {
 
   const scrim = Number(raw);
   if (!Number.isFinite(scrim) || scrim < SCRIM_MIN || scrim > SCRIM_MAX) {
-    throw new Error(
-      `Hero image scrim must be a number from ${SCRIM_MIN} to ${SCRIM_MAX}: ${raw}`,
-    );
+    throw new Error(`Hero image scrim must be a number from ${SCRIM_MIN} to ${SCRIM_MAX}: ${raw}`);
   }
 
   return scrim;
@@ -157,9 +155,7 @@ function assertSafeImageSrc(src: string): void {
   const isRootRelative = src.startsWith("/") && !src.startsWith("//");
   const isHttps = src.startsWith("https://");
   if (!isRootRelative && !isHttps) {
-    throw new Error(
-      `Hero image src must be root-relative or https: ${src || "<empty>"}`,
-    );
+    throw new Error(`Hero image src must be root-relative or https: ${src || "<empty>"}`);
   }
 }
 
@@ -200,34 +196,26 @@ export function parseHeroImagesCsv(csv: string): HeroImageRecord[] {
   });
 }
 
-export function getEnabledHeroImages(
-  records: HeroImageRecord[],
-): HeroImageRecord[] {
+export function getEnabledHeroImages(records: HeroImageRecord[]): HeroImageRecord[] {
   return records.filter((record) => record.enabled);
 }
 
-export function pickInitialHeroImage(
-  records: HeroImageRecord[],
-): HeroImageRecord | undefined {
+export function pickInitialHeroImage(records: HeroImageRecord[]): HeroImageRecord | undefined {
   return getEnabledHeroImages(records)[0];
 }
 
-export function toHeroImagePayload(
-  records: HeroImageRecord[],
-): HeroImagePayload[] {
-  return getEnabledHeroImages(records).map(
-    ({ id, src, alt, label, caption, credit, position, scrim, accent }) => ({
-      id,
-      src,
-      alt,
-      label,
-      caption,
-      credit,
-      position,
-      scrim,
-      accent,
-    }),
-  );
+export function toHeroImagePayload(records: HeroImageRecord[]): HeroImagePayload[] {
+  return getEnabledHeroImages(records).map(({ id, src, alt, label, caption, credit, position, scrim, accent }) => ({
+    id,
+    src,
+    alt,
+    label,
+    caption,
+    credit,
+    position,
+    scrim,
+    accent,
+  }));
 }
 
 export function toCssImageUrl(src: string): string {

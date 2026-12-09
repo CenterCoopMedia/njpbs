@@ -8,18 +8,20 @@ import {
   type RichTextDoc,
   type RichTextNode,
 } from "../../../packages/content-core/src/content-model";
-import {
-  generatedHeadingLevelAt,
-  renderBlock,
-} from "../../../packages/content-core/src/content-render";
+import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles";
 import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants.ts";
 import { embedPlayer } from "../../../packages/content-core/src/embed-player.ts";
 import { publicPostCategories, publicPostTopics } from "../../../packages/content-core/src/post-formats.ts";
 import { NEWS_RSS_PATH } from "../../../packages/content-core/src/rss-feed-paths.ts";
 import {
-  NEWS_RSS_CHANNEL, RSS_ITEM_LIMIT, renderRssChannel, rssXmlCharacters, rssXmlText as xmlText,
-  type PublicFeedItem, type RssEntry,
+  NEWS_RSS_CHANNEL,
+  RSS_ITEM_LIMIT,
+  renderRssChannel,
+  rssXmlCharacters,
+  rssXmlText as xmlText,
+  type PublicFeedItem,
+  type RssEntry,
 } from "../../../packages/content-core/src/rss-feed-packet";
 import type { PageBlock } from "../../../packages/content-core/src/content-model";
 import type { CmsPostBuildData } from "./cms-posts-loader";
@@ -27,10 +29,7 @@ import type { ExternalRssProvider } from "./external-rss-provider";
 import type { CmsProgramBuildData } from "./cms-programs-loader";
 import { resolveRecordCard, type RecordCardPayload } from "./record-card-resolution";
 import { renderDatasetFigures } from "./cms-render-context.ts";
-import {
-  resolvePublicCreditLinks,
-  type PublicAuthorLinkInput,
-} from "./public-author-links";
+import { resolvePublicCreditLinks, type PublicAuthorLinkInput } from "./public-author-links";
 
 export const EXTERNAL_CONTENT_API_VERSION = 1;
 export const EXTERNAL_CONTENT_PATH = "/api/v1/content.json";
@@ -150,11 +149,7 @@ interface ExternalContentInput {
 
 function siteRoot(value: URL | string): URL {
   const site = new URL(value);
-  if (
-    site.protocol !== "https:" ||
-    site.username !== "" ||
-    site.password !== ""
-  ) {
+  if (site.protocol !== "https:" || site.username !== "" || site.password !== "") {
     throw new Error("The external content site URL must use HTTPS");
   }
   return new URL("/", site);
@@ -170,20 +165,14 @@ function publishedInstant(value: string, owner: string): string {
 
 function richTextPlainText(doc: RichTextDoc): string {
   const text = (node: RichTextNode): string =>
-    [
-      typeof node.text === "string" ? node.text : "",
-      ...(node.content ?? []).map(text),
-    ]
-      .filter(Boolean)
-      .join(" ");
+    [typeof node.text === "string" ? node.text : "", ...(node.content ?? []).map(text)].filter(Boolean).join(" ");
   return doc.content.map(text).join(" ").replace(/\s+/g, " ").trim();
 }
 
 function decodedHtmlAttribute(value: string): string {
   return value.replace(
     /&(amp|lt|gt|quot|#39);/g,
-    (_match, entity: string) =>
-      ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[entity] ?? _match,
+    (_match, entity: string) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" })[entity] ?? _match,
   );
 }
 
@@ -204,8 +193,20 @@ function portableContentHtml(html: string, pageUrl: string): string {
  * reviewed for feed readers and added here.
  */
 const FEED_BLOCK_TYPES: ReadonlySet<PageBlock["type"]> = new Set<PageBlock["type"]>([
-  "prose", "headline", "divider", "record_card", "image", "image_gallery", "video",
-  "embed", "link_card", "faq_item", "data_table", "data_figure", "scroll_story", "row",
+  "prose",
+  "headline",
+  "divider",
+  "record_card",
+  "image",
+  "image_gallery",
+  "video",
+  "embed",
+  "link_card",
+  "faq_item",
+  "data_table",
+  "data_figure",
+  "scroll_story",
+  "row",
 ]);
 
 function youtubeVideoId(playerSrc: string): string | null {
@@ -233,8 +234,15 @@ function postVideo(post: PostVideoSource): ExternalContentVideo | undefined {
   const lead = post.leadMedia;
   if (lead?.kind === "library-video" && lead.data.public) {
     const media = lead.data.public;
-    return { url: media.url, kind: "file", title: lead.data.title, mimeType: media.mimeType,
-      width: media.width, height: media.height, thumbnailUrl: media.posterUrl };
+    return {
+      url: media.url,
+      kind: "file",
+      title: lead.data.title,
+      mimeType: media.mimeType,
+      width: media.width,
+      height: media.height,
+      thumbnailUrl: media.posterUrl,
+    };
   }
   if (lead && (lead.kind === "embed" || lead.kind === "linked-video")) {
     const video = embedVideo(lead.data.url, lead.data.title);
@@ -244,8 +252,15 @@ function postVideo(post: PostVideoSource): ExternalContentVideo | undefined {
     if (block.visible === false) continue;
     if (block.type === "video" && block.data.public) {
       const media = block.data.public;
-      return { url: media.url, kind: "file", title: block.data.title, mimeType: media.mimeType,
-        width: media.width, height: media.height, thumbnailUrl: media.posterUrl };
+      return {
+        url: media.url,
+        kind: "file",
+        title: block.data.title,
+        mimeType: media.mimeType,
+        width: media.width,
+        height: media.height,
+        thumbnailUrl: media.posterUrl,
+      };
     }
     if (block.type === "embed") {
       const video = embedVideo(block.data.url, block.data.caption ?? "");
@@ -265,8 +280,16 @@ function leadBlock(post: CmsPostBuildData): PageBlock | null {
     return { ...base, type: "embed", data: { url: lead.data.url, caption: lead.data.caption ?? lead.data.title } };
   }
   if (!lead && post.heroImage) {
-    return { ...base, type: "image", data: { assetId: post.heroImage.assetId, alt: post.heroImageAlt,
-      altDecorative: post.heroImageDecorative, caption: post.heroImageCaption } };
+    return {
+      ...base,
+      type: "image",
+      data: {
+        assetId: post.heroImage.assetId,
+        alt: post.heroImageAlt,
+        altDecorative: post.heroImageDecorative,
+        caption: post.heroImageCaption,
+      },
+    };
   }
   return null;
 }
@@ -341,7 +364,8 @@ function firstParagraphText(blocks: readonly PageBlock[]): string {
  * opening paragraph, which for a newscast is the episode summary.
  */
 function postSummary(post: CmsPostBuildData, title: string): string {
-  const describes = (value: string) => value !== "" && value !== title && !/^NJ PBS News with Rob Nelson\s*\|/i.test(value);
+  const describes = (value: string) =>
+    value !== "" && value !== title && !/^NJ PBS News with Rob Nelson\s*\|/i.test(value);
   const summary = [post.summary, post.excerpt].map(collapsedText).find(describes);
   return summary ?? (firstParagraphText(post.blocks) || collapsedText(post.summary) || title);
 }
@@ -351,11 +375,15 @@ function imageRenditions(image: Parameters<typeof cmsImageThumbnails>[0]): Exter
   return renditions.length ? renditions : undefined;
 }
 
-function matchedNewscast(post: CmsPostBuildData, episode: ExternalRssProvider["newscast"]): ExternalContentVideo | undefined {
+function matchedNewscast(
+  post: CmsPostBuildData,
+  episode: ExternalRssProvider["newscast"],
+): ExternalContentVideo | undefined {
   if (!episode?.episodeDate || !/^NJ PBS News with Rob Nelson\s*\|/i.test(post.summary.trim())) return undefined;
   const label = post.summary.split("|", 2)[1]?.trim();
   const airDate = Date.parse(`${label} UTC`);
-  if (!Number.isFinite(airDate) || new Date(airDate).toISOString().slice(0, 10) !== episode.episodeDate) return undefined;
+  if (!Number.isFinite(airDate) || new Date(airDate).toISOString().slice(0, 10) !== episode.episodeDate)
+    return undefined;
   return {
     url: episode.playerSrc ?? episode.href,
     kind: "player",
@@ -374,9 +402,8 @@ function postItem(
   newscast: ExternalRssProvider["newscast"],
 ): ExternalContentItem {
   const modifiedAt = publishedInstant(post.publishedAt, `Post ${post.postId}`);
-  const publishedAt = post.firstPublishedAt === null
-    ? modifiedAt
-    : publishedInstant(post.firstPublishedAt, `Post ${post.postId}`);
+  const publishedAt =
+    post.firstPublishedAt === null ? modifiedAt : publishedInstant(post.firstPublishedAt, `Post ${post.postId}`);
   const url = new URL(contentLink(post, post.path).href, site).toString();
   const selectedImage = postCardImage(post);
   const title = collapsedText(post.title);
@@ -399,9 +426,7 @@ function postItem(
     modifiedAt,
     authors: resolvePublicCreditLinks(post.credits, authors).map((credit) => ({
       name: credit.name,
-      ...(credit.slug
-        ? { url: new URL(authorPublicPath(credit.slug), site).toString() }
-        : {}),
+      ...(credit.slug ? { url: new URL(authorPublicPath(credit.slug), site).toString() } : {}),
     })),
     categories: publicPostCategories(post.categories),
     tags: publicPostTopics(post.tags),
@@ -422,14 +447,8 @@ function postItem(
   };
 }
 
-function programItem(
-  program: CmsProgramBuildData,
-  site: URL,
-): ExternalContentItem {
-  const publishedAt = publishedInstant(
-    program.publishedAt,
-    `Program ${program.programId}`,
-  );
+function programItem(program: CmsProgramBuildData, site: URL): ExternalContentItem {
+  const publishedAt = publishedInstant(program.publishedAt, `Program ${program.programId}`);
   const url = new URL(program.path, site).toString();
   return {
     id: `urn:njpbs:content:program:${program.programId}`,
@@ -450,18 +469,24 @@ function programItem(
   };
 }
 
-export function createExternalContentManifest(
-  input: ExternalContentInput,
-): ExternalContentManifest {
+export function createExternalContentManifest(input: ExternalContentInput): ExternalContentManifest {
   const site = siteRoot(input.site);
   const items = [
     ...input.posts
       .filter((post) => !post.noindex && !post.spotlightArchive)
-      .map((post) => postItem(post, site, input.authors, input.recordCards ?? [], [...input.posts, ...(input.contentLinks ?? [])], input.rssProvider?.newscast ?? null)),
+      .map((post) =>
+        postItem(
+          post,
+          site,
+          input.authors,
+          input.recordCards ?? [],
+          [...input.posts, ...(input.contentLinks ?? [])],
+          input.rssProvider?.newscast ?? null,
+        ),
+      ),
     ...input.programs.map((program) => programItem(program, site)),
   ].sort((left, right) => {
-    const byPublished =
-      Date.parse(right.publishedAt) - Date.parse(left.publishedAt);
+    const byPublished = Date.parse(right.publishedAt) - Date.parse(left.publishedAt);
     return byPublished || left.id.localeCompare(right.id);
   });
   return {
@@ -479,10 +504,8 @@ function externalContentPageUrl(feedUrl: string, page: number): string {
   return new URL(`content/${page}.json`, feedUrl).toString();
 }
 
-export function createExternalContentStaticFeed(
-  manifest: ExternalContentManifest,
-): ExternalContentStaticFeed {
-  const items = manifest.items.map(item => {
+export function createExternalContentStaticFeed(manifest: ExternalContentManifest): ExternalContentStaticFeed {
+  const items = manifest.items.map((item) => {
     const publicItem = { ...item };
     delete publicItem.video;
     if (item.image?.renditions) {
@@ -491,9 +514,7 @@ export function createExternalContentStaticFeed(
     }
     return publicItem;
   });
-  const totalPages = Math.ceil(
-    items.length / EXTERNAL_CONTENT_PAGE_SIZE,
-  );
+  const totalPages = Math.ceil(items.length / EXTERNAL_CONTENT_PAGE_SIZE);
   const pages = Array.from({ length: totalPages }, (_, index) => {
     const page = index + 1;
     const selfUrl = externalContentPageUrl(manifest.feedUrl, page);
@@ -503,22 +524,13 @@ export function createExternalContentStaticFeed(
       description: EXTERNAL_CONTENT_DESCRIPTION,
       indexUrl: manifest.feedUrl,
       selfUrl,
-      previousUrl:
-        page === 1
-          ? null
-          : externalContentPageUrl(manifest.feedUrl, page - 1),
-      nextUrl:
-        page === totalPages
-          ? null
-          : externalContentPageUrl(manifest.feedUrl, page + 1),
+      previousUrl: page === 1 ? null : externalContentPageUrl(manifest.feedUrl, page - 1),
+      nextUrl: page === totalPages ? null : externalContentPageUrl(manifest.feedUrl, page + 1),
       page,
       pageSize: EXTERNAL_CONTENT_PAGE_SIZE,
       totalItems: items.length,
       totalPages,
-      items: items.slice(
-        index * EXTERNAL_CONTENT_PAGE_SIZE,
-        page * EXTERNAL_CONTENT_PAGE_SIZE,
-      ),
+      items: items.slice(index * EXTERNAL_CONTENT_PAGE_SIZE, page * EXTERNAL_CONTENT_PAGE_SIZE),
     } satisfies ExternalContentPage;
   });
   return {
@@ -570,9 +582,10 @@ function feedCategories(item: Pick<ExternalContentItem, "categories" | "tags">):
 
 function feedMedia(item: Pick<ExternalContentItem, "image" | "video">): string {
   const image = item.image ? feedImage(item.image) : null;
-  const imageDescription = item.image && !item.image.decorative && item.image.alt.trim()
-    ? `<media:description type="plain">${xmlText(collapsedText(item.image.alt))}</media:description>`
-    : "";
+  const imageDescription =
+    item.image && !item.image.decorative && item.image.alt.trim()
+      ? `<media:description type="plain">${xmlText(collapsedText(item.image.alt))}</media:description>`
+      : "";
   const imageElement = image
     ? `<media:content url="${xmlText(image.url)}" type="${xmlText(image.mimeType)}" medium="image" width="${image.width}" height="${image.height}">${imageDescription}</media:content>`
     : "";
@@ -587,27 +600,51 @@ function feedMedia(item: Pick<ExternalContentItem, "image" | "video">): string {
     return `${imageElement}<media:content url="${xmlText(video.url)}" type="${video.mimeType}" medium="video"${size}${duration}>${title}${thumbnail}</media:content>`;
   }
   const player = `<media:player url="${xmlText(video.url)}"/>${title}${thumbnail}`;
-  return duration ? `${imageElement}<media:content medium="video"${duration}>${player}</media:content>` : imageElement + player;
+  return duration
+    ? `${imageElement}<media:content medium="video"${duration}>${player}</media:content>`
+    : imageElement + player;
 }
 
-type RssEntrySource = Pick<ExternalContentItem, "id" | "url" | "title" | "summary" | "contentHtml" | "modifiedAt" | "authors" | "categories" | "tags" | "image" | "video"> & { type: PublicFeedItem["type"]; publishedAt: string | null };
+type RssEntrySource = Pick<
+  ExternalContentItem,
+  | "id"
+  | "url"
+  | "title"
+  | "summary"
+  | "contentHtml"
+  | "modifiedAt"
+  | "authors"
+  | "categories"
+  | "tags"
+  | "image"
+  | "video"
+> & { type: PublicFeedItem["type"]; publishedAt: string | null };
 
 export function renderRssEntry(item: RssEntrySource): RssEntry {
-  const authors = item.authors.map(author => `<dc:creator>${xmlText(author.name)}</dc:creator>`).join("");
+  const authors = item.authors.map((author) => `<dc:creator>${xmlText(author.name)}</dc:creator>`).join("");
   const pubDate = item.publishedAt ? `<pubDate>${new Date(item.publishedAt).toUTCString()}</pubDate>` : "";
   return {
     url: item.url,
     modifiedAt: item.modifiedAt,
     item: {
-      id: item.id, type: item.type, url: item.url, title: item.title, summary: item.summary,
-      publishedAt: item.publishedAt, modifiedAt: item.modifiedAt,
-      categories: [...item.categories], tags: [...item.tags],
+      id: item.id,
+      type: item.type,
+      url: item.url,
+      title: item.title,
+      summary: item.summary,
+      publishedAt: item.publishedAt,
+      modifiedAt: item.modifiedAt,
+      categories: [...item.categories],
+      tags: [...item.tags],
     },
     xml: `<item><title>${xmlText(item.title)}</title><link>${xmlText(item.url)}</link><guid isPermaLink="false">${xmlText(item.id)}</guid><description>${xmlText(item.summary)}</description><content:encoded>${cdata(item.contentHtml)}</content:encoded>${pubDate}${authors}${feedCategories(item)}${feedMedia(item)}</item>`,
   };
 }
 
 export function renderExternalContentRss(manifest: ExternalContentManifest): string {
-  return renderRssChannel(NEWS_RSS_CHANNEL, manifest.homeUrl,
-    manifest.items.slice(0, RSS_ITEM_LIMIT).map(renderRssEntry));
+  return renderRssChannel(
+    NEWS_RSS_CHANNEL,
+    manifest.homeUrl,
+    manifest.items.slice(0, RSS_ITEM_LIMIT).map(renderRssEntry),
+  );
 }

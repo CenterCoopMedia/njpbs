@@ -14,6 +14,7 @@ export function isChildDirectedPage(input: {
   pageId?: string;
   childDirected?: boolean;
 }): boolean {
-  return input.childDirected === true || input.pageId === "kids" ||
-    isKidsPath(input.path) || isKidsPath(input.canonicalPath);
+  return (
+    input.childDirected === true || input.pageId === "kids" || isKidsPath(input.path) || isKidsPath(input.canonicalPath)
+  );
 }

@@ -12,12 +12,21 @@ export default {
   build: { ...postParityConfig.build, assetsPrefix: `${target.origin}/posts/_no-build-assets` },
   // Public templates run in workerd, which has no Node process global. Seal the
   // render environment at compilation; never copy the publisher's environment.
-  vite: { ...postParityConfig.vite, define: { "process.env": JSON.stringify(environment),
-    __CMS_BROWSER_DEPLOYMENT_ENVIRONMENT__: JSON.stringify(target.environment) },
-    plugins: [{ name: "sealed-public-schedule", enforce: "pre",
-      resolveId(source) {
-        if (/\/schedule-data(?:\.ts)?$/.test(source)) return new URL("./src/lib/published-schedule-data.ts", import.meta.url).pathname;
+  vite: {
+    ...postParityConfig.vite,
+    define: {
+      "process.env": JSON.stringify(environment),
+      __CMS_BROWSER_DEPLOYMENT_ENVIRONMENT__: JSON.stringify(target.environment),
+    },
+    plugins: [
+      {
+        name: "sealed-public-schedule",
+        enforce: "pre",
+        resolveId(source) {
+          if (/\/schedule-data(?:\.ts)?$/.test(source))
+            return new URL("./src/lib/published-schedule-data.ts", import.meta.url).pathname;
+        },
       },
-    }],
+    ],
   },
 };

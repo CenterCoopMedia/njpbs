@@ -8,9 +8,13 @@ export function mountNotFoundDial(root: HTMLElement): () => void {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const stopped = () => preference.matches || document.documentElement.dataset.motion === "off" ||
+  const stopped = () =>
+    preference.matches ||
+    document.documentElement.dataset.motion === "off" ||
     document.documentElement.hasAttribute("data-saver");
-  const stop = () => { root.dataset.turning = "false"; };
+  const stop = () => {
+    root.dataset.turning = "false";
+  };
   const sync = () => {
     slider.disabled = replay.disabled = stopped();
     if (stopped()) {
@@ -18,7 +22,9 @@ export function mountNotFoundDial(root: HTMLElement): () => void {
       root.style.setProperty("--dial-offset", "0deg");
       slider.value = "0";
     }
-    hint.textContent = stopped() ? "Motion is off in your preferences." : "Turn the dial. The links below are ready now.";
+    hint.textContent = stopped()
+      ? "Motion is off in your preferences."
+      : "Turn the dial. The links below are ready now.";
   };
   const play = () => {
     stop();
@@ -29,22 +35,40 @@ export function mountNotFoundDial(root: HTMLElement): () => void {
     void root.getBoundingClientRect();
     root.dataset.turning = "true";
   };
-  slider.addEventListener("input", () => {
-    if (stopped()) return;
-    stop();
-    const angle = Math.max(-180, Math.min(180, Number(slider.value) || 0));
-    root.style.setProperty("--dial-offset", `${angle}deg`);
-  }, options);
+  slider.addEventListener(
+    "input",
+    () => {
+      if (stopped()) return;
+      stop();
+      const angle = Math.max(-180, Math.min(180, Number(slider.value) || 0));
+      root.style.setProperty("--dial-offset", `${angle}deg`);
+    },
+    options,
+  );
   replay.addEventListener("click", play, options);
-  root.addEventListener("animationend", event => {
-    if ((event.target as HTMLElement).hasAttribute("data-dial-outer")) stop();
-  }, options);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); }, options);
+  root.addEventListener(
+    "animationend",
+    (event) => {
+      if ((event.target as HTMLElement).hasAttribute("data-dial-outer")) stop();
+    },
+    options,
+  );
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) stop();
+    },
+    options,
+  );
   preference.addEventListener("change", sync, options);
   const observer = new MutationObserver(sync);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-motion", "data-saver"] });
   controls.hidden = false;
   sync();
   play();
-  return () => { controller.abort(); observer.disconnect(); stop(); };
+  return () => {
+    controller.abort();
+    observer.disconnect();
+    stop();
+  };
 }

@@ -1,9 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
-import {
-  MODEL_ID,
-  MODEL_REVISION,
-} from "../../../packages/browser-search/contracts";
+import { MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
 
 const networkErrorCodes = new Set([
   "ECONNRESET",
@@ -34,9 +31,7 @@ export async function fetchSearchModel(input: string | URL, init?: RequestInit) 
 }
 
 /** Prefer the pinned cache; frozen publication builds never download missing files. */
-export async function loadSearchEncoder(
-  offline = Boolean(process.env.PUBLIC_ARTIFACT_BUNDLE_PATH),
-) {
+export async function loadSearchEncoder(offline = Boolean(process.env.PUBLIC_ARTIFACT_BUNDLE_PATH)) {
   // Astro can close the Vite config runner before astro:build:done runs.
   // Use Node's loader so the encoder can still load on demand in that hook.
   const { pipeline, env, ModelFileNotFoundError } = createRequire(import.meta.url)(
@@ -50,11 +45,8 @@ export async function loadSearchEncoder(
     env.useFSCache = !cacheOnly;
     env.fetch = cacheOnly ? originalFetch : fetchSearchModel;
     // The exact directory keeps optional discovery probes local too.
-    if (cacheOnly && !env.cacheDir)
-      throw new Error("Search model cache is unavailable");
-    const model = cacheOnly
-      ? path.join(env.cacheDir!, MODEL_ID, MODEL_REVISION)
-      : MODEL_ID;
+    if (cacheOnly && !env.cacheDir) throw new Error("Search model cache is unavailable");
+    const model = cacheOnly ? path.join(env.cacheDir!, MODEL_ID, MODEL_REVISION) : MODEL_ID;
     return pipeline("feature-extraction", model, {
       dtype: "q8",
       revision: MODEL_REVISION,

@@ -76,21 +76,21 @@ const AUTHOR_PORTRAIT_SHORT_SIDE = 608;
 function portraitUrl(photo: Record<string, unknown>, original: string): string {
   const thumbnails = Array.isArray(photo.thumbnails)
     ? photo.thumbnails.flatMap((item) => {
-      if (!isPlainObject(item)) return [];
-      const url = approvedCmsMediaUrl(item.url);
-      if (
-        url === null ||
-        !Number.isSafeInteger(item.width) ||
-        Number(item.width) < 1 ||
-        !Number.isSafeInteger(item.height) ||
-        Number(item.height) < 1
-      ) return [];
-      return [{ url, width: Number(item.width), height: Number(item.height) }];
-    })
+        if (!isPlainObject(item)) return [];
+        const url = approvedCmsMediaUrl(item.url);
+        if (
+          url === null ||
+          !Number.isSafeInteger(item.width) ||
+          Number(item.width) < 1 ||
+          !Number.isSafeInteger(item.height) ||
+          Number(item.height) < 1
+        )
+          return [];
+        return [{ url, width: Number(item.width), height: Number(item.height) }];
+      })
     : [];
   thumbnails.sort((left, right) => left.width - right.width);
-  const selected = thumbnails.find((item) =>
-    Math.min(item.width, item.height) >= AUTHOR_PORTRAIT_SHORT_SIDE);
+  const selected = thumbnails.find((item) => Math.min(item.width, item.height) >= AUTHOR_PORTRAIT_SHORT_SIDE);
   return selected?.url ?? original;
 }
 
@@ -146,10 +146,7 @@ export function projectAuthorPhoto(value: unknown): AuthorPhotoBuildData | null 
  * to create such a snapshot, and one unusable row must not stop a build that
  * would otherwise publish every other author correctly.
  */
-export function projectAuthorSnapshot(
-  authorId: string,
-  value: unknown,
-): CmsAuthorBuildData | null {
+export function projectAuthorSnapshot(authorId: string, value: unknown): CmsAuthorBuildData | null {
   if (!isAuthorId(authorId) || !isPlainObject(value)) return null;
   // Firestore path identity is authoritative, as it is in every other loader.
   if (typeof value.authorId === "string" && value.authorId !== authorId) return null;

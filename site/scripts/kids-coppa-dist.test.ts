@@ -17,11 +17,7 @@ import {
   type ResourceReference,
 } from "./kids-coppa-url-guard";
 import { cssUrlReferences } from "./kids-coppa-css-guard";
-import {
-  analyzeClientCode,
-  analyzeModuleDependencies,
-  storagePolicyViolations,
-} from "./kids-coppa-client-guard";
+import { analyzeClientCode, analyzeModuleDependencies, storagePolicyViolations } from "./kids-coppa-client-guard";
 
 // Post-build COPPA guardrail for the real /kids/ route (#251). The route is
 // emitted by src/pages/[...slug].astro from launch-fallback data, not by the
@@ -37,9 +33,7 @@ import {
 // cannot become an inherited exception (#860, #862).
 
 const distDir = fileURLToPath(new URL("../dist/", import.meta.url));
-const kidsPage = fileURLToPath(
-  new URL("../dist/kids/index.html", import.meta.url),
-);
+const kidsPage = fileURLToPath(new URL("../dist/kids/index.html", import.meta.url));
 const publicOnly = isPublicOnlyBuild(process.env);
 
 const ALLOWED_LINK_HOSTS = new Set([
@@ -98,9 +92,7 @@ function loadKidsSources(): LoadedSources {
         })),
       );
       resourceErrors.push(
-        ...dependencies.unresolved.map(
-          (expression) => `${unit.name}: unresolved module import ${expression}`,
-        ),
+        ...dependencies.unresolved.map((expression) => `${unit.name}: unresolved module import ${expression}`),
       );
     }
     for (const unit of styleUnits(source)) {
@@ -127,9 +119,7 @@ function loadKidsSources(): LoadedSources {
     if (visited.has(resolved.url)) continue;
     visited.add(resolved.url);
     if (!existsSync(resolved.file)) {
-      resourceErrors.push(
-        `${reference.ref}: ${resolved.url} is referenced but ${resolved.file} is missing`,
-      );
+      resourceErrors.push(`${reference.ref}: ${resolved.url} is referenced but ${resolved.file} is missing`);
       continue;
     }
 
@@ -147,16 +137,11 @@ function loadKidsSources(): LoadedSources {
   return { sources, resourceErrors };
 }
 
-function externalOrMalformed(
-  references: ReturnType<typeof absoluteUrlReferences>,
-  context: string,
-): string[] {
+function externalOrMalformed(references: ReturnType<typeof absoluteUrlReferences>, context: string): string[] {
   const offenders: string[] = [];
   for (const reference of references) {
     if (reference.error || !reference.origin) {
-      offenders.push(
-        `${context}: malformed URL ${JSON.stringify(reference.raw)} (${reference.error ?? "no origin"})`,
-      );
+      offenders.push(`${context}: malformed URL ${JSON.stringify(reference.raw)} (${reference.error ?? "no origin"})`);
       continue;
     }
     if (reference.origin !== KIDS_ORIGIN) {
@@ -189,15 +174,12 @@ describe("the kids route carries no tracker, embed, collection, or identifier (#
     ).toBe(true);
   });
 
-  it.runIf(!publicOnly)(
-    "follows every same-origin script and stylesheet the page can execute or load",
-    () => {
-      expect(
-        loadKidsSources().resourceErrors,
-        "A relative or same-origin resource could not be parsed or read. Skipping it would leave executable output outside the guard.",
-      ).toEqual([]);
-    },
-  );
+  it.runIf(!publicOnly)("follows every same-origin script and stylesheet the page can execute or load", () => {
+    expect(
+      loadKidsSources().resourceErrors,
+      "A relative or same-origin resource could not be parsed or read. Skipping it would leave executable output outside the guard.",
+    ).toEqual([]);
+  });
 
   it.runIf(!publicOnly)("embeds no third-party player or document", () => {
     const html = readFileSync(kidsPage, "utf8");
@@ -211,7 +193,7 @@ describe("the kids route carries no tracker, embed, collection, or identifier (#
 
   it.runIf(!publicOnly)("omits the staff hint and editor action on Kids and its descendants (#3145)", () => {
     const directory = join(distDir, "kids");
-    const pages = readdirSync(directory, { recursive: true }).filter(file => String(file).endsWith(".html"));
+    const pages = readdirSync(directory, { recursive: true }).filter((file) => String(file).endsWith(".html"));
     expect(pages.length).toBeGreaterThan(0);
     for (const file of pages) {
       const html = readFileSync(join(directory, String(file)), "utf8");
@@ -220,147 +202,107 @@ describe("the kids route carries no tracker, embed, collection, or identifier (#
     }
   });
 
-  it.runIf(!publicOnly)(
-    "loads and calls no external host while keeping links on the reviewed list",
-    () => {
-      const { sources } = loadKidsSources();
-      const automatic: string[] = [];
-      const linked: string[] = [];
+  it.runIf(!publicOnly)("loads and calls no external host while keeping links on the reviewed list", () => {
+    const { sources } = loadKidsSources();
+    const automatic: string[] = [];
+    const linked: string[] = [];
 
-      for (const source of sources) {
-        if (source.kind === "html") {
-          const surface = markupUrlSurface(source.text, source.url);
-          automatic.push(
-            ...externalOrMalformed(
-              surface.fetched,
-              `${source.name} automatic request`,
-            ),
-          );
-          for (const reference of surface.linked) {
-            if (reference.error) {
-              linked.push(
-                `${source.name}: malformed link ${JSON.stringify(reference.raw)} (${reference.error})`,
-              );
-            } else if (reference.hostname) {
-              if (!ALLOWED_LINK_HOSTS.has(reference.hostname)) {
-                linked.push(`${source.name}: ${reference.hostname}`);
-              }
-            } else if (
-              !reference.url ||
-              !ALLOWED_NON_NETWORK_LINKS.has(reference.url)
-            ) {
-              linked.push(
-                `${source.name}: disallowed non-network link ${JSON.stringify(reference.raw)}`,
-              );
+    for (const source of sources) {
+      if (source.kind === "html") {
+        const surface = markupUrlSurface(source.text, source.url);
+        automatic.push(...externalOrMalformed(surface.fetched, `${source.name} automatic request`));
+        for (const reference of surface.linked) {
+          if (reference.error) {
+            linked.push(`${source.name}: malformed link ${JSON.stringify(reference.raw)} (${reference.error})`);
+          } else if (reference.hostname) {
+            if (!ALLOWED_LINK_HOSTS.has(reference.hostname)) {
+              linked.push(`${source.name}: ${reference.hostname}`);
             }
+          } else if (!reference.url || !ALLOWED_NON_NETWORK_LINKS.has(reference.url)) {
+            linked.push(`${source.name}: disallowed non-network link ${JSON.stringify(reference.raw)}`);
           }
         }
-
-        for (const unit of executableUnits(source)) {
-          automatic.push(
-            ...externalOrMalformed(
-              absoluteUrlReferences(unit.text, unit.url),
-              `${unit.name} executable code`,
-            ),
-          );
-        }
-        for (const unit of styleUnits(source)) {
-          automatic.push(
-            ...externalOrMalformed(
-              cssUrlReferences(unit.text, unit.url),
-              `${unit.name} CSS request`,
-            ),
-          );
-        }
       }
 
-      expect(
-        unique(automatic),
-        "A child-directed page made or declared an automatic off-site request. Approved handoff hosts are links only; they are not fetch allowlists.",
-      ).toEqual([]);
-      expect(
-        unique(linked),
-        "A new external destination appeared on /kids/. Review the destination rather than broadening the list by pattern.",
-      ).toEqual([]);
-    },
-  );
-
-  it.runIf(!publicOnly)(
-    "keeps the PBS Kids experience as a chosen link handoff",
-    () => {
-      expect(readFileSync(kidsPage, "utf8")).toContain(
-        'href="https://pbskids.org/"',
-      );
-    },
-  );
-
-  it.runIf(!publicOnly)(
-    "omits the shared report form, Turnstile, and in-page email field",
-    () => {
-      const html = readFileSync(kidsPage, "utf8");
-      expect(html).not.toContain("data-report-dialog");
-      expect(html).not.toContain("data-report-form");
-      expect(html).not.toContain("data-report-email");
-      expect(html).not.toContain("challenges.cloudflare.com");
-      expect(html).not.toContain("report.njpbs.org");
-      expect(html).not.toContain("intake.njpbs.org");
-      expect(html).not.toContain("data-share");
-      expect(html).not.toContain("ShareSubmission");
-    },
-  );
-
-  it.runIf(!publicOnly)(
-    "uses no forbidden browser API and persists only the finite motion preference",
-    () => {
-      const { sources } = loadKidsSources();
-      const forbidden: string[] = [];
-      const storage: string[] = [];
-
-      for (const source of sources) {
-        for (const unit of executableUnits(source)) {
-          const analysis = analyzeClientCode(unit.text);
-          forbidden.push(
-            ...analysis.forbiddenApis.map((api) => `${unit.name}: ${api}`),
-          );
-          storage.push(
-            ...storagePolicyViolations(
-              analysis.storageAccesses,
-              ALLOWED_STORAGE,
-            ).map((violation) => `${unit.name}: ${violation}`),
-          );
-        }
+      for (const unit of executableUnits(source)) {
+        automatic.push(
+          ...externalOrMalformed(absoluteUrlReferences(unit.text, unit.url), `${unit.name} executable code`),
+        );
       }
-
-      expect(unique(forbidden)).toEqual([]);
-      expect(
-        unique(storage),
-        "A storage access uses an unreviewed key, an unresolved value, or a value outside the motion toggle's on/off domain.",
-      ).toEqual([]);
-    },
-  );
-
-  it.runIf(!publicOnly)(
-    "sends no POST, PUT, PATCH, DELETE, XHR write, or beacon from emitted code",
-    () => {
-      const { sources } = loadKidsSources();
-      const writes: string[] = [];
-      for (const source of sources) {
-        for (const unit of executableUnits(source)) {
-          const analysis = analyzeClientCode(unit.text);
-          writes.push(
-            ...analysis.networkWrites.map(
-              (write) =>
-                `${unit.name}: ${write.api} ${write.methods?.join("|") ?? "unresolved method"} to ${write.targets?.join("|") ?? "unresolved target"}: ${write.expression}`,
-            ),
-          );
-        }
+      for (const unit of styleUnits(source)) {
+        automatic.push(...externalOrMalformed(cssUrlReferences(unit.text, unit.url), `${unit.name} CSS request`));
       }
-      expect(
-        unique(writes),
-        "The kids route collects data through executable code. First-party and relative endpoints count just as much as third-party hosts.",
-      ).toEqual([]);
-    },
-  );
+    }
+
+    expect(
+      unique(automatic),
+      "A child-directed page made or declared an automatic off-site request. Approved handoff hosts are links only; they are not fetch allowlists.",
+    ).toEqual([]);
+    expect(
+      unique(linked),
+      "A new external destination appeared on /kids/. Review the destination rather than broadening the list by pattern.",
+    ).toEqual([]);
+  });
+
+  it.runIf(!publicOnly)("keeps the PBS Kids experience as a chosen link handoff", () => {
+    expect(readFileSync(kidsPage, "utf8")).toContain('href="https://pbskids.org/"');
+  });
+
+  it.runIf(!publicOnly)("omits the shared report form, Turnstile, and in-page email field", () => {
+    const html = readFileSync(kidsPage, "utf8");
+    expect(html).not.toContain("data-report-dialog");
+    expect(html).not.toContain("data-report-form");
+    expect(html).not.toContain("data-report-email");
+    expect(html).not.toContain("challenges.cloudflare.com");
+    expect(html).not.toContain("report.njpbs.org");
+    expect(html).not.toContain("intake.njpbs.org");
+    expect(html).not.toContain("data-share");
+    expect(html).not.toContain("ShareSubmission");
+  });
+
+  it.runIf(!publicOnly)("uses no forbidden browser API and persists only the finite motion preference", () => {
+    const { sources } = loadKidsSources();
+    const forbidden: string[] = [];
+    const storage: string[] = [];
+
+    for (const source of sources) {
+      for (const unit of executableUnits(source)) {
+        const analysis = analyzeClientCode(unit.text);
+        forbidden.push(...analysis.forbiddenApis.map((api) => `${unit.name}: ${api}`));
+        storage.push(
+          ...storagePolicyViolations(analysis.storageAccesses, ALLOWED_STORAGE).map(
+            (violation) => `${unit.name}: ${violation}`,
+          ),
+        );
+      }
+    }
+
+    expect(unique(forbidden)).toEqual([]);
+    expect(
+      unique(storage),
+      "A storage access uses an unreviewed key, an unresolved value, or a value outside the motion toggle's on/off domain.",
+    ).toEqual([]);
+  });
+
+  it.runIf(!publicOnly)("sends no POST, PUT, PATCH, DELETE, XHR write, or beacon from emitted code", () => {
+    const { sources } = loadKidsSources();
+    const writes: string[] = [];
+    for (const source of sources) {
+      for (const unit of executableUnits(source)) {
+        const analysis = analyzeClientCode(unit.text);
+        writes.push(
+          ...analysis.networkWrites.map(
+            (write) =>
+              `${unit.name}: ${write.api} ${write.methods?.join("|") ?? "unresolved method"} to ${write.targets?.join("|") ?? "unresolved target"}: ${write.expression}`,
+          ),
+        );
+      }
+    }
+    expect(
+      unique(writes),
+      "The kids route collects data through executable code. First-party and relative endpoints count just as much as third-party hosts.",
+    ).toEqual([]);
+  });
 
   it.runIf(!publicOnly)("declares no HTML posting target", () => {
     const { sources } = loadKidsSources();
@@ -386,15 +328,12 @@ describe("the kids route carries no tracker, embed, collection, or identifier (#
 });
 
 describe("the kids route sends no CSP violation reports", () => {
-  it.runIf(!publicOnly)(
-    "gets no CSP violation reporting: no reporting header and no violation listener",
-    () => {
-      expect(readFileSync(join(distDir, "_headers"), "utf8")).not.toMatch(/report-uri|report-to|reporting-endpoints/i);
-      const { sources } = loadKidsSources();
-      expect(
-        sources.filter((source) => source.text.includes("securitypolicyviolation")).map((source) => source.name),
-        "The kids route listens for CSP violations. Only pages that are not child-directed may send them.",
-      ).toEqual([]);
-    },
-  );
+  it.runIf(!publicOnly)("gets no CSP violation reporting: no reporting header and no violation listener", () => {
+    expect(readFileSync(join(distDir, "_headers"), "utf8")).not.toMatch(/report-uri|report-to|reporting-endpoints/i);
+    const { sources } = loadKidsSources();
+    expect(
+      sources.filter((source) => source.text.includes("securitypolicyviolation")).map((source) => source.name),
+      "The kids route listens for CSP violations. Only pages that are not child-directed may send them.",
+    ).toEqual([]);
+  });
 });

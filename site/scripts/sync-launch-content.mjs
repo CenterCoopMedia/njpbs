@@ -19,11 +19,7 @@ const DEFAULT_WATCH_BASE_URL = "https://watch.njpbs.org";
 // "TEST" (e.g. "NJTV News TEST"); a trailing-only match keeps real programs that
 // merely contain the word, like "America's Test Kitchen".
 const EXCLUDED_TITLE_PATTERNS = [/\bnjtv\b/i, /\btest$/i, /nj spotlight news/i];
-const PLACEHOLDER_DESCRIPTION_PATTERNS = [
-  /^tba\.?$/i,
-  /^to be announced\.?$/i,
-  /^coming soon\.?$/i,
-];
+const PLACEHOLDER_DESCRIPTION_PATTERNS = [/^tba\.?$/i, /^to be announced\.?$/i, /^coming soon\.?$/i];
 
 export function buildSyncConfig(env = process.env) {
   const key = optionalEnv(env.MEDIA_MANAGER_API_KEY);
@@ -32,9 +28,7 @@ export function buildSyncConfig(env = process.env) {
   // Exactly one present is a misconfiguration, not a fallback — fail loud so a
   // half-set secret never silently ships the fallback as if it were intended.
   if (Boolean(key) !== Boolean(secret)) {
-    throw new Error(
-      "Media Manager sync needs both MEDIA_MANAGER_API_KEY and MEDIA_MANAGER_API_SECRET, or neither.",
-    );
+    throw new Error("Media Manager sync needs both MEDIA_MANAGER_API_KEY and MEDIA_MANAGER_API_SECRET, or neither.");
   }
   const audience = optionalEnv(env.MEDIA_MANAGER_AUDIENCE) ?? "WNJT";
   const pageSize = optionalEnv(env.MEDIA_MANAGER_PAGE_SIZE) ?? "100";
@@ -68,7 +62,7 @@ export async function fetchMediaManagerShows(config, fetchImpl = fetch) {
   }
   const data = [];
   const seen = new Set();
-  for (let url = config.url; url; ) {
+  for (let url = config.url; url;) {
     seen.add(url.href);
     const page = await fetchMediaManagerPage(config, url, fetchImpl);
     data.push(...page.data);
@@ -105,9 +99,7 @@ async function fetchMediaManagerPage(config, url, fetchImpl) {
     // contract failure, not a transient outage. Tag it with the response status
     // so fetchShowsWithFallback rethrows it instead of masking a real bug as the
     // manual fallback.
-    const error = new Error(
-      `Media Manager sync returned an unparseable body (HTTP ${response.status})`,
-    );
+    const error = new Error(`Media Manager sync returned an unparseable body (HTTP ${response.status})`);
     error.status = response.status;
     throw error;
   }
@@ -157,18 +149,19 @@ export function normalizeShowsToCards(payload) {
 // hand-pick any of them for the PBS shelves through the launch file's localShows.
 export function stationShowsToCards(payload, audience) {
   const records = Array.isArray(payload?.data) ? payload.data : [];
-  return selectLaunchCards(normalizeShowsToCards({
-    data: records.filter((record) => {
-      const local = (record?.attributes?.audience ?? []).filter((entry) => entry?.scope === "local");
-      return local.length > 0 && local.every((entry) => entry?.station?.attributes?.call_sign === audience);
+  return selectLaunchCards(
+    normalizeShowsToCards({
+      data: records.filter((record) => {
+        const local = (record?.attributes?.audience ?? []).filter((entry) => entry?.scope === "local");
+        return local.length > 0 && local.every((entry) => entry?.station?.attributes?.call_sign === audience);
+      }),
     }),
-  }), Infinity);
+    Infinity,
+  );
 }
 
 export function selectLaunchCards(cards, limit = 24) {
-  return cards
-    .filter(isUsableLaunchCard)
-    .slice(0, limit);
+  return cards.filter(isUsableLaunchCard).slice(0, limit);
 }
 
 function isUsableLaunchCard(card) {
@@ -207,20 +200,20 @@ export async function fetchShowsWithFallback(
       // HTTP status) or a 5xx server outage retries and then falls back, so a
       // blip can't block the deploy. A half-set credential already threw
       // earlier, in buildSyncConfig.
-      const status = Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599 ? error.status : undefined;
+      const status =
+        Number.isInteger(error?.status) && error.status >= 100 && error.status <= 599 ? error.status : undefined;
       if (status !== undefined && status < 500) {
         throw error;
       }
       const reason = status === undefined ? "network error" : `HTTP ${status}`;
       if (attempt < TRANSIENT_RETRY_DELAYS_MS.length) {
         const wait = TRANSIENT_RETRY_DELAYS_MS[attempt];
-        console.warn(
-          `Media Manager sync attempt ${attempt + 1} failed (${reason}); retrying in ${wait / 1000}s.`,
-        );
+        console.warn(`Media Manager sync attempt ${attempt + 1} failed (${reason}); retrying in ${wait / 1000}s.`);
         await sleepImpl(wait);
         continue;
       }
-      if (requireFresh) throw Object.assign(new Error("scheduled refresh requires fresh Media Manager data"), { status });
+      if (requireFresh)
+        throw Object.assign(new Error("scheduled refresh requires fresh Media Manager data"), { status });
       console.warn(
         `Launch content sync hit a persistent Media Manager outage (${reason}); falling back to the committed or manual launch cards so the deploy proceeds.`,
       );
@@ -238,16 +231,15 @@ export async function fetchShowsWithFallback(
 // or unreadable JSON returns null so the caller writes the manual fallback.
 export async function readCommittedLaunchContent(config, readImpl = readFile) {
   try {
-    const committed = JSON.parse(
-      await readImpl(path.resolve(config.outputPath), "utf8"),
-    );
+    const committed = JSON.parse(await readImpl(path.resolve(config.outputPath), "utf8"));
     if (committed?.source !== "media-manager") return null;
-    const cards = selectLaunchCards(
-      Array.isArray(committed.cards) ? committed.cards : [],
-    );
+    const cards = selectLaunchCards(Array.isArray(committed.cards) ? committed.cards : []);
     if (cards.length === 0) return null;
-    return { ...committed, cards,
-      ...(Array.isArray(committed.localShows) ? { localShows: selectLaunchCards(committed.localShows, Infinity) } : {}) };
+    return {
+      ...committed,
+      cards,
+      ...(Array.isArray(committed.localShows) ? { localShows: selectLaunchCards(committed.localShows, Infinity) } : {}),
+    };
   } catch {
     return null;
   }
@@ -275,7 +267,9 @@ export async function writeLaunchContent(config, payload, outage = false, newsca
 
 async function writeLaunchContentFile(config, output, retainedCatalog) {
   if (output.videoCatalog && retainedCatalog && Buffer.byteLength(launchFileText(output)) > MAX_EXTERNAL_INPUT_BYTES) {
-    console.warn("Media Manager video catalog refresh failed (launch file limit exceeded). Retaining the last valid catalog when available.");
+    console.warn(
+      "Media Manager video catalog refresh failed (launch file limit exceeded). Retaining the last valid catalog when available.",
+    );
     output = { ...output, videoCatalog: await retainedCatalog() };
     if (!output.videoCatalog) delete output.videoCatalog;
   }
@@ -301,7 +295,9 @@ async function videoCatalogForSync(config, fetchImpl, { now, readRetainedVideoCa
       return await fetchPublicVideoCatalog(config, fetchImpl, now);
     } catch (error) {
       const reason = error instanceof PublicVideoCatalogError ? error.message : "provider transport or response error";
-      console.warn(`Media Manager video catalog refresh failed (${reason}). Retaining the last valid catalog when available.`);
+      console.warn(
+        `Media Manager video catalog refresh failed (${reason}). Retaining the last valid catalog when available.`,
+      );
     }
   }
   return retainedVideoCatalog(config, { now, readRetainedVideoCatalog });
@@ -323,7 +319,12 @@ export async function main(env = process.env, fetchImpl = fetch, sleepImpl = def
   if (env.REQUIRE_FRESH_CONTENT === "1" && !config.hasCredentials) {
     throw new Error("scheduled refresh requires Media Manager credentials");
   }
-  const { payload, outage } = await fetchShowsWithFallback(config, fetchImpl, sleepImpl, env.REQUIRE_FRESH_CONTENT === "1");
+  const { payload, outage } = await fetchShowsWithFallback(
+    config,
+    fetchImpl,
+    sleepImpl,
+    env.REQUIRE_FRESH_CONTENT === "1",
+  );
   if (env.REQUIRE_FRESH_CONTENT === "1" && selectLaunchCards(normalizeShowsToCards(payload)).length === 0) {
     throw new Error("scheduled refresh requires usable Media Manager data");
   }
@@ -349,9 +350,7 @@ export async function main(env = process.env, fetchImpl = fetch, sleepImpl = def
     }
   }
   const output = await writeLaunchContent(config, payload, outage, newscast, videoCatalog, retained);
-  console.log(
-    `Launch content sync wrote ${output.cards.length} cards from ${output.source}`,
-  );
+  console.log(`Launch content sync wrote ${output.cards.length} cards from ${output.source}`);
 }
 
 function ensureTrailingSlash(value) {
@@ -378,9 +377,7 @@ function pickImage(attributes) {
   );
   const images = Array.isArray(attributes.images) ? attributes.images : [];
   const fromList = images
-    .map((image) =>
-      firstString(image?.image, image?.url, image?.profile_url, image?.source_url),
-    )
+    .map((image) => firstString(image?.image, image?.url, image?.profile_url, image?.source_url))
     .find(Boolean);
 
   // Only publish https image URLs into the public homepage. A non-https URL breaks

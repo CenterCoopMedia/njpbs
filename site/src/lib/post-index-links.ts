@@ -1,10 +1,7 @@
 export type PostIndexFilter = "by" | "category" | "tag";
 
 /** Link to the public Post index with one exact attribution or topic filter. */
-export function postIndexFilterHref(
-  filter: PostIndexFilter,
-  value: string,
-): string {
+export function postIndexFilterHref(filter: PostIndexFilter, value: string): string {
   return `/posts/?${new URLSearchParams([[filter, value]]).toString()}`;
 }
 

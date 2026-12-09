@@ -25,8 +25,7 @@ export const MAILCHIMP_CONSENT_SNIPPET = `(function () {
   }
 })();`;
 
-export const WISEPOPS_SCRIPT_URL =
-  "https://wisepops.net/h/WWRBSDzMPa/loader.js?v=3";
+export const WISEPOPS_SCRIPT_URL = "https://wisepops.net/h/WWRBSDzMPa/loader.js?v=3";
 
 export const WISEPOPS_CONSENT_SNIPPET = `(function () {
   var mode;

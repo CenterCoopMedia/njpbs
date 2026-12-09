@@ -1,12 +1,6 @@
-import {
-  postIndexFilterHref,
-  type PostIndexFilter,
-} from "./post-index-links";
+import { postIndexFilterHref, type PostIndexFilter } from "./post-index-links";
 
-export type HomepageNewsTopicFilter = Extract<
-  PostIndexFilter,
-  "category" | "tag"
->;
+export type HomepageNewsTopicFilter = Extract<PostIndexFilter, "category" | "tag">;
 
 export interface HomepageNewsTopic {
   label: string;

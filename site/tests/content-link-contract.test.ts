@@ -132,7 +132,7 @@ describe("every Post and Page link surface", () => {
     const middleware = readFileSync(resolve("src/middleware.ts"), "utf8");
     expect(middleware).toMatch(/export const onRequest = defineMiddleware/);
     expect(middleware).toMatch(/await next\(\)/);
-    expect(middleware).toMatch(/renderContentLinks\(await response\.text\(\), entries/);
+    expect(middleware).toMatch(/renderContentLinks\(\s*await response\.text\(\),\s*entries\b/);
     expect(middleware).toContain("new Response(html,");
     expect(readFileSync(resolve("src/compiled-renderer/middleware.ts"), "utf8")).toBe('export { onRequest } from "../middleware";\n');
     for (const file of ["src/lib/site-search.ts", "src/lib/external-content-feed.ts"]) {

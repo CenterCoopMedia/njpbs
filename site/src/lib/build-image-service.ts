@@ -19,7 +19,9 @@ const buildImageService: LocalImageService<SharpImageServiceConfig & { maxRemote
     }
     const max = config.service.config.maxRemoteVariants;
     if (!variants.has(url) && variants.size >= max) {
-      throw new Error(`Build image budget reached (${max} distinct remote variants). Reduce distinct responsive image variants and rebuild.`);
+      throw new Error(
+        `Build image budget reached (${max} distinct remote variants). Reduce distinct responsive image variants and rebuild.`,
+      );
     }
     // Astro keeps per-route references and emits each shared variant once.
     variants.add(url);

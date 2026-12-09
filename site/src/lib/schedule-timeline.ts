@@ -63,15 +63,10 @@ function elapsedEasternMinute(timestamp: string, midnights?: Map<string, number>
   const date = `${parts.year}-${parts.month}-${parts.day}`;
   const dayStart = midnights?.get(date) ?? zonedLocalHourInstant(date, 0);
   midnights?.set(date, dayStart);
-  return Number.isFinite(dayStart)
-    ? (instant.getTime() - dayStart) / MINUTE_MS
-    : Number.NaN;
+  return Number.isFinite(dayStart) ? (instant.getTime() - dayStart) / MINUTE_MS : Number.NaN;
 }
 
-export function scheduleDurationMinutes(
-  startsAt: string,
-  endsAt: string,
-): number {
+export function scheduleDurationMinutes(startsAt: string, endsAt: string): number {
   return (Date.parse(endsAt) - Date.parse(startsAt)) / MINUTE_MS;
 }
 
@@ -81,30 +76,22 @@ export function formatScheduleTime(timestamp: string): string {
   return normalizeDayPeriod(timePartsFormatter.format(instant));
 }
 
-export function formatScheduleRange(
-  listing: Pick<ScheduleListing, "startsAt" | "endsAt">,
-): string {
+export function formatScheduleRange(listing: Pick<ScheduleListing, "startsAt" | "endsAt">): string {
   const start = formatScheduleTime(listing.startsAt);
   const end = formatScheduleTime(listing.endsAt);
   const startPeriod = dayPeriod(start);
   const endPeriod = dayPeriod(end);
-  const conciseStart = startPeriod === endPeriod
-    ? start.replace(/\s(?:a\.m\.|p\.m\.)$/, "")
-    : start;
+  const conciseStart = startPeriod === endPeriod ? start.replace(/\s(?:a\.m\.|p\.m\.)$/, "") : start;
   return `${conciseStart}–${end} ET`;
 }
 
 /** Accessible name for a grid block: title, start and end, spoken plainly. */
-export function scheduleGridProgramName(
-  listing: Pick<ScheduleListing, "title" | "startsAt" | "endsAt">,
-): string {
+export function scheduleGridProgramName(listing: Pick<ScheduleListing, "title" | "startsAt" | "endsAt">): string {
   return `${listing.title}, ${formatScheduleTime(listing.startsAt)} to ${formatScheduleTime(listing.endsAt)}`;
 }
 
 export function formatScheduleDateLabel(value: string | Date): string {
-  const instant = typeof value === "string"
-    ? new Date(`${value}T12:00:00Z`)
-    : value;
+  const instant = typeof value === "string" ? new Date(`${value}T12:00:00Z`) : value;
   if (Number.isNaN(instant.getTime())) return "Date unavailable";
   return dateLabelFormatter.format(instant);
 }
@@ -147,16 +134,11 @@ export function scheduleTimelineDurationMinutes(date: string): number {
 export function scheduleLocalHourMinute(date: string, hour: number): number {
   const dayStart = zonedLocalHourInstant(date, 0);
   const instant = zonedLocalHourInstant(date, hour);
-  return Number.isFinite(dayStart) && Number.isFinite(instant)
-    ? (instant - dayStart) / MINUTE_MS
-    : Number.NaN;
+  return Number.isFinite(dayStart) && Number.isFinite(instant) ? (instant - dayStart) / MINUTE_MS : Number.NaN;
 }
 
-export function scheduleRowHeightPx(
-  options: ScheduleRowHeightOptions,
-): number {
-  const proportionalHeight =
-    options.durationMinutes * options.pixelsPerMinute - 2;
+export function scheduleRowHeightPx(options: ScheduleRowHeightOptions): number {
+  const proportionalHeight = options.durationMinutes * options.pixelsPerMinute - 2;
   const preferredHeight = Math.max(options.minHeightPx, proportionalHeight);
   if (
     options.nextStartMinute === null ||
@@ -166,29 +148,18 @@ export function scheduleRowHeightPx(
     return preferredHeight;
   }
 
-  const availableHeight =
-    (options.nextStartMinute - options.startMinute) * options.pixelsPerMinute -
-    2;
+  const availableHeight = (options.nextStartMinute - options.startMinute) * options.pixelsPerMinute - 2;
   return Math.max(0, Math.min(preferredHeight, availableHeight));
 }
 
-export function buildScheduleRows<
-  L extends Pick<ScheduleListing, "startsAt" | "endsAt"> = ScheduleListing,
->(
+export function buildScheduleRows<L extends Pick<ScheduleListing, "startsAt" | "endsAt"> = ScheduleListing>(
   listings: readonly L[],
 ): readonly ScheduleTimelineRow<L>[] {
   const midnights = new Map<string, number>();
   return listings.flatMap((listing) => {
     const startMinute = elapsedEasternMinute(listing.startsAt, midnights);
-    const durationMinutes = scheduleDurationMinutes(
-      listing.startsAt,
-      listing.endsAt,
-    );
-    if (
-      !Number.isFinite(startMinute) ||
-      !Number.isFinite(durationMinutes) ||
-      durationMinutes <= 0
-    ) {
+    const durationMinutes = scheduleDurationMinutes(listing.startsAt, listing.endsAt);
+    if (!Number.isFinite(startMinute) || !Number.isFinite(durationMinutes) || durationMinutes <= 0) {
       return [];
     }
     return [{ listing, startMinute, durationMinutes }];
@@ -211,9 +182,7 @@ function zonedLocalHourInstant(date: string, hour: number): number {
   const localAsUtc = Date.UTC(year, month - 1, day, hour);
   const expected = `${date}T${pad(hour)}:00:00`;
   const offsets = new Set(
-    [-12, 0, 12].map((offsetHour) =>
-      timeZoneOffsetMinutes(localAsUtc + offsetHour * 60 * MINUTE_MS),
-    ),
+    [-12, 0, 12].map((offsetHour) => timeZoneOffsetMinutes(localAsUtc + offsetHour * 60 * MINUTE_MS)),
   );
 
   const instants = Array.from(offsets)
@@ -231,20 +200,14 @@ function nextDateKey(date: string): string {
   return `${next.getUTCFullYear()}-${pad(next.getUTCMonth() + 1)}-${pad(next.getUTCDate())}`;
 }
 
-function dateParts(
-  date: string,
-): { readonly year: number; readonly month: number; readonly day: number } | null {
+function dateParts(date: string): { readonly year: number; readonly month: number; readonly day: number } | null {
   const match = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (
-    parsed.getUTCFullYear() !== year ||
-    parsed.getUTCMonth() !== month - 1 ||
-    parsed.getUTCDate() !== day
-  ) {
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) {
     return null;
   }
   return { year, month, day };
@@ -269,12 +232,10 @@ function zonedDateTimeKey(instant: number): string {
 }
 
 function zonedParts(instant: number): Record<string, string> {
-  return zonedPartsFormatter
-    .formatToParts(new Date(instant))
-    .reduce<Record<string, string>>((result, part) => {
-      if (part.type !== "literal") result[part.type] = part.value;
-      return result;
-    }, {});
+  return zonedPartsFormatter.formatToParts(new Date(instant)).reduce<Record<string, string>>((result, part) => {
+    if (part.type !== "literal") result[part.type] = part.value;
+    return result;
+  }, {});
 }
 
 function formatWallHour(hour: number): string {

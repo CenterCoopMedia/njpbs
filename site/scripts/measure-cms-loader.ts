@@ -93,8 +93,7 @@ async function loadAstroDataStore(): Promise<{
     );
   }
   const store = module.MutableDataStore as
-    | { fromMap: (data: Map<string, unknown>) => Promise<MutableStore> }
-    | undefined;
+    { fromMap: (data: Map<string, unknown>) => Promise<MutableStore> } | undefined;
   if (!store || typeof store.fromMap !== "function") {
     throw new Error(`${file} no longer exports a MutableDataStore with fromMap`);
   }
@@ -136,7 +135,9 @@ const cmsPagesSchema = z.object({
   heroBackgroundImage: z.string().optional(),
   heroBackgroundPosition: z.enum(["center", "top", "bottom"]).optional(),
   dataHubCompositionVersion: z.literal(1).optional(),
-  dataHubReporting: z.custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>().optional(),
+  dataHubReporting: z
+    .custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>()
+    .optional(),
   homeHero: z.custom<HomeHeroConfig>().optional(),
   homeHeroTitle: z.string().optional(),
   homeHeroSubtitle: z.string().optional(),
@@ -150,19 +151,18 @@ const cmsPagesSchema = z.object({
   datasetFigures: z.custom<DatasetFigures>(isDatasetFigures).optional(),
   assets: z.record(
     z.string(),
-    z.union([z.object({
-      url: z.url(),
-      mimeType: z.enum([
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "image/gif",
-        "image/avif",
-      ]),
-      width: z.number().int().positive(),
-      height: z.number().int().positive(),
-      thumbnails: z.array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() })).optional(),
-    }), z.object({ url: z.url(), mimeType: z.literal("application/pdf") })]),
+    z.union([
+      z.object({
+        url: z.url(),
+        mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+        thumbnails: z
+          .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
+          .optional(),
+      }),
+      z.object({ url: z.url(), mimeType: z.literal("application/pdf") }),
+    ]),
   ),
   contentMode: z.enum(["published", "draft"]),
   sourceVersion: z.number().int().positive().nullable(),
@@ -194,8 +194,7 @@ function seededPageDocuments(inflate: number): CmsPageDoc[] {
   for (const pageId of PUBLIC_PAGE_IDS) {
     const seed = pageCompositionSeed(pageId);
     if (!seed) continue;
-    const blocks =
-      inflate > 1 ? (inflateRichText(seed.blocks, inflate) as PageBlock[]) : seed.blocks;
+    const blocks = inflate > 1 ? (inflateRichText(seed.blocks, inflate) as PageBlock[]) : seed.blocks;
     const metadata = seed.metadata as Record<string, unknown>;
     docs.push({
       id: pageId,
@@ -238,14 +237,9 @@ function seededAssetDocuments(): Record<string, Record<string, unknown>> {
 // An in-memory stand-in with the shape `readCmsContentFromDatabase` consumes.
 // It answers instantly so the report separates loader CPU work from network I/O
 // rather than burying one in the other.
-function inMemoryDatabase(
-  pages: readonly CmsPageDoc[],
-  assets: Record<string, Record<string, unknown>>,
-) {
+function inMemoryDatabase(pages: readonly CmsPageDoc[], assets: Record<string, Record<string, unknown>>) {
   const collections: Record<string, Record<string, Record<string, unknown>>> = {
-    cmsPages: Object.fromEntries(
-      pages.map((page) => [page.id, page as Record<string, unknown>]),
-    ),
+    cmsPages: Object.fromEntries(pages.map((page) => [page.id, page as Record<string, unknown>])),
     media_assets_public: assets,
   };
   const snapshot = (id: string, data: Record<string, unknown> | undefined) => ({
@@ -256,9 +250,7 @@ function inMemoryDatabase(
   return {
     collection: (name: string) => ({
       get: async () => ({
-        docs: Object.entries(collections[name] ?? {}).map(([id, data]) =>
-          snapshot(id, data),
-        ),
+        docs: Object.entries(collections[name] ?? {}).map(([id, data]) => snapshot(id, data)),
       }),
       doc: (id: string) => ({
         id,
@@ -297,16 +289,10 @@ async function runOnce(
   const database = inMemoryDatabase(pages, assets);
 
   const readStart = performance.now();
-  const read = await readCmsContentFromDatabase(
-    database as never,
-    { mode: "published" },
-    BUILD_NOW,
-  );
+  const read = await readCmsContentFromDatabase(database as never, { mode: "published" }, BUILD_NOW);
   const readEnd = performance.now();
 
-  const assetMap = new Map<string, CmsPublicAsset>(
-    read.assets.map((asset) => [asset.id, asset]),
-  );
+  const assetMap = new Map<string, CmsPublicAsset>(read.assets.map((asset) => [asset.id, asset]));
 
   const projectStart = performance.now();
   const projections: CmsPageBuildData[] = [];
@@ -370,9 +356,7 @@ async function runOnce(
 function median(values: readonly number[]): number {
   const sorted = [...values].sort((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0
-    ? (sorted[middle - 1] + sorted[middle]) / 2
-    : sorted[middle];
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
 }
 
 function parseFlag(argv: readonly string[], name: string, fallback: number): number {
@@ -385,10 +369,7 @@ function parseFlag(argv: readonly string[], name: string, fallback: number): num
   return Math.floor(value);
 }
 
-export async function measureCmsLoader(options: {
-  runs: number;
-  inflate: number;
-}): Promise<{
+export async function measureCmsLoader(options: { runs: number; inflate: number }): Promise<{
   pages: number;
   blocks: number;
   runs: number;
@@ -404,10 +385,7 @@ export async function measureCmsLoader(options: {
 }> {
   const pages = seededPageDocuments(options.inflate);
   const assets = seededAssetDocuments();
-  const blocks = pages.reduce(
-    (count, page) => count + (Array.isArray(page.blocks) ? page.blocks.length : 0),
-    0,
-  );
+  const blocks = pages.reduce((count, page) => count + (Array.isArray(page.blocks) ? page.blocks.length : 0), 0);
   const dataStore = await loadAstroDataStore();
 
   // One untimed warm-up run so JIT compilation does not land inside the sample.
@@ -435,9 +413,7 @@ export async function measureCmsLoader(options: {
   // Paired within each run, then reduced. Subtracting independently taken medians
   // would report a net no single run produced, and would hide how often the sign
   // actually flips.
-  const nets = samples.map(
-    (sample) => sample.validate + sample.storeWrite - sample.serialize - sample.hash,
-  );
+  const nets = samples.map((sample) => sample.validate + sample.storeWrite - sample.serialize - sample.hash);
 
   return {
     pages: pages.length,
@@ -470,10 +446,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const label =
-    inflate === 1
-      ? "real committed compositions"
-      : `synthetic: rich text inflated ${inflate}x`;
+  const label = inflate === 1 ? "real committed compositions" : `synthetic: rich text inflated ${inflate}x`;
   process.stdout.write(
     [
       "CMS pages loader phase timings (issue #484)",
@@ -492,12 +465,10 @@ async function main(): Promise<void> {
       `  sha256 hash                 ${formatMilliseconds(result.phases.hash)}`,
       `  digest total                ${formatMilliseconds(result.digestCost)}`,
       "",
-      `  skippable work              ${formatMilliseconds(result.skippable)} (${(
-        result.skippableShare * 100
-      ).toFixed(1)}% of measured loader CPU time)`,
-      `  net saving per unchanged build ${formatMilliseconds(
-        result.netSaving,
-      )} (median of per-run paired nets)`,
+      `  skippable work              ${formatMilliseconds(result.skippable)} (${(result.skippableShare * 100).toFixed(
+        1,
+      )}% of measured loader CPU time)`,
+      `  net saving per unchanged build ${formatMilliseconds(result.netSaving)} (median of per-run paired nets)`,
       `  per-run range               ${formatMilliseconds(
         result.netSavingRange.worst,
       )} to ${formatMilliseconds(result.netSavingRange.best)}`,

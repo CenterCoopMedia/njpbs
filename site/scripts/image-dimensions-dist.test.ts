@@ -87,9 +87,7 @@ function candidateHtmlFiles(files: string[]): string[] {
 
 function htmlFiles(): string[] {
   return candidateHtmlFiles(
-    (readdirSync(distDir, { recursive: true }) as string[])
-      .map(normalizeRel)
-      .filter((file) => file.endsWith(".html")),
+    (readdirSync(distDir, { recursive: true }) as string[]).map(normalizeRel).filter((file) => file.endsWith(".html")),
   );
 }
 
@@ -202,7 +200,6 @@ describe("which emitted pages the scan owns", () => {
     ]);
   });
 });
-
 
 describe("image scan coverage in full and coming-soon builds", () => {
   it("accepts image-free rollback HTML while keeping the full-build floor", () => {

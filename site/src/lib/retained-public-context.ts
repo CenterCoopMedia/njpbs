@@ -2,7 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { link, lstat, open, readFile, realpath, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { assertPublicArtifactBundle, normalizePublicArtifactBundle, type PublicArtifactBundle } from "./public-artifact-bundle.ts";
+import {
+  assertPublicArtifactBundle,
+  normalizePublicArtifactBundle,
+  type PublicArtifactBundle,
+} from "./public-artifact-bundle.ts";
 import { prepareProgramImageCatalog } from "../../scripts/prepare-published-record-images.ts";
 import { ProgramImagePreparationError } from "./published-record-images.ts";
 import { canonicalPublicationReceipt } from "./public-publication-receipt.ts";
@@ -14,15 +18,20 @@ export function assertContextMatchesPublication(context: unknown, publication: u
   const live = canonicalPublicationReceipt(publication);
   // The live digest covers the receipt as it was written. Hash it before an
   // older context is normalized to the current route shape.
-  const writtenReceipt = context !== null && typeof context === "object"
-    ? (context as { receipt?: unknown }).receipt
-    : undefined;
-  const digest = createHash("sha256").update(JSON.stringify(writtenReceipt) ?? "").digest("hex");
+  const writtenReceipt =
+    context !== null && typeof context === "object" ? (context as { receipt?: unknown }).receipt : undefined;
+  const digest = createHash("sha256")
+    .update(JSON.stringify(writtenReceipt) ?? "")
+    .digest("hex");
   const bundle = normalizePublicArtifactBundle(structuredClone(context));
   const receipt = bundle.receipt;
-  if (receipt.buildBatchId !== live.buildBatchId || receipt.generation !== live.generation ||
-      receipt.commitSha !== live.commitSha || receipt.mediaManifestDigest !== live.mediaManifestDigest ||
-      digest !== live.artifactReceiptDigest) {
+  if (
+    receipt.buildBatchId !== live.buildBatchId ||
+    receipt.generation !== live.generation ||
+    receipt.commitSha !== live.commitSha ||
+    receipt.mediaManifestDigest !== live.mediaManifestDigest ||
+    digest !== live.artifactReceiptDigest
+  ) {
     throw new Error("Retained public context does not match the current publication");
   }
   return bundle;
@@ -66,7 +75,12 @@ export interface PairedProgramDescriptorReaders {
 /** Retain one immutable private copy after the public build passes its inventory
  * checks. A completed file appears atomically; only an exact retry may reuse it.
  */
-export async function retainPublicContext({ bundle, outputPath, distDirectory, programImageReaders }: {
+export async function retainPublicContext({
+  bundle,
+  outputPath,
+  distDirectory,
+  programImageReaders,
+}: {
   bundle: PublicArtifactBundle;
   outputPath: string;
   distDirectory: string;
@@ -80,28 +94,45 @@ export async function retainPublicContext({ bundle, outputPath, distDirectory, p
     homeSources = rendered;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    if (bundle.pages.some(page => page.pageId === "home" && page.homeCompositionVersion === 2 && page.blocks.some(block =>
-      block.type === "content_shelf"))) {
+    if (
+      bundle.pages.some(
+        (page) =>
+          page.pageId === "home" &&
+          page.homeCompositionVersion === 2 &&
+          page.blocks.some((block) => block.type === "content_shelf"),
+      )
+    ) {
       throw new Error("Curated Home requires its rendered published source catalog.");
     }
   }
-  const validated = assertPublicArtifactBundle({ ...bundle,
-    ...(homeSources === undefined ? {} : { homeSources }) });
+  const validated = assertPublicArtifactBundle({ ...bundle, ...(homeSources === undefined ? {} : { homeSources }) });
   const { programImageDescriptors: _internalProgramImages, ...legacy } = validated;
   let retained: PublicArtifactBundle = legacy;
   if (programImageReaders !== undefined) {
-    if (!programImageReaders || typeof programImageReaders !== "object" || Array.isArray(programImageReaders) ||
-        Object.keys(programImageReaders).length !== 2 ||
-        ["node-compute", "cloudflare"].some(owner => {
-          const reader = programImageReaders[owner as keyof PairedProgramDescriptorReaders];
-          return !reader || typeof reader !== "object" || Array.isArray(reader) || Object.keys(reader).length !== 2 ||
-            reader.rendererSha !== legacy.receipt.commitSha || reader.schemaVersion !== 1;
-        })) throw new ProgramImagePreparationError("program_image_contract");
+    if (
+      !programImageReaders ||
+      typeof programImageReaders !== "object" ||
+      Array.isArray(programImageReaders) ||
+      Object.keys(programImageReaders).length !== 2 ||
+      ["node-compute", "cloudflare"].some((owner) => {
+        const reader = programImageReaders[owner as keyof PairedProgramDescriptorReaders];
+        return (
+          !reader ||
+          typeof reader !== "object" ||
+          Array.isArray(reader) ||
+          Object.keys(reader).length !== 2 ||
+          reader.rendererSha !== legacy.receipt.commitSha ||
+          reader.schemaVersion !== 1
+        );
+      })
+    )
+      throw new ProgramImagePreparationError("program_image_contract");
     const programImageDescriptors = await prepareProgramImageCatalog({ bundle: legacy, distDirectory });
     retained = assertPublicArtifactBundle({ ...legacy, programImageDescriptors });
   }
   const bytes = Buffer.from(`${JSON.stringify(retained)}\n`);
-  if (programImageReaders !== undefined && bytes.length > 16 * 1024 * 1024) throw new ProgramImagePreparationError("program_image_cap_exceeded");
+  if (programImageReaders !== undefined && bytes.length > 16 * 1024 * 1024)
+    throw new ProgramImagePreparationError("program_image_cap_exceeded");
   const temporary = path.join(path.dirname(output), `.public-context.${randomUUID()}.tmp`);
   await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
   try {

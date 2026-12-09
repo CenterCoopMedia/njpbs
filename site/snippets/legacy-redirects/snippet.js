@@ -67,7 +67,7 @@ export default {
     const url = new URL(request.url);
     const decision = classify(url.pathname);
     const archiveRequest = ["GET", "HEAD"].includes(request.method) && spotlightArchivePath(url.pathname);
-    const fetchOrigin = (request) => env?.ASSETS ? env.ASSETS.fetch(request) : fetch(request);
+    const fetchOrigin = (request) => (env?.ASSETS ? env.ASSETS.fetch(request) : fetch(request));
 
     if (decision === null) {
       // Not a legacy path: hand off unchanged. As a Worker in front of the
@@ -99,7 +99,8 @@ export default {
       // or unrelated origin route retains the existing retirement response.
       const origin = await fetchOrigin(new Request(request, { redirect: "manual" }));
       const location = origin.headers.get("location");
-      if (origin.status >= 500 || (origin.status === 301 && location && postSlugForPath(location.split("?")[0]))) return origin;
+      if (origin.status >= 500 || (origin.status === 301 && location && postSlugForPath(location.split("?")[0])))
+        return origin;
       if (origin.body) void origin.body.cancel().catch(() => {});
     }
     return new Response(GONE_BODY, {
@@ -107,7 +108,7 @@ export default {
       headers: {
         ...SECURITY_HEADERS,
         "content-type": "text/html; charset=utf-8",
-        "cache-control": archiveRequest ? "no-store" : decision.cacheControl ?? "public, max-age=86400",
+        "cache-control": archiveRequest ? "no-store" : (decision.cacheControl ?? "public, max-age=86400"),
       },
     });
   },

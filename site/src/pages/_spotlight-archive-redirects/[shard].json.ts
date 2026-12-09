@@ -5,9 +5,10 @@ import { buildSpotlightArchiveRedirectShards } from "../../lib/spotlight-archive
 export const prerender = true;
 
 export const getStaticPaths: GetStaticPaths = async () => {
-  const posts = (await getCollection("cmsPosts")).map(entry => entry.data);
+  const posts = (await getCollection("cmsPosts")).map((entry) => entry.data);
   return Array.from(buildSpotlightArchiveRedirectShards(posts), ([shard, paths]) => ({
-    params: { shard }, props: { redirects: Object.fromEntries(paths) },
+    params: { shard },
+    props: { redirects: Object.fromEntries(paths) },
   }));
 };
 

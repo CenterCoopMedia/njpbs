@@ -23,13 +23,8 @@ const normalizeRel = (rel: string): string => rel.replaceAll("\\", "/");
 
 const isIndexedPath = (rel: string): boolean => {
   const segments = rel.split("/");
-  return (
-    rel.endsWith(".html") &&
-    !segments.includes("prototype") &&
-    !segments.includes("wiki")
-  );
+  return rel.endsWith(".html") && !segments.includes("prototype") && !segments.includes("wiki");
 };
-
 
 // HTML attributes are unordered, so canonical extraction inspects each <link>
 // tag attribute-by-attribute instead of assuming rel is written before href —
@@ -54,14 +49,11 @@ const ALIAS_CANONICALS: Record<string, string> = {
 // -> "/". Non-directory files (404.html) map to their slashed route, though
 // only indexed pages — all directory-format — reach the assertions.
 const routeOf = (rel: string): string =>
-  rel.endsWith("index.html")
-    ? "/" + rel.slice(0, -"index.html".length)
-    : "/" + rel.replace(/\.html$/, "/");
+  rel.endsWith("index.html") ? "/" + rel.slice(0, -"index.html".length) : "/" + rel.replace(/\.html$/, "/");
 
 // A canonical URL resolves to a page when this build emitted HTML for its path:
 // directory-format routes end in "/" and map to <path>/index.html.
-const emittedPage = (pathname: string): string =>
-  join(distDir, ...pathname.split("/").filter(Boolean), "index.html");
+const emittedPage = (pathname: string): string => join(distDir, ...pathname.split("/").filter(Boolean), "index.html");
 
 describe("indexed pages carry a self-resolving njpbs.org canonical (#224)", () => {
   it("dist/ exists — run a build first", () => {
@@ -73,13 +65,9 @@ describe("indexed pages carry a self-resolving njpbs.org canonical (#224)", () =
   // and which may emit no indexed page at all. Zero indexed pages is a legal
   // shape for the second; an empty dist is not legal for either.
   const all = existsSync(distDir)
-    ? (readdirSync(distDir, { recursive: true }) as string[])
-        .map(normalizeRel)
-        .filter(isIndexedPath)
+    ? (readdirSync(distDir, { recursive: true }) as string[]).map(normalizeRel).filter(isIndexedPath)
     : [];
-  const pages = all.filter(
-    (rel) => !htmlDeclaresNoindex(readFileSync(join(distDir, rel), "utf8")),
-  );
+  const pages = all.filter((rel) => !htmlDeclaresNoindex(readFileSync(join(distDir, rel), "utf8")));
 
   it("build emitted pages", () => {
     expect(all.length).toBeGreaterThan(0);

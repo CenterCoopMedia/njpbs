@@ -1,11 +1,6 @@
 import { createHash } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import {
-  DIMENSIONS,
-  MAX_DOCUMENTS,
-  MODEL_ID,
-  MODEL_REVISION,
-} from "../../../packages/browser-search/contracts";
+import { DIMENSIONS, MAX_DOCUMENTS, MODEL_ID, MODEL_REVISION } from "../../../packages/browser-search/contracts";
 import { loadSearchEncoder } from "./model";
 import { lstat, readFile, writeFile, mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -27,12 +22,24 @@ async function previousVectors(output: URL) {
     const status = await lstat(file);
     if (!status.isFile() || status.size > 16 * 1024 * 1024) return empty;
     const index = JSON.parse(await readFile(file, "utf8"));
-    if (index?.version !== 1 || index.model !== MODEL_ID || index.revision !== MODEL_REVISION ||
-      !Array.isArray(index.passages) || index.passages.length > MAX_DOCUMENTS) return empty;
+    if (
+      index?.version !== 1 ||
+      index.model !== MODEL_ID ||
+      index.revision !== MODEL_REVISION ||
+      !Array.isArray(index.passages) ||
+      index.passages.length > MAX_DOCUMENTS
+    )
+      return empty;
     const vectors = new Map<string, number[]>();
     for (const passage of index.passages) {
-      if (typeof passage?.title !== "string" || typeof passage.text !== "string" || !Array.isArray(passage.vector) ||
-        passage.vector.length !== DIMENSIONS || !passage.vector.every(Number.isFinite)) return empty;
+      if (
+        typeof passage?.title !== "string" ||
+        typeof passage.text !== "string" ||
+        !Array.isArray(passage.vector) ||
+        passage.vector.length !== DIMENSIONS ||
+        !passage.vector.every(Number.isFinite)
+      )
+        return empty;
       const key = encoderInput(passage);
       const prior = vectors.get(key);
       if (prior?.some((value, position) => value !== passage.vector[position])) return empty;
@@ -48,12 +55,7 @@ async function previousVectors(output: URL) {
 async function htmlFiles(directory: string): Promise<string[]> {
   const result: string[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (
-      ["wiki", "prototype", "design-system"].includes(
-        entry.name,
-      )
-    )
-      continue;
+    if (["wiki", "prototype", "design-system"].includes(entry.name)) continue;
     const name = path.join(directory, entry.name);
     if (entry.isDirectory()) result.push(...(await htmlFiles(name)));
     else if (entry.name.endsWith(".html")) result.push(name);
@@ -71,8 +73,11 @@ export function meaningSearchIndex(): AstroIntegration {
         baselineReadMs = 0;
         // config-input: CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
         const { CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH } = process.env;
-        if (CMS_OFFLINE_BUILD === "1" && PUBLIC_ARTIFACT_BATCH_MODE === "background" &&
-          PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH) {
+        if (
+          CMS_OFFLINE_BUILD === "1" &&
+          PUBLIC_ARTIFACT_BATCH_MODE === "background" &&
+          PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
+        ) {
           // Astro empties outDir during the build. Read the previous render first.
           const started = performance.now();
           baseline = await previousVectors(config.outDir);
@@ -81,9 +86,7 @@ export function meaningSearchIndex(): AstroIntegration {
       },
       "astro:build:done": async ({ dir }) => {
         if (
-          ["1", "true", "yes", "on"].includes(
-            (process.env.PUBLIC_ONLY ?? "").toLowerCase(),
-          ) ||
+          ["1", "true", "yes", "on"].includes((process.env.PUBLIC_ONLY ?? "").toLowerCase()) ||
           process.env.CMS_PREVIEW_INPUT_PATH
         ) {
           // Direct Astro rollback/preview builds skip both indexers too.
@@ -103,18 +106,28 @@ export function meaningSearchIndex(): AstroIntegration {
               .join("/")
               .replace(/index\.html$/, "");
           const scope = url.startsWith("/admin/docs/") ? "guide" : "public";
-          const passages = extractPassages(
-            await readFile(file, "utf8"),
-            url,
-            scope,
-          );
-          (scope === "guide" ? guidePassages : publicPassages).push(
-            ...passages,
-          );
+          const passages = extractPassages(await readFile(file, "utf8"), url, scope);
+          (scope === "guide" ? guidePassages : publicPassages).push(...passages);
         }
-        const linked = JSON.parse(await readFile(path.join(directory, "search/content-links.json"), "utf8").catch(error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return "[]"; throw error; }));
-        for (const record of linked) publicPassages.push({ id: createHash("sha256").update(`${record.path}\n${record.title}\n${record.text}`).digest("hex").slice(0,24), url: record.path, title: record.title, text: record.text,
-          sourcePath: record.path, contentLinkUrl: record.contentLinkUrl, contentLinkNewTab: record.contentLinkNewTab !== false });
+        const linked = JSON.parse(
+          await readFile(path.join(directory, "search/content-links.json"), "utf8").catch((error) => {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return "[]";
+            throw error;
+          }),
+        );
+        for (const record of linked)
+          publicPassages.push({
+            id: createHash("sha256")
+              .update(`${record.path}\n${record.title}\n${record.text}`)
+              .digest("hex")
+              .slice(0, 24),
+            url: record.path,
+            title: record.title,
+            text: record.text,
+            sourcePath: record.path,
+            contentLinkUrl: record.contentLinkUrl,
+            contentLinkNewTab: record.contentLinkNewTab !== false,
+          });
         // The rendered HTML and current links supply the complete passage roster.
         // Only the numeric vector can come from an exact prior encoder input.
         let encoder: Awaited<ReturnType<typeof loadSearchEncoder>> | undefined;
@@ -150,11 +163,15 @@ export function meaningSearchIndex(): AstroIntegration {
           );
         };
         await write(searchIndexPath, publicPassages);
-        if (guidePassages.length)
-          await write("admin/docs/meaning-index.json", guidePassages);
+        if (guidePassages.length) await write("admin/docs/meaning-index.json", guidePassages);
         if (baseline) {
-          console.log(JSON.stringify({ event: "cms_public_build_timing", stage: "meaning_search_complete",
-            elapsedMs: Math.round(baselineReadMs + performance.now() - started) }));
+          console.log(
+            JSON.stringify({
+              event: "cms_public_build_timing",
+              stage: "meaning_search_complete",
+              elapsedMs: Math.round(baselineReadMs + performance.now() - started),
+            }),
+          );
         }
       },
     },

@@ -24,20 +24,32 @@ const { parseCloudflareToken } = requireModule("../../scripts/bootstrap-public-d
 
 type RequestJson = typeof requestCloudflareJson;
 export type ActivationAccessRead = "worker-identity" | "build-trigger" | "worker-subdomain" | "active-deployment";
-export interface ActivationAccessCheck { read: ActivationAccessRead; ok: boolean; reason?: string }
+export interface ActivationAccessCheck {
+  read: ActivationAccessRead;
+  ok: boolean;
+  reason?: string;
+}
 
 function refused(error: unknown): string {
   // Operator messages carry a status code or a fixed sentence, never a
   // credential, a header or a provider response body.
-  return error instanceof PublicWorkerActivationOperatorError || error instanceof CloudflareConfigurationError ? error.message : "The read did not complete";
+  return error instanceof PublicWorkerActivationOperatorError || error instanceof CloudflareConfigurationError
+    ? error.message
+    : "The read did not complete";
 }
 
 /** Makes each provider read of an activation with the publisher's own token,
  * and applies the activation's own assertions for the same target: the
  * target's Worker, its trigger rule and its privacy rule. It writes nothing, so
  * it does not prove the deployment write. Run it before the admission pause. */
-export async function checkPublicWorkerActivationAccess({ cloudflareApiToken, target, requestJson = requestCloudflareJson }: {
-  cloudflareApiToken: string; target?: PublicationTarget; requestJson?: RequestJson;
+export async function checkPublicWorkerActivationAccess({
+  cloudflareApiToken,
+  target,
+  requestJson = requestCloudflareJson,
+}: {
+  cloudflareApiToken: string;
+  target?: PublicationTarget;
+  requestJson?: RequestJson;
 }): Promise<ActivationAccessCheck[]> {
   const checks: ActivationAccessCheck[] = [];
   let selected: PublicationTarget;
@@ -45,8 +57,11 @@ export async function checkPublicWorkerActivationAccess({ cloudflareApiToken, ta
     cloudflarePublicWorkerTag();
     selected = publicWorkerTarget(target);
   } catch (error) {
-    return (["worker-identity", "build-trigger", "worker-subdomain", "active-deployment"] as const)
-      .map(read => ({ read, ok: false, reason: refused(error) }));
+    return (["worker-identity", "build-trigger", "worker-subdomain", "active-deployment"] as const).map((read) => ({
+      read,
+      ok: false,
+      reason: refused(error),
+    }));
   }
   const get = (suffix: string) => requestJson({ url: workerApiPath(suffix), method: "GET", token: cloudflareApiToken });
   async function check(read: ActivationAccessRead, work: () => Promise<void>) {
@@ -58,7 +73,9 @@ export async function checkPublicWorkerActivationAccess({ cloudflareApiToken, ta
     }
   }
   let workerTag: string | undefined;
-  await check("worker-identity", async () => { workerTag = assertPublicWorkerIdentity(await get("/workers/scripts"), selected); });
+  await check("worker-identity", async () => {
+    workerTag = assertPublicWorkerIdentity(await get("/workers/scripts"), selected);
+  });
   await check("build-trigger", async () => {
     if (!workerTag) throw new PublicWorkerActivationOperatorError("The Worker identity was not read");
     assertPublicWorkerTriggers(await get(`/builds/workers/${workerTag}/triggers`), workerTag, selected);
@@ -93,8 +110,11 @@ export async function main(): Promise<void> {
     return;
   }
   try {
-    const checks = await checkPublicWorkerActivationAccess({ cloudflareApiToken: parseCloudflareToken(readFileSync(3, "utf8")), target });
-    const ok = checks.every(entry => entry.ok);
+    const checks = await checkPublicWorkerActivationAccess({
+      cloudflareApiToken: parseCloudflareToken(readFileSync(3, "utf8")),
+      target,
+    });
+    const ok = checks.every((entry) => entry.ok);
     process.stdout.write(`${JSON.stringify({ ok, checks })}\n`);
     if (!ok) process.exitCode = 1;
   } catch {

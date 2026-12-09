@@ -10,12 +10,14 @@ export async function preparePreviewPairStateDirectory(root: string, serializerI
   }
   async function privateDirectory(directory: string) {
     const state = await lstat(directory);
-    if (!state.isDirectory() || (state.mode & 0o077) !== 0 ||
-        (process.getuid && state.uid !== process.getuid())) throw new Error("Preview pair state requires owner-only directories");
+    if (!state.isDirectory() || (state.mode & 0o077) !== 0 || (process.getuid && state.uid !== process.getuid()))
+      throw new Error("Preview pair state requires owner-only directories");
   }
   await privateDirectory(root);
   const directory = path.join(root, serializerId);
-  await mkdir(directory, { mode: 0o700 }).catch(error => { if (error.code !== "EEXIST") throw error; });
+  await mkdir(directory, { mode: 0o700 }).catch((error) => {
+    if (error.code !== "EEXIST") throw error;
+  });
   await privateDirectory(directory);
   return directory;
 }

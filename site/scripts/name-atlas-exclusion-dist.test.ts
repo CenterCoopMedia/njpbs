@@ -15,10 +15,10 @@ describe("name atlas publication boundary", () => {
 
   it("excludes private routes and embedded reader content from public outputs", () => {
     if (nameAtlasRoutesEnabled(process.env)) return;
-    const files = (readdirSync(dist, { recursive: true }) as string[])
-      .map((path) => path.replaceAll("\\", "/"));
+    const files = (readdirSync(dist, { recursive: true }) as string[]).map((path) => path.replaceAll("\\", "/"));
     expect(files.filter((path) => /^(?:atlas|name-atlas)(?:\/|\.|$)/.test(path))).toEqual([]);
-    const leaks = files.filter((path) => /\.(?:html?|[cm]?js|json|geojson|css|map|txt|xml)$/i.test(path))
+    const leaks = files
+      .filter((path) => /\.(?:html?|[cm]?js|json|geojson|css|map|txt|xml)$/i.test(path))
       .filter((path) => containsNameAtlasContent(readFileSync(join(dist, path), "utf8")));
     expect(leaks).toEqual([]);
   });

@@ -3,7 +3,9 @@
  * ends with the command. The command stops at its next safe point instead. */
 export function installInterruptGuard(
   target: Pick<NodeJS.Process, "on"> = process,
-  report: (message: string) => void = (message) => { process.stderr.write(message); },
+  report: (message: string) => void = (message) => {
+    process.stderr.write(message);
+  },
 ): () => boolean {
   let interrupted = false;
   for (const signal of ["SIGINT", "SIGTERM"] as const) {

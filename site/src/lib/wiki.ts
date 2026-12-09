@@ -138,8 +138,7 @@ export const WIKI_SECTIONS: WikiSection[] = [
   {
     dir: "org",
     label: "Organizations and transition",
-    blurb:
-      "Public records about NJ PBS, its operators, and the 2026 transition.",
+    blurb: "Public records about NJ PBS, its operators, and the 2026 transition.",
   },
   {
     dir: "people",
@@ -163,18 +162,11 @@ export interface WikiPageMeta {
 }
 
 /** Group public concept pages by section, in WIKI_SECTIONS order, dropping empty sections. */
-export function groupPublicPages(
-  pages: WikiPageMeta[],
-): { section: WikiSection; pages: WikiPageMeta[] }[] {
+export function groupPublicPages(pages: WikiPageMeta[]): { section: WikiSection; pages: WikiPageMeta[] }[] {
   return WIKI_SECTIONS.map((section) => ({
     section,
     pages: pages
-      .filter(
-        (p) =>
-          dirOf(p.id) === section.dir &&
-          p.id !== "index" &&
-          !p.id.endsWith("/index"),
-      )
+      .filter((p) => dirOf(p.id) === section.dir && p.id !== "index" && !p.id.endsWith("/index"))
       .sort((a, b) => a.title.localeCompare(b.title)),
   })).filter((g) => g.pages.length > 0);
 }

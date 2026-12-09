@@ -9,8 +9,7 @@ export const prerender = true;
 
 export const getStaticPaths: GetStaticPaths = async () =>
   (await readdir(sourceDirectory))
-    .filter((file) => IMAGE_NAME.test(path.basename(file, ".webp")) &&
-      path.extname(file) === ".webp")
+    .filter((file) => IMAGE_NAME.test(path.basename(file, ".webp")) && path.extname(file) === ".webp")
     .map((file) => ({
       params: { image: path.basename(file, ".webp") },
     }));

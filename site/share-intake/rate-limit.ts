@@ -79,13 +79,35 @@ export type LimitAction =
   | { action: "accept"; requestId: string; ipHash: string; submissionId: string; now: number }
   | { action: "claim_complete"; requestId: string; ipHash: string; submissionId: string; now: number }
   | { action: "retry_complete"; requestId: string; ipHash: string; submissionId: string; attempt: number; now: number }
-  | { action: "complete"; requestId: string; ipHash: string; submissionId: string; attempt?: number; releaseSlot?: boolean; uploaded?: boolean; now: number }
+  | {
+      action: "complete";
+      requestId: string;
+      ipHash: string;
+      submissionId: string;
+      attempt?: number;
+      releaseSlot?: boolean;
+      uploaded?: boolean;
+      now: number;
+    }
   | { action: "claim_reconcile"; requestId: string; ipHash: string; submissionId: string; now: number }
-  | { action: "reconcile"; requestId: string; ipHash: string; submissionId: string; leaseUntil: number; bytes: number; now: number }
+  | {
+      action: "reconcile";
+      requestId: string;
+      ipHash: string;
+      submissionId: string;
+      leaseUntil: number;
+      bytes: number;
+      now: number;
+    }
   | { action: "cancel"; requestId: string; ipHash: string; now: number };
 
 export type LimitResult =
-  | { allowed: true; existing?: boolean; completion?: { attempt: number; leaseUntil: number }; reconciliation?: { leaseUntil: number } }
+  | {
+      allowed: true;
+      existing?: boolean;
+      completion?: { attempt: number; leaseUntil: number };
+      reconciliation?: { leaseUntil: number };
+    }
   | { allowed: false; retryAfter: number; reservations?: ExpiredReservation[] }
   | { allowed: false; error: "expired" };
 
@@ -97,13 +119,21 @@ function retrySeconds(until: number, now: number): number {
 // reservations retain their charge until the origin checks or fences storage.
 function byteAdmission(sql: SqlStore, bytes: number, now: number, exclude = ""): LimitResult {
   const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
-  const charges = [...sql.exec<{ bytes: number; until: number }>(`
+  const charges = [
+    ...sql.exec<{ bytes: number; until: number }>(
+      `
     SELECT bytes, CASE WHEN charged_at IS NOT NULL THEN ?
       WHEN accepted_at IS NOT NULL THEN MAX(accepted_at + ?, expires_at, COALESCE(reconcile_until, 0), ?)
       ELSE expires_at END AS until
     FROM starts WHERE request_id != ? AND (charged_at >= ? OR (charged_at IS NULL AND (accepted_at IS NOT NULL OR expires_at > ?)))`,
-    dayStart + DAY_MS, UPLOAD_LEASE_MS + UPLOAD_TRANSFER_GRACE_MS, now + 1000, exclude, dayStart, now,
-  )];
+      dayStart + DAY_MS,
+      UPLOAD_LEASE_MS + UPLOAD_TRANSFER_GRACE_MS,
+      now + 1000,
+      exclude,
+      dayStart,
+      now,
+    ),
+  ];
   let total = bytes + charges.reduce((sum, row) => sum + row.bytes, 0);
   if (total <= FORM_BYTES_PER_DAY) return { allowed: true };
   charges.sort((a, b) => a.until - b.until);
@@ -115,7 +145,9 @@ function byteAdmission(sql: SqlStore, bytes: number, now: number, exclude = ""):
 }
 
 function expiredReservations(sql: SqlStore, now: number): ExpiredReservation[] {
-  return [...sql.exec<{ request_id: string; ip_hash: string; submission_id: string }>(`
+  return [
+    ...sql.exec<{ request_id: string; ip_hash: string; submission_id: string }>(
+      `
     SELECT request_id, ip_hash, submission_id FROM starts
     WHERE charged_at IS NULL AND accepted_at IS NOT NULL AND expires_at <= ?
       AND (accepted_at + ? <= ? OR EXISTS (SELECT 1 FROM completions
@@ -123,20 +155,39 @@ function expiredReservations(sql: SqlStore, now: number): ExpiredReservation[] {
       AND (reconcile_until IS NULL OR reconcile_until <= ?)
       AND NOT EXISTS (SELECT 1 FROM completions WHERE completions.request_id = starts.request_id
         AND in_flight = 1 AND lease_until > ?)
-    LIMIT 4`, now, UPLOAD_LEASE_MS + UPLOAD_TRANSFER_GRACE_MS, now, now, now,
-  )].map((row) => ({ requestId: row.request_id, ipHash: row.ip_hash, submissionId: row.submission_id }));
+    LIMIT 4`,
+      now,
+      UPLOAD_LEASE_MS + UPLOAD_TRANSFER_GRACE_MS,
+      now,
+      now,
+      now,
+    ),
+  ].map((row) => ({ requestId: row.request_id, ipHash: row.ip_hash, submissionId: row.submission_id }));
 }
 
-function reconcileReservation(sql: SqlStore, input: Extract<LimitAction, { action: "claim_reconcile" | "reconcile" }>): LimitResult {
+function reconcileReservation(
+  sql: SqlStore,
+  input: Extract<LimitAction, { action: "claim_reconcile" | "reconcile" }>,
+): LimitResult {
   const { requestId, ipHash, submissionId, now } = input;
-  const row = [...sql.exec<{ reconcile_until: number | null }>(`SELECT reconcile_until FROM starts
+  const row = [
+    ...sql.exec<{ reconcile_until: number | null }>(
+      `SELECT reconcile_until FROM starts
     WHERE request_id = ? AND ip_hash = ? AND submission_id = ? AND charged_at IS NULL
       AND accepted_at IS NOT NULL AND expires_at <= ?
       AND (accepted_at + ? <= ? OR EXISTS (SELECT 1 FROM completions
         WHERE completions.request_id = starts.request_id AND in_flight = 1 AND lease_until IS NULL))
       AND NOT EXISTS (SELECT 1 FROM completions WHERE completions.request_id = starts.request_id
-        AND in_flight = 1 AND lease_until > ?)`, requestId, ipHash, submissionId, now, UPLOAD_LEASE_MS + UPLOAD_TRANSFER_GRACE_MS, now, now,
-  )][0];
+        AND in_flight = 1 AND lease_until > ?)`,
+      requestId,
+      ipHash,
+      submissionId,
+      now,
+      UPLOAD_LEASE_MS + UPLOAD_TRANSFER_GRACE_MS,
+      now,
+      now,
+    ),
+  ][0];
   if (!row) return { allowed: false, error: "expired" };
   if (input.action === "claim_reconcile") {
     if (row.reconcile_until !== null && row.reconcile_until > now) {
@@ -148,12 +199,21 @@ function reconcileReservation(sql: SqlStore, input: Extract<LimitAction, { actio
   }
   if (row.reconcile_until !== input.leaseUntil || input.leaseUntil <= now) return { allowed: false, error: "expired" };
   if (!Number.isSafeInteger(input.bytes) || input.bytes < 0) throw new TypeError("Invalid stored bytes");
-  sql.exec("UPDATE starts SET bytes = ?, charged_at = ?, reconcile_until = NULL WHERE request_id = ?", input.bytes, now, requestId);
+  sql.exec(
+    "UPDATE starts SET bytes = ?, charged_at = ?, reconcile_until = NULL WHERE request_id = ?",
+    input.bytes,
+    now,
+    requestId,
+  );
   if (input.bytes === 0) {
     // A storage fence makes this reservation terminal; its old PUT cannot reopen it.
-    sql.exec(`INSERT INTO completions (request_id, submission_id, attempts, in_flight, lease_until)
+    sql.exec(
+      `INSERT INTO completions (request_id, submission_id, attempts, in_flight, lease_until)
       VALUES (?, ?, ?, 1, NULL) ON CONFLICT (request_id) DO UPDATE SET in_flight = 1, lease_until = NULL`,
-      requestId, submissionId, MAX_COMPLETION_ATTEMPTS);
+      requestId,
+      submissionId,
+      MAX_COMPLETION_ATTEMPTS,
+    );
   }
   return { allowed: true };
 }
@@ -161,24 +221,38 @@ function reconcileReservation(sql: SqlStore, input: Extract<LimitAction, { actio
 function claimCompletion(sql: SqlStore, input: Extract<LimitAction, { action: "claim_complete" }>): LimitResult {
   const { requestId, ipHash, now } = input;
   if (!input.submissionId) throw new TypeError("Missing submission id");
-  const reservation = [...sql.exec<{ request_id: string; bytes: number; reconcile_until: number | null }>(`
+  const reservation = [
+    ...sql.exec<{ request_id: string; bytes: number; reconcile_until: number | null }>(
+      `
     SELECT request_id, bytes, reconcile_until FROM starts
     WHERE request_id = ? AND ip_hash = ? AND submission_id = ? AND accepted_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM completions WHERE submission_id = ? AND request_id != ?)`,
-    requestId, ipHash, input.submissionId, input.submissionId, requestId,
-  )][0];
+      requestId,
+      ipHash,
+      input.submissionId,
+      input.submissionId,
+      requestId,
+    ),
+  ][0];
   if (!reservation) {
-    const retained = [...sql.exec<{ request_id: string }>(
-      "SELECT request_id FROM starts WHERE request_id = ? OR submission_id = ?", requestId, input.submissionId,
-    )][0];
+    const retained = [
+      ...sql.exec<{ request_id: string }>(
+        "SELECT request_id FROM starts WHERE request_id = ? OR submission_id = ?",
+        requestId,
+        input.submissionId,
+      ),
+    ][0];
     return retained ? { allowed: false, retryAfter: 1 } : { allowed: false, error: "expired" };
   }
   if (reservation.reconcile_until !== null && reservation.reconcile_until > now) {
     return { allowed: false, retryAfter: retrySeconds(reservation.reconcile_until, now) };
   }
-  const previous = [...sql.exec<{ attempts: number; in_flight: number; lease_until: number | null }>(
-    "SELECT attempts, in_flight, lease_until FROM completions WHERE request_id = ?", requestId,
-  )][0];
+  const previous = [
+    ...sql.exec<{ attempts: number; in_flight: number; lease_until: number | null }>(
+      "SELECT attempts, in_flight, lease_until FROM completions WHERE request_id = ?",
+      requestId,
+    ),
+  ][0];
   // A null lease on an in-flight row means a terminal outcome (including legacy rows).
   if (previous?.in_flight === 1 && previous.lease_until === null) return { allowed: false, error: "expired" };
   if (previous?.in_flight === 1 && previous.lease_until! > now) {
@@ -193,46 +267,83 @@ function claimCompletion(sql: SqlStore, input: Extract<LimitAction, { action: "c
   const leaseUntil = now + COMPLETION_LEASE_MS;
   sql.exec("UPDATE starts SET expires_at = MAX(expires_at, ?) WHERE request_id = ?", leaseUntil, requestId);
   // Synchronous SQL in this object consumes admission before origin I/O.
-  sql.exec(`INSERT INTO completions (request_id, submission_id, attempts, in_flight, lease_until) VALUES (?, ?, ?, 1, ?)
+  sql.exec(
+    `INSERT INTO completions (request_id, submission_id, attempts, in_flight, lease_until) VALUES (?, ?, ?, 1, ?)
     ON CONFLICT (request_id) DO UPDATE SET attempts = excluded.attempts, in_flight = 1, lease_until = excluded.lease_until`,
-    requestId, input.submissionId, attempt, leaseUntil);
+    requestId,
+    input.submissionId,
+    attempt,
+    leaseUntil,
+  );
   return { allowed: true, completion: { attempt, leaseUntil } };
 }
 
-function settleCompletion(sql: SqlStore, input: Extract<LimitAction, { action: "retry_complete" | "complete" }>): LimitResult {
+function settleCompletion(
+  sql: SqlStore,
+  input: Extract<LimitAction, { action: "retry_complete" | "complete" }>,
+): LimitResult {
   const { requestId, ipHash, now } = input;
   if (input.action === "retry_complete") {
-    sql.exec(`UPDATE completions SET in_flight = 0, lease_until = NULL
+    sql.exec(
+      `UPDATE completions SET in_flight = 0, lease_until = NULL
       WHERE request_id = ? AND submission_id = ? AND attempts = ? AND in_flight = 1 AND lease_until > ?
         AND EXISTS (SELECT 1 FROM starts WHERE request_id = ? AND ip_hash = ? AND submission_id = ?)`,
-      requestId, input.submissionId, input.attempt, now, requestId, ipHash, input.submissionId);
+      requestId,
+      input.submissionId,
+      input.attempt,
+      now,
+      requestId,
+      ipHash,
+      input.submissionId,
+    );
     return { allowed: true };
   }
   if (!input.submissionId) throw new TypeError("Missing submission id");
   if (input.attempt !== undefined) {
-    const claim = [...sql.exec<{ request_id: string }>(`SELECT request_id FROM completions
+    const claim = [
+      ...sql.exec<{ request_id: string }>(
+        `SELECT request_id FROM completions
       WHERE request_id = ? AND submission_id = ? AND attempts = ? AND in_flight = 1 AND lease_until > ?
         AND EXISTS (SELECT 1 FROM starts WHERE request_id = ? AND ip_hash = ? AND submission_id = ?)`,
-      requestId, input.submissionId, input.attempt, now, requestId, ipHash, input.submissionId,
-    )][0];
+        requestId,
+        input.submissionId,
+        input.attempt,
+        now,
+        requestId,
+        ipHash,
+        input.submissionId,
+      ),
+    ][0];
     if (!claim) return { allowed: false, error: "expired" };
     sql.exec("UPDATE completions SET lease_until = NULL WHERE request_id = ?", requestId);
   }
   // Success confirms the declared size. Refusals retain their charge until
   // storage reconciliation has fenced an absent object or measured stored bytes.
   if (input.uploaded === true) {
-    sql.exec(`UPDATE starts SET charged_at = COALESCE(charged_at, ?)
+    sql.exec(
+      `UPDATE starts SET charged_at = COALESCE(charged_at, ?)
       WHERE request_id = ? AND ip_hash = ? AND submission_id = ? AND accepted_at IS NOT NULL`,
-      now, requestId, ipHash, input.submissionId);
+      now,
+      requestId,
+      ipHash,
+      input.submissionId,
+    );
   }
   if (input.releaseSlot === false) return { allowed: true };
   if (input.uploaded !== true) {
-    sql.exec("UPDATE starts SET charged_at = NULL WHERE request_id = ? AND ip_hash = ? AND submission_id = ?",
-      requestId, ipHash, input.submissionId);
+    sql.exec(
+      "UPDATE starts SET charged_at = NULL WHERE request_id = ? AND ip_hash = ? AND submission_id = ?",
+      requestId,
+      ipHash,
+      input.submissionId,
+    );
   }
   sql.exec(
     "UPDATE starts SET expires_at = ? WHERE request_id = ? AND ip_hash = ? AND submission_id = ? AND accepted_at IS NOT NULL",
-    now, requestId, ipHash, input.submissionId,
+    now,
+    requestId,
+    ipHash,
+    input.submissionId,
   );
   return { allowed: true };
 }
@@ -245,14 +356,20 @@ export function applyLimit(sql: SqlStore, input: LimitAction): LimitResult {
 
   if (input.action === "accept") {
     if (!input.submissionId) throw new TypeError("Missing submission id");
-    const reserved = [...sql.exec<StartRow>(
-      "SELECT request_id, ip_hash, bytes, created_at, accepted_at, expires_at FROM starts WHERE request_id = ? AND ip_hash = ?",
-      requestId, ipHash,
-    )][0];
+    const reserved = [
+      ...sql.exec<StartRow>(
+        "SELECT request_id, ip_hash, bytes, created_at, accepted_at, expires_at FROM starts WHERE request_id = ? AND ip_hash = ?",
+        requestId,
+        ipHash,
+      ),
+    ][0];
     if (!reserved) return { allowed: false, retryAfter: 1 };
     sql.exec(
       "UPDATE starts SET accepted_at = COALESCE(accepted_at, ?), submission_id = COALESCE(submission_id, ?) WHERE request_id = ? AND ip_hash = ?",
-      now, input.submissionId, requestId, ipHash,
+      now,
+      input.submissionId,
+      requestId,
+      ipHash,
     );
     return { allowed: true };
   }
@@ -272,15 +389,22 @@ export function applyLimit(sql: SqlStore, input: LimitAction): LimitResult {
   sql.exec("DELETE FROM starts WHERE accepted_at IS NULL AND expires_at <= ?", now);
   // Accepted holds survive day rollover until storage reconciliation settles
   // their bytes. Age alone cannot prove an upload is absent or fence a late PUT.
-  sql.exec(`DELETE FROM starts WHERE accepted_at < ? AND expires_at <= ?
+  sql.exec(
+    `DELETE FROM starts WHERE accepted_at < ? AND expires_at <= ?
     AND charged_at < ?
     AND (reconcile_until IS NULL OR reconcile_until <= ?)
     AND NOT EXISTS (SELECT 1 FROM completions WHERE completions.request_id = starts.request_id
-      AND in_flight = 1 AND lease_until > ?)`, Math.min(dayStart, hourStart), now, dayStart, now, now);
+      AND in_flight = 1 AND lease_until > ?)`,
+    Math.min(dayStart, hourStart),
+    now,
+    dayStart,
+    now,
+    now,
+  );
   sql.exec("DELETE FROM completions WHERE request_id NOT IN (SELECT request_id FROM starts)");
-  const rows = [...sql.exec<StartRow>(
-    "SELECT request_id, ip_hash, bytes, created_at, accepted_at, expires_at FROM starts",
-  )];
+  const rows = [
+    ...sql.exec<StartRow>("SELECT request_id, ip_hash, bytes, created_at, accepted_at, expires_at FROM starts"),
+  ];
 
   const existing = rows.find((row) => row.request_id === requestId);
   if (existing) {
@@ -322,7 +446,11 @@ export function applyLimit(sql: SqlStore, input: LimitAction): LimitResult {
 
   sql.exec(
     "INSERT INTO starts (request_id, ip_hash, bytes, created_at, accepted_at, expires_at, submission_id) VALUES (?, ?, ?, ?, NULL, ?, NULL)",
-    requestId, ipHash, input.bytes, now, now + UPLOAD_LEASE_MS,
+    requestId,
+    ipHash,
+    input.bytes,
+    now,
+    now + UPLOAD_LEASE_MS,
   );
   return { allowed: true };
 }

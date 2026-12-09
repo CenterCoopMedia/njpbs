@@ -10,10 +10,7 @@ export function plainExcerpt(text: string, limit: number): string {
 }
 
 /** Pagefind HTML is untrusted: emit fresh text and mark nodes only. */
-export function pagefindExcerpt(
-  html: string,
-  content?: string,
-): DocumentFragment {
+export function pagefindExcerpt(html: string, content?: string): DocumentFragment {
   const template = document.createElement("template");
   template.innerHTML = html;
   const fragment = document.createDocumentFragment();
@@ -46,16 +43,8 @@ export function pagefindExcerpt(
       } else fragment.append(document.createTextNode(value));
       return;
     }
-    if (
-      node instanceof Element &&
-      ["SCRIPT", "STYLE", "IFRAME", "OBJECT", "TEMPLATE"].includes(node.tagName)
-    )
-      return;
-    for (const child of node.childNodes)
-      walk(
-        child,
-        marked || (node instanceof Element && node.tagName === "MARK"),
-      );
+    if (node instanceof Element && ["SCRIPT", "STYLE", "IFRAME", "OBJECT", "TEMPLATE"].includes(node.tagName)) return;
+    for (const child of node.childNodes) walk(child, marked || (node instanceof Element && node.tagName === "MARK"));
   };
   walk(template.content, false);
   const full = content === undefined ? "" : normalize(content);
@@ -63,13 +52,8 @@ export function pagefindExcerpt(
   const lastStart = text ? full.lastIndexOf(text) : -1;
   // Pagefind does not expose its chosen excerpt offset. For repeated text,
   // mark an omitted end only when every possible occurrence omits that end.
-  if (start > 0 && !/^(?:…|\.\.\.)/.test(text))
-    fragment.prepend(document.createTextNode("… "));
-  if (
-    start >= 0 &&
-    lastStart + text.length < full.length &&
-    !/(?:…|\.\.\.)$/.test(text)
-  )
+  if (start > 0 && !/^(?:…|\.\.\.)/.test(text)) fragment.prepend(document.createTextNode("… "));
+  if (start >= 0 && lastStart + text.length < full.length && !/(?:…|\.\.\.)$/.test(text))
     fragment.append(document.createTextNode(" …"));
   return fragment;
 }

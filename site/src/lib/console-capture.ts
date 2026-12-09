@@ -79,10 +79,7 @@ export function safeStringify(value: unknown): string {
 }
 
 function addEntry(level: ConsoleLevel, args: unknown[]): void {
-  const message = args
-    .map(safeStringify)
-    .join(" ")
-    .substring(0, MAX_MESSAGE_LENGTH);
+  const message = args.map(safeStringify).join(" ").substring(0, MAX_MESSAGE_LENGTH);
 
   logBuffer.push({ level, message, timestamp: new Date().toISOString() });
 
@@ -92,10 +89,7 @@ function addEntry(level: ConsoleLevel, args: unknown[]): void {
   }
 }
 
-function createWrapper(
-  level: ConsoleLevel,
-  original: ConsoleMethod,
-): ConsoleMethod {
+function createWrapper(level: ConsoleLevel, original: ConsoleMethod): ConsoleMethod {
   return function wrapped(...args: unknown[]): void {
     addEntry(level, args);
     original.apply(console, args);
@@ -117,9 +111,7 @@ interface EarlyCaptureSlot {
 // record every later call twice). A no-op when there is no slot: unit tests, and
 // any page that does not emit the head primitive.
 function adoptEarlyCapture(): void {
-  const slot = (globalThis as Record<string, unknown>)[EARLY_CAPTURE_GLOBAL_KEY] as
-    | EarlyCaptureSlot
-    | undefined;
+  const slot = (globalThis as Record<string, unknown>)[EARLY_CAPTURE_GLOBAL_KEY] as EarlyCaptureSlot | undefined;
   if (!slot || !Array.isArray(slot.buffer)) return;
   logBuffer = slot.buffer;
   const originals = slot.originals || {};

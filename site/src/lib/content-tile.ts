@@ -77,13 +77,20 @@ export const BADGE_ICONS: Record<BadgeIcon, string> = {
 // component applies this as a min touch height; exported so the test pins it.
 export const TILE_MIN_TARGET_PX = 44;
 
-const MONTHS_SHORT = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ];
 
 // Parse a YYYY-MM-DD string by hand rather than via Date, which would apply the
@@ -126,10 +133,7 @@ export function formatLeavingDateLong(iso: string): string {
  * Passport viewer never sees that date as a catalogue exit. The legacy leavingOn
  * field remains a shared fallback for existing callers.
  */
-export function tileBadges(
-  tile: ContentTileData,
-  viewerAccess: TileAccess = "free",
-): TileBadge[] {
+export function tileBadges(tile: ContentTileData, viewerAccess: TileAccess = "free"): TileBadge[] {
   const badges: TileBadge[] = [];
 
   badges.push(
@@ -139,18 +143,14 @@ export function tileBadges(
   );
 
   const publicWindowEnds = viewerAccess === "free" && tile.leavingPublicOn;
-  const leavingOn = publicWindowEnds
-    ? tile.leavingPublicOn
-    : tile.leavingPassportOn ?? tile.leavingOn;
+  const leavingOn = publicWindowEnds ? tile.leavingPublicOn : (tile.leavingPassportOn ?? tile.leavingOn);
 
   if (leavingOn) {
     const prefix = publicWindowEnds ? "Free until" : "Leaving";
     badges.push({
       id: "leaving",
       tone: "leaving",
-      label: publicWindowEnds
-        ? formatFreeUntilLabel(leavingOn)
-        : formatLeavingLabel(leavingOn),
+      label: publicWindowEnds ? formatFreeUntilLabel(leavingOn) : formatLeavingLabel(leavingOn),
       icon: "clock",
       srText: `${prefix} ${formatLeavingDateLong(leavingOn)}`,
     });

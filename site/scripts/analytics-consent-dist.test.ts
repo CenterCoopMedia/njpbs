@@ -5,10 +5,7 @@ import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { isPublicOnlyBuild } from "../src/lib/build-target";
-import {
-  ANALYTICS_CONSENT_DENIED,
-  ANALYTICS_CONSENT_GRANTED,
-} from "../src/lib/analytics-consent";
+import { ANALYTICS_CONSENT_DENIED, ANALYTICS_CONSENT_GRANTED } from "../src/lib/analytics-consent";
 import { WISEPOPS_SCRIPT_URL } from "../src/lib/analytics-consent-head";
 import { renderHtmlBlock } from "../../packages/content-core/src/content-render";
 
@@ -24,12 +21,26 @@ const privatePreview = process.env.CMS_CONTENT_MODE === "draft";
 const development = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 
 const videoProviderHosts = new Set([
-  "player.pbs.org", "youtube.com", "www.youtube.com", "m.youtube.com",
-  "youtube-nocookie.com", "www.youtube-nocookie.com", "youtu.be",
-  "vimeo.com", "player.vimeo.com", "tiktok.com", "www.tiktok.com",
-  "instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com",
-  "m.facebook.com", "web.facebook.com", "connect.facebook.net",
-  "platform.twitter.com", "platform.x.com",
+  "player.pbs.org",
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+  "youtu.be",
+  "vimeo.com",
+  "player.vimeo.com",
+  "tiktok.com",
+  "www.tiktok.com",
+  "instagram.com",
+  "www.instagram.com",
+  "facebook.com",
+  "www.facebook.com",
+  "m.facebook.com",
+  "web.facebook.com",
+  "connect.facebook.net",
+  "platform.twitter.com",
+  "platform.x.com",
 ]);
 
 // Keep this audit independent of the production classifier. Parse attributes and
@@ -41,12 +52,13 @@ function builtPageHasVideo(html: string): boolean {
     if ("childNodes" in node) nodes.push(...node.childNodes);
     if (!("tagName" in node)) continue;
     if (node.tagName === "video") return true;
-    if (node.tagName === "section" && node.attrs.some(attr => attr.name === "data-home-newscast-player")) return true;
+    if (node.tagName === "section" && node.attrs.some((attr) => attr.name === "data-home-newscast-player")) return true;
     if (node.tagName !== "iframe" && node.tagName !== "script") continue;
-    const srcdoc = node.attrs.find(attr => attr.name === "srcdoc")?.value;
+    const srcdoc = node.attrs.find((attr) => attr.name === "srcdoc")?.value;
     if (srcdoc) nodes.push(parseFragment(srcdoc));
-    const src = node.attrs.find(attr => attr.name === "src" ||
-      (node.tagName === "iframe" && attr.name === "data-deferred-youtube-src"))?.value;
+    const src = node.attrs.find(
+      (attr) => attr.name === "src" || (node.tagName === "iframe" && attr.name === "data-deferred-youtube-src"),
+    )?.value;
     if (!src) continue;
     try {
       if (videoProviderHosts.has(new URL(src, "https://njpbs.org/").hostname)) return true;
@@ -96,11 +108,7 @@ function mailchimpRequests(html: string, globalPrivacyControl: boolean): string[
   return requests;
 }
 
-function wisepopsRequests(
-  html: string,
-  consent: string,
-  globalPrivacyControl = false,
-): string[] {
+function wisepopsRequests(html: string, consent: string, globalPrivacyControl = false): string[] {
   const source = html.match(/<script[^>]*id="wisepopsjs"[^>]*>([\s\S]*?)<\/script>/)?.[1];
   expect(source).toBeTruthy();
 
@@ -130,9 +138,14 @@ function wisepopsRequests(
 
 describe("built analytics keeps the consent boundary", () => {
   it.each([
-    "player.pbs.org", "www.youtube-nocookie.com", "www.youtube.com",
-    "player.vimeo.com", "www.tiktok.com", "www.instagram.com", "www.facebook.com",
-  ])("classifies %s as a video page for the analytics exclusion", host => {
+    "player.pbs.org",
+    "www.youtube-nocookie.com",
+    "www.youtube.com",
+    "player.vimeo.com",
+    "www.tiktok.com",
+    "www.instagram.com",
+    "www.facebook.com",
+  ])("classifies %s as a video page for the analytics exclusion", (host) => {
     for (const tag of ["iframe", "script"]) {
       const html = `<${tag} src="https://${host}/sample-player"></${tag}>`;
       expect(builtPageHasVideo(html)).toBe(true);
@@ -144,8 +157,8 @@ describe("built analytics keeps the consent boundary", () => {
 
   it.each([
     '<iframe src="//player.vimeo.com/video/76979871"></iframe>',
-    '<iframe src=//player.vimeo.com/video/76979871></iframe>',
-    '<iframe src=https://player.vimeo.com/video/76979871></iframe>',
+    "<iframe src=//player.vimeo.com/video/76979871></iframe>",
+    "<iframe src=https://player.vimeo.com/video/76979871></iframe>",
     '<iframe title="Video"src="https://player.vimeo.com/video/76979871"></iframe>',
     '<iframe/src="https://www.youtube.com/embed/od8NMua_mEw"></iframe>',
     '<iframe src="https://youtube.com/embed/od8NMua_mEw"></iframe>',
@@ -155,9 +168,9 @@ describe("built analytics keeps the consent boundary", () => {
     '<iframe src="https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F"></iframe>',
     '<script src="https://www.tiktok.com/embed.js"></script>',
     '<script src="//www.instagram.com/embed.js"></script>',
-    '<script src=//platform.twitter.com/widgets.js></script>',
+    "<script src=//platform.twitter.com/widgets.js></script>",
     '<script src="https://connect.facebook.net/en_US/sdk.js"></script>',
-  ])("detects provider URL forms directly and in escaped srcdoc: %s", html => {
+  ])("detects provider URL forms directly and in escaped srcdoc: %s", (html) => {
     expect(builtPageHasVideo(html)).toBe(true);
     expect(builtPageHasVideo(renderHtmlBlock({ html }))).toBe(true);
   });
@@ -167,9 +180,21 @@ describe("built analytics keeps the consent boundary", () => {
     expect(builtPageHasVideo(renderHtmlBlock({ html: '<video src="/sample.mp4"></video>' }))).toBe(true);
   });
   it("classifies the deferred newscast as video before a player request", () => {
-    expect(builtPageHasVideo('<section data-home-newscast-player><a href="https://watch.njpbs.org/video/example/">Play</a></section>')).toBe(true);
-    expect(builtPageHasVideo('<iframe data-deferred-youtube-src="https://www.youtube-nocookie.com/embed/tqG0Eyoi0EQ"></iframe>')).toBe(true);
-    expect(builtPageHasVideo('<iframe data-deferred-youtube-src="https://www.youtube-nocookie.com.evil.test/embed/tqG0Eyoi0EQ"></iframe>')).toBe(false);
+    expect(
+      builtPageHasVideo(
+        '<section data-home-newscast-player><a href="https://watch.njpbs.org/video/example/">Play</a></section>',
+      ),
+    ).toBe(true);
+    expect(
+      builtPageHasVideo(
+        '<iframe data-deferred-youtube-src="https://www.youtube-nocookie.com/embed/tqG0Eyoi0EQ"></iframe>',
+      ),
+    ).toBe(true);
+    expect(
+      builtPageHasVideo(
+        '<iframe data-deferred-youtube-src="https://www.youtube-nocookie.com.evil.test/embed/tqG0Eyoi0EQ"></iframe>',
+      ),
+    ).toBe(false);
     expect(builtPageHasVideo('<a href="https://watch.njpbs.org/video/example/">Watch</a>')).toBe(false);
   });
 
@@ -211,9 +236,7 @@ describe("built analytics keeps the consent boundary", () => {
     expect(html.slice(consentIndex)).toContain('ad_personalization: "denied"');
     expect(html.slice(consentIndex)).toContain("wait_for_update: 500");
     expect(configIndex === -1 || consentIndex < configIndex).toBe(true);
-    expect(html).not.toMatch(
-      /<script[^>]+src=["']https:\/\/www\.googletagmanager\.com\/gtag\/js/i,
-    );
+    expect(html).not.toMatch(/<script[^>]+src=["']https:\/\/www\.googletagmanager\.com\/gtag\/js/i);
   });
 
   it("keeps the Mailchimp connection in the consent boundary", () => {
@@ -224,7 +247,7 @@ describe("built analytics keeps the consent boundary", () => {
     expect(html.split(mailchimpScriptUrl)).toHaveLength(2);
     expect(html).toContain("window.njpbsLoadMailchimp = function ()");
     expect(html).toContain(
-      '!function(c,h,i,m,p){m=c.createElement(h),p=c.getElementsByTagName(h)[0],m.async=1,m.src=i,p.parentNode.insertBefore(m,p)}',
+      "!function(c,h,i,m,p){m=c.createElement(h),p=c.getElementsByTagName(h)[0],m.async=1,m.src=i,p.parentNode.insertBefore(m,p)}",
     );
     expect(mailchimpRequests(html, false)).toEqual([mailchimpScriptUrl]);
     expect(mailchimpRequests(html, true)).toEqual([]);
@@ -245,15 +268,12 @@ describe("built analytics keeps the consent boundary", () => {
     expect(scriptEnd).toBeGreaterThan(markerIndex);
     expect(html.slice(scriptEnd, bodyEnd).trim()).toBe("");
     expect(html).not.toMatch(/<script[^>]+src=["']https:\/\/wisepops\.net/i);
-    expect(wisepopsRequests(html, ANALYTICS_CONSENT_GRANTED)).toEqual([
-      WISEPOPS_SCRIPT_URL,
-    ]);
+    expect(wisepopsRequests(html, ANALYTICS_CONSENT_GRANTED)).toEqual([WISEPOPS_SCRIPT_URL]);
     expect(wisepopsRequests(html, ANALYTICS_CONSENT_GRANTED, true)).toEqual([]);
     expect(wisepopsRequests(html, ANALYTICS_CONSENT_DENIED)).toEqual([]);
-    expect(wisepopsRequests(
-      html,
-      "v3:analytics=granted,mailchimp=granted,activecampaign=granted,ads=denied",
-    )).toEqual([]);
+    expect(wisepopsRequests(html, "v3:analytics=granted,mailchimp=granted,activecampaign=granted,ads=denied")).toEqual(
+      [],
+    );
     expect(read(searchPage)).not.toContain('id="wisepopsjs"');
   });
 

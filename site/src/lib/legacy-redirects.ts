@@ -28,9 +28,7 @@ import { isVideoCatalogPath } from "../../../packages/content-core/src/video-cat
 
 /** The decision for one path. null means "pass through to the origin". */
 export type LegacyDecision =
-  | { action: "gone"; cacheControl?: "no-store" }
-  | { action: "redirect"; location: string }
-  | null;
+  { action: "gone"; cacheControl?: "no-store" } | { action: "redirect"; location: string } | null;
 
 export interface ClassifyOptions {
   /** Override the hand-picked 301 map (default REDIRECTS_301). */
@@ -71,29 +69,17 @@ export const LIVE_EXACT: Set<string> = new Set([
 
 // Current public namespaces pass through before legacy shape rules.
 // /shows redirects to /programs for its root and slug paths.
-export const PROTECTED_NEW_PREFIXES: string[] = [
-  "/posts",
-  "/authors",
-  "/shows",
-  "/programs",
-  "/events",
-  "/wiki",
-];
+export const PROTECTED_NEW_PREFIXES: string[] = ["/posts", "/authors", "/shows", "/programs", "/events", "/wiki"];
 
 // Retired WNET namespaces still answered Gone at the root and below.
-export const PURE_LEGACY_FAMILIES: string[] = [
-  "/njtv-pressroom",
-  "/pbsoauth",
-];
+export const PURE_LEGACY_FAMILIES: string[] = ["/njtv-pressroom", "/pbsoauth"];
 
 // New-site routes that sit under an otherwise-legacy namespace and must pass through.
 // Reserve the callback route before matching its otherwise-retired namespace.
 // Passing an unavailable handler through yields a recoverable 404; a 410 would
 // incorrectly mark the callback permanently retired.
 
-export const RESERVED_EXACT: Set<string> = new Set([
-  "/pbsoauth/callback",
-]);
+export const RESERVED_EXACT: Set<string> = new Set(["/pbsoauth/callback"]);
 
 // The tail sweep: smaller pure-legacy WNET/WordPress namespaces, each with two or more
 // indexed paths in the Wayback CDX inventory and no equivalent on the new site (its full
@@ -149,14 +135,7 @@ export const LEGACY_TAIL_FAMILIES: string[] = [
 // them: every content page is a flat top-level slug, and /schedule emits only its
 // bare page, so /about/*, /kids/*, /live/*, /passport/*, /support/* and /schedule/*
 // children 410. A genuine move for one of them belongs in REDIRECTS_301, checked first.
-export const HELD_BACK_FAMILIES: string[] = [
-  "/about",
-  "/kids",
-  "/live",
-  "/passport",
-  "/support",
-  "/schedule",
-];
+export const HELD_BACK_FAMILIES: string[] = ["/about", "/kids", "/live", "/passport", "/support", "/schedule"];
 
 // Hand-picked 301s: legacy path -> live destination. Add an entry only when the
 // destination is a real live route that answers the same question;
@@ -274,7 +253,13 @@ export function classify(pathname: string, opts: ClassifyOptions = {}): LegacyDe
 
   // Redirect the former PDF namespace to the same filenames after the route rename.
   if (p.startsWith("/public-meetings/") && p.endsWith(".pdf")) {
-    return { action: "redirect", location: pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "").replace(/^\/public-meetings\//i, "/meeting-notices/") };
+    return {
+      action: "redirect",
+      location: pathname
+        .replace(/\/{2,}/g, "/")
+        .replace(/\/$/, "")
+        .replace(/^\/public-meetings\//i, "/meeting-notices/"),
+    };
   }
 
   // The former Program base redirects permanently. A retired slug then follows
@@ -314,8 +299,7 @@ export function classify(pathname: string, opts: ClassifyOptions = {}): LegacyDe
   //    the CDX inventory (see their comment for the three families held back from this list).
   if (
     segs.length >= 1 &&
-    (PURE_LEGACY_FAMILIES.includes("/" + segs[0]) ||
-      LEGACY_TAIL_FAMILIES.includes("/" + segs[0]))
+    (PURE_LEGACY_FAMILIES.includes("/" + segs[0]) || LEGACY_TAIL_FAMILIES.includes("/" + segs[0]))
   ) {
     return { action: "gone" };
   }

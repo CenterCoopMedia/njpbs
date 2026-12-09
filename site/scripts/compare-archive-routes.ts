@@ -21,11 +21,16 @@ interface Observation {
 
 async function probe(base: string, path: string): Promise<Observation> {
   const observation: Observation = {
-    status: null, location: null, robotsHeader: null, metadata: null, error: null,
+    status: null,
+    location: null,
+    robotsHeader: null,
+    metadata: null,
+    error: null,
   };
   try {
     const response = await fetch(new URL(path, base), {
-      redirect: "manual", signal: AbortSignal.timeout(15_000),
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
     });
     observation.status = response.status;
     observation.location = response.headers.get("location");
@@ -42,7 +47,7 @@ async function probe(base: string, path: string): Promise<Observation> {
       observation.error = error instanceof SyntaxError ? error.message : "Could not read HTML metadata";
     }
   } catch (error) {
-    const cause = error instanceof Error ? error.cause as NodeJS.ErrnoException | undefined : undefined;
+    const cause = error instanceof Error ? (error.cause as NodeJS.ErrnoException | undefined) : undefined;
     const reason = cause?.code ?? (error instanceof Error ? error.name : "unknown error");
     observation.error = `Could not read the HTTP response (${reason})`;
   }
@@ -50,16 +55,16 @@ async function probe(base: string, path: string): Promise<Observation> {
 }
 
 const [beforeArg, afterArg, ...paths] = process.argv.slice(2);
-if (!beforeArg || !afterArg || paths.length === 0 ||
-    paths.some(path => !/^\/(?!\/)[^\\#\s]*$/.test(path))) {
+if (!beforeArg || !afterArg || paths.length === 0 || paths.some((path) => !/^\/(?!\/)[^\\#\s]*$/.test(path))) {
   throw new Error(usage);
 }
 const beforeOrigin = origin(beforeArg);
 const afterOrigin = origin(afterArg);
 for (const path of paths) {
   const [before, after] = await Promise.all([probe(beforeOrigin, path), probe(afterOrigin, path)]);
-  const differences = (Object.keys(before) as (keyof Observation)[])
-    .filter(key => !isDeepStrictEqual(before[key], after[key]));
+  const differences = (Object.keys(before) as (keyof Observation)[]).filter(
+    (key) => !isDeepStrictEqual(before[key], after[key]),
+  );
   console.log(JSON.stringify({ path, before, after, differences }));
   if (differences.length || before.error || after.error) process.exitCode = 1;
 }

@@ -12,11 +12,7 @@ export async function loadSpotlightNewsData<T extends SpotlightNewsData>(
   if (!inputPath) return committed;
 
   const generated: unknown = JSON.parse(await readFile(inputPath, "utf8"));
-  if (
-    typeof generated !== "object" ||
-    generated === null ||
-    !Array.isArray((generated as SpotlightNewsData).cards)
-  ) {
+  if (typeof generated !== "object" || generated === null || !Array.isArray((generated as SpotlightNewsData).cards)) {
     throw new Error("Generated NJ Spotlight News data is invalid");
   }
   return generated as T;

@@ -2,7 +2,10 @@
 // No serializer queue listener, claim, upload, activation or settlement lives here.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { assertPublicArtifactInventoryReceipt, type PublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory";
+import {
+  assertPublicArtifactInventoryReceipt,
+  type PublicArtifactInventoryReceipt,
+} from "../src/lib/public-artifact-inventory";
 import { runCmsPublicationBuild as runBuild } from "./run-cms-publication-build";
 import { main as syncSpotlightNews } from "./sync-spotlight-news.mjs";
 import { main as syncLaunchContent } from "./sync-launch-content.mjs";
@@ -27,9 +30,7 @@ function processorError(message: string): never {
   throw new CmsPublicationProcessorError(message);
 }
 
-async function readArtifactReceipt(
-  inputPath: string,
-): Promise<PublicArtifactInventoryReceipt> {
+async function readArtifactReceipt(inputPath: string): Promise<PublicArtifactInventoryReceipt> {
   let value: unknown;
   try {
     value = JSON.parse(await readFile(inputPath, "utf8"));
@@ -40,8 +41,11 @@ async function readArtifactReceipt(
 }
 
 export async function assertCmsPublicationSourceCheckout(expectedCommitSha: string): Promise<void> {
-  try { await assertRuntimeSourceCheckout(expectedCommitSha); }
-  catch { processorError("The CMS publication source checkout does not match the requested commit"); }
+  try {
+    await assertRuntimeSourceCheckout(expectedCommitSha);
+  } catch {
+    processorError("The CMS publication source checkout does not match the requested commit");
+  }
 }
 
 function publicationBuildEnvironment({
@@ -61,8 +65,7 @@ function publicationBuildEnvironment({
     FIREBASE_PROJECT_ID: buildEnvironment.FIREBASE_PROJECT_ID,
     GCLOUD_PROJECT: buildEnvironment.GCLOUD_PROJECT,
     GOOGLE_CLOUD_PROJECT: buildEnvironment.GOOGLE_CLOUD_PROJECT,
-    GOOGLE_APPLICATION_CREDENTIALS:
-      buildEnvironment.GOOGLE_APPLICATION_CREDENTIALS,
+    GOOGLE_APPLICATION_CREDENTIALS: buildEnvironment.GOOGLE_APPLICATION_CREDENTIALS,
     PUBLIC_GA4_REQUIRED: "1",
     PUBLIC_REPORT_REQUIRED: "1",
     PUBLIC_SHARE_REQUIRED: "1",
@@ -80,30 +83,12 @@ function publicationBuildEnvironment({
     WORKERS_CI: undefined,
     WORKERS_CI_BRANCH: undefined,
     REQUIRE_FRESH_CONTENT: "1",
-    LAUNCH_CONTENT_OUTPUT: path.join(
-      path.dirname(artifactReceiptPath),
-      "launch-media-manager.json",
-    ),
-    LAUNCH_CONTENT_DATA_PATH: path.join(
-      path.dirname(artifactReceiptPath),
-      "launch-media-manager.json",
-    ),
-    SPOTLIGHT_NEWS_OUTPUT: path.join(
-      path.dirname(artifactReceiptPath),
-      "spotlight-news.json",
-    ),
-    SCHEDULE_OUTPUT: path.join(
-      path.dirname(artifactReceiptPath),
-      "schedule.json",
-    ),
-    SCHEDULE_DATA_PATH: path.join(
-      path.dirname(artifactReceiptPath),
-      "schedule.json",
-    ),
-    SPOTLIGHT_NEWS_DATA_PATH: path.join(
-      path.dirname(artifactReceiptPath),
-      "spotlight-news.json",
-    ),
+    LAUNCH_CONTENT_OUTPUT: path.join(path.dirname(artifactReceiptPath), "launch-media-manager.json"),
+    LAUNCH_CONTENT_DATA_PATH: path.join(path.dirname(artifactReceiptPath), "launch-media-manager.json"),
+    SPOTLIGHT_NEWS_OUTPUT: path.join(path.dirname(artifactReceiptPath), "spotlight-news.json"),
+    SCHEDULE_OUTPUT: path.join(path.dirname(artifactReceiptPath), "schedule.json"),
+    SCHEDULE_DATA_PATH: path.join(path.dirname(artifactReceiptPath), "schedule.json"),
+    SPOTLIGHT_NEWS_DATA_PATH: path.join(path.dirname(artifactReceiptPath), "spotlight-news.json"),
     PUBLIC_ARTIFACT_BUNDLE_PATH: undefined,
     PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH: undefined,
     PUBLIC_ARTIFACT_RETAINED_IMAGES_PATH: undefined,
@@ -117,18 +102,37 @@ function publicationBuildEnvironment({
   };
 }
 
-export async function freezeBackgroundPublicationInputs({ buildBatchId, commitSha, artifactReceiptPath,
-  buildEnvironment = {}, mediaManagerCredential, retainedInputDirectory, readRetainedVideoCatalog }: {
-  buildBatchId: string; commitSha: string; artifactReceiptPath: string;
-  buildEnvironment?: Record<string, string | undefined>; mediaManagerCredential?: MediaManagerCredential;
+export async function freezeBackgroundPublicationInputs({
+  buildBatchId,
+  commitSha,
+  artifactReceiptPath,
+  buildEnvironment = {},
+  mediaManagerCredential,
+  retainedInputDirectory,
+  readRetainedVideoCatalog,
+}: {
+  buildBatchId: string;
+  commitSha: string;
+  artifactReceiptPath: string;
+  buildEnvironment?: Record<string, string | undefined>;
+  mediaManagerCredential?: MediaManagerCredential;
   retainedInputDirectory?: string;
   readRetainedVideoCatalog?: () => Promise<unknown>;
 }): Promise<string[]> {
   await assertCmsPublicationSourceCheckout(commitSha);
   const environment = publicationBuildEnvironment({ buildBatchId, commitSha, artifactReceiptPath, buildEnvironment });
-  await syncLaunchContent(mediaManagerCredential ? { ...environment,
-    MEDIA_MANAGER_API_KEY: mediaManagerCredential.key, MEDIA_MANAGER_API_SECRET: mediaManagerCredential.secret } : environment,
-  undefined, undefined, { readRetainedVideoCatalog });
+  await syncLaunchContent(
+    mediaManagerCredential
+      ? {
+          ...environment,
+          MEDIA_MANAGER_API_KEY: mediaManagerCredential.key,
+          MEDIA_MANAGER_API_SECRET: mediaManagerCredential.secret,
+        }
+      : environment,
+    undefined,
+    undefined,
+    { readRetainedVideoCatalog },
+  );
   await syncSpotlightNews(environment);
   await syncSchedule(environment);
   return retainedInputDirectory ? freezeRetainedPublicImages(retainedInputDirectory, { buildBatchId, commitSha }) : [];
@@ -136,10 +140,20 @@ export async function freezeBackgroundPublicationInputs({ buildBatchId, commitSh
 
 /** Build from a retained, digest-verified input without another historical read
  * or external-content refresh. The caller owns reservation and checkpoints. */
-export async function buildFrozenPublication({ buildBatchId, commitSha, artifactReceiptPath,
-  buildEnvironment = {}, mediaManagerCredential, retainedInputDirectory, forwardBuildOutput = true }: {
-  buildBatchId: string; commitSha: string; artifactReceiptPath: string;
-  buildEnvironment?: Record<string, string | undefined>; mediaManagerCredential?: MediaManagerCredential;
+export async function buildFrozenPublication({
+  buildBatchId,
+  commitSha,
+  artifactReceiptPath,
+  buildEnvironment = {},
+  mediaManagerCredential,
+  retainedInputDirectory,
+  forwardBuildOutput = true,
+}: {
+  buildBatchId: string;
+  commitSha: string;
+  artifactReceiptPath: string;
+  buildEnvironment?: Record<string, string | undefined>;
+  mediaManagerCredential?: MediaManagerCredential;
   retainedInputDirectory?: string;
   forwardBuildOutput?: boolean;
 }): Promise<PublicArtifactInventoryReceipt> {
@@ -153,7 +167,13 @@ export async function buildFrozenPublication({ buildBatchId, commitSha, artifact
     environment.SPOTLIGHT_NEWS_DATA_PATH = path.join(retainedInputDirectory, "spotlight-news.json");
     environment.SCHEDULE_DATA_PATH = path.join(retainedInputDirectory, "schedule.json");
   } else {
-    await freezeBackgroundPublicationInputs({ buildBatchId, commitSha, artifactReceiptPath, buildEnvironment, mediaManagerCredential });
+    await freezeBackgroundPublicationInputs({
+      buildBatchId,
+      commitSha,
+      artifactReceiptPath,
+      buildEnvironment,
+      mediaManagerCredential,
+    });
   }
   await runBuild(environment, forwardBuildOutput);
   return readArtifactReceipt(artifactReceiptPath);

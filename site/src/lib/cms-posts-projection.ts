@@ -4,10 +4,19 @@ import type { ContentLinkMetadata } from "../../../packages/content-core/src/con
 import { isCoverageLabelId } from "../../../packages/content-core/src/cms-settings.ts";
 import { postCoverageLabelId } from "../../../packages/content-core/src/coverage-labels.ts";
 import { liveBlogMediaAssetIds } from "../../../packages/content-core/src/live-blog.ts";
-import { readPostLeadMedia, leadMediaAssetIds, leadMediaTitle, type PostLeadMedia } from "../../../packages/content-core/src/post-lead-media.ts";
+import {
+  readPostLeadMedia,
+  leadMediaAssetIds,
+  leadMediaTitle,
+  type PostLeadMedia,
+} from "../../../packages/content-core/src/post-lead-media.ts";
 import { isPostSidebar, type PostSidebar } from "../../../packages/content-core/src/post-sidebar.ts";
 import { heroBackgroundMetadata } from "../../../packages/content-core/src/hero-background.ts";
-import { publicLiveBlogData, previewLiveBlogData, type LiveBlogData } from "../../../packages/content-core/src/live-blog.ts";
+import {
+  publicLiveBlogData,
+  previewLiveBlogData,
+  type LiveBlogData,
+} from "../../../packages/content-core/src/live-blog.ts";
 import { isCmsImageUrl } from "../../../packages/content-core/src/media-origin.ts";
 import { parsePublishInstant } from "../../../packages/content-core/src/publish-instant.ts";
 import { isSpotlightArchivePaths } from "../../../packages/content-core/src/spotlight-archive-paths.ts";
@@ -62,12 +71,7 @@ import type { DatasetFigures } from "../../../packages/content-core/src/dataset-
 import { isPublishable } from "./publish-gate.ts";
 import { projectDatasetFigures } from "./dataset-figures-projection.ts";
 import { routesOf } from "./slug-routes.ts";
-import {
-  POST_PUBLIC_ROUTE_BASE,
-  postPublicPath,
-  isPostRouteSlug,
-  isSpanishPostSlug,
-} from "./public-content-routes.ts";
+import { POST_PUBLIC_ROUTE_BASE, postPublicPath, isPostRouteSlug, isSpanishPostSlug } from "./public-content-routes.ts";
 export interface CmsPostDoc {
   id: string;
   status?: unknown;
@@ -158,13 +162,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const SUPPORTED_IMAGE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/avif",
-]);
+const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 
 function approvedMediaUrl(raw: string): boolean {
   let url: URL;
@@ -187,17 +185,17 @@ function approvedMediaUrl(raw: string): boolean {
  */
 export function resolveImage(
   assetId: string,
-  available: ReadonlyMap<string, { url?: unknown; mimeType?: unknown; width?: unknown; height?: unknown; credit?: unknown; thumbnails?: unknown }>,
+  available: ReadonlyMap<
+    string,
+    { url?: unknown; mimeType?: unknown; width?: unknown; height?: unknown; credit?: unknown; thumbnails?: unknown }
+  >,
 ): CmsPublicImage {
   const asset = available.get(assetId);
   if (!asset) throw new Error(`missing media asset ${assetId}`);
   if (typeof asset.url !== "string" || !approvedMediaUrl(asset.url)) {
     throw new Error(`media asset ${assetId} URL must use an approved origin and path`);
   }
-  if (
-    typeof asset.mimeType !== "string" ||
-    !SUPPORTED_IMAGE_MIME_TYPES.has(asset.mimeType)
-  ) {
+  if (typeof asset.mimeType !== "string" || !SUPPORTED_IMAGE_MIME_TYPES.has(asset.mimeType)) {
     throw new Error(`media asset ${assetId} is not a supported image`);
   }
   if (
@@ -227,11 +225,13 @@ export function resolveImage(
 export function postAssetIds(metadata: unknown, blocks: readonly PageBlock[]): string[] {
   const ids = new Set<string>();
   for (const block of blocks) {
-    if (block.type === "support_appeal" && block.data.backgroundImageAssetId) ids.add(block.data.backgroundImageAssetId);
+    if (block.type === "support_appeal" && block.data.backgroundImageAssetId)
+      ids.add(block.data.backgroundImageAssetId);
     if (block.type === "image") ids.add(block.data.assetId);
     if (block.type === "bio_card" && block.data.image?.assetId) ids.add(block.data.image.assetId);
     if (block.type === "election_results") {
-      for (const race of block.data.races) for (const candidate of race.candidates) if (candidate.photo) ids.add(candidate.photo.assetId);
+      for (const race of block.data.races)
+        for (const candidate of race.candidates) if (candidate.photo) ids.add(candidate.photo.assetId);
     }
     if (block.type === "image_gallery") {
       for (const image of block.data.images) ids.add(image.assetId);
@@ -251,10 +251,12 @@ export function postAssetIds(metadata: unknown, blocks: readonly PageBlock[]): s
     }
   }
   if (isPlainObject(metadata)) {
-    if (typeof metadata.heroBackgroundImage === "string" && metadata.heroBackgroundImage !== "") ids.add(metadata.heroBackgroundImage);
+    if (typeof metadata.heroBackgroundImage === "string" && metadata.heroBackgroundImage !== "")
+      ids.add(metadata.heroBackgroundImage);
     for (const id of leadMediaAssetIds(readPostLeadMedia(metadata))) ids.add(id);
     if (metadata.type === "post") for (const id of liveBlogMediaAssetIds(metadata.liveBlog)) ids.add(id);
-    if (metadata.type === "program" && typeof metadata.keyArtAssetId === "string" && metadata.keyArtAssetId !== "") ids.add(metadata.keyArtAssetId);
+    if (metadata.type === "program" && typeof metadata.keyArtAssetId === "string" && metadata.keyArtAssetId !== "")
+      ids.add(metadata.keyArtAssetId);
     if (
       isPlainObject(metadata.social) &&
       typeof metadata.social.imageAssetId === "string" &&
@@ -297,11 +299,7 @@ function metadataGroup<T extends SearchMetadata | SocialMetadata>(
   if (owner === "seo" && value.noindex !== undefined && typeof value.noindex !== "boolean") {
     throw new Error("seo.noindex must be a boolean");
   }
-  if (
-    owner === "social" &&
-    value.imageAssetId !== undefined &&
-    typeof value.imageAssetId !== "string"
-  ) {
+  if (owner === "social" && value.imageAssetId !== undefined && typeof value.imageAssetId !== "string") {
     throw new Error("social.imageAssetId must be a string");
   }
   return { ...value } as unknown as T;
@@ -375,9 +373,7 @@ export function publicCredits(credits: readonly StoryCredit[]): PublicCredit[] {
     out.push({
       name,
       authorId: credit.authorId,
-      ...(typeof credit.slug === "string" && credit.slug !== ""
-        ? { slug: credit.slug }
-        : {}),
+      ...(typeof credit.slug === "string" && credit.slug !== "" ? { slug: credit.slug } : {}),
     });
   }
   return out;
@@ -438,9 +434,7 @@ export function projectCmsPost(
   if (spanish && (metadata.locale !== "es" || typeof metadata.editionOf !== "string" || !metadata.editionOf)) {
     throw new Error(`post ${doc.id} has invalid Spanish edition metadata`);
   }
-  const previousSlugs = Array.isArray(metadata.previousSlugs)
-    ? metadata.previousSlugs
-    : [];
+  const previousSlugs = Array.isArray(metadata.previousSlugs) ? metadata.previousSlugs : [];
   if (previousSlugs.some((slug) => typeof slug !== "string")) {
     throw new Error(`post ${doc.id} has a malformed previousSlugs list`);
   }
@@ -460,22 +454,20 @@ export function projectCmsPost(
   }
   const parsed = parseBlocks(snapshot.blocks, { complete: options.complete ?? true });
   if (!parsed.ok) throw new Error(`post ${doc.id} blocks are invalid: ${parsed.error}`);
-  const blocks = visibleLayoutBlocks(parsed.blocks)
-    .sort((left, right) => left.order - right.order);
-  const datasetFigures = projectDatasetFigures(
-    snapshot.datasetFigures,
-    blocks,
-    `post ${doc.id}`,
-    { required: options.complete ?? true },
-  );
+  const blocks = visibleLayoutBlocks(parsed.blocks).sort((left, right) => left.order - right.order);
+  const datasetFigures = projectDatasetFigures(snapshot.datasetFigures, blocks, `post ${doc.id}`, {
+    required: options.complete ?? true,
+  });
 
   const dates = metadata as unknown as PostPublishedMetadata;
   const displayDate = resolveDisplayDate(dates);
   if (displayDate === null) {
     throw new Error(`post ${doc.id} has no resolvable publication date`);
   }
-  if (metadata.spotlightArchive !== undefined && (metadata.spotlightArchive !== true ||
-    !isCalendarDay(metadata.date) || displayDate !== metadata.date)) {
+  if (
+    metadata.spotlightArchive !== undefined &&
+    (metadata.spotlightArchive !== true || !isCalendarDay(metadata.date) || displayDate !== metadata.date)
+  ) {
     throw new Error(`post ${doc.id} archive snapshot requires its original publication day`);
   }
   const spotlightArchive = metadata.spotlightArchive === true;
@@ -484,8 +476,10 @@ export function projectCmsPost(
   if (archiveLegacyPaths !== undefined && (!spotlightArchive || !isSpotlightArchivePaths(archiveLegacyPaths))) {
     throw new Error(`post ${doc.id} archive snapshot has invalid original URL paths`);
   }
-  if (archivePublishedAt !== undefined && (!spotlightArchive ||
-      typeof archivePublishedAt !== "string" || parsePublishInstant(archivePublishedAt) === null)) {
+  if (
+    archivePublishedAt !== undefined &&
+    (!spotlightArchive || typeof archivePublishedAt !== "string" || parsePublishInstant(archivePublishedAt) === null)
+  ) {
     throw new Error(`post ${doc.id} archive snapshot requires a valid original UTC publication time`);
   }
   const update = resolveUpdateDisplay(dates);
@@ -494,8 +488,9 @@ export function projectCmsPost(
   const assets: Record<string, CmsPublicImage> = {};
   const strictIds = new Set(postAssetIds({ ...metadata, leadMedia: null }, blocks));
   for (const id of postAssetIds(metadata, blocks)) {
-    try { assets[id] = resolveImage(id, available); }
-    catch (error) {
+    try {
+      assets[id] = resolveImage(id, available);
+    } catch (error) {
       if (strictIds.has(id)) throw error;
       console.warn("Omitting an invalid Post lead image projection", { postId: doc.id, assetId: id });
     }
@@ -505,21 +500,31 @@ export function projectCmsPost(
   if (leadMedia?.kind === "image" && !assets[leadMedia.data.assetId]) leadMedia = null;
   const legacy = metadata.leadMedia === undefined;
   // Keep old metadata checks; new lead validation fails safely without taking down a page.
-  const legacyAlt = legacy ? optionalString(metadata.heroImageAlt, "heroImageAlt") ?? "" : "";
-  const legacyCaption = legacy ? optionalString(metadata.heroImageCaption, "heroImageCaption") ?? "" : "";
+  const legacyAlt = legacy ? (optionalString(metadata.heroImageAlt, "heroImageAlt") ?? "") : "";
+  const legacyCaption = legacy ? (optionalString(metadata.heroImageCaption, "heroImageCaption") ?? "") : "";
   let heroImage: CmsPublicImage | null = null;
   if (leadMedia?.kind === "image") heroImage = assets[leadMedia.data.assetId] ?? null;
   else if (leadMedia) {
     const poster = leadMedia.posterAssetId ? assets[leadMedia.posterAssetId] : null;
     const publicVideo = leadMedia.kind === "library-video" ? leadMedia.data.public : undefined;
     const url = publicVideo?.posterUrl;
-    heroImage = poster ?? (url ? { assetId: "lead-video-poster", url, mimeType: "image/jpeg",
-      width: publicVideo?.width ?? 480, height: publicVideo?.height ?? 360 } : null);
+    heroImage =
+      poster ??
+      (url
+        ? {
+            assetId: "lead-video-poster",
+            url,
+            mimeType: "image/jpeg",
+            width: publicVideo?.width ?? 480,
+            height: publicVideo?.height ?? 360,
+          }
+        : null);
   }
 
   const categories = optionalStringList(metadata.categories, "categories");
   const tags = optionalStringList(metadata.tags, "tags");
-  if (metadata.coverageLabelId !== undefined && !isCoverageLabelId(metadata.coverageLabelId)) throw new Error(`post ${doc.id} coverageLabelId is invalid`);
+  if (metadata.coverageLabelId !== undefined && !isCoverageLabelId(metadata.coverageLabelId))
+    throw new Error(`post ${doc.id} coverageLabelId is invalid`);
   if (metadata.spotlightNews !== undefined && typeof metadata.spotlightNews !== "boolean") {
     throw new Error(`post ${doc.id} spotlightNews must be a boolean`);
   }
@@ -540,9 +545,7 @@ export function projectCmsPost(
     postId: doc.id,
     slug: metadata.slug,
     previousSlugs: routableRedirects,
-    locale: typeof metadata.locale === "string" && metadata.locale !== ""
-      ? metadata.locale
-      : "en",
+    locale: typeof metadata.locale === "string" && metadata.locale !== "" ? metadata.locale : "en",
     path: postPublicPath(metadata.slug),
     ...(spanish ? { editionOf: metadata.editionOf as string } : {}),
     ...contentLinkMetadata(metadata as unknown as Record<string, unknown>),
@@ -561,9 +564,7 @@ export function projectCmsPost(
     categories,
     tags,
     credits,
-    authorIds: credits
-      .map((credit) => credit.authorId)
-      .filter((id): id is string => typeof id === "string"),
+    authorIds: credits.map((credit) => credit.authorId).filter((id): id is string => typeof id === "string"),
     displayDate,
     sortInstant: editorialSortInstant(dates),
     updateShown: update.show,
@@ -578,14 +579,20 @@ export function projectCmsPost(
     heroImageCaption: leadMedia?.data.caption ?? legacyCaption,
     blocks,
     ...(datasetFigures ? { datasetFigures } : {}),
-    ...(metadata.liveBlog === undefined ? {} : { liveBlog: (options.complete === false ? previewLiveBlogData : publicLiveBlogData)(metadata.liveBlog, snapshot.publishedAt) }),
+    ...(metadata.liveBlog === undefined
+      ? {}
+      : {
+          liveBlog: (options.complete === false ? previewLiveBlogData : publicLiveBlogData)(
+            metadata.liveBlog,
+            snapshot.publishedAt,
+          ),
+        }),
     assets,
     noindex: seo?.noindex ?? false,
     ...(seo ? { seo } : {}),
     ...(social ? { social } : {}),
     sourceVersion: Number(snapshot.sourceVersion),
-    firstPublishedAt:
-      optionalString(metadata.firstPublishedAt, "firstPublishedAt") ?? null,
+    firstPublishedAt: optionalString(metadata.firstPublishedAt, "firstPublishedAt") ?? null,
     publishedAt: snapshot.publishedAt,
   };
 }
@@ -612,8 +619,6 @@ export function assertPostRouteUniqueness(posts: readonly CmsPostBuildData[]): v
     }
   }
   if (collisions.length > 0) {
-    throw new Error(
-      `${POST_PUBLIC_ROUTE_BASE} routes collide: ${collisions.sort().join("; ")}`,
-    );
+    throw new Error(`${POST_PUBLIC_ROUTE_BASE} routes collide: ${collisions.sort().join("; ")}`);
   }
 }

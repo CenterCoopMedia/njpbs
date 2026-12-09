@@ -10,7 +10,7 @@ export function mountHomeHeroes(root: ParentNode = document): void {
 
 function mountHomeHero(hero: HTMLElement): void {
   if (mounted.has(hero)) return;
-  hero.querySelectorAll<HTMLImageElement>("[data-home-hero-image]").forEach(image => {
+  hero.querySelectorAll<HTMLImageElement>("[data-home-hero-image]").forEach((image) => {
     // Spotlight's shared handler also owns script-free saved/phone previews.
     if (image.hasAttribute("data-spotlight-fallback")) return;
     const showFallback = () => {
@@ -24,8 +24,7 @@ function mountHomeHero(hero: HTMLElement): void {
         // Fallback art takes its own position, never the story image's focal or fit placement.
         image.style.cssText = `object-position: ${image.dataset.fallbackPosition ?? "center"};`;
         image.src = fallback;
-      }
-      else image.hidden = true;
+      } else image.hidden = true;
     };
     image.addEventListener("error", showFallback);
     if (image.hasAttribute("src") && image.complete && image.naturalWidth === 0) showFallback();
@@ -51,24 +50,28 @@ function mountHomeHero(hero: HTMLElement): void {
 
   function warmImages(center: number): void {
     const nearby = new Set([center, (center - 1 + slides.length) % slides.length, (center + 1) % slides.length]);
-    backgrounds.forEach((background, position) => background.toggleAttribute("data-home-hero-warm", nearby.has(position)));
+    backgrounds.forEach((background, position) =>
+      background.toggleAttribute("data-home-hero-warm", nearby.has(position)),
+    );
     // A slide's image is its backdrop, or its own frame when the Post shows the whole image.
-    slides.forEach((slide, position) => [backgrounds[position], slide].forEach(holder => {
-      const image = holder?.querySelector<HTMLImageElement>("[data-home-hero-image]");
-      if (!image) return;
-      image.loading = nearby.has(position) ? "eager" : "lazy";
-      const source = image.dataset.homeHeroSrc;
-      if (nearby.has(position) && source && !image.hasAttribute("src")) {
-        if (image.dataset.homeHeroSrcset) {
-          image.sizes = image.dataset.homeHeroSizes ?? "100vw";
-          image.srcset = image.dataset.homeHeroSrcset;
-          delete image.dataset.homeHeroSrcset;
-          delete image.dataset.homeHeroSizes;
+    slides.forEach((slide, position) =>
+      [backgrounds[position], slide].forEach((holder) => {
+        const image = holder?.querySelector<HTMLImageElement>("[data-home-hero-image]");
+        if (!image) return;
+        image.loading = nearby.has(position) ? "eager" : "lazy";
+        const source = image.dataset.homeHeroSrc;
+        if (nearby.has(position) && source && !image.hasAttribute("src")) {
+          if (image.dataset.homeHeroSrcset) {
+            image.sizes = image.dataset.homeHeroSizes ?? "100vw";
+            image.srcset = image.dataset.homeHeroSrcset;
+            delete image.dataset.homeHeroSrcset;
+            delete image.dataset.homeHeroSizes;
+          }
+          delete image.dataset.homeHeroSrc;
+          image.src = source;
         }
-        delete image.dataset.homeHeroSrc;
-        image.src = source;
-      }
-    }));
+      }),
+    );
   }
 
   function stopTimer(): void {
@@ -92,25 +95,46 @@ function mountHomeHero(hero: HTMLElement): void {
       slide.hidden = position !== index;
       slide.inert = position !== index;
     });
-    backgrounds.forEach((background, position) => { background.hidden = position !== index; });
+    backgrounds.forEach((background, position) => {
+      background.hidden = position !== index;
+    });
     ui.count.textContent = `${index + 1} / ${slides.length}`;
     // Automatic rotation does not repeatedly interrupt screen-reader output.
     if (announce) ui.status.textContent = `${index + 1} of ${slides.length}: ${slides[index].dataset.title}`;
     schedule();
   }
 
-  previous.addEventListener("click", () => { paused = true; show(index - 1, true); });
-  next.addEventListener("click", () => { paused = true; show(index + 1, true); });
-  pause.addEventListener("pointerdown", () => { pauseBeforePointerFocus = paused; });
-  pause.addEventListener("pointercancel", () => { pauseBeforePointerFocus = undefined; });
+  previous.addEventListener("click", () => {
+    paused = true;
+    show(index - 1, true);
+  });
+  next.addEventListener("click", () => {
+    paused = true;
+    show(index + 1, true);
+  });
+  pause.addEventListener("pointerdown", () => {
+    pauseBeforePointerFocus = paused;
+  });
+  pause.addEventListener("pointercancel", () => {
+    pauseBeforePointerFocus = undefined;
+  });
   pause.addEventListener("click", (event) => {
-    paused = !(event.detail > 0 ? pauseBeforePointerFocus ?? paused : paused);
+    paused = !(event.detail > 0 ? (pauseBeforePointerFocus ?? paused) : paused);
     pauseBeforePointerFocus = undefined;
     schedule();
   });
-  hero.addEventListener("focusin", () => { paused = true; schedule(); });
-  hero.addEventListener("mouseenter", () => { hovered = true; schedule(); });
-  hero.addEventListener("mouseleave", () => { hovered = false; schedule(); });
+  hero.addEventListener("focusin", () => {
+    paused = true;
+    schedule();
+  });
+  hero.addEventListener("mouseenter", () => {
+    hovered = true;
+    schedule();
+  });
+  hero.addEventListener("mouseleave", () => {
+    hovered = false;
+    schedule();
+  });
   hero.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     // Keep focus on the control; changing a focused slide would hide its link.

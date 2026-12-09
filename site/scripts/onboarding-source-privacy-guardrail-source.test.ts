@@ -72,38 +72,47 @@ describe("onboarding source privacy", () => {
   }
 
   it("rejects a rephrased snapshot even when its email uses an example domain", () => {
-    const root = fixture(register,
+    const root = fixture(
+      register,
       "# Sources\n\n## Current snapshots\n\n" +
-      "| C-99 | Contact alex@example.com | Hiring manager | High |\n" +
-      "\n## Manager-supplied facts\n");
+        "| C-99 | Contact alex@example.com | Hiring manager | High |\n" +
+        "\n## Manager-supplied facts\n",
+    );
     const result = scan(root);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`${register}:5:`);
   });
 
-  it.each(["editor-a@example.invalid", `unlisted-fixture@${"njpbs@montclair.edu".split("@")[1]}`])("rejects an unlisted individual email in the shared guide (%#)", address => {
-    const root = fixture(guide, `# First session\n\nJane Doe (${address}).\n`);
-    const result = scan(root);
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`${guide}:3:`);
-    expect(result.stderr).toContain("[email]");
-    expect(result.stderr).not.toContain(address);
-  });
+  it.each(["editor-a@example.invalid", `unlisted-fixture@${"njpbs@montclair.edu".split("@")[1]}`])(
+    "rejects an unlisted individual email in the shared guide (%#)",
+    (address) => {
+      const root = fixture(guide, `# First session\n\nJane Doe (${address}).\n`);
+      const result = scan(root);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`${guide}:3:`);
+      expect(result.stderr).toContain("[email]");
+      expect(result.stderr).not.toContain(address);
+    },
+  );
 
   it("allows organizational facts, institutional contacts and guide examples", () => {
-    const root = fixture(guide,
+    const root = fixture(
+      guide,
       "# First session\n\nContact njpbs@montclair.edu or user-0c949380b2@example.org.\n" +
-      "Publish starts a public build. Cloudflare reports requests.\n" +
-      "Publishing begins at the top of the hour. Upload starts at 0 percent.\n" +
-      "Rendering starts with 2 amendments.\n" +
-      "Monitoring starts 24/7. Playback starts at 25/1.\n" +
-      "Wait for the verification email to arrive.\n" +
-      "The tutorial chooses Sue Super (sue@example.org).\n");
+        "Publish starts a public build. Cloudflare reports requests.\n" +
+        "Publishing begins at the top of the hour. Upload starts at 0 percent.\n" +
+        "Rendering starts with 2 amendments.\n" +
+        "Monitoring starts 24/7. Playback starts at 25/1.\n" +
+        "Wait for the verification email to arrive.\n" +
+        "The tutorial chooses Sue Super (sue@example.org).\n",
+    );
     mkdirSync(dirname(join(root, register)), { recursive: true });
-    writeFileSync(join(root, register),
+    writeFileSync(
+      join(root, register),
       "# Sources\n\n## Current snapshots\n\n" +
-      "| C-02 | The Aug. 30 Workday view showed open NJ PBS roles. | Workday | Talent Acquisition | High |\n" +
-      "\n## Manager-supplied facts\n");
+        "| C-02 | The Aug. 30 Workday view showed open NJ PBS roles. | Workday | Talent Acquisition | High |\n" +
+        "\n## Manager-supplied facts\n",
+    );
     const result = scan(root);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("Checked 2 shared onboarding and guide sources");
@@ -118,10 +127,12 @@ describe("onboarding source privacy", () => {
   });
 
   it("allows scheduled product prose and synthetic example subdomains in guides", () => {
-    const root = fixture(guide,
+    const root = fixture(
+      guide,
       "# First session\n\nPlayback starts at 10:30. Boardwalk starts tomorrow.\n" +
-      "Publishing will start Sept. 8. Upload is starting next week.\n" +
-      "Contact sue@training.example.org or alex@staff.training.example.com.\n");
+        "Publishing will start Sept. 8. Upload is starting next week.\n" +
+        "Contact sue@training.example.org or alex@staff.training.example.com.\n",
+    );
     const result = scan(root);
     expect(result.status, result.stderr).toBe(0);
   });

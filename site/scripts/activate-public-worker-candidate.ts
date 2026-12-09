@@ -22,22 +22,25 @@ import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-cre
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
 const requireModule = createRequire(import.meta.url);
-const { assertPublicationTarget, publicationTarget } = requireModule("../../functions/lib/publication-target.js") as
-  typeof import("../../functions/lib/publication-target");
+const { assertPublicationTarget, publicationTarget } = requireModule(
+  "../../functions/lib/publication-target.js",
+) as typeof import("../../functions/lib/publication-target");
 const { projectPublicDeploymentRestoreReceipt } = requireModule("../../functions/lib/public-deployment.js") as {
-  projectPublicDeploymentRestoreReceipt(value: unknown): Record<string, unknown> };
-const bootstrapOperatorModule = requireModule(
-  "../../scripts/bootstrap-public-deployment.cjs",
-) as {
+  projectPublicDeploymentRestoreReceipt(value: unknown): Record<string, unknown>;
+};
+const bootstrapOperatorModule = requireModule("../../scripts/bootstrap-public-deployment.cjs") as {
   parseCloudflareToken(value: string): string;
 };
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
-  verifyNoBuildPostPublicRoute(input: { firestore: Firestore; candidate: PublicWorkerCandidate; target?: PublicationTarget;
-    headers?: Record<string, string> }): Promise<void> };
+  verifyNoBuildPostPublicRoute(input: {
+    firestore: Firestore;
+    candidate: PublicWorkerCandidate;
+    target?: PublicationTarget;
+    headers?: Record<string, string>;
+  }): Promise<void>;
+};
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
-const coordinatorModule = requireModule(
-  "../../functions/lib/public-deployment-coordinator.js",
-) as {
+const coordinatorModule = requireModule("../../functions/lib/public-deployment-coordinator.js") as {
   acquirePublicDeploymentLease(input: {
     firestore: Firestore;
     buildBatchId: string;
@@ -45,12 +48,16 @@ const coordinatorModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<LeaseAcquisition>;
-  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "sent" | "unrecorded" | "not-held">;
-  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"unsent" | "sent" | "absent">;
+  claimPublicDeploymentWrite(input: {
+    firestore: Firestore;
+    lease: PublicDeploymentLease;
+  }): Promise<"claimed" | "sent" | "unrecorded" | "not-held">;
+  readPublicDeploymentWrite(input: {
+    firestore: Firestore;
+    lease: PublicDeploymentLease;
+  }): Promise<"unsent" | "sent" | "absent">;
 };
-const activationEvidenceModule = requireModule(
-  "../../functions/lib/public-worker-activation.js",
-) as {
+const activationEvidenceModule = requireModule("../../functions/lib/public-worker-activation.js") as {
   planPublicWorkerActivationEvidence(input: {
     lease: PublicDeploymentLease;
     candidate: PublicWorkerCandidate;
@@ -59,17 +66,18 @@ const activationEvidenceModule = requireModule(
     target?: PublicationTarget;
   }): ActivationEvidence;
 };
-const { publicDeploymentCloudflareEvidenceDigest, checkPublicDeploymentRefusal, publicDeploymentRefusalEvidence, PublicDeploymentRefusal } = requireModule(
-  "../../functions/lib/public-deployment-cloudflare.js",
-) as {
+const {
+  publicDeploymentCloudflareEvidenceDigest,
+  checkPublicDeploymentRefusal,
+  publicDeploymentRefusalEvidence,
+  PublicDeploymentRefusal,
+} = requireModule("../../functions/lib/public-deployment-cloudflare.js") as {
   publicDeploymentCloudflareEvidenceDigest(evidence: ActivationEvidence, buildBatchId: string): string;
   checkPublicDeploymentRefusal(input: { url: string; method: string; status: number; body: unknown }): void;
   publicDeploymentRefusalEvidence(buildBatchId: string): ActivationEvidence;
   PublicDeploymentRefusal: new (message: string) => Error;
 };
-const outcomeStoreModule = requireModule(
-  "../../functions/lib/public-deployment-outcome-store.js",
-) as {
+const outcomeStoreModule = requireModule("../../functions/lib/public-deployment-outcome-store.js") as {
   PublicDeploymentTerminalEvidenceError: new (message: string) => Error;
   settlePublicDeploymentOutcome(input: {
     firestore: Firestore;
@@ -84,7 +92,8 @@ const outcomeStoreModule = requireModule(
 const { parseCloudflareToken } = bootstrapOperatorModule;
 const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
-const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
+const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } =
+  outcomeStoreModule;
 
 const UPLOAD_ONLY_DEPLOY_COMMAND = "npx wrangler versions upload --config workers/wrangler.jsonc";
 export const PUBLICATION_PROBE_ORIGIN = "https://njpbs.org";
@@ -93,8 +102,7 @@ export const PUBLICATION_PROBE_PATH = "/_publication.json";
 export const PUBLICATION_ORIGIN_HEADER = "x-njpbs-publication-origin";
 export const PUBLICATION_ORIGIN_VALUE = PUBLIC_WORKER_NAME;
 const CLOUDFLARE_TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
-const CLOUDFLARE_UUID =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const CLOUDFLARE_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const MAX_CLOUDFLARE_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 interface PublicDeploymentLease {
@@ -197,9 +205,9 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function exactArray(value: unknown, expected: string[]): boolean {
-  return Array.isArray(value) &&
-    value.length === expected.length &&
-    value.every((entry, index) => entry === expected[index]);
+  return (
+    Array.isArray(value) && value.length === expected.length && value.every((entry, index) => entry === expected[index])
+  );
 }
 
 /** Production keeps its fixed Worker; a development target names only its own. */
@@ -210,18 +218,11 @@ export function publicWorkerTarget(target?: PublicationTarget): PublicationTarge
 export function assertPublicWorkerIdentity(response: unknown, target?: PublicationTarget): string {
   const { workerName } = publicWorkerTarget(target);
   const workerTag = publicWorkerTag();
-  if (
-    !plainObject(response) ||
-    response.success !== true ||
-    !Array.isArray(response.result)
-  ) {
+  if (!plainObject(response) || response.success !== true || !Array.isArray(response.result)) {
     operatorError("The Cloudflare Worker list response is invalid");
   }
   const matches = response.result.filter(
-    (worker) =>
-      plainObject(worker) &&
-      worker.id === workerName &&
-      worker.tag === workerTag,
+    (worker) => plainObject(worker) && worker.id === workerName && worker.tag === workerTag,
   );
   if (matches.length !== 1) {
     operatorError("The Cloudflare Worker identity is invalid");
@@ -229,10 +230,7 @@ export function assertPublicWorkerIdentity(response: unknown, target?: Publicati
   return workerTag;
 }
 
-export function assertUploadOnlyProductionTrigger(
-  response: unknown,
-  expectedWorkerTag: string,
-): string {
+export function assertUploadOnlyProductionTrigger(response: unknown, expectedWorkerTag: string): string {
   if (
     expectedWorkerTag !== publicWorkerTag() ||
     !plainObject(response) ||
@@ -260,24 +258,37 @@ export function assertUploadOnlyProductionTrigger(
 
 /** The dev Worker has no Workers Builds trigger; any trigger could deploy it
  * outside the lease, so development activation refuses one. */
-export function assertPublicWorkerTriggers(response: unknown, expectedWorkerTag: string, target?: PublicationTarget): void {
+export function assertPublicWorkerTriggers(
+  response: unknown,
+  expectedWorkerTag: string,
+  target?: PublicationTarget,
+): void {
   if (publicWorkerTarget(target).environment === "production") {
     assertUploadOnlyProductionTrigger(response, expectedWorkerTag);
     return;
   }
-  if (expectedWorkerTag !== publicWorkerTag() || !plainObject(response) || response.success !== true ||
-      !Array.isArray(response.result) || response.result.length !== 0) {
+  if (
+    expectedWorkerTag !== publicWorkerTag() ||
+    !plainObject(response) ||
+    response.success !== true ||
+    !Array.isArray(response.result) ||
+    response.result.length !== 0
+  ) {
     operatorError("The Cloudflare development Worker has a build trigger");
   }
 }
 
 /** Development reads its Access-protected origin; production never sends Access credentials. */
-export function publicationReadAccess(target: PublicationTarget, access?: PublicationAccess): PublicationAccess | undefined {
+export function publicationReadAccess(
+  target: PublicationTarget,
+  access?: PublicationAccess,
+): PublicationAccess | undefined {
   if (publicWorkerTarget(target).environment === "production") {
     if (access !== undefined) operatorError("Production publication reads refuse Access credentials");
     return undefined;
   }
-  if (!access?.clientId?.trim() || !access.clientSecret?.trim()) operatorError("Development publication reads require Access credentials");
+  if (!access?.clientId?.trim() || !access.clientSecret?.trim())
+    operatorError("Development publication reads require Access credentials");
   return access;
 }
 
@@ -286,18 +297,24 @@ export function publicationReadHeaders(access?: PublicationAccess): Record<strin
 }
 
 /** A dev route or custom domain would serve a new version outside the staff gateway. */
-export async function assertDevelopmentWorkerPrivate(target: PublicationTarget, requestJson: RequestJson, token: string): Promise<void> {
+export async function assertDevelopmentWorkerPrivate(
+  target: PublicationTarget,
+  requestJson: RequestJson,
+  token: string,
+): Promise<void> {
   if (publicWorkerTarget(target).environment !== "development") return;
-  await verifyDevPublicWorkerPrivate(async (pathname: string) => {
-    const response = await requestJson({ url: cloudflareApiUrl(pathname), method: "GET", token });
-    if (!plainObject(response) || response.success !== true) operatorError("The Cloudflare API response is invalid");
-    return response.result;
-  }, undefined, cloudflareAccount());
+  await verifyDevPublicWorkerPrivate(
+    async (pathname: string) => {
+      const response = await requestJson({ url: cloudflareApiUrl(pathname), method: "GET", token });
+      if (!plainObject(response) || response.success !== true) operatorError("The Cloudflare API response is invalid");
+      return response.result;
+    },
+    undefined,
+    cloudflareAccount(),
+  );
 }
 
-export function assertProductionWorkerSubdomainDisabled(
-  response: unknown,
-): void {
+export function assertProductionWorkerSubdomainDisabled(response: unknown): void {
   if (
     !plainObject(response) ||
     response.success !== true ||
@@ -326,11 +343,9 @@ export function activeDeployment(response: unknown): unknown {
   return response.result.deployments[0];
 }
 
-function candidateMatchesPrepared(
-  candidate: PublicWorkerCandidate,
-  prepared: PreparedPublicWorkerArtifact,
-): boolean {
-  return candidate.buildBatchId === prepared.buildBatchId &&
+function candidateMatchesPrepared(candidate: PublicWorkerCandidate, prepared: PreparedPublicWorkerArtifact): boolean {
+  return (
+    candidate.buildBatchId === prepared.buildBatchId &&
     candidate.generation === prepared.generation &&
     candidate.commitSha === prepared.commitSha &&
     candidate.artifactDigest === prepared.artifactDigest &&
@@ -338,7 +353,8 @@ function candidateMatchesPrepared(
     candidate.publicationReceiptDigest === prepared.publicationReceiptDigest &&
     candidate.mediaManifestDigest === prepared.mediaManifestDigest &&
     candidate.artifactFileCount === prepared.artifactFileCount &&
-    candidate.artifactBytes === prepared.artifactBytes;
+    candidate.artifactBytes === prepared.artifactBytes
+  );
 }
 
 /** The request got no answer: whether it took effect is unknown. */
@@ -355,19 +371,27 @@ const ASK_AGAIN_MS = 1_000;
 // header value, so only the error name and provider code are kept.
 function unansweredReason(error: unknown): string | null {
   if (!(error instanceof Error)) return null;
-  const cause = error.cause instanceof Error ? error.cause as Error & { code?: unknown } : undefined;
+  const cause = error.cause instanceof Error ? (error.cause as Error & { code?: unknown }) : undefined;
   if (error.name === "TimeoutError" || error.name === "AbortError") return error.name;
-  if (error.name !== "TypeError" || !["fetch failed", "terminated"].includes(error.message) ||
-      cause?.message === "unexpected redirect") return null;
-  return `${error.message} (${typeof cause?.code === "string" ? cause.code : cause?.name ?? "no code"})`;
+  if (
+    error.name !== "TypeError" ||
+    !["fetch failed", "terminated"].includes(error.message) ||
+    cause?.message === "unexpected redirect"
+  )
+    return null;
+  return `${error.message} (${typeof cause?.code === "string" ? cause.code : (cause?.name ?? "no code")})`;
 }
 
 async function answered<T>(label: string, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof PublicWorkerActivationOperatorError || error instanceof UnansweredRequestError ||
-        error instanceof PublicDeploymentRefusal) throw error;
+    if (
+      error instanceof PublicWorkerActivationOperatorError ||
+      error instanceof UnansweredRequestError ||
+      error instanceof PublicDeploymentRefusal
+    )
+      throw error;
     const reason = unansweredReason(error);
     if (reason) throw new UnansweredRequestError(`${label} did not complete: ${reason}`);
     operatorError(`${label} did not complete`);
@@ -387,16 +411,14 @@ async function readUntilAnswered<T>(firstAttemptMs: number, read: (signal?: Abor
     } catch (error) {
       if (!(error instanceof UnansweredRequestError)) throw error;
       reportActivationFault(`asking again after attempt ${attempt + 1}`, error);
-      await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
+      await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
     }
   }
 }
 
 /** A read is asked again until Cloudflare answers. A write is sent once and
  * waits for its answer; its caller reads the resulting state. */
-export async function requestCloudflareJson(
-  request: CloudflareRequest,
-): Promise<unknown> {
+export async function requestCloudflareJson(request: CloudflareRequest): Promise<unknown> {
   const attempt = (signal?: AbortSignal) => sendCloudflareRequest(request, signal);
   return request.method === "GET" ? readUntilAnswered(15_000, attempt) : attempt();
 }
@@ -409,13 +431,9 @@ async function sendCloudflareRequest(request: CloudflareRequest, signal?: AbortS
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${request.token}`,
-        ...(request.body === undefined
-          ? {}
-          : { "Content-Type": "application/json" }),
+        ...(request.body === undefined ? {} : { "Content-Type": "application/json" }),
       },
-      body: request.body === undefined
-        ? undefined
-        : JSON.stringify(request.body),
+      body: request.body === undefined ? undefined : JSON.stringify(request.body),
       redirect: "error",
       signal,
     });
@@ -448,34 +466,30 @@ function publicationOriginValue(url: string): string {
   return new URL(url).origin === development.origin ? development.workerName : PUBLICATION_ORIGIN_VALUE;
 }
 
-export async function requestPublicPublicationReceipt(
-  url: string,
-  access?: PublicationAccess,
-): Promise<string> {
+export async function requestPublicPublicationReceipt(url: string, access?: PublicationAccess): Promise<string> {
   const label = "The public publication receipt request";
-  const body = await readUntilAnswered(10_000, signal => answered(label, async () => {
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        "Cache-Control": "no-cache",
-        ...(access ? { "CF-Access-Client-Id": access.clientId, "CF-Access-Client-Secret": access.clientSecret } : {}),
-      },
-      redirect: "error",
-      signal,
-    });
-    if (
-      !response.ok ||
-      response.headers.get(PUBLICATION_ORIGIN_HEADER) !==
-        publicationOriginValue(url) ||
-      !response.headers.get("content-type")?.toLowerCase().startsWith(
-        "application/json",
-      )
-    ) {
-      operatorError(`The public publication receipt response is invalid (HTTP ${response.status})`);
-    }
-    return response.text();
-  }));
+  const body = await readUntilAnswered(10_000, (signal) =>
+    answered(label, async () => {
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "Cache-Control": "no-cache",
+          ...(access ? { "CF-Access-Client-Id": access.clientId, "CF-Access-Client-Secret": access.clientSecret } : {}),
+        },
+        redirect: "error",
+        signal,
+      });
+      if (
+        !response.ok ||
+        response.headers.get(PUBLICATION_ORIGIN_HEADER) !== publicationOriginValue(url) ||
+        !response.headers.get("content-type")?.toLowerCase().startsWith("application/json")
+      ) {
+        operatorError(`The public publication receipt response is invalid (HTTP ${response.status})`);
+      }
+      return response.text();
+    }),
+  );
   if (Buffer.byteLength(body, "utf8") > MAX_PUBLICATION_RECEIPT_BYTES) {
     operatorError("The public publication receipt response is invalid");
   }
@@ -509,15 +523,16 @@ async function settleWithFallback({
       });
       // A competing owner may have settled while the first request failed.
       // A terminal success must still match the caller's original evidence.
-      if (fallback.outcome === "deployed" &&
-        fallback.receipt?.cloudflareEvidenceDigest !== publicDeploymentCloudflareEvidenceDigest(evidence, lease.buildBatchId)) {
+      if (
+        fallback.outcome === "deployed" &&
+        fallback.receipt?.cloudflareEvidenceDigest !==
+          publicDeploymentCloudflareEvidenceDigest(evidence, lease.buildBatchId)
+      ) {
         throw new PublicDeploymentTerminalEvidenceError("The public deployment terminal receipt is invalid");
       }
       return fallback;
     } catch {
-      operatorError(
-        "The active public deployment outcome is ambiguous; reconciliation is required",
-      );
+      operatorError("The active public deployment outcome is ambiguous; reconciliation is required");
     }
   }
 }
@@ -528,12 +543,17 @@ export async function runPublicWorkerActivationOperator(
 ): Promise<ActivationResult> {
   const acquire = input.acquireLeaseFn ?? acquirePublicDeploymentLease;
   let supersededReconciling: unknown;
-  const acquireLeaseFn: AcquireLease = async request => {
+  const acquireLeaseFn: AcquireLease = async (request) => {
     const acquisition = await acquire(request);
     if (acquisition.outcome === "acquired" && acquisition.supersededReconciling !== undefined) {
       supersededReconciling = acquisition.supersededReconciling;
-      console.error(JSON.stringify({ event: "public_deployment_reconciling_superseded",
-        supersededBy: request.buildBatchId, ...(acquisition.supersededReconciling as object) }));
+      console.error(
+        JSON.stringify({
+          event: "public_deployment_reconciling_superseded",
+          supersededBy: request.buildBatchId,
+          ...(acquisition.supersededReconciling as object),
+        }),
+      );
     }
     return acquisition;
   };
@@ -587,7 +607,7 @@ async function activateOnce({
   const owned = { ...(runtime ? { runtime } : {}), ...(target ? { target: selected } : {}) };
   const prepared = assertPreparedPublicWorkerArtifact(preparedArtifact);
 
-  const settleOwned: SettleOutcome = input => settleOutcomeFn({ ...input, ...owned });
+  const settleOwned: SettleOutcome = (input) => settleOutcomeFn({ ...input, ...owned });
   const workerResponse = await requestJson({
     url: workerApiPath("/workers/scripts"),
     method: "GET",
@@ -605,7 +625,11 @@ async function activateOnce({
   // Before the lease: a failed write leaves nothing held. An intent for a
   // batch that is already terminal is never read.
   if (switchPublisher) {
-    await recordPublisherSwitchIntent({ firestore, buildBatchId: prepared.buildBatchId, commitSha: prepared.commitSha });
+    await recordPublisherSwitchIntent({
+      firestore,
+      buildBatchId: prepared.buildBatchId,
+      commitSha: prepared.commitSha,
+    });
   }
   const acquisition = await acquireLeaseFn({
     firestore,
@@ -637,7 +661,12 @@ async function activateOnce({
   // write after that would put an older version back.
   const leaseStillHeld = async (): Promise<boolean> => {
     try {
-      const held = await acquireLeaseFn({ firestore, buildBatchId: prepared.buildBatchId, commitSha: prepared.commitSha, ...owned });
+      const held = await acquireLeaseFn({
+        firestore,
+        buildBatchId: prepared.buildBatchId,
+        commitSha: prepared.commitSha,
+        ...owned,
+      });
       return held.outcome === "acquired" && isDeepStrictEqual(held.lease, lease);
     } catch (error) {
       reportActivationFault("lease before the deployment write", error);
@@ -654,10 +683,10 @@ async function activateOnce({
   const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : "unsent";
   let claimed = false;
   const claimWrite = async (): Promise<boolean> => {
-    if (!await leaseStillHeld()) return false;
+    if (!(await leaseStillHeld())) return false;
     if (claimed) return true;
     try {
-      claimed = await claimWriteFn({ firestore, lease }) === "claimed";
+      claimed = (await claimWriteFn({ firestore, lease })) === "claimed";
     } catch (error) {
       reportActivationFault("deployment write record", error);
     }
@@ -674,9 +703,7 @@ async function activateOnce({
       });
       assertPublicWorkerTriggers(preDeployTriggerResponse, workerTag, selected);
       const subdomainResponse = await requestJson({
-        url: workerApiPath(
-          `/workers/scripts/${selected.workerName}/subdomain`,
-        ),
+        url: workerApiPath(`/workers/scripts/${selected.workerName}/subdomain`),
         method: "POST",
         token: cloudflareApiToken,
         body: { enabled: false, previews_enabled: false },
@@ -685,11 +712,13 @@ async function activateOnce({
       // The write's answer is not the setting: read the subdomain back before the deployment write.
       // Development reads it in its private check below.
       if (publicWorkerTarget(selected).environment !== "development") {
-        assertProductionWorkerSubdomainDisabled(await requestJson({
-          url: workerApiPath(`/workers/scripts/${selected.workerName}/subdomain`),
-          method: "GET",
-          token: cloudflareApiToken,
-        }));
+        assertProductionWorkerSubdomainDisabled(
+          await requestJson({
+            url: workerApiPath(`/workers/scripts/${selected.workerName}/subdomain`),
+            method: "GET",
+            token: cloudflareApiToken,
+          }),
+        );
       }
       await assertDevelopmentWorkerPrivate(selected, requestJson, cloudflareApiToken);
     } catch (error) {
@@ -703,9 +732,17 @@ async function activateOnce({
     }
     for (let refused = true; refused;) {
       refused = false;
-      if (!await claimWrite()) {
-        reportActivationFault("deployment write", new Error("The lease is no longer held or its write is recorded; nothing was written"));
-        return settleWithFallback({ firestore, lease, evidence: { action: "reconcile" }, settleOutcomeFn: settleOwned });
+      if (!(await claimWrite())) {
+        reportActivationFault(
+          "deployment write",
+          new Error("The lease is no longer held or its write is recorded; nothing was written"),
+        );
+        return settleWithFallback({
+          firestore,
+          lease,
+          evidence: { action: "reconcile" },
+          settleOutcomeFn: settleOwned,
+        });
       }
       try {
         const writeResponse = await requestJson({
@@ -714,10 +751,12 @@ async function activateOnce({
           token: cloudflareApiToken,
           body: {
             strategy: "percentage",
-            versions: [{
-              version_id: candidate.workerVersionId,
-              percentage: 100,
-            }],
+            versions: [
+              {
+                version_id: candidate.workerVersionId,
+                percentage: 100,
+              },
+            ],
           },
         });
         if (!responseSucceeded(writeResponse)) {
@@ -738,7 +777,7 @@ async function activateOnce({
           return settleWithFallback({ firestore, lease, evidence, settleOutcomeFn: settleOwned });
         }
         refused = error instanceof RefusedRequestError;
-        if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
+        if (refused) await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
       }
     }
     deploymentResponse = await readDeployments();
@@ -762,8 +801,11 @@ async function activateOnce({
         reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
         evidence = { action: "reconcile" };
       } else {
-        await verifyNoBuildPostPublicRoute({ firestore, candidate,
-          ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}) });
+        await verifyNoBuildPostPublicRoute({
+          firestore,
+          candidate,
+          ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}),
+        });
       }
     } catch (error) {
       reportActivationFault("public readback", error);
@@ -796,17 +838,19 @@ async function activateOnce({
 
 /** The operator settles a fault as "reconcile"; this names it in the log. */
 export function reportActivationFault(step: string, error: unknown): void {
-  console.error(JSON.stringify({ event: "public_activation_fault", step, message: error instanceof Error ? error.message : "unknown" }));
+  console.error(
+    JSON.stringify({
+      event: "public_activation_fault",
+      step,
+      message: error instanceof Error ? error.message : "unknown",
+    }),
+  );
 }
 
-export function projectActivationOperatorResult(
-  value: unknown,
-): Record<string, unknown> {
+export function projectActivationOperatorResult(value: unknown): Record<string, unknown> {
   if (
     !plainObject(value) ||
-    !["deployed", "reconciling", "busy", "superseded", "failed"].includes(
-      String(value.outcome),
-    ) ||
+    !["deployed", "reconciling", "busy", "superseded", "failed"].includes(String(value.outcome)) ||
     typeof value.idempotent !== "boolean"
   ) {
     operatorError("The public Worker activation result is invalid");
@@ -816,13 +860,7 @@ export function projectActivationOperatorResult(
     idempotent: value.idempotent,
   };
   if (plainObject(value.receipt)) {
-    for (const field of [
-      "buildBatchId",
-      "generation",
-      "commitSha",
-      "deploymentId",
-      "versionId",
-    ]) {
+    for (const field of ["buildBatchId", "generation", "commitSha", "deploymentId", "versionId"]) {
       if (value.receipt[field] !== undefined) {
         projected[field] = value.receipt[field];
       }
@@ -833,24 +871,33 @@ export function projectActivationOperatorResult(
   }
   const superseded = value.supersededReconciling;
   if (plainObject(superseded)) {
-    projected.supersededReconciling = { buildBatchId: superseded.buildBatchId, generation: superseded.generation,
-      commitSha: superseded.commitSha, reconcilingAt: superseded.reconcilingAt };
+    projected.supersededReconciling = {
+      buildBatchId: superseded.buildBatchId,
+      generation: superseded.generation,
+      commitSha: superseded.commitSha,
+      reconcilingAt: superseded.reconcilingAt,
+    };
   }
   return projected;
 }
 
-export function parseApplyArguments(args: string[]): { preparedArtifactPath: string; cloudflare: boolean } |
-  { buildBatchId: string; predecessorBuildBatchId: string } {
-  if (args.length === 3 && args[0] === "--restore-predecessor" &&
-      /^[A-Za-z0-9._:-]{1,128}$/.test(args[1]) && /^[A-Za-z0-9._:-]{1,128}$/.test(args[2]) &&
-      ![args[1], args[2]].some(value => value === "." || value === ".." || /^__.*__$/.test(value))) {
+export function parseApplyArguments(
+  args: string[],
+): { preparedArtifactPath: string; cloudflare: boolean } | { buildBatchId: string; predecessorBuildBatchId: string } {
+  if (
+    args.length === 3 &&
+    args[0] === "--restore-predecessor" &&
+    /^[A-Za-z0-9._:-]{1,128}$/.test(args[1]) &&
+    /^[A-Za-z0-9._:-]{1,128}$/.test(args[2]) &&
+    ![args[1], args[2]].some((value) => value === "." || value === ".." || /^__.*__$/.test(value))
+  ) {
     return { buildBatchId: args[1], predecessorBuildBatchId: args[2] };
   }
   if (
     ![2, 3].includes(args.length) ||
     args[0] !== "--apply" ||
     !path.isAbsolute(args[1]) ||
-    args.length === 3 && args[2] !== "--cloudflare"
+    (args.length === 3 && args[2] !== "--cloudflare")
   ) {
     operatorError(
       "Usage: activate:public-worker-candidate --apply <absolute-prepared-artifact-path> [--cloudflare] or --restore-predecessor <leased-build-batch-id> <predecessor-build-batch-id>",
@@ -883,9 +930,7 @@ function controlledErrorMessage(error: unknown): string {
   return "The operation failed; no unverified activation was settled";
 }
 
-export function assertProductionFirestoreRouting(
-  environment: NodeJS.ProcessEnv,
-): void {
+export function assertProductionFirestoreRouting(environment: NodeJS.ProcessEnv): void {
   if (Object.hasOwn(environment, "FIRESTORE_EMULATOR_HOST")) {
     operatorError("The Firestore emulator route is not allowed");
   }
@@ -894,7 +939,7 @@ export function assertProductionFirestoreRouting(
 export const RUNNER_RECONCILE_INTERVAL_MS = 30_000;
 type JournalJob = { queueId: string | null; commitSha: string | null; createdAt: string | null };
 const journalJob = (result: ActivationResult): JournalJob | null =>
-  plainObject(result.journal) ? result.journal as JournalJob : null;
+  plainObject(result.journal) ? (result.journal as JournalJob) : null;
 export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
 
 /** The release runner owns its lease until it settles: no publisher can
@@ -904,11 +949,19 @@ export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
  * The bound is checked only between attempts; it never ends a read. The run
  * ends with its last lease state, or the last attempt's error when that
  * attempt failed, and the rerun command. */
-export async function runRunnerActivation({ activate, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS,
-  log = line => process.stderr.write(`${line}\n`) }: {
+export async function runRunnerActivation({
+  activate,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now = Date.now,
+  intervalMs = RUNNER_RECONCILE_INTERVAL_MS,
+  boundMs = RUNNER_RECONCILE_BOUND_MS,
+  log = (line) => process.stderr.write(`${line}\n`),
+}: {
   activate: () => Promise<ActivationResult>;
-  sleep?: (ms: number) => Promise<unknown>; now?: () => number; intervalMs?: number; boundMs?: number;
+  sleep?: (ms: number) => Promise<unknown>;
+  now?: () => number;
+  intervalMs?: number;
+  boundMs?: number;
   log?: (line: string) => void;
 }): Promise<ActivationResult> {
   const deadline = now() + boundMs;
@@ -923,13 +976,15 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   let failed: unknown;
   // A lease refused while the publisher's journal holds a release job is
   // asked again; that job ends on its own (#1047).
-  const waiting = () => result.outcome === "reconciling" || result.outcome === "busy" && journalJob(result) !== null;
+  const waiting = () => result.outcome === "reconciling" || (result.outcome === "busy" && journalJob(result) !== null);
   while (waiting() && now() + intervalMs <= deadline) {
     const job = journalJob(result);
     if (job) {
       const created = Date.parse(job.createdAt ?? "");
-      log(`The lease waits: the publisher's journal holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}` +
-        (Number.isFinite(created) ? `, ${Math.round((now() - created) / 1000)} s old` : ""));
+      log(
+        `The lease waits: the publisher's journal holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}` +
+          (Number.isFinite(created) ? `, ${Math.round((now() - created) / 1000)} s old` : ""),
+      );
     }
     await sleep(intervalMs);
     try {
@@ -959,32 +1014,55 @@ export function activationTarget(environment: NodeJS.ProcessEnv): PublicationTar
 /** Development reads its private origin with one Access service token, given as JSON on its own descriptor. */
 export function parsePublicationAccess(raw: string): PublicationAccess {
   let value: unknown;
-  try { value = JSON.parse(raw); } catch { operatorError("The development Access credential is invalid"); }
-  if (!plainObject(value) || Object.keys(value).length !== 2 || typeof value.clientId !== "string" ||
-      typeof value.clientSecret !== "string") operatorError("The development Access credential is invalid");
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    operatorError("The development Access credential is invalid");
+  }
+  if (
+    !plainObject(value) ||
+    Object.keys(value).length !== 2 ||
+    typeof value.clientId !== "string" ||
+    typeof value.clientSecret !== "string"
+  )
+    operatorError("The development Access credential is invalid");
   return { clientId: value.clientId, clientSecret: value.clientSecret };
 }
 
 // The printed rerun command must survive a copy into a shell.
 const rerunArguments = (args: string[]): string =>
-  args.map(arg => /^[\w./:=@-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
+  args.map((arg) => (/^[\w./:=@-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`)).join(" ");
 
-function reportActivation(result: {
-  outcome: string; receipt?: Record<string, unknown>; journal?: unknown; reconcilingWrite?: unknown;
-  reconcilingBuildBatchId?: unknown;
-}, runner: boolean, args: string[], environment: string): void {
+function reportActivation(
+  result: {
+    outcome: string;
+    receipt?: Record<string, unknown>;
+    journal?: unknown;
+    reconcilingWrite?: unknown;
+    reconcilingBuildBatchId?: unknown;
+  },
+  runner: boolean,
+  args: string[],
+  environment: string,
+): void {
   process.stdout.write(`${JSON.stringify(projectActivationOperatorResult(result))}\n`);
   if (result.outcome === "busy" && (result.reconcilingWrite === "sent" || result.reconcilingWrite === "unknown")) {
     const held = typeof result.reconcilingBuildBatchId === "string" ? result.reconcilingBuildBatchId : "unknown batch";
-    process.stderr.write(`The public deployment lease is reconciling ${held} with a deployment write in state ${result.reconcilingWrite}. ` +
-      `Recheck with node scripts/check-release-drift.mjs ${environment}\n`);
+    process.stderr.write(
+      `The public deployment lease is reconciling ${held} with a deployment write in state ${result.reconcilingWrite}. ` +
+        `Recheck with node scripts/check-release-drift.mjs ${environment}\n`,
+    );
   } else if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
-    const job = plainObject(result.journal) ? result.journal as JournalJob : null;
-    process.stderr.write((job ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
-      : `The public deployment lease is still ${result.outcome}. `) +
-      `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
+    const job = plainObject(result.journal) ? (result.journal as JournalJob) : null;
+    process.stderr.write(
+      (job
+        ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
+        : `The public deployment lease is still ${result.outcome}. `) +
+        `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`,
+    );
   }
-  if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor)) process.exitCode = 2;
+  if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor))
+    process.exitCode = 2;
 }
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
@@ -999,9 +1077,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const cloudflareApiToken = parseCloudflareToken(readFileSync(3, "utf8"));
     // The account must belong to the target project.
     const serviceAccount = parseCmsPublicationFirebaseServiceAccount(readFileSync(4, "utf8"), target.projectId);
-    const publicationAccess = target.environment === "development"
-      ? parsePublicationAccess(readFileSync(5, "utf8")) : undefined;
-    const preparedArtifact = "preparedArtifactPath" in input ? await readPreparedArtifact(input.preparedArtifactPath) : undefined;
+    const publicationAccess =
+      target.environment === "development" ? parsePublicationAccess(readFileSync(5, "utf8")) : undefined;
+    const preparedArtifact =
+      "preparedArtifactPath" in input ? await readPreparedArtifact(input.preparedArtifactPath) : undefined;
     app = firebaseAdminRuntime.initializeApp(
       {
         credential: firebaseAdminRuntime.cert(serviceAccount),
@@ -1012,18 +1091,36 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const firestore = firebaseAdminRuntime.getFirestore(app);
     // Shared release records treat an absent target as production.
     const scoped = target.environment === "development" ? { target, publicationAccess } : {};
-    const runtime = "preparedArtifactPath" in input && input.cloudflare
-      ? { owner: "cloudflare" as const, release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha } : undefined;
-    const activate = () => runPublicWorkerActivationOperator({ firestore, cloudflareApiToken, preparedArtifact, ...scoped,
-      ...(runtime ? { switchPublisher: true, runtime } : {}) });
-    const result = !("preparedArtifactPath" in input) ? await (await import("./reconcile-public-worker-deployment")).restorePublicWorkerPredecessor({
-      firestore, cloudflareApiToken, ...input,
-    }) : runtime ? await runRunnerActivation({ activate }) : await activate();
+    const runtime =
+      "preparedArtifactPath" in input && input.cloudflare
+        ? { owner: "cloudflare" as const, release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha }
+        : undefined;
+    const activate = () =>
+      runPublicWorkerActivationOperator({
+        firestore,
+        cloudflareApiToken,
+        preparedArtifact,
+        ...scoped,
+        ...(runtime ? { switchPublisher: true, runtime } : {}),
+      });
+    const result = !("preparedArtifactPath" in input)
+      ? await (
+          await import("./reconcile-public-worker-deployment")
+        ).restorePublicWorkerPredecessor({
+          firestore,
+          cloudflareApiToken,
+          ...input,
+        })
+      : runtime
+        ? await runRunnerActivation({ activate })
+        : await activate();
     reportActivation(result, runtime !== undefined, args, target.environment);
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
     if (args.includes("--cloudflare")) {
-      process.stderr.write(`Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
+      process.stderr.write(
+        `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`,
+      );
     }
     process.exitCode = 1;
   } finally {

@@ -8,31 +8,25 @@ import { main as syncSchedule } from "./sync-schedule.mjs";
 import { isPublicOnlyBuild } from "../src/lib/build-target.ts";
 import { publicPostRenderEnvironment } from "./public-post-render-environment.ts";
 import { installRetainedPublicImages } from "./retained-public-images.ts";
-import {
-  resolveCmsContentMode,
-  resolvePublicArtifactBuildRequest,
-} from "../src/lib/cms-loader.ts";
+import { resolveCmsContentMode, resolvePublicArtifactBuildRequest } from "../src/lib/cms-loader.ts";
 import { preparePublicArtifactBundle } from "../src/lib/public-artifact-build.ts";
 import { retainPublicContext } from "../src/lib/retained-public-context.ts";
-import {
-  finalizePublicArtifactInventoryReceipt,
-} from "../src/lib/public-artifact-inventory.ts";
-import {
-  PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION,
-  readPublicArtifactBundle,
-} from "../src/lib/public-artifact-bundle.ts";
+import { finalizePublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory.ts";
+import { PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION, readPublicArtifactBundle } from "../src/lib/public-artifact-bundle.ts";
 
 const distDir = fileURLToPath(new URL("../dist", import.meta.url));
 const siteRoot = fileURLToPath(new URL("..", import.meta.url));
 
 function recordPublicBuildTiming(request, stage) {
   if (!request) return;
-  console.log(JSON.stringify({
-    event: "cms_public_build_timing",
-    buildBatchId: request.buildBatchId,
-    stage,
-    at: new Date().toISOString(),
-  }));
+  console.log(
+    JSON.stringify({
+      event: "cms_public_build_timing",
+      buildBatchId: request.buildBatchId,
+      stage,
+      at: new Date().toISOString(),
+    }),
+  );
 }
 
 function temporaryBuildEnvironment(env) {
@@ -127,11 +121,23 @@ export async function buildSearchIndex(directory = distDir) {
     throw new Error(`pagefind: could not read ${directory}: ${addErrors.join("; ")}`);
   }
 
-  const linked = JSON.parse(await readFile(path.join(directory, "search/content-links.json"), "utf8").catch(error => { if (error.code === "ENOENT") return "[]"; throw error; }));
+  const linked = JSON.parse(
+    await readFile(path.join(directory, "search/content-links.json"), "utf8").catch((error) => {
+      if (error.code === "ENOENT") return "[]";
+      throw error;
+    }),
+  );
   for (const record of linked) {
-    const { errors } = await index.addCustomRecord({ url: record.path, content: `${record.title} ${record.text}`,
+    const { errors } = await index.addCustomRecord({
+      url: record.path,
+      content: `${record.title} ${record.text}`,
       language: record.path.startsWith("/es/posts/") ? "es" : "en",
-      meta: { title: record.title, contentLinkUrl: record.contentLinkUrl, contentLinkNewTab: String(record.contentLinkNewTab !== false) } });
+      meta: {
+        title: record.title,
+        contentLinkUrl: record.contentLinkUrl,
+        contentLinkNewTab: String(record.contentLinkNewTab !== false),
+      },
+    });
     if (errors.length) throw new Error("The linked content search record is invalid");
   }
   const { errors: writeErrors } = await index.writeFiles({
@@ -155,11 +161,7 @@ export async function runBuild(env = process.env, programImageReaders) {
       await syncSchedule(env);
     }
 
-    const publicSettings = [
-      env.PUBLIC_BUILD_BATCH_ID,
-      env.PUBLIC_BUILD_COMMIT_SHA,
-      env.PUBLIC_ARTIFACT_INVENTORY_PATH,
-    ];
+    const publicSettings = [env.PUBLIC_BUILD_BATCH_ID, env.PUBLIC_BUILD_COMMIT_SHA, env.PUBLIC_ARTIFACT_INVENTORY_PATH];
     const publicSettingCount = publicSettings.filter(
       (value) => typeof value === "string" && value.trim() !== "",
     ).length;
@@ -176,13 +178,13 @@ export async function runBuild(env = process.env, programImageReaders) {
       if (isPublicOnlyBuild(env)) {
         throw new Error("Public artifact inventory requires the full published build");
       }
-      temporaryDirectory = await mkdtemp(
-        path.join(tmpdir(), "njpbs-public-artifact-"),
-      );
+      temporaryDirectory = await mkdtemp(path.join(tmpdir(), "njpbs-public-artifact-"));
       const frozenDev = env.CMS_DEPLOYMENT_ENVIRONMENT === "development" && env.CMS_DEV_FROZEN_BUILD === "1";
       const retainedBundle = env.PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH;
-      if (retainedBundle && env.PUBLIC_ARTIFACT_BATCH_MODE !== "background") throw new Error("Retained preparation requires a background build");
-      const bundlePath = retainedBundle || (frozenDev ? env.PUBLIC_ARTIFACT_BUNDLE_PATH : path.join(temporaryDirectory, "bundle.json"));
+      if (retainedBundle && env.PUBLIC_ARTIFACT_BATCH_MODE !== "background")
+        throw new Error("Retained preparation requires a background build");
+      const bundlePath =
+        retainedBundle || (frozenDev ? env.PUBLIC_ARTIFACT_BUNDLE_PATH : path.join(temporaryDirectory, "bundle.json"));
       if (!bundlePath || !path.isAbsolute(bundlePath)) throw new Error("Frozen dev bundle path is required");
       for (const [field, value] of Object.entries({
         PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
@@ -193,14 +195,11 @@ export async function runBuild(env = process.env, programImageReaders) {
       })) {
         environment.set(field, value);
       }
-      request = resolvePublicArtifactBuildRequest(
-        resolveCmsContentMode(env),
-        {
-          ...env,
-          PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
-          PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: String(PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION),
-        },
-      );
+      request = resolvePublicArtifactBuildRequest(resolveCmsContentMode(env), {
+        ...env,
+        PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
+        PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: String(PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION),
+      });
       if (!request) {
         throw new Error("The public artifact bundle request is missing");
       }
@@ -212,8 +211,10 @@ export async function runBuild(env = process.env, programImageReaders) {
         if (retainedBundle) {
           if (env.CMS_OFFLINE_BUILD !== "1") throw new Error("Retained background build requires the offline signal");
           if (!env.PUBLIC_ARTIFACT_RETAINED_IMAGES_PATH) throw new Error("Retained background images are missing");
-          restoreImageFetch = await installRetainedPublicImages(env.PUBLIC_ARTIFACT_RETAINED_IMAGES_PATH,
-            { buildBatchId: request.buildBatchId, commitSha: request.commitSha });
+          restoreImageFetch = await installRetainedPublicImages(env.PUBLIC_ARTIFACT_RETAINED_IMAGES_PATH, {
+            buildBatchId: request.buildBatchId,
+            commitSha: request.commitSha,
+          });
           environment.set("CMS_RETAINED_IMAGES_READY", "1");
         }
       } else {
@@ -225,8 +226,10 @@ export async function runBuild(env = process.env, programImageReaders) {
     recordPublicBuildTiming(request, "astro_build_started");
     // Retained builds must not reuse a warm owner's remote-image cache. Both
     // owners generate derivatives from the same sealed original bytes.
-    await build({ root: siteRoot, ...(env.PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
-      ? { cacheDir: path.join(temporaryDirectory, "astro-cache") } : {}) });
+    await build({
+      root: siteRoot,
+      ...(env.PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH ? { cacheDir: path.join(temporaryDirectory, "astro-cache") } : {}),
+    });
     recordPublicBuildTiming(request, "astro_build_complete");
 
     if (!isPublicOnlyBuild(env)) {
@@ -240,9 +243,18 @@ export async function runBuild(env = process.env, programImageReaders) {
     await rm(path.join(distDir, "search/content-links.json"), { force: true });
 
     if (request && env.PUBLIC_POST_RENDERER_COMPILE !== "0") {
-      execFileSync(process.execPath, [path.join(siteRoot, "node_modules/tsx/dist/cli.mjs"), path.join(siteRoot, "scripts/build-public-post-renderer.ts")], {
-        cwd: siteRoot, env: { PATH: process.env.PATH, ...publicPostRenderEnvironment(env) }, stdio: "inherit",
-      });
+      execFileSync(
+        process.execPath,
+        [
+          path.join(siteRoot, "node_modules/tsx/dist/cli.mjs"),
+          path.join(siteRoot, "scripts/build-public-post-renderer.ts"),
+        ],
+        {
+          cwd: siteRoot,
+          env: { PATH: process.env.PATH, ...publicPostRenderEnvironment(env) },
+          stdio: "inherit",
+        },
+      );
     }
     if (request) {
       const bundle = await readPublicArtifactBundle(request.bundlePath);
@@ -250,14 +262,17 @@ export async function runBuild(env = process.env, programImageReaders) {
         receipt: bundle.receipt,
         // Every story can receive a global CTA after this build. Retain the
         // current-context hint even before the first rule is published.
-        recordContextPostPaths: (bundle.posts ?? []).map(post => post.path),
+        recordContextPostPaths: (bundle.posts ?? []).map((post) => post.path),
         distDirectory: distDir,
         outputPath: request.outputPath,
       });
       if (env.PUBLIC_ARTIFACT_RETAINED_CONTEXT_PATH) {
-        await retainPublicContext({ bundle,
-          outputPath: env.PUBLIC_ARTIFACT_RETAINED_CONTEXT_PATH, distDirectory: distDir,
-          ...(programImageReaders === undefined ? {} : { programImageReaders }) });
+        await retainPublicContext({
+          bundle,
+          outputPath: env.PUBLIC_ARTIFACT_RETAINED_CONTEXT_PATH,
+          distDirectory: distDir,
+          ...(programImageReaders === undefined ? {} : { programImageReaders }),
+        });
       }
       recordPublicBuildTiming(request, "artifact_inventory_complete");
     }

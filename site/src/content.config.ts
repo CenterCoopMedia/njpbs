@@ -18,27 +18,21 @@ import { cmsAuthorsLoader } from "./lib/cms-authors-loader";
 import { publicHomepageBannerLoader, publicHomepageBannerEntry } from "./lib/public-homepage-banner";
 import { siteNavigationLoader } from "./lib/site-navigation";
 import { publicSiteChromeLoader } from "./lib/public-site-chrome";
-import { isCoverageLabelsBuildData, type CoverageLabelsBuildData } from "../../packages/content-core/src/coverage-labels.ts";
+import {
+  isCoverageLabelsBuildData,
+  type CoverageLabelsBuildData,
+} from "../../packages/content-core/src/coverage-labels.ts";
 import { isStoryCtasBuildData, type StoryCtasBuildData } from "../../packages/content-core/src/story-ctas.ts";
 import { isNjDecidesBuildData, type NjDecidesBuildData } from "./lib/nj-decides-settings";
 import { isUnderwritingBuildData, type UnderwritingBuildData } from "./lib/underwriting-settings.ts";
-import type {
-  SiteNavigationColumn,
-  SiteNavigationLink,
-} from "../../packages/content-core/src/cms-settings.ts";
+import type { SiteNavigationColumn, SiteNavigationLink } from "../../packages/content-core/src/cms-settings.ts";
 import { homeSourcesLoader } from "./lib/home-sources-loader";
 import { dataHubReportingLoader } from "./lib/data-hub-reporting-loader";
 import type { SpotlightReportingSnapshot } from "../../packages/content-core/src/data-hub-reporting-sources.ts";
 import type { HomeSourceSnapshot } from "./lib/home-sources";
-import type {
-  PageBlock,
-  RichTextDoc,
-} from "../../packages/content-core/src/content-model";
+import type { PageBlock, RichTextDoc } from "../../packages/content-core/src/content-model";
 import { PUBLISHED_LAYOUTS, safeHref } from "../../packages/content-core/src/content-model";
-import {
-  isDatasetFigures,
-  type DatasetFigures,
-} from "../../packages/content-core/src/dataset-figures";
+import { isDatasetFigures, type DatasetFigures } from "../../packages/content-core/src/dataset-figures";
 
 // This configuration owns one immutable preview input, shared by its loaders.
 // Ordinary published builds receive null and keep their existing admission path.
@@ -128,7 +122,9 @@ const cmsPages = defineCollection({
     heroBackgroundImage: z.string().optional(),
     heroBackgroundPosition: z.enum(["center", "top", "bottom"]).optional(),
     dataHubCompositionVersion: z.literal(1).optional(),
-    dataHubReporting: z.custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>().optional(),
+    dataHubReporting: z
+      .custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>()
+      .optional(),
     homeHero: z.custom<HomeHeroConfig>().optional(),
     homeHeroTitle: z.string().optional(),
     homeHeroSubtitle: z.string().optional(),
@@ -142,19 +138,18 @@ const cmsPages = defineCollection({
     datasetFigures: z.custom<DatasetFigures>(isDatasetFigures).optional(),
     assets: z.record(
       z.string(),
-      z.union([z.object({
-        url: z.url(),
-        mimeType: z.enum([
-          "image/jpeg",
-          "image/png",
-          "image/webp",
-          "image/gif",
-          "image/avif",
-        ]),
-        width: z.number().int().positive(),
-        height: z.number().int().positive(),
-        thumbnails: z.array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() })).optional(),
-      }), z.object({ url: z.url(), mimeType: z.literal("application/pdf") })]),
+      z.union([
+        z.object({
+          url: z.url(),
+          mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]),
+          width: z.number().int().positive(),
+          height: z.number().int().positive(),
+          thumbnails: z
+            .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
+            .optional(),
+        }),
+        z.object({ url: z.url(), mimeType: z.literal("application/pdf") }),
+      ]),
     ),
     contentMode: z.enum(["published", "draft"]),
     sourceVersion: z.number().int().positive().nullable(),
@@ -165,17 +160,13 @@ const cmsPages = defineCollection({
 const cmsImage = z.object({
   assetId: z.string(),
   url: z.url(),
-  mimeType: z.enum([
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "image/avif",
-  ]),
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   credit: z.string().max(300).optional(),
-  thumbnails: z.array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() })).optional(),
+  thumbnails: z
+    .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
+    .optional(),
 });
 
 // Public Posts. The loader has already admitted only published snapshots and
@@ -196,7 +187,10 @@ const cmsPosts = defineCollection({
     spotlightArchive: z.literal(true).optional(),
     archivePublishedAt: z.string().optional(),
     archiveLegacyPaths: z.array(z.string()).optional(),
-    coverageLabelId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
+    coverageLabelId: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+      .optional(),
     showInHomeHero: z.boolean().optional(),
     disableStoryCtas: z.boolean().optional(),
     publishedLayout: z.enum(PUBLISHED_LAYOUTS).optional(),
@@ -274,14 +268,27 @@ const cmsRecordCards = defineCollection({
 const cmsEvents = defineCollection({
   loader: cmsPreviewExportLoader("cmsEvents") ?? cmsEventsLoader(previewContent),
   schema: z.object({
-    eventId: z.string(), slug: z.string(), previousSlugs: z.array(z.string()),
-    locale: z.string(), path: z.string(), title: z.string(), startsAt: z.string(),
-    endsAt: z.string().nullable(), location: z.string().nullable(),
-    venueAddress: z.string().nullable(), onlineUrl: z.string().nullable(),
-    description: z.custom<RichTextDoc>(), image: cmsImage.nullable(),
-    imageAlt: z.string(), imageDecorative: z.boolean(), registrationUrl: z.string().nullable(),
-    registrationLabel: z.string(), isFree: z.boolean(), priceText: z.string().nullable(),
-    sourceVersion: z.number().int().positive(), publishedAt: z.string(),
+    eventId: z.string(),
+    slug: z.string(),
+    previousSlugs: z.array(z.string()),
+    locale: z.string(),
+    path: z.string(),
+    title: z.string(),
+    startsAt: z.string(),
+    endsAt: z.string().nullable(),
+    location: z.string().nullable(),
+    venueAddress: z.string().nullable(),
+    onlineUrl: z.string().nullable(),
+    description: z.custom<RichTextDoc>(),
+    image: cmsImage.nullable(),
+    imageAlt: z.string(),
+    imageDecorative: z.boolean(),
+    registrationUrl: z.string().nullable(),
+    registrationLabel: z.string(),
+    isFree: z.boolean(),
+    priceText: z.string().nullable(),
+    sourceVersion: z.number().int().positive(),
+    publishedAt: z.string(),
   }),
 });
 
@@ -336,7 +343,7 @@ const cmsSiteNavigation = defineCollection({
   loader: cmsPreviewExportLoader("cmsSiteNavigation") ?? siteNavigationLoader(previewContent),
   schema: z.object({
     settingId: z.literal("site-navigation"),
-    postsBrowse: z.custom<PostsBrowseConfig>(value => validatePostsBrowse(value) === null).optional(),
+    postsBrowse: z.custom<PostsBrowseConfig>((value) => validatePostsBrowse(value) === null).optional(),
     header: z.array(z.custom<SiteNavigationLink>()),
     footer: z.array(z.custom<SiteNavigationColumn>()),
     sourceVersion: z.number().int().positive(),
@@ -349,15 +356,21 @@ const cmsSiteNavigation = defineCollection({
 // default when this collection is empty.
 const cmsPublicSiteChrome = defineCollection({
   loader: cmsPreviewExportLoader("cmsPublicSiteChrome") ?? publicSiteChromeLoader(previewContent),
-  schema: z.union([z.custom<StoryCtasBuildData>(isStoryCtasBuildData), z.custom<CoverageLabelsBuildData>(isCoverageLabelsBuildData), z.custom<NjDecidesBuildData>(isNjDecidesBuildData), z.custom<UnderwritingBuildData>(isUnderwritingBuildData), z.object({
-    settingId: z.literal("public-site-chrome"),
-    newsletterEnabled: z.boolean(),
-    newsletterLabel: z.string(),
-    newsletterHref: z.string(),
-    newsletterOpensInNewTab: z.boolean(),
-    sourceVersion: z.number().int().positive(),
-    publishedAt: z.iso.datetime(),
-  })]),
+  schema: z.union([
+    z.custom<StoryCtasBuildData>(isStoryCtasBuildData),
+    z.custom<CoverageLabelsBuildData>(isCoverageLabelsBuildData),
+    z.custom<NjDecidesBuildData>(isNjDecidesBuildData),
+    z.custom<UnderwritingBuildData>(isUnderwritingBuildData),
+    z.object({
+      settingId: z.literal("public-site-chrome"),
+      newsletterEnabled: z.boolean(),
+      newsletterLabel: z.string(),
+      newsletterHref: z.string(),
+      newsletterOpensInNewTab: z.boolean(),
+      sourceVersion: z.number().int().positive(),
+      publishedAt: z.iso.datetime(),
+    }),
+  ]),
 });
 
 const publicHomeSources = defineCollection({

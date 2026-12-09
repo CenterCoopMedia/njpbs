@@ -34,14 +34,17 @@ export function ledgerClient(namespace: LedgerNamespace, identity: string) {
   // Get a fresh stub per call: a failed Durable Object RPC/fetch may poison a stub.
   async function call(operation: Operation, destination: string, token: string): Promise<string> {
     const stub = namespace.get(namespace.idFromName(identity));
-    const response = await stub.fetch(new Request("https://fanout-ledger/", {
-      method: "POST",
-      body: JSON.stringify({ operation, destination, token }),
-    }));
+    const response = await stub.fetch(
+      new Request("https://fanout-ledger/", {
+        method: "POST",
+        body: JSON.stringify({ operation, destination, token }),
+      }),
+    );
     if (!response.ok) throw new Error("fanout delivery state unavailable");
     const result = await response.text();
-    if (operation === "claim" || operation === "status"
-      ? !["send", "accepted", "busy"].includes(result) : result !== "ok") {
+    if (
+      operation === "claim" || operation === "status" ? !["send", "accepted", "busy"].includes(result) : result !== "ok"
+    ) {
       throw new Error("invalid fanout delivery state");
     }
     return result;
@@ -59,11 +62,15 @@ export class FanoutDeliveryLedger {
 
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "POST") return new Response(null, { status: 405 });
-    const input = await request.json() as { operation?: string; destination?: string; token?: string };
+    const input = (await request.json()) as { operation?: string; destination?: string; token?: string };
     const { operation, destination, token } = input;
-    if (!destination || !/^[a-f0-9]{64}$/.test(destination) ||
-        !token || !/^[a-f0-9-]{36}$/.test(token) ||
-        !["claim", "accept", "release", "status"].includes(operation ?? "")) {
+    if (
+      !destination ||
+      !/^[a-f0-9]{64}$/.test(destination) ||
+      !token ||
+      !/^[a-f0-9-]{36}$/.test(token) ||
+      !["claim", "accept", "release", "status"].includes(operation ?? "")
+    ) {
       return new Response(null, { status: 400 });
     }
     // Only storage work is gated. Never hold this gate around an SMTP forward.

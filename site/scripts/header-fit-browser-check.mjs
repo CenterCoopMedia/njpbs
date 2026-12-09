@@ -15,7 +15,11 @@ const base = process.argv[2] ?? "http://127.0.0.1:4322";
 assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname), "Use a local build.");
 const screens = process.env.HEADER_FIT_SCREENS;
 const EXTRA_LABELS = ["Radio", "Education", "Events", "Newsroom", "Careers", "Contact us"];
-const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADLESS === "1", chromiumSandbox: true });
+const browser = await chromium.launch({
+  channel: "chrome",
+  headless: process.env.HEADLESS === "1",
+  chromiumSandbox: true,
+});
 
 // Serve the page with `total` header links. The added links copy the markup of
 // the first link, so they carry the same scoped style attributes.
@@ -65,9 +69,9 @@ async function open(total, { width, javaScriptEnabled = true, longLabel = false 
 // fit() runs in requestAnimationFrame after resize/font events. Wait for that
 // work and its paint before reading state, rather than waiting a fixed time.
 async function settleHeader(page) {
-  await page.evaluate(() => new Promise((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-  ));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
 }
 
 // The documented contract is whether the complete inline row fits, regardless
@@ -81,9 +85,7 @@ async function inlineHeaderFits(page) {
       const inner = head.querySelector(".head-inner");
       const style = getComputedStyle(inner);
       const rightEdge = inner.getBoundingClientRect().right - parseFloat(style.paddingRight);
-      return [...inner.children].every((child) =>
-        child.getBoundingClientRect().right <= rightEdge + 1,
-      );
+      return [...inner.children].every((child) => child.getBoundingClientRect().right <= rightEdge + 1);
     } finally {
       head.toggleAttribute("data-nav-collapsed", collapsed);
     }
@@ -111,7 +113,10 @@ async function measure(page) {
 
 async function shot(page, name) {
   if (!screens) return;
-  await page.screenshot({ path: join(screens, `${name}.png`), clip: { x: 0, y: 0, width: page.viewportSize().width, height: 520 } });
+  await page.screenshot({
+    path: join(screens, `${name}.png`),
+    clip: { x: 0, y: 0, width: page.viewportSize().width, height: 520 },
+  });
 }
 
 const report = [];
@@ -134,19 +139,31 @@ try {
     const initial = await background();
     if (javaScriptEnabled) assert.notEqual(initial, opaque);
     await page.evaluate(() => window.scrollTo(0, 300));
-    await page.waitForFunction((color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color, opaque);
+    await page.waitForFunction(
+      (color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color,
+      opaque,
+    );
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForFunction((color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color, initial);
+    await page.waitForFunction(
+      (color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color,
+      initial,
+    );
     await page.evaluate(() => {
       document.documentElement.setAttribute("data-saver", "");
       window.scrollTo(0, 300);
     });
-    await page.waitForFunction((color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color, opaque);
+    await page.waitForFunction(
+      (color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color,
+      opaque,
+    );
     await page.evaluate(() => {
       document.documentElement.removeAttribute("data-saver");
       window.scrollTo(0, 0);
     });
-    await page.waitForFunction((color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color, initial);
+    await page.waitForFunction(
+      (color) => getComputedStyle(document.querySelector(".site-head")).backgroundColor === color,
+      initial,
+    );
     const media = await context.newCDPSession(page);
     await media.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
@@ -285,7 +302,10 @@ try {
     assert.equal(result.visibleLinks, 12);
     assert.equal(wrapping.whiteSpace, "normal");
     assert.equal(wrapping.overflowWrap, "anywhere");
-    assert(result.pageOverflow <= 0 && wrapping.linkOverflow <= 1 && wrapping.menuOverflow <= 1, JSON.stringify({ result, wrapping }));
+    assert(
+      result.pageOverflow <= 0 && wrapping.linkOverflow <= 1 && wrapping.menuOverflow <= 1,
+      JSON.stringify({ result, wrapping }),
+    );
     assert.deepEqual(errors, []);
     await shot(page, `public-fit-long-label-${width}-menu-open`);
     await context.close();

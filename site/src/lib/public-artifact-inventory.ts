@@ -1,11 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import {
-  lstat,
-  realpath,
-  rename,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -36,9 +30,7 @@ import {
 } from "../../../packages/content-core/src/cms-settings.ts";
 
 const requireModule = createRequire(import.meta.url);
-const manifestModule = requireModule(
-  "../../../functions/lib/public-media-manifest.js",
-) as {
+const manifestModule = requireModule("../../../functions/lib/public-media-manifest.js") as {
   PUBLIC_MEDIA_MANIFEST_COLLECTIONS: readonly PublicArtifactCollection[];
   PUBLIC_MEDIA_MANIFEST_SCHEMA_VERSION: number;
   createPublicMediaManifest: (input: {
@@ -47,37 +39,24 @@ const manifestModule = requireModule(
     owners: PublicArtifactMediaOwner[];
   }) => PublicMediaManifest;
 };
-const mediaUsageModule = requireModule(
-  "../../../functions/lib/media-usage.js",
-) as {
-  collectPublishedMediaUsage: (input: {
-    collection: PublicArtifactCollection;
-    snapshot: unknown;
-  }) => { assetIds: string[]; occurrenceCount: number };
+const mediaUsageModule = requireModule("../../../functions/lib/media-usage.js") as {
+  collectPublishedMediaUsage: (input: { collection: PublicArtifactCollection; snapshot: unknown }) => {
+    assetIds: string[];
+    occurrenceCount: number;
+  };
 };
-const deploymentModule = requireModule(
-  "../../../functions/lib/public-deployment.js",
-) as {
+const deploymentModule = requireModule("../../../functions/lib/public-deployment.js") as {
   PUBLIC_DEPLOYMENT_SCHEMA_VERSION: number;
-  assertPublicDeploymentReservedBatch: (
-    value: unknown,
-    expectedBuildBatchId?: string | null,
-  ) => PublicBuildReservation;
+  assertPublicDeploymentReservedBatch: (value: unknown, expectedBuildBatchId?: string | null) => PublicBuildReservation;
   assertPublicDeploymentTerminalBatchStructure: (
     value: unknown,
     expectedBuildBatchId?: string | null,
   ) => Record<string, unknown>;
-  projectPublicBuildReservation: (
-    value: unknown,
-    expectedBuildBatchId?: string | null,
-  ) => PublicBuildReservation;
+  projectPublicBuildReservation: (value: unknown, expectedBuildBatchId?: string | null) => PublicBuildReservation;
 };
 
-const {
-  PUBLIC_MEDIA_MANIFEST_COLLECTIONS,
-  PUBLIC_MEDIA_MANIFEST_SCHEMA_VERSION,
-  createPublicMediaManifest,
-} = manifestModule;
+const { PUBLIC_MEDIA_MANIFEST_COLLECTIONS, PUBLIC_MEDIA_MANIFEST_SCHEMA_VERSION, createPublicMediaManifest } =
+  manifestModule;
 const { collectPublishedMediaUsage } = mediaUsageModule;
 const {
   PUBLIC_DEPLOYMENT_SCHEMA_VERSION,
@@ -130,40 +109,26 @@ const FALLBACK_SETTINGS_IDS: ReadonlySet<string> = new Set([
   SITE_NAVIGATION_SETTINGS_ID,
 ]);
 // Settings whose images may be unavailable; the inventory lists only the resolved ones.
-const OPTIONAL_MEDIA_SETTINGS_IDS: ReadonlySet<string> = new Set([NJ_DECIDES_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID]);
-type FallbackSettingsId = typeof PUBLIC_UNDERWRITING_SETTINGS_ID | typeof STORY_CTAS_SETTINGS_ID | typeof COVERAGE_LABELS_SETTINGS_ID | typeof PUBLIC_SITE_CHROME_SETTINGS_ID | typeof SITE_NAVIGATION_SETTINGS_ID | typeof NJ_DECIDES_SETTINGS_ID;
+const OPTIONAL_MEDIA_SETTINGS_IDS: ReadonlySet<string> = new Set([
+  NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+]);
+type FallbackSettingsId =
+  | typeof PUBLIC_UNDERWRITING_SETTINGS_ID
+  | typeof STORY_CTAS_SETTINGS_ID
+  | typeof COVERAGE_LABELS_SETTINGS_ID
+  | typeof PUBLIC_SITE_CHROME_SETTINGS_ID
+  | typeof SITE_NAVIGATION_SETTINGS_ID
+  | typeof NJ_DECIDES_SETTINGS_ID;
 const FAMILY_FIELDS = new Set(["collection", "complete", "artifacts"]);
-const ARTIFACT_FIELDS = new Set([
-  "documentId",
-  "sourceVersion",
-  "canonicalPath",
-  "aliases",
-]);
-const OWNER_FIELDS = new Set([
-  "collection",
-  "documentId",
-  "sourceVersion",
-  "assetIds",
-  "occurrenceCount",
-]);
-const PAGE_INPUT_FIELDS = new Set([
-  "documentId",
-  "sourceVersion",
-  "publishedSnapshot",
-]);
-const SETTINGS_INPUT_FIELDS = new Set([
-  "documentId",
-  "sourceVersion",
-  "publishedSnapshot",
-]);
+const ARTIFACT_FIELDS = new Set(["documentId", "sourceVersion", "canonicalPath", "aliases"]);
+const OWNER_FIELDS = new Set(["collection", "documentId", "sourceVersion", "assetIds", "occurrenceCount"]);
+const PAGE_INPUT_FIELDS = new Set(["documentId", "sourceVersion", "publishedSnapshot"]);
+const SETTINGS_INPUT_FIELDS = new Set(["documentId", "sourceVersion", "publishedSnapshot"]);
 const SETTINGS_MEDIA_INPUT_FIELDS = new Set([...SETTINGS_INPUT_FIELDS, "assetIds"]);
 const SAFE_ROUTE = /^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)*$/;
 
-export type PublicArtifactCollection =
-  | "cmsPages"
-  | "cmsPosts"
-  | "cmsSettings"
-  | "cmsAuthorProfilesPublic";
+export type PublicArtifactCollection = "cmsPages" | "cmsPosts" | "cmsSettings" | "cmsAuthorProfilesPublic";
 
 export interface PublicBuildReservation {
   schemaVersion: number;
@@ -315,9 +280,11 @@ function plainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function hasExactFields(value: unknown, fields: Set<string>): value is Record<string, unknown> {
-  return plainObject(value) &&
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function compareText(left: string, right: string): number {
@@ -374,9 +341,14 @@ function artifactForPage(
 ): PublicArtifactIdentity {
   if (!plainObject(metadata)) invalid();
   const canonicalPath = publicPagePath(definition.id, metadata);
-  if (!canonicalPath || (metadata.previousSlugs !== undefined &&
-      (!Array.isArray(metadata.previousSlugs) || metadata.previousSlugs.some(slug => !isAvailablePageSlug(definition.id, slug))))) invalid();
-  const previous = Array.isArray(metadata.previousSlugs) ? metadata.previousSlugs as string[] : [];
+  if (
+    !canonicalPath ||
+    (metadata.previousSlugs !== undefined &&
+      (!Array.isArray(metadata.previousSlugs) ||
+        metadata.previousSlugs.some((slug) => !isAvailablePageSlug(definition.id, slug))))
+  )
+    invalid();
+  const previous = Array.isArray(metadata.previousSlugs) ? (metadata.previousSlugs as string[]) : [];
   return {
     documentId: definition.id,
     sourceVersion,
@@ -385,9 +357,7 @@ function artifactForPage(
   };
 }
 
-function inventoryFromFamilies(
-  families: readonly PublicArtifactFamily[],
-): PublicMediaArtifactInventory[] {
+function inventoryFromFamilies(families: readonly PublicArtifactFamily[]): PublicMediaArtifactInventory[] {
   return families.map(({ collection, artifacts }) => ({
     collection,
     complete: true,
@@ -399,9 +369,7 @@ function syntheticReservation(value: PublicArtifactInventoryReceipt): PublicBuil
   const cutoffAt = {
     seconds: value.cutoffAt.seconds,
     nanoseconds: value.cutoffAt.nanoseconds,
-    toMillis: () =>
-      value.cutoffAt.seconds * 1_000 +
-      Math.floor(value.cutoffAt.nanoseconds / 1_000_000),
+    toMillis: () => value.cutoffAt.seconds * 1_000 + Math.floor(value.cutoffAt.nanoseconds / 1_000_000),
   };
   return {
     schemaVersion: PUBLIC_DEPLOYMENT_SCHEMA_VERSION,
@@ -439,10 +407,12 @@ function canonicalFamilies(value: unknown): PublicArtifactFamily[] {
     if (
       collection === "cmsSettings" &&
       (family.artifacts.length > PUBLIC_SETTINGS_IDS.size ||
-        family.artifacts.some((artifact) =>
-          !plainObject(artifact) ||
-          typeof artifact.documentId !== "string" ||
-          !PUBLIC_SETTINGS_IDS.has(artifact.documentId)))
+        family.artifacts.some(
+          (artifact) =>
+            !plainObject(artifact) ||
+            typeof artifact.documentId !== "string" ||
+            !PUBLIC_SETTINGS_IDS.has(artifact.documentId),
+        ))
     ) {
       invalid();
     }
@@ -452,9 +422,13 @@ function canonicalFamilies(value: unknown): PublicArtifactFamily[] {
         typeof artifact.documentId !== "string" ||
         !Number.isSafeInteger(artifact.sourceVersion) ||
         Number(artifact.sourceVersion) < 1 ||
-        !(collection === "cmsPosts" && artifact.canonicalPath === null &&
-          Array.isArray(artifact.aliases) && artifact.aliases.length === 0) &&
-          !safeRoute(artifact.canonicalPath) ||
+        (!(
+          collection === "cmsPosts" &&
+          artifact.canonicalPath === null &&
+          Array.isArray(artifact.aliases) &&
+          artifact.aliases.length === 0
+        ) &&
+          !safeRoute(artifact.canonicalPath)) ||
         !Array.isArray(artifact.aliases) ||
         artifact.aliases.some((alias) => !safeRoute(alias))
       ) {
@@ -474,10 +448,10 @@ function canonicalFamilies(value: unknown): PublicArtifactFamily[] {
         if (
           !(collection === "cmsPosts" && canonical.canonicalPath === null && canonical.aliases.length === 0) &&
           (!routedFamilyRoute(collection, canonical.canonicalPath) ||
-          canonical.aliases.some((alias) => !routedFamilyRoute(collection, alias)) ||
-          canonical.aliases.includes(canonical.canonicalPath) ||
-          new Set(canonical.aliases).size !== canonical.aliases.length ||
-          !isDeepStrictEqual(canonical.aliases, sortedAliases))
+            canonical.aliases.some((alias) => !routedFamilyRoute(collection, alias)) ||
+            canonical.aliases.includes(canonical.canonicalPath) ||
+            new Set(canonical.aliases).size !== canonical.aliases.length ||
+            !isDeepStrictEqual(canonical.aliases, sortedAliases))
         ) {
           invalid();
         }
@@ -492,9 +466,15 @@ function canonicalFamilies(value: unknown): PublicArtifactFamily[] {
       } else {
         const definition = definitionFor(artifact.documentId);
         const validPath = (route: string) => isPublicPagePath(definition.id, route);
-        if (canonical.canonicalPath === null || !validPath(canonical.canonicalPath) || canonical.aliases.some(alias => !validPath(alias)) ||
-            canonical.aliases.includes(canonical.canonicalPath) || new Set(canonical.aliases).size !== canonical.aliases.length ||
-            !isDeepStrictEqual(canonical.aliases, [...canonical.aliases].sort(compareText))) invalid();
+        if (
+          canonical.canonicalPath === null ||
+          !validPath(canonical.canonicalPath) ||
+          canonical.aliases.some((alias) => !validPath(alias)) ||
+          canonical.aliases.includes(canonical.canonicalPath) ||
+          new Set(canonical.aliases).size !== canonical.aliases.length ||
+          !isDeepStrictEqual(canonical.aliases, [...canonical.aliases].sort(compareText))
+        )
+          invalid();
       }
       if (collection !== "cmsSettings" && canonical.canonicalPath !== null) {
         for (const route of [canonical.canonicalPath, ...canonical.aliases]) {
@@ -504,8 +484,7 @@ function canonicalFamilies(value: unknown): PublicArtifactFamily[] {
       }
       return canonical;
     });
-    const sorted = [...artifacts].sort((left, right) =>
-      compareText(left.documentId, right.documentId));
+    const sorted = [...artifacts].sort((left, right) => compareText(left.documentId, right.documentId));
     if (
       !isDeepStrictEqual(artifacts, sorted) ||
       new Set(artifacts.map(({ documentId }) => documentId)).size !== artifacts.length
@@ -561,12 +540,7 @@ export function createPublicArtifactInventoryReceipt({
   /** Published setting versions the build rendered from the seed instead. */
   settingsFallbacks?: readonly PublicArtifactSettingsFallback[];
 }): PublicArtifactInventoryReceipt {
-  if (
-    !Array.isArray(posts) ||
-    !Array.isArray(programs) ||
-    !Array.isArray(authors) ||
-    !Array.isArray(settings)
-  ) {
+  if (!Array.isArray(posts) || !Array.isArray(programs) || !Array.isArray(authors) || !Array.isArray(settings)) {
     invalid(
       "The public artifact receipt needs the emitted posts, programs, author pages, and settings; a missing list cannot be read as an empty one",
     );
@@ -575,9 +549,7 @@ export function createPublicArtifactInventoryReceipt({
   try {
     projectedReservation = projectPublicBuildReservation(
       reservation,
-      plainObject(reservation) && typeof reservation.buildBatchId === "string"
-        ? reservation.buildBatchId
-        : null,
+      plainObject(reservation) && typeof reservation.buildBatchId === "string" ? reservation.buildBatchId : null,
     );
   } catch {
     invalid();
@@ -626,7 +598,11 @@ export function createPublicArtifactInventoryReceipt({
   if (settings.length + settingsFallbacks.length > PUBLIC_SETTINGS_IDS.size) invalid();
   const settingArtifacts: PublicArtifactIdentity[] = [];
   const settingIds = new Set<string>();
-  const addSettingArtifact = (documentId: string, sourceVersion: number, usage = { assetIds: [] as string[], occurrenceCount: 0 }) => {
+  const addSettingArtifact = (
+    documentId: string,
+    sourceVersion: number,
+    usage = { assetIds: [] as string[], occurrenceCount: 0 },
+  ) => {
     if (settingIds.has(documentId)) invalid();
     settingIds.add(documentId);
     settingArtifacts.push({
@@ -645,7 +621,10 @@ export function createPublicArtifactInventoryReceipt({
   for (const setting of settings) {
     const sourceVersion = setting.sourceVersion;
     if (
-      !hasExactFields(setting, Object.hasOwn(setting, "assetIds") ? SETTINGS_MEDIA_INPUT_FIELDS : SETTINGS_INPUT_FIELDS) ||
+      !hasExactFields(
+        setting,
+        Object.hasOwn(setting, "assetIds") ? SETTINGS_MEDIA_INPUT_FIELDS : SETTINGS_INPUT_FIELDS,
+      ) ||
       typeof setting.documentId !== "string" ||
       !PUBLIC_SETTINGS_IDS.has(setting.documentId) ||
       typeof sourceVersion !== "number" ||
@@ -656,10 +635,7 @@ export function createPublicArtifactInventoryReceipt({
     ) {
       invalid();
     }
-    const schema = cmsSettingsSchemaFor(
-      setting.documentId,
-      setting.publishedSnapshot.schemaVersion,
-    );
+    const schema = cmsSettingsSchemaFor(setting.documentId, setting.publishedSnapshot.schemaVersion);
     if (!schema) invalid();
     try {
       const canonicalSnapshot = createCmsSettingsPublishedSnapshot({
@@ -674,11 +650,17 @@ export function createPublicArtifactInventoryReceipt({
     }
     const occurrences = collectCmsSettingsAssetOccurrences(schema, setting.publishedSnapshot.values);
     const resolved = setting.assetIds ?? [...new Set(occurrences)];
-    if (!Array.isArray(resolved) || new Set(resolved).size !== resolved.length ||
-        resolved.some(id => !occurrences.includes(id)) ||
-        (Object.hasOwn(setting, "assetIds") && !OPTIONAL_MEDIA_SETTINGS_IDS.has(setting.documentId))) invalid();
-    addSettingArtifact(setting.documentId, sourceVersion, { assetIds: [...resolved].sort(compareText),
-      occurrenceCount: occurrences.filter(id => resolved.includes(id)).length });
+    if (
+      !Array.isArray(resolved) ||
+      new Set(resolved).size !== resolved.length ||
+      resolved.some((id) => !occurrences.includes(id)) ||
+      (Object.hasOwn(setting, "assetIds") && !OPTIONAL_MEDIA_SETTINGS_IDS.has(setting.documentId))
+    )
+      invalid();
+    addSettingArtifact(setting.documentId, sourceVersion, {
+      assetIds: [...resolved].sort(compareText),
+      occurrenceCount: occurrences.filter((id) => resolved.includes(id)).length,
+    });
   }
   const canonicalFallbacks: PublicArtifactSettingsFallback[] = [];
   for (const fallback of settingsFallbacks) {
@@ -728,9 +710,13 @@ export function createPublicArtifactInventoryReceipt({
       if (collection === "cmsPosts") {
         const content = input as PublicArtifactContentInput;
         const snapshot = content.publishedSnapshot as Record<string, unknown>;
-        const base = content.kind === "post" && plainObject(snapshot.metadata) &&
-          typeof snapshot.metadata.slug === "string" && snapshot.metadata.slug.startsWith("es/")
-          ? "/es/posts/" : publicRouteBaseForRecordKind(content.kind);
+        const base =
+          content.kind === "post" &&
+          plainObject(snapshot.metadata) &&
+          typeof snapshot.metadata.slug === "string" &&
+          snapshot.metadata.slug.startsWith("es/")
+            ? "/es/posts/"
+            : publicRouteBaseForRecordKind(content.kind);
         if (
           base === null ||
           !plainObject(snapshot.metadata) ||
@@ -785,12 +771,14 @@ export function createPublicArtifactInventoryReceipt({
       !plainObject(card) ||
       !["sponsor", "newsletter"].includes(String(card.kind)) ||
       typeof card.documentId !== "string" ||
-      !Number.isSafeInteger(card.sourceVersion) || card.sourceVersion < 1 ||
+      !Number.isSafeInteger(card.sourceVersion) ||
+      card.sourceVersion < 1 ||
       !Array.isArray(card.assetIds) ||
       card.assetIds.some((id) => typeof id !== "string") ||
       new Set(card.assetIds).size !== card.assetIds.length ||
       postFamily.artifacts.some((artifact) => artifact.documentId === card.documentId)
-    ) invalid();
+    )
+      invalid();
     postFamily.artifacts.push({
       documentId: card.documentId,
       sourceVersion: card.sourceVersion,
@@ -856,9 +844,9 @@ function canonicalSettingsFallbacks(
       Number(fallback.sourceVersion) < 1 ||
       seen.has(fallback.documentId) ||
       [...seen].some((previous) => compareText(previous, String(fallback.documentId)) > 0) ||
-      !settingsFamily?.artifacts.some((artifact) =>
-        artifact.documentId === fallback.documentId &&
-        artifact.sourceVersion === fallback.sourceVersion)
+      !settingsFamily?.artifacts.some(
+        (artifact) => artifact.documentId === fallback.documentId && artifact.sourceVersion === fallback.sourceVersion,
+      )
     ) {
       invalid();
     }
@@ -874,11 +862,8 @@ export function assertPublicArtifactInventoryReceipt(
   value: unknown,
   expectedReservation: unknown = null,
 ): PublicArtifactInventoryReceipt {
-  const hasSettingsFallbacks =
-    plainObject(value) && Object.hasOwn(value, SETTINGS_FALLBACKS_FIELD);
-  const receiptFields = hasSettingsFallbacks
-    ? new Set([...RECEIPT_FIELDS, SETTINGS_FALLBACKS_FIELD])
-    : RECEIPT_FIELDS;
+  const hasSettingsFallbacks = plainObject(value) && Object.hasOwn(value, SETTINGS_FALLBACKS_FIELD);
+  const receiptFields = hasSettingsFallbacks ? new Set([...RECEIPT_FIELDS, SETTINGS_FALLBACKS_FIELD]) : RECEIPT_FIELDS;
   if (
     !hasExactFields(value, receiptFields) ||
     value.schemaVersion !== PUBLIC_ARTIFACT_INVENTORY_SCHEMA_VERSION ||
@@ -926,9 +911,10 @@ export function assertPublicArtifactInventoryReceipt(
   } as PublicArtifactInventoryReceipt;
   let manifest: PublicMediaManifest;
   try {
-    const reservation = expectedReservation === null
-      ? syntheticReservation(receipt)
-      : projectPublicBuildReservation(expectedReservation, receipt.buildBatchId);
+    const reservation =
+      expectedReservation === null
+        ? syntheticReservation(receipt)
+        : projectPublicBuildReservation(expectedReservation, receipt.buildBatchId);
     manifest = createPublicMediaManifest({
       reservation,
       artifactInventory: inventoryFromFamilies(families),
@@ -951,26 +937,21 @@ export function assertPublicArtifactInventoryReceipt(
     invalid();
   }
   const sourceVersions = new Map(
-    families.flatMap((family) => family.artifacts.map((artifact) => [
-      `${family.collection}\u0000${artifact.documentId}`,
-      artifact.sourceVersion,
-    ] as const)),
+    families.flatMap((family) =>
+      family.artifacts.map(
+        (artifact) => [`${family.collection}\u0000${artifact.documentId}`, artifact.sourceVersion] as const,
+      ),
+    ),
   );
   for (const owner of owners) {
-    if (
-      sourceVersions.get(`${owner.collection}\u0000${owner.documentId}`) !==
-      owner.sourceVersion
-    ) {
+    if (sourceVersions.get(`${owner.collection}\u0000${owner.documentId}`) !== owner.sourceVersion) {
       invalid();
     }
   }
   return receipt;
 }
 
-export function assertFreshPublicArtifactCutoff<T>(
-  reservation: T,
-  now: Date,
-): T {
+export function assertFreshPublicArtifactCutoff<T>(reservation: T, now: Date): T {
   return assertPublicArtifactCutoffAge(reservation, now, MAX_PUBLIC_ARTIFACT_CUTOFF_AGE_MILLIS);
 }
 
@@ -979,9 +960,7 @@ function assertPublicArtifactCutoffAge<T>(reservation: T, now: Date, maxAgeMilli
   try {
     projected = projectPublicBuildReservation(
       reservation,
-      plainObject(reservation) && typeof reservation.buildBatchId === "string"
-        ? reservation.buildBatchId
-        : null,
+      plainObject(reservation) && typeof reservation.buildBatchId === "string" ? reservation.buildBatchId : null,
     );
   } catch {
     invalid("The public artifact reservation is invalid");
@@ -1011,15 +990,19 @@ export function assertStoredPublicArtifactReservation(input: StoredArtifactReser
 
 /** A retained preparation keeps the same cutoff across retries before its input
  * checkpoint exists. Firestore supports microsecond read times for one hour. */
-export function assertStoredBackgroundArtifactReservation(input: StoredArtifactReservationRequest): PublicBuildReservation {
+export function assertStoredBackgroundArtifactReservation(
+  input: StoredArtifactReservationRequest,
+): PublicBuildReservation {
   if (!/^post-background-[A-Za-z0-9]{20}-[a-f0-9]{64}$/.test(input.buildBatchId)) {
     invalid("The background publication identity is invalid");
   }
   return assertStoredArtifactReservation(input, MAX_BACKGROUND_ARTIFACT_CUTOFF_AGE_MILLIS);
 }
 
-function assertStoredArtifactReservation({ value, buildBatchId, commitSha, now }: StoredArtifactReservationRequest,
-  maxAgeMillis: number): PublicBuildReservation {
+function assertStoredArtifactReservation(
+  { value, buildBatchId, commitSha, now }: StoredArtifactReservationRequest,
+  maxAgeMillis: number,
+): PublicBuildReservation {
   let reservation: PublicBuildReservation;
   try {
     reservation = assertPublicDeploymentReservedBatch(value, buildBatchId);
@@ -1110,10 +1093,7 @@ export async function finalizePublicArtifactInventoryReceipt({
   ]).catch(() => invalid("The public artifact inventory output path is invalid"));
   const resolvedOutput = path.join(outputParent, path.basename(outputPath));
   const outputRelation = path.relative(distRoot, resolvedOutput);
-  if (
-    outputRelation === "" ||
-    (!outputRelation.startsWith("..") && !path.isAbsolute(outputRelation))
-  ) {
+  if (outputRelation === "" || (!outputRelation.startsWith("..") && !path.isAbsolute(outputRelation))) {
     invalid("The public artifact inventory receipt must stay outside site/dist");
   }
   for (const family of canonical.families) {
@@ -1159,7 +1139,8 @@ export async function finalizePublicArtifactInventoryReceipt({
   for (const page of PUBLIC_PAGES) {
     // The Data Hub keeps its explicit publication gate. Its committed frame is
     // inventoried only when the gated route was actually emitted.
-    if (page.id === "data-hub" && !(await lstat(builtFileForRoute(distRoot,page.path)).catch(() => null))?.isFile()) continue;
+    if (page.id === "data-hub" && !(await lstat(builtFileForRoute(distRoot, page.path)).catch(() => null))?.isFile())
+      continue;
     if (cmsPages.artifacts.some((artifact) => artifact.canonicalPath === page.path)) continue;
     for (const route of [page.path, ...("aliases" in page ? page.aliases : [])]) {
       const built = await lstat(builtFileForRoute(distRoot, route)).catch(() => null);
@@ -1174,9 +1155,7 @@ export async function finalizePublicArtifactInventoryReceipt({
       routes.push({
         path: artifact.canonicalPath,
         source: "cms",
-        contentKey: createHash("sha256")
-          .update(`${family.collection}/${artifact.documentId}`)
-          .digest("hex"),
+        contentKey: createHash("sha256").update(`${family.collection}/${artifact.documentId}`).digest("hex"),
         sourceVersion: artifact.sourceVersion,
       });
     }
@@ -1184,9 +1163,17 @@ export async function finalizePublicArtifactInventoryReceipt({
   if (!Array.isArray(recordContextPostPaths)) invalid("Invalid joined-card Post route catalog");
   // A hint overflow must retain static serving, never stop an unrelated build.
   const contextPaths = recordContextPostPaths.length <= 10_000 ? recordContextPostPaths : [];
-  if (new Set(contextPaths).size !== contextPaths.length || contextPaths.some(path =>
-        typeof path !== "string" || path.length > 512 || !/^\/(?:es\/)?posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
-        !routes.some(route => route.source === "cms" && route.path === path))) invalid("Invalid joined-card Post route catalog");
+  if (
+    new Set(contextPaths).size !== contextPaths.length ||
+    contextPaths.some(
+      (path) =>
+        typeof path !== "string" ||
+        path.length > 512 ||
+        !/^\/(?:es\/)?posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
+        !routes.some((route) => route.source === "cms" && route.path === path),
+    )
+  )
+    invalid("Invalid joined-card Post route catalog");
   for (const route of routes) if (contextPaths.includes(route.path)) route.recordContext = true;
   await atomicWriteJson(resolvedOutput, canonical);
   await atomicWriteJson(path.join(distRoot, "_content-status.json"), {

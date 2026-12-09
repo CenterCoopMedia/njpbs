@@ -9,7 +9,9 @@
   list-style: none;
 }
 
-[data-archive-columns="1"] .post-index__list { grid-template-columns: minmax(0, 1fr); }
+[data-archive-columns="1"] .post-index__list {
+  grid-template-columns: minmax(0, 1fr);
+}
 
 .post-index-card {
   display: grid;
@@ -99,4 +101,8 @@
     grid-template-columns: minmax(0, min(38%, 22rem)) minmax(0, 1fr);
   }
 }
-@media (max-width: 900px) { .post-index__list { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .post-index__list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

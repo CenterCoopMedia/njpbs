@@ -1,7 +1,4 @@
-import type {
-  ScheduleDay,
-  ScheduleEntry,
-} from "./schedule-now-next.ts";
+import type { ScheduleDay, ScheduleEntry } from "./schedule-now-next.ts";
 import { assertBroadcastDate } from "./broadcast-date.ts";
 import type { ScheduleSource } from "../../../packages/content-core/src/schedule-source-snapshot";
 import {
@@ -132,23 +129,16 @@ export function unwrapTvssJsonp(text: string): unknown {
 }
 
 /** Select and normalize one WNJT day from an unwrapped TVSS payload. */
-export function shapeTvssScheduleDay(
-  payload: unknown,
-  options: ShapeTvssScheduleDayOptions,
-): ScheduleFeedDay {
+export function shapeTvssScheduleDay(payload: unknown, options: ShapeTvssScheduleDayOptions): ScheduleFeedDay {
   assertBroadcastDate(options.date);
   const root = asRecord(payload, "TVSS payload");
   const headends = asArray(root.headends, "TVSS headends");
-  const broadcast = headends
-    .map((value) => asRecord(value, "TVSS headend"))
-    .find(({ name }) => name === "Broadcast");
+  const broadcast = headends.map((value) => asRecord(value, "TVSS headend")).find(({ name }) => name === "Broadcast");
   if (!broadcast) {
     throw new Error('TVSS payload has no "Broadcast" headend.');
   }
 
-  const feeds = asArray(broadcast.feeds, "Broadcast feeds").map((value) =>
-    asRecord(value, "TVSS feed"),
-  );
+  const feeds = asArray(broadcast.feeds, "Broadcast feeds").map((value) => asRecord(value, "TVSS feed"));
   const feed =
     feeds.find(({ cid }) => cid === TVSS_WNJT_FEED_CID) ??
     feeds.find(({ short_name }) => short_name === TVSS_WNJT_FEED_SHORT_NAME);
@@ -156,9 +146,7 @@ export function shapeTvssScheduleDay(
     throw new Error("Broadcast headend has no WNJTDT feed.");
   }
 
-  const sourceListings = asArray(feed.listings, "WNJTDT listings").map(
-    (value) => asRecord(value, "TVSS listing"),
-  );
+  const sourceListings = asArray(feed.listings, "WNJTDT listings").map((value) => asRecord(value, "TVSS listing"));
   if (sourceListings.length === 0) {
     throw new Error(`TVSS ${options.kind} day has no listings.`);
   }
@@ -194,17 +182,11 @@ export function shapeTvssScheduleDay(
  *
  * The comparison collapses whitespace and case to tolerate formatting variation.
  */
-function readEpisodeDescription(
-  listing: Record<string, unknown>,
-  description: string | undefined,
-): string | undefined {
+function readEpisodeDescription(listing: Record<string, unknown>, description: string | undefined): string | undefined {
   const episodeDescription = readOptionalString(listing.episode_description);
   if (!episodeDescription) return undefined;
-  const normalize = (value: string) =>
-    value.replace(/\s+/g, " ").trim().toLowerCase();
-  return normalize(episodeDescription) === normalize(description ?? "")
-    ? undefined
-    : episodeDescription;
+  const normalize = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+  return normalize(episodeDescription) === normalize(description ?? "") ? undefined : episodeDescription;
 }
 
 /** Match one TVSS title copied from the following State of the Arts listing. */
@@ -229,54 +211,31 @@ function mapListing(
     throw new Error(`TVSS listing has an invalid start_time: ${startTime}`);
   }
   const durationMinutes = parseTvssDuration(listing.duration);
-  const candidates = zonedLocalInstants(
-    options.date,
-    startTime,
-    TVSS_TIME_ZONE,
-  );
+  const candidates = zonedLocalInstants(options.date, startTime, TVSS_TIME_ZONE);
   if (candidates.length === 0) {
-    throw new Error(
-      `TVSS listing start ${options.date} ${startTime} does not exist in ${TVSS_TIME_ZONE}.`,
-    );
+    throw new Error(`TVSS listing start ${options.date} ${startTime} does not exist in ${TVSS_TIME_ZONE}.`);
   }
-  const startInstant = candidates.find(
-    (candidate) => candidate >= earliestInstant,
-  );
+  const startInstant = candidates.find((candidate) => candidate >= earliestInstant);
   if (startInstant === undefined) {
-    throw new Error(
-      `TVSS listing start ${options.date} ${startTime} overlaps or precedes the prior listing.`,
-    );
+    throw new Error(`TVSS listing start ${options.date} ${startTime} overlaps or precedes the prior listing.`);
   }
   const endInstant = startInstant + durationMinutes * 60_000;
   const sourceEpisodeTitle = readOptionalString(listing.episode_title);
-  const episodeTitle = isContaminatedOnStoryEpisodeTitle(
-    listing,
-    sourceEpisodeTitle,
-  )
-    ? undefined
-    : sourceEpisodeTitle;
+  const episodeTitle = isContaminatedOnStoryEpisodeTitle(listing, sourceEpisodeTitle) ? undefined : sourceEpisodeTitle;
   const description = readOptionalString(listing.description);
   const episodeDescription = readEpisodeDescription(listing, description);
   const airingType = readOptionalString(listing.airing_type);
   const nolaRoot = readOptionalString(listing.nola_root) ?? null;
   const programId = readNullableNumber(listing.program_id, "program_id");
-  const programExternalId = readNullableString(
-    listing.program_external_id,
-    "program_external_id",
-  );
+  const programExternalId = readNullableString(listing.program_external_id, "program_external_id");
   const cid = readNullableString(listing.cid, "cid");
   const hd = readOptionalBoolean(listing.hd, "listing hd");
-  const closedCaptions = readOptionalBoolean(
-    listing.closed_captions,
-    "listing closed_captions",
-  );
+  const closedCaptions = readOptionalBoolean(listing.closed_captions, "listing closed_captions");
   const kids =
     options.kind === "kids"
       ? readRequiredBoolean(listing.kids, "listing kids")
       : readOptionalBoolean(listing.kids, "listing kids");
-  const isKids =
-    kids === true ||
-    (nolaRoot !== null && PBS_KIDS_NOLA_ROOTS.has(nolaRoot));
+  const isKids = kids === true || (nolaRoot !== null && PBS_KIDS_NOLA_ROOTS.has(nolaRoot));
 
   return {
     startsAt: formatZonedIso(startInstant, TVSS_TIME_ZONE),
@@ -354,10 +313,7 @@ function readNullableString(value: unknown, label: string): string | null {
   return value.trim();
 }
 
-function readOptionalBoolean(
-  value: unknown,
-  label: string,
-): boolean | undefined {
+function readOptionalBoolean(value: unknown, label: string): boolean | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "boolean") throw new Error(`${label} is not a boolean.`);
   return value;

@@ -4,8 +4,11 @@ import path from "node:path";
 import { parseNoBuildPostEnvironment } from "./upload-public-worker-candidate";
 import { isGa4MeasurementId } from "../src/lib/analytics-consent";
 import { CmsPublicationSerializerOperatorError } from "./cms-publication-credentials";
-export { CmsPublicationSerializerOperatorError, assertProductionFirestoreRouting,
-  parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
+export {
+  CmsPublicationSerializerOperatorError,
+  assertProductionFirestoreRouting,
+  parseCmsPublicationFirebaseServiceAccount,
+} from "./cms-publication-credentials";
 export { assertCmsPublicationSerializerLock } from "./cms-publication-lock";
 
 const MAX_CLOUDFLARE_CREDENTIAL_BYTES = 4_096;
@@ -89,9 +92,7 @@ export function parseCmsPublicationSerializerArguments(args: string[]): {
     !COMMIT_SHA.test(args[1] ?? "") ||
     !SERIALIZER_ID.test(args[2] ?? "")
   ) {
-    operatorError(
-      "Usage: publication --serve <40-character-commit> <serializer-id>",
-    );
+    operatorError("Usage: publication --serve <40-character-commit> <serializer-id>");
   }
   return { commitSha: args[1], serializerId: args[2] };
 }
@@ -115,23 +116,13 @@ export function parseCmsPublicationMediaManagerCredential(value: string): {
     operatorError("The Media Manager credential input is invalid");
   }
   const lines = value.trimEnd().split(/\r?\n/);
-  if (
-    lines.length !== 2 ||
-    lines.some((line) =>
-      line.length < 8 ||
-      line.length > 256 ||
-      /[^\x21-\x7e]/.test(line)
-    )
-  ) {
+  if (lines.length !== 2 || lines.some((line) => line.length < 8 || line.length > 256 || /[^\x21-\x7e]/.test(line))) {
     operatorError("The Media Manager credential input is invalid");
   }
   return { key: lines[0], secret: lines[1] };
 }
 
-export function resolveCmsPublicationCredentialPath(
-  fd: number,
-  expectedPath: string,
-): string {
+export function resolveCmsPublicationCredentialPath(fd: number, expectedPath: string): string {
   let descriptor;
   let credential;
   let credentialPath;

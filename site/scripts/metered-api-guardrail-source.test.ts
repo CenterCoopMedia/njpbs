@@ -73,13 +73,10 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
     expect(scanSiteRootFiles(siteRoot)).toContain("astro.config.mjs");
   });
 
-  it.each(SITE_SCAN_ROOTS)(
-    "has no metered LLM API host or SDK import in site/%s",
-    (root) => {
-      // Equality against [] surfaces the offending file + matched text on failure.
-      expect(meteredOffenders(siteRoot, scan(root))).toEqual([]);
-    },
-  );
+  it.each(SITE_SCAN_ROOTS)("has no metered LLM API host or SDK import in site/%s", (root) => {
+    // Equality against [] surfaces the offending file + matched text on failure.
+    expect(meteredOffenders(siteRoot, scan(root))).toEqual([]);
+  });
 
   it("has no metered LLM API host or SDK import in the site root's config files", () => {
     expect(meteredOffenders(siteRoot, scanSiteRootFiles(siteRoot))).toEqual([]);
@@ -89,12 +86,9 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
     expect(scanRepo(root).length).toBeGreaterThan(0);
   });
 
-  it.each(REPO_SCAN_ROOTS)(
-    "has no metered LLM API host or SDK import in %s",
-    (root) => {
-      expect(meteredOffenders(repoRoot, scanRepo(root))).toEqual([]);
-    },
-  );
+  it.each(REPO_SCAN_ROOTS)("has no metered LLM API host or SDK import in %s", (root) => {
+    expect(meteredOffenders(repoRoot, scanRepo(root))).toEqual([]);
+  });
 
   it("scans every root, site, and workspace manifest's decoded scripts", () => {
     expect(SCANNED_MANIFESTS).toEqual([
@@ -117,21 +111,23 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
     for (const file of generatedManifests) {
       expect(JSON.parse(readFileSync(join(repoRoot, file), "utf8"))).toEqual({ type: "module" });
     }
-    expect(scanPackageManifestFiles(repoRoot)).toEqual([
-      "admin/package.json",
-      "agents/vmix/package.json",
-      "cms-api/package.json",
-      "crawl-worker/package.json",
-      "functions/package.json",
-      "infrastructure/billing-kill-switch/package.json",
-      "infrastructure/boardwalk-s3/claim-probe/package.json",
-      "package.json",
-      "preview-renderer/package.json",
-      "publisher/package.json",
-      "site/package.json",
-      "tests/public-post-runtime/package.json",
-      ...generatedManifests,
-    ].sort());
+    expect(scanPackageManifestFiles(repoRoot)).toEqual(
+      [
+        "admin/package.json",
+        "agents/vmix/package.json",
+        "cms-api/package.json",
+        "crawl-worker/package.json",
+        "functions/package.json",
+        "infrastructure/billing-kill-switch/package.json",
+        "infrastructure/boardwalk-s3/claim-probe/package.json",
+        "package.json",
+        "preview-renderer/package.json",
+        "publisher/package.json",
+        "site/package.json",
+        "tests/public-post-runtime/package.json",
+        ...generatedManifests,
+      ].sort(),
+    );
   });
 
   it("scans every supported Markdown lint config tree-wide and forbids custom rules", () => {
@@ -147,14 +143,7 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
       ".markdownlint.cjs",
       ".markdownlint.mjs",
     ]);
-    expect(scanMarkdownlintConfigFiles(repoRoot)).toContain(
-      ".markdownlint-cli2.yaml",
-    );
-    expect(
-      markdownlintConfigOffenders(
-        repoRoot,
-        scanMarkdownlintConfigFiles(repoRoot),
-      ),
-    ).toEqual([]);
+    expect(scanMarkdownlintConfigFiles(repoRoot)).toContain(".markdownlint-cli2.yaml");
+    expect(markdownlintConfigOffenders(repoRoot, scanMarkdownlintConfigFiles(repoRoot))).toEqual([]);
   });
 });

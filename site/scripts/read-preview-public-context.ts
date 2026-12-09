@@ -15,7 +15,8 @@ export async function readPreviewPublicContext(
   publisherStateDirectory: string,
   requestPublication: typeof requestPublicPublicationReceipt = requestPublicPublicationReceipt,
 ) {
-  if (!path.isAbsolute(publisherStateDirectory)) throw new Error("Preview context requires the publisher's absolute state directory");
+  if (!path.isAbsolute(publisherStateDirectory))
+    throw new Error("Preview context requires the publisher's absolute state directory");
   const url = new URL(`${PUBLICATION_PROBE_PATH}?cms-context=code`, PUBLICATION_PROBE_ORIGIN).toString();
   const publication = canonicalPublicationReceipt(JSON.parse(await requestPublication(url)));
   const queue = /^cms-([A-Za-z0-9]{20})$/.exec(publication.buildBatchId);

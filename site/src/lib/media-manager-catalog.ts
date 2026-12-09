@@ -218,12 +218,7 @@ export function isPubliclyAvailable(asset: MediaManagerRecord<AssetAttributes>):
 export function selectPublicFullLengthAsset(
   assets: MediaManagerRecord<AssetAttributes>[],
 ): MediaManagerRecord<AssetAttributes> | null {
-  return (
-    assets.find(
-      (asset) =>
-        asset.attributes.object_type === "full_length" && isPubliclyAvailable(asset),
-    ) ?? null
-  );
+  return assets.find((asset) => asset.attributes.object_type === "full_length" && isPubliclyAvailable(asset)) ?? null;
 }
 
 // --- Playback + caption references -------------------------------------------
@@ -238,28 +233,21 @@ function captionRefs(asset: MediaManagerRecord<AssetAttributes>): CaptionRef[] {
   const byLanguage = toArray(asset.attributes.captions_language);
   const tracks = byLanguage.length > 0 ? byLanguage : toArray(asset.attributes.captions);
   return tracks
-    .filter((track): track is AssetCaptionTrack & { url: string } =>
-      typeof track?.url === "string" && track.url.trim().length > 0,
+    .filter(
+      (track): track is AssetCaptionTrack & { url: string } =>
+        typeof track?.url === "string" && track.url.trim().length > 0,
     )
     .map((track) => ({
       url: track.url,
-      language:
-        typeof track.language === "string" && track.language.trim()
-          ? track.language.trim()
-          : null,
+      language: typeof track.language === "string" && track.language.trim() ? track.language.trim() : null,
     }));
 }
 
 function transcriptRefs(asset: MediaManagerRecord<AssetAttributes>): TranscriptRef[] {
-  const raw = [
-    ...toArray(asset.attributes.transcript),
-    ...toArray(asset.attributes.transcripts),
-  ];
+  const raw = [...toArray(asset.attributes.transcript), ...toArray(asset.attributes.transcripts)];
   return raw
     .map((item) => (typeof item === "string" ? { url: item } : item))
-    .filter((item): item is { url: string } =>
-      typeof item?.url === "string" && item.url.trim().length > 0,
-    )
+    .filter((item): item is { url: string } => typeof item?.url === "string" && item.url.trim().length > 0)
     .map((item) => ({ url: item.url }));
 }
 
@@ -271,9 +259,7 @@ function transcriptRefs(asset: MediaManagerRecord<AssetAttributes>): TranscriptR
  * Caption presence comes from the caption files or from Media Manager's own
  * has_captions flag, which is all the asset list carries.
  */
-export function episodePlayback(
-  asset: MediaManagerRecord<AssetAttributes> | null,
-): EpisodePlayback {
+export function episodePlayback(asset: MediaManagerRecord<AssetAttributes> | null): EpisodePlayback {
   if (!asset) {
     return { partnerPlayerSrc: null, hasCaptions: false, captions: [], transcripts: [] };
   }
@@ -282,8 +268,8 @@ export function episodePlayback(
   // that ordering when it wires buildProgram to live payloads.
   const captions = captionRefs(asset);
   return {
-    partnerPlayerSrc: typeof asset.attributes.player_code === "string"
-      ? extractPartnerPlayerSrc(asset.attributes.player_code) : null,
+    partnerPlayerSrc:
+      typeof asset.attributes.player_code === "string" ? extractPartnerPlayerSrc(asset.attributes.player_code) : null,
     hasCaptions: captions.length > 0 || asset.attributes.has_captions === true,
     captions,
     transcripts: transcriptRefs(asset),
@@ -325,9 +311,7 @@ function toEpisode(raw: RawEpisode, seasonNumber: number | null): CatalogEpisode
     id: raw.episode.id,
     slug,
     title,
-    description:
-      firstText(attrs.description_short, attrs.description_long) ??
-      "Available through PBS video.",
+    description: firstText(attrs.description_short, attrs.description_long) ?? "Available through PBS video.",
     seasonNumber,
     episodeNumber: toOrdinal(attrs.ordinal),
     premieredOn: firstText(attrs.premiered_on) ?? null,
@@ -363,9 +347,7 @@ export function buildProgram(raw: RawShow): CatalogProgram {
     id: raw.show.id,
     slug: firstText(attrs.slug) ?? raw.show.id,
     title: firstText(attrs.title) ?? "Untitled program",
-    description:
-      firstText(attrs.description_short, attrs.description_long) ??
-      "Available through PBS video.",
+    description: firstText(attrs.description_short, attrs.description_long) ?? "Available through PBS video.",
     genre: firstText(attrs.genre?.title) ?? null,
     episodes,
   };
