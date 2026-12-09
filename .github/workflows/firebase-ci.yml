@@ -125,9 +125,9 @@ jobs:
           set -euo pipefail
           # Each prepared Worker uses its own temporary checkout and output.
           (
+            npm --prefix preview-renderer run check
             # The format check excludes the entrypoint pinned by the renderer graph.
             npm --prefix preview-renderer run format:check
-            npm --prefix preview-renderer run check
             npm run test:preview-renderer
             node preview-renderer/node_modules/wrangler/bin/wrangler.js types --config preview-renderer/wrangler.jsonc --strict-vars=false --include-runtime=false --check preview-renderer/worker-configuration.d.ts
             node scripts/check-prepared-worker.mjs preview-renderer "$(git rev-parse HEAD)"
