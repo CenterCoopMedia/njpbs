@@ -114,6 +114,7 @@
 }
 .home-live__time {
   flex: none;
+  white-space: nowrap;
   min-width: 5.5rem;
   font-weight: 700;
 }
@@ -136,6 +137,14 @@
   .home-live__play {
     width: 3.5rem;
     height: 3.5rem;
+  }
+  /* The time sits above the title so the title has the full width. */
+  .home-live__row {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    min-height: 5.25rem;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
