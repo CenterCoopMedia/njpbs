@@ -77,3 +77,28 @@ The extractor prepares input for the Boardwalk staging importer tracked in
 [#357](https://github.com/CenterCoopMedia/njpbs/issues/357).
 The [WordPress export reference](https://developer.wordpress.org/reference/functions/export_wp/)
 documents the source fields.
+
+## Category and tag map
+
+`scripts/map-wordpress-archive-taxonomy.mjs` reads an interchange file and
+writes a review file that maps each category and tag used by a story to its
+Boardwalk label. `--njpbs-terms` takes a JSON file with `categories` and `tags`
+objects that count each label on current NJ PBS posts.
+
+```sh
+node scripts/map-wordpress-archive-taxonomy.mjs archive.ndjson --njpbs-terms njpbs-terms.json --output taxonomy-map.json
+```
+
+- A Boardwalk label is the source label with entities decoded, control
+  characters removed and spaces collapsed.
+- Terms whose labels match without case, or differ only in curly or straight
+  apostrophes, become one term. The most used spelling wins; the other rows
+  have `action` `merge` and `mergeTarget`.
+- The `uncategorized` category is dropped. Bylines (`author`) are mapped by
+  the post importer, and WordPress post formats are layout flags, not topics.
+  Other taxonomies are counted in `summary.unknownTaxonomies`.
+- Public post filters compare categories and tags without case. A row whose
+  label matches an NJ PBS term records that term in `njpbs` and keeps its own
+  spelling. Whether those posts list with NJ PBS posts is a listing rule.
+- `storyTermMapper` in `scripts/lib/wordpress-archive-taxonomy.mjs` gives
+  the importer each story's Boardwalk categories and tags from the same map.
