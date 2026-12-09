@@ -96,7 +96,7 @@ Run `npm run format:cms-api` to format the CMS API Worker TypeScript in `cms-api
 Firebase CI runs `npm run format:cms-api:check` against the same paths.
 Run `npm run format:packages` to format JavaScript, TypeScript and CSS in `packages`. The formatter skips `.d.ts` files.
 Admin CI runs `npm run format:packages:check` against the same paths.
-Run `npm run format:scripts` to format JavaScript, TypeScript and JSON in `scripts`, plus the metered API source guardrail.
+Run `npm run format:scripts` to format JavaScript, TypeScript and JSON in `scripts`, plus the metered API source guardrail. The formatter skips the three operational scripts whose exact source bytes the renderer launch contract pins.
 Code health CI runs `npm run format:scripts:check` against the same paths.
 The Prettier config is `.prettierrc.json` at the repository root.
 

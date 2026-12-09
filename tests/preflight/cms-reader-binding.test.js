@@ -140,8 +140,12 @@ describe("CMS reader binding for an ordinary deploy", () => {
       expect(run.indexOf('[ "$GITHUB_RUN_ATTEMPT" = 1 ] || {')).toBeGreaterThan(-1);
       expect(run.indexOf('[ "$GITHUB_RUN_ATTEMPT" = 1 ] || {')).toBeLessThan(run.indexOf("node scripts/cms-reader-binding.mjs bind"));
     }
-    for (const write of ["writeFileSync(path, bindFunctionsDotenv(", "writeFileSync(path, `${JSON.stringify(bindApiConfig("]) {
-      const at = source.indexOf(write);
+    for (const write of [
+      /\bwriteFileSync\(\s*path,\s*bindFunctionsDotenv\(/,
+      /\bwriteFileSync\(\s*path,\s*`\$\{JSON\.stringify\(\s*bindApiConfig\(/,
+    ]) {
+      const at = source.search(write);
+      expect(at).toBeGreaterThan(-1);
       expect(source.lastIndexOf("assertFirstAttempt(process.env);", at)).toBeGreaterThan(source.lastIndexOf("} else if", at));
     }
   });
