@@ -138,30 +138,60 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
 // Joe's October 13 decisions in #2747: six cumulative levels, no area limits,
 // media upload and management from Contributor, deletion from Publisher.
 const VIEWER_CAPABILITIES: readonly Capability[] = [
-  "guide.view", "content.view", "media.image.read", "media.audio.read", "media.video.read", "reports.view",
+  "guide.view",
+  "content.view",
+  "media.image.read",
+  "media.audio.read",
+  "media.video.read",
+  "reports.view",
 ];
 const CONTRIBUTOR_CAPABILITIES: readonly Capability[] = [
-  ...VIEWER_CAPABILITIES, "content.create", "content.edit.own", "media.upload", "media.manage", "media.video.manage",
+  ...VIEWER_CAPABILITIES,
+  "content.create",
+  "content.edit.own",
+  "media.upload",
+  "media.manage",
+  "media.video.manage",
 ];
 const EDITOR_CAPABILITIES: readonly Capability[] = [
-  ...CONTRIBUTOR_CAPABILITIES, "content.edit.any", "submissions.review",
+  ...CONTRIBUTOR_CAPABILITIES,
+  "content.edit.any",
+  "submissions.review",
 ];
 const PUBLISHER_CAPABILITIES: readonly Capability[] = [
-  ...EDITOR_CAPABILITIES, "content.publish", "content.unpublish", "content.delete", "datasets.approve",
+  ...EDITOR_CAPABILITIES,
+  "content.publish",
+  "content.unpublish",
+  "content.delete",
+  "datasets.approve",
 ];
 export const TIER_CAPABILITIES: Record<AccessTier, readonly Capability[]> = {
   viewer: VIEWER_CAPABILITIES,
   contributor: CONTRIBUTOR_CAPABILITIES,
   editor: EDITOR_CAPABILITIES,
   publisher: PUBLISHER_CAPABILITIES,
-  admin: [...PUBLISHER_CAPABILITIES, "schedule.manage", "members.view", "settings.manage", "analytics.view",
-    "profiles.manage", "users.view", "users.manage", "audit.view"],
+  admin: [
+    ...PUBLISHER_CAPABILITIES,
+    "schedule.manage",
+    "members.view",
+    "settings.manage",
+    "analytics.view",
+    "profiles.manage",
+    "users.view",
+    "users.manage",
+    "audit.view",
+  ],
   owner: [...ALL_CAPABILITIES],
 };
 
 /** Compatibility names for existing display vocabulary; these names confer no tier powers. */
 export const TIER_ROLES: Record<AccessTier, Role> = {
-  viewer: "staff", contributor: "contributor", editor: "editor", publisher: "editor", admin: "admin", owner: "super_admin",
+  viewer: "staff",
+  contributor: "contributor",
+  editor: "editor",
+  publisher: "editor",
+  admin: "admin",
+  owner: "super_admin",
 };
 
 export function isAccessTier(value: unknown): value is AccessTier {
@@ -232,9 +262,7 @@ const SITE_WIDE_MEDIA_CAPABILITIES: ReadonlySet<Capability> = new Set([
  * ownership check in grantAllows.
  */
 const SECTION_SCOPED_CAPABILITIES: ReadonlySet<Capability> = new Set(
-  (Object.keys(CAPABILITY_SCOPES) as Capability[]).filter(
-    (c) => CAPABILITY_SCOPES[c] === "section",
-  ),
+  (Object.keys(CAPABILITY_SCOPES) as Capability[]).filter((c) => CAPABILITY_SCOPES[c] === "section"),
 );
 
 /**
@@ -297,22 +325,25 @@ export function capabilitiesForRole(role: Role): readonly Capability[] {
  * Keep content scopes intact; an empty media intersection confers no media
  * authority. Stored grants remain available for explicit revocation.
  */
-export function withRegisteredMediaSections(
-  principal: Principal,
-  registeredSections: ReadonlySet<string>,
-): Principal {
+export function withRegisteredMediaSections(principal: Principal, registeredSections: ReadonlySet<string>): Principal {
   return {
     ...principal,
-    grants: (principal.grants ?? []).map((grant) => grant.sections === undefined
-      ? grant
-      : {
-          ...grant,
-          registeredMediaSections: Array.isArray(grant.sections)
-            ? grant.sections.filter((section) => typeof section === "string" &&
-              section.trim() !== "" && section.trim() === section &&
-              registeredSections.has(section))
-            : [],
-        }),
+    grants: (principal.grants ?? []).map((grant) =>
+      grant.sections === undefined
+        ? grant
+        : {
+            ...grant,
+            registeredMediaSections: Array.isArray(grant.sections)
+              ? grant.sections.filter(
+                  (section) =>
+                    typeof section === "string" &&
+                    section.trim() !== "" &&
+                    section.trim() === section &&
+                    registeredSections.has(section),
+                )
+              : [],
+          },
+    ),
   };
 }
 
@@ -332,11 +363,19 @@ function grantHoldsAtCapabilityLevel(grant: RoleGrant, capability: Capability): 
   // confers no capability -- deny by default rather than widening it into site-wide
   // authority (a migrated document could carry sections: null).
   if (grant.sections === undefined) return true;
-  if (!Array.isArray(grant.sections) || grant.sections.length === 0 ||
-      !grant.sections.every((section) => typeof section === "string" &&
-        section.trim() !== "" && section.trim() === section)) return false;
-  if (SITE_WIDE_MEDIA_CAPABILITIES.has(capability) &&
-      (!Array.isArray(grant.registeredMediaSections) || grant.registeredMediaSections.length === 0)) return false;
+  if (
+    !Array.isArray(grant.sections) ||
+    grant.sections.length === 0 ||
+    !grant.sections.every(
+      (section) => typeof section === "string" && section.trim() !== "" && section.trim() === section,
+    )
+  )
+    return false;
+  if (
+    SITE_WIDE_MEDIA_CAPABILITIES.has(capability) &&
+    (!Array.isArray(grant.registeredMediaSections) || grant.registeredMediaSections.length === 0)
+  )
+    return false;
   // A scoped grant confers section powers and site-wide media. Other global
   // capabilities require a site-wide grant. content.edit.own is section-scopable and
   // additionally carries an ownership check in grantAllows.
@@ -352,9 +391,7 @@ function grantHoldsAtCapabilityLevel(grant: RoleGrant, capability: Capability): 
  * access decision.
  */
 export function hasCapability(principal: Principal, capability: Capability): boolean {
-  return (principal.grants ?? []).some((g) =>
-    grantHoldsAtCapabilityLevel(g, capability),
-  );
+  return (principal.grants ?? []).some((g) => grantHoldsAtCapabilityLevel(g, capability));
 }
 
 /** Whether a single grant, on its own, authorizes the capability on the resource. */
@@ -377,9 +414,13 @@ function grantAllows(
   if (grant.sections !== undefined) {
     // An explicitly unassigned draft grants its owner creation/editing only.
     // A real section always takes precedence; legacy unsectioned records have no marker.
-    if (resource?.unassignedDraft === true && resource.section === undefined &&
-        typeof principal.id === "string" && resource.ownerId === principal.id &&
-        ["content.create", "content.edit.any", "content.edit.own"].includes(capability)) {
+    if (
+      resource?.unassignedDraft === true &&
+      resource.section === undefined &&
+      typeof principal.id === "string" &&
+      resource.ownerId === principal.id &&
+      ["content.create", "content.edit.any", "content.edit.own"].includes(capability)
+    ) {
       return true;
     }
     // A scoped grant (grantHoldsAtCapabilityLevel already rejected malformed, empty,
@@ -409,14 +450,8 @@ function grantAllows(
  *   including a create, pass the target section so scope is enforced rather than
  *   silently skipped.
  */
-export function can(
-  principal: Principal,
-  capability: Capability,
-  resource?: Resource,
-): boolean {
-  return (principal.grants ?? []).some((g) =>
-    grantAllows(principal, g, capability, resource),
-  );
+export function can(principal: Principal, capability: Capability, resource?: Resource): boolean {
+  return (principal.grants ?? []).some((g) => grantAllows(principal, g, capability, resource));
 }
 
 /**
@@ -426,8 +461,5 @@ export function can(
  * two edit capabilities itself.
  */
 export function canEditContent(principal: Principal, resource: Resource): boolean {
-  return (
-    can(principal, "content.edit.any", resource) ||
-    can(principal, "content.edit.own", resource)
-  );
+  return can(principal, "content.edit.any", resource) || can(principal, "content.edit.own", resource);
 }

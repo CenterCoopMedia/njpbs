@@ -15,7 +15,7 @@ const figures = [
   ["2024 U.S. Senate", "Kim", "Bashaw", elections.sources.federal.url, null],
   ["2024 U.S. House", "", "", elections.sources.federal.url, null],
 ] as const;
-const shapes = new Map(boundaries.towns.map(town => [town.id, town]));
+const shapes = new Map(boundaries.towns.map((town) => [town.id, town]));
 const number = (value: number) => value.toLocaleString("en-US");
 const source = (href: string, text: string) => `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
 
@@ -25,24 +25,34 @@ export function renderTownLookup(id: string, data: TownLookupData, level = 2): s
   const heading = Math.max(2, Math.min(6, level));
   const trendHeading = Math.min(6, heading + 1);
   const headers = figures.map(([label, , , href]) => `<th scope="col">${source(href, label)}</th>`).join("");
-  const rows = elections.towns.map(town => {
-    const shape = shapes.get(town.id)!;
-    const counts = trends.towns[town.id as keyof typeof trends.towns] as TrendCounts;
-    const cells = figures.map(([, dem, rep, , period]) => {
-      const house = !dem;
-      const race = period === null ? null : counts[period][0];
-      const shares = period === null ? (house ? town.house2024.shares : town.senate2024)
-        : race ? [voteShare(race[0], race[2]), voteShare(race[1], race[2])] : [null, null];
-      return `<td data-town-figure>${house ? `<span>${escapeHtml(town.house2024.district)}</span>` : ""}<span>${escapeHtml(dem || town.house2024.democrat)} (D): ${percent(shares[0])}</span><span>${escapeHtml(rep || town.house2024.republican)} (R): ${percent(shares[1])}</span></td>`;
-    }).join("");
-    const turnout = town.turnout2024;
-    return `<tr data-town-id="${town.id}" data-town-label="${escapeHtml(`${town.name}, ${town.county} County`)}" data-town-path="${escapeHtml(shape.path)}" data-town-marker="${shape.marker.join(" ")}" data-town-trends="${escapeHtml(JSON.stringify(counts))}"><th scope="row">${escapeHtml(town.name)}<span>${escapeHtml(town.county)} County</span></th>${cells}<td data-town-figure><span>${percent(voteShare(turnout.ballots, turnout.registered))}</span><span>${number(turnout.ballots)} ballots / ${number(turnout.registered)} registered voters</span></td>${renderTownTrendFallbackCells(counts)}</tr>`;
-  }).join("");
+  const rows = elections.towns
+    .map((town) => {
+      const shape = shapes.get(town.id)!;
+      const counts = trends.towns[town.id as keyof typeof trends.towns] as TrendCounts;
+      const cells = figures
+        .map(([, dem, rep, , period]) => {
+          const house = !dem;
+          const race = period === null ? null : counts[period][0];
+          const shares =
+            period === null
+              ? house
+                ? town.house2024.shares
+                : town.senate2024
+              : race
+                ? [voteShare(race[0], race[2]), voteShare(race[1], race[2])]
+                : [null, null];
+          return `<td data-town-figure>${house ? `<span>${escapeHtml(town.house2024.district)}</span>` : ""}<span>${escapeHtml(dem || town.house2024.democrat)} (D): ${percent(shares[0])}</span><span>${escapeHtml(rep || town.house2024.republican)} (R): ${percent(shares[1])}</span></td>`;
+        })
+        .join("");
+      const turnout = town.turnout2024;
+      return `<tr data-town-id="${town.id}" data-town-label="${escapeHtml(`${town.name}, ${town.county} County`)}" data-town-path="${escapeHtml(shape.path)}" data-town-marker="${shape.marker.join(" ")}" data-town-trends="${escapeHtml(JSON.stringify(counts))}"><th scope="row">${escapeHtml(town.name)}<span>${escapeHtml(town.county)} County</span></th>${cells}<td data-town-figure><span>${percent(voteShare(turnout.ballots, turnout.registered))}</span><span>${number(turnout.ballots)} ballots / ${number(turnout.registered)} registered voters</span></td>${renderTownTrendFallbackCells(counts)}</tr>`;
+    })
+    .join("");
   return `<section class="town-lookup" aria-labelledby="${escapeHtml(prefix)}-heading" data-trend-sources="${escapeHtml(JSON.stringify(trends.sources))}">
     <header><h${heading} id="${escapeHtml(prefix)}-heading">${escapeHtml(data.heading)}</h${heading}>${data.introduction.trim() ? `<p>${escapeHtml(data.introduction)}</p>` : ""}</header>
     <form class="town-lookup__search" hidden role="search" aria-label="Find past town election results"><label for="${escapeHtml(prefix)}-search">Find your municipality</label><div class="town-lookup__search-row"><input id="${escapeHtml(prefix)}-search" type="search" list="${escapeHtml(prefix)}-towns" autocomplete="off" placeholder="Start typing a town or county" aria-describedby="${escapeHtml(prefix)}-help" /><button type="submit">Show results</button></div><datalist id="${escapeHtml(prefix)}-towns"></datalist><p id="${escapeHtml(prefix)}-help">Choose a town and county from the suggestions, then select Show results. All 564 municipalities are included.</p></form>
     <p class="town-lookup__status" role="status" hidden></p>
-    <div class="town-lookup__selected" hidden><div class="town-lookup__results"></div><figure class="town-lookup__map"><svg viewBox="${boundaries.viewBox.join(" ")}" role="img" aria-label="Selected town in New Jersey"><g class="town-lookup__counties">${boundaries.counties.map(county => `<path d="${escapeHtml(county.path)}" />`).join("")}</g><path class="town-lookup__highlight" fill-rule="evenodd" /><circle class="town-lookup__marker" r="9" /></svg><figcaption></figcaption><a href="${escapeHtml(boundaries.source.url)}">Map: NJ Office of GIS</a></figure>
+    <div class="town-lookup__selected" hidden><div class="town-lookup__results"></div><figure class="town-lookup__map"><svg viewBox="${boundaries.viewBox.join(" ")}" role="img" aria-label="Selected town in New Jersey"><g class="town-lookup__counties">${boundaries.counties.map((county) => `<path d="${escapeHtml(county.path)}" />`).join("")}</g><path class="town-lookup__highlight" fill-rule="evenodd" /><circle class="town-lookup__marker" r="9" /></svg><figcaption></figcaption><a href="${escapeHtml(boundaries.source.url)}">Map: NJ Office of GIS</a></figure>
       <section class="town-trends" aria-labelledby="${escapeHtml(prefix)}-trends"><h${trendHeading} id="${escapeHtml(prefix)}-trends">Election trends, 2016–2025</h${trendHeading}><div class="town-trends__content"></div></section>
     </div>
     <p class="town-lookup__method">Vote shares use the votes listed for all candidates in each race. D = Democratic. R = Republican. Turnout is ballots cast divided by registered voters in that year's general election. Figures are rounded to one decimal.</p>

@@ -11,16 +11,35 @@ export const PLUGIN_REVIEW_JOB_MS = 48 * 60 * 60 * 1000;
 export const PLUGIN_REVIEW_VERDICTS = ["pass", "fail"] as const;
 
 export interface PluginReviewJob {
-  id: string; plugin: string; baseCommit: string; commit: string; digest: string;
-  createdAt: string; expiresAt: string; state: "open" | "closed"; verdict?: typeof PLUGIN_REVIEW_VERDICTS[number];
+  id: string;
+  plugin: string;
+  baseCommit: string;
+  commit: string;
+  digest: string;
+  createdAt: string;
+  expiresAt: string;
+  state: "open" | "closed";
+  verdict?: (typeof PLUGIN_REVIEW_VERDICTS)[number];
 }
 export interface PluginReviewResult {
-  jobId: string; plugin: string; baseCommit: string; commit: string; digest: string;
-  verdict: typeof PLUGIN_REVIEW_VERDICTS[number]; blockingFindings: number;
+  jobId: string;
+  plugin: string;
+  baseCommit: string;
+  commit: string;
+  digest: string;
+  verdict: (typeof PLUGIN_REVIEW_VERDICTS)[number];
+  blockingFindings: number;
 }
 /** The parts of a version record that decide activation. */
-export interface PluginVersionState { checksPassed: boolean; accessIncrease: string[]; reviewVerdict?: typeof PLUGIN_REVIEW_VERDICTS[number] }
-export interface PluginInstallState { enabled: boolean; requireVersionApproval: boolean }
+export interface PluginVersionState {
+  checksPassed: boolean;
+  accessIncrease: string[];
+  reviewVerdict?: (typeof PLUGIN_REVIEW_VERDICTS)[number];
+}
+export interface PluginInstallState {
+  enabled: boolean;
+  requireVersionApproval: boolean;
+}
 export type PluginActivation = { activate: true } | { activate: false; reason: string };
 
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -28,28 +47,42 @@ const DIGEST = /^[0-9a-f]{64}$/;
 const JOB_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function fail(path: string, message: string): never { throw new PluginError(`${path}: ${message}`); }
+function fail(path: string, message: string): never {
+  throw new PluginError(`${path}: ${message}`);
+}
 
-export function newPluginReviewJob(input: { id: string; plugin: string; baseCommit: string; commit: string; digest: string }, now: Date): PluginReviewJob {
+export function newPluginReviewJob(
+  input: { id: string; plugin: string; baseCommit: string; commit: string; digest: string },
+  now: Date,
+): PluginReviewJob {
   if (!JOB_ID.test(input.id)) fail("id", "Use a random job id of 20 to 64 characters.");
-  if (!COMMIT.test(input.baseCommit) || !COMMIT.test(input.commit)) fail("commit", "Use full 40-character commit SHAs.");
+  if (!COMMIT.test(input.baseCommit) || !COMMIT.test(input.commit))
+    fail("commit", "Use full 40-character commit SHAs.");
   if (!DIGEST.test(input.digest)) fail("digest", "Use a SHA-256 hex digest.");
-  return { ...input, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + PLUGIN_REVIEW_JOB_MS).toISOString(), state: "open" };
+  return {
+    ...input,
+    createdAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + PLUGIN_REVIEW_JOB_MS).toISOString(),
+    state: "open",
+  };
 }
 
 /** The review result request body. */
 export function validatePluginReviewResult(value: unknown): asserts value is PluginReviewResult {
   const keys = ["jobId", "plugin", "baseCommit", "commit", "digest", "verdict", "blockingFindings"];
   if (!value || typeof value !== "object" || Array.isArray(value)) fail("result", "Use an object.");
-  const unknown = Object.keys(value).find(key => !keys.includes(key));
+  const unknown = Object.keys(value).find((key) => !keys.includes(key));
   if (unknown !== undefined) fail(`result.${unknown}`, "Unknown field.");
   const result = value as Record<string, unknown>;
   if (typeof result.jobId !== "string" || !JOB_ID.test(result.jobId)) fail("jobId", "Use the job id.");
   if (typeof result.plugin !== "string" || !SLUG.test(result.plugin)) fail("plugin", "Use the plugin id.");
-  for (const key of ["baseCommit", "commit"]) if (typeof result[key] !== "string" || !COMMIT.test(result[key] as string)) fail(key, "Use a full commit SHA.");
-  if (typeof result.digest !== "string" || !DIGEST.test(result.digest)) fail("digest", "Use the archive SHA-256 digest.");
+  for (const key of ["baseCommit", "commit"])
+    if (typeof result[key] !== "string" || !COMMIT.test(result[key] as string)) fail(key, "Use a full commit SHA.");
+  if (typeof result.digest !== "string" || !DIGEST.test(result.digest))
+    fail("digest", "Use the archive SHA-256 digest.");
   if (!PLUGIN_REVIEW_VERDICTS.includes(result.verdict as never)) fail("verdict", "Use pass or fail.");
-  if (!Number.isSafeInteger(result.blockingFindings) || (result.blockingFindings as number) < 0) fail("blockingFindings", "Use a count.");
+  if (!Number.isSafeInteger(result.blockingFindings) || (result.blockingFindings as number) < 0)
+    fail("blockingFindings", "Use a count.");
   if (result.verdict === "pass" && result.blockingFindings !== 0) fail("verdict", "A pass has no blocking finding.");
 }
 
@@ -70,8 +103,10 @@ export function pluginActivation(version: PluginVersionState, install: PluginIns
   if (!version.checksPassed) return { activate: false, reason: "A build check failed." };
   if (version.reviewVerdict === undefined) return { activate: false, reason: "Waiting for review." };
   if (version.reviewVerdict !== "pass") return { activate: false, reason: "The code review found a blocking problem." };
-  if (version.accessIncrease.length) return { activate: false, reason: `Waits for an admin: ${version.accessIncrease.join(", ")}.` };
-  if (install.requireVersionApproval) return { activate: false, reason: "Waits for an admin: each version needs approval." };
+  if (version.accessIncrease.length)
+    return { activate: false, reason: `Waits for an admin: ${version.accessIncrease.join(", ")}.` };
+  if (install.requireVersionApproval)
+    return { activate: false, reason: "Waits for an admin: each version needs approval." };
   return { activate: true };
 }
 
@@ -79,6 +114,12 @@ export function pluginActivation(version: PluginVersionState, install: PluginIns
  * Whether an admin may activate a version by hand. The admin decides the access increase and the
  * per-version switch; the plugin being on, the build checks and a passing review still apply.
  */
-export function manualPluginActivation(version: PluginVersionState, install: Pick<PluginInstallState, "enabled">): PluginActivation {
-  return pluginActivation({ ...version, accessIncrease: [] }, { enabled: install.enabled, requireVersionApproval: false });
+export function manualPluginActivation(
+  version: PluginVersionState,
+  install: Pick<PluginInstallState, "enabled">,
+): PluginActivation {
+  return pluginActivation(
+    { ...version, accessIncrease: [] },
+    { enabled: install.enabled, requireVersionApproval: false },
+  );
 }

@@ -54,7 +54,15 @@ export interface PublicFeedList {
   description: string;
   selfUrl: string;
   contentApiUrl: string;
-  feeds: { kind: RssFeed["kind"]; label: string; title: string; jsonUrl: string; rssUrl: string; pageUrl: string; itemCount: number }[];
+  feeds: {
+    kind: RssFeed["kind"];
+    label: string;
+    title: string;
+    jsonUrl: string;
+    rssUrl: string;
+    pageUrl: string;
+    itemCount: number;
+  }[];
 }
 
 export function renderPublicFeedList(catalog: RssCatalog): PublicFeedList {
@@ -65,10 +73,21 @@ export function renderPublicFeedList(catalog: RssCatalog): PublicFeedList {
     description: "Each feed lists the newest public items for one section, topic or program, as JSON and as RSS.",
     selfUrl: href(PUBLIC_FEED_LIST_PATH),
     contentApiUrl: href("/api/v1/content.json"),
-    feeds: catalog.feeds.flatMap(feed => {
+    feeds: catalog.feeds.flatMap((feed) => {
       const jsonPath = jsonFeedPathForRss(feed.path);
-      return jsonPath ? [{ kind: feed.kind, label: feed.label, title: feed.title, jsonUrl: href(jsonPath),
-        rssUrl: href(feed.path), pageUrl: href(feed.page), itemCount: feed.entries.length }] : [];
+      return jsonPath
+        ? [
+            {
+              kind: feed.kind,
+              label: feed.label,
+              title: feed.title,
+              jsonUrl: href(jsonPath),
+              rssUrl: href(feed.path),
+              pageUrl: href(feed.page),
+              itemCount: feed.entries.length,
+            },
+          ]
+        : [];
     }),
   };
 }
@@ -100,7 +119,7 @@ export function renderJsonFeed(feed: RssFeed, origin: string, entries: readonly 
     selfUrl: href(jsonFeedPathForRss(feed.path)!),
     contentApiUrl: href("/api/v1/content.json"),
     itemLimit: RSS_ITEM_LIMIT,
-    items: entries.map(entry => entry.item),
+    items: entries.map((entry) => entry.item),
   };
 }
 
@@ -124,12 +143,16 @@ export const NEWS_RSS_CHANNEL: RssChannel = {
 };
 
 export function rssXmlCharacters(value: string): string {
-  return Array.from(value, character => {
+  return Array.from(value, (character) => {
     const codePoint = character.codePointAt(0)!;
-    return codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+    return codePoint === 0x09 ||
+      codePoint === 0x0a ||
+      codePoint === 0x0d ||
       (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
       (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
-      (codePoint >= 0x10000 && codePoint <= 0x10ffff) ? character : "�";
+      (codePoint >= 0x10000 && codePoint <= 0x10ffff)
+      ? character
+      : "�";
   }).join("");
 }
 
@@ -148,12 +171,12 @@ export function renderRssChannel(channel: RssChannel, origin: string, entries: r
   const page = text(new URL(channel.page, origin).href);
   const self = text(new URL(channel.path, origin).href);
   const logo = text(new URL("/brand/rss-logo.png", origin).href);
-  const modified = entries.reduce((newest, entry) => entry.modifiedAt > newest ? entry.modifiedAt : newest, "");
+  const modified = entries.reduce((newest, entry) => (entry.modifiedAt > newest ? entry.modifiedAt : newest), "");
   const date = modified ? `<lastBuildDate>${new Date(modified).toUTCString()}</lastBuildDate>` : "";
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">
 <channel><title>${title}</title><link>${page}</link><description>${text(channel.summary)}</description><language>en-us</language><copyright>NJ PBS</copyright>
 <image><url>${logo}</url><title>${title}</title><link>${page}</link><width>96</width><height>96</height></image><atom:link href="${self}" rel="self" type="${RSS_CONTENT_TYPE}"/>${date}
-${entries.map(entry => entry.xml).join("\n")}
+${entries.map((entry) => entry.xml).join("\n")}
 </channel></rss>\n`;
 }

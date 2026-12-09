@@ -139,9 +139,7 @@ function resolveShelf<T>(
   const checkedAtMs = instant(snapshot.checkedAt);
   // An unreadable date is treated as stale rather than fresh: a snapshot that cannot
   // say when it was taken is exactly the one nobody should trust silently.
-  const stale =
-    checkedAtMs === null ||
-    nowMs - checkedAtMs > SHELF_STALE_AFTER_DAYS * 24 * 60 * 60 * 1000;
+  const stale = checkedAtMs === null || nowMs - checkedAtMs > SHELF_STALE_AFTER_DAYS * 24 * 60 * 60 * 1000;
 
   let duplicatesDropped = 0;
   let ineligibleDropped = 0;
@@ -188,9 +186,7 @@ function resolveShelf<T>(
     pinnedItems.push(item);
   }
 
-  const matched = eligible.filter((item) =>
-    kind.identity(item).topics.includes(query.topic),
-  );
+  const matched = eligible.filter((item) => kind.identity(item).topics.includes(query.topic));
   const dynamic = matched.filter((item) => !pinnedIds.has(kind.identity(item).id));
 
   if (query.sort !== "curated") {
@@ -220,9 +216,7 @@ function resolveShelf<T>(
     ineligibleDropped,
     missingPins,
     empty,
-    ...(empty
-      ? { emptyReason: (inScopeCount === 0 ? "source_empty" : "no_matches") as ShelfEmptyReason }
-      : {}),
+    ...(empty ? { emptyReason: (inScopeCount === 0 ? "source_empty" : "no_matches") as ShelfEmptyReason } : {}),
     stale,
     checkedAt: snapshot.checkedAt,
   };

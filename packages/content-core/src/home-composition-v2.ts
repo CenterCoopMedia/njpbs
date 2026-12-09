@@ -16,7 +16,7 @@ const placements: Readonly<Record<string, string>> = {
 export function planHomeCompositionV2(blocks: readonly PageBlock[]): PageBlock[] {
   const error = homeCompositionError("home", 1, blocks, { complete: false });
   if (error) throw new Error(error);
-  const shelves = blocks.filter(block => block.type === "promotion_playlist");
+  const shelves = blocks.filter((block) => block.type === "promotion_playlist");
   const result: PageBlock[] = [];
   let pending: PageBlock[] = [];
   for (const block of blocks) {
@@ -28,7 +28,11 @@ export function planHomeCompositionV2(blocks: readonly PageBlock[]): PageBlock[]
     if (placements[block.section]) {
       result.push(...pending);
       pending = [];
-      result.push(...shelves.filter(shelf => shelf.type === "promotion_playlist" && shelf.data.placement === placements[block.section!]));
+      result.push(
+        ...shelves.filter(
+          (shelf) => shelf.type === "promotion_playlist" && shelf.data.placement === placements[block.section!],
+        ),
+      );
     }
     result.push(block);
   }

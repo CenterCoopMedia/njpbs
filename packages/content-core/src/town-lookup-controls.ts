@@ -17,16 +17,32 @@ export function installTownLookupControls(root: ParentNode): void {
     const path = map?.querySelector<SVGPathElement>(".town-lookup__highlight");
     const marker = map?.querySelector<SVGCircleElement>("circle");
     const caption = lookup.querySelector<HTMLElement>("figcaption");
-    if (!search || !input || !submit || !list || !status || !selected || !results || !all || !map || !path || !marker || !caption) continue;
+    if (
+      !search ||
+      !input ||
+      !submit ||
+      !list ||
+      !status ||
+      !selected ||
+      !results ||
+      !all ||
+      !map ||
+      !path ||
+      !marker ||
+      !caption
+    )
+      continue;
     const rows = Array.from(all.querySelectorAll<HTMLTableRowElement>("tbody tr"));
     const headings = Array.from(all.querySelectorAll<HTMLTableCellElement>("thead th")).slice(1);
     const normalize = (text: string) => text.trim().toLocaleLowerCase("en-US");
-    const labels = rows.map(row => ({ row, label: row.dataset.townLabel ?? "" }));
-    list.replaceChildren(...labels.map(({ label }) => {
-      const option = document.createElement("option");
-      option.value = label;
-      return option;
-    }));
+    const labels = rows.map((row) => ({ row, label: row.dataset.townLabel ?? "" }));
+    list.replaceChildren(
+      ...labels.map(({ label }) => {
+        const option = document.createElement("option");
+        option.value = label;
+        return option;
+      }),
+    );
     function clearSelection(): void {
       selected!.hidden = true;
       results!.replaceChildren();
@@ -41,7 +57,8 @@ export function installTownLookupControls(root: ParentNode): void {
       const town = labels.find(({ label }) => normalize(label) === query);
       if (!town) {
         clearSelection();
-        status.textContent = "No exact match. Choose the full municipality and county from the suggestions, then select Show results.";
+        status.textContent =
+          "No exact match. Choose the full municipality and county from the suggestions, then select Show results.";
         return;
       }
       const table = document.createElement("table");
@@ -59,7 +76,7 @@ export function installTownLookupControls(root: ParentNode): void {
         const tr = body.insertRow();
         const th = document.createElement("th");
         th.scope = "row";
-        th.append(...Array.from(headings[index].childNodes).map(node => node.cloneNode(true)));
+        th.append(...Array.from(headings[index].childNodes).map((node) => node.cloneNode(true)));
         tr.append(th, cell.cloneNode(true));
       });
       results.replaceChildren(table);
@@ -67,7 +84,12 @@ export function installTownLookupControls(root: ParentNode): void {
       const counts = town.row.dataset.townTrends;
       if (trends && id && counts && lookup.dataset.trendSources) {
         const sources = JSON.parse(lookup.dataset.trendSources) as Record<string, TrendSources>;
-        trends.innerHTML = renderTownElectionTrends(town.label, id, JSON.parse(counts) as TrendCounts, sources[id.slice(0, 2)]);
+        trends.innerHTML = renderTownElectionTrends(
+          town.label,
+          id,
+          JSON.parse(counts) as TrendCounts,
+          sources[id.slice(0, 2)],
+        );
       }
       path.setAttribute("d", town.row.dataset.townPath ?? "");
       const [x, y] = (town.row.dataset.townMarker ?? "").split(" ");

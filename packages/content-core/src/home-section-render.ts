@@ -5,7 +5,8 @@ import { escapeHtml, renderRichText, safeHref, type RichTextDoc } from "./conten
 
 export const HOME_HERO_CONTENT = {
   title: "Your NJ PBS support is still needed.",
-  subtitle: "If you were a regular supporter before July 1, your recurring donation was paused. PBS Passport access should have stopped too.\n\nYour gift today helps make sure this journalism and the coverage of the issues that matter most to our state keeps going.",
+  subtitle:
+    "If you were a regular supporter before July 1, your recurring donation was paused. PBS Passport access should have stopped too.\n\nYour gift today helps make sure this journalism and the coverage of the issues that matter most to our state keeps going.",
 } as const;
 
 export type HomeStartKind = "live" | "ondemand" | "schedule" | "kids";
@@ -26,32 +27,45 @@ export function homeStartItems(
 ): HomeStartItem[] {
   return [
     {
-      kind: "live", primary: true, show: "LIVE",
+      kind: "live",
+      primary: true,
+      show: "LIVE",
       detail: "Stream the NJ PBS broadcast channel right now",
-      href: destinations.live, image: "/brand/starthere/live.webp",
+      href: destinations.live,
+      image: "/brand/starthere/live.webp",
     },
     {
-      kind: "ondemand", show: "Programs on demand",
+      kind: "ondemand",
+      show: "Programs on demand",
       detail: "Browse full episodes and specials any time",
-      href: destinations.ondemand, external: externalOnDemand,
+      href: destinations.ondemand,
+      external: externalOnDemand,
       image: "/brand/starthere/ondemand.webp",
     },
     {
-      kind: "schedule", show: "TV schedule",
+      kind: "schedule",
+      show: "TV schedule",
       detail: "See what is airing today and all week",
-      href: destinations.schedule, image: "/brand/starthere/schedule.webp",
+      href: destinations.schedule,
+      image: "/brand/starthere/schedule.webp",
     },
     {
-      kind: "kids", show: "PBS Kids",
+      kind: "kids",
+      show: "PBS Kids",
       detail: "Trusted, ad-free shows and games for children",
-      href: destinations.kids, image: "/brand/starthere/kids.webp",
+      href: destinations.kids,
+      image: "/brand/starthere/kids.webp",
     },
   ];
 }
 
 const externalNotice = '<span class="sr-only"> (opens in new tab)</span>';
 
-export function homeLinkAttributes(href: string, external = false, rel: "noopener" | "noopener noreferrer" = "noopener"): string {
+export function homeLinkAttributes(
+  href: string,
+  external = false,
+  rel: "noopener" | "noopener noreferrer" = "noopener",
+): string {
   const safe = safeHref(href);
   if (safe === null) return "";
   return ` href="${escapeHtml(safe)}"${external ? ` rel="${rel}" target="_blank"` : ""}`;
@@ -74,16 +88,18 @@ const kidsArtwork = `<svg class="sched__image sched__blocks" viewBox="0 0 800 45
 </svg>`;
 
 function startItemMarkup(item: HomeStartItem): string {
-  const classes = [
-    "sched__item",
-    item.kind && `sched__item--${item.kind}`,
-    item.primary && "sched__item--primary",
-  ].filter(Boolean).join(" ");
+  const classes = ["sched__item", item.kind && `sched__item--${item.kind}`, item.primary && "sched__item--primary"]
+    .filter(Boolean)
+    .join(" ");
   const image = item.image ? safeHref(item.image) : null;
-  const artwork = item.kind === "kids"
-    ? kidsArtwork
-    : `<img class="sched__image" src="${escapeHtml(image ?? "")}" alt="" loading="lazy" width="640" height="360" />`;
-  const media = image === null ? "" : `<span class="sched__media" aria-hidden="true">${artwork}${item.kind === "live" ? '<span class="sched__pulse"></span>' : ""}</span>`;
+  const artwork =
+    item.kind === "kids"
+      ? kidsArtwork
+      : `<img class="sched__image" src="${escapeHtml(image ?? "")}" alt="" loading="lazy" width="640" height="360" />`;
+  const media =
+    image === null
+      ? ""
+      : `<span class="sched__media" aria-hidden="true">${artwork}${item.kind === "live" ? '<span class="sched__pulse"></span>' : ""}</span>`;
   const detail = item.detail ? `<div class="sched__detail">${escapeHtml(item.detail)}</div>` : "";
   return `<a class="${escapeHtml(classes)}"${homeLinkAttributes(item.href, item.external)}>${media}<div class="sched__show">${escapeHtml(item.show)}</div>${detail}${item.external ? externalNotice : ""}</a>`;
 }
@@ -110,22 +126,22 @@ export const HOME_PASSPORT_CONTENT: HomePassportContent = {
   heading: "Stream more with PBS Passport",
   body: {
     type: "doc",
-    content: [{
-      type: "paragraph",
-      content: [{
-        type: "text",
-        text: "Members unlock a library of PBS and NJ PBS programs on demand. Learn how the Passport member benefit works through PBS.",
-      }],
-    }],
+    content: [
+      {
+        type: "paragraph",
+        content: [
+          {
+            type: "text",
+            text: "Members unlock a library of PBS and NJ PBS programs on demand. Learn how the Passport member benefit works through PBS.",
+          },
+        ],
+      },
+    ],
   },
   actionLabel: "Explore Passport",
 };
 
-export function renderHomePassport(
-  content: HomePassportContent,
-  actionHref: string,
-  external = true,
-): string {
+export function renderHomePassport(content: HomePassportContent, actionHref: string, external = true): string {
   return `<section class="passport" aria-labelledby="pass-h">
     ${renderHomeBandBackground(content.backgroundImage)}
     <div class="passport__inner">

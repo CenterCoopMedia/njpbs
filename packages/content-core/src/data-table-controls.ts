@@ -1,4 +1,7 @@
-interface SortableNumber { value: number; unit: string }
+interface SortableNumber {
+  value: number;
+  unit: string;
+}
 
 function sortableNumber(text: string): SortableNumber | null {
   const match = /^([+-]?)([$£€]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%)?$/.exec(text);
@@ -21,7 +24,8 @@ export function installDataTableControls(root: ParentNode): () => void {
     const buttons = Array.from(table.querySelectorAll<HTMLButtonElement>("[data-table-sort]"));
     const filter = () => {
       const query = input.value.trim().toLocaleLowerCase();
-      for (const row of rows) row.hidden = !Array.from(row.cells).some((cell) => cell.textContent?.toLocaleLowerCase().includes(query));
+      for (const row of rows)
+        row.hidden = !Array.from(row.cells).some((cell) => cell.textContent?.toLocaleLowerCase().includes(query));
       status.textContent = `${rows.filter((row) => !row.hidden).length} of ${rows.length} rows`;
     };
     const sort = (event: Event) => {
@@ -34,14 +38,15 @@ export function installDataTableControls(root: ParentNode): () => void {
       for (const other of buttons) other.closest("th")?.removeAttribute("aria-sort");
       heading.setAttribute("aria-sort", ascending ? "ascending" : "descending");
       const cellText = (row: HTMLTableRowElement) => row.cells[column].textContent?.trim() ?? "";
-      const numbers = new Map(
-        rows.map((row) => [row, sortableNumber(cellText(row))]),
-      );
+      const numbers = new Map(rows.map((row) => [row, sortableNumber(cellText(row))]));
       const unit = numbers.get(rows[0])?.unit;
       const numeric = unit !== undefined && [...numbers.values()].every((number) => number?.unit === unit);
       const sorted = [...rows].sort((a, b) => {
-        const left = cellText(a), right = cellText(b);
-        const result = numeric ? numbers.get(a)!.value - numbers.get(b)!.value : left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
+        const left = cellText(a),
+          right = cellText(b);
+        const result = numeric
+          ? numbers.get(a)!.value - numbers.get(b)!.value
+          : left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
         return ascending ? result : -result;
       });
       body.append(...sorted);
@@ -57,7 +62,10 @@ export function installDataTableControls(root: ParentNode): () => void {
     input.addEventListener("input", filter);
     table.addEventListener("click", sort);
     filter();
-    cleanup.push(() => { input.removeEventListener("input", filter); table.removeEventListener("click", sort); });
+    cleanup.push(() => {
+      input.removeEventListener("input", filter);
+      table.removeEventListener("click", sort);
+    });
   }
   return () => cleanup.forEach((dispose) => dispose());
 }

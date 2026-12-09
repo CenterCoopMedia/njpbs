@@ -26,29 +26,48 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function isScrollStoryData(data: Record<string, unknown>, complete: boolean): boolean {
-  return Reflect.ownKeys(data).every(key => key === "steps")
-    && Array.isArray(data.steps)
-    && data.steps.length >= (complete ? 1 : 0)
-    && data.steps.length <= SCROLL_STORY_LIMITS.steps
-    && data.steps.every(step => {
-      if (!isRecord(step)
-        || !Reflect.ownKeys(step).every(key => key === "text" || key === "assetId" || key === "alt"
-          || key === "caption" || key === "video" || key === "figure")
-        || typeof step.text !== "string" || step.text.length > SCROLL_STORY_LIMITS.text
-        || typeof step.assetId !== "string" || !/^[A-Za-z0-9_-]{0,128}$/.test(step.assetId)
-        || typeof step.alt !== "string" || step.alt.length > SCROLL_STORY_LIMITS.alt
-        || typeof step.caption !== "string" || step.caption.length > SCROLL_STORY_LIMITS.caption
-        || (complete && !step.text.trim())) return false;
+  return (
+    Reflect.ownKeys(data).every((key) => key === "steps") &&
+    Array.isArray(data.steps) &&
+    data.steps.length >= (complete ? 1 : 0) &&
+    data.steps.length <= SCROLL_STORY_LIMITS.steps &&
+    data.steps.every((step) => {
+      if (
+        !isRecord(step) ||
+        !Reflect.ownKeys(step).every(
+          (key) =>
+            key === "text" ||
+            key === "assetId" ||
+            key === "alt" ||
+            key === "caption" ||
+            key === "video" ||
+            key === "figure",
+        ) ||
+        typeof step.text !== "string" ||
+        step.text.length > SCROLL_STORY_LIMITS.text ||
+        typeof step.assetId !== "string" ||
+        !/^[A-Za-z0-9_-]{0,128}$/.test(step.assetId) ||
+        typeof step.alt !== "string" ||
+        step.alt.length > SCROLL_STORY_LIMITS.alt ||
+        typeof step.caption !== "string" ||
+        step.caption.length > SCROLL_STORY_LIMITS.caption ||
+        (complete && !step.text.trim())
+      )
+        return false;
       if (step.video === undefined && step.figure === undefined) {
         return !complete || !step.assetId || Boolean(step.alt.trim());
       }
       if (step.assetId || step.alt || step.caption) return false;
       if (step.video !== undefined) {
-        return step.figure === undefined && isVideoBlockData(step.video, complete)
-          && /^[A-Za-z0-9_-]{0,128}$/.test(step.video.assetId);
+        return (
+          step.figure === undefined &&
+          isVideoBlockData(step.video, complete) &&
+          /^[A-Za-z0-9_-]{0,128}$/.test(step.video.assetId)
+        );
       }
       return isDataFigureData(step.figure, complete);
-    });
+    })
+  );
 }
 
 export function scrollStoryMediaError(steps: unknown): string | null {
@@ -80,5 +99,6 @@ export function figureSelections(block: unknown): Array<{ id: string; data: unkn
   return block.data.steps.flatMap((step, index) =>
     isRecord(step) && typeof step.text === "string" && step.text.trim() && step.figure !== undefined
       ? [{ id: scrollStoryFigureId(blockId, index), data: step.figure }]
-      : []);
+      : [],
+  );
 }

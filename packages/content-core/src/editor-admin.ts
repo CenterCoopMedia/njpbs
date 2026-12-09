@@ -100,102 +100,101 @@ export type SectionId = "home" | "programLanding" | "genericPage" | "post";
 // boundary, not by caller discipline: a consumer that imports the table to render a
 // palette still cannot push a block into a template and thereby widen what
 // `canPlaceBlock` later trusts. Under ES-module strict mode a mutation attempt throws.
-export const SECTION_BLOCK_CATALOG: Readonly<Record<SectionId, readonly BlockType[]>> =
-  Object.freeze({
-    home: Object.freeze<BlockType[]>([
-      "row",
-      "headline",
-      "prose",
-      "image",
-      "image_gallery",
-      "cta_row",
-      "card_grid",
-      "embed",
-      "html",
-      "content_shelf",
-      "promotion_playlist",
-      "topic_shelf",
-      "video_playlist",
-      "newsletter_signup",
-      "home_newscast",
-      "record_card",
-      "sponsor_strip",
-      "divider",
-    ]),
-    programLanding: Object.freeze<BlockType[]>([
-      "row",
-      "headline",
-      "prose",
-      "image",
-      "card_grid",
-      "link_card",
-      "faq_item",
-      "cta_row",
-      "embed",
-      "county_comparison",
-      "town_lookup",
-      "html",
-      "video_playlist",
-      "promotion_playlist",
-      "record_card",
-      "divider",
-      "sponsor_strip",
-    ]),
-    genericPage: Object.freeze<BlockType[]>([
-      "embed",
-      "embed_anchor",
-      "data_hub_section",
-      "document_list",
-      "data_table",
-      "data_figure",
-      "election_results",
-      "county_comparison",
-      "town_lookup",
-      "row",
-      "headline",
-      "prose",
-      "image",
-      "video",
-      "cta_row",
-      "faq_item",
-      "link_card",
-      "coverage_list",
-      "html",
-      "topic_shelf",
-      "video_playlist",
-      "promotion_playlist",
-      "record_card",
-      "newsletter_signup",
-      "divider",
-      "sponsor_strip",
-    ]),
-    // A related-story shelf at the foot of a story is the case the request was built
-    // from (#1046), so a post gets the topic shelf. It does not get a video playlist:
-    // a story that wants one video wants a video block or an embed, not a queried row.
-    post: Object.freeze<BlockType[]>([
-      "bio_card",
-      "data_table",
-      "data_figure",
-      "election_results",
-      "row",
-      "prose",
-      "image",
-      "video",
-      "image_gallery",
-      "scroll_story",
-      "embed",
-      "html",
-      "cta_row",
-      "support_appeal",
-      "link_card",
-      "topic_shelf",
-      "promotion_playlist",
-      "record_card",
-      "newsletter_signup",
-      "divider",
-      "sponsor_strip",
-    ]),
-  });
+export const SECTION_BLOCK_CATALOG: Readonly<Record<SectionId, readonly BlockType[]>> = Object.freeze({
+  home: Object.freeze<BlockType[]>([
+    "row",
+    "headline",
+    "prose",
+    "image",
+    "image_gallery",
+    "cta_row",
+    "card_grid",
+    "embed",
+    "html",
+    "content_shelf",
+    "promotion_playlist",
+    "topic_shelf",
+    "video_playlist",
+    "newsletter_signup",
+    "home_newscast",
+    "record_card",
+    "sponsor_strip",
+    "divider",
+  ]),
+  programLanding: Object.freeze<BlockType[]>([
+    "row",
+    "headline",
+    "prose",
+    "image",
+    "card_grid",
+    "link_card",
+    "faq_item",
+    "cta_row",
+    "embed",
+    "county_comparison",
+    "town_lookup",
+    "html",
+    "video_playlist",
+    "promotion_playlist",
+    "record_card",
+    "divider",
+    "sponsor_strip",
+  ]),
+  genericPage: Object.freeze<BlockType[]>([
+    "embed",
+    "embed_anchor",
+    "data_hub_section",
+    "document_list",
+    "data_table",
+    "data_figure",
+    "election_results",
+    "county_comparison",
+    "town_lookup",
+    "row",
+    "headline",
+    "prose",
+    "image",
+    "video",
+    "cta_row",
+    "faq_item",
+    "link_card",
+    "coverage_list",
+    "html",
+    "topic_shelf",
+    "video_playlist",
+    "promotion_playlist",
+    "record_card",
+    "newsletter_signup",
+    "divider",
+    "sponsor_strip",
+  ]),
+  // A related-story shelf at the foot of a story is the case the request was built
+  // from (#1046), so a post gets the topic shelf. It does not get a video playlist:
+  // a story that wants one video wants a video block or an embed, not a queried row.
+  post: Object.freeze<BlockType[]>([
+    "bio_card",
+    "data_table",
+    "data_figure",
+    "election_results",
+    "row",
+    "prose",
+    "image",
+    "video",
+    "image_gallery",
+    "scroll_story",
+    "embed",
+    "html",
+    "cta_row",
+    "support_appeal",
+    "link_card",
+    "topic_shelf",
+    "promotion_playlist",
+    "record_card",
+    "newsletter_signup",
+    "divider",
+    "sponsor_strip",
+  ]),
+});
 
 // Per-template, per-type ceilings (issue #392, gap 2). `allowedBlocks` alone lets an
 // editor stack N of one block on a page; a cap keeps the structural blocks from
@@ -203,24 +202,39 @@ export const SECTION_BLOCK_CATALOG: Readonly<Record<SectionId, readonly BlockTyp
 // A type absent from a template's map is uncapped. The reducer gates `insert` on
 // this, and `validateSection` enforces it at the save boundary so a corrupt stored
 // list cannot be saved back over the cap.
-export const SECTION_BLOCK_MAX: Readonly<
-  Record<SectionId, Readonly<Partial<Record<BlockType, number>>>>
-> = Object.freeze({
-  home: Object.freeze({
-    headline: 1,
-    image_gallery: 2,
-    card_grid: 2,
-    cta_row: 3,
-    content_shelf: 4,
-    promotion_playlist: 8,
-    topic_shelf: 2,
-    video_playlist: 2,
-    home_newscast: 1,
-  }),
-  programLanding: Object.freeze({ promotion_playlist: 8, headline: 1, cta_row: 2, video_playlist: 1 }),
-  genericPage: Object.freeze({ embed_anchor: 1, promotion_playlist: 8, headline: 1, cta_row: 2, coverage_list: 1, topic_shelf: 2, video_playlist: 1, video: 4 }),
-  post: Object.freeze({ promotion_playlist: 8, image_gallery: 2, cta_row: 2, support_appeal: 1, topic_shelf: 1, video: 4 }),
-});
+export const SECTION_BLOCK_MAX: Readonly<Record<SectionId, Readonly<Partial<Record<BlockType, number>>>>> =
+  Object.freeze({
+    home: Object.freeze({
+      headline: 1,
+      image_gallery: 2,
+      card_grid: 2,
+      cta_row: 3,
+      content_shelf: 4,
+      promotion_playlist: 8,
+      topic_shelf: 2,
+      video_playlist: 2,
+      home_newscast: 1,
+    }),
+    programLanding: Object.freeze({ promotion_playlist: 8, headline: 1, cta_row: 2, video_playlist: 1 }),
+    genericPage: Object.freeze({
+      embed_anchor: 1,
+      promotion_playlist: 8,
+      headline: 1,
+      cta_row: 2,
+      coverage_list: 1,
+      topic_shelf: 2,
+      video_playlist: 1,
+      video: 4,
+    }),
+    post: Object.freeze({
+      promotion_playlist: 8,
+      image_gallery: 2,
+      cta_row: 2,
+      support_appeal: 1,
+      topic_shelf: 1,
+      video: 4,
+    }),
+  });
 
 export function allowedBlocksForSection(section: SectionId): BlockType[] {
   // Return a fresh copy the caller owns: the catalog is the single source of truth,
@@ -241,13 +255,11 @@ export function canPlaceBlock(section: SectionId, type: BlockType): boolean {
 // Catalog membership plus the remaining per-type cap. Replacement uses this too:
 // turning a text block into a coverage list still adds that type, so a post or a
 // page that already has its one coverage list must not offer the conversion.
-export function canPlaceAnotherBlock(
-  section: SectionId,
-  blocks: readonly EditorBlock[],
-  type: BlockType,
-): boolean {
+export function canPlaceAnotherBlock(section: SectionId, blocks: readonly EditorBlock[], type: BlockType): boolean {
   if (!canPlaceBlock(section, type)) return false;
-  return blocks.filter((block) => block.type === type && countsTowardTypeLimit(section, block)).length < maxOf(section, type);
+  return (
+    blocks.filter((block) => block.type === type && countsTowardTypeLimit(section, block)).length < maxOf(section, type)
+  );
 }
 
 // A retained, unique Home giving identity has its own slot. Withdrawing it must
@@ -380,9 +392,7 @@ export interface OpError {
 // A successful op returns the new list and the inverse op that undoes it, so an undo
 // stack is a list of these inverses replayed through the same reducer (issue #392,
 // gap 6). A rejected op returns a located error and the bad state never lands.
-export type OpResult<B extends EditorBlock = EditorBlock> =
-  | { blocks: B[]; inverse: EditorOp<B> }
-  | { error: OpError };
+export type OpResult<B extends EditorBlock = EditorBlock> = { blocks: B[]; inverse: EditorOp<B> } | { error: OpError };
 
 function clampIndex(i: number, max: number): number {
   if (Number.isNaN(i)) return 0;
@@ -410,10 +420,11 @@ export function validateSection(
       detail: `page has ${blocks.length} blocks, over the ${totalMaxOf(section)} cap in ${section}`,
     };
   }
-  if (section !== "post" && containsBio(blocks)) return {
-    reason: "Bio cards are available only inside Posts.",
-    detail: `Bios are not allowed in ${section}`,
-  };
+  if (section !== "post" && containsBio(blocks))
+    return {
+      reason: "Bio cards are available only inside Posts.",
+      detail: `Bios are not allowed in ${section}`,
+    };
   const seen = new Set<string>();
   const counts = new Map<BlockType, number>();
   for (const [i, b] of blocks.entries()) {
@@ -484,7 +495,10 @@ export function applyEditorOp<B extends EditorBlock>(
         };
       }
       const cap = maxOf(section, op.block.type);
-      if (countsTowardTypeLimit(section, op.block) && blocks.filter((b) => b.type === op.block.type && countsTowardTypeLimit(section, b)).length >= cap) {
+      if (
+        countsTowardTypeLimit(section, op.block) &&
+        blocks.filter((b) => b.type === op.block.type && countsTowardTypeLimit(section, b)).length >= cap
+      ) {
         return {
           error: {
             op: "insert",
@@ -705,7 +719,18 @@ export interface EditorField {
 // analytics, and deep-linking later; label/help are the editor-facing copy. Groups are returned
 // as fresh copies by the public accessor, like every descriptor catalog in this module.
 export interface EditorFieldGroup {
-  id: "content-link" | "home-hero" | "schedule-copy" | "details" | "basics" | "excerpt" | "dates" | "organization" | "hero-image" | "search" | "social";
+  id:
+    | "content-link"
+    | "home-hero"
+    | "schedule-copy"
+    | "details"
+    | "basics"
+    | "excerpt"
+    | "dates"
+    | "organization"
+    | "hero-image"
+    | "search"
+    | "social";
   label: string;
   help: string;
   fields: readonly EditorField[];
@@ -744,19 +769,64 @@ export type BlockFieldFor<T extends BlockType> = Omit<EditorField, "key"> & {
 // a gallery / button-row / card-set sub-form without knowing the data model.
 const IMAGE_ITEM_FIELDS: readonly RecordFieldFor<ImageData>[] = [
   { key: "assetId", label: "Image", help: "Choose an image from the media library.", kind: "asset", required: true },
-  { key: "alt", label: "Alt text", help: "Describe the image for screen readers and when it cannot load.", kind: "text", required: false, recommended: true, requiredWhen: "assetId", requiredUnless: "altDecorative" },
-  { key: "altDecorative", label: "Mark as decorative", help: "Turn this on for an image that carries no information, such as a background pattern. Leave the alt text empty.", kind: "toggle", required: false },
-  { key: "caption", label: "Caption", help: "An optional caption shown under the image.", kind: "text", required: false },
+  {
+    key: "alt",
+    label: "Alt text",
+    help: "Describe the image for screen readers and when it cannot load.",
+    kind: "text",
+    required: false,
+    recommended: true,
+    requiredWhen: "assetId",
+    requiredUnless: "altDecorative",
+  },
+  {
+    key: "altDecorative",
+    label: "Mark as decorative",
+    help: "Turn this on for an image that carries no information, such as a background pattern. Leave the alt text empty.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "caption",
+    label: "Caption",
+    help: "An optional caption shown under the image.",
+    kind: "text",
+    required: false,
+  },
 ];
 const CTA_ITEM_FIELDS: readonly RecordFieldFor<CtaRowData["ctas"][number]>[] = [
-  { key: "label", label: "Button label", help: "The words on the button, for example Watch now.", kind: "text", required: true },
+  {
+    key: "label",
+    label: "Button label",
+    help: "The words on the button, for example Watch now.",
+    kind: "text",
+    required: true,
+  },
   { key: "href", label: "Button link", help: "Where the button goes when clicked.", kind: "url", required: true },
 ];
 const CARD_ITEM_FIELDS: readonly RecordFieldFor<CardGridData["cards"][number]>[] = [
-  { key: "label", label: "Card label", help: "An optional short category shown above the title.", kind: "text", required: false },
+  {
+    key: "label",
+    label: "Card label",
+    help: "An optional short category shown above the title.",
+    kind: "text",
+    required: false,
+  },
   { key: "title", label: "Card title", help: "The card's heading.", kind: "text", required: true },
-  { key: "body", label: "Card text", help: "An optional short description, in one continuous editor.", kind: "richText", required: false },
-  { key: "imageAssetId", label: "Card image", help: "An optional image from the media library.", kind: "asset", required: false },
+  {
+    key: "body",
+    label: "Card text",
+    help: "An optional short description, in one continuous editor.",
+    kind: "richText",
+    required: false,
+  },
+  {
+    key: "imageAssetId",
+    label: "Card image",
+    help: "An optional image from the media library.",
+    kind: "asset",
+    required: false,
+  },
   { key: "href", label: "Card link", help: "An optional link the card opens.", kind: "url", required: false },
 ];
 const LINK_CARD_FIELDS: readonly RecordFieldFor<LinkCardData>[] = [
@@ -865,7 +935,7 @@ const CONTENT_SHELF_FIELDS: readonly RecordFieldFor<ContentShelfData>[] = [
     help: "The desktop column count. The grid uses two columns on phones.",
     kind: "select",
     required: false,
-    options: [2, 3, 4].map(value => ({ value, label: value + " columns" })),
+    options: [2, 3, 4].map((value) => ({ value, label: value + " columns" })),
   },
   {
     key: "itemLimit",
@@ -894,12 +964,51 @@ const CONTENT_SHELF_FIELDS: readonly RecordFieldFor<ContentShelfData>[] = [
   },
 ];
 const PROMOTION_CARD_FIELDS: readonly RecordFieldFor<PromotionPlaylistCard>[] = [
-  { key: "title", label: "Content title", help: "The content name shown below the image.", kind: "text", required: true },
-  { key: "summary", label: "Content summary", help: "A short description of the selected content.", kind: "text", required: true },
-  { key: "imageAssetId", label: "Content image", help: "Choose an image from the media library.", kind: "asset", required: true },
-  { key: "alt", label: "Alt text", help: "Describe the image for screen readers and when it cannot load.", kind: "text", required: false, recommended: true, requiredWhen: "imageAssetId", requiredUnless: "altDecorative" },
-  { key: "altDecorative", label: "Mark as decorative", help: "Turn this on only when the image adds no information. Leave the alt text empty.", kind: "toggle", required: false },
-  { key: "href", label: "Content link", help: "Paste the approved NJ PBS or PBS page for this content.", kind: "url", required: true },
+  {
+    key: "title",
+    label: "Content title",
+    help: "The content name shown below the image.",
+    kind: "text",
+    required: true,
+  },
+  {
+    key: "summary",
+    label: "Content summary",
+    help: "A short description of the selected content.",
+    kind: "text",
+    required: true,
+  },
+  {
+    key: "imageAssetId",
+    label: "Content image",
+    help: "Choose an image from the media library.",
+    kind: "asset",
+    required: true,
+  },
+  {
+    key: "alt",
+    label: "Alt text",
+    help: "Describe the image for screen readers and when it cannot load.",
+    kind: "text",
+    required: false,
+    recommended: true,
+    requiredWhen: "imageAssetId",
+    requiredUnless: "altDecorative",
+  },
+  {
+    key: "altDecorative",
+    label: "Mark as decorative",
+    help: "Turn this on only when the image adds no information. Leave the alt text empty.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "href",
+    label: "Content link",
+    help: "Paste the approved NJ PBS or PBS page for this content.",
+    kind: "url",
+    required: true,
+  },
 ];
 const PROMOTION_PLACEMENT_LABELS: Readonly<Record<PromotionPlaylistData["placement"], string>> = {
   before_start: "Before the newsletter signup",
@@ -923,7 +1032,7 @@ const PROMOTION_PLAYLIST_FIELDS: readonly RecordFieldFor<PromotionPlaylistData>[
     help: "Choose how the cards appear.",
     kind: "select",
     required: false,
-    options: SHELF_PRESENTATIONS.map(value => ({ value, label: SHELF_PRESENTATION_LABELS[value] })),
+    options: SHELF_PRESENTATIONS.map((value) => ({ value, label: SHELF_PRESENTATION_LABELS[value] })),
   },
   {
     key: "columns",
@@ -931,7 +1040,7 @@ const PROMOTION_PLAYLIST_FIELDS: readonly RecordFieldFor<PromotionPlaylistData>[
     help: "Columns stack on small screens.",
     kind: "select",
     required: false,
-    options: SHELF_COLUMNS.map(value => ({ value, label: `${value} columns` })),
+    options: SHELF_COLUMNS.map((value) => ({ value, label: `${value} columns` })),
   },
   {
     key: "placement",
@@ -1123,83 +1232,394 @@ const VIDEO_PLAYLIST_FIELDS: readonly RecordFieldFor<VideoPlaylistData>[] = [
 // instead of binding an editor's input to a key `parseBlocks` silently drops.
 const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } = {
   home_newscast: [
-    { key: "heading", label: "Heading", help: "The heading above the latest newscast.", kind: "text", required: true, maxLength: 120 },
-    { key: "summary", label: "Summary", help: "An optional plain-text introduction.", kind: "text", multiline: true, required: false, maxLength: 2000 },
-    { key: "layout", label: "Layout", help: "Choose the approved poster presentation.", kind: "select", required: true,
-      options: [{ value: "feature", label: "Poster beside copy" }, { value: "compact", label: "Compact stacked card" }] },
-    { key: "watchLabel", label: "Watch button text", help: "The action opens the approved episode.", kind: "text", required: true, maxLength: 120 },
-    { key: "pastLabel", label: "Past newscasts text", help: "The action opens this program's past episodes.", kind: "text", required: true, maxLength: 120 },
-    { key: "liveLabel", label: "Watch live text", help: "The action opens the station livestream.", kind: "text", required: true, maxLength: 120 },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "The heading above the latest newscast.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
+    {
+      key: "summary",
+      label: "Summary",
+      help: "An optional plain-text introduction.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 2000,
+    },
+    {
+      key: "layout",
+      label: "Layout",
+      help: "Choose the approved poster presentation.",
+      kind: "select",
+      required: true,
+      options: [
+        { value: "feature", label: "Poster beside copy" },
+        { value: "compact", label: "Compact stacked card" },
+      ],
+    },
+    {
+      key: "watchLabel",
+      label: "Watch button text",
+      help: "The action opens the approved episode.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
+    {
+      key: "pastLabel",
+      label: "Past newscasts text",
+      help: "The action opens this program's past episodes.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
+    {
+      key: "liveLabel",
+      label: "Watch live text",
+      help: "The action opens the station livestream.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
   ],
   newsletter_signup: [
-    { key: "heading", label: "Heading", help: "Optional heading above the newsletters.", kind: "text", required: false },
-    { key: "intro", label: "Introduction", help: "Optional short introduction.", kind: "text", required: false, multiline: true },
-    { key: "newsletterIds", label: "Newsletters", help: "Choose one to four newsletters. Only records with a secure signup link appear publicly.", kind: "list", required: true, minItems: 1, maxItems: 4 },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "Optional heading above the newsletters.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "intro",
+      label: "Introduction",
+      help: "Optional short introduction.",
+      kind: "text",
+      required: false,
+      multiline: true,
+    },
+    {
+      key: "newsletterIds",
+      label: "Newsletters",
+      help: "Choose one to four newsletters. Only records with a secure signup link appear publicly.",
+      kind: "list",
+      required: true,
+      minItems: 1,
+      maxItems: 4,
+    },
   ],
   headline: [
     { key: "text", label: "Heading", help: "The heading text for this section.", kind: "text", required: true },
   ],
   bio_card: [
-    { key: "name", label: "Name", help: "The person or organization readers will see.", kind: "text", required: true, maxLength: 120 },
-    { key: "role", label: "Role", help: "Current job or the role relevant to this story.", kind: "text", required: true, maxLength: 180 },
-    { key: "party", label: "Party", help: "Include only a verified political affiliation when relevant.", kind: "text", required: false, maxLength: 60 },
-    { key: "area", label: "Area served", help: "Use Statewide for statewide roles, or a specific district, town, county or region. Leave blank when unnecessary.", kind: "text", required: false, maxLength: 160 },
-    { key: "summary", label: "Short biography", help: "A few sourced sentences that help explain this story. Leave out internal research notes.", kind: "text", multiline: true, required: true, maxLength: 600 },
-    { key: "sourceUrl", label: "Source link", help: "The HTTPS source supporting these public facts.", kind: "url", required: true, maxLength: 2000, requireHttps: true },
-    { key: "sourceLabel", label: "Source name", help: "A readable name for the source.", kind: "text", required: true, maxLength: 120 },
-    { key: "asOf", label: "Facts checked", help: "The date these facts were verified. Recheck roles before publishing.", kind: "date", required: true },
+    {
+      key: "name",
+      label: "Name",
+      help: "The person or organization readers will see.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
+    {
+      key: "role",
+      label: "Role",
+      help: "Current job or the role relevant to this story.",
+      kind: "text",
+      required: true,
+      maxLength: 180,
+    },
+    {
+      key: "party",
+      label: "Party",
+      help: "Include only a verified political affiliation when relevant.",
+      kind: "text",
+      required: false,
+      maxLength: 60,
+    },
+    {
+      key: "area",
+      label: "Area served",
+      help: "Use Statewide for statewide roles, or a specific district, town, county or region. Leave blank when unnecessary.",
+      kind: "text",
+      required: false,
+      maxLength: 160,
+    },
+    {
+      key: "summary",
+      label: "Short biography",
+      help: "A few sourced sentences that help explain this story. Leave out internal research notes.",
+      kind: "text",
+      multiline: true,
+      required: true,
+      maxLength: 600,
+    },
+    {
+      key: "sourceUrl",
+      label: "Source link",
+      help: "The HTTPS source supporting these public facts.",
+      kind: "url",
+      required: true,
+      maxLength: 2000,
+      requireHttps: true,
+    },
+    {
+      key: "sourceLabel",
+      label: "Source name",
+      help: "A readable name for the source.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
+    {
+      key: "asOf",
+      label: "Facts checked",
+      help: "The date these facts were verified. Recheck roles before publishing.",
+      kind: "date",
+      required: true,
+    },
   ],
   prose: [
-    { key: "content", label: "Body", help: "Write freely: paragraphs, headings, links, and lists in one continuous editor.", kind: "richText", required: true },
+    {
+      key: "content",
+      label: "Body",
+      help: "Write freely: paragraphs, headings, links, and lists in one continuous editor.",
+      kind: "richText",
+      required: true,
+    },
   ],
   image: [
     { key: "assetId", label: "Image", help: "Choose an image from the media library.", kind: "asset", required: true },
-    { key: "alt", label: "Alt text", help: "Describe the image for screen readers and when it cannot load.", kind: "text", required: false, recommended: true, requiredWhen: "assetId", requiredUnless: "altDecorative" },
-    { key: "altDecorative", label: "Mark as decorative", help: "Turn this on for an image that carries no information, such as a background pattern. Leave the alt text empty.", kind: "toggle", required: false },
-    { key: "caption", label: "Caption", help: "An optional caption shown under the image.", kind: "text", required: false },
-    { key: "href", label: "Image link", help: "Optional. Where the image goes when clicked, such as the full video. Say where it goes in the alt text. A decorative image cannot have a link.", kind: "url", required: false, requiredUnless: "altDecorative", namedBy: ["alt", "caption"] },
-    { key: "newTab", label: "Open link in a new tab", help: "Turn this on to open the link in a new browser tab.", kind: "toggle", required: false },
+    {
+      key: "alt",
+      label: "Alt text",
+      help: "Describe the image for screen readers and when it cannot load.",
+      kind: "text",
+      required: false,
+      recommended: true,
+      requiredWhen: "assetId",
+      requiredUnless: "altDecorative",
+    },
+    {
+      key: "altDecorative",
+      label: "Mark as decorative",
+      help: "Turn this on for an image that carries no information, such as a background pattern. Leave the alt text empty.",
+      kind: "toggle",
+      required: false,
+    },
+    {
+      key: "caption",
+      label: "Caption",
+      help: "An optional caption shown under the image.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "href",
+      label: "Image link",
+      help: "Optional. Where the image goes when clicked, such as the full video. Say where it goes in the alt text. A decorative image cannot have a link.",
+      kind: "url",
+      required: false,
+      requiredUnless: "altDecorative",
+      namedBy: ["alt", "caption"],
+    },
+    {
+      key: "newTab",
+      label: "Open link in a new tab",
+      help: "Turn this on to open the link in a new browser tab.",
+      kind: "toggle",
+      required: false,
+    },
   ],
   video: [
-    { key: "assetId", label: "Video", help: "Choose a video from the media library. Only videos with a ready viewing copy can be picked.", kind: "text", required: true },
-    { key: "title", label: "Video title", help: "Names the video for screen readers. Readers do not see it on the page.", kind: "text", required: true, maxLength: 200 },
-    { key: "caption", label: "Caption", help: "An optional caption shown under the video.", kind: "text", required: false, maxLength: 600 },
+    {
+      key: "assetId",
+      label: "Video",
+      help: "Choose a video from the media library. Only videos with a ready viewing copy can be picked.",
+      kind: "text",
+      required: true,
+    },
+    {
+      key: "title",
+      label: "Video title",
+      help: "Names the video for screen readers. Readers do not see it on the page.",
+      kind: "text",
+      required: true,
+      maxLength: 200,
+    },
+    {
+      key: "caption",
+      label: "Caption",
+      help: "An optional caption shown under the video.",
+      kind: "text",
+      required: false,
+      maxLength: 600,
+    },
   ],
   image_gallery: [
-    { key: "images", label: "Images", help: "Add images to the gallery, each with its own alt text.", kind: "list", required: true, maxItems: NESTED_MEDIA_COLLECTION_MAX, itemFields: IMAGE_ITEM_FIELDS },
+    {
+      key: "images",
+      label: "Images",
+      help: "Add images to the gallery, each with its own alt text.",
+      kind: "list",
+      required: true,
+      maxItems: NESTED_MEDIA_COLLECTION_MAX,
+      itemFields: IMAGE_ITEM_FIELDS,
+    },
   ],
   scroll_story: [
-    { key: "steps", label: "Steps", help: "Add short passages in reading order, with optional media.", kind: "list", required: true, maxItems: SCROLL_STORY_LIMITS.steps, itemFields: [
-      { key: "text", label: "Step text", help: "Tell this part of the story.", kind: "text", multiline: true, required: true, maxLength: SCROLL_STORY_LIMITS.text },
-      { key: "assetId", label: "Image", help: "Optional. Choose an existing image from the media library.", kind: "asset", required: false },
-      { key: "alt", label: "Alt text", help: "Describe the selected image for readers who cannot see it.", kind: "text", required: true, requiredWhen: "assetId", maxLength: SCROLL_STORY_LIMITS.alt },
-      { key: "caption", label: "Caption", help: "Optional text to appear with the image.", kind: "text", required: false, maxLength: SCROLL_STORY_LIMITS.caption },
-    ] },
+    {
+      key: "steps",
+      label: "Steps",
+      help: "Add short passages in reading order, with optional media.",
+      kind: "list",
+      required: true,
+      maxItems: SCROLL_STORY_LIMITS.steps,
+      itemFields: [
+        {
+          key: "text",
+          label: "Step text",
+          help: "Tell this part of the story.",
+          kind: "text",
+          multiline: true,
+          required: true,
+          maxLength: SCROLL_STORY_LIMITS.text,
+        },
+        {
+          key: "assetId",
+          label: "Image",
+          help: "Optional. Choose an existing image from the media library.",
+          kind: "asset",
+          required: false,
+        },
+        {
+          key: "alt",
+          label: "Alt text",
+          help: "Describe the selected image for readers who cannot see it.",
+          kind: "text",
+          required: true,
+          requiredWhen: "assetId",
+          maxLength: SCROLL_STORY_LIMITS.alt,
+        },
+        {
+          key: "caption",
+          label: "Caption",
+          help: "Optional text to appear with the image.",
+          kind: "text",
+          required: false,
+          maxLength: SCROLL_STORY_LIMITS.caption,
+        },
+      ],
+    },
   ],
   cta_row: [
-    { key: "ctas", label: "Buttons", help: "Add one or more buttons, each with a label and a link.", kind: "list", required: true, itemFields: CTA_ITEM_FIELDS },
+    {
+      key: "ctas",
+      label: "Buttons",
+      help: "Add one or more buttons, each with a label and a link.",
+      kind: "list",
+      required: true,
+      itemFields: CTA_ITEM_FIELDS,
+    },
   ],
   support_appeal: [
-    { key: "heading", label: "Heading", help: "A short invitation to support NJ PBS. Place this block at the end of the story.", kind: "text", required: true, maxLength: 120 },
-    { key: "copy", label: "Appeal text", help: "Explain why readers should give. Separate paragraphs with a blank line.", kind: "text", multiline: true, required: true, maxLength: 2000 },
-    { key: "buttonLabel", label: "Button text", help: "A short action such as Donate.", kind: "text", required: true, maxLength: 60 },
-    { key: "href", label: "Button link", help: "The Support page or a secure donation link.", kind: "url", required: true, maxLength: 2000 },
-    { key: "backgroundImageAssetId", label: "Decorative image", help: "Optional image from the media library. It fills the right third on wide screens and is hidden on phones. Keep all information in the text.", kind: "asset", required: false },
-    { key: "style", label: "Style", help: "Choose a coordinated background, text and button palette with accessible contrast.", kind: "select", required: true,
-      options: [{ value: "blue", label: "PBS blue" }, { value: "light", label: "Light (lavender)" }, { value: "dark", label: "Dark with teal accent" }] },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "A short invitation to support NJ PBS. Place this block at the end of the story.",
+      kind: "text",
+      required: true,
+      maxLength: 120,
+    },
+    {
+      key: "copy",
+      label: "Appeal text",
+      help: "Explain why readers should give. Separate paragraphs with a blank line.",
+      kind: "text",
+      multiline: true,
+      required: true,
+      maxLength: 2000,
+    },
+    {
+      key: "buttonLabel",
+      label: "Button text",
+      help: "A short action such as Donate.",
+      kind: "text",
+      required: true,
+      maxLength: 60,
+    },
+    {
+      key: "href",
+      label: "Button link",
+      help: "The Support page or a secure donation link.",
+      kind: "url",
+      required: true,
+      maxLength: 2000,
+    },
+    {
+      key: "backgroundImageAssetId",
+      label: "Decorative image",
+      help: "Optional image from the media library. It fills the right third on wide screens and is hidden on phones. Keep all information in the text.",
+      kind: "asset",
+      required: false,
+    },
+    {
+      key: "style",
+      label: "Style",
+      help: "Choose a coordinated background, text and button palette with accessible contrast.",
+      kind: "select",
+      required: true,
+      options: [
+        { value: "blue", label: "PBS blue" },
+        { value: "light", label: "Light (lavender)" },
+        { value: "dark", label: "Dark with teal accent" },
+      ],
+    },
   ],
   card_grid: [
-    { key: "cards", label: "Cards", help: "Add cards, each with a title and an optional image, text, and link.", kind: "list", required: true, maxItems: NESTED_MEDIA_COLLECTION_MAX, itemFields: CARD_ITEM_FIELDS },
+    {
+      key: "cards",
+      label: "Cards",
+      help: "Add cards, each with a title and an optional image, text, and link.",
+      kind: "list",
+      required: true,
+      maxItems: NESTED_MEDIA_COLLECTION_MAX,
+      itemFields: CARD_ITEM_FIELDS,
+    },
   ],
   link_card: LINK_CARD_FIELDS,
-  document_list: [{ key: "documents", label: "PDF notices", help: "Upload PDFs and give each a readable title. Newest additions appear first.", kind: "list", required: false, maxItems: 100,
-    itemFields: [
-      { key: "title", label: "Notice title", help: "A readable title for this PDF.", kind: "text", required: true, maxLength: 300 },
-      { key: "assetId", label: "PDF", help: "Choose a PDF from the media library.", kind: "asset", required: true },
-    ] }],
+  document_list: [
+    {
+      key: "documents",
+      label: "PDF notices",
+      help: "Upload PDFs and give each a readable title. Newest additions appear first.",
+      kind: "list",
+      required: false,
+      maxItems: 100,
+      itemFields: [
+        {
+          key: "title",
+          label: "Notice title",
+          help: "A readable title for this PDF.",
+          kind: "text",
+          required: true,
+          maxLength: 300,
+        },
+        { key: "assetId", label: "PDF", help: "Choose a PDF from the media library.", kind: "asset", required: true },
+      ],
+    },
+  ],
   faq_item: [
     { key: "question", label: "Question", help: "The question a viewer would ask.", kind: "text", required: true },
-    { key: "answer", label: "Answer", help: "The answer, in the same continuous editor as other prose.", kind: "richText", required: true },
+    {
+      key: "answer",
+      label: "Answer",
+      help: "The answer, in the same continuous editor as other prose.",
+      kind: "richText",
+      required: true,
+    },
   ],
   coverage_list: [
     {
@@ -1214,44 +1634,191 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
     },
   ],
   data_hub_section: [
-    { key: "sectionId", label: "Compiled section", help: "Choose a reviewed Data Hub section. Values, sources and dates stay compiled.", kind: "select", required: true, options: Object.entries(DATA_HUB_SECTIONS).map(([value, label]) => ({ value, label })) },
-    { key: "heading", label: "Heading", help: "Leave blank to use the reviewed heading.", kind: "text", required: false, maxLength: 300 },
-    { key: "introduction", label: "Introduction", help: "Leave blank to use the reviewed introduction.", kind: "text", multiline: true, required: false, maxLength: 4000 },
+    {
+      key: "sectionId",
+      label: "Compiled section",
+      help: "Choose a reviewed Data Hub section. Values, sources and dates stay compiled.",
+      kind: "select",
+      required: true,
+      options: Object.entries(DATA_HUB_SECTIONS).map(([value, label]) => ({ value, label })),
+    },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "Leave blank to use the reviewed heading.",
+      kind: "text",
+      required: false,
+      maxLength: 300,
+    },
+    {
+      key: "introduction",
+      label: "Introduction",
+      help: "Leave blank to use the reviewed introduction.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 4000,
+    },
   ],
   data_figure: [
-    { key: "datasetId", label: "Data figure", help: "Choose an approved shared dataset.", kind: "text", required: true, maxLength: 128 },
-    { key: "display", label: "Display", help: "Show the chart or keep it in a disclosure.", kind: "select", required: true, options: [{ value: "compact", label: "Compact" }, { value: "expanded", label: "Expanded" }] },
+    {
+      key: "datasetId",
+      label: "Data figure",
+      help: "Choose an approved shared dataset.",
+      kind: "text",
+      required: true,
+      maxLength: 128,
+    },
+    {
+      key: "display",
+      label: "Display",
+      help: "Show the chart or keep it in a disclosure.",
+      kind: "select",
+      required: true,
+      options: [
+        { value: "compact", label: "Compact" },
+        { value: "expanded", label: "Expanded" },
+      ],
+    },
   ],
   town_lookup: [
-    { key: "heading", label: "Heading", help: "Name the town lookup section.", kind: "text", required: true, maxLength: 200 },
-    { key: "introduction", label: "Introduction", help: "Introduce the past results readers can find.", kind: "text", multiline: true, required: false, maxLength: 4000 },
-    { key: "sourceLine", label: "Source line", help: "Add context about the sources. Election source links always appear with the figures.", kind: "text", multiline: true, required: false, maxLength: 500 },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "Name the town lookup section.",
+      kind: "text",
+      required: true,
+      maxLength: 200,
+    },
+    {
+      key: "introduction",
+      label: "Introduction",
+      help: "Introduce the past results readers can find.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 4000,
+    },
+    {
+      key: "sourceLine",
+      label: "Source line",
+      help: "Add context about the sources. Election source links always appear with the figures.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 500,
+    },
   ],
   election_results: [],
   county_comparison: [
-    { key: "heading", label: "Heading", help: "Leave blank to use the reviewed heading.", kind: "text", required: false, maxLength: 300 },
-    { key: "intro", label: "Introduction", help: "Leave blank to use the reviewed introduction.", kind: "text", multiline: true, required: false, maxLength: 4000 },
-    { key: "source", label: "Source line", help: "Leave blank to use the reviewed source credit. Official source links always appear.", kind: "text", multiline: true, required: false, maxLength: 1000 },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "Leave blank to use the reviewed heading.",
+      kind: "text",
+      required: false,
+      maxLength: 300,
+    },
+    {
+      key: "intro",
+      label: "Introduction",
+      help: "Leave blank to use the reviewed introduction.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 4000,
+    },
+    {
+      key: "source",
+      label: "Source line",
+      help: "Leave blank to use the reviewed source credit. Official source links always appear.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 1000,
+    },
   ],
   data_table: [
     { key: "title", label: "Table title", help: "Name what the data shows.", kind: "text", required: true },
-    { key: "csv", label: "CSV data", help: "Paste a header row and 1–100 data rows, with at most 12 columns.", kind: "text", required: true },
-    { key: "source", label: "Data source", help: "Name the source and date of the data.", kind: "text", required: false },
+    {
+      key: "csv",
+      label: "CSV data",
+      help: "Paste a header row and 1–100 data rows, with at most 12 columns.",
+      kind: "text",
+      required: true,
+    },
+    {
+      key: "source",
+      label: "Data source",
+      help: "Name the source and date of the data.",
+      kind: "text",
+      required: false,
+    },
     { key: "sourceHref", label: "Source link", help: "An optional link to the source.", kind: "url", required: false },
   ],
   embed: [
-    { key: "url", label: "Video or embed link", help: "Paste a video player link or iframe code, or an AP published results layout link. AP results use a direct embed; put the link here instead of in Custom HTML. X/Twitter videos show as cards. Other links show as links.", kind: "url", required: true },
-    { key: "caption", label: "Caption", help: "Optional text below an AP map, or a heading above a video player. Enter LIVE to add a red live light to a video player.", kind: "text", required: false },
-    { key: "width", label: "Player width", help: "Optional width in pixels. Video players stay responsive on smaller screens. AP results always use the available width; leave this blank for AP.", kind: "number", required: false, ...EMBED_WIDTH_LIMITS, aspectRatioWith: "height", minAspectRatio: EMBED_ASPECT_RATIO_LIMITS.min, maxAspectRatio: EMBED_ASPECT_RATIO_LIMITS.max },
-    { key: "height", label: "Player height", help: "Optional video height in pixels. Video players use the pasted ratio or provider default when both size fields are blank. AP layouts have separate map size and mobile height controls.", kind: "number", required: false, ...EMBED_HEIGHT_LIMITS },
+    {
+      key: "url",
+      label: "Video or embed link",
+      help: "Paste a video player link or iframe code, or an AP published results layout link. AP results use a direct embed; put the link here instead of in Custom HTML. X/Twitter videos show as cards. Other links show as links.",
+      kind: "url",
+      required: true,
+    },
+    {
+      key: "caption",
+      label: "Caption",
+      help: "Optional text below an AP map, or a heading above a video player. Enter LIVE to add a red live light to a video player.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "width",
+      label: "Player width",
+      help: "Optional width in pixels. Video players stay responsive on smaller screens. AP results always use the available width; leave this blank for AP.",
+      kind: "number",
+      required: false,
+      ...EMBED_WIDTH_LIMITS,
+      aspectRatioWith: "height",
+      minAspectRatio: EMBED_ASPECT_RATIO_LIMITS.min,
+      maxAspectRatio: EMBED_ASPECT_RATIO_LIMITS.max,
+    },
+    {
+      key: "height",
+      label: "Player height",
+      help: "Optional video height in pixels. Video players use the pasted ratio or provider default when both size fields are blank. AP layouts have separate map size and mobile height controls.",
+      kind: "number",
+      required: false,
+      ...EMBED_HEIGHT_LIMITS,
+    },
   ],
   embed_anchor: [
-    { key: "anchorId", label: "Signup", help: "Choose an approved signup. Visitors can choose Show sign-up form or allow newsletter tools for automatic loading.", kind: "select", required: true,
-      options: EMBED_ANCHOR_IDS.map(value => ({ value, label: "NJ PBS newsletter signup" })) },
+    {
+      key: "anchorId",
+      label: "Signup",
+      help: "Choose an approved signup. Visitors can choose Show sign-up form or allow newsletter tools for automatic loading.",
+      kind: "select",
+      required: true,
+      options: EMBED_ANCHOR_IDS.map((value) => ({ value, label: "NJ PBS newsletter signup" })),
+    },
   ],
   html: [
-    { key: "html", label: "HTML", help: "Paste HTML, CSS, and scripts. They run in a sealed frame that cannot change the rest of the page.", kind: "text", multiline: true, required: true, maxLength: 50_000 },
-    { key: "title", label: "Frame title", help: "Describe the content for screen reader users, such as \"Election results map\".", kind: "text", required: false, maxLength: 200 },
+    {
+      key: "html",
+      label: "HTML",
+      help: "Paste HTML, CSS, and scripts. They run in a sealed frame that cannot change the rest of the page.",
+      kind: "text",
+      multiline: true,
+      required: true,
+      maxLength: 50_000,
+    },
+    {
+      key: "title",
+      label: "Frame title",
+      help: 'Describe the content for screen reader users, such as "Election results map".',
+      kind: "text",
+      required: false,
+      maxLength: 200,
+    },
   ],
   content_shelf: CONTENT_SHELF_FIELDS,
   promotion_playlist: PROMOTION_PLAYLIST_FIELDS,
@@ -1262,9 +1829,34 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
     { key: "recordId", label: "Record", help: "Choose a saved record.", kind: "text", required: true },
   ],
   sponsor_strip: [
-    { key: "heading", label: "Heading", help: "An optional heading above the sponsors.", kind: "text", required: false, maxLength: 120 },
-    { key: "sponsorIds", label: "Sponsors", help: "Choose one to 12 sponsors and arrange their order.", kind: "list", required: true, minItems: 1, maxItems: 12 },
-    { key: "layout", label: "Layout", help: "Show logos in one row or a wrapping grid.", kind: "select", required: true, options: [{ value: "row", label: "Row" }, { value: "grid", label: "Grid" }] },
+    {
+      key: "heading",
+      label: "Heading",
+      help: "An optional heading above the sponsors.",
+      kind: "text",
+      required: false,
+      maxLength: 120,
+    },
+    {
+      key: "sponsorIds",
+      label: "Sponsors",
+      help: "Choose one to 12 sponsors and arrange their order.",
+      kind: "list",
+      required: true,
+      minItems: 1,
+      maxItems: 12,
+    },
+    {
+      key: "layout",
+      label: "Layout",
+      help: "Show logos in one row or a wrapping grid.",
+      kind: "select",
+      required: true,
+      options: [
+        { value: "row", label: "Row" },
+        { value: "grid", label: "Grid" },
+      ],
+    },
   ],
   // Row split controls belong to the layout surface, not a payload text field.
   row: [],
@@ -1278,9 +1870,7 @@ const BLOCK_FIELDS: { readonly [T in BlockType]: readonly BlockFieldFor<T>[] } =
 function cloneField(f: EditorField): EditorField {
   const path = f.path ? [...f.path] : undefined;
   const options = f.options?.map((option) => ({ ...option }));
-  return f.itemFields
-    ? { ...f, path, options, itemFields: f.itemFields.map(cloneField) }
-    : { ...f, path, options };
+  return f.itemFields ? { ...f, path, options, itemFields: f.itemFields.map(cloneField) } : { ...f, path, options };
 }
 
 export function editorFieldsForBlock(type: BlockType): EditorField[] {
@@ -1294,10 +1884,44 @@ export function editorFieldsForBlock(type: BlockType): EditorField[] {
 /** Extra controls for the AP URL branch of the existing Embed plank. */
 export function apResultsEditorFields(): EditorField[] {
   return [
-    { key: "heading", label: "Map heading", help: "An optional heading above the map. Leave blank for New Jersey election results.", kind: "text", required: false },
-    { key: "mapSize", label: "Map size", help: "Fallback height before AP reports its size: Small 600, Medium 900, or Large 1200 pixels. AP then fits the frame to its content. Longer layouts scroll inside the fallback frame only if AP does not report a height.", kind: "select", required: false, options: [{ value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" }] },
-    { key: "mobileHeight", label: "Mobile height", help: "Optional fallback height in pixels on screens up to 640 pixels wide, until AP reports its size. Leave blank to use Map size.", kind: "number", required: false, ...AP_MAP_MOBILE_HEIGHT_LIMITS },
-    { key: "mapWidth", label: "Map width", help: "Content fits the reading column. Wide fills the available page span.", kind: "select", required: false, options: [{ value: "content", label: "Content" }, { value: "wide", label: "Wide" }] },
+    {
+      key: "heading",
+      label: "Map heading",
+      help: "An optional heading above the map. Leave blank for New Jersey election results.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "mapSize",
+      label: "Map size",
+      help: "Fallback height before AP reports its size: Small 600, Medium 900, or Large 1200 pixels. AP then fits the frame to its content. Longer layouts scroll inside the fallback frame only if AP does not report a height.",
+      kind: "select",
+      required: false,
+      options: [
+        { value: "small", label: "Small" },
+        { value: "medium", label: "Medium" },
+        { value: "large", label: "Large" },
+      ],
+    },
+    {
+      key: "mobileHeight",
+      label: "Mobile height",
+      help: "Optional fallback height in pixels on screens up to 640 pixels wide, until AP reports its size. Leave blank to use Map size.",
+      kind: "number",
+      required: false,
+      ...AP_MAP_MOBILE_HEIGHT_LIMITS,
+    },
+    {
+      key: "mapWidth",
+      label: "Map width",
+      help: "Content fits the reading column. Wide fills the available page span.",
+      kind: "select",
+      required: false,
+      options: [
+        { value: "content", label: "Content" },
+        { value: "wide", label: "Wide" },
+      ],
+    },
   ];
 }
 
@@ -1311,13 +1935,7 @@ export function apResultsEditorFields(): EditorField[] {
 // Article has no contract. Staff retains a legacy read descriptor, but is also in
 // RETIRED_RECORD_KINDS: callers must exclude retired kinds before offering a route
 // or mutation. New staff identities live only in cmsAuthorProfiles (#1227).
-export type RecordKind =
-  | "program"
-  | "staff"
-  | "event"
-  | "sponsor"
-  | "newsletter"
-  | "post";
+export type RecordKind = "program" | "staff" | "event" | "sponsor" | "newsletter" | "post";
 
 export type EditorDocumentKind = "page" | RecordKind;
 
@@ -1348,69 +1966,190 @@ export function retiredRecordLabel(kind: RetiredRecordKind): string {
 }
 
 const CONTENT_LINK_FIELDS: readonly EditorField[] = [
-  { key: "contentLinkMode", label: "Point this content to", help: "Choose where readers go when they click this item. Publish to apply the change. Your body stays saved.", kind: "select", required: false, options: [{ value: "normal", label: "Its normal NJ PBS address" }, { value: "custom", label: "A custom URL" }] },
-  { key: "contentLinkUrl", label: "Custom URL", help: "Use a full https:// address without a username or password. Up to 2,048 characters.", kind: "url", required: false, requireHttps: true, maxLength: 2048 },
-  { key: "contentLinkNewTab", label: "Open in a new tab", help: "Readers keep their place on NJ PBS.", kind: "toggle", required: false },
+  {
+    key: "contentLinkMode",
+    label: "Point this content to",
+    help: "Choose where readers go when they click this item. Publish to apply the change. Your body stays saved.",
+    kind: "select",
+    required: false,
+    options: [
+      { value: "normal", label: "Its normal NJ PBS address" },
+      { value: "custom", label: "A custom URL" },
+    ],
+  },
+  {
+    key: "contentLinkUrl",
+    label: "Custom URL",
+    help: "Use a full https:// address without a username or password. Up to 2,048 characters.",
+    kind: "url",
+    required: false,
+    requireHttps: true,
+    maxLength: 2048,
+  },
+  {
+    key: "contentLinkNewTab",
+    label: "Open in a new tab",
+    help: "Readers keep their place on NJ PBS.",
+    kind: "toggle",
+    required: false,
+  },
 ];
-const CONTENT_LINK_GROUP: EditorFieldGroup = { id: "content-link", label: "Content link", help: "Send readers to another website while keeping this content.", fields: CONTENT_LINK_FIELDS };
+const CONTENT_LINK_GROUP: EditorFieldGroup = {
+  id: "content-link",
+  label: "Content link",
+  help: "Send readers to another website while keeping this content.",
+  fields: CONTENT_LINK_FIELDS,
+};
 
 const PUBLISHED_LAYOUT_FIELD = {
-  key: "publishedLayout", label: "Published layout", kind: "select", required: false,
+  key: "publishedLayout",
+  label: "Published layout",
+  kind: "select",
+  required: false,
   help: "Reading narrows the text and adds section links when there are at least two Heading 2 sections. Save and publish to apply.",
-  options: [{ value: "standard", label: "Standard" }, { value: "reading", label: "Reading" }],
+  options: [
+    { value: "standard", label: "Standard" },
+    { value: "reading", label: "Reading" },
+  ],
 } satisfies RecordFieldFor<PageMetadata & PostRecord>;
 
 const PAGE_BASIC_FIELDS: readonly RecordFieldFor<PageMetadata>[] = [
-  { key: "title", label: "Page title", help: "Used for the Page heading, browser tab and shared links. NJ Decides shows the logo as its visible heading.", kind: "text", required: true },
-  { key: "description", label: "Page summary", help: "This summary appears with the page.", kind: "text", required: false },
-  { key: "pageTheme", label: "Page theme", help: "Use the shared election heading. Rows and planks stay in their saved order.", kind: "select", required: false, options: [{ value: "default", label: "NJ PBS default" }, { value: "nj-decides", label: "NJ Decides 2026" }] },
+  {
+    key: "title",
+    label: "Page title",
+    help: "Used for the Page heading, browser tab and shared links. NJ Decides shows the logo as its visible heading.",
+    kind: "text",
+    required: true,
+  },
+  {
+    key: "description",
+    label: "Page summary",
+    help: "This summary appears with the page.",
+    kind: "text",
+    required: false,
+  },
+  {
+    key: "pageTheme",
+    label: "Page theme",
+    help: "Use the shared election heading. Rows and planks stay in their saved order.",
+    kind: "select",
+    required: false,
+    options: [
+      { value: "default", label: "NJ PBS default" },
+      { value: "nj-decides", label: "NJ Decides 2026" },
+    ],
+  },
   PUBLISHED_LAYOUT_FIELD,
-  { key: "slug", label: "URL slug", help: "The part after njpbs.org/. Use lowercase letters, numbers and hyphens. A URL change takes effect when you publish; old links redirect to the new address.", kind: "text", required: false },
+  {
+    key: "slug",
+    label: "URL slug",
+    help: "The part after njpbs.org/. Use lowercase letters, numbers and hyphens. A URL change takes effect when you publish; old links redirect to the new address.",
+    kind: "text",
+    required: false,
+  },
 ];
 
 const SEARCH_FIELDS: readonly RecordFieldFor<SearchMetadata>[] = [
-  { key: "title", path: ["seo"], label: "Search title", help: "Leave this blank to use the page or post title.", kind: "text", required: false },
-  { key: "description", path: ["seo"], label: "Search description", help: "Optional search-only override. Leave blank to use the page summary or a Post's summary, then Excerpt.", kind: "text", required: false },
-  { key: "noindex", path: ["seo"], label: "Hide from search engines", help: "Ask search engines not to index this page or post.", kind: "toggle", required: false },
+  {
+    key: "title",
+    path: ["seo"],
+    label: "Search title",
+    help: "Leave this blank to use the page or post title.",
+    kind: "text",
+    required: false,
+  },
+  {
+    key: "description",
+    path: ["seo"],
+    label: "Search description",
+    help: "Optional search-only override. Leave blank to use the page summary or a Post's summary, then Excerpt.",
+    kind: "text",
+    required: false,
+  },
+  {
+    key: "noindex",
+    path: ["seo"],
+    label: "Hide from search engines",
+    help: "Ask search engines not to index this page or post.",
+    kind: "toggle",
+    required: false,
+  },
 ];
 
 const SOCIAL_FIELDS: readonly RecordFieldFor<SocialMetadata>[] = [
-  { key: "title", path: ["social"], label: "Social title", help: "This title appears when people share the link.", kind: "text", required: false },
-  { key: "description", path: ["social"], label: "Social description", help: "Optional shared-link override. Leave blank to use the page summary or a Post's summary, then Excerpt.", kind: "text", required: false },
-  { key: "imageAssetId", path: ["social"], label: "Social image", help: "Choose the image used in social link cards.", kind: "asset", required: false },
+  {
+    key: "title",
+    path: ["social"],
+    label: "Social title",
+    help: "This title appears when people share the link.",
+    kind: "text",
+    required: false,
+  },
+  {
+    key: "description",
+    path: ["social"],
+    label: "Social description",
+    help: "Optional shared-link override. Leave blank to use the page summary or a Post's summary, then Excerpt.",
+    kind: "text",
+    required: false,
+  },
+  {
+    key: "imageAssetId",
+    path: ["social"],
+    label: "Social image",
+    help: "Choose the image used in social link cards.",
+    kind: "asset",
+    required: false,
+  },
 ];
 
 // Posts expose their title fallbacks as live post title inheritance in the form (#1399),
 // so their copy describes the deliberate override rather than an unexplained blank.
 // Pages keep the shared copy above because their editor still presents optional values.
-const POST_SEARCH_FIELDS: readonly RecordFieldFor<SearchMetadata>[] = SEARCH_FIELDS.map(
-  (field) =>
-    field.key === "title"
-      ? {
-          ...field,
-          help: "Uses the post title by default. Customize only when a search result needs different wording.",
-        }
-      : field,
+const POST_SEARCH_FIELDS: readonly RecordFieldFor<SearchMetadata>[] = SEARCH_FIELDS.map((field) =>
+  field.key === "title"
+    ? {
+        ...field,
+        help: "Uses the post title by default. Customize only when a search result needs different wording.",
+      }
+    : field,
 );
 
-const POST_SOCIAL_FIELDS: readonly RecordFieldFor<SocialMetadata>[] = SOCIAL_FIELDS.map(
-  (field) =>
-    field.key === "title"
-      ? {
-          ...field,
-          help: "Uses the post title by default. Customize only when a shared link needs different wording.",
-        }
-      : field,
+const POST_SOCIAL_FIELDS: readonly RecordFieldFor<SocialMetadata>[] = SOCIAL_FIELDS.map((field) =>
+  field.key === "title"
+    ? {
+        ...field,
+        help: "Uses the post title by default. Customize only when a shared link needs different wording.",
+      }
+    : field,
 );
 
 const POST_BASIC_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
-  { key: "title", label: "Post title", help: "The title people see on the post and in listings.", kind: "text", required: true },
-  { key: "summary", label: "Summary", help: "Optional text below the title. Also used in listings, search, and social sharing.", kind: "text", required: false },
+  {
+    key: "title",
+    label: "Post title",
+    help: "The title people see on the post and in listings.",
+    kind: "text",
+    required: true,
+  },
+  {
+    key: "summary",
+    label: "Summary",
+    help: "Optional text below the title. Also used in listings, search, and social sharing.",
+    kind: "text",
+    required: false,
+  },
   PUBLISHED_LAYOUT_FIELD,
 ];
 
 const POST_EXCERPT_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
-  { key: "excerpt", label: "Excerpt", help: "Optional fallback for listing cards and default Search and Social descriptions when summary is empty. It does not appear beneath the post title.", kind: "text", required: false },
+  {
+    key: "excerpt",
+    label: "Excerpt",
+    help: "Optional fallback for listing cards and default Search and Social descriptions when summary is empty. It does not appear beneath the post title.",
+    kind: "text",
+    required: false,
+  },
 ];
 
 // The dates a story carries, separated per issue #1041. `date` is no longer a
@@ -1428,41 +2167,148 @@ const POST_EXCERPT_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
 // would persist an inert value on the draft and schedule nothing, promising the
 // editor something no part of the pipeline honours.
 const POST_DATE_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
-  { key: "date", label: "Editorial date shown with the post", help: "Leave blank to use the date the post first published. Set a date only to run an older story under the day it originally appeared.", kind: "date", required: false },
-  { key: "recordMeaningfulUpdate", label: "Record a meaningful update", help: "Turn this on when this save changes the substance of the story. Leave it off for a typo or a small fix. It turns itself back off once the update is recorded.", kind: "toggle", required: false },
-  { key: "showUpdatedDate", label: "Show the update date on the post", help: "Turn this on to show readers when the story was last meaningfully updated.", kind: "toggle", required: false },
+  {
+    key: "date",
+    label: "Editorial date shown with the post",
+    help: "Leave blank to use the date the post first published. Set a date only to run an older story under the day it originally appeared.",
+    kind: "date",
+    required: false,
+  },
+  {
+    key: "recordMeaningfulUpdate",
+    label: "Record a meaningful update",
+    help: "Turn this on when this save changes the substance of the story. Leave it off for a typo or a small fix. It turns itself back off once the update is recorded.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "showUpdatedDate",
+    label: "Show the update date on the post",
+    help: "Turn this on to show readers when the story was last meaningfully updated.",
+    kind: "toggle",
+    required: false,
+  },
 ];
 
 const POST_ORGANIZATION_FIELDS: readonly RecordFieldFor<PostRecord>[] = [
-  { key: "disableStoryCtas", label: "Skip automatic CTAs", help: "Use for sponsored or sensitive stories. Save and publish to hide rule-based calls to action on this story. Blocks you added yourself stay visible.", kind: "toggle", required: false },
-  { key: "coverageLabelId", label: "Coverage label", help: "Choose a published series or special coverage label. Save and publish to update it on the public site.", kind: "text", required: false },
-  { key: "showInHomeHero", label: "Show in Home hero", help: "Includes this Post when Home selects by tags. Keeps the current order and limit.", kind: "toggle", required: false },
-  { key: "spotlightNews", label: "Spotlight News", help: "Show NJ Spotlight News above this headline and on post listings. Leave off for other posts. Save and publish to update the public label.", kind: "toggle", required: false },
-  { key: "slug", label: "URL slug", help: "The part after njpbs.org/posts/. Leave blank for a new draft to use its title. Use lowercase letters, numbers and hyphens. Publish a URL change to redirect old links.", kind: "text", required: false },
+  {
+    key: "disableStoryCtas",
+    label: "Skip automatic CTAs",
+    help: "Use for sponsored or sensitive stories. Save and publish to hide rule-based calls to action on this story. Blocks you added yourself stay visible.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "coverageLabelId",
+    label: "Coverage label",
+    help: "Choose a published series or special coverage label. Save and publish to update it on the public site.",
+    kind: "text",
+    required: false,
+  },
+  {
+    key: "showInHomeHero",
+    label: "Show in Home hero",
+    help: "Includes this Post when Home selects by tags. Keeps the current order and limit.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "spotlightNews",
+    label: "Spotlight News",
+    help: "Show NJ Spotlight News above this headline and on post listings. Leave off for other posts. Save and publish to update the public label.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "slug",
+    label: "URL slug",
+    help: "The part after njpbs.org/posts/. Leave blank for a new draft to use its title. Use lowercase letters, numbers and hyphens. Publish a URL change to redirect old links.",
+    kind: "text",
+    required: false,
+  },
   // One free-text name became an ordered credit list in #1040: a story can have
   // two reporters, a staff credit, and a guest contributor, and the order is
   // editorial meaning. A registered credit stores the person, not the spelling of
   // their name, so a rename fixes every draft at once.
-  { key: "credits", label: "Byline", help: "Credit the people who made this. Add staff by name, or add a custom credit such as NJ PBS staff.", kind: "storyCredits", required: false },
-  { key: "categories", label: "Categories", help: "Add public topics that help readers find related posts. The first category is the main topic shown above the headline.", kind: "list", required: false },
-  { key: "tags", label: "Tags", help: "Add topics that group this post with related work. The first tag appears beside the main category above the headline.", kind: "list", required: false },
+  {
+    key: "credits",
+    label: "Byline",
+    help: "Credit the people who made this. Add staff by name, or add a custom credit such as NJ PBS staff.",
+    kind: "storyCredits",
+    required: false,
+  },
+  {
+    key: "categories",
+    label: "Categories",
+    help: "Add public topics that help readers find related posts. The first category is the main topic shown above the headline.",
+    kind: "list",
+    required: false,
+  },
+  {
+    key: "tags",
+    label: "Tags",
+    help: "Add topics that group this post with related work. The first tag appears beside the main category above the headline.",
+    kind: "list",
+    required: false,
+  },
 ];
 
 const HERO_BACKGROUND_FIELDS: readonly EditorField[] = [
-  { key: "heroBackgroundImage", label: "Hero background image", help: "Choose a decorative image behind the heading. Keep important information in the page text. Remove the image to restore the default background.", kind: "asset", required: false },
-  { key: "heroBackgroundPosition", label: "Background crop position", help: "Choose which part of the image stays visible when it fills the hero.", kind: "select", required: false, options: [
-    { value: "center", label: "Center" },
-    { value: "top", label: "Top" },
-    { value: "bottom", label: "Bottom" },
-  ] },
+  {
+    key: "heroBackgroundImage",
+    label: "Hero background image",
+    help: "Choose a decorative image behind the heading. Keep important information in the page text. Remove the image to restore the default background.",
+    kind: "asset",
+    required: false,
+  },
+  {
+    key: "heroBackgroundPosition",
+    label: "Background crop position",
+    help: "Choose which part of the image stays visible when it fills the hero.",
+    kind: "select",
+    required: false,
+    options: [
+      { value: "center", label: "Center" },
+      { value: "top", label: "Top" },
+      { value: "bottom", label: "Bottom" },
+    ],
+  },
 ];
 
 const POST_HERO_IMAGE_FIELDS: readonly EditorField[] = [
   ...HERO_BACKGROUND_FIELDS,
-  { key: "heroImage", label: "Lead image", help: "The image shown at the top and in listings.", kind: "asset", required: false },
-  { key: "heroImageAlt", label: "Lead image alt text", help: "Describe what this image adds in this post.", kind: "text", required: false, recommended: true, requiredWhen: "heroImage", requiredUnless: "heroImageDecorative" },
-  { key: "heroImageDecorative", label: "Mark lead image as decorative", help: "Turn this on only when the image adds no information. Leave the alt text empty.", kind: "toggle", required: false },
-  { key: "heroImageCaption", label: "Lead image caption", help: "Add a description or photo credit beneath the lead image. This optional caption is separate from alt text.", kind: "text", multiline: true, required: false },
+  {
+    key: "heroImage",
+    label: "Lead image",
+    help: "The image shown at the top and in listings.",
+    kind: "asset",
+    required: false,
+  },
+  {
+    key: "heroImageAlt",
+    label: "Lead image alt text",
+    help: "Describe what this image adds in this post.",
+    kind: "text",
+    required: false,
+    recommended: true,
+    requiredWhen: "heroImage",
+    requiredUnless: "heroImageDecorative",
+  },
+  {
+    key: "heroImageDecorative",
+    label: "Mark lead image as decorative",
+    help: "Turn this on only when the image adds no information. Leave the alt text empty.",
+    kind: "toggle",
+    required: false,
+  },
+  {
+    key: "heroImageCaption",
+    label: "Lead image caption",
+    help: "Add a description or photo credit beneath the lead image. This optional caption is separate from alt text.",
+    kind: "text",
+    multiline: true,
+    required: false,
+  },
 ];
 
 // Each record kind's fields are typed against its content-model record, so every
@@ -1477,57 +2323,290 @@ const RECORD_FIELDS: {
 } = {
   program: [
     { key: "title", label: "Title", help: "The program or show name.", kind: "text", required: true },
-    { key: "genre", label: "Genre", help: "The kind of program, for example news or nature.", kind: "text", required: false },
-    { key: "description", label: "Synopsis", help: "A short description of the program, in one continuous editor.", kind: "richText", required: true },
-    { key: "slug", label: "URL slug", help: "The part after njpbs.org/programs/. Leave blank for a new program to use its title. Publish a URL change to redirect old links.", kind: "text", required: false },
-    { key: "keyArtAssetId", label: "Key art", help: "Choose an image from the media library.", kind: "asset", required: false },
-    { key: "keyArtAlt", label: "Key art alt text", help: "Describe what the image adds to this program.", kind: "text", required: false, recommended: true, requiredWhen: "keyArtAssetId", requiredUnless: "keyArtDecorative" },
-    { key: "keyArtDecorative", label: "Mark key art as decorative", help: "Use only when the image adds no information. Leave the alt text empty.", kind: "toggle", required: false },
-    { key: "watchUrl", label: "Watch URL", help: "Link to this program on watch.njpbs.org.", kind: "url", required: false },
-    { key: "memberOnly", label: "Members only", help: "Turn on if this program is for Passport members.", kind: "toggle", required: false },
+    {
+      key: "genre",
+      label: "Genre",
+      help: "The kind of program, for example news or nature.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "description",
+      label: "Synopsis",
+      help: "A short description of the program, in one continuous editor.",
+      kind: "richText",
+      required: true,
+    },
+    {
+      key: "slug",
+      label: "URL slug",
+      help: "The part after njpbs.org/programs/. Leave blank for a new program to use its title. Publish a URL change to redirect old links.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "keyArtAssetId",
+      label: "Key art",
+      help: "Choose an image from the media library.",
+      kind: "asset",
+      required: false,
+    },
+    {
+      key: "keyArtAlt",
+      label: "Key art alt text",
+      help: "Describe what the image adds to this program.",
+      kind: "text",
+      required: false,
+      recommended: true,
+      requiredWhen: "keyArtAssetId",
+      requiredUnless: "keyArtDecorative",
+    },
+    {
+      key: "keyArtDecorative",
+      label: "Mark key art as decorative",
+      help: "Use only when the image adds no information. Leave the alt text empty.",
+      kind: "toggle",
+      required: false,
+    },
+    {
+      key: "watchUrl",
+      label: "Watch URL",
+      help: "Link to this program on watch.njpbs.org.",
+      kind: "url",
+      required: false,
+    },
+    {
+      key: "memberOnly",
+      label: "Members only",
+      help: "Turn on if this program is for Passport members.",
+      kind: "toggle",
+      required: false,
+    },
   ],
   staff: [
     { key: "name", label: "Name", help: "The staff member's full name.", kind: "text", required: true },
     { key: "role", label: "Role", help: "Their title or role at NJ PBS.", kind: "text", required: true },
-    { key: "bio", label: "Bio", help: "A short biography, written in one continuous editor.", kind: "richText", required: true },
+    {
+      key: "bio",
+      label: "Bio",
+      help: "A short biography, written in one continuous editor.",
+      kind: "richText",
+      required: true,
+    },
   ],
   event: [
     { key: "title", label: "Title", help: "The event name.", kind: "text", required: true },
-    { key: "slug", label: "URL slug", help: "The part after njpbs.org/events/. Leave blank on a new record to use its title. Published URL changes redirect old links.", kind: "text", required: false },
-    { key: "startsAt", label: "Starts", help: "When the event begins, in New Jersey time.", kind: "datetime", required: true },
-    { key: "endsAt", label: "Ends", help: "When the event ends, in New Jersey time, if it has a set end.", kind: "datetime", required: false },
+    {
+      key: "slug",
+      label: "URL slug",
+      help: "The part after njpbs.org/events/. Leave blank on a new record to use its title. Published URL changes redirect old links.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "startsAt",
+      label: "Starts",
+      help: "When the event begins, in New Jersey time.",
+      kind: "datetime",
+      required: true,
+    },
+    {
+      key: "endsAt",
+      label: "Ends",
+      help: "When the event ends, in New Jersey time, if it has a set end.",
+      kind: "datetime",
+      required: false,
+    },
     { key: "location", label: "Location", help: "Where the event takes place.", kind: "text", required: false },
-    { key: "venueAddress", label: "Venue address", help: "Optional street address for an in-person event.", kind: "text", required: false },
-    { key: "onlineUrl", label: "Online event URL", help: "Optional HTTPS link for joining online.", kind: "url", required: false },
-    { key: "imageAssetId", label: "Event image", help: "Choose an image from the media library.", kind: "asset", required: false },
-    { key: "imageAlt", label: "Event image alt text", help: "Describe what the image adds.", kind: "text", required: false, recommended: true, requiredWhen: "imageAssetId", requiredUnless: "imageDecorative" },
-    { key: "imageDecorative", label: "Mark event image as decorative", help: "Use only when the image adds no information. Leave alt text empty.", kind: "toggle", required: false },
-    { key: "registrationUrl", label: "Registration URL", help: "Use an HTTPS registration or ticket link.", kind: "url", required: false },
-    { key: "registrationLabel", label: "Registration button label", help: "Defaults to Register.", kind: "text", required: false },
+    {
+      key: "venueAddress",
+      label: "Venue address",
+      help: "Optional street address for an in-person event.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "onlineUrl",
+      label: "Online event URL",
+      help: "Optional HTTPS link for joining online.",
+      kind: "url",
+      required: false,
+    },
+    {
+      key: "imageAssetId",
+      label: "Event image",
+      help: "Choose an image from the media library.",
+      kind: "asset",
+      required: false,
+    },
+    {
+      key: "imageAlt",
+      label: "Event image alt text",
+      help: "Describe what the image adds.",
+      kind: "text",
+      required: false,
+      recommended: true,
+      requiredWhen: "imageAssetId",
+      requiredUnless: "imageDecorative",
+    },
+    {
+      key: "imageDecorative",
+      label: "Mark event image as decorative",
+      help: "Use only when the image adds no information. Leave alt text empty.",
+      kind: "toggle",
+      required: false,
+    },
+    {
+      key: "registrationUrl",
+      label: "Registration URL",
+      help: "Use an HTTPS registration or ticket link.",
+      kind: "url",
+      required: false,
+    },
+    {
+      key: "registrationLabel",
+      label: "Registration button label",
+      help: "Defaults to Register.",
+      kind: "text",
+      required: false,
+    },
     { key: "isFree", label: "Free event", help: "Show this event as free.", kind: "toggle", required: false },
-    { key: "priceText", label: "Price", help: "Optional ticket price or admission details.", kind: "text", required: false },
-    { key: "description", label: "Details", help: "What to expect, in one continuous editor.", kind: "richText", required: true },
+    {
+      key: "priceText",
+      label: "Price",
+      help: "Optional ticket price or admission details.",
+      kind: "text",
+      required: false,
+    },
+    {
+      key: "description",
+      label: "Details",
+      help: "What to expect, in one continuous editor.",
+      kind: "richText",
+      required: true,
+    },
   ],
   sponsor: [
-    { key: "name", label: "Name", help: "The sponsor's name, as it should appear on air and on the site.", kind: "text", required: true },
+    {
+      key: "name",
+      label: "Name",
+      help: "The sponsor's name, as it should appear on air and on the site.",
+      kind: "text",
+      required: true,
+    },
     { key: "href", label: "Website", help: "The sponsor's link.", kind: "url", required: true },
-    { key: "logoAssetId", label: "Logo", help: "The sponsor's logo, shown with the on-air and on-site acknowledgment.", kind: "asset", required: false },
-    { key: "logoAlt", label: "Logo alt text", help: "Name or describe the logo for this placement.", kind: "text", required: false, recommended: true, requiredWhen: "logoAssetId", requiredUnless: "logoDecorative" },
-    { key: "logoDecorative", label: "Mark logo as decorative", help: "Use only when the visible sponsor name is beside the logo. Leave the alt text empty.", kind: "toggle", required: false },
-    { key: "tier", label: "Tier", help: "A short label, such as Presenting sponsor.", kind: "text", required: false, maxLength: 80 },
-    { key: "description", label: "Description", help: "A short plain-text description, up to 280 characters.", kind: "text", multiline: true, required: false, maxLength: 280 },
-    { key: "activeFrom", label: "Active from", help: "The first day this sponsor may appear on the site.", kind: "date", required: false },
-    { key: "activeUntil", label: "Active until", help: "The last day this sponsor may appear on the site.", kind: "date", required: false },
+    {
+      key: "logoAssetId",
+      label: "Logo",
+      help: "The sponsor's logo, shown with the on-air and on-site acknowledgment.",
+      kind: "asset",
+      required: false,
+    },
+    {
+      key: "logoAlt",
+      label: "Logo alt text",
+      help: "Name or describe the logo for this placement.",
+      kind: "text",
+      required: false,
+      recommended: true,
+      requiredWhen: "logoAssetId",
+      requiredUnless: "logoDecorative",
+    },
+    {
+      key: "logoDecorative",
+      label: "Mark logo as decorative",
+      help: "Use only when the visible sponsor name is beside the logo. Leave the alt text empty.",
+      kind: "toggle",
+      required: false,
+    },
+    {
+      key: "tier",
+      label: "Tier",
+      help: "A short label, such as Presenting sponsor.",
+      kind: "text",
+      required: false,
+      maxLength: 80,
+    },
+    {
+      key: "description",
+      label: "Description",
+      help: "A short plain-text description, up to 280 characters.",
+      kind: "text",
+      multiline: true,
+      required: false,
+      maxLength: 280,
+    },
+    {
+      key: "activeFrom",
+      label: "Active from",
+      help: "The first day this sponsor may appear on the site.",
+      kind: "date",
+      required: false,
+    },
+    {
+      key: "activeUntil",
+      label: "Active until",
+      help: "The last day this sponsor may appear on the site.",
+      kind: "date",
+      required: false,
+    },
   ],
   newsletter: [
     { key: "title", label: "Name", help: "The newsletter's name, as a reader sees it.", kind: "text", required: true },
-    { key: "summary", label: "Summary", help: "A short plain-text description shown in signup cards.", kind: "text", required: false, maxLength: 300 },
-    { key: "frequency", label: "Frequency", help: "How often readers can expect it, for example Weekly.", kind: "text", required: false, maxLength: 60 },
-    { key: "signupUrl", label: "Signup link", help: "A secure provider signup page. A newsletter without this link stays out of signup blocks.", kind: "url", required: false },
-    { key: "imageAssetId", label: "Image", help: "Optional image from the media library.", kind: "asset", required: false },
-    { key: "imageAlt", label: "Image alt text", help: "Describe the image unless it adds no information beside the newsletter title.", kind: "text", required: false, recommended: true, requiredWhen: "imageAssetId", requiredUnless: "imageDecorative" },
-    { key: "imageDecorative", label: "Mark image as decorative", help: "Use when the visible newsletter title conveys the same information. Leave alt text empty.", kind: "toggle", required: false },
-    { key: "body", label: "Description", help: "What the newsletter is and what a subscriber gets, in one continuous editor.", kind: "richText", required: true },
+    {
+      key: "summary",
+      label: "Summary",
+      help: "A short plain-text description shown in signup cards.",
+      kind: "text",
+      required: false,
+      maxLength: 300,
+    },
+    {
+      key: "frequency",
+      label: "Frequency",
+      help: "How often readers can expect it, for example Weekly.",
+      kind: "text",
+      required: false,
+      maxLength: 60,
+    },
+    {
+      key: "signupUrl",
+      label: "Signup link",
+      help: "A secure provider signup page. A newsletter without this link stays out of signup blocks.",
+      kind: "url",
+      required: false,
+    },
+    {
+      key: "imageAssetId",
+      label: "Image",
+      help: "Optional image from the media library.",
+      kind: "asset",
+      required: false,
+    },
+    {
+      key: "imageAlt",
+      label: "Image alt text",
+      help: "Describe the image unless it adds no information beside the newsletter title.",
+      kind: "text",
+      required: false,
+      recommended: true,
+      requiredWhen: "imageAssetId",
+      requiredUnless: "imageDecorative",
+    },
+    {
+      key: "imageDecorative",
+      label: "Mark image as decorative",
+      help: "Use when the visible newsletter title conveys the same information. Leave alt text empty.",
+      kind: "toggle",
+      required: false,
+    },
+    {
+      key: "body",
+      label: "Description",
+      help: "What the newsletter is and what a subscriber gets, in one continuous editor.",
+      kind: "richText",
+      required: true,
+    },
   ],
   post: [
     ...POST_BASIC_FIELDS,
@@ -1620,55 +2699,108 @@ function cloneGroup(group: EditorFieldGroup): EditorFieldGroup {
 }
 
 export function editorFieldGroupsFor(kind: EditorDocumentKind, pageId?: string): EditorFieldGroup[] {
-  if (kind === "page") return [
-    ...(pageId === "home" ? [{
-      id: "home-hero" as const, label: "Home hero", help: "Edit the heading and subtitle at the top of Home.",
-      fields: [
-        { key: "homeHeroTitle", label: "Hero heading", help: "The large heading above the watch buttons.", kind: "text" as const, required: true },
-        { key: "homeHeroSubtitle", label: "Hero subtitle", help: "The introduction below the hero heading.", kind: "text" as const, multiline: true, required: true },
-      ],
-    }] : []),
-    ...(pageId === "schedule" ? [{
-      id: "schedule-copy" as const, label: "Schedule heading and introduction",
-      help: "Edit the text above the listings. The page adds the Eastern-time notice.",
-      fields: [
-        { key: "heading", path: ["scheduleCopy"], label: "Schedule heading", help: "The heading readers see above the listings.", kind: "text" as const, required: true },
-        { key: "introduction", path: ["scheduleCopy"], label: "Schedule introduction", help: "The text below the heading.", kind: "text" as const, multiline: true, required: true },
-      ],
-    }] : []),
-    ...PAGE_FIELD_GROUPS.map(group => {
-      if (pageId && publicPage(pageId)?.family !== "article") {
-        group = { ...group, fields: group.fields.filter(field => field.key !== "publishedLayout") };
-      }
-      if (["home", "contact", "data-hub", "staff", "schedule"].includes(pageId ?? "")) {
-        group = { ...group, fields: group.fields.filter(field => field.key !== "pageTheme") };
-      }
-      if (pageId === "data-hub" && group.id === "basics") return { ...group,
-        help: "Edit the Page title and summary for browser and link metadata. Edit the visible opening text in the Page introduction section.",
-        fields: group.fields.map(field => field.key === "title"
-          ? { ...field, help: "The browser and link title. Edit the visible heading in the Page introduction section." }
-          : field.key === "description"
-            ? { ...field, help: "The browser and link summary. Edit the visible opening text in the Page introduction section." }
-            : field) };
-      if (pageId === "home") {
-        return { ...group, fields: group.fields.filter(field => field.key !== "slug") };
-      }
-      if (pageId !== "staff") return group;
-      if (group.id === "hero-image") {
-        return { ...group, help: "Choose the image behind the Staff heading." };
-      }
-      if (group.id !== "basics") return group;
-      return {
-        ...group,
-        help: "Edit the Staff hero heading and summary.",
-        fields: group.fields.map(field => field.key === "title"
-          ? { ...field, label: "Staff hero title", help: "The heading at the top of the public Staff page." }
-          : field.key === "description"
-            ? { ...field, label: "Staff hero summary", help: "The introduction under the Staff heading." }
-            : field),
-      };
-    }),
-  ].map(cloneGroup);
+  if (kind === "page")
+    return [
+      ...(pageId === "home"
+        ? [
+            {
+              id: "home-hero" as const,
+              label: "Home hero",
+              help: "Edit the heading and subtitle at the top of Home.",
+              fields: [
+                {
+                  key: "homeHeroTitle",
+                  label: "Hero heading",
+                  help: "The large heading above the watch buttons.",
+                  kind: "text" as const,
+                  required: true,
+                },
+                {
+                  key: "homeHeroSubtitle",
+                  label: "Hero subtitle",
+                  help: "The introduction below the hero heading.",
+                  kind: "text" as const,
+                  multiline: true,
+                  required: true,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(pageId === "schedule"
+        ? [
+            {
+              id: "schedule-copy" as const,
+              label: "Schedule heading and introduction",
+              help: "Edit the text above the listings. The page adds the Eastern-time notice.",
+              fields: [
+                {
+                  key: "heading",
+                  path: ["scheduleCopy"],
+                  label: "Schedule heading",
+                  help: "The heading readers see above the listings.",
+                  kind: "text" as const,
+                  required: true,
+                },
+                {
+                  key: "introduction",
+                  path: ["scheduleCopy"],
+                  label: "Schedule introduction",
+                  help: "The text below the heading.",
+                  kind: "text" as const,
+                  multiline: true,
+                  required: true,
+                },
+              ],
+            },
+          ]
+        : []),
+      ...PAGE_FIELD_GROUPS.map((group) => {
+        if (pageId && publicPage(pageId)?.family !== "article") {
+          group = { ...group, fields: group.fields.filter((field) => field.key !== "publishedLayout") };
+        }
+        if (["home", "contact", "data-hub", "staff", "schedule"].includes(pageId ?? "")) {
+          group = { ...group, fields: group.fields.filter((field) => field.key !== "pageTheme") };
+        }
+        if (pageId === "data-hub" && group.id === "basics")
+          return {
+            ...group,
+            help: "Edit the Page title and summary for browser and link metadata. Edit the visible opening text in the Page introduction section.",
+            fields: group.fields.map((field) =>
+              field.key === "title"
+                ? {
+                    ...field,
+                    help: "The browser and link title. Edit the visible heading in the Page introduction section.",
+                  }
+                : field.key === "description"
+                  ? {
+                      ...field,
+                      help: "The browser and link summary. Edit the visible opening text in the Page introduction section.",
+                    }
+                  : field,
+            ),
+          };
+        if (pageId === "home") {
+          return { ...group, fields: group.fields.filter((field) => field.key !== "slug") };
+        }
+        if (pageId !== "staff") return group;
+        if (group.id === "hero-image") {
+          return { ...group, help: "Choose the image behind the Staff heading." };
+        }
+        if (group.id !== "basics") return group;
+        return {
+          ...group,
+          help: "Edit the Staff hero heading and summary.",
+          fields: group.fields.map((field) =>
+            field.key === "title"
+              ? { ...field, label: "Staff hero title", help: "The heading at the top of the public Staff page." }
+              : field.key === "description"
+                ? { ...field, label: "Staff hero summary", help: "The introduction under the Staff heading." }
+                : field,
+          ),
+        };
+      }),
+    ].map(cloneGroup);
   if (kind === "post") return POST_FIELD_GROUPS.map(cloneGroup);
   return [
     {
@@ -1706,15 +2838,10 @@ export const CONTENT_SECTION_FIELD_KEY = "section";
  * section, so an optional control here would only move that refusal from an inline
  * message to a failed request.
  */
-export function contentSectionField(
-  sections: readonly { id: string; label: string }[] = [],
-): EditorField {
+export function contentSectionField(sections: readonly { id: string; label: string }[] = []): EditorField {
   const usable = sections.filter(
     (section) =>
-      typeof section?.id === "string" &&
-      section.id !== "" &&
-      typeof section.label === "string" &&
-      section.label !== "",
+      typeof section?.id === "string" && section.id !== "" && typeof section.label === "string" && section.label !== "",
   );
   const source = usable.length > 0 ? usable : SEEDED_CONTENT_SECTIONS;
   return {

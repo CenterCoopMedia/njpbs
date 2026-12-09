@@ -73,7 +73,7 @@ export function pbsShelfImageFallback(image: string): string {
 
 export function pbsImageAtWidth(image: string, width: number): string {
   const url = new URL(image);
-  url.search = `?format=webp&resize=${width}x${width * 9 / 16}`;
+  url.search = `?format=webp&resize=${width}x${(width * 9) / 16}`;
   return url.href;
 }
 
@@ -124,7 +124,8 @@ export function renderHomeProgramCard(card: HomeProgramRailCard, { resizePbsArtw
   // the fallback when the selected card has no artwork.
   const index = Number.isSafeInteger(card.index) ? ((card.index % 8) + 8) % 8 : 0;
   const title = escapeHtml(card.title);
-  const src = image && resizePbsArtwork && image.startsWith("https://image.pbs.org/") ? pbsImageAtWidth(image, 640) : image;
+  const src =
+    image && resizePbsArtwork && image.startsWith("https://image.pbs.org/") ? pbsImageAtWidth(image, 640) : image;
   const artwork = src
     ? `<img class="card__image" src="${escapeHtml(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${pbsShelfImageFallback(src)} /><span class="card__title card__title--below">${title}</span>`
     : `<span class="card__art" style="background:var(--tile-gradient-${index})"><span class="card__title">${title}</span></span>`;
@@ -143,8 +144,16 @@ export function renderHomeProgramRail(
   const featured = kind === "featured";
   const headingId = featured ? "feat-h" : "recent-h";
   if (settings?.presentation === "grid") {
-    return gridSection(`${kind}-rail`, headingId, settings.title, settings.moreLabel,
-      watchHref, external, cards.map(programGridCard).join(""), settings.columns);
+    return gridSection(
+      `${kind}-rail`,
+      headingId,
+      settings.title,
+      settings.moreLabel,
+      watchHref,
+      external,
+      cards.map(programGridCard).join(""),
+      settings.columns,
+    );
   }
   const heading = settings ? escapeHtml(settings.title) : featured ? "Featured on NJ PBS" : "More to watch";
   const moreLabel = escapeHtml(settings?.moreLabel ?? "Browse all");
@@ -157,7 +166,7 @@ export function renderHomeProgramRail(
     <div class="rail__frame">
       ${renderHomeRailArrow("prev", id, `${kind} programs`)}
       <div class="rail__track${featured ? " rail__track--lg" : ""}" id="${id}" role="group" aria-label="${groupLabel}" tabindex="0">
-        ${cards.map(card => renderHomeProgramCard(card)).join("")}
+        ${cards.map((card) => renderHomeProgramCard(card)).join("")}
         <a class="card card--cta" draggable="false"${link}><span class="card__cta-art" aria-hidden="true"></span><span class="card__title card__title--below">${moreLabel}</span>${notice}</a>
       </div>
       ${renderHomeRailArrow("next", id, `${kind} programs`)}
@@ -179,13 +188,23 @@ function newsCard(card: HomeNewsCard): string {
 export function renderHomeNewsRail(cards: readonly HomeNewsCard[], settings?: HomeShelfSettings): string {
   if (settings?.presentation === "grid") {
     const sizes = spotlightGridImageSizes(settings.columns);
-    const items = cards.map(card => {
-      const image = spotlightCardImage(card);
-      const artwork = `<span class="home-shelf__media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, sizes)} alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${spotlightImageAttributes(image.url, image.fallbackUrl)} /></span>`;
-      return `<li><a class="home-shelf__card" draggable="false"${homeLinkAttributes(card.href, true)}>${artwork}<span class="home-shelf__meta">${escapeHtml(card.category)}</span><span class="home-shelf__title">${escapeHtml(card.title)}</span>${card.dateLabel ? `<span class="home-shelf__meta">${escapeHtml(card.dateLabel)}</span>` : ""}${externalNotice}</a></li>`;
-    }).join("");
-    return gridSection("spotlight-rail", "spot-h", settings.title, settings.moreLabel,
-      "https://www.njspotlightnews.org/", true, items, settings.columns);
+    const items = cards
+      .map((card) => {
+        const image = spotlightCardImage(card);
+        const artwork = `<span class="home-shelf__media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, sizes)} alt="" loading="lazy" referrerpolicy="no-referrer" width="640" height="360" draggable="false"${spotlightImageAttributes(image.url, image.fallbackUrl)} /></span>`;
+        return `<li><a class="home-shelf__card" draggable="false"${homeLinkAttributes(card.href, true)}>${artwork}<span class="home-shelf__meta">${escapeHtml(card.category)}</span><span class="home-shelf__title">${escapeHtml(card.title)}</span>${card.dateLabel ? `<span class="home-shelf__meta">${escapeHtml(card.dateLabel)}</span>` : ""}${externalNotice}</a></li>`;
+      })
+      .join("");
+    return gridSection(
+      "spotlight-rail",
+      "spot-h",
+      settings.title,
+      settings.moreLabel,
+      "https://www.njspotlightnews.org/",
+      true,
+      items,
+      settings.columns,
+    );
   }
   // Headlines still leave the NJ PBS site. This is not a local news archive.
   const link = homeLinkAttributes("https://www.njspotlightnews.org/", true);
@@ -201,6 +220,13 @@ export function renderHomeNewsRail(cards: readonly HomeNewsCard[], settings?: Ho
       </div>
       ${renderHomeRailArrow("next", "spotlight-rail", "NJ Spotlight News")}
     </div>
-    ${renderShelfFullText(settings?.title ?? "NJ Spotlight News", cards.map(card => ({ ...card, external: true, metadata: [card.category, card.dateLabel ?? "Latest coverage"].filter(Boolean).join(" · ") })))}
+    ${renderShelfFullText(
+      settings?.title ?? "NJ Spotlight News",
+      cards.map((card) => ({
+        ...card,
+        external: true,
+        metadata: [card.category, card.dateLabel ?? "Latest coverage"].filter(Boolean).join(" · "),
+      })),
+    )}
   </section>`;
 }

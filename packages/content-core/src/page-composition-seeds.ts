@@ -1,10 +1,4 @@
-import type {
-  CardGridData,
-  CtaRowData,
-  FaqItemData,
-  PageBlock,
-  RichTextDoc,
-} from "./content-model";
+import type { CardGridData, CtaRowData, FaqItemData, PageBlock, RichTextDoc } from "./content-model";
 import { contactPageFallback } from "./contact-page-fallback";
 import { STAFF_PAGE_HERO_DEFAULTS } from "./launch-fallback";
 import { publicPage, type PublicPageId } from "./public-pages";
@@ -41,11 +35,7 @@ function prose(...paragraphs: string[]): RichTextDoc {
   };
 }
 
-function proseWithLink(
-  paragraphs: string[],
-  linkLabel: string,
-  href: string,
-): RichTextDoc {
+function proseWithLink(paragraphs: string[], linkLabel: string, href: string): RichTextDoc {
   return {
     type: "doc",
     content: [
@@ -80,12 +70,7 @@ function section(heading: string, ...paragraphs: string[]): RichTextDoc {
   };
 }
 
-function linkedSection(
-  heading: string,
-  paragraph: string,
-  linkLabel: string,
-  href: string,
-): RichTextDoc {
+function linkedSection(heading: string, paragraph: string, linkLabel: string, href: string): RichTextDoc {
   return {
     type: "doc",
     content: [
@@ -133,12 +118,7 @@ function sectionWithLinks(
   };
 }
 
-function ctaRow(
-  pageId: PublicPageId,
-  region: string,
-  order: number,
-  ctas: CtaRowData["ctas"],
-): PageBlock {
+function ctaRow(pageId: PublicPageId, region: string, order: number, ctas: CtaRowData["ctas"]): PageBlock {
   return {
     id: `tmp-seed-${pageId}-${region}`,
     type: "cta_row",
@@ -149,12 +129,7 @@ function ctaRow(
   };
 }
 
-function proseRegion(
-  pageId: PublicPageId,
-  region: string,
-  order: number,
-  content: RichTextDoc,
-): PageBlock {
+function proseRegion(pageId: PublicPageId, region: string, order: number, content: RichTextDoc): PageBlock {
   return {
     id: `tmp-seed-${pageId}-${region}`,
     type: "prose",
@@ -182,13 +157,7 @@ function faqItem(
   };
 }
 
-function headline(
-  pageId: PublicPageId,
-  region: string,
-  order: number,
-  text: string,
-  level = 2,
-): PageBlock {
+function headline(pageId: PublicPageId, region: string, order: number, text: string, level = 2): PageBlock {
   return {
     id: `tmp-seed-${pageId}-${region}`,
     type: "headline",
@@ -199,12 +168,7 @@ function headline(
   };
 }
 
-function cardGrid(
-  pageId: PublicPageId,
-  region: string,
-  order: number,
-  cards: CardGridData["cards"],
-): PageBlock {
+function cardGrid(pageId: PublicPageId, region: string, order: number, cards: CardGridData["cards"]): PageBlock {
   return {
     id: `tmp-seed-${pageId}-${region}`,
     type: "card_grid",
@@ -277,8 +241,7 @@ const PAGE_SEED_ASSETS: Readonly<Record<string, PageSeedAsset>> = Object.freeze(
   "home-start-kids": homeStartAsset("home-start-kids", "kids.webp"),
 });
 
-const DONATE_URL =
-  "https://www.pbs.org/donation/?station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f&campaign=passport";
+const DONATE_URL = "https://www.pbs.org/donation/?station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f&campaign=passport";
 const PASSPORT_LEARN_MORE_URL = "https://watch.njpbs.org/passport/learn-more/";
 const PASSPORT_LOOKUP_URL = "https://www.pbs.org/passport/lookup/";
 const PBS_LIVESTREAM_URL =
@@ -394,12 +357,7 @@ const LIVE_SEED = seed(
       { label: "Closed captioning", href: "/closed-captioning/", variant: "primary" },
       { label: "Accessibility", href: "/accessibility/", variant: "secondary" },
     ]),
-    proseRegion(
-      "live",
-      "service-note",
-      4,
-      prose("The stream itself runs through PBS video systems."),
-    ),
+    proseRegion("live", "service-note", 4, prose("The stream itself runs through PBS video systems.")),
     cardGrid("live", "service-destinations", 5, [
       {
         label: "Play",
@@ -432,9 +390,7 @@ const KIDS_SEED = seed(
   "PBS Kids gives families trusted shows, games, and learning activities from PBS.",
   "PBS Kids videos, games, and learning resources for families.",
   [
-    ctaRow("kids", "hero-actions", 0, [
-      { label: "Open PBS Kids", href: "https://pbskids.org/", variant: "primary" },
-    ]),
+    ctaRow("kids", "hero-actions", 0, [{ label: "Open PBS Kids", href: "https://pbskids.org/", variant: "primary" }]),
     proseRegion(
       "kids",
       "body-copy",
@@ -881,9 +837,7 @@ const FAQ_SEED = seed(
       "donations-check",
       12,
       "Can I donate by mailing a check?",
-      prose(
-        "Yes. Make checks payable to NJ PBS and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043.",
-      ),
+      prose("Yes. Make checks payable to NJ PBS and mail them to NJ PBS, 1 Normal Ave., Montclair, NJ 07043."),
     ),
     faqItem(
       "faq",
@@ -1296,12 +1250,16 @@ const PUBLIC_MEETINGS_SEED = seed(
       "public-meetings",
       "body-copy",
       0,
-      prose(
-        "Download public meeting notices from NJPBA and NJ PBS. The most recently added notices appear first.",
-      ),
+      prose("Download public meeting notices from NJPBA and NJ PBS. The most recently added notices appear first."),
     ),
-    { id: "seed-public-meetings-documents", type: "document_list", section: "meeting-notices",
-      order: 1, visible: true, data: { documents: [] } },
+    {
+      id: "seed-public-meetings-documents",
+      type: "document_list",
+      section: "meeting-notices",
+      order: 1,
+      visible: true,
+      data: { documents: [] },
+    },
     proseRegion(
       "public-meetings",
       "njpba-notices",
@@ -1344,230 +1302,231 @@ const PUBLIC_MEETINGS_SEED = seed(
   ],
 );
 
-const PAGE_COMPOSITION_SEEDS: Readonly<Partial<Record<PublicPageId, PageCompositionSeed>>> =
+const PAGE_COMPOSITION_SEEDS: Readonly<Partial<Record<PublicPageId, PageCompositionSeed>>> = Object.freeze({
+  home: HOME_SEED,
+  watch: WATCH_SEED,
+  live: LIVE_SEED,
+  schedule: SCHEDULE_SEED,
+  kids: KIDS_SEED,
+  support: SUPPORT_SEED,
+  give: GIVE_SEED,
+  passport: PASSPORT_SEED,
+  about: ABOUT_SEED,
+  staff: STAFF_SEED,
+  contact: CONTACT_SEED,
+  faq: FAQ_SEED,
+  accessibility: ACCESSIBILITY_SEED,
+  "closed-captioning": CLOSED_CAPTIONING_SEED,
+  privacy: PRIVACY_SEED,
+  "public-file": PUBLIC_FILE_SEED,
+  eeo: EEO_SEED,
+  "public-meetings": PUBLIC_MEETINGS_SEED,
+});
+
+const PAGE_COMPOSITION_FIXED_REGIONS: Readonly<Partial<Record<PublicPageId, readonly PageCompositionFixedRegion[]>>> =
   Object.freeze({
-    home: HOME_SEED,
-    watch: WATCH_SEED,
-    live: LIVE_SEED,
-    schedule: SCHEDULE_SEED,
-    kids: KIDS_SEED,
-    support: SUPPORT_SEED,
-    give: GIVE_SEED,
-    passport: PASSPORT_SEED,
-    about: ABOUT_SEED,
-    staff: STAFF_SEED,
-    contact: CONTACT_SEED,
-    faq: FAQ_SEED,
-    accessibility: ACCESSIBILITY_SEED,
-    "closed-captioning": CLOSED_CAPTIONING_SEED,
-    privacy: PRIVACY_SEED,
-    "public-file": PUBLIC_FILE_SEED,
-    eeo: EEO_SEED,
-    "public-meetings": PUBLIC_MEETINGS_SEED,
+    home: Object.freeze([
+      Object.freeze({
+        label: "Public Home frame",
+        detail:
+          "The hero, newsletter signup, program and news shelves, and Passport band stay fixed. Up to eight manual content shelves are editable.",
+      }),
+    ]),
+    staff: Object.freeze([
+      Object.freeze({
+        label: "Published staff roster",
+        detail:
+          "The roster is generated from published public author profiles. It is read-only on this Page and cannot be replaced with authored blocks.",
+      }),
+      Object.freeze({
+        label: "Staff page labels",
+        detail:
+          "The site supplies the label above the hero title and the message for an empty roster. Add authored blocks below the roster.",
+      }),
+    ]),
+    live: Object.freeze([
+      Object.freeze({
+        label: "PBS livestream player",
+        detail: "PBS owns playback, location rules, and player behavior.",
+      }),
+      Object.freeze({
+        label: "Live schedule",
+        detail: "The current and upcoming programs come from the PBS schedule feed.",
+      }),
+    ]),
+    schedule: Object.freeze([
+      Object.freeze({
+        label: "PBS schedule grid",
+        detail:
+          "Day tabs, channel filters, program details, and listings stay in the site frame and read the PBS schedule feed.",
+      }),
+    ]),
   });
 
-const PAGE_COMPOSITION_FIXED_REGIONS: Readonly<
-  Partial<Record<PublicPageId, readonly PageCompositionFixedRegion[]>>
-> = Object.freeze({
-  home: Object.freeze([
-    Object.freeze({
-      label: "Public Home frame",
-      detail: "The hero, newsletter signup, program and news shelves, and Passport band stay fixed. Up to eight manual content shelves are editable.",
-    }),
-  ]),
-  staff: Object.freeze([
-    Object.freeze({
-      label: "Published staff roster",
-      detail: "The roster is generated from published public author profiles. It is read-only on this Page and cannot be replaced with authored blocks.",
-    }),
-    Object.freeze({
-      label: "Staff page labels",
-      detail: "The site supplies the label above the hero title and the message for an empty roster. Add authored blocks below the roster.",
-    }),
-  ]),
-  live: Object.freeze([
-    Object.freeze({
-      label: "PBS livestream player",
-      detail: "PBS owns playback, location rules, and player behavior.",
-    }),
-    Object.freeze({
-      label: "Live schedule",
-      detail: "The current and upcoming programs come from the PBS schedule feed.",
-    }),
-  ]),
-  schedule: Object.freeze([
-    Object.freeze({
-      label: "PBS schedule grid",
-      detail: "Day tabs, channel filters, program details, and listings stay in the site frame and read the PBS schedule feed.",
-    }),
-  ]),
-});
-
-const PAGE_COMPOSITION_REGION_LABELS: Readonly<
-  Partial<Record<PublicPageId, Readonly<Record<string, string>>>>
-> = Object.freeze({
-  home: {
-    "hero-heading": "Hero heading",
-    "hero-copy": "Hero introduction",
-    "hero-actions": "Hero actions",
-    "start-heading": "Start here heading",
-    "start-actions": "Start here action",
-    "start-destinations": "Start here destinations",
-    "featured-shelf": "Featured programs shelf",
-    "passport-copy": "Passport band",
-    "passport-actions": "Passport action",
-    "more-shelf": "More to watch shelf",
-    "spotlight-shelf": "NJ Spotlight News shelf",
-    "home-featured": "Featured programs",
-    "home-passport-copy": "Passport",
-    "home-passport-action": "Passport action",
-    "home-more": "More to watch",
-    "home-spotlight": "NJ Spotlight News",
-  },
-  watch: {
-    "hero-actions": "Hero actions",
-    "body-copy": "Watch introduction",
-    "watch-destinations": "Watch destinations",
-    "service-note": "PBS service note",
-  },
-  live: {
-    "hero-actions": "Hero actions",
-    "body-copy": "Livestream introduction",
-    "caption-guidance": "Watching with captions",
-    "caption-actions": "Caption help actions",
-    "service-note": "PBS stream note",
-    "service-destinations": "Livestream destinations",
-  },
-  schedule: {
-    "hero-actions": "Schedule actions",
-    "body-copy": "Schedule introduction",
-  },
-  kids: {
-    "hero-actions": "Hero actions",
-    "body-copy": "Kids introduction",
-    "broadcast-guidance": "Watch on NJ PBS",
-    "broadcast-actions": "Broadcast actions",
-    "service-destinations": "Kids destinations",
-  },
-  support: {
-    "hero-actions": "Hero actions",
-    "transition-notice": "Giving and Passport transition notice",
-    "transition-actions": "Transition FAQ action",
-    "body-copy": "Support introduction",
-    "service-destinations": "Support destinations",
-  },
-  give: {
-    "hero-actions": "Donation actions",
-    "transition-notice": "Giving and Passport transition notice",
-    "transition-actions": "Transition FAQ action",
-    "body-copy": "Giving introduction",
-    "service-note": "Payment service note",
-    "service-destinations": "Giving destinations",
-  },
-  passport: {
-    "hero-actions": "Donation actions",
-    "transition-notice": "Giving and Passport transition notice",
-    "transition-actions": "Transition FAQ action",
-    "body-copy": "Passport introduction",
-    "service-note": "Passport service note",
-    "service-destinations": "Passport destinations",
-  },
-  about: {
-    "hero-actions": "Hero actions",
-    "body-copy": "About introduction",
-    "what-njpbs-is": "What NJ PBS is",
-    "montclair-role": "Montclair's role",
-    "spotlight-announcement": "NJ Spotlight News",
-    "member-stations": "The member stations",
-    "what-continues": "What continues",
-    "contact-guidance": "How to reach us",
-    "contact-actions": "Contact actions",
-    "service-destinations": "Unused destination cards",
-    "service-note": "PBS-hosted services note",
-  },
-  contact: {
-    "body-copy": "Contact introduction",
-    "contact-details": "How to contact NJ PBS",
-    "contact-actions": "Contact actions",
-    "when-to-contact": "When to contact NJ PBS",
-    "other-help": "Other help pages",
-    "help-actions": "Help page actions",
-  },
-  faq: {
-    "operations-heading": "NJ PBS operations",
-    "operations-changing": "What is changing",
-    "operations-operator": "New operator",
-    "operations-wnet": "WNET's role",
-    "operations-reason": "Reason for the transition",
-    "viewing-heading": "Viewing and Passport",
-    "viewing-immediate": "Immediate viewer changes",
-    "viewing-passport": "Existing Passport access",
-    "viewing-action": "Actions for viewers",
-    "donations-heading": "Donations and renewals",
-    "donations-recurring": "Recurring donations",
-    "donations-renew": "Renew or donate",
-    "donations-check": "Donate by check",
-    "donations-payment": "Payment information",
-    "donations-history": "Prior giving history",
-    "data-heading": "Data, preferences, and help",
-    "data-handling": "Personal and payment information",
-    "data-help": "Contact for help",
-    "data-updates": "Member updates",
-  },
-  accessibility: {
-    "body-copy": "Accessibility introduction",
-    conformance: "Conformance statement",
-    "known-limitations": "Known limitations",
-    "feedback-channel": "Feedback channel",
-    "feedback-actions": "Accessibility contact actions",
-    "disability-assistance": "Disability-assistance contact",
-    "university-actions": "Montclair accessibility action",
-  },
-  "closed-captioning": {
-    "body-copy": "Captioning introduction",
-    "quality-certification": "Closed-captioning quality certification",
-    "immediate-response": "Immediate response for captioning concerns",
-    "immediate-actions": "Immediate response actions",
-    "written-complaints": "Written complaints",
-    "complaint-actions": "FCC complaint action",
-    "complaint-details": "What to include",
-  },
-  privacy: {
-    "body-copy": "Privacy notice introduction",
-    "university-notice": "Montclair privacy notice action",
-    "data-collected": "Data collected",
-    "analytics-cookies": "Analytics and cookies",
-    "third-party-services": "Third-party services",
-    "donation-passport-data": "Donation and Passport data",
-    "privacy-choices": "Privacy choices",
-    "contact-details": "Privacy contact",
-    "contact-actions": "Privacy contact actions",
-  },
-  "public-file": {
-    "body-copy": "Public file introduction",
-    "file-guidance": "What the public file is",
-    "station-file-actions": "Station public files",
-    "representative-contact": "Station-representative contact",
-    "disability-assistance": "Disability-assistance contact",
-    "assistance-actions": "Public file assistance actions",
-  },
-  eeo: {
-    "current-report": "Current EEO public-file report",
-    "report-action": "Current EEO report action",
-    "broadcast-program": "The broadcast EEO program",
-    "report-coverage": "What the report covers",
-    "contact-details": "EEO contact",
-    "contact-actions": "EEO contact actions",
-  },
-  "public-meetings": {
-    "body-copy": "Meeting notices introduction",
-    "meeting-notices": "PDF notices",
-    "njpba-notices": "NJPBA public meeting notices",
-    "montclair-notices": "Montclair State University public meeting notices",
-    "notice-actions": "Official meeting notice actions",
-    "open-meetings-act": "Open Public Meetings Act",
-  },
-});
+const PAGE_COMPOSITION_REGION_LABELS: Readonly<Partial<Record<PublicPageId, Readonly<Record<string, string>>>>> =
+  Object.freeze({
+    home: {
+      "hero-heading": "Hero heading",
+      "hero-copy": "Hero introduction",
+      "hero-actions": "Hero actions",
+      "start-heading": "Start here heading",
+      "start-actions": "Start here action",
+      "start-destinations": "Start here destinations",
+      "featured-shelf": "Featured programs shelf",
+      "passport-copy": "Passport band",
+      "passport-actions": "Passport action",
+      "more-shelf": "More to watch shelf",
+      "spotlight-shelf": "NJ Spotlight News shelf",
+      "home-featured": "Featured programs",
+      "home-passport-copy": "Passport",
+      "home-passport-action": "Passport action",
+      "home-more": "More to watch",
+      "home-spotlight": "NJ Spotlight News",
+    },
+    watch: {
+      "hero-actions": "Hero actions",
+      "body-copy": "Watch introduction",
+      "watch-destinations": "Watch destinations",
+      "service-note": "PBS service note",
+    },
+    live: {
+      "hero-actions": "Hero actions",
+      "body-copy": "Livestream introduction",
+      "caption-guidance": "Watching with captions",
+      "caption-actions": "Caption help actions",
+      "service-note": "PBS stream note",
+      "service-destinations": "Livestream destinations",
+    },
+    schedule: {
+      "hero-actions": "Schedule actions",
+      "body-copy": "Schedule introduction",
+    },
+    kids: {
+      "hero-actions": "Hero actions",
+      "body-copy": "Kids introduction",
+      "broadcast-guidance": "Watch on NJ PBS",
+      "broadcast-actions": "Broadcast actions",
+      "service-destinations": "Kids destinations",
+    },
+    support: {
+      "hero-actions": "Hero actions",
+      "transition-notice": "Giving and Passport transition notice",
+      "transition-actions": "Transition FAQ action",
+      "body-copy": "Support introduction",
+      "service-destinations": "Support destinations",
+    },
+    give: {
+      "hero-actions": "Donation actions",
+      "transition-notice": "Giving and Passport transition notice",
+      "transition-actions": "Transition FAQ action",
+      "body-copy": "Giving introduction",
+      "service-note": "Payment service note",
+      "service-destinations": "Giving destinations",
+    },
+    passport: {
+      "hero-actions": "Donation actions",
+      "transition-notice": "Giving and Passport transition notice",
+      "transition-actions": "Transition FAQ action",
+      "body-copy": "Passport introduction",
+      "service-note": "Passport service note",
+      "service-destinations": "Passport destinations",
+    },
+    about: {
+      "hero-actions": "Hero actions",
+      "body-copy": "About introduction",
+      "what-njpbs-is": "What NJ PBS is",
+      "montclair-role": "Montclair's role",
+      "spotlight-announcement": "NJ Spotlight News",
+      "member-stations": "The member stations",
+      "what-continues": "What continues",
+      "contact-guidance": "How to reach us",
+      "contact-actions": "Contact actions",
+      "service-destinations": "Unused destination cards",
+      "service-note": "PBS-hosted services note",
+    },
+    contact: {
+      "body-copy": "Contact introduction",
+      "contact-details": "How to contact NJ PBS",
+      "contact-actions": "Contact actions",
+      "when-to-contact": "When to contact NJ PBS",
+      "other-help": "Other help pages",
+      "help-actions": "Help page actions",
+    },
+    faq: {
+      "operations-heading": "NJ PBS operations",
+      "operations-changing": "What is changing",
+      "operations-operator": "New operator",
+      "operations-wnet": "WNET's role",
+      "operations-reason": "Reason for the transition",
+      "viewing-heading": "Viewing and Passport",
+      "viewing-immediate": "Immediate viewer changes",
+      "viewing-passport": "Existing Passport access",
+      "viewing-action": "Actions for viewers",
+      "donations-heading": "Donations and renewals",
+      "donations-recurring": "Recurring donations",
+      "donations-renew": "Renew or donate",
+      "donations-check": "Donate by check",
+      "donations-payment": "Payment information",
+      "donations-history": "Prior giving history",
+      "data-heading": "Data, preferences, and help",
+      "data-handling": "Personal and payment information",
+      "data-help": "Contact for help",
+      "data-updates": "Member updates",
+    },
+    accessibility: {
+      "body-copy": "Accessibility introduction",
+      conformance: "Conformance statement",
+      "known-limitations": "Known limitations",
+      "feedback-channel": "Feedback channel",
+      "feedback-actions": "Accessibility contact actions",
+      "disability-assistance": "Disability-assistance contact",
+      "university-actions": "Montclair accessibility action",
+    },
+    "closed-captioning": {
+      "body-copy": "Captioning introduction",
+      "quality-certification": "Closed-captioning quality certification",
+      "immediate-response": "Immediate response for captioning concerns",
+      "immediate-actions": "Immediate response actions",
+      "written-complaints": "Written complaints",
+      "complaint-actions": "FCC complaint action",
+      "complaint-details": "What to include",
+    },
+    privacy: {
+      "body-copy": "Privacy notice introduction",
+      "university-notice": "Montclair privacy notice action",
+      "data-collected": "Data collected",
+      "analytics-cookies": "Analytics and cookies",
+      "third-party-services": "Third-party services",
+      "donation-passport-data": "Donation and Passport data",
+      "privacy-choices": "Privacy choices",
+      "contact-details": "Privacy contact",
+      "contact-actions": "Privacy contact actions",
+    },
+    "public-file": {
+      "body-copy": "Public file introduction",
+      "file-guidance": "What the public file is",
+      "station-file-actions": "Station public files",
+      "representative-contact": "Station-representative contact",
+      "disability-assistance": "Disability-assistance contact",
+      "assistance-actions": "Public file assistance actions",
+    },
+    eeo: {
+      "current-report": "Current EEO public-file report",
+      "report-action": "Current EEO report action",
+      "broadcast-program": "The broadcast EEO program",
+      "report-coverage": "What the report covers",
+      "contact-details": "EEO contact",
+      "contact-actions": "EEO contact actions",
+    },
+    "public-meetings": {
+      "body-copy": "Meeting notices introduction",
+      "meeting-notices": "PDF notices",
+      "njpba-notices": "NJPBA public meeting notices",
+      "montclair-notices": "Montclair State University public meeting notices",
+      "notice-actions": "Official meeting notice actions",
+      "open-meetings-act": "Open Public Meetings Act",
+    },
+  });
 
 function copyJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -1578,8 +1537,18 @@ export function pageHasCompositionSeed(pageId: PublicPageId): boolean {
 }
 
 export function pageCompositionSeed(pageId: PublicPageId): PageCompositionSeed | null {
-  if (pageId === "data-hub") return {pageId,capturedAt:"2026-10-22T12:00:00.000Z",sourcePath:"/data-hub/",
-    metadata:{title:"New Jersey by the Numbers",description:"Official New Jersey figures and related reporting.",slug:"data-hub"},blocks:[]};
+  if (pageId === "data-hub")
+    return {
+      pageId,
+      capturedAt: "2026-10-22T12:00:00.000Z",
+      sourcePath: "/data-hub/",
+      metadata: {
+        title: "New Jersey by the Numbers",
+        description: "Official New Jersey figures and related reporting.",
+        slug: "data-hub",
+      },
+      blocks: [],
+    };
   const composition = PAGE_COMPOSITION_SEEDS[pageId];
   return composition ? copyJson(composition) : null;
 }
@@ -1589,10 +1558,12 @@ export function pageCompositionFixedRegions(
   options?: { homeCompositionVersion?: 1 | 2 },
 ): PageCompositionFixedRegion[] {
   if (pageId === "home" && options?.homeCompositionVersion !== undefined) {
-    return [{
-      label: "Newsletter signup",
-      detail: "The public Home newsletter band stays in its assigned position. It is not a Page block.",
-    }];
+    return [
+      {
+        label: "Newsletter signup",
+        detail: "The public Home newsletter band stays in its assigned position. It is not a Page block.",
+      },
+    ];
   }
   return (PAGE_COMPOSITION_FIXED_REGIONS[pageId] ?? []).map((region) => ({ ...region }));
 }
@@ -1606,10 +1577,6 @@ export function pageSeedAssetIds(): string[] {
   return Object.keys(PAGE_SEED_ASSETS);
 }
 
-export function pageCompositionRegionLabel(
-  pageId: PublicPageId,
-  sectionId: string | undefined,
-): string | null {
-  return sectionId ? PAGE_COMPOSITION_REGION_LABELS[pageId]?.[sectionId] ?? null : null;
+export function pageCompositionRegionLabel(pageId: PublicPageId, sectionId: string | undefined): string | null {
+  return sectionId ? (PAGE_COMPOSITION_REGION_LABELS[pageId]?.[sectionId] ?? null) : null;
 }
-

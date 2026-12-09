@@ -1,12 +1,26 @@
 const SITE_ORIGIN = "https://njpbs.org";
 /** Hosts that serve playable video. */
 export const VIDEO_HOSTS: ReadonlySet<string> = new Set([
-  "player.pbs.org", "youtube.com", "www.youtube.com", "m.youtube.com",
-  "youtube-nocookie.com", "www.youtube-nocookie.com", "youtu.be",
-  "vimeo.com", "player.vimeo.com", "tiktok.com", "www.tiktok.com",
-  "instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com",
-  "m.facebook.com", "web.facebook.com", "connect.facebook.net",
-  "platform.twitter.com", "platform.x.com",
+  "player.pbs.org",
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+  "youtu.be",
+  "vimeo.com",
+  "player.vimeo.com",
+  "tiktok.com",
+  "www.tiktok.com",
+  "instagram.com",
+  "www.instagram.com",
+  "facebook.com",
+  "www.facebook.com",
+  "m.facebook.com",
+  "web.facebook.com",
+  "connect.facebook.net",
+  "platform.twitter.com",
+  "platform.x.com",
 ]);
 // AP results frames use the same site-analytics exclusion as player pages.
 const PLAYER_HOSTS = new Set([...VIDEO_HOSTS, "interactives.apelections.org"]);
@@ -30,14 +44,16 @@ export function hasVideoPlayer(html: string): boolean {
   // Scan the page as written and decoded. Decoding finds encoded players, but
   // it also turns an escaped quote in a caption into attribute text that can
   // hide the real src; the markup as written cannot, so either form counts.
-  return [html, html.replaceAll("&lt;", "<").replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"').replaceAll("&#39;", "'")].some(hasPlayerMarkup);
+  return [
+    html,
+    html.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&#39;", "'"),
+  ].some(hasPlayerMarkup);
 }
 
 function hasPlayerMarkup(html: string): boolean {
   // Deferred players are video-bearing before activation too. Otherwise
   // a visitor could load analytics, then reveal the player on that same page.
-  if ([LEAD_PLAYER, NEWSCAST_PLAYER, DEFERRED_YOUTUBE].some(pattern => html.search(pattern) >= 0)) return true;
+  if ([LEAD_PLAYER, NEWSCAST_PLAYER, DEFERRED_YOUTUBE].some((pattern) => html.search(pattern) >= 0)) return true;
   if (/<video\b/i.test(html)) return true;
   for (const match of html.matchAll(SOURCE)) {
     try {

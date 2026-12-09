@@ -24,23 +24,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function isRowData(value: unknown): value is RowData {
-  if (!isRecord(value) || Object.keys(value).some(key => key !== "columns")) return false;
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "columns")) return false;
   const columns = value.columns;
-  return Array.isArray(columns) && columns.length >= 1 && columns.length <= 4 &&
-    Array.from(columns).every(width => Number.isInteger(width) && width >= 1 && width <= 12) &&
-    columns.reduce((sum, width) => sum + width, 0) === 12;
+  return (
+    Array.isArray(columns) &&
+    columns.length >= 1 &&
+    columns.length <= 4 &&
+    Array.from(columns).every((width) => Number.isInteger(width) && width >= 1 && width <= 12) &&
+    columns.reduce((sum, width) => sum + width, 0) === 12
+  );
 }
 
 function isBlockLayout(value: unknown): value is BlockLayout {
-  return isRecord(value) &&
-    Object.keys(value).every(key => key === "rowId" || key === "column") &&
-    typeof value.rowId === "string" && value.rowId.length > 0 &&
-    Number.isInteger(value.column) && (value.column as number) >= 0;
+  return (
+    isRecord(value) &&
+    Object.keys(value).every((key) => key === "rowId" || key === "column") &&
+    typeof value.rowId === "string" &&
+    value.rowId.length > 0 &&
+    Number.isInteger(value.column) &&
+    (value.column as number) >= 0
+  );
 }
 
 /** Call after ordinary envelope and content validation, including unique IDs. */
 export function contentLayoutError(blocks: readonly LayoutBlock[]): string | null {
-  if (!blocks.some(block => block.type === "row" || block.layout !== undefined)) return null;
+  if (!blocks.some((block) => block.type === "row" || block.layout !== undefined)) return null;
   let row: { id: string; columns: number[] } | null = null;
   let previousColumn = 0;
   for (const [index, block] of blocks.entries()) {
@@ -72,11 +80,12 @@ export function contentLayoutError(blocks: readonly LayoutBlock[]): string | nul
 
 /** Filter a whole validated composition, before projecting individual blocks. */
 export function visibleLayoutBlocks<B extends LayoutBlock>(blocks: readonly B[]): B[] {
-  if (!blocks.some(block => block.type === "row" || block.layout !== undefined)) {
-    return blocks.filter(block => block.visible);
+  if (!blocks.some((block) => block.type === "row" || block.layout !== undefined)) {
+    return blocks.filter((block) => block.visible);
   }
-  const hiddenRows = new Set(blocks.filter(block => block.type === "row" && !block.visible).map(block => block.id));
-  return blocks.filter(block => block.visible && (!block.layout || !hiddenRows.has(block.layout.rowId)))
+  const hiddenRows = new Set(blocks.filter((block) => block.type === "row" && !block.visible).map((block) => block.id));
+  return blocks
+    .filter((block) => block.visible && (!block.layout || !hiddenRows.has(block.layout.rowId)))
     .map((block, order) => ({ ...block, order }));
 }
 
@@ -106,8 +115,11 @@ export function groupContentRows<B extends LayoutBlock>(blocks: readonly B[]): C
 }
 
 /** Remap membership with the same ID receipt used for the blocks themselves. */
-export function remapRowMembership<B extends LayoutBlock>(blocks: readonly B[], ids: Readonly<Record<string, string>>): B[] {
-  return blocks.map(block => {
+export function remapRowMembership<B extends LayoutBlock>(
+  blocks: readonly B[],
+  ids: Readonly<Record<string, string>>,
+): B[] {
+  return blocks.map((block) => {
     const rowId = block.layout?.rowId;
     if (rowId === undefined || !Object.hasOwn(ids, rowId)) return block;
     return { ...block, layout: { ...block.layout!, rowId: ids[rowId] } };

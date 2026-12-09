@@ -2,8 +2,7 @@
  * the centered crop the site has always drawn. Focal values are CSS
  * object-position fractions (0..1), as FocalPointControl stores them. */
 export type LeadImagePlacement =
-  | { mode: "focal"; x: number; y: number }
-  | { mode: "fit"; background: LeadImageFitBackground };
+  { mode: "focal"; x: number; y: number } | { mode: "fit"; background: LeadImageFitBackground };
 
 /** Letterbox colors for a fitted image, named by NJ PBS palette tokens. */
 export const LEAD_IMAGE_FIT_BACKGROUNDS = {
@@ -25,8 +24,12 @@ export function isLeadImagePlacement(value: unknown): value is LeadImagePlacemen
   if (record.mode === "focal") {
     return keys.length === 3 && fraction(record.x) && fraction(record.y);
   }
-  return record.mode === "fit" && keys.length === 2 && typeof record.background === "string"
-    && Object.hasOwn(LEAD_IMAGE_FIT_BACKGROUNDS, record.background);
+  return (
+    record.mode === "fit" &&
+    keys.length === 2 &&
+    typeof record.background === "string" &&
+    Object.hasOwn(LEAD_IMAGE_FIT_BACKGROUNDS, record.background)
+  );
 }
 
 /** Inline declarations for an object-fit cover image in a cropping frame. */

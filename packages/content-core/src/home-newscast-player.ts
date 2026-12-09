@@ -10,13 +10,20 @@ export function installHomeNewscastPlayers(root: Document | HTMLElement): () => 
   const activate = (event: Event) => {
     if (event.defaultPrevented) return;
     const target = event.target as Element | null;
-    const link = typeof target?.closest === "function" ? target.closest<HTMLAnchorElement>("a[data-home-newscast-play]") : null;
+    const link =
+      typeof target?.closest === "function" ? target.closest<HTMLAnchorElement>("a[data-home-newscast-play]") : null;
     if (!link || !root.contains(link)) return;
     if (event.type === "keydown") {
       const key = (event as KeyboardEvent).key;
       if (key !== "Enter" && key !== " ") return;
-    } else if ((event as MouseEvent).button !== 0 || (event as MouseEvent).metaKey ||
-        (event as MouseEvent).ctrlKey || (event as MouseEvent).shiftKey || (event as MouseEvent).altKey) return;
+    } else if (
+      (event as MouseEvent).button !== 0 ||
+      (event as MouseEvent).metaKey ||
+      (event as MouseEvent).ctrlKey ||
+      (event as MouseEvent).shiftKey ||
+      (event as MouseEvent).altKey
+    )
+      return;
     const src = extractPartnerPlayerSrc(link.dataset.playerSrc);
     const episode = link.closest(".home-newscast__episode");
     const media = episode?.querySelector(".home-newscast__media");
@@ -24,7 +31,8 @@ export function installHomeNewscastPlayers(root: Document | HTMLElement): () => 
     event.preventDefault();
     const document = link.ownerDocument;
     const player = document.createElement("iframe");
-    const url = new URL(src); url.searchParams.set("autoplay", "true");
+    const url = new URL(src);
+    url.searchParams.set("autoplay", "true");
     player.src = url.href;
     player.title = `PBS player: ${link.dataset.episodeTitle ?? "Latest newscast"}`;
     player.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -39,7 +47,10 @@ export function installHomeNewscastPlayers(root: Document | HTMLElement): () => 
     media.replaceChildren(player);
     episode?.querySelector("[data-home-newscast-watch]")?.remove();
     const fallback = section?.querySelector<HTMLElement>("[data-home-newscast-fallback]");
-    if (fallback) { fallback.hidden = false; fallback.tabIndex = 0; }
+    if (fallback) {
+      fallback.hidden = false;
+      fallback.tabIndex = 0;
+    }
     player.focus({ preventScroll: true });
   };
   root.addEventListener("click", activate);

@@ -13,5 +13,7 @@ export function homeBandBackground(id: string | undefined, assets: HomeBandAsset
 
 export function renderHomeBandBackground(url: string | undefined): string {
   if (url && !isCmsImageUrl(new URL(url))) throw new Error("Home band background requires an approved image.");
-  return url ? `<img class="home-band__background" src="${escapeHtml(url)}" alt="" loading="lazy" fetchpriority="low" decoding="async" />` : "";
+  return url
+    ? `<img class="home-band__background" src="${escapeHtml(url)}" alt="" loading="lazy" fetchpriority="low" decoding="async" />`
+    : "";
 }

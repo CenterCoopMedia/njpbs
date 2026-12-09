@@ -1,8 +1,8 @@
-import { env, pipeline } from '@huggingface/transformers';
-import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
-import wasmModuleUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
-import { MODEL_ID, MODEL_REVISION, type MeaningRequest } from './contracts';
-import { createMeaningRuntime } from './runtime';
+import { env, pipeline } from "@huggingface/transformers";
+import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
+import wasmModuleUrl from "onnxruntime-web/ort-wasm-simd-threaded.mjs?url";
+import { MODEL_ID, MODEL_REVISION, type MeaningRequest } from "./contracts";
+import { createMeaningRuntime } from "./runtime";
 
 // Only immutable, public model files use persistent browser caching. The model
 // runs here; neither passage text nor query text is sent to a provider.
@@ -18,19 +18,22 @@ if (wasm) {
   wasm.wasmPaths = { wasm: wasmUrl, mjs: wasmModuleUrl };
 }
 
-const receive = createMeaningRuntime(async progress => {
-  const extractor = await pipeline('feature-extraction', MODEL_ID, {
-    revision: MODEL_REVISION,
-    dtype: 'q8',
-    device: 'wasm',
-    progress_callback: event => {
-      if (event.status === 'progress') progress({ phase: 'download', loaded: event.loaded, total: event.total });
-    },
-  });
-  return async text => {
-    const output = await extractor(text, { pooling: 'mean', normalize: true });
-    return Float32Array.from(output.data as Float32Array);
-  };
-}, message => globalThis.postMessage(message));
+const receive = createMeaningRuntime(
+  async (progress) => {
+    const extractor = await pipeline("feature-extraction", MODEL_ID, {
+      revision: MODEL_REVISION,
+      dtype: "q8",
+      device: "wasm",
+      progress_callback: (event) => {
+        if (event.status === "progress") progress({ phase: "download", loaded: event.loaded, total: event.total });
+      },
+    });
+    return async (text) => {
+      const output = await extractor(text, { pooling: "mean", normalize: true });
+      return Float32Array.from(output.data as Float32Array);
+    };
+  },
+  (message) => globalThis.postMessage(message),
+);
 
-globalThis.addEventListener('message', event => receive((event as MessageEvent<MeaningRequest>).data));
+globalThis.addEventListener("message", (event) => receive((event as MessageEvent<MeaningRequest>).data));

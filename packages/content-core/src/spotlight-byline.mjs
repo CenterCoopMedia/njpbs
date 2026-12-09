@@ -3,8 +3,13 @@ export function spotlightDisplayByline(value) {
   if (typeof value !== "string") return undefined;
   const byline = value.trim();
   const first = byline.replace(/, et al\.$/, "");
-  if (!byline || byline.length > 2000 || /[\u0000-\u001f\u007f<>@]/.test(byline) ||
-      /^(?:jmooney|NJ Spotlight(?: News)?)$/i.test(first)) return undefined;
+  if (
+    !byline ||
+    byline.length > 2000 ||
+    /[\u0000-\u001f\u007f<>@]/.test(byline) ||
+    /^(?:jmooney|NJ Spotlight(?: News)?)$/i.test(first)
+  )
+    return undefined;
   return byline;
 }
 

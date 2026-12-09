@@ -1,8 +1,6 @@
 import { validDatasetId, type DatasetRelease } from "./datasets.ts";
 
-export type DataFigureVersion =
-  | { mode: "pinned"; releaseId: string }
-  | { mode: "latestApproved" };
+export type DataFigureVersion = { mode: "pinned"; releaseId: string } | { mode: "latestApproved" };
 
 export interface DataFigureData {
   datasetId: string;
@@ -40,17 +38,20 @@ function isDraftId(value: unknown, complete: boolean): value is string {
 
 /** Strict block-data boundary. Empty ids are retained only while a draft is incomplete. */
 export function isDataFigureData(value: unknown, complete = false): value is DataFigureData {
-  if (!isObject(value) || !hasOnlyFields(value, ["datasetId", "version", "display"]) ||
+  if (
+    !isObject(value) ||
+    !hasOnlyFields(value, ["datasetId", "version", "display"]) ||
     !isDraftId(value.datasetId, complete) ||
     (value.display !== "compact" && value.display !== "expanded") ||
-    !isObject(value.version)) return false;
+    !isObject(value.version)
+  )
+    return false;
 
   if (value.version.mode === "latestApproved") {
     return hasOnlyFields(value.version, ["mode"]);
   }
   if (value.version.mode === "pinned") {
-    return hasOnlyFields(value.version, ["mode", "releaseId"]) &&
-      isDraftId(value.version.releaseId, complete);
+    return hasOnlyFields(value.version, ["mode", "releaseId"]) && isDraftId(value.version.releaseId, complete);
   }
   return false;
 }

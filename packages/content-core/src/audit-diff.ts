@@ -30,9 +30,7 @@ function canonical(value: Json): string {
   if (value instanceof Date) return `D:${value.toISOString()}`;
   if (isPlainObject(value)) {
     const keys = Object.keys(value).sort();
-    return `{${keys
-      .map((key) => `${JSON.stringify(key)}:${canonical(value[key] as Json)}`)
-      .join(",")}}`;
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(value[key] as Json)}`).join(",")}}`;
   }
   if (typeof value === "number" && !Number.isFinite(value)) return `#${String(value)}`;
   return JSON.stringify(value) ?? "null";
@@ -89,8 +87,6 @@ function walk(
 export function diffStates(before: Json | null, after: Json | null): AuditDiff {
   const changes: FieldChange[] = [];
   walk("", asMap(before), asMap(after), changes);
-  changes.sort((first, second) =>
-    first.path < second.path ? -1 : first.path > second.path ? 1 : 0,
-  );
+  changes.sort((first, second) => (first.path < second.path ? -1 : first.path > second.path ? 1 : 0));
   return { changes };
 }

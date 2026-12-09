@@ -105,11 +105,10 @@ export type TopicShelfSource = (typeof TOPIC_SHELF_SOURCES)[number];
 export const VIDEO_LIBRARIES = ["njpbs_watch", "pbs_national"] as const;
 export type VideoLibraryId = (typeof VIDEO_LIBRARIES)[number];
 
-export const VIDEO_LIBRARY_LABELS: Readonly<Record<VideoLibraryId, string>> =
-  Object.freeze({
-    njpbs_watch: "NJ PBS video library",
-    pbs_national: "PBS national library",
-  });
+export const VIDEO_LIBRARY_LABELS: Readonly<Record<VideoLibraryId, string>> = Object.freeze({
+  njpbs_watch: "NJ PBS video library",
+  pbs_national: "PBS national library",
+});
 
 /** The caps an editor may choose. Bounded so no shelf can ask for an unbounded feed. */
 export const SHELF_ITEM_LIMITS = [3, 4, 6, 8, 12] as const;

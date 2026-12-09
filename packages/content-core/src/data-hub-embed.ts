@@ -7,31 +7,46 @@ const embedFamily = /^\/data\/figures\/[^/]+\/embed(?:\/|$)/;
 
 /** Only the script-free public figure documents allow third-party framing.
  * The latest electricity embed shows the record in the Hub page being served. */
-export function serveDataHubEmbed(request: Request, fetchAsset: (request: Request) => Promise<Response>,
-  hubPage: () => Promise<Response | null> = () => fetchAsset(new Request(new URL("/data-hub/", request.url)))): Response | Promise<Response> | null {
+export function serveDataHubEmbed(
+  request: Request,
+  fetchAsset: (request: Request) => Promise<Response>,
+  hubPage: () => Promise<Response | null> = () => fetchAsset(new Request(new URL("/data-hub/", request.url))),
+): Response | Promise<Response> | null {
   const url = new URL(request.url);
   const base = basePath.exec(url.pathname);
   if (!embedFamily.test(url.pathname)) return null;
   const headers = new Headers(SECURITY_HEADER_BASELINE);
   headers.delete("x-frame-options");
   headers.delete("content-security-policy-report-only");
-  headers.set("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; font-src https://njpbs.org; img-src 'self' data:; frame-ancestors *; base-uri 'none'; form-action 'none'; object-src 'none'");
+  headers.set(
+    "content-security-policy",
+    "default-src 'none'; style-src 'unsafe-inline'; font-src https://njpbs.org; img-src 'self' data:; frame-ancestors *; base-uri 'none'; form-action 'none'; object-src 'none'",
+  );
   headers.set("referrer-policy", "no-referrer");
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-cache");
-  const missing = () => new Response(request.method === "HEAD" ? null : "<!doctype html><html lang=\"en\"><title>Figure not found - NJ PBS</title><h1>Figure not found</h1><p><a href=\"https://njpbs.org/data-hub/\">Visit the NJ PBS Data Hub</a></p></html>", { status: 404, headers });
+  const missing = () =>
+    new Response(
+      request.method === "HEAD"
+        ? null
+        : '<!doctype html><html lang="en"><title>Figure not found - NJ PBS</title><h1>Figure not found</h1><p><a href="https://njpbs.org/data-hub/">Visit the NJ PBS Data Hub</a></p></html>',
+      { status: 404, headers },
+    );
   if (!base && !savedPath.test(url.pathname)) return missing();
   if (!["GET", "HEAD"].includes(request.method)) {
     headers.set("allow", "GET, HEAD");
     return new Response(null, { status: 405, headers });
   }
-  let latest: "chart" | "number" | undefined = url.pathname === "/data/figures/electricity/embed/number/" ? "number" : undefined;
+  let latest: "chart" | "number" | undefined =
+    url.pathname === "/data/figures/electricity/embed/number/" ? "number" : undefined;
   if (base) {
     const view = url.searchParams.get("view") ?? "chart";
     const revision = url.searchParams.get("revision");
-    if (!["chart", "number"].includes(view) || revision !== null && !/^\d{4}-\d{2}-\d{2}$/.test(revision)) return missing();
+    if (!["chart", "number"].includes(view) || (revision !== null && !/^\d{4}-\d{2}-\d{2}$/.test(revision)))
+      return missing();
     if (base[1] === "electricity" && revision === null) latest = view as "chart" | "number";
-    url.pathname = `/data/figures/${base[1]}/embed/` + (revision ? `${revision}/${view}/` : view === "number" ? "number/" : "");
+    url.pathname =
+      `/data/figures/${base[1]}/embed/` + (revision ? `${revision}/${view}/` : view === "number" ? "number/" : "");
   }
   url.search = "";
   // Avoid a cached site-shell 304 or partial response carrying a different body.

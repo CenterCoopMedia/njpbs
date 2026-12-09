@@ -1,6 +1,4 @@
-export function renderScheduleNowNextFrame(
-  variant: "full" | "compact",
-): string {
+export function renderScheduleNowNextFrame(variant: "full" | "compact"): string {
   return `<section
   class="now-next now-next--${variant}"
   data-now-next
