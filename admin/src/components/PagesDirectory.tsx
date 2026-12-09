@@ -462,6 +462,7 @@ function PagesDirectoryContent({
   // Start in the loading state when a read will run, so the first paint does not mount the
   // public-site cells (and their status poll) only to swap them for skeleton chips.
   const [loading, setLoading] = useState(() => Boolean(api?.load));
+  const waitingForInitialLoad = loading && loadAttempt === 0;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedPageIds, setExpandedPageIds] = useState<Set<string>>(() => new Set());
   const [openedPageIds, setOpenedPageIds] = useState<Set<string>>(() => new Set());
@@ -601,16 +602,6 @@ function PagesDirectoryContent({
           ))}
         </div>
       </div>
-      {publicStatusUnavailable ? (
-        <InlineMessage className="pages-directory-public-notice" tone="warning">
-          <Icon name="info" />
-          <div>
-            <strong>Public-site status is unavailable</strong>
-            <p>Open a live page to check what’s currently visible.</p>
-          </div>
-        </InlineMessage>
-      ) : null}
-
       {loading ? (
         <span className="sr-only" role="status">
           Loading saved pages
@@ -873,13 +864,25 @@ function PagesDirectoryContent({
           </table>
         </TableFrame>
       </div>
-      <RecycleBin
-        count={deletedPages.length}
-        loadPage={loadDeletedPage}
-        onRestore={() => setLoadAttempt((attempt) => attempt + 1)}
-        persistentEditorDirty={persistentEditorDirty}
-        disabled={loading}
-      />
+      {/* Paint the footer after the first read. Keep the Recycle bin visible during later retries. */}
+      <div hidden={waitingForInitialLoad} style={waitingForInitialLoad ? undefined : { display: "contents" }}>
+        <RecycleBin
+          count={deletedPages.length}
+          loadPage={loadDeletedPage}
+          onRestore={() => setLoadAttempt((attempt) => attempt + 1)}
+          persistentEditorDirty={persistentEditorDirty}
+          disabled={loading}
+        />
+        {publicStatusUnavailable ? (
+          <InlineMessage className="pages-directory-public-notice" tone="warning">
+            <Icon name="info" />
+            <div>
+              <strong>Public-site status is unavailable</strong>
+              <p>Open a live page to check what’s currently visible.</p>
+            </div>
+          </InlineMessage>
+        ) : null}
+      </div>
     </div>
   );
 }

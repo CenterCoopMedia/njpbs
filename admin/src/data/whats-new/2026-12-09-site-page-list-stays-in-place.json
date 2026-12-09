@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "fixed",
+  "title": "The Site pages list stays in place while status loads",
+  "body": "You can search and choose a page while Boardwalk checks its public status. If the check fails, the warning appears below the list so your controls stay in place.",
+  "prs": []
+}
