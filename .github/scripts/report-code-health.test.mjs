@@ -24,25 +24,26 @@ test("reports only added lint errors and type errors", () => {
   const extraLint = { ...moved, line: 30 };
   const replacedLint = { ...moved, line: 40, message: "replaced name" };
   const sameName = { ...kept, line: 8, column: 6 };
+  const changedType = { ...kept, line: 8, message: "changed signature" };
   const head = {
     lint: [
       moved, extraLint, replacedLint, { ...lint, severity: 1, rule: "complexity" },
       { ...lint, rule: "max-lines-per-function", message: "Function 'f' has too many lines (201)." },
     ],
     types: { findings: [
-      sameName, { ...kept, line: 8, message: "changed signature" },
+      sameName, changedType,
       { ...edited, line: 12, column: 9 }, { ...edited, line: 4, column: 1 },
     ] },
   };
 
   assert.deepEqual(compare(base, head, changes), {
     lint: [extraLint, replacedLint],
-    types: [sameName, { ...edited, line: 4, column: 1 }],
+    types: [changedType, { ...edited, line: 4, column: 1 }],
   });
   assert.deepEqual(compare(base, base), { lint: [], types: [] });
 });
 
-test("an existing type error on an edited line matches by rule and flagged text, whatever its message", () => {
+test("matches a TypeScript diagnostic across source and message wraps", () => {
   const message = (type) => `Argument of type 'string' is not assignable to parameter of type '${type}'.`;
   const existing = { file: "functions/f.js", line: 3, column: 9, rule: "TS2345", message: message("number"), text: "x" };
   const changes = new Map([["functions/f.js", { from: "functions/f.js", hunks: [
@@ -51,12 +52,14 @@ test("an existing type error on an edited line matches by rule and flagged text,
   const base = { lint: [], types: { findings: [existing] } };
   const report = (finding) => compare(base, { lint: [], types: { findings: [finding] } }, changes);
 
-  // `numeric(x)` -> `numeric(x, 2)` while another file changes the parameter to boolean:
-  // the same error under a new message stays matched.
-  assert.deepEqual(report({ ...existing, column: 12, message: message("boolean") }), { lint: [], types: [] });
-  // `numeric(x); boolean(true);` -> `numeric(1); boolean(x);`: also matched. A replaced
-  // error with the same rule and flagged text in the same hunk is not reported.
-  assert.deepEqual(report({ ...existing, column: 23, message: message("boolean") }), { lint: [], types: [] });
+  const wrapped = {
+    ...existing, line: 4, column: 3, text: "\n  x\n",
+    message: "Argument of type 'string' is not assignable\n  to parameter of type 'number'.",
+  };
+  assert.deepEqual(report(wrapped), { lint: [], types: [] });
+
+  const different = { ...wrapped, message: message("boolean") };
+  assert.deepEqual(report(different), { lint: [], types: [different] });
 });
 
 test("a finding that moves to another file with its surrounding code is not new; a copy of it is", () => {

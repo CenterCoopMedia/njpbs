@@ -127,22 +127,6 @@ function changedFiles(cwd, base) {
   return files;
 }
 
-// Where a type error sits: on an unchanged line (as its base line number) or
-// inside a changed hunk (by index). Unchanged lines map exactly across the diff.
-function basePosition(hunks, line) {
-  const index = hunks.findIndex(({ oldStart, oldCount }) => line >= oldStart && line < oldStart + oldCount);
-  return index < 0 ? `line ${line}` : `hunk ${index}`;
-}
-
-function headPosition(hunks, line) {
-  let offset = 0;
-  for (const [index, { oldCount, newStart, newCount }] of hunks.entries()) {
-    if (line >= newStart && line < newStart + newCount) return `hunk ${index}`;
-    if (newCount ? newStart + newCount <= line : newStart < line) offset += newCount - oldCount;
-  }
-  return `line ${line - offset}`;
-}
-
 // Pair current findings with baseline findings of the same key; returns both sides' leftovers.
 function unmatched(baseline, current, key) {
   const pending = new Map();
@@ -192,20 +176,18 @@ export function compare(baseline, current, changes = new Map()) {
   // Whether a finding sits on a line the change removed (base) or added (head).
   const changed = ({ file, line }, head) => {
     const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks;
-    return Boolean(hunks && line !== null && (head ? headPosition : basePosition)(hunks, line).startsWith("hunk"));
-  };
-  // A type message quotes the callee's signature, so type errors match by position:
-  // the same base line and column, or the same flagged text in the same changed hunk.
-  const typeKey = ({ file, line, column, rule, message, text }, head) => {
-    if (line === null) return JSON.stringify([basePath(file, head), rule, message]);
-    const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks ?? [];
-    const position = (head ? headPosition : basePosition)(hunks, line);
-    return JSON.stringify([basePath(file, head), rule, position, position.startsWith("hunk") ? text : column]);
+    return Boolean(line !== null && hunks?.some(({ oldStart, oldCount, newStart, newCount }) => {
+      const start = head ? newStart : oldStart;
+      const count = head ? newCount : oldCount;
+      return line >= start && line < start + count;
+    }));
   };
   return {
     lint: addedDiagnostics(errors(baseline.lint), errors(current.lint),
       ({ file, rule, message }, head) => JSON.stringify([basePath(file, head), rule, message]), changed),
-    types: addedDiagnostics(baseline.types.findings, current.types.findings, typeKey, changed),
+    // Keep separate entries for repeated diagnostics with the same message.
+    types: addedDiagnostics(baseline.types.findings, current.types.findings,
+      ({ file, rule, message }, head) => JSON.stringify([basePath(file, head), rule, message.replace(/\s+/g, " ").trim()]), changed),
   };
 }
 
