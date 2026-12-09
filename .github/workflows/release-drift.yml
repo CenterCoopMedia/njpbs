@@ -93,15 +93,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # The checker runs from this main checkout; the source commit is only read through git.
-      - name: Require a source commit on main
+      # Production releases only main. Development also takes a review branch of this repository,
+      # which the full-history checkout above fetched.
+      - name: Require the source commit
         id: source
         env:
           SOURCE: ${{ inputs.source }}
+          TARGET: ${{ inputs.target || 'production' }}
         run: |
           set -euo pipefail
           source="${SOURCE:-$(git rev-parse HEAD)}"
           [[ "$source" =~ ^[a-f0-9]{40}$ ]]
-          git merge-base --is-ancestor "$source" HEAD
+          if [ "$TARGET" != development ]; then git merge-base --is-ancestor "$source" HEAD; fi
           # Supported sources carry the Functions registry (main since Nov. 14, 2026); no release goes back before it.
           git cat-file -e "$source:config/release-surfaces.json"
           echo "sha=$source" >> "$GITHUB_OUTPUT"
