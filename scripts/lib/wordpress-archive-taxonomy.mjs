@@ -8,7 +8,12 @@
 // label keeps the archive's own spelling. Rows that share a key with an NJ PBS term
 // record that term in `njpbs`; whether such posts list together is a listing rule.
 
-const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+import { createRequire } from "node:module";
+
+// Decode labels with the HTML parser the archive body converter uses, so every
+// named and numeric entity reads the same in a label as in a story body.
+const { parseFragment } = createRequire(new URL("../../functions/wordpress-archive-content.js", import.meta.url))("parse5");
+const textOf = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join("");
 // Bylines (author) are mapped by the post importer. Post formats are WordPress layout
 // flags (for example "Full Width"), not topics.
 const DROPPED_TAXONOMIES = new Set(["author", "post_format"]);
@@ -16,12 +21,7 @@ const DROPPED_CATEGORY_SLUGS = new Set(["uncategorized"]);
 
 /** The reader-facing label: decoded entities, no control characters, single spaces. */
 export function termLabel(label) {
-  return label
-    .replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (entity, name) => {
-      if (name[0] !== "#") return ENTITIES[name.toLowerCase()] ?? entity;
-      const code = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
-    })
+  return textOf(parseFragment(label))
     .replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
@@ -73,25 +73,27 @@ function mapKind(terms, njpbs, dropSlugs = new Set()) {
  * @param {{ njpbs?: { categories?: Record<string, number>, tags?: Record<string, number> } }} options
  */
 export function mapArchiveTaxonomy(rows, { njpbs = {} } = {}) {
-  const found = { category: new Map(), post_tag: new Map() };
-  const dropped = {};
+  // Maps, not objects: a taxonomy can be named like an inherited property ("constructor").
+  const found = new Map([["category", new Map()], ["post_tag", new Map()]]);
+  const dropped = new Map();
   for (const row of rows) {
     if (row.kind !== "story") continue;
     const seen = new Set();
     for (const { taxonomy, slug, label } of row.taxonomy) {
-      if (!found[taxonomy]) {
-        if (!DROPPED_TAXONOMIES.has(taxonomy)) dropped[taxonomy] = (dropped[taxonomy] ?? 0) + 1;
+      const terms = found.get(taxonomy);
+      if (!terms) {
+        if (!DROPPED_TAXONOMIES.has(taxonomy)) dropped.set(taxonomy, (dropped.get(taxonomy) ?? 0) + 1);
         continue;
       }
       if (seen.has(`${taxonomy}\n${slug}`)) continue;
       seen.add(`${taxonomy}\n${slug}`);
-      const term = found[taxonomy].get(slug) ?? { slug, label, posts: 0 };
+      const term = terms.get(slug) ?? { slug, label, posts: 0 };
       term.posts++;
-      found[taxonomy].set(slug, term);
+      terms.set(slug, term);
     }
   }
-  const categories = mapKind(found.category, njpbsSpellings(njpbs.categories), DROPPED_CATEGORY_SLUGS);
-  const tags = mapKind(found.post_tag, njpbsSpellings(njpbs.tags));
+  const categories = mapKind(found.get("category"), njpbsSpellings(njpbs.categories), DROPPED_CATEGORY_SLUGS);
+  const tags = mapKind(found.get("post_tag"), njpbsSpellings(njpbs.tags));
   const count = (list, test) => list.filter(test).length;
   const summary = Object.fromEntries(Object.entries({ categories, tags }).map(([kind, list]) => [kind, {
     source: list.length,
@@ -100,7 +102,7 @@ export function mapArchiveTaxonomy(rows, { njpbs = {} } = {}) {
     dropped: count(list, row => row.action === "drop"),
     sharedWithNjpbs: count(list, row => row.njpbs),
   }]));
-  return { categories, tags, summary: { ...summary, unknownTaxonomies: dropped } };
+  return { categories, tags, summary: { ...summary, unknownTaxonomies: Object.fromEntries(dropped) } };
 }
 
 /** Returns a function that gives one story's Boardwalk categories and tags, in source order without repeats. */

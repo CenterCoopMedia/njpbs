@@ -18,6 +18,7 @@ test("labels decode entities and drop control characters", () => {
   assert.equal(termLabel("Law &amp; Public Safety"), "Law & Public Safety");
   assert.equal(termLabel("Colleen O&#8217;Dea"), "Colleen O’Dea");
   assert.equal(termLabel("Las Vegas\u0085 "), "Las Vegas");
+  assert.equal(termLabel("Governor&rsquo;s race &ndash; 2025"), "Governor’s race – 2025");
   assert.equal(termLabel("Atlantic  City"), "Atlantic City");
 });
 
@@ -50,6 +51,7 @@ test("gives each story its mapped terms in source order without repeats", () => 
 });
 
 test("reports taxonomies the mapping does not know", () => {
-  const map = mapArchiveTaxonomy([story(["district", "d-1", "District 1"], ["district", "d-2", "District 2"])]);
-  assert.deepEqual(map.summary.unknownTaxonomies, { district: 2 });
+  const map = mapArchiveTaxonomy([story(["district", "d-1", "District 1"], ["district", "d-2", "District 2"],
+    ["constructor", "c-1", "Inherited name"])]);
+  assert.deepEqual(map.summary.unknownTaxonomies, { district: 2, constructor: 1 });
 });
