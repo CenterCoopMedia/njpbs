@@ -11,7 +11,9 @@ export const scenarios = [
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
   // The text size picker is a header disclosure, inside the menu on phones.
   { path: "/posts/registered-fixture/", steps: [
-    [".nav-toggle", null, null, true], [".reader-text-size__toggle"], ["label[title='Large text size']"],
+    [".nav-toggle[aria-expanded='false']", null, "#primary-nav[data-open]", "Enter"],
+    [".reader-text-size__toggle", null, "[data-reader-text-size-picker][open] .reader-text-size__panel"],
+    ["label[title='Large text size']", null, "html[data-reader-text-size='large']"],
   ], baseline: [0, 0] },
   { path: "/programs/program-one/", steps: [[".program__actions a[href='/watch/']", "/watch/"]], baseline: [0, 0] },
   { path: section, booking: true, steps: [["[data-post-index-clear]", "/posts/"]], baseline: [0, 0] },

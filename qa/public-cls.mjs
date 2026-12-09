@@ -61,12 +61,13 @@ const documentBox = element => element.evaluate(node => {
 async function measure(browser, viewport, scenario) {
   const isMobile = viewport.width === 390;
   const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+  let page;
   try {
     await context.addInitScript(installObserver);
     // The lab covers public markup, the site's own resources and player placement.
     // Unrelated third-party uptime does not decide the result of a source check.
     await context.route(url => url.origin !== origin, route => route.abort());
-    const page = await context.newPage();
+    page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
@@ -88,16 +89,19 @@ async function measure(browser, viewport, scenario) {
     const scroll = previous.slice(load.length);
     const click = [];
     let clickBoxes;
-    for (const [selector, destination, ready, ifVisible] of scenario.steps) {
+    for (const [selector, destination, ready, keyIfVisible] of scenario.steps) {
       const target = page.locator(selector).first();
-      // Some controls exist at one width only, such as the phone menu button.
-      if (ifVisible && !(await target.isVisible())) continue;
+      // Use keyboard activation for optional menu setup; the preference itself
+      // still uses a pointer click and verifies that it took effect.
+      if (keyIfVisible && !(await target.isVisible())) continue;
       const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
       if (destination) {
         const [navigation] = await Promise.all([
           page.waitForNavigation({ waitUntil: "load", timeout: 35_000 }), target.click({ timeout: 10_000 }),
         ]);
         if (!navigation?.ok() || page.url() !== new URL(destination, base).href) throw new Error(`Expected ${destination}`);
+      } else if (keyIfVisible) {
+        await target.press(keyIfVisible, { timeout: 10_000 });
       } else {
         await target.click({ timeout: 10_000 });
       }
@@ -117,6 +121,22 @@ async function measure(browser, viewport, scenario) {
     }
     return { path: scenario.path, width: viewport.width, load, scroll, click, clickBoxes,
       scores: { load: cls(load), scroll: cls(scroll), click: Math.max(...click.map(cls)) } };
+  } catch (error) {
+    const state = await page?.evaluate(() => {
+      const menu = document.querySelector(".nav-toggle");
+      const picker = document.querySelector("[data-reader-text-size-picker]");
+      return {
+        path: location.pathname,
+        menuVisible: Boolean(menu?.getClientRects().length),
+        menuExpanded: menu?.getAttribute("aria-expanded"),
+        pickerPresent: Boolean(picker),
+        pickerVisible: Boolean(picker?.getClientRects().length),
+        pickerOpen: picker?.open,
+        pickerReady: document.documentElement.hasAttribute("data-reader-text-size-ready"),
+      };
+    }).catch(() => null);
+    const message = String(error).split("\n").slice(0, 3).join(" ");
+    throw new Error(`${message}; header state ${JSON.stringify(state ?? null)}`, { cause: error });
   } finally {
     await context.close();
   }
