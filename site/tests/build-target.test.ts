@@ -41,31 +41,35 @@ describe("cmsRoutedContentEnabled", () => {
   });
 
   it("refuses a public-artifact deploy without the validated v3 bundle", () => {
-    expect(
-      cmsRoutedContentEnabled({ PUBLIC_BUILD_BATCH_ID: "build-2026-08-22" }),
-    ).toBe(false);
+    expect(cmsRoutedContentEnabled({ PUBLIC_BUILD_BATCH_ID: "build-2026-08-22" })).toBe(false);
   });
 
   it("allows routed content from the exact v3 bundle", () => {
-    expect(cmsRoutedContentEnabled({
-      PUBLIC_BUILD_BATCH_ID: "build-2026-08-22",
-      PUBLIC_ARTIFACT_BUNDLE_PATH: "/tmp/bundle.json",
-      PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "3",
-    })).toBe(true);
+    expect(
+      cmsRoutedContentEnabled({
+        PUBLIC_BUILD_BATCH_ID: "build-2026-08-22",
+        PUBLIC_ARTIFACT_BUNDLE_PATH: "/tmp/bundle.json",
+        PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "3",
+      }),
+    ).toBe(true);
   });
 
   it("keeps every unsupported Worker lane closed", () => {
-    expect(cmsRoutedContentEnabled({
-      WORKERS_CI: "1",
-      WORKERS_CI_BRANCH: "production",
-      PUBLIC_BUILD_BATCH_ID: "build-2026-08-22",
-      PUBLIC_ARTIFACT_BUNDLE_PATH: "/tmp/bundle.json",
-      PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "3",
-    })).toBe(false);
-    expect(cmsRoutedContentEnabled({
-      WORKERS_CI: "1",
-      WORKERS_CI_BRANCH: "preview",
-    })).toBe(false);
+    expect(
+      cmsRoutedContentEnabled({
+        WORKERS_CI: "1",
+        WORKERS_CI_BRANCH: "production",
+        PUBLIC_BUILD_BATCH_ID: "build-2026-08-22",
+        PUBLIC_ARTIFACT_BUNDLE_PATH: "/tmp/bundle.json",
+        PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "3",
+      }),
+    ).toBe(false);
+    expect(
+      cmsRoutedContentEnabled({
+        WORKERS_CI: "1",
+        WORKERS_CI_BRANCH: "preview",
+      }),
+    ).toBe(false);
   });
 
   it("retains the public-only rollback override", () => {

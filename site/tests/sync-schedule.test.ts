@@ -1,34 +1,17 @@
 // @vitest-environment node
-import {
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  buildScheduleConfig,
-  buildTvssUrl,
-  getEtBroadcastDates,
-  main,
-} from "../scripts/sync-schedule.mjs";
+import { buildScheduleConfig, buildTvssUrl, getEtBroadcastDates, main } from "../scripts/sync-schedule.mjs";
 
-const fixtureText = await readFile(
-  new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url),
-  "utf8",
-);
+const fixtureText = await readFile(new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url), "utf8");
 const tempDirectories: string[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.useRealTimers();
-  await Promise.all(
-    tempDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true }),
-    ),
-  );
+  await Promise.all(tempDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 async function tempOutputPath() {
@@ -42,9 +25,7 @@ function response(body = fixtureText, status = 200) {
 }
 
 function validBakedData() {
-  const dates = Array.from({ length: 14 }, (_, index) =>
-    `2026-07-${String(10 + index).padStart(2, "0")}`,
-  );
+  const dates = Array.from({ length: 14 }, (_, index) => `2026-07-${String(10 + index).padStart(2, "0")}`);
   const day = (date: string, kind: "broadcast" | "kids") => ({
     date,
     callsign: "wnjt",
@@ -83,9 +64,11 @@ function validBakedData() {
 
 describe("getEtBroadcastDates", () => {
   it("starts from the New York date even when UTC is already tomorrow", () => {
-    expect(
-      getEtBroadcastDates(new Date("2026-07-11T02:30:00Z"), 3),
-    ).toEqual(["2026-07-10", "2026-07-11", "2026-07-12"]);
+    expect(getEtBroadcastDates(new Date("2026-07-11T02:30:00Z"), 3)).toEqual([
+      "2026-07-10",
+      "2026-07-11",
+      "2026-07-12",
+    ]);
   });
 });
 
@@ -116,36 +99,20 @@ describe("main", () => {
     }) as unknown as typeof fetch;
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    const result = await main(
-      { SCHEDULE_OUTPUT: outputPath },
-      fetchImpl,
-      new Date("2026-07-10T16:00:00Z"),
-    );
+    const result = await main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"));
     const written = JSON.parse(await readFile(outputPath, "utf8"));
 
     expect(fetchImpl).toHaveBeenCalledTimes(28);
-    expect(requests.every(({ referer }) => referer === "https://njpbs.org/")).toBe(
-      true,
-    );
+    expect(requests.every(({ referer }) => referer === "https://njpbs.org/")).toBe(true);
     expect(written.days.broadcast).toHaveLength(14);
     expect(written.days.kids).toHaveLength(14);
     expect(written.days.broadcast[0].date).toBe("2026-07-10");
     expect(written.days.broadcast[0].sourceCheckedAt).toBe("2026-07-10T16:00:00.000Z");
     expect(written.days.kids[0].entries).toHaveLength(5);
+    expect(written.days.kids[0].entries.filter((entry: { kids: boolean }) => entry.kids)).toHaveLength(2);
+    expect(written.days.kids[0].entries.filter((entry: { isKids: boolean }) => entry.isKids)).toHaveLength(3);
     expect(
-      written.days.kids[0].entries.filter(
-        (entry: { kids: boolean }) => entry.kids,
-      ),
-    ).toHaveLength(2);
-    expect(
-      written.days.kids[0].entries.filter(
-        (entry: { isKids: boolean }) => entry.isKids,
-      ),
-    ).toHaveLength(3);
-    expect(
-      written.days.kids[0].entries.find(
-        (entry: { title: string }) => entry.title === "Weather Hunters",
-      ),
+      written.days.kids[0].entries.find((entry: { title: string }) => entry.title === "Weather Hunters"),
     ).toMatchObject({ nolaRoot: "WEHU", kids: false, isKids: true });
     expect(result.reusedSavedData).toBe(false);
   });
@@ -160,11 +127,7 @@ describe("main", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    const result = await main(
-      { SCHEDULE_OUTPUT: outputPath },
-      fetchImpl,
-      new Date("2026-07-10T16:00:00Z"),
-    );
+    const result = await main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"));
 
     expect(result.reusedSavedData).toBe(true);
     expect(await readFile(outputPath, "utf8")).toBe(previous);
@@ -178,8 +141,11 @@ describe("main", () => {
     const now = new Date("2032-07-10T16:00:00Z");
     await expect(main({}, fetchImpl, now, write)).resolves.toEqual({ reusedSavedData: false });
     expect(warn).toHaveBeenCalledWith("Schedule sync skipped; current listings are unavailable");
-    for (const env of [{ REQUIRE_FRESH_CONTENT: "1" }, { REQUIRE_FRESH_CONTENT: "0" },
-      { WORKERS_CI: "1", WORKERS_CI_BRANCH: "production" }]) {
+    for (const env of [
+      { REQUIRE_FRESH_CONTENT: "1" },
+      { REQUIRE_FRESH_CONTENT: "0" },
+      { WORKERS_CI: "1", WORKERS_CI_BRANCH: "production" },
+    ]) {
       await expect(main(env, fetchImpl, now, write)).rejects.toThrow(/HTTP 503/);
     }
     expect(write).not.toHaveBeenCalled();
@@ -196,11 +162,7 @@ describe("main", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
 
     await expect(
-      main(
-        { REQUIRE_FRESH_CONTENT: "1", SCHEDULE_OUTPUT: outputPath },
-        fetchImpl,
-        new Date("2026-07-10T16:00:00Z"),
-      ),
+      main({ REQUIRE_FRESH_CONTENT: "1", SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z")),
     ).rejects.toThrow("scheduled refresh requires fresh schedule data");
     expect(await readFile(outputPath, "utf8")).toBe(previous);
     expect(warn).toHaveBeenCalledOnce();
@@ -208,7 +170,10 @@ describe("main", () => {
 
   it.each([
     { name: "invalid JSONP", body: "cb(not valid JSON)" },
-    { name: "empty feed", body: 'cb({"headends":[{"name":"Broadcast","feeds":[{"cid":"4211290e-ce30-49e5-9be1-2c412c5b3278","short_name":"WNJTDT","listings":[]}]}]});' },
+    {
+      name: "empty feed",
+      body: 'cb({"headends":[{"name":"Broadcast","feeds":[{"cid":"4211290e-ce30-49e5-9be1-2c412c5b3278","short_name":"WNJTDT","listings":[]}]}]});',
+    },
   ])("requires fresh data instead of hiding an $name behind a prior bake", async ({ body }) => {
     const outputPath = await tempOutputPath();
     const previous = JSON.stringify(validBakedData());
@@ -216,8 +181,9 @@ describe("main", () => {
     const fetchImpl = vi.fn(async () => response(body)) as unknown as typeof fetch;
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
-    await expect(main({ REQUIRE_FRESH_CONTENT: "1", SCHEDULE_OUTPUT: outputPath }, fetchImpl,
-      new Date("2026-07-10T16:00:00Z"))).rejects.toThrow("scheduled refresh requires fresh schedule data");
+    await expect(
+      main({ REQUIRE_FRESH_CONTENT: "1", SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z")),
+    ).rejects.toThrow("scheduled refresh requires fresh schedule data");
     expect(await readFile(outputPath, "utf8")).toBe(previous);
   });
 
@@ -231,13 +197,9 @@ describe("main", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    await expect(
-      main(
-        { SCHEDULE_OUTPUT: outputPath },
-        fetchImpl,
-        new Date("2026-07-24T16:00:00Z"),
-      ),
-    ).rejects.toThrow("ECONNRESET");
+    await expect(main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-24T16:00:00Z"))).rejects.toThrow(
+      "ECONNRESET",
+    );
     expect(await readFile(outputPath, "utf8")).toBe(previous);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -250,11 +212,7 @@ describe("main", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    const result = await main(
-      { SCHEDULE_OUTPUT: outputPath },
-      fetchImpl,
-      new Date("2026-07-10T16:00:00Z"),
-    );
+    const result = await main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"));
 
     expect(result.reusedSavedData).toBe(true);
     expect(await readFile(outputPath, "utf8")).toBe(previous);
@@ -273,12 +231,7 @@ describe("main", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
 
     await expect(
-      main(
-        { SCHEDULE_OUTPUT: outputPath },
-        fetchImpl,
-        new Date("2026-07-10T16:00:00Z"),
-        writeImpl,
-      ),
+      main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"), writeImpl),
     ).rejects.toThrow("disk full");
     expect(fetchImpl).toHaveBeenCalledTimes(28);
     expect(writeImpl).toHaveBeenCalledOnce();
@@ -290,7 +243,8 @@ describe("main", () => {
     const outputPath = await tempOutputPath();
     const previous = JSON.stringify(validBakedData());
     await writeFile(outputPath, previous, "utf8");
-    const emptyPayload = 'cb({"headends":[{"name":"Broadcast","feeds":[{"cid":"4211290e-ce30-49e5-9be1-2c412c5b3278","short_name":"WNJTDT","listings":[]}]}]});';
+    const emptyPayload =
+      'cb({"headends":[{"name":"Broadcast","feeds":[{"cid":"4211290e-ce30-49e5-9be1-2c412c5b3278","short_name":"WNJTDT","listings":[]}]}]});';
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(response())
@@ -298,11 +252,7 @@ describe("main", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    const result = await main(
-      { SCHEDULE_OUTPUT: outputPath },
-      fetchImpl,
-      new Date("2026-07-10T16:00:00Z"),
-    );
+    const result = await main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"));
 
     expect(result.reusedSavedData).toBe(true);
     expect(await readFile(outputPath, "utf8")).toBe(previous);
@@ -313,13 +263,9 @@ describe("main", () => {
     const fetchImpl = vi.fn(async () => response("upstream down", 503)) as unknown as typeof fetch;
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    await expect(
-      main(
-        { SCHEDULE_OUTPUT: outputPath },
-        fetchImpl,
-        new Date("2026-07-10T16:00:00Z"),
-      ),
-    ).rejects.toThrow(/HTTP 503/);
+    await expect(main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"))).rejects.toThrow(
+      /HTTP 503/,
+    );
   });
 
   it("reuses valid prior data when a response body exceeds the deadline", async () => {
@@ -336,11 +282,13 @@ describe("main", () => {
       requestSignal = init?.signal ?? null;
       markRequestStarted();
       const signal = requestSignal;
-      return new Response(new ReadableStream({
-        start(controller) {
-          signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
-        },
-      }));
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+          },
+        }),
+      );
     }) as unknown as typeof fetch;
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
@@ -365,21 +313,96 @@ describe("main", () => {
 
   it.each([
     ["has fewer than fourteen kids days", (data: ReturnType<typeof validBakedData>) => data.days.kids.pop()],
-    ["has a mismatched day kind", (data: ReturnType<typeof validBakedData>) => { data.days.broadcast[0].kind = "kids"; }],
-    ["has a mismatched day date", (data: ReturnType<typeof validBakedData>) => { data.days.kids[0].date = "2026-07-17"; }],
-    ["has no entries for a day", (data: ReturnType<typeof validBakedData>) => { data.days.broadcast[0].entries = []; }],
-    ["has an invalid entry interval", (data: ReturnType<typeof validBakedData>) => { data.days.broadcast[0].entries[0].endsAt = data.days.broadcast[0].entries[0].startsAt; }],
-    ["has a blank entry title", (data: ReturnType<typeof validBakedData>) => { data.days.kids[0].entries[0].title = " "; }],
-    ["has a mismatched entry feed kind", (data: ReturnType<typeof validBakedData>) => { data.days.kids[0].entries[0].feedKind = "broadcast"; }],
-    ["has no kids classification", (data: ReturnType<typeof validBakedData>) => { Reflect.deleteProperty(data.days.kids[0].entries[0], "kids"); }],
-    ["has overlapping entries", (data: ReturnType<typeof validBakedData>) => { data.days.broadcast[0].entries.push({ ...data.days.broadcast[0].entries[0], title: "Overlap" }); }],
-    ["has no NOLA root field", (data: ReturnType<typeof validBakedData>) => { Reflect.deleteProperty(data.days.broadcast[0].entries[0], "nolaRoot"); }],
-    ["has no program ID field", (data: ReturnType<typeof validBakedData>) => { Reflect.deleteProperty(data.days.broadcast[0].entries[0], "programId"); }],
-    ["has no external program ID field", (data: ReturnType<typeof validBakedData>) => { Reflect.deleteProperty(data.days.broadcast[0].entries[0], "programExternalId"); }],
-    ["has no listing cid field", (data: ReturnType<typeof validBakedData>) => { Reflect.deleteProperty(data.days.broadcast[0].entries[0], "cid"); }],
-    ["has no derived kids classification", (data: ReturnType<typeof validBakedData>) => { Reflect.deleteProperty(data.days.kids[0].entries[0], "isKids"); }],
-    ["has an inconsistent derived kids classification", (data: ReturnType<typeof validBakedData>) => { data.days.kids[0].entries[0].isKids = false; }],
-    ["has a non-boolean broadcast kids annotation", (data: ReturnType<typeof validBakedData>) => { Reflect.set(data.days.broadcast[0].entries[0], "kids", "true"); }],
+    [
+      "has a mismatched day kind",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.broadcast[0].kind = "kids";
+      },
+    ],
+    [
+      "has a mismatched day date",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.kids[0].date = "2026-07-17";
+      },
+    ],
+    [
+      "has no entries for a day",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.broadcast[0].entries = [];
+      },
+    ],
+    [
+      "has an invalid entry interval",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.broadcast[0].entries[0].endsAt = data.days.broadcast[0].entries[0].startsAt;
+      },
+    ],
+    [
+      "has a blank entry title",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.kids[0].entries[0].title = " ";
+      },
+    ],
+    [
+      "has a mismatched entry feed kind",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.kids[0].entries[0].feedKind = "broadcast";
+      },
+    ],
+    [
+      "has no kids classification",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.deleteProperty(data.days.kids[0].entries[0], "kids");
+      },
+    ],
+    [
+      "has overlapping entries",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.broadcast[0].entries.push({ ...data.days.broadcast[0].entries[0], title: "Overlap" });
+      },
+    ],
+    [
+      "has no NOLA root field",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.deleteProperty(data.days.broadcast[0].entries[0], "nolaRoot");
+      },
+    ],
+    [
+      "has no program ID field",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.deleteProperty(data.days.broadcast[0].entries[0], "programId");
+      },
+    ],
+    [
+      "has no external program ID field",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.deleteProperty(data.days.broadcast[0].entries[0], "programExternalId");
+      },
+    ],
+    [
+      "has no listing cid field",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.deleteProperty(data.days.broadcast[0].entries[0], "cid");
+      },
+    ],
+    [
+      "has no derived kids classification",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.deleteProperty(data.days.kids[0].entries[0], "isKids");
+      },
+    ],
+    [
+      "has an inconsistent derived kids classification",
+      (data: ReturnType<typeof validBakedData>) => {
+        data.days.kids[0].entries[0].isKids = false;
+      },
+    ],
+    [
+      "has a non-boolean broadcast kids annotation",
+      (data: ReturnType<typeof validBakedData>) => {
+        Reflect.set(data.days.broadcast[0].entries[0], "kids", "true");
+      },
+    ],
   ])("rejects a failed sync when prior data %s", async (_label, corrupt) => {
     const outputPath = await tempOutputPath();
     const previous = validBakedData();
@@ -390,13 +413,9 @@ describe("main", () => {
     }) as unknown as typeof fetch;
     vi.spyOn(console, "log").mockImplementation(() => {});
 
-    await expect(
-      main(
-        { SCHEDULE_OUTPUT: outputPath },
-        fetchImpl,
-        new Date("2026-07-10T16:00:00Z"),
-      ),
-    ).rejects.toThrow("ECONNRESET");
+    await expect(main({ SCHEDULE_OUTPUT: outputPath }, fetchImpl, new Date("2026-07-10T16:00:00Z"))).rejects.toThrow(
+      "ECONNRESET",
+    );
   });
 });
 
@@ -410,19 +429,14 @@ describe("buildScheduleConfig", () => {
   });
 
   it("accepts a positive integer request timeout", () => {
-    expect(
-      buildScheduleConfig({ SCHEDULE_REQUEST_TIMEOUT_MS: "25" }),
-    ).toMatchObject({ requestTimeoutMs: 25 });
+    expect(buildScheduleConfig({ SCHEDULE_REQUEST_TIMEOUT_MS: "25" })).toMatchObject({ requestTimeoutMs: 25 });
   });
 
-  it.each(["0", "-1", "1.5", "soon", ""])(
-    "rejects an invalid request timeout of %j",
-    (requestTimeout) => {
-      expect(() =>
-        buildScheduleConfig({
-          SCHEDULE_REQUEST_TIMEOUT_MS: requestTimeout,
-        }),
-      ).toThrow(/positive integer/);
-    },
-  );
+  it.each(["0", "-1", "1.5", "soon", ""])("rejects an invalid request timeout of %j", (requestTimeout) => {
+    expect(() =>
+      buildScheduleConfig({
+        SCHEDULE_REQUEST_TIMEOUT_MS: requestTimeout,
+      }),
+    ).toThrow(/positive integer/);
+  });
 });

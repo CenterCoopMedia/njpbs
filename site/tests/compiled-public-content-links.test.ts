@@ -37,18 +37,25 @@ describe.each([
     const expectedBefore = stripsComments ? before.replace(/<!--[\s\S]*?-->/g, "") : before;
     // Preserve the existing compiled article markup apart from the rewritten
     // local Markdown links. This also checks the processor change's scope.
-    const normalize = (value: string) => value.replace(/<br \/>/g, "<br>").replace(/\n\s*\n/g, "\n").trim();
+    const normalize = (value: string) =>
+      value
+        .replace(/<br \/>/g, "<br>")
+        .replace(/\n\s*\n/g, "\n")
+        .trim();
     expect(normalize(html)).toBe(normalize(expectedBefore.replace(/href="([a-z-]+)\.md"/g, 'href="/$1/"')));
     const helpLinks = [...html.matchAll(/href="([^"]+)"/g)]
-      .map(match => match[1]).filter(href => expected.includes(href));
+      .map((match) => match[1])
+      .filter((href) => expected.includes(href));
     expect(helpLinks).toEqual(expected);
     expect(html).not.toMatch(/href="[^"\s]*\.md(?:[#?"])/);
   });
 });
 
 describe.each([
-  ["private preview", privatePreview], ["compiled Post parity", postParityRuntime],
-  ["public runtime", publicRuntime], ["public Page runtime", publicPageTest],
+  ["private preview", privatePreview],
+  ["compiled Post parity", postParityRuntime],
+  ["public runtime", publicRuntime],
+  ["public Page runtime", publicPageTest],
 ])("%s compiled HTML link boundary", (_name, config) => {
   it("loads the shared middleware from the actual configured Astro source directory", async () => {
     const src = new URL(String(config.srcDir).replace(/\/?$/, "/"), new URL("../", import.meta.url));

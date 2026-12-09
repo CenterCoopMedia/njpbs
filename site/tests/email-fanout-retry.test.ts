@@ -6,10 +6,17 @@ import { CLAIM_TTL_MS, RETENTION_MS } from "../worker-fanout/delivery-ledger";
 
 const worker: typeof deployedWorker = {
   email(message, env) {
-    return deployedWorker.email(message, { FANOUT_DESTINATIONS_JSON: JSON.stringify({
-      default: destinationsFor(`social@${ZONE}`), info: destinationsFor(`info@${ZONE}`), engineering: destinationsFor(`engineering@${ZONE}`),
-      programming: destinationsFor(`programming@${ZONE}`), desk: destinationsFor(`desk@${ZONE}`), admin: destinationsFor(`admin@${ZONE}`),
-    }), ...env });
+    return deployedWorker.email(message, {
+      FANOUT_DESTINATIONS_JSON: JSON.stringify({
+        default: destinationsFor(`social@${ZONE}`),
+        info: destinationsFor(`info@${ZONE}`),
+        engineering: destinationsFor(`engineering@${ZONE}`),
+        programming: destinationsFor(`programming@${ZONE}`),
+        desk: destinationsFor(`desk@${ZONE}`),
+        admin: destinationsFor(`admin@${ZONE}`),
+      }),
+      ...env,
+    });
   },
 };
 
@@ -19,12 +26,24 @@ function fakeObject() {
   let queue: Promise<unknown> = Promise.resolve();
   const state = {
     storage: {
-      async get<T>(key: string) { return structuredClone(records.get(key)) as T | undefined; },
-      async put(key: string, value: unknown) { records.set(key, structuredClone(value)); },
-      async delete(key: string) { return records.delete(key); },
-      async deleteAll() { records.clear(); },
-      async getAlarm() { return alarm; },
-      async setAlarm(value: number) { alarm = value; },
+      async get<T>(key: string) {
+        return structuredClone(records.get(key)) as T | undefined;
+      },
+      async put(key: string, value: unknown) {
+        records.set(key, structuredClone(value));
+      },
+      async delete(key: string) {
+        return records.delete(key);
+      },
+      async deleteAll() {
+        records.clear();
+      },
+      async getAlarm() {
+        return alarm;
+      },
+      async setAlarm(value: number) {
+        alarm = value;
+      },
     },
     blockConcurrencyWhile<T>(run: () => Promise<T>): Promise<T> {
       const result = queue.then(run);
@@ -48,12 +67,7 @@ function fakeNamespace() {
   return { objects, env: { FANOUT_DELIVERIES: namespace } };
 }
 const recipients = destinationsFor(`social@${ZONE}`);
-const infoRecipients = [
-  "editor-a@example.org",
-  "njpbs@montclair.edu",
-  "editor-b@example.org",
-  "editor-d@example.org",
-];
+const infoRecipients = ["editor-a@example.org", "njpbs@montclair.edu", "editor-b@example.org", "editor-d@example.org"];
 function message(
   forward: (destination: string) => Promise<unknown> = async () => {},
   id: string | null = "<incident-2160@example.test>",
@@ -62,7 +76,10 @@ function message(
 ) {
   return { to, from, headers: new Headers(id === null ? {} : { "Message-ID": id }), forward: vi.fn(forward) };
 }
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 describe("fanout retries", () => {
   it("retries only the Gmail 421 leg, then skips a completed replay", async () => {
@@ -77,9 +94,7 @@ describe("fanout retries", () => {
     });
     await expect(worker.email(first, env)).rejects.toThrow("1 destination(s)");
     expect(first.forward.mock.calls.flat()).toEqual(recipients);
-    expect(log.mock.calls).toEqual([
-      [`njpbs-fanout: alias=social@${ZONE} destination=2/4 category=temporary`],
-    ]);
+    expect(log.mock.calls).toEqual([[`njpbs-fanout: alias=social@${ZONE} destination=2/4 category=temporary`]]);
     const object = [...objects.values()][0];
     object.ledger = new FanoutDeliveryLedger(object.state); // cold object, same storage
     const second = message();
@@ -117,7 +132,9 @@ describe("fanout retries", () => {
   it("keeps every rejected forward pending, including opaque errors", async () => {
     const { env } = fakeNamespace();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const first = message(async () => { throw new Error("unverified private@example.test"); });
+    const first = message(async () => {
+      throw new Error("unverified private@example.test");
+    });
     await expect(worker.email(first, env)).rejects.toThrow("4 destination(s)");
     const retry = message();
     await worker.email(retry, env);
@@ -129,10 +146,17 @@ describe("fanout retries", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     let release!: () => void;
     let started!: () => void;
-    const entered = new Promise<void>((resolve) => { started = resolve; });
-    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const entered = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const first = message(async (destination) => {
-      if (destination === recipients[0]) { started(); await pending; }
+      if (destination === recipients[0]) {
+        started();
+        await pending;
+      }
     });
     const firstRun = worker.email(first, env);
     await entered;
@@ -152,7 +176,9 @@ describe("fanout retries", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const gate = () => {
       let resolve!: () => void;
-      const promise = new Promise<void>((done) => { resolve = done; });
+      const promise = new Promise<void>((done) => {
+        resolve = done;
+      });
       return { promise, resolve };
     };
     const enteredFirst = gate();
@@ -160,12 +186,18 @@ describe("fanout retries", () => {
     const enteredSecond = gate();
     const releaseSecond = gate();
     const first = message(async (destination) => {
-      if (destination === recipients[0]) { enteredFirst.resolve(); await releaseFirst.promise; }
+      if (destination === recipients[0]) {
+        enteredFirst.resolve();
+        await releaseFirst.promise;
+      }
     });
     const firstRun = worker.email(first, env).catch((error: unknown) => error);
     await enteredFirst.promise;
     const second = message(async (destination) => {
-      if (destination === recipients[1]) { enteredSecond.resolve(); await releaseSecond.promise; }
+      if (destination === recipients[1]) {
+        enteredSecond.resolve();
+        await releaseSecond.promise;
+      }
     });
     const secondRun = worker.email(second, env);
     await enteredSecond.promise;
@@ -182,7 +214,11 @@ describe("fanout retries", () => {
     await expect(worker.email(missing)).rejects.toThrow();
     expect(missing.forward).not.toHaveBeenCalled();
     const { env } = fakeNamespace();
-    env.FANOUT_DELIVERIES.get = () => ({ fetch: async () => { throw new Error("private storage detail"); } });
+    env.FANOUT_DELIVERIES.get = () => ({
+      fetch: async () => {
+        throw new Error("private storage detail");
+      },
+    });
     const unavailable = message();
     await expect(worker.email(unavailable, env)).rejects.toThrow("4 destination(s)");
     expect(unavailable.forward).not.toHaveBeenCalled();
@@ -225,8 +261,9 @@ describe("fanout retries", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const first = message(async (destination) => {
       if (destination === recipients[0]) {
-        vi.spyOn([...objects.values()][0].state.storage, "put")
-          .mockRejectedValueOnce(new Error("temporary receipt outage"));
+        vi.spyOn([...objects.values()][0].state.storage, "put").mockRejectedValueOnce(
+          new Error("temporary receipt outage"),
+        );
       }
     });
     await expect(worker.email(first, env)).resolves.toBeUndefined();
@@ -259,7 +296,8 @@ describe("durable claim recovery", () => {
   const secondToken = "22222222-2222-4222-8222-222222222222";
   function request(operation: string, token: string) {
     return new Request("https://ledger/", {
-      method: "POST", body: JSON.stringify({ operation, destination: key, token }),
+      method: "POST",
+      body: JSON.stringify({ operation, destination: key, token }),
     });
   }
 
@@ -288,7 +326,9 @@ describe("durable claim recovery", () => {
     const { env } = fakeNamespace();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const fail = async () => { throw new Error("421 secret-subject private-destination@example.test\nextra log"); };
+    const fail = async () => {
+      throw new Error("421 secret-subject private-destination@example.test\nextra log");
+    };
     await expect(worker.email(message(fail, undefined, `social+private-tag@${ZONE}`), env)).rejects.toThrow();
     await expect(worker.email(message(fail, undefined, "private-person@foreign.test"), env)).rejects.toThrow();
     expect(log).toHaveBeenCalledTimes(8);
@@ -335,15 +375,17 @@ describe("identity and retention limits", () => {
     let loseOneResponse = true;
     env.FANOUT_DELIVERIES.get = (id: string) => {
       const object = get(id);
-      return { async fetch(request: Request) {
-        const { operation } = await request.clone().json() as { operation: string };
-        const response = await object.fetch(request);
-        if (operation === "accept" && loseOneResponse) {
-          loseOneResponse = false;
-          throw new Error("lost response after commit");
-        }
-        return response;
-      } };
+      return {
+        async fetch(request: Request) {
+          const { operation } = (await request.clone().json()) as { operation: string };
+          const response = await object.fetch(request);
+          if (operation === "accept" && loseOneResponse) {
+            loseOneResponse = false;
+            throw new Error("lost response after commit");
+          }
+          return response;
+        },
+      };
     };
     const incoming = message();
     await expect(worker.email(incoming, env)).resolves.toBeUndefined();

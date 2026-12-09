@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const readSource = (relative: string) =>
-  readFileSync(new URL(relative, import.meta.url), "utf8");
+const readSource = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 describe("the public Posts index", () => {
   it("keeps the fallback lockup white with PBS-blue counterforms", () => {

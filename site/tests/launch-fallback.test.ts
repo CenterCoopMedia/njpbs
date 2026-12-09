@@ -16,8 +16,7 @@ import {
   pbsVideoUrl,
 } from "../src/data/launch-fallback";
 
-const readSource = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const readSource = (relativePath: string) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 const wikiRoot = join(process.cwd(), "..", "wiki");
 
 const listMarkdownFiles = (dir: string): string[] =>
@@ -86,7 +85,6 @@ describe("launchUtilityLinks", () => {
       }),
     );
   });
-
 });
 
 describe("public homepage section order", () => {
@@ -123,16 +121,7 @@ describe("launchFallbackPages", () => {
     const fallbackRouteSlugs = launchFallbackRoutePages.map((page) => page.slug).sort();
 
     expect(launchFallbackPages.schedule).toBeDefined();
-    expect(fallbackRouteSlugs).toEqual([
-      "about",
-      "donate",
-      "give",
-      "kids",
-      "live",
-      "passport",
-      "support",
-      "watch",
-    ]);
+    expect(fallbackRouteSlugs).toEqual(["about", "donate", "give", "kids", "live", "passport", "support", "watch"]);
     expect(fallbackRouteSlugs).not.toContain("schedule");
     expect(catchAllRoute).toContain("launchFallbackRoutePages");
     expect(catchAllRoute).not.toContain("Object.values(launchFallbackPages)");
@@ -143,19 +132,13 @@ describe("launchFallbackPages", () => {
   it("keeps public wiki handoff facts in post-cutover tense", () => {
     const wikiText = publicWikiSources().join("\n\n");
 
-    expect(wikiText).not.toContain(
-      "planned, subject to contract execution and legislative review",
-    );
+    expect(wikiText).not.toContain("planned, subject to contract execution and legislative review");
     expect(wikiText).not.toContain(
       "subject to execution of the State–MSU contract and the Legislature's 15-day review",
     );
-    expect(wikiText).not.toContain(
-      "Operation starts:** July 1, 2026 — planned, and contingent",
-    );
+    expect(wikiText).not.toContain("Operation starts:** July 1, 2026 — planned, and contingent");
     expect(wikiText).not.toContain("set to begin operating on July 1, 2026 — subject");
-    expect(wikiText).not.toContain(
-      "to begin operating them on **July 1, 2026**, subject",
-    );
+    expect(wikiText).not.toContain("to begin operating them on **July 1, 2026**, subject");
     expect(wikiText).not.toContain("planned; subject to contract execution");
     expect(wikiText).not.toContain("set to stop operating");
     expect(wikiText).not.toContain("incoming operator");
@@ -167,27 +150,19 @@ describe("launchFallbackPages", () => {
 
     expect(about.title).toBe("About NJ PBS");
     expect(about.description).toContain("Montclair State University's new role");
-    expect(publicSubpage).toContain(
-      "As of July 1, 2026, Montclair State University is the new operator of NJ PBS.",
-    );
+    expect(publicSubpage).toContain("As of July 1, 2026, Montclair State University is the new operator of NJ PBS.");
     expect(publicSubpage).toContain('heading: "Montclair\'s role"');
     expect(publicSubpage).toContain(
       "NJ PBS is housed at the College of Communication and Media at Montclair State University.",
     );
-    expect(publicSubpage).toContain(
-      "WNET operated NJ PBS from July 1, 2011, through June 30, 2026.",
-    );
+    expect(publicSubpage).toContain("WNET operated NJ PBS from July 1, 2011, through June 30, 2026.");
     expect(publicSubpage).not.toContain("if it is finalized");
     expect(publicSubpage).not.toContain("The change is planned for July 1, 2026");
     expect(publicSubpage).not.toContain("moving toward new operations");
   });
 
   it("publishes the accepted FAQ and contact pages as public root articles", () => {
-    expect(launchArticlePageSlugs).toEqual([
-      ...launchCompliancePageSlugs,
-      "contact",
-      "faq",
-    ]);
+    expect(launchArticlePageSlugs).toEqual([...launchCompliancePageSlugs, "contact", "faq"]);
   });
 
   it("stages local destinations for the cutover subdomain redirects", () => {
@@ -319,9 +294,7 @@ describe("public launch copy", () => {
     expect(route).toMatch(
       /path\s*!==\s*cmsEntry\.data\.path\s*\?\s*\{\s*redirectTo:\s*cmsEntry\.data\.path\s*\}\s*:\s*\{\s*\}/,
     );
-    expect(route).toMatch(
-      /const noindex\s*=\s*[^;]*page\?\.slug === "donate"[^;]*;/,
-    );
+    expect(route).toMatch(/const noindex\s*=\s*[^;]*page\?\.slug === "donate"[^;]*;/);
   });
 
   it("uses the static branded hero without the retired particle atmosphere", () => {
@@ -426,9 +399,7 @@ describe("public launch copy", () => {
     expect(route).toContain('import PublicSiteLayout from "../layouts/PublicSiteLayout.astro"');
     expect(route).toContain('import PublicSubpage from "../components/PublicSubpage.astro"');
     expect(route).toContain('import PublicArticle from "../components/PublicArticle.astro"');
-    expect(route).toContain(
-      'const preview = cmsEntry?.data.contentMode === "draft";',
-    );
+    expect(route).toContain('const preview = cmsEntry?.data.contentMode === "draft";');
     expect(route).toContain("preview={preview}");
     expect(route).not.toContain("routePrefix");
     expect(route).not.toContain("LaunchLayout");
@@ -475,17 +446,15 @@ describe("public launch copy", () => {
     expect(source).toContain("page.destinationCards");
     expect(source).toContain("public-page--wide-cards");
     expect(source).toContain("public-page__cards--four");
-    expect(styles).toMatch(
-      /\.public-page--wide-cards \.public-page__body\s*\{[\s\S]*?grid-template-columns:\s*1fr;/,
-    );
+    expect(styles).toMatch(/\.public-page--wide-cards \.public-page__body\s*\{[\s\S]*?grid-template-columns:\s*1fr;/);
     expect(styles).toMatch(
       /\.public-page__cards--four\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);/,
     );
-    expect(styles).toMatch(
-      /\.public-page__copy\s*\{[^}]*width:\s*100%;/,
-    );
+    expect(styles).toMatch(/\.public-page__copy\s*\{[^}]*width:\s*100%;/);
     expect(styles).not.toMatch(/\.public-page--wide-cards \.public-page__copy\s*\{[^}]*max-width:/);
-    expect(styles).not.toMatch(/\.public-page--with-player\.public-page--wide-cards \.public-page__copy\s*\{[^}]*max-width:/);
+    expect(styles).not.toMatch(
+      /\.public-page--with-player\.public-page--wide-cards \.public-page__copy\s*\{[^}]*max-width:/,
+    );
   });
 
   it("gives the Kids page an on-site NJ PBS broadcast path (issue #287)", () => {
@@ -512,9 +481,7 @@ describe("public launch copy", () => {
       readSource("../../packages/content-core/src/cms-settings.ts"),
     ].join("\n");
 
-    expect(layout).toContain(
-      "https://montclair.wd1.myworkdayjobs.com/en-US/JobOpportunities/?q=PBS",
-    );
+    expect(layout).toContain("https://montclair.wd1.myworkdayjobs.com/en-US/JobOpportunities/?q=PBS");
     expect(layout).not.toContain("<h2>Connect</h2>");
     expect(layout).not.toContain('class="foot-connect"');
     expect(layout).not.toContain("Ways to give");
@@ -564,9 +531,7 @@ describe("public launch copy", () => {
     expect(styles).toContain(".public-page--with-player .public-page__body");
     expect(styles).toContain(".public-page--with-player .public-page__player");
     expect(source).toContain("<iframe");
-    expect(source).toContain(
-      'allow="geolocation; encrypted-media"',
-    );
+    expect(source).toContain('allow="geolocation; encrypted-media"');
     expect(source).toContain("pbsLivestreamEmbedUrl");
   });
 
@@ -577,16 +542,21 @@ describe("public launch copy", () => {
       readSource("../src/layouts/PublicSiteLayout.astro"),
     ].join("\n");
 
-    const footerLinks = resolveSiteNavigation(undefined, { postsIndexEnabled: true })
-      .footer.flatMap(({ links }) => links);
-    expect(footerLinks).toContainEqual(expect.objectContaining({
-      label: "Contact",
-      href: "/contact/",
-      opensInNewTab: false,
-    }));
+    const footerLinks = resolveSiteNavigation(undefined, { postsIndexEnabled: true }).footer.flatMap(
+      ({ links }) => links,
+    );
+    expect(footerLinks).toContainEqual(
+      expect.objectContaining({
+        label: "Contact",
+        href: "/contact/",
+        opensInNewTab: false,
+      }),
+    );
     expect(source).toContain('href: "/contact/"');
     expect(source).not.toContain('{ href: "mailto:njpbs@montclair.edu", label: "Contact"');
-    expect(source).not.toContain('title: "Contact NJ PBS",\\n        description: "Reach the station team with membership or site questions.",\\n        href: "mailto:njpbs@montclair.edu"');
+    expect(source).not.toContain(
+      'title: "Contact NJ PBS",\\n        description: "Reach the station team with membership or site questions.",\\n        href: "mailto:njpbs@montclair.edu"',
+    );
   });
 });
 

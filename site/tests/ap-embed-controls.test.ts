@@ -4,12 +4,16 @@ import { installApEmbedControls } from "../../packages/content-core/src/ap-embed
 const origin = "https://interactives.apelections.org";
 const url = `${origin}/election-results/customers/layouts/organization-layouts/published/111593/37217.html`;
 let dispose = () => {};
-afterEach(() => { dispose(); vi.restoreAllMocks(); document.body.innerHTML = ""; });
+afterEach(() => {
+  dispose();
+  vi.restoreAllMocks();
+  document.body.innerHTML = "";
+});
 
 function mount() {
   document.body.innerHTML = `<iframe srcdoc="AP fixture" class="election-map__frame" src="${url}" height="1200" style="--ap-map-mobile-height:1700px"></iframe><iframe srcdoc="AP fixture" class="election-map__frame" src="${url.replace("37217", "41950")}" height="900"></iframe>`;
   const frames = Array.from(document.querySelectorAll("iframe"));
-  frames.forEach(frame => vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {}));
+  frames.forEach((frame) => vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => {}));
   dispose = installApEmbedControls(window);
   return frames;
 }
@@ -35,12 +39,20 @@ describe("AP layout message protocol", () => {
   it("requires both the exact AP origin and the registered source window", () => {
     const [first] = mount();
     send(first, { type: "embed-size", height: 700 }, `${origin}.example.test`);
-    window.dispatchEvent(new MessageEvent("message", { source: window, origin, data: { type: "embed-size", height: 700 } }));
+    window.dispatchEvent(
+      new MessageEvent("message", { source: window, origin, data: { type: "embed-size", height: 700 } }),
+    );
     expect(first.style.height).toBe("");
     expect(first.scrolling).not.toBe("no");
   });
 
-  it.each([null, "919", {}, { type: "other", height: 919 }, ...["919", NaN, Infinity, -1, 0, 20_001].map(height => ({ type: "embed-size", height }))])("keeps the authored fallback for malformed or unsafe size messages: %j", data => {
+  it.each([
+    null,
+    "919",
+    {},
+    { type: "other", height: 919 },
+    ...["919", NaN, Infinity, -1, 0, 20_001].map((height) => ({ type: "embed-size", height })),
+  ])("keeps the authored fallback for malformed or unsafe size messages: %j", (data) => {
     const [first] = mount();
     send(first, data);
     expect(first.style.height).toBe("");

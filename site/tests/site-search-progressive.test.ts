@@ -72,9 +72,7 @@ describe("progressive public search", () => {
     );
     const { root, input, form } = mount();
     input.value = "first";
-    form.dispatchEvent(
-      new Event("submit", { bubbles: true, cancelable: true }),
-    );
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
     expect(root.querySelector("ol")?.textContent).toContain("Keyword first");
     expect(mocks.meaning).toHaveBeenCalledWith("first");
@@ -103,14 +101,10 @@ describe("progressive public search", () => {
     ]);
     const { root, input, form } = mount();
     input.value = "topic";
-    form.dispatchEvent(
-      new Event("submit", { bubbles: true, cancelable: true }),
-    );
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
     expect(root.querySelector("ol")?.textContent).toContain("Related result");
-    expect(root.querySelector(".search-status")?.textContent).toContain(
-      "Keyword search is unavailable",
-    );
+    expect(root.querySelector(".search-status")?.textContent).toContain("Keyword search is unavailable");
   });
   it("records a submitted zero-result keyword query once, but not live typing", async () => {
     mocks.keyword.mockResolvedValue({ results: [] });
@@ -128,7 +122,12 @@ describe("progressive public search", () => {
   });
   it("does not record a stale keyword lookup", async () => {
     let resolve!: (value: { results: unknown[] }) => void;
-    mocks.keyword.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    mocks.keyword.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
     const { input, form } = mount();
     input.value = "first";
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -154,7 +153,12 @@ describe("progressive public search", () => {
   });
   it("keeps a submitted event when the meaning model becomes ready during Pagefind", async () => {
     let resolve!: (value: { results: unknown[] }) => void;
-    mocks.keyword.mockImplementation(() => new Promise((done) => { resolve = done; }));
+    mocks.keyword.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
     mocks.ready = false;
     mocks.meaning.mockResolvedValue([]);
     const { input, form } = mount();
@@ -181,15 +185,24 @@ describe("progressive public search", () => {
 
   it("browses programs without search words and combines program and genre filters", async () => {
     mocks.keyword.mockImplementation(async (_term, options) => ({
-      results: options?.filters?.show === "News: NJ, today" && options?.filters?.genre !== "Arts"
-        ? [{ data: async () => ({ url: "/programs/news/", meta: { title: "News: NJ, today" }, excerpt: "Local reporting" }) }]
-        : [],
+      results:
+        options?.filters?.show === "News: NJ, today" && options?.filters?.genre !== "Arts"
+          ? [
+              {
+                data: async () => ({
+                  url: "/programs/news/",
+                  meta: { title: "News: NJ, today" },
+                  excerpt: "Local reporting",
+                }),
+              },
+            ]
+          : [],
     }));
     mocks.meaning.mockResolvedValue([{ url: "/unrelated/", title: "Unrelated", text: "Outside filter" }]);
     const { root, program, genre } = mount();
     await settle();
     expect(program.disabled).toBe(false);
-    expect([...program.options].map(option => option.value)).toEqual(["", "Arts NJ", "News: NJ, today"]);
+    expect([...program.options].map((option) => option.value)).toEqual(["", "Arts NJ", "News: NJ, today"]);
     program.value = "News: NJ, today";
     program.dispatchEvent(new Event("change"));
     await settle();
@@ -205,7 +218,12 @@ describe("progressive public search", () => {
 
   it("rejects late meaning matches after a facet change and resets both filters", async () => {
     let resolveMeaning!: (value: unknown[]) => void;
-    mocks.meaning.mockImplementation(() => new Promise(done => { resolveMeaning = done; }));
+    mocks.meaning.mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolveMeaning = done;
+        }),
+    );
     const { root, input, form, program, genre } = mount();
     await settle();
     input.value = "news";
@@ -253,12 +271,18 @@ describe("progressive public search", () => {
   it("keeps archive browsing, search and keyboard pagination within the filtered corpus", async () => {
     mocks.filters.mockResolvedValue({
       archive: { [SPOTLIGHT_ARCHIVE_LABEL]: 11 },
-      "archive-topic": { Transit: 11 }, "archive-year": { 2012: 11 },
+      "archive-topic": { Transit: 11 },
+      "archive-year": { 2012: 11 },
     });
-    mocks.keyword.mockResolvedValue({ results: Array.from({ length: 11 }, (_item, index) => ({
-      data: async () => ({ url: `/posts/archive-fixture-${index + 1}/`, excerpt: "Archive reporting",
-        meta: { title: `Archive fixture ${index + 1}`, archive: SPOTLIGHT_ARCHIVE_LABEL, archiveDate: "2012-02-29" } }),
-    })) });
+    mocks.keyword.mockResolvedValue({
+      results: Array.from({ length: 11 }, (_item, index) => ({
+        data: async () => ({
+          url: `/posts/archive-fixture-${index + 1}/`,
+          excerpt: "Archive reporting",
+          meta: { title: `Archive fixture ${index + 1}`, archive: SPOTLIGHT_ARCHIVE_LABEL, archiveDate: "2012-02-29" },
+        }),
+      })),
+    });
     document.body.innerHTML = `
       <section data-archive-search><form><input><fieldset data-search-filters hidden>
       <select data-search-filter="archive-topic" disabled><option value="">All topics</option></select>

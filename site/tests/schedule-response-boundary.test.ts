@@ -1,26 +1,14 @@
 // @vitest-environment node
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import {
-  createServer,
-  type RequestListener,
-  type Server,
-  type ServerResponse,
-} from "node:http";
+import { createServer, type RequestListener, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  buildScheduleConfig,
-  fetchTvssDay,
-  main,
-} from "../scripts/sync-schedule.mjs";
+import { buildScheduleConfig, fetchTvssDay, main } from "../scripts/sync-schedule.mjs";
 
-const fixture = await readFile(
-  new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url),
-  "utf8",
-);
+const fixture = await readFile(new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url), "utf8");
 const byteLimit = 2 * 1024 * 1024;
 const now = new Date("2026-07-10T16:00:00Z");
 const servers: Server[] = [];
@@ -32,8 +20,7 @@ async function serve(handler: RequestListener) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("Missing server address");
+  if (!address || typeof address === "string") throw new Error("Missing server address");
   return `http://127.0.0.1:${address.port}/`;
 }
 
@@ -58,27 +45,16 @@ afterEach(async () => {
         }),
     ),
   );
-  await Promise.all(
-    directories
-      .splice(0)
-      .map((directory) => rm(directory, { recursive: true, force: true })),
-  );
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe("Schedule response HTTP boundary", () => {
   it.each(["broadcast", "kids"])(
     "accepts %s JSONP at the byte limit with UTF-8 and a byte order mark",
     async (kind) => {
-      const body = padded(
-        "\uFEFF" + fixture.replaceAll("Gods of Tennis", "Café tennis"),
-        byteLimit,
-      );
+      const body = padded("\uFEFF" + fixture.replaceAll("Gods of Tennis", "Café tennis"), byteLimit);
       const url = await serve((_request, response) => response.end(body));
-      const result = await fetchTvssDay(
-        buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }),
-        "2026-07-10",
-        kind,
-      );
+      const result = await fetchTvssDay(buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }), "2026-07-10", kind);
 
       expect(result.entries).toHaveLength(5);
       expect(result.entries[0].title).toBe("Café tennis");
@@ -86,29 +62,22 @@ describe("Schedule response HTTP boundary", () => {
     },
   );
 
-  it.each(["declared", "chunked", "gzip"])(
-    "rejects oversized %s JSONP before parsing",
-    async (encoding) => {
-      const body = padded(fixture, byteLimit + 1);
-      const url = await serve((_request, response) => {
-        if (encoding === "gzip") {
-          response.setHeader("Content-Encoding", "gzip");
-          response.end(gzipSync(body));
-        } else if (encoding === "chunked") {
-          response.write(body.slice(0, 1024));
-          response.end(body.slice(1024));
-        } else response.end(body);
-      });
+  it.each(["declared", "chunked", "gzip"])("rejects oversized %s JSONP before parsing", async (encoding) => {
+    const body = padded(fixture, byteLimit + 1);
+    const url = await serve((_request, response) => {
+      if (encoding === "gzip") {
+        response.setHeader("Content-Encoding", "gzip");
+        response.end(gzipSync(body));
+      } else if (encoding === "chunked") {
+        response.write(body.slice(0, 1024));
+        response.end(body.slice(1024));
+      } else response.end(body);
+    });
 
-      await expect(
-        fetchTvssDay(
-          buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }),
-          "2026-07-10",
-          "broadcast",
-        ),
-      ).rejects.toThrow(/byte limit/i);
-    },
-  );
+    await expect(
+      fetchTvssDay(buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }), "2026-07-10", "broadcast"),
+    ).rejects.toThrow(/byte limit/i);
+  });
 
   it.each(["declared", "chunked", "http error"])(
     "closes an unfinished %s response without waiting for EOF",
@@ -122,8 +91,7 @@ describe("Schedule response HTTP boundary", () => {
         if (kind === "declared") {
           response.writeHead(200, { "Content-Length": byteLimit + 1 });
           response.flushHeaders();
-        } else if (kind === "chunked")
-          response.write(padded(fixture, byteLimit + 1));
+        } else if (kind === "chunked") response.write(padded(fixture, byteLimit + 1));
         else {
           response.writeHead(503);
           response.flushHeaders();
@@ -131,63 +99,56 @@ describe("Schedule response HTTP boundary", () => {
       });
 
       await expect(
-        fetchTvssDay(
-          buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }),
-          "2026-07-10",
-          "broadcast",
-        ),
+        fetchTvssDay(buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }), "2026-07-10", "broadcast"),
       ).rejects.toThrow(kind === "http error" ? /HTTP 503/ : /byte limit/i);
       await closed;
     },
   );
 
-  it.each(["headers", "body"])(
-    "keeps the fifteen-second total deadline for stalled %s",
-    async (stage) => {
-      let requestReceived!: () => void;
-      const received = new Promise<void>((resolve) => {
-        requestReceived = resolve;
-      });
-      let upstreamResponse!: ServerResponse;
-      const url = await serve((_request, response) => {
-        upstreamResponse = response;
-        requestReceived();
-      });
-      let responseReceived!: () => void;
-      const headers = new Promise<void>((resolve) => {
-        responseReceived = resolve;
-      });
-      const fetchImpl: typeof fetch = async (input, options) => {
-        const response = await fetch(input, options);
-        responseReceived();
-        return response;
-      };
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-      const result = fetchTvssDay(
-        buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }),
-        "2026-07-10",
-        "broadcast",
-        fetchImpl,
-      ).then(
-        () => "completed",
-        (error: Error) => error.message,
-      );
-      let settled = false;
-      void result.then(() => {
-        settled = true;
-      });
-      await received;
-      await vi.advanceTimersByTimeAsync(10_000);
-      if (stage === "body") {
-        upstreamResponse.write("cb(");
-        await headers;
-      }
-      await vi.advanceTimersByTimeAsync(4_999);
-      expect(settled).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      await expect(result).resolves.toMatch(/timed out after 15000ms/);
-    },
-  );
+  it.each(["headers", "body"])("keeps the fifteen-second total deadline for stalled %s", async (stage) => {
+    let requestReceived!: () => void;
+    const received = new Promise<void>((resolve) => {
+      requestReceived = resolve;
+    });
+    let upstreamResponse!: ServerResponse;
+    const url = await serve((_request, response) => {
+      upstreamResponse = response;
+      requestReceived();
+    });
+    let responseReceived!: () => void;
+    const headers = new Promise<void>((resolve) => {
+      responseReceived = resolve;
+    });
+    const fetchImpl: typeof fetch = async (input, options) => {
+      const response = await fetch(input, options);
+      responseReceived();
+      return response;
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const result = fetchTvssDay(
+      buildScheduleConfig({ SCHEDULE_FEED_BASE_URL: url }),
+      "2026-07-10",
+      "broadcast",
+      fetchImpl,
+    ).then(
+      () => "completed",
+      (error: Error) => error.message,
+    );
+    let settled = false;
+    void result.then(() => {
+      settled = true;
+    });
+    await received;
+    await vi.advanceTimersByTimeAsync(10_000);
+    if (stage === "body") {
+      upstreamResponse.write("cb(");
+      await headers;
+    }
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toMatch(/timed out after 15000ms/);
+  });
 
   it.each([false, true])(
     "leaves a valid saved bake unchanged on oversized input, fresh required: %s",
@@ -207,10 +168,7 @@ describe("Schedule response HTTP boundary", () => {
         fetch,
         new Date("2026-07-10T17:00:00Z"),
       );
-      if (fresh)
-        await expect(result).rejects.toThrow(
-          "scheduled refresh requires fresh schedule data",
-        );
+      if (fresh) await expect(result).rejects.toThrow("scheduled refresh requires fresh schedule data");
       else await expect(result).resolves.toEqual({ reusedSavedData: true });
       expect(await readFile(output, "utf8")).toBe(saved);
     },
@@ -220,17 +178,11 @@ describe("Schedule response HTTP boundary", () => {
     const directory = await mkdtemp(path.join(tmpdir(), "schedule-bounds-"));
     directories.push(directory);
     const output = path.join(directory, "schedule.json");
-    const url = await serve((_request, response) =>
-      response.end(padded(fixture, byteLimit + 1)),
-    );
+    const url = await serve((_request, response) => response.end(padded(fixture, byteLimit + 1)));
 
-    await expect(
-      main(
-        { SCHEDULE_OUTPUT: output, SCHEDULE_FEED_BASE_URL: url },
-        fetch,
-        now,
-      ),
-    ).rejects.toThrow(/byte limit/i);
+    await expect(main({ SCHEDULE_OUTPUT: output, SCHEDULE_FEED_BASE_URL: url }, fetch, now)).rejects.toThrow(
+      /byte limit/i,
+    );
     await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

@@ -57,9 +57,7 @@ describe("the CommonJS mirror matches the canonical core", () => {
       expect(cjs.mintablePostSlugRoot(title)).toBe(ts.mintablePostSlugRoot(title));
       for (const attempt of [1, 2, 3, 17, 9999]) {
         const root = ts.mintablePostSlugRoot(title);
-        expect(cjs.postSlugCandidate(root, attempt)).toBe(
-          ts.postSlugCandidate(root, attempt),
-        );
+        expect(cjs.postSlugCandidate(root, attempt)).toBe(ts.postSlugCandidate(root, attempt));
       }
     }
   });
@@ -81,9 +79,7 @@ describe("the CommonJS mirror matches the canonical core", () => {
     ];
     for (const value of cases) {
       expect(cjs.isMintablePostSlug(value)).toBe(ts.isMintablePostSlug(value));
-      expect(cjs.isServerMintableSlugShape(value)).toBe(
-        ts.isServerMintableSlugShape(value),
-      );
+      expect(cjs.isServerMintableSlugShape(value)).toBe(ts.isServerMintableSlugShape(value));
     }
   });
 });
@@ -106,9 +102,7 @@ describe("mintable implies routable", () => {
   it("keeps every minted candidate inside the mint bound", () => {
     const root = ts.mintablePostSlugRoot("Trenton ".repeat(40));
     for (const attempt of [1, 2, 1000, 10_000]) {
-      expect(ts.postSlugCandidate(root, attempt).length).toBeLessThanOrEqual(
-        ts.POST_SLUG_MAX,
-      );
+      expect(ts.postSlugCandidate(root, attempt).length).toBeLessThanOrEqual(ts.POST_SLUG_MAX);
     }
   });
 
@@ -145,15 +139,7 @@ describe("the build accepts what the old writer already stored", () => {
   });
 
   it("still refuses what genuinely cannot be a route", () => {
-    for (const unsafe of [
-      "",
-      "has/slash",
-      "../escape",
-      "Trenton",
-      "two--hyphens",
-      "-leading",
-      "trailing-",
-    ]) {
+    for (const unsafe of ["", "has/slash", "../escape", "Trenton", "two--hyphens", "-leading", "trailing-"]) {
       expect(isPublicContentSlug(unsafe)).toBe(false);
     }
   });

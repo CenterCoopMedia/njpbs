@@ -9,7 +9,10 @@ export async function renderDonationDocument(html: string, signal: DonatePortalS
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const requireRuntime = createRequire(resolve(root, "tests/public-post-runtime/package.json"));
   const { Miniflare, Response: WorkerResponse } = requireRuntime("miniflare");
-  const bundle = await build({ stdin: { resolveDir: root, contents: `
+  const bundle = await build({
+    stdin: {
+      resolveDir: root,
+      contents: `
     import { serveDonationDocument, createDonationHealthReader } from './workers/src/public-donation-fallback.ts';
     const readHealth = createDonationHealthReader("fixture");
     export default { async fetch(request) {
@@ -30,18 +33,46 @@ export async function renderDonationDocument(html: string, signal: DonatePortalS
       await pending[0];
       return serveDonationDocument(target, serve, readHealth, ctx);
     } };
-  ` }, bundle: true, write: false, format: "esm" });
-  const worker = new Miniflare({ workers: [{ config: { name: "donation-fallback", type: "worker",
-    compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
-      "index.js": { type: "esm", contents: bundle.outputFiles[0].text },
-    } } }, dev: { outboundService: { type: "fetcher", handler: (request: Request) => {
-      if (request.url !== "https://us-central1-fixture.cloudfunctions.net/donationHealth" ||
-          request.method !== "GET" || request.headers.has("cookie") || request.headers.has("authorization")) {
-        throw new Error("Unexpected donation-health request");
-      }
-      if (!signal) return new WorkerResponse(null, { status: 503 });
-      return WorkerResponse.json({ status: signal.kind === "reachable" ? "reachable" : signal.status });
-    } } } }] });
+  `,
+    },
+    bundle: true,
+    write: false,
+    format: "esm",
+  });
+  const worker = new Miniflare({
+    workers: [
+      {
+        config: {
+          name: "donation-fallback",
+          type: "worker",
+          compatibilityDate: "2026-07-09",
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": { type: "esm", contents: bundle.outputFiles[0].text },
+            },
+          },
+        },
+        dev: {
+          outboundService: {
+            type: "fetcher",
+            handler: (request: Request) => {
+              if (
+                request.url !== "https://us-central1-fixture.cloudfunctions.net/donationHealth" ||
+                request.method !== "GET" ||
+                request.headers.has("cookie") ||
+                request.headers.has("authorization")
+              ) {
+                throw new Error("Unexpected donation-health request");
+              }
+              if (!signal) return new WorkerResponse(null, { status: 503 });
+              return WorkerResponse.json({ status: signal.kind === "reachable" ? "reachable" : signal.status });
+            },
+          },
+        },
+      },
+    ],
+  });
   try {
     const digest = (text: string) => createHash("sha256").update(text).digest("hex");
     const response = await worker.dispatchFetch("https://example.org/", {

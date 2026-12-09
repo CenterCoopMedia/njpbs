@@ -3,21 +3,16 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const read = (relativePath: string) =>
-  readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
+const read = (relativePath: string) => readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
 
-const contentDirectory = fileURLToPath(
-  new URL("../src/content/pages/", import.meta.url),
-);
+const contentDirectory = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 const mailingAddress = ["NJ PBS", "1 Normal Ave.", "Montclair, NJ 07043"];
 const markdownAddress = mailingAddress.join("<br />\n");
 const contactPattern = /mailto:njpbs@montclair\.edu|tel:\+18008826622/;
 
 const contactPages = readdirSync(contentDirectory)
   .filter((name) => name.endsWith(".md"))
-  .filter((name) =>
-    contactPattern.test(readFileSync(`${contentDirectory}/${name}`, "utf8")),
-  )
+  .filter((name) => contactPattern.test(readFileSync(`${contentDirectory}/${name}`, "utf8")))
   .sort();
 
 describe("NJ PBS mailing address", () => {
@@ -34,16 +29,13 @@ describe("NJ PBS mailing address", () => {
 
       if (page === "closed-captioning.md") {
         expect(content).toContain("NJ PBS closed-captioning contact<br />");
-        expect(content).toContain(
-          "1 Normal Ave.<br />\nMontclair, NJ 07043",
-        );
+        expect(content).toContain("1 Normal Ave.<br />\nMontclair, NJ 07043");
         continue;
       }
 
-      expect(
-        content,
-        `${page} publishes NJ PBS contact information without the mailing address`,
-      ).toContain(markdownAddress);
+      expect(content, `${page} publishes NJ PBS contact information without the mailing address`).toContain(
+        markdownAddress,
+      );
     }
 
     const layout = read("../src/layouts/PublicSiteLayout.astro");

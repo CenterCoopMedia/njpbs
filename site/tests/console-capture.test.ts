@@ -79,11 +79,7 @@ describe("initConsoleCapture", () => {
     console.error("e");
     console.info("i");
 
-    expect(getConsoleLogs().map((l) => l.level)).toEqual([
-      "warn",
-      "error",
-      "info",
-    ]);
+    expect(getConsoleLogs().map((l) => l.level)).toEqual(["warn", "error", "info"]);
   });
 
   it("is idempotent — a second init does not double-wrap", () => {
@@ -161,9 +157,7 @@ describe("early-capture adoption (#306)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "info").mockImplementation(() => {});
 
-    const buffer = [
-      { level: "error" as const, message: "boot boom", timestamp: "2026-07-01T00:00:00.000Z" },
-    ];
+    const buffer = [{ level: "error" as const, message: "boot boom", timestamp: "2026-07-01T00:00:00.000Z" }];
     (globalThis as Record<string, unknown>)[EARLY_CAPTURE_GLOBAL_KEY] = {
       buffer,
       originals: {

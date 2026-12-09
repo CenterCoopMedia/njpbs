@@ -6,26 +6,41 @@ function setup(modals = true) {
   document.body.innerHTML = `<div><section data-live-blog><article data-live-blog-entry="one" tabindex="-1"><a data-live-blog-image data-width="1600" data-height="900" href="https://media.njpbs.org/full.jpg" target="_blank"><figure><img src="/small.webp" alt="Voters outside town hall"><figcaption>Voting begins<span class="cms-image-credit">NJ PBS</span></figcaption></figure><span data-live-blog-image-fallback> (opens in a new tab)</span></a></article></section><dialog data-live-blog-image-dialog aria-label="Expanded image"><button data-dialog-close>Close image</button><a data-full-image target="_blank" rel="noopener">Open full image</a><img data-expanded-image hidden><figcaption data-image-caption></figcaption></dialog></div>`;
   const root = document.querySelector<HTMLElement>("[data-live-blog]")!;
   const dialog = document.querySelector<HTMLDialogElement>("dialog")!;
-  dialog.showModal = modals ? vi.fn(() => { dialog.open = true; }) : undefined as unknown as typeof dialog.showModal;
-  dialog.close = vi.fn(() => { dialog.open = false; });
+  dialog.showModal = modals
+    ? vi.fn(() => {
+        dialog.open = true;
+      })
+    : (undefined as unknown as typeof dialog.showModal);
+  dialog.close = vi.fn(() => {
+    dialog.open = false;
+  });
   installLiveBlogImages(root);
   return { root, dialog, link: root.querySelector<HTMLAnchorElement>("a")! };
 }
-afterEach(() => { document.body.innerHTML = ""; vi.restoreAllMocks(); });
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
 
 describe("live update image dialog", () => {
   it("opens the immutable original, preserves description and credit, closes on Escape and restores focus", () => {
     const { link, dialog } = setup();
-    link.focus(); link.click();
+    link.focus();
+    link.click();
     expect(dialog.showModal).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(dialog.querySelector("button"));
     expect(link.querySelector<HTMLElement>("[data-live-blog-image-fallback]")?.hidden).toBe(true);
     expect(dialog.querySelector("[data-expanded-image]")?.getAttribute("src")).toBe(link.href);
     expect(dialog.querySelector<HTMLImageElement>("[data-expanded-image]")?.hidden).toBe(false);
-    expect([dialog.querySelector("[data-expanded-image]")?.getAttribute("width"), dialog.querySelector("[data-expanded-image]")?.getAttribute("height")]).toEqual(["1600", "900"]);
+    expect([
+      dialog.querySelector("[data-expanded-image]")?.getAttribute("width"),
+      dialog.querySelector("[data-expanded-image]")?.getAttribute("height"),
+    ]).toEqual(["1600", "900"]);
     expect(dialog.querySelector("[data-expanded-image]")?.getAttribute("alt")).toBe("Voters outside town hall");
     expect(dialog.querySelector("[data-full-image]")?.getAttribute("href")).toBe(link.href);
-    expect(dialog.querySelector("[data-image-caption]")?.innerHTML).toBe('Voting begins<span class="cms-image-credit">NJ PBS</span>');
+    expect(dialog.querySelector("[data-image-caption]")?.innerHTML).toBe(
+      'Voting begins<span class="cms-image-credit">NJ PBS</span>',
+    );
     dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(link);
@@ -33,17 +48,23 @@ describe("live update image dialog", () => {
 
   it("consumes image Escape while an underlying reporter card stays open and preserves photo focus", () => {
     const { root, dialog, link } = setup();
-    root.insertAdjacentHTML("afterbegin", `<button id="reporter" class="live-blog__reporter-trigger" aria-controls="reporter-card" aria-expanded="false">Reporter</button><div id="reporter-card" class="live-blog__reporter-card" role="dialog" aria-label="Reporter" hidden><button class="live-blog__card-close">Close reporter</button></div>`);
+    root.insertAdjacentHTML(
+      "afterbegin",
+      `<button id="reporter" class="live-blog__reporter-trigger" aria-controls="reporter-card" aria-expanded="false">Reporter</button><div id="reporter-card" class="live-blog__reporter-card" role="dialog" aria-label="Reporter" hidden><button class="live-blog__card-close">Close reporter</button></div>`,
+    );
     installLiveBlogInteractions(root);
     const reporter = root.querySelector<HTMLButtonElement>(".live-blog__reporter-trigger")!;
     const card = root.querySelector<HTMLElement>(".live-blog__reporter-card")!;
     reporter.click();
     expect(card.hidden).toBe(false);
     // Keyboard activation has no pointerdown outside the reporter card.
-    link.focus(); link.click();
+    link.focus();
+    link.click();
     expect(dialog.open).toBe(true);
     expect(card.hidden).toBe(false);
-    dialog.querySelector<HTMLButtonElement>("[data-dialog-close]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    dialog
+      .querySelector<HTMLButtonElement>("[data-dialog-close]")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(dialog.open).toBe(false);
     expect(card.hidden).toBe(false);
     expect(reporter.getAttribute("aria-expanded")).toBe("true");

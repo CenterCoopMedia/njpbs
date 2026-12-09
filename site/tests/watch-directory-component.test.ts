@@ -34,10 +34,9 @@ describe("WatchDirectory", () => {
     expect(source).toContain('value="delivery:desc"');
     expect(source).toContain("detailReturnTarget");
     expect(source).toContain("closeDetail(true)");
-    expect(source.indexOf("returnTarget?.focus()"))
-      .toBeLessThan(source.indexOf("detail.hidden = true"));
+    expect(source.indexOf("returnTarget?.focus()")).toBeLessThan(source.indexOf("detail.hidden = true"));
     expect(source).toContain(".watch-detail__link[hidden]");
-    expect(source).toContain('data-print-watch-directory');
+    expect(source).toContain("data-print-watch-directory");
     expect(source).toContain('class="watch-action-status"');
   });
 });

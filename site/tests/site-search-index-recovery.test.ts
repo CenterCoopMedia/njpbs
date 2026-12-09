@@ -7,8 +7,13 @@ afterEach(() => {
 });
 
 it("offers reload when the initial Pagefind bundle import fails", async () => {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
-  vi.doMock("/pagefind/pagefind.js", () => { throw new Error("Bundle fetch failed"); });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(null, { status: 503 })),
+  );
+  vi.doMock("/pagefind/pagefind.js", () => {
+    throw new Error("Bundle fetch failed");
+  });
   const { mountSiteSearch } = await import("../src/lib/site-search");
   document.body.innerHTML = `
     <section>

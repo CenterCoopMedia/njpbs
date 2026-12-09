@@ -22,31 +22,22 @@ describe("the concept 4 token contract", () => {
   });
 
   it("defines one focus treatment and a reduced-motion token override", () => {
-    expect(customProperty("focus-outline")).toBe(
-      "3px solid var(--color-focus-ring)",
-    );
+    expect(customProperty("focus-outline")).toBe("3px solid var(--color-focus-ring)");
     expect(customProperty("focus-offset")).toBe("3px");
     expect(customProperty("focus-offset-inset")).toBe("-6px");
     expect(customProperty("motion-duration-fast")).toBe("150ms");
     expect(customProperty("motion-duration-standard")).toBe("200ms");
     expect(customProperty("motion-duration-emphasis")).toBe("360ms");
     expect(customProperty("motion-duration-loop")).toBe("5.6s");
-    expect(TOKENS).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?--motion-duration-fast:\s*0\.01ms;/,
-    );
-    expect(TOKENS).toMatch(
-      /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?--motion-duration-loop:\s*0\.01ms;/,
-    );
+    expect(TOKENS).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?--motion-duration-fast:\s*0\.01ms;/);
+    expect(TOKENS).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?--motion-duration-loop:\s*0\.01ms;/);
   });
 });
 
 describe("shared stylesheet token references", () => {
   // #288: --surface-raised was used by cards, images, embeds and FAQ blocks
   // with no definition, so those backgrounds fell back to nothing by accident.
-  const stylesheets = [
-    "../src/styles/public-site.css",
-    "../../packages/content-core/src/component-blocks.css",
-  ];
+  const stylesheets = ["../src/styles/public-site.css", "../../packages/content-core/src/component-blocks.css"];
 
   it.each(stylesheets)("%s uses only defined tokens", (path) => {
     const css = readFileSync(new URL(path, import.meta.url), "utf8");

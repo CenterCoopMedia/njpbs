@@ -20,7 +20,9 @@ async function emittedHeaders(environment: string | undefined) {
   directories.push(directory);
   const headersPath = join(directory, "_headers");
   await writeFile(headersPath, productionHeaders);
-  const integration = (config.integrations as BuildIntegration[]).find((item) => item.name === "njpbs-public-auxiliary-routes");
+  const integration = (config.integrations as BuildIntegration[]).find(
+    (item) => item.name === "njpbs-public-auxiliary-routes",
+  );
   expect(integration).toBeDefined();
   await integration?.hooks["astro:build:done"]?.({ dir: pathToFileURL(`${directory}/`) });
   return readFile(headersPath, "utf8");
@@ -40,7 +42,9 @@ describe("Home source receipt CORS", () => {
         `${path}\n  Access-Control-Allow-Origin: https://admin.njpbs.org`,
         `${path}\n  Access-Control-Allow-Origin: https://dev-admin.example.org\n  Access-Control-Allow-Credentials: true`,
       );
-      expect(emitted).toContain(`${path}\n  Access-Control-Allow-Origin: https://dev-admin.example.org\n  Access-Control-Allow-Credentials: true\n`);
+      expect(emitted).toContain(
+        `${path}\n  Access-Control-Allow-Origin: https://dev-admin.example.org\n  Access-Control-Allow-Credentials: true\n`,
+      );
     }
     expect(emitted).toBe(expected);
     expect(await readFile(new URL("../public/_headers", import.meta.url), "utf8")).toBe(productionHeaders);

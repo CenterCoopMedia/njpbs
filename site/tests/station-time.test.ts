@@ -24,10 +24,7 @@ describe("shared wall-clock candidates", () => {
 
   it("leaves a skipped hour empty and both repeated-hour choices in order", () => {
     expect(instants("2026-03-08", "0230")).toEqual([]);
-    expect(instants("2026-11-01", "0130")).toEqual([
-      "2026-11-01T05:30:00.000Z",
-      "2026-11-01T06:30:00.000Z",
-    ]);
+    expect(instants("2026-11-01", "0130")).toEqual(["2026-11-01T05:30:00.000Z", "2026-11-01T06:30:00.000Z"]);
   });
 
   it("uses the zone data for a half-hour transition", () => {
@@ -143,12 +140,8 @@ describe("station time round trip", () => {
   it("reads the same in a session running outside the station's zone", () => {
     // The failure this rules out: relying on the browser's own reading of a bare
     // wall-clock time, which is the machine's zone and is right only in New Jersey.
-    expect(instantToStationLocal("2026-07-10T20:00:00.000Z", "Europe/Berlin")).toBe(
-      "2026-07-10T22:00",
-    );
-    expect(stationLocalToInstant("2026-07-10T22:00", "Europe/Berlin")).toBe(
-      "2026-07-10T20:00:00.000Z",
-    );
+    expect(instantToStationLocal("2026-07-10T20:00:00.000Z", "Europe/Berlin")).toBe("2026-07-10T22:00");
+    expect(stationLocalToInstant("2026-07-10T22:00", "Europe/Berlin")).toBe("2026-07-10T20:00:00.000Z");
     expect(STATION_TIME_ZONE).toBe("America/New_York");
   });
 });

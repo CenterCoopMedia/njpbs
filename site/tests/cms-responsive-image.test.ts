@@ -9,18 +9,10 @@ import {
 } from "../src/lib/cms-responsive-image";
 
 const optimizer = vi.fn(
-  async (options: {
-    src: string;
-    width: number;
-    height: number;
-    widths: number[];
-    format: string;
-  }) => ({
+  async (options: { src: string; width: number; height: number; widths: number[]; format: string }) => ({
     src: `/_astro/${options.format}-${options.width}.image`,
     srcSet: {
-      attribute: options.widths
-        .map((width) => `/_astro/${options.format}-${width}.image ${width}w`)
-        .join(", "),
+      attribute: options.widths.map((width) => `/_astro/${options.format}-${width}.image ${width}w`).join(", "),
     },
   }),
 );
@@ -41,11 +33,7 @@ describe("CMS responsive image adapter", () => {
     );
 
     expect(optimizer).toHaveBeenCalledTimes(3);
-    expect(optimizer.mock.calls.map(([call]) => call.format)).toEqual([
-      "avif",
-      "webp",
-      "jpeg",
-    ]);
+    expect(optimizer.mock.calls.map(([call]) => call.format)).toEqual(["avif", "webp", "jpeg"]);
     for (const [call] of optimizer.mock.calls) {
       expect(call.widths).toEqual([320, 480, 640, 960, 1000]);
       expect(Math.max(...call.widths)).toBeLessThanOrEqual(1000);
@@ -93,15 +81,10 @@ describe("CMS responsive image adapter", () => {
     );
 
     expect(optimizer).toHaveBeenCalledTimes(2);
-    expect(optimizer.mock.calls.map(([call]) => call.format)).toEqual([
-      "avif",
-      "webp",
-    ]);
+    expect(optimizer.mock.calls.map(([call]) => call.format)).toEqual(["avif", "webp"]);
     expect(optimizer.mock.calls[0]?.[0].widths).toEqual([240, 320, 480, 500]);
     expect(image.url).toBe("/_astro/webp-500.image");
-    expect(image.sizes).toBe(
-      "(max-width: 560px) calc(100vw - 48px), (max-width: 1120px) calc(50vw - 32px), 320px",
-    );
+    expect(image.sizes).toBe("(max-width: 560px) calc(100vw - 48px), (max-width: 1120px) calc(50vw - 32px), 320px");
   });
 
   it("does not add an intrinsic-size derivative above the fixed placement ceiling", async () => {
@@ -135,9 +118,7 @@ describe("CMS responsive image adapter", () => {
       height: 240,
     };
 
-    await expect(
-      resolveCmsResponsiveImage(asset, "content", optimizer),
-    ).resolves.toEqual(asset);
+    await expect(resolveCmsResponsiveImage(asset, "content", optimizer)).resolves.toEqual(asset);
     expect(optimizer).not.toHaveBeenCalled();
   });
 
@@ -148,10 +129,12 @@ describe("CMS responsive image adapter", () => {
       width: 640,
       height: 360,
     };
-    await expect(resolveCmsResponsiveImage(asset, "content", async ({ src }) => ({
-      src,
-      srcSet: { attribute: `${src} 320w, ${src} 640w` },
-    }))).resolves.toEqual(asset);
+    await expect(
+      resolveCmsResponsiveImage(asset, "content", async ({ src }) => ({
+        src,
+        srcSet: { attribute: `${src} 320w, ${src} 640w` },
+      })),
+    ).resolves.toEqual(asset);
   });
 
   it("collects each referenced asset and placement once", () => {
@@ -190,47 +173,74 @@ describe("CMS responsive image adapter", () => {
       { assetId: "hero", placement: "grid" },
       { assetId: "card", placement: "grid" },
     ]);
-    expect(responsiveImageKey("hero", "grid")).not.toBe(
-      responsiveImageKey("hero", "content"),
-    );
+    expect(responsiveImageKey("hero", "grid")).not.toBe(responsiveImageKey("hero", "content"));
   });
 
   it("resolves bio portraits at grid size and skips hidden or imageless bios", () => {
     const data = {
-      profileId: "sample-person", kind: "person", name: "Sample Person", role: "Mayor",
-      summary: "Leads the municipal government.", sourceUrl: "https://example.org/mayor",
-      sourceLabel: "Official biography", asOf: "2026-10-03",
+      profileId: "sample-person",
+      kind: "person",
+      name: "Sample Person",
+      role: "Mayor",
+      summary: "Leads the municipal government.",
+      sourceUrl: "https://example.org/mayor",
+      sourceLabel: "Official biography",
+      asOf: "2026-10-03",
     };
     const parsed = parseBlocks([
-      { id: "bio", type: "bio_card", order: 0, visible: true,
-        data: { ...data, image: { assetId: "portrait", alt: "Sample Person" } } },
-      { id: "repeat", type: "bio_card", order: 1, visible: true,
-        data: { ...data, image: { assetId: "portrait", alt: "Sample Person" } } },
-      { id: "hidden", type: "bio_card", order: 2, visible: false,
-        data: { ...data, image: { assetId: "unpublished", alt: "Sample Person" } } },
+      {
+        id: "bio",
+        type: "bio_card",
+        order: 0,
+        visible: true,
+        data: { ...data, image: { assetId: "portrait", alt: "Sample Person" } },
+      },
+      {
+        id: "repeat",
+        type: "bio_card",
+        order: 1,
+        visible: true,
+        data: { ...data, image: { assetId: "portrait", alt: "Sample Person" } },
+      },
+      {
+        id: "hidden",
+        type: "bio_card",
+        order: 2,
+        visible: false,
+        data: { ...data, image: { assetId: "unpublished", alt: "Sample Person" } },
+      },
       { id: "no-photo", type: "bio_card", order: 3, visible: true, data },
     ]);
     if (!parsed.ok) throw new Error(parsed.error);
-    expect(cmsResponsiveImageRequests(parsed.blocks)).toEqual([
-      { assetId: "portrait", placement: "grid" },
-    ]);
+    expect(cmsResponsiveImageRequests(parsed.blocks)).toEqual([{ assetId: "portrait", placement: "grid" }]);
   });
 
   it("omits an empty promotion image from an incomplete draft", () => {
-    const parsed = parseBlocks([{
-      id: "draft-shelf",
-      type: "promotion_playlist",
-      order: 0,
-      visible: true,
-      data: { title: "", placement: "before_featured", cards: [{
-        itemId: "draft-card",
-        title: "",
-        summary: "",
-        imageAssetId: "",
-        alt: "",
-        href: "",
-      }] },
-    }], { complete: false });
+    const parsed = parseBlocks(
+      [
+        {
+          id: "draft-shelf",
+          type: "promotion_playlist",
+          order: 0,
+          visible: true,
+          data: {
+            title: "",
+            placement: "before_featured",
+            cards: [
+              {
+                itemId: "draft-card",
+                title: "",
+                summary: "",
+                imageAssetId: "",
+                alt: "",
+                href: "",
+              },
+            ],
+          },
+        },
+      ],
+      { complete: false },
+    );
     if (!parsed.ok) throw new Error(parsed.error);
 
     expect(cmsResponsiveImageRequests(parsed.blocks)).toEqual([]);
@@ -254,34 +264,35 @@ describe("CMS responsive image adapter", () => {
       height: 360,
     };
 
-    const resolved = await resolveCmsResponsiveAssets(
-      parsed.blocks,
-      { watch: asset },
-      optimizer,
-    );
+    const resolved = await resolveCmsResponsiveAssets(parsed.blocks, { watch: asset }, optimizer);
     expect(resolved.get(responsiveImageKey("watch", "grid"))).toMatchObject({
       mimeType: "image/jpeg",
       width: 640,
       height: 360,
-      sources: [
-        { type: "image/avif" },
-        { type: "image/webp" },
-      ],
+      sources: [{ type: "image/avif" }, { type: "image/webp" }],
     });
-    await expect(
-      resolveCmsResponsiveAssets(parsed.blocks, {}, optimizer),
-    ).rejects.toThrow(/missing: watch/);
+    await expect(resolveCmsResponsiveAssets(parsed.blocks, {}, optimizer)).rejects.toThrow(/missing: watch/);
   });
 });
 
-
 it("preserves current credit through transformed, unchanged and GIF descriptors; Post originals need no optimizer", async () => {
-  const asset = { url: "https://media.njpbs.org/cms-media/news/image/hash.webp", mimeType: "image/webp", width: 1600, height: 900, credit: "Current credit" };
+  const asset = {
+    url: "https://media.njpbs.org/cms-media/news/image/hash.webp",
+    mimeType: "image/webp",
+    width: 1600,
+    height: 900,
+    credit: "Current credit",
+  };
   expect((await resolveCmsResponsiveImage(asset, "content", optimizer)).credit).toBe(asset.credit);
   const noop = vi.fn(async ({ src }: { src: string }) => ({ src, srcSet: { attribute: "" } }));
   expect(await resolveCmsResponsiveImage(asset, "content", noop)).toEqual(asset);
-  expect(await resolveCmsResponsiveImage({ ...asset, mimeType: "image/gif" }, "content", noop)).toEqual({ ...asset, mimeType: "image/gif" });
-  const blocks = parseBlocks([{ id: "image", type: "image", visible: true, order: 0, data: { assetId: "image", alt: "Context" } }]);
+  expect(await resolveCmsResponsiveImage({ ...asset, mimeType: "image/gif" }, "content", noop)).toEqual({
+    ...asset,
+    mimeType: "image/gif",
+  });
+  const blocks = parseBlocks([
+    { id: "image", type: "image", visible: true, order: 0, data: { assetId: "image", alt: "Context" } },
+  ]);
   if (!blocks.ok) throw new Error(blocks.error);
   expect((await resolveCmsPostAssets(blocks.blocks, { image: asset })).get("content:image")).toEqual(asset);
 });

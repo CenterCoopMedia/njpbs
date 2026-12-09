@@ -71,12 +71,14 @@ describe("Page theme publication contract", () => {
 
   it("falls back to the default presentation for malformed historical themes", () => {
     const working = workingPage("retired-campaign-theme");
-    expect(() => createPublishedSnapshot({
-      collection: "cmsPages",
-      document: working,
-      publishedAt: PUBLISHED_AT,
-      publishedBy: "editor-1",
-    })).toThrow("pageTheme must be default or nj-decides");
+    expect(() =>
+      createPublishedSnapshot({
+        collection: "cmsPages",
+        document: working,
+        publishedAt: PUBLISHED_AT,
+        publishedBy: "editor-1",
+      }),
+    ).toThrow("pageTheme must be default or nj-decides");
 
     const published = createPublishedSnapshot({
       collection: "cmsPages",
@@ -96,31 +98,23 @@ describe("Page theme publication contract", () => {
     });
     if (!("page" in publicProjection)) throw new Error("Expected a live Page projection");
     expect(publicProjection.page).not.toHaveProperty("pageTheme");
-    expect(projectCmsPage(document as CmsPageDoc, {
-      mode: "published",
-      now: NOW,
-    })).not.toHaveProperty("pageTheme");
+    expect(
+      projectCmsPage(document as CmsPageDoc, {
+        mode: "published",
+        now: NOW,
+      }),
+    ).not.toHaveProperty("pageTheme");
   });
 
   it("keeps only valid themes through the frozen public Page read", async () => {
     const valid = publishedPageRead(PAGE_ID);
     Object.assign(valid.page, { pageTheme: "nj-decides" });
-    const themed = await projectPublishedPageRead(
-      valid,
-      PAGE_ID,
-      "a".repeat(40),
-      NOW,
-    );
+    const themed = await projectPublishedPageRead(valid, PAGE_ID, "a".repeat(40), NOW);
     expect(themed.pages[0].pageTheme).toBe("nj-decides");
 
     const historical = publishedPageRead(PAGE_ID);
     Object.assign(historical.page, { pageTheme: "retired-campaign-theme" });
-    const fallback = await projectPublishedPageRead(
-      historical,
-      PAGE_ID,
-      "a".repeat(40),
-      NOW,
-    );
+    const fallback = await projectPublishedPageRead(historical, PAGE_ID, "a".repeat(40), NOW);
     expect(fallback.pages[0]).not.toHaveProperty("pageTheme");
   });
 });

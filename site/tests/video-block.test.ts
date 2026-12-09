@@ -8,8 +8,7 @@ import {
 } from "../../packages/content-core/src/video-block";
 
 const hash = "0123456789abcdef".repeat(4);
-const base = (extension: string) =>
-  `https://media.njpbs.org/cms-media/video/abc123/${hash}.${extension}`;
+const base = (extension: string) => `https://media.njpbs.org/cms-media/video/abc123/${hash}.${extension}`;
 const published: VideoBlockData = {
   sourceId: "video-library",
   assetId: "abc123",

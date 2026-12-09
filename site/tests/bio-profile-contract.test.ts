@@ -1,7 +1,12 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { isBioCardData, type BioCardData } from "../../packages/content-core/src/bio-profiles";
-import { isRichTextDoc, parseBlocks, renderRichText, type RichTextDoc } from "../../packages/content-core/src/content-model";
+import {
+  isRichTextDoc,
+  parseBlocks,
+  renderRichText,
+  type RichTextDoc,
+} from "../../packages/content-core/src/content-model";
 import { validateSection } from "../../packages/content-core/src/editor-admin";
 
 const require = createRequire(import.meta.url);
@@ -13,20 +18,51 @@ const { createPublishedSnapshot } = require("../../functions/lib/publish-snapsho
 const { collectWorkingMediaUsage, collectPublishedMediaUsage } = require("../../functions/lib/media-usage.js");
 const { referencedPreviewAssetIds } = require("../../functions/lib/preview-snapshot.js");
 
-const identity = { profileId: "example-person", kind: "person" as const, name: "Example Person", role: "State senator", party: "Democratic", area: "District 1" };
-const card: BioCardData = { ...identity, summary: "Represents District 1 in the New Jersey Senate.", sourceUrl: "https://example.org/official-bio", sourceLabel: "Official biography", asOf: "2026-09-01" };
+const identity = {
+  profileId: "example-person",
+  kind: "person" as const,
+  name: "Example Person",
+  role: "State senator",
+  party: "Democratic",
+  area: "District 1",
+};
+const card: BioCardData = {
+  ...identity,
+  summary: "Represents District 1 in the New Jersey Senate.",
+  sourceUrl: "https://example.org/official-bio",
+  sourceLabel: "Official biography",
+  asOf: "2026-09-01",
+};
 const block = (data: unknown = card) => ({ id: "bio-1", type: "bio_card", visible: true, order: 0, data });
 const prose = (marks: unknown[] = [{ type: "bio", attrs: identity }]) => ({
-  type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Example Person", marks }] }],
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Example Person", marks }] }],
 });
-const document = (blocks: unknown[]) => ({ type: "post", title: "A story", date: "2026-10-03", tags: [], slug: "a-story", previousSlugs: [], locale: "en", version: 1, blocks });
-const publish = (doc: unknown, collection = "cmsPosts") => createPublishedSnapshot({ collection, document: doc, publishedAt: "2026-10-03T12:00:00Z", publishedBy: "editor" });
+const document = (blocks: unknown[]) => ({
+  type: "post",
+  title: "A story",
+  date: "2026-10-03",
+  tags: [],
+  slug: "a-story",
+  previousSlugs: [],
+  locale: "en",
+  version: 1,
+  blocks,
+});
+const publish = (doc: unknown, collection = "cmsPosts") =>
+  createPublishedSnapshot({ collection, document: doc, publishedAt: "2026-10-03T12:00:00Z", publishedBy: "editor" });
 
 describe("public bio snapshots", () => {
   it("keeps TS and deployment validators in agreement on allowed and unknown fields", () => {
-    for (const value of [card, { ...card, privateNotes: "Do not publish" }, { ...card, sourceUrl: "javascript:alert(1)" },
-      { ...card, sourceUrl: "https://user:secret@example.org/" }, { ...card, asOf: "2026-02-30" },
-      { ...card, name: "N".repeat(121) }, { ...card, image: { assetId: "photo-1", alt: "Example Person", privateNotes: "No" } }]) {
+    for (const value of [
+      card,
+      { ...card, privateNotes: "Do not publish" },
+      { ...card, sourceUrl: "javascript:alert(1)" },
+      { ...card, sourceUrl: "https://user:secret@example.org/" },
+      { ...card, asOf: "2026-02-30" },
+      { ...card, name: "N".repeat(121) },
+      { ...card, image: { assetId: "photo-1", alt: "Example Person", privateNotes: "No" } },
+    ]) {
       expect(server.isBioCardData(value, true)).toBe(isBioCardData(value, true));
       expect(serverBlocks.parseBlocks([block(value)])).toEqual(parseBlocks([block(value)]));
     }
@@ -36,7 +72,16 @@ describe("public bio snapshots", () => {
   });
 
   it("allows an unfinished draft but refuses an incomplete published card", () => {
-    const draft = { profileId: "", kind: "person", name: "", role: "", summary: "", sourceUrl: "", sourceLabel: "", asOf: "" };
+    const draft = {
+      profileId: "",
+      kind: "person",
+      name: "",
+      role: "",
+      summary: "",
+      sourceUrl: "",
+      sourceLabel: "",
+      asOf: "",
+    };
     expect(parseBlocks([block(draft)], { complete: false }).ok).toBe(true);
     expect(serverBlocks.parseBlocks([block(draft)], { complete: false }).ok).toBe(true);
     expect(() => publish(document([block(draft)]))).toThrow(/invalid data/);
@@ -79,7 +124,10 @@ describe("public bio snapshots", () => {
   });
 
   it("freezes only the selected article data and its explicit verification date", () => {
-    const doc = document([block(), { id: "copy", type: "prose", visible: true, order: 1, data: { content: prose([]) } }]);
+    const doc = document([
+      block(),
+      { id: "copy", type: "prose", visible: true, order: 1, data: { content: prose([]) } },
+    ]);
     const snapshot = publish(doc);
     expect(snapshot.blocks[0].data).toEqual(card);
     expect(snapshot.blocks[0].data.asOf).toBe("2026-09-01");
@@ -90,10 +138,19 @@ describe("public bio snapshots", () => {
 
   it("tracks optional photos through working, public, and private-preview media safety", () => {
     const blocks = [block({ ...card, image: { assetId: "photo-1", alt: "Example Person" } })];
-    expect(collectWorkingMediaUsage({ collection: "cmsPosts", document: document(blocks) }).assetIds).toEqual(["photo-1"]);
-    expect(collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: { blocks, metadata: {} } }).assetIds).toEqual(["photo-1"]);
+    expect(collectWorkingMediaUsage({ collection: "cmsPosts", document: document(blocks) }).assetIds).toEqual([
+      "photo-1",
+    ]);
+    expect(collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: { blocks, metadata: {} } }).assetIds).toEqual(
+      ["photo-1"],
+    );
     expect(referencedPreviewAssetIds({ id: "story", blocks })).toEqual(["photo-1"]);
-    expect(collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: { blocks: [{ ...blocks[0], visible: false }], metadata: {} } }).assetIds).toEqual([]);
+    expect(
+      collectPublishedMediaUsage({
+        collection: "cmsPosts",
+        snapshot: { blocks: [{ ...blocks[0], visible: false }], metadata: {} },
+      }).assetIds,
+    ).toEqual([]);
     expect(isBioCardData({ ...card, image: { assetId: "photo-1", alt: "" } }, true)).toBe(false);
     expect(isBioCardData({ ...card, image: { assetId: "photo-1", alt: "", altDecorative: true } }, true)).toBe(true);
   });

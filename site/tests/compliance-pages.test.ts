@@ -12,9 +12,7 @@ import GithubSlugger from "github-slugger";
 
 // Public compliance pages must retain their statutory links and section structure.
 
-const PAGES_DIR = fileURLToPath(
-  new URL("../src/content/pages/", import.meta.url),
-);
+const PAGES_DIR = fileURLToPath(new URL("../src/content/pages/", import.meta.url));
 
 function pagePath(slug: string): string {
   return `${PAGES_DIR}${slug}.md`;
@@ -36,9 +34,7 @@ function frontmatter(slug: string): string {
 function declaredSections(slug: string): string[] {
   const block = frontmatter(slug).match(/\r?\nsections:\r?\n([\s\S]*?)(?:\r?\n\w|$)/);
   if (!block) return [];
-  return [...block[1].matchAll(/^\s*-\s*"?([^"\n]+)"?\s*$/gm)].map((x) =>
-    x[1].trim(),
-  );
+  return [...block[1].matchAll(/^\s*-\s*"?([^"\n]+)"?\s*$/gm)].map((x) => x[1].trim());
 }
 
 // The body text of a `## <heading>` section: the lines from that heading to the
@@ -72,21 +68,16 @@ function sectionBody(slug: string, heading: string): string {
 // The four NJ PBS transmitters are licensed to the state authority (NJPBA).
 // Each call sign has one online FCC public inspection file.
 const NJ_PBS_CALL_SIGNS = ["WNJT", "WNJN", "WNJB", "WNJS"];
-const EEO_REPORT_URL =
-  "https://www.nj.gov/treasury/njpba/assets/files/pdf/2026/FCCANNUALEEOREPORT2026.pdf";
-const MONTCLAIR_PUBLIC_MEETINGS_URL =
-  "https://www.montclair.edu/board-of-trustees/agenda-and-schedule/";
-const NJPBA_PUBLIC_MEETINGS_URL =
-  "https://www.nj.gov/treasury/njpba/minutes.shtml";
-const MONTCLAIR_ACCESSIBILITY_URL =
-  "https://www.montclair.edu/digital-accessibility-initiative/";
-const MONTCLAIR_PRIVACY_URL =
-  "https://www.montclair.edu/privacy-notice/";
+const EEO_REPORT_URL = "https://www.nj.gov/treasury/njpba/assets/files/pdf/2026/FCCANNUALEEOREPORT2026.pdf";
+const MONTCLAIR_PUBLIC_MEETINGS_URL = "https://www.montclair.edu/board-of-trustees/agenda-and-schedule/";
+const NJPBA_PUBLIC_MEETINGS_URL = "https://www.nj.gov/treasury/njpba/minutes.shtml";
+const MONTCLAIR_ACCESSIBILITY_URL = "https://www.montclair.edu/digital-accessibility-initiative/";
+const MONTCLAIR_PRIVACY_URL = "https://www.montclair.edu/privacy-notice/";
 
 describe("compliance pages (NJPBA legal checklist)", () => {
   it.each(["privacy", "public-file", "eeo", "meeting-notices"])(
     "keeps the publicly allowlisted %s page published",
-    slug => {
+    (slug) => {
       expect(frontmatter(slug)).toMatch(/^draft:\s*false\s*$/m);
     },
   );
@@ -143,12 +134,13 @@ describe("compliance pages (NJPBA legal checklist)", () => {
     }
   });
 
-  it.each(["closed-captioning", "public-file"])("keeps %s phone contacts within the published contact set", slug => {
+  it.each(["closed-captioning", "public-file"])("keeps %s phone contacts within the published contact set", (slug) => {
     // Published NJ PBS contacts: https://njpbs.org/accessibility/, https://njpbs.org/closed-captioning/, https://njpbs.org/contact, https://njpbs.org/donor-advised-fund/, https://njpbs.org/posts/application-deadline-for-nj-property-tax-relief-is-days-away-dont-miss-out/, https://njpbs.org/posts/nj-pbs-announces-six-staff-appointments/, https://njpbs.org/public-file/, https://njpbs.org/support, https://njpbs.org/support/
     const publishedPhones = ["(800) 882-6622", "(888) 238-1233", "609-984-9449", "800-882-6622", "973-655-3701"];
     const digits = (value: string) => value.replace(/\D/g, "").slice(-10);
     const allowed = new Set(publishedPhones.map(digits));
-    const phones = pageText(slug).match(/(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[ .-]?[2-9]\d{2}[ .-]?\d{4}/g) ?? [];
+    const phones =
+      pageText(slug).match(/(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)|[2-9]\d{2})[ .-]?[2-9]\d{2}[ .-]?\d{4}/g) ?? [];
     for (const phone of phones) {
       expect(allowed.has(digits(phone)), "page contains a phone outside the published contact set").toBe(true);
     }
@@ -253,18 +245,9 @@ describe("compliance pages (NJPBA legal checklist)", () => {
 // prototype shell (PublicSiteLayout.astro) renders the site-wide footer on every
 // page, so each compliance page must be reachable from there — this pins that the
 // footer keeps the link, closing the exist-but-unlinked gap.
-const LAYOUT = readFileSync(
-  fileURLToPath(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url)),
-  "utf8",
-);
-const CMS_BLOCKS = readFileSync(
-  fileURLToPath(new URL("../src/components/CmsBlocks.astro", import.meta.url)),
-  "utf8",
-);
-const QA_AUDIT = readFileSync(
-  fileURLToPath(new URL("../../qa/audit_dist.py", import.meta.url)),
-  "utf8",
-);
+const LAYOUT = readFileSync(fileURLToPath(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url)), "utf8");
+const CMS_BLOCKS = readFileSync(fileURLToPath(new URL("../src/components/CmsBlocks.astro", import.meta.url)), "utf8");
+const QA_AUDIT = readFileSync(fileURLToPath(new URL("../../qa/audit_dist.py", import.meta.url)), "utf8");
 
 describe("compliance pages are reachable from the footer", () => {
   it("keeps the visible compliance links requested for the legal row", () => {
@@ -307,12 +290,9 @@ describe("compliance pages are reachable from the footer", () => {
     expect(CMS_BLOCKS).toContain('"your-privacy-choices"');
   });
 
-
   it("footer carries the four FCC public-file URLs", () => {
     for (const call of NJ_PBS_CALL_SIGNS) {
-      expect(LAYOUT).toContain(
-        `publicfiles.fcc.gov/tv-profile/${call.toLowerCase()}`,
-      );
+      expect(LAYOUT).toContain(`publicfiles.fcc.gov/tv-profile/${call.toLowerCase()}`);
     }
   });
 
@@ -347,10 +327,7 @@ describe("donor transparency policy and publication boundary", () => {
   });
 
   it("cites the statutory donor standard without asserting current grant status", () => {
-    const donorPolicy = sectionBody(
-      SLUG,
-      "We do not share your information with candidates or political committees",
-    );
+    const donorPolicy = sectionBody(SLUG, "We do not share your information with candidates or political committees");
 
     expect(donorPolicy).not.toContain("no longer makes those grants");
     expect(donorPolicy).toContain("47 U.S.C. 396(k)(12)");
@@ -367,47 +344,32 @@ describe("donor transparency policy and publication boundary", () => {
     const contact = sectionBody(SLUG, "Contact").replace(/\s+/g, " ");
 
     expect(contact).toContain("intake point for donor-privacy requests");
-    expect(contact).not.toMatch(
-      /respond within|response (?:time|deadline)|time the law requires/i,
-    );
+    expect(contact).not.toMatch(/respond within|response (?:time|deadline)|time the law requires/i);
   });
-
 
   it("states need-to-know access as station policy, not an unchosen CRM feature", () => {
     const recordsUse = sectionBody(SLUG, "How your records are used");
 
-    expect(recordsUse).toContain(
-      "We limit access to staff whose work requires it",
-    );
+    expect(recordsUse).toContain("We limit access to staff whose work requires it");
     expect(recordsUse).not.toContain("a system that limits access");
   });
 
   it("links the published FAQ for operator and membership updates", () => {
-    const transferPolicy = sectionBody(
-      SLUG,
-      "NJ PBS operations",
-    ).replace(/\s+/g, " ");
+    const transferPolicy = sectionBody(SLUG, "NJ PBS operations").replace(/\s+/g, " ");
     const faqPolicy = pageText("faq").replace(/\s+/g, " ");
 
     expect(transferPolicy).toContain("https://njpbs.org/faq/");
     expect(faqPolicy).toContain("Montclair State University is the new operator of NJ PBS");
-    expect(JSON.stringify(pageCompositionSeed("faq"))).toContain("Montclair State University is the new operator of NJ PBS");
+    expect(JSON.stringify(pageCompositionSeed("faq"))).toContain(
+      "Montclair State University is the new operator of NJ PBS",
+    );
     expect(transferPolicy).not.toContain("authorized chain");
   });
 
-
-
   it("identifies the public operator without asserting a donor-data path", () => {
-    const transferPolicy = sectionBody(
-      SLUG,
-      "NJ PBS operations",
-    ).replace(/\s+/g, " ");
+    const transferPolicy = sectionBody(SLUG, "NJ PBS operations").replace(/\s+/g, " ");
 
-    expect(transferPolicy).toContain(
-      "Montclair State University became the operator of NJ PBS",
-    );
-    expect(transferPolicy).not.toContain(
-      "Operation of NJ PBS moved from WNET to the State of New Jersey",
-    );
+    expect(transferPolicy).toContain("Montclair State University became the operator of NJ PBS");
+    expect(transferPolicy).not.toContain("Operation of NJ PBS moved from WNET to the State of New Jersey");
   });
 });

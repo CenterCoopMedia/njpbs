@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 // lay out print media, so we assert the rules exist and target the right
 // surfaces the same way the sibling schedule tests assert on component source;
 // the behavioural proof is a headed-browser print-emulation check.
-const readSource = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const readSource = (relativePath: string) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
 const printBlock = (source: string): string => {
   const start = source.indexOf("@media print");

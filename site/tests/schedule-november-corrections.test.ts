@@ -14,16 +14,29 @@ afterEach(() => vi.restoreAllMocks());
 // November 2 intervals and titles from the October 26 captured PBS schedule.
 function feed(date = "2026-11-02"): BakedScheduleData {
   const listing = (title: string, start: string, end: string): ScheduleListing => ({
-    title, startsAt: `${date}T${start}:00-05:00`, endsAt: `${date}T${end}:00-05:00`,
+    title,
+    startsAt: `${date}T${start}:00-05:00`,
+    endsAt: `${date}T${end}:00-05:00`,
     description: "Interviews with notable people in New Jersey.",
-    episodeTitle: "Old episode", episodeDescription: "Old synopsis",
-    seasonNumber: null, episodeNumber: null, nolaRoot: "OONJ",
-    programId: 4569, programExternalId: "SH006930630000", cid: null,
-    isKids: false, kids: false, feedKind: "broadcast",
+    episodeTitle: "Old episode",
+    episodeDescription: "Old synopsis",
+    seasonNumber: null,
+    episodeNumber: null,
+    nolaRoot: "OONJ",
+    programId: 4569,
+    programExternalId: "SH006930630000",
+    cid: null,
+    isKids: false,
+    kids: false,
+    feedKind: "broadcast",
   });
   const day = {
-    date, callsign: "wnjt", kind: "broadcast" as const, feedCid: "fixture-wnjt",
-    timeZone: "America/New_York" as const, sourceCheckedAt: "2026-10-26T18:30:31.300Z",
+    date,
+    callsign: "wnjt",
+    kind: "broadcast" as const,
+    feedCid: "fixture-wnjt",
+    timeZone: "America/New_York" as const,
+    sourceCheckedAt: "2026-10-26T18:30:31.300Z",
     entries: [
       listing("One on One With Steve Adubato", "04:30", "05:00"),
       listing("State of the Arts", "05:30", "06:00"),
@@ -31,22 +44,26 @@ function feed(date = "2026-11-02"): BakedScheduleData {
     ],
   };
   return {
-    source: "pbs-tvss", generatedAt: "2026-11-02T12:00:00Z", timeZone: "America/New_York",
+    source: "pbs-tvss",
+    generatedAt: "2026-11-02T12:00:00Z",
+    timeZone: "America/New_York",
     request: { station: "WNJT", dates: [date] },
-    days: { broadcast: [day], kids: [{ ...day, kind: "kids", entries: day.entries.map((entry) => ({ ...entry, feedKind: "kids" })) }] },
+    days: {
+      broadcast: [day],
+      kids: [{ ...day, kind: "kids", entries: day.entries.map((entry) => ({ ...entry, feedKind: "kids" })) }],
+    },
   };
 }
 
 function oneOnOne(data: BakedScheduleData, date: string) {
-  return data.days.broadcast.find((day) => day.date === date)!.entries
-    .filter((entry) => entry.title === "One on One With Steve Adubato");
+  return data.days.broadcast
+    .find((day) => day.date === date)!
+    .entries.filter((entry) => entry.title === "One on One With Steve Adubato");
 }
 
 it("records the three approved Nov. 28 episode codes at their existing airtimes", () => {
   const day = november.workbook.days.find((item) => item.date === "2026-11-28")!;
-  const slots = day.entries.filter((entry) =>
-    entry.title === "Ask This Old House" || entry.title === "This Old House",
-  );
+  const slots = day.entries.filter((entry) => entry.title === "Ask This Old House" || entry.title === "This Old House");
   expect(slots.map(({ title, startTime, endTime, episodeCode }) => [title, startTime, endTime, episodeCode])).toEqual([
     ["Ask This Old House", "06:00", "06:30", "2503"],
     ["This Old House", "20:00", "20:30", "4803"],
@@ -71,7 +88,9 @@ describe("November One-on-One episode corrections", () => {
         expect(airing).toMatchObject({
           episodeNumber: 2950,
           episodeTitle: "Jessica Jenkins; Bryan Felt; Emmie Bleznick",
-          episodeDescription: expect.stringContaining("Senior Correspondent Jacqui Tricarico speaks with Jessica Jenkins"),
+          episodeDescription: expect.stringContaining(
+            "Senior Correspondent Jacqui Tricarico speaks with Jessica Jenkins",
+          ),
         });
       }
     }
@@ -87,13 +106,14 @@ describe("November One-on-One episode corrections", () => {
     ["2026-11-26", 2954, "Celebrating 30 Years of the Russ Berrie Making A Difference Award"],
     ["2026-11-29", 2981, "Lisa Marie Falbo; Jocelyn Carley"],
   ])("uses the approved source decision for %s", (date, episodeNumber, episodeTitle) => {
-    expect(oneOnOne(applyScheduleCorrections(feed(String(date))), String(date))[0])
-      .toMatchObject({ episodeNumber, episodeTitle });
+    expect(oneOnOne(applyScheduleCorrections(feed(String(date))), String(date))[0]).toMatchObject({
+      episodeNumber,
+      episodeTitle,
+    });
   });
 
   it("keeps PBS metadata retrieval and restores missing airings from the workbook", () => {
-    expect(uncorrectedScheduleDates(["2026-10-31", "2026-11-01", "2026-11-30"]))
-      .toEqual(["2026-11-01", "2026-11-30"]);
+    expect(uncorrectedScheduleDates(["2026-10-31", "2026-11-01", "2026-11-30"])).toEqual(["2026-11-01", "2026-11-30"]);
     const input = feed();
     const day = { ...input.days.broadcast[0], entries: [input.days.broadcast[0].entries[1]] };
     const noAirings = { ...input, days: { broadcast: [day], kids: [] } };
@@ -105,7 +125,8 @@ describe("November One-on-One episode corrections", () => {
     const result = buildScheduleExport(applyScheduleCorrections(feed()), new Date("2026-11-02T13:00:00Z"));
     expect(result.days[0].entries.find((entry) => entry.title === "One on One With Steve Adubato")).toMatchObject({
       episodeTitle: "Jessica Jenkins; Bryan Felt; Emmie Bleznick",
-      startsAt: "2026-11-02T05:30:00-05:00", endsAt: "2026-11-02T06:00:00-05:00",
+      startsAt: "2026-11-02T05:30:00-05:00",
+      endsAt: "2026-11-02T06:00:00-05:00",
     });
     expect(result.sourceRevisionDates).toEqual(["2026-11-02"]);
     expect(result.correctedDayCount).toBe(14);
@@ -146,46 +167,61 @@ describe("November One-on-One episode corrections", () => {
     ["2026-11-30", 2953, "2026 New Jersey Sharing Network Celebration of Life"],
   ] as const;
 
-  it.each(["2026-11-09", "2026-11-17"])("corrects a later bake from %s and preserves outage fallback", async (start) => {
-    const directory = await mkdtemp(path.join(tmpdir(), "november-schedule-"));
-    const outputPath = path.join(directory, "schedule.json");
-    const now = new Date(`${start}T12:00:00Z`);
-    const upstream = `cb(${JSON.stringify({ headends: [{ name: "Broadcast", feeds: [{
-      cid: "4211290e-ce30-49e5-9be1-2c412c5b3278",
-      listings: [{ title: "One on One With Steve Adubato", start_time: "0430", duration: 30, kids: false }],
-    }] }] })})`;
-    const fetchFeed = vi.fn(async () => new Response(upstream));
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      const result = await main({ SCHEDULE_OUTPUT: outputPath }, fetchFeed, now);
-      if (!("days" in result)) throw new Error("Expected a fresh later November bake");
-      expect(fetchFeed).toHaveBeenCalledTimes(28);
-      expect(result.source).toBe("pbs-tvss-with-njpbs-corrections");
-      expect(result.request.dates).toHaveLength(30);
-      for (const kind of ["broadcast", "kids"] as const) {
-        for (const day of result.days[kind].filter((day) => day.date >= start && day.date <= "2026-11-30")) {
-          const expected = laterEpisodes.find(([date]) => date === day.date)!;
-          const airings = day.entries.filter((entry) => entry.title === "One on One With Steve Adubato");
-          const weekday = new Date(`${day.date}T12:00:00Z`).getUTCDay();
-          expect(airings).toHaveLength(weekday === 0 || weekday === 6 ? 1 : 3);
-          for (const airing of airings) {
-            expect(airing).toMatchObject({
-              episodeNumber: expected[1], episodeTitle: expected[2],
-              episodeDescription: expect.any(String),
-            });
+  it.each(["2026-11-09", "2026-11-17"])(
+    "corrects a later bake from %s and preserves outage fallback",
+    async (start) => {
+      const directory = await mkdtemp(path.join(tmpdir(), "november-schedule-"));
+      const outputPath = path.join(directory, "schedule.json");
+      const now = new Date(`${start}T12:00:00Z`);
+      const upstream = `cb(${JSON.stringify({
+        headends: [
+          {
+            name: "Broadcast",
+            feeds: [
+              {
+                cid: "4211290e-ce30-49e5-9be1-2c412c5b3278",
+                listings: [{ title: "One on One With Steve Adubato", start_time: "0430", duration: 30, kids: false }],
+              },
+            ],
+          },
+        ],
+      })})`;
+      const fetchFeed = vi.fn(async () => new Response(upstream));
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const result = await main({ SCHEDULE_OUTPUT: outputPath }, fetchFeed, now);
+        if (!("days" in result)) throw new Error("Expected a fresh later November bake");
+        expect(fetchFeed).toHaveBeenCalledTimes(28);
+        expect(result.source).toBe("pbs-tvss-with-njpbs-corrections");
+        expect(result.request.dates).toHaveLength(30);
+        for (const kind of ["broadcast", "kids"] as const) {
+          for (const day of result.days[kind].filter((day) => day.date >= start && day.date <= "2026-11-30")) {
+            const expected = laterEpisodes.find(([date]) => date === day.date)!;
+            const airings = day.entries.filter((entry) => entry.title === "One on One With Steve Adubato");
+            const weekday = new Date(`${day.date}T12:00:00Z`).getUTCDay();
+            expect(airings).toHaveLength(weekday === 0 || weekday === 6 ? 1 : 3);
+            for (const airing of airings) {
+              expect(airing).toMatchObject({
+                episodeNumber: expected[1],
+                episodeTitle: expected[2],
+                episodeDescription: expect.any(String),
+              });
+            }
           }
         }
+        const saved = await readFile(outputPath, "utf8");
+        const outage = async () => {
+          throw new Error("ECONNRESET");
+        };
+        await expect(main({ SCHEDULE_OUTPUT: outputPath }, outage, now)).resolves.toEqual({ reusedSavedData: true });
+        await expect(main({ SCHEDULE_OUTPUT: outputPath, REQUIRE_FRESH_CONTENT: "1" }, outage, now)).rejects.toThrow(
+          "scheduled refresh requires fresh schedule data",
+        );
+        expect(await readFile(outputPath, "utf8")).toBe(saved);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
       }
-      const saved = await readFile(outputPath, "utf8");
-      const outage = async () => { throw new Error("ECONNRESET"); };
-      await expect(main({ SCHEDULE_OUTPUT: outputPath }, outage, now)).resolves.toEqual({ reusedSavedData: true });
-      await expect(main({ SCHEDULE_OUTPUT: outputPath, REQUIRE_FRESH_CONTENT: "1" }, outage, now))
-        .rejects.toThrow("scheduled refresh requires fresh schedule data");
-      expect(await readFile(outputPath, "utf8")).toBe(saved);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
+    },
+  );
 });

@@ -8,25 +8,21 @@ describe("resolvePublicCreditLinks", () => {
         [{ name: "Ada Reporter", authorId: "au_ada", slug: "old-ada" }],
         [{ authorId: "au_ada", displayName: "Ada Newname", slug: "ada-newname" }],
       ),
-    ).toEqual([
-      { name: "Ada Newname", authorId: "au_ada", slug: "ada-newname" },
-    ]);
+    ).toEqual([{ name: "Ada Newname", authorId: "au_ada", slug: "ada-newname" }]);
   });
 
   it("removes the link when the public profile is withdrawn", () => {
-    expect(
-      resolvePublicCreditLinks(
-        [{ name: "Ada Reporter", authorId: "au_ada", slug: "ada-reporter" }],
-        [],
-      ),
-    ).toEqual([{ name: "Ada Reporter", authorId: "au_ada" }]);
+    expect(resolvePublicCreditLinks([{ name: "Ada Reporter", authorId: "au_ada", slug: "ada-reporter" }], [])).toEqual([
+      { name: "Ada Reporter", authorId: "au_ada" },
+    ]);
   });
 
   it("keeps custom credits as unlinked display text", () => {
     expect(
-      resolvePublicCreditLinks([{ name: "NJ PBS staff" }], [
-        { authorId: "au_ada", displayName: "NJ PBS staff", slug: "ada-reporter" },
-      ]),
+      resolvePublicCreditLinks(
+        [{ name: "NJ PBS staff" }],
+        [{ authorId: "au_ada", displayName: "NJ PBS staff", slug: "ada-reporter" }],
+      ),
     ).toEqual([{ name: "NJ PBS staff" }]);
   });
 

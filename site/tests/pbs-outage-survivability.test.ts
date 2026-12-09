@@ -58,9 +58,7 @@ describe("PBS outage survivability: the editorial shell outlives any PBS failure
     // SURFACES_WITH_POLICY_ONLY_FALLBACK would reduce to POLICY intersect BACKED
     // === POLICY and stay green while production coverage shrank. Unsorted, so it
     // also pins the taxonomy order the field documents.
-    expect(page.surfacesAwaitingWiring).toEqual([
-      "nowNextStrip",
-    ]);
+    expect(page.surfacesAwaitingWiring).toEqual(["nowNextStrip"]);
     expect(page.noSurfaceBroken).toBe(true);
     expect(ALL_SURFACES.filter((s) => !page.surfaces[s].usable)).toEqual([]);
   });
@@ -105,9 +103,7 @@ describe("PBS outage survivability: the editorial shell outlives any PBS failure
       "scheduleGrid",
       "vodLaunchCards",
     ]);
-    expect([...SURFACES_WITH_POLICY_ONLY_FALLBACK].sort()).toEqual([
-      "nowNextStrip",
-    ]);
+    expect([...SURFACES_WITH_POLICY_ONLY_FALLBACK].sort()).toEqual(["nowNextStrip"]);
 
     // The union is derived, so it cannot disagree; a surface listed in both would
     // survive that derivation as a duplicate, and this is what catches it.
@@ -208,19 +204,14 @@ describe("PBS outage survivability: the editorial shell outlives any PBS failure
     ];
     expect([...ALL_SURFACES].sort()).toEqual([...EXPECTED].sort());
     // No surface is both PBS-backed and PBS-free.
-    const overlap = PBS_BACKED_SURFACES.filter((s) =>
-      (PBS_FREE_SURFACES as readonly PbsSurface[]).includes(s),
-    );
+    const overlap = PBS_BACKED_SURFACES.filter((s) => (PBS_FREE_SURFACES as readonly PbsSurface[]).includes(s));
     expect(overlap).toEqual([]);
 
     // Compile-time partition guard: `never` means every PbsSurface is classified
     // as backed or free. Add a surface to the union without listing it and
     // this resolves away from `never`, so the assignment stops compiling -- a new
     // surface cannot be silently dropped from an outage assessment.
-    type Unclassified = Exclude<
-      PbsSurface,
-      (typeof PBS_BACKED_SURFACES)[number] | (typeof PBS_FREE_SURFACES)[number]
-    >;
+    type Unclassified = Exclude<PbsSurface, (typeof PBS_BACKED_SURFACES)[number] | (typeof PBS_FREE_SURFACES)[number]>;
     const everySurfaceClassified: [Unclassified] extends [never] ? true : false = true;
     expect(everySurfaceClassified).toBe(true);
   });

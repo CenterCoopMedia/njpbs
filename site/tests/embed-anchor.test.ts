@@ -10,7 +10,13 @@ const sections = require("../../functions/lib/editor-section-contract.js");
 const fields = require("../../functions/lib/block-content-validation.js");
 const { createPublishedSnapshot } = require("../../functions/lib/publish-snapshot.js");
 const { projectPublicPageDocument } = require("../../functions/lib/public-content-projection.js");
-const block: PageBlock = { id: "signup", type: "embed_anchor", order: 0, visible: true, data: { anchorId: "njpbssignup" } };
+const block: PageBlock = {
+  id: "signup",
+  type: "embed_anchor",
+  order: 0,
+  visible: true,
+  data: { anchorId: "njpbssignup" },
+};
 
 describe("approved Page signup embeds", () => {
   it("saves, serializes and renders the empty parent-document anchor", () => {
@@ -20,11 +26,30 @@ describe("approved Page signup embeds", () => {
     expect(sections.validateSection("genericPage", [block])).toBeNull();
     expect(fields.blockContentError([block])).toBeNull();
     const pageId = `page-${"7".repeat(32)}`;
-    const document = { id: pageId, template: "genericPage", slug: "newsletters", title: "Newsletters", description: "Updates",
-      status: "published", publiclyVisible: true, publishAt: "2026-11-16T12:00:00Z", version: 6, blocks: [block] };
-    const published = createPublishedSnapshot({ collection: "cmsPages", document,
-      publishedAt: "2026-11-16T12:00:00Z", publishedBy: "fixture-editor" });
-    const projected = projectPublicPageDocument({ pageId, document: { ...document, published }, assets: new Map(), now: new Date("2026-11-16T13:00:00Z") });
+    const document = {
+      id: pageId,
+      template: "genericPage",
+      slug: "newsletters",
+      title: "Newsletters",
+      description: "Updates",
+      status: "published",
+      publiclyVisible: true,
+      publishAt: "2026-11-16T12:00:00Z",
+      version: 6,
+      blocks: [block],
+    };
+    const published = createPublishedSnapshot({
+      collection: "cmsPages",
+      document,
+      publishedAt: "2026-11-16T12:00:00Z",
+      publishedBy: "fixture-editor",
+    });
+    const projected = projectPublicPageDocument({
+      pageId,
+      document: { ...document, published },
+      assets: new Map(),
+      now: new Date("2026-11-16T13:00:00Z"),
+    });
     expect(projected.state).toBe("live");
     expect(projected.page.blocks[0]).toEqual(block);
     const html = renderBlock(projected.page.blocks[0]);
@@ -37,19 +62,26 @@ describe("approved Page signup embeds", () => {
     }
   });
 
-  it.each([{}, { anchorId: "other" }, { anchorId: 'njpbssignup"><script>' },
-    { anchorId: "njpbssignup", html: "<script></script>" }, { anchorId: "njpbssignup", url: "https://example.org/" }])(
-    "refuses arbitrary identifiers and HTML even on hidden drafts: %j", data => {
-      const blocks = [{ ...block, visible: false, data }];
-      expect(parseBlocks(blocks, { complete: false }).ok).toBe(false);
-      expect(server.parseBlocks(blocks, { complete: false })).toEqual(parseBlocks(blocks, { complete: false }));
-      expect(renderBlock({ ...blocks[0], visible: true } as PageBlock)).toBe("");
-    });
+  it.each([
+    {},
+    { anchorId: "other" },
+    { anchorId: 'njpbssignup"><script>' },
+    { anchorId: "njpbssignup", html: "<script></script>" },
+    { anchorId: "njpbssignup", url: "https://example.org/" },
+  ])("refuses arbitrary identifiers and HTML even on hidden drafts: %j", (data) => {
+    const blocks = [{ ...block, visible: false, data }];
+    expect(parseBlocks(blocks, { complete: false }).ok).toBe(false);
+    expect(server.parseBlocks(blocks, { complete: false })).toEqual(parseBlocks(blocks, { complete: false }));
+    expect(renderBlock({ ...blocks[0], visible: true } as PageBlock)).toBe("");
+  });
 
   it("refuses duplicate anchor ids across visible and hidden rows", () => {
     for (const visible of [true, false]) {
-      const blocks = [block, { id: "row", type: "row", order: 1, visible: true, data: { columns: [6, 6] } },
-        { ...block, id: "second", order: 2, visible, layout: { rowId: "row", column: 1 } }];
+      const blocks = [
+        block,
+        { id: "row", type: "row", order: 1, visible: true, data: { columns: [6, 6] } },
+        { ...block, id: "second", order: 2, visible, layout: { rowId: "row", column: 1 } },
+      ];
       expect(parseBlocks(blocks)).toEqual({ ok: false, error: "blocks[2] repeats embed anchor njpbssignup" });
       expect(server.parseBlocks(blocks)).toEqual(parseBlocks(blocks));
     }

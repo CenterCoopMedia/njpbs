@@ -13,8 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parseBlocks } from "../../packages/content-core/src/content-model";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 
-const read = (relative: string) =>
-  readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
+const read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 
 const sharedStyles = read("../src/styles/public-site.css");
 const postPage = read("../src/components/PostPage.astro");
@@ -34,9 +33,7 @@ const SHELF_RULES = [
 describe("the dynamic shelves are styled wherever a block renderer puts them", () => {
   it("keeps every shelf rule in the shared public stylesheet", () => {
     for (const selector of SHELF_RULES) {
-      expect(sharedStyles, `${selector} is missing from public-site.css`).toContain(
-        selector,
-      );
+      expect(sharedStyles, `${selector} is missing from public-site.css`).toContain(selector);
     }
   });
 
@@ -63,16 +60,12 @@ describe("the dynamic shelves are styled wherever a block renderer puts them", (
     // `.post-body :global(ul)` ships as `.post-body[data-astro-cid-...] ul`: (0,2,1). A
     // two-class rule here would lose that contest and the card row would keep the post
     // body's bullet and indent -- the exact defect these shared rules exist to prevent.
-    const selector = sharedStyles
-      .split("\n")
-      .find((line) => line.includes(".shelf-track {"));
+    const selector = sharedStyles.split("\n").find((line) => line.includes(".shelf-track {"));
     expect(selector).toBeDefined();
     const classCount = (selector?.match(/\.[a-z][a-z0-9_-]*/gi) ?? []).length;
     expect(classCount).toBeGreaterThanOrEqual(3);
 
-    const imageSelector = sharedStyles
-      .split("\n")
-      .find((line) => line.includes(".shelf-card__media img"));
+    const imageSelector = sharedStyles.split("\n").find((line) => line.includes(".shelf-card__media img"));
     expect((imageSelector?.match(/\.[a-z][a-z0-9_-]*/gi) ?? []).length).toBeGreaterThanOrEqual(3);
   });
 

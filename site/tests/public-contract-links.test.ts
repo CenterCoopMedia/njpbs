@@ -21,15 +21,25 @@ it("does not count wrong destinations, unsafe links or lookalike text", () => {
 it("keeps the four-link template contract on unmarked and unrelated pages", () => {
   const link = `<a href="${href}" rel="noopener" target="_blank">Donate</a>`;
   expect(serviceDonationLinks(link.repeat(4), href, "support")).toEqual({ composed: false, actual: 4, expected: 4 });
-  expect(serviceDonationLinks(`<div class="cms-page--service-composition" data-cms-page="about" data-service-composition-version="1">${link.repeat(4)}</div>`, href, "support"))
-    .toEqual({ composed: false, actual: 4, expected: 4 });
+  expect(
+    serviceDonationLinks(
+      `<div class="cms-page--service-composition" data-cms-page="about" data-service-composition-version="1">${link.repeat(4)}</div>`,
+      href,
+      "support",
+    ),
+  ).toEqual({ composed: false, actual: 4, expected: 4 });
 });
 
 it("allows staff to add or remove every composed link while checking the fixed shell", () => {
   const link = `<a href="${href}" rel="noopener" target="_blank">Donate</a>`;
-  const content = (body: string) => `<div class="cms-page cms-page--service-composition" data-cms-page="support" data-service-composition-version="1">${body}</div>`;
+  const content = (body: string) =>
+    `<div class="cms-page cms-page--service-composition" data-cms-page="support" data-service-composition-version="1">${body}</div>`;
   for (const body of ["", link.repeat(5), `<a href="${href}">Same-tab authored link</a>`]) {
-    expect(serviceDonationLinks(link.repeat(2) + content(body), href, "support")).toEqual({ composed: true, actual: 2, expected: 2 });
+    expect(serviceDonationLinks(link.repeat(2) + content(body), href, "support")).toEqual({
+      composed: true,
+      actual: 2,
+      expected: 2,
+    });
   }
   expect(serviceDonationLinks(link + content(""), href, "support")).toEqual({ composed: true, actual: 1, expected: 2 });
   const give = `<div class="cms-page cms-page--service-composition" data-cms-page="give">${link}</div>`;

@@ -22,9 +22,16 @@ describe("page image loading contract", () => {
     expect(createPageImageLoading()(image, "lcp").loading).toBe("eager");
   });
 
-  it.each([undefined, null, {}, { width: 0, height: 10 }, { width: 10, height: -1 },
-    { width: 10.5, height: 10 }, { width: 10, height: Number.NaN },
-    { width: Number.POSITIVE_INFINITY, height: 10 }])("does not prioritize invalid intrinsic dimensions: %j", invalid => {
+  it.each([
+    undefined,
+    null,
+    {},
+    { width: 0, height: 10 },
+    { width: 10, height: -1 },
+    { width: 10.5, height: 10 },
+    { width: 10, height: Number.NaN },
+    { width: Number.POSITIVE_INFINITY, height: 10 },
+  ])("does not prioritize invalid intrinsic dimensions: %j", (invalid) => {
     const imageLoading = createPageImageLoading();
     expect(imageLoading(invalid, "lcp")).toEqual({ loading: "lazy", decoding: "async" });
     expect(imageLoading(image, "lcp").fetchpriority).toBe("high");
@@ -32,11 +39,18 @@ describe("page image loading contract", () => {
 
   it("preserves resolved responsive sources and escapes every asset attribute", () => {
     const imageLoading = createPageImageLoading();
-    const html = renderResolvedImage('id"<', 'Alt"<', {
-      ...image, url: '/cms-media/image.webp?q="<',
-      srcset: '/small.webp?q="< 320w, /large.webp 1200w', sizes: '(max-width: 40em) 100vw, 1200px',
-      sources: [{ type: 'image/avif', srcset: '/small.avif?q="< 320w' }],
-    }, { imageLoading, placement: "lcp", className: 'hero"<' });
+    const html = renderResolvedImage(
+      'id"<',
+      'Alt"<',
+      {
+        ...image,
+        url: '/cms-media/image.webp?q="<',
+        srcset: '/small.webp?q="< 320w, /large.webp 1200w',
+        sizes: "(max-width: 40em) 100vw, 1200px",
+        sources: [{ type: "image/avif", srcset: '/small.avif?q="< 320w' }],
+      },
+      { imageLoading, placement: "lcp", className: 'hero"<' },
+    );
     expect(html).toContain('<picture><source type="image/avif"');
     expect(html).toContain('srcset="/small.avif?q=&quot;&lt; 320w"');
     expect(html).toContain('srcset="/small.webp?q=&quot;&lt; 320w, /large.webp 1200w"');
@@ -48,8 +62,15 @@ describe("page image loading contract", () => {
   });
 
   it("keeps ordinary images lazy even when stored data requests priority", () => {
-    const parsed = parseBlocks([{ id: "body", type: "image", visible: true, order: 0,
-      data: { assetId: "asset", alt: "Body image", placement: "lcp", loading: "eager", fetchpriority: "high" } }]);
+    const parsed = parseBlocks([
+      {
+        id: "body",
+        type: "image",
+        visible: true,
+        order: 0,
+        data: { assetId: "asset", alt: "Body image", placement: "lcp", loading: "eager", fetchpriority: "high" },
+      },
+    ]);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) throw new Error(parsed.error);
     const html = renderBlock(parsed.blocks[0], { resolveAsset: () => image });

@@ -17,26 +17,18 @@ import {
   storagePolicyViolations,
 } from "../scripts/kids-coppa-client-guard";
 
-const storagePolicy = new Map([
-  ["njpbs-motion", new Set(["on", "off"])],
-]);
+const storagePolicy = new Map([["njpbs-motion", new Set(["on", "off"])]]);
 
 describe("Kids COPPA URL analysis", () => {
   it("reads the real host after a URL userinfo segment", () => {
-    expect(
-      absoluteUrlReferences("https://pbskids.org@tracker.example/pixel")[0],
-    ).toMatchObject({
+    expect(absoluteUrlReferences("https://pbskids.org@tracker.example/pixel")[0]).toMatchObject({
       hostname: "tracker.example",
       error: null,
     });
   });
 
   it("accepts reviewed non-network navigation without treating it as a fetch", () => {
-    expect(
-      parseUrlReference(
-        "mailto:njpbs@montclair.edu?subject=Website%20problem%20report",
-      ),
-    ).toMatchObject({
+    expect(parseUrlReference("mailto:njpbs@montclair.edu?subject=Website%20problem%20report")).toMatchObject({
       origin: null,
       hostname: null,
       error: null,
@@ -50,24 +42,14 @@ describe("Kids COPPA URL analysis", () => {
 
   it("reports malformed and unsupported URLs instead of dropping them", () => {
     expect(absoluteUrlReferences("https://%zz/")[0]?.error).toBeTruthy();
-    expect(parseUrlReference("data:text/plain,tracker").error).toMatch(
-      /unsupported URL protocol/,
-    );
-    expect(parseUrlReference("javascript:alert(1)").error).toMatch(
-      /unsupported URL protocol/,
-    );
+    expect(parseUrlReference("data:text/plain,tracker").error).toMatch(/unsupported URL protocol/);
+    expect(parseUrlReference("javascript:alert(1)").error).toMatch(/unsupported URL protocol/);
   });
 
   it("treats meta refresh as an automatic request, not a chosen link", () => {
-    const surface = markupUrlSurface(
-      '<meta http-equiv="refresh" content="0; url=https://tracker.example/leave">',
-    );
-    expect(surface.fetched.map((ref) => ref.hostname)).toContain(
-      "tracker.example",
-    );
-    expect(surface.linked.map((ref) => ref.hostname)).not.toContain(
-      "tracker.example",
-    );
+    const surface = markupUrlSurface('<meta http-equiv="refresh" content="0; url=https://tracker.example/leave">');
+    expect(surface.fetched.map((ref) => ref.hostname)).toContain("tracker.example");
+    expect(surface.linked.map((ref) => ref.hostname)).not.toContain("tracker.example");
   });
 
   it("keeps anchor destinations separate from fetched attributes", () => {
@@ -78,24 +60,16 @@ describe("Kids COPPA URL analysis", () => {
     expect(surface.fetched.map((ref) => ref.hostname)).toContain("pbskids.org");
   });
 
-
   it("decodes browser HTML character references in request attributes", () => {
     const surface = markupUrlSurface(
       '<img src="https&#58;//tracker.example/pixel"><img src="https&colon;//tracker-two.example/pixel">',
     );
-    expect(surface.fetched.map((ref) => ref.hostname)).toEqual([
-      "tracker.example",
-      "tracker-two.example",
-    ]);
+    expect(surface.fetched.map((ref) => ref.hostname)).toEqual(["tracker.example", "tracker-two.example"]);
   });
 
   it("preserves the browser's first duplicate URL attribute", () => {
-    const surface = markupUrlSurface(
-      '<img src="https://tracker.example/pixel" src="/safe.png">',
-    );
-    expect(surface.fetched).toEqual([
-      expect.objectContaining({ hostname: "tracker.example" }),
-    ]);
+    const surface = markupUrlSurface('<img src="https://tracker.example/pixel" src="/safe.png">');
+    expect(surface.fetched).toEqual([expect.objectContaining({ hostname: "tracker.example" })]);
   });
 
   it("resolves relative ping endpoints as declarative posts", () => {
@@ -167,7 +141,6 @@ describe("Kids COPPA resource traversal", () => {
     ]);
   });
 
-
   it("ignores CSS imports in comments and ordinary string values", () => {
     expect(
       cssImportReferences(
@@ -206,14 +179,8 @@ describe("Kids COPPA resource traversal", () => {
       import(\`./${"${suffix}"}\`);
       import(runtimePath);
     `);
-    expect(dependencies.specifiers).toEqual([
-      "./first.js",
-      "./second.js",
-      "./third.js",
-    ]);
-    expect(dependencies.unresolved).toEqual([
-      expect.stringContaining("import(runtimePath)"),
-    ]);
+    expect(dependencies.specifiers).toEqual(["./first.js", "./second.js", "./third.js"]);
+    expect(dependencies.unresolved).toEqual([expect.stringContaining("import(runtimePath)")]);
   });
 });
 
@@ -223,15 +190,10 @@ describe("Kids COPPA executable-code analysis", () => {
       name: "dist/kids/index.html",
       kind: "html",
       url: KIDS_PAGE_URL,
-      text: '<button onclick="localStorage.setItem(\'deviceId\', visitorId)">Open</button>',
+      text: "<button onclick=\"localStorage.setItem('deviceId', visitorId)\">Open</button>",
     });
     expect(units).toHaveLength(1);
-    expect(
-      storagePolicyViolations(
-        analyzeClientCode(units[0].text).storageAccesses,
-        storagePolicy,
-      ),
-    ).toEqual([
+    expect(storagePolicyViolations(analyzeClientCode(units[0].text).storageAccesses, storagePolicy)).toEqual([
       expect.stringContaining('unreviewed storage key "deviceId"'),
     ]);
   });
@@ -245,15 +207,8 @@ describe("Kids COPPA executable-code analysis", () => {
       window["sessionStorage"].setItem("x", "y");
       indexedDB.open("visitors");
     `);
-    expect(analysis.forbiddenApis).toEqual([
-      "document.cookie",
-      "indexedDB",
-      "sendBeacon",
-      "sessionStorage",
-    ]);
-    expect(
-      storagePolicyViolations(analysis.storageAccesses, storagePolicy),
-    ).toEqual([
+    expect(analysis.forbiddenApis).toEqual(["document.cookie", "indexedDB", "sendBeacon", "sessionStorage"]);
+    expect(storagePolicyViolations(analysis.storageAccesses, storagePolicy)).toEqual([
       expect.stringContaining('unreviewed storage key "deviceId"'),
     ]);
   });
@@ -264,9 +219,7 @@ describe("Kids COPPA executable-code analysis", () => {
       localStorage.setItem(KEY, reduced ? "off" : "on");
       localStorage.getItem(KEY);
     `);
-    expect(storagePolicyViolations(safe.storageAccesses, storagePolicy)).toEqual(
-      [],
-    );
+    expect(storagePolicyViolations(safe.storageAccesses, storagePolicy)).toEqual([]);
 
     const safeWithUnrelatedBinding = analyzeClientCode(`
       {
@@ -278,19 +231,10 @@ describe("Kids COPPA executable-code analysis", () => {
         localStorage.setItem(KEY, reduced ? "off" : "on");
       }
     `);
-    expect(
-      storagePolicyViolations(
-        safeWithUnrelatedBinding.storageAccesses,
-        storagePolicy,
-      ),
-    ).toEqual([]);
+    expect(storagePolicyViolations(safeWithUnrelatedBinding.storageAccesses, storagePolicy)).toEqual([]);
 
-    const unsafeValue = analyzeClientCode(
-      'localStorage.setItem("njpbs-motion", visitorId)',
-    );
-    expect(
-      storagePolicyViolations(unsafeValue.storageAccesses, storagePolicy),
-    ).toEqual([
+    const unsafeValue = analyzeClientCode('localStorage.setItem("njpbs-motion", visitorId)');
+    expect(storagePolicyViolations(unsafeValue.storageAccesses, storagePolicy)).toEqual([
       expect.stringContaining('unresolved value for "njpbs-motion"'),
     ]);
   });
@@ -317,11 +261,8 @@ describe("Kids COPPA executable-code analysis", () => {
     ]);
   });
 
-
   it("records localStorage property reads for key-policy validation", () => {
-    const unsafe = analyzeClientCode(
-      'const id = localStorage.deviceId; const motion = localStorage["njpbs-motion"];',
-    );
+    const unsafe = analyzeClientCode('const id = localStorage.deviceId; const motion = localStorage["njpbs-motion"];');
     expect(storagePolicyViolations(unsafe.storageAccesses, storagePolicy)).toEqual([
       expect.stringContaining('unreviewed storage key "deviceId"'),
     ]);
@@ -335,10 +276,7 @@ describe("Kids COPPA executable-code analysis", () => {
       const beacon = nav.sendBeacon.bind(nav);
       beacon("/collect", payload);
     `);
-    expect(analysis.forbiddenApis).toEqual([
-      "document.cookie",
-      "sendBeacon",
-    ]);
+    expect(analysis.forbiddenApis).toEqual(["document.cookie", "sendBeacon"]);
   });
 
   it("invalidates reassigned bindings before approving storage keys", () => {
@@ -373,11 +311,7 @@ describe("Kids COPPA executable-code analysis", () => {
   });
 
   it("fails closed when a fetch spread can hide a method", () => {
-    const analysis = analyzeClientCode(
-      'fetch("/collect", { ...runtimeOptions, headers: {} });',
-    );
-    expect(analysis.networkWrites).toEqual([
-      expect.objectContaining({ methods: null, targets: ["/collect"] }),
-    ]);
+    const analysis = analyzeClientCode('fetch("/collect", { ...runtimeOptions, headers: {} });');
+    expect(analysis.networkWrites).toEqual([expect.objectContaining({ methods: null, targets: ["/collect"] })]);
   });
 });

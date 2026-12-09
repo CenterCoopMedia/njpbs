@@ -38,9 +38,7 @@ describe("exported constants", () => {
     // permanently reserved in cmsAuthorSlugs, so capping the list would leave an
     // author URL that neither redirects nor can be reissued.
     expect(cjs.AUTHOR_PREVIOUS_SLUGS_MAX).toBeUndefined();
-    expect(
-      (ts as Record<string, unknown>).AUTHOR_PREVIOUS_SLUGS_MAX,
-    ).toBeUndefined();
+    expect((ts as Record<string, unknown>).AUTHOR_PREVIOUS_SLUGS_MAX).toBeUndefined();
     expect(cjs.AUTHOR_PHOTO_ASSET_ID_MAX).toBe(ts.AUTHOR_PHOTO_ASSET_ID_MAX);
     // The photo policy is a ratified decision, so a fork here would let the
     // deployed boundary accept a photograph the model refuses -- an animated
@@ -49,29 +47,17 @@ describe("exported constants", () => {
     expect(cjs.AUTHOR_PHOTO_MAX_BYTES).toBe(ts.AUTHOR_PHOTO_MAX_BYTES);
     expect(cjs.AUTHOR_PHOTO_MIN_DIMENSION).toBe(ts.AUTHOR_PHOTO_MIN_DIMENSION);
     expect(cjs.AUTHOR_PHOTO_CREDIT_MAX).toBe(ts.AUTHOR_PHOTO_CREDIT_MAX);
-    expect([...cjs.AUTHOR_PHOTO_MIME_TYPES]).toEqual([
-      ...ts.AUTHOR_PHOTO_MIME_TYPES,
-    ]);
-    expect([...cjs.AUTHOR_PHOTO_RIGHTS_BASES]).toEqual([
-      ...ts.AUTHOR_PHOTO_RIGHTS_BASES,
-    ]);
-    expect([...cjs.AUTHOR_PHOTO_CREDIT_REQUIRED_BASES]).toEqual([
-      ...ts.AUTHOR_PHOTO_CREDIT_REQUIRED_BASES,
-    ]);
+    expect([...cjs.AUTHOR_PHOTO_MIME_TYPES]).toEqual([...ts.AUTHOR_PHOTO_MIME_TYPES]);
+    expect([...cjs.AUTHOR_PHOTO_RIGHTS_BASES]).toEqual([...ts.AUTHOR_PHOTO_RIGHTS_BASES]);
+    expect([...cjs.AUTHOR_PHOTO_CREDIT_REQUIRED_BASES]).toEqual([...ts.AUTHOR_PHOTO_CREDIT_REQUIRED_BASES]);
     expect({ ...cjs.AUTHOR_PHOTO_LICENSE_BY_BASIS }).toEqual({
       ...ts.AUTHOR_PHOTO_LICENSE_BY_BASIS,
     });
-    expect([...cjs.AUTHOR_PUBLIC_PHOTO_FIELDS]).toEqual([
-      ...ts.AUTHOR_PUBLIC_PHOTO_FIELDS,
-    ]);
+    expect([...cjs.AUTHOR_PUBLIC_PHOTO_FIELDS]).toEqual([...ts.AUTHOR_PUBLIC_PHOTO_FIELDS]);
     expect(cjs.AUTHOR_SLUG_FALLBACK_ROOT).toBe(ts.AUTHOR_SLUG_FALLBACK_ROOT);
     expect([...cjs.SOCIAL_PLATFORMS]).toEqual([...ts.SOCIAL_PLATFORMS]);
-    expect([...cjs.RESERVED_AUTHOR_SLUGS]).toEqual([
-      ...ts.RESERVED_AUTHOR_SLUGS,
-    ]);
-    expect([...cjs.AUTHOR_PUBLIC_SNAPSHOT_FIELDS]).toEqual([
-      ...ts.AUTHOR_PUBLIC_SNAPSHOT_FIELDS,
-    ]);
+    expect([...cjs.RESERVED_AUTHOR_SLUGS]).toEqual([...ts.RESERVED_AUTHOR_SLUGS]);
+    expect([...cjs.AUTHOR_PUBLIC_SNAPSHOT_FIELDS]).toEqual([...ts.AUTHOR_PUBLIC_SNAPSHOT_FIELDS]);
     expect([...cjs.AUTHOR_PRIVATE_FIELDS]).toEqual([...ts.AUTHOR_PRIVATE_FIELDS]);
   });
 });
@@ -115,10 +101,7 @@ const LINK_CASES: Array<[string, unknown]> = [
 
 describe("social link decisions", () => {
   it.each(LINK_CASES)("decides a %s link identically", (platform, input) => {
-    const tsResult = ts.normalizeSocialLink(
-      platform as ts.SocialPlatform,
-      input,
-    );
+    const tsResult = ts.normalizeSocialLink(platform as ts.SocialPlatform, input);
     const cjsResult = cjs.normalizeSocialLink(platform, input);
     expect(cjsResult).toEqual(tsResult);
   });
@@ -138,14 +121,7 @@ const SLUG_CASES = [
   "njpbs-author",
 ];
 
-const NAME_CASES = [
-  "Morgan Editor",
-  "  José  Ramírez-Díaz ",
-  "!!!",
-  "",
-  "Ünïcödé Ñame",
-  "a".repeat(200),
-];
+const NAME_CASES = ["Morgan Editor", "  José  Ramírez-Díaz ", "!!!", "", "Ünïcödé Ñame", "a".repeat(200)];
 
 describe("slug decisions", () => {
   it.each(SLUG_CASES)("validates %j identically", (slug) => {
@@ -160,9 +136,7 @@ describe("slug decisions", () => {
     const taken = new Set(["morgan-editor", "morgan-editor-2", "njpbs-author"]);
     for (const name of NAME_CASES) {
       const base = ts.slugifyAuthorName(name);
-      expect(cjs.resolveAuthorSlug(base, taken, name)).toBe(
-        ts.resolveAuthorSlug(base, taken, name),
-      );
+      expect(cjs.resolveAuthorSlug(base, taken, name)).toBe(ts.resolveAuthorSlug(base, taken, name));
     }
   });
 });
@@ -239,9 +213,7 @@ describe("profile photo decisions", () => {
   it.each(PHOTO_REQUEST_CASES.map((c, i) => [i, c] as const))(
     "normalizes photo request case %i identically",
     (_index, request) => {
-      expect(cjs.normalizeAuthorPhotoRequest(request)).toEqual(
-        ts.normalizeAuthorPhotoRequest(request),
-      );
+      expect(cjs.normalizeAuthorPhotoRequest(request)).toEqual(ts.normalizeAuthorPhotoRequest(request));
     },
   );
 
@@ -266,9 +238,7 @@ describe("profile photo decisions", () => {
     ["not-a-basis", "Profile photo: NJ PBS or Montclair State photograph"],
   ] as const)("checks the rights basis %s against license %s identically", (basis, license) => {
     const asset = { ...(PHOTO_ASSET_CASES[0] as object), license } as never;
-    expect(cjs.checkAuthorPhotoRights(asset, basis)).toEqual(
-      ts.checkAuthorPhotoRights(asset, basis),
-    );
+    expect(cjs.checkAuthorPhotoRights(asset, basis)).toEqual(ts.checkAuthorPhotoRights(asset, basis));
   });
 
   it("passes a matching basis and refuses a mismatched one", () => {
@@ -306,26 +276,22 @@ describe("profile photo decisions", () => {
     const args = { request, asset, nowIso: NOW, actor: "uid-abc" };
     const composed = ts.composeAuthorPhoto(args);
     expect(cjs.composeAuthorPhoto(args)).toEqual(composed);
-    expect(cjs.validateStoredAuthorPhoto(composed)).toEqual(
-      ts.validateStoredAuthorPhoto(composed),
-    );
-    expect(cjs.toPublicAuthorPhoto(composed)).toEqual(
-      ts.toPublicAuthorPhoto(composed),
-    );
-    expect(composed.thumbnails).toEqual([{
-      url: "https://media.njpbs.org/cms-media/staff-profile/asset-123/thumbs/a-w480.webp",
-      width: 480,
-      height: 480,
-    }]);
+    expect(cjs.validateStoredAuthorPhoto(composed)).toEqual(ts.validateStoredAuthorPhoto(composed));
+    expect(cjs.toPublicAuthorPhoto(composed)).toEqual(ts.toPublicAuthorPhoto(composed));
+    expect(composed.thumbnails).toEqual([
+      {
+        url: "https://media.njpbs.org/cms-media/staff-profile/asset-123/thumbs/a-w480.webp",
+        width: 480,
+        height: 480,
+      },
+    ]);
     expect(Object.keys(ts.toPublicAuthorPhoto(composed) ?? {}).sort()).toEqual(
       [...ts.AUTHOR_PUBLIC_PHOTO_FIELDS].sort(),
     );
     expect(JSON.stringify(ts.toPublicAuthorPhoto(composed))).not.toContain("storageKey");
     expect(JSON.stringify(ts.toPublicAuthorPhoto(composed))).not.toContain("javascript:");
     for (const basis of ts.AUTHOR_PHOTO_RIGHTS_BASES) {
-      expect(cjs.authorPhotoCreditRequired(basis)).toBe(
-        ts.authorPhotoCreditRequired(basis),
-      );
+      expect(cjs.authorPhotoCreditRequired(basis)).toBe(ts.authorPhotoCreditRequired(basis));
       expect(cjs.isAuthorPhotoRightsBasis(basis)).toBe(true);
     }
     expect(cjs.isAuthorPhotoRightsBasis("made-up")).toBe(false);
@@ -365,14 +331,9 @@ const DRAFT_CASES: unknown[] = [
 ];
 
 describe("draft validation decisions", () => {
-  it.each(DRAFT_CASES.map((c, i) => [i, c] as const))(
-    "validates draft case %i identically",
-    (_index, draft) => {
-      expect(cjs.validateAuthorProfileDraft(draft)).toEqual(
-        ts.validateAuthorProfileDraft(draft as never),
-      );
-    },
-  );
+  it.each(DRAFT_CASES.map((c, i) => [i, c] as const))("validates draft case %i identically", (_index, draft) => {
+    expect(cjs.validateAuthorProfileDraft(draft)).toEqual(ts.validateAuthorProfileDraft(draft as never));
+  });
 });
 
 describe("lifecycle and snapshot decisions", () => {
@@ -401,9 +362,7 @@ describe("lifecycle and snapshot decisions", () => {
 
     // Omitted preserves, null clears -- identically on both sides.
     const withPhoto = { ...tsEdited, photo: VALID_PHOTO } as never;
-    expect(
-      ts.applyAuthorProfileEdit(withPhoto, fields, edit).photo?.assetId,
-    ).toBe("asset-123");
+    expect(ts.applyAuthorProfileEdit(withPhoto, fields, edit).photo?.assetId).toBe("asset-123");
     expect(cjs.applyAuthorProfileEdit(withPhoto, fields, edit)).toEqual(
       ts.applyAuthorProfileEdit(withPhoto, fields, edit),
     );
@@ -436,13 +395,9 @@ describe("lifecycle and snapshot decisions", () => {
     );
 
     const renameArgs = { slug: "s-editor", nowIso: NOW, actor: "uid-admin" };
-    expect(cjs.renameAuthorSlug(tsPublished, renameArgs)).toEqual(
-      ts.renameAuthorSlug(tsPublished, renameArgs),
-    );
+    expect(cjs.renameAuthorSlug(tsPublished, renameArgs)).toEqual(ts.renameAuthorSlug(tsPublished, renameArgs));
 
-    expect(cjs.toPublicAuthorSnapshot(tsPublished)).toEqual(
-      ts.toPublicAuthorSnapshot(tsPublished),
-    );
+    expect(cjs.toPublicAuthorSnapshot(tsPublished)).toEqual(ts.toPublicAuthorSnapshot(tsPublished));
   });
 
   it("redacts the same polluted profile identically", () => {
@@ -489,8 +444,6 @@ describe("lifecycle and snapshot decisions", () => {
   });
 
   it("builds the same public path", () => {
-    expect(cjs.authorPublicPath("morgan-editor")).toBe(
-      ts.authorPublicPath("morgan-editor"),
-    );
+    expect(cjs.authorPublicPath("morgan-editor")).toBe(ts.authorPublicPath("morgan-editor"));
   });
 });

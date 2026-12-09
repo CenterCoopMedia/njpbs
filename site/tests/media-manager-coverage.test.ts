@@ -5,10 +5,7 @@ import {
   formatMediaCoverageWarning,
   reportMediaCoverage,
 } from "../src/lib/media-manager-coverage";
-import type {
-  CatalogEpisode,
-  CatalogProgram,
-} from "../src/lib/media-manager-catalog";
+import type { CatalogEpisode, CatalogProgram } from "../src/lib/media-manager-catalog";
 
 // Fixtures are CatalogProgram view models (the transform's output), built
 // directly so these tests exercise the coverage layer in isolation from the
@@ -16,10 +13,7 @@ import type {
 // signals that matter here are partnerPlayerSrc (is it publicly playable),
 // hasCaptions (is a verified caption file present), and the transcripts list.
 
-function episode(
-  id: string,
-  opts: { public: boolean; captioned: boolean; transcribed: boolean },
-): CatalogEpisode {
+function episode(id: string, opts: { public: boolean; captioned: boolean; transcribed: boolean }): CatalogEpisode {
   return {
     id,
     slug: `ep-${id}`,
@@ -29,16 +23,10 @@ function episode(
     episodeNumber: 1,
     premieredOn: null,
     playback: {
-      partnerPlayerSrc: opts.public
-        ? `https://player.pbs.org/partnerplayer/${id}/`
-        : null,
+      partnerPlayerSrc: opts.public ? `https://player.pbs.org/partnerplayer/${id}/` : null,
       hasCaptions: opts.captioned,
-      captions: opts.captioned
-        ? [{ url: `https://captions.example/${id}.vtt`, language: "en" }]
-        : [],
-      transcripts: opts.transcribed
-        ? [{ url: `https://transcripts.example/${id}.txt` }]
-        : [],
+      captions: opts.captioned ? [{ url: `https://captions.example/${id}.vtt`, language: "en" }] : [],
+      transcripts: opts.transcribed ? [{ url: `https://transcripts.example/${id}.txt` }] : [],
     },
   };
 }
@@ -75,9 +63,7 @@ describe("summarizeMediaCoverage (issue #190)", () => {
 
   it("flags a caption-covered episode that is still missing a transcript", () => {
     const report = summarizeMediaCoverage([
-      program("river", [
-        episode("1", { public: true, captioned: true, transcribed: false }),
-      ]),
+      program("river", [episode("1", { public: true, captioned: true, transcribed: false })]),
     ]);
     expect(report.captioned).toBe(1);
     expect(report.uncaptioned).toEqual([]);
@@ -88,9 +74,7 @@ describe("summarizeMediaCoverage (issue #190)", () => {
 
   it("treats a catalog with no public playback as fully covered, not 0/0", () => {
     const report = summarizeMediaCoverage([
-      program("river", [
-        episode("1", { public: false, captioned: false, transcribed: false }),
-      ]),
+      program("river", [episode("1", { public: false, captioned: false, transcribed: false })]),
     ]);
     expect(report.publicEpisodes).toBe(0);
     expect(report.uncaptioned).toEqual([]);
@@ -102,9 +86,7 @@ describe("summarizeMediaCoverage (issue #190)", () => {
 
   it("names the program and episode for each missing-asset public episode", () => {
     const [gap] = summarizeMediaCoverage([
-      program("river", [
-        episode("2", { public: true, captioned: false, transcribed: false }),
-      ]),
+      program("river", [episode("2", { public: true, captioned: false, transcribed: false })]),
     ]).uncaptioned;
     expect(gap).toMatchObject({
       programSlug: "river",
@@ -118,9 +100,7 @@ describe("summarizeMediaCoverage (issue #190)", () => {
 describe("formatMediaCoverageWarning (issue #190)", () => {
   it("returns null when every public episode has captions and a transcript", () => {
     const report = summarizeMediaCoverage([
-      program("river", [
-        episode("1", { public: true, captioned: true, transcribed: true }),
-      ]),
+      program("river", [episode("1", { public: true, captioned: true, transcribed: true })]),
     ]);
     expect(formatMediaCoverageWarning(report)).toBeNull();
   });
@@ -184,11 +164,7 @@ describe("reportMediaCoverage (issue #386)", () => {
 
   it("stays silent when coverage is complete, so a clean rebuild log stays clean", () => {
     const logged: string[] = [];
-    const complete = [
-      program("river", [
-        episode("1", { public: true, captioned: true, transcribed: true }),
-      ]),
-    ];
+    const complete = [program("river", [episode("1", { public: true, captioned: true, transcribed: true })])];
     reportMediaCoverage(complete, { log: (m) => logged.push(m) });
     expect(logged).toEqual([]);
   });

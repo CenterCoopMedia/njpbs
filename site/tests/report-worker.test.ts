@@ -37,13 +37,15 @@ function makeKV(): ReportKV {
 // with the given ok flag, and records its calls so tests can assert the forward.
 // siteverify reports the hostname that solved the widget; it defaults to the host
 // in makeEnv's ALLOWED_ORIGIN so the ordinary case is a token minted on our page.
-function makeDeps(opts: {
-  turnstile?: boolean;
-  intakeOk?: boolean;
-  now?: number;
-  turnstileHostname?: string | null;
-  turnstileAction?: string | null;
-} = {}) {
+function makeDeps(
+  opts: {
+    turnstile?: boolean;
+    intakeOk?: boolean;
+    now?: number;
+    turnstileHostname?: string | null;
+    turnstileAction?: string | null;
+  } = {},
+) {
   const {
     turnstile = true,
     intakeOk = true,
@@ -51,22 +53,21 @@ function makeDeps(opts: {
     turnstileHostname = "njpbs.org",
     turnstileAction = REPORT_TURNSTILE_ACTION,
   } = opts;
-  const fetch = vi.fn(async (
-    input: string,
-    _init?: { method?: string; headers?: Record<string, string>; body?: string },
-  ) => {
-    if (input === SITEVERIFY) {
-      // null models a response that omits the field entirely, not one that sends null.
-      const verdict: { success: boolean; hostname?: string; action?: string } = { success: turnstile };
-      if (turnstileHostname !== null) verdict.hostname = turnstileHostname;
-      if (turnstileAction !== null) verdict.action = turnstileAction;
-      return { ok: true, status: 200, json: async () => verdict };
-    }
-    if (input === INTAKE) {
-      return { ok: intakeOk, status: intakeOk ? 200 : 503, json: async () => ({}) };
-    }
-    return { ok: false, status: 404, json: async () => ({}) };
-  });
+  const fetch = vi.fn(
+    async (input: string, _init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
+      if (input === SITEVERIFY) {
+        // null models a response that omits the field entirely, not one that sends null.
+        const verdict: { success: boolean; hostname?: string; action?: string } = { success: turnstile };
+        if (turnstileHostname !== null) verdict.hostname = turnstileHostname;
+        if (turnstileAction !== null) verdict.action = turnstileAction;
+        return { ok: true, status: 200, json: async () => verdict };
+      }
+      if (input === INTAKE) {
+        return { ok: intakeOk, status: intakeOk ? 200 : 503, json: async () => ({}) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    },
+  );
   const deps: HandleDeps = { fetch, now: () => now };
   return { deps, fetch };
 }
@@ -159,8 +160,9 @@ describe("verifyTurnstile", () => {
 
 describe("allowedTurnstileHostname", () => {
   it("takes the host from ALLOWED_ORIGIN so CORS and Turnstile cannot drift apart", () => {
-    expect(allowedTurnstileHostname(makeEnv({ ALLOWED_ORIGIN: "https://staging.njpbs.org" })))
-      .toBe("staging.njpbs.org");
+    expect(allowedTurnstileHostname(makeEnv({ ALLOWED_ORIGIN: "https://staging.njpbs.org" }))).toBe(
+      "staging.njpbs.org",
+    );
   });
 
   it("falls back to the production host when ALLOWED_ORIGIN is unset", () => {
@@ -170,12 +172,7 @@ describe("allowedTurnstileHostname", () => {
   it("returns null unless ALLOWED_ORIGIN is a serialized HTTP origin", () => {
     // new URL accepts host:port as a scheme and accepts paths on absolute URLs, but
     // neither is a valid Access-Control-Allow-Origin value.
-    for (const origin of [
-      "njpbs.org",
-      "localhost:8788",
-      "mailto:ops@example.com",
-      "https://njpbs.org/report",
-    ]) {
+    for (const origin of ["njpbs.org", "localhost:8788", "mailto:ops@example.com", "https://njpbs.org/report"]) {
       expect(allowedTurnstileHostname(makeEnv({ ALLOWED_ORIGIN: origin }))).toBeNull();
     }
   });
@@ -220,22 +217,14 @@ describe("checkRateLimit", () => {
 describe("handleReport", () => {
   it("answers the CORS preflight", async () => {
     const { deps } = makeDeps();
-    const res = await handleReport(
-      new Request("https://report.njpbs.org/", { method: "OPTIONS" }),
-      makeEnv(),
-      deps,
-    );
+    const res = await handleReport(new Request("https://report.njpbs.org/", { method: "OPTIONS" }), makeEnv(), deps);
     expect(res.status).toBe(204);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://njpbs.org");
   });
 
   it("rejects a non-POST method", async () => {
     const { deps } = makeDeps();
-    const res = await handleReport(
-      new Request("https://report.njpbs.org/", { method: "GET" }),
-      makeEnv(),
-      deps,
-    );
+    const res = await handleReport(new Request("https://report.njpbs.org/", { method: "GET" }), makeEnv(), deps);
     expect(res.status).toBe(405);
     expect(res.headers.get("Allow")).toContain("POST");
   });
@@ -315,7 +304,9 @@ describe("handleReport", () => {
     expect(bad.fetch).not.toHaveBeenCalled();
 
     const short = makeDeps();
-    expect((await handleReport(post({ ...validBody, description: "too short" }), makeEnv(), short.deps)).status).toBe(400);
+    expect((await handleReport(post({ ...validBody, description: "too short" }), makeEnv(), short.deps)).status).toBe(
+      400,
+    );
     expect(short.fetch).not.toHaveBeenCalled();
   });
 
@@ -493,11 +484,7 @@ describe("handleReport", () => {
       "mailto:ops@example.com",
     ]) {
       const { deps, fetch } = makeDeps();
-      const res = await handleReport(
-        post(validBody),
-        makeEnv({ INTAKE_URL: intakeUrl }),
-        deps,
-      );
+      const res = await handleReport(post(validBody), makeEnv({ INTAKE_URL: intakeUrl }), deps);
       expect(res.status).toBe(500);
       expect(await res.json()).toEqual({ success: false, error: "Reporting is misconfigured." });
       expect(fetch).not.toHaveBeenCalled();

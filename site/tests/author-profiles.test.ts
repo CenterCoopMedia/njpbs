@@ -81,9 +81,7 @@ function storedPhoto(): AuthorPhoto {
   };
 }
 
-function baseProfile(
-  overrides: Partial<AuthorWorkingProfile> = {},
-): AuthorWorkingProfile {
+function baseProfile(overrides: Partial<AuthorWorkingProfile> = {}): AuthorWorkingProfile {
   return {
     ...newAuthorWorkingProfile({
       authorId: AUTHOR_ID,
@@ -152,67 +150,46 @@ describe("social link allowlists", () => {
     ],
   ] as const;
 
-  it.each(valid)(
-    "accepts a %s handle/url pair and stores the canonical url",
-    (platform, handle, url, expected) => {
-      const result = normalizeSocialLink(platform, { handle, url });
-      expect(result.ok).toBe(true);
-      expect(result.value?.url).toBe(expected);
-    },
-  );
+  it.each(valid)("accepts a %s handle/url pair and stores the canonical url", (platform, handle, url, expected) => {
+    const result = normalizeSocialLink(platform, { handle, url });
+    expect(result.ok).toBe(true);
+    expect(result.value?.url).toBe(expected);
+  });
 
-  it.each(valid)(
-    "derives the internal %s handle from a profile url",
-    (platform, _handle, url, expected) => {
-      const result = normalizeSocialLink(platform, { url });
-      expect(result.ok).toBe(true);
-      expect(result.value).toEqual({
-        handle:
-          platform === "x"
-            ? "njpbs"
-            : platform === "bluesky"
-              ? "njpbs.bsky.social"
-              : "morgan-editor",
-        url: expected,
-      });
-    },
-  );
+  it.each(valid)("derives the internal %s handle from a profile url", (platform, _handle, url, expected) => {
+    const result = normalizeSocialLink(platform, { url });
+    expect(result.ok).toBe(true);
+    expect(result.value).toEqual({
+      handle: platform === "x" ? "njpbs" : platform === "bluesky" ? "njpbs.bsky.social" : "morgan-editor",
+      url: expected,
+    });
+  });
 
-  it.each(["home", "messages", "settings"])(
-    "rejects the X /%s navigation route as a profile",
-    (route) => {
-      for (const input of [
-        { url: `https://x.com/${route}` },
-        {
-          handle: route.toUpperCase(),
-          url: `https://www.x.com/${route.toUpperCase()}/`,
-        },
-      ]) {
-        const result = normalizeSocialLink("x", input);
-        expect(result.ok).toBe(false);
-        expect(result.value).toBeUndefined();
-        expect(result.error).toContain("profile url");
-      }
-    },
-  );
+  it.each(["home", "messages", "settings"])("rejects the X /%s navigation route as a profile", (route) => {
+    for (const input of [
+      { url: `https://x.com/${route}` },
+      {
+        handle: route.toUpperCase(),
+        url: `https://www.x.com/${route.toUpperCase()}/`,
+      },
+    ]) {
+      const result = normalizeSocialLink("x", input);
+      expect(result.ok).toBe(false);
+      expect(result.value).toBeUndefined();
+      expect(result.error).toContain("profile url");
+    }
+  });
 
-  it.each(["home_team", "messagesdesk", "settings_news"])(
-    "keeps the profile-shaped X handle %s valid",
-    (handle) => {
-      expect(normalizeSocialLink("x", { url: `https://x.com/${handle}` })).toEqual({
-        ok: true,
-        value: { handle, url: `https://x.com/${handle}` },
-      });
-    },
-  );
+  it.each(["home_team", "messagesdesk", "settings_news"])("keeps the profile-shaped X handle %s valid", (handle) => {
+    expect(normalizeSocialLink("x", { url: `https://x.com/${handle}` })).toEqual({
+      ok: true,
+      value: { handle, url: `https://x.com/${handle}` },
+    });
+  });
 
   // Each of these is a way an allowlist that matched loosely would fail open.
   const rejected: Array<[string, unknown, string]> = [
-    [
-      "x",
-      { handle: "njpbs", url: "http://x.com/njpbs" },
-      "plain http is not https",
-    ],
+    ["x", { handle: "njpbs", url: "http://x.com/njpbs" }, "plain http is not https"],
     [
       "x",
       { handle: "njpbs", url: "https://x.com.evil.example/njpbs" },
@@ -223,57 +200,21 @@ describe("social link allowlists", () => {
       { handle: "njpbs", url: "https://evilx.com/njpbs" },
       "a lookalike host that merely ends with the allowed host",
     ],
-    [
-      "x",
-      { handle: "njpbs", url: "https://x.com:8443/njpbs" },
-      "an explicit port",
-    ],
-    [
-      "x",
-      { handle: "njpbs", url: "https://user:pw@x.com/njpbs" },
-      "embedded credentials",
-    ],
-    [
-      "x",
-      { handle: "njpbs", url: "https://x.com/njpbs?utm_source=cms" },
-      "a query string",
-    ],
-    [
-      "x",
-      { handle: "njpbs", url: "https://x.com/njpbs#pinned" },
-      "a fragment",
-    ],
-    [
-      "x",
-      { handle: "njpbs", url: "https://x.com/njpbs/status/1" },
-      "a deeper path that is a post, not a profile",
-    ],
-    [
-      "x",
-      { handle: "njpbs", url: "https://x.com/nj%2Fpbs" },
-      "a percent-encoded path separator",
-    ],
+    ["x", { handle: "njpbs", url: "https://x.com:8443/njpbs" }, "an explicit port"],
+    ["x", { handle: "njpbs", url: "https://user:pw@x.com/njpbs" }, "embedded credentials"],
+    ["x", { handle: "njpbs", url: "https://x.com/njpbs?utm_source=cms" }, "a query string"],
+    ["x", { handle: "njpbs", url: "https://x.com/njpbs#pinned" }, "a fragment"],
+    ["x", { handle: "njpbs", url: "https://x.com/njpbs/status/1" }, "a deeper path that is a post, not a profile"],
+    ["x", { handle: "njpbs", url: "https://x.com/nj%2Fpbs" }, "a percent-encoded path separator"],
     [
       "x",
       { handle: "someone-else", url: "https://x.com/njpbs" },
       "a handle that does not name the same profile as its url",
     ],
-    [
-      "x",
-      { handle: "njpbs", url: "javascript:alert(1)" },
-      "a javascript: url",
-    ],
-    [
-      "x",
-      { handle: "njpbs", url: "data:text/html,<script>" },
-      "a data: url",
-    ],
+    ["x", { handle: "njpbs", url: "javascript:alert(1)" }, "a javascript: url"],
+    ["x", { handle: "njpbs", url: "data:text/html,<script>" }, "a data: url"],
     ["x", { handle: "njpbs" }, "a handle with no url"],
-    [
-      "bluesky",
-      { handle: "njpbs", url: "https://bsky.app/profile/njpbs" },
-      "a bluesky handle with no domain",
-    ],
+    ["bluesky", { handle: "njpbs", url: "https://bsky.app/profile/njpbs" }, "a bluesky handle with no domain"],
     [
       "linkedin",
       {
@@ -285,10 +226,7 @@ describe("social link allowlists", () => {
   ];
 
   it.each(rejected)("rejects a %s link with %s", (platform, input) => {
-    const result = normalizeSocialLink(
-      platform as (typeof SOCIAL_PLATFORMS)[number],
-      input,
-    );
+    const result = normalizeSocialLink(platform as (typeof SOCIAL_PLATFORMS)[number], input);
     expect(result.ok).toBe(false);
     expect(result.value).toBeUndefined();
     expect(typeof result.error).toBe("string");
@@ -300,9 +238,7 @@ describe("profile draft validation", () => {
     expect(validateAuthorProfileDraft({}).ok).toBe(false);
     expect(validateAuthorProfileDraft({ displayName: "   " }).ok).toBe(false);
     expect(validateAuthorProfileDraft({ displayName: 42 }).ok).toBe(false);
-    expect(
-      validateAuthorProfileDraft({ displayName: "a".repeat(AUTHOR_NAME_MAX + 1) }).ok,
-    ).toBe(false);
+    expect(validateAuthorProfileDraft({ displayName: "a".repeat(AUTHOR_NAME_MAX + 1) }).ok).toBe(false);
   });
 
   it("treats job title, bio, photo, and links as optional and blank by default", () => {
@@ -319,16 +255,10 @@ describe("profile draft validation", () => {
   });
 
   it("separates an omitted photo from an explicitly cleared one", () => {
+    expect(validateAuthorProfileDraft({ displayName: "Alex Reporter" }).value?.photo).toBeUndefined();
+    expect(validateAuthorProfileDraft({ displayName: "Alex Reporter", photo: null }).value?.photo).toBeNull();
     expect(
-      validateAuthorProfileDraft({ displayName: "Alex Reporter" }).value?.photo,
-    ).toBeUndefined();
-    expect(
-      validateAuthorProfileDraft({ displayName: "Alex Reporter", photo: null }).value
-        ?.photo,
-    ).toBeNull();
-    expect(
-      validateAuthorProfileDraft({ displayName: "Alex Reporter", photo: storedPhoto() })
-        .value?.photo?.assetId,
+      validateAuthorProfileDraft({ displayName: "Alex Reporter", photo: storedPhoto() }).value?.photo?.assetId,
     ).toBe("asset-123");
     expect(
       validateAuthorProfileDraft({
@@ -347,19 +277,15 @@ describe("profile draft validation", () => {
       bio: "Covers local news collaboration.",
     });
     expect(text.ok).toBe(true);
-    expect(
-      applyAuthorProfileEdit(stored, text.value!, { nowIso: NOW, actor: "uid-abc" })
-        .photo?.assetId,
-    ).toBe("asset-123");
+    expect(applyAuthorProfileEdit(stored, text.value!, { nowIso: NOW, actor: "uid-abc" }).photo?.assetId).toBe(
+      "asset-123",
+    );
 
     const cleared = validateAuthorProfileDraft({
       displayName: "Morgan Editor",
       photo: null,
     });
-    expect(
-      applyAuthorProfileEdit(stored, cleared.value!, { nowIso: NOW, actor: "uid-abc" })
-        .photo,
-    ).toBeNull();
+    expect(applyAuthorProfileEdit(stored, cleared.value!, { nowIso: NOW, actor: "uid-abc" }).photo).toBeNull();
   });
 
   it("bounds the bio and the job title", () => {
@@ -427,18 +353,14 @@ describe("slugs", () => {
     // old route can never be handed to someone else and start resolving to the
     // wrong person.
     const taken = new Set(["morgan-editor", "morgan-editor-2"]);
-    expect(resolveAuthorSlug("morgan-editor", taken, "Morgan Editor")).toBe(
-      "morgan-editor-3",
-    );
+    expect(resolveAuthorSlug("morgan-editor", taken, "Morgan Editor")).toBe("morgan-editor-3");
   });
 
   it("falls back when a name has no sluggable characters", () => {
     // Not "author": that word is reserved, so a fallback root of "author"
     // would make every fallback slug start at "-2".
     expect(resolveAuthorSlug("", new Set(), "!!!")).toBe(AUTHOR_SLUG_FALLBACK_ROOT);
-    expect(
-      resolveAuthorSlug("", new Set([AUTHOR_SLUG_FALLBACK_ROOT]), "!!!"),
-    ).toBe(`${AUTHOR_SLUG_FALLBACK_ROOT}-2`);
+    expect(resolveAuthorSlug("", new Set([AUTHOR_SLUG_FALLBACK_ROOT]), "!!!")).toBe(`${AUTHOR_SLUG_FALLBACK_ROOT}-2`);
   });
 
   it("builds the ratified public route base", () => {
@@ -458,10 +380,7 @@ describe("publish state machine", () => {
   });
 
   it("allows a manager-created profile to publish before an account is linked", () => {
-    const readiness = checkAuthorProfilePublishReadiness(
-      baseProfile({ uid: null }),
-      null,
-    );
+    const readiness = checkAuthorProfilePublishReadiness(baseProfile({ uid: null }), null);
     expect(readiness).toEqual({ ok: true, errors: [] });
   });
 
@@ -481,10 +400,7 @@ describe("publish state machine", () => {
   });
 
   it("refuses publication when the working content would fail validation", () => {
-    const readiness = checkAuthorProfilePublishReadiness(
-      baseProfile({ displayName: "   " }),
-      "active",
-    );
+    const readiness = checkAuthorProfilePublishReadiness(baseProfile({ displayName: "   " }), "active");
     expect(readiness.ok).toBe(false);
   });
 
@@ -589,10 +505,9 @@ describe("publish state machine", () => {
       { nowIso: NOW, actor: "uid-abc" },
     );
     expect(edited.version).toBe(profile.version + 1);
-    expect(
-      publishAuthorProfile(edited, { slug: "s-editor", nowIso: NOW, actor: "uid-abc" })
-        .version,
-    ).toBe(edited.version + 1);
+    expect(publishAuthorProfile(edited, { slug: "s-editor", nowIso: NOW, actor: "uid-abc" }).version).toBe(
+      edited.version + 1,
+    );
   });
 });
 
@@ -625,9 +540,7 @@ describe("public snapshot redaction", () => {
 
   it("emits exactly the ratified public field list and nothing else", () => {
     const snapshot = toPublicAuthorSnapshot(polluted);
-    expect(Object.keys(snapshot).sort()).toEqual(
-      [...AUTHOR_PUBLIC_SNAPSHOT_FIELDS].sort(),
-    );
+    expect(Object.keys(snapshot).sort()).toEqual([...AUTHOR_PUBLIC_SNAPSHOT_FIELDS].sort());
   });
 
   it("never carries email, uid, CMS role, or grants into public output", () => {
@@ -675,9 +588,7 @@ describe("public snapshot redaction", () => {
 
   it("refuses to build a snapshot without a minted slug, authorId, or name", () => {
     expect(() => toPublicAuthorSnapshot({ ...polluted, slug: null })).toThrow();
-    expect(() =>
-      toPublicAuthorSnapshot({ ...polluted, authorId: "uid-abc" }),
-    ).toThrow();
+    expect(() => toPublicAuthorSnapshot({ ...polluted, authorId: "uid-abc" })).toThrow();
     expect(() => toPublicAuthorSnapshot({ ...polluted, displayName: " " })).toThrow();
   });
 
@@ -708,9 +619,7 @@ describe("public snapshot redaction", () => {
       } as never,
     });
     const keys = Object.keys(snapshot.photo ?? {}).sort();
-    expect(keys).toEqual(
-      [...AUTHOR_PUBLIC_PHOTO_FIELDS].filter((field) => field !== "thumbnails").sort(),
-    );
+    expect(keys).toEqual([...AUTHOR_PUBLIC_PHOTO_FIELDS].filter((field) => field !== "thumbnails").sort());
     expect(keys.every((field) => AUTHOR_PUBLIC_PHOTO_FIELDS.includes(field))).toBe(true);
     expect(JSON.stringify(snapshot.photo)).not.toContain("uid-abc");
     expect(JSON.stringify(snapshot.photo)).not.toContain("HR");
@@ -738,28 +647,18 @@ describe("profile photo policy", () => {
     expect(AUTHOR_PHOTO_CATEGORY).toBe("staff-profile");
     expect(AUTHOR_PHOTO_MAX_BYTES).toBe(5 * 1024 * 1024);
     expect(AUTHOR_PHOTO_MIN_DIMENSION).toBe(400);
-    expect([...AUTHOR_PHOTO_MIME_TYPES]).toEqual([
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/avif",
-    ]);
+    expect([...AUTHOR_PHOTO_MIME_TYPES]).toEqual(["image/jpeg", "image/png", "image/webp", "image/avif"]);
     // GIF and PDF are supported media types generally, and are deliberately not
     // portraits.
     expect([...AUTHOR_PHOTO_MIME_TYPES]).not.toContain("image/gif");
     expect([...AUTHOR_PHOTO_MIME_TYPES]).not.toContain("application/pdf");
-    expect([...AUTHOR_PHOTO_RIGHTS_BASES]).toEqual([
-      "own-photo",
-      "station-photo",
-      "licensed-photo",
-    ]);
+    expect([...AUTHOR_PHOTO_RIGHTS_BASES]).toEqual(["own-photo", "station-photo", "licensed-photo"]);
   });
 
   it("requires a rights basis and makes credit conditional on it", () => {
-    expect(
-      normalizeAuthorPhotoRequest({ assetId: "asset-123", focalX: 0.5, focalY: 0.5 })
-        .errors.join(" "),
-    ).toMatch(/how NJ PBS may use this photo/i);
+    expect(normalizeAuthorPhotoRequest({ assetId: "asset-123", focalX: 0.5, focalY: 0.5 }).errors.join(" ")).toMatch(
+      /how NJ PBS may use this photo/i,
+    );
     expect(authorPhotoCreditRequired("own-photo")).toBe(false);
     expect(authorPhotoCreditRequired("station-photo")).toBe(false);
     expect(authorPhotoCreditRequired("licensed-photo")).toBe(true);
@@ -813,9 +712,7 @@ describe("profile photo policy", () => {
 
   it("refuses an asset id that is not a Media Manager id", () => {
     for (const assetId of ["", "../etc/passwd", "a/b", "a".repeat(200)]) {
-      expect(
-        normalizeAuthorPhotoRequest({ assetId, rightsBasis: "own-photo" }).ok,
-      ).toBe(false);
+      expect(normalizeAuthorPhotoRequest({ assetId, rightsBasis: "own-photo" }).ok).toBe(false);
     }
   });
 
@@ -836,36 +733,21 @@ describe("profile photo policy", () => {
     expect(checkAuthorPhotoAsset(null, "asset-123")).toHaveLength(1);
     // Any library category may supply a profile photo.
     expect(checkAuthorPhotoAsset(facts({ category: "news" }), "asset-123")).toEqual([]);
-    expect(
-      checkAuthorPhotoAsset(facts({ mimeType: "image/gif" }), "asset-123").join(" "),
-    ).toMatch(/JPEG, PNG, WebP or AVIF/);
-    expect(
-      checkAuthorPhotoAsset(facts({ animated: true }), "asset-123").join(" "),
-    ).toMatch(/still image/);
-    expect(
-      checkAuthorPhotoAsset(facts({ mimeType: "image/webp" }), "asset-123").join(" "),
-    ).toMatch(/still image/);
-    expect(
-      checkAuthorPhotoAsset(facts({ mimeType: "image/webp", animated: false }), "asset-123"),
-    ).toEqual([]);
-    expect(
-      checkAuthorPhotoAsset(
-        facts({ sizeBytes: AUTHOR_PHOTO_MAX_BYTES + 1 }),
-        "asset-123",
-      ).join(" "),
-    ).toMatch(/5 MB or smaller/);
-    expect(
-      checkAuthorPhotoAsset(
-        facts({ width: AUTHOR_PHOTO_MIN_DIMENSION - 1 }),
-        "asset-123",
-      ).join(" "),
-    ).toMatch(/400 by 400/);
-    expect(
-      checkAuthorPhotoAsset(
-        facts({ height: AUTHOR_PHOTO_MIN_DIMENSION - 1 }),
-        "asset-123",
-      ).join(" "),
-    ).toMatch(/400 by 400/);
+    expect(checkAuthorPhotoAsset(facts({ mimeType: "image/gif" }), "asset-123").join(" ")).toMatch(
+      /JPEG, PNG, WebP or AVIF/,
+    );
+    expect(checkAuthorPhotoAsset(facts({ animated: true }), "asset-123").join(" ")).toMatch(/still image/);
+    expect(checkAuthorPhotoAsset(facts({ mimeType: "image/webp" }), "asset-123").join(" ")).toMatch(/still image/);
+    expect(checkAuthorPhotoAsset(facts({ mimeType: "image/webp", animated: false }), "asset-123")).toEqual([]);
+    expect(checkAuthorPhotoAsset(facts({ sizeBytes: AUTHOR_PHOTO_MAX_BYTES + 1 }), "asset-123").join(" ")).toMatch(
+      /5 MB or smaller/,
+    );
+    expect(checkAuthorPhotoAsset(facts({ width: AUTHOR_PHOTO_MIN_DIMENSION - 1 }), "asset-123").join(" ")).toMatch(
+      /400 by 400/,
+    );
+    expect(checkAuthorPhotoAsset(facts({ height: AUTHOR_PHOTO_MIN_DIMENSION - 1 }), "asset-123").join(" ")).toMatch(
+      /400 by 400/,
+    );
     // Exactly the minimum passes: the bound is inclusive, so a 400x400 head shot
     // is usable rather than off by one.
     expect(
@@ -874,13 +756,12 @@ describe("profile photo policy", () => {
         "asset-123",
       ),
     ).toEqual([]);
-    expect(
-      checkAuthorPhotoAsset(facts({ lifecycle: "tombstoned" }), "asset-123").join(" "),
-    ).toMatch(/removed from the media library/i);
-    expect(
-      checkAuthorPhotoAsset(facts({ url: "http://media.njpbs.org/x.jpg" }), "asset-123")
-        .join(" "),
-    ).toMatch(/usable address/i);
+    expect(checkAuthorPhotoAsset(facts({ lifecycle: "tombstoned" }), "asset-123").join(" ")).toMatch(
+      /removed from the media library/i,
+    );
+    expect(checkAuthorPhotoAsset(facts({ url: "http://media.njpbs.org/x.jpg" }), "asset-123").join(" ")).toMatch(
+      /usable address/i,
+    );
   });
 
   it("re-takes the attestation when the photo or the basis changes, and keeps it otherwise", () => {
@@ -968,10 +849,7 @@ describe("profile photo policy", () => {
     });
     expect(withPhoto.ok).toBe(true);
     expect(withPhoto.value?.photo?.assetId).toBe("asset-123");
-    expect(
-      validateAuthorProfileDraft({ displayName: "Morgan Editor", photo: null })
-        .value?.photo,
-    ).toBeNull();
+    expect(validateAuthorProfileDraft({ displayName: "Morgan Editor", photo: null }).value?.photo).toBeNull();
     const broken = validateAuthorProfileDraft({
       displayName: "Morgan Editor",
       photo: { ...storedPhoto(), attestedAt: "" },
@@ -997,9 +875,7 @@ describe("profile photo policy", () => {
     };
     expect(validateStoredAuthorPhoto(stored)).toEqual([]);
     expect(toPublicAuthorPhoto(stored)).toMatchObject({ mimeType: "image/webp" });
-    expect(
-      validateStoredAuthorPhoto({ ...stored, animated: true }).join(" "),
-    ).toMatch(/still image/);
+    expect(validateStoredAuthorPhoto({ ...stored, animated: true }).join(" ")).toMatch(/still image/);
     const composed = composeAuthorPhoto({
       request: {
         assetId: "asset-123",
@@ -1024,10 +900,12 @@ describe("profile photo policy", () => {
       actor: "uid-abc",
     });
     expect(validateStoredAuthorPhoto(composed)).toEqual([]);
-    expect(validateAuthorProfileDraft({
-      displayName: "Morgan Editor",
-      photo: composed,
-    }).ok).toBe(true);
+    expect(
+      validateAuthorProfileDraft({
+        displayName: "Morgan Editor",
+        photo: composed,
+      }).ok,
+    ).toBe(true);
   });
 
   it("keeps a valid photo through the public photo builder and drops a broken one", () => {

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  findWorkflowSecretViolations,
-  REMEDIATION,
-} from "../src/lib/workflow-secret-guardrail";
+import { findWorkflowSecretViolations, REMEDIATION } from "../src/lib/workflow-secret-guardrail";
 
 // Regression suite for #661. A pull_request job that calls a reusable workflow
 // can pass the entire repository secret store with `secrets: inherit` without
@@ -28,8 +25,7 @@ jobs:
   });
 
   it("flags the same reusable job in flow form", () => {
-    const source =
-      "on: pull_request\njobs: { call: { uses: ./.github/workflows/reusable.yml, secrets: inherit } }\n";
+    const source = "on: pull_request\njobs: { call: { uses: ./.github/workflows/reusable.yml, secrets: inherit } }\n";
 
     expect(findWorkflowSecretViolations(["pull_request"], source)).toEqual([
       {
@@ -217,10 +213,7 @@ jobs:
       ref: \${{ github.event.pull_request.head.ref }}
 `;
     const rules = [
-      ...findWorkflowSecretViolations(
-        ["pull_request", "pull_request_target"],
-        validWorkflow,
-      ),
+      ...findWorkflowSecretViolations(["pull_request", "pull_request_target"], validWorkflow),
       ...findWorkflowSecretViolations(["pull_request"], "jobs: []\n"),
     ].map((violation) => violation.rule);
 

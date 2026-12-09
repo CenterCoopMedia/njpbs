@@ -42,9 +42,11 @@ function editorialHero(): HomeHeroConfig {
 }
 
 function gridBlocks(): PageBlock[] {
-  return homeCompositionDefaults().map(block => block.type === "content_shelf"
-    ? { ...block, data: { ...block.data, presentation: "grid", columns: 3, itemLimit: 6 } }
-    : block);
+  return homeCompositionDefaults().map((block) =>
+    block.type === "content_shelf"
+      ? { ...block, data: { ...block.data, presentation: "grid", columns: 3, itemLimit: 6 } }
+      : block,
+  );
 }
 
 function homeDocument() {
@@ -70,24 +72,32 @@ describe("Home presentation contract", () => {
     const blocks = homeCompositionDefaults();
     expect(parseBlocks(blocks)).toEqual({ ok: true, blocks });
     expect(serverBlocks.parseBlocks(blocks)).toEqual({ ok: true, blocks });
-    expect(blocks.filter(block => block.type === "content_shelf").every(block =>
-      !Object.hasOwn(block.data, "presentation") && !Object.hasOwn(block.data, "columns"),
-    )).toBe(true);
+    expect(
+      blocks
+        .filter((block) => block.type === "content_shelf")
+        .every((block) => !Object.hasOwn(block.data, "presentation") && !Object.hasOwn(block.data, "columns")),
+    ).toBe(true);
   });
 
   it("round-trips an old version 1 Home snapshot through preview, publication and public readers", () => {
-    const doc = { ...homeDocument(), homeHero: { mode: "manual", items: [manualItem(0)] },
-      blocks: homeCompositionDefaults() };
+    const doc = {
+      ...homeDocument(),
+      homeHero: { mode: "manual", items: [manualItem(0)] },
+      blocks: homeCompositionDefaults(),
+    };
     const originalHero = structuredClone(doc.homeHero);
     const originalBlocks = structuredClone(doc.blocks);
     const preview = createPreviewSnapshot("home", doc);
-    const published = createPublishedSnapshot({ collection: "cmsPages", document: doc,
-      publishedAt: "2026-10-08T22:00:00.000Z", publishedBy: "editor" });
+    const published = createPublishedSnapshot({
+      collection: "cmsPages",
+      document: doc,
+      publishedAt: "2026-10-08T22:00:00.000Z",
+      publishedBy: "editor",
+    });
     const liveDocument = { ...doc, publiclyVisible: true, published };
     const now = new Date("2026-10-08T23:00:00.000Z");
     const sitePage = projectCmsPage(liveDocument, { mode: "published", now })!;
-    const publicPage = projectPublicPageDocument({ pageId: "home", document: liveDocument,
-      assets: new Map(), now });
+    const publicPage = projectPublicPageDocument({ pageId: "home", document: liveDocument, assets: new Map(), now });
     expect(preview.homeHero).toEqual(originalHero);
     expect(preview.blocks).toEqual(originalBlocks);
     expect(published.metadata.homeHero).toEqual(originalHero);
@@ -109,8 +119,13 @@ describe("Home presentation contract", () => {
           { mode: "category", source: "cms_posts", value: "News" },
           { mode: "tag", source: "cms_posts", value: "Health" },
         ]) {
-          const config = { ...selection, presentation, supportingCount,
-            supportingHeading: "  Stories to follow  ", overflowHeading: "" };
+          const config = {
+            ...selection,
+            presentation,
+            supportingCount,
+            supportingHeading: "  Stories to follow  ",
+            overflowHeading: "",
+          };
           expect(parseHomeHero(config)).toEqual(config);
           expect(serverHero.parseHomeHero(config)).toEqual(config);
           expect(validateKnownMetadata({ homeHero: config })).toBeNull();
@@ -124,13 +139,23 @@ describe("Home presentation contract", () => {
 
   it("rejects unsupported presentation controls identically in browser and server contracts", () => {
     const invalidFields = [
-      { presentation: "lead" }, { presentation: null }, { presentation: 1 },
-      { supportingCount: 0 }, { supportingCount: 4 }, { supportingCount: 1.5 },
-      { supportingCount: "3" }, { supportingCount: null },
-      { leadHeading: null }, { leadHeading: 12 }, { leadHeading: "x".repeat(121) },
-      { supportingHeading: null }, { supportingHeading: 12 },
-      { supportingHeading: "x".repeat(121) }, { overflowHeading: "x".repeat(121) },
-      { overflowHeading: [] }, { autoplay: false },
+      { presentation: "lead" },
+      { presentation: null },
+      { presentation: 1 },
+      { supportingCount: 0 },
+      { supportingCount: 4 },
+      { supportingCount: 1.5 },
+      { supportingCount: "3" },
+      { supportingCount: null },
+      { leadHeading: null },
+      { leadHeading: 12 },
+      { leadHeading: "x".repeat(121) },
+      { supportingHeading: null },
+      { supportingHeading: 12 },
+      { supportingHeading: "x".repeat(121) },
+      { overflowHeading: "x".repeat(121) },
+      { overflowHeading: [] },
+      { autoplay: false },
     ];
     for (const fields of invalidFields) {
       const invalid = { ...editorialHero(), ...fields };
@@ -138,30 +163,46 @@ describe("Home presentation contract", () => {
       expect(() => serverHero.parseHomeHero(invalid), JSON.stringify(fields)).toThrow();
       expect(validateKnownMetadata({ homeHero: invalid })).toBeTruthy();
     }
-    const maximum = { ...editorialHero(), leadHeading: "x".repeat(120), supportingHeading: "x".repeat(120), overflowHeading: "x".repeat(120) };
+    const maximum = {
+      ...editorialHero(),
+      leadHeading: "x".repeat(120),
+      supportingHeading: "x".repeat(120),
+      overflowHeading: "x".repeat(120),
+    };
     expect(parseHomeHero(maximum)).toEqual(maximum);
     expect(serverHero.parseHomeHero(maximum)).toEqual(maximum);
   });
 
-  it.each([0, 1, 4, 10])("preserves all %i resolved selections independently of supporting count", count => {
-    const config = { ...editorialHero(), supportingCount: 1 as const,
-      items: Array.from({ length: count }, (_, index) => manualItem(index)) };
-    const expected = config.items.map(item => item.itemId);
-    expect(resolveHomeHero(config, []).map(card => card.id)).toEqual(expected);
+  it.each([0, 1, 4, 10])("preserves all %i resolved selections independently of supporting count", (count) => {
+    const config = {
+      ...editorialHero(),
+      supportingCount: 1 as const,
+      items: Array.from({ length: count }, (_, index) => manualItem(index)),
+    };
+    const expected = config.items.map((item) => item.itemId);
+    expect(resolveHomeHero(config, []).map((card) => card.id)).toEqual(expected);
     expect(serverHero.resolveHomeHero(config, []).map((card: { id: string }) => card.id)).toEqual(expected);
     expect(config.items).toHaveLength(count);
   });
 
   it("keeps automatic query order, cap, source identity and media references independent of layout", () => {
     const catalog: HomeHeroCatalogItem[] = Array.from({ length: 12 }, (_, index) => ({
-      id: `post-${index}`, title: `Post ${index}`, summary: "Summary", href: `/posts/${index}/`,
-      source: "cms_posts", categories: ["News"], tags: [],
+      id: `post-${index}`,
+      title: `Post ${index}`,
+      summary: "Summary",
+      href: `/posts/${index}/`,
+      source: "cms_posts",
+      categories: ["News"],
+      tags: [],
     }));
     const query = { mode: "category", source: "cms_posts", value: "News", limit: 10 };
     const editorial = { ...query, presentation: "editorial", supportingCount: 2 };
     expect(resolveHomeHero(editorial, catalog)).toEqual(resolveHomeHero(query, catalog));
     expect(serverHero.resolveHomeHero(editorial, catalog)).toEqual(resolveHomeHero(query, catalog));
-    const withAsset = { ...editorialHero(), items: [{ ...manualItem(0), imageAssetId: "station-image", alt: "A station image" }] };
+    const withAsset = {
+      ...editorialHero(),
+      items: [{ ...manualItem(0), imageAssetId: "station-image", alt: "A station image" }],
+    };
     expect(homeHeroAssetIds(withAsset)).toEqual(["station-image"]);
     expect(serverHero.homeHeroAssetIds(withAsset)).toEqual(["station-image"]);
   });
@@ -170,12 +211,19 @@ describe("Home presentation contract", () => {
     for (const presentation of [undefined, "rail", "grid"] as const) {
       for (const columns of [undefined, 2, 3, 4] as const) {
         for (const itemLimit of [3, 4, 6, 8] as const) {
-          const blocks = homeCompositionDefaults().map(block => block.type === "content_shelf"
-            ? { ...block, data: { ...block.data, itemLimit,
-              ...(presentation === undefined ? {} : { presentation }),
-              ...(columns === undefined ? {} : { columns }),
-            } }
-            : block);
+          const blocks = homeCompositionDefaults().map((block) =>
+            block.type === "content_shelf"
+              ? {
+                  ...block,
+                  data: {
+                    ...block.data,
+                    itemLimit,
+                    ...(presentation === undefined ? {} : { presentation }),
+                    ...(columns === undefined ? {} : { columns }),
+                  },
+                }
+              : block,
+          );
           expect(parseBlocks(blocks)).toEqual({ ok: true, blocks });
           expect(serverBlocks.parseBlocks(blocks)).toEqual({ ok: true, blocks });
           expect(homeCompositionError("home", 1, blocks)).toBeNull();
@@ -189,29 +237,35 @@ describe("Home presentation contract", () => {
 
   it("rejects unsupported shelf controls without weakening source and region protections", () => {
     for (const fields of [
-      { presentation: "masonry" }, { presentation: "carousel" }, { presentation: null },
-      { columns: 1 }, { columns: 5 }, { columns: "3" }, { columns: 2.5 }, { columns: null },
-      { itemLimit: 5 }, { itemLimit: 0 }, { renderer: "custom" },
+      { presentation: "masonry" },
+      { presentation: "carousel" },
+      { presentation: null },
+      { columns: 1 },
+      { columns: 5 },
+      { columns: "3" },
+      { columns: 2.5 },
+      { columns: null },
+      { itemLimit: 5 },
+      { itemLimit: 0 },
+      { renderer: "custom" },
     ]) {
       const blocks = gridBlocks();
-      const shelf = blocks.find(block => block.section === "home-featured")!;
+      const shelf = blocks.find((block) => block.section === "home-featured")!;
       Object.assign(shelf.data, fields);
       expect(parseBlocks(blocks).ok, JSON.stringify(fields)).toBe(false);
       expect(serverBlocks.parseBlocks(blocks)).toEqual(parseBlocks(blocks));
     }
-    for (const fields of [
-      { source: "pbs_more" }, { moreHref: "/watch/" }, { itemLimit: 12 },
-    ]) {
+    for (const fields of [{ source: "pbs_more" }, { moreHref: "/watch/" }, { itemLimit: 12 }]) {
       const blocks = gridBlocks();
-      Object.assign(blocks.find(block => block.section === "home-featured")!.data, fields);
+      Object.assign(blocks.find((block) => block.section === "home-featured")!.data, fields);
       expect(parseBlocks(blocks).ok).toBe(true);
       expect(homeCompositionError("home", 1, blocks)).toBeTruthy();
       expect(serverComposition.homeCompositionError("home", 1, blocks)).toBe(homeCompositionError("home", 1, blocks));
     }
     for (const section of ["home-featured", "home-more"]) {
-      const missing = gridBlocks().filter(block => block.section !== section);
+      const missing = gridBlocks().filter((block) => block.section !== section);
       expect(homeCompositionError("home", 1, missing)).toBeTruthy();
-      const hidden = gridBlocks().map(block => block.section === section ? { ...block, visible: false } : block);
+      const hidden = gridBlocks().map((block) => (block.section === section ? { ...block, visible: false } : block));
       expect(homeCompositionError("home", 1, hidden)).toBeTruthy();
     }
   });
@@ -222,7 +276,12 @@ describe("Home presentation contract", () => {
     const publishedAt = "2026-10-08T22:00:00.000Z";
     const now = new Date("2026-10-08T23:00:00.000Z");
     const preview = createPreviewSnapshot("home", doc);
-    const published = createPublishedSnapshot({ collection: "cmsPages", document: doc, publishedAt, publishedBy: "editor" });
+    const published = createPublishedSnapshot({
+      collection: "cmsPages",
+      document: doc,
+      publishedAt,
+      publishedBy: "editor",
+    });
     expect(preview.homeHero).toEqual(original.homeHero);
     expect(preview.blocks).toEqual(original.blocks);
     expect(published.metadata.homeHero).toEqual(original.homeHero);

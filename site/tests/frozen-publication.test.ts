@@ -9,8 +9,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildFrozenPublication } from "../scripts/frozen-publication";
 import { createPublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory";
 
-vi.mock("node:child_process", async importOriginal => ({
-  ...await importOriginal<typeof import("node:child_process")>(),
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
   execFile: vi.fn(),
   spawn: vi.fn(),
 }));
@@ -22,16 +22,28 @@ let artifactReceiptPath: string;
 let inputDirectory: string;
 let childEnvironment: Record<string, string | undefined>;
 const cutoffAt = {
-  seconds: 1_787_000_000, nanoseconds: 0, toMillis: () => 1_787_000_000_000,
+  seconds: 1_787_000_000,
+  nanoseconds: 0,
+  toMillis: () => 1_787_000_000_000,
 };
 const receipt = createPublicArtifactInventoryReceipt({
   reservation: {
-    schemaVersion: 1, buildBatchId, generation: 7, commitSha,
-    cutoffAt, status: "reserved",
-    reservedAgainstGeneration: 0, reservedAgainstDeploymentId: null,
-    reservedAgainstCommitSha: null, reservedAt: cutoffAt,
+    schemaVersion: 1,
+    buildBatchId,
+    generation: 7,
+    commitSha,
+    cutoffAt,
+    status: "reserved",
+    reservedAgainstGeneration: 0,
+    reservedAgainstDeploymentId: null,
+    reservedAgainstCommitSha: null,
+    reservedAt: cutoffAt,
   },
-  pages: [], posts: [], programs: [], authors: [], settings: [],
+  pages: [],
+  posts: [],
+  programs: [],
+  authors: [],
+  settings: [],
 });
 
 beforeEach(() => {
@@ -62,17 +74,26 @@ function childWrites(value: unknown) {
   });
 }
 
-const build = () => buildFrozenPublication({
-  buildBatchId, commitSha, artifactReceiptPath, retainedInputDirectory: inputDirectory,
-  mediaManagerCredential: { key: "fixture-media-key", secret: "fixture-media-secret" },
-  buildEnvironment: {
-    PUBLIC_REPORT_ENDPOINT: "https://report.example.test/",
-    CMS_CONTENT_MODE: "preview", CMS_PREVIEW_PAGE_ID: "unpublished-page",
-    CMS_PREVIEW_INPUT_PATH: "/unpublished-input", PUBLIC_ONLY: "1", INTERNAL_SURFACES: "1",
-    LAUNCH_CONTENT_DATA_PATH: "/committed-media", SPOTLIGHT_NEWS_DATA_PATH: "/committed-news",
-    SCHEDULE_DATA_PATH: "/committed-schedule", DATA_HUB_PUBLIC: "0",
-  },
-});
+const build = () =>
+  buildFrozenPublication({
+    buildBatchId,
+    commitSha,
+    artifactReceiptPath,
+    retainedInputDirectory: inputDirectory,
+    mediaManagerCredential: { key: "fixture-media-key", secret: "fixture-media-secret" },
+    buildEnvironment: {
+      PUBLIC_REPORT_ENDPOINT: "https://report.example.test/",
+      CMS_CONTENT_MODE: "preview",
+      CMS_PREVIEW_PAGE_ID: "unpublished-page",
+      CMS_PREVIEW_INPUT_PATH: "/unpublished-input",
+      PUBLIC_ONLY: "1",
+      INTERNAL_SURFACES: "1",
+      LAUNCH_CONTENT_DATA_PATH: "/committed-media",
+      SPOTLIGHT_NEWS_DATA_PATH: "/committed-news",
+      SCHEDULE_DATA_PATH: "/committed-schedule",
+      DATA_HUB_PUBLIC: "0",
+    },
+  });
 
 it("passes private published-only inputs to the shared frozen build child", async () => {
   // Characterization of the pre-removal background contract: fresh private
@@ -80,11 +101,19 @@ it("passes private published-only inputs to the shared frozen build child", asyn
   childWrites(receipt);
   await expect(build()).resolves.toEqual(receipt);
   expect(childEnvironment).toMatchObject({
-    REQUIRE_FRESH_CONTENT: "1", CMS_CONTENT_MODE: "published", CMS_LOADER_STRICT: "1",
-    PUBLIC_GA4_REQUIRED: "1", PUBLIC_REPORT_REQUIRED: "1", PUBLIC_SHARE_REQUIRED: "1",
+    REQUIRE_FRESH_CONTENT: "1",
+    CMS_CONTENT_MODE: "published",
+    CMS_LOADER_STRICT: "1",
+    PUBLIC_GA4_REQUIRED: "1",
+    PUBLIC_REPORT_REQUIRED: "1",
+    PUBLIC_SHARE_REQUIRED: "1",
     PUBLIC_REPORT_ENDPOINT: "https://report.example.test/",
-    CMS_PREVIEW_PAGE_ID: undefined, CMS_PREVIEW_INPUT_PATH: undefined,
-    DATA_HUB_PUBLIC: "1", PUBLIC_ONLY: undefined, INTERNAL_SURFACES: undefined, CMS_OFFLINE_BUILD: "1",
+    CMS_PREVIEW_PAGE_ID: undefined,
+    CMS_PREVIEW_INPUT_PATH: undefined,
+    DATA_HUB_PUBLIC: "1",
+    PUBLIC_ONLY: undefined,
+    INTERNAL_SURFACES: undefined,
+    CMS_OFFLINE_BUILD: "1",
     LAUNCH_CONTENT_OUTPUT: path.join(directory, "job", "launch-media-manager.json"),
     SPOTLIGHT_NEWS_OUTPUT: path.join(directory, "job", "spotlight-news.json"),
     SCHEDULE_OUTPUT: path.join(directory, "job", "schedule.json"),
@@ -94,7 +123,8 @@ it("passes private published-only inputs to the shared frozen build child", asyn
     PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH: path.join(inputDirectory, "input.json"),
     PUBLIC_ARTIFACT_RETAINED_IMAGES_PATH: path.join(inputDirectory, "remote-images.json"),
     PUBLIC_ARTIFACT_RETAINED_CONTEXT_PATH: path.join(directory, "job", "public-context.json"),
-    PUBLIC_BUILD_BATCH_ID: buildBatchId, PUBLIC_BUILD_COMMIT_SHA: commitSha,
+    PUBLIC_BUILD_BATCH_ID: buildBatchId,
+    PUBLIC_BUILD_COMMIT_SHA: commitSha,
     PUBLIC_ARTIFACT_INVENTORY_PATH: artifactReceiptPath,
   });
   expect(Object.values(childEnvironment)).not.toContain("fixture-media-key");

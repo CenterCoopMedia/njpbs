@@ -28,7 +28,8 @@ function infoKeys(text: string): string[] {
   return [...text.matchAll(/\/Info\s+(\d+)\s+(\d+)\s+R/g)].flatMap(([, num, gen]) => {
     const start = text.search(new RegExp(`(^|\\s)${num}\\s+${gen}\\s+obj\\b`));
     if (start < 0) return ["unreadable info dictionary"];
-    const dict = text.slice(start, text.indexOf("endobj", start))
+    const dict = text
+      .slice(start, text.indexOf("endobj", start))
       .replace(/\((?:\\.|[^\\)])*\)/g, "")
       .replace(/<[0-9A-Fa-f\s]*>/g, "");
     return (dict.match(/\/[A-Za-z]+/g) ?? []).filter((key) => key !== "/Title");

@@ -6,12 +6,7 @@ import {
   interactivePostInventory,
 } from "../src/lib/post-interactive";
 
-function embed(
-  id: string,
-  url: string,
-  caption?: string,
-  visible = true,
-): PageBlock {
+function embed(id: string, url: string, caption?: string, visible = true): PageBlock {
   return {
     id,
     type: "embed",
@@ -36,21 +31,40 @@ describe("interactivePostInventory", () => {
   });
 
   it("counts only complete visible data figures as modules", () => {
-    const figure: PageBlock = { id: "figure", type: "data_figure", order: 0, visible: true,
-      data: { datasetId: "jobs-rate", version: { mode: "pinned", releaseId: "september-2026" }, display: "expanded" } };
+    const figure: PageBlock = {
+      id: "figure",
+      type: "data_figure",
+      order: 0,
+      visible: true,
+      data: { datasetId: "jobs-rate", version: { mode: "pinned", releaseId: "september-2026" }, display: "expanded" },
+    };
     expect(interactivePostInventory([figure])).toEqual({ modules: 1, unlabeledModules: 0, unsafeModules: 0 });
     expect(() => assertInteractiveInventory(interactivePostInventory([figure]))).not.toThrow();
-    expect(interactivePostInventory([{ ...figure, visible: false }])).toEqual({ modules: 0, unlabeledModules: 0, unsafeModules: 0 });
-    expect(interactivePostInventory([{ ...figure, data: { ...figure.data, datasetId: "" } }])).toEqual({ modules: 0, unlabeledModules: 0, unsafeModules: 1 });
+    expect(interactivePostInventory([{ ...figure, visible: false }])).toEqual({
+      modules: 0,
+      unlabeledModules: 0,
+      unsafeModules: 0,
+    });
+    expect(interactivePostInventory([{ ...figure, data: { ...figure.data, datasetId: "" } }])).toEqual({
+      modules: 0,
+      unlabeledModules: 0,
+      unsafeModules: 1,
+    });
   });
 
   it("counts a custom HTML block as a module named by its frame title", () => {
     const html = (id: string, title?: string): PageBlock => ({
-      id, type: "html", order: 0, visible: true,
+      id,
+      type: "html",
+      order: 0,
+      visible: true,
       data: { html: "<p>Chart</p>", ...(title === undefined ? {} : { title }) },
     });
-    expect(interactivePostInventory([html("named", "School funding chart"), html("unnamed")]))
-      .toEqual({ modules: 2, unlabeledModules: 1, unsafeModules: 0 });
+    expect(interactivePostInventory([html("named", "School funding chart"), html("unnamed")])).toEqual({
+      modules: 2,
+      unlabeledModules: 1,
+      unsafeModules: 0,
+    });
   });
 
   it.each([
@@ -59,11 +73,11 @@ describe("interactivePostInventory", () => {
     ["unsafe scheme", "javascript:alert(1)"],
     ["protocol relative", "//example.org/map"],
   ])("records an unusable %s embed instead of calling it a module", (_label, url) => {
-    expect(
-      interactivePostInventory([
-        embed("bad-link", url, "Open the experience"),
-      ]),
-    ).toEqual({ modules: 0, unlabeledModules: 0, unsafeModules: 1 });
+    expect(interactivePostInventory([embed("bad-link", url, "Open the experience")])).toEqual({
+      modules: 0,
+      unlabeledModules: 0,
+      unsafeModules: 1,
+    });
   });
 
   it("ignores every block that is not an interactive link", () => {
@@ -121,17 +135,11 @@ describe("Interactive/Data Lab readiness", () => {
   });
 
   it("states the module and section inventory without padded numbering", () => {
-    expect(
-      interactiveInventoryText(
-        { modules: 1, unlabeledModules: 0, unsafeModules: 0 },
-        0,
-      ),
-    ).toBe("1 interactive module");
-    expect(
-      interactiveInventoryText(
-        { modules: 2, unlabeledModules: 0, unsafeModules: 0 },
-        3,
-      ),
-    ).toBe("2 interactive modules · 3 reporting sections");
+    expect(interactiveInventoryText({ modules: 1, unlabeledModules: 0, unsafeModules: 0 }, 0)).toBe(
+      "1 interactive module",
+    );
+    expect(interactiveInventoryText({ modules: 2, unlabeledModules: 0, unsafeModules: 0 }, 3)).toBe(
+      "2 interactive modules · 3 reporting sections",
+    );
   });
 });

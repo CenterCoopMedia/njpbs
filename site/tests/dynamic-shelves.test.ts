@@ -3,10 +3,7 @@
 // committed snapshot as an argument, so the editor preview and the public build run the
 // same query over the same data and cannot drift.
 import { describe, it, expect } from "vitest";
-import {
-  RELATED_STORY_INDEX,
-  APPROVED_VIDEO_LIBRARY,
-} from "../../packages/content-core/src/shelf-catalog";
+import { RELATED_STORY_INDEX, APPROVED_VIDEO_LIBRARY } from "../../packages/content-core/src/shelf-catalog";
 import {
   SHELF_ITEM_LIMITS,
   SHELF_PIN_MAX,
@@ -21,17 +18,11 @@ import {
   type VideoShelfItem,
   type ShelfSnapshot,
 } from "../../packages/content-core/src/dynamic-shelves";
-import {
-  resolveTopicShelf,
-  resolveVideoPlaylist,
-} from "../../packages/content-core/src/dynamic-shelf-resolve";
+import { resolveTopicShelf, resolveVideoPlaylist } from "../../packages/content-core/src/dynamic-shelf-resolve";
 
 const NOW = "2026-08-20T12:00:00.000Z";
 
-function story(
-  id: string,
-  overrides: Partial<StoryShelfItem> = {},
-): StoryShelfItem {
+function story(id: string, overrides: Partial<StoryShelfItem> = {}): StoryShelfItem {
   return {
     id,
     source: "njpbs_related_index",
@@ -44,10 +35,7 @@ function story(
   };
 }
 
-function video(
-  id: string,
-  overrides: Partial<VideoShelfItem> = {},
-): VideoShelfItem {
+function video(id: string, overrides: Partial<VideoShelfItem> = {}): VideoShelfItem {
   return {
     id,
     library: "njpbs_watch",
@@ -64,17 +52,11 @@ function video(
   };
 }
 
-function storySnapshot(
-  items: StoryShelfItem[],
-  checkedAt = NOW,
-): ShelfSnapshot<StoryShelfItem> {
+function storySnapshot(items: StoryShelfItem[], checkedAt = NOW): ShelfSnapshot<StoryShelfItem> {
   return { checkedAt, provenance: "test fixture", items };
 }
 
-function videoSnapshot(
-  items: VideoShelfItem[],
-  checkedAt = NOW,
-): ShelfSnapshot<VideoShelfItem> {
+function videoSnapshot(items: VideoShelfItem[], checkedAt = NOW): ShelfSnapshot<VideoShelfItem> {
   return { checkedAt, provenance: "test fixture", items };
 }
 
@@ -126,12 +108,14 @@ describe("resolveTopicShelf", () => {
       story("c", { publishedAt: "2026-07-01T00:00:00.000Z" }),
     ]);
     const query = { title: "Related", topic: "immigration", source: "njpbs_related_index", itemLimit: 4 } as const;
-    expect(
-      resolveTopicShelf({ ...query, sort: "oldest" }, snapshot, { now: NOW }).items.map((i) => i.id),
-    ).toEqual(["a", "c"]);
-    expect(
-      resolveTopicShelf({ ...query, sort: "curated" }, snapshot, { now: NOW }).items.map((i) => i.id),
-    ).toEqual(["a", "c"]);
+    expect(resolveTopicShelf({ ...query, sort: "oldest" }, snapshot, { now: NOW }).items.map((i) => i.id)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(resolveTopicShelf({ ...query, sort: "curated" }, snapshot, { now: NOW }).items.map((i) => i.id)).toEqual([
+      "a",
+      "c",
+    ]);
   });
 
   it("orders equal dates by id so two builds of one snapshot agree", () => {
@@ -160,9 +144,7 @@ describe("resolveTopicShelf", () => {
   });
 
   it("treats a repeated topic on one item as one match", () => {
-    const snapshot = storySnapshot([
-      story("a", { topics: ["immigration", "immigration"] }),
-    ]);
+    const snapshot = storySnapshot([story("a", { topics: ["immigration", "immigration"] })]);
     const resolved = resolveTopicShelf(
       { title: "T", topic: "immigration", source: "njpbs_related_index", itemLimit: 8, sort: "curated" },
       snapshot,

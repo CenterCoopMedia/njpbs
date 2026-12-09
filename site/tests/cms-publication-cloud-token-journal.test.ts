@@ -2,7 +2,10 @@
 
 import type { Firestore } from "firebase-admin/firestore";
 import { describe, expect, it, vi } from "vitest";
-import { openCmsPublicationCloudTokenJournal, PublicDeploymentInProgressError } from "../scripts/cms-publication-cloud-token-journal";
+import {
+  openCmsPublicationCloudTokenJournal,
+  PublicDeploymentInProgressError,
+} from "../scripts/cms-publication-cloud-token-journal";
 
 const SERIALIZER_ID = "cloud-publication-primary";
 const QUEUE_ID = "11111111111111111111";
@@ -80,20 +83,14 @@ describe("CMS publication cloud token journal", () => {
       job: first.job,
     });
     expect(first.idempotent).toBe(false);
-    expect(first.job.claimToken).toMatch(
-      /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/,
-    );
+    expect(first.job.claimToken).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
     expect(db.readState()).toEqual({
       schemaVersion: 1,
       serializerId: SERIALIZER_ID,
       job: first.job,
     });
-    expect(journal.journalPath).toBe(
-      `firestore:cmsPublicationSerializerJournals/${SERIALIZER_ID}`,
-    );
-    expect(db.collection).toHaveBeenCalledWith(
-      "cmsPublicationSerializerJournals",
-    );
+    expect(journal.journalPath).toBe(`firestore:cmsPublicationSerializerJournals/${SERIALIZER_ID}`);
+    expect(db.collection).toHaveBeenCalledWith("cmsPublicationSerializerJournals");
     expect(db.doc).toHaveBeenCalledWith(SERIALIZER_ID);
   });
 
@@ -115,9 +112,7 @@ describe("CMS publication cloud token journal", () => {
     });
     const first = await journal.reserve(reservation);
 
-    await expect(journal.reserve(conflict)).rejects.toThrow(
-      "already has another job",
-    );
+    await expect(journal.reserve(conflict)).rejects.toThrow("already has another job");
     await expect(journal.read()).resolves.toEqual(first.job);
   });
 

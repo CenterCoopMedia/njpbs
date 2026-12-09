@@ -6,10 +6,7 @@ import { createExternalContentManifest } from "../src/lib/external-content-feed"
 import { projectCmsPost, type CmsPostDoc } from "../src/lib/cms-posts-loader";
 import { projectPublishedPageRead } from "../src/lib/published-page-render";
 import { assertPublicArtifactBundle } from "../src/lib/public-artifact-bundle";
-import {
-  now,
-  publishedPageRead,
-} from "./fixtures/published-pages/fixtures";
+import { now, publishedPageRead } from "./fixtures/published-pages/fixtures";
 
 const postNow = new Date("2026-10-21T12:00:00.000Z");
 
@@ -56,13 +53,15 @@ function projection(): DatasetPublicProjection {
 function figures(): DatasetFigures {
   const release = projection();
   return {
-    figures: [{
-      blockId: block.id,
-      datasetId: release.datasetId,
-      releaseId: release.releaseId,
-      revision: release.revision,
-      digest: release.digest,
-    }],
+    figures: [
+      {
+        blockId: block.id,
+        datasetId: release.datasetId,
+        releaseId: release.releaseId,
+        revision: release.revision,
+        digest: release.digest,
+      },
+    ],
     releases: [release],
   };
 }
@@ -118,13 +117,20 @@ describe("frozen dataset figure projection", () => {
     expect(() => projectCmsPost(missing, { now: postNow })).toThrow("no frozen dataset figures");
     const withPrivateField = projection() as DatasetPublicProjection & { reviewerEmail: string };
     withPrivateField.reviewerEmail = "private@example.test";
-    expect(() => projectCmsPost(post({ ...figures(), releases: [withPrivateField] }), { now: postNow }))
-      .toThrow("invalid frozen dataset figures");
-    expect(() => assertPublicArtifactBundle({
-      schemaVersion: 3,
-      pages: [{ pageId: "about", blocks: [block], datasetFigures: { ...figures(), releases: [withPrivateField] } }],
-      posts: [], programs: [], authors: [], settings: [], receipt: {},
-    })).toThrow("invalid frozen dataset figures");
+    expect(() => projectCmsPost(post({ ...figures(), releases: [withPrivateField] }), { now: postNow })).toThrow(
+      "invalid frozen dataset figures",
+    );
+    expect(() =>
+      assertPublicArtifactBundle({
+        schemaVersion: 3,
+        pages: [{ pageId: "about", blocks: [block], datasetFigures: { ...figures(), releases: [withPrivateField] } }],
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [],
+        receipt: {},
+      }),
+    ).toThrow("invalid frozen dataset figures");
 
     const withdrawn: DatasetFigures = {
       figures: [{ blockId: block.id, datasetId: "jobs-rate", withdrawn: true }],
@@ -155,13 +161,39 @@ describe("frozen dataset figure projection", () => {
   it("matches a scroll story figure to its frozen step and keeps withdrawn steps readable", () => {
     const story = post();
     const snapshot = story.published as { blocks: PageBlock[]; datasetFigures?: DatasetFigures };
-    snapshot.blocks = [{ id: "scroll", type: "scroll_story", order: 0, visible: true, data: { steps: [
-      { text: "The monthly figures give the story context.", assetId: "", alt: "", caption: "", figure: block.data },
-    ] } }];
+    snapshot.blocks = [
+      {
+        id: "scroll",
+        type: "scroll_story",
+        order: 0,
+        visible: true,
+        data: {
+          steps: [
+            {
+              text: "The monthly figures give the story context.",
+              assetId: "",
+              alt: "",
+              caption: "",
+              figure: block.data,
+            },
+          ],
+        },
+      },
+    ];
     expect(() => projectCmsPost(story, { now: postNow })).toThrow("frozen dataset figures do not match its blocks");
-    snapshot.datasetFigures = { figures: [{ blockId: "scroll-figure-scroll-1", datasetId: "jobs-rate", withdrawn: true }], releases: [] };
+    snapshot.datasetFigures = {
+      figures: [{ blockId: "scroll-figure-scroll-1", datasetId: "jobs-rate", withdrawn: true }],
+      releases: [],
+    };
     const projected = projectCmsPost(story, { now: postNow })!;
-    const manifest = createExternalContentManifest({ site: "https://www.njpbs.org/", posts: [projected], programs: [], authors: [] });
-    expect(manifest.items[0].contentHtml).toMatch(/The monthly figures give the story context\..*This data figure is unavailable\./s);
+    const manifest = createExternalContentManifest({
+      site: "https://www.njpbs.org/",
+      posts: [projected],
+      programs: [],
+      authors: [],
+    });
+    expect(manifest.items[0].contentHtml).toMatch(
+      /The monthly figures give the story context\..*This data figure is unavailable\./s,
+    );
   });
 });

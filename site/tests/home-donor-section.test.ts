@@ -10,25 +10,28 @@ const require = createRequire(import.meta.url);
 const server = require("../../functions/lib/home-composition-contract.js");
 const sections = require("../../functions/lib/editor-section-contract.js");
 const donor = () => createHomeDonorBlock("saved-giving");
-const blocks = (giving = donor()) => [...structuredClone(v1.blocks), giving].map((block, order) => ({ ...block, order }));
+const blocks = (giving = donor()) =>
+  [...structuredClone(v1.blocks), giving].map((block, order) => ({ ...block, order }));
 
 describe("saved Home giving contract", () => {
   it("escapes editable copy, preserves the fixed destination and omits withdrawn output", () => {
     const value = donor();
     value.data.cards[0].title = '<img src=x onerror="alert(1)">';
-    value.data.cards[0].label = '<script>alert(1)</script>';
+    value.data.cards[0].label = "<script>alert(1)</script>";
     const html = renderHomeDonor(value);
-    expect(html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
-    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).toContain('href="/support/"');
-    expect(html).not.toContain('<script>');
+    expect(html).not.toContain("<script>");
     expect(renderHomeDonor({ ...value, visible: false })).toBe("");
     value.data.cards[0].href = "/donate/";
     expect(() => renderHomeDonor(value)).toThrow(/support/);
   });
 
   it("keeps blank draft copy recoverable while enforcing its structure and destination", () => {
-    const value = donor(); value.data.cards[0].title = ""; value.data.cards[0].label = "";
+    const value = donor();
+    value.data.cards[0].title = "";
+    value.data.cards[0].label = "";
     const parsed = parseBlocks(blocks(value), { complete: false });
     if (!parsed.ok) throw new Error(parsed.error);
     for (const reader of [{ homeCompositionError }, server]) {
@@ -48,12 +51,20 @@ describe("saved Home giving contract", () => {
     const original = structuredClone(v1.blocks);
     for (const visible of [true, false]) {
       const giving = { ...donor(), visible };
-      for (const values of [[...original, giving], [...original, ordinary]]) {
+      for (const values of [
+        [...original, giving],
+        [...original, ordinary],
+      ]) {
         const parsed = parseBlocks(values, { complete: false });
         if (!parsed.ok) throw new Error(parsed.error);
-        if (values.at(-1)!.section === "home-donor") expect(canPlaceAnotherBlock("home", parsed.blocks, "card_grid")).toBe(true);
+        if (values.at(-1)!.section === "home-donor")
+          expect(canPlaceAnotherBlock("home", parsed.blocks, "card_grid")).toBe(true);
         const insert = values.at(-1)!.section === "home-donor" ? ordinary : giving;
-        const result = applyEditorOp("home", parsed.blocks, { kind: "insert", block: insert, index: parsed.blocks.length });
+        const result = applyEditorOp("home", parsed.blocks, {
+          kind: "insert",
+          block: insert,
+          index: parsed.blocks.length,
+        });
         if ("error" in result) throw new Error(result.error.reason);
         expect(validateSection("home", result.blocks)).toBeNull();
         expect(sections.validateSection("home", result.blocks)).toBeNull();
@@ -64,18 +75,61 @@ describe("saved Home giving contract", () => {
   });
 
   it.each([
-    ["destination", (value: ReturnType<typeof donor>) => { value.data.cards[0].href = "https://evil.example.test/"; }],
-    ["unknown field", (value: ReturnType<typeof donor>) => { Object.assign(value.data.cards[0], { privateNote: "extra" }); }],
-    ["artwork", (value: ReturnType<typeof donor>) => { value.data.cards[0].imageAssetId = "extra-art"; }],
-    ["heading length", (value: ReturnType<typeof donor>) => { value.data.cards[0].title = "x".repeat(121); }],
-    ["label length", (value: ReturnType<typeof donor>) => { value.data.cards[0].label = "x".repeat(121); }],
-    ["control character", (value: ReturnType<typeof donor>) => { value.data.cards[0].title = "Giving\u0000"; }],
-    ["formatted summary", (value: ReturnType<typeof donor>) => { value.data.cards[0].body!.content[0].content![0].marks = [{ type: "bold" }]; }],
-    ["multiple actions", (value: ReturnType<typeof donor>) => { value.data.cards.push({ ...value.data.cards[0] }); }],
+    [
+      "destination",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards[0].href = "https://evil.example.test/";
+      },
+    ],
+    [
+      "unknown field",
+      (value: ReturnType<typeof donor>) => {
+        Object.assign(value.data.cards[0], { privateNote: "extra" });
+      },
+    ],
+    [
+      "artwork",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards[0].imageAssetId = "extra-art";
+      },
+    ],
+    [
+      "heading length",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards[0].title = "x".repeat(121);
+      },
+    ],
+    [
+      "label length",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards[0].label = "x".repeat(121);
+      },
+    ],
+    [
+      "control character",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards[0].title = "Giving\u0000";
+      },
+    ],
+    [
+      "formatted summary",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards[0].body!.content[0].content![0].marks = [{ type: "bold" }];
+      },
+    ],
+    [
+      "multiple actions",
+      (value: ReturnType<typeof donor>) => {
+        value.data.cards.push({ ...value.data.cards[0] });
+      },
+    ],
   ] as const)("rejects %s on both contracts, including hidden incomplete drafts", (_name, change) => {
-    const value = donor(); change(value); value.visible = false;
+    const value = donor();
+    change(value);
+    value.visible = false;
     const parsed = parseBlocks(blocks(value), { complete: false });
     if (!parsed.ok) return; // Generic parsing may reject first; it never admits this value.
-    for (const reader of [{ homeCompositionError }, server]) expect(reader.homeCompositionError("home", 2, parsed.blocks, { complete: false })).toBeTruthy();
+    for (const reader of [{ homeCompositionError }, server])
+      expect(reader.homeCompositionError("home", 2, parsed.blocks, { complete: false })).toBeTruthy();
   });
 });

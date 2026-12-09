@@ -12,8 +12,6 @@ describe("search corpus text boundaries", () => {
   it("keeps ignored controls and script text out of the corpus", () => {
     const html =
       "<html><body><main data-pagefind-body><h1>Guide</h1><p>Read <span data-pagefind-ignore>ignore me</span><strong>this</strong>.<button>Action</button><script>secret()</script></p></main></body></html>";
-    expect(extractPassages(html, "/admin/docs/", "guide")[0].text).toBe(
-      "Read this.",
-    );
+    expect(extractPassages(html, "/admin/docs/", "guide")[0].text).toBe("Read this.");
   });
 });

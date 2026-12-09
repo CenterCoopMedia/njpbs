@@ -9,7 +9,13 @@ beforeEach(() => {
   // marks disabled image requests complete even though no bytes were loaded.
   vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
   reduced = false;
-  vi.stubGlobal("matchMedia", () => ({ get matches() { return reduced; }, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("matchMedia", () => ({
+    get matches() {
+      return reduced;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   Object.defineProperty(document, "hidden", { value: false, configurable: true });
 });
 afterEach(() => {
@@ -41,16 +47,19 @@ function fixture() {
 }
 function imageWarmingFixture() {
   document.body.innerHTML = `<section data-home-hero>
-    ${Array.from({ length: 5 }, (_, index) => `<div data-home-hero-background${index ? " hidden" : ""}>
+    ${Array.from(
+      { length: 5 },
+      (_, index) => `<div data-home-hero-background${index ? " hidden" : ""}>
       <img data-home-hero-image ${index ? `data-home-hero-src="/${index}.jpg"` : `src="/${index}.jpg"`} loading="${index ? "lazy" : "eager"}" data-fallback-src="/fallback.jpg">
-    </div>`).join("")}
+    </div>`,
+    ).join("")}
     ${Array.from({ length: 5 }, (_, index) => `<div data-home-hero-slide data-title="${index}"${index ? " hidden inert" : ""}>${index}</div>`).join("")}
     <div data-home-hero-controls hidden>
       <button data-home-hero-previous>Previous</button><span data-home-hero-count>1 / 5</span>
       <button data-home-hero-next>Next</button><button data-home-hero-pause>Pause rotation</button>
     </div><p data-home-hero-status></p></section>`;
   const images = [...document.querySelectorAll<HTMLImageElement>("[data-home-hero-image]")];
-  const initialSources = images.map(image => image.getAttribute("src"));
+  const initialSources = images.map((image) => image.getAttribute("src"));
   mountHomeHeroes();
   return {
     backgrounds: [...document.querySelectorAll<HTMLElement>("[data-home-hero-background]")],
@@ -76,24 +85,42 @@ describe("Home hero controls", () => {
   it("changes backgrounds with automatic and manual navigation without reusing a previous slide image", () => {
     const { backgrounds, slides, next } = fixture();
     vi.advanceTimersByTime(8000);
-    expect(backgrounds.map(image => image.hidden)).toEqual([true, false]);
+    expect(backgrounds.map((image) => image.hidden)).toEqual([true, false]);
     expect(slides[1].querySelector("a")?.getAttribute("href")).toBe("/two/");
     next.click();
-    expect(backgrounds.map(image => image.hidden)).toEqual([false, true]);
+    expect(backgrounds.map((image) => image.hidden)).toEqual([false, true]);
     expect(slides[0].hidden).toBe(false);
   });
   it("warms only the selected and adjacent slide images", () => {
     const { backgrounds, images, initialSources, next } = imageWarmingFixture();
     expect(initialSources).toEqual(["/0.jpg", null, null, null, null]);
-    expect(backgrounds.map(background => background.hasAttribute("data-home-hero-warm"))).toEqual([true, true, false, false, true]);
-    expect(images.map(image => image.loading)).toEqual(["eager", "eager", "lazy", "lazy", "eager"]);
-    expect(images.map(image => image.getAttribute("src"))).toEqual(["/0.jpg", "/1.jpg", null, null, "/4.jpg"]);
+    expect(backgrounds.map((background) => background.hasAttribute("data-home-hero-warm"))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      true,
+    ]);
+    expect(images.map((image) => image.loading)).toEqual(["eager", "eager", "lazy", "lazy", "eager"]);
+    expect(images.map((image) => image.getAttribute("src"))).toEqual(["/0.jpg", "/1.jpg", null, null, "/4.jpg"]);
     images[1].dispatchEvent(new Event("error"));
     expect(images[1].getAttribute("src")).toBe("/fallback.jpg");
     next.click();
-    expect(backgrounds.map(background => background.hasAttribute("data-home-hero-warm"))).toEqual([true, true, true, false, false]);
-    expect(images.map(image => image.loading)).toEqual(["eager", "eager", "eager", "lazy", "lazy"]);
-    expect(images.map(image => image.getAttribute("src"))).toEqual(["/0.jpg", "/fallback.jpg", "/2.jpg", null, "/4.jpg"]);
+    expect(backgrounds.map((background) => background.hasAttribute("data-home-hero-warm"))).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(images.map((image) => image.loading)).toEqual(["eager", "eager", "eager", "lazy", "lazy"]);
+    expect(images.map((image) => image.getAttribute("src"))).toEqual([
+      "/0.jpg",
+      "/fallback.jpg",
+      "/2.jpg",
+      null,
+      "/4.jpg",
+    ]);
   });
   it("rotates silently and keeps inactive links inert", () => {
     const { slides, status } = fixture();
@@ -129,7 +156,7 @@ describe("Home hero controls", () => {
     vi.advanceTimersByTime(8000);
     expect(slides[1].hidden).toBe(false);
   });
-  it.each(["system", "page"])("honors %s motion preference while allowing manual navigation", setting => {
+  it.each(["system", "page"])("honors %s motion preference while allowing manual navigation", (setting) => {
     if (setting === "system") reduced = true;
     else document.documentElement.dataset.motion = "off";
     const { slides, pause, next } = fixture();

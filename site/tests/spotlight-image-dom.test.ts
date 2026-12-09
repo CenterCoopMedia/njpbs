@@ -10,11 +10,17 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("Spotlight image load fallback", () => {
-  it.each([true, false])("has one fallback owner when public hero handlers also mount (%s)", heroFirst => {
+  it.each([true, false])("has one fallback owner when public hero handlers also mount (%s)", (heroFirst) => {
     const root = document.createElement("div");
-    root.innerHTML = '<section data-home-hero><img src="/missing.jpg" data-home-hero-image data-fallback-src="/brand/spotlight/budget.jpg" data-spotlight-fallback="/brand/spotlight/budget.jpg"></section>';
-    if (heroFirst) { mountHomeHeroes(root); mountSpotlightImages(root); }
-    else { mountSpotlightImages(root); mountHomeHeroes(root); }
+    root.innerHTML =
+      '<section data-home-hero><img src="/missing.jpg" data-home-hero-image data-fallback-src="/brand/spotlight/budget.jpg" data-spotlight-fallback="/brand/spotlight/budget.jpg"></section>';
+    if (heroFirst) {
+      mountHomeHeroes(root);
+      mountSpotlightImages(root);
+    } else {
+      mountSpotlightImages(root);
+      mountHomeHeroes(root);
+    }
     const image = root.querySelector("img")!;
     image.dispatchEvent(new Event("error"));
     expect(image.getAttribute("src")).toBe("/brand/spotlight/budget.jpg");
@@ -23,7 +29,8 @@ describe("Spotlight image load fallback", () => {
   });
   it("retains dimensions and uses topic art once, then hides an unavailable local fallback", () => {
     const root = document.createElement("div");
-    root.innerHTML = '<img src="https://www.njspotlightnews.org/wp-content/uploads/sites/123/2025/01/drinking-water-tap-cup-768x432.jpg" alt="" width="640" height="360" loading="lazy" data-spotlight-fallback="/brand/spotlight/energy-environment.jpg">';
+    root.innerHTML =
+      '<img src="https://www.njspotlightnews.org/wp-content/uploads/sites/123/2025/01/drinking-water-tap-cup-768x432.jpg" alt="" width="640" height="360" loading="lazy" data-spotlight-fallback="/brand/spotlight/energy-environment.jpg">';
     const image = root.querySelector("img")!;
     mountSpotlightImages(root);
     mountSpotlightImages(root);
@@ -38,7 +45,8 @@ describe("Spotlight image load fallback", () => {
   });
   it("retries the original once when the selected compact source fails", () => {
     const root = document.createElement("div");
-    root.innerHTML = '<img src="/original.jpg" srcset="/compact.webp 768w, /original.jpg 1536w" sizes="230px" width="640" height="360" data-spotlight-fallback="/brand/spotlight/budget.jpg">';
+    root.innerHTML =
+      '<img src="/original.jpg" srcset="/compact.webp 768w, /original.jpg 1536w" sizes="230px" width="640" height="360" data-spotlight-fallback="/brand/spotlight/budget.jpg">';
     const image = root.querySelector("img")!;
     vi.spyOn(image, "currentSrc", "get").mockReturnValue(new URL("/compact.webp", image.baseURI).href);
     mountHomeHeroes(root);
@@ -53,7 +61,8 @@ describe("Spotlight image load fallback", () => {
   });
   it("ignores untrusted fallback markers and handles an already failed image", () => {
     const root = document.createElement("div");
-    root.innerHTML = '<img src="/missing.jpg" data-spotlight-fallback="https://evil.test/image.jpg"><img src="/missing.jpg" data-spotlight-fallback="/brand/spotlight/budget.jpg">';
+    root.innerHTML =
+      '<img src="/missing.jpg" data-spotlight-fallback="https://evil.test/image.jpg"><img src="/missing.jpg" data-spotlight-fallback="/brand/spotlight/budget.jpg">';
     const images = root.querySelectorAll("img");
     Object.defineProperty(images[1], "complete", { value: true });
     Object.defineProperty(images[1], "naturalWidth", { value: 0 });

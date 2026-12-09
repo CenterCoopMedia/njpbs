@@ -21,14 +21,9 @@ import {
 // DOM behavior runs in dialog.test.ts; form and capture logic run in
 // report-form.test.ts and console-capture.test.ts. ReportProblem.astro owns only
 // the route boundary, covered in report-problem-route-boundary.test.ts.
-const source = readFileSync(
-  join(process.cwd(), "src", "islands", "ReportProblemDialog.astro"),
-  "utf8",
-);
+const source = readFileSync(join(process.cwd(), "src", "islands", "ReportProblemDialog.astro"), "utf8");
 
-const reportScripts = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-  (match) => match[1],
-);
+const reportScripts = [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 
 function runReportScript() {
   const compiled = ts
@@ -38,10 +33,7 @@ function runReportScript() {
         target: ts.ScriptTarget.ES2022,
       },
     })
-    .outputText.replace(
-      /import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["'];\s*/g,
-      "",
-    );
+    .outputText.replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["'];\s*/g, "");
   const dependencies = {
     buildReportPayload,
     canSubmit,
@@ -55,9 +47,7 @@ function runReportScript() {
     initConsoleCapture: vi.fn(),
     createModalDialog,
   };
-  new Function(...Object.keys(dependencies), compiled)(
-    ...Object.values(dependencies),
-  );
+  new Function(...Object.keys(dependencies), compiled)(...Object.values(dependencies));
 }
 
 function mountReportDialog() {
@@ -88,24 +78,14 @@ function mountReportDialog() {
     </dialog>
   `;
   const trigger = document.querySelector<HTMLElement>("[data-report-open]")!;
-  const dialog = document.querySelector<HTMLDialogElement>(
-    "[data-report-dialog]",
-  )!;
+  const dialog = document.querySelector<HTMLDialogElement>("[data-report-dialog]")!;
   const form = document.querySelector<HTMLFormElement>("[data-report-form]")!;
-  const description = document.querySelector<HTMLTextAreaElement>(
-    "[data-report-description]",
-  )!;
-  const descriptionError = document.querySelector<HTMLElement>(
-    "[data-report-description-error]",
-  )!;
+  const description = document.querySelector<HTMLTextAreaElement>("[data-report-description]")!;
+  const descriptionError = document.querySelector<HTMLElement>("[data-report-description-error]")!;
   const status = document.querySelector<HTMLElement>("[data-report-status]")!;
-  const submit = document.querySelector<HTMLButtonElement>(
-    "[data-report-submit]",
-  )!;
+  const submit = document.querySelector<HTMLButtonElement>("[data-report-submit]")!;
   const retry = document.querySelector<HTMLButtonElement>("[data-report-retry]")!;
-  const cancel = document.querySelector<HTMLButtonElement>(
-    "[data-dialog-close]",
-  )!;
+  const cancel = document.querySelector<HTMLButtonElement>("[data-dialog-close]")!;
 
   const order: string[] = [];
   Object.defineProperties(dialog, {
@@ -129,9 +109,7 @@ function mountReportDialog() {
   let turnstileErrorCallback: ((code: string) => void) | undefined;
   window.turnstile = {
     render: vi.fn((_mount, options) => {
-      order.push(
-        `turnstile:${dialog.open}:${document.activeElement === description}`,
-      );
+      order.push(`turnstile:${dialog.open}:${document.activeElement === description}`);
       turnstileCallback = options.callback as (token: string) => void;
       turnstileErrorCallback = options["error-callback"] as (code: string) => void;
       turnstileCallback("first-token");
@@ -169,9 +147,7 @@ describe("report dialog accessibility primitive", () => {
     // The shared controller owns showModal, Escape, backdrop dismissal, close
     // controls, and focus return. The island supplies only its form lifecycle.
     expect(source).toMatch(/<dialog\b/);
-    expect(source).toContain(
-      'import { createModalDialog } from "../lib/dialog"',
-    );
+    expect(source).toContain('import { createModalDialog } from "../lib/dialog"');
     expect(source).toContain("createModalDialog(reportDialog");
     expect(source).not.toContain("reportDialog.showModal()");
     expect(source).not.toContain("reportDialog.close()");
@@ -195,23 +171,14 @@ describe("report dialog accessibility primitive", () => {
 
   it("associates the optional email with its error only while invalid", () => {
     const validateEmailSource =
-      source.match(
-        /function validateEmail\(\) \{[\s\S]*?\r?\n    \}\r?\n\r?\n    function refreshSubmitState/,
-      )?.[0] ?? "";
+      source.match(/function validateEmail\(\) \{[\s\S]*?\r?\n    \}\r?\n\r?\n    function refreshSubmitState/)?.[0] ??
+      "";
 
-    expect(source).toMatch(
-      /<input\b(?=[^>]*\bid="report-email")(?=[^>]*\baria-invalid="false")[^>]*>/,
-    );
-    expect(source).not.toMatch(
-      /<input\b(?=[^>]*\bid="report-email")[^>]*\baria-describedby="report-email-error"/,
-    );
-    expect(source).toMatch(
-      /id="report-email-error"[^>]*data-report-email-error/,
-    );
+    expect(source).toMatch(/<input\b(?=[^>]*\bid="report-email")(?=[^>]*\baria-invalid="false")[^>]*>/);
+    expect(source).not.toMatch(/<input\b(?=[^>]*\bid="report-email")[^>]*\baria-describedby="report-email-error"/);
+    expect(source).toMatch(/id="report-email-error"[^>]*data-report-email-error/);
     expect(validateEmailSource).not.toBe("");
-    expect(validateEmailSource).toContain(
-      'emailEl.setAttribute("aria-invalid", String(!valid))',
-    );
+    expect(validateEmailSource).toContain('emailEl.setAttribute("aria-invalid", String(!valid))');
     expect(validateEmailSource).toMatch(
       /if\s*\(valid\)\s*\{[\s\S]*?emailEl\.removeAttribute\(\s*"aria-describedby"\s*\)[\s\S]*?\}\s*else\s*\{[\s\S]*?emailEl\.setAttribute\(\s*"aria-describedby",\s*"report-email-error"\s*\)/,
     );
@@ -245,29 +212,21 @@ describe("report dialog accessibility primitive", () => {
     cancel.click();
     trigger.click();
     expect(description.getAttribute("aria-invalid")).toBe("false");
-    expect(description.getAttribute("aria-describedby")).toBe(
-      "report-description-hint report-description-count",
-    );
+    expect(description.getAttribute("aria-describedby")).toBe("report-description-hint report-description-count");
     expect(descriptionError.hidden).toBe(true);
 
     description.value = "The video player does not load.";
     description.dispatchEvent(new Event("input", { bubbles: true }));
 
     expect(description.getAttribute("aria-invalid")).toBe("false");
-    expect(description.getAttribute("aria-describedby")).toBe(
-      "report-description-hint report-description-count",
-    );
+    expect(description.getAttribute("aria-describedby")).toBe("report-description-hint report-description-count");
     expect(descriptionError.hidden).toBe(true);
   });
 
   it("blocks a non-empty invalid email instead of silently dropping it", () => {
     expect(source).toContain("isValidEmail");
-    expect(source).toMatch(
-      /refreshSubmitState\(\)[\s\S]*?emailIsValid\(\)[\s\S]*?submitEl\.disabled/,
-    );
-    expect(source).toMatch(
-      /emailEl\.addEventListener\("input"[\s\S]*?validateEmail\(\)/,
-    );
+    expect(source).toMatch(/refreshSubmitState\(\)[\s\S]*?emailIsValid\(\)[\s\S]*?submitEl\.disabled/);
+    expect(source).toMatch(/emailEl\.addEventListener\("input"[\s\S]*?validateEmail\(\)/);
   });
 });
 
@@ -339,9 +298,12 @@ describe("report dialog shipped lifecycle", () => {
     try {
       runReportScript();
       trigger.click();
-      document.querySelector<HTMLScriptElement>('script[src*="challenges.cloudflare.com"]')!
+      document
+        .querySelector<HTMLScriptElement>('script[src*="challenges.cloudflare.com"]')!
         .dispatchEvent(new Event("error"));
-      expect(status.textContent).toBe("We couldn't load the spam check. Email njpbs@montclair.edu to report the problem.");
+      expect(status.textContent).toBe(
+        "We couldn't load the spam check. Email njpbs@montclair.edu to report the problem.",
+      );
       expect(status.querySelectorAll("a")).toHaveLength(1);
       expect(retry.hidden).toBe(true);
       expect(submit.disabled).toBe(true);
@@ -351,7 +313,8 @@ describe("report dialog shipped lifecycle", () => {
   });
 
   it.each(["110100", "110110", "110200", "200100", "400020", "400021", "400070", "unknown"])(
-    "offers email without an ineffective retry for permanent/unknown error %s", (code) => {
+    "offers email without an ineffective retry for permanent/unknown error %s",
+    (code) => {
       const { trigger, status, retry, submit, failChallenge } = mountReportDialog();
       runReportScript();
       trigger.click();
@@ -364,7 +327,8 @@ describe("report dialog shipped lifecycle", () => {
   );
 
   it.each(["110600", "110620", "200500", "300030", "600010"])(
-    "offers draft-preserving retry for documented transient error %s", (code) => {
+    "offers draft-preserving retry for documented transient error %s",
+    (code) => {
       const { trigger, retry, failChallenge } = mountReportDialog();
       runReportScript();
       trigger.click();
@@ -436,16 +400,7 @@ describe("report dialog shipped lifecycle", () => {
     // fetch FormData global, but it does not accept happy-dom's HTMLFormElement.
     vi.stubGlobal("FormData", window.FormData);
 
-    const {
-      trigger,
-      dialog,
-      form,
-      description,
-      status,
-      submit,
-      cancel,
-      order,
-    } = mountReportDialog();
+    const { trigger, dialog, form, description, status, submit, cancel, order } = mountReportDialog();
     runReportScript();
 
     trigger.click();
@@ -460,9 +415,7 @@ describe("report dialog shipped lifecycle", () => {
     description.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(MIN_DWELL_MS + 50);
     expect(submit.disabled).toBe(false);
-    form.dispatchEvent(
-      new Event("submit", { bubbles: true, cancelable: true }),
-    );
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     const clearsBeforeFirstClose = clearTimeoutSpy.mock.calls.length;
@@ -481,9 +434,7 @@ describe("report dialog shipped lifecycle", () => {
     description.value = "The live stream button does not respond.";
     description.dispatchEvent(new Event("input", { bubbles: true }));
     await vi.advanceTimersByTimeAsync(MIN_DWELL_MS + 50);
-    form.dispatchEvent(
-      new Event("submit", { bubbles: true, cancelable: true }),
-    );
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await vi.waitFor(() => expect(status.textContent).toContain("Thanks"), {
       timeout: 100,
@@ -492,9 +443,7 @@ describe("report dialog shipped lifecycle", () => {
 
     const clearsBeforeDelayedClose = clearTimeoutSpy.mock.calls.length;
     cancel.click();
-    expect(clearTimeoutSpy.mock.calls.length - clearsBeforeDelayedClose).toBe(
-      2,
-    );
+    expect(clearTimeoutSpy.mock.calls.length - clearsBeforeDelayedClose).toBe(2);
     trigger.click();
     await vi.advanceTimersByTimeAsync(2500);
     expect(dialog.open).toBe(true);
@@ -595,9 +544,7 @@ describe("report dialog async safety", () => {
     // With a sitekey set, submit needs a token; a blocked script would otherwise
     // leave the button disabled with no path, so the error handler points the
     // reporter at the email address.
-    expect(source).toMatch(
-      /"error"[\s\S]*?setStatus\([\s\S]*?njpbs@montclair\.edu/,
-    );
+    expect(source).toMatch(/"error"[\s\S]*?setStatus\([\s\S]*?njpbs@montclair\.edu/);
   });
 
   it("keeps the disabled-state note public-safe, with no staging language", () => {

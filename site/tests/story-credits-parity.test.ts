@@ -28,13 +28,22 @@ const CREDIT_CASES: unknown[] = [
   [{ kind: "registered", authorId: ADA }],
   [{ kind: "registered", authorId: ADA, displayName: "Someone Else", slug: "x" }],
   [{ kind: "registered", authorId: "not-an-author-id" }],
-  [{ kind: "registered", authorId: ADA }, { kind: "registered", authorId: ADA }],
+  [
+    { kind: "registered", authorId: ADA },
+    { kind: "registered", authorId: ADA },
+  ],
   [{ kind: "custom", name: "  NJ\tPBS \n staff " }],
   [{ kind: "custom", name: "   " }],
   [{ kind: "custom", name: "x".repeat(400) }],
   [{ kind: "custom", name: "Ada‮Reporter" }],
-  [{ kind: "custom", name: "Staff report" }, { kind: "custom", name: "Staff report" }],
-  [{ kind: "registered", authorId: ADA }, { kind: "custom", name: "NJ PBS staff" }],
+  [
+    { kind: "custom", name: "Staff report" },
+    { kind: "custom", name: "Staff report" },
+  ],
+  [
+    { kind: "registered", authorId: ADA },
+    { kind: "custom", name: "NJ PBS staff" },
+  ],
   [{ name: "Ada" }],
   [null],
   ["Ada"],
@@ -53,40 +62,24 @@ describe("constants", () => {
 });
 
 describe("normalizeStoryCredits", () => {
-  it.each(CREDIT_CASES.map((value, index) => [index, value] as const))(
-    "agrees on case %i",
-    (_index, value) => {
-      expect(cjs.normalizeStoryCredits(value)).toEqual(
-        ts.normalizeStoryCredits(value),
-      );
-    },
-  );
-});
-
-describe("normalizeCustomCreditName", () => {
-  it.each([
-    "  NJ\tPBS \n staff ",
-    "Ada‮Reporter",
-    "x".repeat(400),
-    "ada@example.org",
-    "",
-    42 as unknown as string,
-  ])("agrees on %p", (value) => {
-    expect(cjs.normalizeCustomCreditName(value)).toBe(
-      ts.normalizeCustomCreditName(value),
-    );
+  it.each(CREDIT_CASES.map((value, index) => [index, value] as const))("agrees on case %i", (_index, value) => {
+    expect(cjs.normalizeStoryCredits(value)).toEqual(ts.normalizeStoryCredits(value));
   });
 });
 
-describe("legacy conversion and reading", () => {
-  it.each(["Ada Reporter", "", "   ", undefined, null, 7])(
-    "agrees converting legacy author %p",
-    (author) => {
-      expect(cjs.creditsFromLegacyAuthor(author)).toEqual(
-        ts.creditsFromLegacyAuthor(author),
-      );
+describe("normalizeCustomCreditName", () => {
+  it.each(["  NJ\tPBS \n staff ", "Ada‮Reporter", "x".repeat(400), "ada@example.org", "", 42 as unknown as string])(
+    "agrees on %p",
+    (value) => {
+      expect(cjs.normalizeCustomCreditName(value)).toBe(ts.normalizeCustomCreditName(value));
     },
   );
+});
+
+describe("legacy conversion and reading", () => {
+  it.each(["Ada Reporter", "", "   ", undefined, null, 7])("agrees converting legacy author %p", (author) => {
+    expect(cjs.creditsFromLegacyAuthor(author)).toEqual(ts.creditsFromLegacyAuthor(author));
+  });
 
   it.each([
     { author: "Ada Reporter" },
@@ -105,9 +98,7 @@ describe("defaulting", () => {
     { authorId: ADA, displayName: "Ada", active: false },
     { authorId: "uid", displayName: "Ada", active: true },
   ])("agrees on %p", (identity) => {
-    expect(cjs.defaultStoryCredits(identity)).toEqual(
-      ts.defaultStoryCredits(identity as never),
-    );
+    expect(cjs.defaultStoryCredits(identity)).toEqual(ts.defaultStoryCredits(identity as never));
   });
 });
 
@@ -126,9 +117,7 @@ describe("reordering", () => {
     [9, 1],
     [0, 2],
   ])("agrees moving index %i by %i", (index, offset) => {
-    expect(cjs.moveStoryCredit(credits, index, offset)).toEqual(
-      ts.moveStoryCredit(credits, index, offset),
-    );
+    expect(cjs.moveStoryCredit(credits, index, offset)).toEqual(ts.moveStoryCredit(credits, index, offset));
   });
 });
 
@@ -186,42 +175,24 @@ describe("registeredCreditsError", () => {
   ]);
 
   it("accepts a byline crediting an active author", () => {
-    expect(
-      cjs.registeredCreditsError([{ kind: "registered", authorId: ADA }], identities),
-    ).toBeNull();
+    expect(cjs.registeredCreditsError([{ kind: "registered", authorId: ADA }], identities)).toBeNull();
   });
 
   it("accepts a byline of custom credits with nothing to look up", () => {
-    expect(
-      cjs.registeredCreditsError(
-        [{ kind: "custom", name: "NJ PBS staff" }],
-        new Map(),
-      ),
-    ).toBeNull();
+    expect(cjs.registeredCreditsError([{ kind: "custom", name: "NJ PBS staff" }], new Map())).toBeNull();
   });
 
   it("refuses newly crediting an author that does not exist", () => {
     expect(
-      cjs.registeredCreditsError(
-        [{ kind: "registered", authorId: mintAuthorId("e".repeat(32)) }],
-        identities,
-      ),
+      cjs.registeredCreditsError([{ kind: "registered", authorId: mintAuthorId("e".repeat(32)) }], identities),
     ).toMatch(/do not recognize/);
   });
 
   it("refuses newly crediting a deactivated author", () => {
-    expect(
-      cjs.registeredCreditsError([{ kind: "registered", authorId: BEN }], identities),
-    ).toMatch(/no longer active/);
+    expect(cjs.registeredCreditsError([{ kind: "registered", authorId: BEN }], identities)).toMatch(/no longer active/);
   });
 
   it("keeps a story editable when it already credited the author who left", () => {
-    expect(
-      cjs.registeredCreditsError(
-        [{ kind: "registered", authorId: BEN }],
-        identities,
-        new Set([BEN]),
-      ),
-    ).toBeNull();
+    expect(cjs.registeredCreditsError([{ kind: "registered", authorId: BEN }], identities, new Set([BEN]))).toBeNull();
   });
 });

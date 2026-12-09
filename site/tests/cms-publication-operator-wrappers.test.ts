@@ -60,22 +60,14 @@ describe("CMS publication operator wrappers", () => {
       expect(source).toContain("GOOGLE_APPLICATION_CREDENTIALS");
       expect(source).toContain("NODE_OPTIONS");
       expect(source).toContain(`operator_path=\"$site_root/scripts/${operator}\"`);
-      expect(source).toContain(
-        'exec /usr/bin/node --import "$tsx_import" "$operator_path" "$@"',
-      );
+      expect(source).toContain('exec /usr/bin/node --import "$tsx_import" "$operator_path" "$@"');
       expect(source).not.toContain("tsx/dist/cli.mjs");
       expect(source).not.toMatch(/\bnpm\b/);
       for (const [descriptor, credential] of descriptors) {
-        expect(source).toContain(
-          `exec ${descriptor}<\"$CREDENTIALS_DIRECTORY/${credential}\"`,
-        );
-        expect(source.indexOf(`exec ${descriptor}<`)).toBeLessThan(
-          source.indexOf("unset CREDENTIALS_DIRECTORY"),
-        );
+        expect(source).toContain(`exec ${descriptor}<\"$CREDENTIALS_DIRECTORY/${credential}\"`);
+        expect(source.indexOf(`exec ${descriptor}<`)).toBeLessThan(source.indexOf("unset CREDENTIALS_DIRECTORY"));
       }
-      expect(source.indexOf("unset CREDENTIALS_DIRECTORY")).toBeLessThan(
-        source.indexOf("exec /usr/bin/node"),
-      );
+      expect(source.indexOf("unset CREDENTIALS_DIRECTORY")).toBeLessThan(source.indexOf("exec /usr/bin/node"));
     },
   );
 });

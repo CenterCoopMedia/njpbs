@@ -12,8 +12,22 @@ function composition(): LayoutBlock[] {
   return [
     { id: "intro", type: "prose", order: 0, visible: true, data: { content: "intro" } },
     { id: "row", type: "row", order: 1, visible: true, data: { columns: [4, 8] } },
-    { id: "image", type: "image", order: 2, visible: true, layout: { rowId: "row", column: 0 }, data: { assetId: "asset" } },
-    { id: "text", type: "prose", order: 3, visible: true, layout: { rowId: "row", column: 1 }, data: { content: "text" } },
+    {
+      id: "image",
+      type: "image",
+      order: 2,
+      visible: true,
+      layout: { rowId: "row", column: 0 },
+      data: { assetId: "asset" },
+    },
+    {
+      id: "text",
+      type: "prose",
+      order: 3,
+      visible: true,
+      layout: { rowId: "row", column: 1 },
+      data: { content: "text" },
+    },
     { id: "action", type: "cta_row", order: 4, visible: true, layout: { rowId: "row", column: 1 }, data: { ctas: [] } },
   ];
 }
@@ -87,10 +101,7 @@ describe("the Functions row layout mirror matches the canonical content core", (
     const actual = mirror.groupContentRows(blocks);
     expect(actual).toEqual(canonical.groupContentRows(blocks));
     expect(actual[1].row).toBe(blocks[1]);
-    expect(actual[1].columns.map((column) => column.map((block) => block.id))).toEqual([
-      ["image"],
-      ["text", "action"],
-    ]);
+    expect(actual[1].columns.map((column) => column.map((block) => block.id))).toEqual([["image"], ["text", "action"]]);
     expect(actual[1].columns[1][0].data).toBe(blocks[3].data);
 
     const legacy = [blocks[0], { ...blocks[0], id: "tail", order: 20 }];
@@ -108,22 +119,28 @@ describe("the Functions row layout mirror matches the canonical content core", (
     expect(blocks[2].layout?.rowId).toBe("row");
 
     const inherited = Object.create({ row: "inherited" }) as Record<string, string>;
-    expect(mirror.remapRowMembership(blocks, inherited)).toEqual(
-      canonical.remapRowMembership(blocks, inherited),
-    );
+    expect(mirror.remapRowMembership(blocks, inherited)).toEqual(canonical.remapRowMembership(blocks, inherited));
     expect(mirror.remapRowMembership(blocks, inherited)[2]).toBe(blocks[2]);
   });
 });
 
-
 it("saves incomplete tables in hidden rows but validates visible tables in both parsers", () => {
   const serverParse = require("../../functions/lib/content-blocks.js").parseBlocks;
   const row = { id: "r", type: "row", order: 0, visible: false, data: { columns: [12] } };
-  const table = { id: "t", type: "data_table", order: 1, visible: true,
-    layout: { rowId: "r", column: 0 }, data: { title: "", csv: "", source: "", sourceHref: "" } };
+  const table = {
+    id: "t",
+    type: "data_table",
+    order: 1,
+    visible: true,
+    layout: { rowId: "r", column: 0 },
+    data: { title: "", csv: "", source: "", sourceHref: "" },
+  };
   for (const parse of [parseBlocks, serverParse]) {
     expect(parse([row, table]).ok).toBe(true);
-    expect(parse([{ ...row, visible: true }, table])).toEqual({ ok: false, error: "blocks[1] has invalid data for data_table" });
+    expect(parse([{ ...row, visible: true }, table])).toEqual({
+      ok: false,
+      error: "blocks[1] has invalid data for data_table",
+    });
     expect(parse([row, { ...table, data: { ...table.data, csv: 12 } }]).ok).toBe(false);
     expect(parse([row, { ...table, layout: { rowId: "missing", column: 0 } }]).ok).toBe(false);
   }

@@ -12,7 +12,7 @@ const queueId = "11111111111111111111";
 const rendererSha = "a".repeat(40);
 const serializerId = "preview-owner";
 afterEach(async () => {
-  await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 /** The cloud journal contract over one retained job, without Firestore. */
@@ -21,9 +21,13 @@ function memoryJournal(): CmsPublicationTokenJournal {
   return {
     journalPath: `memory:${serializerId}`,
     read: async () => job && { ...job },
-    reserve: async input => {
+    reserve: async (input) => {
       if (job) {
-        if (job.queueId !== input.queueId || job.buildBatchId !== input.buildBatchId || job.commitSha !== input.commitSha) {
+        if (
+          job.queueId !== input.queueId ||
+          job.buildBatchId !== input.buildBatchId ||
+          job.commitSha !== input.commitSha
+        ) {
           throw new Error("Another preview claim remains active");
         }
         return { idempotent: true, job: { ...job } };
@@ -47,18 +51,47 @@ async function fixture() {
   const queue = { status: "pending", transport: "serializer", rendererSha };
   const firestore = { collection: () => ({ doc: () => ({ get: async () => ({ data: () => queue }) }) }) };
   const listeners: Array<{ processQueue: (queueId: string) => Promise<void> }> = [];
-  const process = vi.fn(async (_input: Parameters<typeof import("../scripts/process-cms-preview").processCmsPreview>[0]) => ({ status: "ready" }));
-  const openJournal = vi.fn<(input: { firestore: unknown; serializerId: string }) => Promise<typeof journal>>(async () => journal);
-  const dependencies = { assertSource: vi.fn(async () => {}), process, openJournal,
-    startListener: vi.fn(async listener => { listeners.push(listener); return { stop: vi.fn() }; }) };
-  const options = { firestore: firestore as never, serializerId, rendererSha, stateDirectory,
-    publisherStateDirectory: "/private/publisher", accessKeyId: "synthetic-id", secretAccessKey: "synthetic-secret", dependencies };
-  return { journal, queue, listeners, process, dependencies, options, start: () => startCmsPreviewSerializerService(options) };
+  const process = vi.fn(
+    async (_input: Parameters<typeof import("../scripts/process-cms-preview").processCmsPreview>[0]) => ({
+      status: "ready",
+    }),
+  );
+  const openJournal = vi.fn<(input: { firestore: unknown; serializerId: string }) => Promise<typeof journal>>(
+    async () => journal,
+  );
+  const dependencies = {
+    assertSource: vi.fn(async () => {}),
+    process,
+    openJournal,
+    startListener: vi.fn(async (listener) => {
+      listeners.push(listener);
+      return { stop: vi.fn() };
+    }),
+  };
+  const options = {
+    firestore: firestore as never,
+    serializerId,
+    rendererSha,
+    stateDirectory,
+    publisherStateDirectory: "/private/publisher",
+    accessKeyId: "synthetic-id",
+    secretAccessKey: "synthetic-secret",
+    dependencies,
+  };
+  return {
+    journal,
+    queue,
+    listeners,
+    process,
+    dependencies,
+    options,
+    start: () => startCmsPreviewSerializerService(options),
+  };
 }
 
 it("reserves a durable token before processing and clears it only after confirmed completion", async () => {
   const test = await fixture();
-  test.process.mockImplementationOnce(async input => {
+  test.process.mockImplementationOnce(async (input) => {
     const retained = await test.journal.read();
     expect(retained).toMatchObject({ queueId, commitSha: rendererSha, buildBatchId: `preview-${queueId}` });
     expect(input.claim.claimToken).toBe(retained!.claimToken);
@@ -77,28 +110,40 @@ it("passes the dev tuple to packing and every saved-output operation", async () 
   const upload = vi.fn(async () => {});
   const retain = vi.fn(async () => true);
   const removeRetained = vi.fn(async () => {});
-  const target = { environment: "development", projectId: "njpbs-site-dev",
-    bucket: "template-dev-cms-previews", origin: "https://dev-preview.example.org" };
-  test.process.mockImplementationOnce(async input => {
+  const target = {
+    environment: "development",
+    projectId: "njpbs-site-dev",
+    bucket: "template-dev-cms-previews",
+    origin: "https://dev-preview.example.org",
+  };
+  test.process.mockImplementationOnce(async (input) => {
     expect(input).toMatchObject({ deploymentEnvironment: target.environment, projectId: target.projectId });
     await input.upload({} as never);
     await input.retain!({ contentKey: "a".repeat(64), queueId, requestedAtMs: 1 });
     await input.removeRetained!(queueId);
     return { status: "ready" };
   });
-  await startCmsPreviewSerializerService({ ...test.options, deploymentEnvironment: "development",
-    projectId: "njpbs-site-dev", dependencies: { ...test.dependencies, upload, retain, removeRetained } });
+  await startCmsPreviewSerializerService({
+    ...test.options,
+    deploymentEnvironment: "development",
+    projectId: "njpbs-site-dev",
+    dependencies: { ...test.dependencies, upload, retain, removeRetained },
+  });
   await test.listeners[0].processQueue(queueId);
-  for (const operation of [upload, retain, removeRetained]) expect(operation.mock.calls[0].at(-1)).toMatchObject({ target });
+  for (const operation of [upload, retain, removeRetained])
+    expect(operation.mock.calls[0].at(-1)).toMatchObject({ target });
 });
 
-it.each([["development", "njpbs-site"], ["production", "njpbs-site-dev"]])(
-  "refuses service output for %s with %s before opening a journal", async (deploymentEnvironment, projectId) => {
-    const test = await fixture();
-    await expect(startCmsPreviewSerializerService({ ...test.options, deploymentEnvironment, projectId }))
-      .rejects.toThrow("target differs");
-    expect(test.dependencies.startListener).not.toHaveBeenCalled();
-  });
+it.each([
+  ["development", "njpbs-site"],
+  ["production", "njpbs-site-dev"],
+])("refuses service output for %s with %s before opening a journal", async (deploymentEnvironment, projectId) => {
+  const test = await fixture();
+  await expect(startCmsPreviewSerializerService({ ...test.options, deploymentEnvironment, projectId })).rejects.toThrow(
+    "target differs",
+  );
+  expect(test.dependencies.startListener).not.toHaveBeenCalled();
+});
 
 it("recovers the same token before listening after an uncertain completion", async () => {
   const test = await fixture();
@@ -107,7 +152,7 @@ it("recovers the same token before listening after an uncertain completion", asy
   await expect(test.listeners[0].processQueue(queueId)).rejects.toThrow("lost response");
   const retained = await test.journal.read();
   expect(retained).not.toBeNull();
-  test.process.mockImplementationOnce(async input => {
+  test.process.mockImplementationOnce(async (input) => {
     expect(input.claim.claimToken).toBe(retained!.claimToken);
     expect(test.listeners).toHaveLength(1);
     return { status: "ready" };
@@ -121,7 +166,9 @@ it("recovers a journal reservation made before the queue claim", async () => {
   const test = await fixture();
   const { job } = await test.journal.reserve({ queueId, buildBatchId: `preview-${queueId}`, commitSha: rendererSha });
   await test.start();
-  expect(test.process).toHaveBeenCalledWith(expect.objectContaining({ claim: expect.objectContaining({ claimToken: job.claimToken }) }));
+  expect(test.process).toHaveBeenCalledWith(
+    expect.objectContaining({ claim: expect.objectContaining({ claimToken: job.claimToken }) }),
+  );
   expect(await test.journal.read()).toBeNull();
 });
 
@@ -146,15 +193,23 @@ it("never replaces a missing token for a building queue or a retained job's rend
 
 it("refuses sharing the publication state directory", async () => {
   const test = await fixture();
-  await expect(startCmsPreviewSerializerService({ ...test.options,
-    publisherStateDirectory: test.options.stateDirectory })).rejects.toThrow();
+  await expect(
+    startCmsPreviewSerializerService({ ...test.options, publisherStateDirectory: test.options.stateDirectory }),
+  ).rejects.toThrow();
   expect(test.dependencies.startListener).not.toHaveBeenCalled();
 });
 
 it("keeps the token when terminal-job cleanup is interrupted", async () => {
   const test = await fixture();
-  await startCmsPreviewSerializerService({ ...test.options, dependencies: { ...test.dependencies,
-    cleanup: vi.fn(async () => { throw new Error("cleanup interrupted"); }) } });
+  await startCmsPreviewSerializerService({
+    ...test.options,
+    dependencies: {
+      ...test.dependencies,
+      cleanup: vi.fn(async () => {
+        throw new Error("cleanup interrupted");
+      }),
+    },
+  });
   await expect(test.listeners[0].processQueue(queueId)).rejects.toThrow("cleanup interrupted");
   const retained = await test.journal.read();
   expect(retained).not.toBeNull();

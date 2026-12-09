@@ -52,10 +52,7 @@ three,/hero/three.svg,Three image,Three scene,Third caption,Team,right bottom,0.
         enabled: true,
       },
     ]);
-    expect(getEnabledHeroImages(images).map((image) => image.id)).toEqual([
-      "one",
-      "three",
-    ]);
+    expect(getEnabledHeroImages(images).map((image) => image.id)).toEqual(["one", "three"]);
   });
 
   it("treats rows as enabled and derives labels unless disabled explicitly", () => {
@@ -63,10 +60,7 @@ three,/hero/three.svg,Three image,Three scene,Third caption,Team,right bottom,0.
 one,/hero/one.svg,One
 two,/hero/two.svg,Two`);
 
-    expect(getEnabledHeroImages(images).map((image) => image.id)).toEqual([
-      "one",
-      "two",
-    ]);
+    expect(getEnabledHeroImages(images).map((image) => image.id)).toEqual(["one", "two"]);
     expect(images[0]).toMatchObject({
       label: "One",
       position: "center center",
@@ -143,12 +137,7 @@ b,/hero/b.svg,B,center top
 c,/hero/c.svg,C,top 30%
 d,/hero/d.svg,D,68% 34%`);
 
-    expect(images.map((image) => image.position)).toEqual([
-      "left top",
-      "center top",
-      "top 30%",
-      "68% 34%",
-    ]);
+    expect(images.map((image) => image.position)).toEqual(["left top", "center top", "top 30%", "68% 34%"]);
   });
 
   it("rejects scrim values outside the legibility range", () => {
@@ -170,14 +159,10 @@ bad,/hero/bad.svg,Bad,red`),
 one,/hero/one.svg,One,yes
 two,/hero/two.svg,Two,no`);
 
-    expect(getEnabledHeroImages(images).map((image) => image.id)).toEqual([
-      "one",
-    ]);
+    expect(getEnabledHeroImages(images).map((image) => image.id)).toEqual(["one"]);
   });
 
   it("formats CSS image URLs with quoted sources", () => {
-    expect(toCssImageUrl('/hero/nj "evening".svg')).toBe(
-      'url("/hero/nj \\"evening\\".svg")',
-    );
+    expect(toCssImageUrl('/hero/nj "evening".svg')).toBe('url("/hero/nj \\"evening\\".svg")');
   });
 });

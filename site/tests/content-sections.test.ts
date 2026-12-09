@@ -11,9 +11,7 @@ import {
 import { PUBLIC_PAGES } from "../../packages/content-core/src/public-pages";
 
 const requireModule = createRequire(import.meta.url);
-const serverSections = requireModule(
-  "../../functions/lib/content-sections.js",
-) as {
+const serverSections = requireModule("../../functions/lib/content-sections.js") as {
   CONTENT_SECTIONS_COLLECTION: string;
   SEEDED_CONTENT_SECTIONS: readonly { id: string }[];
   contentSectionForPage: (pageId: unknown) => string | null;
@@ -39,9 +37,7 @@ describe("content section registry", () => {
 
   it("keeps the deployed functions mirror in parity with the shared seed", () => {
     expect(serverSections.SEEDED_CONTENT_SECTIONS).toEqual(SEEDED_CONTENT_SECTIONS);
-    expect(serverSections.CONTENT_SECTIONS_COLLECTION).toBe(
-      CONTENT_SECTIONS_COLLECTION,
-    );
+    expect(serverSections.CONTENT_SECTIONS_COLLECTION).toBe(CONTENT_SECTIONS_COLLECTION);
   });
 
   it("takes a canonical page's section from its public area, never from its template", () => {

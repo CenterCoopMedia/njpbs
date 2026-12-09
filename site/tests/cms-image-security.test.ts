@@ -20,12 +20,8 @@ describe("CMS image fetch boundary", () => {
   });
 
   it("keeps the custom media origin in the versioned browser CSP", () => {
-    expect(read("public/_headers")).toMatch(
-      /img-src[^\n]*https:\/\/media\.njpbs\.org/,
-    );
-    expect(read("public/_headers")).toMatch(
-      /media-src 'self' https:\/\/media\.njpbs\.org;/,
-    );
+    expect(read("public/_headers")).toMatch(/img-src[^\n]*https:\/\/media\.njpbs\.org/);
+    expect(read("public/_headers")).toMatch(/media-src 'self' https:\/\/media\.njpbs\.org;/);
   });
 
   it("requires MIME and positive dimensions in the Astro content projection", () => {

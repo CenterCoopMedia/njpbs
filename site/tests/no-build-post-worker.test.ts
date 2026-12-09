@@ -11,31 +11,48 @@ import { createHash } from "node:crypto";
 
 const url = "https://njpbs.org/posts/shadow-fixture/";
 const config = { enabled: true, allowlist: [{ documentId: "shadow-fixture", slug: "shadow-fixture" }] };
-function harness(settings?: NoBuildPostConfig, options: { cacheFailure?: boolean; incompleteHtml?: boolean; rendererSha?: string } = {}) {
+function harness(
+  settings?: NoBuildPostConfig,
+  options: { cacheFailure?: boolean; incompleteHtml?: boolean; rendererSha?: string } = {},
+) {
   const reader = createFakePublishedPostReader({ "shadow-fixture": fixture });
   const entries = new Map<string, Response>();
-  const noBuildPosts = createNoBuildPostWorker({ reader, rendererSha: options.rendererSha ?? "a".repeat(40),
-    now: () => new Date("2026-10-08T12:00:00Z"),
-    cache: {
-      async match(key) {
-        if (options.cacheFailure) throw new Error("Cache unavailable");
-        return entries.get(String(key instanceof Request ? key.url : key))?.clone();
+  const noBuildPosts = createNoBuildPostWorker(
+    {
+      reader,
+      rendererSha: options.rendererSha ?? "a".repeat(40),
+      now: () => new Date("2026-10-08T12:00:00Z"),
+      cache: {
+        async match(key) {
+          if (options.cacheFailure) throw new Error("Cache unavailable");
+          return entries.get(String(key instanceof Request ? key.url : key))?.clone();
+        },
+        async put(key, value) {
+          if (options.cacheFailure) throw new Error("Cache unavailable");
+          entries.set(String(key instanceof Request ? key.url : key), value.clone());
+        },
       },
-      async put(key, value) {
-        if (options.cacheFailure) throw new Error("Cache unavailable");
-        entries.set(String(key instanceof Request ? key.url : key), value.clone());
+      async render(content) {
+        if (options.incompleteHtml) return "<p>Partial render</p>";
+        return `<!doctype html><html><title>${content.posts[0].title}</title><main>${content.posts[0].summary}</main></html>`;
       },
     },
-    async render(content) {
-      if (options.incompleteHtml) return "<p>Partial render</p>";
-      return `<!doctype html><html><title>${content.posts[0].title}</title><main>${content.posts[0].summary}</main></html>`;
-    },
-  }, settings);
-  return { reader, entries, request: (target = url, method = "GET") => servePublicRequest(new Request(target, { method }), {
-    noBuildPosts,
-    async fetchAsset() { return new Response("Old static Post", { headers: { "Content-Type": "text/html" } }); },
-    async getPublishedPage() { throw new Error("Unexpected Contact lookup"); },
-  }) };
+    settings,
+  );
+  return {
+    reader,
+    entries,
+    request: (target = url, method = "GET") =>
+      servePublicRequest(new Request(target, { method }), {
+        noBuildPosts,
+        async fetchAsset() {
+          return new Response("Old static Post", { headers: { "Content-Type": "text/html" } });
+        },
+        async getPublishedPage() {
+          throw new Error("Unexpected Contact lookup");
+        },
+      }),
+  };
 }
 
 describe("Public no-build Post request boundary", () => {
@@ -70,7 +87,8 @@ describe("Public no-build Post request boundary", () => {
       expect((await h.request()).status).toBe(200);
       expect(h.entries.size).toBe(1);
       if (state === "outage") h.reader.fail(new Error("Private backend details"));
-      else if (state === "other-owner") h.reader.set("shadow-fixture", { ...fixture, document: { ...fixture.document, id: "different-post" } });
+      else if (state === "other-owner")
+        h.reader.set("shadow-fixture", { ...fixture, document: { ...fixture.document, id: "different-post" } });
       else h.reader.set("shadow-fixture", state);
       const response = await h.request();
       expect(response.status).toBe(state === null ? 404 : typeof state === "object" ? 410 : 503);
@@ -95,9 +113,15 @@ describe("Public no-build Post request boundary", () => {
 
   it("keeps URL variants, HEAD and unsupported methods inside the owned route", async () => {
     const h = harness(config);
-    const variants = [url + "?utm_source=mail", url.slice(0, -1), url + "index.html",
-      url + "index.html/", url.replace("/posts/", "/posts//"), url + "/",
-      url.replace("shadow-fixture", "%73hadow-fixture")];
+    const variants = [
+      url + "?utm_source=mail",
+      url.slice(0, -1),
+      url + "index.html",
+      url + "index.html/",
+      url.replace("/posts/", "/posts//"),
+      url + "/",
+      url.replace("shadow-fixture", "%73hadow-fixture"),
+    ];
     for (const target of variants) {
       expect((await h.request(target)).headers.get("X-Njpbs-Source-Version")).toBe("7");
     }
@@ -159,7 +183,9 @@ describe("Public no-build Post request boundary", () => {
     for (const origin of ["https://dev-public.example.org", "https://www.njpbs.org", "http://njpbs.org"]) {
       expect(await (await h.request(url.replace("https://njpbs.org", origin))).text()).toBe("Old static Post");
     }
-    expect(() => harness({ enabled: true, allowlist: [...config.allowlist, { documentId: "other", slug: "other" }] })).toThrow();
+    expect(() =>
+      harness({ enabled: true, allowlist: [...config.allowlist, { documentId: "other", slug: "other" }] }),
+    ).toThrow();
     expect(() => harness({ enabled: true, allowlist: [{ documentId: "", slug: "shadow-fixture" }] })).toThrow();
     expect(() => harness({ enabled: true, allowlist: [{ documentId: "shadow-fixture", slug: "../about" }] })).toThrow();
   });
@@ -167,14 +193,26 @@ describe("Public no-build Post request boundary", () => {
 
 function authoritativeHarness(target = publicationTarget("production")) {
   const entries = new Map<string, Response>();
-  const receipt = { schemaVersion: 1 as const, rendererSha: "a".repeat(40), operationId: "A".repeat(20),
-    sourceVersion: 7, generation: 1, postId: "shadow-fixture", slug: "shadow-fixture", visible: true,
-    ownedSlugs: ["shadow-fixture"], contextDigest: "b".repeat(64), admissionRevision: 1 };
+  const receipt = {
+    schemaVersion: 1 as const,
+    rendererSha: "a".repeat(40),
+    operationId: "A".repeat(20),
+    sourceVersion: 7,
+    generation: 1,
+    postId: "shadow-fixture",
+    slug: "shadow-fixture",
+    visible: true,
+    ownedSlugs: ["shadow-fixture"],
+    contextDigest: "b".repeat(64),
+    admissionRevision: 1,
+  };
   let reply: NoBuildPostReply = { kind: "post", receipt, published: structuredClone(fixture) };
   let reads = 0;
   const hooks = { afterRead: (_count: number) => {}, afterPut: () => {}, failCache: false };
   const staticHtml = "<!doctype html><html>Verified static return</html>";
-  const worker = createNoBuildPostWorker({ target, rendererSha: receipt.rendererSha,
+  const worker = createNoBuildPostWorker({
+    target,
+    rendererSha: receipt.rendererSha,
     cache: {
       async match(key) {
         if (hooks.failCache) throw new Error("Cache offline");
@@ -186,12 +224,26 @@ function authoritativeHarness(target = publicationTarget("production")) {
         hooks.afterPut();
       },
     },
-    async getDecision() { hooks.afterRead(++reads); return structuredClone(reply); },
-    async render(content) { return `<!doctype html><html>${content.posts[0].title}</html>`; },
-    async fetchAsset() { return new Response(staticHtml, { headers: { "Content-Type": "text/html" } }); },
+    async getDecision() {
+      hooks.afterRead(++reads);
+      return structuredClone(reply);
+    },
+    async render(content) {
+      return `<!doctype html><html>${content.posts[0].title}</html>`;
+    },
+    async fetchAsset() {
+      return new Response(staticHtml, { headers: { "Content-Type": "text/html" } });
+    },
   });
-  return { entries, hooks, receipt, staticHtml,
-    setReply(value: NoBuildPostReply) { reply = value; reads = 0; },
+  return {
+    entries,
+    hooks,
+    receipt,
+    staticHtml,
+    setReply(value: NoBuildPostReply) {
+      reply = value;
+      reads = 0;
+    },
     request: (target = url, init?: RequestInit) => worker.fetch(new Request(target, init)),
   };
 }
@@ -199,9 +251,13 @@ function authoritativeHarness(target = publicationTarget("production")) {
 describe("authoritative Post edge cache", () => {
   it("emits exact snapshot and data figure receipt digests while old receipts remain valid", async () => {
     const h = authoritativeHarness();
-    const snapshotDigest = "c".repeat(64), datasetFiguresDigest = "d".repeat(64);
-    h.setReply({ kind: "post", receipt: { ...h.receipt, snapshotDigest, datasetFiguresDigest },
-      published: structuredClone(fixture) });
+    const snapshotDigest = "c".repeat(64),
+      datasetFiguresDigest = "d".repeat(64);
+    h.setReply({
+      kind: "post",
+      receipt: { ...h.receipt, snapshotDigest, datasetFiguresDigest },
+      published: structuredClone(fixture),
+    });
     const current = (await h.request())!;
     expect(current.status).toBe(200);
     expect(current.headers.get("x-njpbs-snapshot-sha256")).toBe(snapshotDigest);
@@ -217,24 +273,47 @@ describe("authoritative Post edge cache", () => {
     h.setReply({ kind: "post", receipt: { ...h.receipt, datasetFiguresDigest }, published: structuredClone(fixture) });
     expect((await h.request())!.status).toBe(503);
   });
-  it.each(["njpbs-dev-post-background", "njpbs-post-background"])("never caches a dev background response under production tag %s", async tag => {
-    const target = publicationTarget("development");
-    const entries: Response[] = [];
-    const worker = createNoBuildPostWorker({ target, rendererSha: "a".repeat(40),
-      cache: { async match() { return undefined; }, async put(_key, response) { entries.push(response); } },
-      fetchAsset: async () => { throw new Error("Unexpected Assets read"); },
-      render: async () => { throw new Error("Unexpected detail render"); },
-      getDecision: async () => ({ kind: "background", status: 200, bytes: btoa("Public fixture"), headers: {
-        "x-njpbs-admission-revision": "1", "x-njpbs-background-renderer-sha": "a".repeat(40),
-        "x-njpbs-background-purge-tag": tag,
-      } }),
-    });
-    const response = await worker.fetch(new Request(`${target.origin}/posts/`));
-    expect(response!.status).toBe(200);
-    expect(entries.map(entry => entry.headers.get("Cache-Tag")))
-      .toEqual(tag === "njpbs-dev-post-background" ? [tag] : []);
-    expect(response!.headers.has("x-njpbs-background-purge-tag")).toBe(false);
-  });
+  it.each(["njpbs-dev-post-background", "njpbs-post-background"])(
+    "never caches a dev background response under production tag %s",
+    async (tag) => {
+      const target = publicationTarget("development");
+      const entries: Response[] = [];
+      const worker = createNoBuildPostWorker({
+        target,
+        rendererSha: "a".repeat(40),
+        cache: {
+          async match() {
+            return undefined;
+          },
+          async put(_key, response) {
+            entries.push(response);
+          },
+        },
+        fetchAsset: async () => {
+          throw new Error("Unexpected Assets read");
+        },
+        render: async () => {
+          throw new Error("Unexpected detail render");
+        },
+        getDecision: async () => ({
+          kind: "background",
+          status: 200,
+          bytes: btoa("Public fixture"),
+          headers: {
+            "x-njpbs-admission-revision": "1",
+            "x-njpbs-background-renderer-sha": "a".repeat(40),
+            "x-njpbs-background-purge-tag": tag,
+          },
+        }),
+      });
+      const response = await worker.fetch(new Request(`${target.origin}/posts/`));
+      expect(response!.status).toBe(200);
+      expect(entries.map((entry) => entry.headers.get("Cache-Tag"))).toEqual(
+        tag === "njpbs-dev-post-background" ? [tag] : [],
+      );
+      expect(response!.headers.has("x-njpbs-background-purge-tag")).toBe(false);
+    },
+  );
   it("stores dev detail HTML exclusively under dev purge tags", async () => {
     const target = publicationTarget("development");
     const h = authoritativeHarness(target);
@@ -290,10 +369,15 @@ describe("authoritative Post edge cache", () => {
     expect(alias.headers.get("location")).toBe("/posts/renamed/");
     h.setReply({ kind: "gone", receipt: { ...renamed, visible: false } });
     expect((await h.request())!.status).toBe(410);
-    h.setReply({ kind: "static", receipt: { ...h.receipt, mode: "static" }, staticFile: {
-      path: "/posts/shadow-fixture/", bytes: Buffer.byteLength(h.staticHtml),
-      digest: createHash("sha256").update(h.staticHtml).digest("hex"),
-    } });
+    h.setReply({
+      kind: "static",
+      receipt: { ...h.receipt, mode: "static" },
+      staticFile: {
+        path: "/posts/shadow-fixture/",
+        bytes: Buffer.byteLength(h.staticHtml),
+        digest: createHash("sha256").update(h.staticHtml).digest("hex"),
+      },
+    });
     const response = (await h.request())!;
     expect(await response.text()).toBe(h.staticHtml);
     expect(response.headers.get("x-njpbs-content-source")).toBe("cms-static-return");
@@ -301,20 +385,23 @@ describe("authoritative Post edge cache", () => {
   });
 
   // scripts/deploy-cms.mjs refuses a CMS whose types the site does not know for this reason.
-  it.each([true, false])("answers 503 for a Post with a block type this Worker does not know (visible %s)", async visible => {
-    const h = authoritativeHarness();
-    const published = structuredClone(fixture) as { document: { published: { blocks: unknown[] } } };
-    published.document.published.blocks.push({ id: "newer", type: "newer_block", order: 99, visible, data: {} });
-    h.setReply({ kind: "post", receipt: h.receipt, published });
-    expect((await h.request())!.status).toBe(503);
-  });
+  it.each([true, false])(
+    "answers 503 for a Post with a block type this Worker does not know (visible %s)",
+    async (visible) => {
+      const h = authoritativeHarness();
+      const published = structuredClone(fixture) as { document: { published: { blocks: unknown[] } } };
+      published.document.published.blocks.push({ id: "newer", type: "newer_block", order: 99, visible, data: {} });
+      h.setReply({ kind: "post", receipt: h.receipt, published });
+      expect((await h.request())!.status).toBe(503);
+    },
+  );
 
   it("checks authority after both a cache hit and a late cache fill", async () => {
     for (const hit of [true, false]) {
       const h = authoritativeHarness();
       if (hit) await h.request();
       h.setReply({ kind: "post", receipt: h.receipt, published: fixture });
-      h.hooks.afterRead = count => {
+      h.hooks.afterRead = (count) => {
         if (count === 2) h.setReply({ kind: "gone", receipt: { ...h.receipt, visible: false } });
       };
       expect((await h.request())!.status).toBe(503);
@@ -327,7 +414,10 @@ describe("authoritative Post edge cache", () => {
 
   it("never stores drafts, private requests, previews or failures", async () => {
     const h = authoritativeHarness();
-    const privateRequests: RequestInit[] = [{ headers: { authorization: "Bearer fixture" } }, { headers: { cookie: "staff=fixture" } }];
+    const privateRequests: RequestInit[] = [
+      { headers: { authorization: "Bearer fixture" } },
+      { headers: { cookie: "staff=fixture" } },
+    ];
     for (const init of privateRequests) {
       const response = (await h.request(url, init))!;
       expect(response.headers.get("x-njpbs-render-cache")).toBe("BYPASS");
@@ -346,10 +436,15 @@ describe("authoritative Post edge cache", () => {
   });
 });
 
-
 it("invalidates populated GET/HEAD cache on current image credit edits and refuses lost media eligibility", async () => {
   const h = harness(config);
-  const image = { id: "upload", url: "https://media.njpbs.org/cms-media/news/image/hash.webp", mimeType: "image/webp", width: 1600, height: 900 };
+  const image = {
+    id: "upload",
+    url: "https://media.njpbs.org/cms-media/news/image/hash.webp",
+    mimeType: "image/webp",
+    width: 1600,
+    height: 900,
+  };
   const read = { ...structuredClone(fixture), assets: [{ ...image, credit: "First credit" }] };
   Object.assign(read.document.published.metadata, { heroImage: "upload", heroImageCaption: "Frozen caption" });
   h.reader.set("shadow-fixture", read);

@@ -4,18 +4,10 @@ import { describe, expect, it } from "vitest";
 import { parseBlocks } from "../../packages/content-core/src/content-model";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 import type { RenderBlockOptions } from "../../packages/content-core/src/content-render";
-import type {
-  ShelfSnapshot,
-  StoryShelfItem,
-  VideoShelfItem,
-} from "../../packages/content-core/src/dynamic-shelves";
+import type { ShelfSnapshot, StoryShelfItem, VideoShelfItem } from "../../packages/content-core/src/dynamic-shelves";
 import { RELATED_STORY_INDEX } from "../../packages/content-core/src/shelf-catalog";
 
-function block(
-  type: string,
-  data: Record<string, unknown>,
-  options: RenderBlockOptions = {},
-): string {
+function block(type: string, data: Record<string, unknown>, options: RenderBlockOptions = {}): string {
   const result = parseBlocks([{ id: "b1", type, order: 0, visible: true, data }]);
   if (!result.ok) throw new Error(`invalid fixture: ${result.error}`);
   return renderBlock(result.blocks[0], options);
@@ -70,21 +62,30 @@ const storySnapshot: ShelfSnapshot<StoryShelfItem> = {
     { id: "delaney", title: "Detention hearing", topics: ["delaney-hall"] },
     { id: "budget-pin", title: "Budget hearing", topics: ["budget"] },
     ...[1, 2, 3, 4].map((n) => ({ id: `business-${n}`, title: `Business story ${n}`, topics: ["business"] })),
-  ].map((item) => ({ ...item, source: "njpbs_related_index", sourceLabel: "NJ Spotlight News",
-    href: `https://www.njspotlightnews.org/2026/08/${item.id}/`, publishedAt: "2026-08-19T00:00:00.000Z" })),
+  ].map((item) => ({
+    ...item,
+    source: "njpbs_related_index",
+    sourceLabel: "NJ Spotlight News",
+    href: `https://www.njspotlightnews.org/2026/08/${item.id}/`,
+    publishedAt: "2026-08-19T00:00:00.000Z",
+  })),
 };
 
 describe("parseBlocks accepts only a bounded dynamic query", () => {
   it("accepts a well-formed topic shelf and video playlist", () => {
-    expect(parseBlocks([
-      { id: "a", type: "topic_shelf", order: 0, visible: true, data: topicShelf },
-      { id: "b", type: "video_playlist", order: 1, visible: true, data: playlist },
-    ]).ok).toBe(true);
+    expect(
+      parseBlocks([
+        { id: "a", type: "topic_shelf", order: 0, visible: true, data: topicShelf },
+        { id: "b", type: "video_playlist", order: 1, visible: true, data: playlist },
+      ]).ok,
+    ).toBe(true);
   });
 
   it("accepts pins and an absent pin list alike", () => {
     expect(
-      parseBlocks([{ id: "a", type: "topic_shelf", order: 0, visible: true, data: { ...topicShelf, pinned: [{ id: "x" }] } }]).ok,
+      parseBlocks([
+        { id: "a", type: "topic_shelf", order: 0, visible: true, data: { ...topicShelf, pinned: [{ id: "x" }] } },
+      ]).ok,
     ).toBe(true);
   });
 
@@ -117,9 +118,7 @@ describe("the topic shelf renderer", () => {
     expect(html).toContain('class="topic-shelf dynamic-shelf"');
     expect(html).toContain('data-shelf-topic="delaney-hall"');
     expect(html).toContain("More on Delaney Hall");
-    expect(html).toContain(
-      "https://www.njspotlightnews.org/2026/08/delaney/",
-    );
+    expect(html).toContain("https://www.njspotlightnews.org/2026/08/delaney/");
     expect(html).toContain("NJ Spotlight News");
     // Baked, not fetched: no script and no client query in the published markup.
     expect(html).not.toContain("<script");
@@ -127,23 +126,31 @@ describe("the topic shelf renderer", () => {
   });
 
   it("honours the cap and the pin order in the emitted markup", () => {
-    const html = block("topic_shelf", {
-      title: "Related",
-      topic: "business",
-      source: "njpbs_related_index",
-      itemLimit: 3,
-      sort: "newest",
-      pinned: [{ id: "budget-pin" }],
-    }, { storyShelfSnapshot: storySnapshot });
+    const html = block(
+      "topic_shelf",
+      {
+        title: "Related",
+        topic: "business",
+        source: "njpbs_related_index",
+        itemLimit: 3,
+        sort: "newest",
+        pinned: [{ id: "budget-pin" }],
+      },
+      { storyShelfSnapshot: storySnapshot },
+    );
     const titles = [...html.matchAll(/class="shelf-card__title">([^<]+)</g)].map((m) => m[1]);
     expect(titles[0]).toBe("Budget hearing");
     expect(titles).toHaveLength(3);
   });
 
   it("renders a designed empty state when nothing matches", () => {
-    const html = block("topic_shelf", { ...topicShelf, topic: "budget" }, {
-      storyShelfSnapshot: emptyStories,
-    });
+    const html = block(
+      "topic_shelf",
+      { ...topicShelf, topic: "budget" },
+      {
+        storyShelfSnapshot: emptyStories,
+      },
+    );
     expect(html).toContain("shelf-empty");
     expect(html).toContain("no related stories to show");
     expect(html).not.toContain("<li");
@@ -158,9 +165,7 @@ describe("the topic shelf renderer", () => {
     expect(block("topic_shelf", topicShelf)).toEqual(
       block("topic_shelf", topicShelf, { storyShelfSnapshot: RELATED_STORY_INDEX }),
     );
-    expect(
-      block("topic_shelf", topicShelf, { storyShelfSnapshot: emptyStories }),
-    ).toContain("shelf-empty");
+    expect(block("topic_shelf", topicShelf, { storyShelfSnapshot: emptyStories })).toContain("shelf-empty");
   });
 });
 

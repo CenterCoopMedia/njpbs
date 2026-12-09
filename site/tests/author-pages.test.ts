@@ -66,19 +66,14 @@ describe("grouping", () => {
   });
 
   it("lists only the posts this author is credited on, by stable id", () => {
-    const content = authorPageContent(author(), [
-      post("mine", [AUTHOR_A], 300),
-      post("theirs", [AUTHOR_B], 200),
-    ]);
+    const content = authorPageContent(author(), [post("mine", [AUTHOR_A], 300), post("theirs", [AUTHOR_B], 200)]);
     expect(content.listings.map((item) => item.postId)).toEqual(["mine"]);
   });
 
   it("lists a coauthored post on both authors' pages", () => {
     const shared = post("shared", [AUTHOR_A, AUTHOR_B], 100);
     expect(authorPageContent(author(), [shared]).listings).toHaveLength(1);
-    expect(
-      authorPageContent({ ...author(), authorId: AUTHOR_B }, [shared]).listings,
-    ).toHaveLength(1);
+    expect(authorPageContent({ ...author(), authorId: AUTHOR_B }, [shared]).listings).toHaveLength(1);
   });
 });
 
@@ -89,30 +84,17 @@ describe("ordering", () => {
       post("newest", [AUTHOR_A], 300),
       post("middle", [AUTHOR_A], 200),
     ]);
-    expect(content.listings.map((item) => item.postId)).toEqual([
-      "newest",
-      "middle",
-      "older",
-    ]);
+    expect(content.listings.map((item) => item.postId)).toEqual(["newest", "middle", "older"]);
   });
 
   it("sorts a post with no resolvable instant last, not first", () => {
-    const content = authorPageContent(author(), [
-      post("undated", [AUTHOR_A], null),
-      post("dated", [AUTHOR_A], 100),
-    ]);
-    expect(content.listings.map((item) => item.postId)).toEqual([
-      "dated",
-      "undated",
-    ]);
+    const content = authorPageContent(author(), [post("undated", [AUTHOR_A], null), post("dated", [AUTHOR_A], 100)]);
+    expect(content.listings.map((item) => item.postId)).toEqual(["dated", "undated"]);
   });
 
   it("breaks a tie on the post id so the emitted page is byte-stable", () => {
     expect(
-      compareEditorialRecency(
-        { postId: "b", sortInstant: 100 },
-        { postId: "a", sortInstant: 100 },
-      ),
+      compareEditorialRecency({ postId: "b", sortInstant: 100 }, { postId: "a", sortInstant: 100 }),
     ).toBeGreaterThan(0);
   });
 });
@@ -123,10 +105,7 @@ describe("the pin", () => {
       post("older", [AUTHOR_A], 100),
       post("newest", [AUTHOR_A], 300),
     ]);
-    expect(content.listings.map((item) => item.postId)).toEqual([
-      "older",
-      "newest",
-    ]);
+    expect(content.listings.map((item) => item.postId)).toEqual(["older", "newest"]);
     expect(content.listings[0].pinned).toBe(true);
     expect(content.listings[1].pinned).toBe(false);
   });
@@ -141,9 +120,7 @@ describe("the pin", () => {
   });
 
   it("ignores a stale pin naming a post that is no longer published", () => {
-    const content = authorPageContent(author({ pinnedPostId: "withdrawn" }), [
-      post("mine", [AUTHOR_A], 100),
-    ]);
+    const content = authorPageContent(author({ pinnedPostId: "withdrawn" }), [post("mine", [AUTHOR_A], 100)]);
     expect(content.listings).toHaveLength(1);
     expect(content.listings[0].pinned).toBe(false);
   });
@@ -160,20 +137,14 @@ describe("hiding", () => {
 
   it("leaves the same post on a coauthor's page", () => {
     const shared = post("shared", [AUTHOR_A, AUTHOR_B], 100);
-    expect(
-      authorPageContent(author({ hiddenPostIds: ["shared"] }), [shared]).listings,
-    ).toEqual([]);
-    expect(
-      authorPageContent({ ...author(), authorId: AUTHOR_B }, [shared]).listings,
-    ).toHaveLength(1);
+    expect(authorPageContent(author({ hiddenPostIds: ["shared"] }), [shared]).listings).toEqual([]);
+    expect(authorPageContent({ ...author(), authorId: AUTHOR_B }, [shared]).listings).toHaveLength(1);
   });
 
   it("leaves an author who hid everything looking like one who published nothing", () => {
     // Deliberate: the page must not report the curation choice back to readers,
     // so both states produce the same empty list and the same page.
-    const hidEverything = authorPageContent(author({ hiddenPostIds: ["only"] }), [
-      post("only", [AUTHOR_A], 100),
-    ]);
+    const hidEverything = authorPageContent(author({ hiddenPostIds: ["only"] }), [post("only", [AUTHOR_A], 100)]);
     const publishedNothing = authorPageContent(author(), []);
     expect(hidEverything).toEqual(publishedNothing);
     expect(hidEverything.listings).toEqual([]);

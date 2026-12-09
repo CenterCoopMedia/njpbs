@@ -53,15 +53,7 @@ const RECORD_KINDS: RecordKind[] = ["program", "event", "sponsor", "newsletter",
 // layer is that a non-technical editor reads plain labels, never the data model, so
 // no field label or help text may contain one of these. Keys may (they bind to the
 // model on purpose); only label + help are scanned.
-const MACHINE_TOKENS = [
-  "assetid",
-  "href",
-  "slug",
-  "richtext",
-  "recordlist",
-  "previousslugs",
-  "publishat",
-];
+const MACHINE_TOKENS = ["assetid", "href", "slug", "richtext", "recordlist", "previousslugs", "publishat"];
 
 // A read-counting wrapper around a block list: every indexed read and every
 // `length` read bumps the counter. A quadratic rescan of the list shows up as reads
@@ -202,11 +194,13 @@ describe("SECTION_BLOCK_CATALOG", () => {
   it("offers another coverage list only on a content page that still has room", () => {
     expect(canPlaceAnotherBlock("genericPage", [block("copy", "prose")], "coverage_list")).toBe(true);
     expect(canPlaceAnotherBlock("post", [block("copy", "prose")], "coverage_list")).toBe(false);
-    expect(canPlaceAnotherBlock(
-      "genericPage",
-      seq([block("news", "coverage_list"), block("copy", "prose")]),
-      "coverage_list",
-    )).toBe(false);
+    expect(
+      canPlaceAnotherBlock(
+        "genericPage",
+        seq([block("news", "coverage_list"), block("copy", "prose")]),
+        "coverage_list",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -233,10 +227,7 @@ describe("the dynamic shelf descriptors stay free of the catalog", () => {
   it("names no story or video title in the descriptor module", () => {
     // Read from the workspace rather than through import.meta.url: this suite runs in a
     // jsdom environment where that is not a file URL.
-    const source = readFileSync(
-      join(process.cwd(), "../packages/content-core/src/editor-admin.ts"),
-      "utf8",
-    );
+    const source = readFileSync(join(process.cwd(), "../packages/content-core/src/editor-admin.ts"), "utf8");
     expect(source).not.toContain("shelf-catalog");
     expect(source).not.toContain("RELATED_STORY_INDEX");
     expect(source).not.toContain("APPROVED_VIDEO_LIBRARY");
@@ -304,15 +295,11 @@ describe("applyEditorOp insert", () => {
     if (!("error" in result)) throw new Error("over-cap insert should be rejected");
     expect(result.error.op).toBe("insert");
     expect(result.error.reason).toContain(BLOCK_LABELS.headline);
-    expect(result.error.reason).not.toContain("headline\"");
+    expect(result.error.reason).not.toContain('headline"');
   });
 
   it("allows the optional published Post shelf and caps Home at four derived shelves", () => {
-    const start = [
-      block("s1", "content_shelf"),
-      block("s2", "content_shelf"),
-      block("s3", "content_shelf"),
-    ];
+    const start = [block("s1", "content_shelf"), block("s2", "content_shelf"), block("s3", "content_shelf")];
     const fourth = applyEditorOp("home", start, {
       kind: "insert",
       block: block("s4", "content_shelf"),
@@ -320,7 +307,11 @@ describe("applyEditorOp insert", () => {
     });
     if ("error" in fourth) throw new Error("the optional Post shelf should fit");
     expect(fourth.blocks).toHaveLength(4);
-    const result = applyEditorOp("home", fourth.blocks, { kind: "insert", block: block("s5", "content_shelf"), index: 4 });
+    const result = applyEditorOp("home", fourth.blocks, {
+      kind: "insert",
+      block: block("s5", "content_shelf"),
+      index: 4,
+    });
     expect("error" in result).toBe(true);
     if ("error" in result) expect(result.error.reason).toContain("content shelf");
   });
@@ -563,8 +554,8 @@ describe("editor field descriptors", () => {
       if (CONTENT_FREE_BLOCKS.includes(type)) continue;
       if (type === "county_comparison") {
         // Reviewed copy is inherited; staff can override each of the three text fields.
-        expect(editorFieldsForBlock(type).map(field => field.key)).toEqual(["heading", "intro", "source"]);
-        expect(editorFieldsForBlock(type).every(field => !field.required)).toBe(true);
+        expect(editorFieldsForBlock(type).map((field) => field.key)).toEqual(["heading", "intro", "source"]);
+        expect(editorFieldsForBlock(type).every((field) => !field.required)).toBe(true);
         continue;
       }
       if (type === "document_list") {
@@ -572,8 +563,10 @@ describe("editor field descriptors", () => {
         const [documents] = editorFieldsForBlock(type);
         expect(documents.required).toBe(false);
         expect(documents.minItems).toBeUndefined();
-        expect(documents.itemFields?.filter(field => field.required).map(field => field.key))
-          .toEqual(["title", "assetId"]);
+        expect(documents.itemFields?.filter((field) => field.required).map((field) => field.key)).toEqual([
+          "title",
+          "assetId",
+        ]);
         continue;
       }
       expect(editorFieldsForBlock(type).some((f) => f.required)).toBe(true);
@@ -618,13 +611,10 @@ describe("editor field descriptors", () => {
     // A `list` field for a composite block must carry the item's sub-fields, or the
     // shell would have to hardcode the block's data shape to render the item form.
     const itemKeys = (type: BlockType, listKey: string) =>
-      editorFieldsForBlock(type).find((f) => f.key === listKey)?.itemFields?.map((f) => f.key);
-    expect(itemKeys("image_gallery", "images")).toEqual([
-      "assetId",
-      "alt",
-      "altDecorative",
-      "caption",
-    ]);
+      editorFieldsForBlock(type)
+        .find((f) => f.key === listKey)
+        ?.itemFields?.map((f) => f.key);
+    expect(itemKeys("image_gallery", "images")).toEqual(["assetId", "alt", "altDecorative", "caption"]);
     expect(itemKeys("cta_row", "ctas")).toEqual(["label", "href"]);
     expect(itemKeys("card_grid", "cards")).toEqual(["label", "title", "body", "imageAssetId", "href"]);
     expect(itemKeys("promotion_playlist", "cards")).toEqual([
@@ -635,14 +625,9 @@ describe("editor field descriptors", () => {
       "altDecorative",
       "href",
     ]);
-    expect(itemKeys("coverage_list", "entries")).toEqual([
-      "title",
-      "outlet",
-      "date",
-      "url",
-    ]);
-    const coverageItems = editorFieldsForBlock("coverage_list").find((field) => field.key === "entries")
-      ?.itemFields ?? [];
+    expect(itemKeys("coverage_list", "entries")).toEqual(["title", "outlet", "date", "url"]);
+    const coverageItems =
+      editorFieldsForBlock("coverage_list").find((field) => field.key === "entries")?.itemFields ?? [];
     expect(coverageItems.find((field) => field.key === "title")?.maxLength).toBe(COVERAGE_LIST_LIMITS.title);
     expect(coverageItems.find((field) => field.key === "outlet")?.maxLength).toBe(COVERAGE_LIST_LIMITS.outlet);
     expect(coverageItems.find((field) => field.key === "url")?.maxLength).toBe(COVERAGE_LIST_LIMITS.url);
@@ -693,8 +678,9 @@ describe("editor field descriptors", () => {
 
   it("names the dynamic video block as a video content shelf", () => {
     expect(BLOCK_LABELS.video_playlist).toBe("video content shelf");
-    expect(editorFieldsForBlock("video_playlist").find((field) => field.key === "title"))
-      .toMatchObject({ label: "Shelf heading" });
+    expect(editorFieldsForBlock("video_playlist").find((field) => field.key === "title")).toMatchObject({
+      label: "Shelf heading",
+    });
   });
 
   it("marks the required sub-fields of a list item required", () => {
@@ -736,11 +722,7 @@ describe("editor field descriptors", () => {
       "station_posts",
     ]);
     (source?.options as Array<{ value: string | number; label: string }> | undefined)?.pop();
-    expect(
-      editorFieldsForBlock("content_shelf")
-        .find((field) => field.key === "source")
-        ?.options,
-    ).toHaveLength(4);
+    expect(editorFieldsForBlock("content_shelf").find((field) => field.key === "source")?.options).toHaveLength(4);
   });
 });
 
@@ -779,10 +761,10 @@ describe("record field descriptors", () => {
       requiredUnless: "logoDecorative",
     });
     const fields = recordFieldsFor("sponsor");
-    expect(fields.find(field => field.key === "tier")).toMatchObject({ kind: "text", maxLength: 80 });
-    expect(fields.find(field => field.key === "description")).toMatchObject({ kind: "text", maxLength: 280 });
-    expect(fields.find(field => field.key === "activeFrom")?.kind).toBe("date");
-    expect(fields.find(field => field.key === "activeUntil")?.kind).toBe("date");
+    expect(fields.find((field) => field.key === "tier")).toMatchObject({ kind: "text", maxLength: 80 });
+    expect(fields.find((field) => field.key === "description")).toMatchObject({ kind: "text", maxLength: 280 });
+    expect(fields.find((field) => field.key === "activeFrom")?.kind).toBe("date");
+    expect(fields.find((field) => field.key === "activeUntil")?.kind).toBe("date");
   });
 
   it("keeps post lead images in the station media library", () => {
@@ -803,9 +785,18 @@ describe("record field descriptors", () => {
     // tracked surface (#501). Its body is one continuous rich-text field, per the
     // one-body rule the other long-form records follow.
     const fields = recordFieldsFor("newsletter");
-    expect(fields.map((f) => f.key)).toEqual(["title", "summary", "frequency", "signupUrl", "imageAssetId", "imageAlt", "imageDecorative", "body"]);
+    expect(fields.map((f) => f.key)).toEqual([
+      "title",
+      "summary",
+      "frequency",
+      "signupUrl",
+      "imageAssetId",
+      "imageAlt",
+      "imageDecorative",
+      "body",
+    ]);
     expect(fields.find((f) => f.key === "body")?.kind).toBe("richText");
-    expect(fields.filter(f => f.required).map(f => f.key)).toEqual(["title", "body"]);
+    expect(fields.filter((f) => f.required).map((f) => f.key)).toEqual(["title", "body"]);
     expect(fields.find((f) => f.key === "imageAssetId")?.kind).toBe("asset");
   });
 
@@ -858,8 +849,13 @@ describe("record field descriptors", () => {
   it("groups page metadata into content link, hero, basics, search, and social collections", () => {
     const groups = editorFieldGroupsFor("page");
     expect(groups.map((group) => group.id)).toEqual(["content-link", "hero-image", "basics", "search", "social"]);
-    expect(groups.find((group) => group.id === "basics")?.fields.map((field) => field.key))
-      .toEqual(["title", "description", "pageTheme", "publishedLayout", "slug"]);
+    expect(groups.find((group) => group.id === "basics")?.fields.map((field) => field.key)).toEqual([
+      "title",
+      "description",
+      "pageTheme",
+      "publishedLayout",
+      "slug",
+    ]);
 
     const search = groups.find((group) => group.id === "search")!;
     expect(search.fields.map((field) => [field.path, field.key])).toEqual([
@@ -878,25 +874,14 @@ describe("record field descriptors", () => {
   it("names the Staff hero fields without adding a separate schema", () => {
     const groups = editorFieldGroupsFor("page", "staff");
     const basics = Object.fromEntries(
-      (groups.find((group) => group.id === "basics")?.fields ?? []).map((field) => [
-        field.key,
-        field,
-      ]),
+      (groups.find((group) => group.id === "basics")?.fields ?? []).map((field) => [field.key, field]),
     );
 
-    expect(groups.find((group) => group.id === "hero-image")?.help).toBe(
-      "Choose the image behind the Staff heading.",
-    );
+    expect(groups.find((group) => group.id === "hero-image")?.help).toBe("Choose the image behind the Staff heading.");
     expect(basics.title?.label).toBe("Staff hero title");
     expect(basics.description?.label).toBe("Staff hero summary");
     expect(basics.slug?.key).toBe("slug");
-    expect(groups.map((group) => group.id)).toEqual([
-      "content-link",
-      "hero-image",
-      "basics",
-      "search",
-      "social",
-    ]);
+    expect(groups.map((group) => group.id)).toEqual(["content-link", "hero-image", "basics", "search", "social"]);
   });
 
   // The four dates a story carries are four separate decisions (#1041), so the
@@ -920,12 +905,8 @@ describe("record field descriptors", () => {
   // The descriptor has to say so, because the shell picks the control from `kind`
   // and a text kind would put the free-text box straight back.
   it("gives a post an ordered byline control rather than a free-text author", () => {
-    const organization = editorFieldGroupsFor("post").find(
-      (group) => group.id === "organization",
-    )!;
-    const byKey = Object.fromEntries(
-      organization.fields.map((field) => [field.key, field]),
-    );
+    const organization = editorFieldGroupsFor("post").find((group) => group.id === "organization")!;
+    const byKey = Object.fromEntries(organization.fields.map((field) => [field.key, field]));
     expect(byKey.author).toBeUndefined();
     expect(byKey.credits.kind).toBe("storyCredits");
     expect(byKey.credits.required).toBe(false);
@@ -944,36 +925,22 @@ describe("record field descriptors", () => {
       "search",
       "social",
     ]);
-    expect(
-      groups.find((group) => group.id === "basics")?.fields.map((field) => field.key),
-    ).toEqual(["title", "summary", "publishedLayout"]);
-    expect(
-      groups.find((group) => group.id === "excerpt")?.fields.map((field) => field.key),
-    ).toEqual(["excerpt"]);
-    expect(
-      groups.find((group) => group.id === "basics")?.fields.find(
-        (field) => field.key === "summary",
-      )?.help,
-    ).toBe(
+    expect(groups.find((group) => group.id === "basics")?.fields.map((field) => field.key)).toEqual([
+      "title",
+      "summary",
+      "publishedLayout",
+    ]);
+    expect(groups.find((group) => group.id === "excerpt")?.fields.map((field) => field.key)).toEqual(["excerpt"]);
+    expect(groups.find((group) => group.id === "basics")?.fields.find((field) => field.key === "summary")?.help).toBe(
       "Optional text below the title. Also used in listings, search, and social sharing.",
     );
-    expect(
-      groups.find((group) => group.id === "excerpt")?.fields[0]?.help,
-    ).toBe(
+    expect(groups.find((group) => group.id === "excerpt")?.fields[0]?.help).toBe(
       "Optional fallback for listing cards and default Search and Social descriptions when summary is empty. It does not appear beneath the post title.",
     );
-    expect(
-      groups.find((group) => group.id === "search")?.fields.find(
-        (field) => field.key === "title",
-      )?.help,
-    ).toBe(
+    expect(groups.find((group) => group.id === "search")?.fields.find((field) => field.key === "title")?.help).toBe(
       "Uses the post title by default. Customize only when a search result needs different wording.",
     );
-    expect(
-      groups.find((group) => group.id === "social")?.fields.find(
-        (field) => field.key === "title",
-      )?.help,
-    ).toBe(
+    expect(groups.find((group) => group.id === "social")?.fields.find((field) => field.key === "title")?.help).toBe(
       "Uses the post title by default. Customize only when a shared link needs different wording.",
     );
     expect(recordFieldsFor("post").map((field) => field.key)).toEqual([
@@ -1135,11 +1102,7 @@ describe("retired record kinds", () => {
 
   it("keeps only the legacy Staff read descriptor", () => {
     expect(() => recordFieldsFor("article" as unknown as RecordKind)).toThrow();
-    expect(recordFieldsFor("staff").map((field) => field.key)).toEqual([
-      "name",
-      "role",
-      "bio",
-    ]);
+    expect(recordFieldsFor("staff").map((field) => field.key)).toEqual(["name", "role", "bio"]);
   });
 
   it("names a stored record of a retired kind as retired", () => {
@@ -1147,9 +1110,7 @@ describe("retired record kinds", () => {
     expect(isRetiredRecordKind("staff")).toBe(true);
     expect(isRetiredRecordKind("post")).toBe(false);
     expect(retiredRecordLabel("article")).toBe("Article (retired)");
-    expect(retiredRecordLabel("staff")).toBe(
-      "Staff record (retired — use Staff profiles)",
-    );
+    expect(retiredRecordLabel("staff")).toBe("Staff record (retired — use Staff profiles)");
   });
 });
 
@@ -1175,11 +1136,7 @@ describe("block field keys are checked against the block's data shape", () => {
     const decorative: BlockFieldFor<"image"> = { ...base, key: "altDecorative", kind: "toggle" };
     const presentation: BlockFieldFor<"image_gallery"> = { ...base, key: "presentation", kind: "select" };
     const pinned: BlockFieldFor<"topic_shelf"> = { ...base, key: "pinned", kind: "list" };
-    expect([decorative.key, presentation.key, pinned.key]).toEqual([
-      "altDecorative",
-      "presentation",
-      "pinned",
-    ]);
+    expect([decorative.key, presentation.key, pinned.key]).toEqual(["altDecorative", "presentation", "pinned"]);
   });
 
   it("rejects a key the block's data does not have", () => {

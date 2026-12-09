@@ -8,7 +8,9 @@ import { createHomeSourceSnapshot } from "../src/lib/home-sources";
 const directories: string[] = [];
 const sha = "a".repeat(40);
 const homeSources = createHomeSourceSnapshot({}, {});
-afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+});
 async function release() {
   const directory = await mkdtemp(path.join(tmpdir(), "compiled-renderer-test-"));
   directories.push(directory);
@@ -29,17 +31,21 @@ describe("immutable compiled renderer release", () => {
     expect(await verifyCompiledRenderer(directory, sha)).toEqual(first);
     expect(first.rendererSha).toBe(sha);
     expect(first.homeSources).toEqual(homeSources);
-    expect(JSON.parse(await readFile(path.join(directory, "renderer-release.json"), "utf8")))
-      .not.toHaveProperty("homeSources");
+    expect(JSON.parse(await readFile(path.join(directory, "renderer-release.json"), "utf8"))).not.toHaveProperty(
+      "homeSources",
+    );
   });
   it("rejects another renderer release", async () => {
     await expect(verifyCompiledRenderer(await release(), "b".repeat(40))).rejects.toThrow("requested source");
   });
-  it.each(["server/entry.mjs", "client/_preview-assets.json", "server/home-sources.json", "runtime/cloud.mjs"])("rejects changed %s bytes", async file => {
-    const directory = await release();
-    await writeFile(path.join(directory, file), "changed");
-    await expect(verifyCompiledRenderer(directory, sha)).rejects.toThrow("manifest");
-  });
+  it.each(["server/entry.mjs", "client/_preview-assets.json", "server/home-sources.json", "runtime/cloud.mjs"])(
+    "rejects changed %s bytes",
+    async (file) => {
+      const directory = await release();
+      await writeFile(path.join(directory, file), "changed");
+      await expect(verifyCompiledRenderer(directory, sha)).rejects.toThrow("manifest");
+    },
+  );
   it("rejects valid-looking modified Home data", async () => {
     const directory = await release();
     const modified = structuredClone(homeSources);
@@ -61,13 +67,16 @@ describe("immutable compiled renderer release", () => {
     await rm(path.join(directory, "server/home-sources.json"));
     await expect(verifyCompiledRenderer(directory, sha)).rejects.toThrow("manifest");
   });
-  it.each([null, { schemaVersion: 1 }, homeSources])("rejects Home data substituted into manifest metadata", async homeSources => {
-    const directory = await release();
-    const file = path.join(directory, "renderer-release.json");
-    const manifest = JSON.parse(await readFile(file, "utf8"));
-    await writeFile(file, JSON.stringify({ ...manifest, homeSources }));
-    await expect(verifyCompiledRenderer(directory, sha)).rejects.toThrow("sealed files");
-  });
+  it.each([null, { schemaVersion: 1 }, homeSources])(
+    "rejects Home data substituted into manifest metadata",
+    async (homeSources) => {
+      const directory = await release();
+      const file = path.join(directory, "renderer-release.json");
+      const manifest = JSON.parse(await readFile(file, "utf8"));
+      await writeFile(file, JSON.stringify({ ...manifest, homeSources }));
+      await expect(verifyCompiledRenderer(directory, sha)).rejects.toThrow("sealed files");
+    },
+  );
   it("rejects missing assets instead of borrowing another release", async () => {
     const directory = await release();
     await rm(path.join(directory, "client/_preview-assets.json"));

@@ -1,10 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const TOKENS = readFileSync(
-  fileURLToPath(new URL("../src/styles/design-tokens.css", import.meta.url)),
-  "utf8",
-);
+const TOKENS = readFileSync(fileURLToPath(new URL("../src/styles/design-tokens.css", import.meta.url)), "utf8");
 
 export function resolveTokenColor(
   value: string,
@@ -26,4 +23,3 @@ export function resolveTokenColor(
   const match = TOKENS.match(new RegExp(`--${variable}:\\s*([^;]+);`));
   return match ? resolveTokenColor(match[1].trim(), localVars, seen) : "";
 }
-

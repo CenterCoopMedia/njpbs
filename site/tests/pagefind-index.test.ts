@@ -50,7 +50,8 @@ it("whole-page exclusion overrides nested body markers, even without eligible pa
   try {
     await index.addHTMLFile({
       url: "/preview/",
-      content: '<html lang="en" data-pagefind-ignore="all"><head><title>Private draft</title></head><body><main data-pagefind-body>Private draft content</main></body></html>',
+      content:
+        '<html lang="en" data-pagefind-ignore="all"><head><title>Private draft</title></head><body><main data-pagefind-body>Private draft content</main></body></html>',
     });
     const excluded = await index.getFiles();
     expect(excluded.errors).toEqual([]);
@@ -61,8 +62,11 @@ it("whole-page exclusion overrides nested body markers, even without eligible pa
     });
     const mixed = await index.getFiles();
     expect(mixed.errors).toEqual([]);
-    expect(mixed.files?.filter((file) => file.path.includes("fragment/"))
-      .map((file) => decodePagefindFragment(file.content).url)).toEqual(["/about/"]);
+    expect(
+      mixed.files
+        ?.filter((file) => file.path.includes("fragment/"))
+        .map((file) => decodePagefindFragment(file.content).url),
+    ).toEqual(["/about/"]);
   } finally {
     await index.deleteIndex();
     await pagefind.close();
@@ -89,9 +93,7 @@ describe("decodePagefindFragment", () => {
   it("fails loudly on input that is not a gzipped fragment", () => {
     // An unreadable fragment must never decode to an empty result: that is the
     // shape that makes a leak scan report clean.
-    expect(() => decodePagefindFragment(Buffer.from("not gzip"))).toThrow(
-      /not a gzipped pagefind fragment/i,
-    );
+    expect(() => decodePagefindFragment(Buffer.from("not gzip"))).toThrow(/not a gzipped pagefind fragment/i);
   });
 
   it("fails loudly when a fragment omits url or content", () => {
@@ -102,19 +104,12 @@ describe("decodePagefindFragment", () => {
     // healthy fragment total, its empty url is under no redacted prefix, and
     // its empty body matches no banned pattern. A Pagefind release that renamed
     // these keys would then turn every guard built on this module green.
-    const missing = (json: string) =>
-      gzipSync(Buffer.from(`${PAGEFIND_FRAGMENT_PREFIX}${json}`));
+    const missing = (json: string) => gzipSync(Buffer.from(`${PAGEFIND_FRAGMENT_PREFIX}${json}`));
 
-    expect(() => decodePagefindFragment(missing('{"content":"x"}'))).toThrow(
-      /missing url or content/i,
-    );
-    expect(() => decodePagefindFragment(missing('{"url":"/a/"}'))).toThrow(
-      /missing url or content/i,
-    );
+    expect(() => decodePagefindFragment(missing('{"content":"x"}'))).toThrow(/missing url or content/i);
+    expect(() => decodePagefindFragment(missing('{"url":"/a/"}'))).toThrow(/missing url or content/i);
     // A non-string of the right key name is the same failure, not a coercion.
-    expect(() =>
-      decodePagefindFragment(missing('{"url":null,"content":"x"}')),
-    ).toThrow(/missing url or content/i);
+    expect(() => decodePagefindFragment(missing('{"url":null,"content":"x"}'))).toThrow(/missing url or content/i);
   });
 
   it("the naive text scan this module exists to replace finds nothing", () => {
@@ -135,13 +130,8 @@ describe("findRedactedUrls", () => {
   const REDACTED = ["/wiki/", "/prototype/"] as const;
 
   it("names every fragment whose url is under a redacted prefix", () => {
-    const frags = [WIKI, PUBLIC, fragment("/prototype/draft/", "Draft copy.")].map(
-      decodePagefindFragment,
-    );
-    expect(findRedactedUrls(frags, REDACTED)).toEqual([
-      "/wiki/secret.html",
-      "/prototype/draft/",
-    ]);
+    const frags = [WIKI, PUBLIC, fragment("/prototype/draft/", "Draft copy.")].map(decodePagefindFragment);
+    expect(findRedactedUrls(frags, REDACTED)).toEqual(["/wiki/secret.html", "/prototype/draft/"]);
   });
 
   it("returns nothing for an index that only carries public pages", () => {
@@ -152,9 +142,7 @@ describe("findRedactedUrls", () => {
   it("does not flag a public url that merely contains a redacted word", () => {
     // /wiki/ is redacted; an editorial page about the station wiki
     // is not. The check is a path-prefix test, not a substring test.
-    const frags = [fragment("/about/our-wiki/", "Station design.")].map(
-      decodePagefindFragment,
-    );
+    const frags = [fragment("/about/our-wiki/", "Station design.")].map(decodePagefindFragment);
     expect(findRedactedUrls(frags, REDACTED)).toEqual([]);
   });
 });
@@ -162,10 +150,9 @@ describe("findRedactedUrls", () => {
 describe("findBannedContent", () => {
   it("names the fragment and the match when banned text enters the index", () => {
     // Transcript bodies must never be indexed (#496).
-    const frags = [
-      PUBLIC,
-      fragment("/watch/show/ep-1/", "Full transcript follows: welcome back to the program."),
-    ].map(decodePagefindFragment);
+    const frags = [PUBLIC, fragment("/watch/show/ep-1/", "Full transcript follows: welcome back to the program.")].map(
+      decodePagefindFragment,
+    );
 
     expect(findBannedContent(frags, [/full transcript follows/i])).toEqual([
       { url: "/watch/show/ep-1/", match: "Full transcript follows" },
@@ -173,8 +160,6 @@ describe("findBannedContent", () => {
   });
 
   it("returns nothing when no fragment carries banned text", () => {
-    expect(findBannedContent([decodePagefindFragment(PUBLIC)], [/full transcript follows/i])).toEqual(
-      [],
-    );
+    expect(findBannedContent([decodePagefindFragment(PUBLIC)], [/full transcript follows/i])).toEqual([]);
   });
 });

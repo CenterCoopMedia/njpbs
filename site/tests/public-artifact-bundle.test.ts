@@ -66,23 +66,49 @@ function emptyBundle(): PublicArtifactBundle {
 }
 
 afterEach(async () => {
-  await Promise.all(directories.splice(0).map((directory) =>
-    rm(directory, { recursive: true, force: true })));
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe("public artifact bundle", () => {
   it("admits a frozen two-link banner and rejects orphaned or unsafe second actions", () => {
     const publishedAt = "2026-11-03T19:00:00.000Z";
-    const values = { enabled: true, njDecides: true, message: "Election night", linkLabel: "Results", linkHref: "/results/",
-      secondLinkLabel: "Watch live", secondLinkHref: "https://live.njpbs.org/" };
-    const setting = { settingId: "public-homepage-banner", enabled: true, njDecides: true, message: "Election night",
-      link: { label: "Results", href: "/results/" }, secondLink: { label: "Watch live", href: "https://live.njpbs.org/" }, sourceVersion: 4, publishedAt };
-    const bundle = { ...emptyBundle(), settings: [setting], receipt: createPublicArtifactInventoryReceipt({
-      reservation: reservation(), pages: [], posts: [], programs: [], authors: [], settings: [{
-        documentId: "public-homepage-banner", sourceVersion: 4,
-        publishedSnapshot: { schemaVersion: 4, sourceVersion: 4, publishedAt, values },
-      }],
-    }) };
+    const values = {
+      enabled: true,
+      njDecides: true,
+      message: "Election night",
+      linkLabel: "Results",
+      linkHref: "/results/",
+      secondLinkLabel: "Watch live",
+      secondLinkHref: "https://live.njpbs.org/",
+    };
+    const setting = {
+      settingId: "public-homepage-banner",
+      enabled: true,
+      njDecides: true,
+      message: "Election night",
+      link: { label: "Results", href: "/results/" },
+      secondLink: { label: "Watch live", href: "https://live.njpbs.org/" },
+      sourceVersion: 4,
+      publishedAt,
+    };
+    const bundle = {
+      ...emptyBundle(),
+      settings: [setting],
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [
+          {
+            documentId: "public-homepage-banner",
+            sourceVersion: 4,
+            publishedSnapshot: { schemaVersion: 4, sourceVersion: 4, publishedAt, values },
+          },
+        ],
+      }),
+    };
     expect(assertPublicArtifactBundle(bundle).settings).toEqual([setting]);
     for (const invalid of [
       { ...setting, link: undefined },
@@ -90,51 +116,111 @@ describe("public artifact bundle", () => {
       { ...setting, secondLink: { label: "Watch", href: "javascript:alert(1)" } },
       { ...setting, secondLink: { label: "Watch", href: "relative/path" } },
       { ...setting, secondLink: { label: "Watch", href: "/live/", unknown: true } },
-    ]) expect(() => assertPublicArtifactBundle({ ...bundle, settings: [invalid] })).toThrow(/settings list is invalid/i);
+    ])
+      expect(() => assertPublicArtifactBundle({ ...bundle, settings: [invalid] })).toThrow(/settings list is invalid/i);
   });
   it("reads an old Program bundle for a preview with current routes and defaults", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "old-program-bundle-"));
     directories.push(directory);
     const bundlePath = path.join(directory, "bundle.json");
     const publishedSnapshot = { blocks: [], metadata: { type: "program" }, sourceVersion: 4 };
-    const bundle = { ...emptyBundle(), programs: [{ programId: "program-one", slug: "program-one",
-      previousSlugs: [], path: "/programs/program-one/", sourceVersion: 4 }],
-      receipt: createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [], posts: [],
-        programs: [{ kind: "program", documentId: "program-one", sourceVersion: 4,
-          canonicalPath: "/programs/program-one/", aliases: [], publishedSnapshot }],
-        authors: [], settings: [] }) };
+    const bundle = {
+      ...emptyBundle(),
+      programs: [
+        {
+          programId: "program-one",
+          slug: "program-one",
+          previousSlugs: [],
+          path: "/programs/program-one/",
+          sourceVersion: 4,
+        },
+      ],
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [],
+        programs: [
+          {
+            kind: "program",
+            documentId: "program-one",
+            sourceVersion: 4,
+            canonicalPath: "/programs/program-one/",
+            aliases: [],
+            publishedSnapshot,
+          },
+        ],
+        authors: [],
+        settings: [],
+      }),
+    };
     const old = structuredClone(bundle);
     old.programs[0].path = "/shows/program-one/";
-    const family = old.receipt.families.find(item => item.collection === "cmsPosts")!;
+    const family = old.receipt.families.find((item) => item.collection === "cmsPosts")!;
     family.artifacts[0].canonicalPath = "/shows/program-one/";
     old.receipt.aggregateRoutes = ["/posts/", "/staff/"];
     await writeFile(bundlePath, JSON.stringify(old));
     const read = await readPublicArtifactBundle(bundlePath);
     expect(normalizePublicArtifactBundle(structuredClone(old))).toEqual(read);
     expect(read.receipt.aggregateRoutes).toEqual(["/posts/", "/programs/", "/events/", "/staff/"]);
-    expect(read.programs[0]).toMatchObject({ path: "/programs/program-one/", keyArt: null, keyArtAlt: "",
-      keyArtDecorative: false, watchUrl: null });
-    expect(read.receipt.families.find(item => item.collection === "cmsPosts")?.artifacts[0].canonicalPath)
-      .toBe("/programs/program-one/");
+    expect(read.programs[0]).toMatchObject({
+      path: "/programs/program-one/",
+      keyArt: null,
+      keyArtAlt: "",
+      keyArtDecorative: false,
+      watchUrl: null,
+    });
+    expect(read.receipt.families.find((item) => item.collection === "cmsPosts")?.artifacts[0].canonicalPath).toBe(
+      "/programs/program-one/",
+    );
   });
 
   it("accepts the bounded record card export and rejects extra fields", () => {
-    const bundle = { ...emptyBundle(), recordCards: [
-      { kind: "sponsor", id: "sponsor_1", title: "Station supporter", href: "https://example.org" },
-    ] };
+    const bundle = {
+      ...emptyBundle(),
+      recordCards: [{ kind: "sponsor", id: "sponsor_1", title: "Station supporter", href: "https://example.org" }],
+    };
     expect(assertPublicArtifactBundle(bundle).recordCards).toEqual(bundle.recordCards);
-    expect(() => assertPublicArtifactBundle({ ...bundle, recordCards: [{
-      kind: "newsletter", id: "weekly", title: "Weekly", href: null,
-      newsletter: { card: { title: "Weekly" } },
-    }] })).toThrow(/record card/);
-    expect(() => assertPublicArtifactBundle({ ...bundle, recordCards: [{
-      kind: "sponsor", id: "sponsor_1", title: "Station supporter", href: "HTTPS://example.org/",
-      sponsor: { sponsorId: "sponsor_1", name: "Station supporter", href: "HTTPS://example.org/",
-        logoUrl: null, logoAlt: "", logoDecorative: false },
-    }] })).not.toThrow();
-    expect(() => assertPublicArtifactBundle({ ...bundle, recordCards: [
-      { ...bundle.recordCards[0], privateNote: "do not publish" },
-    ] })).toThrow(/record card/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        recordCards: [
+          {
+            kind: "newsletter",
+            id: "weekly",
+            title: "Weekly",
+            href: null,
+            newsletter: { card: { title: "Weekly" } },
+          },
+        ],
+      }),
+    ).toThrow(/record card/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        recordCards: [
+          {
+            kind: "sponsor",
+            id: "sponsor_1",
+            title: "Station supporter",
+            href: "HTTPS://example.org/",
+            sponsor: {
+              sponsorId: "sponsor_1",
+              name: "Station supporter",
+              href: "HTTPS://example.org/",
+              logoUrl: null,
+              logoAlt: "",
+              logoDecorative: false,
+            },
+          },
+        ],
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        recordCards: [{ ...bundle.recordCards[0], privateNote: "do not publish" }],
+      }),
+    ).toThrow(/record card/);
   });
   it("reads a pre-Event v3 bundle with an empty Event family", () => {
     const previous = { ...emptyBundle() };
@@ -142,57 +228,138 @@ describe("public artifact bundle", () => {
     expect(assertPublicArtifactBundle(previous).events ?? []).toEqual([]);
   });
   it("carries a minimal sponsor export without adding a public route", () => {
-    const sponsor = { sponsorId: "s1", name: "Foundation", href: "https://example.org/", logoUrl: null, logoAlt: "", logoDecorative: false };
-    expect(assertPublicArtifactBundle({ ...emptyBundle(), recordCards: [{ kind: "sponsor", id: "s1", title: "Foundation", href: sponsor.href, sponsor }] }).recordCards?.[0]).toMatchObject({ sponsor });
-    expect(() => assertPublicArtifactBundle({ ...emptyBundle(), recordCards: [{ kind: "sponsor", id: "s1", title: "Foundation", href: sponsor.href, sponsor: { ...sponsor, privateNotes: "secret" } }] })).toThrow(/record card/i);
+    const sponsor = {
+      sponsorId: "s1",
+      name: "Foundation",
+      href: "https://example.org/",
+      logoUrl: null,
+      logoAlt: "",
+      logoDecorative: false,
+    };
+    expect(
+      assertPublicArtifactBundle({
+        ...emptyBundle(),
+        recordCards: [{ kind: "sponsor", id: "s1", title: "Foundation", href: sponsor.href, sponsor }],
+      }).recordCards?.[0],
+    ).toMatchObject({ sponsor });
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...emptyBundle(),
+        recordCards: [
+          {
+            kind: "sponsor",
+            id: "s1",
+            title: "Foundation",
+            href: sponsor.href,
+            sponsor: { ...sponsor, privateNotes: "secret" },
+          },
+        ],
+      }),
+    ).toThrow(/record card/i);
   });
   it("keeps library newsletters in the private build input without creating routes", () => {
-    const bundle = { ...emptyBundle(), recordCards: [
-      { kind: "newsletter", id: "weekly", title: "Weekly", href: null, newsletter: { card: { title: "Weekly", signupUrl: "https://example.org/join" } } },
-    ] };
+    const bundle = {
+      ...emptyBundle(),
+      recordCards: [
+        {
+          kind: "newsletter",
+          id: "weekly",
+          title: "Weekly",
+          href: null,
+          newsletter: { card: { title: "Weekly", signupUrl: "https://example.org/join" } },
+        },
+      ],
+    };
     expect(assertPublicArtifactBundle(bundle).recordCards).toEqual(bundle.recordCards);
-    expect(() => assertPublicArtifactBundle({ ...bundle, recordCards: [
-      { kind: "newsletter", id: "pending", title: "Pending", href: null, newsletter: { card: { title: "Pending" } } },
-    ] })).toThrow(/record card/);
-    expect(() => assertPublicArtifactBundle({ ...bundle, recordCards: [
-      { kind: "newsletter", id: "weekly", title: "Weekly", href: null, newsletter: { card: { title: "Weekly", signupUrl: "http://example.org/join" } } },
-    ] })).toThrow(/record card/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        recordCards: [
+          {
+            kind: "newsletter",
+            id: "pending",
+            title: "Pending",
+            href: null,
+            newsletter: { card: { title: "Pending" } },
+          },
+        ],
+      }),
+    ).toThrow(/record card/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        recordCards: [
+          {
+            kind: "newsletter",
+            id: "weekly",
+            title: "Weekly",
+            href: null,
+            newsletter: { card: { title: "Weekly", signupUrl: "http://example.org/join" } },
+          },
+        ],
+      }),
+    ).toThrow(/record card/);
   });
 
   it("preserves valid Home composition and refuses malformed or misplaced markers", () => {
-    const publishedSnapshot = { blocks: homeCompositionDefaults(), metadata: { title: "Home", homeCompositionVersion: 1 }, sourceVersion: 7 };
+    const publishedSnapshot = {
+      blocks: homeCompositionDefaults(),
+      metadata: { title: "Home", homeCompositionVersion: 1 },
+      sourceVersion: 7,
+    };
     const bundle = {
       ...emptyBundle(),
-      pages: [{ pageId: "home", path: "/", sourceVersion: 7, homeCompositionVersion: 1, blocks: publishedSnapshot.blocks }],
-      receipt: createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [{ documentId: "home", sourceVersion: 7, publishedSnapshot }], posts: [], programs: [], authors: [], settings: [] }),
+      pages: [
+        { pageId: "home", path: "/", sourceVersion: 7, homeCompositionVersion: 1, blocks: publishedSnapshot.blocks },
+      ],
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [{ documentId: "home", sourceVersion: 7, publishedSnapshot }],
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [],
+      }),
     };
     expect(assertPublicArtifactBundle(bundle).pages[0].homeCompositionVersion).toBe(1);
     for (const page of [
       { ...bundle.pages[0], homeCompositionVersion: "1" },
       { ...bundle.pages[0], pageId: "about", path: "/about/" },
       { ...bundle.pages[0], blocks: [] },
-      { ...bundle.pages[0], blocks: [{ ...publishedSnapshot.blocks[0], visible: false }, ...publishedSnapshot.blocks.slice(1)] },
-    ]) expect(() => assertPublicArtifactBundle({ ...bundle, pages: [page] })).toThrow(/Home|home-start/);
+      {
+        ...bundle.pages[0],
+        blocks: [{ ...publishedSnapshot.blocks[0], visible: false }, ...publishedSnapshot.blocks.slice(1)],
+      },
+    ])
+      expect(() => assertPublicArtifactBundle({ ...bundle, pages: [page] })).toThrow(/Home|home-start/);
   });
 
   it("admits optional shelf presentation fields on a frozen Home bundle", () => {
-    const blocks = homeCompositionDefaults().map(block => block.type === "content_shelf"
-      ? { ...block, data: { ...block.data, presentation: "grid", columns: 3, itemLimit: 6 } }
-      : block);
+    const blocks = homeCompositionDefaults().map((block) =>
+      block.type === "content_shelf"
+        ? { ...block, data: { ...block.data, presentation: "grid", columns: 3, itemLimit: 6 } }
+        : block,
+    );
     const publishedSnapshot = { blocks, metadata: { title: "Home", homeCompositionVersion: 1 }, sourceVersion: 7 };
     const bundle = {
       ...emptyBundle(),
       pages: [{ pageId: "home", path: "/", sourceVersion: 7, homeCompositionVersion: 1, blocks }],
-      receipt: createPublicArtifactInventoryReceipt({ reservation: reservation(),
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
         pages: [{ documentId: "home", sourceVersion: 7, publishedSnapshot }],
-        posts: [], programs: [], authors: [], settings: [] }),
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [],
+      }),
     };
     expect(assertPublicArtifactBundle(bundle).pages[0].blocks).toEqual(blocks);
     const invalid = structuredClone(blocks);
-    const shelf = invalid.find(block => block.type === "content_shelf")!;
+    const shelf = invalid.find((block) => block.type === "content_shelf")!;
     Object.assign(shelf.data, { columns: 5 });
-    expect(() => assertPublicArtifactBundle({ ...bundle, pages: [{ ...bundle.pages[0], blocks: invalid }] }))
-      .toThrow(/Home composition blocks are invalid/);
+    expect(() => assertPublicArtifactBundle({ ...bundle, pages: [{ ...bundle.pages[0], blocks: invalid }] })).toThrow(
+      /Home composition blocks are invalid/,
+    );
   });
 
   it("binds Home sources to the validated bundle without exposing its private receipt", async () => {
@@ -212,8 +379,9 @@ describe("public artifact bundle", () => {
     expect(JSON.stringify(legacySources)).not.toMatch(/"(?:cutoffAt|owners|documentId|mediaManifestDigest)"\s*:/);
     expect(JSON.stringify(sources)).not.toMatch(/"(?:owners|documentId|mediaManifestDigest)"\s*:/);
     expect(editorial?.catalog.cutoffAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    await expect(loadHomeSourceSnapshot({ ...env, PUBLIC_BUILD_BATCH_ID: "another-build" }))
-      .rejects.toThrow("belongs to another build");
+    await expect(loadHomeSourceSnapshot({ ...env, PUBLIC_BUILD_BATCH_ID: "another-build" })).rejects.toThrow(
+      "belongs to another build",
+    );
   });
   it("seeds approved Newsletter choices when a full-build bundle already carries retained Home sources", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "home-retained-newsletter-bundle-"));
@@ -221,15 +389,37 @@ describe("public artifact bundle", () => {
     const bundlePath = path.join(directory, "bundle.json");
     const bundle = emptyBundle();
     await writePublicArtifactBundle(bundlePath, bundle);
-    const env = { PUBLIC_BUILD_BATCH_ID: "build-one", PUBLIC_BUILD_COMMIT_SHA: COMMIT_SHA,
-      PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath, PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: String(PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION) };
+    const env = {
+      PUBLIC_BUILD_BATCH_ID: "build-one",
+      PUBLIC_BUILD_COMMIT_SHA: COMMIT_SHA,
+      PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
+      PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: String(PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION),
+    };
     const retained = await loadHomeSourceSnapshot(env);
-    const receipt = createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [], posts: [], programs: [],
-      authors: [], settings: [], libraryCards: [{ documentId: "approved-choice", kind: "newsletter", sourceVersion: 2, assetIds: [] }] });
-    await writePublicArtifactBundle(bundlePath, { ...bundle, receipt, homeSources: retained, recordCards: [{
-      id: "approved-choice", kind: "newsletter", title: "Approved updates", href: null, sourceVersion: 2,
-      newsletter: { card: { title: "Approved updates", signupUrl: "https://example.org/signup" } },
-    }] });
+    const receipt = createPublicArtifactInventoryReceipt({
+      reservation: reservation(),
+      pages: [],
+      posts: [],
+      programs: [],
+      authors: [],
+      settings: [],
+      libraryCards: [{ documentId: "approved-choice", kind: "newsletter", sourceVersion: 2, assetIds: [] }],
+    });
+    await writePublicArtifactBundle(bundlePath, {
+      ...bundle,
+      receipt,
+      homeSources: retained,
+      recordCards: [
+        {
+          id: "approved-choice",
+          kind: "newsletter",
+          title: "Approved updates",
+          href: null,
+          sourceVersion: 2,
+          newsletter: { card: { title: "Approved updates", signupUrl: "https://example.org/signup" } },
+        },
+      ],
+    });
     const current = await loadHomeSourceSnapshot(env);
     expect(current.pbs).toEqual(retained.pbs);
     expect(current.spotlight).toEqual(retained.spotlight);
@@ -244,19 +434,48 @@ describe("public artifact bundle", () => {
     const directory = await mkdtemp(path.join(tmpdir(), "home-large-newsletter-bundle-"));
     directories.push(directory);
     const bundlePath = path.join(directory, "bundle.json");
-    const env = { PUBLIC_BUILD_BATCH_ID: "build-one", PUBLIC_BUILD_COMMIT_SHA: COMMIT_SHA,
-      PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath, PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: String(PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION) };
+    const env = {
+      PUBLIC_BUILD_BATCH_ID: "build-one",
+      PUBLIC_BUILD_COMMIT_SHA: COMMIT_SHA,
+      PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
+      PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: String(PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION),
+    };
     const bundle = emptyBundle();
     await writePublicArtifactBundle(bundlePath, bundle);
     const retained = await loadHomeSourceSnapshot(env);
-    const recordCards = Array.from({ length: 200 }, (_, index) => ({ id: `long-${index}`, kind: "newsletter" as const,
-      title: "T".repeat(300), href: null, sourceVersion: 2,
-      newsletter: { card: { title: "T".repeat(300), summary: "S".repeat(300), signupUrl: "https://example.org/" + "a".repeat(1900) } } }));
-    const receipt = createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [], posts: [], programs: [],
-      authors: [], settings: [], libraryCards: recordCards.map(card => ({ documentId: card.id, kind: "newsletter", sourceVersion: 2, assetIds: [] })) });
+    const recordCards = Array.from({ length: 200 }, (_, index) => ({
+      id: `long-${index}`,
+      kind: "newsletter" as const,
+      title: "T".repeat(300),
+      href: null,
+      sourceVersion: 2,
+      newsletter: {
+        card: {
+          title: "T".repeat(300),
+          summary: "S".repeat(300),
+          signupUrl: "https://example.org/" + "a".repeat(1900),
+        },
+      },
+    }));
+    const receipt = createPublicArtifactInventoryReceipt({
+      reservation: reservation(),
+      pages: [],
+      posts: [],
+      programs: [],
+      authors: [],
+      settings: [],
+      libraryCards: recordCards.map((card) => ({
+        documentId: card.id,
+        kind: "newsletter",
+        sourceVersion: 2,
+        assetIds: [],
+      })),
+    });
     await writePublicArtifactBundle(bundlePath, { ...bundle, receipt, homeSources: retained, recordCards });
     const current = await loadHomeSourceSnapshot(env);
-    expect(new TextEncoder().encode(JSON.stringify(current.editorial!.catalog)).byteLength).toBeLessThanOrEqual(400_000);
+    expect(new TextEncoder().encode(JSON.stringify(current.editorial!.catalog)).byteLength).toBeLessThanOrEqual(
+      400_000,
+    );
     const pool = current.editorial!.catalog.services!.newsletters;
     if (pool.status !== "ready") throw new Error("Expected bounded approved choices");
     expect(pool.records.length).toBeGreaterThan(0);
@@ -276,7 +495,9 @@ describe("public artifact bundle", () => {
       const messages: string[] = [];
       await publicHomepageBannerLoader().load({
         store: {
-          clear: () => { clears += 1; },
+          clear: () => {
+            clears += 1;
+          },
           set: (entry: unknown) => entries.push(entry),
         },
         logger: {
@@ -288,9 +509,7 @@ describe("public artifact bundle", () => {
 
       expect(clears).toBe(1);
       expect(entries).toEqual([]);
-      expect(messages).toEqual([
-        "public homepage banner loader: no public artifact bundle; skipping.",
-      ]);
+      expect(messages).toEqual(["public homepage banner loader: no public artifact bundle; skipping."]);
     } finally {
       for (const key of Object.keys(process.env)) {
         if (!(key in prior)) delete process.env[key];
@@ -308,16 +527,20 @@ describe("public artifact bundle", () => {
     await writePublicArtifactBundle(bundlePath, bundle);
 
     expect(await readPublicArtifactBundle(bundlePath)).toEqual(bundle);
-    expect(resolvePublicArtifactBundlePath({
-      PUBLIC_BUILD_BATCH_ID: "build-one",
-      PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
-      PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "3",
-    })).toBe(bundlePath);
-    expect(() => resolvePublicArtifactBundlePath({
-      PUBLIC_BUILD_BATCH_ID: "build-one",
-      PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
-      PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "2",
-    })).toThrow(/configuration is incomplete/i);
+    expect(
+      resolvePublicArtifactBundlePath({
+        PUBLIC_BUILD_BATCH_ID: "build-one",
+        PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
+        PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "3",
+      }),
+    ).toBe(bundlePath);
+    expect(() =>
+      resolvePublicArtifactBundlePath({
+        PUBLIC_BUILD_BATCH_ID: "build-one",
+        PUBLIC_ARTIFACT_BUNDLE_PATH: bundlePath,
+        PUBLIC_ARTIFACT_BUNDLE_SCHEMA_VERSION: "2",
+      }),
+    ).toThrow(/configuration is incomplete/i);
   });
 
   it("rejects projected routes that do not match the receipt", () => {
@@ -328,23 +551,27 @@ describe("public artifact bundle", () => {
     };
     const bundle = {
       ...emptyBundle(),
-      posts: [{
-        postId: "post-one",
-        sourceVersion: 3,
-        path: "/posts/changed-after-receipt/",
-        previousSlugs: [],
-      }],
+      posts: [
+        {
+          postId: "post-one",
+          sourceVersion: 3,
+          path: "/posts/changed-after-receipt/",
+          previousSlugs: [],
+        },
+      ],
       receipt: createPublicArtifactInventoryReceipt({
         reservation: reservation(),
         pages: [],
-        posts: [{
-          kind: "post",
-          documentId: "post-one",
-          sourceVersion: 3,
-          canonicalPath: "/posts/receipt-route/",
-          aliases: [],
-          publishedSnapshot,
-        }],
+        posts: [
+          {
+            kind: "post",
+            documentId: "post-one",
+            sourceVersion: 3,
+            canonicalPath: "/posts/receipt-route/",
+            aliases: [],
+            publishedSnapshot,
+          },
+        ],
         programs: [],
         authors: [],
         settings: [],
@@ -412,25 +639,29 @@ describe("public artifact bundle", () => {
     };
     const bundle = {
       ...emptyBundle(),
-      settings: [{
-        settingId: "public-homepage-banner",
-        njDecides: false,
-        enabled: false,
-        message: "",
-        sourceVersion: 4,
-        publishedAt: "2026-08-31T14:00:00.000Z",
-      }],
+      settings: [
+        {
+          settingId: "public-homepage-banner",
+          njDecides: false,
+          enabled: false,
+          message: "",
+          sourceVersion: 4,
+          publishedAt: "2026-08-31T14:00:00.000Z",
+        },
+      ],
       receipt: createPublicArtifactInventoryReceipt({
         reservation: reservation(),
         pages: [],
         posts: [],
         programs: [],
         authors: [],
-        settings: [{
-          documentId: "public-homepage-banner",
-          sourceVersion: 4,
-          publishedSnapshot,
-        }],
+        settings: [
+          {
+            documentId: "public-homepage-banner",
+            sourceVersion: 4,
+            publishedSnapshot,
+          },
+        ],
       }),
     };
 
@@ -441,76 +672,121 @@ describe("public artifact bundle", () => {
     });
     expect(publicHomepageBannerEntry.parse(parsed.settings[0])).toEqual(bundle.settings[0]);
     expect(publicHomepageBannerEntry.safeParse({ ...bundle.settings[0], enabled: true }).success).toBe(false);
-    expect(() => assertPublicArtifactBundle({
-      ...bundle,
-      settings: [{ ...bundle.settings[0], sourceVersion: 5 }],
-    })).toThrow(/cmsSettings coverage is invalid/);
-    expect(() => assertPublicArtifactBundle({
-      ...bundle,
-      settings: [{ ...bundle.settings[0], enabled: true }],
-    })).toThrow(/message is required/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        settings: [{ ...bundle.settings[0], sourceVersion: 5 }],
+      }),
+    ).toThrow(/cmsSettings coverage is invalid/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        settings: [{ ...bundle.settings[0], enabled: true }],
+      }),
+    ).toThrow(/message is required/);
   });
 
   it("carries bounded page exclusions through the frozen artifact contract", () => {
     const values = { enabled: true, njDecides: true, message: "Vote", excludedPaths: ["/", "/posts/election-guide/"] };
     const publishedAt = "2026-10-29T12:00:00.000Z";
-    const bundle = { ...emptyBundle(), settings: [{ settingId: "public-homepage-banner", ...values, sourceVersion: 4, publishedAt }],
-      receipt: createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [], posts: [], programs: [], authors: [], settings: [{
-        documentId: "public-homepage-banner", sourceVersion: 4, publishedSnapshot: { schemaVersion: 3, values, sourceVersion: 4, publishedAt },
-      }] }) };
-    expect(assertPublicArtifactBundle(bundle).settings).toEqual(bundle.settings);
-    expect(() => assertPublicArtifactBundle({ ...bundle, settings: [{ ...bundle.settings[0], excludedPaths: ["/posts/*/"] }] })).toThrow(/settings list is invalid/i);
-  });
-
-  it("accepts a frozen scheduled election band, including an empty optional message", () => {
-    const values = { enabled: true, njDecides: true, message: "", liveLabel: "Live",
-      startsAt: "2026-11-03T23:00:00.000Z", endsAt: "2026-11-04T06:00:00.000Z" };
-    const publishedAt = "2026-08-31T14:00:00.000Z";
-    const bundle = { ...emptyBundle(), settings: [{ settingId: "public-homepage-banner", ...values,
-      sourceVersion: 4, publishedAt }], receipt: createPublicArtifactInventoryReceipt({
-      reservation: reservation(), pages: [], posts: [], programs: [], authors: [], settings: [{
-        documentId: "public-homepage-banner", sourceVersion: 4, publishedSnapshot: {
-          schemaVersion: 2, values, sourceVersion: 4, publishedAt,
-        },
-      }],
-    }) };
-    expect(assertPublicArtifactBundle(bundle).settings).toEqual(bundle.settings);
-    expect(() => assertPublicArtifactBundle({ ...bundle, settings: [{ ...bundle.settings[0], endsAt: values.startsAt }] })).toThrow(/settings list is invalid/i);
-  });
-
-  it("rejects a tampered homepage setting through the shared settings contract", () => {
-    const message = "a".repeat(241);
     const bundle = {
       ...emptyBundle(),
-      settings: [{
-        settingId: "public-homepage-banner",
-        enabled: true,
-        message,
-        sourceVersion: 4,
-        publishedAt: "2026-08-31T14:00:00.000Z",
-      }],
+      settings: [{ settingId: "public-homepage-banner", ...values, sourceVersion: 4, publishedAt }],
       receipt: createPublicArtifactInventoryReceipt({
         reservation: reservation(),
         pages: [],
         posts: [],
         programs: [],
         authors: [],
-        settings: [{
-          documentId: "public-homepage-banner",
-          sourceVersion: 4,
-          publishedSnapshot: {
-            schemaVersion: 1,
-            values: { enabled: true, message: "Valid source message" },
+        settings: [
+          {
+            documentId: "public-homepage-banner",
             sourceVersion: 4,
-            publishedAt: "2026-08-31T14:00:00.000Z",
+            publishedSnapshot: { schemaVersion: 3, values, sourceVersion: 4, publishedAt },
           },
-        }],
+        ],
+      }),
+    };
+    expect(assertPublicArtifactBundle(bundle).settings).toEqual(bundle.settings);
+    expect(() =>
+      assertPublicArtifactBundle({ ...bundle, settings: [{ ...bundle.settings[0], excludedPaths: ["/posts/*/"] }] }),
+    ).toThrow(/settings list is invalid/i);
+  });
+
+  it("accepts a frozen scheduled election band, including an empty optional message", () => {
+    const values = {
+      enabled: true,
+      njDecides: true,
+      message: "",
+      liveLabel: "Live",
+      startsAt: "2026-11-03T23:00:00.000Z",
+      endsAt: "2026-11-04T06:00:00.000Z",
+    };
+    const publishedAt = "2026-08-31T14:00:00.000Z";
+    const bundle = {
+      ...emptyBundle(),
+      settings: [{ settingId: "public-homepage-banner", ...values, sourceVersion: 4, publishedAt }],
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [
+          {
+            documentId: "public-homepage-banner",
+            sourceVersion: 4,
+            publishedSnapshot: {
+              schemaVersion: 2,
+              values,
+              sourceVersion: 4,
+              publishedAt,
+            },
+          },
+        ],
+      }),
+    };
+    expect(assertPublicArtifactBundle(bundle).settings).toEqual(bundle.settings);
+    expect(() =>
+      assertPublicArtifactBundle({ ...bundle, settings: [{ ...bundle.settings[0], endsAt: values.startsAt }] }),
+    ).toThrow(/settings list is invalid/i);
+  });
+
+  it("rejects a tampered homepage setting through the shared settings contract", () => {
+    const message = "a".repeat(241);
+    const bundle = {
+      ...emptyBundle(),
+      settings: [
+        {
+          settingId: "public-homepage-banner",
+          enabled: true,
+          message,
+          sourceVersion: 4,
+          publishedAt: "2026-08-31T14:00:00.000Z",
+        },
+      ],
+      receipt: createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [
+          {
+            documentId: "public-homepage-banner",
+            sourceVersion: 4,
+            publishedSnapshot: {
+              schemaVersion: 1,
+              values: { enabled: true, message: "Valid source message" },
+              sourceVersion: 4,
+              publishedAt: "2026-08-31T14:00:00.000Z",
+            },
+          },
+        ],
       }),
     };
 
-    expect(() => assertPublicArtifactBundle(bundle)).toThrow(
-      /settings list is invalid/i,
-    );
+    expect(() => assertPublicArtifactBundle(bundle)).toThrow(/settings list is invalid/i);
   });
 
   function navigationBundle(postsBrowse?: import("../../packages/content-core/src/posts-browse").PostsBrowseConfig) {
@@ -563,25 +839,31 @@ describe("public artifact bundle", () => {
 
   it("retains an explicitly empty published Posts arrangement through the frozen bundle", () => {
     const accepted = assertPublicArtifactBundle(navigationBundle({ groups: [] }));
-    expect(accepted.settings.find(s => s.settingId === "site-navigation")).toHaveProperty("postsBrowse", { groups: [] });
+    expect(accepted.settings.find((s) => s.settingId === "site-navigation")).toHaveProperty("postsBrowse", {
+      groups: [],
+    });
   });
 
   it("carries the published site navigation beside the banner and binds its version", () => {
     const bundle = navigationBundle();
-    expect(bundle.receipt.families.find(({ collection }) => collection === "cmsSettings")
-      ?.artifacts.map(({ documentId }) => documentId)).toEqual([
-      "public-homepage-banner",
-      "site-navigation",
-    ]);
+    expect(
+      bundle.receipt.families
+        .find(({ collection }) => collection === "cmsSettings")
+        ?.artifacts.map(({ documentId }) => documentId),
+    ).toEqual(["public-homepage-banner", "site-navigation"]);
     expect(assertPublicArtifactBundle(bundle).settings).toHaveLength(2);
-    expect(() => assertPublicArtifactBundle({
-      ...bundle,
-      settings: [bundle.settings[0], { ...bundle.settings[1], sourceVersion: 8 }],
-    })).toThrow(/cmsSettings coverage is invalid/);
-    expect(() => assertPublicArtifactBundle({
-      ...bundle,
-      settings: [bundle.settings[0], bundle.settings[0]],
-    })).toThrow(/settings list is invalid/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        settings: [bundle.settings[0], { ...bundle.settings[1], sourceVersion: 8 }],
+      }),
+    ).toThrow(/cmsSettings coverage is invalid/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        settings: [bundle.settings[0], bundle.settings[0]],
+      }),
+    ).toThrow(/settings list is invalid/);
   });
 
   it("rejects a tampered navigation entry through the shared settings contract", () => {
@@ -594,14 +876,18 @@ describe("public artifact bundle", () => {
       target: { type: "href", href: "javascript:alert(1)" },
       external: false,
     };
-    expect(() => assertPublicArtifactBundle({
-      ...bundle,
-      settings: [bundle.settings[0], { ...navigation, header }],
-    })).toThrow(/settings list is invalid/);
-    expect(() => assertPublicArtifactBundle({
-      ...bundle,
-      settings: [bundle.settings[0], { ...navigation, extra: true }],
-    })).toThrow(/settings list is invalid/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        settings: [bundle.settings[0], { ...navigation, header }],
+      }),
+    ).toThrow(/settings list is invalid/);
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...bundle,
+        settings: [bundle.settings[0], { ...navigation, extra: true }],
+      }),
+    ).toThrow(/settings list is invalid/);
   });
 
   it("accepts a seed fallback only when the receipt names that exact version", () => {
@@ -617,25 +903,27 @@ describe("public artifact bundle", () => {
         settingsFallbacks: [{ documentId: "site-navigation", sourceVersion: 8 }],
       }),
     };
-    expect(withFallback.receipt.settingsFallbacks).toEqual([
-      { documentId: "site-navigation", sourceVersion: 8 },
-    ]);
+    expect(withFallback.receipt.settingsFallbacks).toEqual([{ documentId: "site-navigation", sourceVersion: 8 }]);
     expect(assertPublicArtifactBundle(withFallback).settings).toEqual([]);
 
     const { settingsFallbacks: _dropped, ...withoutFallback } = withFallback.receipt;
-    expect(() => assertPublicArtifactBundle({
-      ...withFallback,
-      receipt: withoutFallback,
-    })).toThrow(/cmsSettings coverage is incomplete/);
-    expect(() => createPublicArtifactInventoryReceipt({
-      reservation: reservation(),
-      pages: [],
-      posts: [],
-      programs: [],
-      authors: [],
-      settings: [],
-      settingsFallbacks: [{ documentId: "public-homepage-banner" as never, sourceVersion: 8 }],
-    })).toThrow();
+    expect(() =>
+      assertPublicArtifactBundle({
+        ...withFallback,
+        receipt: withoutFallback,
+      }),
+    ).toThrow(/cmsSettings coverage is incomplete/);
+    expect(() =>
+      createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [],
+        programs: [],
+        authors: [],
+        settings: [],
+        settingsFallbacks: [{ documentId: "public-homepage-banner" as never, sourceVersion: 8 }],
+      }),
+    ).toThrow();
   });
 
   it("loads only the navigation entry into the navigation collection", async () => {

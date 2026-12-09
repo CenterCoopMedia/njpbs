@@ -4,10 +4,7 @@
 // at a program handoff shows the wrong show as "on now". It is pinned here
 // before the proxy that feeds it exists.
 import { describe, it, expect } from "vitest";
-import {
-  deriveNowNext,
-  type ScheduleDay,
-} from "../src/lib/schedule-now-next.ts";
+import { deriveNowNext, type ScheduleDay } from "../src/lib/schedule-now-next.ts";
 
 // A representative evening on one channel: four contiguous programs, then a
 // 30-minute gap, then a late program. Times carry the -04:00 ET offset so the

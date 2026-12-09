@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  PageBlock,
-  PromotionPlaylistBlock,
-} from "../../packages/content-core/src/content-model";
+import type { PageBlock, PromotionPlaylistBlock } from "../../packages/content-core/src/content-model";
 import { admittedHomePromotions } from "../src/lib/home-admission";
 
 const promotion: PromotionPlaylistBlock = {
@@ -57,7 +54,10 @@ describe("Home content admission", () => {
       },
     ];
 
-    expect(admittedHomePromotions([...blocks, { ...promotion, id: "second", order: 4 }])).toEqual([promotion, { ...promotion, id: "second", order: 4 }]);
+    expect(admittedHomePromotions([...blocks, { ...promotion, id: "second", order: 4 }])).toEqual([
+      promotion,
+      { ...promotion, id: "second", order: 4 },
+    ]);
   });
 
   it("returns no admitted block when Home has no manual content shelf", () => {

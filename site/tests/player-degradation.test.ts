@@ -2,12 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderLivePlayerFrame } from "../src/lib/live-player-render";
 
-import {
-  pbsAppUrl,
-  pbsLivestreamEmbedUrl,
-  pbsLivestreamWatchUrl,
-  pbsVideoUrl,
-} from "../src/data/launch-fallback";
+import { pbsAppUrl, pbsLivestreamEmbedUrl, pbsLivestreamWatchUrl, pbsVideoUrl } from "../src/data/launch-fallback";
 
 // The /live/ page embeds the PBS livestream as a cross-origin iframe
 // (player.pbs.org). Same-origin policy hides its load state from this origin, so
@@ -20,8 +15,7 @@ import {
 // reveal the parent can never trigger. It is the sibling of
 // schedule-degradation-wiring.test.ts, which pins the schedule surface the same way.
 
-const readSource = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const readSource = (relativePath: string) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
 describe("livestream player degrades to a persistent escape hatch (issue #189)", () => {
   expect(readSource("../src/components/PublicSubpage.astro")).toContain("renderLivePlayerFrame()");
@@ -83,9 +77,7 @@ describe("livestream player degrades to a persistent escape hatch (issue #189)",
     expect(tag).not.toBeNull();
     expect(tag?.[0]).not.toMatch(/\bhidden\b/);
 
-    const rule = servicePageStyles.match(
-      /\.public-page__player-fallback\s*\{[^}]*\}/,
-    );
+    const rule = servicePageStyles.match(/\.public-page__player-fallback\s*\{[^}]*\}/);
     expect(rule).not.toBeNull();
     expect(rule?.[0]).not.toMatch(/display:\s*none/);
     expect(rule?.[0]).not.toMatch(/visibility:\s*hidden/);

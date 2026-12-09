@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PageBlock } from "../../packages/content-core/src/content-model";
-import {
-  assertMultimediaInventory,
-  postMediaInventory,
-  postMediaInventoryText,
-} from "../src/lib/post-media";
+import { assertMultimediaInventory, postMediaInventory, postMediaInventoryText } from "../src/lib/post-media";
 
 const imageBlock: PageBlock = {
   id: "image",
@@ -41,11 +37,7 @@ describe("postMediaInventory", () => {
     expect(
       postMediaInventory({
         heroImage: { assetId: "hero" },
-        blocks: [
-          imageBlock,
-          galleryBlock,
-          embed("video", "https://www.youtube.com/watch?v=example"),
-        ],
+        blocks: [imageBlock, galleryBlock, embed("video", "https://www.youtube.com/watch?v=example")],
       }),
     ).toEqual({
       images: 4,
@@ -60,10 +52,7 @@ describe("postMediaInventory", () => {
     expect(
       postMediaInventory({
         heroImage: null,
-        blocks: [
-          { ...imageBlock, visible: false },
-          embed("hidden", "https://example.org/media", false),
-        ],
+        blocks: [{ ...imageBlock, visible: false }, embed("hidden", "https://example.org/media", false)],
       }),
     ).toEqual({
       images: 0,
@@ -111,9 +100,13 @@ describe("postMediaInventory", () => {
       visible,
       data: { sourceId: "video-library", assetId: `asset-${id}`, title: "Interview" },
     });
-    expect(
-      postMediaInventory({ heroImage: null, blocks: [video("shown", true), video("hidden", false)] }),
-    ).toEqual({ images: 0, galleries: 0, videos: 1, mediaLinks: 0, totalModules: 1 });
+    expect(postMediaInventory({ heroImage: null, blocks: [video("shown", true), video("hidden", false)] })).toEqual({
+      images: 0,
+      galleries: 0,
+      videos: 1,
+      mediaLinks: 0,
+      totalModules: 1,
+    });
     expect(() =>
       assertMultimediaInventory(postMediaInventory({ heroImage: null, blocks: [video("only", true)] })),
     ).not.toThrow();
@@ -122,11 +115,15 @@ describe("postMediaInventory", () => {
   it("admits a Multimedia Feature whose only media is an image in a visible scroll story step", () => {
     const image = { text: "The first train arrives.", assetId: "platform", alt: "A train at the station", caption: "" };
     const story: PageBlock = {
-      id: "story", type: "scroll_story", order: 0, visible: true,
+      id: "story",
+      type: "scroll_story",
+      order: 0,
+      visible: true,
       data: { steps: [image, { text: "The train departs.", assetId: "", alt: "", caption: "" }] },
     };
     const inventory = postMediaInventory({
-      heroImage: null, blocks: [story, { ...story, id: "hidden", order: 1, visible: false }],
+      heroImage: null,
+      blocks: [story, { ...story, id: "hidden", order: 1, visible: false }],
     });
     expect(inventory).toMatchObject({ images: 1, galleries: 0, totalModules: 1 });
     expect(() => assertMultimediaInventory(inventory)).not.toThrow();

@@ -5,25 +5,69 @@ import { chromeSettings } from "../shadow-posts/chrome";
 export const now = new Date("2026-10-12T12:00:00.000Z");
 export type RecordScenario = "mixed" | "empty" | "withdrawn";
 export const rendererSha = "a".repeat(40);
-export const asset = { id: "record-art", url: "https://media.njpbs.org/cms-media/record-art/fixture.gif", mimeType: "image/gif", width: 960, height: 540 };
+export const asset = {
+  id: "record-art",
+  url: "https://media.njpbs.org/cms-media/record-art/fixture.gif",
+  mimeType: "image/gif",
+  width: 960,
+  height: 540,
+};
 export type RecordArtFormat = "gif" | "jpeg" | "png" | "webp";
 export function recordAsset(format: RecordArtFormat = "gif") {
   return { ...asset, url: asset.url.replace(".gif", `.${format}`), mimeType: `image/${format}` };
 }
-const richText = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "An immutable public description." }] }] };
+const richText = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "An immutable public description." }] }],
+};
 export function recordDocument(kind: "program" | "event", id = `${kind}-one`) {
-  return { id, version: 9, type: kind, status: "draft", publiclyVisible: true, deleted: false,
-    title: "PRIVATE working title", published: { sourceVersion: 7, publishedAt: "2026-10-10T12:00:00.000Z",
-      metadata: { type: kind, title: `Published ${kind}`, slug: `current-${id}`, previousSlugs: [`earlier-${id}`],
-        locale: "en", description: structuredClone(richText), ...(kind === "program" ? {
-          genre: "Documentary", memberOnly: true, keyArtAssetId: asset.id, keyArtAlt: "Public program art",
-          watchUrl: "https://watch.njpbs.org/show/public-program/",
-        } : { startsAt: "2026-10-20T23:00:00.000Z", endsAt: "2026-10-21T01:00:00.000Z",
-          imageAssetId: asset.id, imageAlt: "Public event art", location: "Montclair", venueAddress: "1 Normal Ave",
-          registrationUrl: "https://example.org/register", registrationLabel: "Reserve a seat", isFree: true }),
-      } } };
+  return {
+    id,
+    version: 9,
+    type: kind,
+    status: "draft",
+    publiclyVisible: true,
+    deleted: false,
+    title: "PRIVATE working title",
+    published: {
+      sourceVersion: 7,
+      publishedAt: "2026-10-10T12:00:00.000Z",
+      metadata: {
+        type: kind,
+        title: `Published ${kind}`,
+        slug: `current-${id}`,
+        previousSlugs: [`earlier-${id}`],
+        locale: "en",
+        description: structuredClone(richText),
+        ...(kind === "program"
+          ? {
+              genre: "Documentary",
+              memberOnly: true,
+              keyArtAssetId: asset.id,
+              keyArtAlt: "Public program art",
+              watchUrl: "https://watch.njpbs.org/show/public-program/",
+            }
+          : {
+              startsAt: "2026-10-20T23:00:00.000Z",
+              endsAt: "2026-10-21T01:00:00.000Z",
+              imageAssetId: asset.id,
+              imageAlt: "Public event art",
+              location: "Montclair",
+              venueAddress: "1 Normal Ave",
+              registrationUrl: "https://example.org/register",
+              registrationLabel: "Reserve a seat",
+              isFree: true,
+            }),
+      },
+    },
+  };
 }
-export function recordRead(family: "programs" | "events", sha = rendererSha, scenario: RecordScenario = "mixed", format: RecordArtFormat = "gif") {
+export function recordRead(
+  family: "programs" | "events",
+  sha = rendererSha,
+  scenario: RecordScenario = "mixed",
+  format: RecordArtFormat = "gif",
+) {
   const documents = [recordDocument(family === "programs" ? "program" : "event")];
   if (family === "events") {
     // Deliberately out of date order: the unchanged index owns sorting and
@@ -40,20 +84,29 @@ export function recordRead(family: "programs" | "events", sha = rendererSha, sce
     }
   }
   if (scenario === "withdrawn") for (const document of documents) document.publiclyVisible = false;
-  return { kind: "published-record-family", family, complete: true,
-    documents: scenario === "empty" ? [] : documents, assets: [recordAsset(format)],
-    settings: chromeSettings("Exact record newsletter"), navigationPages: [],
-    sourceSeal: { rendererSha: sha, contextRevision: 4,
-      contextDigest: createHash("sha256").update("njpbs-public-context-v1:4").digest("hex") } };
+  return {
+    kind: "published-record-family",
+    family,
+    complete: true,
+    documents: scenario === "empty" ? [] : documents,
+    assets: [recordAsset(format)],
+    settings: chromeSettings("Exact record newsletter"),
+    navigationPages: [],
+    sourceSeal: {
+      rendererSha: sha,
+      contextRevision: 4,
+      contextDigest: createHash("sha256").update("njpbs-public-context-v1:4").digest("hex"),
+    },
+  };
 }
 export function staticRecordContent(scenario: RecordScenario = "mixed", format: RecordArtFormat = "gif") {
   const assets = new Map([[asset.id, recordAsset(format)]]);
   return {
-    programs: recordRead("programs", rendererSha, scenario).documents.flatMap(document => {
+    programs: recordRead("programs", rendererSha, scenario).documents.flatMap((document) => {
       const record = projectCmsProgram(document, { now, assets });
       return record ? [record] : [];
     }),
-    events: recordRead("events", rendererSha, scenario).documents.flatMap(document => {
+    events: recordRead("events", rendererSha, scenario).documents.flatMap((document) => {
       const record = projectCmsEvent(document, { now, assets });
       return record ? [record] : [];
     }),

@@ -15,8 +15,10 @@ const card = (slug: string, categories: string[] = ["Business"], overrides = {})
   ...overrides,
 });
 const source = (cards: unknown[], checkedAt = CHECKED) => ({
-  source: "nj-spotlight-news-rss", checkedAt,
-  request: { url: "https://www.njspotlightnews.org/feed/" }, cards,
+  source: "nj-spotlight-news-rss",
+  checkedAt,
+  request: { url: "https://www.njspotlightnews.org/feed/" },
+  cards,
 });
 const previous = { checkedAt: "2026-06-29T00:00:00.000Z", provenance: "fixture", items: [] };
 
@@ -25,7 +27,9 @@ describe("reviewed related-story preparation", () => {
     const input = source([
       card("tagged", ["Immigration", "Delaney Hall", "Politics", "IMMIGRATION"]),
       card("budget-headline", ["Politics"], { title: "Budget business immigration" }),
-      card("nightly-show", ["Full Episodes", "Business"], { href: "https://www.njspotlightnews.org/video/nightly-show/" }),
+      card("nightly-show", ["Full Episodes", "Business"], {
+        href: "https://www.njspotlightnews.org/video/nightly-show/",
+      }),
       card("environment", ["Energy & Environment"]),
     ]);
     const before = JSON.stringify(input);
@@ -39,11 +43,22 @@ describe("reviewed related-story preparation", () => {
   });
 
   it("deduplicates across feeds and unions their sourced topics without losing a pin id", () => {
-    const existing = { ...previous, items: [{ ...card("one"), id: "existing-pin", source: "njpbs_related_index", sourceLabel: "NJ Spotlight News", topics: ["business"] }] };
-    const result = prepareRelatedStories([
-      source([card("one", ["Business"])]),
-      source([card("one", ["Budget"])]),
-    ], existing);
+    const existing = {
+      ...previous,
+      items: [
+        {
+          ...card("one"),
+          id: "existing-pin",
+          source: "njpbs_related_index",
+          sourceLabel: "NJ Spotlight News",
+          topics: ["business"],
+        },
+      ],
+    };
+    const result = prepareRelatedStories(
+      [source([card("one", ["Business"])]), source([card("one", ["Budget"])])],
+      existing,
+    );
     expect(result.snapshot.items).toHaveLength(1);
     expect(result.snapshot.items[0]).toMatchObject({ id: "existing-pin", topics: ["business", "budget"] });
     expect(result.report.duplicatesMerged).toBe(1);
@@ -56,22 +71,35 @@ describe("reviewed related-story preparation", () => {
       width: 300,
       height: 169,
     };
-    const thumbnail = { url: `https://media.njpbs.org/cms-media/spotlight/${"a".repeat(64)}/${"b".repeat(64)}.jpg`, alt: "" };
-    const existing = { ...previous, items: [{
-      ...card("one"),
-      id: "existing-pin",
-      source: "njpbs_related_index",
-      sourceLabel: "NJ Spotlight News",
-      topics: ["business"],
-      thumbnail,
-    }] };
-    const result = prepareRelatedStories([
-      source([card("one", ["Business"], {
-        href: `${card("one").href}?from=feed#story`,
-        image: "/brand/spotlight/business.jpg",
-        sourceImage,
-      })]),
-    ], existing);
+    const thumbnail = {
+      url: `https://media.njpbs.org/cms-media/spotlight/${"a".repeat(64)}/${"b".repeat(64)}.jpg`,
+      alt: "",
+    };
+    const existing = {
+      ...previous,
+      items: [
+        {
+          ...card("one"),
+          id: "existing-pin",
+          source: "njpbs_related_index",
+          sourceLabel: "NJ Spotlight News",
+          topics: ["business"],
+          thumbnail,
+        },
+      ],
+    };
+    const result = prepareRelatedStories(
+      [
+        source([
+          card("one", ["Business"], {
+            href: `${card("one").href}?from=feed#story`,
+            image: "/brand/spotlight/business.jpg",
+            sourceImage,
+          }),
+        ]),
+      ],
+      existing,
+    );
 
     expect(result.snapshot.items[0].thumbnail).toEqual(thumbnail);
     expect(result.sources[0].cards[0]).toMatchObject({ sourceImage });
@@ -79,11 +107,15 @@ describe("reviewed related-story preparation", () => {
 
   it("retains the five reviewed media images from the default catalog", () => {
     const reviewed = RELATED_STORY_INDEX.items.filter((item) => item.thumbnail);
-    const input = source(reviewed.map((item) => card("unused", ["Budget"], {
-      title: item.title,
-      href: item.href,
-      publishedAt: item.publishedAt,
-    })));
+    const input = source(
+      reviewed.map((item) =>
+        card("unused", ["Budget"], {
+          title: item.title,
+          href: item.href,
+          publishedAt: item.publishedAt,
+        }),
+      ),
+    );
     const result = prepareRelatedStories([input]);
 
     expect(reviewed).toHaveLength(5);
@@ -93,32 +125,56 @@ describe("reviewed related-story preparation", () => {
   });
 
   it("does not promote RSS images, homepage fallback art, or unreviewed previous thumbnails", () => {
-    const existing = { ...previous, items: [
-      { id: "remote-pin", href: card("remote").href,
-        thumbnail: { url: "https://www.njspotlightnews.org/wp-content/uploads/story.jpg", alt: "" } },
-      { id: "topic-pin", href: card("topic").href,
-        thumbnail: { url: "/brand/spotlight/business.jpg", alt: "" } },
-      { id: "near-match-pin", href: card("near-match").href,
-        thumbnail: { url: "https://media.njpbs.org/cms-media/spotlight/not-a-digest/image.webp", alt: "" } },
-    ] };
-    const result = prepareRelatedStories([source([
-      card("remote", ["Business"], {
-        sourceImage: {
-          url: "https://www.njspotlightnews.org/wp-content/uploads/sites/123/2026/04/story-300x169.jpg",
-          width: 300,
-          height: 169,
+    const existing = {
+      ...previous,
+      items: [
+        {
+          id: "remote-pin",
+          href: card("remote").href,
+          thumbnail: { url: "https://www.njspotlightnews.org/wp-content/uploads/story.jpg", alt: "" },
         },
-      }),
-      card("topic", ["Business"], { image: "/brand/spotlight/business.jpg" }),
-      card("near-match"),
-    ])], existing);
+        { id: "topic-pin", href: card("topic").href, thumbnail: { url: "/brand/spotlight/business.jpg", alt: "" } },
+        {
+          id: "near-match-pin",
+          href: card("near-match").href,
+          thumbnail: { url: "https://media.njpbs.org/cms-media/spotlight/not-a-digest/image.webp", alt: "" },
+        },
+      ],
+    };
+    const result = prepareRelatedStories(
+      [
+        source([
+          card("remote", ["Business"], {
+            sourceImage: {
+              url: "https://www.njspotlightnews.org/wp-content/uploads/sites/123/2026/04/story-300x169.jpg",
+              width: 300,
+              height: 169,
+            },
+          }),
+          card("topic", ["Business"], { image: "/brand/spotlight/business.jpg" }),
+          card("near-match"),
+        ]),
+      ],
+      existing,
+    );
 
     expect(result.snapshot.items).toHaveLength(3);
     expect(result.snapshot.items.every((item) => item.thumbnail === undefined)).toBe(true);
   });
 
   it("reports missing old ids and thin topics without inventing matches or re-dating source checks", () => {
-    const existing = { ...previous, items: [{ ...card("old"), id: "pinned-old", source: "njpbs_related_index", sourceLabel: "NJ Spotlight News", topics: ["business"] }] };
+    const existing = {
+      ...previous,
+      items: [
+        {
+          ...card("old"),
+          id: "pinned-old",
+          source: "njpbs_related_index",
+          sourceLabel: "NJ Spotlight News",
+          topics: ["business"],
+        },
+      ],
+    };
     const inputs = [source([card("one")]), source([card("two")], "2026-09-08T10:00:00.000Z")];
     const result = prepareRelatedStories(inputs, existing);
     expect(result.snapshot.checkedAt).toBe("2026-09-08T10:00:00.000Z");
@@ -130,13 +186,15 @@ describe("reviewed related-story preparation", () => {
   it.each(["reserved-id", "different-original-slug"])(
     "does not give a removed story's id to a different URL (old slug: %s)",
     (oldSlug) => {
-      const existing = { items: [{
-        id: "reserved-id",
-        href: `https://www.njspotlightnews.org/2026/08/${oldSlug}/`,
-      }] };
-      const result = prepareRelatedStories([
-        source([card("reserved-id")]),
-      ], existing);
+      const existing = {
+        items: [
+          {
+            id: "reserved-id",
+            href: `https://www.njspotlightnews.org/2026/08/${oldSlug}/`,
+          },
+        ],
+      };
+      const result = prepareRelatedStories([source([card("reserved-id")])], existing);
       expect(result.snapshot.items[0].id).not.toBe("reserved-id");
       expect(result.report.removedIds).toEqual(["reserved-id"]);
     },
@@ -153,10 +211,15 @@ describe("reviewed related-story preparation", () => {
   it("keeps URL-derived IDs stable across absence and separates reused slugs", () => {
     const original = prepareRelatedStories([source([card("same-slug")])], previous);
     const absent = prepareRelatedStories([source([card("other")])], original.snapshot);
-    const returned = prepareRelatedStories([source([
-      card("same-slug", ["Business"], { href: `${card("same-slug").href}?from=feed#story` }),
-      card("same-slug", ["Budget"], { href: "https://www.njspotlightnews.org/2026/08/same-slug/" }),
-    ])], absent.snapshot);
+    const returned = prepareRelatedStories(
+      [
+        source([
+          card("same-slug", ["Business"], { href: `${card("same-slug").href}?from=feed#story` }),
+          card("same-slug", ["Budget"], { href: "https://www.njspotlightnews.org/2026/08/same-slug/" }),
+        ]),
+      ],
+      absent.snapshot,
+    );
     expect(returned.snapshot.items[0].id).toBe(original.snapshot.items[0].id);
     expect(returned.snapshot.items[0].id).toMatch(/^njspotlight-[a-f0-9]{64}$/);
     expect(returned.snapshot.items[1].id).not.toBe(original.snapshot.items[0].id);
@@ -164,9 +227,11 @@ describe("reviewed related-story preparation", () => {
 
   it("refuses an existing custom ID that conflicts with another URL's generated ID", () => {
     const generated = prepareRelatedStories([source([card("one")])], previous).snapshot.items[0];
-    expect(() => prepareRelatedStories([source([card("one")])], {
-      items: [{ id: generated.id, href: card("other").href }],
-    })).toThrow(/id collision/i);
+    expect(() =>
+      prepareRelatedStories([source([card("one")])], {
+        items: [{ id: generated.id, href: card("other").href }],
+      }),
+    ).toThrow(/id collision/i);
   });
 
   it.each([
@@ -180,12 +245,17 @@ describe("reviewed related-story preparation", () => {
   });
 
   it("rejects unsafe destinations, missing dates, and dates beyond the source check", () => {
-    const result = prepareRelatedStories([source([
-      card("valid"),
-      card("bad-host", ["Budget"], { href: "https://www.njspotlightnews.org.evil.test/2026/09/bad/" }),
-      card("bad-date", ["Budget"], { publishedAt: "unknown" }),
-      card("future", ["Budget"], { publishedAt: "2027-01-01T00:00:00.000Z" }),
-    ])], previous);
+    const result = prepareRelatedStories(
+      [
+        source([
+          card("valid"),
+          card("bad-host", ["Budget"], { href: "https://www.njspotlightnews.org.evil.test/2026/09/bad/" }),
+          card("bad-date", ["Budget"], { publishedAt: "unknown" }),
+          card("future", ["Budget"], { publishedAt: "2027-01-01T00:00:00.000Z" }),
+        ]),
+      ],
+      previous,
+    );
     expect(result.snapshot.items).toHaveLength(1);
     expect(result.report.skipped.invalidStory).toBe(3);
   });
@@ -193,10 +263,18 @@ describe("reviewed related-story preparation", () => {
   it("refuses empty and oversized candidate indexes", () => {
     expect(() => prepareRelatedStories([source([card("none", ["Watch"])])], previous)).toThrow(/no eligible/i);
     expect(() => prepareRelatedStories([], previous)).toThrow();
-    expect(() => prepareRelatedStories(Array.from({ length: 11 }, () => source([])), previous)).toThrow();
-    expect(() => prepareRelatedStories(Array.from({ length: 3 }, (_, batch) => source(
-      Array.from({ length: 100 }, (_, i) => card(`${batch}-${i}`)),
-    )), previous)).toThrow(/250/);
+    expect(() =>
+      prepareRelatedStories(
+        Array.from({ length: 11 }, () => source([])),
+        previous,
+      ),
+    ).toThrow();
+    expect(() =>
+      prepareRelatedStories(
+        Array.from({ length: 3 }, (_, batch) => source(Array.from({ length: 100 }, (_, i) => card(`${batch}-${i}`)))),
+        previous,
+      ),
+    ).toThrow(/250/);
   });
 
   it("writes only an explicit candidate destination and leaves it intact when preparation fails", async () => {

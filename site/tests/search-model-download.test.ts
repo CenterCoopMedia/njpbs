@@ -19,8 +19,7 @@ vi.mock("node:module", async (importOriginal) => {
 });
 
 const modelUrl = "https://huggingface.co/example/resolve/pinned/config.json";
-const networkError = () =>
-  new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
+const networkError = () => new TypeError("fetch failed", { cause: { code: "ECONNRESET" } });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -85,7 +84,8 @@ describe("search model download", () => {
   it("retries two transport failures with backoff, then returns the response", async () => {
     vi.useFakeTimers();
     const response = new Response("model");
-    const fetch = vi.fn()
+    const fetch = vi
+      .fn()
       .mockRejectedValueOnce(networkError())
       .mockRejectedValueOnce(networkError())
       .mockResolvedValueOnce(response);

@@ -1,7 +1,11 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { serializeDesignTokenCss, serializeDesignTokenJson, validateDesignTokenOverride } from "../src/lib/design-system-playground";
+import {
+  serializeDesignTokenCss,
+  serializeDesignTokenJson,
+  validateDesignTokenOverride,
+} from "../src/lib/design-system-playground";
 
 describe("design-system playground", () => {
   it("accepts bounded values and normalizes them before preview or export", () => {
@@ -64,8 +68,6 @@ describe("design-system playground", () => {
   });
 
   it("refuses to export an invalid draft", () => {
-    expect(() => serializeDesignTokenCss({ "--pbs-blue": "url(https://example.com)" })).toThrow(
-      /invalid override/i,
-    );
+    expect(() => serializeDesignTokenCss({ "--pbs-blue": "url(https://example.com)" })).toThrow(/invalid override/i);
   });
 });

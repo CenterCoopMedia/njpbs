@@ -4,12 +4,12 @@ import { findSlugConflicts, routesOf, type SluggedRecord } from "../src/lib/slug
 // A minimal slugged record. findSlugConflicts reads id, slug, previousSlugs, and
 // locale; routesOf reads only slug and previousSlugs. Locale defaults to "en" so
 // the same-locale cases stay terse and the cross-locale cases opt in explicitly.
-const rec = (
-  id: string,
-  slug: string,
-  previousSlugs: string[] = [],
-  locale = "en",
-): SluggedRecord => ({ id, slug, previousSlugs, locale });
+const rec = (id: string, slug: string, previousSlugs: string[] = [], locale = "en"): SluggedRecord => ({
+  id,
+  slug,
+  previousSlugs,
+  locale,
+});
 
 describe("routesOf", () => {
   it("returns the canonical slug and each previous slug as a redirect", () => {
@@ -45,11 +45,7 @@ describe("routesOf", () => {
 describe("findSlugConflicts", () => {
   it("reports no conflicts when every route is distinct", () => {
     expect(
-      findSlugConflicts([
-        rec("r1", "about", ["about-us"]),
-        rec("r2", "programs", ["shows"]),
-        rec("r3", "schedule"),
-      ]),
+      findSlugConflicts([rec("r1", "about", ["about-us"]), rec("r2", "programs", ["shows"]), rec("r3", "schedule")]),
     ).toEqual([]);
   });
 
@@ -62,17 +58,13 @@ describe("findSlugConflicts", () => {
   it("flags a current slug that collides with another record's previous slug", () => {
     // r2's live route is `donate`; r1 wants a 301 from `donate` to its own page.
     // The build cannot both serve and redirect the same path.
-    expect(
-      findSlugConflicts([rec("r1", "give", ["donate"]), rec("r2", "donate")]),
-    ).toEqual([
+    expect(findSlugConflicts([rec("r1", "give", ["donate"]), rec("r2", "donate")])).toEqual([
       { slug: "donate", locale: "en", kind: "canonical-vs-previous", recordIds: ["r1", "r2"] },
     ]);
   });
 
   it("flags two records that claim the same previous slug (conflicting 301 targets)", () => {
-    expect(
-      findSlugConflicts([rec("r1", "give", ["donate"]), rec("r2", "support", ["donate"])]),
-    ).toEqual([
+    expect(findSlugConflicts([rec("r1", "give", ["donate"]), rec("r2", "support", ["donate"])])).toEqual([
       { slug: "donate", locale: "en", kind: "duplicate-previous", recordIds: ["r1", "r2"] },
     ]);
   });
@@ -84,30 +76,20 @@ describe("findSlugConflicts", () => {
   it("does not flag the same slug across different locales (distinct routes)", () => {
     // An English and a Spanish `about` page resolve to different URLs, so a shared
     // slug string is not a collision.
-    expect(
-      findSlugConflicts([rec("en1", "about", [], "en"), rec("es1", "about", [], "es")]),
-    ).toEqual([]);
+    expect(findSlugConflicts([rec("en1", "about", [], "en"), rec("es1", "about", [], "es")])).toEqual([]);
   });
 
   it("flags a duplicate slug only within its own locale", () => {
     expect(
-      findSlugConflicts([
-        rec("en1", "about", [], "en"),
-        rec("en2", "about", [], "en"),
-        rec("es1", "about", [], "es"),
-      ]),
-    ).toEqual([
-      { slug: "about", locale: "en", kind: "duplicate-canonical", recordIds: ["en1", "en2"] },
-    ]);
+      findSlugConflicts([rec("en1", "about", [], "en"), rec("en2", "about", [], "en"), rec("es1", "about", [], "es")]),
+    ).toEqual([{ slug: "about", locale: "en", kind: "duplicate-canonical", recordIds: ["en1", "en2"] }]);
   });
 
   it("reports every conflict kind a single slug trips, ordered by kind", () => {
     // Slug "x" is claimed by two live pages (a, b) and is also the redirect source
     // of a third (c) — two distinct problems on one route, both reported and
     // ordered by the comparator's kind tiebreak within the shared slug.
-    expect(
-      findSlugConflicts([rec("a", "x"), rec("b", "x"), rec("c", "y", ["x"])]),
-    ).toEqual([
+    expect(findSlugConflicts([rec("a", "x"), rec("b", "x"), rec("c", "y", ["x"])])).toEqual([
       { slug: "x", locale: "en", kind: "canonical-vs-previous", recordIds: ["a", "b", "c"] },
       { slug: "x", locale: "en", kind: "duplicate-canonical", recordIds: ["a", "b"] },
     ]);

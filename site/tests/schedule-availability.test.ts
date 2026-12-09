@@ -143,16 +143,14 @@ describe("resolveScheduleAvailability — retry policy", () => {
     expect(
       resolveScheduleAvailability({ status: "forbidden", fresh: null, cache: cacheAgedMs(1000), now: NOW }).retryable,
     ).toBe(false);
-    expect(
-      resolveScheduleAvailability({ status: "forbidden", fresh: null, cache: null, now: NOW }).retryable,
-    ).toBe(false);
+    expect(resolveScheduleAvailability({ status: "forbidden", fresh: null, cache: null, now: NOW }).retryable).toBe(
+      false,
+    );
   });
 
   it("retries transient failures (timeout, 429, generic error)", () => {
     for (const status of ["timeout", "rateLimited", "error"] as const) {
-      expect(
-        resolveScheduleAvailability({ status, fresh: null, cache: null, now: NOW }).retryable,
-      ).toBe(true);
+      expect(resolveScheduleAvailability({ status, fresh: null, cache: null, now: NOW }).retryable).toBe(true);
     }
   });
 });

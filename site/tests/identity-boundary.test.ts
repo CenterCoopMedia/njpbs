@@ -1,11 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -66,15 +61,13 @@ describe("two-identity-system boundary (#210)", () => {
       },
       {
         owner: "functions/lib/auth.js",
-        source:
-          'const entitlement = require("../../site/src/lib/entitlement-fixture.ts");\n',
+        source: 'const entitlement = require("../../site/src/lib/entitlement-fixture.ts");\n',
         rule: "staff-imports-member-gate",
         target: "site/src/lib/entitlement-fixture",
       },
       {
         owner: "cms-api/src/firebase-auth.ts",
-        source:
-          'void import(`../../site/src/lib/member-gated-fixture.ts`);\n',
+        source: "void import(`../../site/src/lib/member-gated-fixture.ts`);\n",
         rule: "staff-imports-member-gate",
         target: "site/src/lib/member-gated-fixture",
       },
@@ -92,16 +85,19 @@ describe("two-identity-system boundary (#210)", () => {
     }
   });
 
-  it.each(["admin/src/principal/new-session.ts", "site/src/lib/entitlement-fixture.ts"])("fails completeness for unclassified owner %s", relativePath => {
-    const root = fixtureRepository({}, { [relativePath]: "export {};\n" });
+  it.each(["admin/src/principal/new-session.ts", "site/src/lib/entitlement-fixture.ts"])(
+    "fails completeness for unclassified owner %s",
+    (relativePath) => {
+      const root = fixtureRepository({}, { [relativePath]: "export {};\n" });
 
-    expect(identityBoundaryViolations(root)).toEqual([
-      expect.objectContaining({
-        rule: "identity-owner-unclassified",
-        owner: relativePath,
-      }),
-    ]);
-  });
+      expect(identityBoundaryViolations(root)).toEqual([
+        expect.objectContaining({
+          rule: "identity-owner-unclassified",
+          owner: relativePath,
+        }),
+      ]);
+    },
+  );
 
   it("covers every supported import form and executable source extension", () => {
     const owner = "site/src/lib/public-playback.ts";
@@ -120,33 +116,18 @@ describe("two-identity-system boundary (#210)", () => {
       expect(localImportTargets(owner, source)).toContain("functions/lib/auth");
     }
 
-    expect(
-      localImportTargets(
-        owner,
-        "void import(`../../../functions/lib/${moduleName}.js`);",
-      ),
-    ).toEqual([]);
-    expect(
-      localImportTargets(
-        owner,
-        "require(`../../../functions/lib/${moduleName}.js`);",
-      ),
-    ).toEqual([]);
+    expect(localImportTargets(owner, "void import(`../../../functions/lib/${moduleName}.js`);")).toEqual([]);
+    expect(localImportTargets(owner, "require(`../../../functions/lib/${moduleName}.js`);")).toEqual([]);
 
     const extensions = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
     for (const extension of extensions) {
-      expect(
-        localImportTargets(
-          owner,
-          `import "../../../functions/lib/rbac.${extension}";`,
-        ),
-      ).toEqual(["functions/lib/rbac"]);
+      expect(localImportTargets(owner, `import "../../../functions/lib/rbac.${extension}";`)).toEqual([
+        "functions/lib/rbac",
+      ]);
     }
 
     expect(EXECUTABLE_SOURCE_EXTENSION.test("owner.cts")).toBe(true);
-    expect(withoutExecutableExtension("functions/lib/rbac.mjs")).toBe(
-      "functions/lib/rbac",
-    );
+    expect(withoutExecutableExtension("functions/lib/rbac.mjs")).toBe("functions/lib/rbac");
   });
 
   it("ignores comments and unrelated bare packages", () => {
@@ -161,16 +142,12 @@ const url = "https://example.com/member-gated";
   });
 
   it("classifies the Functions staff role-provisioning owners", () => {
-    for (const owner of [
-      "functions/staff-access.js",
-      "functions/deactivate-staff.js",
-    ]) {
+    for (const owner of ["functions/staff-access.js", "functions/deactivate-staff.js"]) {
       expect(STAFF_IDENTITY).toContain(owner);
     }
 
     const root = fixtureRepository({
-      "functions/staff-access.js":
-        'const gate = require("../site/src/lib/entitlement-fixture.ts");\n',
+      "functions/staff-access.js": 'const gate = require("../site/src/lib/entitlement-fixture.ts");\n',
     });
     expect(identityBoundaryViolations(root)).toEqual([
       expect.objectContaining({
@@ -192,14 +169,11 @@ const url = "https://example.com/member-gated";
       "void import(`../../../functions/lib/\\u0061uth.js`);",
     ];
     for (const source of escapes) {
-      expect(localImportTargets(owner, source), source).toContain(
-        "functions/lib/auth",
-      );
+      expect(localImportTargets(owner, source), source).toContain("functions/lib/auth");
     }
 
     const root = fixtureRepository({
-      "functions/staff-access.js":
-        'import "..\\u002fsite\\u002fsrc\\u002flib\\u002fentitlement-fixture.ts";\n',
+      "functions/staff-access.js": 'import "..\\u002fsite\\u002fsrc\\u002flib\\u002fentitlement-fixture.ts";\n',
     });
     expect(identityBoundaryViolations(root)).toEqual([
       expect.objectContaining({
@@ -218,23 +192,16 @@ const url = "https://example.com/member-gated";
       'import "../../../functions/lib/auth.js";',
       'const closer = "*/";',
     ].join("\n");
-    expect(localImportTargets(owner, globString)).toEqual([
-      "functions/lib/auth",
-    ]);
+    expect(localImportTargets(owner, globString)).toEqual(["functions/lib/auth"]);
 
     const templateGlob = [
       "const media = `image/*`;",
       'import "../../../functions/lib/rbac.js";',
       "const closer = `*/`;",
     ].join("\n");
-    expect(localImportTargets(owner, templateGlob)).toEqual([
-      "functions/lib/rbac",
-    ]);
+    expect(localImportTargets(owner, templateGlob)).toEqual(["functions/lib/rbac"]);
 
-    const doubleSlash = [
-      'const separator = "a//b";',
-      'import "../../../functions/roles.js";',
-    ].join("\n");
+    const doubleSlash = ['const separator = "a//b";', 'import "../../../functions/roles.js";'].join("\n");
     expect(localImportTargets(owner, doubleSlash)).toEqual(["functions/roles"]);
 
     // An apostrophe inside a comment must not open a string state that hides the
@@ -243,23 +210,14 @@ const url = "https://example.com/member-gated";
       '// don\'t require("../../../functions/lib/principal.js") here',
       'import "../../../functions/lib/principal.js";',
     ].join("\n");
-    expect(localImportTargets(owner, apostrophe)).toEqual([
-      "functions/lib/principal",
-    ]);
+    expect(localImportTargets(owner, apostrophe)).toEqual(["functions/lib/principal"]);
 
     // A quote inside a regular expression literal must not desynchronize the
     // scanner either.
-    const regexLiteral = [
-      'const quoted = /["\']/g;',
-      'import "../../../functions/lib/auth.js";',
-    ].join("\n");
-    expect(localImportTargets(owner, regexLiteral)).toEqual([
-      "functions/lib/auth",
-    ]);
+    const regexLiteral = ["const quoted = /[\"']/g;", 'import "../../../functions/lib/auth.js";'].join("\n");
+    expect(localImportTargets(owner, regexLiteral)).toEqual(["functions/lib/auth"]);
 
-    expect(stripComments('const media = "image/*"; /* gone */')).toContain(
-      '"image/*"',
-    );
+    expect(stripComments('const media = "image/*"; /* gone */')).toContain('"image/*"');
     expect(stripComments("/* gone */ const kept = 1;")).not.toContain("gone");
   });
 });

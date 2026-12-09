@@ -24,18 +24,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { renderLivePlayerFrame } from "../src/lib/live-player-render";
 
-import {
-  PBS_BACKED_SURFACES,
-  SURFACES_WITH_FALLBACK,
-  assessOutage,
-} from "../src/lib/pbs-outage-survivability";
+import { PBS_BACKED_SURFACES, SURFACES_WITH_FALLBACK, assessOutage } from "../src/lib/pbs-outage-survivability";
 import { renderDonationDocument } from "./fixtures/donation-fallback-runtime";
 import { donateUrl } from "../src/data/launch-fallback";
 import { resolveScheduleWidgetStatus } from "../src/lib/schedule-widget-health";
-import {
-  resolveScheduleAvailability,
-  type ScheduleFetchStatus,
-} from "../src/lib/schedule-availability";
+import { resolveScheduleAvailability, type ScheduleFetchStatus } from "../src/lib/schedule-availability";
 import {
   manualLaunchCards,
   pbsLivestreamWatchUrl,
@@ -46,12 +39,10 @@ import {
 
 // Pin the schedule failure cases in both directions. `satisfies` rejects extra
 // cases and AssertCovers rejects any missing case when the schedule status grows.
-const FETCH_FAILURES = [
-  "timeout",
-  "forbidden",
-  "rateLimited",
-  "error",
-] as const satisfies readonly Exclude<ScheduleFetchStatus, "ok">[];
+const FETCH_FAILURES = ["timeout", "forbidden", "rateLimited", "error"] as const satisfies readonly Exclude<
+  ScheduleFetchStatus,
+  "ok"
+>[];
 
 type FetchFailure = (typeof FETCH_FAILURES)[number];
 // Fails to compile if Union has a member missing from FETCH_FAILURES.
@@ -101,9 +92,7 @@ const PROVERS: Record<(typeof SURFACES_WITH_FALLBACK)[number], () => void | Prom
     expect(fallback).toBeDefined();
     expect(fallback).toContain(`href="${pbsLivestreamWatchUrl}"`);
     expect(fallback).not.toContain(new URL(pbsLivestreamEmbedUrl).origin);
-    expect(new URL(pbsLivestreamWatchUrl).host).not.toBe(
-      new URL(pbsLivestreamEmbedUrl).host,
-    );
+    expect(new URL(pbsLivestreamWatchUrl).host).not.toBe(new URL(pbsLivestreamEmbedUrl).host);
   },
 
   // gc.js is a third-party script we read through the DOM. A loader error or a
@@ -180,7 +169,6 @@ const PROVERS: Record<(typeof SURFACES_WITH_FALLBACK)[number], () => void | Prom
     expect(homepage).toContain("homeSources.pbs.featured.map(");
     expect(homepage).toContain("homeSources.pbs.more.map(");
   },
-
 };
 
 describe("SURFACES_WITH_FALLBACK is backed by each surface's real fallback (issue #189)", () => {

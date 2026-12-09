@@ -19,9 +19,7 @@ afterEach(() => {
 describe("legacy-redirects edge wrapper", () => {
   it("preserves the request query string on a hand-picked 301", async () => {
     mockClassify.mockReturnValue({ action: "redirect", location: "/watch/" });
-    const res = await worker.fetch(
-      new Request("https://njpbs.org/all-programs?utm_source=x&y=1"),
-    );
+    const res = await worker.fetch(new Request("https://njpbs.org/all-programs?utm_source=x&y=1"));
     expect(res.status).toBe(301);
     // The migration contract requires 301s to keep the query string; the destination has
     // none of its own, so the request's params carry over.

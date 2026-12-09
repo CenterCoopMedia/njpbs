@@ -32,10 +32,7 @@ describe("audit diff core", () => {
   });
 
   it("recurses into nested objects and reports the leaf that changed with a dotted path", () => {
-    const d = diffStates(
-      { seo: { description: "old", title: "t" } },
-      { seo: { description: "new", title: "t" } },
-    );
+    const d = diffStates({ seo: { description: "old", title: "t" } }, { seo: { description: "new", title: "t" } });
     expect(paths(d)).toEqual(["seo.description"]);
     expect(byPath(d, "seo.description")).toEqual({
       path: "seo.description",
@@ -124,10 +121,7 @@ describe("audit diff core", () => {
   });
 
   it("sorts a multi-field diff by path so the recorded diff is deterministic", () => {
-    const d = diffStates(
-      { alpha: 1, zeta: 1, mid: 1 },
-      { alpha: 2, zeta: 2, mid: 2, added: 9 },
-    );
+    const d = diffStates({ alpha: 1, zeta: 1, mid: 1 }, { alpha: 2, zeta: 2, mid: 2, added: 9 });
     expect(paths(d)).toEqual(["added", "alpha", "mid", "zeta"]);
   });
 
@@ -149,9 +143,7 @@ describe("audit diff core", () => {
   it("keeps non-finite numbers distinct from null and from each other (no dropped change)", () => {
     // JSON.stringify(NaN) is "null", so an unguarded canonical form would hide null -> NaN.
     expect(diffStates({ n: null }, { n: NaN as unknown as Json }).changes).toHaveLength(1);
-    expect(
-      diffStates({ n: Infinity as unknown as Json }, { n: -Infinity as unknown as Json }).changes,
-    ).toHaveLength(1);
+    expect(diffStates({ n: Infinity as unknown as Json }, { n: -Infinity as unknown as Json }).changes).toHaveLength(1);
     expect(diffStates({ n: NaN as unknown as Json }, { n: NaN as unknown as Json }).changes).toEqual([]);
   });
 });

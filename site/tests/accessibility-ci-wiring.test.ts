@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 
-const read = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const read = (relativePath: string) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
 describe("required accessibility CI gate", () => {
   const workflow = read("../../.github/workflows/ci.yml");

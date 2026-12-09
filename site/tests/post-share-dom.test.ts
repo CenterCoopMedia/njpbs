@@ -53,12 +53,8 @@ describe("post share controls", () => {
     await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
 
     expect(writeText).toHaveBeenCalledWith("https://njpbs.org/posts/one/");
-    expect(root.querySelector("[data-post-share-status]")?.textContent).toBe(
-      "Link copied.",
-    );
-    expect(
-      root.querySelector("[data-post-share-fallback]")?.hasAttribute("hidden"),
-    ).toBe(true);
+    expect(root.querySelector("[data-post-share-status]")?.textContent).toBe("Link copied.");
+    expect(root.querySelector("[data-post-share-fallback]")?.hasAttribute("hidden")).toBe(true);
   });
 
   it("reveals a selectable canonical URL when clipboard access fails", async () => {
@@ -75,25 +71,19 @@ describe("post share controls", () => {
     expect(root.querySelector("[data-post-share-status]")?.textContent).toBe(
       "Copy failed. Select and copy the article URL.",
     );
-    expect(
-      root.querySelector("[data-post-share-fallback]")?.hasAttribute("hidden"),
-    ).toBe(false);
+    expect(root.querySelector("[data-post-share-fallback]")?.hasAttribute("hidden")).toBe(false);
     expect(document.activeElement).toBe(input);
   });
 
   it("keeps native sharing hidden unless the browser supports it", async () => {
     const unsupported = controls("unsupported");
     mountPostShareControls(unsupported, {});
-    expect(
-      unsupported.querySelector("[data-post-share-native]")?.hasAttribute("hidden"),
-    ).toBe(true);
+    expect(unsupported.querySelector("[data-post-share-native]")?.hasAttribute("hidden")).toBe(true);
 
     const supported = controls("supported");
     const share = vi.fn().mockResolvedValue(undefined);
     mountPostShareControls(supported, { share });
-    const button = supported.querySelector<HTMLButtonElement>(
-      "[data-post-share-native]",
-    )!;
+    const button = supported.querySelector<HTMLButtonElement>("[data-post-share-native]")!;
     expect(button.hasAttribute("hidden")).toBe(false);
 
     button.click();
@@ -123,66 +113,41 @@ describe("post share controls", () => {
 
   it("clears stale feedback when a later native share succeeds", async () => {
     const root = controls("share-retry");
-    const share = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("target unavailable"))
-      .mockResolvedValueOnce(undefined);
+    const share = vi.fn().mockRejectedValueOnce(new Error("target unavailable")).mockResolvedValueOnce(undefined);
     mountPostShareControls(root, { share });
-    const button = root.querySelector<HTMLButtonElement>(
-      "[data-post-share-native]",
-    )!;
+    const button = root.querySelector<HTMLButtonElement>("[data-post-share-native]")!;
 
     button.click();
     await vi.waitFor(() =>
-      expect(
-        root.querySelector("[data-post-share-status]")?.textContent,
-      ).toMatch(/not completed/i),
+      expect(root.querySelector("[data-post-share-status]")?.textContent).toMatch(/not completed/i),
     );
     button.click();
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() =>
-      expect(root.querySelector("[data-post-share-status]")?.textContent).toBe(
-        "",
-      ),
-    );
+    await vi.waitFor(() => expect(root.querySelector("[data-post-share-status]")?.textContent).toBe(""));
 
-    expect(
-      root.querySelector<HTMLElement>("[data-post-share-fallback]")?.hidden,
-    ).toBe(true);
+    expect(root.querySelector<HTMLElement>("[data-post-share-fallback]")?.hidden).toBe(true);
   });
 
   it("keeps share-sheet cancellation silent", async () => {
     const root = controls("cancelled-share");
-    const share = vi
-      .fn()
-      .mockRejectedValue(new DOMException("cancel", "AbortError"));
+    const share = vi.fn().mockRejectedValue(new DOMException("cancel", "AbortError"));
     mountPostShareControls(root, { share });
 
     root.querySelector<HTMLButtonElement>("[data-post-share-native]")?.click();
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
 
-    expect(root.querySelector("[data-post-share-status]")?.textContent).toBe(
-      "",
-    );
-    expect(
-      root.querySelector<HTMLElement>("[data-post-share-fallback]")?.hidden,
-    ).toBe(true);
+    expect(root.querySelector("[data-post-share-status]")?.textContent).toBe("");
+    expect(root.querySelector<HTMLElement>("[data-post-share-fallback]")?.hidden).toBe(true);
   });
 
   it("closes the disclosure with Escape and returns focus to its trigger", () => {
     const root = controls("escape");
     mountPostShareControls(root, {});
-    const disclosure = root.querySelector<HTMLDetailsElement>(
-      "[data-post-share-disclosure]",
-    )!;
-    const summary = root.querySelector<HTMLElement>(
-      "[data-post-share-summary]",
-    )!;
+    const disclosure = root.querySelector<HTMLDetailsElement>("[data-post-share-disclosure]")!;
+    const summary = root.querySelector<HTMLElement>("[data-post-share-summary]")!;
     disclosure.open = true;
 
-    disclosure.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    );
+    disclosure.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
     expect(disclosure.open).toBe(false);
     expect(document.activeElement).toBe(summary);
@@ -191,9 +156,7 @@ describe("post share controls", () => {
   it("closes the disclosure after an outside click", () => {
     const root = controls("outside");
     mountPostShareControls(root, {});
-    const disclosure = root.querySelector<HTMLDetailsElement>(
-      "[data-post-share-disclosure]",
-    )!;
+    const disclosure = root.querySelector<HTMLDetailsElement>("[data-post-share-disclosure]")!;
     const outside = document.createElement("button");
     document.body.append(outside);
     disclosure.open = true;
@@ -215,8 +178,6 @@ describe("post share controls", () => {
 
     expect(writeText).toHaveBeenCalledWith("https://njpbs.org/posts/two/");
     expect(first.querySelector("[data-post-share-status]")?.textContent).toBe("");
-    expect(second.querySelector("[data-post-share-status]")?.textContent).toBe(
-      "Link copied.",
-    );
+    expect(second.querySelector("[data-post-share-status]")?.textContent).toBe("Link copied.");
   });
 });

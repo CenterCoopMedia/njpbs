@@ -68,15 +68,11 @@ describe("buildSyncConfig", () => {
   });
 
   it("fails closed when only the API key is set", () => {
-    expect(() => buildSyncConfig({ MEDIA_MANAGER_API_KEY: "key" })).toThrow(
-      /both .* or neither/i,
-    );
+    expect(() => buildSyncConfig({ MEDIA_MANAGER_API_KEY: "key" })).toThrow(/both .* or neither/i);
   });
 
   it("fails closed when only the API secret is set", () => {
-    expect(() =>
-      buildSyncConfig({ MEDIA_MANAGER_API_SECRET: "secret" }),
-    ).toThrow(/both .* or neither/i);
+    expect(() => buildSyncConfig({ MEDIA_MANAGER_API_SECRET: "secret" })).toThrow(/both .* or neither/i);
   });
 });
 
@@ -116,9 +112,7 @@ describe("selectLaunchCards", () => {
   });
 
   it("excludes NJ Spotlight News anywhere in the title, not only at the start", () => {
-    const cards = selectLaunchCards(
-      cardsFromTitles(["The Change Project by NJ Spotlight News"]),
-    );
+    const cards = selectLaunchCards(cardsFromTitles(["The Change Project by NJ Spotlight News"]));
 
     expect(cards).toHaveLength(0);
   });
@@ -126,9 +120,7 @@ describe("selectLaunchCards", () => {
   it("keeps legitimate programs that merely contain the word test", () => {
     const cards = selectLaunchCards(cardsFromTitles(["America's Test Kitchen"]));
 
-    expect(cards.map((card: { title: string }) => card.title)).toContain(
-      "America's Test Kitchen",
-    );
+    expect(cards.map((card: { title: string }) => card.title)).toContain("America's Test Kitchen");
   });
 
   it("drops QA stub records whose title ends in test", () => {
@@ -161,14 +153,29 @@ describe("selectLaunchCards", () => {
 describe("stationShowsToCards", () => {
   it("keeps usable shows whose only local audience is the station", () => {
     const station = (callSign: string) => ({ scope: "local", station: { attributes: { call_sign: callSign } } });
-    const record = (slug: string, audience: unknown[]) => ({ id: slug, attributes: { title: slug, slug, audience,
-      description_short: "A complete program description for launch cards.", images: [{ image: `https://image.pbs.org/${slug}.jpg` }] } });
-    const cards = stationShowsToCards({ data: [
-      record("state-of-the-arts", [{ scope: "all-stations", station: null }, station("WNJT")]),
-      record("syndicated", [station("WNJT"), station("WNET")]),
-      record("national", [{ scope: "all-stations", station: null }]),
-    ] }, "WNJT");
-    expect(cards.map((card: { href: string }) => card.href)).toEqual(["https://watch.njpbs.org/show/state-of-the-arts/"]);
+    const record = (slug: string, audience: unknown[]) => ({
+      id: slug,
+      attributes: {
+        title: slug,
+        slug,
+        audience,
+        description_short: "A complete program description for launch cards.",
+        images: [{ image: `https://image.pbs.org/${slug}.jpg` }],
+      },
+    });
+    const cards = stationShowsToCards(
+      {
+        data: [
+          record("state-of-the-arts", [{ scope: "all-stations", station: null }, station("WNJT")]),
+          record("syndicated", [station("WNJT"), station("WNET")]),
+          record("national", [{ scope: "all-stations", station: null }]),
+        ],
+      },
+      "WNJT",
+    );
+    expect(cards.map((card: { href: string }) => card.href)).toEqual([
+      "https://watch.njpbs.org/show/state-of-the-arts/",
+    ]);
   });
 });
 
@@ -209,7 +216,10 @@ describe("fetchShowsWithFallback", () => {
     expect(payload.data.map((record: { id: string }) => record.id)).toEqual(["1", "2"]);
     expect(requested).toHaveLength(2);
 
-    pages["https://media.services.pbs.org/api/v1/shows/?page=2"] = { data: [], links: { next: "https://example.org/shows/" } };
+    pages["https://media.services.pbs.org/api/v1/shows/?page=2"] = {
+      data: [],
+      links: { next: "https://example.org/shows/" },
+    };
     await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow("invalid next page link");
     pages["https://media.services.pbs.org/api/v1/shows/?page=2"] = { data: [], links: { next: config.url.href } };
     await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow("invalid next page link");
@@ -264,9 +274,7 @@ describe("fetchShowsWithFallback", () => {
       text: async () => "forbidden",
     }) as unknown as typeof fetch;
 
-    await expect(
-      fetchShowsWithFallback(config, fetchImpl, immediateSleep),
-    ).rejects.toThrow(/HTTP 403/);
+    await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow(/HTTP 403/);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
@@ -280,9 +288,7 @@ describe("fetchShowsWithFallback", () => {
       text: async () => JSON.stringify({ data: null }),
     })) as unknown as typeof fetch;
 
-    await expect(
-      fetchShowsWithFallback(config, fetchImpl, immediateSleep),
-    ).rejects.toThrow(/unexpected shape/);
+    await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow(/unexpected shape/);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -308,18 +314,14 @@ describe("fetchShowsWithFallback", () => {
       text: async () => "<html>not json</html>",
     })) as unknown as typeof fetch;
 
-    await expect(
-      fetchShowsWithFallback(config, fetchImpl, immediateSleep),
-    ).rejects.toThrow(/unparseable body/);
+    await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow(/unparseable body/);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 
   it("reports an outage after retries when the network keeps throwing", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const fetchImpl = vi
-      .fn()
-      .mockRejectedValue(new Error("ECONNRESET")) as unknown as typeof fetch;
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("ECONNRESET")) as unknown as typeof fetch;
 
     expect(await fetchShowsWithFallback(config, fetchImpl, immediateSleep)).toEqual({
       payload: { data: [] },
@@ -350,8 +352,7 @@ describe("readCommittedLaunchContent", () => {
   const config = buildSyncConfig({});
 
   it("returns the committed media-manager cards", async () => {
-    const readImpl = (async () =>
-      JSON.stringify(committedMediaManagerFile)) as unknown as typeof readFile;
+    const readImpl = (async () => JSON.stringify(committedMediaManagerFile)) as unknown as typeof readFile;
 
     const committed = await readCommittedLaunchContent(config, readImpl);
 
@@ -378,9 +379,7 @@ describe("readCommittedLaunchContent", () => {
 
     const committed = await readCommittedLaunchContent(config, readImpl);
 
-    expect(committed?.cards.map((card: { title: string }) => card.title)).toEqual([
-      "Painting Community",
-    ]);
+    expect(committed?.cards.map((card: { title: string }) => card.title)).toEqual(["Painting Community"]);
   });
 
   it("returns null for a committed manual-fallback file", async () => {
@@ -417,9 +416,7 @@ describe("main", () => {
     const outputPath = path.join(dir, "launch-media-manager.json");
     const committedRaw = `${JSON.stringify(committedMediaManagerFile, null, 2)}\n`;
     await writeFile(outputPath, committedRaw, "utf8");
-    const fetchImpl = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
 
     await main(
       {
@@ -436,10 +433,17 @@ describe("main", () => {
     const written = JSON.parse(await readFile(outputPath, "utf8"));
     const { newscast, ...retained } = written;
     expect(`${JSON.stringify(retained, null, 2)}\n`).toBe(committedRaw);
-    expect(newscast).toEqual({ source: "pbs_media_manager", showId: "ad1f378e-9779-4ef1-a629-40a8a6f8f8d5",
-      showTitle: "NJ PBS News with Rob Nelson", programHref: "https://watch.njpbs.org/show/nj-pbs-news-with-rob-nelson/",
-      pastNewscastsHref: "https://watch.njpbs.org/show/nj-pbs-news-with-rob-nelson/", liveHref: "/live/",
-      checkedAt: null, episode: null, emptyReason: "source_error" });
+    expect(newscast).toEqual({
+      source: "pbs_media_manager",
+      showId: "ad1f378e-9779-4ef1-a629-40a8a6f8f8d5",
+      showTitle: "NJ PBS News with Rob Nelson",
+      programHref: "https://watch.njpbs.org/show/nj-pbs-news-with-rob-nelson/",
+      pastNewscastsHref: "https://watch.njpbs.org/show/nj-pbs-news-with-rob-nelson/",
+      liveHref: "/live/",
+      checkedAt: null,
+      episode: null,
+      emptyReason: "source_error",
+    });
     expect(log).toHaveBeenCalledWith(expect.stringContaining("kept 1 committed card ("));
     warn.mockRestore();
     log.mockRestore();
@@ -468,9 +472,7 @@ describe("main", () => {
       }),
       "utf8",
     );
-    const fetchImpl = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
 
     await main(
       {
@@ -485,9 +487,7 @@ describe("main", () => {
     const written = JSON.parse(await readFile(outputPath, "utf8"));
     expect(written.source).toBe("media-manager");
     expect(written.checkedAt).toBe(committedMediaManagerFile.checkedAt);
-    expect(written.cards.map((card: { title: string }) => card.title)).toEqual([
-      "Painting Community",
-    ]);
+    expect(written.cards.map((card: { title: string }) => card.title)).toEqual(["Painting Community"]);
     warn.mockRestore();
     log.mockRestore();
   });
@@ -497,9 +497,7 @@ describe("main", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const dir = await mkdtemp(path.join(tmpdir(), "launch-content-"));
     const outputPath = path.join(dir, "launch-media-manager.json");
-    const fetchImpl = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
 
     await main(
       {
@@ -520,9 +518,7 @@ describe("main", () => {
 
   it("fails a scheduled refresh when Media Manager data is stale", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const fetchImpl = vi
-      .fn()
-      .mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("fetch failed")) as unknown as typeof fetch;
 
     await expect(
       main(
@@ -548,32 +544,47 @@ describe("main", () => {
     const directory = await mkdtemp(path.join(tmpdir(), "newscast-sync-boundary-"));
     const outputPath = path.join(directory, "launch.json");
     try {
-      await main({ MEDIA_MANAGER_API_KEY: "fixture-key", MEDIA_MANAGER_API_SECRET: "fixture-secret",
-        REQUIRE_FRESH_CONTENT: "1", LAUNCH_CONTENT_OUTPUT: outputPath }, async input => {
-        const url = new URL(String(input));
-        if (url.pathname.endsWith("/assets/")) return url.searchParams.get("platform-slug") === "partnerplayer"
-          ? Response.json({ data: [], links: { next: null } }) : new Response("Unavailable", { status: 503 });
-        return Response.json({ data: fixture.data.map(row => ({ ...row, type: "show" })), links: { next: null } });
-      }, immediateSleep);
+      await main(
+        {
+          MEDIA_MANAGER_API_KEY: "fixture-key",
+          MEDIA_MANAGER_API_SECRET: "fixture-secret",
+          REQUIRE_FRESH_CONTENT: "1",
+          LAUNCH_CONTENT_OUTPUT: outputPath,
+        },
+        async (input) => {
+          const url = new URL(String(input));
+          if (url.pathname.endsWith("/assets/"))
+            return url.searchParams.get("platform-slug") === "partnerplayer"
+              ? Response.json({ data: [], links: { next: null } })
+              : new Response("Unavailable", { status: 503 });
+          return Response.json({ data: fixture.data.map((row) => ({ ...row, type: "show" })), links: { next: null } });
+        },
+        immediateSleep,
+      );
       const saved = JSON.parse(await readFile(outputPath, "utf8"));
       expect(saved.source).toBe("media-manager");
       expect(saved.cards.map((card: { title: string }) => card.title)).toEqual(["Painting Community"]);
       expect(saved.newscast).toMatchObject({ checkedAt: null, episode: null, emptyReason: "source_error" });
-    } finally { await rm(directory, { recursive: true, force: true }); }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
   it("fails a scheduled refresh when Media Manager returns no usable cards", async () => {
-    const fetchImpl = vi.fn(async () => new Response(
-      JSON.stringify({ data: [] }),
-      { status: 200 },
-    )) as unknown as typeof fetch;
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    ) as unknown as typeof fetch;
 
-    await expect(main({
-      MEDIA_MANAGER_API_KEY: "key",
-      MEDIA_MANAGER_API_SECRET: "secret",
-      REQUIRE_FRESH_CONTENT: "1",
-    }, fetchImpl, immediateSleep)).rejects.toThrow(
-      "scheduled refresh requires usable Media Manager data",
-    );
+    await expect(
+      main(
+        {
+          MEDIA_MANAGER_API_KEY: "key",
+          MEDIA_MANAGER_API_SECRET: "secret",
+          REQUIRE_FRESH_CONTENT: "1",
+        },
+        fetchImpl,
+        immediateSleep,
+      ),
+    ).rejects.toThrow("scheduled refresh requires usable Media Manager data");
   });
 });
