@@ -17,6 +17,7 @@ import {
   isPublicContentSlug,
   postPublicPath,
   postRoutePaths,
+  postSlugForPath,
 } from "../../site/src/lib/public-content-routes";
 import { projectPublishedProgramRead, type PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import {
@@ -784,7 +785,8 @@ async function serveAuthoritativePost(
     if (reply.kind === "alias") {
       if (reply.location !== receiptPath(reply)) throw new Error("Invalid Post alias");
       headers.set("Location", reply.location);
-      return new Response(null, { status: 308, headers });
+      // The other section address of the same slug moves with 301 (post-slugs.ts).
+      return new Response(null, { status: postSlugForPath(path) === reply.receipt!.slug ? 301 : 308, headers });
     }
     if (reply.kind === "receipts") return await servePostReceipts(path, reply, headers, dependencies, head);
     if (reply.kind !== "post") throw new Error("Invalid Post reply");

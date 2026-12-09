@@ -307,6 +307,16 @@ describe("public artifact inventory receipt", () => {
         { documentId: "post-one", canonicalPath: "/posts/current-post/" },
         { documentId: "program-one", canonicalPath: "/programs/current-show/" },
       ]);
+    // A labeled Post's routes sit under the Spotlight section, and only there.
+    const spotlight = { ...post, documentId: "post-two", canonicalPath: "/njspotlight/spotlight-post/",
+      aliases: ["/njspotlight/old-spotlight-post/"],
+      publishedSnapshot: { ...post.publishedSnapshot, metadata: { type: "post", slug: "spotlight-post", spotlightNews: true } } };
+    const receipt = (posts: unknown[]) => createPublicArtifactInventoryReceipt({
+      reservation: reservation(), pages: [], posts: posts as never, programs: [], authors: [], settings: [] });
+    expect(receipt([spotlight]).families.find(({ collection }) => collection === "cmsPosts")?.artifacts)
+      .toMatchObject([{ documentId: "post-two", canonicalPath: "/njspotlight/spotlight-post/" }]);
+    expect(() => receipt([{ ...spotlight, canonicalPath: "/posts/spotlight-post/" }])).toThrow(/invalid/i);
+    expect(() => receipt([{ ...post, canonicalPath: "/njspotlight/current-post/" }])).toThrow(/invalid/i);
     expect(() => createPublicArtifactInventoryReceipt({
       reservation: reservation(),
       pages: [],

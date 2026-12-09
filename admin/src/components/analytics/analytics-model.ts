@@ -219,7 +219,7 @@ export function engagementPerUser(row: PageRow): number | null {
 export type PageSort = "name" | "views" | "activeUsers" | "engagementSeconds";
 export type PageKind = "all" | "posts" | "service";
 export function isPostPath(name: string): boolean {
-  return /^\/posts\/[^/?#]+\/?(?:[?#].*)?$/.test(name);
+  return /^\/(?:posts|njspotlight)\/[^/?#]+\/?(?:[?#].*)?$/.test(name);
 }
 export function filterPages(
   rows: PageRow[],
