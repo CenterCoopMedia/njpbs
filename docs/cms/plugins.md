@@ -36,7 +36,6 @@ the separate integration would own.
 
 | Existing outside tool | Decision | Reason |
 | --- | --- | --- |
-| Boardwalk Premiere panel | Keep the native panel and desktop pairing. | Editors import private videos into a Premiere project and apply markers through Adobe's UXP APIs. Boardwalk plugin screens have access to their own approved datasets and cannot call the Premiere host. [Premiere panel guide](../../premiere-boardwalk-panel/README.md) |
 | Local transcription worker | Keep the worker and its job credential. | The GPU process leases jobs, reads private media and returns transcription or alignment results. A plugin feed supplies public data, and a staff screen has no access to the worker queue or private media. [Transcription worker guide](../../infrastructure/boardwalk-transcription-worker/README.md) |
 | Live production vMix connector | Keep the installed connector and device pairing. | The connector is tied to a studio device and sends commands to vMix on the studio machine. The plugin message API covers approved data and Boardwalk dialogs and has no studio device controls. [Studio connector configuration](../../agents/vmix/CONFIGURATION.md) |
 

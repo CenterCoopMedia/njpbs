@@ -118,13 +118,6 @@ export const ADMIN_DOC_SECTIONS: readonly AdminDocSection[] = [
         audience: "All approved staff",
       },
       {
-        slug: "premiere-panel",
-        title: "Premiere Pro panel",
-        description:
-          "Connect the Boardwalk panel in Adobe Premiere Pro, import shared library video, keep source markers, and return finished videos.",
-        audience: "Video editors and producers",
-      },
-      {
         slug: "storydesk-transfers",
         title: "StoryDesk transfers",
         description: "Send selected items to StoryDesk, import a private Post draft, and review transfer outcomes.",

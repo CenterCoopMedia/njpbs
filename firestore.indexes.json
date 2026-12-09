@@ -2071,10 +2071,6 @@
     },
     { "collectionGroup": "cmsPreviewQueue", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "mediaSourceClipJobs", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "premierePairings", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "premierePairingCodes", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "premiereSessions", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "premiereRequestLimits", "fieldPath": "purgeAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "mediaSourceAssets", "fieldPath": "markers", "indexes": [] },
     {
       "collectionGroup": "bugReportEvidence",

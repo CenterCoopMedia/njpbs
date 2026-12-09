@@ -38,7 +38,6 @@ function modules(): {
 } {
   const calls = {
     accountSettings: vi.fn(async () => undefined),
-    premiereConnect: vi.fn(async () => undefined),
     accountProfile: vi.fn(async () => undefined),
     authorProfiles: vi.fn(async () => undefined),
     adminSettings: vi.fn(async () => undefined),
@@ -93,7 +92,6 @@ describe("Admin route module keys", () => {
         open: "/open",
         content: "/content/pages/home/edit",
         "post-templates": "/post-templates",
-        "premiere-connect": "/premiere/connect",
         activity: "/activity",
         analytics: "/analytics",
         media: "/media",

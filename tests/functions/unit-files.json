@@ -88,7 +88,6 @@
   "tests/functions/post-background-storage.test.js",
   "tests/functions/post-lead-media-reader.test.ts",
   "tests/functions/post-scheduling-window.test.js",
-  "tests/functions/premiere-desktop-session-url.test.js",
   "tests/functions/preview-status-wait.test.js",
   "tests/functions/preview-structured-records.test.js",
   "tests/functions/principal.test.js",

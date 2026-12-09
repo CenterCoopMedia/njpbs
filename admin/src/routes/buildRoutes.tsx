@@ -158,15 +158,6 @@ export function buildRoutes(): RouteObject[] {
               } satisfies RouteHandle,
             },
             {
-              path: segment(ROUTE_PATHS.premiereConnect),
-              lazy: async () => ({ Component: (await adminRouteModules.premiereConnect()).PremiereConnectRoute }),
-              hydrateFallbackElement: <RouteLoading />,
-              handle: {
-                title: "Connect Premiere",
-                description: "Approve your Premiere computer's access to Videos in the media library.",
-              } satisfies RouteHandle,
-            },
-            {
               index: true,
               lazy: lazyDashboardRoute,
               hydrateFallbackElement: <RouteLoading />,

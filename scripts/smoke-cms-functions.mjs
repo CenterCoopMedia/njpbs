@@ -185,11 +185,6 @@ export const WORKER_FUNCTION_NAMES = Object.freeze([
 ]);
 
 // Pairing can create state without staff auth; probe method rejection instead.
-export const PREMIERE_FUNCTION_NAMES = Object.freeze([
-  "cmsStartPremierePairing", "cmsApprovePremierePairing", "cmsPollPremierePairing",
-  "cmsPremiereRequest", "cmsRevokePremiereSession",
-]);
-
 export const DEVICE_PAIRING_FUNCTION_NAMES = Object.freeze(["cmsPairLiveProductionDevice"]);
 
 const CLOUD_WAKE_FUNCTION_NAMES = Object.freeze([
@@ -261,7 +256,6 @@ export const DEPLOYED_FUNCTION_NAMES = Object.freeze([
   ...BACKGROUND_FUNCTION_NAMES,
   ...WEBHOOK_FUNCTION_NAMES,
   ...WORKER_FUNCTION_NAMES,
-  ...PREMIERE_FUNCTION_NAMES,
   ...DEVICE_PAIRING_FUNCTION_NAMES,
 ]);
 
@@ -459,7 +453,7 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
     });
   }
 
-  for (const endpoint of [...PREMIERE_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES].filter(name => deployed.has(name))) {
+  for (const endpoint of DEVICE_PAIRING_FUNCTION_NAMES.filter(name => deployed.has(name))) {
     await check({
       url: endpointUrl(baseUrl, endpoint),
       init: { method: "GET", redirect: "manual", headers: { origin: adminOrigin } },

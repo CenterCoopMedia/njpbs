@@ -12,7 +12,6 @@ import {
   assertProductionManifest,
   AUTHENTICATED_POST_FUNCTION_NAMES,
   WORKER_FUNCTION_NAMES,
-  PREMIERE_FUNCTION_NAMES,
   PRIVATE_RPC_FUNCTION_NAMES,
   DEVICE_PAIRING_FUNCTION_NAMES,
   DEPLOYED_FUNCTION_NAMES,
@@ -63,7 +62,7 @@ const EXPECTED_PROBES = [
     `POST ${BASE_URL}/${name}`,
     `POST ${FUNCTIONS_ORIGIN}/${name}`,
   ]),
-  ...[...PREMIERE_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES].flatMap(name => [
+  ...DEVICE_PAIRING_FUNCTION_NAMES.flatMap(name => [
     `GET ${BASE_URL}/${name}`,
     `POST ${FUNCTIONS_ORIGIN}/${name}`,
   ]),
@@ -88,7 +87,7 @@ function expectedResponseFor(url, init = {}) {
   }
   const endpoint = parsedUrl.pathname.slice(1);
   if (endpoint === "health") return { status: 200, headers: new Headers() };
-  if ([...PREMIERE_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES].includes(endpoint) && init.method === "GET") {
+  if (DEVICE_PAIRING_FUNCTION_NAMES.includes(endpoint) && init.method === "GET") {
     return { status: 405, headers: new Headers() };
   }
   if (endpoint === "deactivateStaff" && init.method === "GET") {
@@ -446,7 +445,7 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     // A missing route is unreachable; an extra route targets an undeployed
     // Function. The production manifest check above binds this list to exports.
     expect(Object.keys(ENDPOINTS).sort()).toEqual(
-      [...AUTHENTICATED_POST_FUNCTION_NAMES, ...WORKER_FUNCTION_NAMES, ...PREMIERE_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES].sort(),
+      [...AUTHENTICATED_POST_FUNCTION_NAMES, ...WORKER_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES].sort(),
     );
     for (const name of [
       "cmsGetAuthorProfile",
@@ -484,11 +483,7 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     expect(workflow).not.toContain("rollback_without_staff_site:");
   });
 
-  it("probes desktop and studio pairing methods without creating codes or requiring enabled features", async () => {
-    expect(PREMIERE_FUNCTION_NAMES).toEqual([
-      "cmsStartPremierePairing", "cmsApprovePremierePairing", "cmsPollPremierePairing",
-      "cmsPremiereRequest", "cmsRevokePremiereSession",
-    ]);
+  it("probes studio pairing methods without creating codes or requiring enabled features", async () => {
     const requests = [];
     await runCmsFunctionSmoke({
       request: async (url, init = {}) => {
@@ -497,7 +492,7 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
       },
     });
     expect(DEVICE_PAIRING_FUNCTION_NAMES).toEqual(["cmsPairLiveProductionDevice"]);
-    for (const name of [...PREMIERE_FUNCTION_NAMES, ...DEVICE_PAIRING_FUNCTION_NAMES]) {
+    for (const name of DEVICE_PAIRING_FUNCTION_NAMES) {
       expect(AUTHENTICATED_POST_FUNCTION_NAMES).not.toContain(name);
       const probes = requests.filter(({ url }) => new URL(url).pathname === `/${name}`);
       expect(probes).toEqual([

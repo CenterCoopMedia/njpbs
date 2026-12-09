@@ -126,7 +126,6 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
       "infrastructure/billing-kill-switch/package.json",
       "infrastructure/boardwalk-s3/claim-probe/package.json",
       "package.json",
-      "premiere-boardwalk-panel/package.json",
       "preview-renderer/package.json",
       "publisher/package.json",
       "site/package.json",

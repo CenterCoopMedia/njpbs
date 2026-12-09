@@ -41,7 +41,6 @@ describe("Admin performance instrumentation", () => {
 
     await preloadInitialRoute("/content/pages/home/edit", {
       accountSettings: async () => undefined,
-      premiereConnect: async () => undefined,
       accountProfile: async () => undefined,
       authorProfiles: async () => undefined,
       adminSettings: async () => undefined,

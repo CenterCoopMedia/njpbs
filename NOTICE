@@ -30,7 +30,6 @@ subject to any separate third-party license.
   and infrastructure/boardwalk-transcription-worker/fixtures/alignment-english.wav:
   generated video and audio fixtures.
 - packages/content-core/src/nj-decides-flag.svg: NJ Decides artwork.
-- premiere-boardwalk-panel/icons/: panel artwork.
 - site/public/brand/: logos, photos and artwork.
 - site/public/favicon.png and site/public/og-default.png: brand images.
 - site/public/hero/: placeholder artwork.

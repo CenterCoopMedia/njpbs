@@ -21,7 +21,6 @@ export const ROUTE_PATHS = {
   adminSettings: "/admin/settings",
   adminCosts: "/admin/settings/costs",
   accountSettings: "/account/settings",
-  premiereConnect: "/premiere/connect",
   accountProfile: "/account/profile",
   dashboard: "/",
   legacyDashboard: "/dashboard",
@@ -73,7 +72,6 @@ export function routeCategoryForPath(pathname: string): RouteCategory {
   if (path === ROUTE_PATHS.politicsResource) return "resources";
   if (path === ROUTE_PATHS.liveProduction || path === ROUTE_PATHS.liveProductionStudio) return "live-production";
   if (path === ROUTE_PATHS.accountSettings) return "account-settings";
-  if (path === ROUTE_PATHS.premiereConnect) return "premiere-connect";
   if (path === ROUTE_PATHS.accountProfile) return "account-profile";
   if (path === ROUTE_PATHS.authorProfiles) return "author-profiles";
   if (path === ROUTE_PATHS.adminCosts) return "costs";

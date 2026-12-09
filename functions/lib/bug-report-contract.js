@@ -2,7 +2,6 @@
 
 const { reportProgress, pullLinksForRepository } = require("./bug-report-progress");
 const { nudgeForReporter } = require("./bug-report-nudge");
-const { normalizePremiereReportContext } = require("./premiere-report-contract");
 
 // Pure contract for the staff-reported incident workflow (#457). This module
 // accepts only the fields the report dialog is allowed to collect, redacts them
@@ -698,21 +697,7 @@ function composeBugReport(input, context) {
   }
   const reporter = normalizeReporter(trusted.reporter);
   const nowIso = normalizeNow(trusted.nowIso);
-  const native = trusted.native;
-  if (native && (native.source !== "premiere" || !["manual", "automatic"].includes(native.mode))) {
-    throw new BugReportContractError("Native report source is invalid");
-  }
-  const client = native
-    ? {
-        native: { source: "premiere", mode: native.mode, ...normalizePremiereReportContext(native.context) },
-      }
-    : normalizeClientContext(submission.clientContext);
-  if (
-    native &&
-    (submission.clientContext !== undefined || submission.route != null || submission.affectedRecord != null)
-  ) {
-    throw new BugReportContractError("Native reports cannot include browser or asset context");
-  }
+  const client = normalizeClientContext(submission.clientContext);
   const deploymentEnvironment = requireVocabulary(
     trusted.deploymentEnvironment,
     BUG_REPORT_DEPLOYMENT_ENVIRONMENTS,
@@ -727,21 +712,10 @@ function composeBugReport(input, context) {
     maxBytes: 2_000,
     required: true,
   });
-  if (category !== undefined && (native ? utf8Bytes(happened) : happened.length) < 10) {
+  if (category !== undefined && happened.length < 10) {
     throw new BugReportContractError("Describe what happened in at least 10 characters");
   }
   const resolution = defaultActionableResolution();
-  if (native) {
-    resolution.immediateSafeAction =
-      "Keep the current Premiere project open and avoid repeating the failed operation until its result is known.";
-    resolution.recommendedResolution = [
-      "An administrator must compare the recorded Premiere, UXP, and plugin versions and safe operation events before changing code or content.",
-    ];
-    resolution.verification =
-      "No fix is verified until the reported action succeeds in Premiere on the recorded or a newer reviewed plugin build.";
-    resolution.needsAdminInput =
-      "Choose the next safe diagnostic after reviewing the native versions, panel view, and operation events.";
-  }
 
   return {
     ...(category === undefined ? {} : { category }),
@@ -771,7 +745,7 @@ function composeBugReport(input, context) {
       maxBytes: 2_000,
     }),
     consoleLogs: normalizeConsoleLogs(submission.consoleLogs),
-    route: native ? null : normalizeAdminRoute(submission.route, deploymentEnvironment),
+    route: normalizeAdminRoute(submission.route, deploymentEnvironment),
     affectedRecord: normalizeAffectedRecord(submission.affectedRecord),
     reporter,
     evidence: { screenshot: null },

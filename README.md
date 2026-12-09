@@ -20,7 +20,6 @@ publishing services, and related development tools.
 - `tests/`: Root test suites for Firebase rules, functions, preflight and Workers.
 - `crawl-worker/`: Disabled-by-default Worker that extracts pages from the public site.
 - `agents/`: Studio connector for vMix and its Windows packaging.
-- `premiere-boardwalk-panel/`: Premiere Pro panel for the shared video library.
 - `ops/`: WordPress packages and a read-only route probe.
 - `config/`: Configuration input contracts and deployment settings.
 - `deploy/`: systemd units for the preview serializer.

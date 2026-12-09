@@ -165,33 +165,6 @@ beforeEach(() => {
 describe("admin destination memory", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each([
-    { pathname: "/premiere/connect", stored: '{"uid":"user","path":"/premiere/connect?from=panel&mode=review#review"}' },
-    { pathname: "/premiere/connect/", stored: '{"uid":"user","path":"/premiere/connect/?from=panel&mode=review#review"}' },
-    { pathname: "/Premiere/Connect", stored: '{"uid":"user","path":"/Premiere/Connect?from=panel&mode=review#review"}' },
-  ])("strips the code at $pathname from the router and never records it in the destination memory", async ({ pathname, stored }) => {
-    const store = vi.spyOn(Storage.prototype, "setItem");
-    const { router } = bootAt(shellFor(adminPrincipal), {
-      pathname, search: "?from=panel&code=kxqr7m2p&mode=review",
-      hash: "#review", state: { from: "staff-route" },
-    });
-
-    expect(await screen.findByLabelText("Connection code")).toHaveValue("KXQR-7M2P");
-    await waitFor(() => {
-      expect(router.state.location).toMatchObject({
-        pathname, search: "?from=panel&mode=review",
-        hash: "#review", state: { from: "staff-route" },
-      });
-      expect(sessionStorage.getItem(ADMIN_DESTINATION_KEY)).toBe(stored);
-    });
-    expect(router.state.historyAction).toBe("REPLACE");
-    const destinations = store.mock.calls.filter(([key]) => key === ADMIN_DESTINATION_KEY);
-    expect(destinations.length).toBeGreaterThan(0);
-    for (const [, record] of destinations) {
-      expect(record).toBe(stored);
-    }
-  });
-
   it("records the destination on every navigation", async () => {
     const { router } = bootAt(shellFor(adminPrincipal), "/");
     await waitFor(() =>

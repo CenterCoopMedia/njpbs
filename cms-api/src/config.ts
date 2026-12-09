@@ -21,15 +21,13 @@ export type RateClass =
   | "worker"
   | "accountRequest"
   | "accountRecovery"
-  | "desktopPairingStart"
-  | "desktopPairingPoll"
-  | "desktop";
+  | "desktopPairingPoll";
 
 export interface EndpointPolicy {
   contentType: "json" | "multipart";
   maxBytes: number;
   rateClass: RateClass;
-  auth?: "anonymous" | "worker" | "desktop-pairing" | "desktop" | "github-oidc";
+  auth?: "anonymous" | "worker" | "desktop-pairing" | "github-oidc";
 }
 
 const KIB = 1024;
@@ -46,21 +44,6 @@ export const ENDPOINTS = Object.freeze({
   cmsCuezConfirmImport: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
   cmsCuezRetry: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
   cmsCuezReconcile: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
-  cmsStartPremierePairing: {
-    contentType: "json",
-    maxBytes: 2 * KIB,
-    rateClass: "desktopPairingStart",
-    auth: "desktop-pairing",
-  },
-  cmsApprovePremierePairing: { contentType: "json", maxBytes: 2 * KIB, rateClass: "mutation" },
-  cmsPollPremierePairing: {
-    contentType: "json",
-    maxBytes: 2 * KIB,
-    rateClass: "desktopPairingPoll",
-    auth: "desktop-pairing",
-  },
-  cmsPremiereRequest: { contentType: "json", maxBytes: 96 * KIB, rateClass: "desktop", auth: "desktop" },
-  cmsRevokePremiereSession: { contentType: "json", maxBytes: 2 * KIB, rateClass: "desktop", auth: "desktop" },
   cmsGetAnalytics: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
   cmsCollectBoardwalkUsage: { contentType: "json", maxBytes: 8 * KIB, rateClass: "usage" },
   cmsGetBoardwalkUsage: { contentType: "json", maxBytes: 2 * KIB, rateClass: "usageReport" },
@@ -285,19 +268,9 @@ export const RATE_POLICIES = Object.freeze({
     actor: { capacity: 120, refillPerSecond: 4 },
     ip: { capacity: 480, refillPerSecond: 16 },
   },
-  desktopPairingStart: {
-    actor: { capacity: 5, refillPerSecond: 1 / 60 },
-    ip: { capacity: 5, refillPerSecond: 1 / 60 },
-  },
   desktopPairingPoll: {
     actor: { capacity: 60, refillPerSecond: 1 },
     ip: { capacity: 60, refillPerSecond: 1 },
-  },
-  // The Function verifies the opaque session and applies per-account operation
-  // limits. The edge bounds anonymous work before consulting that session store.
-  desktop: {
-    actor: { capacity: 120, refillPerSecond: 4 },
-    ip: { capacity: 480, refillPerSecond: 16 },
   },
   // Page loads need a larger burst than individual CMS reads because each
   // private asset is admitted separately. These buckets do not spend CMS quota.

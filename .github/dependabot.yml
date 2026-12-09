@@ -20,7 +20,6 @@ updates:
       - /functions
       - /infrastructure/billing-kill-switch
       - /infrastructure/boardwalk-s3/claim-probe
-      - /premiere-boardwalk-panel
       - /preview-renderer
       - /publisher
       - /site

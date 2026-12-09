@@ -1,7 +1,6 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import admin from "../helpers/firebase-admin.js";
-import desktop from "../../functions/lib/premiere-desktop-session.js";
 import auth from "../../functions/lib/auth.js";
 import content from "../../functions/get-content.js";
 import library from "../../functions/list-content.js";
@@ -186,10 +185,6 @@ describe("tier readers through real Auth and Firestore", () => {
     await signIn(false);
     expect((await call(content.createCmsGetContentHandler(), { collection: "cmsPosts", id: "other-draft" })).statusCode).toBe(403);
     await expect(auth.requireSuperAdmin({ headers: { authorization: `Bearer ${token}` } })).rejects.toMatchObject({ status: 403 });
-    const current = await auth.requireAuth({ headers: { authorization: `Bearer ${token}` } });
-    const sessions = desktop.createDesktopSessions({ firestore: database, auth: admin.auth() });
-    // One second later, because this fixture can sign in during the account's revocation second.
-    await expect(sessions.activeActor(uid, current.authTime + 1)).rejects.toMatchObject({ status: 403 });
     const staff = staffAccess.createStaffAccessHandlers({
       firestore: database,
       verifyAppCheckTokenFn: async () => true,

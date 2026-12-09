@@ -21,7 +21,6 @@ function preloaders(): {
     adminSettings: vi.fn(async () => undefined),
     costs: vi.fn(async () => undefined),
     accountSettings: vi.fn(async () => undefined),
-    premiereConnect: vi.fn(async () => undefined),
     accountProfile: vi.fn(async () => undefined),
     authorProfiles: vi.fn(async () => undefined),
     activity: vi.fn(async () => undefined),
@@ -84,7 +83,6 @@ describe("initial Admin route preload", () => {
   it.each([
     ["/", "dashboard"],
     ["/cuez-storydesk", "cuez"],
-    ["/premiere/connect", "premiereConnect"],
     ["/dashboard", "dashboard"],
     ["/activity", "activity"],
     ["/media", "media"],

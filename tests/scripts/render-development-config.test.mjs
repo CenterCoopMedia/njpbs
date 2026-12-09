@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, cpSync, rmSync, symlinkSync, lstatSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, rmSync, symlinkSync, lstatSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
@@ -425,27 +425,6 @@ test("production rendering protects unselected development hosts and their regex
   assert.equal(renderDevelopmentText(text, ["CMS_PRODUCTION_API_ORIGIN"], inputs),
     'https://api.fixture.test https://dev-api.example.org api\\.fixture\\.test dev-api\\.example\\.org api.fixture.test.other');
 });
-
-test("panel release builds refuse templates while test artifacts cannot claim release evidence", () => fixture(directory => {
-  const panel = join(directory, "premiere-boardwalk-panel");
-  cpSync(join(root, "premiere-boardwalk-panel"), panel, { recursive: true,
-    filter: source => !source.split(/[\\/]/).some(part => ["node_modules", "dist", "dist-local"].includes(part)) });
-  for (const name of ["site/src/styles/design-tokens.css", "admin/public/brand/njpbs-horizontal-white.svg"]) {
-    mkdirSync(dirname(join(directory, name)), { recursive: true }); copyFileSync(join(root, name), join(directory, name));
-  }
-  symlinkSync(join(root, "premiere-boardwalk-panel/node_modules"), join(panel, "node_modules"));
-  git(directory, "add", "."); git(directory, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "Panel fixture");
-  const run = args => spawnSync(process.execPath, [join(panel, "build.cjs"), ...args], {
-    cwd: directory, env: { PATH: process.env.PATH }, encoding: "utf8", timeout: 5000 });
-  const unrendered = run([]); assert.equal(unrendered.status, 1); assert.match(unrendered.stderr, /Render CMS_PRODUCTION_API_ORIGIN/);
-  const synthetic = run(["--test"]); assert.equal(synthetic.status, 0, synthetic.stderr);
-  const receipt = () => JSON.parse(readFileSync(join(panel, "dist/build-receipt.json"), "utf8"));
-  assert.equal(receipt().sourceRevision, null); assert.equal(receipt().testOnly, true); assert.ok(receipt().pluginId.endsWith(".test"));
-  renderDevelopmentConfig(directory, inputs);
-  const release = run([]); assert.equal(release.status, 0, release.stderr);
-  assert.equal(receipt().sourceRevision, git(directory, "rev-parse", "HEAD").trim()); assert.equal(receipt().testOnly, false);
-  assert.ok(readFileSync(join(panel, "dist/index.js"), "utf8").includes(inputs.CMS_PRODUCTION_API_ORIGIN));
-}));
 
 test("renderer or manifest source changes invalidate every component and Worker upload fingerprint", async () => {
   const { fingerprintInputs } = await import("../../scripts/lib/cms-component-receipt.mjs");

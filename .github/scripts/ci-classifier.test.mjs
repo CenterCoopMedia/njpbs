@@ -190,10 +190,6 @@ describe("CI path classifier", () => {
       gates(true, false, false, false),
     );
     assert.deepEqual(
-      classifyPath("premiere-boardwalk-panel/README.md"),
-      gates(true, false, false, false),
-    );
-    assert.deepEqual(
       classifyPath("admin/README.md"),
       gates(true, false, false, false),
     );
@@ -252,12 +248,9 @@ describe("CI path classifier", () => {
     assert.deepEqual(classifyPath("crawl-worker/test/fixtures/README.md"), gates(true, false, false, false));
   });
 
-  it("runs desktop panel contracts and build in the Firebase consumer", () => {
-    for (const path of ["manifest.json", "index.js", "index.html", "package-lock.json", "tests/transfer.test.cjs"]) {
-      assert.deepEqual(classifyPath(`premiere-boardwalk-panel/${path}`), gates(false, false, false, true));
-    }
-    assert.deepEqual(classifyPath("site/src/styles/design-tokens.css"), gates(false, true, true, true));
-    assert.deepEqual(classifyPath("admin/public/brand/njpbs-horizontal-white.svg"), gates(false, false, true, true));
+  it("runs the Site and Admin consumers for shared design tokens", () => {
+    assert.deepEqual(classifyPath("site/src/styles/design-tokens.css"), gates(false, true, true, false));
+    assert.deepEqual(classifyPath("admin/public/brand/njpbs-horizontal-white.svg"), gates(false, false, true, false));
   });
 
   it("routes public wiki and site data through the site consumer", () => {
