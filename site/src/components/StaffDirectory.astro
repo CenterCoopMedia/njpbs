@@ -15,26 +15,12 @@ interface Props {
   heroBackgroundPosition?: "center" | "top" | "bottom";
 }
 
-const {
-  staff,
-  title,
-  description,
-  heroBackgroundImage,
-  heroBackgroundPosition,
-} = Astro.props as Props;
+const { staff, title, description, heroBackgroundImage, heroBackgroundPosition } = Astro.props as Props;
 ---
 
 <section class="staff-directory">
-  <header
-    class:list={[
-      "staff-directory__hero",
-      { "cms-hero-surface": Boolean(heroBackgroundImage) },
-    ]}
-  >
-    <CmsHeroBackground
-      image={heroBackgroundImage}
-      position={heroBackgroundPosition}
-    />
+  <header class:list={["staff-directory__hero", { "cms-hero-surface": Boolean(heroBackgroundImage) }]}>
+    <CmsHeroBackground image={heroBackgroundImage} position={heroBackgroundPosition} />
     <div class="staff-directory__hero-inner">
       <div class="staff-directory__intro">
         <p class="staff-directory__kicker">People of NJ PBS</p>
@@ -53,7 +39,9 @@ const {
     ) : (
       <>
         <div class="staff-directory__section-head">
-          <p>{staff.length} {staff.length === 1 ? "profile" : "profiles"}</p>
+          <p>
+            {staff.length} {staff.length === 1 ? "profile" : "profiles"}
+          </p>
           <span aria-hidden="true"></span>
         </div>
         <ul class="staff-grid">
@@ -83,23 +71,22 @@ const {
                     <span class="staff-card__name" role="heading" aria-level="2">
                       {person.displayName}
                     </span>
-                    {person.jobTitle && (
-                      <span class="staff-card__title">{person.jobTitle}</span>
-                    )}
+                    {person.jobTitle && <span class="staff-card__title">{person.jobTitle}</span>}
                     <span class="staff-card__action">
-                      {person.profilePageReady === false ? "Profile publishing" : <>View profile <span aria-hidden="true">→</span></>}
+                      {person.profilePageReady === false ? (
+                        "Profile publishing"
+                      ) : (
+                        <>
+                          View profile <span aria-hidden="true">→</span>
+                        </>
+                      )}
                     </span>
                   </span>
                 </a>
 
-                {person.photo?.credit && (
-                  <p class="staff-card__credit">Photo: {person.photo.credit}</p>
-                )}
+                {person.photo?.credit && <p class="staff-card__credit">Photo: {person.photo.credit}</p>}
                 {person.bio && <p class="staff-card__bio">{person.bio}</p>}
-                <AuthorSocialLinks
-                  displayName={person.displayName}
-                  links={person.links}
-                />
+                <AuthorSocialLinks displayName={person.displayName} links={person.links} />
               </article>
             </li>
           ))}
@@ -120,16 +107,8 @@ const {
     overflow: hidden;
     border-bottom: 1px solid var(--line);
     background:
-      radial-gradient(
-        70% 140% at 82% -15%,
-        rgba(77, 94, 232, 0.42),
-        transparent 62%
-      ),
-      radial-gradient(
-        70% 110% at 8% 118%,
-        rgba(0, 172, 0, 0.14),
-        transparent 67%
-      ),
+      radial-gradient(70% 140% at 82% -15%, rgba(77, 94, 232, 0.42), transparent 62%),
+      radial-gradient(70% 110% at 8% 118%, rgba(0, 172, 0, 0.14), transparent 67%),
       linear-gradient(145deg, var(--bg-1), var(--bg-0));
   }
 
@@ -148,8 +127,7 @@ const {
   .staff-directory__hero-inner {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(3.5rem, 8vw, 7.5rem) var(--gutter)
-      clamp(3rem, 6vw, 5rem);
+    padding: clamp(3.5rem, 8vw, 7.5rem) var(--gutter) clamp(3rem, 6vw, 5rem);
   }
 
   .staff-directory__kicker,
@@ -181,8 +159,7 @@ const {
   .staff-directory__body {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(2.5rem, 6vw, 5rem) var(--gutter)
-      clamp(4rem, 8vw, 7rem);
+    padding: clamp(2.5rem, 6vw, 5rem) var(--gutter) clamp(4rem, 8vw, 7rem);
   }
 
   .staff-directory__section-head {
@@ -204,21 +181,12 @@ const {
   .staff-directory__section-head span {
     flex: 1;
     height: 1px;
-    background:
-      linear-gradient(
-        90deg,
-        var(--pbs-blue-bright),
-        rgba(0, 172, 0, 0.55),
-        transparent
-      );
+    background: linear-gradient(90deg, var(--pbs-blue-bright), rgba(0, 172, 0, 0.55), transparent);
   }
 
   .staff-grid {
     display: grid;
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(100%, 18rem), 1fr)
-    );
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
     gap: clamp(1rem, 2.5vw, 1.5rem);
     margin: 0;
     padding: 0;
@@ -236,9 +204,7 @@ const {
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius-accent);
-    background:
-      linear-gradient(155deg, rgba(255, 255, 255, 0.055), transparent 42%),
-      var(--color-surface-panel);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.055), transparent 42%), var(--color-surface-panel);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
       0 18px 44px rgba(0, 0, 0, 0.2);
@@ -284,25 +250,15 @@ const {
     aspect-ratio: 1;
     overflow: hidden;
     background:
-      radial-gradient(
-        90% 90% at 70% 15%,
-        rgba(77, 94, 232, 0.52),
-        transparent 60%
-      ),
-      radial-gradient(
-        90% 90% at 10% 100%,
-        rgba(0, 172, 0, 0.18),
-        transparent 68%
-      ),
-      var(--color-surface-elevated);
+      radial-gradient(90% 90% at 70% 15%, rgba(77, 94, 232, 0.52), transparent 60%),
+      radial-gradient(90% 90% at 10% 100%, rgba(0, 172, 0, 0.18), transparent 68%), var(--color-surface-elevated);
   }
 
   .staff-card__portrait img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--motion-duration-emphasis)
-      var(--motion-ease-standard);
+    transition: transform var(--motion-duration-emphasis) var(--motion-ease-standard);
   }
 
   .staff-card:hover .staff-card__portrait img {
@@ -383,9 +339,7 @@ const {
     padding: clamp(1.5rem, 4vw, 2.5rem);
     border: 1px solid var(--line);
     border-radius: var(--radius-accent);
-    background:
-      linear-gradient(145deg, rgba(77, 94, 232, 0.12), transparent 58%),
-      var(--color-surface-panel);
+    background: linear-gradient(145deg, rgba(77, 94, 232, 0.12), transparent 58%), var(--color-surface-panel);
   }
 
   .staff-directory__empty h2 {

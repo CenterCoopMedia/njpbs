@@ -6,6 +6,14 @@ export function getStaticPaths() {
   return publicRootRoutesEnabled(process.env) ? [{ params: { index: undefined } }] : [];
 }
 ---
-<PublicSiteLayout preview={false} title="Programs have moved" description="Find NJ PBS programs." canonicalPath="/programs/" noindex metaRefreshTo="/programs/">
+
+<PublicSiteLayout
+  preview={false}
+  title="Programs have moved"
+  description="Find NJ PBS programs."
+  canonicalPath="/programs/"
+  noindex
+  metaRefreshTo="/programs/"
+>
   <PermanentRedirect to="/programs/" label="Browse programs" />
 </PublicSiteLayout>

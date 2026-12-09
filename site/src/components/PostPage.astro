@@ -25,14 +25,8 @@ import "../../../packages/content-core/src/component-blocks.css";
 import { getCollection, type CollectionEntry } from "astro:content";
 import { getImage } from "astro:assets";
 import { renderContentGroups } from "../../../packages/content-core/src/content-row-render";
-import {
-  generatedHeadingLevelAt,
-  renderBlock,
-} from "../../../packages/content-core/src/content-render";
-import {
-  resolveCmsPostAssets,
-  responsiveImageKey,
-} from "../lib/cms-responsive-image";
+import { generatedHeadingLevelAt, renderBlock } from "../../../packages/content-core/src/content-render";
+import { resolveCmsPostAssets, responsiveImageKey } from "../lib/cms-responsive-image";
 import { choosePostLayout, postEyebrow } from "../lib/post-layout";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postPrintVideoUrls } from "../lib/post-print-videos";
@@ -64,19 +58,17 @@ interface Props {
 
 const { entry, credits, canonicalUrl } = Astro.props as Props;
 const post = entry.data;
-const settings = Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map(item => item.data);
+const settings =
+  Astro.locals.cmsRender?.content.settings ?? (await getCollection("cmsPublicSiteChrome")).map((item) => item.data);
 const layout = choosePostLayout(post);
 const eyebrow = postEyebrow(post.categories, post.tags);
 const categories = publicPostCategories(post.categories);
 const tags = publicPostTopics(post.tags);
 const archive = post.spotlightArchive === true;
-const readingSections = post.publishedLayout === "reading" && !post.liveBlog && !archive
-  ? createReadingSections() : undefined;
+const readingSections =
+  post.publishedLayout === "reading" && !post.liveBlog && !archive ? createReadingSections() : undefined;
 const archiveTopicHref = (topic: string) => `${SPOTLIGHT_ARCHIVE_SEARCH_PATH}?${new URLSearchParams({ topic })}`;
-const responsiveAssets = await resolveCmsPostAssets(
-  post.blocks,
-  post.assets,
-);
+const responsiveAssets = await resolveCmsPostAssets(post.blocks, post.assets);
 const videoLead = post.leadMedia && post.leadMedia.kind !== "image";
 const hero = videoLead ? null : post.heroImage;
 const imageLoading = createPageImageLoading();
@@ -85,51 +77,62 @@ const heroLoading = imageLoading(hero, "lcp");
 // alternative text written for it is treated the same way rather than having the
 // headline repeated into it, which a screen reader has already just read.
 const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
-const recordCards = renderRecordCards(Astro.locals.cmsRender, Astro.locals.cmsRender
-  ? []
-  : (await getCollection("cmsRecordCards")).map(item => item.data));
+const recordCards = renderRecordCards(
+  Astro.locals.cmsRender,
+  Astro.locals.cmsRender ? [] : (await getCollection("cmsRecordCards")).map((item) => item.data),
+);
 const sponsors = sponsorCardsFromRecordCards(recordCards);
 const resolveDataFigure = renderDatasetFigures(post.datasetFigures);
 const { body: authoredBody, sidebar: authoredSidebar } = splitLiveBlogBlocks(post.blocks, Boolean(post.liveBlog));
 const hideSidebar = post.postSidebar?.enabled === false;
 const sidebarBlocks = hideSidebar ? [] : authoredSidebar;
-const composition = storyCtaComposition(authoredBody, settings, { liveBlog: Boolean(post.liveBlog), optOut: archive || post.disableStoryCtas });
+const composition = storyCtaComposition(authoredBody, settings, {
+  liveBlog: Boolean(post.liveBlog),
+  optOut: archive || post.disableStoryCtas,
+});
 const bodyBlocks = composition.body;
-const reserveReaderTextSize = (post.liveBlog?.updates.length ?? 0) > 0
-  || postHasReadingCopy([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
+const reserveReaderTextSize =
+  (post.liveBlog?.updates.length ?? 0) > 0 ||
+  postHasReadingCopy([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
 const underwriting = await postUnderwriting(Astro.locals, post);
 const underwritingRail = underwriting.rail.length > 0;
-const printVideoUrls = postPrintVideoUrls(post.leadMedia, [...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
-const newsletters = await newsletterSignupResolution([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates], getImage, recordCards);
-const renderGroups = (blocks: typeof post.blocks) => renderContentGroups(blocks, (block, index) => ({
-  generatedHeadingLevel: generatedHeadingLevelAt(blocks, index),
-  html: renderBlock(block, {
-    allowBios: true,
-    showImageCredits: true,
-    sponsors,
-    resolveDataFigure,
-    resolveAsset: (assetId, placement) =>
-      responsiveAssets.get(responsiveImageKey(assetId, placement)) ?? newsletters.images.get(assetId) ?? null,
-    resolveNewsletter: id => newsletters.cards.get(id) ?? null,
-    externalLinksNewTab: true,
+const printVideoUrls = postPrintVideoUrls(post.leadMedia, [
+  ...bodyBlocks,
+  ...sidebarBlocks,
+  ...composition.afterUpdates,
+]);
+const newsletters = await newsletterSignupResolution(
+  [...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates],
+  getImage,
+  recordCards,
+);
+const renderGroups = (blocks: typeof post.blocks) =>
+  renderContentGroups(blocks, (block, index) => ({
     generatedHeadingLevel: generatedHeadingLevelAt(blocks, index),
-    sectionHeadingId: blocks === bodyBlocks ? readingSections?.addHeading : undefined,
-    videoPlaceholder: isPrivatePreviewRender(Astro.locals.cmsRender),
-    publicElectionResults: !isPrivatePreviewRender(Astro.locals.cmsRender),
-  }),
-}));
+    html: renderBlock(block, {
+      allowBios: true,
+      showImageCredits: true,
+      sponsors,
+      resolveDataFigure,
+      resolveAsset: (assetId, placement) =>
+        responsiveAssets.get(responsiveImageKey(assetId, placement)) ?? newsletters.images.get(assetId) ?? null,
+      resolveNewsletter: (id) => newsletters.cards.get(id) ?? null,
+      externalLinksNewTab: true,
+      generatedHeadingLevel: generatedHeadingLevelAt(blocks, index),
+      sectionHeadingId: blocks === bodyBlocks ? readingSections?.addHeading : undefined,
+      videoPlaceholder: isPrivatePreviewRender(Astro.locals.cmsRender),
+      publicElectionResults: !isPrivatePreviewRender(Astro.locals.cmsRender),
+    }),
+  }));
 const publicGroups = groupLinkCardDirectories(renderGroups(bodyBlocks));
 const afterUpdateGroups = renderGroups(composition.afterUpdates);
-const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filter(group => cmsBlockGroupHasContent(group, recordCards)));
+const sidebarGroups = groupLinkCardDirectories(
+  renderGroups(sidebarBlocks).filter((group) => cmsBlockGroupHasContent(group, recordCards)),
+);
 ---
 
 <article class={`post post--${layout}`} data-layout={layout}>
-  <header
-    class:list={[
-      "post-masthead", "branded-masthead",
-      { "cms-hero-surface": Boolean(post.heroBackgroundImage) },
-    ]}
-  >
+  <header class:list={["post-masthead", "branded-masthead", { "cms-hero-surface": Boolean(post.heroBackgroundImage) }]}>
     <CmsHeroBackground
       image={post.heroBackgroundImage}
       imageLoading={imageLoading}
@@ -146,8 +149,15 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
             </>
           )}
         </p>
-        {archive ? <p><a href={SPOTLIGHT_ARCHIVE_SEARCH_PATH} data-pagefind-filter="archive" data-pagefind-meta="archive">{SPOTLIGHT_ARCHIVE_LABEL}</a></p>
-          : <PostPublication spotlightNews={post.spotlightNews} coverageLabelId={post.coverageLabelId} />}
+        {archive ? (
+          <p>
+            <a href={SPOTLIGHT_ARCHIVE_SEARCH_PATH} data-pagefind-filter="archive" data-pagefind-meta="archive">
+              {SPOTLIGHT_ARCHIVE_LABEL}
+            </a>
+          </p>
+        ) : (
+          <PostPublication spotlightNews={post.spotlightNews} coverageLabelId={post.coverageLabelId} />
+        )}
         <h1>{post.title}</h1>
         {post.summary && <p class="post-head__summary">{post.summary}</p>}
         <PostByline
@@ -164,19 +174,15 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
       {hero ? (
         <figure class="post-hero">
           <div class="post-hero__frame">
-            <img
-              src={hero.url}
-              width={hero.width}
-              height={hero.height}
-              alt={heroAlt}
-              {...heroLoading}
-            />
+            <img src={hero.url} width={hero.width} height={hero.height} alt={heroAlt} {...heroLoading} />
             <span class="post-hero__wash" aria-hidden="true"></span>
           </div>
           <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
         </figure>
       ) : videoLead ? (
-        <div class="post-hero post-hero--video"><PostLeadPlayer post={post} /></div>
+        <div class="post-hero post-hero--video">
+          <PostLeadPlayer post={post} />
+        </div>
       ) : (
         <div class="post-masthead__signal branded-signal" aria-hidden="true">
           <span></span>
@@ -191,37 +197,84 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
 
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
-  <div class:list={["post-content", { "post-content--full-width-updates": post.liveBlog && hideSidebar, "post-content--underwriting-rail": underwritingRail }]}>
-    {underwritingRail && <div class="post-underwriting-rail"><UnderwritingSlot placements={underwriting.rail} variant="rail" /></div>}
+  <div
+    class:list={[
+      "post-content",
+      {
+        "post-content--full-width-updates": post.liveBlog && hideSidebar,
+        "post-content--underwriting-rail": underwritingRail,
+      },
+    ]}
+  >
+    {underwritingRail && (
+      <div class="post-underwriting-rail">
+        <UnderwritingSlot placements={underwriting.rail} variant="rail" />
+      </div>
+    )}
     <div class:list={["post-body", { "reading-body": Boolean(readingSections) }]}>
       <Fragment set:html={readingSections?.renderIndex() ?? ""} />
-      {publicGroups.map((item) => item.kind === "link-card-directory" ? (
-        <LinkCardDirectory groups={item.groups} />
-      ) : (
-        <CmsBlockGroup group={item.group} cards={recordCards} />
-      ))}
+      {publicGroups.map((item) =>
+        item.kind === "link-card-directory" ? (
+          <LinkCardDirectory groups={item.groups} />
+        ) : (
+          <CmsBlockGroup group={item.group} cards={recordCards} />
+        ),
+      )}
     </div>
 
-    {post.liveBlog && (sidebarGroups.length ? <PostLiveBlogLayout>
-      <PostLiveBlog postId={post.postId} publishedAt={post.publishedAt} liveBlog={post.liveBlog} assets={post.assets} canonicalUrl={canonicalUrl} />
-      <div slot="sidebar" class="post-body">
-        {sidebarGroups.map(item => item.kind === "link-card-directory" ? (
-          <LinkCardDirectory groups={item.groups} />
-        ) : <CmsBlockGroup group={item.group} cards={recordCards} />)}
+    {post.liveBlog &&
+      (sidebarGroups.length ? (
+        <PostLiveBlogLayout>
+          <PostLiveBlog
+            postId={post.postId}
+            publishedAt={post.publishedAt}
+            liveBlog={post.liveBlog}
+            assets={post.assets}
+            canonicalUrl={canonicalUrl}
+          />
+          <div slot="sidebar" class="post-body">
+            {sidebarGroups.map((item) =>
+              item.kind === "link-card-directory" ? (
+                <LinkCardDirectory groups={item.groups} />
+              ) : (
+                <CmsBlockGroup group={item.group} cards={recordCards} />
+              ),
+            )}
+          </div>
+        </PostLiveBlogLayout>
+      ) : (
+        <PostLiveBlog
+          postId={post.postId}
+          publishedAt={post.publishedAt}
+          liveBlog={post.liveBlog}
+          assets={post.assets}
+          canonicalUrl={canonicalUrl}
+        />
+      ))}
+
+    {afterUpdateGroups.length > 0 && (
+      <div class="post-body" data-post-cta-placement="end">
+        {afterUpdateGroups.map((group) => (
+          <CmsBlockGroup group={group} cards={recordCards} />
+        ))}
       </div>
-    </PostLiveBlogLayout> : <PostLiveBlog postId={post.postId} publishedAt={post.publishedAt} liveBlog={post.liveBlog} assets={post.assets} canonicalUrl={canonicalUrl} />)}
+    )}
 
-    {afterUpdateGroups.length > 0 && <div class="post-body" data-post-cta-placement="end">
-      {afterUpdateGroups.map(group => <CmsBlockGroup group={group} cards={recordCards} />)}
-    </div>}
-
-    {underwritingRail && <div class="post-underwriting-inline"><UnderwritingSlot placements={underwriting.rail} variant="inline" /></div>}
+    {underwritingRail && (
+      <div class="post-underwriting-inline">
+        <UnderwritingSlot placements={underwriting.rail} variant="inline" />
+      </div>
+    )}
 
     <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
 
     {printVideoUrls.length > 0 && (
       <ul class="post-print-videos" data-pagefind-ignore>
-        {printVideoUrls.map(url => <li>Video: <a href={url}>{url}</a></li>)}
+        {printVideoUrls.map((url) => (
+          <li>
+            Video: <a href={url}>{url}</a>
+          </li>
+        ))}
       </ul>
     )}
 
@@ -233,7 +286,11 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
             <h2>Categories</h2>
             <ul>
               {categories.map((category) => (
-                <li data-pagefind-filter={archive ? "archive-topic" : undefined}><a href={archive ? archiveTopicHref(category) : postIndexFilterHref("category", category)}>{category}</a></li>
+                <li data-pagefind-filter={archive ? "archive-topic" : undefined}>
+                  <a href={archive ? archiveTopicHref(category) : postIndexFilterHref("category", category)}>
+                    {category}
+                  </a>
+                </li>
               ))}
             </ul>
           </>
@@ -243,7 +300,9 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
             <h2>Tags</h2>
             <ul>
               {tags.map((tag) => (
-                <li data-pagefind-filter={archive ? "archive-topic" : undefined}><a href={archive ? archiveTopicHref(tag) : postIndexFilterHref("tag", tag)}>{tag}</a></li>
+                <li data-pagefind-filter={archive ? "archive-topic" : undefined}>
+                  <a href={archive ? archiveTopicHref(tag) : postIndexFilterHref("tag", tag)}>{tag}</a>
+                </li>
               ))}
             </ul>
           </>
@@ -312,8 +371,7 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
   .post-head__eyebrow-separator {
     width: 1.7rem;
     height: 2px;
-    background:
-      linear-gradient(90deg, var(--pbs-blue-bright), var(--color-nj-green));
+    background: linear-gradient(90deg, var(--pbs-blue-bright), var(--color-nj-green));
   }
 
   .post-head h1 {
@@ -394,8 +452,7 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
     justify-content: start;
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(2rem, 3vw, 3.5rem) var(--gutter)
-      clamp(4rem, 9vw, 8rem);
+    padding: clamp(2rem, 3vw, 3.5rem) var(--gutter) clamp(4rem, 9vw, 8rem);
   }
 
   .post-underwriting-rail {
@@ -409,7 +466,8 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
       column-gap: clamp(2rem, 4vw, 4rem);
     }
 
-    .post-content--underwriting-rail:has(> .post-underwriting-rail > .underwriting:not([hidden])) > :not(.post-underwriting-rail) {
+    .post-content--underwriting-rail:has(> .post-underwriting-rail > .underwriting:not([hidden]))
+      > :not(.post-underwriting-rail) {
       grid-column: 1;
     }
 
@@ -454,7 +512,8 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
     color: inherit;
   }
 
-  .post-body > :is(
+  .post-body
+    > :is(
       .cms-block--row,
       .cms-block--embed,
       .cms-block--card_grid,
@@ -575,9 +634,7 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
     padding: clamp(1rem, 3vw, 1.6rem);
     border-left: 4px solid var(--pbs-blue-bright);
     border-radius: 0 var(--radius-surface) var(--radius-surface) 0;
-    background:
-      linear-gradient(110deg, rgba(77, 94, 232, 0.11), transparent 70%),
-      var(--color-surface-panel);
+    background: linear-gradient(110deg, rgba(77, 94, 232, 0.11), transparent 70%), var(--color-surface-panel);
     color: var(--text);
     font-size: calc(clamp(1.08rem, 2vw, 1.28rem) * var(--reader-text-scale, 1));
     line-height: 1.62;
@@ -707,7 +764,6 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
       padding-right: 1rem;
       padding-left: 1rem;
     }
-
   }
 
   @media print {

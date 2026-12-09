@@ -1,7 +1,9 @@
 ---
 import type { ScheduleExport } from "../lib/schedule-export";
 
-interface Props { schedule: ScheduleExport; }
+interface Props {
+  schedule: ScheduleExport;
+}
 const { schedule } = Astro.props as Props;
 ---
 
@@ -11,7 +13,9 @@ const { schedule } = Astro.props as Props;
     href={schedule.href}
     download={schedule.filename}
     data-schedule-download-shortcut
-  >Download the schedule (PDF)</a>
+  >
+    Download the schedule (PDF)
+  </a>
   <span class="schedule-download__range">{schedule.shortRangeLabel}</span>
 </div>
 

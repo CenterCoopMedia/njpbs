@@ -14,39 +14,28 @@ interface Props {
   imageLoading?: PageImageLoading;
 }
 
-const {
-  image,
-  position = "center",
-  runtimePageId,
-  imageLoading = createPageImageLoading(),
-} = Astro.props as Props;
+const { image, position = "center", runtimePageId, imageLoading = createPageImageLoading() } = Astro.props as Props;
 const loading = imageLoading(image, "lcp");
 ---
 
-{
-  (image || runtimePageId) && (
-    <div
-      class="cms-hero-background"
-      data-cms-runtime-hero={runtimePageId}
-      aria-hidden="true"
-    >
-      {image && (
-        <>
-          <img
-            class="cms-hero-background__image"
-            src={image.url}
-            width={image.width}
-            height={image.height}
-            alt=""
-            {...loading}
-            style={`object-position: ${position};`}
-          />
-          <span class="cms-hero-background__overlay"></span>
-        </>
-      )}
-    </div>
-  )
-}
+{(image || runtimePageId) && (
+  <div class="cms-hero-background" data-cms-runtime-hero={runtimePageId} aria-hidden="true">
+    {image && (
+      <>
+        <img
+          class="cms-hero-background__image"
+          src={image.url}
+          width={image.width}
+          height={image.height}
+          alt=""
+          {...loading}
+          style={`object-position: ${position};`}
+        />
+        <span class="cms-hero-background__overlay"></span>
+      </>
+    )}
+  </div>
+)}
 
 <style is:global>
   .cms-hero-surface {

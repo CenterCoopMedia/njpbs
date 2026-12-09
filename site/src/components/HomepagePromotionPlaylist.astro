@@ -12,6 +12,7 @@ const html = renderCustomShelf(block, {
   resolveAsset: (id, placement) => assets.get(responsiveImageKey(id, placement)) ?? null,
 });
 ---
+
 {html && <div class="rail promotion-playlist" set:html={html} />}
 
 <style>

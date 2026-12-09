@@ -17,9 +17,7 @@ const endpoint = (import.meta.env.PUBLIC_REPORT_ENDPOINT ?? "").trim();
 const turnstileSitekey = (import.meta.env.PUBLIC_TURNSTILE_SITEKEY ?? "").trim();
 const reportRequired = import.meta.env.PUBLIC_REPORT_REQUIRED === "1";
 if (reportRequired && (!endpoint || !turnstileSitekey)) {
-  throw new Error(
-    "PUBLIC_REPORT_ENDPOINT and PUBLIC_TURNSTILE_SITEKEY are required for this deployment.",
-  );
+  throw new Error("PUBLIC_REPORT_ENDPOINT and PUBLIC_TURNSTILE_SITEKEY are required for this deployment.");
 }
 ---
 
@@ -35,45 +33,26 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
       <div class="report-dialog__title">
         {/* Decorative: the dialog's accessible name comes from the title below,
             so the wordmark is a brand cue, not a second announced label. */}
-        <img
-          class="report-dialog__brand"
-          src="/brand/njpbs-horizontal-white.svg"
-          alt=""
-          width="146"
-          height="40"
-        />
+        <img class="report-dialog__brand" src="/brand/njpbs-horizontal-white.svg" alt="" width="146" height="40" />
         <h2 id="report-dialog-title">Report a problem</h2>
       </div>
-      <button
-        type="button"
-        class="report-dialog__close"
-        data-dialog-close
-        aria-label="Close"
-      >
+      <button type="button" class="report-dialog__close" data-dialog-close aria-label="Close">
         <span aria-hidden="true">&times;</span>
       </button>
     </div>
 
     <p class="report-dialog__intro">
-      Found something broken, or have a suggestion? Tell us what happened and we
-      will look into it.
+      Found something broken, or have a suggestion? Tell us what happened and we will look into it.
     </p>
 
     <fieldset class="report-dialog__field report-dialog__categories">
       <legend>What kind of feedback is this?</legend>
-      {
-        CATEGORIES.map((cat, i) => (
-          <label class="report-dialog__choice">
-            <input
-              type="radio"
-              name="category"
-              value={cat.id}
-              checked={i === 0}
-            />
-            <span>{cat.label}</span>
-          </label>
-        ))
-      }
+      {CATEGORIES.map((cat, i) => (
+        <label class="report-dialog__choice">
+          <input type="radio" name="category" value={cat.id} checked={i === 0} />
+          <span>{cat.label}</span>
+        </label>
+      ))}
     </fieldset>
 
     <div class="report-dialog__field">
@@ -88,17 +67,17 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
         aria-invalid="false"
         aria-describedby="report-description-hint report-description-count"
         placeholder="Describe the issue, suggestion, or question."
-        data-report-description></textarea>
+        data-report-description
+      ></textarea>
       <div class="report-dialog__meta">
-        <span id="report-description-hint" data-report-hint>At least 10 characters.</span>
-        <span id="report-description-count" data-report-count>0 / 2000</span>
+        <span id="report-description-hint" data-report-hint>
+          At least 10 characters.
+        </span>
+        <span id="report-description-count" data-report-count>
+          0 / 2000
+        </span>
       </div>
-      <p
-        class="report-dialog__error"
-        id="report-description-error"
-        data-report-description-error
-        hidden
-      >
+      <p class="report-dialog__error" id="report-description-error" data-report-description-error hidden>
         Enter at least 10 characters.
       </p>
     </div>
@@ -116,12 +95,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
         aria-invalid="false"
         data-report-email
       />
-      <p
-        class="report-dialog__error"
-        id="report-email-error"
-        data-report-email-error
-        hidden
-      >
+      <p class="report-dialog__error" id="report-email-error" data-report-email-error hidden>
         Enter a valid email address or leave this field blank.
       </p>
     </div>
@@ -130,20 +104,18 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
         filled value means an automated submit, which we silently drop. */}
     <div class="report-dialog__hp" aria-hidden="true">
       <label for="report-website">Leave this field empty</label>
-      <input
-        type="text"
-        id="report-website"
-        name="website"
-        tabindex="-1"
-        autocomplete="off"
-        data-report-hp
-      />
+      <input type="text" id="report-website" name="website" tabindex="-1" autocomplete="off" data-report-hp />
     </div>
 
     <div data-report-turnstile></div>
 
     <p class="report-dialog__status" role="status" aria-live="polite" data-report-status></p>
-    <button type="button" class="report-dialog__btn report-dialog__btn--ghost report-dialog__retry" data-report-retry hidden>
+    <button
+      type="button"
+      class="report-dialog__btn report-dialog__btn--ghost report-dialog__retry"
+      data-report-retry
+      hidden
+    >
       Retry spam check
     </button>
 
@@ -282,8 +254,12 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
       const showRetry = retryable && turnstileRendered && Boolean(window.turnstile);
       // Automatic retries can repeat this error while someone is using its
       // recovery controls. Keep those nodes and their focus until state changes.
-      if (turnstileStatusActive && statusEl.dataset.tone === "error" &&
-          statusEl.firstChild?.textContent === message && retryEl.hidden === !showRetry) {
+      if (
+        turnstileStatusActive &&
+        statusEl.dataset.tone === "error" &&
+        statusEl.firstChild?.textContent === message &&
+        retryEl.hidden === !showRetry
+      ) {
         refreshSubmitState();
         return;
       }
@@ -357,7 +333,8 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
             // https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/
             const retryable = /^(110600|110620|200500|300\d*|600\d*)$/.test(code);
             showSpamCheckError(
-              retryable ? "We couldn't complete the spam check. Please try again."
+              retryable
+                ? "We couldn't complete the spam check. Please try again."
                 : "The spam check is unavailable right now.",
               retryable,
             );
@@ -395,9 +372,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
           // With a sitekey set, submit needs a Turnstile token, so a blocked or
           // failed script (an ad blocker, an offline edge) is a dead end. Point
           // the reporter at the email path instead of a silently disabled button.
-          showSpamCheckError(
-            "We couldn't load the spam check.",
-          );
+          showSpamCheckError("We couldn't load the spam check.");
         },
         { once: true },
       );
@@ -467,10 +442,9 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
 
     // The signed-out Boardwalk screen can attach an allowlisted service code.
     // Keep the same configured public form and its ordinary spam-check gate.
-    const requestedTrigger = document.querySelector<HTMLElement>("#main")
-      ?? document.querySelector<HTMLElement>("[data-report-open]");
-    if (window.location.hash === "#report-a-problem" && endpoint &&
-        modal.supportsModal && requestedTrigger) {
+    const requestedTrigger =
+      document.querySelector<HTMLElement>("#main") ?? document.querySelector<HTMLElement>("[data-report-open]");
+    if (window.location.hash === "#report-a-problem" && endpoint && modal.supportsModal && requestedTrigger) {
       openDialog(requestedTrigger);
     }
 
@@ -488,8 +462,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
       // automated client: the button stays disabled until dwell passes, so a
       // person cannot reach this. We show the same thank-you a person sees and
       // send nothing, so the client learns nothing about why it failed.
-      const looksAutomated =
-        hpEl.value.trim().length > 0 || !passesDwell(Date.now() - openedAt);
+      const looksAutomated = hpEl.value.trim().length > 0 || !passesDwell(Date.now() - openedAt);
       if (looksAutomated) {
         setStatus("Thanks for the report. We will look into this.", "success");
         closeTimer = window.setTimeout(closeDialog, 2000);

@@ -31,13 +31,7 @@ const heading = placement === "top" ? "Share this post" : "Share this post with 
     </summary>
     <div class="post-share__panel">
       <div class="post-share__actions" role="group" aria-label="Share options">
-        <button
-          type="button"
-          class="post-share__action"
-          title="Copy link"
-          data-post-share-copy
-          hidden
-        >
+        <button type="button" class="post-share__action" title="Copy link" data-post-share-copy hidden>
           <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
             <rect x="8" y="8" width="11" height="11" rx="2"></rect>
             <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path>
@@ -51,13 +45,7 @@ const heading = placement === "top" ? "Share this post" : "Share this post with 
           </svg>
           <span class="post-share__visually-hidden">Share by email</span>
         </a>
-        <a
-          class="post-share__action"
-          href={links.facebook}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Facebook"
-        >
+        <a class="post-share__action" href={links.facebook} target="_blank" rel="noopener noreferrer" title="Facebook">
           <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
             <path
               fill="currentColor"
@@ -67,13 +55,7 @@ const heading = placement === "top" ? "Share this post" : "Share this post with 
           </svg>
           <span class="post-share__visually-hidden">Share on Facebook (opens in new tab)</span>
         </a>
-        <a
-          class="post-share__action"
-          href={links.x}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="X"
-        >
+        <a class="post-share__action" href={links.x} target="_blank" rel="noopener noreferrer" title="X">
           <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
             <path
               fill="currentColor"
@@ -83,13 +65,7 @@ const heading = placement === "top" ? "Share this post" : "Share this post with 
           </svg>
           <span class="post-share__visually-hidden">Share on X (opens in new tab)</span>
         </a>
-        <a
-          class="post-share__action"
-          href={links.linkedin}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="LinkedIn"
-        >
+        <a class="post-share__action" href={links.linkedin} target="_blank" rel="noopener noreferrer" title="LinkedIn">
           <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
             <path
               fill="currentColor"
@@ -99,13 +75,7 @@ const heading = placement === "top" ? "Share this post" : "Share this post with 
           </svg>
           <span class="post-share__visually-hidden">Share on LinkedIn (opens in new tab)</span>
         </a>
-        <button
-          type="button"
-          class="post-share__action"
-          title="Share with device"
-          data-post-share-native
-          hidden
-        >
+        <button type="button" class="post-share__action" title="Share with device" data-post-share-native hidden>
           <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false">
             <path d="M12 16V3m-5 5 5-5 5 5"></path>
             <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path>

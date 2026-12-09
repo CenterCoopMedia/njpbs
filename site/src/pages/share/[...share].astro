@@ -23,10 +23,14 @@ export function getStaticPaths() {
         <p class="page-hero__lead">Send your work to NJ PBS for review.</p>
       </div>
     </header>
-    <div class="wrap share-page"><ShareSubmission /></div>
+    <div class="wrap share-page">
+      <ShareSubmission />
+    </div>
   </main>
 </PublicSiteLayout>
 
 <style>
-  .share-page { padding-block: clamp(2rem, 5vw, 4rem); }
+  .share-page {
+    padding-block: clamp(2rem, 5vw, 4rem);
+  }
 </style>

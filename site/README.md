@@ -1,5 +1,9 @@
 # NJ PBS site
 
+From the repository root, run `npm --prefix site run format:templates` to format
+Astro templates and fixture pages. Hosted Site CI runs the corresponding check.
+`site/.prettierignore` lists templates where formatting changes compiler output.
+
 The public website is an Astro static site. Shared rendering and content helpers
 live in `../packages/content-core`, and browser search helpers live in
 `../packages/browser-search`.

@@ -1,8 +1,5 @@
 ---
-import {
-  homepageNewsTopicHref,
-  type HomepageNewsTopic,
-} from "../lib/homepage-news-topics";
+import { homepageNewsTopicHref, type HomepageNewsTopic } from "../lib/homepage-news-topics";
 
 interface Props {
   topics: readonly HomepageNewsTopic[];
@@ -15,13 +12,11 @@ const { topics } = Astro.props as Props;
   <div class="news-topics__inner">
     <span class="news-topics__label">News</span>
     <ul class="news-topics__list">
-      {
-        topics.map((topic) => (
-          <li>
-            <a href={homepageNewsTopicHref(topic)}>{topic.label}</a>
-          </li>
-        ))
-      }
+      {topics.map((topic) => (
+        <li>
+          <a href={homepageNewsTopicHref(topic)}>{topic.label}</a>
+        </li>
+      ))}
     </ul>
   </div>
 

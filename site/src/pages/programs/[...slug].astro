@@ -35,13 +35,21 @@ export async function getStaticPaths() {
 
 const renderContext = Astro.locals.cmsRender;
 const publicRecordRender = renderContext?.content.kind === "public-record-family";
-const renderProgram = renderContext?.content.programs.find(program => program.programId === renderContext.content.target.documentId);
+const renderProgram = renderContext?.content.programs.find(
+  (program) => program.programId === renderContext.content.target.documentId,
+);
 if (renderContext && !renderProgram) throw new Error("Compiled Program target is missing");
 const privatePreview = isPrivatePreviewRender(renderContext);
-const { entry, redirectFrom } = (renderProgram ? {
-  entry: { id: renderProgram.programId, collection: "cmsPrograms", data: renderProgram },
-  ...(publicRecordRender ? { redirectFrom: Astro.params.slug === renderProgram.slug ? undefined : Astro.params.slug } : {}),
-} : Astro.props) as Props;
+const { entry, redirectFrom } = (
+  renderProgram
+    ? {
+        entry: { id: renderProgram.programId, collection: "cmsPrograms", data: renderProgram },
+        ...(publicRecordRender
+          ? { redirectFrom: Astro.params.slug === renderProgram.slug ? undefined : Astro.params.slug }
+          : {}),
+      }
+    : Astro.props
+) as Props;
 const program = entry.data;
 const canonicalPath = programPublicPath(program.slug);
 
@@ -56,13 +64,11 @@ const seriesJsonLd = redirectFrom
       site: Astro.site!,
     });
 
-const description = program.genre
-  ? `${program.title} on NJ PBS — ${program.genre}.`
-  : `${program.title} on NJ PBS.`;
+const description = program.genre ? `${program.title} on NJ PBS — ${program.genre}.` : `${program.title} on NJ PBS.`;
 ---
 
 <PublicSiteLayout
-    editTarget={{ type: "program", id: program.programId }}
+  editTarget={{ type: "program", id: program.programId }}
   title={program.title}
   description={description}
   preview={privatePreview}
@@ -70,16 +76,6 @@ const description = program.genre
   noindex={privatePreview || Boolean(redirectFrom)}
   metaRefreshTo={redirectFrom ? canonicalPath : undefined}
 >
-  {seriesJsonLd && (
-    <script
-      type="application/ld+json"
-      is:inline
-      set:html={jsonLdHtml(seriesJsonLd)}
-    />
-  )}
-  {redirectFrom ? (
-    <PermanentRedirect to={canonicalPath} label={program.title} />
-  ) : (
-    <ProgramPage entry={entry} />
-  )}
+  {seriesJsonLd && <script type="application/ld+json" is:inline set:html={jsonLdHtml(seriesJsonLd)} />}
+  {redirectFrom ? <PermanentRedirect to={canonicalPath} label={program.title} /> : <ProgramPage entry={entry} />}
 </PublicSiteLayout>

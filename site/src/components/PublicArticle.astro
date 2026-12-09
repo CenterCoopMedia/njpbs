@@ -29,39 +29,34 @@ const {
   heroBackgroundImage,
   heroBackgroundPosition,
   pageTheme,
-} =
-  Astro.props as Props;
+} = Astro.props as Props;
 const title = entry?.data.title ?? suppliedTitle;
 const description = entry?.data.description ?? suppliedDescription;
-const runtimePageId =
-  suppliedRuntimePageId ?? (entry?.id === "contact" ? "contact" : undefined);
+const runtimePageId = suppliedRuntimePageId ?? (entry?.id === "contact" ? "contact" : undefined);
 if (!title || description === undefined) {
   throw new Error("PublicArticle requires an entry or explicit title and description");
 }
 ---
 
-<article
-  class="public-article"
-  data-cms-runtime-page={runtimePageId}
->
-  {pageTheme === "nj-decides" && !runtimePageId ? <NjDecidesPageHeading title={title} description={description} /> : <header
-    class:list={[
-      "public-article__head",
-      "branded-masthead",
-      { "cms-hero-surface": Boolean(heroBackgroundImage) || Boolean(runtimePageId) },
-    ]}
-    data-cms-runtime-hero-surface={runtimePageId}
-  >
-    <CmsHeroBackground
-      image={heroBackgroundImage}
-      position={heroBackgroundPosition}
-      runtimePageId={runtimePageId}
-    />
-    <div class="public-article__head-inner">
-      <h1 data-cms-runtime-title={runtimePageId}>{title}</h1>
-      <span data-cms-runtime-description={runtimePageId}>{description}</span>
-    </div>
-  </header>}
+<article class="public-article" data-cms-runtime-page={runtimePageId}>
+  {pageTheme === "nj-decides" && !runtimePageId ? (
+    <NjDecidesPageHeading title={title} description={description} />
+  ) : (
+    <header
+      class:list={[
+        "public-article__head",
+        "branded-masthead",
+        { "cms-hero-surface": Boolean(heroBackgroundImage) || Boolean(runtimePageId) },
+      ]}
+      data-cms-runtime-hero-surface={runtimePageId}
+    >
+      <CmsHeroBackground image={heroBackgroundImage} position={heroBackgroundPosition} runtimePageId={runtimePageId} />
+      <div class="public-article__head-inner">
+        <h1 data-cms-runtime-title={runtimePageId}>{title}</h1>
+        <span data-cms-runtime-description={runtimePageId}>{description}</span>
+      </div>
+    </header>
+  )}
 
   <ReaderTextSize />
   <div class="public-article__body" data-cms-runtime-body={runtimePageId}>

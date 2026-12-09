@@ -27,8 +27,7 @@ interface Props {
   archive?: boolean;
 }
 
-const { credits, displayDate, updateShown, updatedAt, updatedDate, archive } =
-  Astro.props as Props;
+const { credits, displayDate, updateShown, updatedAt, updatedDate, archive } = Astro.props as Props;
 
 // The separator that precedes each credit, so the joined line reads as prose
 // without building it from a single interpolated string (which would have to
@@ -54,7 +53,9 @@ const hasCredits = credits.length > 0;
           <>
             {separatorBefore(index)}
             {href ? (
-              <a href={href} rel={credit.slug ? "author" : undefined}>{credit.name}</a>
+              <a href={href} rel={credit.slug ? "author" : undefined}>
+                {credit.name}
+              </a>
             ) : (
               credit.name
             )}
@@ -66,19 +67,26 @@ const hasCredits = credits.length > 0;
   {published && (
     <span class="post-byline__date">
       {hasCredits && (
-        <span class="post-byline__sep" aria-hidden="true">{" · "}</span>
+        <span class="post-byline__sep" aria-hidden="true">
+          {" · "}
+        </span>
       )}
-      {archive && "Originally published "}<time
+      {archive && "Originally published "}
+      <time
         datetime={displayDate}
         data-pagefind-filter={archive && displayDate ? `archive-year:${displayDate.slice(0, 4)}` : undefined}
         data-pagefind-meta={archive ? "archiveDate[datetime]" : undefined}
-      >{published}</time>
+      >
+        {published}
+      </time>
     </span>
   )}
   {updated && updatedAt && (
     <span class="post-byline__date">
       {(hasCredits || published) && (
-        <span class="post-byline__sep" aria-hidden="true">{" · "}</span>
+        <span class="post-byline__sep" aria-hidden="true">
+          {" · "}
+        </span>
       )}
       Updated <time datetime={updatedAt}>{updated}</time>
     </span>

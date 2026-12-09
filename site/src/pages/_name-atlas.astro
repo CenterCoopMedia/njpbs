@@ -2,6 +2,7 @@
 import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import bridge from "../internal/name-atlas/bridge.js?raw";
 ---
+
 <PublicSiteLayout
   title="An Atlas of New Jersey Names"
   description="Explore the name journeys of New Jersey’s municipalities."
@@ -26,8 +27,12 @@ import bridge from "../internal/name-atlas/bridge.js?raw";
       referrerpolicy="no-referrer"
       allow="clipboard-write 'self'"
     ></iframe>
-    <noscript><p>The interactive atlas requires JavaScript.</p></noscript>
-    <p class="name-atlas-preview__note">Initial research edition. The atlas identifies uncertain claims and includes references within each town’s story.</p>
+    <noscript>
+      <p>The interactive atlas requires JavaScript.</p>
+    </noscript>
+    <p class="name-atlas-preview__note">
+      Initial research edition. The atlas identifies uncertain claims and includes references within each town’s story.
+    </p>
   </section>
   <script is:inline set:html={bridge}></script>
 </PublicSiteLayout>

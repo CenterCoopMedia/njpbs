@@ -14,35 +14,52 @@ const nonce = Astro.locals.underwritingNonce;
 const markers = nonce ? underwritingMarkers(nonce) : undefined;
 ---
 
-{markers && placements.map(placement => {
-  return <><Fragment set:html={markers.start} /><aside
-    class:list={["underwriting", `underwriting--${variant}`]}
-    aria-label={placement.label}
-    hidden={!placement.live}
-    data-homepage-announcement-schedule
-    data-starts-at={placement.startsAt}
-    data-ends-at={placement.endsAt}
-    data-pagefind-ignore
-  >
-    {placement.labelHref
-      ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
-      : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
-    {placement.links.map(({ image: shown, className }) => <a class:list={["underwriting__link", className]} href={placement.href} rel="sponsored noopener">
-        <img
-          src={shown.url}
-          width={shown.width}
-          height={shown.height}
-          alt={shown.alt}
-          loading={!lazy && variant === "banner" && placement.live && !placement.phone ? "eager" : "lazy"}
-          fetchpriority={!lazy && variant === "banner" && placement.live && !placement.phone ? "low" : undefined}
-          decoding="async"
-        />
-      </a>)}
-  </aside><Fragment set:html={markers.end} /></>;
-})}
+{markers &&
+  placements.map((placement) => {
+    return (
+      <>
+        <Fragment set:html={markers.start} />
+        <aside
+          class:list={["underwriting", `underwriting--${variant}`]}
+          aria-label={placement.label}
+          hidden={!placement.live}
+          data-homepage-announcement-schedule
+          data-starts-at={placement.startsAt}
+          data-ends-at={placement.endsAt}
+          data-pagefind-ignore
+        >
+          {placement.labelHref ? (
+            <a class="underwriting__label" href={placement.labelHref}>
+              {placement.label}
+            </a>
+          ) : (
+            <p class="underwriting__label" aria-hidden="true">
+              {placement.label}
+            </p>
+          )}
+          {placement.links.map(({ image: shown, className }) => (
+            <a class:list={["underwriting__link", className]} href={placement.href} rel="sponsored noopener">
+              <img
+                src={shown.url}
+                width={shown.width}
+                height={shown.height}
+                alt={shown.alt}
+                loading={!lazy && variant === "banner" && placement.live && !placement.phone ? "eager" : "lazy"}
+                fetchpriority={!lazy && variant === "banner" && placement.live && !placement.phone ? "low" : undefined}
+                decoding="async"
+              />
+            </a>
+          ))}
+        </aside>
+        <Fragment set:html={markers.end} />
+      </>
+    );
+  })}
 <script>
   import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";
-  document.querySelectorAll<HTMLElement>(".underwriting[data-homepage-announcement-schedule]").forEach(mountHomepageBannerSchedule);
+  document
+    .querySelectorAll<HTMLElement>(".underwriting[data-homepage-announcement-schedule]")
+    .forEach(mountHomepageBannerSchedule);
 </script>
 
 <style>
@@ -119,7 +136,6 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
       aspect-ratio: 320 / 100;
     }
   }
-
 
   @media print {
     .underwriting {

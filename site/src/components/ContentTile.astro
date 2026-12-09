@@ -7,13 +7,7 @@
 // kind is exposed both visually (a badge) and programmatically (data-media-kind).
 //
 // The art is a neutral brand placeholder.
-import {
-  tileBadges,
-  BADGE_COLORS,
-  BADGE_ICONS,
-  TILE_MIN_TARGET_PX,
-  type ContentTileData,
-} from "../lib/content-tile";
+import { tileBadges, BADGE_COLORS, BADGE_ICONS, TILE_MIN_TARGET_PX, type ContentTileData } from "../lib/content-tile";
 
 interface Props {
   tile: ContentTileData;
@@ -27,28 +21,26 @@ const badges = tileBadges(tile);
   <span class="tile__art" aria-hidden="true"></span>
 
   <ul class="tile__badges">
-    {
-      badges.map((b) => (
-        <li
-          class={`tile__badge tile__badge--${b.tone}`}
-          style={`--badge-bg:${BADGE_COLORS[b.tone].bg};--badge-fg:${BADGE_COLORS[b.tone].fg}`}
-        >
-          <svg
-            class="tile__badge-icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            set:html={BADGE_ICONS[b.icon]}
-          />
-          <span class="tile__badge-label">{b.label}</span>
-          {b.srText && <span class="sr-only"> {b.srText}</span>}
-        </li>
-      ))
-    }
+    {badges.map((b) => (
+      <li
+        class={`tile__badge tile__badge--${b.tone}`}
+        style={`--badge-bg:${BADGE_COLORS[b.tone].bg};--badge-fg:${BADGE_COLORS[b.tone].fg}`}
+      >
+        <svg
+          class="tile__badge-icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          set:html={BADGE_ICONS[b.icon]}
+        />
+        <span class="tile__badge-label">{b.label}</span>
+        {b.srText && <span class="sr-only"> {b.srText}</span>}
+      </li>
+    ))}
   </ul>
 
   <span class="tile__title">{tile.title}</span>
@@ -68,8 +60,7 @@ const badges = tileBadges(tile);
     display: block;
     aspect-ratio: 16 / 9;
     border-radius: 8px;
-    background:
-      linear-gradient(150deg, var(--bg-2), var(--bg-1));
+    background: linear-gradient(150deg, var(--bg-2), var(--bg-1));
     border: 1px solid var(--line);
   }
   .tile:focus-visible {

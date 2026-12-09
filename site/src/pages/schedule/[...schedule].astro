@@ -14,13 +14,12 @@ export function getStaticPaths() {
 }
 
 const cmsSchedule = Astro.locals.cmsRender
-  ? renderPage(Astro.locals.cmsRender, "schedule") : await getEntry("cmsPages", "schedule");
+  ? renderPage(Astro.locals.cmsRender, "schedule")
+  : await getEntry("cmsPages", "schedule");
 const socialImageId = cmsSchedule?.data.social?.imageAssetId;
-const socialImage = socialImageId
-  ? cmsSchedule?.data.assets[socialImageId]?.url
-  : undefined;
+const socialImage = socialImageId ? cmsSchedule?.data.assets[socialImageId]?.url : undefined;
 const sealedSchedule = renderSchedule(Astro.locals.cmsRender);
-const bakedSchedule = sealedSchedule?.data ?? await loadScheduleData();
+const bakedSchedule = sealedSchedule?.data ?? (await loadScheduleData());
 const heroBackgroundImage = cmsSchedule?.data.heroBackgroundImage
   ? cmsImageAsset(cmsSchedule.data.assets[cmsSchedule.data.heroBackgroundImage])
   : undefined;
@@ -41,9 +40,16 @@ const heroBackgroundImage = cmsSchedule?.data.heroBackgroundImage
   noAnalytics={containsVideo(cmsSchedule?.data.blocks)}
   childDirected={cmsSchedule?.data.childDirected}
 >
-  {cmsSchedule && cmsSchedule.data.path !== "/schedule/" ? <main><h1>Page moved</h1><p><a href={cmsSchedule.data.path}>Continue to the page</a></p></main> : <>
-  <SchedulePageContent entry={cmsSchedule} data={bakedSchedule} heroBackgroundImage={heroBackgroundImage} />
-  </>}
+  {cmsSchedule && cmsSchedule.data.path !== "/schedule/" ? (
+    <main>
+      <h1>Page moved</h1>
+      <p>
+        <a href={cmsSchedule.data.path}>Continue to the page</a>
+      </p>
+    </main>
+  ) : (
+    <>
+      <SchedulePageContent entry={cmsSchedule} data={bakedSchedule} heroBackgroundImage={heroBackgroundImage} />
+    </>
+  )}
 </PublicSiteLayout>
-
-

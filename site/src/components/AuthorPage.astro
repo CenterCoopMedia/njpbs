@@ -31,9 +31,7 @@ interface Props {
 const { author, listings } = Astro.props as Props;
 const initials = staffInitials(author.displayName);
 const featured = listings.find((item) => item.pinned) ?? null;
-const recent = featured
-  ? listings.filter((item) => item.postId !== featured.postId)
-  : listings;
+const recent = featured ? listings.filter((item) => item.postId !== featured.postId) : listings;
 ---
 
 <div class="author-page">
@@ -62,22 +60,15 @@ const recent = featured
             )}
             <span class="author-portrait__wash" aria-hidden="true"></span>
           </div>
-          {author.photo?.credit && (
-            <figcaption>Photo: {author.photo.credit}</figcaption>
-          )}
+          {author.photo?.credit && <figcaption>Photo: {author.photo.credit}</figcaption>}
         </figure>
 
         <div class="author-identity">
           <p class="author-identity__kicker">NJ PBS staff profile</p>
           <h1>{author.displayName}</h1>
-          {author.jobTitle && (
-            <p class="author-identity__title">{author.jobTitle}</p>
-          )}
+          {author.jobTitle && <p class="author-identity__title">{author.jobTitle}</p>}
           {author.bio && <p class="author-identity__bio">{author.bio}</p>}
-          <AuthorSocialLinks
-            displayName={author.displayName}
-            links={author.links}
-          />
+          <AuthorSocialLinks displayName={author.displayName} links={author.links} />
         </div>
       </div>
     </div>
@@ -103,7 +94,12 @@ const recent = featured
       <>
         {featured && (
           <article class="featured-post">
-            <a class="featured-post__link" href={contentLink(featured, featured.path).href} target={contentLink(featured, featured.path).target} rel={contentLink(featured, featured.path).rel}>
+            <a
+              class="featured-post__link"
+              href={contentLink(featured, featured.path).href}
+              target={contentLink(featured, featured.path).target}
+              rel={contentLink(featured, featured.path).rel}
+            >
               {contentLink(featured, featured.path).newTab && <span class="sr-only"> (opens in new tab)</span>}
               <span class="featured-post__media">
                 {featured.thumbnail ? (
@@ -125,16 +121,15 @@ const recent = featured
               </span>
               <span class="featured-post__body">
                 <span class="featured-post__eyebrow">Selected by the author</span>
-                <PostPublication spotlightNews={featured.spotlightNews} coverageLabelId={featured.coverageLabelId} placement="card" />
+                <PostPublication
+                  spotlightNews={featured.spotlightNews}
+                  coverageLabelId={featured.coverageLabelId}
+                  placement="card"
+                />
                 <span class="featured-post__title">{featured.title}</span>
-                {featured.summary && (
-                  <span class="featured-post__summary">{featured.summary}</span>
-                )}
+                {featured.summary && <span class="featured-post__summary">{featured.summary}</span>}
                 {featured.displayDate && (
-                  <time
-                    class="featured-post__date"
-                    datetime={featured.displayDate}
-                  >
+                  <time class="featured-post__date" datetime={featured.displayDate}>
                     {formatEditorialDate(featured.displayDate)}
                   </time>
                 )}
@@ -151,8 +146,13 @@ const recent = featured
             {recent.map((item) => (
               <li>
                 <article class="post-card">
-                  <a class="post-card__link" href={contentLink(item, item.path).href} target={contentLink(item, item.path).target} rel={contentLink(item, item.path).rel}>
-              {contentLink(item, item.path).newTab && <span class="sr-only"> (opens in new tab)</span>}
+                  <a
+                    class="post-card__link"
+                    href={contentLink(item, item.path).href}
+                    target={contentLink(item, item.path).target}
+                    rel={contentLink(item, item.path).rel}
+                  >
+                    {contentLink(item, item.path).newTab && <span class="sr-only"> (opens in new tab)</span>}
                     <span class="post-card__media">
                       {item.thumbnail ? (
                         <img
@@ -171,16 +171,15 @@ const recent = featured
                       )}
                     </span>
                     <span class="post-card__body">
-                      <PostPublication spotlightNews={item.spotlightNews} coverageLabelId={item.coverageLabelId} placement="card" />
+                      <PostPublication
+                        spotlightNews={item.spotlightNews}
+                        coverageLabelId={item.coverageLabelId}
+                        placement="card"
+                      />
                       <span class="post-card__title">{item.title}</span>
-                      {item.summary && (
-                        <span class="post-card__summary">{item.summary}</span>
-                      )}
+                      {item.summary && <span class="post-card__summary">{item.summary}</span>}
                       {item.displayDate && (
-                        <time
-                          class="post-card__date"
-                          datetime={item.displayDate}
-                        >
+                        <time class="post-card__date" datetime={item.displayDate}>
                           {formatEditorialDate(item.displayDate)}
                         </time>
                       )}
@@ -210,16 +209,8 @@ const recent = featured
     overflow: hidden;
     border-bottom: 1px solid var(--line);
     background:
-      radial-gradient(
-        65% 115% at 86% -8%,
-        rgba(77, 94, 232, 0.4),
-        transparent 62%
-      ),
-      radial-gradient(
-        70% 105% at 0% 110%,
-        rgba(0, 172, 0, 0.13),
-        transparent 66%
-      ),
+      radial-gradient(65% 115% at 86% -8%, rgba(77, 94, 232, 0.4), transparent 62%),
+      radial-gradient(70% 105% at 0% 110%, rgba(0, 172, 0, 0.13), transparent 66%),
       linear-gradient(150deg, var(--bg-1), var(--bg-0));
   }
 
@@ -239,8 +230,7 @@ const recent = featured
   .author-hero__inner {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(1.5rem, 4vw, 2.5rem) var(--gutter)
-      clamp(3rem, 7vw, 6rem);
+    padding: clamp(1.5rem, 4vw, 2.5rem) var(--gutter) clamp(3rem, 7vw, 6rem);
   }
 
   .author-hero__back {
@@ -284,17 +274,8 @@ const recent = featured
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-accent);
     background:
-      radial-gradient(
-        95% 90% at 72% 10%,
-        rgba(77, 94, 232, 0.56),
-        transparent 61%
-      ),
-      radial-gradient(
-        85% 90% at 0% 100%,
-        rgba(0, 172, 0, 0.18),
-        transparent 70%
-      ),
-      var(--color-surface-elevated);
+      radial-gradient(95% 90% at 72% 10%, rgba(77, 94, 232, 0.56), transparent 61%),
+      radial-gradient(85% 90% at 0% 100%, rgba(0, 172, 0, 0.18), transparent 70%), var(--color-surface-elevated);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.12),
       0 28px 68px rgba(0, 0, 0, 0.32);
@@ -372,8 +353,7 @@ const recent = featured
   .author-work {
     max-width: var(--wrap);
     margin: 0 auto;
-    padding: clamp(3rem, 7vw, 6rem) var(--gutter)
-      clamp(4rem, 9vw, 8rem);
+    padding: clamp(3rem, 7vw, 6rem) var(--gutter) clamp(4rem, 9vw, 8rem);
   }
 
   .author-work__head {
@@ -411,9 +391,7 @@ const recent = featured
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius-accent);
-    background:
-      linear-gradient(150deg, rgba(77, 94, 232, 0.14), transparent 55%),
-      var(--color-surface-panel);
+    background: linear-gradient(150deg, rgba(77, 94, 232, 0.14), transparent 55%), var(--color-surface-panel);
     color: inherit;
     text-decoration: none;
     box-shadow:
@@ -456,8 +434,7 @@ const recent = featured
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: transform var(--motion-duration-emphasis)
-      var(--motion-ease-standard);
+    transition: transform var(--motion-duration-emphasis) var(--motion-ease-standard);
   }
 
   .featured-post__link:hover img,
@@ -542,10 +519,7 @@ const recent = featured
 
   .post-grid {
     display: grid;
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(min(100%, 18rem), 1fr)
-    );
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
     gap: clamp(1rem, 2.5vw, 1.5rem);
     margin: clamp(1.5rem, 4vw, 2.5rem) 0 0;
     padding: 0;
@@ -567,9 +541,7 @@ const recent = featured
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: var(--radius-accent);
-    background:
-      linear-gradient(155deg, rgba(255, 255, 255, 0.05), transparent 40%),
-      var(--color-surface-panel);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.05), transparent 40%), var(--color-surface-panel);
     color: inherit;
     text-decoration: none;
     transition:
@@ -618,17 +590,8 @@ const recent = featured
     height: 100%;
     min-height: 10rem;
     background:
-      radial-gradient(
-        85% 100% at 82% 0%,
-        rgba(77, 94, 232, 0.5),
-        transparent 62%
-      ),
-      radial-gradient(
-        80% 100% at 0% 100%,
-        rgba(0, 172, 0, 0.16),
-        transparent 68%
-      ),
-      var(--color-surface-elevated);
+      radial-gradient(85% 100% at 82% 0%, rgba(77, 94, 232, 0.5), transparent 62%),
+      radial-gradient(80% 100% at 0% 100%, rgba(0, 172, 0, 0.16), transparent 68%), var(--color-surface-elevated);
   }
 
   .post-art-fallback span {

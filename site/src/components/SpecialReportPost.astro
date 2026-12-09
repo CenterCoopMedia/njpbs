@@ -12,11 +12,7 @@ import CmsHeroBackground from "./CmsHeroBackground.astro";
 import PostLeadPlayer from "./PostLeadPlayer.astro";
 import PostImageCaption from "./PostImageCaption.astro";
 import { postChapters } from "../lib/post-chapters";
-import {
-  primaryPostTopic,
-  publicPostCategories,
-  publicPostTopics,
-} from "../lib/post-formats";
+import { primaryPostTopic, publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postIndexFilterHref } from "../lib/post-index-links";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
@@ -34,8 +30,7 @@ const chapters = postChapters(post.blocks);
 const showContents = chapters.length >= 2;
 const topics = publicPostTopics(post.tags);
 const categories = publicPostCategories(post.categories);
-const subject = post.categories.map((category) => category.trim()).find(Boolean)
-  ?? primaryPostTopic(post.tags);
+const subject = post.categories.map((category) => category.trim()).find(Boolean) ?? primaryPostTopic(post.tags);
 const videoLead = post.leadMedia && post.leadMedia.kind !== "image";
 const hero = videoLead ? null : post.heroImage;
 const imageLoading = createPageImageLoading();
@@ -80,42 +75,37 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 
       {hero && (
         <figure class="special-report__lead-media">
-          <img
-            src={hero.url}
-            width={hero.width}
-            height={hero.height}
-            alt={heroAlt}
-            {...heroLoading}
-          />
+          <img src={hero.url} width={hero.width} height={hero.height} alt={heroAlt} {...heroLoading} />
           <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
         </figure>
       )}
-      {videoLead && <figure class="special-report__lead-media"><PostLeadPlayer post={post} /></figure>}
+      {videoLead && (
+        <figure class="special-report__lead-media">
+          <PostLeadPlayer post={post} />
+        </figure>
+      )}
     </div>
   </header>
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
   <ReaderTextSize />
 
-  <div class:list={["special-report__layout", { "special-report__layout--single": !showContents }]}> 
+  <div class:list={["special-report__layout", { "special-report__layout--single": !showContents }]}>
     {showContents && (
       <nav class="special-report__contents" aria-labelledby="report-contents-title">
         <h2 id="report-contents-title">Inside this report</h2>
         <ul>
           {chapters.map((chapter) => (
-            <li><a href={`#${chapter.id}`}>{chapter.label}</a></li>
+            <li>
+              <a href={`#${chapter.id}`}>{chapter.label}</a>
+            </li>
           ))}
         </ul>
       </nav>
     )}
 
     <div class="special-report__story">
-      <PostBlockList
-        entry={entry}
-        className="special-report__body"
-        presentation="special-report"
-        chapters={chapters}
-      />
+      <PostBlockList entry={entry} className="special-report__body" presentation="special-report" chapters={chapters} />
 
       <UnderwritingSlot placements={underwriting.rail} variant="inline" />
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
@@ -123,14 +113,28 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
       {(categories.length > 0 || topics.length > 0) && (
         <footer class="special-report__topics">
           {categories.length > 0 && (
-            <><h2>Categories</h2><ul>{categories.map((category) => (
-              <li><a href={postIndexFilterHref("category", category)}>{category}</a></li>
-            ))}</ul></>
+            <>
+              <h2>Categories</h2>
+              <ul>
+                {categories.map((category) => (
+                  <li>
+                    <a href={postIndexFilterHref("category", category)}>{category}</a>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           {topics.length > 0 && (
-            <><h2>Tags</h2><ul>{topics.map((topic) => (
-              <li><a href={postIndexFilterHref("tag", topic)}>{topic}</a></li>
-            ))}</ul></>
+            <>
+              <h2>Tags</h2>
+              <ul>
+                {topics.map((topic) => (
+                  <li>
+                    <a href={postIndexFilterHref("tag", topic)}>{topic}</a>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </footer>
       )}
@@ -300,7 +304,8 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     color: inherit;
   }
 
-  .special-report__body > :is(
+  .special-report__body
+    > :is(
       .cms-block--image,
       .cms-block--image_gallery,
       .cms-block--embed,

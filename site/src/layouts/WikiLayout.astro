@@ -23,23 +23,16 @@ interface Props {
   tags?: string[];
 }
 
-const {
-  title,
-  description,
-  nav,
-  current,
-  section,
-  type,
-  verified,
-  tags = [],
-} = Astro.props;
+const { title, description, nav, current, section, type, verified, tags = [] } = Astro.props;
 
 const isIndex = current === "";
 const pageTitle = isIndex ? title : `${title} | NJ PBS public record`;
 ---
 
 <Base title={pageTitle} description={description} noindex={true}>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main">
+    Skip to content
+  </a>
 
   <header class="wiki-top">
     <div class="wiki-top__inner">
@@ -47,13 +40,14 @@ const pageTitle = isIndex ? title : `${title} | NJ PBS public record`;
         <span class="wiki-brand__mark">NJ PBS</span>
         <span class="wiki-brand__sub">Public record</span>
       </a>
-      <a class="wiki-top__home" href="/">Main site &rarr;</a>
+      <a class="wiki-top__home" href="/">
+        Main site &rarr;
+      </a>
     </div>
   </header>
 
   <p class="wiki-note" role="note">
-    These pages summarize dated public sources about NJ PBS and its 2026 operator
-    transition.
+    These pages summarize dated public sources about NJ PBS and its 2026 operator transition.
   </p>
 
   <div class="wiki-shell">
@@ -70,36 +64,30 @@ const pageTitle = isIndex ? title : `${title} | NJ PBS public record`;
     <main id="main" class="wiki-main">
       <nav class="wiki-crumbs" aria-label="Breadcrumb">
         <a href="/wiki/">Wiki</a>
-        {
-          !isIndex && section && (
-            <>
-              <span aria-hidden="true">/</span>
-              <a href={`/wiki/#${section.dir}`}>{section.label}</a>
-            </>
-          )
-        }
+        {!isIndex && section && (
+          <>
+            <span aria-hidden="true">/</span>
+            <a href={`/wiki/#${section.dir}`}>{section.label}</a>
+          </>
+        )}
       </nav>
 
-      {
-        !isIndex && (
-          <div class="wiki-meta" role="note">
-            {type && <span class="wiki-badge">{type}</span>}
-            {verified && <span class="wiki-meta__item">Verified {verified}</span>}
-          </div>
-        )
-      }
+      {!isIndex && (
+        <div class="wiki-meta" role="note">
+          {type && <span class="wiki-badge">{type}</span>}
+          {verified && <span class="wiki-meta__item">Verified {verified}</span>}
+        </div>
+      )}
 
       <slot />
 
-      {
-        !isIndex && tags.length > 0 && (
-          <ul class="wiki-tags" aria-label="Tags">
-            {tags.map((t) => (
-              <li>#{t}</li>
-            ))}
-          </ul>
-        )
-      }
+      {!isIndex && tags.length > 0 && (
+        <ul class="wiki-tags" aria-label="Tags">
+          {tags.map((t) => (
+            <li>#{t}</li>
+          ))}
+        </ul>
+      )}
     </main>
   </div>
 
@@ -121,7 +109,13 @@ const pageTitle = isIndex ? title : `${title} | NJ PBS public record`;
       color: var(--color-light-text);
       background: var(--color-paper);
       font-family:
-        system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
       line-height: 1.65;
       -webkit-text-size-adjust: 100%;
     }

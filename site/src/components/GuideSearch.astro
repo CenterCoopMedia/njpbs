@@ -1,19 +1,28 @@
 <section class="guide-search" data-guide-search data-pagefind-ignore aria-label="Search the Boardwalk guide">
   <form role="search" aria-label="Boardwalk guide search">
-    <label class="sr-only" for="guide-search-query">Search the guide</label>
-    <input id="guide-search-query" type="search" maxlength="200" placeholder="Search or ask a question" aria-controls="guide-search-results" autocomplete="off" />
+    <label class="sr-only" for="guide-search-query">
+      Search the guide
+    </label>
+    <input
+      id="guide-search-query"
+      type="search"
+      maxlength="200"
+      placeholder="Search or ask a question"
+      aria-controls="guide-search-results"
+      autocomplete="off"
+    />
   </form>
   <div class="guide-search-results" id="guide-search-results" tabindex="-1" hidden>
-    <p class="guide-search-status" data-meaning-status role="status" aria-live="polite">Preparing search…</p>
+    <p class="guide-search-status" data-meaning-status role="status" aria-live="polite">
+      Preparing search…
+    </p>
     <ol aria-label="Guide search results" hidden></ol>
   </div>
 </section>
 <script>
   import { plainExcerpt } from "../lib/search-excerpt";
   import { createPageMeaningSearch } from "../lib/meaning-search";
-  for (const root of document.querySelectorAll<HTMLElement>(
-    "[data-guide-search]",
-  )) {
+  for (const root of document.querySelectorAll<HTMLElement>("[data-guide-search]")) {
     const input = root.querySelector<HTMLInputElement>("input")!;
     const panel = root.querySelector<HTMLElement>(".guide-search-results")!;
     const list = root.querySelector<HTMLOListElement>("ol")!;
@@ -43,26 +52,17 @@
       const keyword = search.passages
         .map((p) => ({
           passage: p,
-          score: words.reduce(
-            (n, w) =>
-              n +
-              Number((p.title + " " + p.text).toLocaleLowerCase().includes(w)),
-            0,
-          ),
+          score: words.reduce((n, w) => n + Number((p.title + " " + p.text).toLocaleLowerCase().includes(w)), 0),
         }))
         .filter((p) => p.score === words.length)
         .sort((a, b) => b.score - a.score)
         .slice(0, 20);
       function render(meaning: typeof search.passages) {
         const focused =
-          document.activeElement instanceof HTMLAnchorElement &&
-          list.contains(document.activeElement)
+          document.activeElement instanceof HTMLAnchorElement && list.contains(document.activeElement)
             ? document.activeElement.href
             : null;
-        const ranks = new Map<
-          string,
-          { passage: (typeof search.passages)[number]; score: number }
-        >();
+        const ranks = new Map<string, { passage: (typeof search.passages)[number]; score: number }>();
         for (const [items, weight] of [
           [keyword.map((p) => p.passage), 1],
           [meaning, 1],
@@ -136,18 +136,80 @@
   }
 </script>
 <style>
-  .guide-search { --color-focus-ring:var(--color-focus-ring-on-light); --focus-outline:3px solid var(--color-focus-ring); position:relative; width:17rem; max-width:100%; }
-  form { margin:0; }
-  input { width:100%; min-height:44px; padding:.55rem .75rem; border:1px solid var(--color-border-strong); border-radius:var(--radius-control); font:inherit; color:var(--admin-docs-paper-ink); background:var(--admin-docs-paper); }
-  input:focus-visible { outline:var(--focus-outline); outline-offset:var(--focus-offset-inset); }
-  .guide-search-results { position:absolute; z-index:30; inset-block-start:calc(100% + .5rem); inset-inline-end:0; width:min(32rem, calc(100vw - 2rem)); max-height:65vh; overflow:auto; padding:1rem; border:1px solid var(--admin-docs-paper-line); border-radius:var(--radius-control); background:var(--admin-docs-paper); color:var(--admin-docs-paper-ink); }
-  .guide-search:not(:focus-within) .guide-search-results { display:none; }
-  p { margin:0; font-size:.9rem; }
-  ol { list-style:none; padding:0; margin:.5rem 0 0; }
-  ol :global(li) { border-top:1px solid var(--admin-docs-paper-line); padding:.6rem 0; overflow-wrap:anywhere; }
-  .guide-search ol :global(a) { font-weight:700; color:var(--admin-docs-paper-link); display:inline-block; padding-block:.35rem; }
-  .guide-search ol :global(a:hover) { color:var(--admin-docs-paper-link); text-decoration:underline; }
-  ol :global(p) { margin:.35rem 0 0; }
-  [hidden] {display:none;}
-  @media (max-width:48rem) { .guide-search { width:100%; } }
+  .guide-search {
+    --color-focus-ring: var(--color-focus-ring-on-light);
+    --focus-outline: 3px solid var(--color-focus-ring);
+    position: relative;
+    width: 17rem;
+    max-width: 100%;
+  }
+  form {
+    margin: 0;
+  }
+  input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    font: inherit;
+    color: var(--admin-docs-paper-ink);
+    background: var(--admin-docs-paper);
+  }
+  input:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-offset-inset);
+  }
+  .guide-search-results {
+    position: absolute;
+    z-index: 30;
+    inset-block-start: calc(100% + 0.5rem);
+    inset-inline-end: 0;
+    width: min(32rem, calc(100vw - 2rem));
+    max-height: 65vh;
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid var(--admin-docs-paper-line);
+    border-radius: var(--radius-control);
+    background: var(--admin-docs-paper);
+    color: var(--admin-docs-paper-ink);
+  }
+  .guide-search:not(:focus-within) .guide-search-results {
+    display: none;
+  }
+  p {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  ol {
+    list-style: none;
+    padding: 0;
+    margin: 0.5rem 0 0;
+  }
+  ol :global(li) {
+    border-top: 1px solid var(--admin-docs-paper-line);
+    padding: 0.6rem 0;
+    overflow-wrap: anywhere;
+  }
+  .guide-search ol :global(a) {
+    font-weight: 700;
+    color: var(--admin-docs-paper-link);
+    display: inline-block;
+    padding-block: 0.35rem;
+  }
+  .guide-search ol :global(a:hover) {
+    color: var(--admin-docs-paper-link);
+    text-decoration: underline;
+  }
+  ol :global(p) {
+    margin: 0.35rem 0 0;
+  }
+  [hidden] {
+    display: none;
+  }
+  @media (max-width: 48rem) {
+    .guide-search {
+      width: 100%;
+    }
+  }
 </style>

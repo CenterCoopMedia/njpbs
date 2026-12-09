@@ -17,6 +17,10 @@ export function getStaticPaths() {
 }
 const { video, ...props } = Astro.props;
 ---
+
 <PublicSiteLayout title="Privacy fixture" description="Local fixture" preview={false} noindex={false} {...props}>
-  <main><h1>Privacy fixture</h1>{video && <video src="/local-fixture.mp4"></video>}</main>
+  <main>
+    <h1>Privacy fixture</h1>
+    {video && <video src="/local-fixture.mp4"></video>}
+  </main>
 </PublicSiteLayout>
