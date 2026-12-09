@@ -89,19 +89,19 @@ async function measure(browser, viewport, scenario) {
     const scroll = previous.slice(load.length);
     const click = [];
     let clickBoxes;
-    for (const [selector, destination, ready, keyIfVisible] of scenario.steps) {
+    for (const [selector, destination, ready, key, optional] of scenario.steps) {
       const target = page.locator(selector).first();
-      // Use keyboard activation for optional menu setup; the preference itself
-      // still uses a pointer click and verifies that it took effect.
-      if (keyIfVisible && !(await target.isVisible())) continue;
+      // The menu is optional on wide screens. The picker and the resulting
+      // pointer choice are required at both widths.
+      if (optional && !(await target.isVisible())) continue;
       const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
       if (destination) {
         const [navigation] = await Promise.all([
           page.waitForNavigation({ waitUntil: "load", timeout: 35_000 }), target.click({ timeout: 10_000 }),
         ]);
         if (!navigation?.ok() || page.url() !== new URL(destination, base).href) throw new Error(`Expected ${destination}`);
-      } else if (keyIfVisible) {
-        await target.press(keyIfVisible, { timeout: 10_000 });
+      } else if (key) {
+        await target.press(key, { timeout: 10_000 });
       } else {
         await target.click({ timeout: 10_000 });
       }
@@ -123,16 +123,16 @@ async function measure(browser, viewport, scenario) {
       scores: { load: cls(load), scroll: cls(scroll), click: Math.max(...click.map(cls)) } };
   } catch (error) {
     const state = await page?.evaluate(() => {
-      const menu = document.querySelector(".nav-toggle");
-      const picker = document.querySelector("[data-reader-text-size-picker]");
+      const menu = window.document.querySelector(".nav-toggle");
+      const picker = window.document.querySelector("[data-reader-text-size-picker]");
       return {
-        path: location.pathname,
+        path: window.location.pathname,
         menuVisible: Boolean(menu?.getClientRects().length),
         menuExpanded: menu?.getAttribute("aria-expanded"),
         pickerPresent: Boolean(picker),
         pickerVisible: Boolean(picker?.getClientRects().length),
         pickerOpen: picker?.open,
-        pickerReady: document.documentElement.hasAttribute("data-reader-text-size-ready"),
+        pickerReady: window.document.documentElement.hasAttribute("data-reader-text-size-ready"),
       };
     }).catch(() => null);
     const message = String(error).split("\n").slice(0, 3).join(" ");
