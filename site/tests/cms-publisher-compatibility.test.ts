@@ -14,6 +14,17 @@ const routesPath = "packages/content-core/src/public-record-kinds.ts";
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const currentModel = read(modelPath);
 const currentRoutes = read(routesPath);
+// Edits one `export const NAME = [...] as const;` catalog whatever its line layout.
+function editCatalog(source: string, name: string, edit: (entries: string[]) => string[]) {
+  let found = false;
+  const edited = source.replace(new RegExp(`(export const ${name} = \\[)([^\\]]*)(\\] as const;)`), (_, open, body, close) => {
+    found = true;
+    return `${open}${edit(body.split(",").map((entry: string) => entry.trim()).filter(Boolean)).join(", ")}${close}`;
+  });
+  if (!found || edited === source) throw new Error(`Fixture edit did not change the ${name} catalog`);
+  return edited;
+}
+const blocks = (edit: (entries: string[]) => string[]) => editCatalog(currentModel, "BLOCK_TYPES", edit);
 const workflow = parse(read(".github/workflows/cms-staging-deploy.yml"));
 const gate = workflow.jobs["admin-build"].steps.find(
   (step: { name?: string }) => step.name === "Require CMS deploy compatibility floor",
@@ -156,17 +167,18 @@ beforeAll(async () => {
   [withoutVideoSha, libraryEventSha, currentSha, sameCatalogSha, futureBlockSha, podcastSha, invalidCatalogSha,
     rendererAndCmsSha, mixedSha] = importCommits([
     { files: {
-      ...catalog(currentModel.replace('  "video",\n', "")),
+      ...catalog(blocks(entries => entries.filter(entry => entry !== '"video"'))),
       ".github/cms-deploy-compatibility.json": read(".github/cms-deploy-compatibility.json"),
       "firestore.rules": read("firestore.rules"),
     } },
-    { parent: 0, files: catalog(currentModel, currentRoutes.replace('["post", "program", "event"]', '["post", "program"]')) },
+    { parent: 0, files: catalog(currentModel,
+      editCatalog(currentRoutes, "PUBLICLY_ROUTED_RECORD_KINDS", entries => entries.filter(entry => entry !== '"event"'))) },
     { parent: 1, files: catalog() },
     // Same catalog, one chrome change ahead of the renderer.
     { parent: 2, files: { "site/src/lib/public-chrome.ts": "export const chrome = 1;\n" } },
-    { parent: 3, files: catalog(currentModel.replace('  "video",', '  "future_block",\n  "video",')) },
-    { parent: 4, files: catalog(currentModel.replace('  "program",', '  "podcast",\n  "program",')) },
-    { parent: 5, files: catalog(currentModel.replace('  "video",', '  ...additionalBlocks,')) },
+    { parent: 3, files: catalog(blocks(entries => entries.flatMap(entry => entry === '"video"' ? ['"future_block"', entry] : [entry]))) },
+    { parent: 4, files: catalog(editCatalog(currentModel, "EDITORIAL_TYPES", entries => ['"podcast"', ...entries])) },
+    { parent: 5, files: catalog(blocks(entries => entries.map(entry => entry === '"video"' ? "...additionalBlocks" : entry))) },
     // A mixed CMS/renderer change still requires the paired public release.
     { parent: 2, files: {
       ".github/scripts/cms-deploy-compatibility.mjs": "// guard\n",

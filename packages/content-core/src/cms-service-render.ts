@@ -18,7 +18,7 @@ function blockId(id: string | undefined): string {
 
 export function renderServiceActions(service: CmsServicePageProjection, below = false): string {
   if (service.actions.length === 0) return "";
-  return `<div class="public-page__actions${below ? " public-page__actions--below" : ""}"${blockId(service.blockIds.actions)}>${service.actions.map(action => link(action, `btn ${ctaVariantClass(action.variant)}`)).join("")}</div>`;
+  return `<div class="public-page__actions${below ? " public-page__actions--below" : ""}"${blockId(service.blockIds.actions)}>${service.actions.map((action) => link(action, `btn ${ctaVariantClass(action.variant)}`)).join("")}</div>`;
 }
 
 export function renderServiceIntroduction(service: CmsServicePageProjection, below = false): string {
@@ -27,8 +27,12 @@ export function renderServiceIntroduction(service: CmsServicePageProjection, bel
 
 export function renderServiceNotice(service: CmsServicePageProjection): string {
   if (!service.noticeHtml && service.noticeActions.length === 0) return "";
-  const copy = service.noticeHtml ? `<div class="public-page__cms-notice"${blockId(service.blockIds.notice)}>${service.noticeHtml}</div>` : "";
-  const actions = service.noticeActions.length ? `<p class="public-page__notice-link"${blockId(service.blockIds.noticeActions)}>${service.noticeActions.map(action => link(action)).join('<span aria-hidden="true"> · </span>')}</p>` : "";
+  const copy = service.noticeHtml
+    ? `<div class="public-page__cms-notice"${blockId(service.blockIds.notice)}>${service.noticeHtml}</div>`
+    : "";
+  const actions = service.noticeActions.length
+    ? `<p class="public-page__notice-link"${blockId(service.blockIds.noticeActions)}>${service.noticeActions.map((action) => link(action)).join('<span aria-hidden="true"> · </span>')}</p>`
+    : "";
   return `<aside class="public-page__notice" aria-label="Membership information"><div class="public-page__notice-inner">${copy}${actions}</div></aside>`;
 }
 
@@ -40,27 +44,43 @@ export function renderServiceNote(service: CmsServicePageProjection): string {
 
 export function renderServiceCopy(service: CmsServicePageProjection): string {
   const introduction = service.page.slug === "live" ? renderServiceIntroduction(service, true) : "";
-  const body = service.bodyHtml ? `<div class="public-page__cms-copy"${blockId(service.blockIds.body)}>${service.bodyHtml}</div>` : "";
-  const sections = service.sections.map(section => section.html !== undefined
-    ? `<section class="public-page__section public-page__cms-section"${blockId(section.id)}>${section.html}</section>`
-    : `<p class="public-page__section-links"${blockId(section.id)}>${(section.actions ?? []).map(action => link(action)).join("")}</p>`).join("");
+  const body = service.bodyHtml
+    ? `<div class="public-page__cms-copy"${blockId(service.blockIds.body)}>${service.bodyHtml}</div>`
+    : "";
+  const sections = service.sections
+    .map((section) =>
+      section.html !== undefined
+        ? `<section class="public-page__section public-page__cms-section"${blockId(section.id)}>${section.html}</section>`
+        : `<p class="public-page__section-links"${blockId(section.id)}>${(section.actions ?? []).map((action) => link(action)).join("")}</p>`,
+    )
+    .join("");
   return `${introduction}${body}${sections}${service.page.slug !== "watch" ? renderServiceNote(service) : ""}`;
 }
 
 export function renderServiceCards(service: CmsServicePageProjection): string {
-  return service.cards.map(card => {
-    const image = card.image ? `<span class="public-page__card-media" aria-hidden="true">${renderResolvedImage(card.imageAssetId ?? "", "", card.image, { className: "public-page__card-image" })}</span>` : "";
-    const label = card.label ? `<span class="public-page__card-label">${escapeHtml(card.label)}</span>` : "";
-    const title = card.href ? link({ label: card.title, href: card.href, external: card.external }, "public-page__card-title-link") : escapeHtml(card.title);
-    const body = card.bodyHtml ? `<div class="public-page__card-description">${card.bodyHtml}</div>` : "";
-    return `<article class="public-page__card public-page__card--static">${image}${label}<strong>${title}</strong>${body}</article>`;
-  }).join("");
+  return service.cards
+    .map((card) => {
+      const image = card.image
+        ? `<span class="public-page__card-media" aria-hidden="true">${renderResolvedImage(card.imageAssetId ?? "", "", card.image, { className: "public-page__card-image" })}</span>`
+        : "";
+      const label = card.label ? `<span class="public-page__card-label">${escapeHtml(card.label)}</span>` : "";
+      const title = card.href
+        ? link({ label: card.title, href: card.href, external: card.external }, "public-page__card-title-link")
+        : escapeHtml(card.title);
+      const body = card.bodyHtml ? `<div class="public-page__card-description">${card.bodyHtml}</div>` : "";
+      return `<article class="public-page__card public-page__card--static">${image}${label}<strong>${title}</strong>${body}</article>`;
+    })
+    .join("");
 }
 
 export function servicePageClass(page: LaunchFallbackPage): string {
-  return ["public-page", page.slug === "live" ? "public-page--with-player" : "",
-    page.destinationCards ? "public-page--wide-cards" : ""]
-    .filter(Boolean).join(" ");
+  return [
+    "public-page",
+    page.slug === "live" ? "public-page--with-player" : "",
+    page.destinationCards ? "public-page--wide-cards" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function renderServiceHero(service: CmsServicePageProjection): string {

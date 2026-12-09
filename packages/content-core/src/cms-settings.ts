@@ -1,7 +1,11 @@
 import { validatePostsBrowse, type PostsBrowseConfig } from "./posts-browse.ts";
 import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { validateStoryCtaRules } from "./story-cta-rules.ts";
-import { underwritingCreativeAssetIds, validateUnderwritingItems, type UnderwritingItem } from "./public-underwriting.ts";
+import {
+  underwritingCreativeAssetIds,
+  validateUnderwritingItems,
+  type UnderwritingItem,
+} from "./public-underwriting.ts";
 export { isCoverageLabelId } from "./coverage-label-id.ts";
 // Pure contract for versioned CMS settings. Each product-owned settings document
 // has one exact id and immutable schema history. Request data never defines a
@@ -34,24 +38,57 @@ export interface CoverageLabel {
   readonly href?: string;
   readonly retired: boolean;
 }
-export interface CoverageLabelsSettingsValues { readonly labels: readonly CoverageLabel[] }
+export interface CoverageLabelsSettingsValues {
+  readonly labels: readonly CoverageLabel[];
+}
 
 export function validateCoverageLabels(value: unknown): string | null {
-  if (!Array.isArray(value) || value.length > MAX_COVERAGE_LABELS) return "Coverage labels must be a list of at most 100 labels.";
+  if (!Array.isArray(value) || value.length > MAX_COVERAGE_LABELS)
+    return "Coverage labels must be a list of at most 100 labels.";
   const ids = new Set<string>();
   for (const label of value) {
-    if (!plainObject(label) || Object.keys(label).some(key => !["id", "name", "textColor", "backgroundColor", "href", "retired"].includes(key)) ||
-        !isCoverageLabelId(label.id) || ids.has(label.id)) return "Each coverage label needs a unique valid id.";
+    if (
+      !plainObject(label) ||
+      Object.keys(label).some(
+        (key) => !["id", "name", "textColor", "backgroundColor", "href", "retired"].includes(key),
+      ) ||
+      !isCoverageLabelId(label.id) ||
+      ids.has(label.id)
+    )
+      return "Each coverage label needs a unique valid id.";
     ids.add(label.id);
-    if (typeof label.name !== "string" || !label.name || label.name.trim() !== label.name || utf8Bytes(label.name) > 80 || /[\u0000-\u001f\u007f]/.test(label.name)) return "Coverage label names must be nonempty, trimmed text of at most 80 bytes.";
+    if (
+      typeof label.name !== "string" ||
+      !label.name ||
+      label.name.trim() !== label.name ||
+      utf8Bytes(label.name) > 80 ||
+      /[\u0000-\u001f\u007f]/.test(label.name)
+    )
+      return "Coverage label names must be nonempty, trimmed text of at most 80 bytes.";
     if (typeof label.retired !== "boolean") return "Coverage label retired must be a boolean.";
-    if (![label.textColor, label.backgroundColor].every(color => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))) return "Coverage label colors must use six-digit hex values.";
-    if (contrastRatio(label.textColor as string, label.backgroundColor as string) < 4.5) return "Coverage label text must have at least 4.5:1 contrast against its background.";
+    if (
+      ![label.textColor, label.backgroundColor].every(
+        (color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color),
+      )
+    )
+      return "Coverage label colors must use six-digit hex values.";
+    if (contrastRatio(label.textColor as string, label.backgroundColor as string) < 4.5)
+      return "Coverage label text must have at least 4.5:1 contrast against its background.";
     if (label.href !== undefined) {
-      if (typeof label.href !== "string" || utf8Bytes(label.href) > 2048 || safeHref(label.href) !== label.href || /[\\\u0000-\u0020\u007f]/.test(label.href) ||
-          !(/^(?:https?:\/\/|\/(?!\/))/i.test(label.href))) return "Coverage label links must be safe web addresses or paths starting with /.";
-      try { const url = new URL(label.href, "https://njpbs.org"); if (url.username || url.password) return "Coverage label links cannot contain credentials."; }
-      catch { return "Coverage label links must be valid web addresses."; }
+      if (
+        typeof label.href !== "string" ||
+        utf8Bytes(label.href) > 2048 ||
+        safeHref(label.href) !== label.href ||
+        /[\\\u0000-\u0020\u007f]/.test(label.href) ||
+        !/^(?:https?:\/\/|\/(?!\/))/i.test(label.href)
+      )
+        return "Coverage label links must be safe web addresses or paths starting with /.";
+      try {
+        const url = new URL(label.href, "https://njpbs.org");
+        if (url.username || url.password) return "Coverage label links cannot contain credentials.";
+      } catch {
+        return "Coverage label links must be valid web addresses.";
+      }
     }
   }
   return null;
@@ -59,8 +96,7 @@ export function validateCoverageLabels(value: unknown): string | null {
 export const PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID = "public-homepage-banner";
 export const SITE_NAVIGATION_SETTINGS_ID = "site-navigation";
 export const PUBLIC_SITE_CHROME_SETTINGS_ID = "public-site-chrome";
-export const DEFAULT_NEWSROOM_BANNER_HEADING =
-  "Admin interface and user experience";
+export const DEFAULT_NEWSROOM_BANNER_HEADING = "Admin interface and user experience";
 export const DEFAULT_NEWSROOM_MILESTONE_NUMBER = 16;
 
 export interface NjDecidesSettingsValues {
@@ -152,11 +188,20 @@ export function legacyBannerNeedsSave(
   values: LegacyHomepageBannerSettingsValues | PublicHomepageBannerSettingsValues,
   published?: LegacyHomepageBannerSettingsValues | PublicHomepageBannerSettingsValues,
 ): boolean {
-  return published !== undefined && !("standard" in values) &&
-    ("standard" in published || (values.njDecides === true) !== (published.njDecides === true));
+  return (
+    published !== undefined &&
+    !("standard" in values) &&
+    ("standard" in published || (values.njDecides === true) !== (published.njDecides === true))
+  );
 }
 
-function splitElectionDetails({ liveLabel, startsAt, endsAt, excludedPaths, ...content }: ElectionHomepageBannerContent) {
+function splitElectionDetails({
+  liveLabel,
+  startsAt,
+  endsAt,
+  excludedPaths,
+  ...content
+}: ElectionHomepageBannerContent) {
   return {
     content,
     details: {
@@ -179,12 +224,18 @@ export function separateHomepageBannerContent(
   const { content, details } = splitElectionDetails(legacyContent);
   const prior = published ? separateHomepageBannerContent(published) : undefined;
   if (njDecides) {
-    return { njDecides: true, standard: prior?.standard ?? EMPTY_HOMEPAGE_BANNER, election: { ...content, ...details } };
+    return {
+      njDecides: true,
+      standard: prior?.standard ?? EMPTY_HOMEPAGE_BANNER,
+      election: { ...content, ...details },
+    };
   }
   // The shared copy came from the active mode, but the election-only fields
   // were editable in either mode. The draft owns those fields, including clears.
-  const electionContent = prior && (prior.njDecides || (published && "standard" in published))
-    ? splitElectionDetails(prior.election).content : EMPTY_HOMEPAGE_BANNER;
+  const electionContent =
+    prior && (prior.njDecides || (published && "standard" in published))
+      ? splitElectionDetails(prior.election).content
+      : EMPTY_HOMEPAGE_BANNER;
   return {
     njDecides: false,
     standard: content,
@@ -212,11 +263,7 @@ export const DEFAULT_PUBLIC_SITE_CHROME_SETTINGS = Object.freeze({
 // Typed navigation targets resolve at build time, so a stored link follows the
 // page registry and the shared launch URLs instead of freezing a copied string.
 export const SITE_NAVIGATION_ROUTE_KEYS = Object.freeze(["postsIndex", "inTheNews"] as const);
-export const SITE_NAVIGATION_LAUNCH_KEYS = Object.freeze([
-  "pbsVideo",
-  "donate",
-  "passportLearnMore",
-] as const);
+export const SITE_NAVIGATION_LAUNCH_KEYS = Object.freeze(["pbsVideo", "donate", "passportLearnMore"] as const);
 export const MAX_SITE_NAVIGATION_ID_BYTES = 64;
 export const MAX_SITE_NAVIGATION_PAGE_ID_BYTES = 80;
 export const MAX_SITE_NAVIGATION_LOCKED_LINKS = 20;
@@ -270,7 +317,12 @@ export const DEFAULT_SITE_NAVIGATION: SiteNavigationSettingsValues = deepFreeze(
     { id: "watch-on-demand", label: "Watch on demand", target: { type: "launch", key: "pbsVideo" }, external: true },
     { id: "schedule", label: "Schedule", target: { type: "page", pageId: "schedule" }, external: false },
     { id: "posts", label: "Posts", target: { type: "route", key: "postsIndex" }, external: false },
-    { id: "nj-spotlight-news", label: "NJ Spotlight News", target: { type: "href", href: "https://www.njspotlightnews.org/" }, external: true },
+    {
+      id: "nj-spotlight-news",
+      label: "NJ Spotlight News",
+      target: { type: "href", href: "https://www.njspotlightnews.org/" },
+      external: true,
+    },
     { id: "kids", label: "Kids", target: { type: "page", pageId: "kids" }, external: false },
     { id: "support", label: "Support", target: { type: "page", pageId: "support" }, external: false },
   ],
@@ -280,7 +332,12 @@ export const DEFAULT_SITE_NAVIGATION: SiteNavigationSettingsValues = deepFreeze(
       heading: "Watch",
       links: [
         { id: "watch-live", label: "Live", target: { type: "page", pageId: "live" }, external: false },
-        { id: "watch-on-demand", label: "Watch on demand", target: { type: "launch", key: "pbsVideo" }, external: true },
+        {
+          id: "watch-on-demand",
+          label: "Watch on demand",
+          target: { type: "launch", key: "pbsVideo" },
+          external: true,
+        },
         { id: "watch-schedule", label: "Schedule", target: { type: "page", pageId: "schedule" }, external: false },
         { id: "watch-kids", label: "Kids", target: { type: "page", pageId: "kids" }, external: false },
       ],
@@ -289,9 +346,24 @@ export const DEFAULT_SITE_NAVIGATION: SiteNavigationSettingsValues = deepFreeze(
       id: "passport",
       heading: "Passport",
       links: [
-        { id: "about-passport", label: "About Passport", target: { type: "launch", key: "passportLearnMore" }, external: true },
-        { id: "passport-member-benefit", label: "Passport member benefit", target: { type: "launch", key: "passportLearnMore" }, external: true },
-        { id: "passport-help", label: "PBS Passport help", target: { type: "launch", key: "passportLearnMore" }, external: true },
+        {
+          id: "about-passport",
+          label: "About Passport",
+          target: { type: "launch", key: "passportLearnMore" },
+          external: true,
+        },
+        {
+          id: "passport-member-benefit",
+          label: "Passport member benefit",
+          target: { type: "launch", key: "passportLearnMore" },
+          external: true,
+        },
+        {
+          id: "passport-help",
+          label: "PBS Passport help",
+          target: { type: "launch", key: "passportLearnMore" },
+          external: true,
+        },
       ],
     },
     {
@@ -310,7 +382,12 @@ export const DEFAULT_SITE_NAVIGATION: SiteNavigationSettingsValues = deepFreeze(
         { id: "in-the-news", label: "In the news", target: { type: "route", key: "inTheNews" }, external: false },
         { id: "faq", label: "FAQ", target: { type: "page", pageId: "faq" }, external: false },
         { id: "contact", label: "Contact", target: { type: "page", pageId: "contact" }, external: false },
-        { id: "careers", label: "Careers", target: { type: "href", href: "https://montclair.wd1.myworkdayjobs.com/en-US/JobOpportunities/?q=PBS" }, external: true },
+        {
+          id: "careers",
+          label: "Careers",
+          target: { type: "href", href: "https://montclair.wd1.myworkdayjobs.com/en-US/JobOpportunities/?q=PBS" },
+          external: true,
+        },
       ],
     },
   ],
@@ -351,7 +428,12 @@ export type CmsSettingsField =
       readonly allowedValues: readonly string[];
       readonly unique?: boolean;
     }
-  | { readonly kind: "canonicalPathList"; readonly required?: boolean; readonly maxItems: number; readonly maxBytes: number }
+  | {
+      readonly kind: "canonicalPathList";
+      readonly required?: boolean;
+      readonly maxItems: number;
+      readonly maxBytes: number;
+    }
   | { readonly kind: "homepageBannerContent"; readonly required: true; readonly mode: HomepageBannerMode }
   | { readonly kind: "assetId"; readonly required?: boolean }
   | { readonly kind: "assetIdList"; readonly required?: boolean; readonly maxItems: number }
@@ -377,7 +459,8 @@ export type CmsSettingsField =
 export interface CmsSettingsSchema {
   readonly schemaVersion: number;
   readonly fields: Readonly<Record<string, CmsSettingsField>>;
-  readonly valueContract?: "njDecidesBrandV1" | "publicHomepageBannerV2" | "publicHomepageBannerV4" | "publicHomepageBannerContentV5";
+  readonly valueContract?:
+    "njDecidesBrandV1" | "publicHomepageBannerV2" | "publicHomepageBannerV4" | "publicHomepageBannerContentV5";
 }
 
 export interface CmsSettingsSchemaHistory {
@@ -385,9 +468,7 @@ export interface CmsSettingsSchemaHistory {
   readonly versions: Readonly<Record<number, CmsSettingsSchema>>;
 }
 
-export type CmsSettingsSchemaCatalog = Readonly<
-  Record<string, CmsSettingsSchemaHistory>
->;
+export type CmsSettingsSchemaCatalog = Readonly<Record<string, CmsSettingsSchemaHistory>>;
 
 export interface CmsSettingsPublishedSnapshot {
   readonly schemaVersion: number;
@@ -406,21 +487,42 @@ export interface CmsSettingsDocument {
 // The catalog is closed to approved product-owned documents. Historical
 // versions are never removed after a settings document is admitted.
 export const CMS_SETTINGS_SCHEMAS: CmsSettingsSchemaCatalog = Object.freeze({
-  [STORY_CTAS_SETTINGS_ID]: Object.freeze({ currentVersion: 2, versions: Object.freeze({
-    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true }) }) }),
-    2: Object.freeze({ schemaVersion: 2, fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true, version: 2 }) }) }),
-  }) }),
-  [COVERAGE_LABELS_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
-    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({ labels: Object.freeze({ kind: "coverageLabels", required: true }) }) }),
-  }) }),
-  [PUBLIC_UNDERWRITING_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
-    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({
-      label: Object.freeze({ kind: "string", required: true, maxBytes: 40 }),
-      labelHref: Object.freeze({ kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true }),
-      contact: Object.freeze({ kind: "string", maxBytes: 120 }),
-      items: Object.freeze({ kind: "underwritingItems", required: true }),
-    }) }),
-  }) }),
+  [STORY_CTAS_SETTINGS_ID]: Object.freeze({
+    currentVersion: 2,
+    versions: Object.freeze({
+      1: Object.freeze({
+        schemaVersion: 1,
+        fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true }) }),
+      }),
+      2: Object.freeze({
+        schemaVersion: 2,
+        fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true, version: 2 }) }),
+      }),
+    }),
+  }),
+  [COVERAGE_LABELS_SETTINGS_ID]: Object.freeze({
+    currentVersion: 1,
+    versions: Object.freeze({
+      1: Object.freeze({
+        schemaVersion: 1,
+        fields: Object.freeze({ labels: Object.freeze({ kind: "coverageLabels", required: true }) }),
+      }),
+    }),
+  }),
+  [PUBLIC_UNDERWRITING_SETTINGS_ID]: Object.freeze({
+    currentVersion: 1,
+    versions: Object.freeze({
+      1: Object.freeze({
+        schemaVersion: 1,
+        fields: Object.freeze({
+          label: Object.freeze({ kind: "string", required: true, maxBytes: 40 }),
+          labelHref: Object.freeze({ kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true }),
+          contact: Object.freeze({ kind: "string", maxBytes: 120 }),
+          items: Object.freeze({ kind: "underwritingItems", required: true }),
+        }),
+      }),
+    }),
+  }),
   [NEWSROOM_HOME_SETTINGS_ID]: Object.freeze({
     currentVersion: 1,
     versions: Object.freeze({
@@ -799,20 +901,10 @@ function positiveVersion(value: unknown): value is number {
 }
 
 function isMediaAssetId(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    utf8Bytes(value) <= 128 &&
-    /^[A-Za-z0-9_-]+$/.test(value)
-  );
+  return typeof value === "string" && value.length > 0 && utf8Bytes(value) <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
 }
 
-const SAFE_HREF_SCHEMES: ReadonlySet<string> = new Set([
-  "http",
-  "https",
-  "mailto",
-  "tel",
-]);
+const SAFE_HREF_SCHEMES: ReadonlySet<string> = new Set(["http", "https", "mailto", "tel"]);
 
 function safeHref(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
@@ -839,9 +931,7 @@ function safeHref(raw: unknown): string | null {
 // that starts with one "/". It must also pass the shared safe-link rule.
 export function safeNavigationHref(raw: unknown): string | null {
   if (typeof raw !== "string" || safeHref(raw) !== raw) return null;
-  return /^(?:https?:\/\/|mailto:|tel:)/i.test(raw) || /^\/(?![/\\])/.test(raw)
-    ? raw
-    : null;
+  return /^(?:https?:\/\/|mailto:|tel:)/i.test(raw) || /^\/(?![/\\])/.test(raw) ? raw : null;
 }
 
 const SITE_NAVIGATION_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -852,38 +942,20 @@ const PAGE_TARGET_FIELDS: ReadonlySet<string> = new Set(["type", "pageId", "hash
 const KEY_TARGET_FIELDS: ReadonlySet<string> = new Set(["type", "key"]);
 const HREF_TARGET_FIELDS: ReadonlySet<string> = new Set(["type", "href"]);
 
-function hasOnlyFields(
-  value: Record<string, unknown>,
-  fields: ReadonlySet<string>,
-): boolean {
+function hasOnlyFields(value: Record<string, unknown>, fields: ReadonlySet<string>): boolean {
   return Object.keys(value).every((key) => fields.has(key));
 }
 
-function navigationId(
-  value: unknown,
-  maxBytes = MAX_SITE_NAVIGATION_ID_BYTES,
-): value is string {
-  return (
-    typeof value === "string" &&
-    utf8Bytes(value) <= maxBytes &&
-    SITE_NAVIGATION_ID_PATTERN.test(value)
-  );
+function navigationId(value: unknown, maxBytes = MAX_SITE_NAVIGATION_ID_BYTES): value is string {
+  return typeof value === "string" && utf8Bytes(value) <= maxBytes && SITE_NAVIGATION_ID_PATTERN.test(value);
 }
 
 function boundedByteLimit(value: unknown): value is number {
-  return (
-    Number.isSafeInteger(value) &&
-    Number(value) >= 1 &&
-    Number(value) <= MAX_CMS_SETTINGS_STRING_BYTES
-  );
+  return Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= MAX_CMS_SETTINGS_STRING_BYTES;
 }
 
 function boundedItemLimit(value: unknown): value is number {
-  return (
-    Number.isSafeInteger(value) &&
-    Number(value) >= 1 &&
-    Number(value) <= MAX_CMS_SETTINGS_ASSET_LIST_ITEMS
-  );
+  return Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= MAX_CMS_SETTINGS_ASSET_LIST_ITEMS;
 }
 
 function navigationTargetError(target: unknown, hrefMaxBytes: number): string | null {
@@ -896,8 +968,7 @@ function navigationTargetError(target: unknown, hrefMaxBytes: number): string | 
       }
       if (
         target.hash !== undefined &&
-        (typeof target.hash !== "string" ||
-          !SITE_NAVIGATION_HASH_PATTERN.test(target.hash))
+        (typeof target.hash !== "string" || !SITE_NAVIGATION_HASH_PATTERN.test(target.hash))
       ) {
         return "target section anchor is invalid";
       }
@@ -919,9 +990,7 @@ function navigationTargetError(target: unknown, hrefMaxBytes: number): string | 
       if (utf8Bytes(target.href) > hrefMaxBytes) {
         return `target link can be at most ${hrefMaxBytes} bytes`;
       }
-      return safeNavigationHref(target.href) === target.href
-        ? null
-        : "target must contain a safe link";
+      return safeNavigationHref(target.href) === target.href ? null : "target must contain a safe link";
     default:
       return "target is invalid";
   }
@@ -933,17 +1002,8 @@ function sameNavigationTarget(left: unknown, right: unknown): boolean {
   return [...keys].every((key) => left[key] === right[key]);
 }
 
-function navigationLinkError(
-  link: unknown,
-  path: string,
-  labelMaxBytes: number,
-  hrefMaxBytes: number,
-): string | null {
-  if (
-    !plainObject(link) ||
-    !hasOnlyFields(link, LINK_FIELDS) ||
-    !Object.hasOwn(link, "target")
-  ) {
+function navigationLinkError(link: unknown, path: string, labelMaxBytes: number, hrefMaxBytes: number): string | null {
+  if (!plainObject(link) || !hasOnlyFields(link, LINK_FIELDS) || !Object.hasOwn(link, "target")) {
     return `${path} must be a link`;
   }
   if (!navigationId(link.id)) return `${path}.id is invalid`;
@@ -972,12 +1032,7 @@ function navigationLinksError(
   }
   const ids = new Set<string>();
   for (const [index, link] of value.entries()) {
-    const error = navigationLinkError(
-      link,
-      `${field}[${index}]`,
-      definition.labelMaxBytes,
-      definition.hrefMaxBytes,
-    );
+    const error = navigationLinkError(link, `${field}[${index}]`, definition.labelMaxBytes, definition.hrefMaxBytes);
     if (error) return error;
     if (ids.has(link.id)) return `${field} ids must be unique`;
     ids.add(link.id);
@@ -1002,11 +1057,7 @@ function navigationColumnsError(
   const links = new Map<string, Record<string, unknown>>();
   for (const [index, column] of value.entries()) {
     const path = `${field}[${index}]`;
-    if (
-      !plainObject(column) ||
-      !hasOnlyFields(column, COLUMN_FIELDS) ||
-      !Object.hasOwn(column, "links")
-    ) {
+    if (!plainObject(column) || !hasOnlyFields(column, COLUMN_FIELDS) || !Object.hasOwn(column, "links")) {
       return `${path} must be a column`;
     }
     if (!navigationId(column.id)) return `${path}.id is invalid`;
@@ -1090,8 +1141,7 @@ function cloneNavigationTarget(target: SiteNavigationTarget): SiteNavigationTarg
 }
 
 export function navigationTargetAllowsNewTab(target: SiteNavigationTarget): boolean {
-  return target.type === "launch" ||
-    (target.type === "href" && /^https?:\/\//i.test(target.href.trim()));
+  return target.type === "launch" || (target.type === "href" && /^https?:\/\//i.test(target.href.trim()));
 }
 
 function cloneNavigationLink(link: SiteNavigationLink): SiteNavigationLink {
@@ -1104,10 +1154,11 @@ function cloneNavigationLink(link: SiteNavigationLink): SiteNavigationLink {
 }
 
 function cloneSettingsValue(definition: CmsSettingsField, value: unknown): unknown {
-  if (definition.kind === "homepageBannerContent" && plainObject(value)) return cloneSettingsValues(homepageBannerContentSchema(definition.mode), value);
+  if (definition.kind === "homepageBannerContent" && plainObject(value))
+    return cloneSettingsValues(homepageBannerContentSchema(definition.mode), value);
   if (definition.kind === "storyCtaRules" || definition.kind === "underwritingItems") return structuredClone(value);
   if (definition.kind === "postsBrowse") return JSON.parse(JSON.stringify(value));
-  if (definition.kind === "coverageLabels" && Array.isArray(value)) return value.map(label => ({ ...label }));
+  if (definition.kind === "coverageLabels" && Array.isArray(value)) return value.map((label) => ({ ...label }));
   if (definition.kind === "navigationLinks" && Array.isArray(value)) {
     return (value as SiteNavigationLink[]).map(cloneNavigationLink);
   }
@@ -1121,14 +1172,11 @@ function cloneSettingsValue(definition: CmsSettingsField, value: unknown): unkno
   return Array.isArray(value) ? [...value] : value;
 }
 
-function isCmsSettingsFieldDefinition(
-  definition: unknown,
-): definition is CmsSettingsField {
+function isCmsSettingsFieldDefinition(definition: unknown): definition is CmsSettingsField {
   if (
     !plainObject(definition) ||
     typeof definition.kind !== "string" ||
-    (definition.required !== undefined &&
-      typeof definition.required !== "boolean")
+    (definition.required !== undefined && typeof definition.required !== "boolean")
   ) {
     return false;
   }
@@ -1137,8 +1185,13 @@ function isCmsSettingsFieldDefinition(
   keys.delete("required");
   if (definition.kind === "homepageBannerContent") {
     keys.delete("mode");
-    return keys.size === 0 && definition.required === true &&
-      (definition.mode === "standard" || definition.mode === "election" || definition.mode === "standardWithPresentation");
+    return (
+      keys.size === 0 &&
+      definition.required === true &&
+      (definition.mode === "standard" ||
+        definition.mode === "election" ||
+        definition.mode === "standardWithPresentation")
+    );
   }
   if (definition.kind === "storyCtaRules") {
     keys.delete("version");
@@ -1160,16 +1213,14 @@ function isCmsSettingsFieldDefinition(
       (definition.kind !== "string" ||
         definition.allowEmpty === undefined ||
         typeof definition.allowEmpty === "boolean") &&
-      (definition.absoluteOrRootRelative === undefined ||
-        typeof definition.absoluteOrRootRelative === "boolean") &&
+      (definition.absoluteOrRootRelative === undefined || typeof definition.absoluteOrRootRelative === "boolean") &&
       Number.isSafeInteger(definition.maxBytes) &&
       Number(definition.maxBytes) >= 1 &&
       Number(definition.maxBytes) <= MAX_CMS_SETTINGS_STRING_BYTES &&
       (definition.pairedWith === undefined ||
         (typeof definition.pairedWith === "string" &&
           definition.pairedWith.length > 0 &&
-          utf8Bytes(definition.pairedWith) <=
-            MAX_CMS_SETTINGS_FIELD_NAME_BYTES)) &&
+          utf8Bytes(definition.pairedWith) <= MAX_CMS_SETTINGS_FIELD_NAME_BYTES)) &&
       keys.size === 0
     );
   }
@@ -1195,25 +1246,25 @@ function isCmsSettingsFieldDefinition(
       definition.allowedValues.length > 0 &&
       definition.allowedValues.length <= MAX_CMS_SETTINGS_ASSET_LIST_ITEMS &&
       definition.allowedValues.every(
-        (item) =>
-          typeof item === "string" &&
-          item.length > 0 &&
-          utf8Bytes(item) <= MAX_CMS_SETTINGS_FIELD_NAME_BYTES,
+        (item) => typeof item === "string" && item.length > 0 && utf8Bytes(item) <= MAX_CMS_SETTINGS_FIELD_NAME_BYTES,
       ) &&
-      new Set(definition.allowedValues).size ===
-        definition.allowedValues.length &&
-      (definition.unique === undefined ||
-        typeof definition.unique === "boolean") &&
+      new Set(definition.allowedValues).size === definition.allowedValues.length &&
+      (definition.unique === undefined || typeof definition.unique === "boolean") &&
       keys.size === 0
     );
   }
   if (definition.kind === "canonicalPathList") {
     keys.delete("maxItems");
     keys.delete("maxBytes");
-    return Number.isSafeInteger(definition.maxItems) && Number(definition.maxItems) >= 1 &&
+    return (
+      Number.isSafeInteger(definition.maxItems) &&
+      Number(definition.maxItems) >= 1 &&
       Number(definition.maxItems) <= MAX_CMS_SETTINGS_ASSET_LIST_ITEMS &&
-      Number.isSafeInteger(definition.maxBytes) && Number(definition.maxBytes) >= 1 &&
-      Number(definition.maxBytes) <= MAX_CMS_SETTINGS_STRING_BYTES && keys.size === 0;
+      Number.isSafeInteger(definition.maxBytes) &&
+      Number(definition.maxBytes) >= 1 &&
+      Number(definition.maxBytes) <= MAX_CMS_SETTINGS_STRING_BYTES &&
+      keys.size === 0
+    );
   }
   if (definition.kind === "assetIdList") {
     keys.delete("maxItems");
@@ -1254,16 +1305,17 @@ function isCmsSettingsFieldDefinition(
       boundedItemLimit(definition.maxLinks) &&
       boundedByteLimit(definition.labelMaxBytes) &&
       boundedByteLimit(definition.hrefMaxBytes) &&
-      lockedLinksDefinitionValid(
-        definition.lockedLinks,
-        Number(definition.hrefMaxBytes),
-      ) &&
+      lockedLinksDefinitionValid(definition.lockedLinks, Number(definition.hrefMaxBytes)) &&
       keys.size === 0
     );
   }
   return (
-    (definition.kind === "boolean" || definition.kind === "assetId" || definition.kind === "coverageLabels" || definition.kind === "postsBrowse" || definition.kind === "storyCtaRules" ||
-     definition.kind === "underwritingItems") &&
+    (definition.kind === "boolean" ||
+      definition.kind === "assetId" ||
+      definition.kind === "coverageLabels" ||
+      definition.kind === "postsBrowse" ||
+      definition.kind === "storyCtaRules" ||
+      definition.kind === "underwritingItems") &&
     keys.size === 0
   );
 }
@@ -1273,9 +1325,7 @@ function schemaError(schema: unknown): string | null {
     !plainObject(schema) ||
     !positiveVersion(schema.schemaVersion) ||
     !plainObject(schema.fields) ||
-    Object.keys(schema).some(
-      (key) => key !== "schemaVersion" && key !== "fields" && key !== "valueContract",
-    ) ||
+    Object.keys(schema).some((key) => key !== "schemaVersion" && key !== "fields" && key !== "valueContract") ||
     (schema.valueContract !== undefined &&
       schema.valueContract !== "njDecidesBrandV1" &&
       schema.valueContract !== "publicHomepageBannerV2" &&
@@ -1287,20 +1337,13 @@ function schemaError(schema: unknown): string | null {
   }
   const validatedFields = new Map<string, CmsSettingsField>();
   for (const [field, definition] of Object.entries(schema.fields)) {
-    if (
-      !field ||
-      utf8Bytes(field) > MAX_CMS_SETTINGS_FIELD_NAME_BYTES ||
-      !isCmsSettingsFieldDefinition(definition)
-    ) {
+    if (!field || utf8Bytes(field) > MAX_CMS_SETTINGS_FIELD_NAME_BYTES || !isCmsSettingsFieldDefinition(definition)) {
       return "The CMS settings schema is invalid";
     }
     validatedFields.set(field, definition);
   }
   for (const [field, definition] of validatedFields) {
-    if (
-      (definition.kind === "string" || definition.kind === "safeHref") &&
-      definition.pairedWith !== undefined
-    ) {
+    if ((definition.kind === "string" || definition.kind === "safeHref") && definition.pairedWith !== undefined) {
       const paired = validatedFields.get(definition.pairedWith);
       if (
         definition.pairedWith === field ||
@@ -1315,10 +1358,7 @@ function schemaError(schema: unknown): string | null {
   return null;
 }
 
-function schemaHistoryFor(
-  documentId: unknown,
-  schemas: CmsSettingsSchemaCatalog,
-): CmsSettingsSchemaHistory | null {
+function schemaHistoryFor(documentId: unknown, schemas: CmsSettingsSchemaCatalog): CmsSettingsSchemaHistory | null {
   if (
     typeof documentId !== "string" ||
     documentId.length === 0 ||
@@ -1332,9 +1372,7 @@ function schemaHistoryFor(
     !plainObject(history) ||
     !positiveVersion(history.currentVersion) ||
     !plainObject(history.versions) ||
-    Object.keys(history).some(
-      (key) => key !== "currentVersion" && key !== "versions",
-    )
+    Object.keys(history).some((key) => key !== "currentVersion" && key !== "versions")
   ) {
     return null;
   }
@@ -1382,17 +1420,11 @@ export function cloneSettingsValues(
   return Object.fromEntries(
     Object.keys(schema.fields)
       .filter((field) => values[field] !== undefined)
-      .map((field) => [
-        field,
-        cloneSettingsValue(schema.fields[field], values[field]),
-      ]),
+      .map((field) => [field, cloneSettingsValue(schema.fields[field], values[field])]),
   );
 }
 
-export function validateCmsSettingsValues(
-  schema: CmsSettingsSchema,
-  values: unknown,
-): string | null {
+export function validateCmsSettingsValues(schema: CmsSettingsSchema, values: unknown): string | null {
   const invalidSchema = schemaError(schema);
   if (invalidSchema) return invalidSchema;
   if (!plainObject(values)) return "CMS settings values must be an object";
@@ -1406,7 +1438,8 @@ export function validateCmsSettingsValues(
   for (const [field, definition] of Object.entries(schema.fields)) {
     const value = values[field];
     if (value === null && definition.kind === "postsBrowse") return "Posts browsing must be an arrangement, not null.";
-    if (value === null && definition.kind === "canonicalPathList") return `${field} must be an array of canonical site paths`;
+    if (value === null && definition.kind === "canonicalPathList")
+      return `${field} must be an array of canonical site paths`;
     if (value === undefined || value === null) {
       if (definition.required === true) return `${field} is required`;
       continue;
@@ -1422,32 +1455,32 @@ export function validateCmsSettingsValues(
         if (error) return error;
         break;
       }
-      case "storyCtaRules": { const error = validateStoryCtaRules(value, definition.version ?? 1); if (error) return error; break; }
+      case "storyCtaRules": {
+        const error = validateStoryCtaRules(value, definition.version ?? 1);
+        if (error) return error;
+        break;
+      }
       case "coverageLabels": {
         const error = validateCoverageLabels(value);
         if (error) return error;
         break;
       }
-      case "underwritingItems": { const error = validateUnderwritingItems(value); if (error) return error; break; }
+      case "underwritingItems": {
+        const error = validateUnderwritingItems(value);
+        if (error) return error;
+        break;
+      }
       case "boolean":
         if (typeof value !== "boolean") return `${field} must be a boolean`;
         break;
       case "integer":
-        if (
-          !Number.isSafeInteger(value) ||
-          Number(value) < definition.minimum ||
-          Number(value) > definition.maximum
-        ) {
+        if (!Number.isSafeInteger(value) || Number(value) < definition.minimum || Number(value) > definition.maximum) {
           return `${field} must be an integer from ${definition.minimum} to ${definition.maximum}`;
         }
         break;
       case "string":
         if (typeof value !== "string") return `${field} must be a string`;
-        if (
-          definition.required === true &&
-          definition.allowEmpty !== true &&
-          value.trim() === ""
-        ) {
+        if (definition.required === true && definition.allowEmpty !== true && value.trim() === "") {
           return `${field} is required`;
         }
         if (utf8Bytes(value) > definition.maxBytes) {
@@ -1494,8 +1527,14 @@ export function validateCmsSettingsValues(
       case "canonicalPathList":
         if (!Array.isArray(value)) return `${field} must be an array of canonical site paths`;
         if (value.length > definition.maxItems) return `${field} can contain at most ${definition.maxItems} paths`;
-        if (value.some(path => typeof path !== "string" || utf8Bytes(path) > definition.maxBytes ||
-            !/^(?:\/|\/(?:[a-z0-9][a-z0-9_-]*\/)+)$/.test(path))) {
+        if (
+          value.some(
+            (path) =>
+              typeof path !== "string" ||
+              utf8Bytes(path) > definition.maxBytes ||
+              !/^(?:\/|\/(?:[a-z0-9][a-z0-9_-]*\/)+)$/.test(path),
+          )
+        ) {
           return `${field} must contain canonical site paths`;
         }
         if (new Set(value).size !== value.length) return `${field} must not contain duplicate paths`;
@@ -1531,15 +1570,11 @@ export function validateCmsSettingsValues(
   }
 
   for (const [field, definition] of Object.entries(schema.fields)) {
-    if (
-      (definition.kind === "string" || definition.kind === "safeHref") &&
-      definition.pairedWith !== undefined
-    ) {
+    if ((definition.kind === "string" || definition.kind === "safeHref") && definition.pairedWith !== undefined) {
       const value = values[field];
       const pairedValue = values[definition.pairedWith];
       const present = typeof value === "string" && value.trim().length > 0;
-      const pairedPresent =
-        typeof pairedValue === "string" && pairedValue.trim().length > 0;
+      const pairedPresent = typeof pairedValue === "string" && pairedValue.trim().length > 0;
       if (present !== pairedPresent) {
         return `${field} and ${definition.pairedWith} must be provided together`;
       }
@@ -1601,12 +1636,14 @@ function homepageBannerContentSchema(mode: HomepageBannerMode): CmsSettingsSchem
 }
 
 export function validateStandardHomepageBannerPresentation(values: unknown): string | null {
-  if (!plainObject(values) || Object.values(values).some(value => typeof value !== "string")) {
+  if (!plainObject(values) || Object.values(values).some((value) => typeof value !== "string")) {
     return "The standard homepage banner presentation must contain only strings";
   }
-  return validateCmsSettingsValues(standardBannerPresentationSchema, values)
-    ?? bannerScheduleError(values)
-    ?? standardBannerContrastError(values);
+  return (
+    validateCmsSettingsValues(standardBannerPresentationSchema, values) ??
+    bannerScheduleError(values) ??
+    standardBannerContrastError(values)
+  );
 }
 
 export function validateActiveHomepageBanner(values: unknown): string | null {
@@ -1620,13 +1657,16 @@ export function validateHomepageBannerContent(mode: HomepageBannerMode, value: u
   for (const key of ["njDecides", ...electionOnly, ...schedule]) {
     if (Object.hasOwn(value, key)) return `Unknown settings field ${key}`;
   }
-  return validateCmsSettingsValues(homepageBannerContentSchema(mode), { ...value, njDecides: mode === "election" })
-    ?? (mode === "standardWithPresentation" ? standardBannerContrastError(value) : null);
+  return (
+    validateCmsSettingsValues(homepageBannerContentSchema(mode), { ...value, njDecides: mode === "election" }) ??
+    (mode === "standardWithPresentation" ? standardBannerContrastError(value) : null)
+  );
 }
 
 function bannerScheduleError({ startsAt, endsAt }: Record<string, unknown>): string | null {
   return typeof startsAt === "string" && typeof endsAt === "string" && Date.parse(startsAt) >= Date.parse(endsAt)
-    ? "startsAt must be before endsAt" : null;
+    ? "startsAt must be before endsAt"
+    : null;
 }
 
 function standardBannerContrastError(values: Record<string, unknown>): string | null {
@@ -1644,7 +1684,11 @@ function validateValueContract(
   contract: CmsSettingsSchema["valueContract"],
   values: Record<string, unknown>,
 ): string | null {
-  if (contract === "publicHomepageBannerV2" || contract === "publicHomepageBannerV4" || contract === "publicHomepageBannerContentV5") {
+  if (
+    contract === "publicHomepageBannerV2" ||
+    contract === "publicHomepageBannerV4" ||
+    contract === "publicHomepageBannerContentV5"
+  ) {
     const scheduleError = bannerScheduleError(values);
     if (scheduleError) return scheduleError;
     if (
@@ -1663,9 +1707,12 @@ function validateValueContract(
         }
       }
     }
-    if (contract !== "publicHomepageBannerV2" &&
-      typeof values.secondLinkLabel === "string" && values.secondLinkLabel.trim() !== "" &&
-      !(typeof values.linkLabel === "string" && values.linkLabel.trim() !== "")) {
+    if (
+      contract !== "publicHomepageBannerV2" &&
+      typeof values.secondLinkLabel === "string" &&
+      values.secondLinkLabel.trim() !== "" &&
+      !(typeof values.linkLabel === "string" && values.linkLabel.trim() !== "")
+    ) {
       return "secondLinkLabel requires the first link";
     }
     return null;
@@ -1687,10 +1734,7 @@ function validateValueContract(
   return null;
 }
 
-export function collectCmsSettingsAssetOccurrences(
-  schema: CmsSettingsSchema,
-  values: unknown,
-): string[] {
+export function collectCmsSettingsAssetOccurrences(schema: CmsSettingsSchema, values: unknown): string[] {
   const error = validateCmsSettingsValues(schema, values);
   if (error) throw new CmsSettingsContractError(error);
   const record = values as Record<string, unknown>;
@@ -1760,12 +1804,7 @@ export function projectPublishedCmsSettings({
   if (!plainObject(document.published)) {
     throw new CmsSettingsContractError("The CMS settings published snapshot is invalid");
   }
-  const allowed = new Set([
-    "schemaVersion",
-    "values",
-    "sourceVersion",
-    "publishedAt",
-  ]);
+  const allowed = new Set(["schemaVersion", "values", "sourceVersion", "publishedAt"]);
   if (
     Object.keys(document.published).some((field) => !allowed.has(field)) ||
     !Object.hasOwn(document.published, "schemaVersion") ||
@@ -1781,15 +1820,9 @@ export function projectPublishedCmsSettings({
   ) {
     throw new CmsSettingsContractError("The CMS settings source version is invalid");
   }
-  const schema = cmsSettingsSchemaFor(
-    documentId,
-    document.published.schemaVersion,
-    schemas,
-  );
+  const schema = cmsSettingsSchemaFor(documentId, document.published.schemaVersion, schemas);
   if (!schema) {
-    throw new CmsSettingsContractError(
-      "The CMS settings published schema is not available",
-    );
+    throw new CmsSettingsContractError("The CMS settings published schema is not available");
   }
   return createCmsSettingsPublishedSnapshot({
     schema,

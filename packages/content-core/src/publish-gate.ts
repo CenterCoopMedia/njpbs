@@ -7,8 +7,8 @@ type Gateable = Pick<EditorialBase, "status" | "publishAt" | "deleted" | "public
 
 /** The shared admission gate for a live immutable snapshot. */
 export function isPublishable(record: Gateable, now: Date): boolean {
-  const visible = record.publiclyVisible === true ||
-    (record.publiclyVisible === undefined && record.status === "published");
+  const visible =
+    record.publiclyVisible === true || (record.publiclyVisible === undefined && record.status === "published");
   if (!visible || record.deleted) return false;
   const snapshotTime =
     record.status !== "published" &&
@@ -23,5 +23,5 @@ export function isPublishable(record: Gateable, now: Date): boolean {
 }
 
 export function selectPublishable<T extends EditorialBase>(records: readonly T[], now: Date): T[] {
-  return records.filter(record => isPublishable(record, now));
+  return records.filter((record) => isPublishable(record, now));
 }

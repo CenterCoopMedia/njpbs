@@ -1,4 +1,10 @@
-import { LIVE_BLOG_MAX_UPDATES, isLiveBlogId, isLiveBlogPresentation, orderedLiveBlogUpdates, type LiveBlogData } from "./live-blog";
+import {
+  LIVE_BLOG_MAX_UPDATES,
+  isLiveBlogId,
+  isLiveBlogPresentation,
+  orderedLiveBlogUpdates,
+  type LiveBlogData,
+} from "./live-blog";
 import { parsePublishInstant } from "./publish-instant";
 
 export interface LiveBlogManifest {
@@ -15,9 +21,21 @@ export interface LiveBlogManifest {
 
 /** Public revision metadata only; no reporting, bylines, media or working fields. */
 export function liveBlogManifest(postId: string, value: LiveBlogData): LiveBlogManifest {
-  const revisions = value.updates.flatMap(entry => entry.withdrawal !== undefined ? [entry.updatedAt] : (entry.followUps ?? []).map(item => item.updatedAt)).sort((a, b) => Date.parse(b) - Date.parse(a));
-  return { ...(revisions.length ? { followUpsUpdatedAt: revisions[0] } : {}), schemaVersion: 1, postId, updatedAt: value.updatedAt, coverageState: value.coverageState, ...(value.presentation === undefined ? {} : { presentation: { ...value.presentation } }), totalCount: value.updates.length,
-    updates: orderedLiveBlogUpdates(value).map(({ id, updatedAt }) => ({ id, updatedAt })) };
+  const revisions = value.updates
+    .flatMap((entry) =>
+      entry.withdrawal !== undefined ? [entry.updatedAt] : (entry.followUps ?? []).map((item) => item.updatedAt),
+    )
+    .sort((a, b) => Date.parse(b) - Date.parse(a));
+  return {
+    ...(revisions.length ? { followUpsUpdatedAt: revisions[0] } : {}),
+    schemaVersion: 1,
+    postId,
+    updatedAt: value.updatedAt,
+    coverageState: value.coverageState,
+    ...(value.presentation === undefined ? {} : { presentation: { ...value.presentation } }),
+    totalCount: value.updates.length,
+    updates: orderedLiveBlogUpdates(value).map(({ id, updatedAt }) => ({ id, updatedAt })),
+  };
 }
 
 export const LIVE_BLOG_FEED_LIMIT = 50;
@@ -29,21 +47,47 @@ export function liveBlogFeed(value: LiveBlogManifest): LiveBlogManifest {
 export function parseLiveBlogManifest(value: unknown): LiveBlogManifest {
   if (!value || typeof value !== "object") throw new Error("Invalid live blog revision");
   const input = value as LiveBlogManifest;
-  if (input.schemaVersion !== 1 || !isLiveBlogId(input.postId) || parsePublishInstant(input.updatedAt) === null ||
-      (input.presentation !== undefined && !isLiveBlogPresentation(input.presentation)) ||
-      !["ongoing", "paused", "ended"].includes(input.coverageState) || !Number.isInteger(input.totalCount) ||
-      (input.followUpsUpdatedAt !== undefined && (parsePublishInstant(input.followUpsUpdatedAt) === null || Date.parse(input.followUpsUpdatedAt) > Date.parse(input.updatedAt))) ||
-      input.totalCount < 0 || input.totalCount > LIVE_BLOG_MAX_UPDATES || !Array.isArray(input.updates) || input.updates.length > input.totalCount ||
-      input.updates.length > LIVE_BLOG_MAX_UPDATES || input.updates.some(entry => !entry ||
-        !isLiveBlogId(entry.id) || parsePublishInstant(entry.updatedAt) === null || Date.parse(entry.updatedAt) > Date.parse(input.updatedAt)) ||
-      new Set(input.updates.map(entry => entry.id)).size !== input.updates.length) throw new Error("Invalid live blog revision");
-  return { ...(input.followUpsUpdatedAt === undefined ? {} : { followUpsUpdatedAt: input.followUpsUpdatedAt }), schemaVersion: 1, postId: input.postId, updatedAt: input.updatedAt, coverageState: input.coverageState, ...(input.presentation === undefined ? {} : { presentation: { ...input.presentation } }), totalCount: input.totalCount,
-    updates: input.updates.map(({ id, updatedAt }) => ({ id, updatedAt })) };
+  if (
+    input.schemaVersion !== 1 ||
+    !isLiveBlogId(input.postId) ||
+    parsePublishInstant(input.updatedAt) === null ||
+    (input.presentation !== undefined && !isLiveBlogPresentation(input.presentation)) ||
+    !["ongoing", "paused", "ended"].includes(input.coverageState) ||
+    !Number.isInteger(input.totalCount) ||
+    (input.followUpsUpdatedAt !== undefined &&
+      (parsePublishInstant(input.followUpsUpdatedAt) === null ||
+        Date.parse(input.followUpsUpdatedAt) > Date.parse(input.updatedAt))) ||
+    input.totalCount < 0 ||
+    input.totalCount > LIVE_BLOG_MAX_UPDATES ||
+    !Array.isArray(input.updates) ||
+    input.updates.length > input.totalCount ||
+    input.updates.length > LIVE_BLOG_MAX_UPDATES ||
+    input.updates.some(
+      (entry) =>
+        !entry ||
+        !isLiveBlogId(entry.id) ||
+        parsePublishInstant(entry.updatedAt) === null ||
+        Date.parse(entry.updatedAt) > Date.parse(input.updatedAt),
+    ) ||
+    new Set(input.updates.map((entry) => entry.id)).size !== input.updates.length
+  )
+    throw new Error("Invalid live blog revision");
+  return {
+    ...(input.followUpsUpdatedAt === undefined ? {} : { followUpsUpdatedAt: input.followUpsUpdatedAt }),
+    schemaVersion: 1,
+    postId: input.postId,
+    updatedAt: input.updatedAt,
+    coverageState: input.coverageState,
+    ...(input.presentation === undefined ? {} : { presentation: { ...input.presentation } }),
+    totalCount: input.totalCount,
+    updates: input.updates.map(({ id, updatedAt }) => ({ id, updatedAt })),
+  };
 }
 
 export function parseLiveBlogFeed(value: unknown): LiveBlogManifest {
   const feed = parseLiveBlogManifest(value);
-  if (feed.updates.length !== Math.min(feed.totalCount, LIVE_BLOG_FEED_LIMIT)) throw new Error("Invalid live blog feed");
+  if (feed.updates.length !== Math.min(feed.totalCount, LIVE_BLOG_FEED_LIMIT))
+    throw new Error("Invalid live blog feed");
   return feed;
 }
 

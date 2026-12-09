@@ -9,8 +9,18 @@ import {
   type PromotionPlaylistPlacement,
   type RichTextDoc,
 } from "./content-model";
-import { HOME_PASSPORT_CONTENT, homeStartItems, type HomeStartItem, type HomePassportContent } from "./home-section-render";
-import { HOME_DESTINATIONS, homeCompositionError, homeDetailText, homePassportHeading } from "./home-composition-contract";
+import {
+  HOME_PASSPORT_CONTENT,
+  homeStartItems,
+  type HomeStartItem,
+  type HomePassportContent,
+} from "./home-section-render";
+import {
+  HOME_DESTINATIONS,
+  homeCompositionError,
+  homeDetailText,
+  homePassportHeading,
+} from "./home-composition-contract";
 
 function paragraph(text: string): RichTextDoc {
   return { type: "doc", content: [{ type: "paragraph", content: text ? [{ type: "text", text }] : [] }] };
@@ -21,18 +31,63 @@ function paragraph(text: string): RichTextDoc {
 export function homeCompositionDefaults(): PageBlock[] {
   const start = homeStartItems(HOME_DESTINATIONS, true);
   const frame = (section: string, order: number) => ({ id: `new-${section}`, section, order, visible: true });
-  const shelf = (section: string, order: number, data: ContentShelfData): PageBlock => ({ ...frame(section, order), type: "content_shelf", data });
+  const shelf = (section: string, order: number, data: ContentShelfData): PageBlock => ({
+    ...frame(section, order),
+    type: "content_shelf",
+    data,
+  });
   return [
-    { ...frame("home-start", 0), type: "card_grid", data: { cards: start.map(item => ({ title: item.show, href: item.href, body: paragraph(item.detail ?? "") })) } },
-    { ...frame("home-start-action", 1), type: "cta_row", data: { ctas: [{ label: "Full schedule", href: HOME_DESTINATIONS.schedule }] } },
-    shelf("home-featured", 2, { title: "Featured on NJ PBS", source: "pbs_featured", itemLimit: 8, moreLabel: "Browse all", moreHref: HOME_DESTINATIONS.ondemand }),
-    { ...frame("home-passport-copy", 3), type: "prose", data: { content: { type: "doc", content: [
-      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: HOME_PASSPORT_CONTENT.heading }] },
-      ...structuredClone(HOME_PASSPORT_CONTENT.body.content),
-    ] } } },
-    { ...frame("home-passport-action", 4), type: "cta_row", data: { ctas: [{ label: HOME_PASSPORT_CONTENT.actionLabel, href: HOME_DESTINATIONS.passport, variant: "primary" }] } },
-    shelf("home-more", 5, { title: "More to watch", source: "pbs_more", itemLimit: 16, moreLabel: "Browse all", moreHref: HOME_DESTINATIONS.ondemand }),
-    shelf("home-spotlight", 6, { title: "NJ Spotlight News", source: "spotlight_news", itemLimit: 8, moreLabel: "More news", moreHref: HOME_DESTINATIONS.spotlight }),
+    {
+      ...frame("home-start", 0),
+      type: "card_grid",
+      data: { cards: start.map((item) => ({ title: item.show, href: item.href, body: paragraph(item.detail ?? "") })) },
+    },
+    {
+      ...frame("home-start-action", 1),
+      type: "cta_row",
+      data: { ctas: [{ label: "Full schedule", href: HOME_DESTINATIONS.schedule }] },
+    },
+    shelf("home-featured", 2, {
+      title: "Featured on NJ PBS",
+      source: "pbs_featured",
+      itemLimit: 8,
+      moreLabel: "Browse all",
+      moreHref: HOME_DESTINATIONS.ondemand,
+    }),
+    {
+      ...frame("home-passport-copy", 3),
+      type: "prose",
+      data: {
+        content: {
+          type: "doc",
+          content: [
+            { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: HOME_PASSPORT_CONTENT.heading }] },
+            ...structuredClone(HOME_PASSPORT_CONTENT.body.content),
+          ],
+        },
+      },
+    },
+    {
+      ...frame("home-passport-action", 4),
+      type: "cta_row",
+      data: {
+        ctas: [{ label: HOME_PASSPORT_CONTENT.actionLabel, href: HOME_DESTINATIONS.passport, variant: "primary" }],
+      },
+    },
+    shelf("home-more", 5, {
+      title: "More to watch",
+      source: "pbs_more",
+      itemLimit: 16,
+      moreLabel: "Browse all",
+      moreHref: HOME_DESTINATIONS.ondemand,
+    }),
+    shelf("home-spotlight", 6, {
+      title: "NJ Spotlight News",
+      source: "spotlight_news",
+      itemLimit: 8,
+      moreLabel: "More news",
+      moreHref: HOME_DESTINATIONS.spotlight,
+    }),
   ];
 }
 
@@ -76,13 +131,24 @@ export type HomeContentArea = keyof typeof HOME_CONTENT_AREAS;
 /** Group added content by the next fixed section without changing stored order.
  * Call after Home admission. The same boundaries drive editor and public layout.
  */
-export function homeContentAreas<B extends Pick<PageBlock, "section" | "type">>(blocks: readonly B[]): Record<HomeContentArea, B[]> {
-  const areas: Record<HomeContentArea, B[]> = { before_start: [], before_featured: [], before_passport: [], before_more: [], before_spotlight: [], after_spotlight: [] };
+export function homeContentAreas<B extends Pick<PageBlock, "section" | "type">>(
+  blocks: readonly B[],
+): Record<HomeContentArea, B[]> {
+  const areas: Record<HomeContentArea, B[]> = {
+    before_start: [],
+    before_featured: [],
+    before_passport: [],
+    before_more: [],
+    before_spotlight: [],
+    after_spotlight: [],
+  };
   let area: HomeContentArea = "after_spotlight";
   for (const block of [...blocks].reverse()) {
     if (block.type === "promotion_playlist") continue;
     if (block.section !== undefined) {
-      const boundary = (Object.keys(HOME_CONTENT_AREAS) as HomeContentArea[]).find(key => HOME_CONTENT_AREAS[key] === block.section);
+      const boundary = (Object.keys(HOME_CONTENT_AREAS) as HomeContentArea[]).find(
+        (key) => HOME_CONTENT_AREAS[key] === block.section,
+      );
       if (boundary) area = boundary;
       continue;
     }
@@ -97,11 +163,18 @@ const HOME_SECTION_ACTIONS: Readonly<Partial<Record<string, string>>> = {
 };
 
 /** Identity members of one Home section. Recovery and Passport pairs are atomic. */
-export function homeSectionMemberIds<B extends { id: string; section?: string }>(blocks: readonly B[], id: string): string[] {
-  const block = blocks.find(candidate => candidate.id === id);
+export function homeSectionMemberIds<B extends { id: string; section?: string }>(
+  blocks: readonly B[],
+  id: string,
+): string[] {
+  const block = blocks.find((candidate) => candidate.id === id);
   if (!block) return [];
-  const body = Object.entries(HOME_SECTION_ACTIONS).find(([body, action]) => body === block.section || action === block.section);
-  return body ? blocks.filter(candidate => body.includes(candidate.section ?? "")).map(candidate => candidate.id) : [id];
+  const body = Object.entries(HOME_SECTION_ACTIONS).find(
+    ([body, action]) => body === block.section || action === block.section,
+  );
+  return body
+    ? blocks.filter((candidate) => body.includes(candidate.section ?? "")).map((candidate) => candidate.id)
+    : [id];
 }
 
 type HomeOrderedBlock = {
@@ -116,18 +189,23 @@ export function homePromotionPlacement(block: HomeOrderedBlock): PromotionPlayli
   if (block.type !== "promotion_playlist") return null;
   const placement = (block.data as { placement?: unknown }).placement;
   return (PROMOTION_PLAYLIST_PLACEMENTS as readonly string[]).includes(placement as string)
-    ? placement as PromotionPlaylistPlacement
+    ? (placement as PromotionPlaylistPlacement)
     : "before_featured";
 }
 
 function homeNamedPlacement(section: string | undefined): PromotionPlaylistPlacement | null {
-  const area = (Object.keys(HOME_CONTENT_AREAS) as HomeContentArea[]).find(key => HOME_CONTENT_AREAS[key] === section);
+  const area = (Object.keys(HOME_CONTENT_AREAS) as HomeContentArea[]).find(
+    (key) => HOME_CONTENT_AREAS[key] === section,
+  );
   return area && area !== "after_spotlight" ? area : null;
 }
 
 /** Placement implied by the next named Home section after `id`. */
-export function homePlacementFromFollowingSection(blocks: readonly HomeOrderedBlock[], id: string): PromotionPlaylistPlacement | null {
-  const start = blocks.findIndex(block => block.id === id);
+export function homePlacementFromFollowingSection(
+  blocks: readonly HomeOrderedBlock[],
+  id: string,
+): PromotionPlaylistPlacement | null {
+  const start = blocks.findIndex((block) => block.id === id);
   if (start < 0) return null;
   for (let index = start + 1; index < blocks.length; index += 1) {
     const placement = homeNamedPlacement(blocks[index]?.section);
@@ -143,12 +221,12 @@ export function homeStructuralBlocks<B extends HomeOrderedBlock>(blocks: readonl
   for (const block of blocks) {
     if (block.section !== undefined) bySection.set(block.section, block);
   }
-  const promotions = blocks.filter(block => block.type === "promotion_playlist");
+  const promotions = blocks.filter((block) => block.type === "promotion_playlist");
   const result: B[] = [];
   for (const area of Object.keys(HOME_CONTENT_AREAS) as HomeContentArea[]) {
     result.push(...areas[area]);
     if (area !== "after_spotlight") {
-      result.push(...promotions.filter(block => homePromotionPlacement(block) === area));
+      result.push(...promotions.filter((block) => homePromotionPlacement(block) === area));
     }
     const section = HOME_CONTENT_AREAS[area];
     if (!section) continue;
@@ -158,7 +236,7 @@ export function homeStructuralBlocks<B extends HomeOrderedBlock>(blocks: readonl
     const actionBlock = action ? bySection.get(action) : undefined;
     if (actionBlock) result.push(actionBlock);
   }
-  const used = new Set(result.map(block => block.id));
+  const used = new Set(result.map((block) => block.id));
   for (const block of blocks) {
     if (!used.has(block.id)) result.push(block);
   }
@@ -176,7 +254,7 @@ export function resolveHomeComposition(
   const error = homeCompositionError("home", version, blocks, { complete });
   if (error) throw new Error(error);
   if (version === undefined) return null;
-  const start = blocks.find(block => block.section === "home-start") as CardGridBlock;
+  const start = blocks.find((block) => block.section === "home-start") as CardGridBlock;
   for (const card of start.visible ? start.data.cards : []) {
     if (card.imageAssetId && !assets[card.imageAssetId]?.url) {
       throw new Error(`Missing Home pathway image ${card.imageAssetId}`);
@@ -192,7 +270,7 @@ export function homeCompositionView(
   blocks: readonly PageBlock[],
   assets: Readonly<Record<string, { url: string }>> = {},
 ): HomeComposition {
-  const bySection = new Map(blocks.map(block => [block.section, block]));
+  const bySection = new Map(blocks.map((block) => [block.section, block]));
   const start = bySection.get("home-start") as CardGridBlock;
   const schedule = bySection.get("home-start-action") as CtaRowBlock;
   const passport = bySection.get("home-passport-copy") as ProseBlock;
@@ -218,8 +296,7 @@ export function homeCompositionView(
 }
 
 export type HomeCompositionGroup =
-  | { kind: "section"; section: string; blocks: PageBlock[] }
-  | { kind: "content"; blocks: PageBlock[] };
+  { kind: "section"; section: string; blocks: PageBlock[] } | { kind: "content"; blocks: PageBlock[] };
 
 /** The admitted v2 array, grouped only for rendering. Never a saved sections array.
  * Rows and semantic copy/action pairs remain whole. Withdrawn sections retain
@@ -242,8 +319,12 @@ export function homeCompositionGroups(blocks: readonly PageBlock[]): HomeComposi
         // Consecutive ordinary content shares authored heading context. Manual
         // shelves are independent sections and reset that context.
         const previous = groups.at(-1);
-        if (block.type !== "promotion_playlist" && previous?.kind === "content" &&
-            previous.blocks[0].type !== "promotion_playlist") previous.blocks.push(...members);
+        if (
+          block.type !== "promotion_playlist" &&
+          previous?.kind === "content" &&
+          previous.blocks[0].type !== "promotion_playlist"
+        )
+          previous.blocks.push(...members);
         else groups.push({ kind: "content", blocks: members });
       }
     }

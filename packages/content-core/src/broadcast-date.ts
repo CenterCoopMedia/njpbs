@@ -28,9 +28,7 @@ export function isBroadcastDate(value: unknown): value is string {
   const match = value.match(BROADCAST_DATE_PATTERN);
   if (!match) return false;
   const [, year, month, day] = match;
-  const asDate = new Date(
-    Date.UTC(Number(year), Number(month) - 1, Number(day)),
-  );
+  const asDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
   return (
     asDate.getUTCFullYear() === Number(year) &&
     asDate.getUTCMonth() + 1 === Number(month) &&

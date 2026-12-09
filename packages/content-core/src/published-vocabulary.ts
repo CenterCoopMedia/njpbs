@@ -20,12 +20,23 @@ export function publishedVocabulary(records: readonly Record<string, unknown>[])
   const tags = new Map<string, string>();
   const categories = new Map<string, string>();
   for (const record of records) {
-    if (record.type !== "post" || record.deleted === true || record.publiclyVisible === false ||
-      (record.publiclyVisible !== true && record.status !== "published") || record.publishBuildPending === true) continue;
+    if (
+      record.type !== "post" ||
+      record.deleted === true ||
+      record.publiclyVisible === false ||
+      (record.publiclyVisible !== true && record.status !== "published") ||
+      record.publishBuildPending === true
+    )
+      continue;
     const snapshot = record.published as { sourceVersion?: number; metadata?: Record<string, unknown> } | undefined;
     const sourceVersion = snapshot?.sourceVersion;
-    if (typeof sourceVersion !== "number" || !Number.isSafeInteger(sourceVersion) || sourceVersion < 1 ||
-      (record.publicSourceVersion !== undefined && record.publicSourceVersion !== sourceVersion)) continue;
+    if (
+      typeof sourceVersion !== "number" ||
+      !Number.isSafeInteger(sourceVersion) ||
+      sourceVersion < 1 ||
+      (record.publicSourceVersion !== undefined && record.publicSourceVersion !== sourceVersion)
+    )
+      continue;
     terms(snapshot?.metadata?.tags, tags);
     terms(snapshot?.metadata?.categories, categories);
   }

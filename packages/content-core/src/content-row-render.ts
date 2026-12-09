@@ -25,8 +25,9 @@ export function renderContentGroups(
 ): RenderedContentGroup[] {
   // A service adapter removes named regions before rendering the remainder.
   // Reindex that subset for grouping, without changing the source document.
-  const ordered = blocks.some(block => block.type === "row" || block.layout !== undefined)
-    ? blocks.map((block, order) => ({ ...block, order })) : blocks;
+  const ordered = blocks.some((block) => block.type === "row" || block.layout !== undefined)
+    ? blocks.map((block, order) => ({ ...block, order }))
+    : blocks;
   const indices = new Map(blocks.map((block, index) => [block.id, index]));
   return groupContentRows(ordered).map(({ row, columns }) => {
     if (!row) {
@@ -34,17 +35,19 @@ export function renderContentGroups(
       return { block, ...renderLeaf(block, indices.get(block.id)!) };
     }
     if (!isRowData(row.data)) throw new Error("Invalid row widths");
-    const widths = row.data.columns.map(width => `minmax(0, ${width}fr)`).join(" ");
-    const renderedColumns = columns.map(column => column.map(block =>
-      ({ block, ...renderLeaf(block, indices.get(block.id)!) })));
-    const html = renderedColumns.map(column => `<div class="cms-row__column">${column.map(
-      contentBlockHtml,
-    ).join("")}</div>`).join("");
+    const widths = row.data.columns.map((width) => `minmax(0, ${width}fr)`).join(" ");
+    const renderedColumns = columns.map((column) =>
+      column.map((block) => ({ block, ...renderLeaf(block, indices.get(block.id)!) })),
+    );
+    const html = renderedColumns
+      .map((column) => `<div class="cms-row__column">${column.map(contentBlockHtml).join("")}</div>`)
+      .join("");
     return {
       block: row,
       html: `<div class="cms-row" style="--cms-columns: ${widths}">${html}</div>`,
-      ...(renderedColumns.some(column => column.some(item => item.block.type === "record_card"))
-        ? { columns: renderedColumns } : {}),
+      ...(renderedColumns.some((column) => column.some((item) => item.block.type === "record_card"))
+        ? { columns: renderedColumns }
+        : {}),
     };
   });
 }

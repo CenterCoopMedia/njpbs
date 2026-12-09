@@ -24,9 +24,7 @@ interface HeadingContextBlock {
   data: unknown;
 }
 
-function lastRichTextHeadingLevel(
-  nodes: readonly RichTextNode[] | undefined,
-): number | undefined {
+function lastRichTextHeadingLevel(nodes: readonly RichTextNode[] | undefined): number | undefined {
   let last: number | undefined;
   for (const node of nodes ?? []) {
     if (node.type === "heading") {
@@ -44,10 +42,7 @@ function lastRichTextHeadingLevel(
  * prose headings establish deeper sections. Generated headings do not deepen
  * later sibling blocks, and hidden headings do not affect the published outline.
  */
-export function generatedHeadingLevelAt<T extends HeadingContextBlock>(
-  blocks: readonly T[],
-  index: number,
-): number {
+export function generatedHeadingLevelAt<T extends HeadingContextBlock>(blocks: readonly T[], index: number): number {
   let authoredLevel = 1;
   const end = Math.min(Math.max(0, index), blocks.length);
   for (let position = 0; position < end; position += 1) {
@@ -64,9 +59,7 @@ export function generatedHeadingLevelAt<T extends HeadingContextBlock>(
  * block -- turns a render of the list into a quadratic rescan (#511). This walks the list once and
  * returns `levels[i] === generatedHeadingLevelAt(blocks, i)` for every i.
  */
-export function generatedHeadingLevels<T extends HeadingContextBlock>(
-  blocks: readonly T[],
-): number[] {
+export function generatedHeadingLevels<T extends HeadingContextBlock>(blocks: readonly T[]): number[] {
   const levels: number[] = [];
   let authoredLevel = 1;
   for (const block of blocks) {
@@ -81,10 +74,7 @@ export function generatedHeadingLevels<T extends HeadingContextBlock>(
 // The authored heading context after this block. Shared by both readings above so the rule --
 // an authored headline sets the rank, a prose heading sets it, a generated heading does not, and a
 // hidden block contributes nothing -- has exactly one definition.
-function authoredLevelAfter<T extends HeadingContextBlock>(
-  block: T,
-  current: number,
-): number {
+function authoredLevelAfter<T extends HeadingContextBlock>(block: T, current: number): number {
   if (!block.visible || typeof block.data !== "object" || block.data === null) return current;
   const data = block.data as Record<string, unknown>;
   if (block.type === "headline") {

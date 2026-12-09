@@ -1,4 +1,5 @@
-const ARCHIVE_PATH = /^\/(?:\d{4}\/(?:0[1-9]|1[0-2])\/|stories\/\d{2,4}\/\d{2}\/\d{2}\/|video\/|blog-post\/)(?:[A-Za-z0-9_-]|%[0-9a-fA-F]{2})+\/?$/;
+const ARCHIVE_PATH =
+  /^\/(?:\d{4}\/(?:0[1-9]|1[0-2])\/|stories\/\d{2,4}\/\d{2}\/\d{2}\/|video\/|blog-post\/)(?:[A-Za-z0-9_-]|%[0-9a-fA-F]{2})+\/?$/;
 
 export const SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS = "/_spotlight-archive-redirects/";
 
@@ -27,6 +28,10 @@ export function spotlightArchivePath(value: unknown): string | null {
 }
 
 export function isSpotlightArchivePaths(value: unknown): value is string[] {
-  return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length &&
-    value.every(path => typeof path === "string" && spotlightArchivePath(path) === path);
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    new Set(value).size === value.length &&
+    value.every((path) => typeof path === "string" && spotlightArchivePath(path) === path)
+  );
 }

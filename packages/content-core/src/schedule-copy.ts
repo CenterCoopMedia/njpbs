@@ -17,7 +17,7 @@ export function parseScheduleCopy(pageId: string, value: unknown): ScheduleCopy 
     throw new Error("Schedule copy must include its ownership version, heading and introduction.");
   }
   const copy = value as Record<string, unknown>;
-  if (copy.version !== 1 || Object.keys(copy).some(key => !["version", "heading", "introduction"].includes(key))) {
+  if (copy.version !== 1 || Object.keys(copy).some((key) => !["version", "heading", "introduction"].includes(key))) {
     throw new Error("The Schedule copy ownership version or fields are invalid.");
   }
   const { heading, introduction } = copy;

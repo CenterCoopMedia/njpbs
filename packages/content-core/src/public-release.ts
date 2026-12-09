@@ -60,8 +60,8 @@ export type PublicReleaseChangeInput = Readonly<{
   pair: PublicReleasePairReference;
   contextRevision: number;
   changes: readonly Readonly<{
-    kind: "post" | "page" | "record" | "settings" | "library" | "media" |
-      "author" | "provider" | "schedule" | "dataHub";
+    kind:
+      "post" | "page" | "record" | "settings" | "library" | "media" | "author" | "provider" | "schedule" | "dataHub";
     id: string;
     action: "publish" | "withdraw" | "dependency";
     sourceVersion: number;
@@ -69,12 +69,13 @@ export type PublicReleaseChangeInput = Readonly<{
   }>[];
 }>;
 
-export type PublicReleaseChange = PublicReleaseChangeInput & Readonly<{
-  schemaVersion: 2;
-  sequence: number;
-  previousDigest: string;
-  entryDigest: string;
-}>;
+export type PublicReleaseChange = PublicReleaseChangeInput &
+  Readonly<{
+    schemaVersion: 2;
+    sequence: number;
+    previousDigest: string;
+    entryDigest: string;
+  }>;
 
 export type PublicReleaseChangeHead = Readonly<{
   schemaVersion: 2;

@@ -24,8 +24,7 @@
 /** Record kinds a published snapshot can be frozen for and a build can route. */
 export const PUBLICLY_ROUTED_RECORD_KINDS = ["post", "program", "event"] as const;
 
-export type PubliclyRoutedRecordKind =
-  (typeof PUBLICLY_ROUTED_RECORD_KINDS)[number];
+export type PubliclyRoutedRecordKind = (typeof PUBLICLY_ROUTED_RECORD_KINDS)[number];
 
 /**
  * Record kinds that stay in the content library with no public route.
@@ -36,11 +35,7 @@ export type PubliclyRoutedRecordKind =
  * copy — this list only records that
  * today, nothing here can be published.
  */
-export const LIBRARY_ONLY_RECORD_KINDS = [
-  "staff",
-  "sponsor",
-  "newsletter",
-] as const;
+export const LIBRARY_ONLY_RECORD_KINDS = ["staff", "sponsor", "newsletter"] as const;
 
 // A Map rather than an object literal so a lookup of `constructor` or
 // `__proto__` answers "not a routed kind" instead of returning something
@@ -52,9 +47,7 @@ const ROUTE_BASES = new Map<string, string>([
 ]);
 
 /** True only for a record kind that has a reviewed public route today. */
-export function recordKindHasPublicRoute(
-  value: unknown,
-): value is PubliclyRoutedRecordKind {
+export function recordKindHasPublicRoute(value: unknown): value is PubliclyRoutedRecordKind {
   return typeof value === "string" && ROUTE_BASES.has(value);
 }
 

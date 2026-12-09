@@ -35,11 +35,7 @@ function section(heading: string, ...paragraphs: string[]): RichTextDoc {
   };
 }
 
-function proseBlock(
-  sectionId: string,
-  order: number,
-  content: RichTextDoc,
-): PageBlock {
+function proseBlock(sectionId: string, order: number, content: RichTextDoc): PageBlock {
   return {
     id: `tmp-seed-contact-${sectionId}`,
     type: "prose",
@@ -59,10 +55,8 @@ function proseBlock(
 export function contactPageFallback(): ContactPageFallback {
   return {
     title: "Contact NJ PBS",
-    description:
-      "Email or call NJ PBS for viewer, member, Passport, donation, and site questions.",
-    seoDescription:
-      "Contact NJ PBS for viewer, member, Passport, donation, and website help.",
+    description: "Email or call NJ PBS for viewer, member, Passport, donation, and site questions.",
+    seoDescription: "Contact NJ PBS for viewer, member, Passport, donation, and website help.",
     noindex: true,
     blocks: [
       proseBlock(

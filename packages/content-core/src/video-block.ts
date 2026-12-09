@@ -53,19 +53,25 @@ export function isPublicVideoUrl(value: unknown, extension: "mp4" | "jpg"): valu
   } catch {
     return false;
   }
-  return url.href === value
-    && isCmsMediaUrl(url)
-    && /^\/cms-media\/video\/[A-Za-z0-9_-]+\/[a-f0-9]{64}\.(mp4|jpg)$/.test(url.pathname)
-    && url.pathname.endsWith(`.${extension}`);
+  return (
+    url.href === value &&
+    isCmsMediaUrl(url) &&
+    /^\/cms-media\/video\/[A-Za-z0-9_-]+\/[a-f0-9]{64}\.(mp4|jpg)$/.test(url.pathname) &&
+    url.pathname.endsWith(`.${extension}`)
+  );
 }
 
 export function isPublicVideoData(value: unknown): value is PublicVideoData {
   if (!plainObject(value) || !Object.keys(value).every((key) => PUBLIC_FIELDS.has(key))) return false;
-  return isPublicVideoUrl(value.url, "mp4")
-    && isPublicVideoUrl(value.posterUrl, "jpg")
-    && Number.isSafeInteger(value.width) && (value.width as number) > 0
-    && Number.isSafeInteger(value.height) && (value.height as number) > 0
-    && value.mimeType === "video/mp4";
+  return (
+    isPublicVideoUrl(value.url, "mp4") &&
+    isPublicVideoUrl(value.posterUrl, "jpg") &&
+    Number.isSafeInteger(value.width) &&
+    (value.width as number) > 0 &&
+    Number.isSafeInteger(value.height) &&
+    (value.height as number) > 0 &&
+    value.mimeType === "video/mp4"
+  );
 }
 
 /**
@@ -88,9 +94,11 @@ export function blockVideoSelections(block: unknown): Record<string, unknown>[] 
   if (!plainObject(block) || !plainObject(block.data)) return [];
   if (block.type === "video") return [block.data];
   if (block.type !== "scroll_story" || !Array.isArray(block.data.steps)) return [];
-  return block.data.steps.flatMap(step =>
+  return block.data.steps.flatMap((step) =>
     plainObject(step) && typeof step.text === "string" && step.text.trim() && plainObject(step.video)
-      ? [step.video] : []);
+      ? [step.video]
+      : [],
+  );
 }
 
 export function mapBlockVideoData<T>(block: T, map: (data: Record<string, unknown>) => Record<string, unknown>): T {
@@ -101,7 +109,7 @@ export function mapBlockVideoData<T>(block: T, map: (data: Record<string, unknow
   }
   if (block.type !== "scroll_story" || !Array.isArray(block.data.steps)) return block;
   let changed = false;
-  const steps = block.data.steps.map(step => {
+  const steps = block.data.steps.map((step) => {
     if (!plainObject(step) || !plainObject(step.video)) return step;
     const video = map(step.video);
     if (video === step.video) return step;
@@ -118,17 +126,21 @@ export function mapBlockVideoData<T>(block: T, map: (data: Record<string, unknow
  * so a page that renders a player is never missed (VPPA).
  */
 export function containsVideo(blocks: unknown): boolean {
-  return Array.isArray(blocks) && blocks.some(block => blockVideoSelections(block).some(data => Boolean(data.public)));
+  return (
+    Array.isArray(blocks) && blocks.some((block) => blockVideoSelections(block).some((data) => Boolean(data.public)))
+  );
 }
 
 /** The block list without any client-supplied `public` on video blocks. */
 export function withoutPublicVideoData<T>(blocks: T): T {
   if (!Array.isArray(blocks)) return blocks;
-  return blocks.map(block => mapBlockVideoData(block, data => {
-    if (!("public" in data)) return data;
-    const { public: _ignored, ...authored } = data;
-    return authored;
-  })) as T;
+  return blocks.map((block) =>
+    mapBlockVideoData(block, (data) => {
+      if (!("public" in data)) return data;
+      const { public: _ignored, ...authored } = data;
+      return authored;
+    }),
+  ) as T;
 }
 
 export interface RenderVideoBlockOptions {
@@ -148,16 +160,20 @@ export function renderVideoBlock(data: VideoBlockData, options: RenderVideoBlock
     : "";
   if (!media) {
     if (!options.placeholder) return "";
-    return `<figure class="cms-video cms-video--pending">`
-      + `<div class="cms-video__placeholder">`
-      + `<span class="cms-video__placeholder-title">${title}</span>`
-      + `<span class="cms-video__placeholder-note">Video appears after publishing</span>`
-      + `</div>${caption}</figure>`;
+    return (
+      `<figure class="cms-video cms-video--pending">` +
+      `<div class="cms-video__placeholder">` +
+      `<span class="cms-video__placeholder-title">${title}</span>` +
+      `<span class="cms-video__placeholder-note">Video appears after publishing</span>` +
+      `</div>${caption}</figure>`
+    );
   }
-  return `<figure class="cms-video">`
-    + `<video class="cms-video__player" controls preload="none" playsinline`
-    + ` poster="${escapeHtml(media.posterUrl)}" width="${media.width}" height="${media.height}"`
-    + ` title="${title}" aria-label="${title}">`
-    + `<source src="${escapeHtml(media.url)}" type="video/mp4">`
-    + `</video>${caption}</figure>`;
+  return (
+    `<figure class="cms-video">` +
+    `<video class="cms-video__player" controls preload="none" playsinline` +
+    ` poster="${escapeHtml(media.posterUrl)}" width="${media.width}" height="${media.height}"` +
+    ` title="${title}" aria-label="${title}">` +
+    `<source src="${escapeHtml(media.url)}" type="video/mp4">` +
+    `</video>${caption}</figure>`
+  );
 }

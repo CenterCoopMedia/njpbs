@@ -2,10 +2,7 @@ import { isDataFigureData } from "./data-figure";
 import { dataTableError } from "./data-table";
 import { visibleLayoutBlocks } from "./content-layout";
 import { figureSelections } from "./scroll-story";
-import {
-  safeHref,
-  type PageBlock,
-} from "./content-model";
+import { safeHref, type PageBlock } from "./content-model";
 
 export interface InteractivePostInventory {
   modules: number;
@@ -14,9 +11,7 @@ export interface InteractivePostInventory {
 }
 
 /** Count visible launchable modules and whether each has an editorial label. */
-export function interactivePostInventory(
-  blocks: readonly PageBlock[],
-): InteractivePostInventory {
+export function interactivePostInventory(blocks: readonly PageBlock[]): InteractivePostInventory {
   let modules = 0;
   let unlabeledModules = 0;
   let unsafeModules = 0;
@@ -53,9 +48,7 @@ export function interactivePostInventory(
   return { modules, unlabeledModules, unsafeModules };
 }
 
-export function assertInteractiveInventory(
-  inventory: InteractivePostInventory,
-): void {
+export function assertInteractiveInventory(inventory: InteractivePostInventory): void {
   if (inventory.unsafeModules > 0) {
     throw new Error(
       "Every Interactive/Data Lab module needs a complete data figure or table, or an approved, nonblank link.",
@@ -73,15 +66,11 @@ export function assertInteractiveInventory(
   }
 }
 
-export function interactiveInventoryText(
-  inventory: InteractivePostInventory,
-  sectionCount: number,
-): string {
+export function interactiveInventoryText(inventory: InteractivePostInventory, sectionCount: number): string {
   const moduleLabel = inventory.modules === 1 ? "module" : "modules";
   const parts = [`${inventory.modules} interactive ${moduleLabel}`];
   if (sectionCount > 0) {
-    const sectionLabel =
-      sectionCount === 1 ? "reporting section" : "reporting sections";
+    const sectionLabel = sectionCount === 1 ? "reporting section" : "reporting sections";
     parts.push(`${sectionCount} ${sectionLabel}`);
   }
   return parts.join(" · ");

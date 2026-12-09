@@ -1,10 +1,18 @@
 import { stationCalendarDay } from "./editorial-dates.ts";
-import { curateHomeSource, homeSourceInstant, homeSourceObject, homeSourceText,
-  type HomeSourceCard, type HomeCuratedSource, type HomeSourceSelection } from "./home-source-curation.ts";
+import {
+  curateHomeSource,
+  homeSourceInstant,
+  homeSourceObject,
+  homeSourceText,
+  type HomeSourceCard,
+  type HomeCuratedSource,
+  type HomeSourceSelection,
+} from "./home-source-curation.ts";
 import { spotlightCardImage } from "./spotlight-image.mjs";
 import { spotlightCardByline } from "./spotlight-byline.mjs";
 
-type SpotlightSnapshot = { status: "ready"; source: string; checkedAt: string; cards: readonly unknown[] } | { status: "error" };
+type SpotlightSnapshot =
+  { status: "ready"; source: string; checkedAt: string; cards: readonly unknown[] } | { status: "error" };
 
 export function spotlightFeedInstant(value: unknown): string | null {
   if (homeSourceInstant(value) !== null) return value as string;
@@ -22,18 +30,35 @@ export function adaptHomeSpotlight(snapshot: SpotlightSnapshot, selection: HomeS
     throw new Error("Keep the approved Spotlight feed source.");
   }
   const cards = snapshot.cards.flatMap((value): HomeSourceCard[] => {
-    if (!homeSourceObject(value) || value.source !== "nj-spotlight-news-rss" ||
-      !homeSourceText(value.title, 300) || !homeSourceText(value.href, 2048)) return [];
+    if (
+      !homeSourceObject(value) ||
+      value.source !== "nj-spotlight-news-rss" ||
+      !homeSourceText(value.title, 300) ||
+      !homeSourceText(value.href, 2048)
+    )
+      return [];
     const publishedAt = spotlightFeedInstant(value.publishedAt);
     if (!publishedAt) return [];
     const categories = Array.isArray(value.sourceCategories) ? value.sourceCategories : [];
-    const opinion = categories.some(category => typeof category === "string" && /^(Opinion|Op-Ed)$/i.test(category.trim()));
+    const opinion = categories.some(
+      (category) => typeof category === "string" && /^(Opinion|Op-Ed)$/i.test(category.trim()),
+    );
     const image = spotlightCardImage(value);
     const byline = spotlightCardByline(value);
-    return [{ id: value.href, source: "spotlight_news", title: value.title, href: value.href,
-      sourceLabel: "NJ Spotlight News", publishedAt, displayDate: stationCalendarDay(publishedAt)!,
-      ...(byline ? { byline, bylineSource: "coauthors-plus" } : {}),
-      ...(opinion ? { opinion: true } : {}), ...(image ? { image } : {}) }];
+    return [
+      {
+        id: value.href,
+        source: "spotlight_news",
+        title: value.title,
+        href: value.href,
+        sourceLabel: "NJ Spotlight News",
+        publishedAt,
+        displayDate: stationCalendarDay(publishedAt)!,
+        ...(byline ? { byline, bylineSource: "coauthors-plus" } : {}),
+        ...(opinion ? { opinion: true } : {}),
+        ...(image ? { image } : {}),
+      },
+    ];
   });
   return curateHomeSource("home-spotlight", { status: "ready", checkedAt: snapshot.checkedAt, cards }, selection);
 }

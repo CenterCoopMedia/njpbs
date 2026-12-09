@@ -1,11 +1,7 @@
 import { readHomeNewscastPacket } from "./home-newscast-published.ts";
 import { readHomeHeroCatalog } from "./home-hero.ts";
 import { readHomeEditorialSourceReceipt, homeCatalogJson } from "./home-source-catalog.ts";
-import type {
-  HomeNewsCard,
-  HomeProgramCard,
-  HomeSourceSnapshot,
-} from "./home-rail-render";
+import type { HomeNewsCard, HomeProgramCard, HomeSourceSnapshot } from "./home-rail-render";
 import { safeHref } from "./safe-href.ts";
 import { spotlightCardImage } from "./spotlight-image.mjs";
 import { homeSourceImage } from "./home-source-curation.ts";
@@ -15,8 +11,7 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 function text(value: unknown): string {
-  if (typeof value !== "string")
-    throw new Error("A Home source card has invalid text.");
+  if (typeof value !== "string") throw new Error("A Home source card has invalid text.");
   return value;
 }
 
@@ -36,16 +31,8 @@ function date(value: unknown): string | null {
   return value;
 }
 
-function cards<T>(
-  value: unknown,
-  maximum: number,
-  read: (card: Record<string, unknown>) => T,
-): T[] {
-  if (
-    !Array.isArray(value) ||
-    value.length > maximum ||
-    value.some((card) => !object(card))
-  ) {
+function cards<T>(value: unknown, maximum: number, read: (card: Record<string, unknown>) => T): T[] {
+  if (!Array.isArray(value) || value.length > maximum || value.some((card) => !object(card))) {
     throw new Error("The Home source card list is invalid.");
   }
   return value.map(read);
@@ -67,28 +54,26 @@ function news(card: Record<string, unknown>): HomeNewsCard {
     title: text(card.title),
     category: text(card.category),
     href: link(card.href),
-    image: url, ...(fallbackUrl || card.fallbackImage !== undefined
-      ? { fallbackImage: fallbackUrl ?? url } : {}),
+    image: url,
+    ...(fallbackUrl || card.fallbackImage !== undefined ? { fallbackImage: fallbackUrl ?? url } : {}),
     ...(thumbnails ? { thumbnails, width, height } : {}),
-    ...(card.dateLabel === undefined
-      ? {}
-      : { dateLabel: text(card.dateLabel) }),
+    ...(card.dateLabel === undefined ? {} : { dateLabel: text(card.dateLabel) }),
   };
 }
 
 // A rejected hero catalog must not disable the independent shelf source cards.
 function optionalHeroCatalog(value: unknown) {
   if (value === undefined) return {};
-  try { return { heroCatalog: readHomeHeroCatalog(value) }; }
-  catch { return {}; }
+  try {
+    return { heroCatalog: readHomeHeroCatalog(value) };
+  } catch {
+    return {};
+  }
 }
 
 // A feed check time is not a publication receipt. Match both separately fetched
 // files before the canvas calls these cards the published site's source data.
-export function readHomeSourceSnapshot(
-  value: unknown,
-  publication: unknown,
-): HomeSourceSnapshot {
+export function readHomeSourceSnapshot(value: unknown, publication: unknown): HomeSourceSnapshot {
   if (
     !object(value) ||
     value.schemaVersion !== 1 ||
@@ -96,9 +81,7 @@ export function readHomeSourceSnapshot(
     !object(publication) ||
     publication.schemaVersion !== 1
   ) {
-    throw new Error(
-      "The Home source and publication receipts do not match. Try loading the cards again.",
-    );
+    throw new Error("The Home source and publication receipts do not match. Try loading the cards again.");
   }
   const receipt = value.publication;
   if (
@@ -112,9 +95,7 @@ export function readHomeSourceSnapshot(
     receipt.generation !== publication.generation ||
     receipt.commitSha !== publication.commitSha
   ) {
-    throw new Error(
-      "The Home source and publication receipts do not match. Try loading the cards again.",
-    );
+    throw new Error("The Home source and publication receipts do not match. Try loading the cards again.");
   }
   if (
     !object(value.pbs) ||
@@ -126,13 +107,27 @@ export function readHomeSourceSnapshot(
   }
   return {
     schemaVersion: 1,
-    ...(value.editorial === undefined ? {} : { editorial: (() => {
-      const editorial = readHomeEditorialSourceReceipt(value.editorial);
-      if (homeCatalogJson({ buildBatchId: editorial.receipt.buildBatchId, generation: editorial.receipt.generation,
-        commitSha: editorial.receipt.commitSha }) !== homeCatalogJson({ buildBatchId: receipt.buildBatchId,
-        generation: receipt.generation, commitSha: receipt.commitSha })) throw new Error("Home catalog and publication receipts do not match.");
-      return editorial;
-    })() }),
+    ...(value.editorial === undefined
+      ? {}
+      : {
+          editorial: (() => {
+            const editorial = readHomeEditorialSourceReceipt(value.editorial);
+            if (
+              homeCatalogJson({
+                buildBatchId: editorial.receipt.buildBatchId,
+                generation: editorial.receipt.generation,
+                commitSha: editorial.receipt.commitSha,
+              }) !==
+              homeCatalogJson({
+                buildBatchId: receipt.buildBatchId,
+                generation: receipt.generation,
+                commitSha: receipt.commitSha,
+              })
+            )
+              throw new Error("Home catalog and publication receipts do not match.");
+            return editorial;
+          })(),
+        }),
     ...optionalHeroCatalog(value.heroCatalog),
     publication: {
       buildBatchId: receipt.buildBatchId,
@@ -153,4 +148,3 @@ export function readHomeSourceSnapshot(
     },
   };
 }
-

@@ -85,9 +85,7 @@ export const launchPrimaryNav: LaunchLink[] = [
   { label: "Support", href: "/support/" },
 ];
 
-export const launchUtilityLinks: LaunchLink[] = [
-  { label: "Donate", href: donateUrl, external: true },
-];
+export const launchUtilityLinks: LaunchLink[] = [{ label: "Donate", href: donateUrl, external: true }];
 
 export const launchComplianceLinks: LaunchLink[] = [
   { label: "Accessibility", href: "/accessibility/" },
@@ -98,15 +96,15 @@ export const launchComplianceLinks: LaunchLink[] = [
   { label: "Meeting notices", href: "/meeting-notices/" },
 ];
 
-export const launchCompliancePageSlugs = PUBLIC_PAGES.filter(
-  (page) => page.area === "compliance",
-).map((page) => page.path.slice(1, -1));
+export const launchCompliancePageSlugs = PUBLIC_PAGES.filter((page) => page.area === "compliance").map((page) =>
+  page.path.slice(1, -1),
+);
 
 export const launchArticlePageSlugs = [
   ...launchCompliancePageSlugs,
-  ...PUBLIC_PAGES.filter(
-    (page) => page.family === "article" && page.area !== "compliance",
-  ).map((page) => page.path.slice(1, -1)),
+  ...PUBLIC_PAGES.filter((page) => page.family === "article" && page.area !== "compliance").map((page) =>
+    page.path.slice(1, -1),
+  ),
 ];
 
 export const manualLaunchCards: LaunchCard[] = [
@@ -326,6 +324,6 @@ export const launchFallbackPages: Record<string, LaunchFallbackPage> = {
   },
 };
 
-export const launchFallbackRoutePages: readonly LaunchFallbackPage[] = Object.values(
-  launchFallbackPages,
-).filter((page) => page.slug !== "schedule");
+export const launchFallbackRoutePages: readonly LaunchFallbackPage[] = Object.values(launchFallbackPages).filter(
+  (page) => page.slug !== "schedule",
+);

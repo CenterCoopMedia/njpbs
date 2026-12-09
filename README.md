@@ -95,6 +95,8 @@ Run `npm run format:admin` to format the Admin source in `admin/src`.
 Admin CI runs `npm run format:admin:check` against the same paths.
 Run `npm run format:cms-api` to format the CMS API Worker TypeScript in `cms-api`, except generated `.d.ts` files.
 Firebase CI runs `npm run format:cms-api:check` against the same paths.
+Run `npm run format:packages` to format the shared packages in `packages`, except `.d.ts` files.
+Admin CI runs `npm run format:packages:check` against the same paths.
 The Prettier config is `.prettierrc.json` at the repository root.
 
 After changing a pull request's base branch, push an updated head or reopen

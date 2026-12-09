@@ -45,7 +45,9 @@ export function parseCoverageDate(value: string): string | "" {
     return isCalendarDay(candidate) ? candidate : "";
   }
   const named = new RegExp(
-    `^(${MONTHS.flatMap((month) => month.names).map((name) => name.replace(".", "\\.")).join("|")})\\s+(\\d{1,2}),?\\s+(\\d{4})$`,
+    `^(${MONTHS.flatMap((month) => month.names)
+      .map((name) => name.replace(".", "\\."))
+      .join("|")})\\s+(\\d{1,2}),?\\s+(\\d{4})$`,
     "i",
   ).exec(trimmed);
   if (!named) return "";
@@ -234,9 +236,11 @@ function collectFromNodes(
 }
 
 function coverageFieldsOverLimit(entry: CoverageEntry): boolean {
-  return entry.title.length > COVERAGE_LIST_LIMITS.title
-    || entry.outlet.length > COVERAGE_LIST_LIMITS.outlet
-    || entry.url.length > COVERAGE_LIST_LIMITS.url;
+  return (
+    entry.title.length > COVERAGE_LIST_LIMITS.title ||
+    entry.outlet.length > COVERAGE_LIST_LIMITS.outlet ||
+    entry.url.length > COVERAGE_LIST_LIMITS.url
+  );
 }
 
 function isConvertibleCoverage(
@@ -305,21 +309,16 @@ export function linkCardSearchText(card: LinkCardData): string {
     card.summary ?? "",
     date ? formatEditorialDate(date) : "",
     linkCardYear(card) ?? "",
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
-export function renderLinkCard(
-  card: LinkCardData,
-  headingLevel: number,
-): string {
+export function renderLinkCard(card: LinkCardData, headingLevel: number): string {
   const href = safeHref(card.url);
   const title = escapeHtml(card.title.trim());
-  const source = card.source?.trim()
-    ? `<span class="link-card__source">${escapeHtml(card.source.trim())}</span>`
-    : "";
-  const summary = card.summary?.trim()
-    ? `<p class="link-card__summary">${escapeHtml(card.summary.trim())}</p>`
-    : "";
+  const source = card.source?.trim() ? `<span class="link-card__source">${escapeHtml(card.source.trim())}</span>` : "";
+  const summary = card.summary?.trim() ? `<p class="link-card__summary">${escapeHtml(card.summary.trim())}</p>` : "";
   const dateValue = card.date ?? "";
   const dateLabel = dateValue ? formatEditorialDate(dateValue) : "";
   const date = dateLabel
@@ -332,21 +331,12 @@ export function renderLinkCard(
   return `<article class="link-card" data-link-card>${content}</article>`;
 }
 
-function renderEntry(
-  card: LinkCardData,
-  entryIndex: number,
-  headingLevel: number,
-): string {
+function renderEntry(card: LinkCardData, entryIndex: number, headingLevel: number): string {
   return `<li class="coverage-list__card" data-coverage-entry data-coverage-entry-index="${entryIndex}" data-coverage-entry-date="${escapeHtml(card.date ?? "")}" data-coverage-search="${escapeHtml(linkCardSearchText(card))}">${renderLinkCard(card, headingLevel)}</li>`;
 }
 
-export function renderCoverageList(
-  data: CoverageListData,
-  generatedHeadingLevel: number,
-): string {
-  const entries = data.entries.filter((entry) => entry.title.trim() && (
-    !entry.url.trim() || isSafeHref(entry.url)
-  ));
+export function renderCoverageList(data: CoverageListData, generatedHeadingLevel: number): string {
+  const entries = data.entries.filter((entry) => entry.title.trim() && (!entry.url.trim() || isSafeHref(entry.url)));
   if (!entries.length) return "";
   const cards = entries.map((entry) => ({
     title: entry.title,
@@ -365,12 +355,8 @@ export function renderCoverageList(
     else groups.push({ year, entries: [{ card, index }] });
   });
   const sections = groups.map(({ year, entries: groupEntries }) => {
-    const heading = year
-      ? `<h${generatedHeadingLevel}>${escapeHtml(year)}</h${generatedHeadingLevel}>`
-      : "";
-    const entryHeadingLevel = year
-      ? Math.min(6, generatedHeadingLevel + 1)
-      : generatedHeadingLevel;
+    const heading = year ? `<h${generatedHeadingLevel}>${escapeHtml(year)}</h${generatedHeadingLevel}>` : "";
+    const entryHeadingLevel = year ? Math.min(6, generatedHeadingLevel + 1) : generatedHeadingLevel;
     const yearValue = year ?? "";
     return `<div class="coverage-list__group" data-coverage-group data-coverage-year="${escapeHtml(yearValue)}">${heading}<ul class="coverage-list__grid" role="list">${groupEntries.map(({ card, index }) => renderEntry(card, index, entryHeadingLevel)).join("")}</ul></div>`;
   });

@@ -7,11 +7,7 @@
 // site/src/data/spotlight-news.json and site/src/data/launch-media-manager.json
 // already are. Refreshing a snapshot is a reviewed commit, not a runtime event.
 
-import type {
-  ShelfSnapshot,
-  StoryShelfItem,
-  VideoShelfItem,
-} from "./dynamic-shelves";
+import type { ShelfSnapshot, StoryShelfItem, VideoShelfItem } from "./dynamic-shelves";
 
 // Related-story data is a reviewed JSON snapshot. The preparation command and
 // source receipts live outside the browser import graph; both consumers still
@@ -20,10 +16,14 @@ import relatedStories from "./data/related-stories.json";
 
 export const RELATED_STORY_INDEX: ShelfSnapshot<StoryShelfItem> = Object.freeze({
   ...relatedStories,
-  items: Object.freeze(relatedStories.items.map((item) => Object.freeze({
-    ...item,
-    topics: Object.freeze(item.topics),
-  }))),
+  items: Object.freeze(
+    relatedStories.items.map((item) =>
+      Object.freeze({
+        ...item,
+        topics: Object.freeze(item.topics),
+      }),
+    ),
+  ),
 }) as ShelfSnapshot<StoryShelfItem>;
 
 /**

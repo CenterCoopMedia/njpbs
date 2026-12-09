@@ -84,21 +84,13 @@ export function offsetMinutes(instant: number, timeZone: string): number {
  * Return unique candidates in time order: one normally, two in a repeated hour,
  * and none in a skipped hour. The caller decides how to handle those cases.
  */
-export function zonedLocalInstants(
-  date: string,
-  time: string,
-  timeZone: string,
-): number[] {
+export function zonedLocalInstants(date: string, time: string, timeZone: string): number[] {
   const [year, month, day] = date.split("-").map(Number);
   const hour = Number(time.slice(0, 2));
   const minute = Number(time.slice(2));
   const localAsUtc = Date.UTC(year, month - 1, day, hour, minute);
   // A day either side samples both offsets around a station-time transition.
-  const offsets = new Set(
-    [-24, 0, 24].map((hours) =>
-      offsetMinutes(localAsUtc + hours * 3_600_000, timeZone),
-    ),
-  );
+  const offsets = new Set([-24, 0, 24].map((hours) => offsetMinutes(localAsUtc + hours * 3_600_000, timeZone)));
   const expected = `${date}T${time.slice(0, 2)}:${time.slice(2)}:00`;
   return Array.from(offsets)
     .map((offset) => localAsUtc - offset * 60_000)
@@ -131,10 +123,7 @@ export function zonedLocalInstants(
  * be corrected into a real schedule. Showing nothing says the true thing instead:
  * this field holds no instant and has to be set again.
  */
-export function instantToStationLocal(
-  value: unknown,
-  timeZone: string = STATION_TIME_ZONE,
-): string {
+export function instantToStationLocal(value: unknown, timeZone: string = STATION_TIME_ZONE): string {
   if (typeof value !== "string") return "";
   const instant = parsePublishInstant(value);
   if (instant === null) return "";
@@ -163,10 +152,7 @@ export function instantToStationLocal(
  *   editor can reach with two clicks, the clock is carried forward by the length
  *   of the gap, so 2:30 becomes 3:30 and re-renders that way in the control.
  */
-export function stationLocalToInstant(
-  local: string,
-  timeZone: string = STATION_TIME_ZONE,
-): string | null {
+export function stationLocalToInstant(local: string, timeZone: string = STATION_TIME_ZONE): string | null {
   const match = typeof local === "string" ? local.match(LOCAL_DATE_TIME) : null;
   if (!match) return null;
   const year = Number(match[1]);

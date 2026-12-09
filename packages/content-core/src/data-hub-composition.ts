@@ -24,11 +24,18 @@ export interface DataHubSectionData {
 export function isDataHubSectionData(value: unknown): value is DataHubSectionData {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const data = value as Record<string, unknown>;
-  return Reflect.ownKeys(data).every(key => typeof key === "string" && ["sectionId", "heading", "introduction"].includes(key)) &&
-    typeof data.sectionId === "string" && Object.hasOwn(DATA_HUB_SECTIONS, data.sectionId) &&
-    typeof data.heading === "string" && data.heading.length <= 300 &&
-    typeof data.introduction === "string" && data.introduction.length <= 4000 &&
-    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(data.heading + data.introduction);
+  return (
+    Reflect.ownKeys(data).every(
+      (key) => typeof key === "string" && ["sectionId", "heading", "introduction"].includes(key),
+    ) &&
+    typeof data.sectionId === "string" &&
+    Object.hasOwn(DATA_HUB_SECTIONS, data.sectionId) &&
+    typeof data.heading === "string" &&
+    data.heading.length <= 300 &&
+    typeof data.introduction === "string" &&
+    data.introduction.length <= 4000 &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(data.heading + data.introduction)
+  );
 }
 
 export function dataHubFigureSection(id: DataHubSectionId): id is DataHubFigure {
@@ -50,11 +57,38 @@ export function dataHubCompositionError(blocks: readonly PageBlock[], pageId?: s
 /** Editor-only migration. It never changes a persisted or published snapshot. */
 export function defaultDataHubBlocks(): DataHubSectionBlock[] {
   // Characterized from the compiled reader: figures follow its subject groups.
-  const order: DataHubSectionId[] = ["introduction", "featured", "latest", "finder", "overview", "collection",
-    "unemployment", "industryjobs", "minimumwage", "medianincome", "propertytax", "electricity", "medianrent", "housingpermits", "inflationmetro",
-    "precipitation", "temperature", "voterregistration", "statebudget", "familycare", "uninsured", "snap", "schoolabsence", "graduation", "methodology"];
+  const order: DataHubSectionId[] = [
+    "introduction",
+    "featured",
+    "latest",
+    "finder",
+    "overview",
+    "collection",
+    "unemployment",
+    "industryjobs",
+    "minimumwage",
+    "medianincome",
+    "propertytax",
+    "electricity",
+    "medianrent",
+    "housingpermits",
+    "inflationmetro",
+    "precipitation",
+    "temperature",
+    "voterregistration",
+    "statebudget",
+    "familycare",
+    "uninsured",
+    "snap",
+    "schoolabsence",
+    "graduation",
+    "methodology",
+  ];
   return order.map((sectionId, order) => ({
-    id: `tmp-seed-data-hub-${sectionId}`, type: "data_hub_section", order, visible: true,
+    id: `tmp-seed-data-hub-${sectionId}`,
+    type: "data_hub_section",
+    order,
+    visible: true,
     data: { sectionId: sectionId as DataHubSectionId, heading: "", introduction: "" },
   }));
 }
@@ -62,11 +96,20 @@ export function defaultDataHubBlocks(): DataHubSectionBlock[] {
 /** Immutable ids may be canonicalized on save; only editorial content matters. */
 export function isDefaultDataHubComposition(blocks: readonly PageBlock[]): boolean {
   const defaults = defaultDataHubBlocks();
-  return blocks.length === defaults.length && blocks.every((block, index) =>
-    block.type === "data_hub_section" && block.visible && block.layout === undefined &&
-    block.section === undefined && block.order === index &&
-    block.data.sectionId === defaults[index].data.sectionId &&
-    block.data.heading.trim() === "" && block.data.introduction.trim() === "");
+  return (
+    blocks.length === defaults.length &&
+    blocks.every(
+      (block, index) =>
+        block.type === "data_hub_section" &&
+        block.visible &&
+        block.layout === undefined &&
+        block.section === undefined &&
+        block.order === index &&
+        block.data.sectionId === defaults[index].data.sectionId &&
+        block.data.heading.trim() === "" &&
+        block.data.introduction.trim() === "",
+    )
+  );
 }
 
 export function parseDataHubCompositionVersion(value: unknown): 1 | undefined {
@@ -77,11 +120,12 @@ export function parseDataHubCompositionVersion(value: unknown): 1 | undefined {
 
 /** Legacy blocks stay retained but inactive until an explicit composition save. */
 export function dataHubPageError(pageId: string, version: unknown, blocks: unknown): string | null {
-  if (pageId !== "data-hub") return version === undefined ? null : "Data Hub composition belongs only on the Data Hub Page.";
+  if (pageId !== "data-hub")
+    return version === undefined ? null : "Data Hub composition belongs only on the Data Hub Page.";
   if (version !== undefined && version !== 1) return "The Data Hub composition version is invalid.";
   if (version === undefined && blocks === undefined) return null;
   if (!Array.isArray(blocks)) return "Data Hub content requires a blocks array.";
-  if (version === undefined && blocks.some(block => block?.type === "data_hub_section")) {
+  if (version === undefined && blocks.some((block) => block?.type === "data_hub_section")) {
     return "Data Hub sections require an explicit composition version.";
   }
   return null;

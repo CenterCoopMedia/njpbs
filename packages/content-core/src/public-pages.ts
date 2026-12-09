@@ -171,7 +171,14 @@ export const PUBLIC_PAGES = [
     area: "compliance",
     editorTemplate: "genericPage",
   },
-  { id: "data-hub", title: "New Jersey by the Numbers", path: "/data-hub/", family: "dataHub", area: "station", editorTemplate: "genericPage" },
+  {
+    id: "data-hub",
+    title: "New Jersey by the Numbers",
+    path: "/data-hub/",
+    family: "dataHub",
+    area: "station",
+    editorTemplate: "genericPage",
+  },
 ] as const satisfies readonly PublicPageDefinition[];
 
 export type BuiltinPublicPageId = (typeof PUBLIC_PAGES)[number]["id"];
@@ -188,10 +195,19 @@ export function isPublicPageId(value: string): value is PublicPageId {
 }
 
 export function publicPage(id: string): PublicPageDefinition | undefined {
-  return PUBLIC_PAGES.find((page) => page.id === id) ?? (isCustomPageId(id) ? {
-    id, title: "New page", path: `/${id}/`, family: "article",
-    area: "station", editorTemplate: "genericPage",
-  } : undefined);
+  return (
+    PUBLIC_PAGES.find((page) => page.id === id) ??
+    (isCustomPageId(id)
+      ? {
+          id,
+          title: "New page",
+          path: `/${id}/`,
+          family: "article",
+          area: "station",
+          editorTemplate: "genericPage",
+        }
+      : undefined)
+  );
 }
 
 export function publicPageUrl(page: Pick<PublicPageDefinition, "path">): string {
@@ -199,33 +215,112 @@ export function publicPageUrl(page: Pick<PublicPageDefinition, "path">): string 
 }
 
 const RESERVED_PAGE_SLUGS = new Set([
-  "index", "posts", "authors", "shows", "coverage", "search", "wiki", "admin", "data-hub",
-  "architecture", "design-system", "admin-docs", "api", "assets", "sitemap",
-  "robots", "favicon", "404", "new", "edit", "preview", "prototype", "feed", "feeds", "rss",
+  "index",
+  "posts",
+  "authors",
+  "shows",
+  "coverage",
+  "search",
+  "wiki",
+  "admin",
+  "data-hub",
+  "architecture",
+  "design-system",
+  "admin-docs",
+  "api",
+  "assets",
+  "sitemap",
+  "robots",
+  "favicon",
+  "404",
+  "new",
+  "edit",
+  "preview",
+  "prototype",
+  "feed",
+  "feeds",
+  "rss",
   // The legacy edge map intercepts these roots before the public renderer.
   // site/tests/public-pages.test.ts checks this list against the edge classifier.
-  "about-teaching-channel-presents", "addiction", "all-programs", "anywhere", "app-support",
-  "author", "blog", "blog-post", "broadway-and-beyond", "careers", "classroom-close-up-nj",
-  "closed-meetings", "collection", "connect-with-njtv-for-new-jersey-news", "docs",
-  "due-process", "eguide", "email-preferences", "events", "funder-spots", "help",
-  "how-to-watch", "midtown-men-pledge-special", "neal-shapiro-statement-to-the-community",
-  "nj-pbs-is-at-risk", "nj-spotlight-and-njtv-news-join-forces", "njnews", "njtv-benefit",
-  "njtv-pressroom", "njvid", "on-the-record", "other", "ournj", "ournj-signup", "overview",
-  "pbsoauth", "perspectives", "private-preview", "program-content", "programs",
-  "rescuing-the-river", "resources", "search-results", "serving-new-jersey-into-the-future",
-  "share-your-story", "shore-week", "statement-from-the-wnet-group",
-  "survey-of-media-consumption-habits", "teaching-channel-season-three",
-  "teaching-channel-season-two", "uncategorized", "whats-up-at-njtv", "why-sponsor", "x270",
-  "x271", "x272", "x273", "x274", "x275", "x276", "x277", "x279", "x78",
+  "about-teaching-channel-presents",
+  "addiction",
+  "all-programs",
+  "anywhere",
+  "app-support",
+  "author",
+  "blog",
+  "blog-post",
+  "broadway-and-beyond",
+  "careers",
+  "classroom-close-up-nj",
+  "closed-meetings",
+  "collection",
+  "connect-with-njtv-for-new-jersey-news",
+  "docs",
+  "due-process",
+  "eguide",
+  "email-preferences",
+  "events",
+  "funder-spots",
+  "help",
+  "how-to-watch",
+  "midtown-men-pledge-special",
+  "neal-shapiro-statement-to-the-community",
+  "nj-pbs-is-at-risk",
+  "nj-spotlight-and-njtv-news-join-forces",
+  "njnews",
+  "njtv-benefit",
+  "njtv-pressroom",
+  "njvid",
+  "on-the-record",
+  "other",
+  "ournj",
+  "ournj-signup",
+  "overview",
+  "pbsoauth",
+  "perspectives",
+  "private-preview",
+  "program-content",
+  "programs",
+  "rescuing-the-river",
+  "resources",
+  "search-results",
+  "serving-new-jersey-into-the-future",
+  "share-your-story",
+  "shore-week",
+  "statement-from-the-wnet-group",
+  "survey-of-media-consumption-habits",
+  "teaching-channel-season-three",
+  "teaching-channel-season-two",
+  "uncategorized",
+  "whats-up-at-njtv",
+  "why-sponsor",
+  "x270",
+  "x271",
+  "x272",
+  "x273",
+  "x274",
+  "x275",
+  "x276",
+  "x277",
+  "x279",
+  "x78",
   "your-election-2024",
 ]);
 
 export function isAvailablePageSlug(pageId: string, slug: unknown): slug is string {
   if (pageId === "data-hub") return slug === "data-hub";
-  if (pageId === "home" || typeof slug !== "string" || slug.length > 80 ||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || RESERVED_PAGE_SLUGS.has(slug)) return false;
-  const owner = PUBLIC_PAGES.find(page => page.path === `/${slug}/` ||
-    ("aliases" in page && page.aliases.some(alias => alias === `/${slug}/`)));
+  if (
+    pageId === "home" ||
+    typeof slug !== "string" ||
+    slug.length > 80 ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+    RESERVED_PAGE_SLUGS.has(slug)
+  )
+    return false;
+  const owner = PUBLIC_PAGES.find(
+    (page) => page.path === `/${slug}/` || ("aliases" in page && page.aliases.some((alias) => alias === `/${slug}/`)),
+  );
   return owner === undefined || owner.id === pageId;
 }
 
@@ -243,13 +338,25 @@ export function publicPagePath(id: string, metadata?: { slug?: unknown }): strin
 export function isPublicPagePath(pageId: string, path: unknown): path is string {
   if (!publicPage(pageId)) return false;
   if (pageId === "home") return path === "/";
-  return typeof path === "string" && /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path)
-    && isAvailablePageSlug(pageId, path.slice(1, -1));
+  return (
+    typeof path === "string" &&
+    /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) &&
+    isAvailablePageSlug(pageId, path.slice(1, -1))
+  );
 }
 
-export function publicPageAliases(page: PublicPageDefinition, canonicalPath: string, previousSlugs: readonly string[] = []): string[] {
-  return [...new Set([...(page.aliases ?? []),
-    ...(canonicalPath !== page.path && !isCustomPageId(page.id) ? [page.path] : []),
-    ...previousSlugs.map(slug => `/${slug}/`),
-  ])].filter(route => route !== canonicalPath).sort();
+export function publicPageAliases(
+  page: PublicPageDefinition,
+  canonicalPath: string,
+  previousSlugs: readonly string[] = [],
+): string[] {
+  return [
+    ...new Set([
+      ...(page.aliases ?? []),
+      ...(canonicalPath !== page.path && !isCustomPageId(page.id) ? [page.path] : []),
+      ...previousSlugs.map((slug) => `/${slug}/`),
+    ]),
+  ]
+    .filter((route) => route !== canonicalPath)
+    .sort();
 }
