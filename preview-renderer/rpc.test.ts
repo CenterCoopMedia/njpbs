@@ -19,14 +19,32 @@ beforeAll(async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "preview-rpc-worker-"));
   let script: string;
   try {
-    const config = path.join(directory, "wrangler.json"), out = path.join(directory, "out");
-    await writeFile(config, JSON.stringify({ name: "preview-rpc-fixture", main: fileURLToPath(new URL("./worker.ts", import.meta.url)),
-      compatibility_date: "2026-09-08", compatibility_flags: ["nodejs_compat"], workers_dev: false, preview_urls: false, routes: [] }));
-    const wrangler = fileURLToPath(new URL("../bin/wrangler.js", pathToFileURL(createRequire(import.meta.url).resolve("wrangler"))));
-    await promisify(execFile)(process.execPath, [wrangler, "deploy", "--dry-run", "--config", config, "--outdir", out],
-      { env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, timeout: 25_000, maxBuffer: 1024 * 1024 });
+    const config = path.join(directory, "wrangler.json"),
+      out = path.join(directory, "out");
+    await writeFile(
+      config,
+      JSON.stringify({
+        name: "preview-rpc-fixture",
+        main: fileURLToPath(new URL("./worker.ts", import.meta.url)),
+        compatibility_date: "2026-09-08",
+        compatibility_flags: ["nodejs_compat"],
+        workers_dev: false,
+        preview_urls: false,
+        routes: [],
+      }),
+    );
+    const wrangler = fileURLToPath(
+      new URL("../bin/wrangler.js", pathToFileURL(createRequire(import.meta.url).resolve("wrangler"))),
+    );
+    await promisify(execFile)(
+      process.execPath,
+      [wrangler, "deploy", "--dry-run", "--config", config, "--outdir", out],
+      { env: { ...process.env, WRANGLER_SEND_METRICS: "false" }, timeout: 25_000, maxBuffer: 1024 * 1024 },
+    );
     script = await readFile(path.join(out, "worker.js"), "utf8");
-  } finally { await rm(directory, { recursive: true, force: true }); }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
   const renderer = (name: string, enabled: string) => ({
     name,
     modules: true,
@@ -37,14 +55,15 @@ beforeAll(async () => {
     // No container binding or credentials: touching either path must fail.
     outboundService: outbound,
   });
-  runtime = new Miniflare(convertV4MiniflareOptions({
-    workers: [
-      {
-        name: "caller",
-        modules: true,
-        compatibilityDate: "2026-09-08",
-        serviceBindings: { DISABLED: "disabled", ENABLED: "enabled", OLD: "old" },
-        script: `export default {
+  runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      workers: [
+        {
+          name: "caller",
+          modules: true,
+          compatibilityDate: "2026-09-08",
+          serviceBindings: { DISABLED: "disabled", ENABLED: "enabled", OLD: "old" },
+          script: `export default {
           async fetch(request, env) {
             const url = new URL(request.url);
             const target = env[url.searchParams.get("target")];
@@ -57,21 +76,24 @@ beforeAll(async () => {
             }
           }
         };`,
-      },
-      renderer("disabled", "false"),
-      renderer("enabled", "true"),
-      {
-        name: "old",
-        modules: true,
-        compatibilityDate: "2026-09-08",
-        script: "export default { fetch() { return new Response(null, { status: 404 }); } };",
-      },
-    ],
-  }));
+        },
+        renderer("disabled", "false"),
+        renderer("enabled", "true"),
+        {
+          name: "old",
+          modules: true,
+          compatibilityDate: "2026-09-08",
+          script: "export default { fetch() { return new Response(null, { status: 404 }); } };",
+        },
+      ],
+    }),
+  );
   await runtime.ready;
 }, 30_000);
 
-afterAll(async () => { await runtime?.dispose(); });
+afterAll(async () => {
+  await runtime?.dispose();
+});
 
 describe("private renderer service binding RPC", () => {
   it("calls the actual default entrypoint while disabled without IO", async () => {
@@ -96,7 +118,10 @@ describe("private renderer service binding RPC", () => {
   it("lets an optional caller retain acceptance when the old target lacks wake", async () => {
     const response = await runtime.dispatchFetch(`https://caller/wake?target=OLD&sha=${sha}`);
     expect(response.status).toBe(202);
-    expect(await response.json()).toMatchObject({ wake: "rejected", error: expect.stringMatching(/wake|RPC|entrypoint/i) });
+    expect(await response.json()).toMatchObject({
+      wake: "rejected",
+      error: expect.stringMatching(/wake|RPC|entrypoint/i),
+    });
     expect(outbound).not.toHaveBeenCalled();
   });
 });
