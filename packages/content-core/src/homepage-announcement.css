@@ -1,11 +1,9 @@
 .announcement {
-  background: var(--announcement-background,
-    linear-gradient(
-      180deg,
-      rgba(38, 56, 196, 0.22),
-      rgba(38, 56, 196, 0.08)
-    ),
-    var(--color-announcement-surface));
+  background: var(
+    --announcement-background,
+    linear-gradient(180deg, rgba(38, 56, 196, 0.22), rgba(38, 56, 196, 0.08)),
+    var(--color-announcement-surface)
+  );
   border-bottom: 1px solid var(--line);
   color: var(--announcement-text, var(--text));
 }
@@ -20,8 +18,17 @@
   gap: 0.6rem 1.5rem;
 }
 
-.announcement__inner--two-links { flex-wrap: wrap; }
-.announcement__links { flex: none; display: flex; flex-wrap: wrap; gap: 0.15rem 1.5rem; max-width: 100%; min-width: 0; }
+.announcement__inner--two-links {
+  flex-wrap: wrap;
+}
+.announcement__links {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.5rem;
+  max-width: 100%;
+  min-width: 0;
+}
 
 .announcement__message {
   min-width: 0;

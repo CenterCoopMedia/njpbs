@@ -5,8 +5,12 @@
   color: inherit;
   --shelf-columns: 3;
 }
-.custom-shelf--columns-2 { --shelf-columns: 2; }
-.custom-shelf--columns-4 { --shelf-columns: 4; }
+.custom-shelf--columns-2 {
+  --shelf-columns: 2;
+}
+.custom-shelf--columns-4 {
+  --shelf-columns: 4;
+}
 .custom-shelf__head {
   display: flex;
   align-items: center;
@@ -57,25 +61,50 @@
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.custom-shelf__card:hover .custom-shelf__title { text-decoration: underline; }
-.custom-shelf__card :is(picture, img) { display: block; width: 100%; }
+.custom-shelf__card:hover .custom-shelf__title {
+  text-decoration: underline;
+}
+.custom-shelf__card :is(picture, img) {
+  display: block;
+  width: 100%;
+}
 .custom-shelf__card img {
   aspect-ratio: 16 / 9;
   object-fit: cover;
   height: auto;
 }
-.custom-shelf__copy { display: grid; align-content: start; gap: 0.5rem; padding-block: 0.75rem; }
-.custom-shelf__title { font-size: 1.15rem; font-weight: 700; line-height: 1.3; }
-.custom-shelf__summary { font-size: 1rem; line-height: 1.5; }
+.custom-shelf__copy {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+}
+.custom-shelf__title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.custom-shelf__summary {
+  font-size: 1rem;
+  line-height: 1.5;
+}
 .custom-shelf--list .custom-shelf__card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: start;
   gap: 1.25rem;
 }
-.custom-shelf--list .custom-shelf__copy { padding: 0; }
-.custom-shelf__controls { display: flex; flex: none; gap: 0.5rem; }
-.custom-shelf__controls[hidden] { display: none; }
+.custom-shelf--list .custom-shelf__copy {
+  padding: 0;
+}
+.custom-shelf__controls {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+.custom-shelf__controls[hidden] {
+  display: none;
+}
 .custom-shelf__controls button {
   display: grid;
   place-items: center;
@@ -88,18 +117,35 @@
   font-size: 1.8rem;
   cursor: pointer;
 }
-.custom-shelf__controls button:disabled { opacity: 0.4; cursor: default; }
+.custom-shelf__controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .custom-shelf :is(a, button, [tabindex]):focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
 @container (max-width: 38rem) {
-  .custom-shelf--grid .custom-shelf__track { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .custom-shelf--grid .custom-shelf__track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @container (max-width: 24rem) {
-  .custom-shelf--grid .custom-shelf__track { grid-template-columns: minmax(0, 1fr); }
-  .custom-shelf--list .custom-shelf__card { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .custom-shelf--list .custom-shelf__copy { padding-block: 0.75rem; }
+  .custom-shelf--grid .custom-shelf__track {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .custom-shelf--list .custom-shelf__card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .custom-shelf--list .custom-shelf__copy {
+    padding-block: 0.75rem;
+  }
 }
 
-.custom-shelf__controls svg { display: block; width: 0.65rem; height: 1.25rem; fill: currentColor; }
+.custom-shelf__controls svg {
+  display: block;
+  width: 0.65rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
