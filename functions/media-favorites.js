@@ -22,9 +22,7 @@ const {
   readFavoriteProjection,
   storedFavoriteRef,
 } = require("./lib/media-favorites");
-const {
-  authorizeMediaSource,
-} = require("./lib/media-sources");
+const { authorizeMediaSource } = require("./lib/media-sources");
 const {
   MEDIA_ASSET_UNAVAILABLE_MESSAGE,
   MediaAssetUnavailableError,
@@ -60,9 +58,8 @@ function requirePost(req, res) {
 
 async function requireFavoriteActor(firestore, req, requirePrincipalFn, isActiveFn) {
   const actor = await requirePrincipalFn(req, { includeAccountStatus: true });
-  const approvedActive = typeof actor.approvedActive === "boolean"
-    ? actor.approvedActive
-    : await isActiveFn(firestore, actor.uid);
+  const approvedActive =
+    typeof actor.approvedActive === "boolean" ? actor.approvedActive : await isActiveFn(firestore, actor.uid);
   if (!approvedActive) {
     throw new MediaFavoriteRejection(403, ACCESS_DENIED_MESSAGE);
   }
@@ -74,33 +71,20 @@ function defaultRegistry() {
 }
 
 async function readFavoritePage(firestore, uid, request, documentIdField, timestampFn) {
-  let query = favoritesCollection(firestore, uid)
-    .orderBy("createdAt", "desc")
-    .orderBy(documentIdField, "desc");
+  let query = favoritesCollection(firestore, uid).orderBy("createdAt", "desc").orderBy(documentIdField, "desc");
   if (request.cursor) {
-    query = query.startAfter(
-      timestampFn(request.cursor.seconds, request.cursor.nanoseconds),
-      request.cursor.id,
-    );
+    query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
   }
   const snapshot = await query.limit(request.limit + 1).get();
   const hasMore = snapshot.docs.length > request.limit;
   const documents = snapshot.docs.slice(0, request.limit);
   return {
     documents,
-    nextCursor: hasMore && documents.length > 0
-      ? encodeFavoriteCursor(uid, documents.at(-1))
-      : null,
+    nextCursor: hasMore && documents.length > 0 ? encodeFavoriteCursor(uid, documents.at(-1)) : null,
   };
 }
 
-async function resolveFavoriteRecords({
-  firestore,
-  actor,
-  records,
-  registryFn,
-  authorizeFn,
-}) {
+async function resolveFavoriteRecords({ firestore, actor, records, registryFn, authorizeFn }) {
   const refs = records.map((record) => record.ref);
   const resolved = await resolveMediaAssets({
     firestore,
@@ -111,19 +95,11 @@ async function resolveFavoriteRecords({
   });
   return records.map((record, index) => {
     const asset = resolved[index];
-    return asset.available
-      ? { ...record, available: true, asset: asset.summary }
-      : { ...record, available: false };
+    return asset.available ? { ...record, available: true, asset: asset.summary } : { ...record, available: false };
   });
 }
 
-async function assertFavoriteTargetAvailable({
-  firestore,
-  actor,
-  ref,
-  registryFn,
-  authorizeFn,
-}) {
+async function assertFavoriteTargetAvailable({ firestore, actor, ref, registryFn, authorizeFn }) {
   try {
     await assertMediaAssetAvailable({
       firestore,
@@ -143,10 +119,7 @@ async function assertFavoriteTargetAvailable({
 function applyFavoriteState(transaction, reference, snapshot, ref, favorite, serverTimestampFn) {
   const canonicalRef = canonicalFavoriteRef(ref);
   const existingRef = snapshot.exists ? storedFavoriteRef(snapshot.data()) : null;
-  if (
-    snapshot.exists &&
-    (!existingRef || canonicalFavoriteRef(existingRef) !== canonicalRef)
-  ) {
+  if (snapshot.exists && (!existingRef || canonicalFavoriteRef(existingRef) !== canonicalRef)) {
     throw new Error("Favorite identity collision");
   }
   if (favorite) {
@@ -187,14 +160,20 @@ async function writeFavoriteStates(firestore, uid, results, favorite, serverTime
   try {
     const written = await firestore.runTransaction(async (transaction) => {
       // Read the bounded batch before any writes; one request uses one transaction.
-      const snapshots = typeof transaction.getAll === "function"
-        ? await transaction.getAll(...references)
-        : await Promise.all(references.map((reference) => transaction.get(reference)));
+      const snapshots =
+        typeof transaction.getAll === "function"
+          ? await transaction.getAll(...references)
+          : await Promise.all(references.map((reference) => transaction.get(reference)));
       const errors = [];
       const items = admitted.map(({ ref }, index) => {
         try {
           const changed = applyFavoriteState(
-            transaction, references[index], snapshots[index], ref, favorite, serverTimestampFn,
+            transaction,
+            references[index],
+            snapshots[index],
+            ref,
+            favorite,
+            serverTimestampFn,
           );
           return { ref, favorite, changed };
         } catch (error) {
@@ -206,18 +185,20 @@ async function writeFavoriteStates(firestore, uid, results, favorite, serverTime
     });
     for (const error of written.errors) log.error("set media favorites item failed", error);
     let index = 0;
-    return results.map((result) => result.error ? result : written.items[index++]);
+    return results.map((result) => (result.error ? result : written.items[index++]));
   } catch (error) {
     log.error("set media favorites failed", error);
-    return results.map((result) => result.error ? result : favoriteItemError(result.ref, error));
+    return results.map((result) => (result.error ? result : favoriteItemError(result.ref, error)));
   }
 }
 
 function expectedError(error) {
-  return error instanceof JsonRequestError ||
+  return (
+    error instanceof JsonRequestError ||
     error instanceof MediaFavoriteValidationError ||
     error instanceof MediaFavoriteRejection ||
-    Number.isInteger(error?.status);
+    Number.isInteger(error?.status)
+  );
 }
 
 function respondWithError(res, log, operation, error) {
@@ -243,12 +224,7 @@ function createCmsSetMediaFavoriteHandler(deps = {}) {
       if (!requirePost(req, res)) return;
       const request = parseSetFavoriteRequest(req.body);
       await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
-      const actor = await requireFavoriteActor(
-        firestore,
-        req,
-        requirePrincipalFn,
-        isActiveFn,
-      );
+      const actor = await requireFavoriteActor(firestore, req, requirePrincipalFn, isActiveFn);
       if (request.favorite) {
         await assertFavoriteTargetAvailable({
           firestore,
@@ -258,13 +234,7 @@ function createCmsSetMediaFavoriteHandler(deps = {}) {
           authorizeFn,
         });
       }
-      const changed = await writeStateFn(
-        firestore,
-        actor.uid,
-        request.ref,
-        request.favorite,
-        serverTimestampFn,
-      );
+      const changed = await writeStateFn(firestore, actor.uid, request.ref, request.favorite, serverTimestampFn);
       res.status(200).json({
         success: true,
         ref: request.ref,
@@ -291,26 +261,32 @@ function createCmsSetMediaFavoritesHandler(deps = {}) {
       if (!requirePost(req, res)) return;
       const request = parseSetFavoritesRequest(req.body);
       await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
-      const actor = await requireFavoriteActor(
-        firestore,
-        req,
-        requirePrincipalFn,
-        isActiveFn,
-      );
-      const checked = await Promise.all(request.refs.map(async (ref) => {
-        try {
-          if (request.favorite) {
-            await assertFavoriteTargetAvailable({
-              firestore, actor, ref, registryFn, authorizeFn,
-            });
+      const actor = await requireFavoriteActor(firestore, req, requirePrincipalFn, isActiveFn);
+      const checked = await Promise.all(
+        request.refs.map(async (ref) => {
+          try {
+            if (request.favorite) {
+              await assertFavoriteTargetAvailable({
+                firestore,
+                actor,
+                ref,
+                registryFn,
+                authorizeFn,
+              });
+            }
+            return { ref };
+          } catch (error) {
+            return favoriteItemError(ref, error, log);
           }
-          return { ref };
-        } catch (error) {
-          return favoriteItemError(ref, error, log);
-        }
-      }));
+        }),
+      );
       const results = await writeFavoriteStates(
-        firestore, actor.uid, checked, request.favorite, serverTimestampFn, log,
+        firestore,
+        actor.uid,
+        checked,
+        request.favorite,
+        serverTimestampFn,
+        log,
       );
       res.status(200).json({ success: true, favorite: request.favorite, results });
     } catch (error) {
@@ -326,8 +302,7 @@ function createCmsListMediaFavoritesHandler(deps = {}) {
   const registryFn = deps.registryFn ?? defaultRegistry;
   const authorizeFn = deps.authorizeFn ?? authorizeMediaSource;
   const documentIdField = deps.documentIdField ?? FieldPath.documentId();
-  const timestampFn = deps.timestampFn ?? ((seconds, nanoseconds) =>
-    new Timestamp(seconds, nanoseconds));
+  const timestampFn = deps.timestampFn ?? ((seconds, nanoseconds) => new Timestamp(seconds, nanoseconds));
   const readProjectionFn = deps.readProjectionFn ?? readFavoriteProjection;
   const readPageFn = deps.readPageFn ?? readFavoritePage;
   const resolveRecordsFn = deps.resolveRecordsFn ?? resolveFavoriteRecords;
@@ -335,25 +310,14 @@ function createCmsListMediaFavoritesHandler(deps = {}) {
   return async (req, res) => {
     try {
       if (!requirePost(req, res)) return;
-      const actor = await requireFavoriteActor(
-        firestore,
-        req,
-        requirePrincipalFn,
-        isActiveFn,
-      );
+      const actor = await requireFavoriteActor(firestore, req, requirePrincipalFn, isActiveFn);
       const request = parseListFavoritesRequest(req.body, actor.uid);
       if (request.mode === "projection") {
         const states = await readProjectionFn(firestore, actor.uid, request.refs);
         res.status(200).json({ success: true, states });
         return;
       }
-      const page = await readPageFn(
-        firestore,
-        actor.uid,
-        request,
-        documentIdField,
-        timestampFn,
-      );
+      const page = await readPageFn(firestore, actor.uid, request, documentIdField, timestampFn);
       const storedRecords = page.documents.flatMap((document) => {
         const ref = storedFavoriteRef(document.data());
         const createdAt = favoriteCreatedAt(document.data()?.createdAt);
@@ -379,14 +343,8 @@ function createCmsListMediaFavoritesHandler(deps = {}) {
 }
 
 const functionOptions = { cors: true, maxInstances: 10, timeoutSeconds: 30 };
-const cmsSetMediaFavorite = cmsOnRequest(
-  functionOptions,
-  createCmsSetMediaFavoriteHandler(),
-);
-const cmsSetMediaFavorites = cmsOnRequest(
-  functionOptions,
-  createCmsSetMediaFavoritesHandler(),
-);
+const cmsSetMediaFavorite = cmsOnRequest(functionOptions, createCmsSetMediaFavoriteHandler());
+const cmsSetMediaFavorites = cmsOnRequest(functionOptions, createCmsSetMediaFavoritesHandler());
 const cmsListMediaFavorites = cmsOnRequest(
   { ...functionOptions, cpu: 1, concurrency: 80 },
   createCmsListMediaFavoritesHandler(),

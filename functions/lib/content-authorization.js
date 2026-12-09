@@ -29,11 +29,7 @@ const { contentSectionForPage } = require("./public-page-contract");
 // The capabilities that give a principal any business at the save endpoint at
 // all. Checked coarsely (scope-aware, ownership-blind) before the transaction so
 // a principal with no content authority is refused without a document read.
-const CONTENT_WRITE_CAPABILITIES = Object.freeze([
-  "content.create",
-  "content.edit.any",
-  "content.edit.own",
-]);
+const CONTENT_WRITE_CAPABILITIES = Object.freeze(["content.create", "content.edit.any", "content.edit.own"]);
 
 // The status a record must be in for own-content authority to allow an edit
 // (#380). A contributor is "draft only": they may work on their own draft, and
@@ -54,9 +50,7 @@ const ALLOWED = Object.freeze({ allowed: true, reason: null });
  * Passing here does not authorize any particular save.
  */
 function mayReachContentWrite(principal) {
-  return CONTENT_WRITE_CAPABILITIES.some((capability) =>
-    hasCapability(principal, capability),
-  );
+  return CONTENT_WRITE_CAPABILITIES.some((capability) => hasCapability(principal, capability));
 }
 
 /**
@@ -79,11 +73,7 @@ function authorizeContentWrite(principal, action) {
     return deny("the authorization request is missing");
   }
   const { creating, publishing, storedStatus, nextStatus, resource = {} } = action;
-  if (
-    typeof creating !== "boolean" ||
-    typeof publishing !== "boolean" ||
-    typeof nextStatus !== "string"
-  ) {
+  if (typeof creating !== "boolean" || typeof publishing !== "boolean" || typeof nextStatus !== "string") {
     return deny("the authorization request does not state the save it describes");
   }
 
@@ -91,8 +81,7 @@ function authorizeContentWrite(principal, action) {
     return deny("Choose a section before moving this draft toward publication");
   }
 
-  const publishesSavedVersion =
-    publishing || (nextStatus === "published" && storedStatus !== "published");
+  const publishesSavedVersion = publishing || (nextStatus === "published" && storedStatus !== "published");
 
   if (creating) {
     if (!can(principal, "content.create", resource)) {
@@ -105,9 +94,7 @@ function authorizeContentWrite(principal, action) {
       return deny("content.edit.any or ownership of this record is required");
     }
     if (storedStatus !== OWN_EDIT_STATUS && !publishesSavedVersion) {
-      return deny(
-        `own-content editing covers a ${OWN_EDIT_STATUS} record; this record is ${String(storedStatus)}`,
-      );
+      return deny(`own-content editing covers a ${OWN_EDIT_STATUS} record; this record is ${String(storedStatus)}`);
     }
   }
 
@@ -119,9 +106,11 @@ function authorizeContentWrite(principal, action) {
   if (publishesSavedVersion) {
     const liveBlogUpdate = action.liveBlogUpdate === true && !creating;
     if (!can(principal, liveBlogUpdate ? "content.edit.any" : "content.publish", resource)) {
-      return deny(liveBlogUpdate
-        ? "content.edit.any is required to publish a live blog update"
-        : "content.publish is required to publish a record");
+      return deny(
+        liveBlogUpdate
+          ? "content.edit.any is required to publish a live blog update"
+          : "content.publish is required to publish a record",
+      );
     }
   }
 
@@ -136,8 +125,11 @@ function authorizeContentWrite(principal, action) {
 
   // Leaving published. Taking live content down is its own capability, not a
   // side effect of being able to edit.
-  if (storedStatus === "published" && nextStatus !== "published" &&
-      !(action.revisingPublished === true && nextStatus === "draft")) {
+  if (
+    storedStatus === "published" &&
+    nextStatus !== "published" &&
+    !(action.revisingPublished === true && nextStatus === "draft")
+  ) {
     if (!can(principal, "content.unpublish", resource)) {
       return deny("content.unpublish is required to take a record off the site");
     }
@@ -178,9 +170,7 @@ const CONTENT_READ_CAPABILITIES = Object.freeze(["content.view", ...CONTENT_WRIT
  * Passing here does not authorize reading any particular record.
  */
 function mayReachContentRead(principal) {
-  return CONTENT_READ_CAPABILITIES.some((capability) =>
-    hasCapability(principal, capability),
-  );
+  return CONTENT_READ_CAPABILITIES.some((capability) => hasCapability(principal, capability));
 }
 
 /**
@@ -286,12 +276,7 @@ function storedSection(stored) {
  * `undefined` is the closed answer, not a hole: rbac.js denies every scoped grant
  * on a resource with no stated section.
  */
-function contentResourceSection({
-  collection,
-  documentId,
-  stored,
-  requestedSection,
-} = {}) {
+function contentResourceSection({ collection, documentId, stored, requestedSection } = {}) {
   if (collection === "cmsPages" && contentSectionForPage(documentId)) {
     return contentSectionForPage(documentId);
   }
@@ -303,9 +288,14 @@ function contentResourceSection({
 
 // Only a server-created post draft can use the owner-only unassigned state.
 function isUnassignedPostDraft(stored) {
-  return stored?.type === "post" && stored.status === "draft" &&
-    stored.unassignedDraft === true && stored.section === undefined &&
-    stored.published === undefined && stored.deleted !== true;
+  return (
+    stored?.type === "post" &&
+    stored.status === "draft" &&
+    stored.unassignedDraft === true &&
+    stored.section === undefined &&
+    stored.published === undefined &&
+    stored.deleted !== true
+  );
 }
 
 function contentResource({ collection, documentId, stored, requestedSection } = {}) {
@@ -313,8 +303,7 @@ function contentResource({ collection, documentId, stored, requestedSection } = 
     ownerId: stored?.createdBy,
     ...(collection === "cmsPages" && documentId === "home" ? { homePage: true } : {}),
     section: contentResourceSection({ collection, documentId, stored, requestedSection }),
-    ...(collection === "cmsPosts" && isUnassignedPostDraft(stored)
-      ? { unassignedDraft: true } : {}),
+    ...(collection === "cmsPosts" && isUnassignedPostDraft(stored) ? { unassignedDraft: true } : {}),
   };
 }
 
@@ -340,10 +329,7 @@ function contentResource({ collection, documentId, stored, requestedSection } = 
  */
 function mayReadSomeContentRecord(principal) {
   const ownerId = principal?.id;
-  if (
-    authorizeContentRead(principal, { exists: true, resource: { ownerId } })
-      .allowed
-  ) {
+  if (authorizeContentRead(principal, { exists: true, resource: { ownerId } }).allowed) {
     return true;
   }
   const grants = Array.isArray(principal?.grants) ? principal.grants : [];

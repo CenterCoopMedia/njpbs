@@ -44,9 +44,7 @@ function rejectUnknownFields(value, allowed, label = "Request") {
   }
   const unknown = Object.keys(value).find((field) => !allowed.has(field));
   if (unknown) {
-    throw new MediaCollectionValidationError(
-      `Unknown ${label.toLowerCase()} field ${unknown}`,
-    );
+    throw new MediaCollectionValidationError(`Unknown ${label.toLowerCase()} field ${unknown}`);
   }
 }
 
@@ -66,9 +64,7 @@ function requiredDocumentId(value, label = "Collection id") {
 
 function requiredRequestId(value) {
   if (typeof value !== "string" || !REQUEST_ID_PATTERN.test(value)) {
-    throw new MediaCollectionValidationError(
-      "A collection request needs a unique request id",
-    );
+    throw new MediaCollectionValidationError("A collection request needs a unique request id");
   }
   return value;
 }
@@ -82,18 +78,14 @@ function positiveVersion(value, label) {
 
 function parseName(value) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > 120) {
-    throw new MediaCollectionValidationError(
-      "Use a collection name of 1 to 120 characters",
-    );
+    throw new MediaCollectionValidationError("Use a collection name of 1 to 120 characters");
   }
   return value.trim();
 }
 
 function parseDescription(value) {
   if (typeof value !== "string" || value.length > 500) {
-    throw new MediaCollectionValidationError(
-      "Use a description of at most 500 characters",
-    );
+    throw new MediaCollectionValidationError("Use a description of at most 500 characters");
   }
   return value;
 }
@@ -136,12 +128,15 @@ function parseSortedRefs(values) {
   if (values.length === 0) {
     throw new MediaCollectionValidationError("Choose at least one collection item");
   }
-  const unique = new Map(values.map(value => {
-    const ref = parseCollectionItemRef(value);
-    return [canonicalCollectionItemRef(ref), ref];
-  }));
+  const unique = new Map(
+    values.map((value) => {
+      const ref = parseCollectionItemRef(value);
+      return [canonicalCollectionItemRef(ref), ref];
+    }),
+  );
   return [...unique.values()].sort((left, right) =>
-    canonicalCollectionItemRef(left).localeCompare(canonicalCollectionItemRef(right)));
+    canonicalCollectionItemRef(left).localeCompare(canonicalCollectionItemRef(right)),
+  );
 }
 
 function parseCursor(value, expected) {
@@ -184,20 +179,21 @@ function timestampParts(document, field) {
 }
 
 function encodeCursor(binding, document, field) {
-  return Buffer.from(JSON.stringify({
-    v: 1,
-    ...binding,
-    ...timestampParts(document, field),
-    id: document.id,
-  }), "utf8").toString("base64url");
+  return Buffer.from(
+    JSON.stringify({
+      v: 1,
+      ...binding,
+      ...timestampParts(document, field),
+      id: document.id,
+    }),
+    "utf8",
+  ).toString("base64url");
 }
 
 function pageLimit(value) {
   const limit = value === undefined ? MAX_COLLECTION_PAGE_SIZE : value;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_COLLECTION_PAGE_SIZE) {
-    throw new MediaCollectionValidationError(
-      `Limit must be a whole number from 1 through ${MAX_COLLECTION_PAGE_SIZE}`,
-    );
+    throw new MediaCollectionValidationError(`Limit must be a whole number from 1 through ${MAX_COLLECTION_PAGE_SIZE}`);
   }
   return limit;
 }
@@ -205,11 +201,7 @@ function pageLimit(value) {
 function parseListCollectionsRequest(value, uid) {
   rejectUnknownFields(value, new Set(["scope", "lifecycle", "cursor", "limit", "pinnedIds"]));
   const scope = requiredChoice(value.scope, COLLECTION_SCOPES, "Collection scope");
-  const lifecycle = requiredChoice(
-    value.lifecycle,
-    COLLECTION_LIFECYCLES,
-    "Collection lifecycle",
-  );
+  const lifecycle = requiredChoice(value.lifecycle, COLLECTION_LIFECYCLES, "Collection lifecycle");
   const pinnedIds = value.pinnedIds === undefined ? [] : value.pinnedIds;
   if (!Array.isArray(pinnedIds) || pinnedIds.length > MAX_PINNED_COLLECTIONS) {
     throw new MediaCollectionValidationError(`Choose up to ${MAX_PINNED_COLLECTIONS} pinned collections`);
@@ -219,9 +211,8 @@ function parseListCollectionsRequest(value, uid) {
     lifecycle,
     limit: pageLimit(value.limit),
     pinnedIds: [...new Set(pinnedIds.map((id) => requiredDocumentId(id, "Pinned collection id")))],
-    cursor: value.cursor === undefined
-      ? null
-      : parseCursor(value.cursor, { uid, scope, lifecycle, kind: "collections" }),
+    cursor:
+      value.cursor === undefined ? null : parseCursor(value.cursor, { uid, scope, lifecycle, kind: "collections" }),
   };
 }
 
@@ -237,9 +228,7 @@ function parseListCollectionItemsRequest(value, uid) {
   return {
     collectionId,
     limit: pageLimit(value.limit),
-    cursor: value.cursor === undefined
-      ? null
-      : parseCursor(value.cursor, { uid, collectionId, kind: "items" }),
+    cursor: value.cursor === undefined ? null : parseCursor(value.cursor, { uid, collectionId, kind: "items" }),
   };
 }
 
@@ -247,17 +236,12 @@ function parseMutateCollectionRequest(value) {
   if (!plainObject(value)) {
     throw new MediaCollectionValidationError("Request must be an object");
   }
-  const action = /** @type {"create" | "update" | "archive" | "restore" | "set_sharing"} */ (requiredChoice(
-    value.action,
-    ["create", "update", "archive", "restore", "set_sharing"],
-    "Collection action",
-  ));
+  const action = /** @type {"create" | "update" | "archive" | "restore" | "set_sharing"} */ (
+    requiredChoice(value.action, ["create", "update", "archive", "restore", "set_sharing"], "Collection action")
+  );
   const allowed = {
     create: new Set(["action", "requestId", "scope", "name", "description", "color"]),
-    update: new Set([
-      "action", "requestId", "collectionId", "baseVersion",
-      "name", "description", "coverRef", "color",
-    ]),
+    update: new Set(["action", "requestId", "collectionId", "baseVersion", "name", "description", "coverRef", "color"]),
     archive: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     restore: new Set(["action", "requestId", "collectionId", "baseVersion"]),
     set_sharing: new Set(["action", "requestId", "collectionId", "baseVersion", "uid", "permission"]),
@@ -288,12 +272,19 @@ function parseMutateCollectionRequest(value) {
       ...request,
       action: /** @type {const} */ ("set_sharing"),
       uid: value.uid,
-      permission: value.permission === null ? null
-        : requiredChoice(value.permission, COLLECTION_PERMISSIONS, "Collection permission"),
+      permission:
+        value.permission === null
+          ? null
+          : requiredChoice(value.permission, COLLECTION_PERMISSIONS, "Collection permission"),
     };
   }
   if (action === "archive" || action === "restore") return { ...request, action };
-  if (value.name === undefined && value.description === undefined && value.coverRef === undefined && value.color === undefined) {
+  if (
+    value.name === undefined &&
+    value.description === undefined &&
+    value.coverRef === undefined &&
+    value.color === undefined
+  ) {
     throw new MediaCollectionValidationError("Choose a collection field to update");
   }
   return {
@@ -301,9 +292,7 @@ function parseMutateCollectionRequest(value) {
     action: /** @type {const} */ ("update"),
     ...(value.name === undefined ? {} : { name: parseName(value.name) }),
     ...(value.color === undefined ? {} : { color: parseColor(value.color) }),
-    ...(value.description === undefined
-      ? {}
-      : { description: parseDescription(value.description) }),
+    ...(value.description === undefined ? {} : { description: parseDescription(value.description) }),
     ...(value.coverRef === undefined
       ? {}
       : { coverRef: value.coverRef === null ? null : parseCollectionRef(value.coverRef) }),
@@ -313,26 +302,24 @@ function parseMutateCollectionRequest(value) {
 function parseSetCollectionItemsRequest(value) {
   rejectUnknownFields(
     value,
-    new Set([
-      "collectionId", "requestId", "baseMembershipVersion", "present", "refs", "subclipAssetId",
-    ]),
+    new Set(["collectionId", "requestId", "baseMembershipVersion", "present", "refs", "subclipAssetId"]),
   );
   if (typeof value.present !== "boolean") {
     throw new MediaCollectionValidationError("Item state must be true or false");
   }
   const refs = parseSortedRefs(value.refs);
-  const addingSubclip = value.present && refs.some(ref => ref.backend === "subclip");
-  if (addingSubclip ? refs.length !== 1 || typeof value.subclipAssetId !== "string" || !ID_PATTERN.test(value.subclipAssetId)
-    : value.subclipAssetId !== undefined) {
+  const addingSubclip = value.present && refs.some((ref) => ref.backend === "subclip");
+  if (
+    addingSubclip
+      ? refs.length !== 1 || typeof value.subclipAssetId !== "string" || !ID_PATTERN.test(value.subclipAssetId)
+      : value.subclipAssetId !== undefined
+  ) {
     throw new MediaCollectionValidationError("Choose one saved subclip and its source video");
   }
   return {
     collectionId: requiredDocumentId(value.collectionId),
     requestId: requiredRequestId(value.requestId),
-    baseMembershipVersion: positiveVersion(
-      value.baseMembershipVersion,
-      "Base membership version",
-    ),
+    baseMembershipVersion: positiveVersion(value.baseMembershipVersion, "Base membership version"),
     present: value.present,
     refs,
     ...(addingSubclip ? { subclipAssetId: value.subclipAssetId } : {}),
@@ -353,26 +340,44 @@ function requestFingerprint(request) {
 
 function storedCollection(value) {
   if (!plainObject(value) || value.schemaVersion !== COLLECTION_SCHEMA_VERSION) return null;
-  if (!COLLECTION_SCOPES.includes(value.scope) ||
-      !COLLECTION_LIFECYCLES.includes(value.lifecycle) ||
-      typeof value.createdBy !== "string" || !value.createdBy ||
-      typeof value.name !== "string" || !value.name || value.name.length > 120 ||
-      typeof value.description !== "string" || value.description.length > 500 ||
-      (value.color !== undefined && !COLLECTION_COLORS.includes(value.color)) ||
-      !Number.isSafeInteger(value.version) || value.version < 1 ||
-      !Number.isSafeInteger(value.membershipVersion) || value.membershipVersion < 1 ||
-      !Number.isSafeInteger(value.itemCount) || value.itemCount < 0) {
+  if (
+    !COLLECTION_SCOPES.includes(value.scope) ||
+    !COLLECTION_LIFECYCLES.includes(value.lifecycle) ||
+    typeof value.createdBy !== "string" ||
+    !value.createdBy ||
+    typeof value.name !== "string" ||
+    !value.name ||
+    value.name.length > 120 ||
+    typeof value.description !== "string" ||
+    value.description.length > 500 ||
+    (value.color !== undefined && !COLLECTION_COLORS.includes(value.color)) ||
+    !Number.isSafeInteger(value.version) ||
+    value.version < 1 ||
+    !Number.isSafeInteger(value.membershipVersion) ||
+    value.membershipVersion < 1 ||
+    !Number.isSafeInteger(value.itemCount) ||
+    value.itemCount < 0
+  ) {
     return null;
   }
   if (value.scope === "private" && value.ownerUid !== value.createdBy) return null;
   if (value.scope === "all_staff" && value.ownerUid !== undefined) return null;
   const sharing = value.sharing === undefined ? [] : value.sharing;
-  if (!Array.isArray(sharing) || sharing.length > MAX_COLLECTION_SHARES ||
-      (value.scope === "all_staff" && sharing.length > 0) ||
-      sharing.some(grant => !plainObject(grant) || typeof grant.uid !== "string" ||
-        !STAFF_UID_PATTERN.test(grant.uid) || grant.uid === value.ownerUid ||
-        !COLLECTION_PERMISSIONS.includes(grant.permission)) ||
-      new Set(sharing.map(grant => grant.uid)).size !== sharing.length) return null;
+  if (
+    !Array.isArray(sharing) ||
+    sharing.length > MAX_COLLECTION_SHARES ||
+    (value.scope === "all_staff" && sharing.length > 0) ||
+    sharing.some(
+      (grant) =>
+        !plainObject(grant) ||
+        typeof grant.uid !== "string" ||
+        !STAFF_UID_PATTERN.test(grant.uid) ||
+        grant.uid === value.ownerUid ||
+        !COLLECTION_PERMISSIONS.includes(grant.permission),
+    ) ||
+    new Set(sharing.map((grant) => grant.uid)).size !== sharing.length
+  )
+    return null;
   let coverRef = null;
   if (value.coverRef !== null && value.coverRef !== undefined) {
     try {
@@ -388,7 +393,7 @@ function collectionPermission(actorUid, collection) {
   if (!collection) return null;
   if (collection.scope === "all_staff") return "organize";
   if (collection.ownerUid === actorUid) return "manage_sharing";
-  return collection.sharing.find(grant => grant.uid === actorUid)?.permission ?? null;
+  return collection.sharing.find((grant) => grant.uid === actorUid)?.permission ?? null;
 }
 
 function parseColor(value) {
@@ -412,9 +417,7 @@ function storedCollectionItem(value) {
 
 function timestampIso(value) {
   const date = value?.toDate?.();
-  return date instanceof Date && Number.isFinite(date.getTime())
-    ? date.toISOString()
-    : null;
+  return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 module.exports = {

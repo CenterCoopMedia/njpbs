@@ -7,9 +7,7 @@ const QUEUE_COLLECTION = "cmsPublishQueue";
 const NON_TERMINAL_STATUSES = ["reserved", "pending", "publishing"];
 // Home uses the Page transport; settings use the aggregate-context transport.
 // Their durable recovery owners alone settle these operations.
-const DURABLE_NO_BUILD_TRANSPORTS = new Set([
-  "post-no-build-v1", "page-no-build-v1", "public-context-no-build-v1",
-]);
+const DURABLE_NO_BUILD_TRANSPORTS = new Set(["post-no-build-v1", "page-no-build-v1", "public-context-no-build-v1"]);
 const STALE_PUBLISH_AFTER_MS = 24 * 60 * 60 * 1000;
 const RECONCILE_PAGE_SIZE = 100;
 const STALE_PUBLISH_ERROR =
@@ -25,11 +23,7 @@ function timestampToMillis(value) {
   return Number.isFinite(milliseconds) ? milliseconds : null;
 }
 
-async function reconcileStalePublishRows({
-  firestore,
-  now = () => Date.now(),
-  staleAfterMs = STALE_PUBLISH_AFTER_MS,
-}) {
+async function reconcileStalePublishRows({ firestore, now = () => Date.now(), staleAfterMs = STALE_PUBLISH_AFTER_MS }) {
   // Lifecycle enqueue passes its ISO clock through the publish readiness gate.
   const time = now();
   const cutoff = (typeof time === "string" ? Date.parse(time) : time) - staleAfterMs;

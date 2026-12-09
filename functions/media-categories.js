@@ -6,11 +6,7 @@ const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { can, hasCapability } = require("./lib/rbac");
-const {
-  JsonRequestError,
-  requestHeader,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const {
   MEDIA_CATEGORIES_COLLECTION,
   MediaCategoryValidationError,
@@ -78,28 +74,23 @@ function validateMutationRequest(body) {
 
 function requireCategoryAdministrator(user) {
   if (!can(user?.principal, "settings.manage")) {
-    throw new MediaCategoryRejection(
-      403,
-      "You do not have permission to manage media categories.",
-    );
+    throw new MediaCategoryRejection(403, "You do not have permission to manage media categories.");
   }
 }
 
 function hasMediaCategoryAccess(user) {
   const principal = user?.principal;
-  if (hasCapability(principal, "media.upload") ||
-      hasCapability(principal, "media.manage") ||
-      hasCapability(principal, "settings.manage")) return true;
-  return user?.emailVerified === true && user?.approvedActive === true &&
-    hasCapability(principal, "media.audio.read");
+  if (
+    hasCapability(principal, "media.upload") ||
+    hasCapability(principal, "media.manage") ||
+    hasCapability(principal, "settings.manage")
+  )
+    return true;
+  return user?.emailVerified === true && user?.approvedActive === true && hasCapability(principal, "media.audio.read");
 }
 
 function createCmsListMediaCategoriesHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
   return async (req, res) => {
     setPrivateNoStore(res);
     if (req.method !== "POST") {
@@ -122,10 +113,7 @@ function createCmsListMediaCategoriesHandler(deps = {}) {
       for (const document of snapshot.docs) {
         const category = parseMediaCategoryDefinition(document.id, document.data());
         if (!category) {
-          throw new MediaCategoryRejection(
-            503,
-            "The media category registry contains an invalid entry.",
-          );
+          throw new MediaCategoryRejection(503, "The media category registry contains an invalid entry.");
         }
         categories.push(mediaCategoryForClient(category, user.principal));
       }
@@ -172,12 +160,9 @@ function createCmsMutateMediaCategoryHandler(deps = {}) {
         res.status(400).json({ error: validationError });
         return;
       }
-      const source = requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() ||
-        req.ip || null;
+      const source = requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() || req.ip || null;
       const action = req.body.action;
-      const create = action === "create"
-        ? normalizeMediaCategoryCreate(req.body.category)
-        : null;
+      const create = action === "create" ? normalizeMediaCategoryCreate(req.body.category) : null;
       const id = create?.id ?? normalizeMediaCategoryId(req.body.id);
       const ifMatch = requestHeader(req, "if-match");
       let baseVersion = null;
@@ -187,10 +172,7 @@ function createCmsMutateMediaCategoryHandler(deps = {}) {
         }
         baseVersion = parseMediaCategoryIfMatch(ifMatch, id);
         if (baseVersion === null) {
-          throw new MediaCategoryRejection(
-            400,
-            "If-Match must be one strong ETag for this media category",
-          );
+          throw new MediaCategoryRejection(400, "If-Match must be one strong ETag for this media category");
         }
       }
 
@@ -202,10 +184,7 @@ function createCmsMutateMediaCategoryHandler(deps = {}) {
             throw new MediaCategoryRejection(409, "That media category already exists.");
           }
           if (RESERVED_MEDIA_CATEGORY_IDS.has(id)) {
-            throw new MediaCategoryRejection(
-              409,
-              "Reserved media categories are created by the registry seed.",
-            );
+            throw new MediaCategoryRejection(409, "Reserved media categories are created by the registry seed.");
           }
           const timestamp = now();
           const stored = {
@@ -233,9 +212,7 @@ function createCmsMutateMediaCategoryHandler(deps = {}) {
           return { changed: true, category: parseMediaCategoryDefinition(id, stored) };
         }
 
-        const stored = snapshot.exists
-          ? parseMediaCategoryDefinition(snapshot.id, snapshot.data())
-          : null;
+        const stored = snapshot.exists ? parseMediaCategoryDefinition(snapshot.id, snapshot.data()) : null;
         if (!stored) {
           throw new MediaCategoryRejection(404, "This media category is not available.");
         }
@@ -255,10 +232,7 @@ function createCmsMutateMediaCategoryHandler(deps = {}) {
           };
         } else {
           if (action === "archive" && RESERVED_MEDIA_CATEGORY_IDS.has(id)) {
-            throw new MediaCategoryRejection(
-              409,
-              "Reserved media categories cannot be archived.",
-            );
+            throw new MediaCategoryRejection(409, "Reserved media categories cannot be archived.");
           }
           candidate = { ...stored, active: action === "restore" };
         }

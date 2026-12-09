@@ -54,9 +54,7 @@ function parseMediaAssetRef(value) {
 }
 
 function canonicalMediaAssetRef(ref) {
-  return ref.backend === "r2"
-    ? `r2:${ref.id}`
-    : `s3:${ref.sourceId}:${ref.id}`;
+  return ref.backend === "r2" ? `r2:${ref.id}` : `s3:${ref.sourceId}:${ref.id}`;
 }
 
 function mediaAssetRefDocumentId(ref) {

@@ -8,18 +8,26 @@ const { processThumbnailTick } = require("./lib/media-thumbnail-job");
 const { MEDIA_PUBLIC_ORIGIN, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, createDefaultStorage } = require("./media");
 
 // One full-bound decode at a time keeps the instance inside its memory.
-const onMediaThumbnailTick = onSchedule({
-  schedule: "every 1 minutes",
-  retryCount: 0,
-  memory: "2GiB",
-  concurrency: 1,
-  maxInstances: 1,
-  timeoutSeconds: 300,
-  secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
-}, async () => {
-  const results = await processThumbnailTick({ firestore: db, storageFactory: createDefaultStorage,
-    publicOrigin: MEDIA_PUBLIC_ORIGIN.value(), log: logger });
-  if (results.length) logger.info("Background thumbnails processed", { states: results.map(result => result.state) });
-});
+const onMediaThumbnailTick = onSchedule(
+  {
+    schedule: "every 1 minutes",
+    retryCount: 0,
+    memory: "2GiB",
+    concurrency: 1,
+    maxInstances: 1,
+    timeoutSeconds: 300,
+    secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
+  },
+  async () => {
+    const results = await processThumbnailTick({
+      firestore: db,
+      storageFactory: createDefaultStorage,
+      publicOrigin: MEDIA_PUBLIC_ORIGIN.value(),
+      log: logger,
+    });
+    if (results.length)
+      logger.info("Background thumbnails processed", { states: results.map((result) => result.state) });
+  },
+);
 
 module.exports = { onMediaThumbnailTick };

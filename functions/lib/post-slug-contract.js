@@ -11,18 +11,7 @@
 const POST_SLUG_MAX = 80;
 const POST_SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const RESERVED_POST_SLUGS = [
-  "index",
-  "all",
-  "new",
-  "edit",
-  "page",
-  "feed",
-  "rss",
-  "search",
-  "tag",
-  "tags",
-];
+const RESERVED_POST_SLUGS = ["index", "all", "new", "edit", "page", "feed", "rss", "search", "tag", "tags"];
 
 const RESERVED_POST_SLUG_TAIL = "-post";
 const POST_SLUG_FALLBACK_ROOT = "njpbs-post";

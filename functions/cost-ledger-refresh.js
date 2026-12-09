@@ -15,8 +15,13 @@ const pullers = require("./lib/cost-pullers");
 function readDeploymentFlags() {
   try {
     const flags = JSON.parse(readFileSync(join(__dirname, "cost-ledger-pulls.generated.json"), "utf8"));
-    if (!flags || Array.isArray(flags) || typeof flags !== "object"
-      || pullers.PULLERS.some(({ flag }) => typeof flags[flag] !== "boolean")) return Object.freeze({});
+    if (
+      !flags ||
+      Array.isArray(flags) ||
+      typeof flags !== "object" ||
+      pullers.PULLERS.some(({ flag }) => typeof flags[flag] !== "boolean")
+    )
+      return Object.freeze({});
     return Object.freeze(Object.fromEntries(pullers.PULLERS.map(({ flag }) => [flag, flags[flag]])));
   } catch {
     return Object.freeze({});
@@ -128,9 +133,9 @@ async function refreshCostLedger(deps = {}) {
     const priorResults = await pullers.collectPulls({ flags, env, clients, period: priorPeriod });
     await applyResults(priorPeriod, priorResults);
     if (
-      schedulerCanClose
-      && !prior.schedulerCloseBlockedAt
-      && !priorResults.some((result) => result.status === "error")
+      schedulerCanClose &&
+      !prior.schedulerCloseBlockedAt &&
+      !priorResults.some((result) => result.status === "error")
     ) {
       closed = await closePreviousOpenPeriod(ledger, firestore, priorPeriod, actor, nowIso);
     }

@@ -4,12 +4,8 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 
 const NJPBS_EMAIL_LOGO_CID = "njpbs-email-logo";
-const NJPBS_EMAIL_FONTS =
-  "'Avenir Next',Avenir,Frutiger,'Segoe UI',Arial,sans-serif";
-const NJPBS_EMAIL_LOGO_CONTENT = readFileSync(
-  join(__dirname, "../assets/njpbs-horizontal-white.png"),
-  "base64",
-);
+const NJPBS_EMAIL_FONTS = "'Avenir Next',Avenir,Frutiger,'Segoe UI',Arial,sans-serif";
+const NJPBS_EMAIL_LOGO_CONTENT = readFileSync(join(__dirname, "../assets/njpbs-horizontal-white.png"), "base64");
 
 function escapeHtml(value) {
   return String(value)

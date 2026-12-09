@@ -8,6 +8,8 @@
     "node": "22"
   },
   "scripts": {
+    "format": "prettier --ignore-path ../.gitignore --write \"**/*.{js,cjs,mjs,ts}\" \"!save.js\"",
+    "format:check": "prettier --ignore-path ../.gitignore --check \"**/*.{js,cjs,mjs,ts}\" \"!save.js\"",
     "lint": "eslint --config ../eslint.config.mjs ."
   },
   "dependencies": {

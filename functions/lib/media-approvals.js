@@ -35,29 +35,33 @@ function currentVersions(target, asset) {
 
 async function readMediaApprovals({ firestore, target, cursor }) {
   const items = approvalItems(firestore, target);
-  return firestore.runTransaction(async (transaction) => {
-    const asset = target.assertSnapshot(await transaction.get(target.reference));
-    const versions = currentVersions(target, asset);
-    let history = items.orderBy("approvedAt", "desc").limit(PAGE_SIZE + 1);
-    if (cursor) {
-      const previous = await transaction.get(items.doc(cursor));
-      if (!previous.exists) throw new MediaFeedbackValidationError("Approval history cursor is invalid");
-      history = history.startAfter(previous);
-    }
-    const refs = Object.values(versions).filter(Boolean).flatMap(version =>
-      MEDIA_APPROVAL_PURPOSES.map(purpose => items.doc(approvalId(purpose, version))));
-    const [current, page] = await Promise.all([
-      refs.length ? transaction.getAll(...refs) : [],
-      transaction.get(history),
-    ]);
-    const rows = page.docs.slice(0, PAGE_SIZE);
-    return {
-      versions,
-      current: current.filter(snapshot => snapshot.exists).map(projectApproval),
-      history: rows.map(projectApproval),
-      nextCursor: page.size > PAGE_SIZE ? rows.at(-1).id : null,
-    };
-  }, { readOnly: true });
+  return firestore.runTransaction(
+    async (transaction) => {
+      const asset = target.assertSnapshot(await transaction.get(target.reference));
+      const versions = currentVersions(target, asset);
+      let history = items.orderBy("approvedAt", "desc").limit(PAGE_SIZE + 1);
+      if (cursor) {
+        const previous = await transaction.get(items.doc(cursor));
+        if (!previous.exists) throw new MediaFeedbackValidationError("Approval history cursor is invalid");
+        history = history.startAfter(previous);
+      }
+      const refs = Object.values(versions)
+        .filter(Boolean)
+        .flatMap((version) => MEDIA_APPROVAL_PURPOSES.map((purpose) => items.doc(approvalId(purpose, version))));
+      const [current, page] = await Promise.all([
+        refs.length ? transaction.getAll(...refs) : [],
+        transaction.get(history),
+      ]);
+      const rows = page.docs.slice(0, PAGE_SIZE);
+      return {
+        versions,
+        current: current.filter((snapshot) => snapshot.exists).map(projectApproval),
+        history: rows.map(projectApproval),
+        nextCursor: page.size > PAGE_SIZE ? rows.at(-1).id : null,
+      };
+    },
+    { readOnly: true },
+  );
 }
 
 async function recordMediaApproval({ firestore, target, actor, approval, authorName, nowFn }) {
@@ -68,7 +72,9 @@ async function recordMediaApproval({ firestore, target, actor, approval, authorN
     const asset = target.assertSnapshot(assetSnapshot);
     if (currentVersions(target, asset)[rendition] !== version) {
       throw new MediaFeedbackValidationError(
-        "The file changed. Reopen it before recording approval.", 409, "media_approval_version_changed",
+        "The file changed. Reopen it before recording approval.",
+        409,
+        "media_approval_version_changed",
       );
     }
     // A retry or a concurrent approval for this purpose preserves the first decision.

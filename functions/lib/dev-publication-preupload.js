@@ -13,7 +13,9 @@ const FAILURES = Object.freeze({
   dev_refresh_content_check_failed: "Dev refresh content check failed before upload",
 });
 const FAILURE = FAILURES.retained_dev_renderer_source_differs;
-const refuse = () => { throw new Error("Development pre-upload settlement refused"); };
+const refuse = () => {
+  throw new Error("Development pre-upload settlement refused");
+};
 
 function parseDevPreuploadSettlement(value) {
   p.exact(value, ["schemaVersion", "target", "identity", "generation", "inputDigest", "failure"]);
@@ -21,33 +23,72 @@ function parseDevPreuploadSettlement(value) {
   p.exact(value.identity, ["queueId", "buildBatchId", "commitSha"]);
   p.exact(value.failure, ["runId", "runAttempt", "jobId", "completedAt", "code", "logDigest"]);
   const { identity, failure } = value;
-  if (value.schemaVersion !== 1 || !isDeepStrictEqual(value.target, publicationTarget("development")) ||
-      !/^[A-Za-z0-9]{20}$/.test(identity.queueId ?? "") || identity.buildBatchId !== `cms-${identity.queueId}` ||
-      !/^[a-f0-9]{40}$/.test(identity.commitSha ?? "") || !p.positive(value.generation) || !p.digest(value.inputDigest) ||
-      !/^[1-9][0-9]{0,19}$/.test(failure.runId ?? "") || !/^[1-9][0-9]{0,19}$/.test(failure.jobId ?? "") ||
-      ![1, 2].includes(failure.runAttempt) || typeof failure.code !== "string" || !Object.hasOwn(FAILURES, failure.code) ||
-      typeof failure.completedAt !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(failure.completedAt) ||
-      !Number.isFinite(Date.parse(failure.completedAt)) || !p.digest(failure.logDigest)) refuse();
+  if (
+    value.schemaVersion !== 1 ||
+    !isDeepStrictEqual(value.target, publicationTarget("development")) ||
+    !/^[A-Za-z0-9]{20}$/.test(identity.queueId ?? "") ||
+    identity.buildBatchId !== `cms-${identity.queueId}` ||
+    !/^[a-f0-9]{40}$/.test(identity.commitSha ?? "") ||
+    !p.positive(value.generation) ||
+    !p.digest(value.inputDigest) ||
+    !/^[1-9][0-9]{0,19}$/.test(failure.runId ?? "") ||
+    !/^[1-9][0-9]{0,19}$/.test(failure.jobId ?? "") ||
+    ![1, 2].includes(failure.runAttempt) ||
+    typeof failure.code !== "string" ||
+    !Object.hasOwn(FAILURES, failure.code) ||
+    typeof failure.completedAt !== "string" ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(failure.completedAt) ||
+    !Number.isFinite(Date.parse(failure.completedAt)) ||
+    !p.digest(failure.logDigest)
+  )
+    refuse();
   return value;
 }
 
 function assertDevPreuploadRetiredBatch(value, buildBatchId) {
   const { retiredAt, retirementReceipt: receipt, ...original } = value ?? {};
   assertPublicDeploymentReservedBatch({ ...original, status: "reserved" }, buildBatchId);
-  p.exact(receipt, ["schemaVersion", "reason", "outcome", "request", "requestDigest",
-    "originalQueueDigest", "originalBatchDigest", "originalInputDigest"]);
+  p.exact(receipt, [
+    "schemaVersion",
+    "reason",
+    "outcome",
+    "request",
+    "requestDigest",
+    "originalQueueDigest",
+    "originalBatchDigest",
+    "originalInputDigest",
+  ]);
   const request = parseDevPreuploadSettlement(receipt.request);
-  if (value.status !== "retired" || value.noBuildStaticInput !== undefined ||
-      value.runtime?.owner !== "cloudflare" || value.runtime.release !== value.commitSha ||
-      timestampMillis(retiredAt) === null || timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
-      receipt.schemaVersion !== 1 || receipt.reason !== REASON || receipt.outcome !== "failed_not_published" ||
-      request.identity.buildBatchId !== value.buildBatchId || request.identity.commitSha !== value.commitSha ||
-      request.generation !== value.generation || receipt.requestDigest !== p.publicReleaseDigest(request) ||
-      ![receipt.originalQueueDigest, receipt.originalBatchDigest, receipt.originalInputDigest].every(p.digest) ||
-      receipt.originalBatchDigest !== p.publicReleaseDigest({ ...original, status: "reserved" })) refuse();
+  if (
+    value.status !== "retired" ||
+    value.noBuildStaticInput !== undefined ||
+    value.runtime?.owner !== "cloudflare" ||
+    value.runtime.release !== value.commitSha ||
+    timestampMillis(retiredAt) === null ||
+    timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
+    receipt.schemaVersion !== 1 ||
+    receipt.reason !== REASON ||
+    receipt.outcome !== "failed_not_published" ||
+    request.identity.buildBatchId !== value.buildBatchId ||
+    request.identity.commitSha !== value.commitSha ||
+    request.generation !== value.generation ||
+    receipt.requestDigest !== p.publicReleaseDigest(request) ||
+    ![receipt.originalQueueDigest, receipt.originalBatchDigest, receipt.originalInputDigest].every(p.digest) ||
+    receipt.originalBatchDigest !== p.publicReleaseDigest({ ...original, status: "reserved" })
+  )
+    refuse();
   return value;
 }
 
-const failureMessage = code => typeof code === "string" && Object.hasOwn(FAILURES, code) ? FAILURES[code] : refuse();
+const failureMessage = (code) =>
+  typeof code === "string" && Object.hasOwn(FAILURES, code) ? FAILURES[code] : refuse();
 
-module.exports = { REASON, FAILURE, FAILURES, failureMessage, refuse, parseDevPreuploadSettlement, assertDevPreuploadRetiredBatch };
+module.exports = {
+  REASON,
+  FAILURE,
+  FAILURES,
+  failureMessage,
+  refuse,
+  parseDevPreuploadSettlement,
+  assertDevPreuploadRetiredBatch,
+};

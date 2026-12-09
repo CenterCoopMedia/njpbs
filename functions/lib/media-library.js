@@ -4,7 +4,7 @@ const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const { createHash } = require("node:crypto");
 const { MASTER_EXTENSIONS, retainedOriginal } = require("./media-master-contract");
 
-const ORIGINAL_FORMATS = new Set(Object.values(MASTER_EXTENSIONS).map(extension => extension.toUpperCase()));
+const ORIGINAL_FORMATS = new Set(Object.values(MASTER_EXTENSIONS).map((extension) => extension.toUpperCase()));
 const SHA256 = /^[a-f0-9]{64}$/;
 
 function approvalToken(value) {
@@ -22,8 +22,10 @@ function mediaApprovalVersions(id, data, fromSummary) {
   // Built-in files are served at paths that can change bytes on a site release.
   if (!hash || data.source === "site_seed") return { original: null, viewingCopy: null };
   const master = data.kind === "image" && data.source === "upload" ? retainedOriginal(data.master) : null;
-  const token = (rendition, contentHash) => createHash("sha256")
-    .update(JSON.stringify(["library-media-approval", id, rendition, contentHash])).digest("hex");
+  const token = (rendition, contentHash) =>
+    createHash("sha256")
+      .update(JSON.stringify(["library-media-approval", id, rendition, contentHash]))
+      .digest("hex");
   return {
     original: token("original", master?.contentHash ?? hash),
     viewingCopy: master ? token("viewingCopy", hash) : null,
@@ -38,11 +40,19 @@ function originalDownload(data) {
     return master ? { originalAvailable: true, originalFormat: MASTER_EXTENSIONS[master.mimeType].toUpperCase() } : {};
   }
   if (data.originalAvailable !== true) return {};
-  return { originalAvailable: true, ...(ORIGINAL_FORMATS.has(data.originalFormat) ? { originalFormat: data.originalFormat } : {}) };
+  return {
+    originalAvailable: true,
+    ...(ORIGINAL_FORMATS.has(data.originalFormat) ? { originalFormat: data.originalFormat } : {}),
+  };
 }
 
 const { projectVoiceoverMedia } = require("./voiceover-media");
-const { METADATA_BOUND_FIELDS, parseMetadataBounds, hasMetadataBounds, matchesMediaMetadata } = require("./media-browse-metadata");
+const {
+  METADATA_BOUND_FIELDS,
+  parseMetadataBounds,
+  hasMetadataBounds,
+  matchesMediaMetadata,
+} = require("./media-browse-metadata");
 
 // This pure module owns the private media-library response contract. Browser clients never read
 // media_assets directly. The HTTP boundary authenticates the caller and filters each record by
@@ -66,12 +76,7 @@ const MEDIA_KINDS = Object.freeze(["image", "document", "audio"]);
 // Lists that name no kind show the Images tab's kinds. Audio appears only on request, so
 // pickers and the Images tab never receive an audio file.
 const DEFAULT_MEDIA_KINDS = Object.freeze(["image", "document"]);
-const MEDIA_SORT_FIELDS = Object.freeze([
-  "updatedAt",
-  "createdAt",
-  "name",
-  "sizeBytes",
-]);
+const MEDIA_SORT_FIELDS = Object.freeze(["updatedAt", "createdAt", "name", "sizeBytes"]);
 const MEDIA_SORT_DIRECTIONS = Object.freeze(["asc", "desc"]);
 const REQUEST_FIELDS = new Set([
   "q",
@@ -130,12 +135,7 @@ function normalizeUnique(values, label, validate, max) {
 }
 
 function validateCategory(value) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > 60 ||
-    !CATEGORY_PATTERN.test(value)
-  ) {
+  if (typeof value !== "string" || value.length === 0 || value.length > 60 || !CATEGORY_PATTERN.test(value)) {
     throw new MediaLibraryValidationError(
       "Each category must use 60 or fewer lowercase letters, numbers, and single hyphens",
     );
@@ -146,14 +146,18 @@ function normalizeAssetIds(values) {
   if (!Array.isArray(values)) {
     throw new MediaLibraryValidationError("assetIds must be an array");
   }
-  const assetIds = [...new Set(values.map((value) => {
-    if (!isMediaAssetId(value)) {
-      throw new MediaLibraryValidationError(
-        "Each asset id must use 128 or fewer letters, numbers, hyphens, and underscores",
-      );
-    }
-    return value;
-  }))];
+  const assetIds = [
+    ...new Set(
+      values.map((value) => {
+        if (!isMediaAssetId(value)) {
+          throw new MediaLibraryValidationError(
+            "Each asset id must use 128 or fewer letters, numbers, hyphens, and underscores",
+          );
+        }
+        return value;
+      }),
+    ),
+  ];
   if (assetIds.length > MAX_MEDIA_ASSET_IDS) {
     throw new MediaLibraryValidationError("assetIds has too many values");
   }
@@ -162,15 +166,11 @@ function normalizeAssetIds(values) {
 
 function parseMediaListRequest(body) {
   if (!plainObject(body)) {
-    throw new MediaLibraryValidationError(
-      "The media list request must be an object",
-    );
+    throw new MediaLibraryValidationError("The media list request must be an object");
   }
   const unknown = Object.keys(body).find((field) => !REQUEST_FIELDS.has(field));
   if (unknown) {
-    throw new MediaLibraryValidationError(
-      `Unknown media list field ${unknown}`,
-    );
+    throw new MediaLibraryValidationError(`Unknown media list field ${unknown}`);
   }
 
   let q = DEFAULT_MEDIA_QUERY.q;
@@ -179,9 +179,7 @@ function parseMediaListRequest(body) {
       throw new MediaLibraryValidationError("q must be a string");
     }
     if (body.q.length > MAX_MEDIA_SEARCH_LENGTH) {
-      throw new MediaLibraryValidationError(
-        `q must be ${MAX_MEDIA_SEARCH_LENGTH} characters or fewer`,
-      );
+      throw new MediaLibraryValidationError(`q must be ${MAX_MEDIA_SEARCH_LENGTH} characters or fewer`);
     }
     q = body.q.trim();
   }
@@ -189,12 +187,7 @@ function parseMediaListRequest(body) {
   const categories =
     body.categories === undefined
       ? []
-      : normalizeUnique(
-          body.categories,
-          "categories",
-          validateCategory,
-          MAX_MEDIA_CATEGORY_FILTERS,
-        );
+      : normalizeUnique(body.categories, "categories", validateCategory, MAX_MEDIA_CATEGORY_FILTERS);
   const kinds =
     body.kinds === undefined
       ? []
@@ -203,9 +196,7 @@ function parseMediaListRequest(body) {
           "kinds",
           (value) => {
             if (!MEDIA_KINDS.includes(value)) {
-              throw new MediaLibraryValidationError(
-                "Each kind must be image, document, or audio",
-              );
+              throw new MediaLibraryValidationError("Each kind must be image, document, or audio");
             }
           },
           MEDIA_KINDS.length,
@@ -221,46 +212,33 @@ function parseMediaListRequest(body) {
   }
   const page = body.page ?? DEFAULT_MEDIA_QUERY.page;
   if (!Number.isSafeInteger(page) || page < 1) {
-    throw new MediaLibraryValidationError(
-      "page must be a positive safe integer",
-    );
+    throw new MediaLibraryValidationError("page must be a positive safe integer");
   }
   let pageSize;
   if (body.pageSize !== undefined) {
-    if (
-      !Number.isSafeInteger(body.pageSize) ||
-      body.pageSize < 1 ||
-      body.pageSize > MAX_MEDIA_LIBRARY_PAGE_SIZE
-    ) {
-      throw new MediaLibraryValidationError(
-        `pageSize must be a whole number from 1 to ${MAX_MEDIA_LIBRARY_PAGE_SIZE}`,
-      );
+    if (!Number.isSafeInteger(body.pageSize) || body.pageSize < 1 || body.pageSize > MAX_MEDIA_LIBRARY_PAGE_SIZE) {
+      throw new MediaLibraryValidationError(`pageSize must be a whole number from 1 to ${MAX_MEDIA_LIBRARY_PAGE_SIZE}`);
     }
     pageSize = body.pageSize;
   }
 
-  const assetIds = body.assetIds === undefined
-    ? undefined
-    : normalizeAssetIds(body.assetIds);
+  const assetIds = body.assetIds === undefined ? undefined : normalizeAssetIds(body.assetIds);
 
   if (body.paging !== undefined && body.paging !== "cursor") {
     throw new MediaLibraryValidationError('paging must be "cursor"');
   }
-  if (body.cursor !== undefined && (body.paging !== "cursor" ||
-      typeof body.cursor !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(body.cursor))) {
+  if (
+    body.cursor !== undefined &&
+    (body.paging !== "cursor" || typeof body.cursor !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(body.cursor))
+  ) {
     throw new MediaLibraryValidationError("Invalid media continuation");
   }
   if (body.paging && (assetIds || body.profilePhotoScope)) {
     throw new MediaLibraryValidationError("Cursor browsing cannot be combined with exact IDs or self profile scope");
   }
 
-  if (
-    body.profilePhotoScope !== undefined &&
-    body.profilePhotoScope !== "self"
-  ) {
-    throw new MediaLibraryValidationError(
-      'profilePhotoScope must be "self"',
-    );
+  if (body.profilePhotoScope !== undefined && body.profilePhotoScope !== "self") {
+    throw new MediaLibraryValidationError('profilePhotoScope must be "self"');
   }
 
   const bounds = parseMetadataBounds(body, MediaLibraryValidationError);
@@ -294,9 +272,7 @@ function parseMediaListRequest(body) {
     ...(assetIds === undefined ? {} : { assetIds }),
     ...(body.paging ? { paging: body.paging } : {}),
     ...(body.cursor ? { cursor: body.cursor } : {}),
-    ...(body.profilePhotoScope === "self"
-      ? { profilePhotoScope: "self" }
-      : {}),
+    ...(body.profilePhotoScope === "self" ? { profilePhotoScope: "self" } : {}),
   };
 }
 
@@ -314,21 +290,14 @@ function formatMediaEtag(assetId, version) {
     throw new MediaLibraryValidationError("The media asset id is invalid", 500);
   }
   if (!Number.isSafeInteger(version) || version < 1) {
-    throw new MediaLibraryValidationError(
-      "The media asset version is invalid",
-      500,
-    );
+    throw new MediaLibraryValidationError("The media asset version is invalid", 500);
   }
   const encodedId = Buffer.from(assetId, "utf8").toString("base64url");
   return `"media.${encodedId}.${version}"`;
 }
 
 function parseMediaIfMatch(value, assetId) {
-  if (
-    typeof value !== "string" ||
-    value.includes(",") ||
-    !isMediaAssetId(assetId)
-  ) {
+  if (typeof value !== "string" || value.includes(",") || !isMediaAssetId(assetId)) {
     return null;
   }
   const match = /^"media\.([A-Za-z0-9_-]+)\.([1-9][0-9]*)"$/.exec(value.trim());
@@ -341,18 +310,14 @@ function parseMediaIfMatch(value, assetId) {
   } catch {
     return null;
   }
-  if (
-    decodedId !== assetId ||
-    Buffer.from(decodedId, "utf8").toString("base64url") !== match[1]
-  ) {
+  if (decodedId !== assetId || Buffer.from(decodedId, "utf8").toString("base64url") !== match[1]) {
     return null;
   }
   return formatMediaEtag(assetId, version) === value.trim() ? version : null;
 }
 
 function dateString(value) {
-  if (typeof value === "string" && Number.isFinite(Date.parse(value)))
-    return value;
+  if (typeof value === "string" && Number.isFinite(Date.parse(value))) return value;
   if (value && typeof value.toDate === "function") {
     return value.toDate().toISOString();
   }
@@ -364,9 +329,7 @@ function nullableString(value) {
 }
 
 function assignedCategories(asset) {
-  return Array.isArray(asset?.categories) && asset.categories.length > 0
-    ? asset.categories
-    : [asset.category];
+  return Array.isArray(asset?.categories) && asset.categories.length > 0 ? asset.categories : [asset.category];
 }
 
 function admittedMediaThumbnails(value) {
@@ -375,10 +338,13 @@ function admittedMediaThumbnails(value) {
   for (const item of value) {
     if (
       !item ||
-      !Number.isSafeInteger(item.width) || item.width < 1 ||
-      !Number.isSafeInteger(item.height) || item.height < 1 ||
+      !Number.isSafeInteger(item.width) ||
+      item.width < 1 ||
+      !Number.isSafeInteger(item.height) ||
+      item.height < 1 ||
       typeof item.url !== "string"
-    ) continue;
+    )
+      continue;
     try {
       const url = new URL(item.url);
       if (url.protocol !== "https:" || url.username || url.password) continue;
@@ -396,12 +362,8 @@ function admittedMediaThumbnails(value) {
 // on the original.
 function mediaDisplayUrl(asset, displayWidth = 480, displayHeight = 0) {
   if (!asset || typeof asset.url !== "string") return null;
-  const width = Number.isSafeInteger(displayWidth) && displayWidth > 0
-    ? displayWidth
-    : 480;
-  const height = Number.isSafeInteger(displayHeight) && displayHeight > 0
-    ? displayHeight
-    : 0;
+  const width = Number.isSafeInteger(displayWidth) && displayWidth > 0 ? displayWidth : 480;
+  const height = Number.isSafeInteger(displayHeight) && displayHeight > 0 ? displayHeight : 0;
   const selected = admittedMediaThumbnails(asset.thumbnails)
     .filter((item) => item.width >= width && (height === 0 || item.height >= height))
     .sort((left, right) => left.width - right.width)[0];
@@ -409,23 +371,14 @@ function mediaDisplayUrl(asset, displayWidth = 480, displayHeight = 0) {
 }
 
 function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
-  if (!isMediaAssetId(id) || !plainObject(data) || data.lifecycle !== "active")
-    return null;
+  if (!isMediaAssetId(id) || !plainObject(data) || data.lifecycle !== "active") return null;
   if (!Number.isSafeInteger(data.version) || data.version < 1) return null;
   if (typeof data.name !== "string" || data.name.trim() === "") return null;
-  if (typeof data.originalName !== "string" || data.originalName.trim() === "")
-    return null;
-  if (
-    typeof data.category !== "string" ||
-    !CATEGORY_PATTERN.test(data.category)
-  )
-    return null;
+  if (typeof data.originalName !== "string" || data.originalName.trim() === "") return null;
+  if (typeof data.category !== "string" || !CATEGORY_PATTERN.test(data.category)) return null;
   let categories;
   try {
-    categories = normalizeMediaCategoryAssignments(
-      data.categories,
-      data.category,
-    );
+    categories = normalizeMediaCategoryAssignments(data.categories, data.category);
   } catch (error) {
     if (error instanceof MediaValidationError) return null;
     throw error;
@@ -437,12 +390,7 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
   ) {
     return null;
   }
-  if (
-    data.license !== undefined &&
-    data.license !== null &&
-    typeof data.license !== "string"
-  )
-    return null;
+  if (data.license !== undefined && data.license !== null && typeof data.license !== "string") return null;
   if (!Number.isSafeInteger(data.sizeBytes) || data.sizeBytes < 1) return null;
   if (typeof data.url !== "string") return null;
   try {
@@ -476,9 +424,7 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     originalName: data.originalName,
     category: data.category,
     categories,
-    tags: Array.isArray(data.tags)
-      ? data.tags.filter((tag) => typeof tag === "string")
-      : [],
+    tags: Array.isArray(data.tags) ? data.tags.filter((tag) => typeof tag === "string") : [],
     description: nullableString(data.description),
     altText: nullableString(data.altText),
     altTextGenerated: data.altTextGenerated === true,
@@ -499,10 +445,7 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     ...originalDownload(data),
     approvalVersions: mediaApprovalVersions(id, data, fromSummary),
     ...(voiceover ? { voiceover, voiceoverTakeId: data.voiceoverTakeId } : {}),
-    source:
-      data.source === "upload" || data.source === "site_seed" || data.source === "voiceover"
-        ? data.source
-        : null,
+    source: data.source === "upload" || data.source === "site_seed" || data.source === "voiceover" ? data.source : null,
     lifecycle: "active",
     version: data.version,
     etag: formatMediaEtag(id, data.version),
@@ -555,16 +498,12 @@ function compareMedia(left, right, query) {
   }
   if (query.direction === "desc") result *= -1;
   return (
-    result ||
-    left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) ||
-    left.id.localeCompare(right.id)
+    result || left.name.localeCompare(right.name, undefined, { sensitivity: "base" }) || left.id.localeCompare(right.id)
   );
 }
 
 function countBy(values, keys) {
-  return Object.fromEntries(
-    keys.map((key) => [key, values.filter((value) => value === key).length]),
-  );
+  return Object.fromEntries(keys.map((key) => [key, values.filter((value) => value === key).length]));
 }
 
 function matchesLibraryMetadata(asset, query) {
@@ -577,17 +516,11 @@ function matchesLibraryMetadata(asset, query) {
   });
 }
 
-function selectMediaLibrary(
-  records,
-  query,
-  pageSize = MEDIA_LIBRARY_PAGE_SIZE,
-  categoryLabels = {},
-) {
+function selectMediaLibrary(records, query, pageSize = MEDIA_LIBRARY_PAGE_SIZE, categoryLabels = {}) {
   const audioRequested = query.kinds.includes("audio");
   // Exact asset ids name their records, so a duplicate or saved reference still resolves.
-  const scoped = audioRequested || query.assetIds
-    ? records
-    : records.filter((asset) => DEFAULT_MEDIA_KINDS.includes(asset.kind));
+  const scoped =
+    audioRequested || query.assetIds ? records : records.filter((asset) => DEFAULT_MEDIA_KINDS.includes(asset.kind));
   const terms = mediaSearchTerms(query.q);
   const scores = new Map();
   const searched = scoped.filter((asset) => {
@@ -599,35 +532,25 @@ function selectMediaLibrary(
   });
   const byRelevance = terms.length > 0 && query.sort === "updatedAt" && query.direction === "desc";
   const beforeCategory =
-    query.kinds.length === 0
-      ? searched
-      : searched.filter((asset) => query.kinds.includes(asset.kind));
+    query.kinds.length === 0 ? searched : searched.filter((asset) => query.kinds.includes(asset.kind));
   const beforeKind =
     query.categories.length === 0
       ? searched
-      : searched.filter((asset) =>
-        assignedCategories(asset).some((category) =>
-          query.categories.includes(category)));
-  const categories = [
-    ...new Set(beforeCategory.flatMap(assignedCategories)),
-  ].sort();
+      : searched.filter((asset) => assignedCategories(asset).some((category) => query.categories.includes(category)));
+  const categories = [...new Set(beforeCategory.flatMap(assignedCategories))].sort();
   const filtered = beforeKind
-    .filter(
-      (asset) => query.kinds.length === 0 || query.kinds.includes(asset.kind),
-    )
+    .filter((asset) => query.kinds.length === 0 || query.kinds.includes(asset.kind))
     .sort((left, right) => {
       // An editor resolves a saved asset through the same authorized list boundary.
       // Put an exact id first so paging cannot hide it behind incidental text matches.
       const leftExact = left.id === query.q;
       const rightExact = right.id === query.q;
       if (leftExact !== rightExact) return leftExact ? -1 : 1;
-      if (byRelevance && scores.get(left.id) !== scores.get(right.id)) return scores.get(right.id) - scores.get(left.id);
+      if (byRelevance && scores.get(left.id) !== scores.get(right.id))
+        return scores.get(right.id) - scores.get(left.id);
       return compareMedia(left, right, query);
     });
-  const safePageSize =
-    Number.isSafeInteger(pageSize) && pageSize > 0
-      ? pageSize
-      : MEDIA_LIBRARY_PAGE_SIZE;
+  const safePageSize = Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : MEDIA_LIBRARY_PAGE_SIZE;
   const pageCount = Math.max(1, Math.ceil(filtered.length / safePageSize));
   const page = Math.min(query.page, pageCount);
   const start = (page - 1) * safePageSize;
@@ -638,10 +561,7 @@ function selectMediaLibrary(
     allCount: scoped.length,
     page,
     pageCount,
-    categoryCounts: countBy(
-      beforeCategory.flatMap(assignedCategories),
-      categories,
-    ),
+    categoryCounts: countBy(beforeCategory.flatMap(assignedCategories), categories),
     kindCounts: countBy(
       beforeKind.map((asset) => asset.kind),
       audioRequested ? MEDIA_KINDS : DEFAULT_MEDIA_KINDS,

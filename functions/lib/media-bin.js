@@ -7,9 +7,13 @@ const MEDIA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const MEDIA_PURGE_CONTROL_PATH = "system/mediaPurge";
 
 function isImmediatePurgeDelegate({ uid, principal }, control) {
-  return hasGlobalCapability(principal, "users.manage") &&
-    typeof uid === "string" && uid.length > 0 &&
-    Array.isArray(control?.immediateDeleteDelegates) && control.immediateDeleteDelegates.includes(uid);
+  return (
+    hasGlobalCapability(principal, "users.manage") &&
+    typeof uid === "string" &&
+    uid.length > 0 &&
+    Array.isArray(control?.immediateDeleteDelegates) &&
+    control.immediateDeleteDelegates.includes(uid)
+  );
 }
 
 function purgeAfterFor(timestamp) {
@@ -24,9 +28,14 @@ function mediaPurgeRef(firestore, assetId) {
 
 function derivedThumbnailKeys(assetId, stored) {
   try {
-    return thumbnailWidths(stored.width).map((width) => thumbnailObjectKey({
-      category: stored.category, assetId, contentHash: stored.contentHash, width,
-    }));
+    return thumbnailWidths(stored.width).map((width) =>
+      thumbnailObjectKey({
+        category: stored.category,
+        assetId,
+        contentHash: stored.contentHash,
+        width,
+      }),
+    );
   } catch {
     // A record without a usable width, category or hash has no derivable keys;
     // its attached thumbnails above still enter the purge.
@@ -73,5 +82,12 @@ function createImagePurgeEntry(assetId, stored, queuedAt, eligibleAt = purgeAfte
   };
 }
 
-module.exports = { MEDIA_RETENTION_MS, MEDIA_PURGE_CONTROL_PATH, isImmediatePurgeDelegate,
-  purgeAfterFor, mediaPurgeRef, createImagePurgeEntry, derivedThumbnailKeys };
+module.exports = {
+  MEDIA_RETENTION_MS,
+  MEDIA_PURGE_CONTROL_PATH,
+  isImmediatePurgeDelegate,
+  purgeAfterFor,
+  mediaPurgeRef,
+  createImagePurgeEntry,
+  derivedThumbnailKeys,
+};

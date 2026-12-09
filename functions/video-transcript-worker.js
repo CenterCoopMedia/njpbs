@@ -22,11 +22,17 @@ function createWorkerHandler(operation, dependencies = {}) {
       if (!/^Bearer [A-Za-z0-9]{48}$/.test(authorization ?? "")) {
         return res.status(401).json({ error: "Worker authentication required" });
       }
-      const auth = await (dependencies.readAuth ?? (async () =>
-        (await firestore.collection("system").doc("videoTranscriptionWorkerAuth").get()).data()))();
+      const auth = await (
+        dependencies.readAuth ??
+        (async () => (await firestore.collection("system").doc("videoTranscriptionWorkerAuth").get()).data())
+      )();
       const suppliedHash = createHash("sha256").update(authorization.slice(7)).digest("hex");
-      if (auth?.enabled !== true || auth.workerId !== worker.WORKER_ID ||
-          !/^[a-f0-9]{64}$/.test(auth.tokenSha256 ?? "") || !secretsMatch(auth.tokenSha256, suppliedHash)) {
+      if (
+        auth?.enabled !== true ||
+        auth.workerId !== worker.WORKER_ID ||
+        !/^[a-f0-9]{64}$/.test(auth.tokenSha256 ?? "") ||
+        !secretsMatch(auth.tokenSha256, suppliedHash)
+      ) {
         return res.status(401).json({ error: "Worker authentication required" });
       }
       validateBoundedJsonRequest(req, operation === "complete" ? 16 * 1024 * 1024 : 8 * 1024);
@@ -39,15 +45,24 @@ function createWorkerHandler(operation, dependencies = {}) {
         return res.status(503).json({ error: "Local transcription is unavailable" });
       }
       const clock = dependencies.clock ?? Date.now;
-      const args = { firestore, source: config.source, request, now: clock(), clock,
-        fallbackEnabled: config.fallbackEnabled, audioRequired: config.audioEnabled };
+      const args = {
+        firestore,
+        source: config.source,
+        request,
+        now: clock(),
+        clock,
+        fallbackEnabled: config.fallbackEnabled,
+        audioRequired: config.audioEnabled,
+      };
       if (alignmentOperation) {
         if (!config.alignmentEnabled || !alignmentJobs.alignmentEngine(config)) {
           return res.status(503).json({ error: "Transcript alignment is unavailable" });
         }
         if (operation === "heartbeat") {
           const result = await alignmentJobs.heartbeatAlignmentJob(args);
-          return res.status(200).json({ success: true, leaseUntil: result.leaseUntil, completed: result.completed === true });
+          return res
+            .status(200)
+            .json({ success: true, leaseUntil: result.leaseUntil, completed: result.completed === true });
         }
         if (operation === "fail") {
           const result = await alignmentJobs.failAlignmentJob(args);
@@ -55,15 +70,21 @@ function createWorkerHandler(operation, dependencies = {}) {
           return res.status(200).json({ success: true, ...result });
         }
         const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
-        const result = await alignmentJobs.completeAlignmentJob({ ...args, config,
-          readSegments: processor.readAlignment, writeAlignment: processor.align,
-          assertBillingEnabled: () => (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore) });
+        const result = await alignmentJobs.completeAlignmentJob({
+          ...args,
+          config,
+          readSegments: processor.readAlignment,
+          writeAlignment: processor.align,
+          assertBillingEnabled: () => (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore),
+        });
         await processor.cleanupAudio?.();
         return res.status(200).json({ success: true, ...result });
       }
       if (operation === "heartbeat") {
         const result = await worker.heartbeatLocalJob(args);
-        return res.status(200).json({ success: true, leaseUntil: result.job.localLeaseUntil ?? 0, completed: result.completed === true });
+        return res
+          .status(200)
+          .json({ success: true, leaseUntil: result.job.localLeaseUntil ?? 0, completed: result.completed === true });
       }
       if (operation === "fail") {
         const result = await worker.failLocalJob(args);
@@ -72,8 +93,11 @@ function createWorkerHandler(operation, dependencies = {}) {
       }
       const processor = dependencies.processor ?? createVideoTranscriptProcessor(config, { firestore });
       if (operation === "complete") {
-        const result = await worker.completeLocalJob({ ...args, writeExports: processor.writeExports,
-          assertBillingEnabled: () => (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore) });
+        const result = await worker.completeLocalJob({
+          ...args,
+          writeExports: processor.writeExports,
+          assertBillingEnabled: () => (dependencies.assertBillingEnabledFn ?? assertBillingEnabled)(firestore),
+        });
         await processor.cleanupAudio?.();
         return res.status(200).json({ success: true, ...result });
       }
@@ -82,31 +106,62 @@ function createWorkerHandler(operation, dependencies = {}) {
       if (config.alignmentEnabled && alignmentJobs.alignmentEngine(config)) {
         const claimed = await alignmentJobs.claimAlignmentJob({ ...args, config });
         if (claimed) {
-          const built = alignmentJobs.buildAlignmentSnapshot(claimed.transcript,
-            await processor.readAlignment(claimed.transcript), config);
-          if (built.request.id !== claimed.alignment.id) throw Object.assign(new Error("Transcript alignment changed"), { status: 409 });
-          const input = await processor.signInput(claimed.transcript,
-            { collection: alignment.ALIGNMENT_JOBS, id: claimed.alignment.id });
-          await alignmentJobs.withAlignmentLease({ ...args, now: clock(),
-            request: { jobId: claimed.alignment.id, leaseToken: claimed.alignment.leaseToken }, mutate: () => null });
-          return res.status(200).json({ success: true, job: {
-            kind: "alignment", id: claimed.alignment.id, leaseToken: claimed.alignment.leaseToken,
-            leaseUntil: claimed.alignment.leaseUntil, engine: claimed.alignment.engine,
-            languageCode: claimed.transcript.languageCode, durationSeconds: claimed.transcript.durationSeconds,
-            passages: built.request.passages, input,
-          } });
+          const built = alignmentJobs.buildAlignmentSnapshot(
+            claimed.transcript,
+            await processor.readAlignment(claimed.transcript),
+            config,
+          );
+          if (built.request.id !== claimed.alignment.id)
+            throw Object.assign(new Error("Transcript alignment changed"), { status: 409 });
+          const input = await processor.signInput(claimed.transcript, {
+            collection: alignment.ALIGNMENT_JOBS,
+            id: claimed.alignment.id,
+          });
+          await alignmentJobs.withAlignmentLease({
+            ...args,
+            now: clock(),
+            request: { jobId: claimed.alignment.id, leaseToken: claimed.alignment.leaseToken },
+            mutate: () => null,
+          });
+          return res.status(200).json({
+            success: true,
+            job: {
+              kind: "alignment",
+              id: claimed.alignment.id,
+              leaseToken: claimed.alignment.leaseToken,
+              leaseUntil: claimed.alignment.leaseUntil,
+              engine: claimed.alignment.engine,
+              languageCode: claimed.transcript.languageCode,
+              durationSeconds: claimed.transcript.durationSeconds,
+              passages: built.request.passages,
+              input,
+            },
+          });
         }
       }
       const job = config.localEnabled ? await worker.claimLocalJob(args) : null;
       if (!job) return res.status(200).json({ success: true, job: null, retryAfterSeconds: 30 });
       const input = await processor.signInput(job);
       // A deletion, expiry, or fallback during signing cannot release a new URL.
-      await worker.withLocalLease({ ...args, now: clock(), request: { jobId: job.id, leaseToken: job.localLeaseToken }, mutate: () => null });
-      return res.status(200).json({ success: true, job: {
-        id: job.id, leaseToken: job.localLeaseToken, leaseUntil: job.localLeaseUntil,
-        engineRevision: worker.LOCAL_ENGINE, languageCode: job.languageCode, maxSpeakers: job.maxSpeakers,
-        durationSeconds: job.durationSeconds, input,
-      } });
+      await worker.withLocalLease({
+        ...args,
+        now: clock(),
+        request: { jobId: job.id, leaseToken: job.localLeaseToken },
+        mutate: () => null,
+      });
+      return res.status(200).json({
+        success: true,
+        job: {
+          id: job.id,
+          leaseToken: job.localLeaseToken,
+          leaseUntil: job.localLeaseUntil,
+          engineRevision: worker.LOCAL_ENGINE,
+          languageCode: job.languageCode,
+          maxSpeakers: job.maxSpeakers,
+          durationSeconds: job.durationSeconds,
+          input,
+        },
+      });
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : 503;
       // Do not expose provider errors, URLs, input text or credential details.
@@ -116,11 +171,26 @@ function createWorkerHandler(operation, dependencies = {}) {
 }
 const { READ_SECRETS, WRITE_SECRETS } = require("./lib/private-video-runtime");
 
-const options = { region: "us-central1", timeoutSeconds: 120, memory: "512MiB", maxInstances: 1,
-  concurrency: 10, serviceAccount: FUNCTION_SERVICE_ACCOUNT, cors: false };
+const options = {
+  region: "us-central1",
+  timeoutSeconds: 120,
+  memory: "512MiB",
+  maxInstances: 1,
+  concurrency: 10,
+  serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  cors: false,
+};
 const videoTranscriptWorkerClaim = cmsOnRequest({ ...options, secrets: READ_SECRETS }, createWorkerHandler("claim"));
 const videoTranscriptWorkerHeartbeat = cmsOnRequest(options, createWorkerHandler("heartbeat"));
-const videoTranscriptWorkerComplete = cmsOnRequest({ ...options, secrets: WRITE_SECRETS }, createWorkerHandler("complete"));
+const videoTranscriptWorkerComplete = cmsOnRequest(
+  { ...options, secrets: WRITE_SECRETS },
+  createWorkerHandler("complete"),
+);
 const videoTranscriptWorkerFail = cmsOnRequest({ ...options, secrets: WRITE_SECRETS }, createWorkerHandler("fail"));
-module.exports = { videoTranscriptWorkerClaim, videoTranscriptWorkerHeartbeat, videoTranscriptWorkerComplete,
-  videoTranscriptWorkerFail, createWorkerHandler };
+module.exports = {
+  videoTranscriptWorkerClaim,
+  videoTranscriptWorkerHeartbeat,
+  videoTranscriptWorkerComplete,
+  videoTranscriptWorkerFail,
+  createWorkerHandler,
+};

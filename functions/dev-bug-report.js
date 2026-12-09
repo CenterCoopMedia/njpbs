@@ -12,10 +12,12 @@ function createDevCmsSubmitBugReportHandler(deps = {}) {
     parseMultipartFn: deps.parseMultipartFn ?? ((req) => parseMultipartReport(req, { allowAdminBuildRevision: true })),
   });
   return async (req, res) => {
-    if (process.env.GCLOUD_PROJECT !== "njpbs-site-dev" ||
-        process.env.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
-        process.env.CMS_DEV_REPORT_INTAKE_MODE !== "stored-only" ||
-        !/^[a-f0-9]{40}$/.test(process.env.CMS_ADMIN_BUILD_REVISION ?? "")) {
+    if (
+      process.env.GCLOUD_PROJECT !== "njpbs-site-dev" ||
+      process.env.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
+      process.env.CMS_DEV_REPORT_INTAKE_MODE !== "stored-only" ||
+      !/^[a-f0-9]{40}$/.test(process.env.CMS_ADMIN_BUILD_REVISION ?? "")
+    ) {
       res.set("Cache-Control", "private, no-store");
       res.status(503).json({ error: "Dev report intake is not configured" });
       return;
@@ -24,12 +26,21 @@ function createDevCmsSubmitBugReportHandler(deps = {}) {
   };
 }
 
-const cmsSubmitBugReport = cmsOnRequest({
-  cors: true, memory: "1GiB", concurrency: 1, maxInstances: 2, timeoutSeconds: 30,
-}, createDevCmsSubmitBugReportHandler());
+const cmsSubmitBugReport = cmsOnRequest(
+  {
+    cors: true,
+    memory: "1GiB",
+    concurrency: 1,
+    maxInstances: 2,
+    timeoutSeconds: 30,
+  },
+  createDevCmsSubmitBugReportHandler(),
+);
 
 // functions/index.js serves this wrapper in a development deployment and the production handler otherwise.
-const selectedCmsSubmitBugReport = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development"
-  ? cmsSubmitBugReport : require("./bug-report").cmsSubmitBugReport;
+const selectedCmsSubmitBugReport =
+  process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development"
+    ? cmsSubmitBugReport
+    : require("./bug-report").cmsSubmitBugReport;
 
 module.exports = { cmsSubmitBugReport, createDevCmsSubmitBugReportHandler, selectedCmsSubmitBugReport };

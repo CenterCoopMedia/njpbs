@@ -12,23 +12,28 @@ const masterHash = (key) => /^masters\/([a-f0-9]{2})\/([a-f0-9]{64})\.[a-z0-9]+$
 
 function exactPublicKeys(entry, assetId, hash) {
   if (!validHash(hash)) return false;
-  return entry.objects.filter((object) => object.store === "public").every(({ key }) => {
-    const match = /^cms-media\/([a-z0-9-]+)\/([^/]+)\/(?:([a-f0-9]{64})\.(?:jpg|jpeg|png|webp|avif|gif)|thumbs\/([a-f0-9]{64})-w([1-9][0-9]*)\.webp)$/.exec(key);
-    if (!match || match[2] !== assetId || (match[3] || match[4]) !== hash) return false;
-    if (!match[5]) return true;
-    try {
-      return key === thumbnailObjectKey({ category: match[1], assetId, contentHash: hash, width: Number(match[5]) });
-    } catch {
-      return false;
-    }
-  });
+  return entry.objects
+    .filter((object) => object.store === "public")
+    .every(({ key }) => {
+      const match =
+        /^cms-media\/([a-z0-9-]+)\/([^/]+)\/(?:([a-f0-9]{64})\.(?:jpg|jpeg|png|webp|avif|gif)|thumbs\/([a-f0-9]{64})-w([1-9][0-9]*)\.webp)$/.exec(
+          key,
+        );
+      if (!match || match[2] !== assetId || (match[3] || match[4]) !== hash) return false;
+      if (!match[5]) return true;
+      try {
+        return key === thumbnailObjectKey({ category: match[1], assetId, contentHash: hash, width: Number(match[5]) });
+      } catch {
+        return false;
+      }
+    });
 }
 
 async function ownedReceipt(transaction, firestore, assetId, hash, keys) {
   const root = ownerRef(firestore, hash, assetId);
   const snapshot = await transaction.get(root);
-  const matches = (data) => data?.assetId === assetId && keys.includes(data.finalKey) &&
-    ["committed", "purging"].includes(data.state);
+  const matches = (data) =>
+    data?.assetId === assetId && keys.includes(data.finalKey) && ["committed", "purging"].includes(data.state);
   if (matches(snapshot.data())) return snapshot;
   const historical = await transaction.get(root.collection("superseded").where("assetId", "==", assetId).limit(101));
   if (historical.size > 100) return null;
@@ -38,13 +43,30 @@ async function ownedReceipt(transaction, firestore, assetId, hash, keys) {
 
 function mayExecute(config, billing, readConfig, scheduledRunId, at, inspectOnly = false) {
   const switches = readConfig(config);
-  return switches.enabled && (inspectOnly || !switches.dryRun) && billing?.disabled !== true &&
-    (scheduledRunId === null || (config?.lease?.runId === scheduledRunId &&
-      Date.parse(config.lease.expiresAt) > at));
+  return (
+    switches.enabled &&
+    (inspectOnly || !switches.dryRun) &&
+    billing?.disabled !== true &&
+    (scheduledRunId === null || (config?.lease?.runId === scheduledRunId && Date.parse(config.lease.expiresAt) > at))
+  );
 }
 
-async function claimEntry({ transaction, firestore, entryRef, entry, assetRef, asset,
-  result, runId, clock, configRef, readConfig, runDeadlineMs, inspectOnly = false, immediate = null }) {
+async function claimEntry({
+  transaction,
+  firestore,
+  entryRef,
+  entry,
+  assetRef,
+  asset,
+  result,
+  runId,
+  clock,
+  configRef,
+  readConfig,
+  runDeadlineMs,
+  inspectOnly = false,
+  immediate = null,
+}) {
   const defer = (reason) => ({ ...result, wouldDelete: [], deferred: reason });
   const config = await transaction.get(configRef);
   const billing = await transaction.get(firestore.doc("system/billing"));
@@ -55,8 +77,13 @@ async function claimEntry({ transaction, firestore, entryRef, entry, assetRef, a
   }
   const hash = entryRef.id.startsWith("asset:") ? asset.contentHash : entryRef.id.split(":").at(-1);
   if (!exactPublicKeys(entry, entry.assetId, hash)) return defer("invalid_object_identity");
-  const receipt = await ownedReceipt(transaction, firestore, entry.assetId, hash,
-    entry.objects.filter((object) => object.store === "public").map((object) => object.key));
+  const receipt = await ownedReceipt(
+    transaction,
+    firestore,
+    entry.assetId,
+    hash,
+    entry.objects.filter((object) => object.store === "public").map((object) => object.key),
+  );
   if (!receipt) return defer("owner_receipt_missing");
   if (receipt.data().state === "purging" && receipt.data().purgeEntryId !== entryRef.id) {
     return defer("owner_fenced");
@@ -75,54 +102,101 @@ async function claimEntry({ transaction, firestore, entryRef, entry, assetRef, a
       return defer("master_fenced");
     }
     // Protect every other receipt, including historical versions and unknown states.
-    for (const collection of [firestore.collection("system/media/hashOwners"), firestore.collectionGroup("superseded")]) {
+    for (const collection of [
+      firestore.collection("system/media/hashOwners"),
+      firestore.collectionGroup("superseded"),
+    ]) {
       const refs = await transaction.get(collection.where("recordSeed.master.key", "==", entry.masterKey).limit(101));
-      if (refs.size > 100 || refs.docs.some((doc) => doc.ref.path !== receipt.ref.path && doc.data().state !== "purged")) {
+      if (
+        refs.size > 100 ||
+        refs.docs.some((doc) => doc.ref.path !== receipt.ref.path && doc.data().state !== "purged")
+      ) {
         deleteMaster = false;
-        masterHoldReason = refs.size > 100 ? "master_reference_limit" : (masterHoldReason || "master_referenced_receipt");
+        masterHoldReason = refs.size > 100 ? "master_reference_limit" : masterHoldReason || "master_referenced_receipt";
       }
     }
   }
   const checkedAt = clock();
   if (runDeadlineMs !== undefined && checkedAt >= runDeadlineMs) return defer("run_budget");
   const objects = result.wouldDelete.filter((object) => object.store !== "masters" || deleteMaster);
-  const checked = { ...result, wouldDelete: objects,
-    skips: [...result.skips, ...(entry.masterKey && result.wouldDelete.some((object) => object.store === "masters") && !deleteMaster
-      ? [{ reason: masterHoldReason, key: entry.masterKey }] : [])] };
+  const checked = {
+    ...result,
+    wouldDelete: objects,
+    skips: [
+      ...result.skips,
+      ...(entry.masterKey && result.wouldDelete.some((object) => object.store === "masters") && !deleteMaster
+        ? [{ reason: masterHoldReason, key: entry.masterKey }]
+        : []),
+    ],
+  };
   if (inspectOnly) return checked;
   const token = randomUUID();
   // A scheduled delegate deletion keeps its actor and retires public copies like an immediate one.
   const immediateDelete = immediate ?? entry.immediateDelete ?? null;
-  const leaseExpiresAt = new Date(Math.min(checkedAt + ENTRY_LEASE_MS,
-    runDeadlineMs === undefined ? Infinity : runDeadlineMs + IO_MARGIN_MS)).toISOString();
+  const leaseExpiresAt = new Date(
+    Math.min(checkedAt + ENTRY_LEASE_MS, runDeadlineMs === undefined ? Infinity : runDeadlineMs + IO_MARGIN_MS),
+  ).toISOString();
   // The durable fences remain on error; only the execution token has a deadline.
-  transaction.update(entryRef, { state: "purging", runId, deleteToken: token, leaseExpiresAt,
-    attempts: entry.attempts + 1, lastError: null, deleteObjects: objects, ownerPath: receipt.ref.path,
+  transaction.update(entryRef, {
+    state: "purging",
+    runId,
+    deleteToken: token,
+    leaseExpiresAt,
+    attempts: entry.attempts + 1,
+    lastError: null,
+    deleteObjects: objects,
+    ownerPath: receipt.ref.path,
     retainedMasterKey: entry.masterKey && !deleteMaster ? entry.masterKey : null,
     ...(immediate ? { eligibleAt: new Date(checkedAt).toISOString() } : {}),
-    ...(immediateDelete ? { immediateDelete, cacheRetirement: "pending" } : {}) });
+    ...(immediateDelete ? { immediateDelete, cacheRetirement: "pending" } : {}),
+  });
   transaction.update(receipt.ref, { state: "purging", purgeEntryId: entryRef.id });
   if (entryRef.id.startsWith("asset:")) transaction.update(assetRef, { lifecycle: "purging" });
   if (deleteMaster) transaction.set(lockRef, { state: "purging", key: entry.masterKey, purgeEntryId: entryRef.id });
-  return { ...checked, claim: { token, objects, leaseExpiresAt, ownerPath: receipt.ref.path,
-    masterLockPath: deleteMaster ? lockRef.path : null, scheduledRunId, immediateDelete } };
+  return {
+    ...checked,
+    claim: {
+      token,
+      objects,
+      leaseExpiresAt,
+      ownerPath: receipt.ref.path,
+      masterLockPath: deleteMaster ? lockRef.path : null,
+      scheduledRunId,
+      immediateDelete,
+    },
+  };
 }
 
-async function executeClaim({ firestore, entryRef, claim, configRef, runId, storage, clock, readConfig,
-  retirePublicCopies = null }) {
+async function executeClaim({
+  firestore,
+  entryRef,
+  claim,
+  configRef,
+  runId,
+  storage,
+  clock,
+  readConfig,
+  retirePublicCopies = null,
+}) {
   const deadlineMs = Date.parse(claim.leaseExpiresAt) - IO_MARGIN_MS;
   const stillOwned = async () => {
     const [entry, config, billing] = await Promise.all([
-      entryRef.get(), configRef.get(), firestore.doc("system/billing").get(),
+      entryRef.get(),
+      configRef.get(),
+      firestore.doc("system/billing").get(),
     ]);
-    if (entry.data()?.state !== "purging" || entry.data()?.deleteToken !== claim.token ||
-        !mayExecute(config.data(), billing.data(), readConfig, claim.scheduledRunId, clock()) ||
-        !(clock() < deadlineMs)) throw new Error("Purge execution fence changed");
+    if (
+      entry.data()?.state !== "purging" ||
+      entry.data()?.deleteToken !== claim.token ||
+      !mayExecute(config.data(), billing.data(), readConfig, claim.scheduledRunId, clock()) ||
+      !(clock() < deadlineMs)
+    )
+      throw new Error("Purge execution fence changed");
   };
   let lastError = "object_delete_or_receipt_failed";
   try {
     if (claim.immediateDelete && !retirePublicCopies) throw new Error("Public cache retirement is unavailable");
-    const order = (object) => object.store === "masters" ? 2 : object.key.includes("/thumbs/") ? 0 : 1;
+    const order = (object) => (object.store === "masters" ? 2 : object.key.includes("/thumbs/") ? 0 : 1);
     for (const object of [...claim.objects].sort((a, b) => order(a) - order(b))) {
       await stillOwned();
       await storage.remove(object, deadlineMs);
@@ -136,33 +210,52 @@ async function executeClaim({ firestore, entryRef, claim, configRef, runId, stor
     await stillOwned();
     await firestore.runTransaction(async (transaction) => {
       const [entrySnapshot, config, billing, owner] = await Promise.all([
-        transaction.get(entryRef), transaction.get(configRef), transaction.get(firestore.doc("system/billing")),
+        transaction.get(entryRef),
+        transaction.get(configRef),
+        transaction.get(firestore.doc("system/billing")),
         transaction.get(firestore.doc(claim.ownerPath)),
       ]);
       const entry = entrySnapshot.data();
       const lock = claim.masterLockPath ? await transaction.get(firestore.doc(claim.masterLockPath)) : null;
-      if (entry?.deleteToken !== claim.token || entry.state !== "purging" ||
-          !mayExecute(config.data(), billing.data(), readConfig, claim.scheduledRunId, clock()) ||
-          !(clock() < deadlineMs) ||
-          owner.data()?.state !== "purging" || owner.data()?.purgeEntryId !== entryRef.id ||
-          lock && (lock.data()?.state !== "purging" || lock.data()?.purgeEntryId !== entryRef.id)) {
+      if (
+        entry?.deleteToken !== claim.token ||
+        entry.state !== "purging" ||
+        !mayExecute(config.data(), billing.data(), readConfig, claim.scheduledRunId, clock()) ||
+        !(clock() < deadlineMs) ||
+        owner.data()?.state !== "purging" ||
+        owner.data()?.purgeEntryId !== entryRef.id ||
+        (lock && (lock.data()?.state !== "purging" || lock.data()?.purgeEntryId !== entryRef.id))
+      ) {
         throw new Error("Purge completion fence changed");
       }
       const timestamp = new Date(clock()).toISOString();
       const cacheResult = claim.immediateDelete ? { cacheRetirement: "verified" } : {};
       const actorUid = claim.immediateDelete?.actorUid ?? "system:mediaPurgeSweep";
-      transaction.update(entryRef, { state: "purged", purgedAt: timestamp, leaseExpiresAt: null, lastError: null,
-        ...cacheResult });
+      transaction.update(entryRef, {
+        state: "purged",
+        purgedAt: timestamp,
+        leaseExpiresAt: null,
+        lastError: null,
+        ...cacheResult,
+      });
       transaction.update(owner.ref, { state: "purged", purgedAt: timestamp });
       if (claim.masterLockPath) transaction.delete(firestore.doc(claim.masterLockPath));
-      if (entryRef.id.startsWith("asset:")) transaction.update(firestore.doc(`media_assets/${entry.assetId}`), {
-        lifecycle: "purged", purgedAt: timestamp, purgedBy: actorUid,
-      });
-      transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({
-        actorUid, action: "media.purge", target: `media_assets/${entry.assetId}`,
-        before: { entryId: entryRef.id, objects: entry.objects, masterKey: entry.masterKey || null },
-        after: { state: "purged", runId, retainedMasterKey: entry.retainedMasterKey || null, ...cacheResult },
-      }));
+      if (entryRef.id.startsWith("asset:"))
+        transaction.update(firestore.doc(`media_assets/${entry.assetId}`), {
+          lifecycle: "purged",
+          purgedAt: timestamp,
+          purgedBy: actorUid,
+        });
+      transaction.create(
+        firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+        adminLogEntry({
+          actorUid,
+          action: "media.purge",
+          target: `media_assets/${entry.assetId}`,
+          before: { entryId: entryRef.id, objects: entry.objects, masterKey: entry.masterKey || null },
+          after: { state: "purged", runId, retainedMasterKey: entry.retainedMasterKey || null, ...cacheResult },
+        }),
+      );
     });
     return { outcome: "purged" };
   } catch {
@@ -187,14 +280,26 @@ async function inventoryOrphanMasters({ firestore, storage, cursor, nowMs, clock
     if (deadlineMs !== undefined && clock() >= deadlineMs) {
       return { candidates, cursor: cursor || null, scanned: 0, reportOnly: true, incomplete: true };
     }
-    if (!masterHash(object.key) || !Number.isFinite(Date.parse(object.lastModified)) ||
-        nowMs - Date.parse(object.lastModified) < 7 * 86400_000) continue;
+    if (
+      !masterHash(object.key) ||
+      !Number.isFinite(Date.parse(object.lastModified)) ||
+      nowMs - Date.parse(object.lastModified) < 7 * 86400_000
+    )
+      continue;
     const referenced = await firestore.runTransaction(async (transaction) => {
-      for (const collection of [firestore.collection("media_assets"), firestore.collection("mediaPurgeQueue"),
-        firestore.collection("system/media/hashOwners"), firestore.collectionGroup("superseded")]) {
+      for (const collection of [
+        firestore.collection("media_assets"),
+        firestore.collection("mediaPurgeQueue"),
+        firestore.collection("system/media/hashOwners"),
+        firestore.collectionGroup("superseded"),
+      ]) {
         signal?.throwIfAborted();
-        const field = collection.id === "media_assets" ? "master.key" :
-          collection.id === "mediaPurgeQueue" ? "masterKey" : "recordSeed.master.key";
+        const field =
+          collection.id === "media_assets"
+            ? "master.key"
+            : collection.id === "mediaPurgeQueue"
+              ? "masterKey"
+              : "recordSeed.master.key";
         if (!(await transaction.get(collection.where(field, "==", object.key).limit(1))).empty) return true;
       }
       return false;

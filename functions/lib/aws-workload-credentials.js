@@ -43,9 +43,7 @@ function createAwsRoleCredentialProvider(config, deps = {}) {
   let cached = null;
   let pending = null;
   return async () => {
-    const expiresAt = cached?.expiration instanceof Date
-      ? cached.expiration.valueOf()
-      : 0;
+    const expiresAt = cached?.expiration instanceof Date ? cached.expiration.valueOf() : 0;
     if (cached && expiresAt > Date.now() + 5 * 60 * 1000) return cached;
     if (!pending) {
       pending = createAwsRoleCredentials(config, deps)

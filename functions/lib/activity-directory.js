@@ -425,25 +425,18 @@ function personFromRecord({ record, people }) {
   }
   const displayName = trimmedString(record.displayName);
   const email = trimmedString(record.email);
-  const label =
-    displayName ??
-    (people ? email : maskEmail(email)) ??
-    PERSON_TYPE_LABEL;
+  const label = displayName ?? (people ? email : maskEmail(email)) ?? PERSON_TYPE_LABEL;
   return { label, status: record.active === false ? "deactivated" : "active" };
 }
 
 function actorFromRecord({ uid, record, people, failed = false }) {
-  const identity = uid
-    ? { uid: people ? uid : null }
-    : { uid: null };
+  const identity = uid ? { uid: people ? uid : null } : { uid: null };
   if (!uid) {
     return { label: UNKNOWN_ACTOR_LABEL, status: "unknown", email: null, ...identity };
   }
   if (uid.startsWith(SYSTEM_ACTOR_PREFIX)) {
     return {
-      label: Object.hasOwn(SYSTEM_ACTOR_LABELS, uid)
-        ? SYSTEM_ACTOR_LABELS[uid]
-        : GENERIC_SYSTEM_ACTOR_LABEL,
+      label: Object.hasOwn(SYSTEM_ACTOR_LABELS, uid) ? SYSTEM_ACTOR_LABELS[uid] : GENERIC_SYSTEM_ACTOR_LABEL,
       status: "system",
       email: null,
       ...identity,
@@ -512,7 +505,7 @@ function targetFromRecord({ parsed, action, record, people, failed = false }) {
     return {
       label: person.label,
       type: PERSON_TYPE_LABEL,
-      status: record ? person.status === "deactivated" ? "deactivated" : "found" : "deleted",
+      status: record ? (person.status === "deactivated" ? "deactivated" : "found") : "deleted",
       id,
     };
   }
@@ -552,10 +545,7 @@ async function readDocuments(firestore, keys) {
       : await Promise.all(refs.map((ref) => ref.get()));
   keys.forEach((key, index) => {
     const snapshot = snapshots[index];
-    found.set(
-      `${key.collection}/${key.documentId}`,
-      snapshot && snapshot.exists ? (snapshot.data() ?? null) : null,
-    );
+    found.set(`${key.collection}/${key.documentId}`, snapshot && snapshot.exists ? (snapshot.data() ?? null) : null);
   });
   return found;
 }
@@ -572,9 +562,7 @@ async function readDocuments(firestore, keys) {
 async function resolveActivityEntries({ firestore, entries, visibility, log = console }) {
   const rows = Array.isArray(entries) ? entries : [];
   const people = visibility?.people === true;
-  const parsedTargets = rows.map((entry) =>
-    parseActivityTarget({ action: entry?.action, target: entry?.target }),
-  );
+  const parsedTargets = rows.map((entry) => parseActivityTarget({ action: entry?.action, target: entry?.target }));
 
   const keys = new Map();
   const remember = (collection, documentId) => {

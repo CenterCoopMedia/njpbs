@@ -1,6 +1,5 @@
 "use strict";
 
-
 // Transaction and read boundaries for versioned global CMS settings. Working
 // reads and draft saves require settings.manage. The newsroom banner endpoint
 // returns one safe field to any admitted staff member so the signed-in homepage
@@ -12,17 +11,18 @@ const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
 const { bumpPublicContextRevision } = require("./lib/public-context-revision");
-const { PUBLIC_SETTINGS_IDS, readSettingsPublication, prepareSettingsPublication, prepareSettingsRetry } = require("./lib/settings-publication");
+const {
+  PUBLIC_SETTINGS_IDS,
+  readSettingsPublication,
+  prepareSettingsPublication,
+  prepareSettingsRetry,
+} = require("./lib/settings-publication");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { principalFromStoredUserDoc } = require("./lib/principal");
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  versionHistoryEntry,
-} = require("./lib/audit");
+const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
 const { ALL_CAPABILITIES, can, hasCapability } = require("./lib/rbac");
 const {
   CMS_SETTINGS_SCHEMAS,
@@ -43,57 +43,33 @@ const {
   validateCmsSettingsValues,
   cloneSettingsValues,
 } = require("./lib/cms-settings-contract");
-const { UNDERWRITING_CREATIVE_SIZES, underwritingCreativeAssetIds, underwritingCreativeSizes } = require("./lib/public-underwriting");
 const {
-  DEFAULT_MAX_UPLOAD_BYTES,
-  mediaProjection,
-  MAX_IMAGE_PIXELS,
-} = require("./lib/media-contract");
-const {
-  CMS_SETTINGS_CONTRACT_HEADER,
-  NEWSROOM_SETTINGS_CONTRACT,
-} = require("./lib/cms-settings-compatibility");
-const {
-  DOCUMENT_SIZE_BUDGET_BYTES,
-  firestoreDocumentBytes,
-} = require("./lib/document-size");
+  UNDERWRITING_CREATIVE_SIZES,
+  underwritingCreativeAssetIds,
+  underwritingCreativeSizes,
+} = require("./lib/public-underwriting");
+const { DEFAULT_MAX_UPLOAD_BYTES, mediaProjection, MAX_IMAGE_PIXELS } = require("./lib/media-contract");
+const { CMS_SETTINGS_CONTRACT_HEADER, NEWSROOM_SETTINGS_CONTRACT } = require("./lib/cms-settings-compatibility");
+const { DOCUMENT_SIZE_BUDGET_BYTES, firestoreDocumentBytes } = require("./lib/document-size");
 const {
   MediaUsageError,
   collectPublishedMediaUsage,
   collectWorkingMediaUsage,
   prepareMediaUsageWrite,
 } = require("./lib/media-usage");
-const {
-  JsonRequestError,
-  requestHeader,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 
 const MAX_DOCUMENT_ID_BYTES = 1_500;
 const MAX_READ_JSON_BYTES = 16 * 1024;
 const MAX_SAVE_JSON_BYTES = 512 * 1024;
 const SETTINGS_COLLECTION = "cmsSettings";
 const NOT_FOUND_MESSAGE = "This settings document is not available.";
-const NJ_DECIDES_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const NJ_DECIDES_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-const ROOT_FIELDS = new Set([
-  "schemaVersion",
-  "values",
-  "version",
-  "published",
-]);
+const ROOT_FIELDS = new Set(["schemaVersion", "values", "version", "published"]);
 const GET_FIELDS = new Set(["id"]);
 const PUBLISH_FIELDS = new Set(["id", "baseVersion", "publicationTransport"]);
-const SAVE_FIELDS = new Set([
-  "id",
-  "values",
-  "createOnly",
-  "baseVersion",
-]);
+const SAVE_FIELDS = new Set(["id", "values", "createOnly", "baseVersion"]);
 
 class SettingsRejection extends Error {
   constructor(status, message, code) {
@@ -200,12 +176,12 @@ function validateIncomingValues(schema, values) {
 // wording of its refusals; underwriting creatives must also match their slot size.
 const PUBLIC_SETTINGS_MEDIA = {
   [NJ_DECIDES_SETTINGS_ID]: {
-    assetIds: values => [values.logoAssetId, values.backgroundAssetId],
+    assetIds: (values) => [values.logoAssetId, values.backgroundAssetId],
     purpose: "branding",
     readiness: "This image is not ready for public election coverage. Choose another image.",
   },
   [PUBLIC_UNDERWRITING_SETTINGS_ID]: {
-    assetIds: values => underwritingCreativeAssetIds(values.items),
+    assetIds: (values) => underwritingCreativeAssetIds(values.items),
     purpose: "underwriting",
     readiness: "This underwriting image is not ready for the public site. Choose another image.",
     check: (assetId, record, values) => {
@@ -213,7 +189,10 @@ const PUBLIC_SETTINGS_MEDIA = {
       if (record.animated === true) return `Media asset ${assetId} is animated. Underwriting takes a still image.`;
       for (const size of underwritingCreativeSizes(values.items).get(assetId)) {
         const { width, height } = UNDERWRITING_CREATIVE_SIZES[size];
-        if (!(record.width === width && record.height === height) && !(record.width === width * 2 && record.height === height * 2)) {
+        if (
+          !(record.width === width && record.height === height) &&
+          !(record.width === width * 2 && record.height === height * 2)
+        ) {
           return `Media asset ${assetId} must be ${width}x${height} or ${width * 2}x${height * 2} pixels.`;
         }
       }
@@ -222,42 +201,25 @@ const PUBLIC_SETTINGS_MEDIA = {
   },
 };
 
-async function validateSettingsMediaAssets({
-  documentId,
-  values,
-  firestore,
-  transaction,
-}) {
+async function validateSettingsMediaAssets({ documentId, values, firestore, transaction }) {
   const media = PUBLIC_SETTINGS_MEDIA[documentId];
   if (!media) return;
-  const assetIds = [...new Set(media.assetIds(values)
-    .filter((value) => typeof value === "string" && value !== ""))];
+  const assetIds = [...new Set(media.assetIds(values).filter((value) => typeof value === "string" && value !== ""))];
   for (const assetId of assetIds) {
-    const snapshot = await transaction.get(
-      firestore.collection("media_assets").doc(assetId),
-    );
+    const snapshot = await transaction.get(firestore.collection("media_assets").doc(assetId));
     const record = snapshot?.data();
     if (!snapshot?.exists || record?.lifecycle !== "active") {
-      throw new SettingsRejection(
-        400,
-        `Media asset ${assetId} is not available. Choose another asset.`,
-      );
+      throw new SettingsRejection(400, `Media asset ${assetId} is not available. Choose another asset.`);
     }
     if (!NJ_DECIDES_IMAGE_TYPES.has(record.mimeType)) {
-      throw new SettingsRejection(
-        400,
-        `Media asset ${assetId} must be a PNG, JPEG or WebP image.`,
-      );
+      throw new SettingsRejection(400, `Media asset ${assetId} must be a PNG, JPEG or WebP image.`);
     }
     if (
       !Number.isSafeInteger(record.sizeBytes) ||
       record.sizeBytes < 1 ||
       record.sizeBytes > DEFAULT_MAX_UPLOAD_BYTES
     ) {
-      throw new SettingsRejection(
-        400,
-        `Media asset ${assetId} exceeds the ${media.purpose} image size limit.`,
-      );
+      throw new SettingsRejection(400, `Media asset ${assetId} exceeds the ${media.purpose} image size limit.`);
     }
     if (
       !Number.isSafeInteger(record.width) ||
@@ -266,10 +228,7 @@ async function validateSettingsMediaAssets({
       record.height < 1 ||
       record.width > Math.floor(MAX_IMAGE_PIXELS / record.height)
     ) {
-      throw new SettingsRejection(
-        400,
-        `Media asset ${assetId} exceeds the ${media.purpose} image dimension limit.`,
-      );
+      throw new SettingsRejection(400, `Media asset ${assetId} exceeds the ${media.purpose} image dimension limit.`);
     }
     const sizeError = media.check?.(assetId, record, values);
     if (sizeError) throw new SettingsRejection(400, sizeError);
@@ -283,9 +242,7 @@ async function validateSettingsMediaAssets({
 }
 
 function canonicalStoredSettings(documentId, document, settingsSchemas) {
-  const readSchemas = settingsSchemas === CMS_SETTINGS_SCHEMAS
-    ? CMS_SETTINGS_READ_SCHEMAS
-    : settingsSchemas;
+  const readSchemas = settingsSchemas === CMS_SETTINGS_SCHEMAS ? CMS_SETTINGS_READ_SCHEMAS : settingsSchemas;
   if (
     !plainObject(document) ||
     Object.keys(document).some((field) => !ROOT_FIELDS.has(field)) ||
@@ -296,16 +253,9 @@ function canonicalStoredSettings(documentId, document, settingsSchemas) {
   ) {
     throw new SettingsRejection(409, "This settings document is invalid.");
   }
-  const schema = cmsSettingsSchemaFor(
-    documentId,
-    document.schemaVersion,
-    readSchemas,
-  );
+  const schema = cmsSettingsSchemaFor(documentId, document.schemaVersion, readSchemas);
   if (!schema) {
-    throw new SettingsRejection(
-      409,
-      "This settings document uses an unavailable schema.",
-    );
+    throw new SettingsRejection(409, "This settings document uses an unavailable schema.");
   }
   const valuesError = validateCmsSettingsValues(schema, document.values);
   if (valuesError) {
@@ -338,9 +288,11 @@ function requireCurrentSchema(documentId, settingsSchemas) {
 }
 
 function isPublicHomepageBannerUpgrade(documentId, stored, currentSchema) {
-  return documentId === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID &&
+  return (
+    documentId === PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID &&
     [1, 2, 3, 4, 5].includes(stored?.schemaVersion) &&
-    currentSchema?.schemaVersion === 6;
+    currentSchema?.schemaVersion === 6
+  );
 }
 
 function isSiteNavigationUpgrade(documentId, stored, currentSchema) {
@@ -351,36 +303,28 @@ function isStoryCtasUpgrade(documentId, stored, currentSchema) {
   return documentId === "story-ctas" && stored?.schemaVersion === 1 && currentSchema?.schemaVersion === 2;
 }
 
-function settingsSchemaForPublication(
-  documentId,
-  stored,
-  currentSchema,
-  settingsSchemas,
-) {
+function settingsSchemaForPublication(documentId, stored, currentSchema, settingsSchemas) {
   if (stored.schemaVersion === currentSchema.schemaVersion) return currentSchema;
-  if (isPublicHomepageBannerUpgrade(documentId, stored, currentSchema) && legacyBannerNeedsSave(stored.values, stored.published?.values)) {
+  if (
+    isPublicHomepageBannerUpgrade(documentId, stored, currentSchema) &&
+    legacyBannerNeedsSave(stored.values, stored.published?.values)
+  ) {
     throw new SettingsRejection(409, "Save the homepage banner draft before publishing to keep both banner modes.");
   }
-  if (isPublicHomepageBannerUpgrade(documentId, stored, currentSchema) || isSiteNavigationUpgrade(documentId, stored, currentSchema) || isStoryCtasUpgrade(documentId, stored, currentSchema)) {
-    const storedSchema = cmsSettingsSchemaFor(
-      documentId,
-      stored.schemaVersion,
-      settingsSchemas,
-    );
+  if (
+    isPublicHomepageBannerUpgrade(documentId, stored, currentSchema) ||
+    isSiteNavigationUpgrade(documentId, stored, currentSchema) ||
+    isStoryCtasUpgrade(documentId, stored, currentSchema)
+  ) {
+    const storedSchema = cmsSettingsSchemaFor(documentId, stored.schemaVersion, settingsSchemas);
     if (storedSchema) return storedSchema;
   }
-  throw new SettingsRejection(
-    409,
-    "This settings document needs migration before it can be published.",
-  );
+  throw new SettingsRejection(409, "This settings document needs migration before it can be published.");
 }
 
 function requireSettingsManager(user) {
   if (!can(user?.principal, "settings.manage")) {
-    throw new SettingsRejection(
-      403,
-      "You do not have permission to manage settings.",
-    );
+    throw new SettingsRejection(403, "You do not have permission to manage settings.");
   }
 }
 
@@ -392,11 +336,7 @@ async function requireSettingsManagerInTransaction(firestore, transaction, uid) 
 }
 
 function requireAdmittedStaff(user) {
-  if (
-    !ALL_CAPABILITIES.some((capability) =>
-      hasCapability(user?.principal, capability)
-    )
-  ) {
+  if (!ALL_CAPABILITIES.some((capability) => hasCapability(user?.principal, capability))) {
     throw new SettingsRejection(403, "CMS access required.");
   }
 }
@@ -405,16 +345,13 @@ function settingsReceipt(document) {
   return {
     schemaVersion: document.schemaVersion,
     version: document.version,
-    valuesSha256: createHash("sha256")
-      .update(JSON.stringify(document.values))
-      .digest("hex"),
+    valuesSha256: createHash("sha256").update(JSON.stringify(document.values)).digest("hex"),
     publishedSourceVersion: document.published?.sourceVersion ?? null,
   };
 }
 
 function getClientIp(req) {
-  return requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.ip || null;
+  return requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function setPrivateNoStore(res) {
@@ -422,34 +359,22 @@ function setPrivateNoStore(res) {
 }
 
 function ensureDocumentFits(document, documentId, firestoreDocumentBytesFn) {
-  const bytes = firestoreDocumentBytesFn(
-    document,
-    `${SETTINGS_COLLECTION}/${documentId}`,
-  );
+  const bytes = firestoreDocumentBytesFn(document, `${SETTINGS_COLLECTION}/${documentId}`);
   if (bytes > DOCUMENT_SIZE_BUDGET_BYTES) {
-    throw new SettingsRejection(
-      400,
-      "This settings document is too large. Shorten its longest values and try again.",
-    );
+    throw new SettingsRejection(400, "This settings document is too large. Shorten its longest values and try again.");
   }
 }
 
 function ensureRevisionFits(document, path, firestoreDocumentBytesFn) {
   const bytes = firestoreDocumentBytesFn(document, path);
   if (bytes > DOCUMENT_SIZE_BUDGET_BYTES) {
-    throw new SettingsRejection(
-      400,
-      "This settings revision is too large. Shorten its longest values and try again.",
-    );
+    throw new SettingsRejection(400, "This settings revision is too large. Shorten its longest values and try again.");
   }
 }
 
 function nextVersion(version) {
   if (!positiveVersion(version) || version === Number.MAX_SAFE_INTEGER) {
-    throw new SettingsRejection(
-      409,
-      "This settings document version cannot advance.",
-    );
+    throw new SettingsRejection(409, "This settings document version cannot advance.");
   }
   return version + 1;
 }
@@ -460,7 +385,7 @@ function samePublishedWorkingVersion(document) {
     document.version > 1 &&
     document.published.schemaVersion === document.schemaVersion &&
     document.published.sourceVersion === document.version - 1 &&
-    isDeepStrictEqual(document.published.values, document.values)
+    isDeepStrictEqual(document.published.values, document.values),
   );
 }
 
@@ -477,8 +402,7 @@ function expectedError(error) {
 function sendFailure({ error, res, log, operation }) {
   if (res.headersSent) return;
   const expected = expectedError(error);
-  const status = error?.status ||
-    (error?.code === "failed-precondition" ? 503 : 500);
+  const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
   if (error?.code === "settings_publication_unavailable" && error.diagnosticCode === "settings_retry_guard_refused") {
     log.warn("Settings publication retry refused", { code: "settings_retry_guard_refused" });
   }
@@ -486,11 +410,10 @@ function sendFailure({ error, res, log, operation }) {
     log.error(`${operation} failed`, error);
   }
   res.status(status).json({
-    error: expected && status < 500
-      ? error.message
-      : "Failed to manage CMS settings",
+    error: expected && status < 500 ? error.message : "Failed to manage CMS settings",
     ...(["settings_publication_client_outdated", "settings_publication_unavailable"].includes(error?.code)
-      ? { code: error.code } : {}),
+      ? { code: error.code }
+      : {}),
   });
 }
 
@@ -518,10 +441,7 @@ function createCmsGetSettingsHandler(deps = {}) {
       const schema = requireCurrentSchema(req.body.id, settingsSchemas);
       if (!schema) throw new Error("The admitted CMS settings schema is missing");
 
-      const snapshot = await firestore
-        .collection(SETTINGS_COLLECTION)
-        .doc(req.body.id)
-        .get();
+      const snapshot = await firestore.collection(SETTINGS_COLLECTION).doc(req.body.id).get();
       if (!snapshot.exists) {
         res.status(200).json({
           success: true,
@@ -530,13 +450,15 @@ function createCmsGetSettingsHandler(deps = {}) {
         });
         return;
       }
-      const settings = canonicalStoredSettings(
-        req.body.id,
-        snapshot.data(),
-        settingsSchemas,
-      );
-      const accepted = settings.published ? await readSettingsPublication({ firestore,
-        id: req.body.id, sourceVersion: settings.published.sourceVersion, settings }) : null;
+      const settings = canonicalStoredSettings(req.body.id, snapshot.data(), settingsSchemas);
+      const accepted = settings.published
+        ? await readSettingsPublication({
+            firestore,
+            id: req.body.id,
+            sourceVersion: settings.published.sourceVersion,
+            settings,
+          })
+        : null;
       res.status(200).json({
         success: true,
         found: true,
@@ -551,7 +473,10 @@ function createCmsGetSettingsHandler(deps = {}) {
 }
 
 function createCmsGetCoverageLabelsHandler(deps = {}) {
-  return createCmsGetPublishedSettingsHandler({ ...deps, publishedSettingsId: require("./lib/cms-settings-contract").COVERAGE_LABELS_SETTINGS_ID });
+  return createCmsGetPublishedSettingsHandler({
+    ...deps,
+    publishedSettingsId: require("./lib/cms-settings-contract").COVERAGE_LABELS_SETTINGS_ID,
+  });
 }
 
 function createCmsGetPublishedSettingsHandler(deps = {}) {
@@ -574,21 +499,35 @@ function createCmsGetPublishedSettingsHandler(deps = {}) {
       validateBoundedJsonRequest(req, MAX_READ_JSON_BYTES);
       const user = await requirePrincipalFn(req);
       const { retained, ...nativeBody } = req.body;
-      if (retained !== undefined && deps.retainedReplies !== true) throw new SettingsRejection(400, "Retained replies are disabled");
+      if (retained !== undefined && deps.retainedReplies !== true)
+        throw new SettingsRejection(400, "Retained replies are disabled");
       const validationError = validateGetPublishedSettingsRequest(nativeBody);
       if (validationError) throw new SettingsRejection(400, validationError);
       requireAdmittedStaff(user);
-      if (publishedSettingsId && req.body.id !== publishedSettingsId) throw new SettingsRejection(404, NOT_FOUND_MESSAGE);
+      if (publishedSettingsId && req.body.id !== publishedSettingsId)
+        throw new SettingsRejection(404, NOT_FOUND_MESSAGE);
       requireCurrentSchema(req.body.id, settingsSchemas);
 
-      if (retained !== undefined) return res.status(200).json(await require("./lib/cms-reader-retained-request").retainedReaderReply({
-        firestore, body: req.body, feature: "settings", now: deps.now ?? Date.now }));
+      if (retained !== undefined)
+        return res.status(200).json(
+          await require("./lib/cms-reader-retained-request").retainedReaderReply({
+            firestore,
+            body: req.body,
+            feature: "settings",
+            now: deps.now ?? Date.now,
+          }),
+        );
 
       const snapshot = await firestore.collection(SETTINGS_COLLECTION).doc(req.body.id).get();
-      res.status(200).json(require("./lib/cms-published-settings-reply").publishedSettingsReply({
-        id: req.body.id, document: snapshot.data(), schemas: settingsSchemas,
-        invalid: () => log.warn("cmsGetPublishedSettings ignored an invalid snapshot", { id: req.body.id, uid: user.uid }),
-      }));
+      res.status(200).json(
+        require("./lib/cms-published-settings-reply").publishedSettingsReply({
+          id: req.body.id,
+          document: snapshot.data(),
+          schemas: settingsSchemas,
+          invalid: () =>
+            log.warn("cmsGetPublishedSettings ignored an invalid snapshot", { id: req.body.id, uid: user.uid }),
+        }),
+      );
     } catch (error) {
       sendFailure({
         error,
@@ -630,26 +569,15 @@ function createCmsGetNewsroomBannerHandler(deps = {}) {
         collection.doc(NEWSROOM_MILESTONE_SETTINGS_ID).get(),
       ]);
       const bannerSettings = bannerSnapshot.exists
-        ? canonicalStoredSettings(
-            NEWSROOM_HOME_SETTINGS_ID,
-            bannerSnapshot.data(),
-            settingsSchemas,
-          )
+        ? canonicalStoredSettings(NEWSROOM_HOME_SETTINGS_ID, bannerSnapshot.data(), settingsSchemas)
         : null;
       const milestoneSettings = milestoneSnapshot.exists
-        ? canonicalStoredSettings(
-            NEWSROOM_MILESTONE_SETTINGS_ID,
-            milestoneSnapshot.data(),
-            settingsSchemas,
-          )
+        ? canonicalStoredSettings(NEWSROOM_MILESTONE_SETTINGS_ID, milestoneSnapshot.data(), settingsSchemas)
         : null;
       res.status(200).json({
         success: true,
-        heading:
-          bannerSettings?.values.bannerHeading ?? DEFAULT_NEWSROOM_BANNER_HEADING,
-        milestoneNumber:
-          milestoneSettings?.values.milestoneNumber ??
-          DEFAULT_NEWSROOM_MILESTONE_NUMBER,
+        heading: bannerSettings?.values.bannerHeading ?? DEFAULT_NEWSROOM_BANNER_HEADING,
+        milestoneNumber: milestoneSettings?.values.milestoneNumber ?? DEFAULT_NEWSROOM_MILESTONE_NUMBER,
         source: bannerSettings ? "saved" : "default",
         version: bannerSettings?.version ?? null,
       });
@@ -696,10 +624,7 @@ function createCmsSaveSettingsHandler(deps = {}) {
         let before = null;
         if (createOnly === true) {
           if (snapshot.exists) {
-            throw new SettingsRejection(
-              409,
-              "This settings document already exists.",
-            );
+            throw new SettingsRejection(409, "This settings document already exists.");
           }
         } else {
           if (!snapshot.exists) throw new SettingsRejection(404, NOT_FOUND_MESSAGE);
@@ -710,18 +635,28 @@ function createCmsSaveSettingsHandler(deps = {}) {
               "This settings document changed since you opened it. Reload before saving.",
             );
           }
-          if (id === "site-navigation" && before.values.postsBrowse &&
-            (!values.postsBrowse || (before.values.postsBrowse.archiveLayout && !values.postsBrowse.archiveLayout))) {
-            throw new SettingsRejection(409, "Posts browsing has been arranged. Reload the latest Boardwalk before saving navigation.");
-          }
-          const upgrading = isPublicHomepageBannerUpgrade(id, before, currentSchema) || isSiteNavigationUpgrade(id, before, currentSchema) || isStoryCtasUpgrade(id, before, currentSchema);
-          if (before.schemaVersion !== currentSchema.schemaVersion && !upgrading) {
+          if (
+            id === "site-navigation" &&
+            before.values.postsBrowse &&
+            (!values.postsBrowse || (before.values.postsBrowse.archiveLayout && !values.postsBrowse.archiveLayout))
+          ) {
             throw new SettingsRejection(
               409,
-              "This settings document needs migration before it can be saved.",
+              "Posts browsing has been arranged. Reload the latest Boardwalk before saving navigation.",
             );
           }
-          if (!upgrading && isDeepStrictEqual(before.values, values) && isDeepStrictEqual(snapshot.data().values, values)) {
+          const upgrading =
+            isPublicHomepageBannerUpgrade(id, before, currentSchema) ||
+            isSiteNavigationUpgrade(id, before, currentSchema) ||
+            isStoryCtasUpgrade(id, before, currentSchema);
+          if (before.schemaVersion !== currentSchema.schemaVersion && !upgrading) {
+            throw new SettingsRejection(409, "This settings document needs migration before it can be saved.");
+          }
+          if (
+            !upgrading &&
+            isDeepStrictEqual(before.values, values) &&
+            isDeepStrictEqual(snapshot.data().values, values)
+          ) {
             return { changed: false, settings: before };
           }
         }
@@ -733,9 +668,7 @@ function createCmsSaveSettingsHandler(deps = {}) {
         };
         if (before?.published) next.published = before.published;
         ensureDocumentFits(next, id, firestoreDocumentBytesFn);
-        const historyRef = firestore
-          .collection(AUDIT_COLLECTIONS.versionHistory)
-          .doc();
+        const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
         const historyEntry = versionHistoryEntryFn({
           collection: SETTINGS_COLLECTION,
           documentId: id,
@@ -746,11 +679,7 @@ function createCmsSaveSettingsHandler(deps = {}) {
           actorEmail: user.email ?? null,
           source,
         });
-        ensureRevisionFits(
-          historyEntry,
-          historyRef.path,
-          firestoreDocumentBytesFn,
-        );
+        ensureRevisionFits(historyEntry, historyRef.path, firestoreDocumentBytesFn);
         const usage = collectWorkingMediaUsage({
           collection: SETTINGS_COLLECTION,
           documentId: id,
@@ -827,15 +756,14 @@ function createCmsPublishSettingsHandler(deps = {}) {
 
       const { id, baseVersion } = req.body;
       if (PUBLIC_SETTINGS_IDS.has(id) && req.body.publicationTransport !== "public-context-no-build-v1") {
-        throw new SettingsRejection(409,
+        throw new SettingsRejection(
+          409,
           "Boardwalk was updated. Reload this page, then publish again.",
-          "settings_publication_client_outdated");
+          "settings_publication_client_outdated",
+        );
       }
       if (publishableSettingsIds && !publishableSettingsIds.has(id)) {
-        throw new SettingsRejection(
-          400,
-          "This settings document cannot be published.",
-        );
+        throw new SettingsRejection(400, "This settings document cannot be published.");
       }
       const currentSchema = requireCurrentSchema(id, settingsSchemas);
       const source = getClientIp(req);
@@ -847,9 +775,17 @@ function createCmsPublishSettingsHandler(deps = {}) {
         const before = canonicalStoredSettings(id, snapshot.data(), settingsSchemas);
         const publicSetting = PUBLIC_SETTINGS_IDS.has(id);
         if (publicSetting) {
-          const sourceVersion = before.version === baseVersion && samePublishedWorkingVersion(before)
-            ? before.published.sourceVersion : baseVersion;
-          const accepted = await readSettingsPublication({ firestore, transaction, id, sourceVersion, settings: before });
+          const sourceVersion =
+            before.version === baseVersion && samePublishedWorkingVersion(before)
+              ? before.published.sourceVersion
+              : baseVersion;
+          const accepted = await readSettingsPublication({
+            firestore,
+            transaction,
+            id,
+            sourceVersion,
+            settings: before,
+          });
           if (accepted) {
             const retry = await prepareSettingsRetry({ firestore, transaction, accepted });
             retry.write();
@@ -862,41 +798,38 @@ function createCmsPublishSettingsHandler(deps = {}) {
             "This settings document changed since you opened it. Reload before publishing.",
           );
         }
-        const publicationSchema = settingsSchemaForPublication(
-          id,
-          before,
-          currentSchema,
-          settingsSchemas,
-        );
+        const publicationSchema = settingsSchemaForPublication(id, before, currentSchema, settingsSchemas);
         // Stored navigation can contain historical duplicate headings. Check
         // current values even when the published snapshot already matches.
         validateIncomingValues(publicationSchema, before.values);
         const unchanged = samePublishedWorkingVersion(before);
-        if (!unchanged) await validateSettingsMediaAssets({ documentId: id, values: before.values, firestore, transaction });
+        if (!unchanged)
+          await validateSettingsMediaAssets({ documentId: id, values: before.values, firestore, transaction });
         if (unchanged && !publicSetting) {
           return { changed: false, settings: before };
         }
 
         if (!publicSetting) throw fullBuildRetiredRefusal();
 
-        const published = unchanged ? before.published : createCmsSettingsPublishedSnapshot({
-          schema: publicationSchema,
-          values: before.values,
-          sourceVersion: before.version,
-          publishedAt: now(),
-        });
-        const next = unchanged ? before : {
-          schemaVersion: before.schemaVersion,
-          values: before.values,
-          version: nextVersion(before.version),
-          published,
-        };
-        const prepared = await prepareSettingsPublication({ firestore, transaction,
-          id, published, actor: user });
+        const published = unchanged
+          ? before.published
+          : createCmsSettingsPublishedSnapshot({
+              schema: publicationSchema,
+              values: before.values,
+              sourceVersion: before.version,
+              publishedAt: now(),
+            });
+        const next = unchanged
+          ? before
+          : {
+              schemaVersion: before.schemaVersion,
+              values: before.values,
+              version: nextVersion(before.version),
+              published,
+            };
+        const prepared = await prepareSettingsPublication({ firestore, transaction, id, published, actor: user });
         ensureDocumentFits(next, id, firestoreDocumentBytesFn);
-        const historyRef = firestore
-          .collection(AUDIT_COLLECTIONS.versionHistory)
-          .doc();
+        const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
         const historyEntry = versionHistoryEntryFn({
           collection: SETTINGS_COLLECTION,
           documentId: id,
@@ -907,11 +840,7 @@ function createCmsPublishSettingsHandler(deps = {}) {
           actorEmail: user.email ?? null,
           source,
         });
-        ensureRevisionFits(
-          historyEntry,
-          historyRef.path,
-          firestoreDocumentBytesFn,
-        );
+        ensureRevisionFits(historyEntry, historyRef.path, firestoreDocumentBytesFn);
         const usage = collectPublishedMediaUsage({
           collection: SETTINGS_COLLECTION,
           documentId: id,
@@ -945,8 +874,7 @@ function createCmsPublishSettingsHandler(deps = {}) {
           }),
         );
         prepared?.write();
-        return { changed: !unchanged, settings: next,
-          ...(prepared ? { publication: prepared.publication } : {}) };
+        return { changed: !unchanged, settings: next, ...(prepared ? { publication: prepared.publication } : {}) };
       });
       res.status(200).json({ success: true, id, ...outcome });
     } catch (error) {
@@ -955,22 +883,10 @@ function createCmsPublishSettingsHandler(deps = {}) {
   };
 }
 
-const cmsGetNewsroomBanner = cmsOnRequest(
-  { cors: true },
-  createCmsGetNewsroomBannerHandler(),
-);
-const cmsGetSettings = cmsOnRequest(
-  { cors: true, cpu: 1, concurrency: 80 },
-  createCmsGetSettingsHandler(),
-);
-const cmsGetPublishedSettings = cmsOnRequest(
-  { cors: true },
-  createCmsGetPublishedSettingsHandler(),
-);
-const cmsSaveSettings = cmsOnRequest(
-  { cors: true, minInstances: 0 },
-  createCmsSaveSettingsHandler(),
-);
+const cmsGetNewsroomBanner = cmsOnRequest({ cors: true }, createCmsGetNewsroomBannerHandler());
+const cmsGetSettings = cmsOnRequest({ cors: true, cpu: 1, concurrency: 80 }, createCmsGetSettingsHandler());
+const cmsGetPublishedSettings = cmsOnRequest({ cors: true }, createCmsGetPublishedSettingsHandler());
+const cmsSaveSettings = cmsOnRequest({ cors: true, minInstances: 0 }, createCmsSaveSettingsHandler());
 const cmsPublishSettings = cmsOnRequest(
   { cors: true },
   createCmsPublishSettingsHandler({
@@ -981,7 +897,8 @@ const cmsPublishSettings = cmsOnRequest(
 const cmsGetCoverageLabels = cmsOnRequest({ cors: true }, createCmsGetCoverageLabelsHandler());
 
 module.exports = {
-  cmsGetCoverageLabels, createCmsGetCoverageLabelsHandler,
+  cmsGetCoverageLabels,
+  createCmsGetCoverageLabelsHandler,
   DEFAULT_NEWSROOM_BANNER_HEADING,
   DEFAULT_NEWSROOM_MILESTONE_NUMBER,
   MAX_DOCUMENT_ID_BYTES,

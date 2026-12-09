@@ -94,9 +94,7 @@ async function profileWithLibraryThumbnails(transaction, firestore, profile) {
   const photo = profile?.photo;
   if (!photo || typeof photo.assetId !== "string") return profile;
   if (Array.isArray(photo.thumbnails) && photo.thumbnails.length > 0) return profile;
-  const snapshot = await transaction.get(
-    firestore.collection(MEDIA_ASSETS_COLLECTION).doc(photo.assetId),
-  );
+  const snapshot = await transaction.get(firestore.collection(MEDIA_ASSETS_COLLECTION).doc(photo.assetId));
   if (!snapshot.exists) return profile;
   const summary = mediaAssetSummary(snapshot.id, snapshot.data());
   // A replaced binary keeps the asset id and changes the address. Thumbnails
@@ -107,7 +105,8 @@ async function profileWithLibraryThumbnails(transaction, firestore, profile) {
     summary.mimeType !== photo.mimeType ||
     summary.width !== photo.width ||
     summary.height !== photo.height
-  ) return profile;
+  )
+    return profile;
   return { ...profile, photo: { ...photo, thumbnails: summary.thumbnails } };
 }
 
@@ -125,9 +124,7 @@ function refs(firestore) {
     users: firestore.collection("users"),
     staff: firestore.collection(AUTHOR_PROFILE_COLLECTIONS.staffRecords),
     profiles: firestore.collection(AUTHOR_PROFILE_COLLECTIONS.workingProfiles),
-    publicProfiles: firestore.collection(
-      AUTHOR_PROFILE_COLLECTIONS.publicProfiles,
-    ),
+    publicProfiles: firestore.collection(AUTHOR_PROFILE_COLLECTIONS.publicProfiles),
     slugs: firestore.collection(AUTHOR_PROFILE_COLLECTIONS.slugIndex),
     auditLogs: firestore.collection("admin_logs"),
     versionHistory: firestore.collection("cmsVersionHistory"),
@@ -147,18 +144,12 @@ function profileLifecycle(profile) {
 
 function assertProfileActive(profile) {
   if (profileLifecycle(profile) === "archived") {
-    throw new AuthorProfileError(
-      409,
-      "This staff profile is archived",
-      "profile_archived",
-    );
+    throw new AuthorProfileError(409, "This staff profile is archived", "profile_archived");
   }
 }
 
 function normalizedEmail(value) {
-  return typeof value === "string" && value.trim().length > 0
-    ? value.trim().toLowerCase()
-    : null;
+  return typeof value === "string" && value.trim().length > 0 ? value.trim().toLowerCase() : null;
 }
 
 /**
@@ -174,13 +165,13 @@ async function assertProfileAdmin(firestore, actorUid, transaction) {
   const ref = refs(firestore).users.doc(actorUid);
   const snapshot = transaction ? await transaction.get(ref) : await ref.get();
   const principal = await principalFromStoredUserDoc(
-    firestore, actorUid, snapshot.exists ? snapshot.data() : null, transaction,
+    firestore,
+    actorUid,
+    snapshot.exists ? snapshot.data() : null,
+    transaction,
   );
   if (!hasCapability(principal, ADMIN_PROFILE_CAPABILITY)) {
-    throw new AuthorProfileError(
-      403,
-      "Managing another author profile requires admin access",
-    );
+    throw new AuthorProfileError(403, "Managing another author profile requires admin access");
   }
 }
 
@@ -197,10 +188,7 @@ async function assertProfileAdmin(firestore, actorUid, transaction) {
  * correction is silently discarded and the stale name is what a byline shows.
  */
 function seedDisplayName(userDoc, fallback, { preferSupplied = false } = {}) {
-  const stored =
-    userDoc && typeof userDoc.displayName === "string"
-      ? userDoc.displayName.trim()
-      : "";
+  const stored = userDoc && typeof userDoc.displayName === "string" ? userDoc.displayName.trim() : "";
   const supplied = typeof fallback === "string" ? fallback.trim() : "";
   const ordered = preferSupplied ? [supplied, stored] : [stored, supplied];
   for (const candidate of ordered) {
@@ -247,9 +235,7 @@ function auditShape(profile) {
     // row exists to show that a curation choice was made and by whom, and the
     // full list is already on the profile document the row points at.
     pinnedPostId: profile.pinnedPostId ?? null,
-    hiddenPostCount: Array.isArray(profile.hiddenPostIds)
-      ? profile.hiddenPostIds.length
-      : 0,
+    hiddenPostCount: Array.isArray(profile.hiddenPostIds) ? profile.hiddenPostIds.length : 0,
   };
 }
 
@@ -268,11 +254,7 @@ function photoAuditShape(photo) {
 }
 
 function validationError(errors) {
-  const error = new AuthorProfileError(
-    400,
-    errors[0] ?? "Profile is not valid",
-    "validation_failed",
-  );
+  const error = new AuthorProfileError(400, errors[0] ?? "Profile is not valid", "validation_failed");
   error.errors = errors;
   return error;
 }
@@ -294,15 +276,13 @@ function validationError(errors) {
 async function resolveAuthorPhoto(
   transaction,
   firestore,
-  { request: rawRequest, existingPhoto, requireAssetOwnerUid, nowIso, actorUid, },
+  { request: rawRequest, existingPhoto, requireAssetOwnerUid, nowIso, actorUid },
 ) {
   const normalized = normalizeAuthorPhotoRequest(rawRequest);
   if (!normalized.ok) throw validationError(normalized.errors);
   const request = normalized.value;
 
-  const snapshot = await transaction.get(
-    firestore.collection(MEDIA_ASSETS_COLLECTION).doc(request.assetId),
-  );
+  const snapshot = await transaction.get(firestore.collection(MEDIA_ASSETS_COLLECTION).doc(request.assetId));
   const asset = snapshot.exists ? { id: snapshot.id, ...snapshot.data() } : null;
   // Integrity checks block. Library category and license do not: staff may use
   // any active library image, and the rights basis they confirm is saved with
@@ -310,24 +290,14 @@ async function resolveAuthorPhoto(
   // does not record the same basis. A photograph already on this profile may
   // omit a frame flag. A file the library marks animated is still refused.
   const alreadyAttached =
-    existingPhoto !== null &&
-    existingPhoto !== undefined &&
-    existingPhoto.assetId === request.assetId;
+    existingPhoto !== null && existingPhoto !== undefined && existingPhoto.assetId === request.assetId;
   const errors = checkAuthorPhotoAsset(asset, request.assetId, {
     requireFrameClassification: !alreadyAttached,
   });
   if (errors.length > 0) throw validationError(errors);
 
-  if (
-    typeof requireAssetOwnerUid === "string" &&
-    !alreadyAttached &&
-    asset.createdBy !== requireAssetOwnerUid
-  ) {
-    throw new AuthorProfileError(
-      403,
-      "You can only use a profile photo you uploaded yourself",
-      "photo_not_owned",
-    );
+  if (typeof requireAssetOwnerUid === "string" && !alreadyAttached && asset.createdBy !== requireAssetOwnerUid) {
+    throw new AuthorProfileError(403, "You can only use a profile photo you uploaded yourself", "photo_not_owned");
   }
 
   const replacement = await transaction.get(mediaReplacementRef(firestore, request.assetId));
@@ -359,12 +329,10 @@ async function readTakenSlugs(transaction, firestore) {
 // -- identity ----------------------------------------------------------------
 
 async function assertAuthorProfileCapability(firestore, uid, userDoc, transaction) {
-  if (!hasCapability(await principalFromStoredUserDoc(firestore, uid, userDoc, transaction), AUTHOR_PROFILE_CAPABILITY)) {
-    throw new AuthorProfileError(
-      403,
-      "Author profile access requires CMS authoring access",
-      "author_access_required",
-    );
+  if (
+    !hasCapability(await principalFromStoredUserDoc(firestore, uid, userDoc, transaction), AUTHOR_PROFILE_CAPABILITY)
+  ) {
+    throw new AuthorProfileError(403, "Author profile access requires CMS authoring access", "author_access_required");
   }
 }
 
@@ -405,11 +373,7 @@ async function ensureAuthorIdentity({
   const outcome = await firestore.runTransaction(async (transaction) => {
     const userSnapshot = await transaction.get(collections.users.doc(uid));
     if (!userSnapshot.exists) {
-      throw new AuthorProfileError(
-        403,
-        "Account approval required",
-        "approval_required",
-      );
+      throw new AuthorProfileError(403, "Account approval required", "approval_required");
     }
     const userDoc = userSnapshot.data();
     const status = staffStatusFromUserDoc(userDoc);
@@ -422,16 +386,11 @@ async function ensureAuthorIdentity({
       // Refuse to guess. A staff record whose authorId is not a minted id is a
       // corrupted linkage row, and silently reminting would fork one person's
       // byline history into two identities.
-      throw new AuthorProfileError(
-        409,
-        "Stored staff record has an invalid authorId",
-      );
+      throw new AuthorProfileError(409, "Stored staff record has an invalid authorId");
     }
 
     const resolvedEmail = normalizedEmail(email) ?? normalizedEmail(userDoc.email);
-    const authorId = existingStaff
-      ? existingStaff.authorId
-      : status === "active" ? mintAuthorId(randomHex) : null;
+    const authorId = existingStaff ? existingStaff.authorId : status === "active" ? mintAuthorId(randomHex) : null;
     const profileRef = authorId ? collections.profiles.doc(authorId) : null;
     const profileSnapshot = profileRef ? await transaction.get(profileRef) : null;
     const statusChanged = existingStaff && existingStaff.status !== status;
@@ -443,10 +402,7 @@ async function ensureAuthorIdentity({
      * (#196).
      */
     const resyncStaffRecord = () => {
-      if (
-        !existingStaff ||
-        (existingStaff.status === status && existingStaff.email === resolvedEmail)
-      ) {
+      if (!existingStaff || (existingStaff.status === status && existingStaff.email === resolvedEmail)) {
         return false;
       }
       const after = { ...existingStaff, status, email: resolvedEmail };
@@ -476,7 +432,9 @@ async function ensureAuthorIdentity({
       resyncStaffRecord();
       if (statusChanged) {
         syncBylineProjection(
-          transaction, firestore, authorId,
+          transaction,
+          firestore,
+          authorId,
           profileSnapshot?.exists ? profileSnapshot.data() : null,
           { ...existingStaff, status },
         );
@@ -524,19 +482,16 @@ async function ensureAuthorIdentity({
 
     if (profileLifecycle(profile) === "archived") {
       if (statusChanged) {
-        syncBylineProjection(
-          transaction, firestore, authorId, profile,
-          { ...existingStaff, status },
-        );
+        syncBylineProjection(transaction, firestore, authorId, profile, { ...existingStaff, status });
       }
       return { inactive: false, archived: true, staffStatus: status };
     }
 
     if (created || statusChanged) {
-      syncBylineProjection(
-        transaction, firestore, authorId, profile,
-        { ...(existingStaff ?? { uid, authorId }), status },
-      );
+      syncBylineProjection(transaction, firestore, authorId, profile, {
+        ...(existingStaff ?? { uid, authorId }),
+        status,
+      });
     }
 
     if (created) {
@@ -570,18 +525,10 @@ async function ensureAuthorIdentity({
     // refusal. A clear error beats a silent create: a deactivated person opening
     // their profile page should be told their account is closed, not handed a
     // fresh empty profile they cannot publish.
-    throw new AuthorProfileError(
-      403,
-      "This CMS account is deactivated",
-      "account_inactive",
-    );
+    throw new AuthorProfileError(403, "This CMS account is deactivated", "account_inactive");
   }
   if (outcome.archived) {
-    throw new AuthorProfileError(
-      409,
-      "This staff profile is archived",
-      "profile_archived",
-    );
+    throw new AuthorProfileError(409, "This staff profile is archived", "profile_archived");
   }
   return outcome;
 }
@@ -607,9 +554,7 @@ async function deactivateStaffLinkage(
   if (!snapshot || !snapshot.exists) return false;
   const before = snapshot.data();
   if (isAuthorId(before.authorId)) {
-    const profileSnapshot = await transaction.get(
-      refs(firestore).profiles.doc(before.authorId),
-    );
+    const profileSnapshot = await transaction.get(refs(firestore).profiles.doc(before.authorId));
     syncBylineProjection(
       transaction,
       firestore,
@@ -648,18 +593,12 @@ async function deactivateStaffLinkage(
  * projection follows the linkage; the public profile stays withdrawn until an
  * Owner or the person publishes it again.
  */
-async function reactivateStaffLinkage(
-  transaction,
-  firestore,
-  { snapshot, nowIso, actorUid },
-) {
+async function reactivateStaffLinkage(transaction, firestore, { snapshot, nowIso, actorUid }) {
   if (!snapshot || !snapshot.exists) return null;
   const before = snapshot.data();
   const after = { ...before, status: "active" };
   if (isAuthorId(before.authorId)) {
-    const profileSnapshot = await transaction.get(
-      refs(firestore).profiles.doc(before.authorId),
-    );
+    const profileSnapshot = await transaction.get(refs(firestore).profiles.doc(before.authorId));
     syncBylineProjection(
       transaction,
       firestore,
@@ -732,11 +671,7 @@ function assertVersion(profile, expectedVersion, { enforce = true } = {}) {
     );
   }
   if (expectedVersion !== profile.version) {
-    throw new AuthorProfileError(
-      409,
-      "This profile changed since it was opened",
-      "version_conflict",
-    );
+    throw new AuthorProfileError(409, "This profile changed since it was opened", "version_conflict");
   }
 }
 
@@ -744,11 +679,7 @@ const EMPTY_MEDIA_USAGE = Object.freeze({ assetIds: [], occurrenceCount: 0 });
 
 /** The usage record one profile owns for one mutable state. */
 function profileMediaUsageRef(firestore, authorId, state) {
-  return firestore
-    .collection(
-      `${AUTHOR_PROFILE_COLLECTIONS.workingProfiles}/${authorId}/mediaUsage`,
-    )
-    .doc(state);
+  return firestore.collection(`${AUTHOR_PROFILE_COLLECTIONS.workingProfiles}/${authorId}/mediaUsage`).doc(state);
 }
 
 function photoMediaUsage(photo) {
@@ -774,8 +705,7 @@ function photoMediaUsage(photo) {
  */
 function writePhotoMediaUsage(transaction, firestore, profile) {
   const working = photoMediaUsage(profile.photo ?? null);
-  const published =
-    profile.visibility === "published" ? working : EMPTY_MEDIA_USAGE;
+  const published = profile.visibility === "published" ? working : EMPTY_MEDIA_USAGE;
   transaction.set(
     profileMediaUsageRef(firestore, profile.authorId, "working"),
     mediaUsageDocument({
@@ -798,9 +728,7 @@ function writePhotoMediaUsage(transaction, firestore, profile) {
 // a handoff, but deleting a stray public snapshot is still a public mutation.
 async function assertPublicProfileMutationAllowed(transaction, firestore, before, after) {
   if (before?.visibility !== "published" && after?.visibility !== "published") {
-    const snapshot = await transaction.get(
-      refs(firestore).publicProfiles.doc(before?.authorId ?? after.authorId),
-    );
+    const snapshot = await transaction.get(refs(firestore).publicProfiles.doc(before?.authorId ?? after.authorId));
     if (!snapshot.exists) return false;
   }
   try {
@@ -824,7 +752,8 @@ async function assertPublicProfileMutationAllowed(transaction, firestore, before
 function writeSnapshot(transaction, firestore, profile, publicChange) {
   const collections = refs(firestore);
   const publicRef = collections.publicProfiles.doc(profile.authorId);
-  if (publicChange) bumpPublicContextRevision(transaction, firestore, { withdrawal: profile.visibility !== "published" });
+  if (publicChange)
+    bumpPublicContextRevision(transaction, firestore, { withdrawal: profile.visibility !== "published" });
   writePhotoMediaUsage(transaction, firestore, profile);
   if (profile.visibility === "published") {
     const snapshot = toPublicAuthorSnapshot(profile);
@@ -904,11 +833,12 @@ async function updateWorkingProfile({
       actor: actorUid,
     });
     if (after.visibility === "published" && before.uid) {
-      const userSnapshot = await transaction.get(
-        collections.users.doc(before.uid),
-      );
+      const userSnapshot = await transaction.get(collections.users.doc(before.uid));
       await assertAuthorProfileCapability(
-        firestore, before.uid, userSnapshot.exists ? userSnapshot.data() : null, transaction,
+        firestore,
+        before.uid,
+        userSnapshot.exists ? userSnapshot.data() : null,
+        transaction,
       );
     }
     const stored = await profileWithLibraryThumbnails(transaction, firestore, after);
@@ -939,9 +869,7 @@ async function updateWorkingProfile({
       auditRow(transaction, firestore, {
         actorUid,
         actorEmail,
-        action: afterPhoto
-          ? AUDIT_ACTIONS.photoAttach
-          : AUDIT_ACTIONS.photoRemove,
+        action: afterPhoto ? AUDIT_ACTIONS.photoAttach : AUDIT_ACTIONS.photoRemove,
         target: `${AUTHOR_PROFILE_COLLECTIONS.workingProfiles}/${authorId}`,
         before: photoAuditShape(beforePhoto),
         after: photoAuditShape(afterPhoto),
@@ -985,12 +913,8 @@ async function publishProfile({
     assertProfileActive(before);
     const staff = await linkedStaff(transaction, collections, before);
     const userSnapshot =
-      typeof before.uid === "string"
-        ? await transaction.get(collections.users.doc(before.uid))
-        : null;
-    const staffStatus = userSnapshot
-      ? staffStatusFromUserDoc(userSnapshot.exists ? userSnapshot.data() : null)
-      : null;
+      typeof before.uid === "string" ? await transaction.get(collections.users.doc(before.uid)) : null;
+    const staffStatus = userSnapshot ? staffStatusFromUserDoc(userSnapshot.exists ? userSnapshot.data() : null) : null;
 
     const readiness = checkAuthorProfilePublishReadiness(before, staffStatus);
     if (!readiness.ok) {
@@ -1028,11 +952,7 @@ async function publishProfile({
     let claimSlug = false;
     if (!isValidAuthorSlug(slug)) {
       const taken = await readTakenSlugs(transaction, firestore);
-      slug = resolveAuthorSlug(
-        slugifyAuthorName(before.displayName),
-        taken,
-        before.displayName,
-      );
+      slug = resolveAuthorSlug(slugifyAuthorName(before.displayName), taken, before.displayName);
       claimSlug = true;
     }
 
@@ -1092,8 +1012,7 @@ async function withdrawProfile({
 }) {
   const collections = refs(firestore);
   const profileRef = collections.profiles.doc(authorId);
-  const action =
-    reason === "owner" ? AUDIT_ACTIONS.unpublish : AUDIT_ACTIONS.withdraw;
+  const action = reason === "owner" ? AUDIT_ACTIONS.unpublish : AUDIT_ACTIONS.withdraw;
 
   return firestore.runTransaction(async (transaction) => {
     if (requireAdminAccess) await assertProfileAdmin(firestore, actorUid, transaction);
@@ -1246,10 +1165,7 @@ async function renameProfileSlug({
     assertVersion(before, expectedVersion);
     assertProfileActive(before);
     if (!isValidAuthorSlug(before.slug)) {
-      throw new AuthorProfileError(
-        409,
-        "This profile has no published slug to rename",
-      );
+      throw new AuthorProfileError(409, "This profile has no published slug to rename");
     }
     if (before.slug === slug) {
       return { profile: before, publicSnapshot: null, changed: false };
@@ -1303,22 +1219,15 @@ async function listAuthorProfiles({ firestore, limit, startAfter = null, authorI
     const profile = await readProfileByAuthorId({ firestore, authorId });
     return { profiles: profile ? [profile] : [], nextCursor: null };
   }
-  const bounded = Number.isSafeInteger(limit)
-    ? Math.min(Math.max(limit, 1), LIST_LIMIT_MAX)
-    : LIST_LIMIT_DEFAULT;
-  let query = refs(firestore)
-    .profiles.orderBy(FieldPath.documentId())
-    .limit(bounded);
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), LIST_LIMIT_MAX) : LIST_LIMIT_DEFAULT;
+  let query = refs(firestore).profiles.orderBy(FieldPath.documentId()).limit(bounded);
   if (typeof startAfter === "string" && startAfter.length > 0) {
     query = query.startAfter(startAfter);
   }
   const snapshot = await query.get();
   return {
     profiles: snapshot.docs.map((doc) => doc.data()),
-    nextCursor:
-      snapshot.docs.length === bounded
-        ? snapshot.docs[snapshot.docs.length - 1].id
-        : null,
+    nextCursor: snapshot.docs.length === bounded ? snapshot.docs[snapshot.docs.length - 1].id : null,
   };
 }
 
@@ -1384,16 +1293,8 @@ async function profileHasBylineReferences(transaction, collections, authorId) {
   const registeredCredit = { kind: "registered", authorId };
   const referenceQueries = [
     collections.posts.where("credits", "array-contains", registeredCredit),
-    collections.versionHistory.where(
-      "before.credits",
-      "array-contains",
-      registeredCredit,
-    ),
-    collections.versionHistory.where(
-      "after.credits",
-      "array-contains",
-      registeredCredit,
-    ),
+    collections.versionHistory.where("before.credits", "array-contains", registeredCredit),
+    collections.versionHistory.where("after.credits", "array-contains", registeredCredit),
   ];
   for (const query of referenceQueries) {
     const snapshot = await transaction.get(query.limit(1));
@@ -1416,12 +1317,7 @@ async function profileHasBylineReferences(transaction, collections, authorId) {
     const snapshot = await transaction.get(publishedQuery);
     if (
       snapshot.docs.some((doc) =>
-        doc
-          .data()
-          ?.published?.credits?.some(
-            (credit) =>
-              credit?.kind === "registered" && credit.authorId === authorId,
-          ),
+        doc.data()?.published?.credits?.some((credit) => credit?.kind === "registered" && credit.authorId === authorId),
       )
     ) {
       return true;
@@ -1451,60 +1347,40 @@ async function linkProfileToUser({
     if (requireAdminAccess) await assertProfileAdmin(firestore, actorUid, transaction);
     const profileRef = collections.profiles.doc(authorId);
     const staffRef = collections.staff.doc(uid);
-    const [profileSnapshot, userSnapshot, staffSnapshot] =
-      await transaction.getAll(
-        profileRef,
-        collections.users.doc(uid),
-        staffRef,
-      );
+    const [profileSnapshot, userSnapshot, staffSnapshot] = await transaction.getAll(
+      profileRef,
+      collections.users.doc(uid),
+      staffRef,
+    );
     if (!profileSnapshot.exists) {
       throw new AuthorProfileError(404, "Author profile not found");
     }
     const before = profileSnapshot.data();
     assertVersion(before, expectedVersion);
     assertProfileActive(before);
-    if (
-      !userSnapshot.exists ||
-      staffStatusFromUserDoc(userSnapshot.data()) !== "active"
-    ) {
-      throw new AuthorProfileError(
-        400,
-        "That CMS user is not approved and active",
-      );
+    if (!userSnapshot.exists || staffStatusFromUserDoc(userSnapshot.data()) !== "active") {
+      throw new AuthorProfileError(400, "That CMS user is not approved and active");
     }
     if (before.visibility === "published") {
       await assertAuthorProfileCapability(firestore, uid, userSnapshot.data(), transaction);
     }
     if (before.uid && before.uid !== uid) {
-      throw new AuthorProfileError(
-        409,
-        "This profile is already linked to another CMS user",
-      );
+      throw new AuthorProfileError(409, "This profile is already linked to another CMS user");
     }
     const existingStaff = staffSnapshot.exists ? staffSnapshot.data() : null;
     let replacedProfile = null;
     if (existingStaff && existingStaff.authorId !== authorId) {
       if (!isAuthorId(existingStaff.authorId)) {
-        throw new AuthorProfileError(
-          409,
-          "That CMS user already has another staff profile",
-        );
+        throw new AuthorProfileError(409, "That CMS user already has another staff profile");
       }
       const replacedRef = collections.profiles.doc(existingStaff.authorId);
       const replacedSnapshot = await transaction.get(replacedRef);
       replacedProfile = replacedSnapshot.exists ? replacedSnapshot.data() : null;
       if (
         !isReplaceableSelfIdentity(replacedProfile, existingStaff, uid) ||
-        (await profileHasBylineReferences(
-          transaction,
-          collections,
-          existingStaff.authorId,
-        ))
+        (await profileHasBylineReferences(transaction, collections, existingStaff.authorId))
       ) {
-        throw new AuthorProfileError(
-          409,
-          "That CMS user already has another staff profile",
-        );
+        throw new AuthorProfileError(409, "That CMS user already has another staff profile");
       }
     }
     if (before.uid === uid && staffSnapshot.exists) {
@@ -1538,16 +1414,10 @@ async function linkProfileToUser({
     if (replacedProfile) {
       const replacedAuthorId = replacedProfile.authorId;
       transaction.delete(collections.profiles.doc(replacedAuthorId));
-      transaction.delete(
-        firestore.collection(DIRECTORY_COLLECTION).doc(replacedAuthorId),
-      );
+      transaction.delete(firestore.collection(DIRECTORY_COLLECTION).doc(replacedAuthorId));
       transaction.delete(collections.publicProfiles.doc(replacedAuthorId));
-      transaction.delete(
-        profileMediaUsageRef(firestore, replacedAuthorId, "working"),
-      );
-      transaction.delete(
-        profileMediaUsageRef(firestore, replacedAuthorId, "published"),
-      );
+      transaction.delete(profileMediaUsageRef(firestore, replacedAuthorId, "working"));
+      transaction.delete(profileMediaUsageRef(firestore, replacedAuthorId, "published"));
       auditRow(transaction, firestore, {
         actorUid,
         actorEmail,
@@ -1587,8 +1457,7 @@ async function archiveProfile({
   return firestore.runTransaction(async (transaction) => {
     if (requireAdminAccess) await assertProfileAdmin(firestore, actorUid, transaction);
     const snapshot = await transaction.get(profileRef);
-    if (!snapshot.exists)
-      throw new AuthorProfileError(404, "Author profile not found");
+    if (!snapshot.exists) throw new AuthorProfileError(404, "Author profile not found");
     const before = snapshot.data();
     assertVersion(before, expectedVersion);
     assertProfileActive(before);
@@ -1648,8 +1517,7 @@ async function restoreProfile({
   return firestore.runTransaction(async (transaction) => {
     if (requireAdminAccess) await assertProfileAdmin(firestore, actorUid, transaction);
     const snapshot = await transaction.get(profileRef);
-    if (!snapshot.exists)
-      throw new AuthorProfileError(404, "Author profile not found");
+    if (!snapshot.exists) throw new AuthorProfileError(404, "Author profile not found");
     const before = snapshot.data();
     assertVersion(before, expectedVersion);
     if (profileLifecycle(before) !== "archived") {
@@ -1696,16 +1564,11 @@ async function deleteDraftProfile({
   return firestore.runTransaction(async (transaction) => {
     if (requireAdminAccess) await assertProfileAdmin(firestore, actorUid, transaction);
     const profileSnapshot = await transaction.get(profileRef);
-    if (!profileSnapshot.exists)
-      throw new AuthorProfileError(404, "Author profile not found");
+    if (!profileSnapshot.exists) throw new AuthorProfileError(404, "Author profile not found");
     const before = profileSnapshot.data();
     assertVersion(before, expectedVersion);
     assertProfileActive(before);
-    if (
-      before.visibility !== "private" ||
-      before.slug !== null ||
-      before.uid !== null
-    ) {
+    if (before.visibility !== "private" || before.slug !== null || before.uid !== null) {
       throw new AuthorProfileError(
         409,
         "Only an unpublished, unlinked draft can be permanently deleted",
@@ -1752,35 +1615,25 @@ async function listLinkableUsers({ firestore }) {
   // accounts may fill any number of earlier pages, so scan by stable document id
   // until the response cap is full or the collection is exhausted.
   while (linkable.length < LIST_LIMIT_MAX) {
-    let query = collections.users
-      .orderBy(FieldPath.documentId())
-      .limit(LIST_LIMIT_MAX);
+    let query = collections.users.orderBy(FieldPath.documentId()).limit(LIST_LIMIT_MAX);
     if (cursor !== null) query = query.startAfter(cursor);
     const usersSnapshot = await query.get();
     if (usersSnapshot.empty) break;
-    const activeUsers = usersSnapshot.docs.filter(
-      (doc) => staffStatusFromUserDoc(doc.data()) === "active",
-    );
+    const activeUsers = usersSnapshot.docs.filter((doc) => staffStatusFromUserDoc(doc.data()) === "active");
     const staffSnapshots =
       activeUsers.length === 0
         ? []
-        : await firestore.getAll(
-            ...activeUsers.map((doc) => collections.staff.doc(doc.id)),
-          );
+        : await firestore.getAll(...activeUsers.map((doc) => collections.staff.doc(doc.id)));
     const linkedProfileSnapshots = new Map();
     const linkedProfiles = staffSnapshots
       .map((snapshot, index) => ({ snapshot, user: activeUsers[index] }))
       .filter(
         ({ snapshot, user }) =>
-          snapshot?.exists &&
-          snapshot.data().createdBy === user.id &&
-          isAuthorId(snapshot.data().authorId),
+          snapshot?.exists && snapshot.data().createdBy === user.id && isAuthorId(snapshot.data().authorId),
       );
     if (linkedProfiles.length > 0) {
       const profileSnapshots = await firestore.getAll(
-        ...linkedProfiles.map(({ snapshot }) =>
-          collections.profiles.doc(snapshot.data().authorId),
-        ),
+        ...linkedProfiles.map(({ snapshot }) => collections.profiles.doc(snapshot.data().authorId)),
       );
       linkedProfiles.forEach(({ user }, index) => {
         linkedProfileSnapshots.set(user.id, profileSnapshots[index]);
@@ -1792,13 +1645,7 @@ async function listLinkableUsers({ firestore }) {
       const profileSnapshot = linkedProfileSnapshots.get(doc.id);
       if (
         linkable.length >= LIST_LIMIT_MAX ||
-        (staff &&
-          (!profileSnapshot?.exists ||
-            !isReplaceableSelfIdentity(
-              profileSnapshot.data(),
-              staff,
-              doc.id,
-            )))
+        (staff && (!profileSnapshot?.exists || !isReplaceableSelfIdentity(profileSnapshot.data(), staff, doc.id)))
       ) {
         return;
       }
@@ -1811,9 +1658,7 @@ async function listLinkableUsers({ firestore }) {
     if (usersSnapshot.docs.length < LIST_LIMIT_MAX) break;
     cursor = usersSnapshot.docs[usersSnapshot.docs.length - 1].id;
   }
-  return linkable.sort((left, right) =>
-    left.displayName.localeCompare(right.displayName),
-  );
+  return linkable.sort((left, right) => left.displayName.localeCompare(right.displayName));
 }
 
 /**
@@ -1829,30 +1674,19 @@ async function listLinkableUsers({ firestore }) {
  * enforces, reached here before the editor can get it wrong.
  */
 async function listBylineAuthors({ firestore, limit, startAfter = null }) {
-  const bounded = Number.isSafeInteger(limit)
-    ? Math.min(Math.max(limit, 1), LIST_LIMIT_MAX)
-    : LIST_LIMIT_MAX;
+  const bounded = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 1), LIST_LIMIT_MAX) : LIST_LIMIT_MAX;
   const collections = refs(firestore);
-  let query = collections.profiles
-    .orderBy(FieldPath.documentId())
-    .limit(bounded);
+  let query = collections.profiles.orderBy(FieldPath.documentId()).limit(bounded);
   if (typeof startAfter === "string" && startAfter.length > 0) {
     query = query.startAfter(startAfter);
   }
   const profileSnapshot = await query.get();
   const rows = profileSnapshot.docs
     .map((doc) => doc.data())
-    .filter(
-      (profile) =>
-        isAuthorId(profile.authorId) && profileLifecycle(profile) === "active",
-    );
+    .filter((profile) => isAuthorId(profile.authorId) && profileLifecycle(profile) === "active");
   const linked = rows.filter((profile) => typeof profile.uid === "string");
   const staffSnapshots =
-    linked.length === 0
-      ? []
-      : await firestore.getAll(
-          ...linked.map((profile) => collections.staff.doc(profile.uid)),
-        );
+    linked.length === 0 ? [] : await firestore.getAll(...linked.map((profile) => collections.staff.doc(profile.uid)));
   const activeLinkedIds = new Set();
   linked.forEach((profile, index) => {
     if (staffSnapshots[index]?.data()?.status === "active") {
@@ -1873,15 +1707,11 @@ async function listBylineAuthors({ firestore, limit, startAfter = null }) {
   });
   // Sorted for the person reading the list, not for the cursor: paging stays on
   // the staff document id, which is stable while a display name is not.
-  authors.sort((left, right) =>
-    left.displayName.localeCompare(right.displayName),
-  );
+  authors.sort((left, right) => left.displayName.localeCompare(right.displayName));
   return {
     authors,
     nextCursor:
-      profileSnapshot.docs.length === bounded
-        ? profileSnapshot.docs[profileSnapshot.docs.length - 1].id
-        : null,
+      profileSnapshot.docs.length === bounded ? profileSnapshot.docs[profileSnapshot.docs.length - 1].id : null,
   };
 }
 

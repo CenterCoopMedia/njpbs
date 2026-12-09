@@ -19,10 +19,12 @@ const {
   projectPublicPageDocument,
   publicAssetRequirementsForDocument,
 } = require("./lib/public-content-projection");
+const { assertPublishedAssetProjection } = require("./lib/published-media-safety");
 const {
-  assertPublishedAssetProjection,
-} = require("./lib/published-media-safety");
-const { assertMediaPublicationReady, PublicDeploymentFenceError, assertPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
+  assertMediaPublicationReady,
+  PublicDeploymentFenceError,
+  assertPublicDeploymentPointer,
+} = require("./lib/public-deployment-pointer");
 const {
   acceptsGzip,
   createPublicDecisionCache,
@@ -37,25 +39,16 @@ async function readPublicPageProjection({ firestore, pageId, now = new Date() })
   if (selected !== null) return selected;
   const pageSnapshot = await firestore.collection("cmsPages").doc(pageId).get();
   const document = pageSnapshot.exists ? pageSnapshot.data() : null;
-  const { assetIds, documentAssetIds, imageAssetIds } =
-    publicAssetRequirementsForDocument({ pageId, document, now });
+  const { assetIds, documentAssetIds, imageAssetIds } = publicAssetRequirementsForDocument({ pageId, document, now });
   const assetRefs = assetIds.flatMap((assetId) => [
     firestore.collection("media_assets").doc(assetId),
     firestore.collection("media_assets_public").doc(assetId),
   ]);
-  const assetSnapshots = assetRefs.length > 0
-    ? await firestore.getAll(...assetRefs)
-    : [];
-  const hasUploadedMedia = assetIds.some(
-    (_assetId, index) =>
-      assetSnapshots[index * 2]?.data()?.source === "upload",
-  );
+  const assetSnapshots = assetRefs.length > 0 ? await firestore.getAll(...assetRefs) : [];
+  const hasUploadedMedia = assetIds.some((_assetId, index) => assetSnapshots[index * 2]?.data()?.source === "upload");
   let uploadedMediaReady = false;
   if (hasUploadedMedia) {
-    const deploymentSnapshot = await firestore
-      .collection("system")
-      .doc("publicDeployment")
-      .get();
+    const deploymentSnapshot = await firestore.collection("system").doc("publicDeployment").get();
     let pointer = null;
     try {
       pointer = assertPublicDeploymentPointer(deploymentSnapshot?.data());
@@ -125,7 +118,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
       const postCatalog = validator.cacheable && result.kind === "receipts";
       return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip, postCatalog) };
     };
-    const answer = built => built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
+    const answer = (built) =>
+      built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
     if (!validatorKey) return answer(await rebuild());
     // Equal requests share one rebuild. A request joins only after its own
     // validator read gives the key that the rebuild started under, so a
@@ -140,8 +134,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
     }
     const flight = { startedAt: Date.now(), work: rebuild() };
     flights.set(flightKey, flight);
-    try { return answer(await flight.work); }
-    finally { if (flights.get(flightKey) === flight) flights.delete(flightKey); }
+    try {
+      return answer(await flight.work);
+    } finally {
+      if (flights.get(flightKey) === flight) flights.delete(flightKey);
+    }
   };
 
   // Schedule and Live still capture and qualify current CODE and packet
@@ -151,7 +148,13 @@ function createCmsGetPublicPageHandler(deps = {}) {
   const readScheduledDecision = async ({ capture, read, path, rendererSha, method, target, pageStatus }) => {
     const schedules = require("./lib/no-build-page-schedule-reader");
     const identity = schedules.pageScheduleCaptureIdentity({ firestore, target, rendererSha, capture });
-    const requestKey = JSON.stringify([pageStatus ? "scheduled-page-status" : "scheduled-page", path, rendererSha, method, identity]);
+    const requestKey = JSON.stringify([
+      pageStatus ? "scheduled-page-status" : "scheduled-page",
+      path,
+      rendererSha,
+      method,
+      identity,
+    ]);
     const validator = await readPublicDecisionValidator(firestore);
     schedules.assertPageScheduleCapture({ firestore, target, rendererSha, capture });
     if (validator.cacheable) {
@@ -159,8 +162,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
       if (hit) return JSON.parse(gunzipSync(hit.gzip).toString("utf8"));
     }
     const result = await read();
-    if (validator.cacheable && ["page", "context-page"].includes(result.kind) &&
-        ["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId)) {
+    if (
+      validator.cacheable &&
+      ["page", "context-page"].includes(result.kind) &&
+      ["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId)
+    ) {
       decisionCache.set(requestKey, validator.key, JSON.stringify(result));
     }
     return result;
@@ -177,117 +183,256 @@ function createCmsGetPublicPageHandler(deps = {}) {
       if (req.body?.retained !== undefined) {
         if (deps.retainedReplies !== true) throw new Error("Retained replies are disabled");
         const feature = { "no-build-post-v1": "postChrome", "no-build-page-v1": "capabilities" }[req.body.mode];
-        return reply(req, res, await require("./lib/cms-reader-retained-request").retainedReaderReply({
-          firestore, body: req.body, feature, now: deps.now ?? Date.now }));
+        return reply(
+          req,
+          res,
+          await require("./lib/cms-reader-retained-request").retainedReaderReply({
+            firestore,
+            body: req.body,
+            feature,
+            now: deps.now ?? Date.now,
+          }),
+        );
       }
       if (req.body?.mode === "release-installed-consumers-v2") {
         require("./lib/public-release-pair").exact(req.body, ["mode", "nonce"]);
-        return reply(req, res, require("./lib/public-release-installed-consumers").installedPublicReleaseConsumers({ nonce: req.body.nonce }));
+        return reply(
+          req,
+          res,
+          require("./lib/public-release-installed-consumers").installedPublicReleaseConsumers({
+            nonce: req.body.nonce,
+          }),
+        );
       }
       if (req.body?.mode === "release-selector-v2") {
-        if (!(deps.releaseReadersEnabled ?? process.env.PUBLIC_RELEASE_READERS_ENABLED === "true")) throw new Error("Release readers are disabled");
+        if (!(deps.releaseReadersEnabled ?? process.env.PUBLIC_RELEASE_READERS_ENABLED === "true"))
+          throw new Error("Release readers are disabled");
         const environment = deps.target?.environment ?? process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production";
-        const result = await require("./lib/public-release-serving").readPublicReleaseSelector({ firestore, environment });
+        const result = await require("./lib/public-release-serving").readPublicReleaseSelector({
+          firestore,
+          environment,
+        });
         return reply(req, res, result);
       }
       if (req.body?.mode === "dataset-download-v1") {
-        if (Object.keys(req.body).length !== 2) throw Object.assign(new Error("Invalid dataset download request"), { invalidRequest: true });
-        return reply(req, res, await require("./lib/dataset-download-reader").readDatasetDownload({ firestore, request: req.body.request }));
+        if (Object.keys(req.body).length !== 2)
+          throw Object.assign(new Error("Invalid dataset download request"), { invalidRequest: true });
+        return reply(
+          req,
+          res,
+          await require("./lib/dataset-download-reader").readDatasetDownload({ firestore, request: req.body.request }),
+        );
       }
       if (req.body?.mode === "public-absence-v1") {
         const { path } = req.body;
-        if (typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path)) throw new Error("Invalid public absence request");
-        return reply(req, res, { absent: await require("./lib/public-absence").readPublicAbsence({ firestore, path }) });
+        if (typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path))
+          throw new Error("Invalid public absence request");
+        return reply(req, res, {
+          absent: await require("./lib/public-absence").readPublicAbsence({ firestore, path }),
+        });
       }
       if (req.body?.mode === "no-build-code-post-v1") {
         const { path, rendererSha, method = "GET" } = req.body;
-        if (typeof path !== "string" || path.length > 512 || !postSlugForPath(path) ||
-            !/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !["GET", "HEAD"].includes(method)) throw new Error("Invalid code Post request");
+        if (
+          typeof path !== "string" ||
+          path.length > 512 ||
+          !postSlugForPath(path) ||
+          !/^[a-f0-9]{40}$/.test(rendererSha ?? "") ||
+          !["GET", "HEAD"].includes(method)
+        )
+          throw new Error("Invalid code Post request");
         const read = async () => {
-          const result = await require("./lib/no-build-code-post-consumer").readCodePostConsumer({ firestore, path, rendererSha, log,
-            currentCodeRequest: deps.currentCodeRequest, target: require("./lib/no-build-page-target").pagePublicationTarget({ firestore, target: deps.target }) });
-          if (!contentLinkReadFits(result, 8 * 1024 * 1024, "published")) throw new Error("Code Post context is too large");
+          const result = await require("./lib/no-build-code-post-consumer").readCodePostConsumer({
+            firestore,
+            path,
+            rendererSha,
+            log,
+            currentCodeRequest: deps.currentCodeRequest,
+            target: require("./lib/no-build-page-target").pagePublicationTarget({ firestore, target: deps.target }),
+          });
+          if (!contentLinkReadFits(result, 8 * 1024 * 1024, "published"))
+            throw new Error("Code Post context is too large");
           return result;
         };
-        return await cachedDecision(req, res, JSON.stringify(["code-post", path, rendererSha, method]), read,
-          result => result.kind !== "code-post-unavailable");
+        return await cachedDecision(
+          req,
+          res,
+          JSON.stringify(["code-post", path, rendererSha, method]),
+          read,
+          (result) => result.kind !== "code-post-unavailable",
+        );
       }
       if (req.body?.mode === "no-build-page-v1") {
         const { path, rendererSha, method = "GET", scheduleProof = false, pageStatus = false } = req.body;
-        if (!["GET", "HEAD"].includes(method) || typeof pageStatus !== "boolean" ||
-            pageStatus && method !== "HEAD") throw new Error("Invalid public Page method");
+        if (!["GET", "HEAD"].includes(method) || typeof pageStatus !== "boolean" || (pageStatus && method !== "HEAD"))
+          throw new Error("Invalid public Page method");
         const target = require("./lib/no-build-page-target").pagePublicationTarget({ firestore, target: deps.target });
         const scheduleExport = require("./lib/no-build-page-schedule-reader").isPageScheduleExportPath(path);
-        if (typeof scheduleProof !== "boolean" || (scheduleProof && (target.environment !== "development" || !scheduleExport ||
-            method !== "GET")) || (scheduleExport && !/^[a-f0-9]{40}$/.test(rendererSha ?? ""))) {
+        if (
+          typeof scheduleProof !== "boolean" ||
+          (scheduleProof && (target.environment !== "development" || !scheduleExport || method !== "GET")) ||
+          (scheduleExport && !/^[a-f0-9]{40}$/.test(rendererSha ?? ""))
+        ) {
           throw new Error("Invalid Schedule proof request");
         }
         const read = async () => {
-          const result = await readNoBuildPageDecision({ firestore, path, rendererSha: scheduleProof ? undefined : rendererSha,
-            target, legacyStaffServing: true, pageStatus,
+          const result = await readNoBuildPageDecision({
+            firestore,
+            path,
+            rendererSha: scheduleProof ? undefined : rendererSha,
+            target,
+            legacyStaffServing: true,
+            pageStatus,
             currentCodeRequest: deps.currentCodeRequest,
-            ...(decisionCache ? { readScheduledDecision: ({ capture, read }) =>
-              readScheduledDecision({ capture, read, path, rendererSha, method, target, pageStatus }) } : {}) });
+            ...(decisionCache
+              ? {
+                  readScheduledDecision: ({ capture, read }) =>
+                    readScheduledDecision({ capture, read, path, rendererSha, method, target, pageStatus }),
+                }
+              : {}),
+          });
           const limit = result.kind === "schedule-export" ? 24 * 1024 * 1024 : 8 * 1024 * 1024;
-          if (!contentLinkReadFits(result, limit, result.published ? "published" : "renderContext")) throw new Error("Published Page read too large");
+          if (!contentLinkReadFits(result, limit, result.published ? "published" : "renderContext"))
+            throw new Error("Published Page read too large");
           return result;
         };
         // These routes qualify their schedule capture before any projection
         // cache hit. They never supply a lease for the Worker HTML cache.
         if (scheduleExport || ["/schedule/", "/live/"].includes(path)) return reply(req, res, await read());
-        return await cachedDecision(req, res, JSON.stringify([pageStatus ? "page-status" : "page", path, rendererSha, method]), read,
-          result => !["schedule-export", "schedule-unavailable"].includes(result.kind) &&
-            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId), true);
+        return await cachedDecision(
+          req,
+          res,
+          JSON.stringify([pageStatus ? "page-status" : "page", path, rendererSha, method]),
+          read,
+          (result) =>
+            !["schedule-export", "schedule-unavailable"].includes(result.kind) &&
+            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId),
+          true,
+        );
       }
       if (req.body?.mode === "no-build-post-v1") {
-        const { path, rendererSha, method = "GET", probe, withdrawalCatalog = false, withdrawnAddresses = false,
-          meaningWithdrawalSources = false, retainedAggregate = false } = req.body;
-        if (typeof path !== "string" || path.length > 512 || !path.startsWith("/") || /[%?#\\]/.test(path) ||
-            new URL(path, "https://njpbs.org").pathname !== path || !["GET", "HEAD"].includes(method) ||
-            !/^[a-f0-9]{40}$/.test(rendererSha ?? "")) throw invalidRequest("Invalid public Post request");
-        const { outputForPath, isBackgroundAssetPath, WITHDRAWN_ADDRESSES_HEADER } = require("./lib/post-background-outputs");
+        const {
+          path,
+          rendererSha,
+          method = "GET",
+          probe,
+          withdrawalCatalog = false,
+          withdrawnAddresses = false,
+          meaningWithdrawalSources = false,
+          retainedAggregate = false,
+        } = req.body;
+        if (
+          typeof path !== "string" ||
+          path.length > 512 ||
+          !path.startsWith("/") ||
+          /[%?#\\]/.test(path) ||
+          new URL(path, "https://njpbs.org").pathname !== path ||
+          !["GET", "HEAD"].includes(method) ||
+          !/^[a-f0-9]{40}$/.test(rendererSha ?? "")
+        )
+          throw invalidRequest("Invalid public Post request");
+        const {
+          outputForPath,
+          isBackgroundAssetPath,
+          WITHDRAWN_ADDRESSES_HEADER,
+        } = require("./lib/post-background-outputs");
         // Only detail and receipt reads repeat expensive Post authority reads.
         // Background bytes keep their own post-serve authority check.
-        if (!probe && (postSlugForPath(path) || ["/_publication.json", "/_content-status.json"].includes(path)) &&
-            !outputForPath(path) && !isBackgroundAssetPath(path)) {
+        if (
+          !probe &&
+          (postSlugForPath(path) || ["/_publication.json", "/_content-status.json"].includes(path)) &&
+          !outputForPath(path) &&
+          !isBackgroundAssetPath(path)
+        ) {
           // Both receipt paths read the same catalog, and a stored catalog has the same bytes for both.
           const decisionPath = postSlugForPath(path) ? path : "/_publication.json";
-          return await cachedDecision(req, res, JSON.stringify(["post", decisionPath, rendererSha, method]), async () => {
-            const result = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log });
-            if (result.kind === "background") throw new Error("Background output is outside the decision cache");
-            delete result.backgroundBucket;
-            if (!contentLinkReadFits(result, 2 * 1024 * 1024, "published")) throw new Error("Published read too large");
-            return result;
-          }, result => ["pass", "post", "alias", "gone", "receipts"].includes(result.kind), true);
+          return await cachedDecision(
+            req,
+            res,
+            JSON.stringify(["post", decisionPath, rendererSha, method]),
+            async () => {
+              const result = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
+                firestore,
+                path,
+                rendererSha,
+                probe,
+                log,
+              });
+              if (result.kind === "background") throw new Error("Background output is outside the decision cache");
+              delete result.backgroundBucket;
+              if (!contentLinkReadFits(result, 2 * 1024 * 1024, "published"))
+                throw new Error("Published read too large");
+              return result;
+            },
+            (result) => ["pass", "post", "alias", "gone", "receipts"].includes(result.kind),
+            true,
+          );
         }
-        const result = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log });
+        const result = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
+          firestore,
+          path,
+          rendererSha,
+          probe,
+          log,
+        });
         if (result.kind === "background") {
           const identity = result.context ?? result.catalog ?? result.receipt;
-          const owner = createPostBackgroundOutputs({ firestore, enabled: true, accepting: false,
-            postIds: [], contentApiEnabled: true,
+          const owner = createPostBackgroundOutputs({
+            firestore,
+            enabled: true,
+            accepting: false,
+            postIds: [],
+            contentApiEnabled: true,
             artifacts: deps.backgroundArtifacts ?? createPostBackgroundStorage(result.backgroundBucket, app),
-            readContextInTransaction: transaction => readPublicBackgroundContextInTransaction(transaction, firestore) });
-          const recordAuthority = result.record?.visible ? { path, family: result.record.family,
-            contextRevision: result.record.contextRevision, rendererSha: result.context.rendererSha } : undefined;
-          const response = result.record?.visible === false ? new Response(null, { status: 410, headers: { "cache-control": "no-store",
-            "x-njpbs-background-renderer-sha": result.context.rendererSha,
-            "x-njpbs-background-context-sha256": result.context.contextDigest } })
-            : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), {
-              withdrawalCatalog: withdrawalCatalog === true, withdrawnAddresses: withdrawnAddresses === true,
-              meaningWithdrawalSources: meaningWithdrawalSources === true, retainedAggregate: retainedAggregate === true, recordAuthority,
-            });
+            readContextInTransaction: (transaction) => readPublicBackgroundContextInTransaction(transaction, firestore),
+          });
+          const recordAuthority = result.record?.visible
+            ? {
+                path,
+                family: result.record.family,
+                contextRevision: result.record.contextRevision,
+                rendererSha: result.context.rendererSha,
+              }
+            : undefined;
+          const response =
+            result.record?.visible === false
+              ? new Response(null, {
+                  status: 410,
+                  headers: {
+                    "cache-control": "no-store",
+                    "x-njpbs-background-renderer-sha": result.context.rendererSha,
+                    "x-njpbs-background-context-sha256": result.context.contextDigest,
+                  },
+                })
+              : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), {
+                  withdrawalCatalog: withdrawalCatalog === true,
+                  withdrawnAddresses: withdrawnAddresses === true,
+                  meaningWithdrawalSources: meaningWithdrawalSources === true,
+                  retainedAggregate: retainedAggregate === true,
+                  recordAuthority,
+                });
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           let live = null;
           if (result.record?.visible) {
             // A fenced owner (release rebuild, expired withdrawal) answers 503. That is not an
             // ordering fault; report it as itself (#1095: 23 owner 503s logged as "predates").
-            if (response.status !== 200) throw new Error(`Record output is unavailable (owner status ${response.status})`);
+            if (response.status !== 200)
+              throw new Error(`Record output is unavailable (owner status ${response.status})`);
             const preparedRevision = Number(response.headers.get("x-njpbs-background-context-revision"));
-            if (!Number.isSafeInteger(preparedRevision) || preparedRevision < result.record.contextRevision ||
-                publicContextDigest(preparedRevision) !== response.headers.get("x-njpbs-background-context-sha256")) {
+            if (
+              !Number.isSafeInteger(preparedRevision) ||
+              preparedRevision < result.record.contextRevision ||
+              publicContextDigest(preparedRevision) !== response.headers.get("x-njpbs-background-context-sha256")
+            ) {
               // The accepted Program can be rendered from its own snapshot until the full build catches up (#1097).
-              live = await require("./lib/no-build-record-live").readLiveProgram({ firestore, owner, record: result.record, rendererSha, log });
+              live = await require("./lib/no-build-record-live").readLiveProgram({
+                firestore,
+                owner,
+                record: result.record,
+                rendererSha,
+                log,
+              });
               if (!live) throw new Error("Record output predates its accepted source");
             }
           }
@@ -296,8 +441,14 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // An aggregate catalog reply compares only its admission revision, so
           // the check reads that authority, not every Post again (#1140).
           const authorityOnly = !result.context && !postSlugForPath(path);
-          const current = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log,
-            ...(authorityOnly ? { authorityOnly } : {}) });
+          const current = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({
+            firestore,
+            path,
+            rendererSha,
+            probe,
+            log,
+            ...(authorityOnly ? { authorityOnly } : {}),
+          });
           const currentIdentity = current.context ?? current.catalog ?? current.receipt;
           const identityField = result.context ? "contextDigest" : "admissionRevision";
           // Sealed bytes have their own receipt/freshness check in owner.serve.
@@ -306,34 +457,62 @@ function createCmsGetPublicPageHandler(deps = {}) {
           const sameAuthority = result.aggregateAuthority
             ? isDeepStrictEqual(current.aggregateAuthority, result.aggregateAuthority)
             : currentIdentity?.[identityField] === identity[identityField];
-          if (current.kind !== "background" || !sameAuthority ||
-              Boolean(current.context) !== Boolean(result.context) || current.backgroundBucket !== result.backgroundBucket ||
-              JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null)) throw new Error("Background admission changed");
+          if (
+            current.kind !== "background" ||
+            !sameAuthority ||
+            Boolean(current.context) !== Boolean(result.context) ||
+            current.backgroundBucket !== result.backgroundBucket ||
+            JSON.stringify(current.record ?? null) !== JSON.stringify(result.record ?? null)
+          )
+            throw new Error("Background admission changed");
           // A manifest reference is only an asset candidate. After every eligible
           // family declines the path, retain the original static asset route.
           if (isBackgroundAssetPath(path) && response.status === 404) return reply(req, res, { kind: "pass" });
           const environment = process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production";
           // The documented local emulator uses the production-shaped cache contract.
           // Never normalize a real project's invalid target into production.
-          const localEmulator = environment === "emulator" && /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "") &&
+          const localEmulator =
+            environment === "emulator" &&
+            /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "") &&
             /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "");
           const target = publicationTarget(localEmulator ? "production" : environment);
           if (live && !contentLinkReadFits(live, 2 * 1024 * 1024)) throw new Error("Published Program read too large");
           const withdrawn = response.headers.get(WITHDRAWN_ADDRESSES_HEADER);
           response.headers.delete(WITHDRAWN_ADDRESSES_HEADER);
-          return reply(req, res, { ...(live ? { kind: "record", published: live } : { kind: "background", bytes: bytes.toString("base64"),
-            ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}) }),
+          return reply(req, res, {
+            ...(live
+              ? { kind: "record", published: live }
+              : {
+                  kind: "background",
+                  bytes: bytes.toString("base64"),
+                  ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}),
+                }),
             status: response.status,
             // The key-art files stop with the prepared output, so a live reply keeps its deadline.
-            headers: { ...Object.fromEntries([...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at")),
-              ...(result.record ? { "x-njpbs-record-id": result.record.documentId, "x-njpbs-record-family": result.record.family,
-                "x-njpbs-publication-operation": result.record.operationId, "x-njpbs-source-version": String(result.record.sourceVersion),
-                "x-njpbs-record-generation": String(result.record.generation), "x-njpbs-snapshot-sha256": result.record.snapshotDigest,
-                "x-njpbs-record-visible": String(result.record.visible) } : {}),
-              ...(result.context ? { "x-njpbs-public-context-revision": String(identity.contextRevision),
-                "x-njpbs-admission-revision": String(identity.contextRevision) } :
-                { "x-njpbs-admission-revision": String(identity.admissionRevision) }),
-              "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background") } });
+            headers: {
+              ...Object.fromEntries(
+                [...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at"),
+              ),
+              ...(result.record
+                ? {
+                    "x-njpbs-record-id": result.record.documentId,
+                    "x-njpbs-record-family": result.record.family,
+                    "x-njpbs-publication-operation": result.record.operationId,
+                    "x-njpbs-source-version": String(result.record.sourceVersion),
+                    "x-njpbs-record-generation": String(result.record.generation),
+                    "x-njpbs-snapshot-sha256": result.record.snapshotDigest,
+                    "x-njpbs-record-visible": String(result.record.visible),
+                  }
+                : {}),
+              ...(result.context
+                ? {
+                    "x-njpbs-public-context-revision": String(identity.contextRevision),
+                    "x-njpbs-admission-revision": String(identity.contextRevision),
+                  }
+                : { "x-njpbs-admission-revision": String(identity.admissionRevision) }),
+              "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background"),
+            },
+          });
         }
         delete result.backgroundBucket;
         if (!contentLinkReadFits(result, 2 * 1024 * 1024, "published")) throw new Error("Published read too large");
@@ -349,12 +528,16 @@ function createCmsGetPublicPageHandler(deps = {}) {
       if (res.headersSent) return;
       if (req.body?.mode === "no-build-page-v1" && ["schedule", "live"].includes(error.pageScheduleId)) {
         log.warn?.("Page schedule qualification refused", { path: req.body.path, pageId: error.pageScheduleId, error });
-        return res.status(200).json({ kind: "schedule-unavailable", path: req.body.path, pageId: error.pageScheduleId });
+        return res
+          .status(200)
+          .json({ kind: "schedule-unavailable", path: req.body.path, pageId: error.pageScheduleId });
       }
       const status =
         error instanceof PublicContentProjectionError && error.status === 404
           ? 404
-          : error?.invalidRequest === true ? 400 : 503;
+          : error?.invalidRequest === true
+            ? 400
+            : 503;
       // A malformed request (for example a crawler path with template text) is
       // the caller's fault. It is logged as a warning, not as a reader failure.
       log[status === 400 && log.warn ? "warn" : "error"]("cmsGetPublicPage failed", {
@@ -365,14 +548,17 @@ function createCmsGetPublicPageHandler(deps = {}) {
         errorMessage: error?.message ?? String(error),
         errorClass: error?.constructor?.name ?? typeof error,
         errorCode: ["string", "number"].includes(typeof (error?.readerCode ?? error?.code))
-          ? error.readerCode ?? error.code : null,
+          ? (error.readerCode ?? error.code)
+          : null,
         errorStatus: typeof error?.status === "number" ? error.status : null,
       });
       res.status(status).json({
         error:
           status === 404
             ? "Public page not found"
-            : status === 400 ? "Invalid public content request" : "Public content is unavailable",
+            : status === 400
+              ? "Invalid public content request"
+              : "Public content is unavailable",
       });
     }
   };

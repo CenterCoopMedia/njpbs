@@ -52,11 +52,7 @@ function signInAuditDocumentId({ uid, authTime } = {}) {
 // Firestore's ALREADY_EXISTS is code 6 over gRPC and a string code through the
 // admin SDK's error wrapper, depending on which layer surfaces it.
 function isAlreadyExists(error) {
-  return (
-    error?.code === 6 ||
-    error?.code === "already-exists" ||
-    /already exists/i.test(error?.message ?? "")
-  );
+  return error?.code === 6 || error?.code === "already-exists" || /already exists/i.test(error?.message ?? "");
 }
 
 function trimmedString(value) {
@@ -67,9 +63,7 @@ function dateFrom(value) {
   if (value instanceof Date && Number.isFinite(value.getTime())) return value;
   if (value && typeof value.toDate === "function") {
     const converted = value.toDate();
-    return converted instanceof Date && Number.isFinite(converted.getTime())
-      ? converted
-      : null;
+    return converted instanceof Date && Number.isFinite(converted.getTime()) ? converted : null;
   }
   return null;
 }
@@ -150,13 +144,9 @@ async function recordStaffSignIn({
   const cooldownMs = REFUSED_COOLDOWN_HOURS * 60 * 60 * 1000;
   try {
     return await firestore.runTransaction(async (transaction) => {
-      const snapshots = await Promise.all(
-        cooldownIds.map((id) => transaction.get(cooldownCol.doc(id))),
-      );
+      const snapshots = await Promise.all(cooldownIds.map((id) => transaction.get(cooldownCol.doc(id))));
       for (const snapshot of snapshots) {
-        const lastRefusedAt = dateFrom(
-          snapshot.exists ? snapshot.data()?.lastRefusedAt : null,
-        );
+        const lastRefusedAt = dateFrom(snapshot.exists ? snapshot.data()?.lastRefusedAt : null);
         if (lastRefusedAt && lastRefusedAt.getTime() + cooldownMs > at.getTime()) {
           return { recorded: false, reason: "cooldown" };
         }

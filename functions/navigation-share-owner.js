@@ -17,7 +17,8 @@ async function removeOwnerShares(event) {
   const fraction = event.time.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1] ?? "";
   const removedAt = new Timestamp(seconds, Number(fraction.padEnd(9, "0")));
   const ownerRef = db.collection("users").doc(event.params.uid);
-  const shares = db.collection("navigationShares")
+  const shares = db
+    .collection("navigationShares")
     .where("ownerUid", "==", event.params.uid)
     .where("status", "==", "active");
 

@@ -4,7 +4,11 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { digest, runMetadataBatch } = require("./lib/metadata-batch");
 const { parseMetadataBatchRequest } = require("./lib/source-media-upload-contract");
 const {
-  commonOptions, makeHandler, sourceMetadataAsset, SourceUploadError, writeSourceMetadata,
+  commonOptions,
+  makeHandler,
+  sourceMetadataAsset,
+  SourceUploadError,
+  writeSourceMetadata,
 } = require("./source-media-uploads");
 
 const COLLECTION = "mediaSourceMetadataBatches";
@@ -16,8 +20,8 @@ function videoStore({ actor, adminLogEntryFn, firestore, source, nowFn }) {
     changed: () => new SourceUploadError(409, "The video batch changed. Inspect the latest batch before continuing."),
     notInBatch: () => new SourceUploadError(404, "Video is not in this batch"),
     async readAssets(transaction, ids) {
-      const snapshots = await transaction.getAll(...ids.map(id => assetsRef.doc(id)));
-      return new Map(snapshots.map(snapshot => [snapshot.id, sourceMetadataAsset(snapshot, source)]));
+      const snapshots = await transaction.getAll(...ids.map((id) => assetsRef.doc(id)));
+      return new Map(snapshots.map((snapshot) => [snapshot.id, sourceMetadataAsset(snapshot, source)]));
     },
     async prepareItem(transaction, item, patch) {
       const ref = assetsRef.doc(item.assetId);
@@ -27,7 +31,8 @@ function videoStore({ actor, adminLogEntryFn, firestore, source, nowFn }) {
       return {
         status: "saved",
         savedVersion: current.version + 1,
-        write: () => writeSourceMetadata({ transaction, firestore, ref, current, patch, actor, adminLogEntryFn, now: nowFn() }),
+        write: () =>
+          writeSourceMetadata({ transaction, firestore, ref, current, patch, actor, adminLogEntryFn, now: nowFn() }),
       };
     },
   };
@@ -40,13 +45,16 @@ function runVideoMetadataBatch(args) {
 }
 
 function createCmsSourceMediaMetadataBatchHandler(deps) {
-  return makeHandler({
-    maxBytes: MAX_BATCH_BYTES,
-    parse: parseMetadataBatchRequest,
-    operation: "metadata",
-    run: runVideoMetadataBatch,
-    usesUploader: false,
-  }, deps);
+  return makeHandler(
+    {
+      maxBytes: MAX_BATCH_BYTES,
+      parse: parseMetadataBatchRequest,
+      operation: "metadata",
+      run: runVideoMetadataBatch,
+      usesUploader: false,
+    },
+    deps,
+  );
 }
 
 const cmsSourceMediaMetadataBatch = cmsOnRequest(commonOptions, createCmsSourceMediaMetadataBatchHandler());

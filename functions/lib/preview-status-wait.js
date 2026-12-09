@@ -31,25 +31,41 @@ function waitForPreviewStatus({ queueRef, req, res, waitMs, inspect, now = Date.
     req.once?.("aborted", cancelled);
     res.once?.("close", cancelled);
     res.once?.("finish", cancelled);
-    if (req.aborted || res.destroyed) { cancelled(); return; }
+    if (req.aborted || res.destroyed) {
+      cancelled();
+      return;
+    }
     timer = setTimeout(timeout, waitMs);
     try {
-      unsubscribe = queueRef.onSnapshot(snapshot => {
-        if (settled) return;
-        latest = snapshot;
-        try {
-          const documentDeadline = inspect(snapshot);
-          if (documentDeadline === null) { settle(); return; }
-          const remaining = Math.min(deadline, documentDeadline) - Number(now());
-          if (remaining <= 0) { settle(); return; }
-          delayed = true;
-          clearTimeout(timer);
-          timer = setTimeout(timeout, remaining);
-        } catch { settle(new Error("Preview status wait unavailable")); }
-      }, () => settle(new Error("Preview status wait unavailable")));
+      unsubscribe = queueRef.onSnapshot(
+        (snapshot) => {
+          if (settled) return;
+          latest = snapshot;
+          try {
+            const documentDeadline = inspect(snapshot);
+            if (documentDeadline === null) {
+              settle();
+              return;
+            }
+            const remaining = Math.min(deadline, documentDeadline) - Number(now());
+            if (remaining <= 0) {
+              settle();
+              return;
+            }
+            delayed = true;
+            clearTimeout(timer);
+            timer = setTimeout(timeout, remaining);
+          } catch {
+            settle(new Error("Preview status wait unavailable"));
+          }
+        },
+        () => settle(new Error("Preview status wait unavailable")),
+      );
       // A synchronous snapshot/error callback may settle before registration returns.
       if (settled) unsubscribe();
-    } catch { settle(new Error("Preview status wait unavailable")); }
+    } catch {
+      settle(new Error("Preview status wait unavailable"));
+    }
   });
 }
 

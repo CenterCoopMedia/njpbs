@@ -26,9 +26,9 @@ function sameTimestamp(left, right) {
   const rightParts = timestampParts(right);
   return Boolean(
     leftParts &&
-      rightParts &&
-      leftParts.seconds === rightParts.seconds &&
-      leftParts.nanoseconds === rightParts.nanoseconds,
+    rightParts &&
+    leftParts.seconds === rightParts.seconds &&
+    leftParts.nanoseconds === rightParts.nanoseconds,
   );
 }
 
@@ -44,21 +44,14 @@ function queueArtifactBuild(batch) {
 function sameQueueArtifactBuild(left, right) {
   return Boolean(
     left &&
-      left.buildBatchId === right.buildBatchId &&
-      left.generation === right.generation &&
-      left.commitSha === right.commitSha &&
-      sameTimestamp(left.cutoffAt, right.cutoffAt),
+    left.buildBatchId === right.buildBatchId &&
+    left.generation === right.generation &&
+    left.commitSha === right.commitSha &&
+    sameTimestamp(left.cutoffAt, right.cutoffAt),
   );
 }
 
-async function reserveCmsPublishArtifact({
-  firestore,
-  queueId,
-  buildBatchId = queueId,
-  commitSha,
-  runtime,
-  target,
-}) {
+async function reserveCmsPublishArtifact({ firestore, queueId, buildBatchId = queueId, commitSha, runtime, target }) {
   const queueRef = firestore.collection("cmsPublishQueue").doc(queueId);
   const initialQueue = await queueRef.get();
   if (!initialQueue.exists) {
@@ -68,19 +61,18 @@ async function reserveCmsPublishArtifact({
   assertRuntimeSource(executor, commitSha);
   assertPublicationOwner(initialQueue.data(), executor);
   if (initialQueue.data().status === "success") return null;
-  if (![
-    "pending",
-    "publishing",
-    "public_unconfirmed",
-    "failed",
-    "cancelled",
-  ].includes(initialQueue.data().status)) {
-    throw new Error(
-      `Publish queue ${queueId} is already ${String(initialQueue.data().status)}`,
-    );
+  if (!["pending", "publishing", "public_unconfirmed", "failed", "cancelled"].includes(initialQueue.data().status)) {
+    throw new Error(`Publish queue ${queueId} is already ${String(initialQueue.data().status)}`);
   }
 
-  const { batch } = await reservePublicBuildBatch({ firestore, buildBatchId, commitSha, staticPostQueueId: queueId, runtime, target });
+  const { batch } = await reservePublicBuildBatch({
+    firestore,
+    buildBatchId,
+    commitSha,
+    staticPostQueueId: queueId,
+    runtime,
+    target,
+  });
   const artifactBuild = queueArtifactBuild(batch);
 
   const result = await firestore.runTransaction(async (transaction) => {
@@ -91,13 +83,7 @@ async function reserveCmsPublishArtifact({
     const queue = snapshot.data();
     assertPublicationOwner(queue, executor);
     if (queue.status === "success") return "settled";
-    if (![
-      "pending",
-      "publishing",
-      "public_unconfirmed",
-      "failed",
-      "cancelled",
-    ].includes(queue.status)) {
+    if (!["pending", "publishing", "public_unconfirmed", "failed", "cancelled"].includes(queue.status)) {
       throw new Error(`Publish queue ${queueId} is already ${String(queue.status)}`);
     }
     if (queue.artifactBuild !== undefined) {
@@ -190,11 +176,10 @@ function queueIncludesArtifact(queue, receipt) {
   const requested = Array.isArray(queue.changes) ? queue.changes : [];
   const addressed = addressedPublishChanges(requested);
   if (addressed.length !== requested.length) return false;
-  return addressed.every(
-    (change) =>
-      change.operation === "withdraw"
-        ? !versionsByCollection.get(change.collection).has(change.id)
-        : versionsByCollection.get(change.collection)?.get(change.id) === change.sourceVersion,
+  return addressed.every((change) =>
+    change.operation === "withdraw"
+      ? !versionsByCollection.get(change.collection).has(change.id)
+      : versionsByCollection.get(change.collection)?.get(change.id) === change.sourceVersion,
   );
 }
 

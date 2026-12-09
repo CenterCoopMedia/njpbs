@@ -15,12 +15,7 @@ function timestampToMillis(value) {
       const millis = value.toMillis();
       return Number.isFinite(millis) ? millis : null;
     }
-    const date =
-      value && typeof value.toDate === "function"
-        ? value.toDate()
-        : value instanceof Date
-          ? value
-          : null;
+    const date = value && typeof value.toDate === "function" ? value.toDate() : value instanceof Date ? value : null;
     const millis = date?.getTime();
     return Number.isFinite(millis) ? millis : null;
   } catch {
@@ -37,8 +32,7 @@ function previewExpiryMillis(data) {
 
 function validPreviewTarget(collection, id) {
   if (collection === "cmsPages") return Boolean(publicPageDefinition(id));
-  return collection === "cmsPosts" && typeof id === "string" &&
-    /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id);
+  return collection === "cmsPosts" && typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id);
 }
 
 function previewContentKey(collection, id) {

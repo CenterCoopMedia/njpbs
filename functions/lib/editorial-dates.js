@@ -22,11 +22,7 @@ const { parsePublishInstant } = require("./publish-instant");
 
 const STATION_TIME_ZONE = "America/New_York";
 
-const EDITORIAL_DATE_SOURCES = Object.freeze([
-  "firstPublish",
-  "backdated",
-  "legacy",
-]);
+const EDITORIAL_DATE_SOURCES = Object.freeze(["firstPublish", "backdated", "legacy"]);
 
 /** Server-owned date fields a client may never write directly. */
 const SERVER_MANAGED_EDITORIAL_DATE_FIELDS = Object.freeze([
@@ -38,11 +34,7 @@ const SERVER_MANAGED_EDITORIAL_DATE_FIELDS = Object.freeze([
 ]);
 
 /** Date fields an editor submits with a save. */
-const EDITOR_EDITORIAL_DATE_FIELDS = Object.freeze([
-  "date",
-  "recordMeaningfulUpdate",
-  "showUpdatedDate",
-]);
+const EDITOR_EDITORIAL_DATE_FIELDS = Object.freeze(["date", "recordMeaningfulUpdate", "showUpdatedDate"]);
 
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
 

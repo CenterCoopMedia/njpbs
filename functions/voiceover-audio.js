@@ -9,11 +9,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { isAudioReadAdmitted, mayUseMedia } = require("./lib/media-access");
 const { R2VoiceoverStorage } = require("./lib/r2-voiceover");
-const {
-  VoiceoverError,
-  parseAudioRequest,
-  requireAdmittedStaff,
-} = require("./lib/voiceover-review");
+const { VoiceoverError, parseAudioRequest, requireAdmittedStaff } = require("./lib/voiceover-review");
 const {
   SHA256_PATTERN,
   VOICEOVER_MEDIA_PREFIX,
@@ -41,9 +37,12 @@ function configuredStorage() {
 }
 
 async function sendAudio({ audio, metadata, takeId, res }) {
-  if (!audio?.body || audio.contentType !== "audio/wav" ||
-      audio.contentLength !== metadata.sizeBytes ||
-      audio.metadata?.sha256 !== metadata.contentHash) {
+  if (
+    !audio?.body ||
+    audio.contentType !== "audio/wav" ||
+    audio.contentLength !== metadata.sizeBytes ||
+    audio.metadata?.sha256 !== metadata.contentHash
+  ) {
     throw new VoiceoverError(503, "The voiceover audio is unavailable.");
   }
   res.status(200);
@@ -75,16 +74,14 @@ function createCmsGetVoiceoverAudioHandler({
       requireAdmittedStaff(user);
       const request = parseAudioRequest(req.body);
       const assetId = request.assetId ?? `${VOICEOVER_MEDIA_PREFIX}${request.takeId}`;
-      const assetSnapshot = await firestore
-        .collection("media_assets")
-        .doc(assetId)
-        .get();
+      const assetSnapshot = await firestore.collection("media_assets").doc(assetId).get();
       const stored = assetSnapshot.exists ? assetSnapshot.data() : null;
-      if (!stored || stored.lifecycle !== "active" ||
-          !mayUseMedia(
-            user.principal, stored.category, stored.kind, isAudioReadAdmitted(user),
-          ) ||
-          !projectVoiceoverMedia(stored)) {
+      if (
+        !stored ||
+        stored.lifecycle !== "active" ||
+        !mayUseMedia(user.principal, stored.category, stored.kind, isAudioReadAdmitted(user)) ||
+        !projectVoiceoverMedia(stored)
+      ) {
         throw new VoiceoverError(404, "This voiceover take is unavailable.");
       }
       const metadata = voiceoverMediaLocator(assetId, stored);
@@ -105,9 +102,7 @@ function createCmsGetVoiceoverAudioHandler({
       const status = Number.isInteger(error?.status) ? error.status : 500;
       if (status >= 500) log.error("cmsGetVoiceoverAudio failed", error);
       res.status(status).json({
-        error: status >= 500
-          ? "The voiceover audio is unavailable. Try again."
-          : error.message,
+        error: status >= 500 ? "The voiceover audio is unavailable. Try again." : error.message,
       });
     }
   };

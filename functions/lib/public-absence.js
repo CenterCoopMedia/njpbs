@@ -11,23 +11,32 @@ const { publiclyVisible } = require("./public-video-references");
  * changes the content record, so this answer never waits for a later job. It
  * does not depend on the release, the renderer or any other public content. */
 async function readPublicAbsence({ firestore, path }) {
-  return firestore.runTransaction(async transaction => {
-    const withdrawn = async (collection, ids) => {
-      const rows = await Promise.all(ids.map(id => transaction.get(firestore.doc(`${collection}/${id}`))));
-      return rows.length > 0 && !rows.some(row => publiclyVisible(row.data()));
-    };
-    const slug = postSlugForPath(path);
-    if (slug) {
-      const owners = await findNoBuildPostOwnersForSlug({ firestore, transaction, slug });
-      return withdrawn("cmsPosts", owners.filter(owner => owner.state.operationId).map(owner => owner.state.postId));
-    }
-    if (recordFamilyForPath(path)) {
-      const claim = (await transaction.get(recordRouteRef(firestore, path))).data();
-      return withdrawn("cmsPosts", claim ? [claim.documentId] : []);
-    }
-    const owners = await listNoBuildPageOwners({ firestore, transaction, path });
-    return withdrawn("cmsPages", owners.map(owner => owner.state.pageId));
-  }, { readOnly: true });
+  return firestore.runTransaction(
+    async (transaction) => {
+      const withdrawn = async (collection, ids) => {
+        const rows = await Promise.all(ids.map((id) => transaction.get(firestore.doc(`${collection}/${id}`))));
+        return rows.length > 0 && !rows.some((row) => publiclyVisible(row.data()));
+      };
+      const slug = postSlugForPath(path);
+      if (slug) {
+        const owners = await findNoBuildPostOwnersForSlug({ firestore, transaction, slug });
+        return withdrawn(
+          "cmsPosts",
+          owners.filter((owner) => owner.state.operationId).map((owner) => owner.state.postId),
+        );
+      }
+      if (recordFamilyForPath(path)) {
+        const claim = (await transaction.get(recordRouteRef(firestore, path))).data();
+        return withdrawn("cmsPosts", claim ? [claim.documentId] : []);
+      }
+      const owners = await listNoBuildPageOwners({ firestore, transaction, path });
+      return withdrawn(
+        "cmsPages",
+        owners.map((owner) => owner.state.pageId),
+      );
+    },
+    { readOnly: true },
+  );
 }
 
 module.exports = { readPublicAbsence };

@@ -4,8 +4,10 @@ const { isDeepStrictEqual } = require("node:util");
 const { SERVER_MANAGED_CONTENT_FIELDS } = require("./content-document-contract");
 
 const ignored = new Set([
-  ...SERVER_MANAGED_CONTENT_FIELDS.filter(field => !["slug", "unassignedDraft"].includes(field)),
-  "status", "publishAt", "scheduledPublishFailure",
+  ...SERVER_MANAGED_CONTENT_FIELDS.filter((field) => !["slug", "unassignedDraft"].includes(field)),
+  "status",
+  "publishAt",
+  "scheduledPublishFailure",
 ]);
 
 function contentVersion(document) {
@@ -17,9 +19,9 @@ function contentVersion(document) {
 // Editorial versions count content changes. Transaction versions still guard
 // every write, including assignment and workflow changes.
 function authoredContent(document) {
-  return Object.fromEntries(Object.entries(document ?? {}).filter(
-    ([key, value]) => !ignored.has(key) && value !== undefined,
-  ));
+  return Object.fromEntries(
+    Object.entries(document ?? {}).filter(([key, value]) => !ignored.has(key) && value !== undefined),
+  );
 }
 
 function hasContentChanges(before, after) {

@@ -1,6 +1,5 @@
 "use strict";
 
-
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 
 const { contentVersion } = require("./lib/content-version");
@@ -31,11 +30,7 @@ async function requireContentDeletion(req) {
   }
   return actor;
 }
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  versionHistoryEntry,
-} = require("./lib/audit");
+const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
 const { CONTENT_LIBRARY_PAGE_SIZE, RECORD_KINDS } = require("./lib/content-library");
 const { mediaUsageDocument } = require("./lib/media-usage");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
@@ -66,14 +61,22 @@ function archiveRefusalMessage(error) {
     if (error.message === WITHDRAWAL_REPAIR_MESSAGE) return WITHDRAWAL_REPAIR_MESSAGE;
     return error.message === DISABLED_MESSAGE ? DISABLED_MESSAGE : undefined;
   }
-  if (error?.code === "serializer_publication_control_invalid") return "Publication control is unavailable. Try again later.";
+  if (error?.code === "serializer_publication_control_invalid")
+    return "Publication control is unavailable. Try again later.";
   if (error instanceof CmsPublicationRuntimeControlError) {
     return error.message === "CMS publication is paused for a serializer handoff"
-      ? error.message : "Publishing is unavailable. Try again later or ask an administrator.";
+      ? error.message
+      : "Publishing is unavailable. Try again later or ask an administrator.";
   }
-  if (error?.status === 409 && PUBLICATION_REFUSAL_CODES.has(error.code) &&
-      typeof error.message === "string" && error.message.length > 0 && error.message.length <= 1_000 &&
-      !/[\r\n]/.test(error.message)) return error.message;
+  if (
+    error?.status === 409 &&
+    PUBLICATION_REFUSAL_CODES.has(error.code) &&
+    typeof error.message === "string" &&
+    error.message.length > 0 &&
+    error.message.length <= 1_000 &&
+    !/[\r\n]/.test(error.message)
+  )
+    return error.message;
   return undefined;
 }
 
@@ -81,19 +84,16 @@ function safeFailureCode(error) {
   if (Number.isInteger(error?.code) && error.code >= 0 && error.code <= 16) return error.code;
   if (error instanceof BulkArchivePublicationRefusal) return "bulk_archive_publication_refusal";
   if (error instanceof CmsPublicationRuntimeControlError) return "cms_publication_runtime_control";
-  if (["serializer_publication_control_invalid", "serializer_publication_unavailable"].includes(error?.code) ||
-      PUBLICATION_REFUSAL_CODES.has(error?.code)) return error.code;
+  if (
+    ["serializer_publication_control_invalid", "serializer_publication_unavailable"].includes(error?.code) ||
+    PUBLICATION_REFUSAL_CODES.has(error?.code)
+  )
+    return error.code;
   return "unknown";
 }
 
 const MAX_RECORD_ID_BYTES = 1_500;
-const OUTCOME_STATUSES = Object.freeze([
-  "archived",
-  "already_archived",
-  "conflict",
-  "missing",
-  "failed",
-]);
+const OUTCOME_STATUSES = Object.freeze(["archived", "already_archived", "conflict", "missing", "failed"]);
 
 function getClientIp(req) {
   return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
@@ -174,23 +174,15 @@ function createCmsBulkArchiveHandler(deps = {}) {
         try {
           const outcome = await firestore.runTransaction(async (tx) => {
             const ref = firestore.collection("cmsPosts").doc(item.id);
-            const [actorSnapshot, snapshot] = await Promise.all([
-              tx.get(actorRef),
-              tx.get(ref),
-            ]);
+            const [actorSnapshot, snapshot] = await Promise.all([tx.get(actorRef), tx.get(ref)]);
             const actor = actorSnapshot.exists ? actorSnapshot.data() : null;
-            if (
-              !hasCapability(await principalFromStoredUserDoc(firestore, user.uid, actor, tx), "content.delete")
-            ) {
+            if (!hasCapability(await principalFromStoredUserDoc(firestore, user.uid, actor, tx), "content.delete")) {
               throw new ForbiddenError("Content deletion access is required");
             }
             if (!snapshot.exists) return { id: item.id, status: "missing" };
 
             const stored = snapshot.data();
-            if (
-              stored?.deleted === true ||
-              !RECORD_KINDS.includes(stored?.type)
-            ) {
+            if (stored?.deleted === true || !RECORD_KINDS.includes(stored?.type)) {
               return { id: item.id, status: "missing" };
             }
             // The request version is already a positive safe integer. Make the corresponding
@@ -220,25 +212,41 @@ function createCmsBulkArchiveHandler(deps = {}) {
               version: stored.version + 1,
               contentVersion: contentVersion(stored),
             };
-            let withdrawalVersion = Number.isSafeInteger(stored.published?.sourceVersion) &&
-              stored.published.sourceVersion > 0 ? stored.published.sourceVersion : null;
+            let withdrawalVersion =
+              Number.isSafeInteger(stored.published?.sourceVersion) && stored.published.sourceVersion > 0
+                ? stored.published.sourceVersion
+                : null;
             let publication;
             if (withdrawalVersion && stored.publiclyVisible === false) {
               // A retained snapshot is not evidence that it is still public.
               // Preserve a confirmed removal or the exact queue already doing it.
               if (!stored.publishBuildPending && stored.publicSourceVersion === null) {
                 withdrawalVersion = null;
-              } else if (typeof stored.publishBuildQueueId === "string" &&
-                  stored.publishBuildQueueId && !stored.publishBuildQueueId.includes("/")) {
+              } else if (
+                typeof stored.publishBuildQueueId === "string" &&
+                stored.publishBuildQueueId &&
+                !stored.publishBuildQueueId.includes("/")
+              ) {
                 const queue = await tx.get(firestore.collection("cmsPublishQueue").doc(stored.publishBuildQueueId));
                 const active = queue.exists && ["reserved", "pending", "publishing"].includes(queue.data().status);
                 const retainedRecord = ["program", "event"].includes(stored.type)
-                  ? await require("./lib/no-build-record-publication").readRecordPublication({ firestore, transaction: tx,
-                    operationId: stored.publishBuildQueueId, document: stored }) : null;
-                const ownsRemoval = retainedRecord ? !retainedRecord.state.visible && retainedRecord.publication.status === "pending"
-                  : active && addressedPublishChanges(queue.data().changes).some((change) =>
-                    change.collection === "cmsPosts" && change.id === item.id &&
-                    change.sourceVersion === withdrawalVersion && change.operation === "withdraw");
+                  ? await require("./lib/no-build-record-publication").readRecordPublication({
+                      firestore,
+                      transaction: tx,
+                      operationId: stored.publishBuildQueueId,
+                      document: stored,
+                    })
+                  : null;
+                const ownsRemoval = retainedRecord
+                  ? !retainedRecord.state.visible && retainedRecord.publication.status === "pending"
+                  : active &&
+                    addressedPublishChanges(queue.data().changes).some(
+                      (change) =>
+                        change.collection === "cmsPosts" &&
+                        change.id === item.id &&
+                        change.sourceVersion === withdrawalVersion &&
+                        change.operation === "withdraw",
+                    );
                 if (ownsRemoval) {
                   publication = { status: "queued", queueId: stored.publishBuildQueueId };
                   withdrawalVersion = null;
@@ -250,37 +258,69 @@ function createCmsBulkArchiveHandler(deps = {}) {
               archived.publishBuildQueueId = null;
             }
             const noBuildFallback = {};
-            const cardPublication = await require("./lib/no-build-library-card-publication").prepareLibraryCardPublication({
-              firestore, transaction: tx, collection: "cmsPosts", documentId: item.id,
-              beforeDocument: stored, nextDocument: archived, action: "archive", actor: user });
-            const noBuildPublication = withdrawalVersion ? await require("./lib/no-build-content-publication").prepareNoBuildContentPublication({
-              firestore, transaction: tx, collection: "cmsPosts", documentId: item.id,
-              nextDocument: archived, queueRef: firestore.collection("cmsPublishQueue").doc(),
-              actor: user, source, config: deps.noBuildConfig, fallback: noBuildFallback,
-            }) : null;
+            const cardPublication =
+              await require("./lib/no-build-library-card-publication").prepareLibraryCardPublication({
+                firestore,
+                transaction: tx,
+                collection: "cmsPosts",
+                documentId: item.id,
+                beforeDocument: stored,
+                nextDocument: archived,
+                action: "archive",
+                actor: user,
+              });
+            const noBuildPublication = withdrawalVersion
+              ? await require("./lib/no-build-content-publication").prepareNoBuildContentPublication({
+                  firestore,
+                  transaction: tx,
+                  collection: "cmsPosts",
+                  documentId: item.id,
+                  nextDocument: archived,
+                  queueRef: firestore.collection("cmsPublishQueue").doc(),
+                  actor: user,
+                  source,
+                  config: deps.noBuildConfig,
+                  fallback: noBuildFallback,
+                })
+              : null;
             if (withdrawalVersion && noBuildPublication?.requiresPrimaryAdmission !== false) {
-              throw new BulkArchivePublicationRefusal(buildFreeRefusalMessage({ collection: "cmsPosts",
-                document: archived, fallbackReason: noBuildFallback.reason, withdrawal: true }));
+              throw new BulkArchivePublicationRefusal(
+                buildFreeRefusalMessage({
+                  collection: "cmsPosts",
+                  document: archived,
+                  fallbackReason: noBuildFallback.reason,
+                  withdrawal: true,
+                }),
+              );
             }
-            const writeDatasetUsage = await prepareDatasetUsageWrites({ firestore, transaction: tx,
-              collection: "cmsPosts", documentId: item.id, snapshot: archived.published,
-              previousSnapshot: stored.published, visible: false });
+            const writeDatasetUsage = await prepareDatasetUsageWrites({
+              firestore,
+              transaction: tx,
+              collection: "cmsPosts",
+              documentId: item.id,
+              snapshot: archived.published,
+              previousSnapshot: stored.published,
+              visible: false,
+            });
             if (cardPublication) {
               publication = cardPublication.publication;
               cardPublication.write();
             } else if (noBuildPublication) {
               archived.publishBuildQueueId = noBuildPublication.contentQueueId;
-              publication = { status: "queued", queueId: noBuildPublication.queueId, transport: noBuildPublication.transport,
-                affectedHomeSections: noBuildPublication.affectedHomeSections, warnings: noBuildPublication.warnings,
-                homeFullBuildQueueId: noBuildPublication.homeFullBuildQueueId };
+              publication = {
+                status: "queued",
+                queueId: noBuildPublication.queueId,
+                transport: noBuildPublication.transport,
+                affectedHomeSections: noBuildPublication.affectedHomeSections,
+                warnings: noBuildPublication.warnings,
+                homeFullBuildQueueId: noBuildPublication.homeFullBuildQueueId,
+              };
               noBuildPublication.write();
             }
             writeDatasetUsage();
             tx.set(ref, archived);
             tx.set(
-              firestore
-                .collection(`cmsPosts/${item.id}/mediaUsage`)
-                .doc("published"),
+              firestore.collection(`cmsPosts/${item.id}/mediaUsage`).doc("published"),
               mediaUsageDocument({
                 state: "published",
                 sourceVersion: archived.version,
@@ -313,8 +353,12 @@ function createCmsBulkArchiveHandler(deps = {}) {
               }),
             );
 
-            return { id: item.id, status: "archived", version: archived.version,
-              ...(publication ? { publication } : {}) };
+            return {
+              id: item.id,
+              status: "archived",
+              version: archived.version,
+              ...(publication ? { publication } : {}),
+            };
           });
           outcomes.push(outcome);
         } catch (error) {
@@ -333,8 +377,7 @@ function createCmsBulkArchiveHandler(deps = {}) {
       res.status(200).json({ success: true, outcomes, counts });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        error?.status || (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (status >= 500) log.error("cmsBulkArchiveContent failed", error);
       res.status(status).json({ error: error?.message || "Failed to archive content" });
     }

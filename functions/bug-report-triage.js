@@ -13,10 +13,7 @@ const { hasCapability } = require("./lib/rbac");
 const { requirePrincipal, isAdmin, AuthError, ForbiddenError } = require("./lib/auth");
 const { ADMIN_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
 const { accessTierReadsActive, userDocUsesAccessTier } = require("./lib/access-tier-activation");
-const {
-  administrativeRoleFromStoredUserDoc,
-  principalFromUserDoc,
-} = require("./lib/principal");
+const { administrativeRoleFromStoredUserDoc, principalFromUserDoc } = require("./lib/principal");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { resolutionEmailLines } = require("./lib/bug-report-email-resolution");
 const { progressChangeFields } = require("./lib/bug-report-progress");
@@ -41,8 +38,7 @@ const {
 const MAX_LIST_RESULTS = 100;
 const MAX_RELATED_REPORTS = 10;
 const MAX_GITHUB_NUMBER = 2_147_483_647;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADMIN_ACTIONS = new Set([
   "acknowledge",
   "take_over",
@@ -120,8 +116,7 @@ function validateReportId(value) {
 }
 
 function requireApprovedPrincipal(user) {
-  const approved = user?.emailVerified === true &&
-    hasCapability(user?.principal, "reports.view");
+  const approved = user?.emailVerified === true && hasCapability(user?.principal, "reports.view");
   if (!approved) {
     throw new BugReportTriageError(403, "An approved, active CMS account is required");
   }
@@ -129,9 +124,16 @@ function requireApprovedPrincipal(user) {
 }
 
 function boundedDocumentId(value) {
-  return typeof value === "string" && value.length > 0 && value.length <= 1_500 &&
-    value === value.trim() && !value.includes("/") && value !== "." && value !== ".." &&
-    !/^__.*__$/.test(value);
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 1_500 &&
+    value === value.trim() &&
+    !value.includes("/") &&
+    value !== "." &&
+    value !== ".." &&
+    !/^__.*__$/.test(value)
+  );
 }
 
 function dateMillis(value) {
@@ -155,8 +157,9 @@ function canonicalJson(value) {
     return `[${value.map((entry) => canonicalJson(entry)).join(",")}]`;
   }
   if (value && typeof value === "object") {
-    const fields = Object.keys(value).sort().map((key) =>
-      `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
+    const fields = Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
     return `{${fields.join(",")}}`;
   }
   return JSON.stringify(value);
@@ -187,12 +190,7 @@ function validateListRequest(body) {
 }
 
 function validateUpdateRequest(body) {
-  const baseFields = [
-    "reportId",
-    "baseVersion",
-    "mutationId",
-    "action",
-  ];
+  const baseFields = ["reportId", "baseVersion", "mutationId", "action"];
   const reportId = validateReportId(body.reportId);
   if (!Number.isSafeInteger(body.baseVersion) || body.baseVersion < 1) {
     throw new BugReportTriageError(400, "Base version is invalid");
@@ -276,7 +274,11 @@ function githubJobForAction(action, body, record) {
     if (!RETRYABLE_DELIVERY_STATES.has(delivery.state)) {
       throw new BugReportTriageError(409, "This GitHub handoff is not ready to retry");
     }
-    if (!["create_issue", "create_issue_and_fix", "attach_issue", "attach_pull_request", "sync"].includes(delivery.lastOperation)) {
+    if (
+      !["create_issue", "create_issue_and_fix", "attach_issue", "attach_pull_request", "sync"].includes(
+        delivery.lastOperation,
+      )
+    ) {
       throw new BugReportTriageError(409, "This GitHub handoff has no retryable operation");
     }
     return {
@@ -287,14 +289,7 @@ function githubJobForAction(action, body, record) {
   return null;
 }
 
-async function applyAdminAction({
-  firestore,
-  transaction,
-  record,
-  body,
-  actor,
-  nowIso,
-}) {
+async function applyAdminAction({ firestore, transaction, record, body, actor, nowIso }) {
   const next = structuredClone(record);
   const action = body.action;
   let auditAction;
@@ -320,11 +315,14 @@ async function applyAdminAction({
       throw new BugReportTriageError(400, "Owner UID is invalid");
     }
     if (typeof body.ownerUid === "string") {
-      const ownerSnapshot = await transaction.get(
-        firestore.collection("users").doc(body.ownerUid),
-      );
-      if (!ownerSnapshot.exists || !isActiveStaffRecord(ownerSnapshot.data(),
-          await userDocUsesAccessTier(firestore, ownerSnapshot.data(), transaction))) {
+      const ownerSnapshot = await transaction.get(firestore.collection("users").doc(body.ownerUid));
+      if (
+        !ownerSnapshot.exists ||
+        !isActiveStaffRecord(
+          ownerSnapshot.data(),
+          await userDocUsesAccessTier(firestore, ownerSnapshot.data(), transaction),
+        )
+      ) {
         throw new BugReportTriageError(400, "The selected owner is not active CMS staff");
       }
     }
@@ -340,10 +338,7 @@ async function applyAdminAction({
       throw new BugReportTriageError(409, `This report is already ${status}`);
     }
     if (!canTransitionBugReportStatus(next.status, status)) {
-      throw new BugReportTriageError(
-        409,
-        `A report cannot move from ${next.status} to ${status}`,
-      );
+      throw new BugReportTriageError(409, `A report cannot move from ${next.status} to ${status}`);
     }
     if (action === "resolve" && body.fixDeliveryConfirmed !== true) {
       throw new BugReportTriageError(400, "Confirm that the fix is available before resolving the report");
@@ -353,7 +348,9 @@ async function applyAdminAction({
         throw new BugReportTriageError(400, "Enter a note for the reporter of 1,000 characters or fewer");
       }
       next.resolutionNote = redactReportText(body.resolutionNote, {
-        label: "Resolution note", maxBytes: 4_000, required: true,
+        label: "Resolution note",
+        maxBytes: 4_000,
+        required: true,
       });
     } else {
       delete next.resolutionNote;
@@ -365,13 +362,11 @@ async function applyAdminAction({
     next.dismissedBy = status === "dismissed" ? actor.uid : null;
     auditAction = "bug_report.status";
   } else if (action === "set_related_reports") {
-    const relatedReportIds = canonicalRelatedReportIds(
-      body.relatedReportIds,
-      record.id,
-    );
+    const relatedReportIds = canonicalRelatedReportIds(body.relatedReportIds, record.id);
     if (relatedReportIds.length > 0) {
-      const snapshots = await Promise.all(relatedReportIds.map((id) =>
-        transaction.get(firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(id))));
+      const snapshots = await Promise.all(
+        relatedReportIds.map((id) => transaction.get(firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(id))),
+      );
       if (snapshots.some((snapshot) => !snapshot.exists)) {
         throw new BugReportTriageError(400, "A related report is not available");
       }
@@ -420,7 +415,10 @@ async function applyAdminAction({
     ) {
       throw new BugReportTriageError(409, "This report already has a GitHub handoff in progress");
     }
-    if (["create_github_issue", "create_github_issue_and_fix"].includes(action) && next.links?.githubIssueNumbers?.length) {
+    if (
+      ["create_github_issue", "create_github_issue_and_fix"].includes(action) &&
+      next.links?.githubIssueNumbers?.length
+    ) {
       throw new BugReportTriageError(409, "This report already has a GitHub issue");
     }
     next.githubDelivery = {
@@ -429,9 +427,7 @@ async function applyAdminAction({
       lastError: null,
       lastOperation: job.operation,
       lastTargetNumber: job.targetNumber,
-      ...(job.operation === "create_issue_and_fix"
-        ? { fixStatus: "pending", fixRequestedAt: nowIso }
-        : {}),
+      ...(job.operation === "create_issue_and_fix" ? { fixStatus: "pending", fixRequestedAt: nowIso } : {}),
     };
     auditAction = `bug_report.github_${job.operation}`;
   }
@@ -454,9 +450,9 @@ async function commitAdminAction({
     if (authorizeInTransaction) {
       await authorizeInTransaction(transaction, actor);
     }
-    const reportRef = firestore.collection(BUG_REPORT_COLLECTIONS.reports)
-      .doc(validated.reportId);
-    const receiptRef = firestore.collection(BUG_REPORT_COLLECTIONS.mutationReceipts)
+    const reportRef = firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(validated.reportId);
+    const receiptRef = firestore
+      .collection(BUG_REPORT_COLLECTIONS.mutationReceipts)
       .doc(`${validated.reportId}--${validated.mutationId}`);
     const receiptSnapshot = await transaction.get(receiptRef);
     const reportSnapshot = await transaction.get(reportRef);
@@ -472,11 +468,9 @@ async function commitAdminAction({
       return { record: stored, changed: false, replayed: true };
     }
     if (stored.version !== validated.baseVersion) {
-      throw new BugReportTriageError(
-        409,
-        "This report changed since you opened it. Reload before saving.",
-        { currentVersion: stored.version },
-      );
+      throw new BugReportTriageError(409, "This report changed since you opened it. Reload before saving.", {
+        currentVersion: stored.version,
+      });
     }
     const nowIso = now();
     let changed;
@@ -528,8 +522,7 @@ async function commitAdminAction({
     const githubJob = githubJobForAction(validated.action, body, stored);
     if (githubJob) {
       transaction.create(
-        firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox)
-          .doc(`${validated.reportId}--${validated.mutationId}`),
+        firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox).doc(`${validated.reportId}--${validated.mutationId}`),
         {
           reportId: validated.reportId,
           operation: githubJob.operation,
@@ -546,7 +539,8 @@ async function commitAdminAction({
       );
     }
     transaction.create(
-      firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+      firestore
+        .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
         .doc(`${validated.reportId}--telegram--${validated.mutationId}`),
       {
         reportId: validated.reportId,
@@ -562,23 +556,24 @@ async function commitAdminAction({
         updatedAt: new Date(nowIso),
       },
     );
-    const statusChanged =
-      validated.action === "acknowledge" ||
-      stored.status !== next.status;
-    const resolutionChanged = validated.action === "update_resolution" &&
+    const statusChanged = validated.action === "acknowledge" || stored.status !== next.status;
+    const resolutionChanged =
+      validated.action === "update_resolution" &&
       canonicalJson(resolutionEmailLines(stored.actionableResolution)) !==
         canonicalJson(resolutionEmailLines(next.actionableResolution));
     if (shouldEmailBugReport(next) && (statusChanged || resolutionChanged)) {
       transaction.create(
-        firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+        firestore
+          .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
           .doc(`${validated.reportId}--email--${next.version}`),
         {
           reportId: validated.reportId,
-          eventType: validated.action === "acknowledge"
-            ? "report_acknowledged"
-            : statusChanged
-              ? "report_status_changed"
-              : "report_resolution_updated",
+          eventType:
+            validated.action === "acknowledge"
+              ? "report_acknowledged"
+              : statusChanged
+                ? "report_status_changed"
+                : "report_resolution_updated",
           eventStatus: next.status,
           eventResolution: next.actionableResolution,
           ...(Object.hasOwn(CLOSE_WITH_NOTE_STATUS, validated.action)
@@ -612,17 +607,23 @@ function sendError(res, error, log, operation) {
 function reportFailureCode(error) {
   const code = error?.code;
   if (Number.isInteger(code) && code >= 0 && code <= 16) return code;
-  if (["aborted", "already-exists", "failed-precondition", "unavailable", "deadline-exceeded", "permission-denied", "auth/internal-error"].includes(code)) return code;
+  if (
+    [
+      "aborted",
+      "already-exists",
+      "failed-precondition",
+      "unavailable",
+      "deadline-exceeded",
+      "permission-denied",
+      "auth/internal-error",
+    ].includes(code)
+  )
+    return code;
   return "unknown";
 }
 
 function createCmsListBugReportsHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    isAdminFn = isAdmin,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, isAdminFn = isAdmin, log = logger } = deps;
   return async (req, res) => {
     try {
       requireJsonPost(req);
@@ -631,7 +632,7 @@ function createCmsListBugReportsHandler(deps = {}) {
       const sharedReportsActive = await accessTierReadsActive(firestore);
       let query = firestore.collection(BUG_REPORT_COLLECTIONS.reports);
       const allReports = view === "all";
-      const admin = allReports && await isAdminFn(user.uid, user.emailVerified, user.authTime);
+      const admin = allReports && (await isAdminFn(user.uid, user.emailVerified, user.authTime));
       if (allReports && !admin && !sharedReportsActive) {
         throw new BugReportTriageError(403, ADMIN_ACCESS_REQUIRED);
       }
@@ -645,9 +646,11 @@ function createCmsListBugReportsHandler(deps = {}) {
         .map((snapshot) => snapshot.data())
         .sort(unresolvedFirst)
         .slice(0, limit)
-        .map((record) => allReports && !admin && record.reporter?.uid !== user.uid
-          ? reportForStaff(record)
-          : reportForList(admin ? reportForAdmin(record) : reportForReporter(record, user.uid)));
+        .map((record) =>
+          allReports && !admin && record.reporter?.uid !== user.uid
+            ? reportForStaff(record)
+            : reportForList(admin ? reportForAdmin(record) : reportForReporter(record, user.uid)),
+        );
       res.set("Cache-Control", "private, no-store");
       res.status(200).json({
         success: true,
@@ -670,7 +673,8 @@ function timestampIso(value) {
 
 // Reporter emails that did not arrive, so an admin can send each one again.
 async function failedReporterEmails(firestore, reportId) {
-  const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+  const snapshot = await firestore
+    .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
     .where("reportId", "==", reportId)
     .get();
   return snapshot.docs
@@ -689,24 +693,18 @@ async function failedReporterEmails(firestore, reportId) {
 }
 
 function createCmsGetBugReportHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    isAdminFn = isAdmin,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, isAdminFn = isAdmin, log = logger } = deps;
   return async (req, res) => {
     try {
       requireJsonPost(req);
       const reportId = validateReportId(req.body.reportId);
       const user = requireApprovedPrincipal(await requirePrincipalFn(req));
       const admin = await isAdminFn(user.uid, user.emailVerified, user.authTime);
-      const snapshot = await firestore
-        .collection(BUG_REPORT_COLLECTIONS.reports).doc(reportId).get();
+      const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(reportId).get();
       if (!snapshot.exists) throw new BugReportTriageError(404, "This report is not available");
       const stored = snapshot.data();
       const ownsReport = stored?.reporter?.uid === user.uid;
-      if (!admin && !ownsReport && !await accessTierReadsActive(firestore)) {
+      if (!admin && !ownsReport && !(await accessTierReadsActive(firestore))) {
         throw new BugReportTriageError(404, "This report is not available");
       }
       let audit = [];
@@ -714,13 +712,15 @@ function createCmsGetBugReportHandler(deps = {}) {
       let failedEmails = [];
       if (admin) {
         failedEmails = await failedReporterEmails(firestore, reportId);
-        const auditSnapshot = await firestore.collection(AUDIT_COLLECTIONS.adminLogs)
+        const auditSnapshot = await firestore
+          .collection(AUDIT_COLLECTIONS.adminLogs)
           .where("target", "==", `bug_reports/${reportId}`)
           .orderBy("at", "desc")
           .limit(MAX_LIST_RESULTS + 1)
           .get();
         auditTruncated = auditSnapshot.docs.length > MAX_LIST_RESULTS;
-        audit = auditSnapshot.docs.slice(0, MAX_LIST_RESULTS)
+        audit = auditSnapshot.docs
+          .slice(0, MAX_LIST_RESULTS)
           .map((entry) => ({ id: entry.id, ...entry.data() }))
           .map((entry) => ({
             id: entry.id,
@@ -735,8 +735,11 @@ function createCmsGetBugReportHandler(deps = {}) {
       res.set("Cache-Control", "private, no-store");
       res.status(200).json({
         success: true,
-        report: admin ? { ...reportForAdmin(stored), ...(ownsReport ? { nudge: nudgeForReporter(stored) } : {}) }
-          : ownsReport ? reportForReporter(stored, user.uid) : reportForStaff(stored),
+        report: admin
+          ? { ...reportForAdmin(stored), ...(ownsReport ? { nudge: nudgeForReporter(stored) } : {}) }
+          : ownsReport
+            ? reportForReporter(stored, user.uid)
+            : reportForStaff(stored),
         audit,
         auditTruncated,
         ...(admin ? { failedEmails } : {}),
@@ -749,12 +752,7 @@ function createCmsGetBugReportHandler(deps = {}) {
 }
 
 function createCmsGetBugReportEvidenceHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    isAdminFn = isAdmin,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, isAdminFn = isAdmin, log = logger } = deps;
   return async (req, res) => {
     try {
       requireJsonPost(req);
@@ -777,9 +775,7 @@ function createCmsGetBugReportEvidenceHandler(deps = {}) {
         throw new BugReportTriageError(404, "Screenshot evidence is not available");
       }
       const evidence = evidenceSnapshot.data();
-      const bytes = Buffer.isBuffer(evidence?.bytes)
-        ? evidence.bytes
-        : evidence?.bytes?.toBuffer?.();
+      const bytes = Buffer.isBuffer(evidence?.bytes) ? evidence.bytes : evidence?.bytes?.toBuffer?.();
       if (!bytes || evidence.reportId !== reportId || evidence.mimeType !== "image/webp") {
         throw new BugReportTriageError(404, "Screenshot evidence is not available");
       }
@@ -828,8 +824,12 @@ function createCmsUpdateBugReportHandler(deps = {}, allowedActions) {
         authorizeInTransaction: async (transaction) => {
           const snapshot = await transaction.get(firestore.collection("users").doc(user.uid));
           const profile = snapshot.data();
-          if (!snapshot.exists ||
-            !["admin", "super_admin"].includes(await administrativeRoleFromStoredUserDoc(firestore, profile, transaction))) {
+          if (
+            !snapshot.exists ||
+            !["admin", "super_admin"].includes(
+              await administrativeRoleFromStoredUserDoc(firestore, profile, transaction),
+            )
+          ) {
             throw new BugReportTriageError(403, ADMIN_ACCESS_REQUIRED);
           }
         },
@@ -870,20 +870,43 @@ function createCmsNudgeBugReportHandler(deps = {}) {
     try {
       requireJsonPost(req);
       const actor = requireApprovedPrincipal(await (deps.requirePrincipalFn ?? requirePrincipal)(req));
-      if (Object.keys(req.body).some((key) => !["reportId", "mutationId"].includes(key)) || !UUID_PATTERN.test(req.body.mutationId ?? "")) {
+      if (
+        Object.keys(req.body).some((key) => !["reportId", "mutationId"].includes(key)) ||
+        !UUID_PATTERN.test(req.body.mutationId ?? "")
+      ) {
         throw new BugReportTriageError(400, "The nudge request is invalid.");
       }
-      const result = await commitReporterNudge({ firestore: deps.firestore ?? db, actor,
-        reportId: validateReportId(req.body.reportId), mutationId: req.body.mutationId, now: deps.now });
-      res.status(200).json({ success: true, nudge: nudgeForReporter(result.record, deps.now?.() ?? new Date()), replayed: result.replayed });
-    } catch (error) {
-      const trusted = error instanceof NudgeError || error instanceof BugReportTriageError || error instanceof AuthError || error instanceof ForbiddenError;
-      const status = error instanceof AuthError ? 401 : error instanceof ForbiddenError ? 403
-        : trusted && [400, 403, 404, 405, 409].includes(error.status) ? error.status : 500;
-      if (status === 500) (deps.log ?? logger).error("cmsNudgeBugReport failed", {
-        reportId: isBugReportId(req.body?.reportId) ? req.body.reportId : null,
-        code: reportFailureCode(error),
+      const result = await commitReporterNudge({
+        firestore: deps.firestore ?? db,
+        actor,
+        reportId: validateReportId(req.body.reportId),
+        mutationId: req.body.mutationId,
+        now: deps.now,
       });
+      res.status(200).json({
+        success: true,
+        nudge: nudgeForReporter(result.record, deps.now?.() ?? new Date()),
+        replayed: result.replayed,
+      });
+    } catch (error) {
+      const trusted =
+        error instanceof NudgeError ||
+        error instanceof BugReportTriageError ||
+        error instanceof AuthError ||
+        error instanceof ForbiddenError;
+      const status =
+        error instanceof AuthError
+          ? 401
+          : error instanceof ForbiddenError
+            ? 403
+            : trusted && [400, 403, 404, 405, 409].includes(error.status)
+              ? error.status
+              : 500;
+      if (status === 500)
+        (deps.log ?? logger).error("cmsNudgeBugReport failed", {
+          reportId: isBugReportId(req.body?.reportId) ? req.body.reportId : null,
+          code: reportFailureCode(error),
+        });
       res.status(status).json({ error: status === 500 ? "The nudge could not be queued. Try again." : error.message });
     }
   };
@@ -891,10 +914,7 @@ function createCmsNudgeBugReportHandler(deps = {}) {
 const cmsNudgeBugReport = cmsOnRequest({ cors: true }, createCmsNudgeBugReportHandler());
 const cmsResolveBugReport = cmsOnRequest({ cors: true }, createCmsResolveBugReportHandler());
 const cmsGetBugReport = cmsOnRequest({ cors: true }, createCmsGetBugReportHandler());
-const cmsGetBugReportEvidence = cmsOnRequest(
-  { cors: true },
-  createCmsGetBugReportEvidenceHandler(),
-);
+const cmsGetBugReportEvidence = cmsOnRequest({ cors: true }, createCmsGetBugReportEvidenceHandler());
 
 module.exports = {
   ADMIN_ACTIONS,

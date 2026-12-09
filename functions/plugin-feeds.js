@@ -21,7 +21,14 @@ function createPluginNudgeHandler({ firestore = db, now = () => new Date().toISO
       const claims = await verifyGithubToken(token, { fetchImpl });
       await admitNudge({ firestore, nudge, claims, now: now() });
       // The result of the check appears on the plugin page; the reply only confirms the nudge.
-      const result = await checkPluginFeed({ firestore, fetchImpl, pluginId: nudge.plugin, datasetKey: nudge.dataset, commit: nudge.commit, now: now() });
+      const result = await checkPluginFeed({
+        firestore,
+        fetchImpl,
+        pluginId: nudge.plugin,
+        datasetKey: nudge.dataset,
+        commit: nudge.commit,
+        now: now(),
+      });
       // The workflow's curl --retry repeats a server error, so a GitHub read failure gets another attempt.
       if (result.retry) return res.status(503).json({ error: "GitHub did not return the feed. Try again." });
       return res.status(202).json({ accepted: true });
@@ -29,17 +36,32 @@ function createPluginNudgeHandler({ firestore = db, now = () => new Date().toISO
       const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError ? 400 : 500;
       if (status >= 500) console.error("Plugin nudge failed", { name: error.name });
       if (error.retryAfterSeconds) res.setHeader("Retry-After", String(error.retryAfterSeconds));
-      return res.status(status).json({ error: status >= 500 ? "Boardwalk could not take the nudge. Try again." : error.message,
-        ...error.reply });
+      return res.status(status).json({
+        error: status >= 500 ? "Boardwalk could not take the nudge. Try again." : error.message,
+        ...error.reply,
+      });
     }
   };
 }
 
-const onPluginFeedSweep = onSchedule({ schedule: "0 8,20 * * *", timeZone: "America/New_York", region: "us-central1",
-  timeoutSeconds: 300, maxInstances: 1, concurrency: 1, memory: "256MiB" }, async () => {
-  if (process.env.FUNCTIONS_EMULATOR === "true") return;
-  await sweepPluginFeeds({ firestore: db });
-});
+const onPluginFeedSweep = onSchedule(
+  {
+    schedule: "0 8,20 * * *",
+    timeZone: "America/New_York",
+    region: "us-central1",
+    timeoutSeconds: 300,
+    maxInstances: 1,
+    concurrency: 1,
+    memory: "256MiB",
+  },
+  async () => {
+    if (process.env.FUNCTIONS_EMULATOR === "true") return;
+    await sweepPluginFeeds({ firestore: db });
+  },
+);
 
-module.exports = { createPluginNudgeHandler, onPluginFeedSweep,
-  cmsPluginNudge: cmsOnRequest({ timeoutSeconds: 60 }, createPluginNudgeHandler()) };
+module.exports = {
+  createPluginNudgeHandler,
+  onPluginFeedSweep,
+  cmsPluginNudge: cmsOnRequest({ timeoutSeconds: 60 }, createPluginNudgeHandler()),
+};

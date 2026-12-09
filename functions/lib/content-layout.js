@@ -11,16 +11,24 @@ function isRecord(value) {
 function isRowData(value) {
   if (!isRecord(value) || Object.keys(value).some((key) => key !== "columns")) return false;
   const columns = value.columns;
-  return Array.isArray(columns) && columns.length >= 1 && columns.length <= 4 &&
+  return (
+    Array.isArray(columns) &&
+    columns.length >= 1 &&
+    columns.length <= 4 &&
     Array.from(columns).every((width) => Number.isInteger(width) && width >= 1 && width <= 12) &&
-    columns.reduce((sum, width) => sum + width, 0) === 12;
+    columns.reduce((sum, width) => sum + width, 0) === 12
+  );
 }
 
 function isBlockLayout(value) {
-  return isRecord(value) &&
+  return (
+    isRecord(value) &&
     Object.keys(value).every((key) => key === "rowId" || key === "column") &&
-    typeof value.rowId === "string" && value.rowId.length > 0 &&
-    Number.isInteger(value.column) && value.column >= 0;
+    typeof value.rowId === "string" &&
+    value.rowId.length > 0 &&
+    Number.isInteger(value.column) &&
+    value.column >= 0
+  );
 }
 
 function contentLayoutError(blocks) {
@@ -56,9 +64,7 @@ function visibleLayoutBlocks(blocks) {
   if (!blocks.some((block) => block.type === "row" || block.layout !== undefined)) {
     return blocks.filter((block) => block.visible);
   }
-  const hiddenRows = new Set(
-    blocks.filter((block) => block.type === "row" && !block.visible).map((block) => block.id),
-  );
+  const hiddenRows = new Set(blocks.filter((block) => block.type === "row" && !block.visible).map((block) => block.id));
   return blocks
     .filter((block) => block.visible && (!block.layout || !hiddenRows.has(block.layout.rowId)))
     .map((block, order) => ({ ...block, order }));

@@ -27,7 +27,10 @@ const { revocationSeconds, syncStaffAuth } = require("./lib/staff-auth-sync");
 const PENDING_COLLECTION = "staffReactivations";
 
 class StaffReactivationError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
 }
 
 function fail(status, message) {
@@ -36,16 +39,30 @@ function fail(status, message) {
 
 function safeFailureCode(error) {
   if (Number.isInteger(error?.code) && error.code >= 0 && error.code <= 16) return error.code;
-  return ["auth/internal-error", "auth/insufficient-permission", "auth/network-request-failed", "auth/invalid-credential", "auth/too-many-requests"]
-    .includes(error?.code) ? error.code : "unknown";
+  return [
+    "auth/internal-error",
+    "auth/insufficient-permission",
+    "auth/network-request-failed",
+    "auth/invalid-credential",
+    "auth/too-many-requests",
+  ].includes(error?.code)
+    ? error.code
+    : "unknown";
 }
 
 function validateRequest(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some((key) => !["targetUid", "accessTier"].includes(key)) ||
-      typeof body.targetUid !== "string" || body.targetUid.length < 1 || body.targetUid.length > 128 ||
-      body.targetUid.trim() !== body.targetUid || body.targetUid.includes("/") ||
-      !isAccessTier(body.accessTier)) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !["targetUid", "accessTier"].includes(key)) ||
+    typeof body.targetUid !== "string" ||
+    body.targetUid.length < 1 ||
+    body.targetUid.length > 128 ||
+    body.targetUid.trim() !== body.targetUid ||
+    body.targetUid.includes("/") ||
+    !isAccessTier(body.accessTier)
+  ) {
     throw fail(400, "Choose an inactive staff member and level from the current directory");
   }
   return body;
@@ -55,31 +72,49 @@ function validateRequest(body) {
 // and nobody has changed the account's access since.
 function isPendingRetry(pendingSnapshot, target, accessTier) {
   const pending = pendingSnapshot.exists ? pendingSnapshot.data() : null;
-  return pending?.accessTier === accessTier && target.active === true &&
-    target.accessTier === accessTier && target.role == null &&
-    Array.isArray(target.grants) && target.grants.length === 0;
+  return (
+    pending?.accessTier === accessTier &&
+    target.active === true &&
+    target.accessTier === accessTier &&
+    target.role == null &&
+    Array.isArray(target.grants) &&
+    target.grants.length === 0
+  );
 }
 
-async function reactivateProfile({ firestore, actor, targetUid, accessTier, identityDisabled, tokensValidAfter, source, nowIso }) {
+async function reactivateProfile({
+  firestore,
+  actor,
+  targetUid,
+  accessTier,
+  identityDisabled,
+  tokensValidAfter,
+  source,
+  nowIso,
+}) {
   if (actor.emailVerified !== true) throw new ForbiddenError("A verified Owner account is required");
   if (targetUid === actor.uid) throw new ForbiddenError("You cannot reactivate your own account");
 
   return firestore.runTransaction(async (transaction) => {
     const targetRef = firestore.collection("users").doc(targetUid);
     const pendingRef = firestore.collection(PENDING_COLLECTION).doc(targetUid);
-    const [actorSnapshot, targetSnapshot, staffSnapshot, shareSnapshot, pendingSnapshot, tiersActive] = await Promise.all([
-      transaction.get(firestore.collection("users").doc(actor.uid)),
-      transaction.get(targetRef),
-      transaction.get(staffRecordRef(firestore, targetUid)),
-      transaction.get(firestore.collection("navigationShares")
-        .where("ownerUid", "==", targetUid).where("status", "==", "active")),
-      transaction.get(pendingRef),
-      accessTierReadsActive(firestore, transaction),
-    ]);
+    const [actorSnapshot, targetSnapshot, staffSnapshot, shareSnapshot, pendingSnapshot, tiersActive] =
+      await Promise.all([
+        transaction.get(firestore.collection("users").doc(actor.uid)),
+        transaction.get(targetRef),
+        transaction.get(staffRecordRef(firestore, targetUid)),
+        transaction.get(
+          firestore.collection("navigationShares").where("ownerUid", "==", targetUid).where("status", "==", "active"),
+        ),
+        transaction.get(pendingRef),
+        accessTierReadsActive(firestore, transaction),
+      ]);
     if (!tiersActive) throw fail(409, "Staff levels have not been activated");
-    if (!actorSnapshot.exists ||
-        (actorSnapshot.data().active !== undefined && actorSnapshot.data().active !== true) ||
-        administrativeRoleFromUserDoc(actorSnapshot.data(), true) !== "super_admin") {
+    if (
+      !actorSnapshot.exists ||
+      (actorSnapshot.data().active !== undefined && actorSnapshot.data().active !== true) ||
+      administrativeRoleFromUserDoc(actorSnapshot.data(), true) !== "super_admin"
+    ) {
       throw new ForbiddenError("Owner access required");
     }
     if (!targetSnapshot.exists) throw fail(404, "Staff account not found");
@@ -99,32 +134,59 @@ async function reactivateProfile({ firestore, actor, targetUid, accessTier, iden
     if (!identityDisabled) throw fail(409, "Offboarding did not finish. Retry offboarding, then reactivate");
 
     const staff = await reactivateStaffLinkage(transaction, firestore, {
-      snapshot: staffSnapshot, nowIso, actorUid: actor.uid,
+      snapshot: staffSnapshot,
+      nowIso,
+      actorUid: actor.uid,
     });
-    const before = { active: false, role: target.role ?? null, grants: Array.isArray(target.grants) ? target.grants : [],
+    const before = {
+      active: false,
+      role: target.role ?? null,
+      grants: Array.isArray(target.grants) ? target.grants : [],
       ...(Object.hasOwn(target, "accessTier") ? { accessTier: target.accessTier } : {}),
-      ...(staff ? { staffStatus: staff.before.status } : {}) };
-    const after = { active: true, accessTier, role: null, grants: [],
-      ...(staff ? { staffStatus: staff.after.status } : {}) };
+      ...(staff ? { staffStatus: staff.before.status } : {}),
+    };
+    const after = {
+      active: true,
+      accessTier,
+      role: null,
+      grants: [],
+      ...(staff ? { staffStatus: staff.after.status } : {}),
+    };
     // The share cleanup trigger skips an account that is active again, so shares
     // from before offboarding are removed here, with the authority change.
     for (const share of shareSnapshot.docs) {
       transaction.update(share.ref, {
-        status: "removed", removedReason: "owner_removed", updatedAt: FieldValue.serverTimestamp(),
+        status: "removed",
+        removedReason: "owner_removed",
+        updatedAt: FieldValue.serverTimestamp(),
       });
     }
     transaction.update(targetRef, {
-      active: true, accessTier, role: null, grants: [],
+      active: true,
+      accessTier,
+      role: null,
+      grants: [],
       offboarding: FieldValue.delete(),
-      tokensValidAfter: Math.max(tokensValidAfter, Number.isFinite(target.tokensValidAfter) ? target.tokensValidAfter : 0),
+      tokensValidAfter: Math.max(
+        tokensValidAfter,
+        Number.isFinite(target.tokensValidAfter) ? target.tokensValidAfter : 0,
+      ),
       updatedAt: FieldValue.serverTimestamp(),
     });
     const pendingId = pendingRef.parent.doc().id;
     transaction.set(pendingRef, { id: pendingId, accessTier, actorUid: actor.uid, at: nowIso });
-    transaction.set(firestore.collection("admin_logs").doc(), adminLogEntry({
-      actorUid: actor.uid, actorEmail: actor.email ?? null, action: "staff.reactivate",
-      target: targetUid, before, after, source,
-    }));
+    transaction.set(
+      firestore.collection("admin_logs").doc(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: "staff.reactivate",
+        target: targetUid,
+        before,
+        after,
+        source,
+      }),
+    );
     return { alreadyActive: false, pendingId };
   });
 }
@@ -140,8 +202,12 @@ async function clearPending(firestore, uid, pendingId) {
 }
 
 function createReactivateStaffHandler({
-  firestore = db, authClient = getAuth(), requireSuperAdminFn = requireSuperAdmin,
-  nowIso = () => new Date().toISOString(), now = () => FieldValue.serverTimestamp(), log = console,
+  firestore = db,
+  authClient = getAuth(),
+  requireSuperAdminFn = requireSuperAdmin,
+  nowIso = () => new Date().toISOString(),
+  now = () => FieldValue.serverTimestamp(),
+  log = console,
 } = {}) {
   return async (req, res) => {
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -151,8 +217,9 @@ function createReactivateStaffHandler({
       const body = validateRequest(req.body);
       if (body.targetUid === actor.uid) throw new ForbiddenError("You cannot reactivate your own account");
       let identity;
-      try { identity = await authClient.getUser(body.targetUid); }
-      catch (error) {
+      try {
+        identity = await authClient.getUser(body.targetUid);
+      } catch (error) {
         if (error?.code === "auth/user-not-found") throw fail(404, "Staff identity not found");
         throw error;
       }
@@ -165,9 +232,15 @@ function createReactivateStaffHandler({
         await authClient.revokeRefreshTokens(body.targetUid);
         tokensValidAfter = revocationSeconds(await authClient.getUser(body.targetUid));
       }
-      const { pendingId, ...outcome } = await reactivateProfile({ firestore, actor, ...body,
-        identityDisabled: identity.disabled === true, tokensValidAfter, nowIso: nowIso(),
-        source: req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null });
+      const { pendingId, ...outcome } = await reactivateProfile({
+        firestore,
+        actor,
+        ...body,
+        identityDisabled: identity.disabled === true,
+        tokensValidAfter,
+        nowIso: nowIso(),
+        source: req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null,
+      });
 
       // Sign-in follows the stored state only after the audited change commits.
       let signInAllowed;
@@ -178,16 +251,20 @@ function createReactivateStaffHandler({
         log.error("reactivateStaff sign-in sync failed", { code: safeFailureCode(error) });
         return res.status(503).json({
           error: "The account is active, but sign-in may still be off. Retry reactivation at the same level",
-          uid: body.targetUid, cmsAccessRestored: true,
+          uid: body.targetUid,
+          cmsAccessRestored: true,
         });
       }
       if (!signInAllowed) throw fail(409, "This account was deactivated during reactivation");
       return res.status(200).json({ success: true, uid: body.targetUid, accessTier: body.accessTier, ...outcome });
     } catch (error) {
-      const expected = error instanceof StaffReactivationError || error instanceof ForbiddenError || error instanceof AuthError;
+      const expected =
+        error instanceof StaffReactivationError || error instanceof ForbiddenError || error instanceof AuthError;
       const status = expected ? error.status : 500;
       if (status >= 500) log.error("reactivateStaff failed", { code: safeFailureCode(error) });
-      return res.status(status).json({ error: status < 500 ? error.message : "Staff account could not be reactivated" });
+      return res
+        .status(status)
+        .json({ error: status < 500 ? error.message : "Staff account could not be reactivated" });
     }
   };
 }

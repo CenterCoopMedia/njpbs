@@ -22,8 +22,7 @@ const WRITE_ACTIONS = new Set([
 ]);
 
 function topLevelRole(user) {
-  const grant = user?.principal?.grants?.find((item) =>
-    item?.role === "admin" || item?.role === "super_admin");
+  const grant = user?.principal?.grants?.find((item) => item?.role === "admin" || item?.role === "super_admin");
   return grant?.role || null;
 }
 
@@ -35,13 +34,10 @@ function rejection(status, message) {
 
 function sendFailure(res, error, log, action) {
   if (res.headersSent) return;
-  const status = error instanceof JsonRequestError
-    ? error.status
-    : error?.status || 500;
+  const status = error instanceof JsonRequestError ? error.status : error?.status || 500;
   if (status >= 500) log.error("cmsCostLedger failed", error);
-  const serverMessage = action === "view"
-    ? "The cost ledger could not be loaded."
-    : "The cost ledger could not be saved.";
+  const serverMessage =
+    action === "view" ? "The cost ledger could not be loaded." : "The cost ledger could not be saved.";
   res.status(status).json({
     error: status >= 500 ? serverMessage : error.message,
   });
@@ -95,7 +91,8 @@ function createCmsCostLedgerHandler(deps = {}) {
       else if (action === "saveLine") result = await ledger.saveLine(firestore, body.line, actor, nowIso);
       else if (action === "savePeriodAmount") result = await ledger.savePeriodAmount(firestore, body, actor, nowIso);
       else if (action === "saveHardware") result = await ledger.saveHardware(firestore, body.hardware, actor, nowIso);
-      else if (action === "saveComparison") result = await ledger.saveComparison(firestore, body.comparison, actor, nowIso);
+      else if (action === "saveComparison")
+        result = await ledger.saveComparison(firestore, body.comparison, actor, nowIso);
       else if (action === "closeMonth") result = await ledger.closeMonth(firestore, body.period, actor, nowIso);
       else result = await ledger.reopenMonth(firestore, body.period, actor, nowIso);
       res.status(200).json({ success: true, canEdit, ...result });
@@ -105,10 +102,7 @@ function createCmsCostLedgerHandler(deps = {}) {
   };
 }
 
-const cmsCostLedger = cmsOnRequest(
-  { cors: true, invoker: "public" },
-  createCmsCostLedgerHandler(),
-);
+const cmsCostLedger = cmsOnRequest({ cors: true, invoker: "public" }, createCmsCostLedgerHandler());
 
 module.exports = {
   cmsCostLedger,

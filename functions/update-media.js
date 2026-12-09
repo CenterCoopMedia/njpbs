@@ -12,11 +12,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { can, hasCapability } = require("./lib/rbac");
 const { markMaskedRefusal } = require("./lib/permission-refusal");
-const {
-  JsonRequestError,
-  requestHeader,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const {
   MediaValidationError,
   MAX_MEDIA_CATEGORY_ASSIGNMENTS,
@@ -58,10 +54,7 @@ const EDITABLE_METADATA_FIELDS = Object.freeze([
 ]);
 // The alt-text sweep (#242) sends altTextGenerated: true with the text it
 // wrote. A person's later change to the alt text or description clears the marker.
-const EDITABLE_METADATA_FIELD_SET = new Set([
-  ...EDITABLE_METADATA_FIELDS,
-  "altTextGenerated",
-]);
+const EDITABLE_METADATA_FIELD_SET = new Set([...EDITABLE_METADATA_FIELDS, "altTextGenerated"]);
 const NOT_FOUND_MESSAGE = "This media asset is not available.";
 
 class UpdateMediaRejection extends Error {
@@ -78,15 +71,12 @@ function plainObject(value) {
 }
 
 function validNullableString(value, max) {
-  return value === null ||
-    (typeof value === "string" && value.trim().length <= max);
+  return value === null || (typeof value === "string" && value.trim().length <= max);
 }
 
 function validateMediaMetadataPatch(body) {
   if (!plainObject(body)) return "The media metadata request must be an object";
-  const unknownRequestField = Object.keys(body).find(
-    (field) => !REQUEST_FIELDS.has(field),
-  );
+  const unknownRequestField = Object.keys(body).find((field) => !REQUEST_FIELDS.has(field));
   if (unknownRequestField) return `Unknown request field ${unknownRequestField}`;
   if (!isMediaAssetId(body.assetId)) return "assetId must be a bounded media asset id";
   if (body.action !== undefined) {
@@ -99,9 +89,7 @@ function validateMediaMetadataPatch(body) {
   if (!plainObject(body.metadata)) return "metadata must be an object";
   const fields = Object.keys(body.metadata);
   if (fields.length === 0) return "metadata must include at least one editable field";
-  const unknownMetadataField = fields.find(
-    (field) => !EDITABLE_METADATA_FIELD_SET.has(field),
-  );
+  const unknownMetadataField = fields.find((field) => !EDITABLE_METADATA_FIELD_SET.has(field));
   if (unknownMetadataField) return `Unknown metadata field ${unknownMetadataField}`;
   if (body.metadata.originalName !== undefined) {
     try {
@@ -113,11 +101,9 @@ function validateMediaMetadataPatch(body) {
   }
   if (
     body.metadata.name !== undefined &&
-    (
-      typeof body.metadata.name !== "string" ||
+    (typeof body.metadata.name !== "string" ||
       body.metadata.name.trim().length === 0 ||
-      body.metadata.name.trim().length > 180
-    )
+      body.metadata.name.trim().length > 180)
   ) {
     return "name must be a non-empty string of 180 characters or fewer";
   }
@@ -127,24 +113,21 @@ function validateMediaMetadataPatch(body) {
     ["altText", 500],
     ["credit", 300],
   ]) {
-    if (
-      body.metadata[field] !== undefined &&
-      !validNullableString(body.metadata[field], max)
-    ) {
+    if (body.metadata[field] !== undefined && !validNullableString(body.metadata[field], max)) {
       return `${field} must be null or a string of ${max} characters or fewer`;
     }
   }
-  if (body.metadata.metadataUpdateRequested !== undefined && typeof body.metadata.metadataUpdateRequested !== "boolean") {
+  if (
+    body.metadata.metadataUpdateRequested !== undefined &&
+    typeof body.metadata.metadataUpdateRequested !== "boolean"
+  ) {
     return "metadataUpdateRequested must be a boolean";
   }
   if (body.metadata.altTextGenerated !== undefined) {
     if (body.metadata.altTextGenerated !== true) {
       return "altTextGenerated must be true";
     }
-    if (
-      typeof body.metadata.altText !== "string" ||
-      body.metadata.altText.trim().length === 0
-    ) {
+    if (typeof body.metadata.altText !== "string" || body.metadata.altText.trim().length === 0) {
       return "altTextGenerated needs non-empty altText in the same update";
     }
   }
@@ -152,32 +135,27 @@ function validateMediaMetadataPatch(body) {
     if (!Array.isArray(body.metadata.tags) || body.metadata.tags.length > 20) {
       return "tags must be an array with 20 values or fewer";
     }
-    if (body.metadata.tags.some(
-      (tag) =>
-        typeof tag !== "string" ||
-        tag.trim().length === 0 ||
-        tag.trim().length > 40,
-    )) {
+    if (
+      body.metadata.tags.some((tag) => typeof tag !== "string" || tag.trim().length === 0 || tag.trim().length > 40)
+    ) {
       return "Each tag must be a non-empty string of 40 characters or fewer";
     }
   }
   if (body.metadata.categories !== undefined) {
     const categories = body.metadata.categories;
-    if (
-      !Array.isArray(categories) ||
-      categories.length < 1 ||
-      categories.length > MAX_MEDIA_CATEGORY_ASSIGNMENTS
-    ) {
+    if (!Array.isArray(categories) || categories.length < 1 || categories.length > MAX_MEDIA_CATEGORY_ASSIGNMENTS) {
       return `categories must be an array with 1 to ${MAX_MEDIA_CATEGORY_ASSIGNMENTS} values`;
     }
-    if (categories.some(
-      (category) =>
-        typeof category !== "string" ||
-        category.length === 0 ||
-        category.length > 60 ||
-        category !== category.trim() ||
-        !CATEGORY_PATTERN.test(category),
-    )) {
+    if (
+      categories.some(
+        (category) =>
+          typeof category !== "string" ||
+          category.length === 0 ||
+          category.length > 60 ||
+          category !== category.trim() ||
+          !CATEGORY_PATTERN.test(category),
+      )
+    ) {
       return "Each category must be a managed path-safe category id";
     }
     if (new Set(categories).size !== categories.length) {
@@ -196,14 +174,9 @@ function usageQuery(firestore, state, assetId) {
 }
 
 function editableMetadata(record) {
-  const editable = Object.fromEntries(
-    EDITABLE_METADATA_FIELDS.map((field) => [field, record[field] ?? null]),
-  );
+  const editable = Object.fromEntries(EDITABLE_METADATA_FIELDS.map((field) => [field, record[field] ?? null]));
   editable.metadataUpdateRequested = record.metadataUpdateRequested === true;
-  editable.categories = normalizeMediaCategoryAssignments(
-    record.categories,
-    record.category,
-  );
+  editable.categories = normalizeMediaCategoryAssignments(record.categories, record.category);
   return editable;
 }
 
@@ -213,38 +186,30 @@ function editableMetadata(record) {
  * change and audit row. An unchanged patch returns changed: false and no write.
  */
 async function prepareMediaMetadataUpdate({
-  transaction, firestore, assetId, assetRef, stored, metadata, user, adminLogEntryFn, now, source,
+  transaction,
+  firestore,
+  assetId,
+  assetRef,
+  stored,
+  metadata,
+  user,
+  adminLogEntryFn,
+  now,
+  source,
 }) {
   if (metadata.originalName !== undefined && stored.source !== "upload") {
-    throw new UpdateMediaRejection(
-      409,
-      "Only uploaded media filenames can be changed.",
-    );
+    throw new UpdateMediaRejection(409, "Only uploaded media filenames can be changed.");
   }
-  const nextOriginalName = metadata.originalName === undefined
-    ? stored.originalName
-    : normalizeEditableOriginalName(
-      metadata.originalName,
-      stored.mimeType,
-    );
-  const storedCategories = normalizeMediaCategoryAssignments(
-    stored.categories,
-    stored.category,
-  );
-  const nextCategories = normalizeMediaCategoryAssignments(
-    metadata.categories ?? storedCategories,
-    stored.category,
-  );
+  const nextOriginalName =
+    metadata.originalName === undefined
+      ? stored.originalName
+      : normalizeEditableOriginalName(metadata.originalName, stored.mimeType);
+  const storedCategories = normalizeMediaCategoryAssignments(stored.categories, stored.category);
+  const nextCategories = normalizeMediaCategoryAssignments(metadata.categories ?? storedCategories, stored.category);
   const storedCategoryIds = new Set(storedCategories);
-  const addedCategories = nextCategories.filter(
-    (category) => !storedCategoryIds.has(category),
-  );
+  const addedCategories = nextCategories.filter((category) => !storedCategoryIds.has(category));
   if (addedCategories.length > 0) {
-    await requireManagedMediaCategories(
-      transaction,
-      firestore,
-      addedCategories,
-    );
+    await requireManagedMediaCategories(transaction, firestore, addedCategories);
   }
   const before = editableMetadata(stored);
   let canonicalBefore;
@@ -283,15 +248,9 @@ async function prepareMediaMetadataUpdate({
   const comparableBefore = editableMetadata(canonicalBefore);
   const after = editableMetadata(normalized);
   const storedGenerated = stored.altTextGenerated === true;
-  const textChanged =
-    comparableBefore.altText !== after.altText ||
-    comparableBefore.description !== after.description;
-  const nextGenerated = metadata.altTextGenerated === true ||
-    (storedGenerated && !textChanged);
-  if (
-    isDeepStrictEqual(comparableBefore, after) &&
-    nextGenerated === storedGenerated
-  ) {
+  const textChanged = comparableBefore.altText !== after.altText || comparableBefore.description !== after.description;
+  const nextGenerated = metadata.altTextGenerated === true || (storedGenerated && !textChanged);
+  if (isDeepStrictEqual(comparableBefore, after) && nextGenerated === storedGenerated) {
     const summary = mediaAssetSummary(assetId, stored);
     if (!summary) {
       throw new UpdateMediaRejection(409, "This media asset record is invalid.");
@@ -322,10 +281,7 @@ async function prepareMediaMetadataUpdate({
   function write() {
     transaction.set(assetRef, updated);
     bumpMediaDiscoveryRevision(transaction, firestore, { preserveAdmission: true });
-    transaction.set(
-      firestore.collection("media_assets_public").doc(assetId),
-      mediaProjection(updated),
-    );
+    transaction.set(firestore.collection("media_assets_public").doc(assetId), mediaProjection(updated));
     transaction.set(
       firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
       adminLogEntryFn({
@@ -392,14 +348,10 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
         throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
       }
 
-      const source = requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() ||
-        req.ip || null;
+      const source = requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() || req.ip || null;
       const outcome = await firestore.runTransaction(async (transaction) => {
         const assetRef = firestore.collection("media_assets").doc(assetId);
-        const reads = [
-          transaction.get(assetRef),
-          transaction.get(mediaReplacementRef(firestore, assetId)),
-        ];
+        const reads = [transaction.get(assetRef), transaction.get(mediaReplacementRef(firestore, assetId))];
         if (action === "delete") {
           reads.push(
             transaction.get(usageQuery(firestore, "working", assetId)),
@@ -421,31 +373,20 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
         }
         if (!Number.isSafeInteger(stored.version) || stored.version < 1) {
-          throw new UpdateMediaRejection(
-            409,
-            "This media asset has no current metadata version.",
-          );
+          throw new UpdateMediaRejection(409, "This media asset has no current metadata version.");
         }
         if (stored.version !== baseVersion) {
-          throw new UpdateMediaRejection(
-            412,
-            "This media asset changed since you opened it. Reload before saving.",
-            { etag: formatMediaEtag(assetId, stored.version) },
-          );
+          throw new UpdateMediaRejection(412, "This media asset changed since you opened it. Reload before saving.", {
+            etag: formatMediaEtag(assetId, stored.version),
+          });
         }
         if (replacementSnapshot.exists) {
-          throw new UpdateMediaRejection(
-            409,
-            "A file replacement is in progress. Try again after it finishes.",
-          );
+          throw new UpdateMediaRejection(409, "A file replacement is in progress. Try again after it finishes.");
         }
 
         if (action === "delete") {
           if (stored.source !== "upload") {
-            throw new UpdateMediaRejection(
-              409,
-              "Only uploaded media can be deleted from the library.",
-            );
+            throw new UpdateMediaRejection(409, "Only uploaded media can be deleted from the library.");
           }
           if (!workingUsage.empty || !publishedUsage.empty || !deployedUsage.empty) {
             throw new UpdateMediaRejection(
@@ -475,13 +416,13 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           // The usage checks prove the recycle does not withdraw aggregate content.
           bumpMediaDiscoveryRevision(transaction, firestore, admission);
           if (purgeAfter) {
-            transaction.set(mediaPurgeRef(firestore, assetId),
-              createImagePurgeEntry(assetId, stored, timestamp, purgeAfter));
+            transaction.set(
+              mediaPurgeRef(firestore, assetId),
+              createImagePurgeEntry(assetId, stored, timestamp, purgeAfter),
+            );
           }
           // Keep objects available for recovery and withdraw new attachment access.
-          transaction.delete(
-            firestore.collection("media_assets_public").doc(assetId),
-          );
+          transaction.delete(firestore.collection("media_assets_public").doc(assetId));
           transaction.set(
             firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
             adminLogEntryFn({
@@ -511,7 +452,16 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
         }
 
         const update = await prepareMediaMetadataUpdate({
-          transaction, firestore, assetId, assetRef, stored, metadata, user, adminLogEntryFn, now, source,
+          transaction,
+          firestore,
+          assetId,
+          assetRef,
+          stored,
+          metadata,
+          user,
+          adminLogEntryFn,
+          now,
+          source,
         });
         update.write?.();
         return { asset: update.asset, changed: update.changed };
@@ -527,16 +477,13 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
         error instanceof MediaLibraryValidationError ||
         error instanceof JsonRequestError ||
         Number.isInteger(error?.status);
-      const status = error?.status ||
-        (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (error?.details?.etag) res.set("ETag", error.details.etag);
       if (!expected || status >= 500) {
         log.error("cmsUpdateMediaMetadata failed", error);
       }
       res.status(status).json({
-        error: expected
-          ? error.message
-          : "Failed to update media",
+        error: expected ? error.message : "Failed to update media",
       });
     }
   };

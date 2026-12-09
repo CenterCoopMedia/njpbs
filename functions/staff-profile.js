@@ -21,9 +21,7 @@ const { sessionRefusalFields } = require("./lib/session-refusal");
 const { recordStaffSignIn } = require("./lib/login-audit");
 
 function getClientIp(req) {
-  return (
-    req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null
-  );
+  return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function refusal(message, reason) {
@@ -58,15 +56,9 @@ function createRegisterStaffProfileHandler(deps = {}) {
     const auditField = (outcome) => (outcome?.reason === "write_failed" ? { auditPending: true } : {});
     try {
       caller = await verifyAuthTokenFn(req.headers.authorization);
-      const normalizedEmail =
-        typeof caller.email === "string"
-          ? caller.email.trim().toLowerCase()
-          : "";
+      const normalizedEmail = typeof caller.email === "string" ? caller.email.trim().toLowerCase() : "";
       if (caller.emailVerified !== true || !normalizedEmail) {
-        throw refusal(
-          "A verified email account is required",
-          "unverified_email",
-        );
+        throw refusal("A verified email account is required", "unverified_email");
       }
 
       const userRef = firestore.collection("users").doc(caller.uid);
@@ -78,10 +70,7 @@ function createRegisterStaffProfileHandler(deps = {}) {
       if (sessionPredatesWatermark(caller.authTime, snapshot.data())) {
         throw refusal("This session was revoked. Sign in again", "session_revoked");
       }
-      const storedEmail =
-        typeof snapshot.data()?.email === "string"
-          ? snapshot.data().email.trim().toLowerCase()
-          : "";
+      const storedEmail = typeof snapshot.data()?.email === "string" ? snapshot.data().email.trim().toLowerCase() : "";
       if (!storedEmail || storedEmail !== normalizedEmail) {
         throw refusal("The approved account email changed", "email_changed");
       }
@@ -102,8 +91,7 @@ function createRegisterStaffProfileHandler(deps = {}) {
       });
     } catch (error) {
       const status = typeof error?.status === "number" ? error.status : 500;
-      const message =
-        status < 500 ? error.message : "Unable to register staff profile";
+      const message = status < 500 ? error.message : "Unable to register staff profile";
       let outcome = null;
       if (status >= 500) {
         log.error("registerStaffProfile failed", error);
@@ -119,9 +107,7 @@ function createRegisterStaffProfileHandler(deps = {}) {
       }
       res.status(status).json({
         error: message,
-        ...(status < 500 && typeof error?.code === "string"
-          ? { code: error.code }
-          : {}),
+        ...(status < 500 && typeof error?.code === "string" ? { code: error.code } : {}),
         ...sessionRefusalFields(error),
         ...auditField(outcome),
       });
@@ -129,10 +115,7 @@ function createRegisterStaffProfileHandler(deps = {}) {
   };
 }
 
-const registerStaffProfile = cmsOnRequest(
-  { cors: true, cpu: 1, concurrency: 1 },
-  createRegisterStaffProfileHandler(),
-);
+const registerStaffProfile = cmsOnRequest({ cors: true, cpu: 1, concurrency: 1 }, createRegisterStaffProfileHandler());
 
 module.exports = {
   registerStaffProfile,

@@ -5,7 +5,12 @@
 // queues outbox work; Firestore creation events, signed webhooks, and a
 // scheduled owner recover missed GitHub writes.
 
-const { mergeGithubLinks, manualPullRequestNumbers, progressChangeFields, pullLinksForRepository } = require("./lib/bug-report-progress");
+const {
+  mergeGithubLinks,
+  manualPullRequestNumbers,
+  progressChangeFields,
+  pullLinksForRepository,
+} = require("./lib/bug-report-progress");
 const { createHmac, timingSafeEqual } = require("node:crypto");
 const logger = require("firebase-functions/logger");
 const { defineSecret } = require("firebase-functions/params");
@@ -19,9 +24,7 @@ const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { ADMIN_ORIGIN, BUG_REPORT_COLLECTIONS } = require("./lib/bug-report-contract");
 const { ADMIN_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
 const GITHUB_TOKEN = defineSecret("CMS_BUG_REPORT_GITHUB_TOKEN");
-const GITHUB_WEBHOOK_SECRET = defineSecret(
-  "CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET",
-);
+const GITHUB_WEBHOOK_SECRET = defineSecret("CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET");
 const { githubIssueRepository, githubFixRepository, repositoryIdentity } = require("./lib/bug-report-github-config");
 const { readServedRevisions } = require("./lib/admin-status-revision");
 
@@ -56,10 +59,42 @@ const WEBHOOK_EVENTS = new Set([
 ]);
 const CREATE_OPERATIONS = new Set(["create_issue", "create_issue_and_fix"]);
 const DUPLICATE_STOP_WORDS = new Set([
-  "a", "an", "and", "are", "as", "at", "be", "been", "but", "by",
-  "bug", "cms", "for", "from", "in", "into", "is", "it", "nj", "of", "on",
-  "or", "pbs", "report", "should", "that", "the", "this", "through", "to",
-  "use", "user", "was", "were", "when", "with",
+  "a",
+  "an",
+  "and",
+  "are",
+  "as",
+  "at",
+  "be",
+  "been",
+  "but",
+  "by",
+  "bug",
+  "cms",
+  "for",
+  "from",
+  "in",
+  "into",
+  "is",
+  "it",
+  "nj",
+  "of",
+  "on",
+  "or",
+  "pbs",
+  "report",
+  "should",
+  "that",
+  "the",
+  "this",
+  "through",
+  "to",
+  "use",
+  "user",
+  "was",
+  "were",
+  "when",
+  "with",
 ]);
 
 class GithubHandoffError extends Error {
@@ -93,13 +128,20 @@ function bounded(value, length) {
 }
 
 function titleCase(value) {
-  return String(value ?? "").replaceAll("_", " ")
+  return String(value ?? "")
+    .replaceAll("_", " ")
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 const MARKDOWN_ENTITIES = {
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "&#64;", "#": "&#35;",
-  "[": "&#91;", "]": "&#93;", "`": "&#96;",
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  "@": "&#64;",
+  "#": "&#35;",
+  "[": "&#91;",
+  "]": "&#93;",
+  "`": "&#96;",
 };
 
 // One pass, so an entity this adds is never escaped again.
@@ -109,13 +151,18 @@ function markdownText(line) {
 
 function markdownData(value, fallback = "Not supplied.") {
   const text = String(value ?? "").trim() || fallback;
-  return text.split("\n").map((line) => `> ${markdownText(line)}`).join("\n");
+  return text
+    .split("\n")
+    .map((line) => `> ${markdownText(line)}`)
+    .join("\n");
 }
 
 // The private report issue names its submitter with the name the Boardwalk
 // Users tab shows (users/{uid}.displayName). Without one it shows the uid prefix.
 function submitterLine(reporter = {}, displayName = null) {
-  const name = String(displayName ?? "").replace(/\s+/g, " ").trim();
+  const name = String(displayName ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
   const who = name ? bounded(name, 120) : `uid ${String(reporter.uid ?? "unknown").slice(0, 8)}`;
   return `- Submitted by: ${markdownText(`${who} (${reporter.role || "unknown role"})`)}`;
 }
@@ -133,14 +180,12 @@ function renderGithubIssue(record, origin = ADMIN_ORIGIN) {
   const affected = record.affectedRecord
     ? `${titleCase(record.affectedRecord.kind)} ${record.affectedRecord.id}`
     : "None";
-  const screenshotCount = record.evidence?.screenshot
-    ? 1 + (record.evidence.additionalScreenshots?.length ?? 0)
-    : 0;
-  const evidence = screenshotCount === 0
-    ? "No screenshot supplied."
-    : `${screenshotCount === 1 ? "Private screenshot" : `${screenshotCount} private screenshots`} available in the [CMS report](${cmsReportUrl(record.id, origin)}).`;
-  const title = bounded(`CMS report ${record.id}: ${record.happened}`, 200)
-    .replaceAll("@", "＠").replaceAll("#", "№");
+  const screenshotCount = record.evidence?.screenshot ? 1 + (record.evidence.additionalScreenshots?.length ?? 0) : 0;
+  const evidence =
+    screenshotCount === 0
+      ? "No screenshot supplied."
+      : `${screenshotCount === 1 ? "Private screenshot" : `${screenshotCount} private screenshots`} available in the [CMS report](${cmsReportUrl(record.id, origin)}).`;
+  const title = bounded(`CMS report ${record.id}: ${record.happened}`, 200).replaceAll("@", "＠").replaceAll("#", "№");
   const body = [
     githubIssueMarker(record.id),
     "## Report",
@@ -166,25 +211,32 @@ function renderGithubIssue(record, origin = ADMIN_ORIGIN) {
     "",
     "## Environment",
     "",
-    ...(environment.native ? [
-      "- Source: Premiere native panel",
-      `- Trigger: ${markdownData(environment.native.mode)}`,
-      `- Panel view: ${markdownData(environment.native.view)}`,
-      `- Plugin: ${markdownData(environment.native.pluginVersion)}`,
-      `- Premiere: ${markdownData(environment.native.premiereVersion)}`,
-      `- UXP: ${markdownData(environment.native.uxpVersion)}`,
-      `- Platform: ${markdownData(environment.native.platform)}`,
-      ...(environment.native.pluginRevision
-        ? [`- Plugin revision (client-reported): \`${bounded(environment.native.pluginRevision, 40)}\``] : []),
-      ...(record.automatic ? [`- Occurrences: ${record.automatic.repeatCount} in the 15-minute incident window`] : []),
-    ] : [`- Admin route: \`${bounded(record.route?.path, 512)}\``]),
+    ...(environment.native
+      ? [
+          "- Source: Premiere native panel",
+          `- Trigger: ${markdownData(environment.native.mode)}`,
+          `- Panel view: ${markdownData(environment.native.view)}`,
+          `- Plugin: ${markdownData(environment.native.pluginVersion)}`,
+          `- Premiere: ${markdownData(environment.native.premiereVersion)}`,
+          `- UXP: ${markdownData(environment.native.uxpVersion)}`,
+          `- Platform: ${markdownData(environment.native.platform)}`,
+          ...(environment.native.pluginRevision
+            ? [`- Plugin revision (client-reported): \`${bounded(environment.native.pluginRevision, 40)}\``]
+            : []),
+          ...(record.automatic
+            ? [`- Occurrences: ${record.automatic.repeatCount} in the 15-minute incident window`]
+            : []),
+        ]
+      : [`- Admin route: \`${bounded(record.route?.path, 512)}\``]),
     `- Build: \`${bounded(environment.buildRevision, 40)}\``,
     `- Deployment: ${titleCase(environment.deploymentEnvironment)}`,
-    ...(!environment.native ? [
-      `- Browser: ${markdownData(environment.browser)}`,
-      `- Operating system: ${markdownData(environment.operatingSystem)}`,
-      `- Viewport: ${environment.viewport?.width ?? "?"} × ${environment.viewport?.height ?? "?"}`,
-    ] : []),
+    ...(!environment.native
+      ? [
+          `- Browser: ${markdownData(environment.browser)}`,
+          `- Operating system: ${markdownData(environment.operatingSystem)}`,
+          `- Viewport: ${environment.viewport?.width ?? "?"} × ${environment.viewport?.height ?? "?"}`,
+        ]
+      : []),
     "",
     "## Evidence",
     "",
@@ -219,12 +271,7 @@ function duplicateTokens(value) {
 }
 
 function reportDuplicateTokens(record) {
-  return duplicateTokens([
-    record.tryingToDo,
-    record.happened,
-    record.expected,
-    record.steps,
-  ].filter(Boolean).join(" "));
+  return duplicateTokens([record.tryingToDo, record.happened, record.expected, record.steps].filter(Boolean).join(" "));
 }
 
 function scoreDuplicateIssue(record, issue) {
@@ -268,10 +315,9 @@ function renderGithubIssueComment(record, origin = ADMIN_ORIGIN) {
 
 function createGithubClient(deps = {}) {
   const fetchFn = deps.fetchFn ?? fetch;
-  const { repository, repositoryId } = deps.repository === undefined
-    ? githubIssueRepository() : repositoryIdentity(deps.repository, deps.repositoryId);
-  const token = deps.token ?? process.env.CMS_BUG_REPORT_GITHUB_TOKEN?.trim() ??
-    GITHUB_TOKEN.value().trim();
+  const { repository, repositoryId } =
+    deps.repository === undefined ? githubIssueRepository() : repositoryIdentity(deps.repository, deps.repositoryId);
+  const token = deps.token ?? process.env.CMS_BUG_REPORT_GITHUB_TOKEN?.trim() ?? GITHUB_TOKEN.value().trim();
   if (!token) throw new GithubHandoffError("GitHub handoff is not configured", { kind: "retryable" });
 
   const apiRequest = async (method, path, body, readOnly = false) => {
@@ -303,15 +349,15 @@ function createGithubClient(deps = {}) {
     if (response.ok) return payload;
     const remaining = response.headers?.get?.("x-ratelimit-remaining");
     const retryAfter = response.headers?.get?.("retry-after");
-    const rateLimited = response.status === 403 && (
-      remaining === "0" || retryAfter !== null && retryAfter !== undefined
-    );
+    const rateLimited =
+      response.status === 403 && (remaining === "0" || (retryAfter !== null && retryAfter !== undefined));
     throw new GithubHandoffError("GitHub refused the request", {
-      kind: method === "POST" && !readOnly && response.status >= 500
-        ? "ambiguous"
-        : rateLimited || response.status === 429 || response.status >= 500
-          ? "retryable"
-          : "terminal",
+      kind:
+        method === "POST" && !readOnly && response.status >= 500
+          ? "ambiguous"
+          : rateLimited || response.status === 429 || response.status >= 500
+            ? "retryable"
+            : "terminal",
       status: response.status,
     });
   };
@@ -319,8 +365,11 @@ function createGithubClient(deps = {}) {
   let verifiedRepository;
   const request = async (method, path, body) => {
     verifiedRepository ??= apiRequest("GET", `/repos/${repository}`).then((identity) => {
-      if (identity?.id !== repositoryId ||
-          typeof identity?.full_name !== "string" || identity.full_name.toLowerCase() !== repository.toLowerCase()) {
+      if (
+        identity?.id !== repositoryId ||
+        typeof identity?.full_name !== "string" ||
+        identity.full_name.toLowerCase() !== repository.toLowerCase()
+      ) {
         throw new GithubHandoffError("GitHub repository identity does not match configuration");
       }
     });
@@ -331,34 +380,25 @@ function createGithubClient(deps = {}) {
   return {
     getAuthenticatedUser: () => apiRequest("GET", "/user"),
     createIssue: (issue) => request("POST", "/issues", issue),
-    createIssueComment: (number, body) => request(
-      "POST",
-      `/issues/${number}/comments`,
-      { body },
-    ),
+    createIssueComment: (number, body) => request("POST", `/issues/${number}/comments`, { body }),
     getIssue: (number) => request("GET", `/issues/${number}`),
     getPullRequest: (number) => request("GET", `/pulls/${number}`),
-    compareCommits: (base, head) => request(
-      "GET",
-      `/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`,
-    ),
+    compareCommits: (base, head) =>
+      request("GET", `/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`),
     listChecks: (sha) => request("GET", `/commits/${encodeURIComponent(sha)}/check-runs?per_page=100`),
     getCommitStatus: (sha) => request("GET", `/commits/${encodeURIComponent(sha)}/status?per_page=100`),
     listDeployments: (sha) => request("GET", `/deployments?sha=${encodeURIComponent(sha)}&per_page=30`),
     listDeploymentStatuses: (id) => request("GET", `/deployments/${id}/statuses?per_page=1`),
-    listIssues: (since, page) => request("GET", `/issues?state=all&since=${encodeURIComponent(since)}&per_page=100&page=${page}`),
-    listIssueComments: (number, page) => request(
-      "GET",
-      `/issues/${number}/comments?per_page=100&page=${page}`,
-    ),
-    listOpenIssues: (page) => request(
-      "GET",
-      `/issues?state=open&sort=updated&direction=desc&per_page=100&page=${page}`,
-    ),
-    listIssuesByState: (state, page) => request(
-      "GET",
-      `/issues?state=${encodeURIComponent(state)}&sort=updated&direction=desc&per_page=100&page=${page}`,
-    ),
+    listIssues: (since, page) =>
+      request("GET", `/issues?state=all&since=${encodeURIComponent(since)}&per_page=100&page=${page}`),
+    listIssueComments: (number, page) => request("GET", `/issues/${number}/comments?per_page=100&page=${page}`),
+    listOpenIssues: (page) =>
+      request("GET", `/issues?state=open&sort=updated&direction=desc&per_page=100&page=${page}`),
+    listIssuesByState: (state, page) =>
+      request(
+        "GET",
+        `/issues?state=${encodeURIComponent(state)}&sort=updated&direction=desc&per_page=100&page=${page}`,
+      ),
     getTimelineConnection: async (id) => {
       const query = `query ReportConnection($id: ID!) {
         node(id: $id) {
@@ -374,22 +414,20 @@ function createGithubClient(deps = {}) {
       try {
         response = await apiRequest("POST", "/graphql", { query, variables: { id } }, true);
       } catch (error) {
-        if (error instanceof GithubHandoffError && error.kind === "terminal" &&
-            [403, 404].includes(error.status)) return null;
+        if (error instanceof GithubHandoffError && error.kind === "terminal" && [403, 404].includes(error.status))
+          return null;
         throw error;
       }
       if (response?.errors?.length) {
         const inaccessible = response.errors.every((error) =>
-          ["NOT_FOUND", "FORBIDDEN"].includes(error.type ?? error.extensions?.code));
+          ["NOT_FOUND", "FORBIDDEN"].includes(error.type ?? error.extensions?.code),
+        );
         if (inaccessible) return null;
         throw new GithubHandoffError("GitHub connection could not be read", { kind: "retryable" });
       }
       return response?.data?.node ?? null;
     },
-    listIssueTimeline: (number, page) => request(
-      "GET",
-      `/issues/${number}/timeline?per_page=100&page=${page}`,
-    ),
+    listIssueTimeline: (number, page) => request("GET", `/issues/${number}/timeline?per_page=100&page=${page}`),
     listReviews: (number) => request("GET", `/pulls/${number}/reviews?per_page=100`),
     repository,
     repositoryId,
@@ -397,8 +435,7 @@ function createGithubClient(deps = {}) {
 }
 
 function sameRepository(left, right) {
-  return left.repository.toLowerCase() === right.repository.toLowerCase() &&
-    left.repositoryId === right.repositoryId;
+  return left.repository.toLowerCase() === right.repository.toLowerCase() && left.repositoryId === right.repositoryId;
 }
 
 function reportPullRepository(record, issueRepository, fixRepository) {
@@ -449,14 +486,7 @@ function combinedChecksState(checks, status) {
   const checkRuns = checks?.check_runs ?? [];
   const conclusions = checkRuns.map((run) => run.conclusion).filter(Boolean);
   const hasPendingCheck = checkRuns.some((run) => run.status !== "completed");
-  const failed = new Set([
-    "action_required",
-    "cancelled",
-    "failure",
-    "stale",
-    "startup_failure",
-    "timed_out",
-  ]);
+  const failed = new Set(["action_required", "cancelled", "failure", "stale", "startup_failure", "timed_out"]);
   if (conclusions.some((value) => failed.has(value)) || ["failure", "error"].includes(status?.state)) {
     return "failure";
   }
@@ -478,11 +508,11 @@ function safeProviderUrl(value, repository) {
     const url = new URL(value);
     const repositoryPath = `/${repository.toLocaleLowerCase("en-US")}`;
     const path = url.pathname.toLocaleLowerCase("en-US");
-    return url.protocol === "https:" && (
-      url.hostname === "github.com" ||
-      url.hostname === "api.github.com" ||
-      url.hostname.endsWith(".githubusercontent.com")
-    ) && (path === repositoryPath || path.startsWith(`${repositoryPath}/`))
+    return url.protocol === "https:" &&
+      (url.hostname === "github.com" ||
+        url.hostname === "api.github.com" ||
+        url.hostname.endsWith(".githubusercontent.com")) &&
+      (path === repositoryPath || path.startsWith(`${repositoryPath}/`))
       ? url.toString()
       : null;
   } catch {
@@ -501,16 +531,19 @@ async function pullRequestState(client, number) {
     client.getCommitStatus(pull.head.sha),
     client.listDeployments(pull.head.sha),
   ]);
-  const deploymentRows = await Promise.all((deployments ?? []).slice(0, 30).map(async (deployment) => {
-    const statuses = await client.listDeploymentStatuses(deployment.id);
-    const latest = statuses?.[0] ?? {};
-    return {
-      state: latest.state ?? null,
-      url: safeProviderUrl(latest.log_url || latest.environment_url, client.repository),
-    };
-  }));
+  const deploymentRows = await Promise.all(
+    (deployments ?? []).slice(0, 30).map(async (deployment) => {
+      const statuses = await client.listDeploymentStatuses(deployment.id);
+      const latest = statuses?.[0] ?? {};
+      return {
+        state: latest.state ?? null,
+        url: safeProviderUrl(latest.log_url || latest.environment_url, client.repository),
+      };
+    }),
+  );
   const workflowRunUrls = (checks?.check_runs ?? [])
-    .map((run) => safeProviderUrl(run.details_url, client.repository)).filter(Boolean);
+    .map((run) => safeProviderUrl(run.details_url, client.repository))
+    .filter(Boolean);
   const deploymentRunUrls = deploymentRows.map((row) => row.url).filter(Boolean);
   return {
     pullRequest: {
@@ -520,8 +553,8 @@ async function pullRequestState(client, number) {
       state: pull.state === "closed" ? "closed" : "open",
       draft: pull.draft === true,
       merged: pull.merged === true,
-      mergeCommitSha: pull.merged === true && COMMIT_SHA_PATTERN.test(pull.merge_commit_sha ?? "")
-        ? pull.merge_commit_sha : null,
+      mergeCommitSha:
+        pull.merged === true && COMMIT_SHA_PATTERN.test(pull.merge_commit_sha ?? "") ? pull.merge_commit_sha : null,
       headSha: pull.head.sha,
       reviewState: reviewState(reviews),
       checksState: combinedChecksState(checks, status),
@@ -538,7 +571,9 @@ async function reconcileCreatedIssue(client, record) {
   let authorId = null;
   for (let page = 1; page <= 10; page += 1) {
     const issues = await client.listIssues(record.createdAt, page);
-    const candidates = (issues ?? []).filter((issue) => !issue.pull_request && String(issue.body ?? "").includes(marker));
+    const candidates = (issues ?? []).filter(
+      (issue) => !issue.pull_request && String(issue.body ?? "").includes(marker),
+    );
     if (candidates.length && authorId === null) {
       const author = await client.getAuthenticatedUser();
       if (!Number.isSafeInteger(author?.id) || author.id <= 0) {
@@ -576,11 +611,8 @@ async function reportCommentExists(client, issueNumber, reportId) {
 }
 
 async function attachReportToReusableIssue(client, issue, record, origin) {
-  if (!await reportCommentExists(client, issue.number, record.id)) {
-    await client.createIssueComment(
-      issue.number,
-      renderGithubIssueComment(record, origin),
-    );
+  if (!(await reportCommentExists(client, issue.number, record.id))) {
+    await client.createIssueComment(issue.number, renderGithubIssueComment(record, origin));
   }
   return issueState(await client.getIssue(issue.number));
 }
@@ -639,8 +671,7 @@ const PULL_REQUEST_API_URL =
 
 function timelinePullRequest(issue) {
   const number = issue?.number;
-  if (!Number.isSafeInteger(number) || number < 1 || number > MAX_GITHUB_NUMBER ||
-      !issue.pull_request) return null;
+  if (!Number.isSafeInteger(number) || number < 1 || number > MAX_GITHUB_NUMBER || !issue.pull_request) return null;
   const match = PULL_REQUEST_API_URL.exec(issue.pull_request.url ?? "");
   return match && Number(match[2]) === number ? { repository: match[1].toLowerCase(), number } : null;
 }
@@ -650,19 +681,30 @@ async function timelineEventPullRequests(client, event, issueNumber) {
     const pull = timelinePullRequest(event.source?.issue);
     return pull ? [pull] : [];
   }
-  if (!["connected", "disconnected"].includes(event?.event) || typeof event.node_id !== "string" ||
-      !event.node_id || event.node_id.length > 200) return [];
+  if (
+    !["connected", "disconnected"].includes(event?.event) ||
+    typeof event.node_id !== "string" ||
+    !event.node_id ||
+    event.node_id.length > 200
+  )
+    return [];
   // REST connections omit their endpoints; resolve the timeline node instead.
   const connection = await client.getTimelineConnection(event.node_id);
   const endpoints = [connection?.source, connection?.subject];
-  const isConfiguredRepo = (node) =>
-    node?.repository?.nameWithOwner?.toLowerCase() === client.repository.toLowerCase();
-  const belongsToIssue = endpoints.some((node) => node?.__typename === "Issue" &&
-    node.number === issueNumber && isConfiguredRepo(node));
+  const isConfiguredRepo = (node) => node?.repository?.nameWithOwner?.toLowerCase() === client.repository.toLowerCase();
+  const belongsToIssue = endpoints.some(
+    (node) => node?.__typename === "Issue" && node.number === issueNumber && isConfiguredRepo(node),
+  );
   if (!belongsToIssue) return [];
-  return endpoints.filter((node) => node?.__typename === "PullRequest" &&
-    typeof node?.repository?.nameWithOwner === "string" &&
-    Number.isSafeInteger(node.number) && node.number > 0 && node.number <= MAX_GITHUB_NUMBER)
+  return endpoints
+    .filter(
+      (node) =>
+        node?.__typename === "PullRequest" &&
+        typeof node?.repository?.nameWithOwner === "string" &&
+        Number.isSafeInteger(node.number) &&
+        node.number > 0 &&
+        node.number <= MAX_GITHUB_NUMBER,
+    )
     .map((node) => ({ repository: node.repository.nameWithOwner.toLowerCase(), number: node.number }));
 }
 
@@ -703,8 +745,9 @@ async function discoverIssuePullRequests(client, issues, manualNumbers, pullRepo
     }
     for (const [key, rank] of [...mentions, ...connections]) remember(references, key, rank);
   }
-  for (const [key] of [...references].sort((left, right) =>
-    right[1].at - left[1].at || right[1].sequence - left[1].sequence)) {
+  for (const [key] of [...references].sort(
+    (left, right) => right[1].at - left[1].at || right[1].sequence - left[1].sequence,
+  )) {
     const [repository, number] = key.split("#");
     found.get(repository).push(Number(number));
   }
@@ -717,9 +760,14 @@ async function discoverIssuePullRequests(client, issues, manualNumbers, pullRepo
 // revision is unreadable, stored evidence stays only if it covers every revision
 // that could be read; a failed comparison leaves the fix pending.
 async function markLivePullRequests(row, pullClient, pulls, deps) {
-  if (!deps.servedRevisions || !row.fixRepository ||
-      pullClient.repository?.toLowerCase() !== row.fixRepository.repository.toLowerCase()) return;
-  const merged = pulls.map((entry) => entry.pullRequest)
+  if (
+    !deps.servedRevisions ||
+    !row.fixRepository ||
+    pullClient.repository?.toLowerCase() !== row.fixRepository.repository.toLowerCase()
+  )
+    return;
+  const merged = pulls
+    .map((entry) => entry.pullRequest)
     .filter((pull) => pull.merged && !pull.unavailable && pull.mergeCommitSha);
   if (!merged.length) return;
   const previous = new Map((row.record.links?.pullRequests ?? []).map((pull) => [pull.number, pull]));
@@ -736,40 +784,40 @@ async function markLivePullRequests(row, pullClient, pulls, deps) {
   } catch (error) {
     logger.warn("Production revision unavailable for live fix verification", { error: error?.name ?? "Error" });
     const readable = error?.knownRevisions ?? [];
-    merged.filter((pull) => readable.every((revision) => known(pull)?.liveRevisions?.includes(revision)))
-      .forEach(keep);
+    merged.filter((pull) => readable.every((revision) => known(pull)?.liveRevisions?.includes(revision))).forEach(keep);
     return;
   }
-  await Promise.all(merged.map(async (pull) => {
-    if (String(known(pull)?.liveRevisions) === String(revisions)) return keep(pull);
-    try {
-      const comparisons = await Promise.all(revisions.map((revision) =>
-        pullClient.compareCommits(pull.mergeCommitSha, revision)));
-      if (comparisons.every((comparison) => ["ahead", "identical"].includes(comparison?.status))) {
-        Object.assign(pull, { live: true, liveRevisions: revisions });
+  await Promise.all(
+    merged.map(async (pull) => {
+      if (String(known(pull)?.liveRevisions) === String(revisions)) return keep(pull);
+      try {
+        const comparisons = await Promise.all(
+          revisions.map((revision) => pullClient.compareCommits(pull.mergeCommitSha, revision)),
+        );
+        if (comparisons.every((comparison) => ["ahead", "identical"].includes(comparison?.status))) {
+          Object.assign(pull, { live: true, liveRevisions: revisions });
+        }
+      } catch (error) {
+        // Evidence for an earlier revision does not cover this one: stay pending.
+        logger.warn("Live fix verification read failed", { pullRequest: pull.number, status: error?.status ?? null });
       }
-    } catch (error) {
-      // Evidence for an earlier revision does not cover this one: stay pending.
-      logger.warn("Live fix verification read failed", { pullRequest: pull.number, status: error?.status ?? null });
-    }
-  }));
+    }),
+  );
 }
 
 async function executeGithubOperation(row, client, origin = ADMIN_ORIGIN, deps = {}) {
   const pullClient = deps.pullRequestClient ?? client;
   if (["create_issue", "create_issue_and_fix"].includes(row.operation)) {
     const existing = await reconcileCreatedIssue(client, row.record);
-    if (existing) return {
-      issues: [existing],
-      pullRequests: [],
-      workflowRunUrls: [],
-      deploymentRunUrls: [],
-      issueSelection: "reconciled",
-    };
-    const pinnedIssueNumber = Number.isSafeInteger(row.targetNumber) &&
-      row.targetNumber > 0
-      ? row.targetNumber
-      : null;
+    if (existing)
+      return {
+        issues: [existing],
+        pullRequests: [],
+        workflowRunUrls: [],
+        deploymentRunUrls: [],
+        issueSelection: "reconciled",
+      };
+    const pinnedIssueNumber = Number.isSafeInteger(row.targetNumber) && row.targetNumber > 0 ? row.targetNumber : null;
     const reusable = pinnedIssueNumber
       ? await client.getIssue(pinnedIssueNumber)
       : await findReusableOpenIssue(client, row.record);
@@ -780,12 +828,7 @@ async function executeGithubOperation(row, client, origin = ADMIN_ORIGIN, deps =
       if (!pinnedIssueNumber && deps.onReusableIssueSelected) {
         await deps.onReusableIssueSelected(reusable.number);
       }
-      const attached = await attachReportToReusableIssue(
-        client,
-        reusable,
-        row.record,
-        origin,
-      );
+      const attached = await attachReportToReusableIssue(client, reusable, row.record, origin);
       return {
         issues: [attached],
         pullRequests: [],
@@ -804,13 +847,13 @@ async function executeGithubOperation(row, client, origin = ADMIN_ORIGIN, deps =
     };
   }
   if (row.operation === "attach_issue") {
-    ensureLinkCapacity(
-      row.record.links?.githubIssueNumbers,
-      row.record.links?.githubIssues,
-      row.targetNumber,
-      "issue",
-    );
-    return { issues: [issueState(await client.getIssue(row.targetNumber))], pullRequests: [], workflowRunUrls: [], deploymentRunUrls: [] };
+    ensureLinkCapacity(row.record.links?.githubIssueNumbers, row.record.links?.githubIssues, row.targetNumber, "issue");
+    return {
+      issues: [issueState(await client.getIssue(row.targetNumber))],
+      pullRequests: [],
+      workflowRunUrls: [],
+      deploymentRunUrls: [],
+    };
   }
   if (row.operation === "attach_pull_request") {
     const replacing = row.pullRepository && !sameRepository(row.pullRepository, row.originalPullRepository);
@@ -822,18 +865,28 @@ async function executeGithubOperation(row, client, origin = ADMIN_ORIGIN, deps =
     );
     const pull = await pullRequestState(pullClient, row.targetNumber);
     await markLivePullRequests(row, pullClient, [pull], deps);
-    return { issues: [], pullRequests: [pull.pullRequest], manualPullRequestNumber: row.targetNumber, workflowRunUrls: pull.workflowRunUrls, deploymentRunUrls: pull.deploymentRunUrls };
+    return {
+      issues: [],
+      pullRequests: [pull.pullRequest],
+      manualPullRequestNumber: row.targetNumber,
+      workflowRunUrls: pull.workflowRunUrls,
+      deploymentRunUrls: pull.deploymentRunUrls,
+    };
   }
   if (row.operation === "sync") {
-    const issues = await Promise.all((row.record.links?.githubIssueNumbers ?? [])
-      .map((number) => syncIssueState(row, client, number)));
+    const issues = await Promise.all(
+      (row.record.links?.githubIssueNumbers ?? []).map((number) => syncIssueState(row, client, number)),
+    );
     // A close/reopen can happen between reads. The signed event supplies only a
     // transition hint; current state still comes from the authoritative API.
     const reopened = row.reopenedIssue;
     if (reopened) {
       const issue = issues.find((item) => item.number === reopened.number);
-      if (issue?.state === "open" && !issue.unavailable &&
-          timestampMillis(issue.updatedAt) >= timestampMillis(reopened.occurredAt)) {
+      if (
+        issue?.state === "open" &&
+        !issue.unavailable &&
+        timestampMillis(issue.updatedAt) >= timestampMillis(reopened.occurredAt)
+      ) {
         issue.reopenedAt = reopened.occurredAt;
       }
     }
@@ -842,18 +895,20 @@ async function executeGithubOperation(row, client, origin = ADMIN_ORIGIN, deps =
     // its issue's references there, which moves its pull request namespace.
     const namespace = String(row.originalPullRepository?.repository ?? pullClient.repository).toLowerCase();
     const fixRepository = row.fixRepository?.repository.toLowerCase();
-    const followFix = Boolean(fixRepository && deps.fixPullRequestClient) && manualNumbers.length === 0 &&
-      fixRepository !== namespace;
-    const discovered = await discoverIssuePullRequests(client, issues, manualNumbers,
-      [namespace, ...(followFix ? [fixRepository] : [])]);
+    const followFix =
+      Boolean(fixRepository && deps.fixPullRequestClient) && manualNumbers.length === 0 && fixRepository !== namespace;
+    const discovered = await discoverIssuePullRequests(client, issues, manualNumbers, [
+      namespace,
+      ...(followFix ? [fixRepository] : []),
+    ]);
     const fixNumbers = followFix ? discovered.get(fixRepository) : [];
     const targetClient = fixNumbers.length ? deps.fixPullRequestClient() : pullClient;
-    const discoveredPullRequestNumbers = fixNumbers.length ? fixNumbers
-      : discovered.get(namespace);
-    const pullNumbers = [...(fixNumbers.length ? [] : manualNumbers),
-      ...discoveredPullRequestNumbers.slice(0, 10 - manualNumbers.length)];
-    const pulls = await Promise.all(pullNumbers
-      .map((number) => syncPullRequestState(row, targetClient, number)));
+    const discoveredPullRequestNumbers = fixNumbers.length ? fixNumbers : discovered.get(namespace);
+    const pullNumbers = [
+      ...(fixNumbers.length ? [] : manualNumbers),
+      ...discoveredPullRequestNumbers.slice(0, 10 - manualNumbers.length),
+    ];
+    const pulls = await Promise.all(pullNumbers.map((number) => syncPullRequestState(row, targetClient, number)));
     await markLivePullRequests(row, targetClient, pulls, deps);
     return {
       ...(fixNumbers.length ? { pullRepository: row.fixRepository } : {}),
@@ -868,10 +923,7 @@ async function executeGithubOperation(row, client, origin = ADMIN_ORIGIN, deps =
 }
 
 function ensureLinkCapacity(numbers, records, targetNumber, kind) {
-  const linked = new Set([
-    ...(numbers ?? []),
-    ...(records ?? []).map((record) => record.number),
-  ]);
+  const linked = new Set([...(numbers ?? []), ...(records ?? []).map((record) => record.number)]);
   if (!linked.has(targetNumber) && linked.size >= 10) {
     throw new GithubHandoffError(`The report already has ten linked GitHub ${kind} records`);
   }
@@ -893,17 +945,30 @@ async function claimGithubOutboxRow(firestore, id, now = new Date()) {
       createLockRef ? transaction.get(createLockRef) : Promise.resolve(null),
     ]);
     if (!reportSnapshot.exists) {
-      transaction.update(ref, { state: "terminal_failed", nextAttemptAt: null, leaseUntil: null, lastError: "Report record is unavailable", updatedAt: now });
+      transaction.update(ref, {
+        state: "terminal_failed",
+        nextAttemptAt: null,
+        leaseUntil: null,
+        lastError: "Report record is unavailable",
+        updatedAt: now,
+      });
       return null;
     }
     if (
       createLockSnapshot?.exists &&
       createLockSnapshot.data().jobId !== id &&
       timestampMillis(createLockSnapshot.data().leaseUntil) > now.getTime()
-    ) return null;
+    )
+      return null;
     const attemptCount = Number(job.attemptCount || 0) + 1;
     const leaseUntil = new Date(now.getTime() + LEASE_MILLIS);
-    transaction.update(ref, { state: "sending", attemptCount, leaseUntil, readStartedAt: now.toISOString(), updatedAt: now });
+    transaction.update(ref, {
+      state: "sending",
+      attemptCount,
+      leaseUntil,
+      readStartedAt: now.toISOString(),
+      updatedAt: now,
+    });
     if (createLockRef) {
       transaction.set(createLockRef, {
         reportId: job.reportId,
@@ -939,17 +1004,23 @@ function releaseCreateLock(transaction, snapshot, row) {
 
 function shouldContinueSync(record, links) {
   if (!["resolved", "dismissed"].includes(record.status)) return true;
-  return links.githubIssues.some((issue) => issue.state === "open") ||
-    links.pullRequests.some((pullRequest) => pullRequest.state === "open");
+  return (
+    links.githubIssues.some((issue) => issue.state === "open") ||
+    links.pullRequests.some((pullRequest) => pullRequest.state === "open")
+  );
 }
 
 function existingGithubStateChanged(current = {}, next = {}) {
-  const firstIssueState = (current.githubIssueNumbers ?? []).some((number) =>
-    !(current.githubIssues ?? []).some((issue) => issue.number === number) &&
-    (next.githubIssues ?? []).some((issue) => issue.number === number));
-  const firstManualPullState = manualPullRequestNumbers(current).some((number) =>
-    !(current.pullRequests ?? []).some((pull) => pull.number === number) &&
-    (next.pullRequests ?? []).some((pull) => pull.number === number));
+  const firstIssueState = (current.githubIssueNumbers ?? []).some(
+    (number) =>
+      !(current.githubIssues ?? []).some((issue) => issue.number === number) &&
+      (next.githubIssues ?? []).some((issue) => issue.number === number),
+  );
+  const firstManualPullState = manualPullRequestNumbers(current).some(
+    (number) =>
+      !(current.pullRequests ?? []).some((pull) => pull.number === number) &&
+      (next.pullRequests ?? []).some((pull) => pull.number === number),
+  );
   if (firstIssueState || firstManualPullState) return true;
   const fieldsByKind = {
     githubIssues: ["state", "unavailable", "reopenedAt"],
@@ -959,7 +1030,8 @@ function existingGithubStateChanged(current = {}, next = {}) {
     (current[kind] ?? []).some((before) => {
       const after = next[kind]?.find((entry) => entry.number === before.number);
       return after && fields.some((field) => (before[field] ?? null) !== (after[field] ?? null));
-    }));
+    }),
+  );
 }
 
 async function settleGithubSuccess(row, result, deps = {}) {
@@ -967,9 +1039,10 @@ async function settleGithubSuccess(row, result, deps = {}) {
   const now = deps.now ?? (() => new Date());
   const at = now();
   await firestore.runTransaction(async (transaction) => {
-    const autofixRef = row.operation === "create_issue_and_fix"
-      ? firestore.collection(BUG_REPORT_COLLECTIONS.autofixOutbox).doc(row.reportId)
-      : null;
+    const autofixRef =
+      row.operation === "create_issue_and_fix"
+        ? firestore.collection(BUG_REPORT_COLLECTIONS.autofixOutbox).doc(row.reportId)
+        : null;
     const [jobSnapshot, reportSnapshot, autofixSnapshot, createLockSnapshot] = await Promise.all([
       transaction.get(row.ref),
       transaction.get(row.reportRef),
@@ -979,19 +1052,30 @@ async function settleGithubSuccess(row, result, deps = {}) {
     if (!jobSnapshot.exists || jobSnapshot.data().state !== "sending" || !reportSnapshot.exists) return;
     const current = reportSnapshot.data();
     const currentRepository = result.pullRepository
-      ? reportPullRepository(current, row.issueRepository, row.fixRepository) : null;
+      ? reportPullRepository(current, row.issueRepository, row.fixRepository)
+      : null;
     const sameCurrentRepository = currentRepository && sameRepository(currentRepository, result.pullRepository);
     // A job may move the namespace it read; a namespace changed since then is stale.
-    const stalePulls = currentRepository && !sameCurrentRepository &&
-      !sameRepository(currentRepository, row.originalPullRepository);
+    const stalePulls =
+      currentRepository && !sameCurrentRepository && !sameRepository(currentRepository, row.originalPullRepository);
     const switchingRepository = currentRepository && !sameCurrentRepository && !stalePulls;
-    let currentLinks = currentRepository ? pullLinksForRepository(current.links, currentRepository.repository) : current.links;
+    let currentLinks = currentRepository
+      ? pullLinksForRepository(current.links, currentRepository.repository)
+      : current.links;
     if (switchingRepository) {
-      currentLinks = { ...currentLinks, pullRequestNumbers: [], pullRequests: [], discoveredPullRequestNumbers: [],
-        workflowRunUrls: [], deploymentRunUrls: [] };
+      currentLinks = {
+        ...currentLinks,
+        pullRequestNumbers: [],
+        pullRequests: [],
+        discoveredPullRequestNumbers: [],
+        workflowRunUrls: [],
+        deploymentRunUrls: [],
+      };
       delete currentLinks.discoveryObservedAt;
     }
-    const applicable = stalePulls ? { issues: result.issues, pullRequests: [], workflowRunUrls: [], deploymentRunUrls: [] } : result;
+    const applicable = stalePulls
+      ? { issues: result.issues, pullRequests: [], workflowRunUrls: [], deploymentRunUrls: [] }
+      : result;
     if (row.operation === "attach_pull_request") {
       if (!stalePulls) ensureLinkCapacity(manualPullRequestNumbers(currentLinks), [], row.targetNumber, "pull request");
     }
@@ -999,10 +1083,12 @@ async function settleGithubSuccess(row, result, deps = {}) {
     const next = {
       ...current,
       links,
-      ...(result.pullRepository && !stalePulls ? {
-        fixPullRequestRepository: result.pullRepository.repository,
-        fixPullRequestRepositoryId: result.pullRepository.repositoryId,
-      } : {}),
+      ...(result.pullRepository && !stalePulls
+        ? {
+            fixPullRequestRepository: result.pullRepository.repository,
+            fixPullRequestRepositoryId: result.pullRepository.repositoryId,
+          }
+        : {}),
       githubDelivery: {
         ...(current.githubDelivery ?? {}),
         state: stalePulls ? "pending" : "synced",
@@ -1011,7 +1097,7 @@ async function settleGithubSuccess(row, result, deps = {}) {
         lastError: null,
         lastOperation: row.operation,
         lastTargetNumber: row.targetNumber ?? null,
-        lastSyncedAt: stalePulls ? current.githubDelivery?.lastSyncedAt ?? null : at.toISOString(),
+        lastSyncedAt: stalePulls ? (current.githubDelivery?.lastSyncedAt ?? null) : at.toISOString(),
       },
       version: current.version + 1,
       updatedAt: at.toISOString(),
@@ -1021,70 +1107,45 @@ async function settleGithubSuccess(row, result, deps = {}) {
     const syncJobId = `${current.id}--sync`;
     const continueSync = shouldContinueSync(current, links);
     const rescheduleCurrentJob = row.operation === "sync" && row.id === syncJobId && continueSync;
-    transaction.update(row.ref, rescheduleCurrentJob ? {
-      state: "pending",
-      attemptCount: 0,
-      leaseUntil: null,
-      nextAttemptAt: stalePulls ? at : new Date(at.getTime() + SYNC_INTERVAL_MILLIS),
-      lastError: null,
-      updatedAt: at,
-    } : {
-      state: "delivered",
-      leaseUntil: null,
-      nextAttemptAt: null,
-      lastError: null,
-      deliveredAt: at,
-      updatedAt: at,
-    });
+    transaction.update(
+      row.ref,
+      rescheduleCurrentJob
+        ? {
+            state: "pending",
+            attemptCount: 0,
+            leaseUntil: null,
+            nextAttemptAt: stalePulls ? at : new Date(at.getTime() + SYNC_INTERVAL_MILLIS),
+            lastError: null,
+            updatedAt: at,
+          }
+        : {
+            state: "delivered",
+            leaseUntil: null,
+            nextAttemptAt: null,
+            lastError: null,
+            deliveredAt: at,
+            updatedAt: at,
+          },
+    );
     transaction.set(row.reportRef, next);
     releaseCreateLock(transaction, createLockSnapshot, row);
-    const discoveryOnly = row.operation === "sync" &&
+    const discoveryOnly =
+      row.operation === "sync" &&
       Array.isArray(result.discoveredPullRequestNumbers) &&
       (result.discoveredPullRequestNumbers.length > 0 || current.links?.discoveredPullRequestNumbers?.length > 0) &&
       !existingGithubStateChanged(current.links, links);
     // First-time PR discovery updates Boardwalk without sending a notification
     // for each historical report. Changes to previously linked work still notify.
-    if (!discoveryOnly) transaction.create(
-      firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
-        .doc(`${current.id}--telegram--github--${next.version}`),
-      {
-        reportId: current.id,
-        eventType: "report_updated",
-        reportVersion: next.version,
-        channel: "telegram",
-        state: "pending",
-        attemptCount: 0,
-        nextAttemptAt: at,
-        leaseUntil: null,
-        lastError: null,
-        createdAt: at,
-        updatedAt: at,
-      },
-    );
-    transaction.create(
-      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
-      adminLogEntry({
-        actorUid: "system:bug-report-github",
-        action: `bug_report.github_${row.operation}_complete`,
-        target: `bug_reports/${current.id}`,
-        before: { links: current.links ?? null, githubDelivery: current.githubDelivery ?? null,
-          fixPullRequestRepository: current.fixPullRequestRepository ?? null,
-          fixPullRequestRepositoryId: current.fixPullRequestRepositoryId ?? null },
-        after: { links, githubDelivery: next.githubDelivery,
-          fixPullRequestRepository: next.fixPullRequestRepository ?? null,
-          fixPullRequestRepositoryId: next.fixPullRequestRepositoryId ?? null },
-        source: { outboxId: row.id },
-      }),
-    );
-    if (row.operation === "create_issue_and_fix" && !autofixSnapshot.exists) {
-      const issue = result.issues[0];
-      transaction.set(
-        autofixRef,
+    if (!discoveryOnly)
+      transaction.create(
+        firestore
+          .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+          .doc(`${current.id}--telegram--github--${next.version}`),
         {
           reportId: current.id,
-          issueNumber: issue.number,
-          issueUrl: issue.url,
-          issueSelection: result.issueSelection ?? "created",
+          eventType: "report_updated",
+          reportVersion: next.version,
+          channel: "telegram",
           state: "pending",
           attemptCount: 0,
           nextAttemptAt: at,
@@ -1094,24 +1155,57 @@ async function settleGithubSuccess(row, result, deps = {}) {
           updatedAt: at,
         },
       );
+    transaction.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({
+        actorUid: "system:bug-report-github",
+        action: `bug_report.github_${row.operation}_complete`,
+        target: `bug_reports/${current.id}`,
+        before: {
+          links: current.links ?? null,
+          githubDelivery: current.githubDelivery ?? null,
+          fixPullRequestRepository: current.fixPullRequestRepository ?? null,
+          fixPullRequestRepositoryId: current.fixPullRequestRepositoryId ?? null,
+        },
+        after: {
+          links,
+          githubDelivery: next.githubDelivery,
+          fixPullRequestRepository: next.fixPullRequestRepository ?? null,
+          fixPullRequestRepositoryId: next.fixPullRequestRepositoryId ?? null,
+        },
+        source: { outboxId: row.id },
+      }),
+    );
+    if (row.operation === "create_issue_and_fix" && !autofixSnapshot.exists) {
+      const issue = result.issues[0];
+      transaction.set(autofixRef, {
+        reportId: current.id,
+        issueNumber: issue.number,
+        issueUrl: issue.url,
+        issueSelection: result.issueSelection ?? "created",
+        state: "pending",
+        attemptCount: 0,
+        nextAttemptAt: at,
+        leaseUntil: null,
+        lastError: null,
+        createdAt: at,
+        updatedAt: at,
+      });
     }
     if (continueSync && !rescheduleCurrentJob) {
-      transaction.set(
-        firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox).doc(syncJobId),
-        {
-          reportId: current.id,
-          operation: "sync",
-          targetNumber: null,
-          requestedBy: "system:bug-report-github",
-          state: "pending",
-          attemptCount: 0,
-          nextAttemptAt: stalePulls ? at : new Date(at.getTime() + SYNC_INTERVAL_MILLIS),
-          leaseUntil: null,
-          lastError: null,
-          createdAt: at,
-          updatedAt: at,
-        },
-      );
+      transaction.set(firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox).doc(syncJobId), {
+        reportId: current.id,
+        operation: "sync",
+        targetNumber: null,
+        requestedBy: "system:bug-report-github",
+        state: "pending",
+        attemptCount: 0,
+        nextAttemptAt: stalePulls ? at : new Date(at.getTime() + SYNC_INTERVAL_MILLIS),
+        leaseUntil: null,
+        lastError: null,
+        createdAt: at,
+        updatedAt: at,
+      });
     }
   });
 }
@@ -1149,9 +1243,12 @@ async function settleGithubFailure(row, error, deps = {}) {
     if (row.pullRepository) {
       try {
         const currentRepository = reportPullRepository(current, row.issueRepository, row.fixRepository);
-        stalePulls = !sameRepository(currentRepository, row.originalPullRepository) &&
+        stalePulls =
+          !sameRepository(currentRepository, row.originalPullRepository) &&
           !sameRepository(currentRepository, row.pullRepository);
-      } catch { /* Preserve the failure when the current identity itself is invalid. */ }
+      } catch {
+        /* Preserve the failure when the current identity itself is invalid. */
+      }
     }
     settledState = stalePulls ? "pending" : jobState;
     const nextVersion = current.version + 1;
@@ -1182,7 +1279,8 @@ async function settleGithubFailure(row, error, deps = {}) {
     transaction.set(row.reportRef, next);
     releaseCreateLock(transaction, createLockSnapshot, row);
     transaction.create(
-      firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+      firestore
+        .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
         .doc(`${current.id}--telegram--github-failure--${nextVersion}`),
       {
         reportId: current.id,
@@ -1206,7 +1304,11 @@ async function settleGithubFailure(row, error, deps = {}) {
 // A failed profile read falls back to the uid line so the handoff still proceeds.
 async function reporterDisplayName(firestore, uid) {
   if (!uid) return null;
-  const snapshot = await firestore.collection("users").doc(uid).get().catch(() => null);
+  const snapshot = await firestore
+    .collection("users")
+    .doc(uid)
+    .get()
+    .catch(() => null);
   const name = snapshot?.exists ? snapshot.data().displayName : null;
   return typeof name === "string" ? name : null;
 }
@@ -1224,51 +1326,54 @@ async function processGithubOutboxRow(id, deps = {}) {
       throw new GithubHandoffError("GitHub repository configuration is invalid");
     }
     if (CREATE_OPERATIONS.has(row.operation)) {
-      row.record = { ...row.record, reporterDisplayName: await reporterDisplayName(firestore, row.record.reporter?.uid) };
+      row.record = {
+        ...row.record,
+        reporterDisplayName: await reporterDisplayName(firestore, row.record.reporter?.uid),
+      };
     }
     const client = deps.client ?? createGithubClient({ ...deps, ...row.issueRepository });
     let pullRequestClient = client;
     if (["attach_pull_request", "sync"].includes(row.operation)) {
       row.originalPullRepository = reportPullRepository(row.record, row.issueRepository, row.fixRepository);
       row.pullRepository = row.operation === "attach_pull_request" ? row.fixRepository : row.originalPullRepository;
-      pullRequestClient = sameRepository(row.pullRepository, row.issueRepository) ? client
-        : deps.pullRequestClient ?? createGithubClient({ ...deps, ...row.pullRepository });
-      row.record = { ...row.record, links: pullLinksForRepository(row.record.links, row.originalPullRepository.repository) };
+      pullRequestClient = sameRepository(row.pullRepository, row.issueRepository)
+        ? client
+        : (deps.pullRequestClient ?? createGithubClient({ ...deps, ...row.pullRepository }));
+      row.record = {
+        ...row.record,
+        links: pullLinksForRepository(row.record.links, row.originalPullRepository.repository),
+      };
     }
     // Built only when a sync finds a fix pull request outside its namespace.
     let fixClient;
-    const fixPullRequestClient = () => fixClient ??= sameRepository(row.fixRepository, row.issueRepository) ? client
-      : deps.pullRequestClient ?? createGithubClient({ ...deps, ...row.fixRepository });
-    const result = await executeGithubOperation(
-      row,
-      client,
-      deps.adminOrigin ?? ADMIN_ORIGIN,
-      {
-        pullRequestClient,
-        fixPullRequestClient,
-        servedRevisions: deps.servedRevisions ?? (() => readServedRevisions({ fetchFn: deps.fetchFn })),
-        onReusableIssueSelected: async (number) => {
-          const at = now();
-          await row.ref.update({
-            targetNumber: number,
-            updatedAt: at,
-          });
-          row.targetNumber = number;
-        },
+    const fixPullRequestClient = () =>
+      (fixClient ??= sameRepository(row.fixRepository, row.issueRepository)
+        ? client
+        : (deps.pullRequestClient ?? createGithubClient({ ...deps, ...row.fixRepository })));
+    const result = await executeGithubOperation(row, client, deps.adminOrigin ?? ADMIN_ORIGIN, {
+      pullRequestClient,
+      fixPullRequestClient,
+      servedRevisions: deps.servedRevisions ?? (() => readServedRevisions({ fetchFn: deps.fetchFn })),
+      onReusableIssueSelected: async (number) => {
+        const at = now();
+        await row.ref.update({
+          targetNumber: number,
+          updatedAt: at,
+        });
+        row.targetNumber = number;
       },
-    );
+    });
     // A sync that moved to the fix repository names that repository itself.
     if (row.pullRepository) Object.assign(result, { pullRepository: row.pullRepository, ...result });
     await settleGithubSuccess(row, result, { firestore, now });
     return { state: "delivered" };
   } catch (error) {
-    const handoffError = error instanceof GithubHandoffError
-      ? error
-      : new GithubHandoffError("GitHub handoff failed", {
-        kind: ["create_issue", "create_issue_and_fix"].includes(row.operation)
-          ? "ambiguous"
-          : "retryable",
-      });
+    const handoffError =
+      error instanceof GithubHandoffError
+        ? error
+        : new GithubHandoffError("GitHub handoff failed", {
+            kind: ["create_issue", "create_issue_and_fix"].includes(row.operation) ? "ambiguous" : "retryable",
+          });
     return { state: await settleGithubFailure(row, handoffError, { firestore, now }) };
   }
 }
@@ -1277,7 +1382,8 @@ async function recoverExpiredGithubJobs(deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const at = now();
-  const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox)
+  const snapshot = await firestore
+    .collection(BUG_REPORT_COLLECTIONS.githubOutbox)
     .where("state", "==", "sending")
     .where("leaseUntil", "<=", at)
     .orderBy("leaseUntil", "asc")
@@ -1285,17 +1391,21 @@ async function recoverExpiredGithubJobs(deps = {}) {
     .get();
   for (const document of snapshot.docs) {
     const job = document.data();
-    await settleGithubFailure({
-      id: document.id,
-      ref: document.ref,
-      reportRef: firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(job.reportId),
-      createLockRef: CREATE_OPERATIONS.has(job.operation)
-        ? firestore.collection(BUG_REPORT_COLLECTIONS.githubLocks).doc(job.reportId)
-        : null,
-      ...job,
-    }, new GithubHandoffError("GitHub job lease expired", {
-      kind: ["create_issue", "create_issue_and_fix"].includes(job.operation) ? "ambiguous" : "retryable",
-    }), { firestore, now });
+    await settleGithubFailure(
+      {
+        id: document.id,
+        ref: document.ref,
+        reportRef: firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(job.reportId),
+        createLockRef: CREATE_OPERATIONS.has(job.operation)
+          ? firestore.collection(BUG_REPORT_COLLECTIONS.githubLocks).doc(job.reportId)
+          : null,
+        ...job,
+      },
+      new GithubHandoffError("GitHub job lease expired", {
+        kind: ["create_issue", "create_issue_and_fix"].includes(job.operation) ? "ambiguous" : "retryable",
+      }),
+      { firestore, now },
+    );
   }
   return snapshot.size;
 }
@@ -1305,7 +1415,8 @@ async function runGithubOutbox(deps = {}) {
   const now = deps.now ?? (() => new Date());
   await recoverExpiredGithubJobs({ firestore, now });
   const at = now();
-  const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox)
+  const snapshot = await firestore
+    .collection(BUG_REPORT_COLLECTIONS.githubOutbox)
     .where("state", "==", "pending")
     .where("nextAttemptAt", "<=", at)
     .orderBy("nextAttemptAt", "asc")
@@ -1328,16 +1439,12 @@ function webhookTargetNumbers(eventName, payload) {
     addNumber(issueNumbers, payload?.issue?.number);
   }
   if (eventName === "issue_comment") {
-    addNumber(
-      payload?.issue?.pull_request ? pullRequestNumbers : issueNumbers,
-      payload?.issue?.number,
-    );
+    addNumber(payload?.issue?.pull_request ? pullRequestNumbers : issueNumbers, payload?.issue?.number);
   }
   if (["pull_request", "pull_request_review"].includes(eventName)) {
     addNumber(pullRequestNumbers, payload?.pull_request?.number);
   }
-  if (["check_suite", "workflow_run"].includes(eventName) &&
-      payload?.action === "completed") {
+  if (["check_suite", "workflow_run"].includes(eventName) && payload?.action === "completed") {
     const source = payload?.check_run ?? payload?.check_suite ?? payload?.workflow_run;
     // GitHub can omit this association. The daily reconciliation remains the
     // safety path for those events.
@@ -1352,7 +1459,8 @@ function webhookTargetNumbers(eventName, payload) {
 }
 
 async function pullReportsForWebhook(firestore, number, eventRepository, issueRepository, fixRepository) {
-  const query = firestore.collection(BUG_REPORT_COLLECTIONS.reports)
+  const query = firestore
+    .collection(BUG_REPORT_COLLECTIONS.reports)
     .where("links.pullRequestNumbers", "array-contains", number)
     .limit(WEBHOOK_REPORT_LIMIT);
   const matches = [];
@@ -1361,8 +1469,11 @@ async function pullReportsForWebhook(firestore, number, eventRepository, issueRe
     const page = await (cursor ? query.startAfter(cursor) : query).get();
     for (const document of page.docs) {
       try {
-        if (!sameRepository(reportPullRepository(document.data(), issueRepository, fixRepository), eventRepository)) continue;
-      } catch { continue; }
+        if (!sameRepository(reportPullRepository(document.data(), issueRepository, fixRepository), eventRepository))
+          continue;
+      } catch {
+        continue;
+      }
       matches.push(document);
       if (matches.length === WEBHOOK_REPORT_LIMIT) break;
     }
@@ -1376,14 +1487,17 @@ async function reportsForWebhookEvent(firestore, eventName, payload, eventReposi
   const targets = webhookTargetNumbers(eventName, payload);
   if (!sameRepository(eventRepository, issueRepository)) targets.issueNumbers = [];
   const groups = await Promise.all([
-    ...targets.issueNumbers.map((number) => firestore
-      .collection(BUG_REPORT_COLLECTIONS.reports)
-      .where("links.githubIssueNumbers", "array-contains", number)
-      .limit(WEBHOOK_REPORT_LIMIT)
-      .get().then((snapshot) => snapshot.docs)),
-    ...targets.pullRequestNumbers.map((number) => pullReportsForWebhook(
-      firestore, number, eventRepository, issueRepository, fixRepository,
-    )),
+    ...targets.issueNumbers.map((number) =>
+      firestore
+        .collection(BUG_REPORT_COLLECTIONS.reports)
+        .where("links.githubIssueNumbers", "array-contains", number)
+        .limit(WEBHOOK_REPORT_LIMIT)
+        .get()
+        .then((snapshot) => snapshot.docs),
+    ),
+    ...targets.pullRequestNumbers.map((number) =>
+      pullReportsForWebhook(firestore, number, eventRepository, issueRepository, fixRepository),
+    ),
   ]);
   const reports = new Map();
   for (const documents of groups) {
@@ -1392,13 +1506,7 @@ async function reportsForWebhookEvent(firestore, eventName, payload, eventReposi
   return [...reports.entries()].map(([id, record]) => ({ id, record }));
 }
 
-async function queueGithubWebhookSync({
-  firestore,
-  eventName,
-  deliveryId,
-  payload,
-  now = () => new Date(),
-}) {
+async function queueGithubWebhookSync({ firestore, eventName, deliveryId, payload, now = () => new Date() }) {
   if (!GITHUB_DELIVERY_PATTERN.test(deliveryId)) {
     throw new GithubHandoffError("GitHub delivery id is invalid");
   }
@@ -1415,24 +1523,31 @@ async function queueGithubWebhookSync({
     throw new GithubHandoffError("GitHub webhook repository is invalid");
   }
   if (!WEBHOOK_EVENTS.has(eventName)) return { state: "ignored", count: 0 };
-  const reports = await reportsForWebhookEvent(firestore, eventName, payload, eventRepository, issueRepository, fixRepository);
+  const reports = await reportsForWebhookEvent(
+    firestore,
+    eventName,
+    payload,
+    eventRepository,
+    issueRepository,
+    fixRepository,
+  );
   if (reports.length === 0) return { state: "ignored", count: 0 };
   const at = now();
   const reopenedAt = timestampMillis(payload?.issue?.updated_at);
-  const reopenedIssue = eventName === "issues" && payload?.action === "reopened" &&
-    Number.isFinite(reopenedAt) && reopenedAt <= at.getTime() + 60_000
-    ? { number: payload.issue.number, occurredAt: new Date(reopenedAt).toISOString() }
-    : null;
-  const receiptRef = firestore
-    .collection(BUG_REPORT_COLLECTIONS.githubWebhookReceipts)
-    .doc(deliveryId);
+  const reopenedIssue =
+    eventName === "issues" &&
+    payload?.action === "reopened" &&
+    Number.isFinite(reopenedAt) &&
+    reopenedAt <= at.getTime() + 60_000
+      ? { number: payload.issue.number, occurredAt: new Date(reopenedAt).toISOString() }
+      : null;
+  const receiptRef = firestore.collection(BUG_REPORT_COLLECTIONS.githubWebhookReceipts).doc(deliveryId);
   return firestore.runTransaction(async (transaction) => {
     const receipt = await transaction.get(receiptRef);
     if (receipt.exists) return { state: "replayed", count: 0 };
     for (const report of reports) {
       transaction.create(
-        firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox)
-          .doc(`${report.id}--webhook--${deliveryId}`),
+        firestore.collection(BUG_REPORT_COLLECTIONS.githubOutbox).doc(`${report.id}--webhook--${deliveryId}`),
         {
           reportId: report.id,
           operation: "sync",
@@ -1467,14 +1582,13 @@ function verifyGithubWebhookSignature(secret, rawBody, signature) {
   const expected = `sha256=${createHmac("sha256", secret).update(rawBody).digest("hex")}`;
   const suppliedBuffer = Buffer.from(signature, "utf8");
   const expectedBuffer = Buffer.from(expected, "utf8");
-  return suppliedBuffer.length === expectedBuffer.length &&
-    timingSafeEqual(suppliedBuffer, expectedBuffer);
+  return suppliedBuffer.length === expectedBuffer.length && timingSafeEqual(suppliedBuffer, expectedBuffer);
 }
 
 async function createGithubWebhookHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
-  const secret = deps.secret ?? process.env.CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET?.trim() ??
-    GITHUB_WEBHOOK_SECRET.value().trim();
+  const secret =
+    deps.secret ?? process.env.CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET?.trim() ?? GITHUB_WEBHOOK_SECRET.value().trim();
   return async (req, res) => {
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
@@ -1547,11 +1661,13 @@ const onBugReportGithubSync = onSchedule(
 );
 
 function requireApprovedPrincipal(user) {
-  const approved = user?.emailVerified === true &&
+  const approved =
+    user?.emailVerified === true &&
     Array.isArray(user?.principal?.grants) &&
-    user.principal.grants.some((grant) =>
-      grant && typeof grant === "object" &&
-      ["contributor", "editor", "admin", "super_admin"].includes(grant.role));
+    user.principal.grants.some(
+      (grant) =>
+        grant && typeof grant === "object" && ["contributor", "editor", "admin", "super_admin"].includes(grant.role),
+    );
   if (!approved) {
     throw new GithubIssueError(403, "An approved, active CMS account is required");
   }
@@ -1638,15 +1754,16 @@ function sendGithubIssueError(res, error, log, operation) {
     status = error.status === 404 ? 404 : error.kind === "retryable" ? 503 : 502;
   }
   if (status >= 500) log.error(`${operation} failed`, error);
-  const message = status === 401
-    ? (error.message || "Authentication required")
-    : status === 403
-      ? (error.message || ADMIN_ACCESS_REQUIRED)
-      : status === 404
-        ? "Issue not found"
-        : status >= 500
-          ? "GitHub issues could not be loaded"
-          : (error.message || "The GitHub issue request failed");
+  const message =
+    status === 401
+      ? error.message || "Authentication required"
+      : status === 403
+        ? error.message || ADMIN_ACCESS_REQUIRED
+        : status === 404
+          ? "Issue not found"
+          : status >= 500
+            ? "GitHub issues could not be loaded"
+            : error.message || "The GitHub issue request failed";
   res.status(status).json({ error: message });
 }
 

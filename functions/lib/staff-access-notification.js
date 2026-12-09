@@ -8,8 +8,7 @@
 
 const { db } = require("./firebase");
 
-const STAFF_ACCESS_NOTIFICATION_COLLECTION =
-  "staffAccessNotificationOutbox";
+const STAFF_ACCESS_NOTIFICATION_COLLECTION = "staffAccessNotificationOutbox";
 const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1_000;
 const BATCH_SIZE = 25;
@@ -27,9 +26,7 @@ function timestampMillis(value) {
 }
 
 function plainText(value, maxLength) {
-  const normalized = typeof value === "string"
-    ? value.trim().replace(/\s+/g, " ")
-    : "";
+  const normalized = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   if (normalized.length <= maxLength) return normalized;
   return `${normalized.slice(0, maxLength - 1).trimEnd()}…`;
 }
@@ -56,7 +53,8 @@ function escapeHtmlBounded(value, maxBytes) {
 }
 
 function validRequest(row) {
-  return row?.eventType === "request_pending" &&
+  return (
+    row?.eventType === "request_pending" &&
     typeof row.uid === "string" &&
     row.uid.length > 0 &&
     row.uid.length <= 1_500 &&
@@ -66,16 +64,21 @@ function validRequest(row) {
     row.requestVersion <= Number.MAX_SAFE_INTEGER &&
     plainText(row.email, 255).length > 0 &&
     plainText(row.reason, 500).length >= 5 &&
-    plainText(row.reference, 100).length > 0;
+    plainText(row.reference, 100).length > 0
+  );
 }
 
 function validClientErrorAlert(row) {
-  return row?.eventType === "client_error" &&
+  return (
+    row?.eventType === "client_error" &&
     ["new", "spreading"].includes(row.reason) &&
     /^[0-9a-f]{32}$/.test(row.fingerprint ?? "") &&
     plainText(row.message, 500).length > 0 &&
-    Number.isSafeInteger(row.count) && row.count > 0 &&
-    Number.isSafeInteger(row.userCount) && row.userCount > 0;
+    Number.isSafeInteger(row.count) &&
+    row.count > 0 &&
+    Number.isSafeInteger(row.userCount) &&
+    row.userCount > 0
+  );
 }
 
 function validRow(row) {
@@ -117,11 +120,14 @@ function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) 
 }
 
 function renderClientErrorTelegram(row) {
-  const heading = row.reason === "new"
-    ? "<b>New Boardwalk error</b>"
-    : `<b>Boardwalk error hit ${escapeHtml(row.recentUserCount ?? row.userCount)} staff in 10 minutes</b>`;
-  const request = row.status || row.path
-    ? [`<b>Request</b> ${escapeHtml(row.status ?? "")} <code>${escapeHtmlBounded(row.path ?? "", 400)}</code>`] : [];
+  const heading =
+    row.reason === "new"
+      ? "<b>New Boardwalk error</b>"
+      : `<b>Boardwalk error hit ${escapeHtml(row.recentUserCount ?? row.userCount)} staff in 10 minutes</b>`;
+  const request =
+    row.status || row.path
+      ? [`<b>Request</b> ${escapeHtml(row.status ?? "")} <code>${escapeHtmlBounded(row.path ?? "", 400)}</code>`]
+      : [];
   const stack = row.stackTop ? [`<b>Stack</b> <code>${escapeHtmlBounded(row.stackTop, 800)}</code>`] : [];
   const text = [
     heading,
@@ -137,19 +143,12 @@ function renderClientErrorTelegram(row) {
   return { text, keyboard: undefined };
 }
 
-function queueStaffAccessNotification(
-  transaction,
-  firestore,
-  request,
-  now = new Date(),
-) {
+function queueStaffAccessNotification(transaction, firestore, request, now = new Date()) {
   if (!validRequest({ ...request, eventType: "request_pending" })) {
     throw new Error("A valid pending staff access request is required");
   }
   const id = notificationId(request.uid, request.requestVersion);
-  const ref = firestore
-    .collection(STAFF_ACCESS_NOTIFICATION_COLLECTION)
-    .doc(id);
+  const ref = firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id);
   transaction.set(ref, {
     eventType: "request_pending",
     uid: request.uid,
@@ -200,14 +199,8 @@ function renderStaffAccessTelegram(row, origin) {
   };
 }
 
-async function claimStaffAccessNotification(
-  firestore,
-  id,
-  now = new Date(),
-) {
-  const ref = firestore
-    .collection(STAFF_ACCESS_NOTIFICATION_COLLECTION)
-    .doc(id);
+async function claimStaffAccessNotification(firestore, id, now = new Date()) {
+  const ref = firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists) return null;
@@ -264,9 +257,7 @@ async function settleNotificationFailure(row, error, deps = {}) {
   const ambiguous = error?.kind !== "terminal" && !retryable;
   const canRetry = retryable && row.attemptCount < MAX_ATTEMPTS;
   const state = ambiguous ? "unknown" : canRetry ? "pending" : "terminal_failed";
-  const nextAttemptAt = canRetry
-    ? new Date(at.getTime() + 2 ** Math.max(0, row.attemptCount - 1) * 60 * 1_000)
-    : null;
+  const nextAttemptAt = canRetry ? new Date(at.getTime() + 2 ** Math.max(0, row.attemptCount - 1) * 60 * 1_000) : null;
   const safeError = `${error?.kind || "ambiguous"}${error?.status ? ` (${error.status})` : ""}`;
   await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(row.ref);
@@ -300,23 +291,24 @@ async function deliverStaffAccessNotification(id, deps = {}) {
       error.kind = "retryable";
       throw error;
     }
-    const rendered = row.eventType === "client_error"
-      ? renderClientErrorTelegram(row)
-      : renderStaffAccessTelegram(row, deps.adminOrigin);
-    const message = await deps.telegramClient.sendMessage(
-      chatId,
-      rendered.text,
-      rendered.keyboard,
-    );
+    const rendered =
+      row.eventType === "client_error"
+        ? renderClientErrorTelegram(row)
+        : renderStaffAccessTelegram(row, deps.adminOrigin);
+    const message = await deps.telegramClient.sendMessage(chatId, rendered.text, rendered.keyboard);
     if (!message || !Number.isSafeInteger(Number(message.message_id))) {
       const error = new Error("Telegram returned an invalid receipt");
       error.kind = "ambiguous";
       throw error;
     }
-    await settleNotificationSuccess(row, {
-      chatId: message.chat?.id ?? chatId,
-      messageId: message.message_id,
-    }, { firestore, now });
+    await settleNotificationSuccess(
+      row,
+      {
+        chatId: message.chat?.id ?? chatId,
+        messageId: message.message_id,
+      },
+      { firestore, now },
+    );
     return { state: "delivered" };
   } catch (error) {
     return {
@@ -345,10 +337,7 @@ async function recoverExpiredStaffAccessNotifications(deps = {}) {
       const current = await transaction.get(document.ref);
       if (!current.exists) return "skipped";
       const row = current.data();
-      if (
-        row.state !== "sending" ||
-        timestampMillis(row.leaseUntil) > at.getTime()
-      ) {
+      if (row.state !== "sending" || timestampMillis(row.leaseUntil) > at.getTime()) {
         return "skipped";
       }
       // The process may have stopped after Telegram accepted the message. Do

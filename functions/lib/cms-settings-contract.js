@@ -27,19 +27,48 @@ function isCoverageLabelId(value) {
   return typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
 }
 function validateCoverageLabels(value) {
-  if (!Array.isArray(value) || value.length > MAX_COVERAGE_LABELS) return "Coverage labels must be a list of at most 100 labels.";
+  if (!Array.isArray(value) || value.length > MAX_COVERAGE_LABELS)
+    return "Coverage labels must be a list of at most 100 labels.";
   const ids = /* @__PURE__ */ new Set();
   for (const label of value) {
-    if (!plainObject(label) || Object.keys(label).some((key) => !["id", "name", "textColor", "backgroundColor", "href", "retired"].includes(key)) || !isCoverageLabelId(label.id) || ids.has(label.id)) return "Each coverage label needs a unique valid id.";
+    if (
+      !plainObject(label) ||
+      Object.keys(label).some(
+        (key) => !["id", "name", "textColor", "backgroundColor", "href", "retired"].includes(key),
+      ) ||
+      !isCoverageLabelId(label.id) ||
+      ids.has(label.id)
+    )
+      return "Each coverage label needs a unique valid id.";
     ids.add(label.id);
-    // eslint-disable-next-line no-control-regex -- Label names cannot contain controls.
-    if (typeof label.name !== "string" || !label.name || label.name.trim() !== label.name || utf8Bytes(label.name) > 80 || /[\u0000-\u001f\u007f]/.test(label.name)) return "Coverage label names must be nonempty, trimmed text of at most 80 bytes.";
+    if (
+      typeof label.name !== "string" ||
+      !label.name ||
+      label.name.trim() !== label.name ||
+      utf8Bytes(label.name) > 80 ||
+      // eslint-disable-next-line no-control-regex -- Label names cannot contain controls.
+      /[\u0000-\u001f\u007f]/.test(label.name)
+    )
+      return "Coverage label names must be nonempty, trimmed text of at most 80 bytes.";
     if (typeof label.retired !== "boolean") return "Coverage label retired must be a boolean.";
-    if (![label.textColor, label.backgroundColor].every((color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color))) return "Coverage label colors must use six-digit hex values.";
-    if (contrastRatio(label.textColor, label.backgroundColor) < 4.5) return "Coverage label text must have at least 4.5:1 contrast against its background.";
+    if (
+      ![label.textColor, label.backgroundColor].every(
+        (color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color),
+      )
+    )
+      return "Coverage label colors must use six-digit hex values.";
+    if (contrastRatio(label.textColor, label.backgroundColor) < 4.5)
+      return "Coverage label text must have at least 4.5:1 contrast against its background.";
     if (label.href !== void 0) {
-      // eslint-disable-next-line no-control-regex -- Reject controls and whitespace in links.
-      if (typeof label.href !== "string" || utf8Bytes(label.href) > 2048 || safeHref(label.href) !== label.href || /[\\\u0000-\u0020\u007f]/.test(label.href) || !/^(?:https?:\/\/|\/(?!\/))/i.test(label.href)) return "Coverage label links must be safe web addresses or paths starting with /.";
+      if (
+        typeof label.href !== "string" ||
+        utf8Bytes(label.href) > 2048 ||
+        safeHref(label.href) !== label.href ||
+        // eslint-disable-next-line no-control-regex -- Reject controls and whitespace in links.
+        /[\\\u0000-\u0020\u007f]/.test(label.href) ||
+        !/^(?:https?:\/\/|\/(?!\/))/i.test(label.href)
+      )
+        return "Coverage label links must be safe web addresses or paths starting with /.";
       try {
         const url = new URL(label.href, "https://njpbs.org");
         if (url.username || url.password) return "Coverage label links cannot contain credentials.";
@@ -55,16 +84,11 @@ const PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID = "public-homepage-banner";
 const SITE_NAVIGATION_SETTINGS_ID = "site-navigation";
 const PUBLIC_SITE_CHROME_SETTINGS_ID = "public-site-chrome";
 const SITE_NAVIGATION_ROUTE_KEYS = Object.freeze(["postsIndex", "inTheNews"]);
-const SITE_NAVIGATION_LAUNCH_KEYS = Object.freeze([
-  "pbsVideo",
-  "donate",
-  "passportLearnMore",
-]);
+const SITE_NAVIGATION_LAUNCH_KEYS = Object.freeze(["pbsVideo", "donate", "passportLearnMore"]);
 const MAX_SITE_NAVIGATION_ID_BYTES = 64;
 const MAX_SITE_NAVIGATION_PAGE_ID_BYTES = 80;
 const MAX_SITE_NAVIGATION_LOCKED_LINKS = 20;
-const DEFAULT_NEWSROOM_BANNER_HEADING =
-  "Admin interface and user experience";
+const DEFAULT_NEWSROOM_BANNER_HEADING = "Admin interface and user experience";
 const DEFAULT_NEWSROOM_MILESTONE_NUMBER = 16;
 // An omitted logoAssetId selects the bundled NJ_DECIDES_LOGO. Admin also uses
 // this object for reset, so the stored defaults stay independent of an asset id.
@@ -87,8 +111,11 @@ const DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS = Object.freeze({
 });
 
 function legacyBannerNeedsSave(values, published) {
-  return published !== undefined && !("standard" in values) &&
-    ("standard" in published || (values.njDecides === true) !== (published.njDecides === true));
+  return (
+    published !== undefined &&
+    !("standard" in values) &&
+    ("standard" in published || (values.njDecides === true) !== (published.njDecides === true))
+  );
 }
 
 /**
@@ -108,21 +135,42 @@ function legacyBannerNeedsSave(values, published) {
 // Deployable mirror of the approved product-owned settings catalog. The parity
 // suite compares this complete object with packages/content-core.
 const CMS_SETTINGS_SCHEMAS = Object.freeze({
-  [STORY_CTAS_SETTINGS_ID]: Object.freeze({ currentVersion: 2, versions: Object.freeze({
-    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true }) }) }),
-    2: Object.freeze({ schemaVersion: 2, fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true, version: 2 }) }) }),
-  }) }),
-  [COVERAGE_LABELS_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
-    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({ labels: Object.freeze({ kind: "coverageLabels", required: true }) }) }),
-  }) }),
-  [PUBLIC_UNDERWRITING_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
-    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({
-      label: Object.freeze({ kind: "string", required: true, maxBytes: 40 }),
-      labelHref: Object.freeze({ kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true }),
-      contact: Object.freeze({ kind: "string", maxBytes: 120 }),
-      items: Object.freeze({ kind: "underwritingItems", required: true }),
-    }) }),
-  }) }),
+  [STORY_CTAS_SETTINGS_ID]: Object.freeze({
+    currentVersion: 2,
+    versions: Object.freeze({
+      1: Object.freeze({
+        schemaVersion: 1,
+        fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true }) }),
+      }),
+      2: Object.freeze({
+        schemaVersion: 2,
+        fields: Object.freeze({ rules: Object.freeze({ kind: "storyCtaRules", required: true, version: 2 }) }),
+      }),
+    }),
+  }),
+  [COVERAGE_LABELS_SETTINGS_ID]: Object.freeze({
+    currentVersion: 1,
+    versions: Object.freeze({
+      1: Object.freeze({
+        schemaVersion: 1,
+        fields: Object.freeze({ labels: Object.freeze({ kind: "coverageLabels", required: true }) }),
+      }),
+    }),
+  }),
+  [PUBLIC_UNDERWRITING_SETTINGS_ID]: Object.freeze({
+    currentVersion: 1,
+    versions: Object.freeze({
+      1: Object.freeze({
+        schemaVersion: 1,
+        fields: Object.freeze({
+          label: Object.freeze({ kind: "string", required: true, maxBytes: 40 }),
+          labelHref: Object.freeze({ kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true }),
+          contact: Object.freeze({ kind: "string", maxBytes: 120 }),
+          items: Object.freeze({ kind: "underwritingItems", required: true }),
+        }),
+      }),
+    }),
+  }),
 
   [NEWSROOM_HOME_SETTINGS_ID]: Object.freeze({
     currentVersion: 1,
@@ -529,9 +577,7 @@ function safeHref(raw) {
 // that starts with one "/". It must also pass the shared safe-link rule.
 function safeNavigationHref(raw) {
   if (typeof raw !== "string" || safeHref(raw) !== raw) return null;
-  return /^(?:https?:\/\/|mailto:|tel:)/i.test(raw) || /^\/(?![/\\])/.test(raw)
-    ? raw
-    : null;
+  return /^(?:https?:\/\/|mailto:|tel:)/i.test(raw) || /^\/(?![/\\])/.test(raw) ? raw : null;
 }
 
 const SITE_NAVIGATION_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -547,27 +593,15 @@ function hasOnlyFields(value, fields) {
 }
 
 function navigationId(value, maxBytes = MAX_SITE_NAVIGATION_ID_BYTES) {
-  return (
-    typeof value === "string" &&
-    utf8Bytes(value) <= maxBytes &&
-    SITE_NAVIGATION_ID_PATTERN.test(value)
-  );
+  return typeof value === "string" && utf8Bytes(value) <= maxBytes && SITE_NAVIGATION_ID_PATTERN.test(value);
 }
 
 function boundedByteLimit(value) {
-  return (
-    Number.isSafeInteger(value) &&
-    value >= 1 &&
-    value <= MAX_CMS_SETTINGS_STRING_BYTES
-  );
+  return Number.isSafeInteger(value) && value >= 1 && value <= MAX_CMS_SETTINGS_STRING_BYTES;
 }
 
 function boundedItemLimit(value) {
-  return (
-    Number.isSafeInteger(value) &&
-    value >= 1 &&
-    value <= MAX_CMS_SETTINGS_ASSET_LIST_ITEMS
-  );
+  return Number.isSafeInteger(value) && value >= 1 && value <= MAX_CMS_SETTINGS_ASSET_LIST_ITEMS;
 }
 
 function navigationTargetError(target, hrefMaxBytes) {
@@ -580,20 +614,17 @@ function navigationTargetError(target, hrefMaxBytes) {
       }
       if (
         target.hash !== undefined &&
-        (typeof target.hash !== "string" ||
-          !SITE_NAVIGATION_HASH_PATTERN.test(target.hash))
+        (typeof target.hash !== "string" || !SITE_NAVIGATION_HASH_PATTERN.test(target.hash))
       ) {
         return "target section anchor is invalid";
       }
       return null;
     case "route":
-      return hasOnlyFields(target, KEY_TARGET_FIELDS) &&
-        SITE_NAVIGATION_ROUTE_KEYS.includes(target.key)
+      return hasOnlyFields(target, KEY_TARGET_FIELDS) && SITE_NAVIGATION_ROUTE_KEYS.includes(target.key)
         ? null
         : "target is invalid";
     case "launch":
-      return hasOnlyFields(target, KEY_TARGET_FIELDS) &&
-        SITE_NAVIGATION_LAUNCH_KEYS.includes(target.key)
+      return hasOnlyFields(target, KEY_TARGET_FIELDS) && SITE_NAVIGATION_LAUNCH_KEYS.includes(target.key)
         ? null
         : "target is invalid";
     case "href":
@@ -603,9 +634,7 @@ function navigationTargetError(target, hrefMaxBytes) {
       if (utf8Bytes(target.href) > hrefMaxBytes) {
         return `target link can be at most ${hrefMaxBytes} bytes`;
       }
-      return safeNavigationHref(target.href) === target.href
-        ? null
-        : "target must contain a safe link";
+      return safeNavigationHref(target.href) === target.href ? null : "target must contain a safe link";
     default:
       return "target is invalid";
   }
@@ -618,11 +647,7 @@ function sameNavigationTarget(left, right) {
 }
 
 function navigationLinkError(link, path, labelMaxBytes, hrefMaxBytes) {
-  if (
-    !plainObject(link) ||
-    !hasOnlyFields(link, LINK_FIELDS) ||
-    !Object.hasOwn(link, "target")
-  ) {
+  if (!plainObject(link) || !hasOnlyFields(link, LINK_FIELDS) || !Object.hasOwn(link, "target")) {
     return `${path} must be a link`;
   }
   if (!navigationId(link.id)) return `${path}.id is invalid`;
@@ -647,12 +672,7 @@ function navigationLinksError(field, definition, value) {
   }
   const ids = new Set();
   for (const [index, link] of value.entries()) {
-    const error = navigationLinkError(
-      link,
-      `${field}[${index}]`,
-      definition.labelMaxBytes,
-      definition.hrefMaxBytes,
-    );
+    const error = navigationLinkError(link, `${field}[${index}]`, definition.labelMaxBytes, definition.hrefMaxBytes);
     if (error) return error;
     if (ids.has(link.id)) return `${field} ids must be unique`;
     ids.add(link.id);
@@ -673,11 +693,7 @@ function navigationColumnsError(field, definition, value) {
   const links = new Map();
   for (const [index, column] of value.entries()) {
     const path = `${field}[${index}]`;
-    if (
-      !plainObject(column) ||
-      !hasOnlyFields(column, COLUMN_FIELDS) ||
-      !Object.hasOwn(column, "links")
-    ) {
+    if (!plainObject(column) || !hasOnlyFields(column, COLUMN_FIELDS) || !Object.hasOwn(column, "links")) {
       return `${path} must be a column`;
     }
     if (!navigationId(column.id)) return `${path}.id is invalid`;
@@ -759,8 +775,7 @@ function cloneNavigationTarget(target) {
 }
 
 function navigationTargetAllowsNewTab(target) {
-  return target.type === "launch" ||
-    (target.type === "href" && /^https?:\/\//i.test(target.href.trim()));
+  return target.type === "launch" || (target.type === "href" && /^https?:\/\//i.test(target.href.trim()));
 }
 
 function cloneNavigationLink(link) {
@@ -773,10 +788,11 @@ function cloneNavigationLink(link) {
 }
 
 function cloneSettingsValue(definition, value) {
-  if (definition.kind === "homepageBannerContent" && plainObject(value)) return cloneSettingsValues(homepageBannerContentSchema(definition.mode), value);
+  if (definition.kind === "homepageBannerContent" && plainObject(value))
+    return cloneSettingsValues(homepageBannerContentSchema(definition.mode), value);
   if (definition.kind === "storyCtaRules" || definition.kind === "underwritingItems") return structuredClone(value);
   if (definition.kind === "postsBrowse") return JSON.parse(JSON.stringify(value));
-  if (definition.kind === "coverageLabels" && Array.isArray(value)) return value.map(label => ({ ...label }));
+  if (definition.kind === "coverageLabels" && Array.isArray(value)) return value.map((label) => ({ ...label }));
   if (definition.kind === "navigationLinks" && Array.isArray(value)) {
     return value.map(cloneNavigationLink);
   }
@@ -795,9 +811,7 @@ function schemaError(schema) {
     !plainObject(schema) ||
     !positiveVersion(schema.schemaVersion) ||
     !plainObject(schema.fields) ||
-    Object.keys(schema).some(
-      (key) => key !== "schemaVersion" && key !== "fields" && key !== "valueContract",
-    ) ||
+    Object.keys(schema).some((key) => key !== "schemaVersion" && key !== "fields" && key !== "valueContract") ||
     (schema.valueContract !== undefined &&
       schema.valueContract !== "njDecidesBrandV1" &&
       schema.valueContract !== "publicHomepageBannerV2" &&
@@ -816,10 +830,7 @@ function schemaError(schema) {
     ) {
       return "The CMS settings schema is invalid";
     }
-    if (
-      definition.required !== undefined &&
-      typeof definition.required !== "boolean"
-    ) {
+    if (definition.required !== undefined && typeof definition.required !== "boolean") {
       return "The CMS settings schema is invalid";
     }
     const keys = new Set(Object.keys(definition));
@@ -827,8 +838,12 @@ function schemaError(schema) {
     keys.delete("required");
     if (definition.kind === "homepageBannerContent") {
       keys.delete("mode");
-      if (definition.required !== true ||
-          (definition.mode !== "standard" && definition.mode !== "election" && definition.mode !== "standardWithPresentation")) {
+      if (
+        definition.required !== true ||
+        (definition.mode !== "standard" &&
+          definition.mode !== "election" &&
+          definition.mode !== "standardWithPresentation")
+      ) {
         return "The CMS settings schema is invalid";
       }
     } else if (definition.kind === "string" || definition.kind === "safeHref") {
@@ -847,8 +862,7 @@ function schemaError(schema) {
         (definition.kind === "string" &&
           definition.allowEmpty !== undefined &&
           typeof definition.allowEmpty !== "boolean") ||
-        (definition.absoluteOrRootRelative !== undefined &&
-          typeof definition.absoluteOrRootRelative !== "boolean") ||
+        (definition.absoluteOrRootRelative !== undefined && typeof definition.absoluteOrRootRelative !== "boolean") ||
         !Number.isSafeInteger(definition.maxBytes) ||
         definition.maxBytes < 1 ||
         definition.maxBytes > MAX_CMS_SETTINGS_STRING_BYTES
@@ -886,9 +900,7 @@ function schemaError(schema) {
         definition.allowedValues.length > MAX_CMS_SETTINGS_ASSET_LIST_ITEMS ||
         definition.allowedValues.some(
           (item) =>
-            typeof item !== "string" ||
-            item.length === 0 ||
-            utf8Bytes(item) > MAX_CMS_SETTINGS_FIELD_NAME_BYTES,
+            typeof item !== "string" || item.length === 0 || utf8Bytes(item) > MAX_CMS_SETTINGS_FIELD_NAME_BYTES,
         ) ||
         new Set(definition.allowedValues).size !== definition.allowedValues.length ||
         (definition.unique !== undefined && typeof definition.unique !== "boolean")
@@ -896,11 +908,17 @@ function schemaError(schema) {
         return "The CMS settings schema is invalid";
       }
     } else if (definition.kind === "canonicalPathList") {
-      keys.delete("maxItems"); keys.delete("maxBytes");
-      if (!Number.isSafeInteger(definition.maxItems) || definition.maxItems < 1 ||
-          definition.maxItems > MAX_CMS_SETTINGS_ASSET_LIST_ITEMS ||
-          !Number.isSafeInteger(definition.maxBytes) || definition.maxBytes < 1 ||
-          definition.maxBytes > MAX_CMS_SETTINGS_STRING_BYTES) return "The CMS settings schema is invalid";
+      keys.delete("maxItems");
+      keys.delete("maxBytes");
+      if (
+        !Number.isSafeInteger(definition.maxItems) ||
+        definition.maxItems < 1 ||
+        definition.maxItems > MAX_CMS_SETTINGS_ASSET_LIST_ITEMS ||
+        !Number.isSafeInteger(definition.maxBytes) ||
+        definition.maxBytes < 1 ||
+        definition.maxBytes > MAX_CMS_SETTINGS_STRING_BYTES
+      )
+        return "The CMS settings schema is invalid";
     } else if (definition.kind === "assetIdList") {
       keys.delete("maxItems");
       if (
@@ -947,16 +965,19 @@ function schemaError(schema) {
     } else if (definition.kind === "storyCtaRules") {
       keys.delete("version");
       if (definition.version !== undefined && definition.version !== 2) return "The CMS settings schema is invalid";
-    } else if (definition.kind !== "boolean" && definition.kind !== "assetId" && definition.kind !== "coverageLabels" && definition.kind !== "postsBrowse" && definition.kind !== "underwritingItems") {
+    } else if (
+      definition.kind !== "boolean" &&
+      definition.kind !== "assetId" &&
+      definition.kind !== "coverageLabels" &&
+      definition.kind !== "postsBrowse" &&
+      definition.kind !== "underwritingItems"
+    ) {
       return "The CMS settings schema is invalid";
     }
     if (keys.size > 0) return "The CMS settings schema is invalid";
   }
   for (const [field, definition] of Object.entries(schema.fields)) {
-    if (
-      (definition.kind === "string" || definition.kind === "safeHref") &&
-      definition.pairedWith !== undefined
-    ) {
+    if ((definition.kind === "string" || definition.kind === "safeHref") && definition.pairedWith !== undefined) {
       const paired = schema.fields[definition.pairedWith];
       if (
         definition.pairedWith === field ||
@@ -985,9 +1006,7 @@ function schemaHistoryFor(documentId, schemas) {
     !plainObject(history) ||
     !positiveVersion(history.currentVersion) ||
     !plainObject(history.versions) ||
-    Object.keys(history).some(
-      (key) => key !== "currentVersion" && key !== "versions",
-    )
+    Object.keys(history).some((key) => key !== "currentVersion" && key !== "versions")
   ) {
     return null;
   }
@@ -1013,11 +1032,7 @@ function schemaHistoryFor(documentId, schemas) {
  * @param {unknown} schemaVersion
  * @param {CmsSettingsSchemaCatalog} [schemas]
  */
-function cmsSettingsSchemaFor(
-  documentId,
-  schemaVersion,
-  schemas = CMS_SETTINGS_SCHEMAS,
-) {
+function cmsSettingsSchemaFor(documentId, schemaVersion, schemas = CMS_SETTINGS_SCHEMAS) {
   if (!positiveVersion(schemaVersion)) return null;
   const history = schemaHistoryFor(documentId, schemas);
   if (!history || !Object.hasOwn(history.versions, schemaVersion)) return null;
@@ -1028,10 +1043,7 @@ function cmsSettingsSchemaFor(
  * @param {unknown} documentId
  * @param {CmsSettingsSchemaCatalog} [schemas]
  */
-function currentCmsSettingsSchemaFor(
-  documentId,
-  schemas = CMS_SETTINGS_SCHEMAS,
-) {
+function currentCmsSettingsSchemaFor(documentId, schemas = CMS_SETTINGS_SCHEMAS) {
   const history = schemaHistoryFor(documentId, schemas);
   if (!history) return null;
   return history.versions[history.currentVersion] ?? null;
@@ -1041,10 +1053,7 @@ function cloneSettingsValues(schema, values) {
   return Object.fromEntries(
     Object.keys(schema.fields)
       .filter((field) => values[field] !== undefined)
-      .map((field) => [
-        field,
-        cloneSettingsValue(schema.fields[field], values[field]),
-      ]),
+      .map((field) => [field, cloneSettingsValue(schema.fields[field], values[field])]),
   );
 }
 
@@ -1062,7 +1071,8 @@ function validateCmsSettingsValues(schema, values) {
   for (const [field, definition] of Object.entries(schema.fields)) {
     const value = values[field];
     if (value === null && definition.kind === "postsBrowse") return "Posts browsing must be an arrangement, not null.";
-    if (value === null && definition.kind === "canonicalPathList") return `${field} must be an array of canonical site paths`;
+    if (value === null && definition.kind === "canonicalPathList")
+      return `${field} must be an array of canonical site paths`;
     if (value === undefined || value === null) {
       if (definition.required === true) return `${field} is required`;
       continue;
@@ -1078,28 +1088,32 @@ function validateCmsSettingsValues(schema, values) {
         if (error) return error;
         break;
       }
-      case "storyCtaRules": { const error = validateStoryCtaRules(value, definition.version ?? 1); if (error) return error; break; }
-      case "coverageLabels": { const error = validateCoverageLabels(value); if (error) return error; break; }
-      case "underwritingItems": { const error = validateUnderwritingItems(value); if (error) return error; break; }
+      case "storyCtaRules": {
+        const error = validateStoryCtaRules(value, definition.version ?? 1);
+        if (error) return error;
+        break;
+      }
+      case "coverageLabels": {
+        const error = validateCoverageLabels(value);
+        if (error) return error;
+        break;
+      }
+      case "underwritingItems": {
+        const error = validateUnderwritingItems(value);
+        if (error) return error;
+        break;
+      }
       case "boolean":
         if (typeof value !== "boolean") return `${field} must be a boolean`;
         break;
       case "integer":
-        if (
-          !Number.isSafeInteger(value) ||
-          value < definition.minimum ||
-          value > definition.maximum
-        ) {
+        if (!Number.isSafeInteger(value) || value < definition.minimum || value > definition.maximum) {
           return `${field} must be an integer from ${definition.minimum} to ${definition.maximum}`;
         }
         break;
       case "string":
         if (typeof value !== "string") return `${field} must be a string`;
-        if (
-          definition.required === true &&
-          definition.allowEmpty !== true &&
-          value.trim() === ""
-        ) {
+        if (definition.required === true && definition.allowEmpty !== true && value.trim() === "") {
           return `${field} is required`;
         }
         if (utf8Bytes(value) > definition.maxBytes) {
@@ -1146,8 +1160,14 @@ function validateCmsSettingsValues(schema, values) {
       case "canonicalPathList":
         if (!Array.isArray(value)) return `${field} must be an array of canonical site paths`;
         if (value.length > definition.maxItems) return `${field} can contain at most ${definition.maxItems} paths`;
-        if (value.some(path => typeof path !== "string" || utf8Bytes(path) > definition.maxBytes ||
-            !/^(?:\/|\/(?:[a-z0-9][a-z0-9_-]*\/)+)$/.test(path))) {
+        if (
+          value.some(
+            (path) =>
+              typeof path !== "string" ||
+              utf8Bytes(path) > definition.maxBytes ||
+              !/^(?:\/|\/(?:[a-z0-9][a-z0-9_-]*\/)+)$/.test(path),
+          )
+        ) {
           return `${field} must contain canonical site paths`;
         }
         if (new Set(value).size !== value.length) return `${field} must not contain duplicate paths`;
@@ -1183,15 +1203,11 @@ function validateCmsSettingsValues(schema, values) {
   }
 
   for (const [field, definition] of Object.entries(schema.fields)) {
-    if (
-      (definition.kind === "string" || definition.kind === "safeHref") &&
-      definition.pairedWith !== undefined
-    ) {
+    if ((definition.kind === "string" || definition.kind === "safeHref") && definition.pairedWith !== undefined) {
       const value = values[field];
       const pairedValue = values[definition.pairedWith];
       const present = typeof value === "string" && value.trim().length > 0;
-      const pairedPresent =
-        typeof pairedValue === "string" && pairedValue.trim().length > 0;
+      const pairedPresent = typeof pairedValue === "string" && pairedValue.trim().length > 0;
       if (present !== pairedPresent) {
         return `${field} and ${definition.pairedWith} must be provided together`;
       }
@@ -1248,7 +1264,10 @@ function validateHomepageBannerContent(mode, value) {
   for (const key of ["njDecides", ...electionOnly, ...schedule]) {
     if (Object.hasOwn(value, key)) return `Unknown settings field ${key}`;
   }
-  const error = validateCmsSettingsValues(homepageBannerContentSchema(mode), { ...value, njDecides: mode === "election" });
+  const error = validateCmsSettingsValues(homepageBannerContentSchema(mode), {
+    ...value,
+    njDecides: mode === "election",
+  });
   if (error || mode !== "standardWithPresentation") return error;
   const colors = { backgroundColor: "#14193a", textColor: "#f3f4fb", linkColor: "#8a97ff" };
   const background = value.backgroundColor ?? colors.backgroundColor;
@@ -1261,7 +1280,11 @@ function validateHomepageBannerContent(mode, value) {
 }
 
 function validateValueContract(contract, values) {
-  if (contract === "publicHomepageBannerV2" || contract === "publicHomepageBannerV4" || contract === "publicHomepageBannerContentV5") {
+  if (
+    contract === "publicHomepageBannerV2" ||
+    contract === "publicHomepageBannerV4" ||
+    contract === "publicHomepageBannerContentV5"
+  ) {
     const startsAt = values.startsAt;
     const endsAt = values.endsAt;
     if (
@@ -1287,9 +1310,12 @@ function validateValueContract(contract, values) {
         }
       }
     }
-    if (contract !== "publicHomepageBannerV2" &&
-      typeof values.secondLinkLabel === "string" && values.secondLinkLabel.trim() !== "" &&
-      !(typeof values.linkLabel === "string" && values.linkLabel.trim() !== "")) {
+    if (
+      contract !== "publicHomepageBannerV2" &&
+      typeof values.secondLinkLabel === "string" &&
+      values.secondLinkLabel.trim() !== "" &&
+      !(typeof values.linkLabel === "string" && values.linkLabel.trim() !== "")
+    ) {
       return "secondLinkLabel requires the first link";
     }
     return null;
@@ -1334,12 +1360,7 @@ function canonicalInstant(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === value;
 }
 
-function createCmsSettingsPublishedSnapshot({
-  schema,
-  values,
-  sourceVersion,
-  publishedAt,
-}) {
+function createCmsSettingsPublishedSnapshot({ schema, values, sourceVersion, publishedAt }) {
   const error = validateCmsSettingsValues(schema, values);
   if (error) throw new CmsSettingsContractError(error);
   if (!positiveVersion(sourceVersion)) {
@@ -1363,11 +1384,7 @@ function createCmsSettingsPublishedSnapshot({
  *   document: unknown,
  * }} input
  */
-function projectPublishedCmsSettings({
-  documentId,
-  schemas = CMS_SETTINGS_SCHEMAS,
-  document,
-}) {
+function projectPublishedCmsSettings({ documentId, schemas = CMS_SETTINGS_SCHEMAS, document }) {
   if (!plainObject(document)) {
     throw new CmsSettingsContractError("The CMS settings document is invalid");
   }
@@ -1378,12 +1395,7 @@ function projectPublishedCmsSettings({
   if (!plainObject(document.published)) {
     throw new CmsSettingsContractError("The CMS settings published snapshot is invalid");
   }
-  const allowed = new Set([
-    "schemaVersion",
-    "values",
-    "sourceVersion",
-    "publishedAt",
-  ]);
+  const allowed = new Set(["schemaVersion", "values", "sourceVersion", "publishedAt"]);
   if (
     Object.keys(document.published).some((field) => !allowed.has(field)) ||
     !Object.hasOwn(document.published, "schemaVersion") ||
@@ -1393,21 +1405,12 @@ function projectPublishedCmsSettings({
   ) {
     throw new CmsSettingsContractError("The CMS settings published snapshot is invalid");
   }
-  if (
-    !positiveVersion(document.published.sourceVersion) ||
-    document.published.sourceVersion > document.version
-  ) {
+  if (!positiveVersion(document.published.sourceVersion) || document.published.sourceVersion > document.version) {
     throw new CmsSettingsContractError("The CMS settings source version is invalid");
   }
-  const schema = cmsSettingsSchemaFor(
-    documentId,
-    document.published.schemaVersion,
-    schemas,
-  );
+  const schema = cmsSettingsSchemaFor(documentId, document.published.schemaVersion, schemas);
   if (!schema) {
-    throw new CmsSettingsContractError(
-      "The CMS settings published schema is not available",
-    );
+    throw new CmsSettingsContractError("The CMS settings published schema is not available");
   }
   return createCmsSettingsPublishedSnapshot({
     schema,
@@ -1419,8 +1422,12 @@ function projectPublishedCmsSettings({
 
 module.exports = {
   STORY_CTAS_SETTINGS_ID,
-  PUBLIC_UNDERWRITING_SETTINGS_ID, DEFAULT_UNDERWRITING_LABEL,
-  COVERAGE_LABELS_SETTINGS_ID, MAX_COVERAGE_LABELS, isCoverageLabelId, validateCoverageLabels,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+  DEFAULT_UNDERWRITING_LABEL,
+  COVERAGE_LABELS_SETTINGS_ID,
+  MAX_COVERAGE_LABELS,
+  isCoverageLabelId,
+  validateCoverageLabels,
   CMS_SETTINGS_READ_SCHEMAS,
   CMS_SETTINGS_SCHEMAS,
   DEFAULT_NEWSROOM_BANNER_HEADING,

@@ -44,16 +44,8 @@ function getClientIp(req) {
 }
 
 function normalizeTargetUid(value) {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > MAX_UID_LENGTH ||
-    value !== value.trim()
-  ) {
-    throw new StaffDeactivationError(
-      400,
-      "targetUid must be a bounded non-empty string",
-    );
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_UID_LENGTH || value !== value.trim()) {
+    throw new StaffDeactivationError(400, "targetUid must be a bounded non-empty string");
   }
   return value;
 }
@@ -86,13 +78,12 @@ async function deactivateProfile({
     .where(Filter.or(Filter.where("role", "==", "super_admin"), Filter.where("accessTier", "==", "owner")));
 
   return firestore.runTransaction(async (transaction) => {
-    const [actorSnapshot, targetSnapshot, superAdminSnapshot, staffSnapshot] =
-      await Promise.all([
-        transaction.get(actorRef),
-        transaction.get(targetRef),
-        transaction.get(activeSuperAdmins),
-        transaction.get(staffRecordRef(firestore, targetUid)),
-      ]);
+    const [actorSnapshot, targetSnapshot, superAdminSnapshot, staffSnapshot] = await Promise.all([
+      transaction.get(actorRef),
+      transaction.get(targetRef),
+      transaction.get(activeSuperAdmins),
+      transaction.get(staffRecordRef(firestore, targetUid)),
+    ]);
 
     const tiersActive = await accessTierReadsActive(firestore, transaction);
     if (
@@ -140,10 +131,7 @@ async function deactivateProfile({
           snapshot.id !== targetUid && administrativeRoleFromUserDoc(snapshot.data(), tiersActive) === "super_admin",
       );
       if (otherActiveSuperAdmins.length === 0) {
-        throw new StaffDeactivationError(
-          409,
-          "Cannot remove the last active super admin",
-        );
+        throw new StaffDeactivationError(409, "Cannot remove the last active super admin");
       }
     }
 
@@ -249,8 +237,7 @@ function createDeactivateStaffHandler(deps = {}) {
         // visible half of this operation, so the operator has to know to retry.
         log.error("deactivateStaff public profile withdrawal failed", error);
         res.status(503).json({
-          error:
-            "CMS access is disabled, but the public author profile must be withdrawn on retry",
+          error: "CMS access is disabled, but the public author profile must be withdrawn on retry",
           uid: targetUid,
           cmsAccessDisabled: true,
         });
@@ -291,23 +278,16 @@ function createDeactivateStaffHandler(deps = {}) {
       });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        typeof error?.status === "number" ? error.status : 500;
+      const status = typeof error?.status === "number" ? error.status : 500;
       if (status >= 500) log.error("deactivateStaff failed", error);
       res.status(status).json({
-        error:
-          status < 500
-            ? error.message
-            : "Failed to deactivate staff account",
+        error: status < 500 ? error.message : "Failed to deactivate staff account",
       });
     }
   };
 }
 
-const deactivateStaff = cmsOnRequest(
-  { cors: ADMIN_ALLOWED_ORIGINS },
-  createDeactivateStaffHandler(),
-);
+const deactivateStaff = cmsOnRequest({ cors: ADMIN_ALLOWED_ORIGINS }, createDeactivateStaffHandler());
 
 module.exports = {
   ADMIN_ALLOWED_ORIGINS,

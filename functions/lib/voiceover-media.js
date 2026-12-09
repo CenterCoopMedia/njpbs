@@ -14,14 +14,18 @@ const VOICEOVER_OBJECT_KEY_PATTERN = /^takes\/v1\/[a-z0-9][a-z0-9-]{0,149}\.wav$
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 
 function projectVoiceoverMedia(data) {
-  if (data?.source !== "voiceover" || data.kind !== "audio" ||
-      data.mimeType !== "audio/wav" || !validId(data.voiceoverTakeId) ||
-      !isPlainObject(data.voiceover) ||
-      data.voiceover.manifestVersion !== SUPPORTED_MANIFEST_VERSION ||
-      data.voiceover.id !== data.voiceoverTakeId ||
-      typeof data.voiceover.performer_name !== "string" ||
-      data.voiceover.performer_name.trim().length === 0 ||
-      data.voiceover.performer_name.length > 120) {
+  if (
+    data?.source !== "voiceover" ||
+    data.kind !== "audio" ||
+    data.mimeType !== "audio/wav" ||
+    !validId(data.voiceoverTakeId) ||
+    !isPlainObject(data.voiceover) ||
+    data.voiceover.manifestVersion !== SUPPORTED_MANIFEST_VERSION ||
+    data.voiceover.id !== data.voiceoverTakeId ||
+    typeof data.voiceover.performer_name !== "string" ||
+    data.voiceover.performer_name.trim().length === 0 ||
+    data.voiceover.performer_name.length > 120
+  ) {
     return null;
   }
 
@@ -59,13 +63,18 @@ function takeIdFromVoiceoverAssetId(assetId) {
 function voiceoverMediaLocator(assetId, data) {
   const takeId = takeIdFromVoiceoverAssetId(assetId);
   const voiceover = projectVoiceoverMedia(data);
-  if (!takeId || !voiceover || voiceover.id !== takeId ||
-      data.lifecycle !== "active" ||
-      !VOICEOVER_OBJECT_KEY_PATTERN.test(data.storageKey) ||
-      data.storageKey !== `takes/v1/${takeId}.wav` ||
-      !Number.isSafeInteger(data.sizeBytes) || data.sizeBytes < 1 ||
-      data.sizeBytes > MAX_AUDIO_BYTES ||
-      !SHA256_PATTERN.test(data.contentHash)) {
+  if (
+    !takeId ||
+    !voiceover ||
+    voiceover.id !== takeId ||
+    data.lifecycle !== "active" ||
+    !VOICEOVER_OBJECT_KEY_PATTERN.test(data.storageKey) ||
+    data.storageKey !== `takes/v1/${takeId}.wav` ||
+    !Number.isSafeInteger(data.sizeBytes) ||
+    data.sizeBytes < 1 ||
+    data.sizeBytes > MAX_AUDIO_BYTES ||
+    !SHA256_PATTERN.test(data.contentHash)
+  ) {
     return null;
   }
   return {

@@ -18,16 +18,27 @@ async function newDevGithubQueueFields({ firestore, transaction, control, transp
     transaction.get(firestore.doc("system/publicDeployment")),
   ]);
   const pointer = pointerRow.exists ? assertPublicDeploymentPointer(pointerRow.data()) : null;
-  if (!control?.cloud || capability?.schemaVersion !== 2 || !pointer ||
-      pointer.activeCommitSha !== capability.rendererSha) {
-    throw operatorRefusal(Object.assign(new Error("Development publication requires its ready cloud renderer."), { status: 409 }));
+  if (
+    !control?.cloud ||
+    capability?.schemaVersion !== 2 ||
+    !pointer ||
+    pointer.activeCommitSha !== capability.rendererSha
+  ) {
+    throw operatorRefusal(
+      Object.assign(new Error("Development publication requires its ready cloud renderer."), { status: 409 }),
+    );
   }
   const cloud = assertCmsPublicationCloudAdmission(control, { commitSha: capability.rendererSha });
   if (cloud.serializerId !== target.serializerId) {
-    throw operatorRefusal(Object.assign(new Error("Development publication has a different cloud owner."), { status: 409 }));
+    throw operatorRefusal(
+      Object.assign(new Error("Development publication has a different cloud owner."), { status: 409 }),
+    );
   }
-  return { environment: target.environment, projectId: target.projectId,
-    runtime: { owner: "cloudflare", release: cloud.commitSha } };
+  return {
+    environment: target.environment,
+    projectId: target.projectId,
+    runtime: { owner: "cloudflare", release: cloud.commitSha },
+  };
 }
 
 module.exports = { newDevGithubQueueFields };

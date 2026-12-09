@@ -14,30 +14,65 @@ const RECENT_WITHDRAWALS = 20;
 function recentWithdrawals(state) {
   return Array.isArray(state?.recentWithdrawals) ? state.recentWithdrawals : [];
 }
-function bumpPublicContextRevision(transaction, firestore, {
-  withdrawal = false, postWithdrawal = undefined, recordWithdrawal = false, pageWithdrawal = undefined, unlistedWithdrawal = undefined, homePublication = false,
-  withdrawnAddresses = undefined,
-} = {}) {
+function bumpPublicContextRevision(
+  transaction,
+  firestore,
+  {
+    withdrawal = false,
+    postWithdrawal = undefined,
+    recordWithdrawal = false,
+    pageWithdrawal = undefined,
+    unlistedWithdrawal = undefined,
+    homePublication = false,
+    withdrawnAddresses = undefined,
+  } = {},
+) {
   const removal = postWithdrawal ?? pageWithdrawal;
-  transaction.set(firestore.doc(PUBLIC_CONTEXT_PATH), {
-    schemaVersion: 1, revision: FieldValue.increment(1), changedAt: FieldValue.serverTimestamp(),
-    ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
-    ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
-    ...(withdrawal && postWithdrawal ? { postWithdrawalRevision: FieldValue.increment(1),
-      latestPostWithdrawal: { count: postWithdrawal.postWithdrawalRevision + 1, revision: postWithdrawal.withdrawalRevision + 1 } } : {}),
-    ...(withdrawal && recordWithdrawal ? { recordWithdrawalRevision: FieldValue.increment(1) } : {}),
-    ...(withdrawal && pageWithdrawal ? { pageWithdrawalRevision: FieldValue.increment(1),
-      firstPageWithdrawalRevision: pageWithdrawal.firstPageWithdrawalRevision ?? pageWithdrawal.withdrawalRevision + 1 } : {}),
-    ...(unlistedWithdrawal ? { unlistedWithdrawal } : {}),
-    ...(withdrawal && removal && withdrawnAddresses ? { recentWithdrawals: [...recentWithdrawals(removal),
-      { revision: removal.withdrawalRevision + 1, ...withdrawnAddresses }].slice(-RECENT_WITHDRAWALS) } : {}),
-  }, { merge: true });
+  transaction.set(
+    firestore.doc(PUBLIC_CONTEXT_PATH),
+    {
+      schemaVersion: 1,
+      revision: FieldValue.increment(1),
+      changedAt: FieldValue.serverTimestamp(),
+      ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
+      ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
+      ...(withdrawal && postWithdrawal
+        ? {
+            postWithdrawalRevision: FieldValue.increment(1),
+            latestPostWithdrawal: {
+              count: postWithdrawal.postWithdrawalRevision + 1,
+              revision: postWithdrawal.withdrawalRevision + 1,
+            },
+          }
+        : {}),
+      ...(withdrawal && recordWithdrawal ? { recordWithdrawalRevision: FieldValue.increment(1) } : {}),
+      ...(withdrawal && pageWithdrawal
+        ? {
+            pageWithdrawalRevision: FieldValue.increment(1),
+            firstPageWithdrawalRevision:
+              pageWithdrawal.firstPageWithdrawalRevision ?? pageWithdrawal.withdrawalRevision + 1,
+          }
+        : {}),
+      ...(unlistedWithdrawal ? { unlistedWithdrawal } : {}),
+      ...(withdrawal && removal && withdrawnAddresses
+        ? {
+            recentWithdrawals: [
+              ...recentWithdrawals(removal),
+              { revision: removal.withdrawalRevision + 1, ...withdrawnAddresses },
+            ].slice(-RECENT_WITHDRAWALS),
+          }
+        : {}),
+    },
+    { merge: true },
+  );
 }
 // A legacy published record has no visibility field and is public by its status. The first
 // write that gives it one changes public queries (content links, Home Post candidates), so that
 // write advances the public context like a publication (public-revision-cache.js keys on it).
 function gainsLegacyVisibility(before, after) {
-  return before?.publiclyVisible === undefined && before?.status === "published" && after?.publiclyVisible !== undefined;
+  return (
+    before?.publiclyVisible === undefined && before?.status === "published" && after?.publiclyVisible !== undefined
+  );
 }
 function publicContextRevision(state) {
   if (state?.schemaVersion !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 1) {
@@ -91,19 +126,40 @@ async function readPublicContextInTransaction(transaction, firestore) {
   return publicContextDigest(await readPublicContextRevisionInTransaction(transaction, firestore));
 }
 async function readPublicBackgroundContextInTransaction(transaction, firestore) {
-  const [snapshot, deployment] = await transaction.getAll(firestore.doc(PUBLIC_CONTEXT_PATH),
-    firestore.doc("system/publicDeployment"));
+  const [snapshot, deployment] = await transaction.getAll(
+    firestore.doc(PUBLIC_CONTEXT_PATH),
+    firestore.doc("system/publicDeployment"),
+  );
   const state = snapshot.data();
-  if (state?.schemaVersion !== 1 || !/^[a-f0-9]{40}$/.test(deployment.data()?.activeCommitSha ?? "")) throw new Error("Public context is unavailable");
+  if (state?.schemaVersion !== 1 || !/^[a-f0-9]{40}$/.test(deployment.data()?.activeCommitSha ?? ""))
+    throw new Error("Public context is unavailable");
   const digest = publicContextDigest(state.revision);
   recordContextVersion(transaction, snapshot);
-  return { digest, rendererSha: deployment.data().activeCommitSha,
-    withdrawalRevision: state.withdrawalRevision ?? 0, postWithdrawalRevision: state.postWithdrawalRevision ?? 0,
-    recordWithdrawalRevision: state.recordWithdrawalRevision ?? 0, pageWithdrawalRevision: state.pageWithdrawalRevision ?? 0,
+  return {
+    digest,
+    rendererSha: deployment.data().activeCommitSha,
+    withdrawalRevision: state.withdrawalRevision ?? 0,
+    postWithdrawalRevision: state.postWithdrawalRevision ?? 0,
+    recordWithdrawalRevision: state.recordWithdrawalRevision ?? 0,
+    pageWithdrawalRevision: state.pageWithdrawalRevision ?? 0,
     firstPageWithdrawalRevision: state.firstPageWithdrawalRevision ?? null,
-    latestPostWithdrawal: state.latestPostWithdrawal ?? null, recentWithdrawals: recentWithdrawals(state),
-    listedWithdrawalRevision: listedWithdrawalRevision(state), homeRevision: state.homeRevision ?? 0,
-    changedAt: state.changedAt?.toMillis() ?? null };
+    latestPostWithdrawal: state.latestPostWithdrawal ?? null,
+    recentWithdrawals: recentWithdrawals(state),
+    listedWithdrawalRevision: listedWithdrawalRevision(state),
+    homeRevision: state.homeRevision ?? 0,
+    changedAt: state.changedAt?.toMillis() ?? null,
+  };
 }
-module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, gainsLegacyVisibility, readPublicContextInTransaction,
-  readPublicContextRevisionInTransaction, publicContextRevision, publicContextDigest, publicContextDigestInRange, publicContextRevisionRead, contextVersionReadInTransaction };
+module.exports = {
+  readPublicBackgroundContextInTransaction,
+  PUBLIC_CONTEXT_PATH,
+  bumpPublicContextRevision,
+  gainsLegacyVisibility,
+  readPublicContextInTransaction,
+  readPublicContextRevisionInTransaction,
+  publicContextRevision,
+  publicContextDigest,
+  publicContextDigestInRange,
+  publicContextRevisionRead,
+  contextVersionReadInTransaction,
+};

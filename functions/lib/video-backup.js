@@ -17,14 +17,16 @@ const MAX_PAGE = 20;
 const MAX_FILE_BYTES = 16 * 1024 ** 3;
 
 class BackupError extends Error {}
-function fault(code) { return new BackupError(code); }
+function fault(code) {
+  return new BackupError(code);
+}
 function bounded(value, max, label) {
   if (!Number.isSafeInteger(value) || value < 1 || value > max) throw fault(label);
 }
 function archiveId(assetId, source, sizeBytes) {
-  return createHash("sha256").update(JSON.stringify([
-    1, "video-library", assetId, source.bucket, source.key, source.versionId, sizeBytes,
-  ])).digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify([1, "video-library", assetId, source.bucket, source.key, source.versionId, sizeBytes]))
+    .digest("hex");
 }
 function archiveKeys(id) {
   if (!/^[a-f0-9]{64}$/.test(id)) throw fault("invalid_archive_id");
@@ -40,11 +42,15 @@ async function inventoryPage({ db, source, sourceBucket, after = null, limit = M
   if (after !== null && (typeof after !== "string" || !after || after.includes("/"))) {
     throw fault("invalid_cursor");
   }
-  let query = db.collection("mediaSourceAssets").where("sourceId", "==", "video-library")
-    .orderBy(FieldPath.documentId()).limit(limit);
+  let query = db
+    .collection("mediaSourceAssets")
+    .where("sourceId", "==", "video-library")
+    .orderBy(FieldPath.documentId())
+    .limit(limit);
   if (after !== null) query = query.startAfter(after);
   const page = await query.get();
-  const entries = [], gaps = [];
+  const entries = [],
+    gaps = [];
   for (const doc of page.docs) {
     const raw = doc.data();
     const asset = parseSourceMediaAsset(doc.id, raw);
@@ -53,7 +59,10 @@ async function inventoryPage({ db, source, sourceBucket, after = null, limit = M
     else if (!raw.rendition) reason = "missing_viewing_copy";
     else if (!asset.rendition) reason = "invalid_rendition";
     else if (asset.rendition.state !== "ready") reason = `rendition_${asset.rendition.state}`;
-    if (reason) { gaps.push({ assetId: doc.id, reason }); continue; }
+    if (reason) {
+      gaps.push({ assetId: doc.id, reason });
+      continue;
+    }
     const web = asset.rendition.web;
     const identity = { bucket: sourceBucket, key: web.objectKey, versionId: web.objectVersionId };
     try {
@@ -69,16 +78,28 @@ async function inventoryPage({ db, source, sourceBucket, after = null, limit = M
       gaps.push({ assetId: doc.id, reason: error instanceof BackupError ? error.message : "source_unreadable" });
       continue;
     }
-    entries.push({ archiveId: archiveId(asset.id, identity, web.sizeBytes), assetId: asset.id,
-      title: asset.name, originalFilename: asset.originalName, uploadedAt: asset.createdAt,
-      source: identity, sizeBytes: web.sizeBytes,
+    entries.push({
+      archiveId: archiveId(asset.id, identity, web.sizeBytes),
+      assetId: asset.id,
+      title: asset.name,
+      originalFilename: asset.originalName,
+      uploadedAt: asset.createdAt,
+      source: identity,
+      sizeBytes: web.sizeBytes,
       ...(web.durationSeconds === undefined ? {} : { durationSeconds: web.durationSeconds }),
       ...(web.width === undefined ? {} : { width: web.width }),
-      ...(web.height === undefined ? {} : { height: web.height }) });
+      ...(web.height === undefined ? {} : { height: web.height }),
+    });
   }
-  return { scanned: page.size, sourceVerified: !recordsOnly, eligibleFiles: entries.length,
+  return {
+    scanned: page.size,
+    sourceVerified: !recordsOnly,
+    eligibleFiles: entries.length,
     eligibleBytes: entries.reduce((sum, entry) => sum + entry.sizeBytes, 0),
-    entries, gaps, nextCursor: page.size === limit ? page.docs.at(-1).id : null };
+    entries,
+    gaps,
+    nextCursor: page.size === limit ? page.docs.at(-1).id : null,
+  };
 }
 
 async function digest(body, expectedBytes) {
@@ -104,22 +125,41 @@ async function readSidecar(destination, key) {
     if (bytes > 64 * 1024) throw fault("invalid_sidecar");
     chunks.push(Buffer.from(chunk));
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
-  catch { throw fault("invalid_sidecar"); }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw fault("invalid_sidecar");
+  }
 }
 
 function validSidecar(value, entry) {
-  return value && value.schemaVersion === 1 && value.archiveId === entry.archiveId &&
-    value.assetId === entry.assetId && value.sourceId === "video-library" &&
-    value.sizeBytes === entry.sizeBytes && /^[a-f0-9]{64}$/.test(value.sha256) &&
-    typeof value.backedUpAt === "string" && Number.isFinite(Date.parse(value.backedUpAt)) &&
-    typeof value.title === "string" && typeof value.originalFilename === "string" &&
+  return (
+    value &&
+    value.schemaVersion === 1 &&
+    value.archiveId === entry.archiveId &&
+    value.assetId === entry.assetId &&
+    value.sourceId === "video-library" &&
+    value.sizeBytes === entry.sizeBytes &&
+    /^[a-f0-9]{64}$/.test(value.sha256) &&
+    typeof value.backedUpAt === "string" &&
+    Number.isFinite(Date.parse(value.backedUpAt)) &&
+    typeof value.title === "string" &&
+    typeof value.originalFilename === "string" &&
     (value.uploadedAt === null || typeof value.uploadedAt === "string") &&
-    ["bucket", "key", "versionId"].every(key => value.source?.[key] === entry.source[key]);
+    ["bucket", "key", "versionId"].every((key) => value.source?.[key] === entry.source[key])
+  );
 }
 
-async function copyViewingCopy({ entry, source, destination, state, maxFileBytes = MAX_FILE_BYTES,
-  verifyExisting = true, stagingDirectory = tmpdir(), now = () => new Date().toISOString() }) {
+async function copyViewingCopy({
+  entry,
+  source,
+  destination,
+  state,
+  maxFileBytes = MAX_FILE_BYTES,
+  verifyExisting = true,
+  stagingDirectory = tmpdir(),
+  now = () => new Date().toISOString(),
+}) {
   const keys = archiveKeys(entry.archiveId);
   const stateKey = `jobs/${entry.archiveId}`;
   const previous = await state.read(stateKey);
@@ -142,13 +182,16 @@ async function copyViewingCopy({ entry, source, destination, state, maxFileBytes
     let verifiedAt = now();
     if (reused) {
       if (!validSidecar(sidecar, entry)) throw fault("invalid_sidecar");
-      const priorVerification = previous?.status === "verified" && previous.entry?.archiveId === entry.archiveId &&
-        previous.sha256 === sidecar.sha256 && Number.isFinite(Date.parse(previous.verifiedAt));
+      const priorVerification =
+        previous?.status === "verified" &&
+        previous.entry?.archiveId === entry.archiveId &&
+        previous.sha256 === sidecar.sha256 &&
+        Number.isFinite(Date.parse(previous.verifiedAt));
       if (!verifyExisting && priorVerification) {
         checkedBytes = 0;
         verifiedAt = previous.verifiedAt;
       } else {
-        if (await digest(await destination.read(keys.mp4), entry.sizeBytes) !== sidecar.sha256) {
+        if ((await digest(await destination.read(keys.mp4), entry.sizeBytes)) !== sidecar.sha256) {
           throw fault("digest_mismatch");
         }
       }
@@ -162,35 +205,51 @@ async function copyViewingCopy({ entry, source, destination, state, maxFileBytes
       }
       const hash = createHash("sha256");
       let bytes = 0;
-      const meter = new Transform({ transform(chunk, _encoding, callback) {
-        bytes += chunk.length;
-        if (bytes > entry.sizeBytes) return callback(fault("byte_count_mismatch"));
-        hash.update(chunk);
-        callback(null, chunk);
-      } });
+      const meter = new Transform({
+        transform(chunk, _encoding, callback) {
+          bytes += chunk.length;
+          if (bytes > entry.sizeBytes) return callback(fault("byte_count_mismatch"));
+          hash.update(chunk);
+          callback(null, chunk);
+        },
+      });
       await pipeline(response.body, meter, createWriteStream(file, { flags: "wx", mode: 0o600 }));
       if (bytes !== entry.sizeBytes) throw fault("byte_count_mismatch");
       const sha256 = hash.digest("hex");
       const body = createReadStream(file);
       try {
         await destination.putIfAbsent(keys.mp4, body, { sizeBytes: bytes, contentType: "video/mp4" });
-      } finally { body.destroy(); }
+      } finally {
+        body.destroy();
+      }
       // Read back the actual destination bytes, including an orphan from an
       // interrupted prior attempt. ETags/provider metadata are not SHA-256 proof.
-      if (await digest(await destination.read(keys.mp4), bytes) !== sha256) throw fault("digest_mismatch");
+      if ((await digest(await destination.read(keys.mp4), bytes)) !== sha256) throw fault("digest_mismatch");
       const proposed = { schemaVersion: 1, sourceId: "video-library", ...entry, sha256, backedUpAt: now() };
       const json = Buffer.from(JSON.stringify(proposed));
       await destination.putIfAbsent(keys.sidecar, json, { sizeBytes: json.length, contentType: "application/json" });
       sidecar = await readSidecar(destination, keys.sidecar);
       if (!validSidecar(sidecar, entry) || sidecar.sha256 !== sha256) throw fault("invalid_sidecar");
     }
-    const verified = { ...pending, status: "verified", sha256: sidecar.sha256,
-      updatedAt: now(), verifiedAt, checkedBytes, reused };
+    const verified = {
+      ...pending,
+      status: "verified",
+      sha256: sidecar.sha256,
+      updatedAt: now(),
+      verifiedAt,
+      checkedBytes,
+      reused,
+    };
     await state.write(stateKey, verified);
     return verified;
   } catch (error) {
     // Provider exception messages can contain URLs, headers or credentials.
-    const failed = { ...pending, status: "failed", errorCode: error instanceof BackupError ? error.message : "copy_failed", updatedAt: now() };
+    const failed = {
+      ...pending,
+      status: "failed",
+      errorCode: error instanceof BackupError ? error.message : "copy_failed",
+      updatedAt: now(),
+    };
     await state.write(stateKey, failed);
     return failed;
   } finally {

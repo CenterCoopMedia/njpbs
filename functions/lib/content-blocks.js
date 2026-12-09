@@ -78,12 +78,7 @@ const EMBED_WIDTH_LIMITS = Object.freeze({ min: 160, max: 4096 });
 const EMBED_HEIGHT_LIMITS = Object.freeze({ min: 90, max: 4096 });
 const AP_MAP_MOBILE_HEIGHT_LIMITS = Object.freeze({ min: 320, max: 4096 });
 const EMBED_ASPECT_RATIO_LIMITS = Object.freeze({ min: 9 / 16, max: 21 / 9 });
-const CONTENT_SHELF_SOURCE_SET = new Set([
-  "pbs_featured",
-  "pbs_more",
-  "spotlight_news",
-  "station_posts",
-]);
+const CONTENT_SHELF_SOURCE_SET = new Set(["pbs_featured", "pbs_more", "spotlight_news", "station_posts"]);
 const CONTENT_SHELF_ITEM_LIMIT_SET = new Set([3, 4, 6, 8, 12, 16, 24]);
 const CONTENT_SHELF_PRESENTATION_SET = new Set(["rail", "grid", "two_features", "list"]);
 const CONTENT_SHELF_COLUMN_SET = new Set([2, 3, 4]);
@@ -96,13 +91,7 @@ const PROMOTION_PLAYLIST_PLACEMENT_SET = new Set([
 ]);
 const PROMOTION_PLAYLIST_PRESENTATION_SET = new Set(["rail", "grid", "list"]);
 const PROMOTION_PLAYLIST_COLUMN_SET = new Set([2, 3, 4]);
-const PROMOTION_PLAYLIST_DATA_KEY_SET = new Set([
-  "title",
-  "placement",
-  "presentation",
-  "columns",
-  "cards",
-]);
+const PROMOTION_PLAYLIST_DATA_KEY_SET = new Set(["title", "placement", "presentation", "columns", "cards"]);
 const PROMOTION_PLAYLIST_CARD_KEY_SET = new Set([
   "itemId",
   "title",
@@ -132,22 +121,8 @@ const SHELF_ITEM_LIMIT_SET = new Set([3, 4, 6, 8, 12]);
 const TOPIC_SHELF_SOURCE_SET = new Set(["njpbs_related_index"]);
 const VIDEO_LIBRARY_SET = new Set(["njpbs_watch", "pbs_national"]);
 const SHELF_PIN_MAX = 6;
-const TOPIC_SHELF_DATA_KEY_SET = new Set([
-  "title",
-  "topic",
-  "source",
-  "itemLimit",
-  "sort",
-  "pinned",
-]);
-const VIDEO_PLAYLIST_DATA_KEY_SET = new Set([
-  "title",
-  "topic",
-  "library",
-  "itemLimit",
-  "sort",
-  "pinned",
-]);
+const TOPIC_SHELF_DATA_KEY_SET = new Set(["title", "topic", "source", "itemLimit", "sort", "pinned"]);
+const VIDEO_PLAYLIST_DATA_KEY_SET = new Set(["title", "topic", "library", "itemLimit", "sort", "pinned"]);
 const CONTENT_SHELF_DATA_KEY_SET = new Set([
   "title",
   "source",
@@ -171,11 +146,7 @@ function isOptionalString(value) {
 }
 
 function isOptionalEmbedDimension(value, limits) {
-  return value === undefined || (
-    Number.isInteger(value) &&
-    value >= limits.min &&
-    value <= limits.max
-  );
+  return value === undefined || (Number.isInteger(value) && value >= limits.min && value <= limits.max);
 }
 
 function hasValidEmbedAspectRatio(width, height) {
@@ -200,10 +171,7 @@ function isRichTextNode(value) {
     for (const mark of node.marks) {
       if (typeof mark !== "object" || mark === null) return false;
       const candidate = mark;
-      if (
-        typeof candidate.type !== "string" ||
-        (candidate.attrs !== undefined && !isRecord(candidate.attrs))
-      ) {
+      if (typeof candidate.type !== "string" || (candidate.attrs !== undefined && !isRecord(candidate.attrs))) {
         return false;
       }
       // Inline biographies are not a supported authoring format.
@@ -303,9 +271,7 @@ const COVERAGE_ENTRY_KEY_SET = new Set(["title", "outlet", "date", "url"]);
 
 function isCoverageEntry(value) {
   if (!isRecord(value)) return false;
-  if (!Reflect.ownKeys(value).every(
-    (key) => typeof key === "string" && COVERAGE_ENTRY_KEY_SET.has(key),
-  )) {
+  if (!Reflect.ownKeys(value).every((key) => typeof key === "string" && COVERAGE_ENTRY_KEY_SET.has(key))) {
     return false;
   }
   return (
@@ -322,9 +288,7 @@ function isCoverageEntry(value) {
 
 function isCoverageListData(data) {
   return (
-    Reflect.ownKeys(data).every(
-      (key) => typeof key === "string" && COVERAGE_LIST_DATA_KEY_SET.has(key),
-    ) &&
+    Reflect.ownKeys(data).every((key) => typeof key === "string" && COVERAGE_LIST_DATA_KEY_SET.has(key)) &&
     Array.isArray(data.entries) &&
     data.entries.length <= COVERAGE_LIST_LIMITS.entries &&
     data.entries.every(isCoverageEntry)
@@ -335,9 +299,7 @@ function hasValidPromotionPlaylistCard(card, publishable) {
   if (!isRecord(card)) return false;
   const decorative = card.altDecorative === true;
   return (
-    Reflect.ownKeys(card).every(
-      (key) => typeof key === "string" && PROMOTION_PLAYLIST_CARD_KEY_SET.has(key)
-    ) &&
+    Reflect.ownKeys(card).every((key) => typeof key === "string" && PROMOTION_PLAYLIST_CARD_KEY_SET.has(key)) &&
     typeof card.itemId === "string" &&
     card.itemId.trim().length > 0 &&
     typeof card.title === "string" &&
@@ -376,8 +338,7 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
     case "headline":
       return (
         typeof data.text === "string" &&
-        (data.level === undefined ||
-          (typeof data.level === "number" && Number.isFinite(data.level)))
+        (data.level === undefined || (typeof data.level === "number" && Number.isFinite(data.level)))
       );
     case "prose":
       return isRichTextDoc(data.content);
@@ -391,21 +352,31 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
         data.images.every(isImageData) &&
         hasUniqueCollectionItemIds(data.images) &&
         (data.presentation === undefined ||
-          (typeof data.presentation === "string" &&
-            GALLERY_PRESENTATION_SET.has(data.presentation)))
+          (typeof data.presentation === "string" && GALLERY_PRESENTATION_SET.has(data.presentation)))
       );
     case "scroll_story":
       return isScrollStoryData(data, publishable);
     case "support_appeal":
-      return Object.keys(data).every(key => ["heading", "copy", "buttonLabel", "href", "style", "backgroundImageAssetId"].includes(key))
-        && [["heading", 120], ["copy", 2000], ["buttonLabel", 60]].every(([key, max]) => {
-        const value = data[key];
-        return typeof value === "string" && value.length <= max && (!publishable || value.trim().length > 0);
-      })
-        && typeof data.href === "string" && data.href.length <= 2000
-        && (data.href === "" && !publishable || isSafeHref(data.href))
-        && (data.style === "blue" || data.style === "light" || data.style === "dark")
-        && (data.backgroundImageAssetId === undefined || typeof data.backgroundImageAssetId === "string" && /^[A-Za-z0-9_-]{0,128}$/.test(data.backgroundImageAssetId));
+      return (
+        Object.keys(data).every((key) =>
+          ["heading", "copy", "buttonLabel", "href", "style", "backgroundImageAssetId"].includes(key),
+        ) &&
+        [
+          ["heading", 120],
+          ["copy", 2000],
+          ["buttonLabel", 60],
+        ].every(([key, max]) => {
+          const value = data[key];
+          return typeof value === "string" && value.length <= max && (!publishable || value.trim().length > 0);
+        }) &&
+        typeof data.href === "string" &&
+        data.href.length <= 2000 &&
+        ((data.href === "" && !publishable) || isSafeHref(data.href)) &&
+        (data.style === "blue" || data.style === "light" || data.style === "dark") &&
+        (data.backgroundImageAssetId === undefined ||
+          (typeof data.backgroundImageAssetId === "string" &&
+            /^[A-Za-z0-9_-]{0,128}$/.test(data.backgroundImageAssetId)))
+      );
     case "cta_row":
       return (
         Array.isArray(data.ctas) &&
@@ -414,9 +385,7 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
           return (
             typeof cta.label === "string" &&
             typeof cta.href === "string" &&
-            (cta.variant === undefined ||
-              cta.variant === "primary" ||
-              cta.variant === "secondary")
+            (cta.variant === undefined || cta.variant === "primary" || cta.variant === "secondary")
           );
         })
       );
@@ -438,21 +407,18 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
       );
     case "link_card":
       return (
-        Reflect.ownKeys(data).every(
-          (key) => typeof key === "string" && LINK_CARD_DATA_KEY_SET.has(key)
-        ) &&
-        typeof data.title === "string" && data.title.length <= LINK_CARD_LIMITS.title &&
-        typeof data.url === "string" && data.url.length <= LINK_CARD_LIMITS.url &&
+        Reflect.ownKeys(data).every((key) => typeof key === "string" && LINK_CARD_DATA_KEY_SET.has(key)) &&
+        typeof data.title === "string" &&
+        data.title.length <= LINK_CARD_LIMITS.title &&
+        typeof data.url === "string" &&
+        data.url.length <= LINK_CARD_LIMITS.url &&
         isOptionalString(data.source) &&
         (data.source === undefined || data.source.length <= LINK_CARD_LIMITS.source) &&
         isOptionalString(data.date) &&
         (data.date === undefined || data.date.length === 0 || isCalendarDay(data.date)) &&
         isOptionalString(data.summary) &&
         (data.summary === undefined || data.summary.length <= LINK_CARD_LIMITS.summary) &&
-        (!publishable || (
-          data.title.trim().length > 0 &&
-          isSafeHref(data.url)
-        ))
+        (!publishable || (data.title.trim().length > 0 && isSafeHref(data.url)))
       );
     case "faq_item":
       return typeof data.question === "string" && isRichTextDoc(data.answer);
@@ -466,8 +432,10 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
         isOptionalString(data.host) &&
         isOptionalString(data.caption) &&
         isOptionalString(data.heading) &&
-        (data.mapSize === undefined || (typeof data.mapSize === "string" && ["small", "medium", "large"].includes(data.mapSize))) &&
-        (data.mapWidth === undefined || (typeof data.mapWidth === "string" && ["content", "wide"].includes(data.mapWidth))) &&
+        (data.mapSize === undefined ||
+          (typeof data.mapSize === "string" && ["small", "medium", "large"].includes(data.mapSize))) &&
+        (data.mapWidth === undefined ||
+          (typeof data.mapWidth === "string" && ["content", "wide"].includes(data.mapWidth))) &&
         isOptionalEmbedDimension(data.mobileHeight, AP_MAP_MOBILE_HEIGHT_LIMITS) &&
         isOptionalEmbedDimension(data.width, EMBED_WIDTH_LIMITS) &&
         isOptionalEmbedDimension(data.height, EMBED_HEIGHT_LIMITS) &&
@@ -475,9 +443,7 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
       );
     case "html":
       return (
-        Reflect.ownKeys(data).every(
-          (key) => typeof key === "string" && HTML_DATA_KEY_SET.has(key)
-        ) &&
+        Reflect.ownKeys(data).every((key) => typeof key === "string" && HTML_DATA_KEY_SET.has(key)) &&
         typeof data.html === "string" &&
         data.html.length <= HTML_BLOCK_LIMITS.html &&
         (data.title === undefined ||
@@ -486,9 +452,7 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
       );
     case "content_shelf":
       return (
-        Reflect.ownKeys(data).every(
-          (key) => typeof key === "string" && CONTENT_SHELF_DATA_KEY_SET.has(key)
-        ) &&
+        Reflect.ownKeys(data).every((key) => typeof key === "string" && CONTENT_SHELF_DATA_KEY_SET.has(key)) &&
         typeof data.title === "string" &&
         typeof data.source === "string" &&
         CONTENT_SHELF_SOURCE_SET.has(data.source) &&
@@ -498,44 +462,45 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
         typeof data.moreHref === "string" &&
         (data.presentation === undefined || CONTENT_SHELF_PRESENTATION_SET.has(data.presentation)) &&
         (data.columns === undefined || CONTENT_SHELF_COLUMN_SET.has(data.columns)) &&
-        (data.selectedIds === undefined && data.selectionReceipt === undefined ||
-          isHomeSelectedIds(data.selectedIds, data.itemLimit) && isHomeSelectionReceipt(data.selectionReceipt))
+        ((data.selectedIds === undefined && data.selectionReceipt === undefined) ||
+          (isHomeSelectedIds(data.selectedIds, data.itemLimit) && isHomeSelectionReceipt(data.selectionReceipt)))
       );
     case "promotion_playlist":
       return (
-        Reflect.ownKeys(data).every(
-          (key) => typeof key === "string" && PROMOTION_PLAYLIST_DATA_KEY_SET.has(key)
-        ) &&
+        Reflect.ownKeys(data).every((key) => typeof key === "string" && PROMOTION_PLAYLIST_DATA_KEY_SET.has(key)) &&
         typeof data.title === "string" &&
         typeof data.placement === "string" &&
         PROMOTION_PLAYLIST_PLACEMENT_SET.has(data.placement) &&
         (data.presentation === undefined ||
-          (typeof data.presentation === "string" &&
-            PROMOTION_PLAYLIST_PRESENTATION_SET.has(data.presentation))) &&
+          (typeof data.presentation === "string" && PROMOTION_PLAYLIST_PRESENTATION_SET.has(data.presentation))) &&
         (data.columns === undefined ||
-          (typeof data.columns === "number" &&
-            PROMOTION_PLAYLIST_COLUMN_SET.has(data.columns))) &&
+          (typeof data.columns === "number" && PROMOTION_PLAYLIST_COLUMN_SET.has(data.columns))) &&
         Array.isArray(data.cards) &&
         hasUniqueCollectionItemIds(data.cards) &&
         data.cards.every((card) => hasValidPromotionPlaylistCard(card, publishable)) &&
-        (!publishable ||
-          (data.title.trim().length > 0 &&
-            data.cards.length >= 1 &&
-            data.cards.length <= 12))
+        (!publishable || (data.title.trim().length > 0 && data.cards.length >= 1 && data.cards.length <= 12))
       );
     case "home_newscast":
       return isHomeNewscastData(data, false);
     case "newsletter_signup":
-      return Reflect.ownKeys(data).every(key => typeof key === "string" && ["newsletterIds", "heading", "intro", "actionLabel", "selectionReceipt", "backgroundImageAssetId"].includes(key))
-        && Array.isArray(data.newsletterIds)
-        && data.newsletterIds.length <= 4
-        && data.newsletterIds.every(id => typeof id === "string" && id.trim().length > 0)
-        && new Set(data.newsletterIds).size === data.newsletterIds.length
-        && (data.heading === undefined || typeof data.heading === "string")
-        && (data.intro === undefined || typeof data.intro === "string")
-        && (data.actionLabel === undefined || typeof data.actionLabel === "string")
-        && (data.selectionReceipt === undefined || isHomeSelectionReceipt(data.selectionReceipt))
-        && (!publishable || homeNewsletter || data.newsletterIds.length >= 1);
+      return (
+        Reflect.ownKeys(data).every(
+          (key) =>
+            typeof key === "string" &&
+            ["newsletterIds", "heading", "intro", "actionLabel", "selectionReceipt", "backgroundImageAssetId"].includes(
+              key,
+            ),
+        ) &&
+        Array.isArray(data.newsletterIds) &&
+        data.newsletterIds.length <= 4 &&
+        data.newsletterIds.every((id) => typeof id === "string" && id.trim().length > 0) &&
+        new Set(data.newsletterIds).size === data.newsletterIds.length &&
+        (data.heading === undefined || typeof data.heading === "string") &&
+        (data.intro === undefined || typeof data.intro === "string") &&
+        (data.actionLabel === undefined || typeof data.actionLabel === "string") &&
+        (data.selectionReceipt === undefined || isHomeSelectionReceipt(data.selectionReceipt)) &&
+        (!publishable || homeNewsletter || data.newsletterIds.length >= 1)
+      );
     case "topic_shelf":
       return (
         hasValidShelfQuery(data, TOPIC_SHELF_DATA_KEY_SET) &&
@@ -549,21 +514,28 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
         VIDEO_LIBRARY_SET.has(data.library)
       );
     case "record_card":
-      return Reflect.ownKeys(data).every(key =>
-        typeof key === "string" && ["recordKind", "recordId", "variant"].includes(key))
-        && ["program", "event", "sponsor", "newsletter"].includes(data.recordKind)
-        && typeof data.recordId === "string"
-        && (!publishable && data.recordId === "" || /^[A-Za-z0-9_-]{1,128}$/.test(data.recordId))
-        && (data.variant === undefined || data.variant === "card" || data.variant === "compact");
+      return (
+        Reflect.ownKeys(data).every(
+          (key) => typeof key === "string" && ["recordKind", "recordId", "variant"].includes(key),
+        ) &&
+        ["program", "event", "sponsor", "newsletter"].includes(data.recordKind) &&
+        typeof data.recordId === "string" &&
+        ((!publishable && data.recordId === "") || /^[A-Za-z0-9_-]{1,128}$/.test(data.recordId)) &&
+        (data.variant === undefined || data.variant === "card" || data.variant === "compact")
+      );
     case "sponsor_strip":
-      return Reflect.ownKeys(data).every((key) => typeof key === "string" && ["heading", "sponsorIds", "layout"].includes(key))
-        && (data.heading === undefined || (typeof data.heading === "string" && data.heading.length <= 120))
-        && (data.layout === "row" || data.layout === "grid")
-        && Array.isArray(data.sponsorIds)
-        && data.sponsorIds.length >= (publishable ? 1 : 0)
-        && data.sponsorIds.length <= 12
-        && data.sponsorIds.every((id) => typeof id === "string" && id.trim().length > 0)
-        && new Set(data.sponsorIds).size === data.sponsorIds.length;
+      return (
+        Reflect.ownKeys(data).every(
+          (key) => typeof key === "string" && ["heading", "sponsorIds", "layout"].includes(key),
+        ) &&
+        (data.heading === undefined || (typeof data.heading === "string" && data.heading.length <= 120)) &&
+        (data.layout === "row" || data.layout === "grid") &&
+        Array.isArray(data.sponsorIds) &&
+        data.sponsorIds.length >= (publishable ? 1 : 0) &&
+        data.sponsorIds.length <= 12 &&
+        data.sponsorIds.every((id) => typeof id === "string" && id.trim().length > 0) &&
+        new Set(data.sponsorIds).size === data.sponsorIds.length
+      );
     case "row":
       return isRowData(data);
     case "divider":
@@ -591,7 +563,10 @@ function parseBlocks(input, { complete = true, pageId } = {}) {
     const block = entry;
     if (typeof block.type !== "string" || !BLOCK_TYPE_SET.has(block.type)) {
       // Stored JSON can carry {"toString": 1}, which String() cannot convert; name only a string type.
-      return { ok: false, error: `blocks[${i}] has unknown type ${typeof block.type === "string" ? block.type : typeof block.type}` };
+      return {
+        ok: false,
+        error: `blocks[${i}] has unknown type ${typeof block.type === "string" ? block.type : typeof block.type}`,
+      };
     }
     if (typeof block.id !== "string" || block.id.length === 0) {
       return { ok: false, error: `blocks[${i}] is missing a string id` };
@@ -613,12 +588,16 @@ function parseBlocks(input, { complete = true, pageId } = {}) {
       return { ok: false, error: `blocks[${i}] is missing a data object` };
     }
     if (Object.hasOwn(block.data, "backgroundImageAssetId") && block.type !== "support_appeal") {
-      const band = block.section === "home-newsletter" && block.type === "newsletter_signup" ||
-        block.section === "home-passport-copy" && block.type === "prose" ||
-        block.section === "home-donor" && block.type === "card_grid";
-      if (!band || pageId !== undefined && pageId !== "home" ||
-          typeof block.data.backgroundImageAssetId !== "string" ||
-          !/^[A-Za-z0-9_-]{0,128}$/.test(block.data.backgroundImageAssetId)) {
+      const band =
+        (block.section === "home-newsletter" && block.type === "newsletter_signup") ||
+        (block.section === "home-passport-copy" && block.type === "prose") ||
+        (block.section === "home-donor" && block.type === "card_grid");
+      if (
+        !band ||
+        (pageId !== undefined && pageId !== "home") ||
+        typeof block.data.backgroundImageAssetId !== "string" ||
+        !/^[A-Za-z0-9_-]{0,128}$/.test(block.data.backgroundImageAssetId)
+      ) {
         return { ok: false, error: "Home band background requires a media asset id on its named Home section." };
       }
     }
@@ -628,11 +607,21 @@ function parseBlocks(input, { complete = true, pageId } = {}) {
     if (block.type === "home_newscast" && block.section !== "home-newscast") {
       return { ok: false, error: "Newscast requires its named Home section." };
     }
-    if (block.type === "newsletter_signup" && block.section !== "home-newsletter" &&
-        (block.data.actionLabel !== undefined || block.data.selectionReceipt !== undefined)) {
+    if (
+      block.type === "newsletter_signup" &&
+      block.section !== "home-newsletter" &&
+      (block.data.actionLabel !== undefined || block.data.selectionReceipt !== undefined)
+    ) {
       return { ok: false, error: "Home Newsletter fields require the named Home bar." };
     }
-    if (!hasValidBlockData(block.type, block.data, block.type === "data_table" ? false : complete && block.visible, block.section === "home-newsletter")) {
+    if (
+      !hasValidBlockData(
+        block.type,
+        block.data,
+        block.type === "data_table" ? false : complete && block.visible,
+        block.section === "home-newsletter",
+      )
+    ) {
       return { ok: false, error: `blocks[${i}] has invalid data for ${block.type}` };
     }
     if (block.type === "embed_anchor") {
@@ -641,7 +630,10 @@ function parseBlocks(input, { complete = true, pageId } = {}) {
       seenAnchors.add(anchorId);
     }
   }
-  if (pageId === "kids" && input.some(block => block.type === "record_card" && block.data.recordKind === "newsletter")) {
+  if (
+    pageId === "kids" &&
+    input.some((block) => block.type === "record_card" && block.data.recordKind === "newsletter")
+  ) {
     return { ok: false, error: "Newsletter record cards are not allowed on the Kids page" };
   }
   const hubError = dataHubCompositionError(input, pageId);
@@ -651,7 +643,10 @@ function parseBlocks(input, { complete = true, pageId } = {}) {
   // Completeness follows row visibility after the row grammar is validated.
   for (const block of visibleLayoutBlocks(input)) {
     if (complete && block.type === "data_table" && !isDataTableData(block.data, true)) {
-      return { ok: false, error: `blocks[${input.findIndex((entry) => entry.id === block.id)}] has invalid data for data_table` };
+      return {
+        ok: false,
+        error: `blocks[${input.findIndex((entry) => entry.id === block.id)}] has invalid data for data_table`,
+      };
     }
   }
   return { ok: true, blocks: input };

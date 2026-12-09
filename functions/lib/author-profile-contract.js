@@ -36,9 +36,7 @@ const AUTHOR_PUBLIC_ROUTE_BASE = "/authors/";
 
 const AUTHOR_ID_PREFIX = "au_";
 const AUTHOR_ID_ENTROPY_CHARS = 32;
-const AUTHOR_ID_PATTERN = new RegExp(
-  `^${AUTHOR_ID_PREFIX}[0-9a-f]{${AUTHOR_ID_ENTROPY_CHARS}}$`,
-);
+const AUTHOR_ID_PATTERN = new RegExp(`^${AUTHOR_ID_PREFIX}[0-9a-f]{${AUTHOR_ID_ENTROPY_CHARS}}$`);
 
 function isAuthorId(value) {
   return typeof value === "string" && AUTHOR_ID_PATTERN.test(value);
@@ -46,10 +44,7 @@ function isAuthorId(value) {
 
 function mintAuthorId(randomHex) {
   const normalized = String(randomHex).trim().toLowerCase();
-  if (
-    !/^[0-9a-f]+$/.test(normalized) ||
-    normalized.length < AUTHOR_ID_ENTROPY_CHARS
-  ) {
+  if (!/^[0-9a-f]+$/.test(normalized) || normalized.length < AUTHOR_ID_ENTROPY_CHARS) {
     throw new Error("mintAuthorId requires at least 32 hex characters of entropy");
   }
   return `${AUTHOR_ID_PREFIX}${normalized.slice(0, AUTHOR_ID_ENTROPY_CHARS)}`;
@@ -73,18 +68,9 @@ const AUTHOR_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 const AUTHOR_PHOTO_MIN_DIMENSION = 400;
 const AUTHOR_PHOTO_CREDIT_MAX = 300;
 
-const AUTHOR_PHOTO_MIME_TYPES = Object.freeze([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-]);
+const AUTHOR_PHOTO_MIME_TYPES = Object.freeze(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
-const AUTHOR_PHOTO_RIGHTS_BASES = Object.freeze([
-  "own-photo",
-  "station-photo",
-  "licensed-photo",
-]);
+const AUTHOR_PHOTO_RIGHTS_BASES = Object.freeze(["own-photo", "station-photo", "licensed-photo"]);
 
 const AUTHOR_PHOTO_LICENSE_BY_BASIS = Object.freeze({
   "own-photo": "Profile photo: supplied by the staff member, cleared for use",
@@ -132,9 +118,7 @@ function isHttpsUrl(value) {
   } catch {
     return false;
   }
-  return (
-    parsed.protocol === "https:" && parsed.username === "" && parsed.password === ""
-  );
+  return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "";
 }
 
 // Shape and bounds only. Whether the asset exists, is a still image of the right
@@ -152,11 +136,7 @@ function normalizeAuthorPhotoRequest(input) {
     errors.push("A profile photo requires a Media Manager asset id");
   } else {
     const trimmed = rawAssetId.trim();
-    if (
-      trimmed.length === 0 ||
-      trimmed.length > AUTHOR_PHOTO_ASSET_ID_MAX ||
-      !/^[A-Za-z0-9_-]+$/.test(trimmed)
-    ) {
+    if (trimmed.length === 0 || trimmed.length > AUTHOR_PHOTO_ASSET_ID_MAX || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
       errors.push("Photo asset id is not a valid Media Manager asset id");
     } else {
       assetId = trimmed;
@@ -182,19 +162,13 @@ function normalizeAuthorPhotoRequest(input) {
     } else {
       const value = collapseWhitespace(stripControlCharacters(rawCredit));
       if (value.length > AUTHOR_PHOTO_CREDIT_MAX) {
-        errors.push(
-          `Photo credit must be at most ${AUTHOR_PHOTO_CREDIT_MAX} characters`,
-        );
+        errors.push(`Photo credit must be at most ${AUTHOR_PHOTO_CREDIT_MAX} characters`);
       } else if (value.length > 0) {
         credit = value;
       }
     }
   }
-  if (
-    isAuthorPhotoRightsBasis(rightsBasis) &&
-    authorPhotoCreditRequired(rightsBasis) &&
-    credit === null
-  ) {
+  if (isAuthorPhotoRightsBasis(rightsBasis) && authorPhotoCreditRequired(rightsBasis) && credit === null) {
     errors.push("A licensed photo requires a credit line");
   }
 
@@ -220,18 +194,15 @@ function checkAuthorPhotoAsset(asset, assetId, { requireFrameClassification = tr
   if (!AUTHOR_PHOTO_MIME_TYPES.includes(asset.mimeType)) {
     errors.push("A profile photo must be a JPEG, PNG, WebP or AVIF image");
   }
-  if (asset.animated === true || (
-    requireFrameClassification &&
-    ["image/png", "image/webp", "image/avif"].includes(asset.mimeType) &&
-    asset.animated !== false
-  )) {
+  if (
+    asset.animated === true ||
+    (requireFrameClassification &&
+      ["image/png", "image/webp", "image/avif"].includes(asset.mimeType) &&
+      asset.animated !== false)
+  ) {
     errors.push("A profile photo must be a still image");
   }
-  if (
-    !Number.isSafeInteger(asset.sizeBytes) ||
-    asset.sizeBytes < 1 ||
-    asset.sizeBytes > AUTHOR_PHOTO_MAX_BYTES
-  ) {
+  if (!Number.isSafeInteger(asset.sizeBytes) || asset.sizeBytes < 1 || asset.sizeBytes > AUTHOR_PHOTO_MAX_BYTES) {
     errors.push("A profile photo must be 5 MB or smaller");
   }
   if (
@@ -268,9 +239,7 @@ function checkAuthorPhotoRights(asset, rightsBasis) {
   if (!asset) return [];
   if (!isAuthorPhotoRightsBasis(rightsBasis)) return [];
   if (asset.license === AUTHOR_PHOTO_LICENSE_BY_BASIS[rightsBasis]) return [];
-  return [
-    "The rights you chose do not match how this photo is recorded in the media library",
-  ];
+  return ["The rights you chose do not match how this photo is recorded in the media library"];
 }
 
 // Library thumbnails copied onto a profile. The object key stays in the media
@@ -282,10 +251,13 @@ function admittedAuthorPhotoThumbnails(value) {
     if (
       !item ||
       typeof item !== "object" ||
-      !Number.isSafeInteger(item.width) || item.width < 1 ||
-      !Number.isSafeInteger(item.height) || item.height < 1 ||
+      !Number.isSafeInteger(item.width) ||
+      item.width < 1 ||
+      !Number.isSafeInteger(item.height) ||
+      item.height < 1 ||
       typeof item.url !== "string"
-    ) continue;
+    )
+      continue;
     let url;
     try {
       url = new URL(item.url);
@@ -303,9 +275,7 @@ function admittedAuthorPhotoThumbnails(value) {
 // basis changes -- a new binary or a new claim is a new attestation.
 function composeAuthorPhoto({ request, asset, existing = null, nowIso, actor }) {
   const carriedOver =
-    existing !== null &&
-    existing.assetId === request.assetId &&
-    existing.rightsBasis === request.rightsBasis;
+    existing !== null && existing.assetId === request.assetId && existing.rightsBasis === request.rightsBasis;
   const thumbnails = admittedAuthorPhotoThumbnails(asset.thumbnails);
   return {
     assetId: request.assetId,
@@ -320,10 +290,7 @@ function composeAuthorPhoto({ request, asset, existing = null, nowIso, actor }) 
     rightsBasis: request.rightsBasis,
     attestedAt: carriedOver ? existing.attestedAt : nowIso,
     attestedBy: carriedOver ? existing.attestedBy : actor,
-    attachedAt:
-      existing !== null && existing.assetId === request.assetId
-        ? existing.attachedAt
-        : nowIso,
+    attachedAt: existing !== null && existing.assetId === request.assetId ? existing.attachedAt : nowIso,
     ...(thumbnails.length ? { thumbnails } : {}),
   };
 }
@@ -405,8 +372,7 @@ const PLATFORM_RULES = Object.freeze({
     hosts: Object.freeze(["bsky.app", "www.bsky.app"]),
     canonicalHost: "bsky.app",
     pathPrefix: "/profile/",
-    handlePattern:
-      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/,
+    handlePattern: /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/,
     handleMax: 253,
     lowercaseHandle: true,
   }),
@@ -443,9 +409,7 @@ function handleFromUrl(platform, rawUrl) {
   if (!rule.hosts.includes(parsed.hostname.toLowerCase())) return null;
 
   const path =
-    parsed.pathname.endsWith("/") && parsed.pathname !== "/"
-      ? parsed.pathname.slice(0, -1)
-      : parsed.pathname;
+    parsed.pathname.endsWith("/") && parsed.pathname !== "/" ? parsed.pathname.slice(0, -1) : parsed.pathname;
   if (!path.startsWith(rule.pathPrefix)) return null;
   const handle = path.slice(rule.pathPrefix.length);
   if (handle === "" || handle.includes("/")) return null;
@@ -482,8 +446,7 @@ function normalizeSocialLink(platform, input) {
   if (rawHandle !== undefined && typeof rawHandle !== "string") {
     return { ok: false, error: `${platform} handle must be text when supplied` };
   }
-  const handle =
-    rawHandle === undefined ? urlHandle : stripLeadingAt(rawHandle.trim());
+  const handle = rawHandle === undefined ? urlHandle : stripLeadingAt(rawHandle.trim());
   if (handle.length === 0) {
     return { ok: false, error: `${platform} handle must not be empty when supplied` };
   }
@@ -576,9 +539,7 @@ function resolveAuthorSlug(base, taken, fallback) {
   if (!taken.has(root) && isValidAuthorSlug(root)) return root;
   for (let suffix = 2; suffix <= 1000; suffix += 1) {
     const tail = `-${suffix}`;
-    const candidate = `${root
-      .slice(0, AUTHOR_SLUG_MAX - tail.length)
-      .replace(/-+$/g, "")}${tail}`;
+    const candidate = `${root.slice(0, AUTHOR_SLUG_MAX - tail.length).replace(/-+$/g, "")}${tail}`;
     if (!taken.has(candidate) && isValidAuthorSlug(candidate)) return candidate;
   }
   throw new Error("No available author slug for this name");
@@ -673,9 +634,7 @@ function validateAuthorProfileDraft(input) {
     } else {
       const value = collapseWhitespace(stripControlCharacters(source.jobTitle));
       if (value.length > AUTHOR_JOB_TITLE_MAX) {
-        errors.push(
-          `Job title must be at most ${AUTHOR_JOB_TITLE_MAX} characters`,
-        );
+        errors.push(`Job title must be at most ${AUTHOR_JOB_TITLE_MAX} characters`);
       } else if (value.length > 0) {
         jobTitle = value;
       }
@@ -759,20 +718,14 @@ function validateAuthorProfileDraft(input) {
   } else if (!Array.isArray(source.hiddenPostIds)) {
     errors.push("Hidden posts must be a list");
   } else if (source.hiddenPostIds.length > AUTHOR_HIDDEN_POSTS_MAX) {
-    errors.push(
-      `At most ${AUTHOR_HIDDEN_POSTS_MAX} posts can be hidden from an author page`,
-    );
+    errors.push(`At most ${AUTHOR_HIDDEN_POSTS_MAX} posts can be hidden from an author page`);
   } else if (source.hiddenPostIds.some((entry) => !isPostReference(entry))) {
     errors.push("Each hidden post must be named by a valid post id");
   } else {
     hiddenPostIds = [...new Set(source.hiddenPostIds)];
   }
 
-  if (
-    typeof pinnedPostId === "string" &&
-    Array.isArray(hiddenPostIds) &&
-    hiddenPostIds.includes(pinnedPostId)
-  ) {
+  if (typeof pinnedPostId === "string" && Array.isArray(hiddenPostIds) && hiddenPostIds.includes(pinnedPostId)) {
     errors.push("A pinned post cannot also be hidden from the author page");
   }
 
@@ -819,10 +772,7 @@ function newAuthorWorkingProfile(seed) {
  * only an explicit `null` removes it.
  */
 function applyAuthorProfileEdit(profile, fields, { nowIso, actor }) {
-  const pinnedPostId =
-    fields.pinnedPostId === undefined
-      ? (profile.pinnedPostId ?? null)
-      : fields.pinnedPostId;
+  const pinnedPostId = fields.pinnedPostId === undefined ? (profile.pinnedPostId ?? null) : fields.pinnedPostId;
   const carried = fields.hiddenPostIds ?? profile.hiddenPostIds ?? [];
   // Pinning is an explicit "show this at the top", so it wins over a hide
   // recorded earlier; otherwise the pin would render nothing.
@@ -914,12 +864,7 @@ function renameAuthorSlug(profile, { slug, nowIso, actor }) {
   // here would drop the oldest slug from the redirect set while leaving it
   // permanently reserved -- an author URL that neither resolves nor can be
   // reused. Renames are rare and a slug is at most 80 characters.
-  const retained = [
-    profile.slug,
-    ...profile.previousSlugs.filter(
-      (entry) => entry !== profile.slug && entry !== slug,
-    ),
-  ];
+  const retained = [profile.slug, ...profile.previousSlugs.filter((entry) => entry !== profile.slug && entry !== slug)];
   return {
     ...profile,
     slug,
@@ -955,29 +900,23 @@ function toPublicAuthorSnapshot(profile) {
   if (!isValidAuthorSlug(profile.slug)) {
     throw new Error("A public author snapshot requires a minted slug");
   }
-  const displayName = collapseWhitespace(
-    stripControlCharacters(String(profile.displayName ?? "")),
-  );
+  const displayName = collapseWhitespace(stripControlCharacters(String(profile.displayName ?? "")));
   if (displayName.length === 0 || displayName.length > AUTHOR_NAME_MAX) {
     throw new Error("A public author snapshot requires a bounded display name");
   }
 
   const jobTitle =
     typeof profile.jobTitle === "string" && profile.jobTitle.trim().length > 0
-      ? collapseWhitespace(stripControlCharacters(profile.jobTitle)).slice(
-          0,
-          AUTHOR_JOB_TITLE_MAX,
-        )
+      ? collapseWhitespace(stripControlCharacters(profile.jobTitle)).slice(0, AUTHOR_JOB_TITLE_MAX)
       : null;
   const bio =
     typeof profile.bio === "string" && profile.bio.trim().length > 0
       ? normalizeBio(profile.bio).slice(0, AUTHOR_BIO_MAX)
       : null;
   const photo = toPublicAuthorPhoto(profile.photo);
-  const previousSlugs = (
-    Array.isArray(profile.previousSlugs) ? profile.previousSlugs : []
-  )
-    .filter((entry) => isValidAuthorSlug(entry));
+  const previousSlugs = (Array.isArray(profile.previousSlugs) ? profile.previousSlugs : []).filter((entry) =>
+    isValidAuthorSlug(entry),
+  );
 
   return {
     authorId: profile.authorId,
@@ -996,12 +935,8 @@ function toPublicAuthorSnapshot(profile) {
         ),
       ),
     ].slice(0, AUTHOR_HIDDEN_POSTS_MAX),
-    publishedAt:
-      typeof profile.publishedAt === "string" ? profile.publishedAt : null,
-    snapshotVersion:
-      Number.isSafeInteger(profile.version) && profile.version > 0
-        ? profile.version
-        : 1,
+    publishedAt: typeof profile.publishedAt === "string" ? profile.publishedAt : null,
+    snapshotVersion: Number.isSafeInteger(profile.version) && profile.version > 0 ? profile.version : 1,
   };
 }
 
@@ -1064,4 +999,3 @@ module.exports = {
   validateStoredAuthorPhoto,
   withdrawAuthorProfile,
 };
-

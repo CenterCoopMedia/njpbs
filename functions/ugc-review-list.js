@@ -33,15 +33,22 @@ function iso(value) {
 
 function row(id, value, nowMs) {
   return {
-    id, name: value.name ?? null, message: value.message ?? null,
+    id,
+    name: value.name ?? null,
+    message: value.message ?? null,
     ...(value.status === "pending" ? { email: value.email } : {}),
     ...(value.status === "importing" ? { decisionCategory: value.decisionCategory } : {}),
-    consentVersion: value.consentVersion, consentedAt: iso(value.consentedAt),
-    scopes: value.scopes, file: value.file, status: value.status,
+    consentVersion: value.consentVersion,
+    consentedAt: iso(value.consentedAt),
+    scopes: value.scopes,
+    file: value.file,
+    status: value.status,
     createdAt: iso(value.createdAt),
-    ...((IN_PROGRESS.includes(value.status)) ? {
-      staleDecision: Date.parse(value.decisionStartedAt ?? "") <= nowMs - STALE_DECISION_MS,
-    } : {}),
+    ...(IN_PROGRESS.includes(value.status)
+      ? {
+          staleDecision: Date.parse(value.decisionStartedAt ?? "") <= nowMs - STALE_DECISION_MS,
+        }
+      : {}),
     ...(value.importedAsset ? { importedAsset: value.importedAsset } : {}),
   };
 }
@@ -55,10 +62,16 @@ function cursorDecode(value, status) {
   if (typeof value !== "string" || value.length > 1024) throw new ReviewError(400, "Invalid cursor");
   try {
     const decoded = JSON.parse(Buffer.from(value, "base64url").toString());
-    if (decoded.filter !== status || !QUEUE_PHASES.includes(decoded.phase) ||
-        !ID.test(decoded.id) || !Number.isSafeInteger(decoded.seconds) ||
-        !Number.isInteger(decoded.nanoseconds) || decoded.nanoseconds < 0 ||
-        decoded.nanoseconds >= 1_000_000_000) throw new Error();
+    if (
+      decoded.filter !== status ||
+      !QUEUE_PHASES.includes(decoded.phase) ||
+      !ID.test(decoded.id) ||
+      !Number.isSafeInteger(decoded.seconds) ||
+      !Number.isInteger(decoded.nanoseconds) ||
+      decoded.nanoseconds < 0 ||
+      decoded.nanoseconds >= 1_000_000_000
+    )
+      throw new Error();
     return decoded;
   } catch {
     throw new ReviewError(400, "Invalid cursor");
@@ -66,50 +79,64 @@ function cursorDecode(value, status) {
 }
 
 async function listUgcSubmissions(firestore, now, req, res) {
-    const filter = req.body.status ?? "pending";
-    if (![...STATUSES, "all"].includes(filter)) throw new ReviewError(400, "Invalid status");
-    const limit = req.body.limit ?? PAGE_SIZE;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new ReviewError(400, "Invalid limit");
-    let cursor = cursorDecode(req.body.cursor, filter);
-    const phases = filter === "all"
+  const filter = req.body.status ?? "pending";
+  if (![...STATUSES, "all"].includes(filter)) throw new ReviewError(400, "Invalid status");
+  const limit = req.body.limit ?? PAGE_SIZE;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new ReviewError(400, "Invalid limit");
+  let cursor = cursorDecode(req.body.cursor, filter);
+  const phases =
+    filter === "all"
       ? ["pending", ...IN_PROGRESS, "rejected", "imported"]
-      : filter === "pending" ? ["pending", ...IN_PROGRESS] : [filter];
-    let phaseIndex = cursor ? phases.indexOf(cursor.phase) : 0;
-    if (phaseIndex < 0) throw new ReviewError(400, "Invalid cursor");
-    const rows = [];
-    let nextCursor = null;
-    while (phaseIndex < phases.length && rows.length < limit + 1) {
-      const phase = phases[phaseIndex];
-      let query = firestore.collection("ugcSubmissions")
-        .where("status", "==", phase)
-        .orderBy("createdAt", "desc")
-        .orderBy(FieldPath.documentId(), "desc")
-        .limit(limit + 1 - rows.length);
-      if (cursor) query = query.startAfter(new Timestamp(cursor.seconds,
-        cursor.nanoseconds), cursor.id);
-      const page = await query.get();
-      rows.push(...page.docs.map((doc) => ({ doc, phase })));
-      if (page.size < limit + 1 - (rows.length - page.size)) {
-        phaseIndex += 1;
-        cursor = null;
-      } else {
-        break;
-      }
+      : filter === "pending"
+        ? ["pending", ...IN_PROGRESS]
+        : [filter];
+  let phaseIndex = cursor ? phases.indexOf(cursor.phase) : 0;
+  if (phaseIndex < 0) throw new ReviewError(400, "Invalid cursor");
+  const rows = [];
+  let nextCursor = null;
+  while (phaseIndex < phases.length && rows.length < limit + 1) {
+    const phase = phases[phaseIndex];
+    let query = firestore
+      .collection("ugcSubmissions")
+      .where("status", "==", phase)
+      .orderBy("createdAt", "desc")
+      .orderBy(FieldPath.documentId(), "desc")
+      .limit(limit + 1 - rows.length);
+    if (cursor) query = query.startAfter(new Timestamp(cursor.seconds, cursor.nanoseconds), cursor.id);
+    const page = await query.get();
+    rows.push(...page.docs.map((doc) => ({ doc, phase })));
+    if (page.size < limit + 1 - (rows.length - page.size)) {
+      phaseIndex += 1;
+      cursor = null;
+    } else {
+      break;
     }
-    if (rows.length > limit) {
-      const last = rows[limit - 1];
-      nextCursor = cursorEncode({ filter, phase: last.phase, id: last.doc.id,
-        seconds: last.doc.data().createdAt.seconds,
-        nanoseconds: last.doc.data().createdAt.nanoseconds });
-    } else if (phaseIndex < phases.length && rows.length) {
-      const last = rows[rows.length - 1];
-      nextCursor = cursorEncode({ filter, phase: last.phase, id: last.doc.id,
-        seconds: last.doc.data().createdAt.seconds,
-        nanoseconds: last.doc.data().createdAt.nanoseconds });
-    }
-    res.status(200).json({ success: true,
-      records: rows.slice(0, limit).map(({ doc }) => row(doc.id, doc.data(), now().getTime())), nextCursor });
   }
+  if (rows.length > limit) {
+    const last = rows[limit - 1];
+    nextCursor = cursorEncode({
+      filter,
+      phase: last.phase,
+      id: last.doc.id,
+      seconds: last.doc.data().createdAt.seconds,
+      nanoseconds: last.doc.data().createdAt.nanoseconds,
+    });
+  } else if (phaseIndex < phases.length && rows.length) {
+    const last = rows[rows.length - 1];
+    nextCursor = cursorEncode({
+      filter,
+      phase: last.phase,
+      id: last.doc.id,
+      seconds: last.doc.data().createdAt.seconds,
+      nanoseconds: last.doc.data().createdAt.nanoseconds,
+    });
+  }
+  res.status(200).json({
+    success: true,
+    records: rows.slice(0, limit).map(({ doc }) => row(doc.id, doc.data(), now().getTime())),
+    nextCursor,
+  });
+}
 
 function createUgcListHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
@@ -129,13 +156,24 @@ function createUgcListHandler(deps = {}) {
       await listUgcSubmissions(firestore, now, req, res);
     } catch (error) {
       if ((error.status ?? 500) >= 500) logger.error("UGC list failed", { error });
-      res.status(error.status ?? 500).json({ error: error.status && error.status < 500
-        ? error.message : "Submission review is unavailable" });
+      res
+        .status(error.status ?? 500)
+        .json({ error: error.status && error.status < 500 ? error.message : "Submission review is unavailable" });
     }
   };
 }
 
-const cmsListUgcSubmissions = cmsOnRequest({ memory: "256MiB", concurrency: 10,
-  maxInstances: 5 }, createUgcListHandler());
-module.exports = { createUgcListHandler, listUgcSubmissions, cmsListUgcSubmissions,
-  ID, IN_PROGRESS, STALE_DECISION_MS, ReviewError, submissionId };
+const cmsListUgcSubmissions = cmsOnRequest(
+  { memory: "256MiB", concurrency: 10, maxInstances: 5 },
+  createUgcListHandler(),
+);
+module.exports = {
+  createUgcListHandler,
+  listUgcSubmissions,
+  cmsListUgcSubmissions,
+  ID,
+  IN_PROGRESS,
+  STALE_DECISION_MS,
+  ReviewError,
+  submissionId,
+};

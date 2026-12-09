@@ -23,19 +23,9 @@ const {
 const { resolutionEmailLines } = require("./lib/bug-report-email-resolution");
 const { reportProgress } = require("./lib/bug-report-progress");
 const { decideNudge, nudgeHistoryPatch } = require("./lib/bug-report-nudge");
-const {
-  njpbsEmailLogoAttachment,
-  renderNjpbsEmailHeader,
-} = require("./lib/njpbs-email-brand");
-const {
-  BugReportTriageError,
-  commitAdminAction,
-} = require("./bug-report-triage");
-const {
-  STAFF_EMAIL_ACCOUNT_ID,
-  STAFF_EMAIL_API_TOKEN,
-  createCloudflareEmailSender,
-} = require("./staff-access-email");
+const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
+const { BugReportTriageError, commitAdminAction } = require("./bug-report-triage");
+const { STAFF_EMAIL_ACCOUNT_ID, STAFF_EMAIL_API_TOKEN, createCloudflareEmailSender } = require("./staff-access-email");
 const {
   dueStaffAccessNotificationQueries,
   processPendingStaffAccessNotifications,
@@ -43,9 +33,7 @@ const {
 } = require("./lib/staff-access-notification");
 
 const TELEGRAM_BOT_TOKEN = defineSecret("CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN");
-const TELEGRAM_WEBHOOK_SECRET = defineSecret(
-  "CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET",
-);
+const TELEGRAM_WEBHOOK_SECRET = defineSecret("CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET");
 const TELEGRAM_CHAT_ID = defineString("CMS_BUG_REPORT_TELEGRAM_CHAT_ID", {
   default: "",
 });
@@ -66,8 +54,7 @@ const MAX_ATTEMPTS = 5;
 const LEASE_MILLIS = 2 * 60 * 1_000;
 const DELIVERY_RUN_LEASE_MILLIS = 330 * 1_000;
 const BATCH_SIZE = 25;
-const CALLBACK_PATTERN =
-  /^br:1:(m|s|p|a|t|r|ip|b|rs|d|o|f|x):(br_[0-9a-f]{32})$/;
+const CALLBACK_PATTERN = /^br:1:(m|s|p|a|t|r|ip|b|rs|d|o|f|x):(br_[0-9a-f]{32})$/;
 const REPORT_CATEGORY_LABELS = Object.freeze({
   bug: "Bug or error",
   suggestion: "Suggestion",
@@ -129,9 +116,7 @@ function fitTelegramCard(lines, maxBytes = 4_096) {
 
 function truncate(value, maxLength) {
   const text = String(value ?? "").trim();
-  return text.length <= maxLength
-    ? text
-    : `${text.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
+  return text.length <= maxLength ? text : `${text.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
 }
 
 function titleCase(value) {
@@ -141,9 +126,7 @@ function titleCase(value) {
 }
 
 function reportCategoryLabel(value) {
-  return Object.hasOwn(REPORT_CATEGORY_LABELS, value)
-    ? REPORT_CATEGORY_LABELS[value]
-    : null;
+  return Object.hasOwn(REPORT_CATEGORY_LABELS, value) ? REPORT_CATEGORY_LABELS[value] : null;
 }
 
 function reporterReportName(category) {
@@ -167,26 +150,19 @@ function reportUrl(reportId, origin = ADMIN_ORIGIN) {
 }
 
 function escapeHtmlLines(value) {
-  return escapeHtml(value)
-    .replaceAll("\r\n", "\n")
-    .replaceAll("\r", "\n")
-    .replaceAll("\n", "<br>");
+  return escapeHtml(value).replaceAll("\r\n", "\n").replaceAll("\r", "\n").replaceAll("\n", "<br>");
 }
 
-function renderBugReportEmailHtml({
-  subject,
-  heading,
-  introduction,
-  details,
-  updateLines,
-  updateLabel,
-  url,
-}) {
-  const detailRows = details.map(({ label, value }, index) => `
+function renderBugReportEmailHtml({ subject, heading, introduction, details, updateLines, updateLabel, url }) {
+  const detailRows = details
+    .map(
+      ({ label, value }, index) => `
                 <tr>
                   <td style="width:94px;padding:10px 14px;border-top:${index === 0 ? "0" : "1px solid #dfe3f2"};color:#59617a;font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.04em;line-height:16px;vertical-align:top;">${escapeHtml(label)}</td>
                   <td style="padding:10px 14px;border-top:${index === 0 ? "0" : "1px solid #dfe3f2"};color:#090f2f;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;overflow-wrap:anywhere;word-break:break-word;">${escapeHtmlLines(value)}</td>
-                </tr>`).join("");
+                </tr>`,
+    )
+    .join("");
   const updateDetails = updateLines.length
     ? `
               <div style="margin:0 0 24px;padding:16px;border-left:3px solid #2638c4;background:#f7f8fc;">
@@ -242,9 +218,7 @@ function renderBugReportEmailHtml({
 
 function externalReport(record) {
   const environment = record.environment ?? {};
-  const category = reportCategoryLabel(record.category)
-    ? record.category
-    : null;
+  const category = reportCategoryLabel(record.category) ? record.category : null;
   return {
     id: record.id,
     ...(category ? { category } : {}),
@@ -269,9 +243,7 @@ function externalReport(record) {
     buildRevision: truncate(record.environment?.buildRevision, 12),
     browser: truncate(environment.browser, 160),
     operatingSystem: truncate(environment.operatingSystem, 160),
-    viewport: environment.viewport
-      ? `${environment.viewport.width} × ${environment.viewport.height}`
-      : "Unknown",
+    viewport: environment.viewport ? `${environment.viewport.width} × ${environment.viewport.height}` : "Unknown",
     native: environment.native ?? null,
     repeatCount: record.automatic?.repeatCount ?? null,
     relatedReports: (record.links?.relatedReportIds ?? []).slice(0, 10),
@@ -288,43 +260,50 @@ function renderTelegramCard(record) {
   const report = externalReport(record);
   const source = report.native ? "Premiere" : "CMS";
   const category = reportCategoryLabel(report.category);
-  const description = category && !report.tryingToDo
-    ? [`<b>Description</b> ${escapeHtmlBounded(report.happened, 240)}`]
-    : [
-        `<b>Problem</b> ${escapeHtmlBounded(report.tryingToDo, 160)}`,
-        `<b>Impact</b> ${escapeHtmlBounded(report.happened, 240)}`,
-      ];
-  const related = [
-    report.relatedReports.length
-      ? `Reports: ${report.relatedReports.join(", ")}`
-      : null,
-    report.issues.length ? `Issues: ${report.issues.map((id) => `#${id}`).join(", ")}` : null,
-    report.pullRequests.length
-      ? `PRs: ${report.pullRequests.map((id) => `#${id}`).join(", ")}`
-      : null,
-  ].filter(Boolean).join(" · ") || "No linked engineering work";
-  const engineering = [
-    report.githubDelivery?.fixStatus && report.githubDelivery.fixStatus !== "not_requested"
-      ? `Autofix: ${report.githubDelivery.fixStatus.replaceAll("_", " ")}`
-      : null,
-    ...report.githubIssueStates.map((issue) =>
-      `Issue #${issue.number}: ${issue.state}`),
-    ...report.pullRequestStates.map((pullRequest) =>
-      `PR #${pullRequest.number}: ${pullRequest.state}; review ${pullRequest.reviewState}; checks ${pullRequest.checksState}; deployment ${pullRequest.deploymentState}`),
-  ].filter(Boolean).join(" · ") || `GitHub handoff: ${report.githubDelivery?.state ?? "not linked"}`;
+  const description =
+    category && !report.tryingToDo
+      ? [`<b>Description</b> ${escapeHtmlBounded(report.happened, 240)}`]
+      : [
+          `<b>Problem</b> ${escapeHtmlBounded(report.tryingToDo, 160)}`,
+          `<b>Impact</b> ${escapeHtmlBounded(report.happened, 240)}`,
+        ];
+  const related =
+    [
+      report.relatedReports.length ? `Reports: ${report.relatedReports.join(", ")}` : null,
+      report.issues.length ? `Issues: ${report.issues.map((id) => `#${id}`).join(", ")}` : null,
+      report.pullRequests.length ? `PRs: ${report.pullRequests.map((id) => `#${id}`).join(", ")}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "No linked engineering work";
+  const engineering =
+    [
+      report.githubDelivery?.fixStatus && report.githubDelivery.fixStatus !== "not_requested"
+        ? `Autofix: ${report.githubDelivery.fixStatus.replaceAll("_", " ")}`
+        : null,
+      ...report.githubIssueStates.map((issue) => `Issue #${issue.number}: ${issue.state}`),
+      ...report.pullRequestStates.map(
+        (pullRequest) =>
+          `PR #${pullRequest.number}: ${pullRequest.state}; review ${pullRequest.reviewState}; checks ${pullRequest.checksState}; deployment ${pullRequest.deploymentState}`,
+      ),
+    ]
+      .filter(Boolean)
+      .join(" · ") || `GitHub handoff: ${report.githubDelivery?.state ?? "not linked"}`;
   const consoleText = report.consoleLogs.length
-    ? report.consoleLogs.map((entry) =>
-      `${escapeHtml(entry.level)}: ${escapeHtmlBounded(entry.message, 160)}`).join("\n")
+    ? report.consoleLogs
+        .map((entry) => `${escapeHtml(entry.level)}: ${escapeHtmlBounded(entry.message, 160)}`)
+        .join("\n")
     : "No console messages captured.";
   return fitTelegramCard([
     category
       ? `<b>${escapeHtml(category)} ${source} report · ${escapeHtml(report.status)}</b>`
       : `<b>${escapeHtml(report.severity)} ${source} report · ${escapeHtml(report.status)}</b>`,
     `<code>${escapeHtml(report.id)}</code>`,
-    ...(report.native ? [
-      `<b>Source</b> Premiere native panel; ${escapeHtmlBounded(report.native.mode, 16)}`,
-      ...(report.repeatCount ? [`<b>Occurrences</b> ${report.repeatCount} in this 15-minute incident`] : []),
-    ] : []),
+    ...(report.native
+      ? [
+          `<b>Source</b> Premiere native panel; ${escapeHtmlBounded(report.native.mode, 16)}`,
+          ...(report.repeatCount ? [`<b>Occurrences</b> ${report.repeatCount} in this 15-minute incident`] : []),
+        ]
+      : []),
     ...(category ? [`<b>Severity</b> ${escapeHtml(report.severity)}`] : []),
     "",
     ...description,
@@ -336,13 +315,17 @@ function renderTelegramCard(record) {
     `<b>Reporter</b> ${escapeHtmlBounded(report.reporter, 120)}`,
     `<b>Area</b> ${escapeHtml(report.area)}`,
     `<b>Time</b> ${escapeHtml(report.createdAt)}`,
-    report.native ? `<b>View</b> ${escapeHtmlBounded(report.native.view, 24)}`
+    report.native
+      ? `<b>View</b> ${escapeHtmlBounded(report.native.view, 24)}`
       : `<b>Route</b> <code>${escapeHtmlBounded(report.route, 160)}</code>`,
     `<b>Record</b> ${escapeHtmlBounded(report.affectedRecord, 120)}`,
     `<b>Build</b> <code>${escapeHtml(report.buildRevision)}</code>`,
-    `<b>Client</b> ${escapeHtmlBounded(report.native
-      ? `Plugin ${report.native.pluginVersion}; Premiere ${report.native.premiereVersion}; UXP ${report.native.uxpVersion}; ${report.native.platform}`
-      : `${report.browser}; ${report.operatingSystem}; ${report.viewport}`, 280)}`,
+    `<b>Client</b> ${escapeHtmlBounded(
+      report.native
+        ? `Plugin ${report.native.pluginVersion}; Premiere ${report.native.premiereVersion}; UXP ${report.native.uxpVersion}; ${report.native.platform}`
+        : `${report.browser}; ${report.operatingSystem}; ${report.viewport}`,
+      280,
+    )}`,
     `<b>Owner</b> ${escapeHtmlBounded(report.owner, 100)}`,
     `<b>Linked work</b> ${escapeHtmlBounded(related, 220)}`,
     `<b>Engineering state</b> ${escapeHtmlBounded(engineering, 320)}`,
@@ -410,7 +393,8 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
   // Native descriptions can be generated diagnostics, so keep them out of mail.
   const tryingToDo = native ? "" : reporterEmailExcerpt(record.tryingToDo, 160);
   const happened = native ? "" : reporterEmailExcerpt(record.happened, 240);
-  const summary = reporterEmailExcerpt((tryingToDo || happened).replace(/\s+/g, " "), 80) ||
+  const summary =
+    reporterEmailExcerpt((tryingToDo || happened).replace(/\s+/g, " "), 80) ||
     (native ? "Premiere panel report" : "Your Boardwalk report");
   const areaLabels = {
     sign_in_access: "Sign-in or access",
@@ -479,7 +463,9 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
     ...(tryingToDo ? [{ label: "What you were trying to do", value: tryingToDo }] : []),
     ...(happened ? [{ label: "What you wrote", value: happened }] : []),
     ...(!native && Object.hasOwn(areaLabels, record.area) ? [{ label: "Area", value: areaLabels[record.area] }] : []),
-    ...(!native && Object.hasOwn(severityLabels, record.severity) ? [{ label: "Severity", value: severityLabels[record.severity] }] : []),
+    ...(!native && Object.hasOwn(severityLabels, record.severity)
+      ? [{ label: "Severity", value: severityLabels[record.severity] }]
+      : []),
     { label: "Status", value: statusName },
     { label: "What happens next", value: nextSteps },
   ];
@@ -512,8 +498,8 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
 
 function createTelegramClient(deps = {}) {
   const fetchFn = deps.fetchFn ?? fetch;
-  const token = deps.token ?? process.env.CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN?.trim() ??
-    TELEGRAM_BOT_TOKEN.value().trim();
+  const token =
+    deps.token ?? process.env.CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN?.trim() ?? TELEGRAM_BOT_TOKEN.value().trim();
   if (!token) {
     throw new DeliveryError("Telegram delivery is not configured", { kind: "retryable" });
   }
@@ -551,30 +537,34 @@ function createTelegramClient(deps = {}) {
     });
   };
   return {
-    answerCallbackQuery: (callbackQueryId, text) => request("answerCallbackQuery", {
-      callback_query_id: callbackQueryId,
-      text: truncate(text, 180),
-    }),
-    editKeyboard: (chatId, messageId, replyMarkup) => request("editMessageReplyMarkup", {
-      chat_id: chatId,
-      message_id: messageId,
-      reply_markup: replyMarkup,
-    }),
-    editMessage: (chatId, messageId, text, replyMarkup) => request("editMessageText", {
-      chat_id: chatId,
-      message_id: messageId,
-      text,
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      reply_markup: replyMarkup,
-    }),
-    sendMessage: (chatId, text, replyMarkup) => request("sendMessage", {
-      chat_id: chatId,
-      text,
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      reply_markup: replyMarkup,
-    }),
+    answerCallbackQuery: (callbackQueryId, text) =>
+      request("answerCallbackQuery", {
+        callback_query_id: callbackQueryId,
+        text: truncate(text, 180),
+      }),
+    editKeyboard: (chatId, messageId, replyMarkup) =>
+      request("editMessageReplyMarkup", {
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: replyMarkup,
+      }),
+    editMessage: (chatId, messageId, text, replyMarkup) =>
+      request("editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text,
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        reply_markup: replyMarkup,
+      }),
+    sendMessage: (chatId, text, replyMarkup) =>
+      request("sendMessage", {
+        chat_id: chatId,
+        text,
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        reply_markup: replyMarkup,
+      }),
   };
 }
 
@@ -593,8 +583,13 @@ function parseTelegramAdminMap(raw) {
     throw new DeliveryError("Telegram administrator mapping is invalid", { kind: "terminal" });
   }
   for (const [telegramId, uid] of entries) {
-    if (!/^-?[0-9]{1,20}$/.test(telegramId) ||
-        typeof uid !== "string" || uid.length < 1 || uid.length > 1_500 || uid.includes("/")) {
+    if (
+      !/^-?[0-9]{1,20}$/.test(telegramId) ||
+      typeof uid !== "string" ||
+      uid.length < 1 ||
+      uid.length > 1_500 ||
+      uid.includes("/")
+    ) {
       throw new DeliveryError("Telegram administrator mapping is invalid", { kind: "terminal" });
     }
   }
@@ -614,20 +609,22 @@ function callbackMutationId(callbackQueryId) {
 
 function parseCallbackData(value) {
   const nudge = /^br:2:(a|i):(br_[0-9a-f]{32}):([0-9a-f]{12})$/.exec(value ?? "");
-  if (nudge) return { action: nudge[1] === "a" ? "nudge_approve" : "nudge_ignore", reportId: nudge[2], nudgeId: nudge[3] };
+  if (nudge)
+    return { action: nudge[1] === "a" ? "nudge_approve" : "nudge_ignore", reportId: nudge[2], nudgeId: nudge[3] };
   const match = CALLBACK_PATTERN.exec(value ?? "");
   return match ? { action: match[1], reportId: match[2] } : null;
 }
 
 function isActiveAdminProfile(profile, tiersActive = false) {
-  return ["admin", "super_admin"].includes(
-    administrativeRoleFromUserDoc(profile, tiersActive),
-  );
+  return ["admin", "super_admin"].includes(administrativeRoleFromUserDoc(profile, tiersActive));
 }
 
 async function telegramActor(firestore, uid) {
   const snapshot = await firestore.collection("users").doc(uid).get();
-  if (!snapshot.exists || !isActiveAdminProfile(snapshot.data(), await userDocUsesAccessTier(firestore, snapshot.data()))) {
+  if (
+    !snapshot.exists ||
+    !isActiveAdminProfile(snapshot.data(), await userDocUsesAccessTier(firestore, snapshot.data()))
+  ) {
     throw new BugReportTriageError(403, ADMIN_ACCESS_REQUIRED);
   }
   const profile = snapshot.data();
@@ -651,21 +648,14 @@ function callbackAdminAction(action) {
 async function createTelegramWebhookHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
   const client = deps.client ?? createTelegramClient(deps);
-  const webhookSecret = deps.webhookSecret ??
+  const webhookSecret =
+    deps.webhookSecret ??
     process.env.CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET?.trim() ??
     TELEGRAM_WEBHOOK_SECRET.value().trim();
-  const configuredChatId = String(deps.chatId ?? configuredValue(
-    TELEGRAM_CHAT_ID,
-    "CMS_BUG_REPORT_TELEGRAM_CHAT_ID",
-  ));
-  const adminMap = deps.adminMap ?? parseTelegramAdminMap(configuredValue(
-    TELEGRAM_ADMIN_MAP,
-    "CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP",
-  ));
-  const origin = deps.adminOrigin ?? configuredValue(
-    BUG_REPORT_ADMIN_ORIGIN,
-    "CMS_BUG_REPORT_ADMIN_ORIGIN",
-  );
+  const configuredChatId = String(deps.chatId ?? configuredValue(TELEGRAM_CHAT_ID, "CMS_BUG_REPORT_TELEGRAM_CHAT_ID"));
+  const adminMap =
+    deps.adminMap ?? parseTelegramAdminMap(configuredValue(TELEGRAM_ADMIN_MAP, "CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP"));
+  const origin = deps.adminOrigin ?? configuredValue(BUG_REPORT_ADMIN_ORIGIN, "CMS_BUG_REPORT_ADMIN_ORIGIN");
   const now = deps.now ?? (() => new Date().toISOString());
 
   return async (req, res) => {
@@ -674,10 +664,7 @@ async function createTelegramWebhookHandler(deps = {}) {
       res.status(405).send("Method not allowed");
       return;
     }
-    if (!webhookSecret || !safeEqual(
-      req.headers["x-telegram-bot-api-secret-token"],
-      webhookSecret,
-    )) {
+    if (!webhookSecret || !safeEqual(req.headers["x-telegram-bot-api-secret-token"], webhookSecret)) {
       res.status(401).send("Unauthorized");
       return;
     }
@@ -691,12 +678,7 @@ async function createTelegramWebhookHandler(deps = {}) {
     const chatId = String(query.message?.chat?.id ?? "");
     const messageId = query.message?.message_id;
     const mappedUid = adminMap[fromId];
-    if (
-      !parsed ||
-      !mappedUid ||
-      chatId !== configuredChatId ||
-      !Number.isSafeInteger(messageId)
-    ) {
+    if (!parsed || !mappedUid || chatId !== configuredChatId || !Number.isSafeInteger(messageId)) {
       await client.answerCallbackQuery(query.id, "This action is not authorized.");
       res.status(200).send("OK");
       return;
@@ -704,25 +686,42 @@ async function createTelegramWebhookHandler(deps = {}) {
 
     try {
       const actor = await telegramActor(firestore, mappedUid);
-      const reportRef = firestore.collection(BUG_REPORT_COLLECTIONS.reports)
-        .doc(parsed.reportId);
+      const reportRef = firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(parsed.reportId);
       const reportSnapshot = await reportRef.get();
       if (!reportSnapshot.exists) throw new BugReportTriageError(404, "Report not found");
       let record = reportSnapshot.data();
       if (parsed.nudgeId) {
-        const result = await decideNudge({ firestore, actor, reportId: parsed.reportId, nudgeId: parsed.nudgeId,
-          decision: parsed.action === "nudge_approve" ? "approved" : "ignored", chatId, messageId, now: () => new Date(now()) });
+        const result = await decideNudge({
+          firestore,
+          actor,
+          reportId: parsed.reportId,
+          nudgeId: parsed.nudgeId,
+          decision: parsed.action === "nudge_approve" ? "approved" : "ignored",
+          chatId,
+          messageId,
+          now: () => new Date(now()),
+        });
         let refreshFailed = false;
-        try { await client.editKeyboard(chatId, messageId, { inline_keyboard: [] }); }
-        catch {
+        try {
+          await client.editKeyboard(chatId, messageId, { inline_keyboard: [] });
+        } catch {
           refreshFailed = true;
           logger.error("Nudge decision saved; Telegram keyboard refresh failed", { reportId: parsed.reportId });
         }
         try {
-          await client.answerCallbackQuery(query.id, refreshFailed ? "Nudge decision saved. Open the CMS report for current status."
-            : result.replayed ? "This decision was already recorded."
-              : parsed.action === "nudge_approve" ? "Follow-up requested. Work has not started yet." : "Nudge ignored. Report unchanged.");
-        } catch { logger.error("Nudge decision saved; Telegram answer failed", { reportId: parsed.reportId }); }
+          await client.answerCallbackQuery(
+            query.id,
+            refreshFailed
+              ? "Nudge decision saved. Open the CMS report for current status."
+              : result.replayed
+                ? "This decision was already recorded."
+                : parsed.action === "nudge_approve"
+                  ? "Follow-up requested. Work has not started yet."
+                  : "Nudge ignored. Report unchanged.",
+          );
+        } catch {
+          logger.error("Nudge decision saved; Telegram answer failed", { reportId: parsed.reportId });
+        }
         res.status(200).send("OK");
         return;
       }
@@ -762,7 +761,13 @@ async function createTelegramWebhookHandler(deps = {}) {
           adminLogEntryFn: adminLogEntry,
           authorizeInTransaction: async (transaction) => {
             const snapshot = await transaction.get(firestore.collection("users").doc(mappedUid));
-            if (!snapshot.exists || !isActiveAdminProfile(snapshot.data(), await userDocUsesAccessTier(firestore, snapshot.data(), transaction))) {
+            if (
+              !snapshot.exists ||
+              !isActiveAdminProfile(
+                snapshot.data(),
+                await userDocUsesAccessTier(firestore, snapshot.data(), transaction),
+              )
+            ) {
               throw new BugReportTriageError(403, ADMIN_ACCESS_REQUIRED);
             }
           },
@@ -790,7 +795,9 @@ async function createTelegramWebhookHandler(deps = {}) {
           query.id,
           cardRefreshFailed
             ? "Report saved. Open the CMS report for current status."
-            : result.replayed ? "This action was already applied." : "Report updated.",
+            : result.replayed
+              ? "This action was already applied."
+              : "Report updated.",
         );
       } catch (error) {
         logger.error("Bug report Telegram callback answer failed", {
@@ -845,21 +852,29 @@ async function claimOutboxRow(firestore, id, now = new Date()) {
       return null;
     }
     const record = reportSnapshot.data();
-    if (row.eventType === "report_nudged" && (!await accessTierReadsActive(firestore, transaction) ||
-        !reportProgress(record).active || reportProgress(record).updatedAt > row.waitingSince)) {
+    if (
+      row.eventType === "report_nudged" &&
+      (!(await accessTierReadsActive(firestore, transaction)) ||
+        !reportProgress(record).active ||
+        reportProgress(record).updatedAt > row.waitingSince)
+    ) {
       transaction.update(ref, { state: "suppressed", leaseUntil: null, nextAttemptAt: null, updatedAt: now });
       transaction.update(reportRef, nudgeHistoryPatch(record, row.nudgeId, { delivery: "cancelled" }));
       return null;
     }
     if (row.channel === "email" && !shouldEmailBugReport(record)) {
       transaction.update(ref, {
-        state: "suppressed", nextAttemptAt: null, leaseUntil: null,
-        lastError: null, updatedAt: now,
+        state: "suppressed",
+        nextAttemptAt: null,
+        leaseUntil: null,
+        lastError: null,
+        updatedAt: now,
       });
       return null;
     }
     if (
-      row.channel === "telegram" && row.eventType !== "report_nudged" &&
+      row.channel === "telegram" &&
+      row.eventType !== "report_nudged" &&
       !record.delivery?.telegramMessageId &&
       record.deliveryStatus === "unknown"
     ) {
@@ -874,29 +889,39 @@ async function claimOutboxRow(firestore, id, now = new Date()) {
     if (row.eventType === "report_repeated" && record.automatic) {
       if (!record.delivery?.telegramMessageId && record.deliveryStatus === "terminal_failed") {
         transaction.update(ref, {
-          state: "terminal_failed", nextAttemptAt: null, leaseUntil: null,
-          lastError: "Initial Telegram delivery failed", updatedAt: now,
+          state: "terminal_failed",
+          nextAttemptAt: null,
+          leaseUntil: null,
+          lastError: "Initial Telegram delivery failed",
+          updatedAt: now,
         });
         return null;
       }
       if ((record.delivery?.telegramRepeatCount ?? 0) >= record.automatic.repeatCount) {
         transaction.update(ref, {
-          state: "delivered", nextAttemptAt: null, leaseUntil: null,
-          deliveredAt: now, updatedAt: now,
+          state: "delivered",
+          nextAttemptAt: null,
+          leaseUntil: null,
+          deliveredAt: now,
+          updatedAt: now,
         });
         return null;
       }
       const nextEdit = Date.parse(record.delivery?.nextAutomaticEditAt ?? "");
       if (!record.delivery?.telegramMessageId || record.deliveryStatus === "sending" || nextEdit > now.getTime()) {
         transaction.update(ref, {
-          nextAttemptAt: new Date(Math.max(now.getTime() + 60000, nextEdit || 0)), updatedAt: now,
+          nextAttemptAt: new Date(Math.max(now.getTime() + 60000, nextEdit || 0)),
+          updatedAt: now,
         });
         return null;
       }
     }
-    const operation = row.channel === "telegram"
-      ? row.eventType !== "report_nudged" && record.delivery?.telegramMessageId ? "edit" : "send"
-      : "email";
+    const operation =
+      row.channel === "telegram"
+        ? row.eventType !== "report_nudged" && record.delivery?.telegramMessageId
+          ? "edit"
+          : "send"
+        : "email";
     const attemptCount = Number(row.attemptCount || 0) + 1;
     const leaseUntil = new Date(now.getTime() + LEASE_MILLIS);
     transaction.update(ref, {
@@ -913,7 +938,8 @@ async function claimOutboxRow(firestore, id, now = new Date()) {
         "delivery.lastAttemptAt": now.toISOString(),
         "delivery.lastError": null,
         ...(row.eventType === "report_repeated"
-          ? { "delivery.nextAutomaticEditAt": new Date(now.getTime() + 60000).toISOString() } : {}),
+          ? { "delivery.nextAutomaticEditAt": new Date(now.getTime() + 60000).toISOString() }
+          : {}),
       });
     }
     return { id, ref, reportRef, record, ...row, operation, attemptCount };
@@ -927,10 +953,15 @@ async function settleOutboxSuccess(row, receipt, deps = {}) {
   await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(row.ref);
     if (!snapshot.exists || snapshot.data().state !== "sending") return;
-    const currentReport = row.record.automatic || row.eventType === "report_nudged" ? (await transaction.get(row.reportRef)).data() : null;
-    const deliveredRepeatCount = Math.max(currentReport?.delivery?.telegramRepeatCount ?? 0,
-      row.record.automatic?.repeatCount ?? 0);
-    const repeatPending = row.channel === "telegram" && row.eventType !== "report_nudged" &&
+    const currentReport =
+      row.record.automatic || row.eventType === "report_nudged" ? (await transaction.get(row.reportRef)).data() : null;
+    const deliveredRepeatCount = Math.max(
+      currentReport?.delivery?.telegramRepeatCount ?? 0,
+      row.record.automatic?.repeatCount ?? 0,
+    );
+    const repeatPending =
+      row.channel === "telegram" &&
+      row.eventType !== "report_nudged" &&
       (currentReport?.automatic?.repeatCount ?? 0) > deliveredRepeatCount;
     transaction.update(row.ref, {
       state: repeatPending ? "pending" : "delivered",
@@ -939,11 +970,16 @@ async function settleOutboxSuccess(row, receipt, deps = {}) {
       lastError: null,
       deliveredAt: at,
       updatedAt: at,
-      ...(row.eventType === "report_nudged" ? { telegramChatId: String(receipt.chatId), telegramMessageId: String(receipt.messageId) } : {}),
+      ...(row.eventType === "report_nudged"
+        ? { telegramChatId: String(receipt.chatId), telegramMessageId: String(receipt.messageId) }
+        : {}),
       ...(repeatPending ? { eventType: "report_repeated", attemptCount: 0 } : {}),
     });
     if (row.eventType === "report_nudged") {
-      transaction.update(row.reportRef, nudgeHistoryPatch(currentReport, row.nudgeId, { delivery: "delivered", deliveredAt: at.toISOString() }));
+      transaction.update(
+        row.reportRef,
+        nudgeHistoryPatch(currentReport, row.nudgeId, { delivery: "delivered", deliveredAt: at.toISOString() }),
+      );
     } else if (row.channel === "telegram") {
       transaction.update(row.reportRef, {
         deliveryStatus: "delivered",
@@ -952,10 +988,12 @@ async function settleOutboxSuccess(row, receipt, deps = {}) {
         "delivery.attemptCount": row.attemptCount,
         "delivery.lastAttemptAt": at.toISOString(),
         "delivery.lastError": null,
-        ...(row.record.automatic ? {
-          "delivery.telegramRepeatCount": deliveredRepeatCount,
-          "delivery.nextAutomaticEditAt": new Date(at.getTime() + 60000).toISOString(),
-        } : {}),
+        ...(row.record.automatic
+          ? {
+              "delivery.telegramRepeatCount": deliveredRepeatCount,
+              "delivery.nextAutomaticEditAt": new Date(at.getTime() + 60000).toISOString(),
+            }
+          : {}),
       });
     }
   });
@@ -965,14 +1003,11 @@ async function settleOutboxFailure(row, error, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const at = now();
-  const retryable = error.kind === "retryable" ||
-    (error.kind === "ambiguous" && row.operation === "edit");
+  const retryable = error.kind === "retryable" || (error.kind === "ambiguous" && row.operation === "edit");
   const unknown = error.kind === "ambiguous" && row.operation !== "edit";
   const canRetry = retryable && row.attemptCount < MAX_ATTEMPTS;
   const state = unknown ? "unknown" : canRetry ? "pending" : "terminal_failed";
-  const nextAttemptAt = canRetry
-    ? new Date(at.getTime() + 2 ** Math.max(0, row.attemptCount - 1) * 60 * 1_000)
-    : null;
+  const nextAttemptAt = canRetry ? new Date(at.getTime() + 2 ** Math.max(0, row.attemptCount - 1) * 60 * 1_000) : null;
   const safeError = `${error.kind || "unknown"}${error.status ? ` (${error.status})` : ""}`;
   await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(row.ref);
@@ -986,17 +1021,21 @@ async function settleOutboxFailure(row, error, deps = {}) {
       updatedAt: at,
     });
     if (row.eventType === "report_nudged") {
-      transaction.update(row.reportRef, nudgeHistoryPatch(currentReport, row.nudgeId, { delivery: unknown ? "unknown" : canRetry ? "pending" : "terminal_failed" }));
+      transaction.update(
+        row.reportRef,
+        nudgeHistoryPatch(currentReport, row.nudgeId, {
+          delivery: unknown ? "unknown" : canRetry ? "pending" : "terminal_failed",
+        }),
+      );
     } else if (row.channel === "telegram") {
       transaction.update(row.reportRef, {
-        deliveryStatus: unknown
-          ? "unknown"
-          : canRetry ? "retryable_failed" : "terminal_failed",
+        deliveryStatus: unknown ? "unknown" : canRetry ? "retryable_failed" : "terminal_failed",
         "delivery.attemptCount": row.attemptCount,
         "delivery.lastAttemptAt": at.toISOString(),
         "delivery.lastError": safeError,
         ...(row.eventType === "report_repeated"
-          ? { "delivery.nextAutomaticEditAt": new Date(at.getTime() + 60000).toISOString() } : {}),
+          ? { "delivery.nextAutomaticEditAt": new Date(at.getTime() + 60000).toISOString() }
+          : {}),
       });
     }
   });
@@ -1011,41 +1050,39 @@ async function deliverOutboxRow(id, deps = {}) {
   try {
     if (row.channel === "telegram") {
       const client = deps.telegramClient ?? createTelegramClient(deps);
-      const chatId = String(deps.chatId ?? configuredValue(
-        TELEGRAM_CHAT_ID,
-        "CMS_BUG_REPORT_TELEGRAM_CHAT_ID",
-      ));
+      const chatId = String(deps.chatId ?? configuredValue(TELEGRAM_CHAT_ID, "CMS_BUG_REPORT_TELEGRAM_CHAT_ID"));
       if (!chatId) {
         throw new DeliveryError("Telegram chat is not configured", { kind: "retryable" });
       }
-      const origin = deps.adminOrigin ?? configuredValue(
-        BUG_REPORT_ADMIN_ORIGIN,
-        "CMS_BUG_REPORT_ADMIN_ORIGIN",
-      );
+      const origin = deps.adminOrigin ?? configuredValue(BUG_REPORT_ADMIN_ORIGIN, "CMS_BUG_REPORT_ADMIN_ORIGIN");
       const deliveredRecord = { ...row.record, deliveryStatus: "delivered" };
       const nudge = row.eventType === "report_nudged";
       const progress = nudge ? reportProgress(deliveredRecord) : null;
-      const text = nudge ? fitTelegramCard([
-        "<b>Staff report nudge</b>", escapeHtml(deliveredRecord.id),
-        escapeHtmlBounded(deliveredRecord.tryingToDo || deliveredRecord.happened || "Staff report", 500),
-        `Current status: ${escapeHtml(progress.label)}`,
-        `No recorded progress since ${escapeHtml(row.waitingSince)}.`,
-        "Approve a fresh investigation, or ignore this nudge without changing the report.",
-      ]) : renderTelegramCard(deliveredRecord);
-      const keyboard = nudge ? { inline_keyboard: [
-        [{ text: "Approve a follow-up", callback_data: `br:2:a:${row.reportId}:${row.nudgeId}` },
-          { text: "Ignore", callback_data: `br:2:i:${row.reportId}:${row.nudgeId}` }],
-        [{ text: "Open CMS report", url: reportUrl(row.reportId, origin) }],
-      ] } : telegramKeyboard(deliveredRecord, "primary", origin);
+      const text = nudge
+        ? fitTelegramCard([
+            "<b>Staff report nudge</b>",
+            escapeHtml(deliveredRecord.id),
+            escapeHtmlBounded(deliveredRecord.tryingToDo || deliveredRecord.happened || "Staff report", 500),
+            `Current status: ${escapeHtml(progress.label)}`,
+            `No recorded progress since ${escapeHtml(row.waitingSince)}.`,
+            "Approve a fresh investigation, or ignore this nudge without changing the report.",
+          ])
+        : renderTelegramCard(deliveredRecord);
+      const keyboard = nudge
+        ? {
+            inline_keyboard: [
+              [
+                { text: "Approve a follow-up", callback_data: `br:2:a:${row.reportId}:${row.nudgeId}` },
+                { text: "Ignore", callback_data: `br:2:i:${row.reportId}:${row.nudgeId}` },
+              ],
+              [{ text: "Open CMS report", url: reportUrl(row.reportId, origin) }],
+            ],
+          }
+        : telegramKeyboard(deliveredRecord, "primary", origin);
       const storedMessageId = nudge ? null : row.record.delivery?.telegramMessageId;
       let message;
       if (storedMessageId) {
-        await client.editMessage(
-          row.record.delivery.telegramChatId || chatId,
-          Number(storedMessageId),
-          text,
-          keyboard,
-        );
+        await client.editMessage(row.record.delivery.telegramChatId || chatId, Number(storedMessageId), text, keyboard);
         message = {
           chat: { id: row.record.delivery.telegramChatId || chatId },
           message_id: Number(storedMessageId),
@@ -1056,49 +1093,42 @@ async function deliverOutboxRow(id, deps = {}) {
       if (!message || !Number.isSafeInteger(Number(message.message_id))) {
         throw new DeliveryError("Telegram returned an invalid receipt", { kind: "ambiguous" });
       }
-      await settleOutboxSuccess(row, {
-        chatId: message.chat?.id ?? chatId,
-        messageId: message.message_id,
-      }, { firestore, now });
+      await settleOutboxSuccess(
+        row,
+        {
+          chatId: message.chat?.id ?? chatId,
+          messageId: message.message_id,
+        },
+        { firestore, now },
+      );
       return { state: "delivered" };
     }
     if (row.channel === "email") {
-      const origin = deps.adminOrigin ?? configuredValue(
-        BUG_REPORT_ADMIN_ORIGIN,
-        "CMS_BUG_REPORT_ADMIN_ORIGIN",
-      );
+      const origin = deps.adminOrigin ?? configuredValue(BUG_REPORT_ADMIN_ORIGIN, "CMS_BUG_REPORT_ADMIN_ORIGIN");
       const emailRecord = {
         ...row.record,
         ...(row.eventStatus ? { status: row.eventStatus } : {}),
-        actionableResolution: Object.hasOwn(row, "eventResolution")
-          ? row.eventResolution
-          : undefined,
+        actionableResolution: Object.hasOwn(row, "eventResolution") ? row.eventResolution : undefined,
         resolutionNote: row.eventResolutionNote,
       };
       const rendered = renderBugReportEmail(emailRecord, row.eventType, origin);
-      const sendEmail = deps.sendEmail ?? createCloudflareEmailSender({
-        ...deps,
-        accountId: deps.accountId ?? configuredValue(
-          STAFF_EMAIL_ACCOUNT_ID,
-          "CMS_STAFF_EMAIL_ACCOUNT_ID",
-        ),
-        apiToken: deps.emailApiToken ??
-          process.env.CMS_STAFF_EMAIL_API_TOKEN?.trim() ??
-          STAFF_EMAIL_API_TOKEN.value().trim(),
-        from: deps.emailFrom ?? configuredValue(
-          BUG_REPORT_EMAIL_FROM,
-          "CMS_BUG_REPORT_EMAIL_FROM",
-        ),
-        replyTo: deps.emailReplyTo ?? configuredValue(
-          BUG_REPORT_EMAIL_REPLY_TO,
-          "CMS_BUG_REPORT_EMAIL_REPLY_TO",
-        ),
-      });
+      const sendEmail =
+        deps.sendEmail ??
+        createCloudflareEmailSender({
+          ...deps,
+          accountId: deps.accountId ?? configuredValue(STAFF_EMAIL_ACCOUNT_ID, "CMS_STAFF_EMAIL_ACCOUNT_ID"),
+          apiToken:
+            deps.emailApiToken ?? process.env.CMS_STAFF_EMAIL_API_TOKEN?.trim() ?? STAFF_EMAIL_API_TOKEN.value().trim(),
+          from: deps.emailFrom ?? configuredValue(BUG_REPORT_EMAIL_FROM, "CMS_BUG_REPORT_EMAIL_FROM"),
+          replyTo: deps.emailReplyTo ?? configuredValue(BUG_REPORT_EMAIL_REPLY_TO, "CMS_BUG_REPORT_EMAIL_REPLY_TO"),
+        });
       const receipt = await sendEmail({
         to: row.record.reporter?.email,
         ...rendered,
         bcc: process.env.CMS_BUG_REPORT_EMAIL_BCC?.trim()
-          ? BUG_REPORT_EMAIL_BCC.value().map(address => address.trim()).filter(Boolean)
+          ? BUG_REPORT_EMAIL_BCC.value()
+              .map((address) => address.trim())
+              .filter(Boolean)
           : [],
       });
       if (!receipt?.delivered && !receipt?.queued) {
@@ -1111,9 +1141,10 @@ async function deliverOutboxRow(id, deps = {}) {
     }
     throw new DeliveryError("Unknown report delivery channel", { kind: "terminal" });
   } catch (error) {
-    const deliveryError = error instanceof DeliveryError || error?.name === "EmailDeliveryError"
-      ? error
-      : new DeliveryError("Delivery failed", { kind: "ambiguous" });
+    const deliveryError =
+      error instanceof DeliveryError || error?.name === "EmailDeliveryError"
+        ? error
+        : new DeliveryError("Delivery failed", { kind: "ambiguous" });
     const state = await settleOutboxFailure(row, deliveryError, { firestore, now });
     return { state };
   }
@@ -1132,7 +1163,10 @@ function dueOutboxQueries(firestore, at) {
 async function deliveryWorkDue(deps = {}) {
   const firestore = deps.firestore ?? db;
   const at = (deps.now ?? (() => new Date()))();
-  for (const query of [...Object.values(dueOutboxQueries(firestore, at)), ...Object.values(dueStaffAccessNotificationQueries(firestore, at))]) {
+  for (const query of [
+    ...Object.values(dueOutboxQueries(firestore, at)),
+    ...Object.values(dueStaffAccessNotificationQueries(firestore, at)),
+  ]) {
     if ((await query.limit(1).get()).docs.length) return true;
   }
   return false;
@@ -1150,12 +1184,16 @@ async function recoverExpiredDeliveries(deps = {}) {
       kind: row.operation === "edit" ? "retryable" : "ambiguous",
     });
     results.push({
-      state: await settleOutboxFailure({
-        id: document.id,
-        ref: document.ref,
-        reportRef: firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(row.reportId),
-        ...row,
-      }, error, { firestore, now }),
+      state: await settleOutboxFailure(
+        {
+          id: document.id,
+          ref: document.ref,
+          reportRef: firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(row.reportId),
+          ...row,
+        },
+        error,
+        { firestore, now },
+      ),
     });
   }
   return results;
@@ -1182,7 +1220,11 @@ async function withDeliveryLease(firestore, work, now = () => new Date()) {
       transaction.update(ref, { wakeRequested: true });
       return false;
     }
-    transaction.set(ref, { owner, leaseUntil: new Date(at.getTime() + DELIVERY_RUN_LEASE_MILLIS), wakeRequested: false });
+    transaction.set(ref, {
+      owner,
+      leaseUntil: new Date(at.getTime() + DELIVERY_RUN_LEASE_MILLIS),
+      wakeRequested: false,
+    });
     return true;
   });
   if (!claimed) return false;
@@ -1190,7 +1232,7 @@ async function withDeliveryLease(firestore, work, now = () => new Date()) {
     while (true) {
       // A full batch means later due rows may still be waiting. A boolean wake
       // only records that another trigger arrived, so keep going while either is set.
-      const moreDue = await work() === true;
+      const moreDue = (await work()) === true;
       const runAgain = await firestore.runTransaction(async (transaction) => {
         const current = (await transaction.get(ref)).data();
         if (current?.owner !== owner) return false;
@@ -1221,23 +1263,11 @@ async function runDeliveryWork(deps = {}) {
     firestore: deps.firestore,
     now: deps.now,
     telegramClient: deps.telegramClient ?? createTelegramClient(deps),
-    chatId: deps.chatId ?? configuredValue(
-      TELEGRAM_CHAT_ID,
-      "CMS_BUG_REPORT_TELEGRAM_CHAT_ID",
-    ),
-    adminOrigin: deps.adminOrigin ?? configuredValue(
-      BUG_REPORT_ADMIN_ORIGIN,
-      "CMS_BUG_REPORT_ADMIN_ORIGIN",
-    ),
+    chatId: deps.chatId ?? configuredValue(TELEGRAM_CHAT_ID, "CMS_BUG_REPORT_TELEGRAM_CHAT_ID"),
+    adminOrigin: deps.adminOrigin ?? configuredValue(BUG_REPORT_ADMIN_ORIGIN, "CMS_BUG_REPORT_ADMIN_ORIGIN"),
   };
-  const recoveredStaffAccessNotifications =
-    await recoverExpiredStaffAccessNotifications(
-      staffAccessNotificationDeps,
-    );
-  const processedStaffAccessNotifications =
-    await processPendingStaffAccessNotifications(
-      staffAccessNotificationDeps,
-    );
+  const recoveredStaffAccessNotifications = await recoverExpiredStaffAccessNotifications(staffAccessNotificationDeps);
+  const processedStaffAccessNotifications = await processPendingStaffAccessNotifications(staffAccessNotificationDeps);
   const needsStaffAccessNotificationReview = [
     ...recoveredStaffAccessNotifications,
     ...processedStaffAccessNotifications,
@@ -1247,8 +1277,9 @@ async function runDeliveryWork(deps = {}) {
       count: needsStaffAccessNotificationReview.length,
     });
   }
-  return [recovered, results, recoveredStaffAccessNotifications, processedStaffAccessNotifications]
-    .some((batch) => batch.length === BATCH_SIZE);
+  return [recovered, results, recoveredStaffAccessNotifications, processedStaffAccessNotifications].some(
+    (batch) => batch.length === BATCH_SIZE,
+  );
 }
 
 const onBugReportDeliveryCreated = onDocumentCreated(
@@ -1272,7 +1303,9 @@ const onBugReportDelivery = onSchedule(
     timeoutSeconds: 300,
     secrets: [TELEGRAM_BOT_TOKEN, STAFF_EMAIL_API_TOKEN],
   },
-  async () => { if (await deliveryWorkDue()) await withDeliveryLease(db, runDeliveryWork); },
+  async () => {
+    if (await deliveryWorkDue()) await withDeliveryLease(db, runDeliveryWork);
+  },
 );
 
 const telegramBugReportCallback = onRequest(

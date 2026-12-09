@@ -7,13 +7,7 @@
 
 // Generic Staff records join Article in the retired vocabulary: public staff
 // identities now live in cmsAuthorProfiles (#1227).
-const CREATABLE_RECORD_KINDS = Object.freeze([
-  "program",
-  "event",
-  "sponsor",
-  "newsletter",
-  "post",
-]);
+const CREATABLE_RECORD_KINDS = Object.freeze(["program", "event", "sponsor", "newsletter", "post"]);
 // Kinds no boundary will write again but that may still be stored. They stay in the
 // read vocabulary on purpose: removing a retired kind from the library would not
 // delete a record saved before the retirement, it would only make it invisible --
@@ -47,30 +41,13 @@ function retiredRecordKindError(type, allowedAction = "archived") {
 // What the library READS. The browser mirror is LIBRARY_RECORD_KINDS in
 // admin/src/lib/content-vocab.ts and must hold this same order, because the query
 // codecs derive their filter order from it on both surfaces.
-const RECORD_KINDS = Object.freeze([
-  ...CREATABLE_RECORD_KINDS,
-  ...RETIRED_RECORD_KINDS,
-]);
-const CONTENT_STATUSES = Object.freeze([
-  "draft",
-  "approved",
-  "scheduled",
-  "published",
-  "archived",
-]);
+const RECORD_KINDS = Object.freeze([...CREATABLE_RECORD_KINDS, ...RETIRED_RECORD_KINDS]);
+const CONTENT_STATUSES = Object.freeze(["draft", "approved", "scheduled", "published", "archived"]);
 const NON_ASSIGNABLE_CONTENT_STATUSES = new Set(["published", "archived"]);
 const ASSIGNABLE_CONTENT_STATUSES = Object.freeze(
-  CONTENT_STATUSES.filter(
-    (status) => !NON_ASSIGNABLE_CONTENT_STATUSES.has(status),
-  ),
+  CONTENT_STATUSES.filter((status) => !NON_ASSIGNABLE_CONTENT_STATUSES.has(status)),
 );
-const SORT_FIELDS = Object.freeze([
-  "updatedAt",
-  "createdAt",
-  "title",
-  "status",
-  "publishAt",
-]);
+const SORT_FIELDS = Object.freeze(["updatedAt", "createdAt", "title", "status", "publishAt"]);
 const SORT_DIRECTIONS = Object.freeze(["asc", "desc"]);
 const CONTENT_LIBRARY_PAGE_SIZE = 25;
 const MAX_SEARCH_LENGTH = 200;
@@ -101,9 +78,7 @@ function isAssignableContentStatus(value) {
 // Mirrors the browser codec's normalization rather than trusting a client-created object. Unknown
 // keys and values are ignored, duplicated filters collapse, and paging can never be less than 1.
 function parseContentQuery(input) {
-  const params = new URLSearchParams(
-    typeof input === "string" && input.startsWith("?") ? input.slice(1) : input,
-  );
+  const params = new URLSearchParams(typeof input === "string" && input.startsWith("?") ? input.slice(1) : input);
   const types = normalizeSet(params.getAll("type"), RECORD_KINDS);
   const statuses = normalizeSet(params.getAll("status"), CONTENT_STATUSES);
 
@@ -129,13 +104,9 @@ function parseContentQuery(input) {
 
   const q = (params.get("q") ?? "").trim().slice(0, MAX_SEARCH_LENGTH);
   const sortRaw = params.get("sort") ?? "";
-  const sortField = SORT_FIELDS.includes(sortRaw)
-    ? sortRaw
-    : DEFAULT_CONTENT_QUERY.sortField;
+  const sortField = SORT_FIELDS.includes(sortRaw) ? sortRaw : DEFAULT_CONTENT_QUERY.sortField;
   const directionRaw = params.get("dir") ?? "";
-  const sortDirection = SORT_DIRECTIONS.includes(directionRaw)
-    ? directionRaw
-    : DEFAULT_CONTENT_QUERY.sortDirection;
+  const sortDirection = SORT_DIRECTIONS.includes(directionRaw) ? directionRaw : DEFAULT_CONTENT_QUERY.sortDirection;
   const pageRaw = Number(params.get("page"));
   const page = Number.isInteger(pageRaw) && pageRaw >= 1 ? pageRaw : 1;
 
@@ -163,14 +134,26 @@ function dateString(value) {
 // Only the record confirmation owner writes this settlement identity.
 function confirmedRecordPublication(data) {
   const settlement = data.publishBuildSettlement;
-  const visible = data.publiclyVisible === true || data.publiclyVisible === undefined && data.status === "published";
-  if (!["program", "event"].includes(data.type) || data.publishBuildPending === true || settlement?.status !== "success" ||
-      !/^[A-Za-z0-9]{20}$/.test(settlement.recordQueueId ?? "") ||
-      !Number.isSafeInteger(settlement.sourceVersion) || settlement.sourceVersion < 1 ||
-      settlement.sourceVersion !== data.published?.sourceVersion || settlement.operation !== (visible ? "publish" : "withdraw") ||
-      (visible ? data.publicSourceVersion !== settlement.sourceVersion : data.publicSourceVersion !== null)) return null;
-  return { queueId: settlement.recordQueueId, sourceVersion: settlement.sourceVersion,
-    withdrawal: !visible, status: "success", missingConsumers: [] };
+  const visible = data.publiclyVisible === true || (data.publiclyVisible === undefined && data.status === "published");
+  if (
+    !["program", "event"].includes(data.type) ||
+    data.publishBuildPending === true ||
+    settlement?.status !== "success" ||
+    !/^[A-Za-z0-9]{20}$/.test(settlement.recordQueueId ?? "") ||
+    !Number.isSafeInteger(settlement.sourceVersion) ||
+    settlement.sourceVersion < 1 ||
+    settlement.sourceVersion !== data.published?.sourceVersion ||
+    settlement.operation !== (visible ? "publish" : "withdraw") ||
+    (visible ? data.publicSourceVersion !== settlement.sourceVersion : data.publicSourceVersion !== null)
+  )
+    return null;
+  return {
+    queueId: settlement.recordQueueId,
+    sourceVersion: settlement.sourceVersion,
+    withdrawal: !visible,
+    status: "success",
+    missingConsumers: [],
+  };
 }
 
 // Snapshot identity is authoritative. Unknown record types stay out of the library just as they
@@ -183,12 +166,10 @@ function contentRecordSummary(id, data) {
     id,
     kind: data.type,
     status: typeof data.status === "string" ? data.status : "unknown",
-    title:
-      typeof titleValue === "string" && titleValue.trim() !== ""
-        ? titleValue.trim()
-        : `Untitled ${data.type}`,
+    title: typeof titleValue === "string" && titleValue.trim() !== "" ? titleValue.trim() : `Untitled ${data.type}`,
   };
-  if (data.type === "post" && data.contentLinkMode === "custom" && !require("./content-link").contentLinkError(data)) record.contentLinkDomain = new URL(data.contentLinkUrl).hostname;
+  if (data.type === "post" && data.contentLinkMode === "custom" && !require("./content-link").contentLinkError(data))
+    record.contentLinkDomain = new URL(data.contentLinkUrl).hostname;
   const createdAt = dateString(data.createdAt);
   const publishAt = dateString(data.publishAt);
   const updatedAt = dateString(data.updatedAt);
@@ -206,7 +187,7 @@ function contentRecordSummary(id, data) {
   // an otherwise valid page batch.
   if (Number.isSafeInteger(data.version) && data.version >= 1) {
     record.version = data.version;
-    const contentVersion = data.type === "post" ? data.contentVersion : data.contentVersion ?? data.version;
+    const contentVersion = data.type === "post" ? data.contentVersion : (data.contentVersion ?? data.version);
     if (Number.isSafeInteger(contentVersion) && contentVersion >= 1) {
       record.contentVersion = contentVersion;
     }
@@ -214,42 +195,26 @@ function contentRecordSummary(id, data) {
   const publishedSourceVersion = data.published?.sourceVersion;
   if (Number.isSafeInteger(publishedSourceVersion) && publishedSourceVersion >= 1) {
     record.publishedSourceVersion = publishedSourceVersion;
-    const publishedContentVersion = data.type === "post"
-      ? data.published.contentVersion : data.published.contentVersion ?? publishedSourceVersion;
+    const publishedContentVersion =
+      data.type === "post" ? data.published.contentVersion : (data.published.contentVersion ?? publishedSourceVersion);
     if (Number.isSafeInteger(publishedContentVersion) && publishedContentVersion >= 1) {
       record.publishedContentVersion = publishedContentVersion;
     }
   }
   const explicitPublicSourceVersion = data.publicSourceVersion;
   const publiclyVisible =
-    data.publiclyVisible === true ||
-    (data.publiclyVisible === undefined && data.status === "published");
-  const publishedSnapshotIsLive =
-    data.publishBuildPending !== true && publiclyVisible;
+    data.publiclyVisible === true || (data.publiclyVisible === undefined && data.status === "published");
+  const publishedSnapshotIsLive = data.publishBuildPending !== true && publiclyVisible;
   if (data.publishBuildPending === true) {
     record.publicUpdatePending = true;
-    record.publicBuildQueueId =
-      typeof data.publishBuildQueueId === "string"
-        ? data.publishBuildQueueId
-        : null;
-    if (
-      Number.isSafeInteger(publishedSourceVersion) &&
-      publishedSourceVersion >= 1
-    ) {
+    record.publicBuildQueueId = typeof data.publishBuildQueueId === "string" ? data.publishBuildQueueId : null;
+    if (Number.isSafeInteger(publishedSourceVersion) && publishedSourceVersion >= 1) {
       record.pendingSourceVersion = publishedSourceVersion;
     }
   }
-  if (
-    publiclyVisible &&
-    Number.isSafeInteger(explicitPublicSourceVersion) &&
-    explicitPublicSourceVersion >= 1
-  ) {
+  if (publiclyVisible && Number.isSafeInteger(explicitPublicSourceVersion) && explicitPublicSourceVersion >= 1) {
     record.liveSourceVersion = explicitPublicSourceVersion;
-  } else if (
-    publishedSnapshotIsLive &&
-    Number.isSafeInteger(publishedSourceVersion) &&
-    publishedSourceVersion >= 1
-  ) {
+  } else if (publishedSnapshotIsLive && Number.isSafeInteger(publishedSourceVersion) && publishedSourceVersion >= 1) {
     record.liveSourceVersion = publishedSourceVersion;
   }
   const recordPublication = confirmedRecordPublication(data);
@@ -292,53 +257,37 @@ function compareRecords(left, right, query) {
   );
 }
 
-function selectContentLibrary(
-  records,
-  query,
-  currentUserId,
-  pageSize = CONTENT_LIBRARY_PAGE_SIZE,
-) {
+function selectContentLibrary(records, query, currentUserId, pageSize = CONTENT_LIBRARY_PAGE_SIZE) {
   const search = query.q.toLocaleLowerCase();
   const ownerId =
     query.ownerMode === "me"
       ? currentUserId
       : query.ownerMode === "specific"
-        ? query.ownerUid ?? undefined
+        ? (query.ownerUid ?? undefined)
         : undefined;
   const assigneeId =
     query.assignmentMode === "me"
       ? currentUserId
       : query.assignmentMode === "specific"
-        ? query.assigneeUid ?? undefined
+        ? (query.assigneeUid ?? undefined)
         : undefined;
   const beforeStatus = records.filter((record) => {
     if (query.types.length > 0 && !query.types.includes(record.kind)) return false;
     if (query.ownerMode !== "any" && (!ownerId || record.updatedBy !== ownerId)) return false;
-    if (
-      query.assignmentMode !== "any" &&
-      (!assigneeId || record.assignee !== assigneeId)
-    ) {
+    if (query.assignmentMode !== "any" && (!assigneeId || record.assignee !== assigneeId)) {
       return false;
     }
-    if (
-      search !== "" &&
-      !`${record.title} ${record.id} ${record.kind}`.toLocaleLowerCase().includes(search)
-    ) {
+    if (search !== "" && !`${record.title} ${record.id} ${record.kind}`.toLocaleLowerCase().includes(search)) {
       return false;
     }
     return true;
   });
   const statusCounts = Object.fromEntries(
-    CONTENT_STATUSES.map((status) => [
-      status,
-      beforeStatus.filter((record) => record.status === status).length,
-    ]),
+    CONTENT_STATUSES.map((status) => [status, beforeStatus.filter((record) => record.status === status).length]),
   );
   const filtered = beforeStatus
-    .filter(
-      (record) => query.statuses.length === 0
-        ? record.status !== "archived"
-        : query.statuses.includes(record.status),
+    .filter((record) =>
+      query.statuses.length === 0 ? record.status !== "archived" : query.statuses.includes(record.status),
     )
     .sort((left, right) => {
       if (query.types.length === 1 && query.types[0] === "event" && !query.q && !query.sortExplicit) {
@@ -352,24 +301,18 @@ function selectContentLibrary(
       }
       return compareRecords(left, right, query);
     });
-  const safePageSize = Number.isInteger(pageSize) && pageSize > 0
-    ? pageSize
-    : CONTENT_LIBRARY_PAGE_SIZE;
+  const safePageSize = Number.isInteger(pageSize) && pageSize > 0 ? pageSize : CONTENT_LIBRARY_PAGE_SIZE;
   const pageCount = Math.max(1, Math.ceil(filtered.length / safePageSize));
   const page = Math.min(query.page, pageCount);
   const start = (page - 1) * safePageSize;
-  const activeRecords = records.filter(record => record.status !== "archived");
+  const activeRecords = records.filter((record) => record.status !== "archived");
 
   return {
     records: filtered.slice(start, start + safePageSize),
     total: filtered.length,
     allCount: activeRecords.length,
-    mineCount: currentUserId
-      ? activeRecords.filter((record) => record.updatedBy === currentUserId).length
-      : 0,
-    assignedCount: currentUserId
-      ? activeRecords.filter((record) => record.assignee === currentUserId).length
-      : 0,
+    mineCount: currentUserId ? activeRecords.filter((record) => record.updatedBy === currentUserId).length : 0,
+    assignedCount: currentUserId ? activeRecords.filter((record) => record.assignee === currentUserId).length : 0,
     page,
     pageCount,
     statusCounts,

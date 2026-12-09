@@ -51,9 +51,7 @@ function rejectUnknownFields(value, allowed, label = "Request") {
   }
   const unknown = Object.keys(value).find((field) => !allowed.has(field));
   if (unknown) {
-    throw new MediaFeedbackValidationError(
-      `Unknown ${label.toLowerCase()} field ${unknown}`,
-    );
+    throw new MediaFeedbackValidationError(`Unknown ${label.toLowerCase()} field ${unknown}`);
   }
 }
 
@@ -74,10 +72,7 @@ function parseFeedbackRef(value) {
 
 function requireSchemaVersion(value) {
   if (value !== MEDIA_FEEDBACK_SCHEMA_VERSION) {
-    throw new MediaFeedbackValidationError(
-      "This media feedback version is not supported",
-      409,
-    );
+    throw new MediaFeedbackValidationError("This media feedback version is not supported", 409);
   }
 }
 
@@ -104,8 +99,7 @@ function parseGetMediaReviewRequest(value) {
   if (Object.hasOwn(value, "approvalHistory")) {
     rejectUnknownFields(value.approvalHistory, new Set(["cursor"]), "Approval history");
     const cursor = value.approvalHistory.cursor;
-    if (cursor !== undefined &&
-        (typeof cursor !== "string" || !/^(editorial|technical)-[0-9a-f]{64}$/.test(cursor))) {
+    if (cursor !== undefined && (typeof cursor !== "string" || !/^(editorial|technical)-[0-9a-f]{64}$/.test(cursor))) {
       throw new MediaFeedbackValidationError("Approval history cursor is invalid");
     }
     return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, approvalHistory: { cursor } };
@@ -123,21 +117,20 @@ function parseSaveMediaReviewRequest(value) {
     const ref = parseFeedbackRef(value.ref);
     rejectUnknownFields(value.approval, new Set(["rendition", "purpose", "version"]), "Approval");
     const { rendition, purpose, version } = value.approval;
-    if (!MEDIA_APPROVAL_RENDITIONS.includes(rendition) || !MEDIA_APPROVAL_PURPOSES.includes(purpose) ||
-        typeof version !== "string" || !DOCUMENT_ID_PATTERN.test(version)) {
+    if (
+      !MEDIA_APPROVAL_RENDITIONS.includes(rendition) ||
+      !MEDIA_APPROVAL_PURPOSES.includes(purpose) ||
+      typeof version !== "string" ||
+      !DOCUMENT_ID_PATTERN.test(version)
+    ) {
       throw new MediaFeedbackValidationError("Choose a valid file version and review purpose");
     }
     return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, approval: { rendition, purpose, version } };
   }
-  rejectUnknownFields(
-    value,
-    new Set(["schemaVersion", "ref", "baseVersion", "moreLikeThis", "notes"]),
-  );
+  rejectUnknownFields(value, new Set(["schemaVersion", "ref", "baseVersion", "moreLikeThis", "notes"]));
   requireSchemaVersion(value.schemaVersion);
   if (!Number.isSafeInteger(value.baseVersion) || value.baseVersion < 0) {
-    throw new MediaFeedbackValidationError(
-      "Reload the media review before saving",
-    );
+    throw new MediaFeedbackValidationError("Reload the media review before saving");
   }
   if (typeof value.moreLikeThis !== "boolean") {
     throw new MediaFeedbackValidationError("More like this must be true or false");
@@ -184,19 +177,19 @@ function decodeCommentCursor(value, ref) {
 
 function encodeCommentCursor(ref, document) {
   const createdAt = document.data()?.createdAt;
-  if (
-    !Number.isSafeInteger(createdAt?.seconds) ||
-    !Number.isSafeInteger(createdAt?.nanoseconds)
-  ) {
+  if (!Number.isSafeInteger(createdAt?.seconds) || !Number.isSafeInteger(createdAt?.nanoseconds)) {
     throw new Error(`Media comment ${document.id} has no valid createdAt`);
   }
-  return Buffer.from(JSON.stringify({
-    v: 1,
-    ref: canonicalMediaAssetRef(ref),
-    seconds: createdAt.seconds,
-    nanoseconds: createdAt.nanoseconds,
-    id: document.id,
-  }), "utf8").toString("base64url");
+  return Buffer.from(
+    JSON.stringify({
+      v: 1,
+      ref: canonicalMediaAssetRef(ref),
+      seconds: createdAt.seconds,
+      nanoseconds: createdAt.nanoseconds,
+      id: document.id,
+    }),
+    "utf8",
+  ).toString("base64url");
 }
 
 function parseListMediaCommentsRequest(value) {
@@ -204,8 +197,12 @@ function parseListMediaCommentsRequest(value) {
   requireSchemaVersion(value.schemaVersion);
   const ref = parseFeedbackRef(value.ref);
   if (value.export !== undefined) {
-    if (!["open", "resolved", "mine", "mentions", "all"].includes(value.export) ||
-        value.cursor !== undefined || value.limit !== undefined || value.staff !== undefined) {
+    if (
+      !["open", "resolved", "mine", "mentions", "all"].includes(value.export) ||
+      value.cursor !== undefined ||
+      value.limit !== undefined ||
+      value.staff !== undefined
+    ) {
       throw new MediaFeedbackValidationError("A comment export needs a valid filter and no paging or staff fields");
     }
     return { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, export: value.export };
@@ -219,9 +216,7 @@ function parseListMediaCommentsRequest(value) {
   }
   const limit = value.limit === undefined ? MAX_COMMENT_PAGE_SIZE : value.limit;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_COMMENT_PAGE_SIZE) {
-    throw new MediaFeedbackValidationError(
-      `Limit must be a whole number from 1 through ${MAX_COMMENT_PAGE_SIZE}`,
-    );
+    throw new MediaFeedbackValidationError(`Limit must be a whole number from 1 through ${MAX_COMMENT_PAGE_SIZE}`);
   }
   return {
     schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION,
@@ -244,9 +239,12 @@ function parseCommentTime(value) {
   const start = value[startField];
   const end = value[endField] ?? null;
   if (
-    !Number.isSafeInteger(start) || start < 0 || start > max ||
+    !Number.isSafeInteger(start) ||
+    start < 0 ||
+    start > max ||
     (end !== null && (!Number.isSafeInteger(end) || end <= start || end > max)) ||
-    typeof value.fileVersion !== "string" || !/^[0-9a-f]{32}$/.test(value.fileVersion)
+    typeof value.fileVersion !== "string" ||
+    !/^[0-9a-f]{32}$/.test(value.fileVersion)
   ) {
     throw new MediaFeedbackValidationError("Comment time is invalid");
   }
@@ -256,11 +254,12 @@ function parseCommentTime(value) {
 // Mentions are account IDs. A repeated ID is refused, not merged, so nothing is dropped silently.
 function parseMentions(value) {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.length > MAX_COMMENT_MENTIONS ||
-      !value.every((uid) => typeof uid === "string" && STAFF_UID_PATTERN.test(uid))) {
-    throw new MediaFeedbackValidationError(
-      `Mentions must be a list of up to ${MAX_COMMENT_MENTIONS} staff accounts`,
-    );
+  if (
+    !Array.isArray(value) ||
+    value.length > MAX_COMMENT_MENTIONS ||
+    !value.every((uid) => typeof uid === "string" && STAFF_UID_PATTERN.test(uid))
+  ) {
+    throw new MediaFeedbackValidationError(`Mentions must be a list of up to ${MAX_COMMENT_MENTIONS} staff accounts`);
   }
   if (new Set(value).size !== value.length) {
     throw new MediaFeedbackValidationError("A staff member is mentioned more than once");
@@ -299,13 +298,10 @@ function parseMutateMediaCommentRequest(value) {
   };
   if (value.action === "create") {
     if (value.commentId !== undefined || value.baseVersion !== undefined) {
-      throw new MediaFeedbackValidationError(
-        "A new comment cannot include a comment id or base version",
-      );
+      throw new MediaFeedbackValidationError("A new comment cannot include a comment id or base version");
     }
     const parentId = value.parentId ?? null;
-    if (parentId !== null &&
-        (typeof parentId !== "string" || !DOCUMENT_ID_PATTERN.test(parentId))) {
+    if (parentId !== null && (typeof parentId !== "string" || !DOCUMENT_ID_PATTERN.test(parentId))) {
       throw new MediaFeedbackValidationError("Reply target is invalid");
     }
     // A reply uses the time of the first comment in its thread; it has no time of its own.
@@ -330,9 +326,7 @@ function parseMutateMediaCommentRequest(value) {
     throw new MediaFeedbackValidationError("Comment id is invalid");
   }
   if (!Number.isSafeInteger(value.baseVersion) || value.baseVersion < 1) {
-    throw new MediaFeedbackValidationError(
-      "Reload the media comment before changing it",
-    );
+    throw new MediaFeedbackValidationError("Reload the media comment before changing it");
   }
   if (value.action !== "edit") {
     if (value.text !== undefined || value.mentions !== undefined) {
@@ -403,12 +397,15 @@ function storedMediaReview(ref, value) {
 }
 
 function validAuthorName(value) {
-  return typeof value === "string" && value.trim().length > 0 &&
+  return (
+    typeof value === "string" &&
+    value.trim().length > 0 &&
     value.length <= 120 &&
     [...value].every((character) => {
       const code = character.charCodeAt(0);
       return code >= 32 && code !== 127;
-    });
+    })
+  );
 }
 
 function frameStartMs(frame, rateNum, rateDen) {
@@ -424,7 +421,7 @@ function commentFrameRate(web) {
   const d = web?.frameRateDenominator;
   const sourceN = web?.sourceFrameRateNumerator;
   const sourceD = web?.sourceFrameRateDenominator;
-  if (![n, d, sourceN, sourceD].every(value => Number.isSafeInteger(value) && value > 0)) return null;
+  if (![n, d, sourceN, sourceD].every((value) => Number.isSafeInteger(value) && value > 0)) return null;
   return n * sourceD === d * sourceN ? [n, d] : null;
 }
 
@@ -456,7 +453,9 @@ function timedCommentFields(asset, time) {
   const startMs = frames ? frameStartMs(time.startFrame, rateNum, rateDen) : time.startMs;
   // A frame range ends where its last frame ends.
   const endMs = frames
-    ? time.endFrame === null ? null : frameStartMs(time.endFrame + 1, rateNum, rateDen)
+    ? time.endFrame === null
+      ? null
+      : frameStartMs(time.endFrame + 1, rateNum, rateDen)
     : time.endMs;
   // Bounds come from the measured web copy; without its duration a time cannot be checked.
   if (typeof web?.durationSeconds !== "number") {
@@ -465,8 +464,11 @@ function timedCommentFields(asset, time) {
   const durationMs = Math.ceil(web.durationSeconds * 1000);
   // The last frame of a range must start before the end of the video.
   const lastStartMs = frames && time.endFrame !== null ? frameStartMs(time.endFrame, rateNum, rateDen) : null;
-  if (startMs >= durationMs || (lastStartMs !== null && lastStartMs >= durationMs) ||
-      (!frames && endMs !== null && endMs > durationMs)) {
+  if (
+    startMs >= durationMs ||
+    (lastStartMs !== null && lastStartMs >= durationMs) ||
+    (!frames && endMs !== null && endMs > durationMs)
+  ) {
     throw new MediaFeedbackValidationError("Comment time is past the end of this video");
   }
   return {
@@ -491,7 +493,8 @@ function storedCommentTime(id, value) {
     typeof value.sourceVersion !== "string" ||
     !value.sourceVersion ||
     value.sourceVersion.length > 1024 ||
-    !Number.isSafeInteger(value.startMs) || value.startMs < 0 ||
+    !Number.isSafeInteger(value.startMs) ||
+    value.startMs < 0 ||
     !nullableInteger(value.endMs, value.startMs + 1) ||
     !nullableInteger(value.rateNum, 1) ||
     !nullableInteger(value.rateDen, 1) ||
@@ -529,7 +532,8 @@ function storedThreadFields(id, value) {
     (resolvedAt === null) !== (resolvedBy === null) ||
     (resolvedAt !== null && !timestampIso(resolvedAt)) ||
     (resolvedBy !== null && (typeof resolvedBy !== "string" || !STAFF_UID_PATTERN.test(resolvedBy))) ||
-    !Number.isSafeInteger(replyCount) || replyCount < 0 ||
+    !Number.isSafeInteger(replyCount) ||
+    replyCount < 0 ||
     // A reply has no time, no replies, and no resolve state of its own.
     (parentId !== null && (value.startMs !== undefined || resolvedAt !== null || replyCount !== 0))
   ) {
@@ -612,24 +616,16 @@ function commentProjection(
     // The count stays private. A reader learns only whether any reply exists, so the client
     // does not offer Delete when replies sit on a page it has not loaded.
     hasReplies: parentId === null && (comment.replyCount ?? 0) > 0,
-    ...(comment.time
-      ? { time: { ...time, currentVersion: sourceVersion === currentSourceVersion } }
-      : {}),
+    ...(comment.time ? { time: { ...time, currentVersion: sourceVersion === currentSourceVersion } } : {}),
   };
 }
 
 function mediaReviewItems(firestore, uid) {
-  return firestore
-    .collection(MEDIA_REVIEWS_COLLECTION)
-    .doc(uid)
-    .collection(ITEMS_COLLECTION);
+  return firestore.collection(MEDIA_REVIEWS_COLLECTION).doc(uid).collection(ITEMS_COLLECTION);
 }
 
 function mediaComments(firestore, ref) {
-  return firestore
-    .collection(MEDIA_COMMENTS_COLLECTION)
-    .doc(mediaAssetRefDocumentId(ref))
-    .collection(ITEMS_COLLECTION);
+  return firestore.collection(MEDIA_COMMENTS_COLLECTION).doc(mediaAssetRefDocumentId(ref)).collection(ITEMS_COLLECTION);
 }
 
 function mediaCommentRequests(firestore, ref) {
@@ -640,22 +636,23 @@ function mediaCommentRequests(firestore, ref) {
 }
 
 function mediaCommentDocumentId(uid, requestId) {
-  return createHash("sha256")
-    .update(`${uid}\0${requestId}`, "utf8")
-    .digest("hex");
+  return createHash("sha256").update(`${uid}\0${requestId}`, "utf8").digest("hex");
 }
 
 // Optional parts join the fingerprint only when present, so a plain comment keeps the same
 // fingerprint it had before replies and mentions existed.
 function commentCreateFingerprint(ref, text, time = null, parentId = null, mentions = []) {
   return createHash("sha256")
-    .update(JSON.stringify({
-      ref: canonicalMediaAssetRef(ref),
-      text,
-      ...(time ? { time } : {}),
-      ...(parentId ? { parentId } : {}),
-      ...(mentions.length ? { mentions } : {}),
-    }), "utf8")
+    .update(
+      JSON.stringify({
+        ref: canonicalMediaAssetRef(ref),
+        text,
+        ...(time ? { time } : {}),
+        ...(parentId ? { parentId } : {}),
+        ...(mentions.length ? { mentions } : {}),
+      }),
+      "utf8",
+    )
     .digest("hex");
 }
 

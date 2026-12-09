@@ -20,8 +20,8 @@ function parseMetadataBounds(value, ErrorClass) {
     if (bound === undefined) continue;
     let valid;
     if (field.startsWith("updated")) {
-      const parsed = typeof bound === "string" && /^\d{4}-\d{2}-\d{2}$/.test(bound)
-        ? new Date(`${bound}T00:00:00Z`) : null;
+      const parsed =
+        typeof bound === "string" && /^\d{4}-\d{2}-\d{2}$/.test(bound) ? new Date(`${bound}T00:00:00Z`) : null;
       valid = parsed && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === bound;
     } else if (field === "aspect") {
       valid = ASPECTS.includes(bound);
@@ -32,12 +32,13 @@ function parseMetadataBounds(value, ErrorClass) {
     filters[field] = bound;
   }
   if (filters.updatedFrom > filters.updatedTo) throw new ErrorClass("Start date must be on or before end date");
-  if (filters.minDuration > filters.maxDuration) throw new ErrorClass("Minimum duration must be at most maximum duration");
+  if (filters.minDuration > filters.maxDuration)
+    throw new ErrorClass("Minimum duration must be at most maximum duration");
   return filters;
 }
 
 function hasMetadataBounds(query) {
-  return FIELDS.some(field => query[field] !== undefined);
+  return FIELDS.some((field) => query[field] !== undefined);
 }
 
 /**
@@ -53,9 +54,13 @@ function matchesMediaMetadata(query, { updatedAt, duration, width, height, metad
     if ((query.updatedFrom && day < query.updatedFrom) || (query.updatedTo && day > query.updatedTo)) return false;
   }
   if (query.minDuration !== undefined || query.maxDuration !== undefined) {
-    if (!Number.isFinite(duration) || duration <= 0 ||
-        (query.minDuration !== undefined && duration < query.minDuration) ||
-        (query.maxDuration !== undefined && duration > query.maxDuration)) return false;
+    if (
+      !Number.isFinite(duration) ||
+      duration <= 0 ||
+      (query.minDuration !== undefined && duration < query.minDuration) ||
+      (query.maxDuration !== undefined && duration > query.maxDuration)
+    )
+      return false;
   }
   if (query.aspect) {
     if (!Number.isSafeInteger(width) || width <= 0 || !Number.isSafeInteger(height) || height <= 0) return false;

@@ -12,10 +12,28 @@ const { verifyAppCheckUnlessAutomation } = require("./lib/automation-accounts");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { authorizeMediaSource } = require("./lib/media-sources");
 const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
-const { MAX_EDIT_REQUEST_BYTES, parseTranscriptEdit, applyTranscriptEdit,
-  parseTranscriptRequest, transcriptId, transcriptSummary, transcriptPage } = require("./lib/video-transcript-contract");
-const { TRANSCRIPT_JOBS, requestTranscript, getTranscriptJob, claimTranscript, saveTranscript,
-  assertTranscriptRevision, assertSameTranscriptOutputs, withTranscriptWriteLease, commitTranscriptEdit, migratePendingTranscriptToLocal, transcriptLogMetadata } = require("./lib/video-transcript-job");
+const {
+  MAX_EDIT_REQUEST_BYTES,
+  parseTranscriptEdit,
+  applyTranscriptEdit,
+  parseTranscriptRequest,
+  transcriptId,
+  transcriptSummary,
+  transcriptPage,
+} = require("./lib/video-transcript-contract");
+const {
+  TRANSCRIPT_JOBS,
+  requestTranscript,
+  getTranscriptJob,
+  claimTranscript,
+  saveTranscript,
+  assertTranscriptRevision,
+  assertSameTranscriptOutputs,
+  withTranscriptWriteLease,
+  commitTranscriptEdit,
+  migratePendingTranscriptToLocal,
+  transcriptLogMetadata,
+} = require("./lib/video-transcript-job");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { routePaidFallback } = require("./lib/video-transcript-paid-fallback");
@@ -36,15 +54,24 @@ const AUDIO_ARTIFACT = defineString("CMS_MEDIA_TRANSCRIPT_AUDIO_ARTIFACT_SHA256"
 
 function transcriptConfig() {
   const aws = runtimeAwsConfig();
-  return { ...aws, enabled: ENABLED.value() === "true", localEnabled: LOCAL_ENABLED.value() === "true",
-    fallbackEnabled: FALLBACK_ENABLED.value() === "true", bucket: aws.renditionBucket,
-    audioEnabled: AUDIO_ENABLED.value() === "true", audioFunctionArn: AUDIO_FUNCTION.value(),
+  return {
+    ...aws,
+    enabled: ENABLED.value() === "true",
+    localEnabled: LOCAL_ENABLED.value() === "true",
+    fallbackEnabled: FALLBACK_ENABLED.value() === "true",
+    bucket: aws.renditionBucket,
+    audioEnabled: AUDIO_ENABLED.value() === "true",
+    audioFunctionArn: AUDIO_FUNCTION.value(),
     audioArtifactSha256: AUDIO_ARTIFACT.value(),
     alignmentEnabled: ALIGNMENT_ENABLED.value() === "true",
     alignmentModelRepository: ALIGNMENT_MODEL_REPOSITORY.value(),
-    alignmentModelRevision: ALIGNMENT_MODEL_REVISION.value(), alignmentCacheSha256: ALIGNMENT_CACHE_SHA256.value(),
-    accountId: aws.renditionExpectedBucketOwner, source: runtimeRegistry().get("video-library"),
-    controlRoleArn: CONTROL_ROLE.value(), dataRoleArn: DATA_ROLE.value() };
+    alignmentModelRevision: ALIGNMENT_MODEL_REVISION.value(),
+    alignmentCacheSha256: ALIGNMENT_CACHE_SHA256.value(),
+    accountId: aws.renditionExpectedBucketOwner,
+    source: runtimeRegistry().get("video-library"),
+    controlRoleArn: CONTROL_ROLE.value(),
+    dataRoleArn: DATA_ROLE.value(),
+  };
 }
 
 function configured(config) {
@@ -57,10 +84,13 @@ function unavailable() {
 
 function requestPolicy(config) {
   const enabled = Boolean(config.enabled && configured(config));
-  return { enabled, localEnabled: Boolean(config.localEnabled),
+  return {
+    enabled,
+    localEnabled: Boolean(config.localEnabled),
     provider: config.localEnabled ? "local-whisper" : "elevenlabs",
     fallbackEnabled: Boolean(enabled && (!config.localEnabled || config.fallbackEnabled)),
-    paidFallbackProviders: ["elevenlabs", "amazon-transcribe"] };
+    paidFallbackProviders: ["elevenlabs", "amazon-transcribe"],
+  };
 }
 
 async function readCachedTranscript(args) {
@@ -68,7 +98,11 @@ async function readCachedTranscript(args) {
   if (operation === "download" && request.format === "vtt-draft" && job.provider !== "local") {
     throw Object.assign(new Error("Caption drafts require a local transcript"), { status: 409 });
   }
-  if (operation === "download" && !request.clipId && ["srt", "vtt", "vtt-draft", "tsv", "avid", "premiere"].includes(request.format)) {
+  if (
+    operation === "download" &&
+    !request.clipId &&
+    ["srt", "vtt", "vtt-draft", "tsv", "avid", "premiere"].includes(request.format)
+  ) {
     return withTranscriptWriteLease(args, () => readCachedTranscriptContent(args));
   }
   return readCachedTranscriptContent(args);
@@ -86,13 +120,17 @@ async function readCachedTranscriptContent({ operation, job, request, processor,
     const metadata = await transcriptLogMetadata({ firestore, source, request, job, renditionBucket });
     const current = await getTranscriptJob({ firestore, source, request, renditionBucket });
     assertSameTranscriptOutputs(current, job);
-    content = request.format === "tsv" ? await processor.downloadLog(job, metadata)
-      : request.format === "srt" ? await processor.downloadSrt(job)
-      : await processor.downloadNle(job, request, metadata);
+    content =
+      request.format === "tsv"
+        ? await processor.downloadLog(job, metadata)
+        : request.format === "srt"
+          ? await processor.downloadSrt(job)
+          : await processor.downloadNle(job, request, metadata);
   } else {
-    content = operation === "download"
-      ? await processor.download(job, request.format)
-      : transcriptPage(job, await processor.read(job), request.cursor);
+    content =
+      operation === "download"
+        ? await processor.download(job, request.format)
+        : transcriptPage(job, await processor.read(job), request.cursor);
   }
   // Recheck original/lifecycle after storage work, before releasing private data.
   const current = await getTranscriptJob({ firestore, source, request, renditionBucket });
@@ -100,8 +138,18 @@ async function readCachedTranscriptContent({ operation, job, request, processor,
   return operation === "download" ? content : { transcript: content, cached: true };
 }
 
-async function editCachedTranscript({ job, request, processor, firestore, source, actor, audit, renditionBucket,
-  assertBillingEnabledFn = assertBillingEnabled, log = logger }) {
+async function editCachedTranscript({
+  job,
+  request,
+  processor,
+  firestore,
+  source,
+  actor,
+  audit,
+  renditionBucket,
+  assertBillingEnabledFn = assertBillingEnabled,
+  log = logger,
+}) {
   assertTranscriptRevision(job, request.revision);
   if (request.reviewed === true) {
     const updated = await commitTranscriptEdit({ firestore, source, request, job, actor, audit, renditionBucket });
@@ -111,21 +159,35 @@ async function editCachedTranscript({ job, request, processor, firestore, source
     return { transcript: page, cached: true };
   }
   const content = applyTranscriptEdit(job, await processor.read(job), request);
-  try { await assertBillingEnabledFn(firestore); }
-  catch { throw Object.assign(new Error("Transcript editing is unavailable while billing is stopped"), { status: 503 }); }
+  try {
+    await assertBillingEnabledFn(firestore);
+  } catch {
+    throw Object.assign(new Error("Transcript editing is unavailable while billing is stopped"), { status: 503 });
+  }
   const editedOutputs = await processor.edit(job, content.segments, content.speakerNames);
   // S3 versions are private and unreferenced until this optimistic transaction wins.
   let updated;
   try {
-    updated = await commitTranscriptEdit({ firestore, source, request, job, editedOutputs,
-      speakerNames: content.speakerNames, speakerRoles: content.speakerRoles, actor, audit, renditionBucket });
+    updated = await commitTranscriptEdit({
+      firestore,
+      source,
+      request,
+      job,
+      editedOutputs,
+      speakerNames: content.speakerNames,
+      speakerRoles: content.speakerRoles,
+      actor,
+      audit,
+      renditionBucket,
+    });
   } catch (error) {
     try {
       // A lost commit response can report failure after the transaction wins.
       // Read its stored pointers before deleting any provisional version.
       const current = (await firestore.collection(TRANSCRIPT_JOBS).doc(job.id).get()).data();
-      const unused = Object.fromEntries(Object.entries(editedOutputs)
-        .filter(([format, version]) => current?.editedOutputs?.[format] !== version));
+      const unused = Object.fromEntries(
+        Object.entries(editedOutputs).filter(([format, version]) => current?.editedOutputs?.[format] !== version),
+      );
       await processor.discardEdit(job, unused);
       if (Object.keys(unused).length === 0 && job.editedOutputs) {
         await processor.retireEdit(job, job.editedOutputs);
@@ -146,7 +208,8 @@ function createTranscriptHandler(operation, dependencies = {}) {
   const registry = dependencies.registryFn ?? runtimeRegistry;
   const configFn = dependencies.configFn ?? transcriptConfig;
   let defaultProcessor;
-  const processor = (config) => dependencies.processor ?? (defaultProcessor ??= createVideoTranscriptProcessor(config, { firestore }));
+  const processor = (config) =>
+    dependencies.processor ?? (defaultProcessor ??= createVideoTranscriptProcessor(config, { firestore }));
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -157,29 +220,58 @@ function createTranscriptHandler(operation, dependencies = {}) {
       if (operation !== "get") await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
       const actor = await (dependencies.requirePrincipalFn ?? requirePrincipal)(req);
       if (operation === "get") await verifyAppCheckUnlessAutomation(req, actor, { firestore, verifyAppCheckFn });
-      let request = operation === "edit" ? parseTranscriptEdit(req.body)
-        : parseTranscriptRequest(req.body, { read: operation === "get", download: operation === "download" });
+      let request =
+        operation === "edit"
+          ? parseTranscriptEdit(req.body)
+          : parseTranscriptRequest(req.body, { read: operation === "get", download: operation === "download" });
       const source = registry().get(request.sourceId);
-      await (dependencies.authorizeFn ?? authorizeMediaSource)({ firestore, actor, source,
-        operation: ["request", "edit"].includes(operation) ? "transcript" : "browse" });
+      await (dependencies.authorizeFn ?? authorizeMediaSource)({
+        firestore,
+        actor,
+        source,
+        operation: ["request", "edit"].includes(operation) ? "transcript" : "browse",
+      });
       let job;
       let cached = true;
       if (operation === "request") {
         const config = configFn();
         if (!config.enabled || !configured(config)) throw unavailable();
-        if (request.provider === "amazon-transcribe" && config.localEnabled && !config.fallbackEnabled) throw unavailable();
-        ({ job, cached } = await requestTranscript({ firestore, source, request, actor, audit: dependencies.audit,
-          localEnabled: config.localEnabled, paidFallbackEnabled: true }));
+        if (request.provider === "amazon-transcribe" && config.localEnabled && !config.fallbackEnabled)
+          throw unavailable();
+        ({ job, cached } = await requestTranscript({
+          firestore,
+          source,
+          request,
+          actor,
+          audit: dependencies.audit,
+          localEnabled: config.localEnabled,
+          paidFallbackEnabled: true,
+        }));
       } else {
         job = await getTranscriptJob({ firestore, source, request, renditionBucket: configFn().bucket });
         if (operation === "edit" && job && !request.transcriptId) {
-          const legacyId = transcriptId({ sourceId: job.sourceId, objectKey: job.sourceObjectKey,
-            objectVersionId: job.sourceObjectVersionId, sizeBytes: job.sourceSizeBytes }, source.bucket, request);
-          const legacy = await getTranscriptJob({ firestore, source, request: { ...request, transcriptId: legacyId }, renditionBucket: configFn().bucket });
-          if (legacy?.id !== job.id) throw Object.assign(new Error("Transcript changed. Reload the transcript before saving"), { status: 409 });
+          const legacyId = transcriptId(
+            {
+              sourceId: job.sourceId,
+              objectKey: job.sourceObjectKey,
+              objectVersionId: job.sourceObjectVersionId,
+              sizeBytes: job.sourceSizeBytes,
+            },
+            source.bucket,
+            request,
+          );
+          const legacy = await getTranscriptJob({
+            firestore,
+            source,
+            request: { ...request, transcriptId: legacyId },
+            renditionBucket: configFn().bucket,
+          });
+          if (legacy?.id !== job.id)
+            throw Object.assign(new Error("Transcript changed. Reload the transcript before saving"), { status: 409 });
         }
         if (operation === "edit" && job) request = { ...request, transcriptId: job.id };
-        if (job?.provider === "elevenlabs" && request.transcriptId !== job.id) request = { ...request, transcriptId: job.id };
+        if (job?.provider === "elevenlabs" && request.transcriptId !== job.id)
+          request = { ...request, transcriptId: job.id };
       }
       if (["download", "edit"].includes(operation) && job?.phase !== "ready") {
         throw Object.assign(new Error("Transcript is not ready"), { status: 409 });
@@ -187,18 +279,38 @@ function createTranscriptHandler(operation, dependencies = {}) {
       if (operation !== "request" && job?.phase === "ready") {
         const config = configFn();
         if (!configured(config)) throw unavailable();
-        const args = { operation, job, request, processor: processor(config), firestore, source, actor,
-          renditionBucket: config.bucket, audit: dependencies.audit, assertBillingEnabledFn: dependencies.assertBillingEnabledFn,
-          log: dependencies.log ?? logger };
-        const content = operation === "edit" ? await withTranscriptWriteLease(args, () => editCachedTranscript(args)) : await readCachedTranscript(args);
+        const args = {
+          operation,
+          job,
+          request,
+          processor: processor(config),
+          firestore,
+          source,
+          actor,
+          renditionBucket: config.bucket,
+          audit: dependencies.audit,
+          assertBillingEnabledFn: dependencies.assertBillingEnabledFn,
+          log: dependencies.log ?? logger,
+        };
+        const content =
+          operation === "edit"
+            ? await withTranscriptWriteLease(args, () => editCachedTranscript(args))
+            : await readCachedTranscript(args);
         return res.status(200).json({ success: true, ...content, requestPolicy: requestPolicy(config) });
       }
-      return res.status(200).json({ success: true, transcript: transcriptSummary(job), cached: Boolean(job && cached), requestPolicy: requestPolicy(configFn()) });
+      return res.status(200).json({
+        success: true,
+        transcript: transcriptSummary(job),
+        cached: Boolean(job && cached),
+        requestPolicy: requestPolicy(configFn()),
+      });
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : 500;
       // Provider errors can contain signed URLs or private transcript text.
       if (status >= 500) (dependencies.log ?? logger).warn("Video transcript request failed", { operation, status });
-      return res.status(status).json({ error: status < 500 || status === 503 ? error.message : "Video transcript request failed" });
+      return res
+        .status(status)
+        .json({ error: status < 500 || status === 503 ? error.message : "Video transcript request failed" });
     }
   };
 }
@@ -221,7 +333,13 @@ async function releaseTranscriptSweep(firestore, sweep, after) {
   });
 }
 
-async function processTranscriptTick({ firestore = db, config = transcriptConfig(), processor, now = Date.now, paidFallback } = {}) {
+async function processTranscriptTick({
+  firestore = db,
+  config = transcriptConfig(),
+  processor,
+  now = Date.now,
+  paidFallback,
+} = {}) {
   if (!config.enabled) return { enabled: false };
   if (!configured(config)) throw new Error("transcript_configuration_incomplete");
   // A minute with no active job takes no lease: alignment preparation and audio cleanup only read when they find
@@ -247,22 +365,45 @@ async function processTranscriptTick({ firestore = db, config = transcriptConfig
       const provider = snapshot.data().provider;
       if (provider !== undefined && !["local", "amazon-transcribe"].includes(provider)) continue;
       try {
-        await migratePendingTranscriptToLocal({ firestore, ref: snapshot.ref, source: config.source,
-          enabled: config.localEnabled, now: now() });
-        if (!await routeLocalFallback({ firestore, ref: snapshot.ref, source: config.source,
-          fallbackEnabled: config.fallbackEnabled, audioRequired: config.audioEnabled, now: now() })) continue;
+        await migratePendingTranscriptToLocal({
+          firestore,
+          ref: snapshot.ref,
+          source: config.source,
+          enabled: config.localEnabled,
+          now: now(),
+        });
+        if (
+          !(await routeLocalFallback({
+            firestore,
+            ref: snapshot.ref,
+            source: config.source,
+            fallbackEnabled: config.fallbackEnabled,
+            audioRequired: config.audioEnabled,
+            now: now(),
+          }))
+        )
+          continue;
         if (snapshot.data().processingPolicy === PAID_FALLBACK_POLICY) {
           // Load after module initialization: the existing admission handler also
           // reads transcriptConfig, but the scheduler never creates an HTTP call.
           const byok = paidFallback ?? require("./video-transcript-byok");
-          if (!await routePaidFallback({ firestore, ref: snapshot.ref, source: config.source,
-            settings: { ...byok.config(), amazonFallbackEnabled: !config.localEnabled || config.fallbackEnabled },
-            admit: byok.admit, now: now() })) continue;
+          if (
+            !(await routePaidFallback({
+              firestore,
+              ref: snapshot.ref,
+              source: config.source,
+              settings: { ...byok.config(), amazonFallbackEnabled: !config.localEnabled || config.fallbackEnabled },
+              admit: byok.admit,
+              now: now(),
+            }))
+          )
+            continue;
         }
         candidates.push(snapshot);
       } catch (error) {
         logger.warn("Video transcript routing failed", {
-          jobId: snapshot.id, status: Number.isInteger(error?.status) ? error.status : null,
+          jobId: snapshot.id,
+          status: Number.isInteger(error?.status) ? error.status : null,
         });
       }
     }
@@ -296,9 +437,16 @@ async function processTranscriptTick({ firestore = db, config = transcriptConfig
           return { enabled: true, jobId: job.id, phase: "failed" };
         }
         const failures = (job.failures ?? 0) + 1;
-        await save({ failures, ...(failures >= 5 ? {
-          active: false, phase: "needs_reconciliation", errorCode: "processing_failed",
-        } : {}) });
+        await save({
+          failures,
+          ...(failures >= 5
+            ? {
+                active: false,
+                phase: "needs_reconciliation",
+                errorCode: "processing_failed",
+              }
+            : {}),
+        });
         logger.warn("Video transcript step failed", { jobId: job.id, phase: job.phase, failures });
       } finally {
         await save({ leaseUntil: 0 });
@@ -320,9 +468,29 @@ const cmsGetVideoTranscript = cmsOnRequest(options, createTranscriptHandler("get
 const cmsCreateVideoTranscriptRead = cmsOnRequest(options, createTranscriptHandler("download"));
 const cmsSaveVideoTranscript = cmsOnRequest(options, createTranscriptHandler("edit"));
 const { READ_SECRETS, WRITE_SECRETS } = require("./lib/private-video-runtime");
-const onVideoTranscriptTick = onSchedule({ schedule: "every 1 minutes", region: "us-central1",
-  timeoutSeconds: 240, memory: "256MiB", maxInstances: 1, concurrency: 1,
-  serviceAccount: FUNCTION_SERVICE_ACCOUNT, secrets: [...READ_SECRETS, ...WRITE_SECRETS] }, async () => { await processTranscriptTick(); });
+const onVideoTranscriptTick = onSchedule(
+  {
+    schedule: "every 1 minutes",
+    region: "us-central1",
+    timeoutSeconds: 240,
+    memory: "256MiB",
+    maxInstances: 1,
+    concurrency: 1,
+    serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+    secrets: [...READ_SECRETS, ...WRITE_SECRETS],
+  },
+  async () => {
+    await processTranscriptTick();
+  },
+);
 
-module.exports = { cmsRequestVideoTranscript, cmsGetVideoTranscript, cmsCreateVideoTranscriptRead, cmsSaveVideoTranscript,
-  onVideoTranscriptTick, createTranscriptHandler, processTranscriptTick, transcriptConfig };
+module.exports = {
+  cmsRequestVideoTranscript,
+  cmsGetVideoTranscript,
+  cmsCreateVideoTranscriptRead,
+  cmsSaveVideoTranscript,
+  onVideoTranscriptTick,
+  createTranscriptHandler,
+  processTranscriptTick,
+  transcriptConfig,
+};

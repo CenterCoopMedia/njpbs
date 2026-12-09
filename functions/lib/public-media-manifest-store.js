@@ -13,10 +13,7 @@ const {
   projectPublicBuildReadiness,
   timestampMillis,
 } = require("./public-deployment");
-const {
-  publicBuildBatchRef,
-  publicDeploymentRef,
-} = require("./public-deployment-coordinator");
+const { publicBuildBatchRef, publicDeploymentRef } = require("./public-deployment-coordinator");
 const {
   MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES,
   MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK,
@@ -75,25 +72,21 @@ function plainObject(value) {
 }
 
 function hasExactFields(value, fields) {
-  return plainObject(value) &&
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function assertFirestore(firestore) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     stateError("firestore is required");
   }
 }
 
 function publicMediaManifestRef(firestore, buildBatchId) {
-  return publicBuildBatchRef(firestore, buildBatchId)
-    .collection("manifests")
-    .doc("publicMedia");
+  return publicBuildBatchRef(firestore, buildBatchId).collection("manifests").doc("publicMedia");
 }
 
 function chunkDocumentId(index) {
@@ -104,15 +97,11 @@ function chunkDocumentId(index) {
 }
 
 function publicMediaManifestChunkRef(firestore, buildBatchId, index) {
-  return publicMediaManifestRef(firestore, buildBatchId)
-    .collection("chunks")
-    .doc(chunkDocumentId(index));
+  return publicMediaManifestRef(firestore, buildBatchId).collection("chunks").doc(chunkDocumentId(index));
 }
 
 function publicMediaManifestVerificationRef(firestore, buildBatchId) {
-  return publicMediaManifestRef(firestore, buildBatchId)
-    .collection("verifications")
-    .doc("complete");
+  return publicMediaManifestRef(firestore, buildBatchId).collection("verifications").doc("complete");
 }
 
 function publicMediaUsageRef(firestore, owner, generation) {
@@ -133,8 +122,7 @@ function headerFromManifest(manifest, cutoffAt, chunks) {
     cutoffAt,
     coverage: manifest.coverage.map((entry) => ({ ...entry })),
     ownerCount: manifest.ownerCount,
-    maxOwnerWritesPerChunk:
-      MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK,
+    maxOwnerWritesPerChunk: MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK,
     maxChunkBytes: MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES,
     maxVerificationBytes: MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_BYTES,
     chunkCount: chunks.length,
@@ -165,10 +153,7 @@ function assertHeader(value, expected) {
 }
 
 function assertChunkReceipt(value, expected) {
-  if (
-    !hasExactFields(value, CHUNK_FIELDS) ||
-    !isDeepStrictEqual(value, expected)
-  ) {
+  if (!hasExactFields(value, CHUNK_FIELDS) || !isDeepStrictEqual(value, expected)) {
     stateError("The public media manifest chunk conflicts with the manifest");
   }
   return value;
@@ -189,12 +174,7 @@ function assertVerification(value, expected) {
   if (
     !hasExactFields(value, VERIFICATION_FIELDS) ||
     timestampMillis(value.verifiedAt) === null ||
-    !isDeepStrictEqual(
-      Object.fromEntries(
-        Object.entries(value).filter(([field]) => field !== "verifiedAt"),
-      ),
-      expected,
-    )
+    !isDeepStrictEqual(Object.fromEntries(Object.entries(value).filter(([field]) => field !== "verifiedAt")), expected)
   ) {
     stateError("The public media manifest verification conflicts with the manifest");
   }
@@ -223,10 +203,7 @@ async function stageHeader({ firestore, manifest, chunks }) {
     if (!batchSnapshot.exists) {
       stateError("The public deployment reservation does not exist");
     }
-    const reservation = projectPublicBuildReservation(
-      batchSnapshot.data(),
-      manifest.buildBatchId,
-    );
+    const reservation = projectPublicBuildReservation(batchSnapshot.data(), manifest.buildBatchId);
     const expected = headerDocument(manifest, reservation, chunks);
     if (manifestSnapshot.exists) {
       assertHeader(manifestSnapshot.data(), expected);
@@ -244,27 +221,12 @@ function assertDeployedUsage(value, expected) {
   return value;
 }
 
-async function stageChunk({
-  firestore,
-  manifest,
-  chunks,
-  chunk,
-  ownerDocuments,
-}) {
+async function stageChunk({ firestore, manifest, chunks, chunk, ownerDocuments }) {
   const headerRef = publicMediaManifestRef(firestore, manifest.buildBatchId);
-  const receiptRef = publicMediaManifestChunkRef(
-    firestore,
-    manifest.buildBatchId,
-    chunk.index,
-  );
-  const ownerRefs = chunk.owners.map((owner) =>
-    publicMediaUsageRef(firestore, owner, manifest.generation));
+  const receiptRef = publicMediaManifestChunkRef(firestore, manifest.buildBatchId, chunk.index);
+  const ownerRefs = chunk.owners.map((owner) => publicMediaUsageRef(firestore, owner, manifest.generation));
   const expectedReceipt = publicMediaManifestChunkReceipt(manifest, chunk);
-  const expectedHeader = headerFromManifest(
-    manifest,
-    manifest.cutoffAt,
-    chunks,
-  );
+  const expectedHeader = headerFromManifest(manifest, manifest.cutoffAt, chunks);
 
   await firestore.runTransaction(async (transaction) => {
     const headerSnapshot = await transaction.get(headerRef);
@@ -297,33 +259,19 @@ async function stageChunk({
 async function assertStoredManifest({ firestore, manifest, chunks }) {
   const batchRef = publicBuildBatchRef(firestore, manifest.buildBatchId);
   const headerRef = publicMediaManifestRef(firestore, manifest.buildBatchId);
-  const [batchSnapshot, headerSnapshot] = await Promise.all([
-    batchRef.get(),
-    headerRef.get(),
-  ]);
+  const [batchSnapshot, headerSnapshot] = await Promise.all([batchRef.get(), headerRef.get()]);
   if (!batchSnapshot.exists || !headerSnapshot.exists) {
     stateError("The staged public media manifest is incomplete");
   }
-  const reservation = projectPublicBuildReservation(
-    batchSnapshot.data(),
-    manifest.buildBatchId,
-  );
+  const reservation = projectPublicBuildReservation(batchSnapshot.data(), manifest.buildBatchId);
   assertPublicMediaManifest(manifest, reservation);
-  assertHeader(
-    headerSnapshot.data(),
-    headerDocument(manifest, reservation, chunks),
-  );
+  assertHeader(headerSnapshot.data(), headerDocument(manifest, reservation, chunks));
 
   const deployedDocuments = publicMediaDeployedUsageDocuments(manifest);
   let ownerOffset = 0;
   for (const chunk of chunks) {
-    const receiptRef = publicMediaManifestChunkRef(
-      firestore,
-      manifest.buildBatchId,
-      chunk.index,
-    );
-    const ownerRefs = chunk.owners.map((owner) =>
-      publicMediaUsageRef(firestore, owner, manifest.generation));
+    const receiptRef = publicMediaManifestChunkRef(firestore, manifest.buildBatchId, chunk.index);
+    const ownerRefs = chunk.owners.map((owner) => publicMediaUsageRef(firestore, owner, manifest.generation));
     const [receiptSnapshot, ownerSnapshots] = await Promise.all([
       receiptRef.get(),
       firestoreGetAll(firestore, ownerRefs),
@@ -331,18 +279,12 @@ async function assertStoredManifest({ firestore, manifest, chunks }) {
     if (!receiptSnapshot.exists) {
       stateError("The staged public media manifest is incomplete");
     }
-    assertChunkReceipt(
-      receiptSnapshot.data(),
-      publicMediaManifestChunkReceipt(manifest, chunk),
-    );
+    assertChunkReceipt(receiptSnapshot.data(), publicMediaManifestChunkReceipt(manifest, chunk));
     for (const [index, ownerSnapshot] of ownerSnapshots.entries()) {
       if (!ownerSnapshot.exists) {
         stateError("The deployed media usage conflicts with the manifest");
       }
-      assertDeployedUsage(
-        ownerSnapshot.data(),
-        deployedDocuments[ownerOffset + index],
-      );
+      assertDeployedUsage(ownerSnapshot.data(), deployedDocuments[ownerOffset + index]);
     }
     ownerOffset += chunk.ownerCount;
   }
@@ -360,45 +302,26 @@ async function verifyStagedPublicMediaManifest({ firestore, manifest }) {
   await assertStoredManifest({ firestore, manifest, chunks });
   const batchRef = publicBuildBatchRef(firestore, manifest.buildBatchId);
   const headerRef = publicMediaManifestRef(firestore, manifest.buildBatchId);
-  const chunkRefs = chunks.map((chunk) => publicMediaManifestChunkRef(
-    firestore,
-    manifest.buildBatchId,
-    chunk.index,
-  ));
-  const completeRef = publicMediaManifestVerificationRef(
-    firestore,
-    manifest.buildBatchId,
-  );
+  const chunkRefs = chunks.map((chunk) => publicMediaManifestChunkRef(firestore, manifest.buildBatchId, chunk.index));
+  const completeRef = publicMediaManifestVerificationRef(firestore, manifest.buildBatchId);
   const expectedVerification = verificationProjection(manifest, chunks);
 
   const idempotent = await firestore.runTransaction(async (transaction) => {
-    const snapshots = await transactionGetAll(
-      transaction,
-      [batchRef, headerRef, ...chunkRefs, completeRef],
-    );
+    const snapshots = await transactionGetAll(transaction, [batchRef, headerRef, ...chunkRefs, completeRef]);
     const [batchSnapshot, headerSnapshot, ...rest] = snapshots;
     const completeSnapshot = rest.pop();
     const chunkSnapshots = rest;
     if (!batchSnapshot.exists || !headerSnapshot.exists) {
       stateError("The staged public media manifest is incomplete");
     }
-    const reservation = projectPublicBuildReservation(
-      batchSnapshot.data(),
-      manifest.buildBatchId,
-    );
+    const reservation = projectPublicBuildReservation(batchSnapshot.data(), manifest.buildBatchId);
     assertPublicMediaManifest(manifest, reservation);
-    assertHeader(
-      headerSnapshot.data(),
-      headerDocument(manifest, reservation, chunks),
-    );
+    assertHeader(headerSnapshot.data(), headerDocument(manifest, reservation, chunks));
     for (const [index, snapshot] of chunkSnapshots.entries()) {
       if (!snapshot.exists) {
         stateError("The staged public media manifest is incomplete");
       }
-      assertChunkReceipt(
-        snapshot.data(),
-        publicMediaManifestChunkReceipt(manifest, chunks[index]),
-      );
+      assertChunkReceipt(snapshot.data(), publicMediaManifestChunkReceipt(manifest, chunks[index]));
     }
     if (completeSnapshot.exists) {
       assertVerification(completeSnapshot.data(), expectedVerification);
@@ -415,10 +338,7 @@ async function verifyStagedPublicMediaManifest({ firestore, manifest }) {
   if (!verificationSnapshot.exists) {
     stateError("The public media manifest verification was not persisted");
   }
-  const verification = assertVerification(
-    verificationSnapshot.data(),
-    expectedVerification,
-  );
+  const verification = assertVerification(verificationSnapshot.data(), expectedVerification);
   return { idempotent, verification };
 }
 
@@ -437,10 +357,7 @@ async function stagePublicMediaManifest({ firestore, manifest }) {
       manifest,
       chunks,
       chunk,
-      ownerDocuments: deployedDocuments.slice(
-        ownerOffset,
-        ownerOffset + chunk.ownerCount,
-      ),
+      ownerDocuments: deployedDocuments.slice(ownerOffset, ownerOffset + chunk.ownerCount),
     });
     ownerOffset += chunk.ownerCount;
   }
@@ -454,53 +371,33 @@ async function markPublicMediaManifestReady({ firestore, manifest }) {
   const pointerRef = publicDeploymentRef(firestore);
   const batchRef = publicBuildBatchRef(firestore, manifest.buildBatchId);
   const headerRef = publicMediaManifestRef(firestore, manifest.buildBatchId);
-  const completeRef = publicMediaManifestVerificationRef(
-    firestore,
-    manifest.buildBatchId,
-  );
+  const completeRef = publicMediaManifestVerificationRef(firestore, manifest.buildBatchId);
   const expectedVerification = verificationProjection(manifest, chunks);
 
   const idempotent = await firestore.runTransaction(async (transaction) => {
-    const [pointerSnapshot, batchSnapshot, headerSnapshot, completeSnapshot] =
-      await transactionGetAll(
-        transaction,
-        [pointerRef, batchRef, headerRef, completeRef],
-      );
-    if (
-      !pointerSnapshot.exists ||
-      !batchSnapshot.exists ||
-      !headerSnapshot.exists ||
-      !completeSnapshot.exists
-    ) {
+    const [pointerSnapshot, batchSnapshot, headerSnapshot, completeSnapshot] = await transactionGetAll(transaction, [
+      pointerRef,
+      batchRef,
+      headerRef,
+      completeRef,
+    ]);
+    if (!pointerSnapshot.exists || !batchSnapshot.exists || !headerSnapshot.exists || !completeSnapshot.exists) {
       stateError("The staged public media manifest is incomplete");
     }
 
     const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
     const storedBatch = batchSnapshot.data();
-    const reservation = projectPublicBuildReservation(
-      storedBatch,
-      manifest.buildBatchId,
-    );
+    const reservation = projectPublicBuildReservation(storedBatch, manifest.buildBatchId);
     assertPublicMediaManifest(manifest, reservation);
-    assertHeader(
-      headerSnapshot.data(),
-      headerDocument(manifest, reservation, chunks),
-    );
+    assertHeader(headerSnapshot.data(), headerDocument(manifest, reservation, chunks));
     assertVerification(completeSnapshot.data(), expectedVerification);
 
     if (storedBatch.status !== "reserved") {
-      const batch = assertPublicDeploymentLeaseBatch(
-        storedBatch,
-        manifest.buildBatchId,
-      );
-      if (
-        batch.status === "ready" &&
-        batch.generation > pointer.newestEligibleGeneration
-      ) {
+      const batch = assertPublicDeploymentLeaseBatch(storedBatch, manifest.buildBatchId);
+      if (batch.status === "ready" && batch.generation > pointer.newestEligibleGeneration) {
         if (
           batch.generation > pointer.lastReservedGeneration ||
-          ((pointer.state === "deploying" ||
-            pointer.state === "reconciling") &&
+          ((pointer.state === "deploying" || pointer.state === "reconciling") &&
             pointer.candidateGeneration === batch.generation)
         ) {
           stateError("The public deployment readiness state is invalid");
@@ -511,10 +408,7 @@ async function markPublicMediaManifestReady({ firestore, manifest }) {
       return true;
     }
 
-    const batch = assertPublicDeploymentReservedBatch(
-      storedBatch,
-      manifest.buildBatchId,
-    );
+    const batch = assertPublicDeploymentReservedBatch(storedBatch, manifest.buildBatchId);
     if (
       batch.generation > pointer.lastReservedGeneration ||
       batch.generation <= pointer.activeGeneration ||
@@ -539,10 +433,7 @@ async function markPublicMediaManifestReady({ firestore, manifest }) {
   }
   return {
     idempotent,
-    readiness: projectPublicBuildReadiness(
-      batchSnapshot.data(),
-      manifest.buildBatchId,
-    ),
+    readiness: projectPublicBuildReadiness(batchSnapshot.data(), manifest.buildBatchId),
   };
 }
 

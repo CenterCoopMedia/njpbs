@@ -7,9 +7,10 @@ defineString("CMS_PUBLISH_GITHUB_APP_ID", { default: "" });
 const configuredAppId = (process.env.CMS_PUBLISH_GITHUB_APP_ID ?? "").trim();
 
 const development = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
-const publisherAppSecrets = development || process.env.PLUGIN_INTAKE_DISPATCH_ENABLED === "true"
-  ? [defineSecret("CMS_DEV_PUBLISH_APP_ID"), defineSecret("CMS_DEV_PUBLISH_APP_PRIVATE_KEY")]
-  : [];
+const publisherAppSecrets =
+  development || process.env.PLUGIN_INTAKE_DISPATCH_ENABLED === "true"
+    ? [defineSecret("CMS_DEV_PUBLISH_APP_ID"), defineSecret("CMS_DEV_PUBLISH_APP_PRIVATE_KEY")]
+    : [];
 const publishSecretBindings = development ? publisherAppSecrets : [];
 
 function readDevAppCredentials() {

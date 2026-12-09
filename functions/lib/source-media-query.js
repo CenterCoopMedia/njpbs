@@ -1,7 +1,8 @@
 "use strict";
 
 function sourceMediaQuery(firestore, sourceId, request, documentIdField) {
-  let query = firestore.collection("mediaSourceAssets")
+  let query = firestore
+    .collection("mediaSourceAssets")
     .where("sourceId", "==", sourceId)
     .where("lifecycle", "==", "active");
   if (request.tag) query = query.where("tags", "array-contains", request.tag);

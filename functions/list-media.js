@@ -19,10 +19,7 @@ const { hasCapability } = require("./lib/rbac");
 const { isAudioReadAdmitted, mayUseMedia } = require("./lib/media-access");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { runtimeRegistry } = require("./lib/media-source-runtime");
-const {
-  JsonRequestError,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const {
   DEFAULT_MEDIA_KINDS,
   MAX_MEDIA_LIBRARY_PAGE_SIZE,
@@ -41,22 +38,16 @@ const {
 const { MAX_FAVORITE_PROJECTION_REFS, readFavoriteProjection } = require("./lib/media-favorites");
 const { readIndexedMedia } = require("./lib/media-discovery-query");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
-const {
-  MEDIA_CATEGORIES_COLLECTION,
-  parseMediaCategoryDefinition,
-} = require("./lib/media-categories");
+const { MEDIA_CATEGORIES_COLLECTION, parseMediaCategoryDefinition } = require("./lib/media-categories");
 
 const MAX_MEDIA_SCAN = MAX_MEDIA_LIBRARY_PAGE_SIZE;
 // Keep the legacy cap above for upload admission and recycle-bin callers.
 const MEDIA_SCAN_BATCH_SIZE = 300;
 const MAX_MEDIA_JSON_BYTES = 16 * 1024;
 const FORBIDDEN_MESSAGE = "You do not have permission to list media.";
-const PROFILE_PHOTO_SCOPE_MESSAGE =
-  "Profile photo browsing is limited to your own staff profile images.";
-const COUNTS_FLAG_MESSAGE =
-  "counts must be true and cannot be combined with assetIds or profilePhotoScope";
-const FAVORITES_FLAG_MESSAGE =
-  "favorites must be true and cannot be combined with profile photo scope.";
+const PROFILE_PHOTO_SCOPE_MESSAGE = "Profile photo browsing is limited to your own staff profile images.";
+const COUNTS_FLAG_MESSAGE = "counts must be true and cannot be combined with assetIds or profilePhotoScope";
+const FAVORITES_FLAG_MESSAGE = "favorites must be true and cannot be combined with profile photo scope.";
 const SUMMARY_FIELDS = Object.freeze([
   "name",
   "originalName",
@@ -105,12 +96,17 @@ function setPrivateNoStore(res) {
   res.set("Cache-Control", "private, no-store");
 }
 
-async function scanMediaSummaries(query, {
-  batchSize = MEDIA_SCAN_BATCH_SIZE,
-  maxAssets = MAX_ACTIVE_MEDIA_SCAN,
-} = {}) {
+async function scanMediaSummaries(
+  query,
+  { batchSize = MEDIA_SCAN_BATCH_SIZE, maxAssets = MAX_ACTIVE_MEDIA_SCAN } = {},
+) {
   // Refuse an oversized library using index entries before loading its summaries.
-  const count = (await query.limit(maxAssets + 1).count().get()).data().count;
+  const count = (
+    await query
+      .limit(maxAssets + 1)
+      .count()
+      .get()
+  ).data().count;
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid media count");
   if (count > maxAssets) return { overflow: true, records: [] };
   const records = [];
@@ -133,16 +129,19 @@ async function scanMediaSummaries(query, {
 }
 
 async function readMediaAssetSummaries(firestore, scanOptions) {
-  return scanMediaSummaries(firestore
-    .collection("media_assets")
-    .where("lifecycle", "==", "active"), scanOptions);
+  return scanMediaSummaries(firestore.collection("media_assets").where("lifecycle", "==", "active"), scanOptions);
 }
 
 async function readMediaCorpusPage(firestore, request) {
   const active = firestore.collection("media_assets").where("lifecycle", "==", "active");
   // This global gate cannot be bypassed by changing a cursor. Aggregation reads index
   // entries only and honors the limit; never expose the count in the response.
-  const count = (await active.limit(MAX_ACTIVE_MEDIA_SCAN + 1).count().get()).data().count;
+  const count = (
+    await active
+      .limit(MAX_ACTIVE_MEDIA_SCAN + 1)
+      .count()
+      .get()
+  ).data().count;
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid media count");
   if (count > MAX_ACTIVE_MEDIA_SCAN) throw new ListMediaRejection(503, INDEX_REQUIRED_MESSAGE);
   let query = active.orderBy(FieldPath.documentId()).select(...SUMMARY_FIELDS);
@@ -150,7 +149,7 @@ async function readMediaCorpusPage(firestore, request) {
   const snapshot = await query.limit(request.limit + 1).get();
   const documents = snapshot.docs.slice(0, request.limit);
   return {
-    records: documents.flatMap(document => {
+    records: documents.flatMap((document) => {
       const summary = mediaAssetSummary(document.id, document.data());
       // The related-results corpus serves the Images tab, which never lists audio.
       return summary && DEFAULT_MEDIA_KINDS.includes(summary.kind) ? [summary] : [];
@@ -165,9 +164,7 @@ async function readMediaAssetSummariesByIds(firestore, assetIds) {
   const mediaAssets = firestore.collection("media_assets");
   if (typeof firestore.getAll === "function") {
     try {
-      const snapshots = await firestore.getAll(
-        ...assetIds.map((assetId) => mediaAssets.doc(assetId)),
-      );
+      const snapshots = await firestore.getAll(...assetIds.map((assetId) => mediaAssets.doc(assetId)));
       const records = snapshots.flatMap((snapshot) => {
         if (!snapshot?.exists) return [];
         const summary = mediaAssetSummary(snapshot.id, snapshot.data());
@@ -178,9 +175,7 @@ async function readMediaAssetSummariesByIds(firestore, assetIds) {
       // Fall through to per-id reads so one missing API still hydrates rows.
     }
   }
-  const results = await Promise.allSettled(
-    assetIds.map((assetId) => mediaAssets.doc(assetId).get()),
-  );
+  const results = await Promise.allSettled(assetIds.map((assetId) => mediaAssets.doc(assetId).get()));
   const records = [];
   const failedIds = [];
   results.forEach((result, index) => {
@@ -196,11 +191,14 @@ async function readMediaAssetSummariesByIds(firestore, assetIds) {
 }
 
 async function readSelfProfilePhotoSummaries(firestore, uid, scanOptions) {
-  return scanMediaSummaries(firestore
-    .collection("media_assets")
-    .where("createdBy", "==", uid)
-    .where("category", "==", AUTHOR_PHOTO_CATEGORY)
-    .where("lifecycle", "==", "active"), scanOptions);
+  return scanMediaSummaries(
+    firestore
+      .collection("media_assets")
+      .where("createdBy", "==", uid)
+      .where("category", "==", AUTHOR_PHOTO_CATEGORY)
+      .where("lifecycle", "==", "active"),
+    scanOptions,
+  );
 }
 
 async function readMediaCategoryLabels(firestore) {
@@ -216,12 +214,7 @@ async function readMediaCategoryLabels(firestore) {
   );
 }
 
-function visibleMediaSummaries(
-  principal,
-  records,
-  selfProfileUid = null,
-  audioReadAdmitted = false,
-) {
+function visibleMediaSummaries(principal, records, selfProfileUid = null, audioReadAdmitted = false) {
   return records.flatMap((record) => {
     const summary = mediaAssetSummary(record?.id, record, { fromSummary: true });
     if (!summary) return [];
@@ -238,18 +231,19 @@ function visibleMediaSummaries(
 }
 
 function hasMediaLibraryCapability(principal) {
-  return hasCapability(principal, "media.image.read") || hasCapability(principal, "media.upload") ||
-    hasCapability(principal, "media.manage");
+  return (
+    hasCapability(principal, "media.image.read") ||
+    hasCapability(principal, "media.upload") ||
+    hasCapability(principal, "media.manage")
+  );
 }
 
 function isAudioReadRequest(query) {
-  return Boolean(query.assetIds) ||
-    (query.kinds.length === 1 && query.kinds[0] === "audio");
+  return Boolean(query.assetIds) || (query.kinds.length === 1 && query.kinds[0] === "audio");
 }
 
 function hasAdmittedAudioRead(user, query) {
-  return (isAudioReadRequest(query) || hasCapability(user.principal, "media.image.read")) &&
-    isAudioReadAdmitted(user);
+  return (isAudioReadRequest(query) || hasCapability(user.principal, "media.image.read")) && isAudioReadAdmitted(user);
 }
 
 // Counts never block the list: any failure leaves them out and the page still loads.
@@ -263,9 +257,10 @@ async function readTabCounts({
   log,
 }) {
   try {
-    const approvedActive = typeof user.approvedActive === "boolean"
-      ? user.approvedActive
-      : await isApprovedActiveAccountFn(firestore, user.uid);
+    const approvedActive =
+      typeof user.approvedActive === "boolean"
+        ? user.approvedActive
+        : await isApprovedActiveAccountFn(firestore, user.uid);
     return await computeTabCountsFn({
       firestore,
       actor: user,
@@ -306,15 +301,13 @@ function createCmsListMediaHandler(deps = {}) {
 
     try {
       validateBoundedJsonRequest(req, MAX_MEDIA_JSON_BYTES);
-      const corpusRequested = Boolean(req.body) && typeof req.body === "object" &&
-        Object.hasOwn(req.body, "corpus");
+      const corpusRequested = Boolean(req.body) && typeof req.body === "object" && Object.hasOwn(req.body, "corpus");
       // Tab counts are opt-in; every list still requires current account admission.
-      const countsRequested = Boolean(req.body) && typeof req.body === "object" &&
-        Object.hasOwn(req.body, "counts");
+      const countsRequested = Boolean(req.body) && typeof req.body === "object" && Object.hasOwn(req.body, "counts");
       // Favorite states for the listed page are opt-in too. They replace the separate
       // cmsListMediaFavorites round trip that otherwise waits for this response.
-      const favoritesRequested = Boolean(req.body) && typeof req.body === "object" &&
-        Object.hasOwn(req.body, "favorites");
+      const favoritesRequested =
+        Boolean(req.body) && typeof req.body === "object" && Object.hasOwn(req.body, "favorites");
       const user = await requirePrincipalFn(req, { includeAccountStatus: true });
       if (req.body && Object.hasOwn(req.body, "tagsOnly")) {
         if (req.body.tagsOnly !== true || Object.keys(req.body).length !== 1) {
@@ -324,17 +317,19 @@ function createCmsListMediaHandler(deps = {}) {
           throw new ListMediaRejection(403, FORBIDDEN_MESSAGE);
         }
         const query = parseMediaListRequest({
-          paging: "cursor", kinds: ["image"], pageSize: MEDIA_TAG_SAMPLE_SIZE,
+          paging: "cursor",
+          kinds: ["image"],
+          pageSize: MEDIA_TAG_SAMPLE_SIZE,
         });
-        const { records } = await readIndexedMediaFn(firestore, user, query, {}, SUMMARY_FIELDS,
-          { includeContinuation: false });
+        const { records } = await readIndexedMediaFn(firestore, user, query, {}, SUMMARY_FIELDS, {
+          includeContinuation: false,
+        });
         res.status(200).json({ success: true, tags: savedMediaTagSample(records) });
         return;
       }
       if (corpusRequested) {
         const request = parseMediaCorpusRequest(req.body, user.uid);
-        if (user.approvedActive !== true ||
-            !hasMediaLibraryCapability(user.principal)) {
+        if (user.approvedActive !== true || !hasMediaLibraryCapability(user.principal)) {
           throw new ListMediaRejection(403, FORBIDDEN_MESSAGE);
         }
         const page = await readCorpusPageFn(firestore, request);
@@ -354,10 +349,7 @@ function createCmsListMediaHandler(deps = {}) {
       if (favoritesRequested && (favoritesFlag !== true || query.profilePhotoScope)) {
         throw new ListMediaRejection(400, FAVORITES_FLAG_MESSAGE);
       }
-      if (
-        countsRequested &&
-        (countsFlag !== true || query.assetIds || query.profilePhotoScope)
-      ) {
+      if (countsRequested && (countsFlag !== true || query.assetIds || query.profilePhotoScope)) {
         throw new ListMediaRejection(400, COUNTS_FLAG_MESSAGE);
       }
       const audioReadAdmitted = hasAdmittedAudioRead(user, query);
@@ -374,8 +366,7 @@ function createCmsListMediaHandler(deps = {}) {
         if (!(await isApprovedActiveAccountFn(firestore, user.uid))) {
           throw new ListMediaRejection(403, PROFILE_PHOTO_SCOPE_MESSAGE);
         }
-      } else if (!hasMediaLibraryCapability(user.principal) &&
-          !audioReadAdmitted) {
+      } else if (!hasMediaLibraryCapability(user.principal) && !audioReadAdmitted) {
         log.warn("cmsListMedia refused a caller without media access", {
           uid: user.uid,
         });
@@ -392,10 +383,7 @@ function createCmsListMediaHandler(deps = {}) {
           : selfProfileScope
             ? readSelfProfileRecordsFn(firestore, user.uid)
             : readRecordsFn(firestore);
-        const [result, categoryLabels] = await Promise.all([
-          readResult,
-          readCategoryLabelsFn(firestore),
-        ]);
+        const [result, categoryLabels] = await Promise.all([readResult, readCategoryLabelsFn(firestore)]);
         if (result.failedIds?.length > 0) {
           log.warn("cmsListMedia could not read some requested assets", {
             assetIds: result.failedIds,
@@ -421,22 +409,21 @@ function createCmsListMediaHandler(deps = {}) {
       const [counts, favoriteStates] = await Promise.all([
         countsRequested
           ? readTabCounts({
-            firestore,
-            user,
-            imagesCount: query.kinds.includes("audio") ? null : library.allCount,
-            computeTabCountsFn,
-            registryFn,
-            isApprovedActiveAccountFn,
-            log,
-          })
+              firestore,
+              user,
+              imagesCount: query.kinds.includes("audio") ? null : library.allCount,
+              computeTabCountsFn,
+              registryFn,
+              isApprovedActiveAccountFn,
+              log,
+            })
           : null,
-        favoritesRequested && user.approvedActive === true &&
-          favoriteRefs.length <= MAX_FAVORITE_PROJECTION_REFS
-          // A failed read leaves the states out; the list still loads and the client asks again.
-          ? readFavoriteProjectionFn(firestore, user.uid, favoriteRefs).catch((error) => {
-            log.warn("cmsListMedia could not read favorite states", { uid: user.uid, error: error?.message });
-            return null;
-          })
+        favoritesRequested && user.approvedActive === true && favoriteRefs.length <= MAX_FAVORITE_PROJECTION_REFS
+          ? // A failed read leaves the states out; the list still loads and the client asks again.
+            readFavoriteProjectionFn(firestore, user.uid, favoriteRefs).catch((error) => {
+              log.warn("cmsListMedia could not read favorite states", { uid: user.uid, error: error?.message });
+              return null;
+            })
           : null,
       ]);
       res.status(200).json({
@@ -452,15 +439,12 @@ function createCmsListMediaHandler(deps = {}) {
         error instanceof MediaLibraryValidationError ||
         error instanceof JsonRequestError ||
         Number.isInteger(error?.status);
-      const status = error?.status ||
-        (error?.code === "failed-precondition" || error?.code === 9 ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" || error?.code === 9 ? 503 : 500);
       if (!expected || status >= 500) {
         log.error("cmsListMedia failed", error);
       }
       res.status(status).json({
-        error: expected
-          ? error.message
-          : "Failed to list media",
+        error: expected ? error.message : "Failed to list media",
       });
     }
   };

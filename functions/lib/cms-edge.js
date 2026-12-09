@@ -73,8 +73,13 @@ function withCmsEdge(handler, deps = {}) {
     const originalJson = res.json;
     res.json = function (body) {
       let response = body;
-      if (res.statusCode === 401 && sessionWasRefused(req) &&
-          body && typeof body === "object" && !Array.isArray(body)) {
+      if (
+        res.statusCode === 401 &&
+        sessionWasRefused(req) &&
+        body &&
+        typeof body === "object" &&
+        !Array.isArray(body)
+      ) {
         const fields = { ...body };
         delete fields.reason;
         const reason = sessionRefusalReason(req);
@@ -91,7 +96,10 @@ function withCmsEdge(handler, deps = {}) {
       // that a handler marked as a masked refusal. `required` names the last access level or
       // capability that a shared auth helper or rbac decision refused.
       if (record && (res.statusCode === 403 || (res.statusCode === 404 && record.masked))) {
-        log.warn("permission_refused", permissionRefusal(record, deployedFunctionName(), requestHeader(req, "x-njpbs-request-id")));
+        log.warn(
+          "permission_refused",
+          permissionRefusal(record, deployedFunctionName(), requestHeader(req, "x-njpbs-request-id")),
+        );
       }
     }
   };

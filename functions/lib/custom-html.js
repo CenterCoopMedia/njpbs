@@ -20,9 +20,13 @@ function changesCustomHtml(storedBlocks, nextBlocks) {
   return nextBlocks.some((block) => {
     if (block.type !== "html") return false;
     const before = stored.get(block.id);
-    return !before || before.data.html !== block.data.html || before.data.title !== block.data.title ||
+    return (
+      !before ||
+      before.data.html !== block.data.html ||
+      before.data.title !== block.data.title ||
       (before.visible === false && block.visible === true) ||
-      (visibleAfter.has(block.id) && !visibleBefore.has(block.id));
+      (visibleAfter.has(block.id) && !visibleBefore.has(block.id))
+    );
   });
 }
 

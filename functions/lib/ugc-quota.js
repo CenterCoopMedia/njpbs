@@ -26,8 +26,10 @@ function quotaEvidence(record) {
 async function reconcileQuota(storage, record, now) {
   // Staff rejection removes the quarantine key after deletion, but retains
   // the verified size. Keep those uploaded bytes charged without reading a key.
-  if (["pending", "imported"].includes(record.status) ||
-      (record.status === "rejected" && !record.quarantineKey && Number.isSafeInteger(record.size) && record.size > 0)) {
+  if (
+    ["pending", "imported"].includes(record.status) ||
+    (record.status === "rejected" && !record.quarantineKey && Number.isSafeInteger(record.size) && record.size > 0)
+  ) {
     if (!Number.isSafeInteger(record.size) || record.size <= 0) {
       throw new Error("Missing verified upload size");
     }

@@ -28,7 +28,8 @@ function referencedPreviewAssetIds(snapshot) {
     if (block.data.backgroundImageAssetId) ids.add(block.data.backgroundImageAssetId);
     if (block.type === "bio_card" && block.data.image?.assetId) ids.add(block.data.image.assetId);
     if (block.type === "election_results") {
-      for (const race of block.data.races) for (const candidate of race.candidates) if (candidate.photo) ids.add(candidate.photo.assetId);
+      for (const race of block.data.races)
+        for (const candidate of race.candidates) if (candidate.photo) ids.add(candidate.photo.assetId);
     }
     if (block.type === "image" && block.data.assetId !== "") ids.add(block.data.assetId);
     if (block.type === "document_list") {
@@ -97,10 +98,7 @@ function createPreviewAssetSnapshot(assetId, document, { pdf = false } = {}) {
     throw new Error(`Media asset ${assetId} is not an image`);
   }
   for (const dimension of pdf ? [] : ["width", "height"]) {
-    if (
-      document[dimension] !== undefined &&
-      (!Number.isInteger(document[dimension]) || document[dimension] <= 0)
-    ) {
+    if (document[dimension] !== undefined && (!Number.isInteger(document[dimension]) || document[dimension] <= 0)) {
       throw new Error(`Media asset ${assetId} has invalid dimensions`);
     }
   }
@@ -124,29 +122,19 @@ function createPreviewSnapshot(pageId, document) {
   if (document.deleted === true || document.status === "archived") {
     throw new Error(`Page ${pageId} is archived`);
   }
-  if (
-    !Number.isInteger(document.version) ||
-    Number(document.version) < 1
-  ) {
+  if (!Number.isInteger(document.version) || Number(document.version) < 1) {
     throw new Error(`Page ${pageId} has no saved version`);
   }
-  if (
-    document.template !== undefined &&
-    document.template !== expectedTemplate
-  ) {
-    throw new Error(
-      `Page ${pageId} requires the ${expectedTemplate} editor template`,
-    );
+  if (document.template !== undefined && document.template !== expectedTemplate) {
+    throw new Error(`Page ${pageId} requires the ${expectedTemplate} editor template`);
   }
-  const title = typeof document.title === "string" && document.title.trim() !== ""
-    ? document.title : "Untitled page";
+  const title = typeof document.title === "string" && document.title.trim() !== "" ? document.title : "Untitled page";
 
   const pageTheme = isPageTheme(document.pageTheme) ? document.pageTheme : undefined;
   // Old optional metadata must not make a preview unrenderable. New saves still
   // reject this value at the content-document boundary.
-  const metadataForRender = document.pageTheme === undefined || pageTheme !== undefined
-    ? document
-    : { ...document, pageTheme: undefined };
+  const metadataForRender =
+    document.pageTheme === undefined || pageTheme !== undefined ? document : { ...document, pageTheme: undefined };
   const metadataError = validateKnownMetadata(metadataForRender);
   const serviceError = serviceCompositionError(pageId, document.serviceCompositionVersion);
   const scheduleCopy = parseScheduleCopy(pageId, document.scheduleCopy);
@@ -154,7 +142,11 @@ function createPreviewSnapshot(pageId, document) {
   if (metadataError) {
     throw new Error(`Page ${pageId} metadata is invalid: ${metadataError}`);
   }
-  const hubError = require("./data-hub-composition").dataHubPageError(pageId, document.dataHubCompositionVersion, document.blocks);
+  const hubError = require("./data-hub-composition").dataHubPageError(
+    pageId,
+    document.dataHubCompositionVersion,
+    document.blocks,
+  );
   if (hubError) throw new Error(hubError);
   const parsed = parseBlocks(document.blocks, { complete: false, pageId });
   if (!parsed.ok) {
@@ -164,36 +156,34 @@ function createPreviewSnapshot(pageId, document) {
   const homeError = homeCompositionError(pageId, document.homeCompositionVersion, parsed.blocks, { complete: false });
   if (homeError) throw new Error(homeError);
   if (sectionError) {
-    throw new Error(
-      `Page ${pageId} blocks are invalid for ${expectedTemplate}: ${sectionError.detail}`,
-    );
+    throw new Error(`Page ${pageId} blocks are invalid for ${expectedTemplate}: ${sectionError.detail}`);
   }
 
   return copyJson({
     id: pageId,
     ...(document.childDirected !== undefined ? { childDirected: document.childDirected } : {}),
-    ...([1, 2].includes(document.homeCompositionVersion) ? { homeCompositionVersion: document.homeCompositionVersion } : {}),
+    ...([1, 2].includes(document.homeCompositionVersion)
+      ? { homeCompositionVersion: document.homeCompositionVersion }
+      : {}),
     ...(document.serviceCompositionVersion === 1 ? { serviceCompositionVersion: 1 } : {}),
     ...(scheduleCopy ? { scheduleCopy } : {}),
     title,
     ...(pageTheme !== undefined ? { pageTheme } : {}),
     ...(document.publishedLayout !== undefined ? { publishedLayout: document.publishedLayout } : {}),
     ...(document.dataHubCompositionVersion === 1 ? { dataHubCompositionVersion: 1 } : {}),
-    ...(document.dataHubReporting !== undefined ? { dataHubReporting: require("./data-hub-reporting").parseDataHubReporting(document.dataHubReporting) } : {}),
+    ...(document.dataHubReporting !== undefined
+      ? { dataHubReporting: require("./data-hub-reporting").parseDataHubReporting(document.dataHubReporting) }
+      : {}),
     ...(document.homeHero !== undefined ? { homeHero: parseHomeHero(document.homeHero) } : {}),
     ...(document.slug !== undefined ? { slug: document.slug } : {}),
     ...(document.previousSlugs !== undefined ? { previousSlugs: document.previousSlugs } : {}),
     ...(document.heroBackgroundImage !== undefined ? { heroBackgroundImage: document.heroBackgroundImage } : {}),
-    ...(document.heroBackgroundPosition !== undefined ? { heroBackgroundPosition: document.heroBackgroundPosition } : {}),
-    ...(document.description !== undefined
-      ? { description: document.description }
+    ...(document.heroBackgroundPosition !== undefined
+      ? { heroBackgroundPosition: document.heroBackgroundPosition }
       : {}),
-    ...(document.homeHeroTitle !== undefined
-      ? { homeHeroTitle: document.homeHeroTitle }
-      : {}),
-    ...(document.homeHeroSubtitle !== undefined
-      ? { homeHeroSubtitle: document.homeHeroSubtitle }
-      : {}),
+    ...(document.description !== undefined ? { description: document.description } : {}),
+    ...(document.homeHeroTitle !== undefined ? { homeHeroTitle: document.homeHeroTitle } : {}),
+    ...(document.homeHeroSubtitle !== undefined ? { homeHeroSubtitle: document.homeHeroSubtitle } : {}),
     ...(document.seo !== undefined ? { seo: document.seo } : {}),
     ...(document.social !== undefined ? { social: document.social } : {}),
     template: expectedTemplate,
@@ -213,35 +203,63 @@ function createPostPreviewSnapshot(id, document, now = Date.now()) {
   if (!parsed.ok) throw new Error(`Post ${id} blocks are invalid: ${parsed.error}`);
   const timestamp = new Date(now).toISOString();
   const isEvent = document.type === "event";
-  const hasDescription = isRichTextDoc(document.description) &&
+  const hasDescription =
+    isRichTextDoc(document.description) &&
     document.description.content.some(function hasText(node) {
-      return (typeof node?.text === "string" && node.text.trim() !== "") ||
-        (Array.isArray(node?.content) && node.content.some(hasText));
+      return (
+        (typeof node?.text === "string" && node.text.trim() !== "") ||
+        (Array.isArray(node?.content) && node.content.some(hasText))
+      );
     });
-  const eventStart = typeof document.startsAt === "string" && !Number.isNaN(Date.parse(document.startsAt))
-    ? document.startsAt : timestamp;
+  const eventStart =
+    typeof document.startsAt === "string" && !Number.isNaN(Date.parse(document.startsAt))
+      ? document.startsAt
+      : timestamp;
   const content = {
     ...document,
-    title: typeof document.title === "string" && document.title.trim() !== ""
-      ? document.title : structured ? `Untitled ${document.type}` : "Untitled post",
+    title:
+      typeof document.title === "string" && document.title.trim() !== ""
+        ? document.title
+        : structured
+          ? `Untitled ${document.type}`
+          : "Untitled post",
     blocks: parsed.blocks,
     slug: document.slug || `draft-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`,
-    ...(structured ? {
-      previousSlugs: Array.isArray(document.previousSlugs) ? document.previousSlugs : [],
-      locale: typeof document.locale === "string" && document.locale ? document.locale : "en",
-      description: hasDescription ? document.description : { type: "doc", content: [
-        { type: "paragraph", content: [{ type: "text", text: isEvent ? "Event details are not ready yet." : "Program synopsis is not ready yet." }] },
-      ] },
-    } : {}),
-    ...(isEvent ? {
-      startsAt: eventStart,
-      endsAt: document.endsAt && Date.parse(document.endsAt) > Date.parse(eventStart) ? document.endsAt : undefined,
-    } : {}),
+    ...(structured
+      ? {
+          previousSlugs: Array.isArray(document.previousSlugs) ? document.previousSlugs : [],
+          locale: typeof document.locale === "string" && document.locale ? document.locale : "en",
+          description: hasDescription
+            ? document.description
+            : {
+                type: "doc",
+                content: [
+                  {
+                    type: "paragraph",
+                    content: [
+                      {
+                        type: "text",
+                        text: isEvent ? "Event details are not ready yet." : "Program synopsis is not ready yet.",
+                      },
+                    ],
+                  },
+                ],
+              },
+        }
+      : {}),
+    ...(isEvent
+      ? {
+          startsAt: eventStart,
+          endsAt: document.endsAt && Date.parse(document.endsAt) > Date.parse(eventStart) ? document.endsAt : undefined,
+        }
+      : {}),
     ...(document.type === "post" && resolveDisplayDate(document) === null ? { firstPublishedAt: timestamp } : {}),
   };
   const published = createPublishedSnapshot({
-    collection: "cmsPosts", document: content,
-    publishedAt: timestamp, publishedBy: "private-preview",
+    collection: "cmsPosts",
+    document: content,
+    publishedAt: timestamp,
+    publishedBy: "private-preview",
     allowIncompletePresentation: true,
   });
   delete published.publishedBy;

@@ -8,26 +8,37 @@ const { figureSelections } = require("./scroll-story");
 const { isHubElectricity, hubElectricityProblem } = require("./data-hub-electricity");
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonical(value[key])]),
+    );
   return value;
 }
-const digest = value => createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
-const fail = message => { throw new DatasetError(message, 409); };
+const digest = (value) =>
+  createHash("sha256")
+    .update(JSON.stringify(canonical(value)))
+    .digest("hex");
+const fail = (message) => {
+  throw new DatasetError(message, 409);
+};
 function figureBlocks(snapshot) {
   const blocks = snapshot?.blocks ?? [];
   if (!Array.isArray(blocks)) fail("Data figure blocks must use an array.");
   return visibleLayoutBlocks(blocks).flatMap(figureSelections);
 }
 function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
-  const blocks = figureBlocks(snapshot).filter(block => complete || isDataFigureData(block.data, true));
+  const blocks = figureBlocks(snapshot).filter((block) => complete || isDataFigureData(block.data, true));
   const figures = snapshot?.datasetFigures;
   if (figures === undefined && !blocks.length) return;
-  if (!isDatasetFigures(figures) || figures.figures.length !== blocks.length) fail("The frozen data figures are invalid.");
+  if (!isDatasetFigures(figures) || figures.figures.length !== blocks.length)
+    fail("The frozen data figures are invalid.");
   const resolve = createDatasetFigureResolver(figures);
   // The public Hub shows one electricity figure, so its release must hold the four matched prices.
-  if (snapshot.blocks?.some(block => block.type === "data_hub_section")) {
-    const resolved = blocks.map(block => resolve(block.id, block.data));
-    const electricity = resolved.filter(item => item && isHubElectricity(item.release));
+  if (snapshot.blocks?.some((block) => block.type === "data_hub_section")) {
+    const resolved = blocks.map((block) => resolve(block.id, block.data));
+    const electricity = resolved.filter((item) => item && isHubElectricity(item.release));
     if (electricity.length > 1) fail("The Data Hub shows one electricity price. Keep one electricity data figure.");
     const problem = electricity[0] && hubElectricityProblem(electricity[0].release);
     if (problem) fail(problem);
@@ -35,14 +46,19 @@ function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
   let htmlBytes = 0;
   for (const block of blocks) {
     if (!isDataFigureData(block.data, true)) fail("Select an approved dataset for each data figure.");
-    const binding = figures.figures.find(item => item.blockId === block.id && item.datasetId === block.data.datasetId);
-    if (!binding || (!binding.withdrawn && !resolve(block.id, block.data))) fail("The frozen data figure does not match its block.");
+    const binding = figures.figures.find(
+      (item) => item.blockId === block.id && item.datasetId === block.data.datasetId,
+    );
+    if (!binding || (!binding.withdrawn && !resolve(block.id, block.data)))
+      fail("The frozen data figure does not match its block.");
     htmlBytes += Buffer.byteLength(renderDataFigure(block.id, block.data, resolve(block.id, block.data)));
-    if (htmlBytes > 256 * 1024) fail("The rendered data figures exceed 256 KiB. Use fewer figures or shorter source notes.");
+    if (htmlBytes > 256 * 1024)
+      fail("The rendered data figures exceed 256 KiB. Use fewer figures or shorter source notes.");
   }
 }
 async function readApprovedDatasetRelease({ firestore, transaction, datasetId, version, record: existing }) {
-  if (!validDatasetId(datasetId) || !isDataFigureData({ datasetId, version, display: "expanded" }, true)) fail("Select an approved dataset release.");
+  if (!validDatasetId(datasetId) || !isDataFigureData({ datasetId, version, display: "expanded" }, true))
+    fail("Select an approved dataset release.");
   const ref = firestore.doc(`cmsDatasets/${datasetId}`);
   const record = existing ?? (await transaction.get(ref)).data();
   if (!record || record.archived) fail("This dataset is unavailable or archived.");
@@ -50,27 +66,51 @@ async function readApprovedDatasetRelease({ firestore, transaction, datasetId, v
   if (!validDatasetId(releaseId)) fail("This dataset has no approved release.");
   const releaseRef = ref.collection("releases").doc(releaseId);
   const head = (await transaction.get(releaseRef)).data();
-  if (!Number.isSafeInteger(head?.approvedRevision) || head.approvedRevision < 1) fail("This dataset release is not approved.");
-  const approved = (await transaction.get(releaseRef.collection("revisions").doc(String(head.approvedRevision)))).data();
+  if (!Number.isSafeInteger(head?.approvedRevision) || head.approvedRevision < 1)
+    fail("This dataset release is not approved.");
+  const approved = (
+    await transaction.get(releaseRef.collection("revisions").doc(String(head.approvedRevision)))
+  ).data();
   if (approved?.digest !== head.approvedDigest) fail("This approved dataset release needs repair.");
   return approvedRevision(approved, { datasetId, releaseId, revision: head.approvedRevision });
 }
 /** One stored approved revision, checked against its ids and digest. */
 function approvedRevision(approved, { datasetId, releaseId, revision }) {
-  if (!approved || approved.datasetId !== datasetId || approved.releaseId !== releaseId ||
-      approved.revision !== revision || digest(approved.release) !== approved.digest) fail("This approved dataset release needs repair.");
+  if (
+    !approved ||
+    approved.datasetId !== datasetId ||
+    approved.releaseId !== releaseId ||
+    approved.revision !== revision ||
+    digest(approved.release) !== approved.digest
+  )
+    fail("This approved dataset release needs repair.");
   validateDatasetRelease(approved.release, { complete: true });
-  return { datasetId, releaseId, revision: approved.revision, digest: approved.digest, approvedAt: approved.approvedAt,
-    release: approved.release };
+  return {
+    datasetId,
+    releaseId,
+    revision: approved.revision,
+    digest: approved.digest,
+    approvedAt: approved.approvedAt,
+    release: approved.release,
+  };
 }
 /** The public projection of an approved revision: no permission evidence and no review date. */
 function publicProjection(approved) {
   const release = { ...approved.release };
   delete release.nextReviewOn;
   const reuse = approved.release.reuse;
-  return { ...approved,
-    release: { ...release, reuse: { display: reuse.display, exports: reuse.exports, note: reuse.note,
-      ...(reuse.license === undefined ? {} : { license: reuse.license }) } } };
+  return {
+    ...approved,
+    release: {
+      ...release,
+      reuse: {
+        display: reuse.display,
+        exports: reuse.exports,
+        note: reuse.note,
+        ...(reuse.license === undefined ? {} : { license: reuse.license }),
+      },
+    },
+  };
 }
 function approvedRevisionProjection(approved, ids) {
   return publicProjection(approvedRevision(approved, ids));
@@ -79,7 +119,7 @@ async function readApprovedDatasetProjection(input) {
   return publicProjection(await readApprovedDatasetRelease(input));
 }
 async function resolveDatasetFiguresInTransaction({ firestore, transaction, snapshot, complete = true }) {
-  const blocks = figureBlocks(snapshot).filter(block => complete || isDataFigureData(block.data, true));
+  const blocks = figureBlocks(snapshot).filter((block) => complete || isDataFigureData(block.data, true));
   if (!blocks.length) return snapshot;
   if (blocks.length > 200) fail("Use at most 200 data figures.");
   const resolved = new Map();
@@ -87,17 +127,46 @@ async function resolveDatasetFiguresInTransaction({ firestore, transaction, snap
   for (const block of blocks) {
     if (!isDataFigureData(block.data, true)) fail("Select an approved dataset for each data figure.");
     const lookup = `${block.data.datasetId}:${JSON.stringify(block.data.version)}`;
-    if (!resolved.has(lookup)) resolved.set(lookup, await readApprovedDatasetProjection({ firestore, transaction,
-      datasetId: block.data.datasetId, version: block.data.version }));
+    if (!resolved.has(lookup))
+      resolved.set(
+        lookup,
+        await readApprovedDatasetProjection({
+          firestore,
+          transaction,
+          datasetId: block.data.datasetId,
+          version: block.data.version,
+        }),
+      );
     const projection = resolved.get(lookup);
-    figures.push({ blockId: block.id, datasetId: projection.datasetId, releaseId: projection.releaseId,
-      revision: projection.revision, digest: projection.digest });
+    figures.push({
+      blockId: block.id,
+      datasetId: projection.datasetId,
+      releaseId: projection.releaseId,
+      revision: projection.revision,
+      digest: projection.digest,
+    });
   }
-  const releases = [...new Map([...resolved.values()].map(release => [`${release.datasetId}/${release.releaseId}/${release.revision}/${release.digest}`, release])).values()]
-    .sort((a, b) => `${a.datasetId}/${a.releaseId}`.localeCompare(`${b.datasetId}/${b.releaseId}`));
-  const next = { ...snapshot, datasetFigures: { figures: figures.sort((a, b) => a.blockId.localeCompare(b.blockId)), releases } };
+  const releases = [
+    ...new Map(
+      [...resolved.values()].map((release) => [
+        `${release.datasetId}/${release.releaseId}/${release.revision}/${release.digest}`,
+        release,
+      ]),
+    ).values(),
+  ].sort((a, b) => `${a.datasetId}/${a.releaseId}`.localeCompare(`${b.datasetId}/${b.releaseId}`));
+  const next = {
+    ...snapshot,
+    datasetFigures: { figures: figures.sort((a, b) => a.blockId.localeCompare(b.blockId)), releases },
+  };
   validateFrozenDatasetFigures(next, { complete });
   return next;
 }
-module.exports = { digest, figureBlocks, validateFrozenDatasetFigures,
-  readApprovedDatasetProjection, approvedRevisionProjection, readApprovedDatasetRelease, resolveDatasetFiguresInTransaction };
+module.exports = {
+  digest,
+  figureBlocks,
+  validateFrozenDatasetFigures,
+  readApprovedDatasetProjection,
+  approvedRevisionProjection,
+  readApprovedDatasetRelease,
+  resolveDatasetFiguresInTransaction,
+};

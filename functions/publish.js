@@ -11,10 +11,7 @@ const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const { admin, db } = require("./lib/firebase");
 const { FieldValue: FirestoreFieldValue } = require("firebase-admin/firestore");
-const {
-  requireCurrentPrincipalInTransaction,
-  requirePrincipal,
-} = require("./lib/auth");
+const { requireCurrentPrincipalInTransaction, requirePrincipal } = require("./lib/auth");
 const { can } = require("./lib/rbac");
 const { contentResourceSection } = require("./lib/content-authorization");
 // Publish needs the billing decision only. Importing the Pub/Sub alert wiring would
@@ -30,24 +27,14 @@ const {
   markBuildEnqueuedInTransaction,
   settleBuildQueue,
 } = require("./lib/publish-build-state");
-const {
-  reconcileStalePublishRows,
-} = require("./lib/publish-reconcile");
-const {
-  assertPublishedMediaSafe,
-} = require("./lib/published-media-safety");
-const {
-  runtimeCandidate,
-  tryRuntimePublication,
-} = require("./lib/public-runtime-publication");
+const { reconcileStalePublishRows } = require("./lib/publish-reconcile");
+const { assertPublishedMediaSafe } = require("./lib/published-media-safety");
+const { runtimeCandidate, tryRuntimePublication } = require("./lib/public-runtime-publication");
 const { reservePublicationRetry } = require("./lib/publication-recovery");
-const {
-  readCmsPublicationRuntimeControlInTransaction,
-} = require("./lib/cms-publication-runtime-control");
+const { readCmsPublicationRuntimeControlInTransaction } = require("./lib/cms-publication-runtime-control");
 
 const FieldValue = admin.firestore.FieldValue || FirestoreFieldValue;
-const { publishSecretBindings, readDevAppCredentials } =
-  require("./lib/cms-publish-credentials");
+const { publishSecretBindings, readDevAppCredentials } = require("./lib/cms-publish-credentials");
 const { AppTokenError, createInstallationTokenProvider } = require("./lib/cms-dev-publish-app");
 const { publishGithubRepository } = require("./lib/cms-publish-repository");
 const getInstallationToken = createInstallationTokenProvider();
@@ -66,12 +53,9 @@ function defaultDispatchUrl() {
 
 const { buildDispatchPayload } = require("./lib/cms-publish-dispatch");
 const QUEUE_COLLECTION = "cmsPublishQueue";
-const WRITEBACK_NOT_CONFIRMED_ERROR =
-  "publish pipeline is not fully configured: writeback credential not confirmed";
-const PUBLISH_TOKEN_NOT_CONFIGURED_ERROR =
-  "publish pipeline is not fully configured: publish token not configured";
-const INVALID_PUBLISH_TRANSPORT_ERROR =
-  "publish pipeline is not fully configured: publish transport is invalid";
+const WRITEBACK_NOT_CONFIRMED_ERROR = "publish pipeline is not fully configured: writeback credential not confirmed";
+const PUBLISH_TOKEN_NOT_CONFIGURED_ERROR = "publish pipeline is not fully configured: publish token not configured";
+const INVALID_PUBLISH_TRANSPORT_ERROR = "publish pipeline is not fully configured: publish transport is invalid";
 
 function defaultPublishTransport() {
   return PUBLISH_TRANSPORT.value() || SERIALIZER_TRANSPORT;
@@ -79,8 +63,8 @@ function defaultPublishTransport() {
 
 function resolvePublishTransport(value) {
   const transport = typeof value === "function" ? value() : value;
-  const requiredTransport = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development"
-    ? GITHUB_TRANSPORT : SERIALIZER_TRANSPORT;
+  const requiredTransport =
+    process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? GITHUB_TRANSPORT : SERIALIZER_TRANSPORT;
   if (transport === requiredTransport) {
     return transport;
   }
@@ -99,12 +83,7 @@ function getClientIp(req) {
   return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
 }
 
-async function dispatchPublish({
-  token,
-  url,
-  payload,
-  fetchImpl = fetch,
-}) {
+async function dispatchPublish({ token, url, payload, fetchImpl = fetch }) {
   if (!token) throw new Error("Development publication App token unavailable");
   url ??= defaultDispatchUrl();
 
@@ -155,8 +134,10 @@ async function assertPublishReady(fields = {}, deps = {}) {
   const transport = resolvePublishTransport(getTransport);
   // GitHub admission must precede reconciliation and credential reads.
   if (transport === GITHUB_TRANSPORT && deps.dispatchUrl === undefined) defaultDispatchUrl();
-  if (process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
-      [process.env.GCLOUD_PROJECT, process.env.GOOGLE_CLOUD_PROJECT].includes("njpbs-site-dev")) {
+  if (
+    process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
+    [process.env.GCLOUD_PROJECT, process.env.GOOGLE_CLOUD_PROJECT].includes("njpbs-site-dev")
+  ) {
     buildDispatchPayload({ queueId: "preflight", triggeredBy: "preflight" });
   }
 
@@ -215,27 +196,20 @@ async function enqueuePublishBuild(fields, deps = {}) {
     authorizeInTransactionFn = null,
   } = fields;
   if (!actor?.uid) throw new Error("enqueuePublishBuild requires an actor");
-  if (
-    queueId !== null &&
-    (typeof queueId !== "string" || queueId.length === 0)
-  ) {
+  if (queueId !== null && (typeof queueId !== "string" || queueId.length === 0)) {
     throw new Error("enqueuePublishBuild queueId must be a non-empty string");
   }
   if (queueReserved && queueId === null) {
     throw new Error("enqueuePublishBuild requires queueId for a reserved queue");
   }
 
-  const readiness =
-    providedReadiness ??
-    (await assertPublishReady({ firestore }, { ...deps, firestore }));
+  const readiness = providedReadiness ?? (await assertPublishReady({ firestore }, { ...deps, firestore }));
   // The build reads every admitted public page, not only the revisions named in
   // this request. Check the bounded canonical registry before creating a queue
   // row so a snapshot stored before the seed-only source fence cannot leak an
   // uploaded asset through an unrelated later dispatch.
   await assertPublishedMediaSafeFn({ firestore });
-  const transport = resolvePublishTransport(
-    readiness.transport ?? defaultPublishTransport,
-  );
+  const transport = resolvePublishTransport(readiness.transport ?? defaultPublishTransport);
   // Only an exact retained development reservation can still finish. Every
   // other request keeps its authorization and admission fences before refusal.
   if (transport === SERIALIZER_TRANSPORT || !queueReserved) {
@@ -276,8 +250,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
       });
       const snapshot = await transaction.get(queueRef);
       const existing = snapshot.exists ? snapshot.data() : null;
-      if (!existing || existing.transport !== queue.transport ||
-          !isDeepStrictEqual(existing.changes, queue.changes)) {
+      if (!existing || existing.transport !== queue.transport || !isDeepStrictEqual(existing.changes, queue.changes)) {
         throw new PublishDispatchError("The reserved publication does not match this request.", { status: 409 });
       }
       if (existing.status !== "reserved") return false;
@@ -288,10 +261,16 @@ async function enqueuePublishBuild(fields, deps = {}) {
       transaction.update(queueRef, queue);
       return true;
     });
-    if (!queueOwned) return {
-      success: true, queueId: queueRef.id, dispatched: false, status: "pending",
-      transport, existingBuild: true, message: "This publication is already queued.",
-    };
+    if (!queueOwned)
+      return {
+        success: true,
+        queueId: queueRef.id,
+        dispatched: false,
+        status: "pending",
+        transport,
+        existingBuild: true,
+        message: "This publication is already queued.",
+      };
     await logAdminActionFn({
       actorUid: actor.uid,
       actorEmail: actor.email ?? null,
@@ -312,9 +291,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
       const getDevCredentials = deps.getDevCredentials ?? readDevAppCredentials;
       dispatchToken = await (deps.getDevAppTokenFn ?? getInstallationToken)(getDevCredentials());
     } catch (error) {
-      throw new Error(error instanceof AppTokenError
-        ? error.message
-        : "Development publication App token unavailable");
+      throw new Error(error instanceof AppTokenError ? error.message : "Development publication App token unavailable");
     }
     const result = await dispatchPublish({
       token: dispatchToken,
@@ -323,8 +300,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
       fetchImpl,
     });
     if (!result.dispatched) {
-      const detail =
-        `GitHub dispatch failed: ${result.status} ${result.error ?? ""}`.trim();
+      const detail = `GitHub dispatch failed: ${result.status} ${result.error ?? ""}`.trim();
       await settleBuildQueue(firestore, {
         queueId: queueRef.id,
         status: "failed",
@@ -426,40 +402,29 @@ async function authorizePublishRequest(
 ) {
   const requested = Array.isArray(changes) ? changes : [];
   const addressed = addressedPublishChanges(requested);
-  const requestedSettings = requested.filter(
-    (change) => change?.collection === "cmsSettings",
-  );
-  const addressedSettings = addressed.filter(
-    (change) => change.collection === "cmsSettings",
-  );
+  const requestedSettings = requested.filter((change) => change?.collection === "cmsSettings");
+  const addressedSettings = addressed.filter((change) => change.collection === "cmsSettings");
   if (requestedSettings.length !== addressedSettings.length) {
     return {
       allowed: false,
       reason: "a settings publish must address a public site setting",
     };
   }
-  if (
-    requestedSettings.length > 0 &&
-    !can(principal, "settings.manage", {})
-  ) {
+  if (requestedSettings.length > 0 && !can(principal, "settings.manage", {})) {
     return {
       allowed: false,
       reason: "settings.manage is required to publish settings",
     };
   }
 
-  const requestedContent = requested.filter(
-    (change) => change?.collection !== "cmsSettings",
-  );
+  const requestedContent = requested.filter((change) => change?.collection !== "cmsSettings");
   if (requestedContent.length === 0 && requestedSettings.length > 0) {
     return { allowed: true, reason: null };
   }
   if (can(principal, "content.publish", {})) {
     return { allowed: true, reason: null };
   }
-  const addressedContent = addressed.filter(
-    (change) => change.collection !== "cmsSettings",
-  );
+  const addressedContent = addressed.filter((change) => change.collection !== "cmsSettings");
   if (requestedContent.length === 0) {
     return can(principal, "content.publish", {})
       ? { allowed: true, reason: null }
@@ -468,22 +433,16 @@ async function authorizePublishRequest(
           reason: "content.publish is required for a site-wide build",
         };
   }
-  if (
-    addressedContent.length === 0 ||
-    addressedContent.length !== requestedContent.length
-  ) {
+  if (addressedContent.length === 0 || addressedContent.length !== requestedContent.length) {
     return {
       allowed: false,
-      reason:
-        "a publish must address each document it publishes",
+      reason: "a publish must address each document it publishes",
     };
   }
 
   for (const change of addressedContent) {
     const reference = firestore.collection(change.collection).doc(change.id);
-    const snapshot = transaction
-      ? await transaction.get(reference)
-      : await reference.get();
+    const snapshot = transaction ? await transaction.get(reference) : await reference.get();
     if (!snapshot.exists) {
       return {
         allowed: false,
@@ -505,11 +464,7 @@ async function authorizePublishRequest(
         reason: `${change.collection}/${change.id} is outside this grant's publish scope`,
       };
     }
-    if (
-      requirePendingState &&
-      !isPendingPublishChange(stored, change) &&
-      !isConfirmedPublishChange(stored, change)
-    ) {
+    if (requirePendingState && !isPendingPublishChange(stored, change) && !isConfirmedPublishChange(stored, change)) {
       return {
         allowed: false,
         reason: `${change.collection}/${change.id} is not an exact pending publication`,
@@ -524,22 +479,16 @@ function createCmsPublishHandler(deps = {}) {
   // `requireAdminFn` remains as a test seam for older unit callers. Production
   // resolves the full principal and authorizes the publish capability instead
   // of requiring an administrative role name.
-  const requirePrincipalFn =
-    deps.requirePrincipalFn ?? deps.requireAdminFn ?? requirePrincipal;
-  const trustsLegacyAdminSeam =
-    deps.requireAdminFn !== undefined && deps.requirePrincipalFn === undefined;
+  const requirePrincipalFn = deps.requirePrincipalFn ?? deps.requireAdminFn ?? requirePrincipal;
+  const trustsLegacyAdminSeam = deps.requireAdminFn !== undefined && deps.requirePrincipalFn === undefined;
   const { log = logger } = deps;
-  const tryRuntimePublicationFn =
-    deps.tryRuntimePublicationFn ?? tryRuntimePublication;
-  const enqueuePublishBuildFn =
-    deps.enqueuePublishBuildFn ?? enqueuePublishBuild;
+  const tryRuntimePublicationFn = deps.tryRuntimePublicationFn ?? tryRuntimePublication;
+  const enqueuePublishBuildFn = deps.enqueuePublishBuildFn ?? enqueuePublishBuild;
   const runtimeCandidateFn = deps.runtimeCandidateFn ?? runtimeCandidate;
-  const assertBillingEnabledFn =
-    deps.assertBillingEnabledFn ?? assertBillingEnabled;
-  const currentPrincipalFn = deps.currentPrincipalFn ??
-    (requirePrincipalFn === requirePrincipal
-      ? requireCurrentPrincipalInTransaction
-      : (_req, actor) => actor.principal);
+  const assertBillingEnabledFn = deps.assertBillingEnabledFn ?? assertBillingEnabled;
+  const currentPrincipalFn =
+    deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal ? requireCurrentPrincipalInTransaction : (_req, actor) => actor.principal);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -553,29 +502,29 @@ function createCmsPublishHandler(deps = {}) {
       const changes = Array.isArray(req.body?.changes) ? req.body.changes : [];
       const currentPrincipalInTransaction = ({ transaction }) =>
         currentPrincipalFn(req, user, { firestore, transaction });
-      const authorizePublishInTransaction = trustsLegacyAdminSeam ? null : async ({ transaction }) => {
-        const principal = await currentPrincipalInTransaction({ transaction });
-        const currentDecision = await authorizePublishRequest(
-          principal,
-          changes,
-          firestore,
-          {
-            requirePendingState: req.body?.retry !== true,
-            transaction,
-          },
-        );
-        if (!currentDecision.allowed) {
-          throw Object.assign(new Error("Publish access required"), { status: 403 });
-        }
-        return principal;
-      };
+      const authorizePublishInTransaction = trustsLegacyAdminSeam
+        ? null
+        : async ({ transaction }) => {
+            const principal = await currentPrincipalInTransaction({ transaction });
+            const currentDecision = await authorizePublishRequest(principal, changes, firestore, {
+              requirePendingState: req.body?.retry !== true,
+              transaction,
+            });
+            if (!currentDecision.allowed) {
+              throw Object.assign(new Error("Publish access required"), { status: 403 });
+            }
+            return principal;
+          };
       if (Object.hasOwn(req.body ?? {}, "aggregateRetryQueueId")) {
         if (req.body.retry !== true || changes.length || req.body.runtimeFirst) {
           res.status(400).json({ error: "Retry one accepted site update without content changes." });
           return;
         }
         const result = await require("./lib/generic-context-retry").retryGenericPublicContext({
-          firestore, actor: user, operationId: req.body.aggregateRetryQueueId, source: getClientIp(req),
+          firestore,
+          actor: user,
+          operationId: req.body.aggregateRetryQueueId,
+          source: getClientIp(req),
           authorizeInTransactionFn: trustsLegacyAdminSeam ? null : currentPrincipalInTransaction,
         });
         res.status(200).json(result);
@@ -583,12 +532,9 @@ function createCmsPublishHandler(deps = {}) {
       }
       let decision = null;
       if (!trustsLegacyAdminSeam) {
-        decision = await authorizePublishRequest(
-          user.principal,
-          changes,
-          firestore,
-          { requirePendingState: req.body?.retry !== true },
-        );
+        decision = await authorizePublishRequest(user.principal, changes, firestore, {
+          requirePendingState: req.body?.retry !== true,
+        });
         if (!decision.allowed) {
           log.warn("cmsPublish refused a publish", {
             uid: user.uid,
@@ -598,30 +544,55 @@ function createCmsPublishHandler(deps = {}) {
           return;
         }
       }
-      if (addressedPublishChanges(changes).some(change => change.collection === "cmsSettings")) {
-        res.status(409).json({ code: "settings_publication_client_outdated",
-          error: "Boardwalk was updated. Reload this page, then publish again." });
+      if (addressedPublishChanges(changes).some((change) => change.collection === "cmsSettings")) {
+        res.status(409).json({
+          code: "settings_publication_client_outdated",
+          error: "Boardwalk was updated. Reload this page, then publish again.",
+        });
         return;
       }
       const recordPublication = await require("./lib/no-build-record-retry").existingNoBuildRecordPublication({
-        firestore, changes, retry: req.body?.retry === true, actor: user, baseVersion: req.body?.baseVersion,
-        authorizeInTransactionFn: authorizePublishInTransaction });
-      if (recordPublication) { res.status(200).json(recordPublication); return; }
+        firestore,
+        changes,
+        retry: req.body?.retry === true,
+        actor: user,
+        baseVersion: req.body?.baseVersion,
+        authorizeInTransactionFn: authorizePublishInTransaction,
+      });
+      if (recordPublication) {
+        res.status(200).json(recordPublication);
+        return;
+      }
       const pagePublication = await existingNoBuildPagePublication({
-        firestore, changes, retry: req.body?.retry === true,
-        actor: user, baseVersion: req.body?.baseVersion,
+        firestore,
+        changes,
+        retry: req.body?.retry === true,
+        actor: user,
+        baseVersion: req.body?.baseVersion,
         authorizeInTransactionFn: authorizePublishInTransaction,
       });
-      if (pagePublication) { res.status(200).json(pagePublication); return; }
+      if (pagePublication) {
+        res.status(200).json(pagePublication);
+        return;
+      }
       const noBuild = await existingNoBuildPostPublication({
-        firestore, changes, retry: req.body?.retry === true,
-        actor: user, baseVersion: req.body?.baseVersion, buildDeps: deps,
+        firestore,
+        changes,
+        retry: req.body?.retry === true,
+        actor: user,
+        baseVersion: req.body?.baseVersion,
+        buildDeps: deps,
         authorizeInTransactionFn: authorizePublishInTransaction,
       });
-      if (noBuild) { res.status(200).json(noBuild); return; }
-      if (addressedPublishChanges(changes).some(change => change.collection === "cmsPosts")) {
-        await firestore.runTransaction(transaction => assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }),
-          { readOnly: true });
+      if (noBuild) {
+        res.status(200).json(noBuild);
+        return;
+      }
+      if (addressedPublishChanges(changes).some((change) => change.collection === "cmsPosts")) {
+        await firestore.runTransaction(
+          (transaction) => assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }),
+          { readOnly: true },
+        );
       }
       let retryReservation = null;
       let retryReadiness = null;
@@ -629,14 +600,22 @@ function createCmsPublishHandler(deps = {}) {
         retryReadiness = await (deps.assertPublishReadyFn ?? assertPublishReady)({ firestore }, deps);
         await (deps.assertPublishedMediaSafeFn ?? assertPublishedMediaSafe)({ firestore });
         retryReservation = await reservePublicationRetry({
-          firestore, actor: user, changes, baseVersion: req.body.baseVersion,
-          source: getClientIp(req), transport: retryReadiness.transport,
+          firestore,
+          actor: user,
+          changes,
+          baseVersion: req.body.baseVersion,
+          source: getClientIp(req),
+          transport: retryReadiness.transport,
           authorizeInTransactionFn: authorizePublishInTransaction,
         });
         if (!retryReservation.reserved) {
           res.status(200).json({
-            success: true, queueId: retryReservation.queueId, dispatched: false,
-            status: "pending", transport: retryReservation.transport, existingBuild: true,
+            success: true,
+            queueId: retryReservation.queueId,
+            dispatched: false,
+            status: "pending",
+            transport: retryReservation.transport,
+            existingBuild: true,
             message: "This publication is already queued.",
           });
           return;
@@ -652,13 +631,16 @@ function createCmsPublishHandler(deps = {}) {
         if (runtimeCandidateFn(changes)) {
           await assertBillingEnabledFn(firestore);
         }
-        runtimeResult = await tryRuntimePublicationFn({
-          firestore,
-          actor: user,
-          changes,
-          source: getClientIp(req),
-          authorizeInTransactionFn: authorizePublishInTransaction,
-        }, deps);
+        runtimeResult = await tryRuntimePublicationFn(
+          {
+            firestore,
+            actor: user,
+            changes,
+            source: getClientIp(req),
+            authorizeInTransactionFn: authorizePublishInTransaction,
+          },
+          deps,
+        );
         if (runtimeResult?.confirmed) {
           if (runtimeResult.existingQueueId) {
             res.status(200).json({
@@ -684,45 +666,42 @@ function createCmsPublishHandler(deps = {}) {
           return;
         }
       }
-      const result = await enqueuePublishBuildFn({
-        actor: retryReservation?.actor ?? user,
-        changes,
-        source: getClientIp(req),
-        requireExactPendingChanges:
-          !retryReservation && decision?.requireExactPendingChanges === true,
-        authorizeInTransactionFn: authorizePublishInTransaction,
-        ...(retryReservation ? {
-          queueId: retryReservation.queueId, queueReserved: true, readiness: retryReadiness,
-        } : {}),
-      }, deps);
+      const result = await enqueuePublishBuildFn(
+        {
+          actor: retryReservation?.actor ?? user,
+          changes,
+          source: getClientIp(req),
+          requireExactPendingChanges: !retryReservation && decision?.requireExactPendingChanges === true,
+          authorizeInTransactionFn: authorizePublishInTransaction,
+          ...(retryReservation
+            ? {
+                queueId: retryReservation.queueId,
+                queueReserved: true,
+                readiness: retryReadiness,
+              }
+            : {}),
+        },
+        deps,
+      );
       res.status(200).json({
         ...result,
-        ...(runtimeResult?.publicReceipt
-          ? { publicReceipt: runtimeResult.publicReceipt }
-          : {}),
+        ...(runtimeResult?.publicReceipt ? { publicReceipt: runtimeResult.publicReceipt } : {}),
       });
     } catch (err) {
       if (res.headersSent) return;
-      const status =
-        err?.status || (err?.code === "failed-precondition" ? 503 : 500);
+      const status = err?.status || (err?.code === "failed-precondition" ? 503 : 500);
       log.error("cmsPublish failed", err);
       const body = {
-        error:
-          err?.publicMessage || err?.message || "Failed to trigger publish",
+        error: err?.publicMessage || err?.message || "Failed to trigger publish",
         ...(err?.queueId ? { queueId: err.queueId } : {}),
-        ...(err?.details?.code === "media_publication_unavailable"
-          ? { code: err.details.code }
-          : {}),
+        ...(err?.details?.code === "media_publication_unavailable" ? { code: err.details.code } : {}),
       };
       res.status(status).json(body);
     }
   };
 }
 
-const cmsPublish = cmsOnRequest(
-  { cors: true, secrets: [...publishSecretBindings] },
-  createCmsPublishHandler(),
-);
+const cmsPublish = cmsOnRequest({ cors: true, secrets: [...publishSecretBindings] }, createCmsPublishHandler());
 
 module.exports = {
   cmsPublish,

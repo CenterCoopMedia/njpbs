@@ -21,25 +21,41 @@ async function recordPublicationReady({ firestore, transaction, documentId, docu
   if (!family || !documentId) return false;
   const { readNoBuildFamilyAdmission, selectsNoBuildRecord } = require("./no-build-family-admission");
   const config = await readNoBuildFamilyAdmission({ firestore, transaction });
-  const { state } = await require("./no-build-record-ownership").readNoBuildRecordOwner({ firestore, transaction, documentId });
+  const { state } = await require("./no-build-record-ownership").readNoBuildRecordOwner({
+    firestore,
+    transaction,
+    documentId,
+  });
   if (withdrawal && state) return true;
   if (!state && !selectsNoBuildRecord(config, family, documentId)) return false;
   await readRecordPublicationPrerequisites({ firestore, transaction, family });
   return true;
 }
-async function readFrozenLibraryPublicationMessage({ firestore, transaction, collection, documentId, document, withdrawal = false }) {
+async function readFrozenLibraryPublicationMessage({
+  firestore,
+  transaction,
+  collection,
+  documentId,
+  document,
+  withdrawal = false,
+}) {
   if (collection !== "cmsPosts" || !FROZEN_TYPES.has(document?.type)) return null;
   if (await recordPublicationReady({ firestore, transaction, documentId, document, withdrawal })) return null;
   return frozenKindMessage(document.type);
 }
 
 async function assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }) {
-  const selected = addressedPublishChanges(changes).filter(change => change.collection === "cmsPosts" && change.operation !== "withdraw");
+  const selected = addressedPublishChanges(changes).filter(
+    (change) => change.collection === "cmsPosts" && change.operation !== "withdraw",
+  );
   if (!selected.length) return;
-  const rows = await transaction.getAll(...selected.map(change => firestore.doc(`cmsPosts/${change.id}`)));
-  const frozen = rows.filter(row => FROZEN_TYPES.has(row.data()?.type));
+  const rows = await transaction.getAll(...selected.map((change) => firestore.doc(`cmsPosts/${change.id}`)));
+  const frozen = rows.filter((row) => FROZEN_TYPES.has(row.data()?.type));
   if (!frozen.length) return;
-  throw Object.assign(new Error(frozenKindMessage(frozen[0].data().type)), { status: 409, code: "library_publication_unavailable" });
+  throw Object.assign(new Error(frozenKindMessage(frozen[0].data().type)), {
+    status: 409,
+    code: "library_publication_unavailable",
+  });
 }
 
 module.exports = { readFrozenLibraryPublicationMessage, assertRequestedLibraryPublicationAvailable };

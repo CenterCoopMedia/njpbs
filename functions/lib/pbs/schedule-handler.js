@@ -6,11 +6,7 @@
 // schedule.js is the thin wiring that reads the secret and wraps this in
 // onRequest.
 
-const {
-  hardeningHeaders,
-  corsHeaders,
-  DEFAULT_ALLOWED_ORIGINS,
-} = require("../http-headers");
+const { hardeningHeaders, corsHeaders, DEFAULT_ALLOWED_ORIGINS } = require("../http-headers");
 const { buildScheduleUrl, fetchSchedule } = require("./schedule-proxy");
 
 // ScheduleFetchStatus plus the proxy-only configuration/input states to HTTP. The
@@ -169,10 +165,7 @@ function createScheduleHandler(deps = {}) {
     const httpStatus = STATUS_TO_HTTP[result.status] ?? 502;
     // Successful listings may be briefly cached at the edge; anything else must
     // not be, so a transient failure is never held as if it were an answer.
-    res.set(
-      "Cache-Control",
-      result.status === "ok" ? "public, max-age=60" : "no-store",
-    );
+    res.set("Cache-Control", result.status === "ok" ? "public, max-age=60" : "no-store");
     res.status(httpStatus).json(result);
   };
 }

@@ -26,15 +26,26 @@ class MediaUsageReadError extends Error {
 }
 
 function parseUsageRequest(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some(key => !["assetId", "scope", "state", "page", "pageSize"].includes(key))) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !["assetId", "scope", "state", "page", "pageSize"].includes(key))
+  ) {
     throw new MediaUsageReadError(400, "The media usage request is invalid.");
   }
   const { assetId, scope = "active", state = "working", page = 1, pageSize = 25 } = body;
-  if (!isMediaAssetId(assetId) || !STATES.has(state) ||
-      (scope !== "active" && scope !== "audio-bin") ||
-      !Number.isSafeInteger(page) || page < 1 || page > MAX_USAGE_SCAN ||
-      !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 50) {
+  if (
+    !isMediaAssetId(assetId) ||
+    !STATES.has(state) ||
+    (scope !== "active" && scope !== "audio-bin") ||
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    page > MAX_USAGE_SCAN ||
+    !Number.isSafeInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 50
+  ) {
     throw new MediaUsageReadError(400, "The media usage request is invalid.");
   }
   return { assetId, scope, state, page, pageSize };
@@ -42,8 +53,12 @@ function parseUsageRequest(body) {
 
 function mayReadUsageAsset(principal, stored, scope) {
   if (scope === "audio-bin") {
-    return stored?.lifecycle === "tombstoned" && stored.kind === "audio" &&
-      stored.source === "upload" && hasCapability(principal, "media.manage");
+    return (
+      stored?.lifecycle === "tombstoned" &&
+      stored.kind === "audio" &&
+      stored.source === "upload" &&
+      hasCapability(principal, "media.manage")
+    );
   }
   return stored?.lifecycle === "active" && mayUseMedia(principal, stored.category);
 }
@@ -66,8 +81,13 @@ function usageOwner(snapshot, state, deployment) {
   const [collection, documentId, childCollection, childId] = parts;
   const profileCollection = state === "deployed" ? "cmsAuthorProfilesPublic" : "cmsAuthorProfiles";
   const expectedId = state === "deployed" ? `deployed-${deployment.generation}` : state;
-  if (parts.length !== 4 || childCollection !== "mediaUsage" || childId !== expectedId ||
-      (!CONTENT_COLLECTIONS.has(collection) && collection !== profileCollection)) return null;
+  if (
+    parts.length !== 4 ||
+    childCollection !== "mediaUsage" ||
+    childId !== expectedId ||
+    (!CONTENT_COLLECTIONS.has(collection) && collection !== profileCollection)
+  )
+    return null;
   return {
     collection,
     documentId,
@@ -94,20 +114,25 @@ function mayReadOwner(user, owner, stored) {
 function usageRow(owner, stored, query, deployment) {
   const usage = owner.usage;
   const profile = owner.ownerPath.startsWith("cmsAuthorProfiles/");
-  const sourceVersion = query.state === "published" && !profile
-    ? stored.published?.sourceVersion : stored.version;
+  const sourceVersion = query.state === "published" && !profile ? stored.published?.sourceVersion : stored.version;
   // Content-free lifecycle transitions advance the owner version without
   // rewriting working usage. Keep that indexed version; it is not a stale
   // reference merely because the owner's status changed after its last save.
-  const matchesMutableVersion = query.state === "working"
-    ? Number.isSafeInteger(sourceVersion) && usage.sourceVersion <= sourceVersion
-    : usage.sourceVersion === sourceVersion;
-  const matchesSource = query.state === "deployed"
-    ? usage.generation === deployment.generation && usage.commitSha === deployment.commitSha
-    : matchesMutableVersion;
-  if (usage.state !== query.state || !Number.isSafeInteger(usage.sourceVersion) ||
-      usage.sourceVersion < 1 || !matchesSource ||
-      (query.state === "published" && profile && stored.visibility !== "published")) {
+  const matchesMutableVersion =
+    query.state === "working"
+      ? Number.isSafeInteger(sourceVersion) && usage.sourceVersion <= sourceVersion
+      : usage.sourceVersion === sourceVersion;
+  const matchesSource =
+    query.state === "deployed"
+      ? usage.generation === deployment.generation && usage.commitSha === deployment.commitSha
+      : matchesMutableVersion;
+  if (
+    usage.state !== query.state ||
+    !Number.isSafeInteger(usage.sourceVersion) ||
+    usage.sourceVersion < 1 ||
+    !matchesSource ||
+    (query.state === "published" && profile && stored.visibility !== "published")
+  ) {
     throw new MediaUsageReadError(503, "The media usage index needs to be refreshed.");
   }
   const label = profile ? stored.displayName : owner.collection === "cmsPostTemplates" ? stored.name : stored.title;
@@ -124,52 +149,55 @@ function usageRow(owner, stored, query, deployment) {
 async function readMediaUsage(firestore, user, query) {
   // One read-only snapshot keeps asset access, owner access, index versions and
   // the acknowledged deployed generation consistent without locking writers.
-  return firestore.runTransaction(async transaction => {
-    const asset = await transaction.get(firestore.doc(`media_assets/${query.assetId}`));
-    if (!asset.exists || !mayReadUsageAsset(user.principal, asset.data(), query.scope)) {
-      throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
-    }
-    const deployment = query.state === "deployed"
-      ? await readDeployment(transaction, firestore) : null;
-    let indexQuery = firestore.collectionGroup("mediaUsage")
-      .where("state", "==", query.state)
-      .where("assetIds", "array-contains", query.assetId);
-    if (deployment) indexQuery = indexQuery.where("generation", "==", deployment.generation);
-    const snapshot = await transaction.get(indexQuery.limit(MAX_USAGE_SCAN + 1));
-    // ponytail: bounded index scan; replace this selector with scoped indexed
-    // paging when an asset exceeds 500 references. Never return a partial total.
-    if (snapshot.docs.length > MAX_USAGE_SCAN) {
-      throw new MediaUsageReadError(503, "This asset has more references than this reader supports.");
-    }
-    const owners = snapshot.docs.map(doc => usageOwner(doc, query.state, deployment)).filter(Boolean);
-    const rows = [];
-    // Content documents can be large. Keep only one small batch in memory and
-    // retain the authorized projection before reading the next batch.
-    for (let offset = 0; offset < owners.length; offset += 25) {
-      const batch = owners.slice(offset, offset + 25);
-      const records = await transaction.getAll(...batch.map(owner => firestore.doc(owner.ownerPath)));
-      records.forEach((record, index) => {
-        const owner = batch[index];
-        const stored = record.data();
-        if (record.exists && mayReadOwner(user, owner, stored)) {
-          rows.push(usageRow(owner, stored, query, deployment));
-        }
-      });
-    }
-    rows.sort((a, b) => `${a.collection}/${a.documentId}`.localeCompare(`${b.collection}/${b.documentId}`));
-    const start = (query.page - 1) * query.pageSize;
-    return {
-      assetId: query.assetId,
-      state: query.state,
-      generation: deployment?.generation ?? null,
-      coverage: "indexed_only",
-      items: rows.slice(start, start + query.pageSize),
-      total: rows.length,
-      page: query.page,
-      pageSize: query.pageSize,
-      pageCount: Math.ceil(rows.length / query.pageSize),
-    };
-  }, { readOnly: true });
+  return firestore.runTransaction(
+    async (transaction) => {
+      const asset = await transaction.get(firestore.doc(`media_assets/${query.assetId}`));
+      if (!asset.exists || !mayReadUsageAsset(user.principal, asset.data(), query.scope)) {
+        throw new MediaUsageReadError(403, FORBIDDEN_MESSAGE);
+      }
+      const deployment = query.state === "deployed" ? await readDeployment(transaction, firestore) : null;
+      let indexQuery = firestore
+        .collectionGroup("mediaUsage")
+        .where("state", "==", query.state)
+        .where("assetIds", "array-contains", query.assetId);
+      if (deployment) indexQuery = indexQuery.where("generation", "==", deployment.generation);
+      const snapshot = await transaction.get(indexQuery.limit(MAX_USAGE_SCAN + 1));
+      // ponytail: bounded index scan; replace this selector with scoped indexed
+      // paging when an asset exceeds 500 references. Never return a partial total.
+      if (snapshot.docs.length > MAX_USAGE_SCAN) {
+        throw new MediaUsageReadError(503, "This asset has more references than this reader supports.");
+      }
+      const owners = snapshot.docs.map((doc) => usageOwner(doc, query.state, deployment)).filter(Boolean);
+      const rows = [];
+      // Content documents can be large. Keep only one small batch in memory and
+      // retain the authorized projection before reading the next batch.
+      for (let offset = 0; offset < owners.length; offset += 25) {
+        const batch = owners.slice(offset, offset + 25);
+        const records = await transaction.getAll(...batch.map((owner) => firestore.doc(owner.ownerPath)));
+        records.forEach((record, index) => {
+          const owner = batch[index];
+          const stored = record.data();
+          if (record.exists && mayReadOwner(user, owner, stored)) {
+            rows.push(usageRow(owner, stored, query, deployment));
+          }
+        });
+      }
+      rows.sort((a, b) => `${a.collection}/${a.documentId}`.localeCompare(`${b.collection}/${b.documentId}`));
+      const start = (query.page - 1) * query.pageSize;
+      return {
+        assetId: query.assetId,
+        state: query.state,
+        generation: deployment?.generation ?? null,
+        coverage: "indexed_only",
+        items: rows.slice(start, start + query.pageSize),
+        total: rows.length,
+        page: query.page,
+        pageSize: query.pageSize,
+        pageCount: Math.ceil(rows.length / query.pageSize),
+      };
+    },
+    { readOnly: true },
+  );
 }
 
 function createCmsListMediaUsageHandler(deps = {}) {
@@ -191,8 +219,8 @@ function createCmsListMediaUsageHandler(deps = {}) {
       res.status(200).json({ success: true, ...result });
     } catch (error) {
       if (res.headersSent) return;
-      const expected = error instanceof MediaUsageReadError || error instanceof JsonRequestError ||
-        Number.isInteger(error?.status);
+      const expected =
+        error instanceof MediaUsageReadError || error instanceof JsonRequestError || Number.isInteger(error?.status);
       const status = expected ? error.status : 500;
       if (status >= 500) log.error("cmsListMediaUsage failed", error);
       res.status(status).json({ error: expected ? error.message : "Failed to read media usage" });

@@ -24,12 +24,7 @@ const {
   UploadPartCommand,
 } = require("@aws-sdk/client-s3");
 const { isMissingObject } = require("./r2-media");
-const {
-  blockVideoSelections,
-  mapBlockVideoData,
-  VIDEO_BLOCK_SOURCE_ID,
-  isPublicVideoData,
-} = require("./video-block");
+const { blockVideoSelections, mapBlockVideoData, VIDEO_BLOCK_SOURCE_ID, isPublicVideoData } = require("./video-block");
 const { visibleLayoutBlocks } = require("./content-layout");
 const { ID_PATTERN, parseSourceMediaAsset } = require("./source-media-contract");
 
@@ -112,35 +107,41 @@ async function* fixedParts(body, partBytes) {
 }
 
 async function putInParts({ r2, bucket, key, body, sizeBytes, mimeType, partBytes }) {
-  const { UploadId } = await r2.send(new CreateMultipartUploadCommand({
-    Bucket: bucket,
-    Key: key,
-    ContentType: mimeType,
-    CacheControl: IMMUTABLE_CACHE,
-  }));
+  const { UploadId } = await r2.send(
+    new CreateMultipartUploadCommand({
+      Bucket: bucket,
+      Key: key,
+      ContentType: mimeType,
+      CacheControl: IMMUTABLE_CACHE,
+    }),
+  );
   try {
     const parts = [];
     let copied = 0;
     for await (const part of fixedParts(body, partBytes)) {
       const PartNumber = parts.length + 1;
-      const { ETag } = await r2.send(new UploadPartCommand({
-        Bucket: bucket,
-        Key: key,
-        UploadId,
-        PartNumber,
-        Body: part,
-        ContentLength: part.length,
-      }));
+      const { ETag } = await r2.send(
+        new UploadPartCommand({
+          Bucket: bucket,
+          Key: key,
+          UploadId,
+          PartNumber,
+          Body: part,
+          ContentLength: part.length,
+        }),
+      );
       parts.push({ ETag, PartNumber });
       copied += part.length;
     }
     if (copied !== sizeBytes) throw new PublicVideoError("The viewing copy changed. Try again.");
-    await r2.send(new CompleteMultipartUploadCommand({
-      Bucket: bucket,
-      Key: key,
-      UploadId,
-      MultipartUpload: { Parts: parts },
-    }));
+    await r2.send(
+      new CompleteMultipartUploadCommand({
+        Bucket: bucket,
+        Key: key,
+        UploadId,
+        MultipartUpload: { Parts: parts },
+      }),
+    );
   } catch (error) {
     body?.destroy?.();
     await r2.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId })).catch(() => {});
@@ -150,12 +151,14 @@ async function putInParts({ r2, bucket, key, body, sizeBytes, mimeType, partByte
 
 async function copyVersion({ s3, r2, r2Bucket, renditionBucket, expectedBucketOwner, output, key, multipart }) {
   if (await r2HasObject(r2, r2Bucket, key, output.sizeBytes)) return false;
-  const object = await s3.send(new GetObjectCommand({
-    Bucket: renditionBucket,
-    Key: output.objectKey,
-    VersionId: output.objectVersionId,
-    ExpectedBucketOwner: expectedBucketOwner,
-  }));
+  const object = await s3.send(
+    new GetObjectCommand({
+      Bucket: renditionBucket,
+      Key: output.objectKey,
+      VersionId: output.objectVersionId,
+      ExpectedBucketOwner: expectedBucketOwner,
+    }),
+  );
   if (object.VersionId !== output.objectVersionId || object.ContentLength !== output.sizeBytes) {
     object.Body?.destroy?.();
     throw new PublicVideoError("The viewing copy changed. Try again.");
@@ -172,14 +175,16 @@ async function copyVersion({ s3, r2, r2Bucket, renditionBucket, expectedBucketOw
     });
     return true;
   }
-  await r2.send(new PutObjectCommand({
-    Bucket: r2Bucket,
-    Key: key,
-    Body: object.Body,
-    ContentLength: output.sizeBytes,
-    ContentType: output.mimeType,
-    CacheControl: IMMUTABLE_CACHE,
-  }));
+  await r2.send(
+    new PutObjectCommand({
+      Bucket: r2Bucket,
+      Key: key,
+      Body: object.Body,
+      ContentLength: output.sizeBytes,
+      ContentType: output.mimeType,
+      CacheControl: IMMUTABLE_CACHE,
+    }),
+  );
   return true;
 }
 
@@ -202,7 +207,7 @@ async function publishSourceVideo({
   now = () => new Date().toISOString(),
   multipart = MULTIPART,
   beforeCopy = async () => {},
-  writeRecord = record => firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(asset.id).set(record),
+  writeRecord = (record) => firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(asset.id).set(record),
 }) {
   if (asset.sourceId !== VIDEO_BLOCK_SOURCE_ID) {
     throw new PublicVideoError("Only video-library items can be published.", 400);
@@ -248,17 +253,24 @@ function storedPublicVideo(snapshot) {
   if (!snapshot?.exists) return null;
   const record = snapshot.data();
   return record?.revoked !== true &&
-    record?.schemaVersion === PUBLIC_VIDEO_SCHEMA_VERSION && isPublicVideoData(record.media)
+    record?.schemaVersion === PUBLIC_VIDEO_SCHEMA_VERSION &&
+    isPublicVideoData(record.media)
     ? record.media
     : null;
 }
 
 function samePublicVideoSource(current, asset) {
-  return current?.lifecycle === "active" && current.sourceId === asset.sourceId &&
-    ["objectKey", "objectVersionId", "sizeBytes"].every(field => current[field] === asset[field]) &&
-    current.rendition?.state === "ready" && ["web", "poster"].every(kind =>
-      ["objectKey", "objectVersionId", "sizeBytes"].every(field =>
-        current.rendition?.[kind]?.[field] === asset.rendition?.[kind]?.[field]));
+  return (
+    current?.lifecycle === "active" &&
+    current.sourceId === asset.sourceId &&
+    ["objectKey", "objectVersionId", "sizeBytes"].every((field) => current[field] === asset[field]) &&
+    current.rendition?.state === "ready" &&
+    ["web", "poster"].every((kind) =>
+      ["objectKey", "objectVersionId", "sizeBytes"].every(
+        (field) => current.rendition?.[kind]?.[field] === asset.rendition?.[kind]?.[field],
+      ),
+    )
+  );
 }
 
 /** Serialize network copying with withdrawal before either touches R2. */
@@ -266,10 +278,13 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
   if (asset) readyRendition(asset);
   const ref = firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId);
   const operation = { id: randomUUID(), kind: "copy", expiresAt: now + PUBLIC_VIDEO_OPERATION_MS };
-  const previous = await firestore.runTransaction(async tx => {
+  const previous = await firestore.runTransaction(async (tx) => {
     const snapshot = await tx.get(ref);
     const record = snapshot.data();
-    if (asset && !samePublicVideoSource((await tx.get(firestore.collection("mediaSourceAssets").doc(assetId))).data(), asset)) {
+    if (
+      asset &&
+      !samePublicVideoSource((await tx.get(firestore.collection("mediaSourceAssets").doc(assetId))).data(), asset)
+    ) {
       throw new PublicVideoError("The video changed before its public copy was prepared. Publish again shortly.");
     }
     if (record?.operation?.expiresAt > now) {
@@ -279,7 +294,7 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
     if (!Number.isSafeInteger(generation) || generation < 0 || generation >= Number.MAX_SAFE_INTEGER) {
       throw new PublicVideoError("This video's public copy generation is invalid.", 503);
     }
-    if (record && (record.revoked === true || freshGeneration && record.media)) {
+    if (record && (record.revoked === true || (freshGeneration && record.media))) {
       // Reserve the next generation before copying, and retain it on release.
       // A failed attempt may already own withdrawal intent for its URLs. Its
       // retry (including rollback to an older binary) must never reuse them.
@@ -287,9 +302,7 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
       record.publicGeneration = generation + 1;
     }
     if (record?.operation?.kind === "withdraw") {
-      record.pendingWithdrawalUrls = [...new Set([
-        ...(record.pendingWithdrawalUrls ?? []), ...record.operation.urls,
-      ])];
+      record.pendingWithdrawalUrls = [...new Set([...(record.pendingWithdrawalUrls ?? []), ...record.operation.urls])];
     }
     if (record) delete record.operation;
     tx.set(ref, { ...record, operation });
@@ -297,12 +310,13 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
   });
   // A successful copy replaces the record and clears the operation. On failure,
   // restore it only while this attempt still owns it.
-  const release = async () => firestore.runTransaction(async tx => {
-    const current = await tx.get(ref);
-    if (current.data()?.operation?.id !== operation.id) return;
-    if (previous) tx.set(ref, previous);
-    else tx.delete(ref);
-  });
+  const release = async () =>
+    firestore.runTransaction(async (tx) => {
+      const current = await tx.get(ref);
+      if (current.data()?.operation?.id !== operation.id) return;
+      if (previous) tx.set(ref, previous);
+      else tx.delete(ref);
+    });
   return {
     release,
     operationId: operation.id,
@@ -322,16 +336,16 @@ async function acquirePublicVideoCopy({ firestore, assetId, asset, freshGenerati
 // that projection so duplicate synthetic/body ids never change source visibility.
 function visibleVideoSourceBlocks(blocks) {
   const indexed = blocks.map((block, sourceIndex) => ({ ...block, sourceIndex }));
-  return new Set(visibleLayoutBlocks(indexed).map(block => blocks[block.sourceIndex]));
+  return new Set(visibleLayoutBlocks(indexed).map((block) => blocks[block.sourceIndex]));
 }
 
 function visibleVideoSelections(blocks, visibleBlocks) {
-  return blocks.filter(block => visibleBlocks.has(block)).flatMap(blockVideoSelections);
+  return blocks.filter((block) => visibleBlocks.has(block)).flatMap(blockVideoSelections);
 }
 
 function stampBlockVideos(block, visible, records) {
   const renderable = new Set(visible ? blockVideoSelections(block) : []);
-  return mapBlockVideoData(block, data => {
+  return mapBlockVideoData(block, (data) => {
     const authored = { ...data };
     delete authored.public;
     const copy = renderable.has(data) ? records.get(data.assetId) : undefined;
@@ -341,12 +355,17 @@ function stampBlockVideos(block, visible, records) {
 
 function withLiveBlogVideoCopies(document, records) {
   if (document.type !== "post" || !document.liveBlog) return {};
-  return { liveBlog: { ...document.liveBlog, updates: document.liveBlog.updates.map(entry => {
-    if (entry.media?.kind !== "library-video") return entry;
-    const media = withoutPublicLeadVideo(entry.media);
-    const copy = entry.withdrawal === undefined ? records.get(media.data.assetId) : undefined;
-    return { ...entry, media: { ...media, data: { ...media.data, ...(copy ? { public: copy } : {}) } } };
-  }) } };
+  return {
+    liveBlog: {
+      ...document.liveBlog,
+      updates: document.liveBlog.updates.map((entry) => {
+        if (entry.media?.kind !== "library-video") return entry;
+        const media = withoutPublicLeadVideo(entry.media);
+        const copy = entry.withdrawal === undefined ? records.get(media.data.assetId) : undefined;
+        return { ...entry, media: { ...media, data: { ...media.data, ...(copy ? { public: copy } : {}) } } };
+      }),
+    },
+  };
 }
 
 async function withPublicVideos({ tx, firestore, document, collection, documentId }) {
@@ -354,9 +373,9 @@ async function withPublicVideos({ tx, firestore, document, collection, documentI
   const entryBlocks = liveBlogVideoBlocks(document?.type === "post" ? document.liveBlog : undefined);
   const syntheticBlocks = [...leadBlocks, ...entryBlocks];
   const blocks = Array.isArray(document?.blocks) ? [...document.blocks, ...syntheticBlocks] : null;
-  if (!blocks || !blocks.some(block => block?.type === "video" || block?.type === "scroll_story")) return document;
+  if (!blocks || !blocks.some((block) => block?.type === "video" || block?.type === "scroll_story")) return document;
   const visibleBlocks = visibleVideoSourceBlocks(blocks);
-  const assetIds = [...new Set(visibleVideoSelections(blocks, visibleBlocks).map(data => data.assetId))];
+  const assetIds = [...new Set(visibleVideoSelections(blocks, visibleBlocks).map((data) => data.assetId))];
   if (assetIds.length > 0 && collection === "cmsPages" && RUNTIME_PAGE_IDS.has(documentId)) {
     throw new PublicVideoError(
       "The Contact page cannot show a video because it loads analytics. Remove or hide the video block, then publish.",
@@ -377,19 +396,33 @@ async function withPublicVideos({ tx, firestore, document, collection, documentI
   }
   return {
     ...document,
-    ...(leadBlocks.length ? { leadMedia: { ...withoutPublicLeadVideo(document.leadMedia), data: {
-      ...withoutPublicLeadVideo(document.leadMedia).data,
-      ...(records.get(document.leadMedia.data.assetId) ? { public: records.get(document.leadMedia.data.assetId) } : {}),
-    } } } : {}),
+    ...(leadBlocks.length
+      ? {
+          leadMedia: {
+            ...withoutPublicLeadVideo(document.leadMedia),
+            data: {
+              ...withoutPublicLeadVideo(document.leadMedia).data,
+              ...(records.get(document.leadMedia.data.assetId)
+                ? { public: records.get(document.leadMedia.data.assetId) }
+                : {}),
+            },
+          },
+        }
+      : {}),
     ...withLiveBlogVideoCopies(document, records),
-    blocks: document.blocks.map(block => stampBlockVideos(block, visibleBlocks.has(block), records)),
+    blocks: document.blocks.map((block) => stampBlockVideos(block, visibleBlocks.has(block), records)),
   };
 }
 
 function previewVideoAssetIds(selections) {
-  return [...new Set(selections.map(data => data.assetId)
-    // An incomplete draft may hold any bounded string; only a real asset id names a document.
-    .filter((assetId) => typeof assetId === "string" && ID_PATTERN.test(assetId)))];
+  return [
+    ...new Set(
+      selections
+        .map((data) => data.assetId)
+        // An incomplete draft may hold any bounded string; only a real asset id names a document.
+        .filter((assetId) => typeof assetId === "string" && ID_PATTERN.test(assetId)),
+    ),
+  ];
 }
 
 /**
@@ -400,19 +433,20 @@ function previewVideoAssetIds(selections) {
 async function currentPreviewVideos({ tx, firestore, assetIds }) {
   const records = new Map();
   if (assetIds.length === 0) return records;
-  const snapshots = await tx.getAll(...assetIds.flatMap((assetId) => [
-    firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId),
-    firestore.collection("mediaSourceAssets").doc(assetId),
-  ]));
+  const snapshots = await tx.getAll(
+    ...assetIds.flatMap((assetId) => [
+      firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId),
+      firestore.collection("mediaSourceAssets").doc(assetId),
+    ]),
+  );
   assetIds.forEach((assetId, index) => {
     const record = snapshots[index * 2];
     const assetSnapshot = snapshots[index * 2 + 1];
     const media = storedPublicVideo(record);
     const asset = assetSnapshot?.exists ? parseSourceMediaAsset(assetId, assetSnapshot.data()) : null;
-    const web = asset?.sourceId === VIDEO_BLOCK_SOURCE_ID && asset.rendition?.state === "ready"
-      ? asset.rendition.web : null;
-    if (media && typeof web?.objectVersionId === "string" &&
-        record.data().webVersionId === web.objectVersionId) {
+    const web =
+      asset?.sourceId === VIDEO_BLOCK_SOURCE_ID && asset.rendition?.state === "ready" ? asset.rendition.web : null;
+    if (media && typeof web?.objectVersionId === "string" && record.data().webVersionId === web.objectVersionId) {
       records.set(assetId, media);
     }
   });
@@ -431,19 +465,30 @@ async function withPreviewVideos({ tx, firestore, document }) {
   const entryBlocks = liveBlogVideoBlocks(document?.type === "post" ? document.liveBlog : undefined);
   const syntheticBlocks = [...leadBlocks, ...entryBlocks];
   const blocks = Array.isArray(document?.blocks) ? [...document.blocks, ...syntheticBlocks] : null;
-  if (!blocks || !blocks.some(block => block?.type === "video" || block?.type === "scroll_story")) return document;
+  if (!blocks || !blocks.some((block) => block?.type === "video" || block?.type === "scroll_story")) return document;
   const visibleBlocks = visibleVideoSourceBlocks(blocks);
   const records = await currentPreviewVideos({
-    tx, firestore, assetIds: previewVideoAssetIds(visibleVideoSelections(blocks, visibleBlocks)),
+    tx,
+    firestore,
+    assetIds: previewVideoAssetIds(visibleVideoSelections(blocks, visibleBlocks)),
   });
   return {
     ...document,
-    ...(leadBlocks.length ? { leadMedia: { ...withoutPublicLeadVideo(document.leadMedia), data: {
-      ...withoutPublicLeadVideo(document.leadMedia).data,
-      ...(records.get(document.leadMedia.data.assetId) ? { public: records.get(document.leadMedia.data.assetId) } : {}),
-    } } } : {}),
+    ...(leadBlocks.length
+      ? {
+          leadMedia: {
+            ...withoutPublicLeadVideo(document.leadMedia),
+            data: {
+              ...withoutPublicLeadVideo(document.leadMedia).data,
+              ...(records.get(document.leadMedia.data.assetId)
+                ? { public: records.get(document.leadMedia.data.assetId) }
+                : {}),
+            },
+          },
+        }
+      : {}),
     ...withLiveBlogVideoCopies(document, records),
-    blocks: document.blocks.map(block => stampBlockVideos(block, visibleBlocks.has(block), records)),
+    blocks: document.blocks.map((block) => stampBlockVideos(block, visibleBlocks.has(block), records)),
   };
 }
 
@@ -452,12 +497,15 @@ async function withPreviewVideos({ tx, firestore, document }) {
  * for a placeholder. Null when the preview shows no video. The URL names the version.
  */
 function previewVideoState(document) {
-  const blocks = [...(Array.isArray(document?.blocks) ? document.blocks : []), ...leadVideoBlocks(document?.leadMedia),
-    ...liveBlogVideoBlocks(document?.type === "post" ? document.liveBlog : undefined)];
+  const blocks = [
+    ...(Array.isArray(document?.blocks) ? document.blocks : []),
+    ...leadVideoBlocks(document?.leadMedia),
+    ...liveBlogVideoBlocks(document?.type === "post" ? document.liveBlog : undefined),
+  ];
   const selections = visibleVideoSelections(blocks, visibleVideoSourceBlocks(blocks));
   const assetIds = previewVideoAssetIds(selections);
   if (assetIds.length === 0) return null;
-  const urls = new Map(selections.filter(data => data.public).map(data => [data.assetId, data.public.url]));
+  const urls = new Map(selections.filter((data) => data.public).map((data) => [data.assetId, data.public.url]));
   return Object.fromEntries(assetIds.map((assetId) => [assetId, urls.get(assetId) ?? null]));
 }
 

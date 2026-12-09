@@ -20,22 +20,21 @@ const {
   shouldEmailBugReport,
 } = require("./lib/bug-report-contract");
 const {
-  parsePremiereReport, premiereIncidentFingerprint, premiereReportSubmission,
+  parsePremiereReport,
+  premiereIncidentFingerprint,
+  premiereReportSubmission,
   premiereRequestFingerprint,
 } = require("./lib/premiere-report-contract");
-const { AdminStatusRevisionError, deploymentEnvironment, readDeployedRevision } = require("./lib/admin-status-revision");
+const {
+  AdminStatusRevisionError,
+  deploymentEnvironment,
+  readDeployedRevision,
+} = require("./lib/admin-status-revision");
 
 const ALLOWED_FIELDS = new Set(["report", "clientRequestId", "website"]);
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUILD_REVISION_PATTERN = /^[0-9a-f]{40}$/;
-const DEPLOYMENT_ENVIRONMENTS = new Set([
-  "production",
-  "development",
-  "preview",
-  "emulator",
-  "local",
-]);
+const DEPLOYMENT_ENVIRONMENTS = new Set(["production", "development", "preview", "emulator", "local"]);
 const ROLE_RANK = new Map([
   ["staff", 1],
   ["contributor", 2],
@@ -79,33 +78,22 @@ class BugReportRateLimitError extends BugReportRequestError {
 function validateMultipartRequest(req) {
   const encoding = requestHeader(req, "content-encoding");
   if (encoding && encoding.toLocaleLowerCase("en-US") !== "identity") {
-    throw new BugReportRequestError(
-      "Compressed report requests are not supported",
-      415,
-    );
+    throw new BugReportRequestError("Compressed report requests are not supported", 415);
   }
   const contentType = requestHeader(req, "content-type") ?? "";
   if (!/^multipart\/form-data\s*;.*\bboundary=/i.test(contentType)) {
-    throw new BugReportRequestError(
-      "Content-Type must be multipart/form-data",
-      415,
-    );
+    throw new BugReportRequestError("Content-Type must be multipart/form-data", 415);
   }
   if (!Buffer.isBuffer(req.rawBody)) {
     throw new BugReportRequestError("A multipart report is required");
   }
-  if (
-    req.rawBody.length >
-    MAX_SCREENSHOTS * MAX_SCREENSHOT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES
-  ) {
+  if (req.rawBody.length > MAX_SCREENSHOTS * MAX_SCREENSHOT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES) {
     throw new BugReportRequestError("The report request is too large", 413);
   }
 }
 
 function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
-  const allowedFields = allowAdminBuildRevision
-    ? new Set([...ALLOWED_FIELDS, "adminBuildRevision"])
-    : ALLOWED_FIELDS;
+  const allowedFields = allowAdminBuildRevision ? new Set([...ALLOWED_FIELDS, "adminBuildRevision"]) : ALLOWED_FIELDS;
   return new Promise((resolve, reject) => {
     let parser;
     try {
@@ -187,8 +175,7 @@ function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
         reject(failure);
         return;
       }
-      if (screenshots.some((screenshot) =>
-        !Buffer.isBuffer(screenshot.buffer) || screenshot.buffer.length === 0)) {
+      if (screenshots.some((screenshot) => !Buffer.isBuffer(screenshot.buffer) || screenshot.buffer.length === 0)) {
         reject(new BugReportRequestError("The screenshot must not be empty"));
         return;
       }
@@ -202,10 +189,7 @@ function parseReportFields(fields) {
   if (typeof fields.report !== "string") {
     throw new BugReportRequestError("The report field is required");
   }
-  if (
-    typeof fields.clientRequestId !== "string" ||
-    !UUID_PATTERN.test(fields.clientRequestId)
-  ) {
+  if (typeof fields.clientRequestId !== "string" || !UUID_PATTERN.test(fields.clientRequestId)) {
     throw new BugReportRequestError("The client request id is invalid");
   }
   if (typeof fields.website === "string" && fields.website.trim()) {
@@ -240,10 +224,7 @@ async function normalizeScreenshot(screenshot) {
   }
   const detectedMimeType = MIME_BY_FORMAT.get(metadata.format);
   if (!detectedMimeType || detectedMimeType !== screenshot.mimeType) {
-    throw new BugReportRequestError(
-      "The screenshot content does not match its type",
-      415,
-    );
+    throw new BugReportRequestError("The screenshot content does not match its type", 415);
   }
   if (
     (metadata.pages ?? 1) !== 1 ||
@@ -275,10 +256,7 @@ async function normalizeScreenshot(screenshot) {
     throw new BugReportRequestError("The screenshot could not be normalized", 415);
   }
   if (processed.data.length > MAX_STORED_SCREENSHOT_BYTES) {
-    throw new BugReportRequestError(
-      "The normalized screenshot is too large",
-      413,
-    );
+    throw new BugReportRequestError("The normalized screenshot is too large", 413);
   }
   return {
     buffer: processed.data,
@@ -336,8 +314,8 @@ function validateRuntimeContext(buildRevision, deploymentEnvironment) {
 
 function runtimeContextReader(deps) {
   const environmentFn = deps.deploymentEnvironment ?? deploymentEnvironment;
-  const buildRevisionFn = deps.buildRevision ??
-    (() => readDeployedRevision({ fetchFn: deps.fetchFn, environment: environmentFn() }));
+  const buildRevisionFn =
+    deps.buildRevision ?? (() => readDeployedRevision({ fetchFn: deps.fetchFn, environment: environmentFn() }));
   return async () => {
     const buildRevision = await buildRevisionFn();
     const deploymentEnvironment = environmentFn();
@@ -347,7 +325,8 @@ function runtimeContextReader(deps) {
 }
 
 function nativeReceiptRef(firestore, uid, clientRequestId) {
-  return firestore.collection(BUG_REPORT_COLLECTIONS.mutationReceipts)
+  return firestore
+    .collection(BUG_REPORT_COLLECTIONS.mutationReceipts)
     .doc(`premiere-intake--${premiereRequestFingerprint([uid, clientRequestId])}`);
 }
 
@@ -357,8 +336,7 @@ function replayNativeReceipt(snapshot, requestFingerprint) {
   if (receipt.requestFingerprint !== requestFingerprint) {
     throw new BugReportRequestError("This report request ID was already used for different content", 409);
   }
-  return receipt.response.mode === "manual"
-    ? { ...receipt.response, idempotent: true } : receipt.response;
+  return receipt.response.mode === "manual" ? { ...receipt.response, idempotent: true } : receipt.response;
 }
 
 function nextReportQuota(snapshot, now, maximum) {
@@ -372,37 +350,27 @@ function nextReportQuota(snapshot, now, maximum) {
   return { windowStartedAt: current ? rate.windowStartedAt : now, count: count + 1, updatedAt: now };
 }
 
-async function persistBugReport({
-  firestore,
-  record,
-  screenshots = [],
-  now,
-  source,
-  nativeIntake,
-}) {
+async function persistBugReport({ firestore, record, screenshots = [], now, source, nativeIntake }) {
   const queueDelivery = record.environment.deploymentEnvironment !== "development";
-  const reportRef = firestore
-    .collection(BUG_REPORT_COLLECTIONS.reports)
-    .doc(record.id);
-  const rateRef = firestore
-    .collection(BUG_REPORT_COLLECTIONS.rateLimits)
-    .doc(record.reporter.uid);
-  const outboxRef = firestore
-    .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
-    .doc(`${record.id}--telegram`);
+  const reportRef = firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(record.id);
+  const rateRef = firestore.collection(BUG_REPORT_COLLECTIONS.rateLimits).doc(record.reporter.uid);
+  const outboxRef = firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox).doc(`${record.id}--telegram`);
   const emailOutboxRef = firestore
     .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
     .doc(`${record.id}--email--received`);
   const auditRef = firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc();
   const receiptRef = nativeIntake
-    ? nativeReceiptRef(firestore, record.reporter.uid, nativeIntake.clientRequestId) : null;
+    ? nativeReceiptRef(firestore, record.reporter.uid, nativeIntake.clientRequestId)
+    : null;
   const automatic = nativeIntake?.incidentFingerprint;
-  const incidentRef = automatic ? firestore.collection(BUG_REPORT_COLLECTIONS.rateLimits)
-    .doc(`premiere-incident--${automatic}`) : null;
+  const incidentRef = automatic
+    ? firestore.collection(BUG_REPORT_COLLECTIONS.rateLimits).doc(`premiere-incident--${automatic}`)
+    : null;
 
   return firestore.runTransaction(async (transaction) => {
     const receipt = receiptRef
-      ? replayNativeReceipt(await transaction.get(receiptRef), nativeIntake.requestFingerprint) : null;
+      ? replayNativeReceipt(await transaction.get(receiptRef), nativeIntake.requestFingerprint)
+      : null;
     if (receipt) return { created: false, response: receipt };
     if (automatic) {
       const incident = (await transaction.get(incidentRef)).data();
@@ -412,31 +380,51 @@ async function persistBugReport({
         if (active?.automatic?.fingerprint === automatic && !shouldEmailBugReport(active)) {
           const firstSeen = Date.parse(active.automatic.firstSeenAt);
           const minute = Math.floor((now.getTime() - firstSeen) / 60000);
-          const repeatRef = firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+          const repeatRef = firestore
+            .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
             .doc(`${active.id}--telegram--repeat-${minute}`);
           const repeat = queueDelivery ? await transaction.get(repeatRef) : null;
           const repeatCount = active.automatic.repeatCount + 1;
           const response = { success: true, mode: "automatic", accepted: true, deduplicated: true, repeatCount };
           transaction.update(activeRef, {
-            "automatic.repeatCount": repeatCount, "automatic.lastSeenAt": now.toISOString(),
+            "automatic.repeatCount": repeatCount,
+            "automatic.lastSeenAt": now.toISOString(),
           });
           // Preserve active leases. An intake transaction can commit after its
           // minute's edit settled, so a delivered row must accept the newer count.
-          if (queueDelivery && !repeat.exists) transaction.create(repeatRef, {
-            reportId: active.id, eventType: "report_repeated", channel: "telegram", state: "pending",
-            attemptCount: 0, nextAttemptAt: new Date(firstSeen + (minute + 1) * 60000),
-            leaseUntil: null, createdAt: now, updatedAt: now,
-          });
-          else if (queueDelivery && repeat.data().state === "delivered" && repeatCount > (active.delivery?.telegramRepeatCount ?? 0)) {
+          if (queueDelivery && !repeat.exists)
+            transaction.create(repeatRef, {
+              reportId: active.id,
+              eventType: "report_repeated",
+              channel: "telegram",
+              state: "pending",
+              attemptCount: 0,
+              nextAttemptAt: new Date(firstSeen + (minute + 1) * 60000),
+              leaseUntil: null,
+              createdAt: now,
+              updatedAt: now,
+            });
+          else if (
+            queueDelivery &&
+            repeat.data().state === "delivered" &&
+            repeatCount > (active.delivery?.telegramRepeatCount ?? 0)
+          ) {
             transaction.update(repeatRef, {
-              state: "pending", attemptCount: 0, leaseUntil: null, lastError: null,
-              nextAttemptAt: new Date(Math.max(firstSeen + (minute + 1) * 60000,
-                Date.parse(active.delivery?.nextAutomaticEditAt ?? "") || 0)),
+              state: "pending",
+              attemptCount: 0,
+              leaseUntil: null,
+              lastError: null,
+              nextAttemptAt: new Date(
+                Math.max(firstSeen + (minute + 1) * 60000, Date.parse(active.delivery?.nextAutomaticEditAt ?? "") || 0),
+              ),
               updatedAt: now,
             });
           }
           transaction.create(receiptRef, {
-            requestFingerprint: nativeIntake.requestFingerprint, reportId: active.id, response, createdAt: now,
+            requestFingerprint: nativeIntake.requestFingerprint,
+            reportId: active.id,
+            response,
+            createdAt: now,
           });
           return { created: false, response };
         }
@@ -451,13 +439,23 @@ async function persistBugReport({
       return { record: stored, created: false };
     }
 
-    const quotaRefs = automatic ? [
-      { ref: firestore.collection(BUG_REPORT_COLLECTIONS.rateLimits).doc(`premiere-auto-user--${premiereRequestFingerprint(record.reporter.uid)}`), maximum: AUTOMATIC_USER_MAX_REPORTS },
-      { ref: firestore.collection(BUG_REPORT_COLLECTIONS.rateLimits).doc("premiere-auto-global"), maximum: AUTOMATIC_GLOBAL_MAX_REPORTS },
-    ] : [{ ref: rateRef, maximum: RATE_MAX_REPORTS }];
+    const quotaRefs = automatic
+      ? [
+          {
+            ref: firestore
+              .collection(BUG_REPORT_COLLECTIONS.rateLimits)
+              .doc(`premiere-auto-user--${premiereRequestFingerprint(record.reporter.uid)}`),
+            maximum: AUTOMATIC_USER_MAX_REPORTS,
+          },
+          {
+            ref: firestore.collection(BUG_REPORT_COLLECTIONS.rateLimits).doc("premiere-auto-global"),
+            maximum: AUTOMATIC_GLOBAL_MAX_REPORTS,
+          },
+        ]
+      : [{ ref: rateRef, maximum: RATE_MAX_REPORTS }];
     const quotas = [];
-    for (const quota of quotaRefs) quotas.push({ ref: quota.ref,
-      value: nextReportQuota(await transaction.get(quota.ref), now, quota.maximum) });
+    for (const quota of quotaRefs)
+      quotas.push({ ref: quota.ref, value: nextReportQuota(await transaction.get(quota.ref), now, quota.maximum) });
 
     const expiresAt = new Date(now.getTime() + EVIDENCE_RETENTION_MS);
     const evidenceSummaries = screenshots.map((screenshot, index) => ({
@@ -476,10 +474,17 @@ async function persistBugReport({
         additionalScreenshots: evidenceSummaries.slice(1),
       },
       deliveryStatus: queueDelivery ? "pending" : "not_queued",
-      ...(automatic ? { automatic: {
-        fingerprint: automatic, repeatCount: 1, firstSeenAt: now.toISOString(),
-        lastSeenAt: now.toISOString(), windowExpiresAt: new Date(now.getTime() + RATE_WINDOW_MS).toISOString(),
-      } } : {}),
+      ...(automatic
+        ? {
+            automatic: {
+              fingerprint: automatic,
+              repeatCount: 1,
+              firstSeenAt: now.toISOString(),
+              lastSeenAt: now.toISOString(),
+              windowExpiresAt: new Date(now.getTime() + RATE_WINDOW_MS).toISOString(),
+            },
+          }
+        : {}),
     };
 
     transaction.create(reportRef, storedRecord);
@@ -499,31 +504,33 @@ async function persistBugReport({
         expireAt: expiresAt,
       });
     }
-    if (queueDelivery) transaction.create(outboxRef, {
-      reportId: record.id,
-      eventType: "report_created",
-      channel: "telegram",
-      state: "pending",
-      attemptCount: 0,
-      nextAttemptAt: now,
-      leaseUntil: null,
-      createdAt: now,
-      updatedAt: now,
-    });
-    if (queueDelivery && shouldEmailBugReport(storedRecord)) transaction.create(emailOutboxRef, {
-      reportId: record.id,
-      eventType: "report_received",
-      eventStatus: record.status,
-      reportVersion: record.version,
-      channel: "email",
-      state: "pending",
-      attemptCount: 0,
-      nextAttemptAt: now,
-      leaseUntil: null,
-      lastError: null,
-      createdAt: now,
-      updatedAt: now,
-    });
+    if (queueDelivery)
+      transaction.create(outboxRef, {
+        reportId: record.id,
+        eventType: "report_created",
+        channel: "telegram",
+        state: "pending",
+        attemptCount: 0,
+        nextAttemptAt: now,
+        leaseUntil: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    if (queueDelivery && shouldEmailBugReport(storedRecord))
+      transaction.create(emailOutboxRef, {
+        reportId: record.id,
+        eventType: "report_received",
+        eventStatus: record.status,
+        reportVersion: record.version,
+        channel: "email",
+        state: "pending",
+        attemptCount: 0,
+        nextAttemptAt: now,
+        leaseUntil: null,
+        lastError: null,
+        createdAt: now,
+        updatedAt: now,
+      });
     transaction.create(
       auditRef,
       adminLogEntry({
@@ -542,15 +549,23 @@ async function persistBugReport({
       }),
     );
     for (const quota of quotas) transaction.set(quota.ref, quota.value);
-    if (automatic) transaction.set(incidentRef, {
-      reportId: record.id, expiresAt: new Date(now.getTime() + RATE_WINDOW_MS),
-    });
-    const response = nativeIntake ? automatic
-      ? { success: true, mode: "automatic", accepted: true, deduplicated: false, repeatCount: 1 }
-      : { success: true, mode: "manual", idempotent: false, report: { id: record.id } } : null;
-    if (receiptRef) transaction.create(receiptRef, {
-      requestFingerprint: nativeIntake.requestFingerprint, reportId: record.id, response, createdAt: now,
-    });
+    if (automatic)
+      transaction.set(incidentRef, {
+        reportId: record.id,
+        expiresAt: new Date(now.getTime() + RATE_WINDOW_MS),
+      });
+    const response = nativeIntake
+      ? automatic
+        ? { success: true, mode: "automatic", accepted: true, deduplicated: false, repeatCount: 1 }
+        : { success: true, mode: "manual", idempotent: false, report: { id: record.id } }
+      : null;
+    if (receiptRef)
+      transaction.create(receiptRef, {
+        requestFingerprint: nativeIntake.requestFingerprint,
+        reportId: record.id,
+        response,
+        createdAt: now,
+      });
     return { record: storedRecord, created: true, ...(response ? { response } : {}) };
   });
 }
@@ -560,7 +575,8 @@ function createPremiereReportIntake(deps = {}) {
   const runtimeContext = runtimeContextReader(deps);
   return async (payload, actor, req) => {
     const role = reporterRole(actor.principal);
-    if (!actor.email || actor.emailVerified !== true) throw new ForbiddenError("A verified CMS staff email is required");
+    if (!actor.email || actor.emailVerified !== true)
+      throw new ForbiddenError("A verified CMS staff email is required");
     const report = parsePremiereReport(payload);
     const requestFingerprint = premiereRequestFingerprint(report);
     const receiptRef = nativeReceiptRef(firestore, actor.uid, report.clientRequestId);
@@ -571,14 +587,22 @@ function createPremiereReportIntake(deps = {}) {
     const requestId = requestHeader(req, "x-njpbs-request-id");
     const record = composeBugReport(premiereReportSubmission(report, now.toISOString()), {
       reportId: deterministicReportId(actor.uid, `premiere:${report.clientRequestId}`),
-      nowIso: now.toISOString(), reporter: { uid: actor.uid, email: actor.email, role },
-      ...await runtimeContext(), requestId,
+      nowIso: now.toISOString(),
+      reporter: { uid: actor.uid, email: actor.email, role },
+      ...(await runtimeContext()),
+      requestId,
       native: { source: "premiere", mode: report.mode, context: report.context },
     });
     return persistBugReport({
-      firestore, record, now, source: { ip: clientIp(req), requestId },
-      nativeIntake: { clientRequestId: report.clientRequestId, requestFingerprint,
-        ...(report.mode === "automatic" ? { incidentFingerprint: premiereIncidentFingerprint(report) } : {}) },
+      firestore,
+      record,
+      now,
+      source: { ip: clientIp(req), requestId },
+      nativeIntake: {
+        clientRequestId: report.clientRequestId,
+        requestFingerprint,
+        ...(report.mode === "automatic" ? { incidentFingerprint: premiereIncidentFingerprint(report) } : {}),
+      },
     });
   };
 }

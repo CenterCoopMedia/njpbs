@@ -4,7 +4,12 @@ const { operatorRefusal } = require("./operator-refusal");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition } = require("./public-page-contract");
 const { PUBLICLY_ROUTED_RECORD_KINDS, publicRouteBaseForRecordKind } = require("./public-record-kinds");
 const { postSlugForPath } = require("./post-slug-contract");
-const { authorizeContentRead, authorizeContentWrite, contentResource, mayReachContentRead } = require("./content-authorization");
+const {
+  authorizeContentRead,
+  authorizeContentWrite,
+  contentResource,
+  mayReachContentRead,
+} = require("./content-authorization");
 
 const UNAVAILABLE_MESSAGE = "This page is unavailable or you do not have permission to edit it.";
 
@@ -17,12 +22,26 @@ function normalizePublicPath(value) {
   if (typeof value !== "string" || value.length > 256 || !value.startsWith("/")) return null;
   if (value === "/") return value;
   const path = value.endsWith("/") ? value.slice(0, -1) : value;
-  if (!path.slice(1).split("/").every(segment => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(segment))) return null;
+  if (
+    !path
+      .slice(1)
+      .split("/")
+      .every((segment) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(segment))
+  )
+    return null;
   return `${path}/`;
 }
 
 function explicitTarget(type, id) {
-  if (typeof id !== "string" || !id || Buffer.byteLength(id, "utf8") > 1500 || id.includes("/") || id !== id.trim() || /^(?:\.{1,2}|__.*__)$/.test(id)) return null;
+  if (
+    typeof id !== "string" ||
+    !id ||
+    Buffer.byteLength(id, "utf8") > 1500 ||
+    id.includes("/") ||
+    id !== id.trim() ||
+    /^(?:\.{1,2}|__.*__)$/.test(id)
+  )
+    return null;
   if (type === "home") return id === "home" ? { collection: "cmsPages", id, type } : null;
   if (type === "page") return id !== "home" && publicPageDefinition(id) ? { collection: "cmsPages", id, type } : null;
   return PUBLICLY_ROUTED_RECORD_KINDS.includes(type) ? { collection: "cmsPosts", id, type } : null;
@@ -55,13 +74,14 @@ async function snapshotForPath(firestore, path) {
     records.where("published.metadata.slug", "==", lookup.slug).limit(2).get(),
     records.where("published.metadata.previousSlugs", "array-contains", lookup.slug).limit(2).get(),
   ]);
-  const candidates = new Map(results.flatMap(result => result.docs).map(snapshot => [snapshot.id, snapshot]));
+  const candidates = new Map(results.flatMap((result) => result.docs).map((snapshot) => [snapshot.id, snapshot]));
   if (candidates.size > 1) throw unavailable("ambiguous-path");
   const snapshot = [...candidates.values()][0] ?? (lookup.id ? await records.doc(lookup.id).get() : null);
   if (!snapshot) throw unavailable("target-missing");
   const stored = snapshot.exists ? snapshot.data() : null;
   // Built-in Pages remain public before their first CMS publication.
-  if (stored && !lookup.id && (stored.publiclyVisible === false || !stored.published)) throw unavailable("target-not-published");
+  if (stored && !lookup.id && (stored.publiclyVisible === false || !stored.published))
+    throw unavailable("target-not-published");
   return { ...lookup, id: snapshot.id, snapshot };
 }
 
@@ -76,15 +96,19 @@ async function resolveEditorTarget({ firestore, principal, input }) {
     ? { ...exact, snapshot: await firestore.collection(exact.collection).doc(exact.id).get() }
     : await snapshotForPath(firestore, path);
   const stored = target.snapshot.exists ? target.snapshot.data() : null;
-  if (!stored && target.collection === "cmsPages" && !PUBLIC_PAGE_DEFINITIONS[target.id]) throw unavailable("target-missing");
+  if (!stored && target.collection === "cmsPages" && !PUBLIC_PAGE_DEFINITIONS[target.id])
+    throw unavailable("target-missing");
   if (stored?.deleted === true) throw unavailable("target-deleted");
   if (target.collection === "cmsPosts" && !stored) throw unavailable("target-missing");
   if (target.collection === "cmsPosts" && stored.type !== target.type) throw unavailable("target-type-mismatch");
   const resource = contentResource({ collection: target.collection, documentId: target.id, stored });
   const readable = authorizeContentRead(principal, { exists: target.snapshot.exists, resource });
   const editable = authorizeContentWrite(principal, {
-    creating: !target.snapshot.exists, publishing: false,
-    storedStatus: stored?.status, nextStatus: stored?.status ?? "draft", resource,
+    creating: !target.snapshot.exists,
+    publishing: false,
+    storedStatus: stored?.status,
+    nextStatus: stored?.status ?? "draft",
+    resource,
   });
   if (!readable.allowed) throw unavailable("read-forbidden");
   if (!editable.allowed) throw unavailable("edit-forbidden");

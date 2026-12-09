@@ -25,8 +25,7 @@ function directoryRow(authorId, profile, staff) {
     profile.lifecycle !== "archived" &&
     typeof profile.displayName === "string" &&
     (profile.jobTitle == null || typeof profile.jobTitle === "string") &&
-    (profile.uid === null ||
-      (typeof profile.uid === "string" && staff?.status === "active"));
+    (profile.uid === null || (typeof profile.uid === "string" && staff?.status === "active"));
 
   if (!eligible) return { authorId, eligible: false };
   return {
@@ -49,12 +48,7 @@ function syncBylineProjection(transaction, firestore, authorId, profile, staff =
   const uid = typeof profile?.uid === "string" ? profile.uid : staff?.uid;
   if (typeof uid !== "string" || uid.length === 0) return;
   const selfRef = firestore.collection(SELF_COLLECTION).doc(uid);
-  if (
-    profile &&
-    profile.lifecycle !== "archived" &&
-    staff?.status === "active" &&
-    staff.authorId === authorId
-  ) {
+  if (profile && profile.lifecycle !== "archived" && staff?.status === "active" && staff.authorId === authorId) {
     transaction.set(selfRef, { authorId });
   } else {
     transaction.delete(selfRef);

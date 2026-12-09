@@ -16,9 +16,7 @@ const {
   PUBLISH_BUILD_SETTLEMENT_FIELD,
   PUBLIC_SOURCE_VERSION_FIELD,
 } = require("./publish-build-state");
-const {
-  SERVER_MANAGED_EDITORIAL_DATE_FIELDS,
-} = require("./editorial-dates");
+const { SERVER_MANAGED_EDITORIAL_DATE_FIELDS } = require("./editorial-dates");
 const { normalizeStoryCredits } = require("./story-credits");
 const { parseLiveBlogDraft, assertLiveBlogReady } = require("./live-blog");
 const { postPresentationTagError } = require("./post-formats");
@@ -112,7 +110,9 @@ const CONTENT_DOCUMENT_CONTRACTS = Object.freeze({
       homeHero: "object",
       dataHubCompositionVersion: "dataHubCompositionVersion",
       dataHubReporting: "object",
-      contentLinkMode: "string", contentLinkUrl: "string", contentLinkNewTab: "boolean",
+      contentLinkMode: "string",
+      contentLinkUrl: "string",
+      contentLinkNewTab: "boolean",
       ...DISCOVERABILITY_FIELDS,
       status: "string",
       publishAt: "publishAt",
@@ -233,7 +233,9 @@ const CONTENT_DOCUMENT_CONTRACTS = Object.freeze({
       heroImageAlt: "string",
       heroImageDecorative: "boolean",
       heroImageCaption: "string",
-      contentLinkMode: "string", contentLinkUrl: "string", contentLinkNewTab: "boolean",
+      contentLinkMode: "string",
+      contentLinkUrl: "string",
+      contentLinkNewTab: "boolean",
       ...DISCOVERABILITY_FIELDS,
       blocks: "blocks",
     },
@@ -252,15 +254,12 @@ const CONTENT_DOCUMENT_CONTRACTS = Object.freeze({
 // (or an old client still holding the route) is told what happened instead of being
 // handed a generic validation failure.
 const RETIRED_CONTENT_KINDS = Object.freeze({
-  article:
-    "The Article type was retired. Create a Post instead; a stored Article is read-only.",
-  staff:
-    "The generic Staff record was retired. Use Staff profiles instead; a stored Staff record is read-only.",
+  article: "The Article type was retired. Create a Post instead; a stored Article is read-only.",
+  staff: "The generic Staff record was retired. Use Staff profiles instead; a stored Staff record is read-only.",
 });
 
 function retiredContentKindError(kind) {
-  return typeof kind === "string" &&
-    Object.prototype.hasOwnProperty.call(RETIRED_CONTENT_KINDS, kind)
+  return typeof kind === "string" && Object.prototype.hasOwnProperty.call(RETIRED_CONTENT_KINDS, kind)
     ? RETIRED_CONTENT_KINDS[kind]
     : null;
 }
@@ -285,8 +284,7 @@ function unsupportedContentFields(collection, kind, document) {
   if (!selected || typeof document !== "object" || document === null) return [];
   return Object.keys(document).filter(
     (field) =>
-      !Object.prototype.hasOwnProperty.call(selected.fields, field) &&
-      !SERVER_MANAGED_CONTENT_FIELD_SET.has(field),
+      !Object.prototype.hasOwnProperty.call(selected.fields, field) && !SERVER_MANAGED_CONTENT_FIELD_SET.has(field),
   );
 }
 
@@ -307,13 +305,20 @@ function fieldTypeError(field, rule, value, kind) {
   switch (rule) {
     case "coverageLabelId":
       return value === undefined || value === null || require("./cms-settings-contract").isCoverageLabelId(value)
-        ? null : `${field} must be a valid coverage label id`;
+        ? null
+        : `${field} must be a valid coverage label id`;
     case "liveBlog":
       if (value === null) return null;
-      try { parseLiveBlogDraft(value); return null; }
-      catch (error) { return error.message; }
+      try {
+        parseLiveBlogDraft(value);
+        return null;
+      } catch (error) {
+        return error.message;
+      }
     case "leadMedia":
-      return value === null || isPostLeadMedia(value, false) ? null : "Check the lead media kind, URL, image or video details.";
+      return value === null || isPostLeadMedia(value, false)
+        ? null
+        : "Check the lead media kind, URL, image or video details.";
     case "postSidebar":
       return isPostSidebar(value) ? null : "Check the Post sidebar settings.";
     case "homeCompositionVersion":
@@ -334,17 +339,13 @@ function fieldTypeError(field, rule, value, kind) {
     case "boolean":
       return typeof value === "boolean" ? null : `${field} must be a boolean`;
     case "object":
-      return typeof value === "object" && value !== null && !Array.isArray(value)
-        ? null
-        : `${field} must be an object`;
+      return typeof value === "object" && value !== null && !Array.isArray(value) ? null : `${field} must be an object`;
     case "stringList":
       return Array.isArray(value) && value.every((item) => typeof item === "string")
         ? null
         : `${field} must be an array of strings`;
     case "assetId":
-      return value === "" || isMediaAssetId(value)
-        ? null
-        : `${field} must be a valid media asset id`;
+      return value === "" || isMediaAssetId(value) ? null : `${field} must be a valid media asset id`;
     case "blocks":
       return Array.isArray(value) ? null : `${field} must be an array`;
     case "storyCredits": {
@@ -362,14 +363,10 @@ function fieldTypeError(field, rule, value, kind) {
       if (value.trim() === "") return null;
       return realCalendarDate(value) ? null : `${field} must be a valid date`;
     case "instant":
-      return parsePublishInstant(value) !== null
-        ? null
-        : `${field} must be a valid date`;
+      return parsePublishInstant(value) !== null ? null : `${field} must be a valid date`;
     case "publishAt":
       // save.js owns the exact blank-or-ISO normalization contract.
-      return value === null || typeof value === "string"
-        ? null
-        : `${field} must be a valid date`;
+      return value === null || typeof value === "string" ? null : `${field} must be a valid date`;
     default:
       return `${field} has an unknown validation rule`;
   }
@@ -381,7 +378,8 @@ function fieldIsMissing(document, field, rule) {
   if (rule === "text" || rule === "calendarDate" || rule === "instant") {
     return value === undefined || value === null || (typeof value === "string" && value.trim() === "");
   }
-  if (rule === "richText") return value === undefined || value === null || (isRichTextDoc(value) && richTextIsEmpty(value));
+  if (rule === "richText")
+    return value === undefined || value === null || (isRichTextDoc(value) && richTextIsEmpty(value));
   return value === undefined || value === null;
 }
 
@@ -400,21 +398,21 @@ function stationImageAccessibilityError(document, kind) {
         }
       : kind === "program"
         ? { asset: "keyArtAssetId", alt: "keyArtAlt", decorative: "keyArtDecorative" }
-      : kind === "event"
-        ? { asset: "imageAssetId", alt: "imageAlt", decorative: "imageDecorative" }
-      : kind === "sponsor"
-        ? {
-            asset: "logoAssetId",
-            alt: "logoAlt",
-            decorative: "logoDecorative",
-          }
-        : kind === "newsletter"
-          ? {
-              asset: "imageAssetId",
-              alt: "imageAlt",
-              decorative: "imageDecorative",
-            }
-        : null;
+        : kind === "event"
+          ? { asset: "imageAssetId", alt: "imageAlt", decorative: "imageDecorative" }
+          : kind === "sponsor"
+            ? {
+                asset: "logoAssetId",
+                alt: "logoAlt",
+                decorative: "logoDecorative",
+              }
+            : kind === "newsletter"
+              ? {
+                  asset: "imageAssetId",
+                  alt: "imageAlt",
+                  decorative: "imageDecorative",
+                }
+              : null;
   if (!fields) return null;
   const assetId = document[fields.asset];
   if (typeof assetId !== "string" || assetId.trim() === "") return null;
@@ -429,11 +427,7 @@ function validateContentFieldValues(
   collection,
   kind,
   document,
-  {
-    complete = false,
-    validateTypes = true,
-    validateAccessibility = true,
-  } = {},
+  { complete = false, validateTypes = true, validateAccessibility = true } = {},
 ) {
   // Fail closed before any field work: a retired kind has no contract, so nothing
   // below could admit one, but the caller gets the reason rather than "unknown type".
@@ -453,12 +447,12 @@ function validateContentFieldValues(
     }
     if (collection === "cmsPosts" && kind === "sponsor") {
       if (typeof document.tier === "string" && document.tier.length > 80) return "tier must be 80 characters or fewer";
-      if (typeof document.description === "string" && document.description.length > 280) return "description must be 280 characters or fewer";
-      if (document.activeFrom && document.activeUntil && document.activeFrom > document.activeUntil) return "activeUntil must be on or after activeFrom";
+      if (typeof document.description === "string" && document.description.length > 280)
+        return "description must be 280 characters or fewer";
+      if (document.activeFrom && document.activeUntil && document.activeFrom > document.activeUntil)
+        return "activeUntil must be on or after activeFrom";
     }
-    if (
-      collection === "cmsPosts" && kind === "newsletter"
-    ) {
+    if (collection === "cmsPosts" && kind === "newsletter") {
       const url = document.signupUrl;
       if (typeof url === "string" && url.trim() !== "") {
         try {
@@ -467,17 +461,18 @@ function validateContentFieldValues(
             const code = char.charCodeAt(0);
             return code < 32 || code === 127;
           });
-          if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password || hasControl) return "signupUrl must be an HTTPS link";
-        } catch { return "signupUrl must be an HTTPS link"; }
+          if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password || hasControl)
+            return "signupUrl must be an HTTPS link";
+        } catch {
+          return "signupUrl must be an HTTPS link";
+        }
       }
-      if (typeof document.summary === "string" && document.summary.length > 300) return "summary must be at most 300 characters";
-      if (typeof document.frequency === "string" && document.frequency.length > 60) return "frequency must be at most 60 characters";
+      if (typeof document.summary === "string" && document.summary.length > 300)
+        return "summary must be at most 300 characters";
+      if (typeof document.frequency === "string" && document.frequency.length > 60)
+        return "frequency must be at most 60 characters";
     }
-    if (
-      collection === "cmsPosts" &&
-      kind === "post" &&
-      Object.hasOwn(document, "tags")
-    ) {
+    if (collection === "cmsPosts" && kind === "post" && Object.hasOwn(document, "tags")) {
       const tagError = postPresentationTagError(document.tags);
       if (tagError) return tagError;
     }
@@ -486,8 +481,11 @@ function validateContentFieldValues(
     return "Lead media needs a valid selection and alt text, a title or a caption.";
   }
   if (complete && kind === "post" && document.liveBlog != null) {
-    try { assertLiveBlogReady(document.liveBlog, document.published?.metadata?.liveBlog); }
-    catch (error) { return error.message; }
+    try {
+      assertLiveBlogReady(document.liveBlog, document.published?.metadata?.liveBlog);
+    } catch (error) {
+      return error.message;
+    }
   }
   if (kind === "sponsor" && typeof document.href === "string" && document.href.trim()) {
     let valid = false;
@@ -495,8 +493,12 @@ function validateContentFieldValues(
       const url = new URL(document.href);
       // Control characters are rejected on purpose, so no-control-regex is disabled here.
       /* eslint-disable no-control-regex */
-      valid = ["http:", "https:"].includes(url.protocol) && !!url.hostname &&
-        !url.username && !url.password && !/[\u0000-\u001f\u007f]/.test(document.href);
+      valid =
+        ["http:", "https:"].includes(url.protocol) &&
+        !!url.hostname &&
+        !url.username &&
+        !url.password &&
+        !/[\u0000-\u001f\u007f]/.test(document.href);
       /* eslint-enable no-control-regex */
     } catch {
       valid = false;
@@ -507,7 +509,8 @@ function validateContentFieldValues(
     let valid = false;
     try {
       const url = new URL(document.watchUrl);
-      valid = url.protocol === "https:" && url.hostname === "watch.njpbs.org" && !url.username && !url.password && !url.port;
+      valid =
+        url.protocol === "https:" && url.hostname === "watch.njpbs.org" && !url.username && !url.password && !url.port;
     } catch {
       valid = false;
     }
@@ -523,15 +526,23 @@ function validateContentFieldValues(
       if (value === undefined || value === "") continue;
       try {
         const url = new URL(value);
-        if (url.protocol !== "https:" || url.username || url.password) return `${field} must use HTTPS without credentials`;
-      } catch { return `${field} must be an HTTPS URL`; }
+        if (url.protocol !== "https:" || url.username || url.password)
+          return `${field} must use HTTPS without credentials`;
+      } catch {
+        return `${field} must be an HTTPS URL`;
+      }
     }
     if (document.isFree === true && typeof document.priceText === "string" && document.priceText.trim()) {
       return "priceText must be empty for a free event";
     }
-    if (typeof document.startsAt === "string" && typeof document.endsAt === "string" && document.endsAt &&
-        parsePublishInstant(document.endsAt) !== null && parsePublishInstant(document.startsAt) !== null &&
-        parsePublishInstant(document.endsAt) <= parsePublishInstant(document.startsAt)) {
+    if (
+      typeof document.startsAt === "string" &&
+      typeof document.endsAt === "string" &&
+      document.endsAt &&
+      parsePublishInstant(document.endsAt) !== null &&
+      parsePublishInstant(document.startsAt) !== null &&
+      parsePublishInstant(document.endsAt) <= parsePublishInstant(document.startsAt)
+    ) {
       return "endsAt must be after startsAt";
     }
   }

@@ -62,9 +62,10 @@ async function readDoc(db, name, id) {
 }
 
 function actorFrom(actor) {
-  const person = typeof actor === "string"
-    ? { uid: actor, email: null, source: null }
-    : { uid: actor?.uid, email: actor?.email ?? null, source: actor?.source ?? null };
+  const person =
+    typeof actor === "string"
+      ? { uid: actor, email: null, source: null }
+      : { uid: actor?.uid, email: actor?.email ?? null, source: actor?.source ?? null };
   if (!person.uid) throw rejection(401, "A signed-in account is required.");
   return person;
 }
@@ -118,9 +119,12 @@ async function ensureSeed(db, actor, nowIso) {
       const ref = db.collection(name).doc(seed.id);
       const snap = await reader.get(ref);
       if (snap.exists) continue;
-      write(ref, seed.kind === "comparison"
-        ? comparisonDocument(seed, nowIso, person.uid)
-        : lineDocument(seed, nowIso, person.uid));
+      write(
+        ref,
+        seed.kind === "comparison"
+          ? comparisonDocument(seed, nowIso, person.uid)
+          : lineDocument(seed, nowIso, person.uid),
+      );
       created.push(seed.id);
     }
     const hardwareRef = db.collection(ASSUMPTIONS).doc("hardware");
@@ -130,9 +134,10 @@ async function ensureSeed(db, actor, nowIso) {
       created.push("hardware");
     }
     if (created.length > 0) {
-      write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-        person, AUDIT_ACTIONS.seed, "costLedger", null, { created }, nowIso,
-      ));
+      write(
+        db.collection(ADMIN_LOGS).doc(randomUUID()),
+        auditRecord(person, AUDIT_ACTIONS.seed, "costLedger", null, { created }, nowIso),
+      );
     }
     return { created };
   });
@@ -159,12 +164,10 @@ async function saveLine(db, input, actor, nowIso) {
       throw rejection(400, "Hardware lines come from the fleet assumptions.");
     }
     if (
-      existing?.id.startsWith("hardware-")
-      && (
-        input.amountCents !== existing.amountCents
-        || input.cadence !== existing.cadence
-        || input.label.trim() !== existing.label
-      )
+      existing?.id.startsWith("hardware-") &&
+      (input.amountCents !== existing.amountCents ||
+        input.cadence !== existing.cadence ||
+        input.label.trim() !== existing.label)
     ) {
       throw rejection(400, "Hardware amount, cadence and label come from the fleet assumptions.");
     }
@@ -183,18 +186,18 @@ async function saveLine(db, input, actor, nowIso) {
       notes: (input.notes || "").trim(),
       enabled: input.enabled,
       autoKey: existing?.autoKey ?? null,
-      freshnessStatus: existing?.source === "auto"
-        ? existing.freshnessStatus
-        : input.amountCents === null ? "blank" : "manual",
+      freshnessStatus:
+        existing?.source === "auto" ? existing.freshnessStatus : input.amountCents === null ? "blank" : "manual",
       freshnessAt: existing?.freshnessAt ?? null,
       updatedAt: nowIso,
       updatedBy: person.uid,
     };
     write(ref, next);
     const after = { id: input.id, ...next };
-    write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-      person, AUDIT_ACTIONS.saveLine, `${LINES}/${input.id}`, existing, after, nowIso,
-    ));
+    write(
+      db.collection(ADMIN_LOGS).doc(randomUUID()),
+      auditRecord(person, AUDIT_ACTIONS.saveLine, `${LINES}/${input.id}`, existing, after, nowIso),
+    );
     return { before: existing, after };
   });
 }
@@ -235,9 +238,10 @@ async function savePeriodAmount(db, input, actor, nowIso) {
     };
     write(ref, next);
     const after = { id: input.period, ...next };
-    write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-      person, AUDIT_ACTIONS.savePeriodAmount, `${PERIODS}/${input.period}`, current, after, nowIso,
-    ));
+    write(
+      db.collection(ADMIN_LOGS).doc(randomUUID()),
+      auditRecord(person, AUDIT_ACTIONS.savePeriodAmount, `${PERIODS}/${input.period}`, current, after, nowIso),
+    );
     return { before: current, after };
   });
 }
@@ -282,9 +286,10 @@ async function saveHardware(db, input, actor, nowIso) {
     }
     write(assumptionsRef, next);
     const after = { assumptions: next, lines };
-    write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-      person, AUDIT_ACTIONS.saveHardware, `${ASSUMPTIONS}/hardware`, before, after, nowIso,
-    ));
+    write(
+      db.collection(ADMIN_LOGS).doc(randomUUID()),
+      auditRecord(person, AUDIT_ACTIONS.saveHardware, `${ASSUMPTIONS}/hardware`, before, after, nowIso),
+    );
     return { before, after };
   });
 }
@@ -314,9 +319,10 @@ async function saveComparison(db, input, actor, nowIso) {
     };
     write(ref, next);
     const after = { id: input.id, ...next };
-    write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-      person, AUDIT_ACTIONS.saveComparison, `${COMPARISONS}/${input.id}`, before, after, nowIso,
-    ));
+    write(
+      db.collection(ADMIN_LOGS).doc(randomUUID()),
+      auditRecord(person, AUDIT_ACTIONS.saveComparison, `${COMPARISONS}/${input.id}`, before, after, nowIso),
+    );
     return { before, after };
   });
 }
@@ -330,10 +336,8 @@ async function closeMonth(db, period, actor, nowIso, options = {}) {
     const ref = db.collection(PERIODS).doc(period);
     const current = stored(await reader.get(ref), period);
     if (!current && onlyIfExists) return { changed: false, period: null };
-    if (
-      respectSchedulerBlock
-      && (current?.status !== "open" || current.schedulerCloseBlockedAt)
-    ) return { changed: false, period: current };
+    if (respectSchedulerBlock && (current?.status !== "open" || current.schedulerCloseBlockedAt))
+      return { changed: false, period: current };
     const linesSnap = await reader.get(db.collection(LINES));
     const lines = linesSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
     if (respectSchedulerBlock) {
@@ -343,14 +347,17 @@ async function closeMonth(db, period, actor, nowIso, options = {}) {
         if (!isPeriodLineEligible(line) || line.source !== "auto") continue;
         const entry = current.entries?.[line.id];
         if (hasValidManualOverride(entry)) continue;
-        if (entry?.source !== "auto" || !Number.isSafeInteger(entry.amountCents)
-          || centsOrNull(entry.amountCents) === undefined) {
+        if (
+          entry?.source !== "auto" ||
+          !Number.isSafeInteger(entry.amountCents) ||
+          centsOrNull(entry.amountCents) === undefined
+        ) {
           missing.push(line.id);
           continue;
         }
         const pulledAt = new Date(entry.pulledAt || "");
-        if (entry.estimated === true || !Number.isFinite(pulledAt.getTime())
-          || periodFor(pulledAt) <= period) stale.push(line.id);
+        if (entry.estimated === true || !Number.isFinite(pulledAt.getTime()) || periodFor(pulledAt) <= period)
+          stale.push(line.id);
       }
       const lineIds = missing.length ? missing : stale;
       if (lineIds.length) {
@@ -363,9 +370,10 @@ async function closeMonth(db, period, actor, nowIso, options = {}) {
     if (!frozen.changed) return { changed: false, period: current };
     write(ref, frozen.period);
     const after = { id: period, ...frozen.period };
-    write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-      person, AUDIT_ACTIONS.closeMonth, `${PERIODS}/${period}`, current, after, nowIso,
-    ));
+    write(
+      db.collection(ADMIN_LOGS).doc(randomUUID()),
+      auditRecord(person, AUDIT_ACTIONS.closeMonth, `${PERIODS}/${period}`, current, after, nowIso),
+    );
     return { changed: true, before: current, after };
   });
 }
@@ -381,9 +389,10 @@ async function reopenMonth(db, period, actor, nowIso) {
     const next = withoutId(opened.period);
     write(ref, next);
     const after = { id: period, ...next };
-    write(db.collection(ADMIN_LOGS).doc(randomUUID()), auditRecord(
-      person, AUDIT_ACTIONS.reopenMonth, `${PERIODS}/${period}`, current, after, nowIso,
-    ));
+    write(
+      db.collection(ADMIN_LOGS).doc(randomUUID()),
+      auditRecord(person, AUDIT_ACTIONS.reopenMonth, `${PERIODS}/${period}`, current, after, nowIso),
+    );
     return { changed: true, before: current, after };
   });
 }
@@ -398,7 +407,9 @@ async function loadView(db, period) {
     readDoc(db, ASSUMPTIONS, "hardware"),
   ]);
   lines.sort((left, right) => left.label.localeCompare(right.label));
-  comparisons.sort((left, right) => left.vendor.localeCompare(right.vendor) || left.product.localeCompare(right.product));
+  comparisons.sort(
+    (left, right) => left.vendor.localeCompare(right.vendor) || left.product.localeCompare(right.product),
+  );
   const view = buildView({ lines, periods, snapshots, comparisons, period });
   return {
     ...view,
@@ -429,10 +440,10 @@ async function writeAutomaticPeriod(db, period, updates, pulledAt) {
       if (!isPeriodLineEligible(line)) continue;
       eligibleLineIds.push(update.lineId);
       if (
-        line.source === "auto"
-        && line.autoKey === update.lineId
-        && line.category !== "hardware"
-        && !update.lineId.startsWith("hardware-")
+        line.source === "auto" &&
+        line.autoKey === update.lineId &&
+        line.category !== "hardware" &&
+        !update.lineId.startsWith("hardware-")
       ) {
         automaticUpdates.push(update);
       }
@@ -440,13 +451,20 @@ async function writeAutomaticPeriod(db, period, updates, pulledAt) {
     if (automaticUpdates.length === 0) return { skipped: true, period: current, appliedLineIds: [], eligibleLineIds };
     const applied = applyAutoEntries(current, period, automaticUpdates, pulledAt);
     if (!applied.skipped) write(ref, applied.period);
-    const appliedLineIds = applied.skipped ? [] : automaticUpdates
-      .filter((update) => applied.period.entries[update.lineId]?.source === "auto"
-        && Number.isSafeInteger(applied.period.entries[update.lineId].amountCents))
-      .map((update) => update.lineId);
-    const manualLineIds = applied.skipped ? [] : automaticUpdates
-      .filter((update) => hasValidManualOverride(applied.period.entries[update.lineId]))
-      .map((update) => update.lineId);
+    const appliedLineIds = applied.skipped
+      ? []
+      : automaticUpdates
+          .filter(
+            (update) =>
+              applied.period.entries[update.lineId]?.source === "auto" &&
+              Number.isSafeInteger(applied.period.entries[update.lineId].amountCents),
+          )
+          .map((update) => update.lineId);
+    const manualLineIds = applied.skipped
+      ? []
+      : automaticUpdates
+          .filter((update) => hasValidManualOverride(applied.period.entries[update.lineId]))
+          .map((update) => update.lineId);
     return { ...applied, appliedLineIds, manualLineIds, eligibleLineIds };
   });
 }
@@ -457,12 +475,13 @@ async function writeLineFreshness(db, lineId, freshnessStatus, freshnessAt) {
     const ref = db.collection(LINES).doc(lineId);
     const line = stored(await reader.get(ref), lineId);
     if (
-      !line
-      || line.source !== "auto"
-      || line.autoKey !== lineId
-      || line.category === "hardware"
-      || lineId.startsWith("hardware-")
-    ) return null;
+      !line ||
+      line.source !== "auto" ||
+      line.autoKey !== lineId ||
+      line.category === "hardware" ||
+      lineId.startsWith("hardware-")
+    )
+      return null;
     const next = { ...withoutId(line), freshnessStatus, freshnessAt };
     write(ref, next);
     return next;

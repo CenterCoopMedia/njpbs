@@ -10,13 +10,16 @@ const { readApprovedDatasetProjection, approvedRevisionProjection } = require(".
  * Reads three documents (the dataset, the release head and its approved revision), and a fourth for an earlier revision.
  */
 async function readDatasetDownload({ firestore, request }) {
-  if (!isDatasetDownloadRequest(request)) throw Object.assign(new Error("Invalid dataset download request"), { invalidRequest: true });
+  if (!isDatasetDownloadRequest(request))
+    throw Object.assign(new Error("Invalid dataset download request"), { invalidRequest: true });
   const read = new Map();
   // readApprovedDatasetProjection reads the same documents again; each is fetched once.
-  const transaction = { get: ref => {
-    if (!read.has(ref.path)) read.set(ref.path, ref.get());
-    return read.get(ref.path);
-  } };
+  const transaction = {
+    get: (ref) => {
+      if (!read.has(ref.path)) read.set(ref.path, ref.get());
+      return read.get(ref.path);
+    },
+  };
   const datasetRef = firestore.doc(`cmsDatasets/${request.datasetId}`);
   const record = (await transaction.get(datasetRef)).data();
   if (!record) return { kind: "missing" };
@@ -28,15 +31,26 @@ async function readDatasetDownload({ firestore, request }) {
   if (!Number.isSafeInteger(head?.approvedRevision) || head.approvedRevision < 1) return { kind: "missing" };
   if (request.revision !== null && request.revision > head.approvedRevision) return { kind: "missing" };
   // A revision that fails its digest is a fault (503 from the caller), not a missing file.
-  const current = await readApprovedDatasetProjection({ firestore, transaction, datasetId: request.datasetId,
-    version: { mode: "pinned", releaseId } });
+  const current = await readApprovedDatasetProjection({
+    firestore,
+    transaction,
+    datasetId: request.datasetId,
+    version: { mode: "pinned", releaseId },
+  });
   // The current revision decides withdrawal, so a correction that removes rights or the license withdraws every revision.
   if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
-  if (request.revision === null || request.revision === current.revision) return { kind: "download", projection: current };
+  if (request.revision === null || request.revision === current.revision)
+    return { kind: "download", projection: current };
   const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
   if (!stored) return { kind: "missing" };
-  const earlier = approvedRevisionProjection(stored, { datasetId: request.datasetId, releaseId, revision: request.revision });
-  return datasetReleaseDownloadable(earlier.release.reuse) ? { kind: "download", projection: earlier } : { kind: "gone" };
+  const earlier = approvedRevisionProjection(stored, {
+    datasetId: request.datasetId,
+    releaseId,
+    revision: request.revision,
+  });
+  return datasetReleaseDownloadable(earlier.release.reuse)
+    ? { kind: "download", projection: earlier }
+    : { kind: "gone" };
 }
 
 module.exports = { readDatasetDownload };

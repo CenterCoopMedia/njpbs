@@ -11,25 +11,42 @@ const LEASE_MS = 5 * 60 * 1000;
 const previewIdentity = sourceMediaRenditionId;
 
 function sameOriginal(asset, job) {
-  return asset?.lifecycle === "active" && asset.sourceId === job.sourceId &&
+  return (
+    asset?.lifecycle === "active" &&
+    asset.sourceId === job.sourceId &&
     asset.objectKey === job.sourceObjectKey &&
-    asset.objectVersionId === job.sourceObjectVersionId && asset.sizeBytes === job.sourceSizeBytes;
+    asset.objectVersionId === job.sourceObjectVersionId &&
+    asset.sizeBytes === job.sourceSizeBytes
+  );
 }
 
 function renditionState(job, state, extra = {}) {
   return {
-    schemaVersion: 1, state, sourceObjectKey: job.sourceObjectKey,
-    sourceObjectVersionId: job.sourceObjectVersionId, sourceSizeBytes: job.sourceSizeBytes,
-    attemptId: job.attemptId, updatedAt: new Date().toISOString(), ...extra,
+    schemaVersion: 1,
+    state,
+    sourceObjectKey: job.sourceObjectKey,
+    sourceObjectVersionId: job.sourceObjectVersionId,
+    sourceSizeBytes: job.sourceSizeBytes,
+    attemptId: job.attemptId,
+    updatedAt: new Date().toISOString(),
+    ...extra,
   };
 }
 
 function pendingPreview(asset, now = Date.now()) {
   return {
-    id: previewIdentity(asset), assetId: asset.id, sourceId: asset.sourceId,
-    sourceObjectKey: asset.objectKey, sourceObjectVersionId: asset.objectVersionId,
-    sourceSizeBytes: asset.sizeBytes, attemptId: randomUUID(), phase: "pending", active: true,
-    createdAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(), leaseUntil: 0,
+    id: previewIdentity(asset),
+    assetId: asset.id,
+    sourceId: asset.sourceId,
+    sourceObjectKey: asset.objectKey,
+    sourceObjectVersionId: asset.objectVersionId,
+    sourceSizeBytes: asset.sizeBytes,
+    attemptId: randomUUID(),
+    phase: "pending",
+    active: true,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+    leaseUntil: 0,
   };
 }
 
@@ -57,8 +74,7 @@ async function claimPreview(db, ref, now = Date.now()) {
 async function savePreview(db, ref, job, changes, rendition) {
   return db.runTransaction(async (tx) => {
     const current = (await tx.get(ref)).data();
-    if (!current?.active || current.leaseOwner !== job.leaseOwner ||
-        current.attemptId !== job.attemptId) return false;
+    if (!current?.active || current.leaseOwner !== job.leaseOwner || current.attemptId !== job.attemptId) return false;
     const assetRef = db.collection("mediaSourceAssets").doc(job.assetId);
     const asset = job.replacementSessionId
       ? await require("./source-video-replacement").previewReplacementTarget(tx, db, job, rendition, changes)
@@ -68,22 +84,27 @@ async function savePreview(db, ref, job, changes, rendition) {
       // Ordinary originals can still be converting after a replacement is
       // promoted. Keep polling their exact execution, without publishing its
       // rendition onto the new file, until the provider settles.
-      if ((job.phase === "running" || changes.phase === "running") &&
-          changes.phase !== "needs_reconciliation" && !terminal) {
+      if (
+        (job.phase === "running" || changes.phase === "running") &&
+        changes.phase !== "needs_reconciliation" &&
+        !terminal
+      ) {
         tx.update(ref, { ...changes, updatedAt: new Date().toISOString() });
         return true;
       }
       // A failed status/start read is not proof that remote writes stopped.
       // This applies to the original as well as an isolated candidate.
-      const uncertain = changes.phase === "needs_reconciliation" ||
-        !terminal && (job.phase === "pending" || job.executionArn || current.executionArn);
+      const uncertain =
+        changes.phase === "needs_reconciliation" ||
+        (!terminal && (job.phase === "pending" || job.executionArn || current.executionArn));
       tx.update(ref, { ...changes, phase: uncertain ? "needs_reconciliation" : "stale", active: false, leaseUntil: 0 });
       return false;
     }
     tx.update(ref, { ...changes, updatedAt: new Date().toISOString() });
     // Background processing must not overwrite staff metadata or its edit version.
     if (rendition && !asset.replacementUnavailable) {
-      if (job.replacementSessionId) require("./source-video-replacement").saveReplacementPreview(tx, db, job, rendition, asset);
+      if (job.replacementSessionId)
+        require("./source-video-replacement").saveReplacementPreview(tx, db, job, rendition, asset);
       else {
         tx.update(assetRef, { rendition });
         enqueueVideoSearchShard(tx, db, job.assetId, job.sourceId);
@@ -93,5 +114,13 @@ async function savePreview(db, ref, job, changes, rendition) {
   });
 }
 
-module.exports = { PREVIEW_JOBS, LEASE_MS, previewIdentity, sameOriginal, renditionState,
-  pendingPreview, claimPreview, savePreview };
+module.exports = {
+  PREVIEW_JOBS,
+  LEASE_MS,
+  previewIdentity,
+  sameOriginal,
+  renditionState,
+  pendingPreview,
+  claimPreview,
+  savePreview,
+};

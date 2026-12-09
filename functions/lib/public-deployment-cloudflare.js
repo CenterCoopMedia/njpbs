@@ -9,28 +9,11 @@ const {
   projectPublicDeploymentRestoreReceipt,
 } = require("./public-deployment");
 
-const CLOUDFLARE_UUID =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const RFC3339_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
-const BUILD_STATUSES = new Set([
-  "queued",
-  "initializing",
-  "running",
-  "stopped",
-]);
-const BUILD_OUTCOMES = new Set([
-  "success",
-  "fail",
-  "skipped",
-  "cancelled",
-  "terminated",
-]);
-const TERMINAL_FAILURE_OUTCOMES = new Set([
-  "fail",
-  "cancelled",
-  "terminated",
-]);
+const CLOUDFLARE_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const RFC3339_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
+const BUILD_STATUSES = new Set(["queued", "initializing", "running", "stopped"]);
+const BUILD_OUTCOMES = new Set(["success", "fail", "skipped", "cancelled", "terminated"]);
+const TERMINAL_FAILURE_OUTCOMES = new Set(["fail", "cancelled", "terminated"]);
 const DEFINITIVE_DEPLOYMENT_REFUSALS = new Set([400, 401, 403]);
 
 class PublicDeploymentRefusal extends Error {}
@@ -38,12 +21,19 @@ class PublicDeploymentRefusal extends Error {}
 function checkPublicDeploymentRefusal({ url, method, status, body }) {
   if (method !== "POST" || !DEFINITIVE_DEPLOYMENT_REFUSALS.has(status)) return;
   const request = new URL(url);
-  if (request.origin !== "https://api.cloudflare.com" ||
-      !/^\/client\/v4\/accounts\/[^/]+\/workers\/scripts\/[^/]+\/deployments$/.test(request.pathname)) return;
+  if (
+    request.origin !== "https://api.cloudflare.com" ||
+    !/^\/client\/v4\/accounts\/[^/]+\/workers\/scripts\/[^/]+\/deployments$/.test(request.pathname)
+  )
+    return;
   // The management API's rejection is terminal for this request. A missing,
   // malformed or non-API answer says nothing about its effect.
-  if (body?.success === false && body.result == null && Array.isArray(body.errors) &&
-      body.errors.some(error => Number.isSafeInteger(error?.code) && error.code >= 1000)) {
+  if (
+    body?.success === false &&
+    body.result == null &&
+    Array.isArray(body.errors) &&
+    body.errors.some((error) => Number.isSafeInteger(error?.code) && error.code >= 1000)
+  ) {
     throw new PublicDeploymentRefusal(`Cloudflare refused the deployment (HTTP ${status})`);
   }
 }
@@ -63,18 +53,8 @@ const LEASE_FIELDS = new Set([
   "predecessorCommitSha",
 ]);
 const RECONCILE_FIELDS = new Set(["action"]);
-const ACTIVATE_FIELDS = new Set([
-  "action",
-  "buildBatchId",
-  "deploymentId",
-  "versionId",
-  "commitSha",
-]);
-const TERMINAL_FAILURE_FIELDS = new Set([
-  "action",
-  "buildBatchId",
-  "outcome",
-]);
+const ACTIVATE_FIELDS = new Set(["action", "buildBatchId", "deploymentId", "versionId", "commitSha"]);
+const TERMINAL_FAILURE_FIELDS = new Set(["action", "buildBatchId", "outcome"]);
 const DEPLOYMENT_REFUSAL_FIELDS = new Set([...TERMINAL_FAILURE_FIELDS, "deploymentRefused"]);
 const RECONCILE_PLAN = Object.freeze({ action: "reconcile" });
 
@@ -171,11 +151,7 @@ function safeTimestampMillis(value) {
 }
 
 function responseResult(response, label) {
-  if (
-    !plainObject(response) ||
-    response.success !== true ||
-    !plainObject(response.result)
-  ) {
+  if (!plainObject(response) || response.success !== true || !plainObject(response.result)) {
     evidenceError(`The Cloudflare ${label} response is invalid`);
   }
   return response.result;
@@ -232,11 +208,7 @@ function projectCloudflareActiveDeploymentObservation(response) {
   }
 
   const version = active.versions[0];
-  if (
-    !plainObject(version) ||
-    version.percentage !== 100 ||
-    !isCloudflareUuid(version.version_id)
-  ) {
+  if (!plainObject(version) || version.percentage !== 100 || !isCloudflareUuid(version.version_id)) {
     evidenceError("The active Cloudflare deployment is ambiguous");
   }
 
@@ -283,11 +255,9 @@ function projectCandidate(lease, expectedBranch, expectedExternalScriptId) {
     !isBoundedExactText(expectedBranch, 255) ||
     !isPublicDeploymentIdentifier(expectedExternalScriptId) ||
     (lease.predecessorGeneration === 0 &&
-      (lease.predecessorDeploymentId !== null ||
-        lease.predecessorCommitSha !== null)) ||
+      (lease.predecessorDeploymentId !== null || lease.predecessorCommitSha !== null)) ||
     (lease.predecessorGeneration > 0 &&
-      (!isCloudflareUuid(lease.predecessorDeploymentId) ||
-        !isCommitSha(lease.predecessorCommitSha)))
+      (!isCloudflareUuid(lease.predecessorDeploymentId) || !isCommitSha(lease.predecessorCommitSha)))
   ) {
     evidenceError("The leased Cloudflare candidate is invalid");
   }
@@ -305,9 +275,9 @@ function projectCandidate(lease, expectedBranch, expectedExternalScriptId) {
 function sameBuildIdentity(observation, expected) {
   return Boolean(
     observation.buildUuid === expected.buildBatchId &&
-      observation.commitSha === expected.commitSha &&
-      observation.branch === expected.branch &&
-      observation.externalScriptId === expected.externalScriptId,
+    observation.commitSha === expected.commitSha &&
+    observation.branch === expected.branch &&
+    observation.externalScriptId === expected.externalScriptId,
   );
 }
 
@@ -328,11 +298,11 @@ function isExactPredecessor(candidate, active, activeBuild) {
   }
   return Boolean(
     active !== null &&
-      active.deploymentId === candidate.predecessorDeploymentId &&
-      activeBuild.buildUuid !== candidate.buildBatchId &&
-      activeBuild.commitSha === candidate.predecessorCommitSha &&
-      activeBuild.branch === candidate.branch &&
-      activeBuild.externalScriptId === candidate.externalScriptId,
+    active.deploymentId === candidate.predecessorDeploymentId &&
+    activeBuild.buildUuid !== candidate.buildBatchId &&
+    activeBuild.commitSha === candidate.predecessorCommitSha &&
+    activeBuild.branch === candidate.branch &&
+    activeBuild.externalScriptId === candidate.externalScriptId,
   );
 }
 
@@ -345,21 +315,10 @@ function planPublicDeploymentCloudflareEvidence({
   buildsByVersionResponse,
 } = {}) {
   try {
-    const candidate = projectCandidate(
-      lease,
-      expectedBranch,
-      expectedExternalScriptId,
-    );
-    const active = projectCloudflareActiveDeploymentObservation(
-      deploymentsResponse,
-    );
+    const candidate = projectCandidate(lease, expectedBranch, expectedExternalScriptId);
+    const active = projectCloudflareActiveDeploymentObservation(deploymentsResponse);
     const activeBuild =
-      active === null
-        ? null
-        : projectCloudflareVersionBuildObservation(
-            buildsByVersionResponse,
-            active.versionId,
-          );
+      active === null ? null : projectCloudflareVersionBuildObservation(buildsByVersionResponse, active.versionId);
 
     if (active !== null) {
       const activation = activeCandidatePlan(candidate, active, activeBuild);
@@ -388,10 +347,7 @@ function planPublicDeploymentCloudflareEvidence({
   }
 }
 
-function projectPublicDeploymentCloudflareEvidence(
-  value,
-  expectedBuildBatchId = null,
-) {
+function projectPublicDeploymentCloudflareEvidence(value, expectedBuildBatchId = null) {
   if (!plainObject(value)) {
     evidenceError("The Cloudflare evidence plan is invalid");
   }
@@ -406,8 +362,7 @@ function projectPublicDeploymentCloudflareEvidence(
       !hasOnlyFields(value, ACTIVATE_FIELDS) ||
       Object.keys(value).length !== ACTIVATE_FIELDS.size ||
       !isPublicDeploymentIdentifier(value.buildBatchId) ||
-      (expectedBuildBatchId !== null &&
-        value.buildBatchId !== expectedBuildBatchId) ||
+      (expectedBuildBatchId !== null && value.buildBatchId !== expectedBuildBatchId) ||
       !isCloudflareUuid(value.deploymentId) ||
       !isCloudflareUuid(value.versionId) ||
       !isCommitSha(value.commitSha)
@@ -423,23 +378,28 @@ function projectPublicDeploymentCloudflareEvidence(
     });
   }
   if (value.action === "restore-predecessor") {
-    if (Object.keys(value).length !== 3 || !hasOnlyFields(value, new Set(["action", "buildBatchId", "predecessor"])) ||
-        !isPublicDeploymentIdentifier(value.buildBatchId) ||
-        (expectedBuildBatchId !== null && value.buildBatchId !== expectedBuildBatchId)) {
+    if (
+      Object.keys(value).length !== 3 ||
+      !hasOnlyFields(value, new Set(["action", "buildBatchId", "predecessor"])) ||
+      !isPublicDeploymentIdentifier(value.buildBatchId) ||
+      (expectedBuildBatchId !== null && value.buildBatchId !== expectedBuildBatchId)
+    ) {
       evidenceError("The restored predecessor evidence is invalid");
     }
-    return Object.freeze({ action: "restore-predecessor", buildBatchId: value.buildBatchId,
-      predecessor: projectPublicDeploymentRestoreReceipt(value.predecessor) });
+    return Object.freeze({
+      action: "restore-predecessor",
+      buildBatchId: value.buildBatchId,
+      predecessor: projectPublicDeploymentRestoreReceipt(value.predecessor),
+    });
   }
-  const fields = value.deploymentRefused === true && value.outcome === "fail"
-    ? DEPLOYMENT_REFUSAL_FIELDS : TERMINAL_FAILURE_FIELDS;
+  const fields =
+    value.deploymentRefused === true && value.outcome === "fail" ? DEPLOYMENT_REFUSAL_FIELDS : TERMINAL_FAILURE_FIELDS;
   if (
     value.action !== "terminal-failure" ||
     !hasOnlyFields(value, fields) ||
     Object.keys(value).length !== fields.size ||
     !isPublicDeploymentIdentifier(value.buildBatchId) ||
-    (expectedBuildBatchId !== null &&
-      value.buildBatchId !== expectedBuildBatchId) ||
+    (expectedBuildBatchId !== null && value.buildBatchId !== expectedBuildBatchId) ||
     !TERMINAL_FAILURE_OUTCOMES.has(value.outcome)
   ) {
     evidenceError("The Cloudflare evidence plan is invalid");
@@ -452,17 +412,9 @@ function projectPublicDeploymentCloudflareEvidence(
   });
 }
 
-function publicDeploymentCloudflareEvidenceDigest(
-  value,
-  expectedBuildBatchId = null,
-) {
-  const projected = projectPublicDeploymentCloudflareEvidence(
-    value,
-    expectedBuildBatchId,
-  );
-  return createHash("sha256")
-    .update(JSON.stringify(projected), "utf8")
-    .digest("hex");
+function publicDeploymentCloudflareEvidenceDigest(value, expectedBuildBatchId = null) {
+  const projected = projectPublicDeploymentCloudflareEvidence(value, expectedBuildBatchId);
+  return createHash("sha256").update(JSON.stringify(projected), "utf8").digest("hex");
 }
 
 module.exports = {

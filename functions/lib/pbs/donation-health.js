@@ -22,7 +22,8 @@ function createDonationHealthHandler({ fetchImpl = fetch, now = Date.now, timeou
       if (status !== "ok") return status;
       return response.status === 200 &&
         response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "text/html"
-        ? "reachable" : "error";
+        ? "reachable"
+        : "error";
     } catch (error) {
       return classifyFetchError(error);
     }
@@ -45,16 +46,25 @@ function createDonationHealthHandler({ fetchImpl = fetch, now = Date.now, timeou
       res.set("Allow", "GET, OPTIONS");
       return res.status(405).end();
     }
-    if (!["/", "/donationHealth"].includes(req.originalUrl) || req.get("cookie") || req.get("authorization") ||
-        req.get("transfer-encoding") || Number(req.get("content-length") || 0) !== 0) {
+    if (
+      !["/", "/donationHealth"].includes(req.originalUrl) ||
+      req.get("cookie") ||
+      req.get("authorization") ||
+      req.get("transfer-encoding") ||
+      Number(req.get("content-length") || 0) !== 0
+    ) {
       return res.status(400).end();
     }
 
     // A burst of concurrent page requests shares one probe per instance.
     if (!cached || cached.expiresAt <= now()) {
-      pending ??= probe().then(status => {
-        cached = { status, expiresAt: now() + (status === "reachable" ? SUCCESS_MS : FAILURE_MS) };
-      }).finally(() => { pending = undefined; });
+      pending ??= probe()
+        .then((status) => {
+          cached = { status, expiresAt: now() + (status === "reachable" ? SUCCESS_MS : FAILURE_MS) };
+        })
+        .finally(() => {
+          pending = undefined;
+        });
       await pending;
     }
     return res.status(200).json({ status: cached.status });

@@ -9,9 +9,11 @@ function originalStatusRef(firestore, assetId) {
 
 async function readOriginalStatuses(firestore, assets) {
   if (!assets.length) return new Map();
-  const references = assets.map(asset => originalStatusRef(firestore, asset.id));
-  const snapshots = typeof firestore.getAll === "function"
-    ? await firestore.getAll(...references) : await Promise.all(references.map(ref => ref.get()));
+  const references = assets.map((asset) => originalStatusRef(firestore, asset.id));
+  const snapshots =
+    typeof firestore.getAll === "function"
+      ? await firestore.getAll(...references)
+      : await Promise.all(references.map((ref) => ref.get()));
   return new Map(assets.map((asset, index) => [asset.id, originalAvailability(snapshots[index].data(), asset)]));
 }
 

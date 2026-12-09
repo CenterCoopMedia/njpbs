@@ -34,11 +34,7 @@ const BUG_REPORT_COLLECTIONS = Object.freeze({
   rateLimits: "bugReportRateLimits",
 });
 
-const BUG_REPORT_SEVERITIES = Object.freeze([
-  "blocker",
-  "work_impaired",
-  "minor",
-]);
+const BUG_REPORT_SEVERITIES = Object.freeze(["blocker", "work_impaired", "minor"]);
 
 const BUG_REPORT_AREAS = Object.freeze([
   "sign_in_access",
@@ -50,14 +46,7 @@ const BUG_REPORT_AREAS = Object.freeze([
   "other",
 ]);
 
-const BUG_REPORT_STATUSES = Object.freeze([
-  "open",
-  "acknowledged",
-  "in_progress",
-  "blocked",
-  "resolved",
-  "dismissed",
-]);
+const BUG_REPORT_STATUSES = Object.freeze(["open", "acknowledged", "in_progress", "blocked", "resolved", "dismissed"]);
 
 const BUG_REPORT_DELIVERY_STATUSES = Object.freeze([
   "not_queued",
@@ -79,31 +68,14 @@ const BUG_REPORT_RECORD_KINDS = Object.freeze([
   "publish_request",
 ]);
 
-const BUG_REPORT_ROLES = Object.freeze([
-  "staff",
-  "contributor",
-  "editor",
-  "admin",
-  "super_admin",
-]);
+const BUG_REPORT_ROLES = Object.freeze(["staff", "contributor", "editor", "admin", "super_admin"]);
 
-const BUG_REPORT_DEPLOYMENT_ENVIRONMENTS = Object.freeze([
-  "production",
-  "development",
-  "preview",
-  "emulator",
-  "local",
-]);
+const BUG_REPORT_DEPLOYMENT_ENVIRONMENTS = Object.freeze(["production", "development", "preview", "emulator", "local"]);
 
-const CAUSE_CERTAINTIES = Object.freeze([
-  "confirmed",
-  "suspected",
-  "unknown",
-]);
+const CAUSE_CERTAINTIES = Object.freeze(["confirmed", "suspected", "unknown"]);
 
 const REPORT_ID_PATTERN = /^br_[0-9a-f]{32}$/;
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUILD_REVISION_PATTERN = /^[0-9a-f]{40}$/;
 const RECORD_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -123,20 +95,8 @@ const SUBMISSION_FIELDS = new Set([
   "clientContext",
   "correlationIds",
 ]);
-const AFFECTED_RECORD_FIELDS = new Set([
-  "kind",
-  "id",
-  "lifecycle",
-  "version",
-]);
-const CLIENT_CONTEXT_FIELDS = new Set([
-  "diagnostics",
-  "browser",
-  "operatingSystem",
-  "viewport",
-  "online",
-  "timeZone",
-]);
+const AFFECTED_RECORD_FIELDS = new Set(["kind", "id", "lifecycle", "version"]);
+const CLIENT_CONTEXT_FIELDS = new Set(["diagnostics", "browser", "operatingSystem", "viewport", "online", "timeZone"]);
 const VIEWPORT_FIELDS = new Set(["width", "height"]);
 const CONSOLE_LOG_FIELDS = new Set(["level", "message", "timestamp"]);
 const CONSOLE_LEVELS = Object.freeze(["log", "info", "warn", "error", "debug"]);
@@ -263,18 +223,17 @@ function utf8Bytes(value) {
 }
 
 function stripControls(value) {
-  return value
-    .replace(/\r\n?/g, "\n")
-    // eslint-disable-next-line no-control-regex -- User-supplied reports cannot retain controls.
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+  return (
+    value
+      .replace(/\r\n?/g, "\n")
+      // eslint-disable-next-line no-control-regex -- User-supplied reports cannot retain controls.
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "")
+  );
 }
 
 function redactSecrets(value) {
   return value
-    .replace(
-      /\b(authorization)\s*[:=]\s*[^\n]+/gi,
-      "$1: [redacted]",
-    )
+    .replace(/\b(authorization)\s*[:=]\s*[^\n]+/gi, "$1: [redacted]")
     .replace(/\b(cookie|set-cookie)\s*[:=]\s*[^\n]+/gi, "$1=[redacted]")
     .replace(
       /(^|[^A-Za-z0-9])((?:(?:access|refresh|id|auth|session)[_ -]?)?(?:api[_ -]?key|token|secret|password))\s*[:=]\s*[^\n&]+/gi,
@@ -285,14 +244,8 @@ function redactSecrets(value) {
       /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b/g,
       "[redacted token]",
     )
-    .replace(
-      /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
-      "[redacted token]",
-    )
-    .replace(
-      /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,
-      "[redacted email]",
-    );
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[redacted token]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]");
 }
 
 function normalizeLines(value) {
@@ -304,20 +257,12 @@ function normalizeLines(value) {
     .trim();
 }
 
-function redactReportText(
-  value,
-  { label = "Report text", maxBytes = 2_000, required = false } = {},
-) {
+function redactReportText(value, { label = "Report text", maxBytes = 2_000, required = false } = {}) {
   if (value === undefined || value === null || value === "") {
     if (required) throw new BugReportContractError(`${label} is required`);
     return null;
   }
-  if (
-    typeof value !== "string" ||
-    !Number.isSafeInteger(maxBytes) ||
-    maxBytes < 1 ||
-    utf8Bytes(value) > maxBytes * 4
-  ) {
+  if (typeof value !== "string" || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || utf8Bytes(value) > maxBytes * 4) {
     throw new BugReportContractError(`${label} is too long`);
   }
   const redacted = normalizeLines(redactSecrets(stripControls(value)));
@@ -337,9 +282,7 @@ function isBugReportId(value) {
 function mintBugReportId(randomHex) {
   const entropy = String(randomHex).trim().toLocaleLowerCase("en-US");
   if (!/^[0-9a-f]+$/.test(entropy) || entropy.length < 32) {
-    throw new BugReportContractError(
-      "A bug report id requires at least 32 hexadecimal characters of entropy",
-    );
+    throw new BugReportContractError("A bug report id requires at least 32 hexadecimal characters of entropy");
   }
   return `br_${entropy.slice(0, 32)}`;
 }
@@ -376,9 +319,7 @@ function normalizeAdminRoute(value, deploymentEnvironment) {
   }
   return {
     path: parsed.pathname,
-    url: environment === "production"
-      ? `${ADMIN_ORIGIN}${parsed.pathname}`
-      : null,
+    url: environment === "production" ? `${ADMIN_ORIGIN}${parsed.pathname}` : null,
   };
 }
 
@@ -386,24 +327,19 @@ function normalizeAffectedRecord(value) {
   if (value === undefined || value === null) return null;
   const record = requirePlainObject(value, "Affected record");
   rejectUnknownFields(record, AFFECTED_RECORD_FIELDS, "Affected record");
-  const kind = requireVocabulary(
-    record.kind,
-    BUG_REPORT_RECORD_KINDS,
-    "Affected record kind",
-  );
+  const kind = requireVocabulary(record.kind, BUG_REPORT_RECORD_KINDS, "Affected record kind");
   if (typeof record.id !== "string" || !RECORD_ID_PATTERN.test(record.id)) {
     throw new BugReportContractError("Affected record id is invalid");
   }
-  const lifecycle = record.lifecycle === undefined || record.lifecycle === null
-    ? null
-    : redactReportText(record.lifecycle, {
-        label: "Affected record lifecycle",
-        maxBytes: 80,
-        required: true,
-      });
-  const version = record.version === undefined || record.version === null
-    ? null
-    : record.version;
+  const lifecycle =
+    record.lifecycle === undefined || record.lifecycle === null
+      ? null
+      : redactReportText(record.lifecycle, {
+          label: "Affected record lifecycle",
+          maxBytes: 80,
+          required: true,
+        });
+  const version = record.version === undefined || record.version === null ? null : record.version;
   if (version !== null && (!Number.isSafeInteger(version) || version < 1)) {
     throw new BugReportContractError("Affected record version is invalid");
   }
@@ -414,11 +350,7 @@ function normalizeViewport(value) {
   const viewport = requirePlainObject(value, "Viewport");
   rejectUnknownFields(viewport, VIEWPORT_FIELDS, "Viewport");
   for (const field of VIEWPORT_FIELDS) {
-    if (
-      !Number.isSafeInteger(viewport[field]) ||
-      viewport[field] < 1 ||
-      viewport[field] > 10_000
-    ) {
+    if (!Number.isSafeInteger(viewport[field]) || viewport[field] < 1 || viewport[field] > 10_000) {
       throw new BugReportContractError(`Viewport ${field} is invalid`);
     }
   }
@@ -438,8 +370,13 @@ function normalizeTimeZone(value) {
 }
 
 function diagnosticNumber(value, label, maximum, minimum = 0, integer = false) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < minimum ||
-      value > maximum || (integer && !Number.isSafeInteger(value))) {
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < minimum ||
+    value > maximum ||
+    (integer && !Number.isSafeInteger(value))
+  ) {
     throw new BugReportContractError(`${label} is invalid`);
   }
   return value;
@@ -447,10 +384,23 @@ function diagnosticNumber(value, label, maximum, minimum = 0, integer = false) {
 
 function normalizeDiagnostics(value) {
   const data = requirePlainObject(value, "Diagnostics");
-  rejectUnknownFields(data, new Set([
-    "userAgent", "language", "screen", "sessionAgeMs", "visibilityState", "reducedMotion",
-    "hardwareConcurrency", "deviceMemoryGB", "navigation", "memory", "recentRequests",
-  ]), "Diagnostics");
+  rejectUnknownFields(
+    data,
+    new Set([
+      "userAgent",
+      "language",
+      "screen",
+      "sessionAgeMs",
+      "visibilityState",
+      "reducedMotion",
+      "hardwareConcurrency",
+      "deviceMemoryGB",
+      "navigation",
+      "memory",
+      "recentRequests",
+    ]),
+    "Diagnostics",
+  );
   const screen = requirePlainObject(data.screen, "Screen");
   rejectUnknownFields(screen, new Set(["width", "height", "colorDepth", "pixelRatio"]), "Screen");
   if (typeof data.reducedMotion !== "boolean") throw new BugReportContractError("Reduced motion is invalid");
@@ -487,17 +437,22 @@ function normalizeDiagnostics(value) {
     const memory = requirePlainObject(data.memory, "Memory");
     const fields = new Set(["usedJSHeapSize", "totalJSHeapSize", "jsHeapSizeLimit"]);
     rejectUnknownFields(memory, fields, "Memory");
-    result.memory = Object.fromEntries([...fields].map(field => [field,
-      diagnosticNumber(memory[field], "Memory size", 2 ** 40)]));
+    result.memory = Object.fromEntries(
+      [...fields].map((field) => [field, diagnosticNumber(memory[field], "Memory size", 2 ** 40)]),
+    );
   }
   if (!Array.isArray(data.recentRequests) || data.recentRequests.length > 20) {
     throw new BugReportContractError("Recent requests must be a bounded array");
   }
-  result.recentRequests = data.recentRequests.map(candidate => {
+  result.recentRequests = data.recentRequests.map((candidate) => {
     const request = requirePlainObject(candidate, "Request timing");
     rejectUnknownFields(request, new Set(["path", "status", "durationMs", "initiatorType"]), "Request timing");
-    if (typeof request.path !== "string" || request.path.length > 512 ||
-        !request.path.startsWith("/") || request.path.startsWith("//")) {
+    if (
+      typeof request.path !== "string" ||
+      request.path.length > 512 ||
+      !request.path.startsWith("/") ||
+      request.path.startsWith("//")
+    ) {
       throw new BugReportContractError("Request path is invalid");
     }
     if (request.status !== 0 && request.status < 100) throw new BugReportContractError("Response status is invalid");
@@ -557,16 +512,10 @@ function normalizeCorrelationIds(value, requestId) {
 function normalizeReporter(value) {
   const reporter = requirePlainObject(value, "Reporter");
   rejectUnknownFields(reporter, new Set(["uid", "email", "role"]), "Reporter");
-  if (
-    typeof reporter.uid !== "string" ||
-    reporter.uid.length < 1 ||
-    utf8Bytes(reporter.uid) > 128
-  ) {
+  if (typeof reporter.uid !== "string" || reporter.uid.length < 1 || utf8Bytes(reporter.uid) > 128) {
     throw new BugReportContractError("Reporter uid is invalid");
   }
-  const email = typeof reporter.email === "string"
-    ? reporter.email.trim().toLocaleLowerCase("en-US")
-    : "";
+  const email = typeof reporter.email === "string" ? reporter.email.trim().toLocaleLowerCase("en-US") : "";
   if (!EMAIL_PATTERN.test(email) || utf8Bytes(email) > 320) {
     throw new BugReportContractError("Reporter email is invalid");
   }
@@ -618,18 +567,19 @@ function normalizeConsoleLogs(value) {
     const timestamp = normalizeNow(entry.timestamp);
     const message = normalizeConsoleMessage(entry.message);
     if (!message) return [];
-    return [{
-      level,
-      message,
-      timestamp,
-    }];
+    return [
+      {
+        level,
+        message,
+        timestamp,
+      },
+    ];
   });
 }
 
 function defaultActionableResolution() {
   return {
-    immediateSafeAction:
-      "Keep the current CMS work open and do not repeat a destructive action.",
+    immediateSafeAction: "Keep the current CMS work open and do not repeat a destructive action.",
     likelyCause: {
       certainty: "unknown",
       summary: "No administrator has confirmed the cause.",
@@ -639,20 +589,14 @@ function defaultActionableResolution() {
     ],
     verification:
       "No fix is verified until the reported action succeeds on the recorded or a newer reviewed Admin build.",
-    fallback:
-      "Keep the affected content unchanged and use only the safe workaround recorded in the report.",
-    needsAdminInput:
-      "Choose the next safe diagnostic after reviewing the recorded route, version, and build.",
+    fallback: "Keep the affected content unchanged and use only the safe workaround recorded in the report.",
+    needsAdminInput: "Choose the next safe diagnostic after reviewing the recorded route, version, and build.",
     missingEvidence: ["No administrator reproduction result is recorded."],
   };
 }
 
 function normalizeTextList(value, label, { maxItems, itemBytes, allowEmpty }) {
-  if (
-    !Array.isArray(value) ||
-    value.length > maxItems ||
-    (!allowEmpty && value.length === 0)
-  ) {
+  if (!Array.isArray(value) || value.length > maxItems || (!allowEmpty && value.length === 0)) {
     throw new BugReportContractError(`${label} is invalid`);
   }
   return value.map((item) =>
@@ -660,27 +604,21 @@ function normalizeTextList(value, label, { maxItems, itemBytes, allowEmpty }) {
       label: `Each ${label.toLocaleLowerCase("en-US")} item`,
       maxBytes: itemBytes,
       required: true,
-    }));
+    }),
+  );
 }
 
 function normalizeActionableResolution(value) {
   const resolution = requirePlainObject(value, "Actionable resolution");
   rejectUnknownFields(resolution, RESOLUTION_FIELDS, "Actionable resolution");
-  const likelyCause = requirePlainObject(
-    resolution.likelyCause,
-    "Likely cause",
-  );
+  const likelyCause = requirePlainObject(resolution.likelyCause, "Likely cause");
   rejectUnknownFields(likelyCause, LIKELY_CAUSE_FIELDS, "Likely cause");
-  const certainty = requireVocabulary(
-    likelyCause.certainty,
-    CAUSE_CERTAINTIES,
-    "Likely cause certainty",
-  );
-  const missingEvidence = normalizeTextList(
-    resolution.missingEvidence,
-    "Missing evidence",
-    { maxItems: 8, itemBytes: 500, allowEmpty: certainty !== "unknown" },
-  );
+  const certainty = requireVocabulary(likelyCause.certainty, CAUSE_CERTAINTIES, "Likely cause certainty");
+  const missingEvidence = normalizeTextList(resolution.missingEvidence, "Missing evidence", {
+    maxItems: 8,
+    itemBytes: 500,
+    allowEmpty: certainty !== "unknown",
+  });
   return {
     immediateSafeAction: redactReportText(resolution.immediateSafeAction, {
       label: "Immediate safe action",
@@ -695,11 +633,11 @@ function normalizeActionableResolution(value) {
         required: true,
       }),
     },
-    recommendedResolution: normalizeTextList(
-      resolution.recommendedResolution,
-      "Recommended resolution",
-      { maxItems: 8, itemBytes: 1_000, allowEmpty: false },
-    ),
+    recommendedResolution: normalizeTextList(resolution.recommendedResolution, "Recommended resolution", {
+      maxItems: 8,
+      itemBytes: 1_000,
+      allowEmpty: false,
+    }),
     verification: redactReportText(resolution.verification, {
       label: "Verification",
       maxBytes: 1_000,
@@ -755,10 +693,7 @@ function composeBugReport(input, context) {
   if (!isBugReportId(reportId)) {
     throw new BugReportContractError("Bug report id is invalid");
   }
-  if (
-    typeof trusted.buildRevision !== "string" ||
-    !BUILD_REVISION_PATTERN.test(trusted.buildRevision)
-  ) {
+  if (typeof trusted.buildRevision !== "string" || !BUILD_REVISION_PATTERN.test(trusted.buildRevision)) {
     throw new BugReportContractError("Admin build revision is invalid");
   }
   const reporter = normalizeReporter(trusted.reporter);
@@ -767,10 +702,15 @@ function composeBugReport(input, context) {
   if (native && (native.source !== "premiere" || !["manual", "automatic"].includes(native.mode))) {
     throw new BugReportContractError("Native report source is invalid");
   }
-  const client = native ? {
-    native: { source: "premiere", mode: native.mode, ...normalizePremiereReportContext(native.context) },
-  } : normalizeClientContext(submission.clientContext);
-  if (native && (submission.clientContext !== undefined || submission.route != null || submission.affectedRecord != null)) {
+  const client = native
+    ? {
+        native: { source: "premiere", mode: native.mode, ...normalizePremiereReportContext(native.context) },
+      }
+    : normalizeClientContext(submission.clientContext);
+  if (
+    native &&
+    (submission.clientContext !== undefined || submission.route != null || submission.affectedRecord != null)
+  ) {
     throw new BugReportContractError("Native reports cannot include browser or asset context");
   }
   const deploymentEnvironment = requireVocabulary(
@@ -778,43 +718,50 @@ function composeBugReport(input, context) {
     BUG_REPORT_DEPLOYMENT_ENVIRONMENTS,
     "Deployment environment",
   );
-  const category = submission.category === undefined ? undefined
-    : requireVocabulary(submission.category, ["bug", "suggestion", "question"], "Report category");
+  const category =
+    submission.category === undefined
+      ? undefined
+      : requireVocabulary(submission.category, ["bug", "suggestion", "question"], "Report category");
   const happened = redactReportText(submission.happened, {
-    label: "What happened", maxBytes: 2_000, required: true,
+    label: "What happened",
+    maxBytes: 2_000,
+    required: true,
   });
   if (category !== undefined && (native ? utf8Bytes(happened) : happened.length) < 10) {
     throw new BugReportContractError("Describe what happened in at least 10 characters");
   }
   const resolution = defaultActionableResolution();
   if (native) {
-    resolution.immediateSafeAction = "Keep the current Premiere project open and avoid repeating the failed operation until its result is known.";
-    resolution.recommendedResolution = ["An administrator must compare the recorded Premiere, UXP, and plugin versions and safe operation events before changing code or content."];
-    resolution.verification = "No fix is verified until the reported action succeeds in Premiere on the recorded or a newer reviewed plugin build.";
-    resolution.needsAdminInput = "Choose the next safe diagnostic after reviewing the native versions, panel view, and operation events.";
+    resolution.immediateSafeAction =
+      "Keep the current Premiere project open and avoid repeating the failed operation until its result is known.";
+    resolution.recommendedResolution = [
+      "An administrator must compare the recorded Premiere, UXP, and plugin versions and safe operation events before changing code or content.",
+    ];
+    resolution.verification =
+      "No fix is verified until the reported action succeeds in Premiere on the recorded or a newer reviewed plugin build.";
+    resolution.needsAdminInput =
+      "Choose the next safe diagnostic after reviewing the native versions, panel view, and operation events.";
   }
 
   return {
     ...(category === undefined ? {} : { category }),
     apiVersion: BUG_REPORT_API_VERSION,
     id: reportId,
-    severity: requireVocabulary(
-      submission.severity,
-      BUG_REPORT_SEVERITIES,
-      "Bug report severity",
-    ),
+    severity: requireVocabulary(submission.severity, BUG_REPORT_SEVERITIES, "Bug report severity"),
     area: requireVocabulary(submission.area, BUG_REPORT_AREAS, "Bug report area"),
-    tryingToDo: redactReportText(submission.tryingToDo, {
-      label: "What you were trying to do",
-      maxBytes: 1_000,
-      required: category === undefined,
-    }) || "",
+    tryingToDo:
+      redactReportText(submission.tryingToDo, {
+        label: "What you were trying to do",
+        maxBytes: 1_000,
+        required: category === undefined,
+      }) || "",
     happened,
-    expected: redactReportText(submission.expected, {
-      label: "What you expected",
-      maxBytes: 2_000,
-      required: category === undefined,
-    }) || "",
+    expected:
+      redactReportText(submission.expected, {
+        label: "What you expected",
+        maxBytes: 2_000,
+        required: category === undefined,
+      }) || "",
     steps: redactReportText(submission.steps, {
       label: "Reproducible steps",
       maxBytes: 3_000,
@@ -833,10 +780,7 @@ function composeBugReport(input, context) {
       deploymentEnvironment,
       ...client,
     },
-    correlationIds: normalizeCorrelationIds(
-      submission.correlationIds ?? [],
-      trusted.requestId,
-    ),
+    correlationIds: normalizeCorrelationIds(submission.correlationIds ?? [], trusted.requestId),
     status: "open",
     ownerUid: null,
     deliveryStatus: "not_queued",
@@ -875,16 +819,10 @@ function clone(value) {
 }
 
 function reportForReporter(record, reporterUid) {
-  if (
-    !plainObject(record) ||
-    typeof reporterUid !== "string" ||
-    record.reporter?.uid !== reporterUid
-  ) {
+  if (!plainObject(record) || typeof reporterUid !== "string" || record.reporter?.uid !== reporterUid) {
     throw new BugReportContractError("This bug report is not available");
   }
-  const projection = Object.fromEntries(
-    REPORTER_VISIBLE_FIELDS.map((field) => [field, clone(record[field])]),
-  );
+  const projection = Object.fromEntries(REPORTER_VISIBLE_FIELDS.map((field) => [field, clone(record[field])]));
   projection.reporter = {
     uid: record.reporter.uid,
     role: record.reporter.role,
@@ -902,7 +840,8 @@ function reportForAdmin(record) {
   return {
     ...Object.fromEntries(ADMIN_VISIBLE_FIELDS.map((field) => [field, clone(record[field])])),
     ...(record.fixPullRequestRepository !== undefined || record.fixPullRequestRepositoryId !== undefined
-      ? { links: pullLinksForRepository(record.links, record.fixPullRequestRepository) } : {}),
+      ? { links: pullLinksForRepository(record.links, record.fixPullRequestRepository) }
+      : {}),
     ...(record.automatic ? { automatic: clone(record.automatic) } : {}),
     ...(typeof record.resolutionNote === "string" ? { resolutionNote: record.resolutionNote } : {}),
     progress: reportProgress(record),
@@ -912,7 +851,7 @@ function reportForAdmin(record) {
 function reportForList(record) {
   const fields = ["id", "category", "severity", "status", "createdAt"];
   return {
-    ...Object.fromEntries(fields.map(field => [field, record[field]])),
+    ...Object.fromEntries(fields.map((field) => [field, record[field]])),
     tryingToDo: truncateUtf8(record.tryingToDo || "", 160),
     happened: truncateUtf8(record.happened || "", 160),
     progress: clone(record.progress ?? reportProgress(record)),
@@ -927,15 +866,23 @@ function reportForStaff(record) {
     throw new BugReportContractError("This bug report is not available");
   }
   const areas = {
-    sign_in_access: "Sign-in or access", content_editing: "Content editing",
-    save_revision: "Save or revision", review_publish: "Review or publish",
-    media: "Media", navigation_ui: "Navigation or interface", other: "Other",
+    sign_in_access: "Sign-in or access",
+    content_editing: "Content editing",
+    save_revision: "Save or revision",
+    review_publish: "Review or publish",
+    media: "Media",
+    navigation_ui: "Navigation or interface",
+    other: "Other",
   };
   return {
     shared: true,
-    id: record.id, category: record.category ?? "bug", severity: record.severity,
-    status: record.status, createdAt: record.createdAt,
-    tryingToDo: `${areas[record.area] ?? "Other"} report`, happened: "",
+    id: record.id,
+    category: record.category ?? "bug",
+    severity: record.severity,
+    status: record.status,
+    createdAt: record.createdAt,
+    tryingToDo: `${areas[record.area] ?? "Other"} report`,
+    happened: "",
     progress: reportProgress(record),
   };
 }

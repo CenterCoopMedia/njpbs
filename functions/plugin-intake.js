@@ -12,11 +12,18 @@ const { publicationTarget } = require("./lib/publication-target");
 // A 5 MB archive in base64 plus the other fields.
 const MAX_INTAKE_BODY_BYTES = 7 * 1024 * 1024;
 
-function createPluginIntakeHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(),
-  fetchImpl = fetch, projectId = app.options.projectId } = {}) {
+function createPluginIntakeHandler({
+  firestore = db,
+  store = defaultArchiveStore(),
+  now = () => new Date().toISOString(),
+  fetchImpl = fetch,
+  projectId = app.options.projectId,
+} = {}) {
   // The Firebase project binds the token to the receiving environment even if a dispatch URL is wrong.
-  const audience = projectId === publicationTarget("development").projectId
-    ? "boardwalk-plugin-intake-development" : PLUGIN_INTAKE_AUDIENCE;
+  const audience =
+    projectId === publicationTarget("development").projectId
+      ? "boardwalk-plugin-intake-development"
+      : PLUGIN_INTAKE_AUDIENCE;
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
@@ -31,10 +38,15 @@ function createPluginIntakeHandler({ firestore = db, store = defaultArchiveStore
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError ? 400 : 500;
       if (status >= 500) console.error("Plugin intake failed", { name: error.name });
-      return res.status(status).json({ error: status >= 500 ? "Boardwalk could not take the build. Try again." : error.message });
+      return res
+        .status(status)
+        .json({ error: status >= 500 ? "Boardwalk could not take the build. Try again." : error.message });
     }
   };
 }
 
-module.exports = { MAX_INTAKE_BODY_BYTES, createPluginIntakeHandler,
-  cmsPluginIntake: cmsOnRequest({ timeoutSeconds: 120, memory: "1GiB" }, createPluginIntakeHandler()) };
+module.exports = {
+  MAX_INTAKE_BODY_BYTES,
+  createPluginIntakeHandler,
+  cmsPluginIntake: cmsOnRequest({ timeoutSeconds: 120, memory: "1GiB" }, createPluginIntakeHandler()),
+};

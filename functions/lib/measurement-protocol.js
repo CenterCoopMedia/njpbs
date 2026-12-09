@@ -85,10 +85,7 @@ function requirePositiveInteger(params, name) {
 }
 
 function purchaseParams(params) {
-  if (
-    typeof params.transaction_id !== "string" ||
-    !STRIPE_TRANSACTION_ID.test(params.transaction_id.trim())
-  ) {
+  if (typeof params.transaction_id !== "string" || !STRIPE_TRANSACTION_ID.test(params.transaction_id.trim())) {
     throw new TypeError("purchase transaction_id must be a stable Stripe id");
   }
   if (typeof params.value !== "number" || !Number.isFinite(params.value) || params.value <= 0) {

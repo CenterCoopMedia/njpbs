@@ -25,8 +25,7 @@ function validateBoundedJsonRequest(req, maxBytes) {
   const contentType = requestHeader(req, "content-type");
   if (
     typeof contentType !== "string" ||
-    contentType.split(";", 1)[0].trim().toLocaleLowerCase("en-US") !==
-      "application/json"
+    contentType.split(";", 1)[0].trim().toLocaleLowerCase("en-US") !== "application/json"
   ) {
     throw new JsonRequestError(415, "Content-Type must be application/json");
   }

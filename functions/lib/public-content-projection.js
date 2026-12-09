@@ -22,13 +22,7 @@ const { homeCompositionError } = require("./home-composition-contract");
 const publicAssetHosts = require("./public-asset-hosts.json");
 
 const API_VERSION = 1;
-const SUPPORTED_IMAGE_MIME_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/avif",
-]);
+const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 
 class PublicContentProjectionError extends Error {
   constructor(message, status = 503) {
@@ -47,11 +41,7 @@ function unmanaged(pageId) {
 }
 
 function legacyBlockOnlySnapshot(snapshot) {
-  return (
-    isPlainObject(snapshot) &&
-    snapshot.metadata === undefined &&
-    snapshot.sourceVersion === undefined
-  );
+  return isPlainObject(snapshot) && snapshot.metadata === undefined && snapshot.sourceVersion === undefined;
 }
 
 function optionalString(value, label) {
@@ -66,9 +56,12 @@ function selectedMetadata(value) {
   const publishedLayout = publishedLayoutError(value.publishedLayout) ? undefined : value.publishedLayout;
   // Unsupported optional presentation choices fall back to the standard design.
   // Other malformed metadata remains a hard public-projection error.
-  const metadataError = validateKnownMetadata({ ...value, pageTheme, publishedLayout }, {
-    descriptionIsString: true,
-  });
+  const metadataError = validateKnownMetadata(
+    { ...value, pageTheme, publishedLayout },
+    {
+      descriptionIsString: true,
+    },
+  );
   if (metadataError) fail(`Published metadata is invalid: ${metadataError}`);
   if (typeof value.title !== "string" || value.title.trim() === "") {
     fail("Published metadata title must be a non-empty string");
@@ -77,12 +70,18 @@ function selectedMetadata(value) {
   const social = value.social;
   return {
     title: value.title,
-    ...Object.fromEntries(["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"].filter(key => value[key] !== undefined).map(key => [key, value[key]])),
+    ...Object.fromEntries(
+      ["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"]
+        .filter((key) => value[key] !== undefined)
+        .map((key) => [key, value[key]]),
+    ),
     ...(value.childDirected !== undefined ? { childDirected: value.childDirected } : {}),
     ...(pageTheme !== undefined ? { pageTheme } : {}),
     ...(publishedLayout !== undefined ? { publishedLayout } : {}),
     ...(value.dataHubCompositionVersion === 1 ? { dataHubCompositionVersion: 1 } : {}),
-    ...(value.dataHubReporting !== undefined ? { dataHubReporting: require("./data-hub-reporting").parseDataHubReporting(value.dataHubReporting) } : {}),
+    ...(value.dataHubReporting !== undefined
+      ? { dataHubReporting: require("./data-hub-reporting").parseDataHubReporting(value.dataHubReporting) }
+      : {}),
     ...(value.homeHero !== undefined ? { homeHero: parseHomeHero(value.homeHero) } : {}),
     ...(value.heroBackgroundImage !== undefined ? { heroBackgroundImage: value.heroBackgroundImage } : {}),
     ...(value.heroBackgroundPosition ? { heroBackgroundPosition: value.heroBackgroundPosition } : {}),
@@ -92,19 +91,14 @@ function selectedMetadata(value) {
       : {}),
     ...(value.homeHeroSubtitle !== undefined
       ? {
-          homeHeroSubtitle: optionalString(
-            value.homeHeroSubtitle,
-            "homeHeroSubtitle",
-          ),
+          homeHeroSubtitle: optionalString(value.homeHeroSubtitle, "homeHeroSubtitle"),
         }
       : {}),
     ...(isPlainObject(seo)
       ? {
           seo: {
             ...(seo.title !== undefined ? { title: seo.title } : {}),
-            ...(seo.description !== undefined
-              ? { description: seo.description }
-              : {}),
+            ...(seo.description !== undefined ? { description: seo.description } : {}),
             ...(seo.noindex !== undefined ? { noindex: seo.noindex } : {}),
           },
         }
@@ -113,12 +107,8 @@ function selectedMetadata(value) {
       ? {
           social: {
             ...(social.title !== undefined ? { title: social.title } : {}),
-            ...(social.description !== undefined
-              ? { description: social.description }
-              : {}),
-            ...(social.imageAssetId !== undefined
-              ? { imageAssetId: social.imageAssetId }
-              : {}),
+            ...(social.description !== undefined ? { description: social.description } : {}),
+            ...(social.imageAssetId !== undefined ? { imageAssetId: social.imageAssetId } : {}),
           },
         }
       : {}),
@@ -130,9 +120,7 @@ function selectedImageData(data) {
     ...(data.itemId !== undefined ? { itemId: data.itemId } : {}),
     assetId: data.assetId,
     alt: data.alt,
-    ...(data.altDecorative !== undefined
-      ? { altDecorative: data.altDecorative }
-      : {}),
+    ...(data.altDecorative !== undefined ? { altDecorative: data.altDecorative } : {}),
     ...(data.caption !== undefined ? { caption: data.caption } : {}),
   };
 }
@@ -186,9 +174,7 @@ function selectedBlock(block) {
     case "image_gallery":
       data = {
         images: block.data.images.map(selectedImageData),
-        ...(block.data.presentation !== undefined
-          ? { presentation: block.data.presentation }
-          : {}),
+        ...(block.data.presentation !== undefined ? { presentation: block.data.presentation } : {}),
       };
       break;
     case "document_list":
@@ -204,8 +190,11 @@ function selectedBlock(block) {
       break;
     case "support_appeal":
       data = {
-        heading: block.data.heading, copy: block.data.copy,
-        buttonLabel: block.data.buttonLabel, href: block.data.href, style: block.data.style,
+        heading: block.data.heading,
+        copy: block.data.copy,
+        buttonLabel: block.data.buttonLabel,
+        href: block.data.href,
+        style: block.data.style,
       };
       break;
     case "cta_row":
@@ -223,12 +212,8 @@ function selectedBlock(block) {
           ...(card.itemId !== undefined ? { itemId: card.itemId } : {}),
           ...(card.label !== undefined ? { label: card.label } : {}),
           title: card.title,
-          ...(card.body !== undefined
-            ? { body: structuredClone(card.body) }
-            : {}),
-          ...(card.imageAssetId !== undefined
-            ? { imageAssetId: card.imageAssetId }
-            : {}),
+          ...(card.body !== undefined ? { body: structuredClone(card.body) } : {}),
+          ...(card.imageAssetId !== undefined ? { imageAssetId: card.imageAssetId } : {}),
           ...(card.href !== undefined ? { href: card.href } : {}),
         })),
       };
@@ -259,13 +244,19 @@ function selectedBlock(block) {
       };
       break;
     case "data_table":
-      data = { title: block.data.title, csv: block.data.csv, source: block.data.source, sourceHref: block.data.sourceHref };
+      data = {
+        title: block.data.title,
+        csv: block.data.csv,
+        source: block.data.source,
+        sourceHref: block.data.sourceHref,
+      };
       break;
     case "town_lookup":
       data = { heading: block.data.heading, introduction: block.data.introduction, sourceLine: block.data.sourceLine };
       break;
     case "election_results":
-      if (!require("./election-results").isElectionResultsData(block.data, true)) fail("Published election results are invalid");
+      if (!require("./election-results").isElectionResultsData(block.data, true))
+        fail("Published election results are invalid");
       data = structuredClone(block.data);
       break;
     case "bio_card":
@@ -287,9 +278,7 @@ function selectedBlock(block) {
       data = {
         url: block.data.url,
         ...(block.data.host !== undefined ? { host: block.data.host } : {}),
-        ...(block.data.caption !== undefined
-          ? { caption: block.data.caption }
-          : {}),
+        ...(block.data.caption !== undefined ? { caption: block.data.caption } : {}),
         ...(block.data.width !== undefined ? { width: block.data.width } : {}),
         ...(block.data.height !== undefined ? { height: block.data.height } : {}),
         ...(block.data.heading !== undefined ? { heading: block.data.heading } : {}),
@@ -324,12 +313,8 @@ function selectedBlock(block) {
       data = {
         title: block.data.title,
         placement: block.data.placement,
-        ...(block.data.presentation !== undefined
-          ? { presentation: block.data.presentation }
-          : {}),
-        ...(block.data.columns !== undefined
-          ? { columns: block.data.columns }
-          : {}),
+        ...(block.data.presentation !== undefined ? { presentation: block.data.presentation } : {}),
+        ...(block.data.columns !== undefined ? { columns: block.data.columns } : {}),
         cards: block.data.cards.map((card) => ({ ...card })),
       };
       break;
@@ -340,9 +325,7 @@ function selectedBlock(block) {
         source: block.data.source,
         itemLimit: block.data.itemLimit,
         sort: block.data.sort,
-        ...(block.data.pinned !== undefined
-          ? { pinned: block.data.pinned.map(({ id }) => ({ id })) }
-          : {}),
+        ...(block.data.pinned !== undefined ? { pinned: block.data.pinned.map(({ id }) => ({ id })) } : {}),
       };
       break;
     case "video_playlist":
@@ -352,9 +335,7 @@ function selectedBlock(block) {
         library: block.data.library,
         itemLimit: block.data.itemLimit,
         sort: block.data.sort,
-        ...(block.data.pinned !== undefined
-          ? { pinned: block.data.pinned.map(({ id }) => ({ id })) }
-          : {}),
+        ...(block.data.pinned !== undefined ? { pinned: block.data.pinned.map(({ id }) => ({ id })) } : {}),
       };
       break;
     case "record_card":
@@ -373,9 +354,13 @@ function selectedBlock(block) {
       break;
     case "home_newscast":
       data = {
-        showId: block.data.showId, heading: block.data.heading, summary: block.data.summary,
-        layout: block.data.layout, watchLabel: block.data.watchLabel,
-        pastLabel: block.data.pastLabel, liveLabel: block.data.liveLabel,
+        showId: block.data.showId,
+        heading: block.data.heading,
+        summary: block.data.summary,
+        layout: block.data.layout,
+        watchLabel: block.data.watchLabel,
+        pastLabel: block.data.pastLabel,
+        liveLabel: block.data.liveLabel,
       };
       break;
     case "newsletter_signup":
@@ -397,13 +382,15 @@ function selectedBlock(block) {
     id: block.id,
     type: block.type,
     ...(block.section !== undefined ? { section: block.section } : {}),
-    ...(block.layout !== undefined
-      ? { layout: { rowId: block.layout.rowId, column: block.layout.column } }
-      : {}),
+    ...(block.layout !== undefined ? { layout: { rowId: block.layout.rowId, column: block.layout.column } } : {}),
     order: block.order,
     visible: block.visible,
-    data: { ...data, ...(block.data.backgroundImageAssetId !== undefined
-      ? { backgroundImageAssetId: block.data.backgroundImageAssetId } : {}) },
+    data: {
+      ...data,
+      ...(block.data.backgroundImageAssetId !== undefined
+        ? { backgroundImageAssetId: block.data.backgroundImageAssetId }
+        : {}),
+    },
   };
 }
 
@@ -417,23 +404,26 @@ function visibleBlocks(value, template, pageId, homeVersion) {
     fail(`Published blocks are invalid for ${template}: ${sectionError.detail}`);
   }
   const visible = visibleLayoutBlocks(parsed.blocks);
-  const visibleIds = new Set(visible.map(block => block.id));
-  const hasRows = parsed.blocks.some(block => block.type === "row");
+  const visibleIds = new Set(visible.map((block) => block.id));
+  const hasRows = parsed.blocks.some((block) => block.type === "row");
   // Withdrawn v2 identities remain explicit for downstream admission. Their
   // copy is not rendered, and removing them must not release their source lock.
-  const projected = homeVersion === 2
-    ? parsed.blocks.filter(block => visibleIds.has(block.id) || (block.section !== undefined && block.type !== "promotion_playlist"))
-    : visible.sort((left, right) => left.order - right.order);
-  return projected.map((block, index) => selectedBlock(homeVersion === 2 && hasRows ? { ...block, order: index } : block));
+  const projected =
+    homeVersion === 2
+      ? parsed.blocks.filter(
+          (block) => visibleIds.has(block.id) || (block.section !== undefined && block.type !== "promotion_playlist"),
+        )
+      : visible.sort((left, right) => left.order - right.order);
+  return projected.map((block, index) =>
+    selectedBlock(homeVersion === 2 && hasRows ? { ...block, order: index } : block),
+  );
 }
 
 function admitted(document, snapshot, now) {
   const visible =
-    document.publiclyVisible === true ||
-    (document.publiclyVisible === undefined && document.status === "published");
+    document.publiclyVisible === true || (document.publiclyVisible === undefined && document.status === "published");
   if (!visible || document.deleted) return false;
-  const rawInstant =
-    document.status !== "published" ? snapshot.publishedAt : document.publishAt;
+  const rawInstant = document.status !== "published" ? snapshot.publishedAt : document.publishAt;
   const instant = parsePublishInstant(rawInstant);
   if (instant === null) fail("Published content has an invalid admission time");
   return instant <= now.getTime();
@@ -459,16 +449,12 @@ function approvedMediaUrl(value, hosts) {
   if (hosts.media.includes(url.hostname)) {
     return url.pathname.startsWith("/cms-media/") && url.pathname.length > 11;
   }
-  return (
-    hosts.brand.includes(url.hostname) &&
-    url.pathname.startsWith("/brand/") &&
-    url.pathname.length > 7
-  );
+  return hosts.brand.includes(url.hostname) && url.pathname.startsWith("/brand/") && url.pathname.length > 7;
 }
 
 function selectedAssets(usage, available) {
-  const hosts = publicAssetHosts[process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development"
-    ? "development" : "production"];
+  const hosts =
+    publicAssetHosts[process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "development" : "production"];
   const { assetIds } = usage;
   const documentAssetIds = new Set(usage.documentAssetIds ?? []);
   const imageAssetIds = new Set(usage.imageAssetIds ?? assetIds);
@@ -525,8 +511,7 @@ function preparePublicPage({ pageId, document, now }) {
   if (!isPlainObject(document)) fail("Public page document must be an object");
   if (document.published === undefined || document.published === null) {
     const declaredVisible =
-      document.publiclyVisible === true ||
-      (document.publiclyVisible === undefined && document.status === "published");
+      document.publiclyVisible === true || (document.publiclyVisible === undefined && document.status === "published");
     const publishInstant = parsePublishInstant(document.publishAt);
     if (
       declaredVisible &&
@@ -547,10 +532,7 @@ function preparePublicPage({ pageId, document, now }) {
   }
   const snapshot = document.published;
   require("./dataset-dependencies").validateFrozenDatasetFigures(snapshot);
-  if (
-    document.template !== undefined &&
-    document.template !== definition.template
-  ) {
+  if (document.template !== undefined && document.template !== definition.template) {
     fail(`Public page ${pageId} has the wrong editor template`);
   }
   if (!Number.isSafeInteger(snapshot.sourceVersion) || snapshot.sourceVersion < 1) {
@@ -562,8 +544,11 @@ function preparePublicPage({ pageId, document, now }) {
   const serviceError = serviceCompositionError(pageId, snapshot.metadata.serviceCompositionVersion);
   if (serviceError) fail(serviceError);
   let scheduleCopy;
-  try { scheduleCopy = parseScheduleCopy(pageId, snapshot.metadata.scheduleCopy); }
-  catch (error) { fail(error.message); }
+  try {
+    scheduleCopy = parseScheduleCopy(pageId, snapshot.metadata.scheduleCopy);
+  } catch (error) {
+    fail(error.message);
+  }
   const homeVersion = snapshot.metadata.homeCompositionVersion;
   const blocks = visibleBlocks(snapshot.blocks, definition.template, pageId, homeVersion);
   let usage;
@@ -598,7 +583,11 @@ function preparePublicPage({ pageId, document, now }) {
         family: definition.family,
         template: definition.template,
         title: metadata.title,
-        ...Object.fromEntries(["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"].filter(key => metadata[key] !== undefined).map(key => [key, metadata[key]])),
+        ...Object.fromEntries(
+          ["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"]
+            .filter((key) => metadata[key] !== undefined)
+            .map((key) => [key, metadata[key]]),
+        ),
         ...(metadata.childDirected !== undefined ? { childDirected: metadata.childDirected } : {}),
         ...(metadata.pageTheme !== undefined ? { pageTheme: metadata.pageTheme } : {}),
         ...(metadata.publishedLayout !== undefined ? { publishedLayout: metadata.publishedLayout } : {}),
@@ -608,12 +597,8 @@ function preparePublicPage({ pageId, document, now }) {
         ...(metadata.heroBackgroundImage !== undefined ? { heroBackgroundImage: metadata.heroBackgroundImage } : {}),
         ...(metadata.heroBackgroundPosition ? { heroBackgroundPosition: metadata.heroBackgroundPosition } : {}),
         description: metadata.description,
-        ...(metadata.homeHeroTitle !== undefined
-          ? { homeHeroTitle: metadata.homeHeroTitle }
-          : {}),
-        ...(metadata.homeHeroSubtitle !== undefined
-          ? { homeHeroSubtitle: metadata.homeHeroSubtitle }
-          : {}),
+        ...(metadata.homeHeroTitle !== undefined ? { homeHeroTitle: metadata.homeHeroTitle } : {}),
+        ...(metadata.homeHeroSubtitle !== undefined ? { homeHeroSubtitle: metadata.homeHeroSubtitle } : {}),
         noindex: metadata.seo?.noindex ?? false,
         ...(metadata.seo ? { seo: metadata.seo } : {}),
         ...(metadata.social ? { social: metadata.social } : {}),
@@ -631,15 +616,19 @@ function preparePublicPage({ pageId, document, now }) {
 
 // Navigation needs only admitted identities, never Page bodies or working values.
 function publicPageNavigationIdentity({ pageId, document, now }) {
-  if (!publicPageDefinition(pageId) || !isPlainObject(document?.published) ||
-      legacyBlockOnlySnapshot(document.published) || !admitted(document, document.published, now)) return null;
+  if (
+    !publicPageDefinition(pageId) ||
+    !isPlainObject(document?.published) ||
+    legacyBlockOnlySnapshot(document.published) ||
+    !admitted(document, document.published, now)
+  )
+    return null;
   const { result } = preparePublicPage({ pageId, document, now });
   return result.state === "live" ? { pageId, path: result.page.path } : null;
 }
 
 function publicAssetRequirementsForDocument({ pageId, document, now }) {
-  const { assetIds, documentAssetIds = [], imageAssetIds = assetIds } =
-    preparePublicPage({ pageId, document, now });
+  const { assetIds, documentAssetIds = [], imageAssetIds = assetIds } = preparePublicPage({ pageId, document, now });
   return { assetIds, documentAssetIds, imageAssetIds };
 }
 

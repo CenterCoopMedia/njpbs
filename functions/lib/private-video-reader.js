@@ -12,7 +12,11 @@ function createPrivateVideoReader({ firestore, storage, now = Date.now, sign = g
     const binding = copyIdentity(source, asset);
     if (!binding) return null;
     let r2;
-    try { r2 = storage(); } catch { return null; }
+    try {
+      r2 = storage();
+    } catch {
+      return null;
+    }
     if (!r2) return null;
     const kind = action === "poster" ? "poster" : "web";
     let repair = false;
@@ -22,22 +26,39 @@ function createPrivateVideoReader({ firestore, storage, now = Date.now, sign = g
       repair = job?.phase === "ready" && !file;
       if (file) {
         let head;
-        try { head = await r2.client.send(new HeadObjectCommand({ Bucket: r2.bucket, Key: file.key })); }
-        catch (error) {
-          if (["NotFound", "NoSuchKey"].includes(error?.name) || error?.$metadata?.httpStatusCode === 404) repair = true;
+        try {
+          head = await r2.client.send(new HeadObjectCommand({ Bucket: r2.bucket, Key: file.key }));
+        } catch (error) {
+          if (["NotFound", "NoSuchKey"].includes(error?.name) || error?.$metadata?.httpStatusCode === 404)
+            repair = true;
           throw error;
         }
-        if (head.ContentLength === file.sizeBytes && head.ETag === file.etag &&
-            head.Metadata?.binding === binding.id && head.Metadata?.generation === job.generation) {
+        if (
+          head.ContentLength === file.sizeBytes &&
+          head.ETag === file.etag &&
+          head.Metadata?.binding === binding.id &&
+          head.Metadata?.generation === job.generation
+        ) {
           // Do not issue a link after a concurrent replacement, withdrawal or deletion.
           const fresh = await firestore.collection("mediaSourceAssets").doc(asset.id).get();
           if (currentIdentity(source, fresh)?.id !== binding.id) return null;
-          const command = new GetObjectCommand({ Bucket: r2.bucket, Key: file.key,
-            ResponseContentType: file.mimeType, ResponseContentDisposition: disposition,
-            ResponseCacheControl: `private, max-age=${PRIVATE_READ_TTL_SECONDS}` });
+          const command = new GetObjectCommand({
+            Bucket: r2.bucket,
+            Key: file.key,
+            ResponseContentType: file.mimeType,
+            ResponseContentDisposition: disposition,
+            ResponseCacheControl: `private, max-age=${PRIVATE_READ_TTL_SECONDS}`,
+          });
           const url = await sign(r2.client, command, { expiresIn: PRIVATE_READ_TTL_SECONDS });
-          return { assetId: asset.id, action, url, expiresAt: new Date(now() + PRIVATE_READ_TTL_SECONDS * 1000).toISOString(),
-            mimeType: file.mimeType, disposition: action === "download_web" ? "attachment" : "inline", supportsRange: true };
+          return {
+            assetId: asset.id,
+            action,
+            url,
+            expiresAt: new Date(now() + PRIVATE_READ_TTL_SECONDS * 1000).toISOString(),
+            mimeType: file.mimeType,
+            disposition: action === "download_web" ? "attachment" : "inline",
+            supportsRange: true,
+          };
         }
         repair = true;
       }

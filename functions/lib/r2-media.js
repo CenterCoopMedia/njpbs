@@ -23,17 +23,13 @@ function isMissingObject(error) {
   return (
     error?.name === "NoSuchKey" ||
     error?.Code === "NoSuchKey" ||
-    ((error?.name === "NotFound" || error?.Code === "NotFound") &&
-      error?.$metadata?.httpStatusCode === 404)
+    ((error?.name === "NotFound" || error?.Code === "NotFound") && error?.$metadata?.httpStatusCode === 404)
   );
 }
 
 function normalizeMetadata(metadata) {
   return Object.fromEntries(
-    Object.entries(metadata ?? {}).map(([key, value]) => [
-      key.toLocaleLowerCase("en-US"),
-      String(value),
-    ]),
+    Object.entries(metadata ?? {}).map(([key, value]) => [key.toLocaleLowerCase("en-US"), String(value)]),
   );
 }
 
@@ -122,10 +118,12 @@ class R2MediaStorage {
   }
 
   async get(key) {
-    const result = await this.client.send(new GetObjectCommand({
-      Bucket: this.bucket,
-      Key: key,
-    }));
+    const result = await this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+      }),
+    );
     return Buffer.from(await result.Body.transformToByteArray());
   }
 

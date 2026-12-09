@@ -31,10 +31,20 @@ function createCmsSaveWarmupHandler({
   };
 }
 
-const onCmsSaveWarmup = onSchedule({
-  schedule: "*/5 9-20 * * *", timeZone: "America/New_York", region: "us-central1",
-  timeoutSeconds: 15, minInstances: 0, maxInstances: 1, concurrency: 1,
-  retryCount: 0, maxRetrySeconds: 0, secrets: [CMS_EDGE_ORIGIN_SECRET],
-}, createCmsSaveWarmupHandler());
+const onCmsSaveWarmup = onSchedule(
+  {
+    schedule: "*/5 9-20 * * *",
+    timeZone: "America/New_York",
+    region: "us-central1",
+    timeoutSeconds: 15,
+    minInstances: 0,
+    maxInstances: 1,
+    concurrency: 1,
+    retryCount: 0,
+    maxRetrySeconds: 0,
+    secrets: [CMS_EDGE_ORIGIN_SECRET],
+  },
+  createCmsSaveWarmupHandler(),
+);
 
 module.exports = { createCmsSaveWarmupHandler, onCmsSaveWarmup };

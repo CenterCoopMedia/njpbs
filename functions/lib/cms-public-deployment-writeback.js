@@ -9,26 +9,14 @@ const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const { runtimeFields, assertPublicationOwner } = require("./publication-runtime-owner");
 const { publicationTarget, assertPublicationTarget } = require("./publication-target");
-const {
-  isCommitSha,
-  isPublicDeploymentIdentifier,
-  timestampMillis,
-} = require("./public-deployment");
-const {
-  publicBuildBatchRef,
-  publicWorkerCandidateRef,
-} = require("./public-deployment-coordinator");
+const { isCommitSha, isPublicDeploymentIdentifier, timestampMillis } = require("./public-deployment");
+const { publicBuildBatchRef, publicWorkerCandidateRef } = require("./public-deployment-coordinator");
 const {
   assertPublicWorkerCandidateMatchesBatch,
   assertPublicWorkerCandidateDatabase,
 } = require("./public-worker-candidate");
-const {
-  settlePublicDeploymentOutcome,
-} = require("./public-deployment-outcome-store");
-const {
-  queueIncludesArtifact,
-  timestampParts,
-} = require("./cms-publish-artifact");
+const { settlePublicDeploymentOutcome } = require("./public-deployment-outcome-store");
+const { queueIncludesArtifact, timestampParts } = require("./cms-publish-artifact");
 const { settleBuildQueue } = require("./publish-build-state");
 const { STALE_PUBLISH_ERROR } = require("./publish-reconcile");
 
@@ -37,8 +25,7 @@ const INCLUSION_SCHEMA_VERSION = 1;
 const DEPLOYMENT_PROVIDER = "cloudflare-workers";
 const DIGEST = /^[a-f0-9]{64}$/;
 const QUEUE_ID = /^[A-Za-z0-9]{20}$/;
-const CLOUDFLARE_UUID =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const CLOUDFLARE_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const INCLUSION_FIELDS = new Set([
   "schemaVersion",
   "buildBatchId",
@@ -70,17 +57,15 @@ function plainObject(value) {
 }
 
 function hasExactFields(value, fields) {
-  return plainObject(value) &&
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function assertFirestore(firestore) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     writebackError("firestore is required");
   }
 }
@@ -121,12 +106,12 @@ function sameArtifactBuild(left, right) {
   const rightCutoff = timestampParts(right.cutoffAt);
   return Boolean(
     leftCutoff &&
-      rightCutoff &&
-      left.buildBatchId === right.buildBatchId &&
-      left.generation === right.generation &&
-      left.commitSha === right.commitSha &&
-      leftCutoff.seconds === rightCutoff.seconds &&
-      leftCutoff.nanoseconds === rightCutoff.nanoseconds
+    rightCutoff &&
+    left.buildBatchId === right.buildBatchId &&
+    left.generation === right.generation &&
+    left.commitSha === right.commitSha &&
+    leftCutoff.seconds === rightCutoff.seconds &&
+    leftCutoff.nanoseconds === rightCutoff.nanoseconds,
   );
 }
 
@@ -172,18 +157,10 @@ function inclusionProjection(build, artifactReceiptDigest) {
 }
 
 function inclusionWithoutTimestamp(value) {
-  return Object.fromEntries(
-    Object.entries(value).filter(([field]) => field !== "recordedAt"),
-  );
+  return Object.fromEntries(Object.entries(value).filter(([field]) => field !== "recordedAt"));
 }
 
-async function recordCmsPublishArtifactInclusion({
-  firestore,
-  queueId,
-  artifactReceipt,
-  runtime,
-  target,
-}) {
+async function recordCmsPublishArtifactInclusion({ firestore, queueId, artifactReceipt, runtime, target }) {
   assertFirestore(firestore);
   assertPublicWorkerCandidateDatabase(firestore, target);
   assertQueueId(queueId);
@@ -197,9 +174,7 @@ async function recordCmsPublishArtifactInclusion({
     const queue = snapshot.data();
     assertPublicationOwner(queue, runtime ?? { owner: "node-compute", release: artifactReceipt?.commitSha });
     if (!queueIncludesArtifact(queue, artifactReceipt)) {
-      writebackError(
-        `Publish queue ${queueId} artifact receipt does not include its revisions`,
-      );
+      writebackError(`Publish queue ${queueId} artifact receipt does not include its revisions`);
     }
     const build = projectQueueArtifactBuild(queue.artifactBuild);
     const expected = inclusionProjection(build, artifactReceiptDigest);
@@ -296,25 +271,24 @@ function deploymentReceipt({ queueId, batch, outcome, triggeredAt, target }) {
   const expected = assertPublicationTarget(target ?? publicationTarget());
   const visibleAtMs = timestampMillis(batch.deployedAt);
   const triggeredAtMs = timestampMillis(triggeredAt);
-  if (
-    visibleAtMs === null ||
-    triggeredAtMs === null ||
-    visibleAtMs < triggeredAtMs
-  ) {
+  if (visibleAtMs === null || triggeredAtMs === null || visibleAtMs < triggeredAtMs) {
     writebackError("The CMS public deployment timing receipt is invalid");
   }
-  return projectDeploymentReceipt({
-    provider: DEPLOYMENT_PROVIDER,
-    queueId,
-    buildBatchId: outcome.buildBatchId,
-    generation: outcome.generation,
-    commitSha: outcome.commitSha,
-    deploymentId: outcome.deploymentId,
-    versionId: outcome.versionId,
-    publicUrl: `${expected.origin}/`,
-    visibleAt: batch.deployedAt,
-    publishToVisibleMs: visibleAtMs - triggeredAtMs,
-  }, { target: expected });
+  return projectDeploymentReceipt(
+    {
+      provider: DEPLOYMENT_PROVIDER,
+      queueId,
+      buildBatchId: outcome.buildBatchId,
+      generation: outcome.generation,
+      commitSha: outcome.commitSha,
+      deploymentId: outcome.deploymentId,
+      versionId: outcome.versionId,
+      publicUrl: `${expected.origin}/`,
+      visibleAt: batch.deployedAt,
+      publishToVisibleMs: visibleAtMs - triggeredAtMs,
+    },
+    { target: expected },
+  );
 }
 
 function assertTerminalAlignment({ queue, batch, candidate, outcome, target, runtime }) {
@@ -323,15 +297,10 @@ function assertTerminalAlignment({ queue, batch, candidate, outcome, target, run
   assertPublicationOwner(batch, executor);
   const build = projectQueueArtifactBuild(queue.artifactBuild);
   const inclusion = projectInclusionReceipt(queue.artifactInclusion);
-  const projectedCandidate = assertPublicWorkerCandidateMatchesBatch(
-    candidate,
-    batch,
-    { target },
-  );
+  const projectedCandidate = assertPublicWorkerCandidateMatchesBatch(candidate, batch, { target });
   if (
     !inclusionMatchesBuild(inclusion, build) ||
-    inclusion.artifactReceiptDigest !==
-      projectedCandidate.artifactReceiptDigest ||
+    inclusion.artifactReceiptDigest !== projectedCandidate.artifactReceiptDigest ||
     batch.status !== "deployed" ||
     batch.buildBatchId !== outcome.buildBatchId ||
     batch.generation !== outcome.generation ||
@@ -347,22 +316,19 @@ function assertTerminalAlignment({ queue, batch, candidate, outcome, target, run
 
 function assertDevQueueMode(queue, mode, target) {
   if (mode === undefined) return;
-  if (!["ordinary", "timeout"].includes(mode) ||
-      assertPublicationTarget(target ?? publicationTarget()).environment !== "development" ||
-      mode === "ordinary" && queue.status === "failed" ||
-      mode === "timeout" && queue.status !== "success" &&
-        (queue.status !== "failed" || queue.error !== STALE_PUBLISH_ERROR)) {
+  if (
+    !["ordinary", "timeout"].includes(mode) ||
+    assertPublicationTarget(target ?? publicationTarget()).environment !== "development" ||
+    (mode === "ordinary" && queue.status === "failed") ||
+    (mode === "timeout" &&
+      queue.status !== "success" &&
+      (queue.status !== "failed" || queue.error !== STALE_PUBLISH_ERROR))
+  ) {
     writebackError("The development queue recovery state is invalid");
   }
 }
 
-async function settleCmsPublishQueueFromPublicDeployment({
-  firestore,
-  queueId,
-  runtime,
-  target,
-  devQueueMode,
-}) {
+async function settleCmsPublishQueueFromPublicDeployment({ firestore, queueId, runtime, target, devQueueMode }) {
   assertFirestore(firestore);
   assertPublicWorkerCandidateDatabase(firestore, target);
   assertQueueId(queueId);
@@ -378,10 +344,7 @@ async function settleCmsPublishQueueFromPublicDeployment({
   assertPublicationOwner(initialQueue, executor);
   const batchRef = publicBuildBatchRef(firestore, build.buildBatchId);
   const candidateRef = publicWorkerCandidateRef(firestore, build.buildBatchId);
-  const [batchSnapshot, candidateSnapshot] = await Promise.all([
-    batchRef.get(),
-    candidateRef.get(),
-  ]);
+  const [batchSnapshot, candidateSnapshot] = await Promise.all([batchRef.get(), candidateRef.get()]);
   if (!batchSnapshot.exists || !candidateSnapshot.exists) {
     writebackError("The CMS public deployment terminal evidence is missing");
   }
@@ -419,13 +382,7 @@ async function settleCmsPublishQueueFromPublicDeployment({
     queueId,
     status: "success",
     returnResult: true,
-    acceptQueue: (queue) => [
-      "pending",
-      "publishing",
-      "failed",
-      "cancelled",
-      "success",
-    ].includes(queue.status),
+    acceptQueue: (queue) => ["pending", "publishing", "failed", "cancelled", "success"].includes(queue.status),
     preflight: async ({ transaction, queue }) => {
       assertDevQueueMode(queue, devQueueMode, target);
       const [currentBatchSnapshot, currentCandidateSnapshot] = await Promise.all([

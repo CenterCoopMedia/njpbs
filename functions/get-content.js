@@ -132,17 +132,25 @@ function validateReadRequest(body) {
 // the claim now, how many public reads failed, and when the next one is due.
 function pageConfirmationState(queue) {
   if (queue?.status !== "pending") return null;
-  return { checking: typeof queue.claim === "string",
+  return {
+    checking: typeof queue.claim === "string",
     attempts: Number.isSafeInteger(queue.attempts) ? queue.attempts : 0,
-    nextAttemptAt: Number.isFinite(queue.nextAttemptAt) ? queue.nextAttemptAt : null };
+    nextAttemptAt: Number.isFinite(queue.nextAttemptAt) ? queue.nextAttemptAt : null,
+  };
 }
 
 async function publicationMetadata(firestore, stored, collection, documentId) {
   if (collection === "cmsPosts") {
-    const record = await require("./lib/no-build-record-metadata").recordPublicationMetadata({ firestore, documentId, stored });
+    const record = await require("./lib/no-build-record-metadata").recordPublicationMetadata({
+      firestore,
+      documentId,
+      stored,
+    });
     if (record) return record;
-    const card = await require("./lib/no-build-library-card-publication").libraryCardMetadata({ firestore,
-      stored: { ...stored, id: documentId } });
+    const card = await require("./lib/no-build-library-card-publication").libraryCardMetadata({
+      firestore,
+      stored: { ...stored, id: documentId },
+    });
     if (card) return card;
   }
   let queueId = stored?.publishBuildQueueId;
@@ -157,11 +165,14 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
   let recheckQueueId = null;
   // Settlement clears the pointer. Retain its outcome only for this exact
   // public revision and operation; an older publish cannot describe a removal.
-  if (settlement?.sourceVersion === stored?.published?.sourceVersion &&
+  if (
+    settlement?.sourceVersion === stored?.published?.sourceVersion &&
     settlement?.operation === (stored?.publiclyVisible === false ? "withdraw" : "publish") &&
-    ["success", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(settlement?.status)) {
+    ["success", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(settlement?.status)
+  ) {
     queueStatus = settlement.status;
-    pageReceipt = collection === "cmsPages" ? require("./lib/page-publication-receipt").confirmedPageReceipt(stored) : null;
+    pageReceipt =
+      collection === "cmsPages" ? require("./lib/page-publication-receipt").confirmedPageReceipt(stored) : null;
     if (pageReceipt) {
       publicationTransport = "page-no-build-v1";
     }
@@ -169,33 +180,68 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
   if (typeof queueId === "string" && isBoundedDocumentId(queueId)) {
     const queue = await firestore.collection("cmsPublishQueue").doc(queueId).get();
     const status = queue.exists ? queue.data()?.status : null;
-    if (["failed", "public_unconfirmed"].includes(status) &&
-        ["page-no-build-v1", "post-no-build-v1"].includes(queue.data()?.transport)) recheckQueueId = queueId;
+    if (
+      ["failed", "public_unconfirmed"].includes(status) &&
+      ["page-no-build-v1", "post-no-build-v1"].includes(queue.data()?.transport)
+    )
+      recheckQueueId = queueId;
     if (collection === "cmsPages" && queue.data()?.transport === "page-no-build-v1") {
       publicationTransport = "page-no-build-v1";
       pageConfirmation = pageConfirmationState(queue.data());
     }
-    withdrawalBuildPending = ["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(status) &&
+    withdrawalBuildPending =
+      ["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(
+        status,
+      ) &&
       (queue.data()?.homeFullBuild?.schemaVersion === 1 ||
-        queue.data()?.transport === "post-no-build-v1" && queue.data()?.noBuildPost?.visible === false);
-    if (["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(status) && queue.data()?.homeFallback?.schemaVersion === 1) {
+        (queue.data()?.transport === "post-no-build-v1" && queue.data()?.noBuildPost?.visible === false));
+    if (
+      ["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(
+        status,
+      ) &&
+      queue.data()?.homeFallback?.schemaVersion === 1
+    ) {
       homeWarning = require("./lib/no-build-home-withdrawal").HOME_FALLBACK_WARNING;
-    } else if (["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(status) && queue.data()?.homeFullBuild?.schemaVersion === 1 && queue.data()?.homeFullBuild?.reason !== "post_withdrawal_safety") {
+    } else if (
+      ["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(
+        status,
+      ) &&
+      queue.data()?.homeFullBuild?.schemaVersion === 1 &&
+      queue.data()?.homeFullBuild?.reason !== "post_withdrawal_safety"
+    ) {
       homeWarning = require("./lib/no-build-home-withdrawal").HOME_WITHDRAWAL_WARNING;
     }
-    canResumeReservation = status === "reserved" && Array.isArray(queue.data()?.changes) && queue.data().changes.length === 1;
+    canResumeReservation =
+      status === "reserved" && Array.isArray(queue.data()?.changes) && queue.data().changes.length === 1;
     // Only the state of this document's server-owned queue pointer is exposed.
     // Never return queue changes, actors, logs, or another document's content.
-    queueStatus = ["reserved", "pending", "publishing", "success", "failed", "public_unconfirmed", "superseded", "cancelled"].includes(status)
-      ? status : "unavailable";
-
+    queueStatus = [
+      "reserved",
+      "pending",
+      "publishing",
+      "success",
+      "failed",
+      "public_unconfirmed",
+      "superseded",
+      "cancelled",
+    ].includes(status)
+      ? status
+      : "unavailable";
   }
   // A failed full build can clear the ordinary pointer while leaving the
   // withdrawal pending. Recover only this owned Post's retained Home receipt.
-  if (!queueId && collection === "cmsPosts" && stored?.publiclyVisible === false &&
-      settlement?.operation === "withdraw" && ["failed", "cancelled", "public_unconfirmed"].includes(settlement.status)) {
+  if (
+    !queueId &&
+    collection === "cmsPosts" &&
+    stored?.publiclyVisible === false &&
+    settlement?.operation === "withdraw" &&
+    ["failed", "cancelled", "public_unconfirmed"].includes(settlement.status)
+  ) {
     const home = await require("./lib/transitional-post-withdrawal").readPostWithdrawalPublication({
-      firestore, postId: documentId, sourceVersion: stored?.published?.sourceVersion });
+      firestore,
+      postId: documentId,
+      sourceVersion: stored?.published?.sourceVersion,
+    });
     if (home) {
       queueId = home.queueId;
       queueStatus = home.queueStatus;
@@ -204,10 +250,13 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
       canResumeReservation = home.queueStatus === "reserved";
     }
   }
-  const version = (value) => Number.isSafeInteger(value) && value > 0 ? value : null;
+  const version = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
   if (collection === "cmsPosts" && stored?.publiclyVisible === false) {
     const outputs = await require("./lib/no-build-post-withdrawal").readPostWithdrawalOutputs({
-      firestore, postId: documentId, sourceVersion: stored?.published?.sourceVersion });
+      firestore,
+      postId: documentId,
+      sourceVersion: stored?.published?.sourceVersion,
+    });
     if (outputs) {
       queueId = outputs.queueId;
       queueStatus = outputs.queueStatus;
@@ -216,9 +265,10 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
       canResumeReservation = false;
     }
   }
-  const pagePublicPath = collection === "cmsPages"
-    ? require("./lib/public-page-contract").publicPagePath(documentId, stored?.published?.metadata)
-    : null;
+  const pagePublicPath =
+    collection === "cmsPages"
+      ? require("./lib/public-page-contract").publicPagePath(documentId, stored?.published?.metadata)
+      : null;
   return {
     workingVersion: version(stored?.version),
     contentVersion: version(stored?.contentVersion ?? stored?.version),
@@ -226,8 +276,8 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
     workingStatus: typeof stored?.status === "string" ? stored.status : "draft",
     publishedSourceVersion: version(stored?.published?.sourceVersion),
     publicSourceVersion: version(stored?.publicSourceVersion),
-    publiclyVisible: stored?.publiclyVisible === true ||
-      (stored?.publiclyVisible === undefined && stored?.status === "published"),
+    publiclyVisible:
+      stored?.publiclyVisible === true || (stored?.publiclyVisible === undefined && stored?.status === "published"),
     publicUpdatePending: stored?.publishBuildPending === true || withdrawalBuildPending || Boolean(homeWarning),
     publicBuildQueueId: typeof queueId === "string" ? queueId : null,
     queueStatus,
@@ -266,11 +316,7 @@ async function spanishSourceStatus(firestore, principal, edition, log) {
 }
 
 function createCmsGetContentHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -377,23 +423,27 @@ function createCmsGetContentHandler(deps = {}) {
         return;
       }
 
-      const translationSourceStatus = collection === "cmsPosts" && stored?.locale === "es"
-        ? await spanishSourceStatus(firestore, user.principal, stored, log)
-        : undefined;
+      const translationSourceStatus =
+        collection === "cmsPosts" && stored?.locale === "es"
+          ? await spanishSourceStatus(firestore, user.principal, stored, log)
+          : undefined;
       // The addressed id wins over any `id` the document carries: an older
       // record can still hold a conflicting one, and the client keys its editor
       // on the document it asked for.
       res.status(200).json({
         success: true,
         found: snapshot.exists,
-        document: stored ? {
-          ...stored, id, ...(translationSourceStatus ? { translationSourceStatus } : {}),
-        } : null,
+        document: stored
+          ? {
+              ...stored,
+              id,
+              ...(translationSourceStatus ? { translationSourceStatus } : {}),
+            }
+          : null,
       });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        error?.status || (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       // A ReadRejection is this handler refusing a request on purpose and is
       // already logged where the decision was made; anything else reaching here
       // as a 5xx is a fault worth a stack.

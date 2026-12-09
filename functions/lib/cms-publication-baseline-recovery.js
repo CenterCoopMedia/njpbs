@@ -1,10 +1,7 @@
 "use strict";
 
 const { CmsPublicationBaselineError } = require("./cms-publication-baseline");
-const {
-  isCommitSha,
-  isPublicDeploymentIdentifier,
-} = require("./public-deployment");
+const { isCommitSha, isPublicDeploymentIdentifier } = require("./public-deployment");
 
 function refuse(message) {
   throw new CmsPublicationBaselineError(message);

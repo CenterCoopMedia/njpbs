@@ -15,20 +15,10 @@ const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { can, hasCapability } = require("./lib/rbac");
 const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { principalFromStoredUserDoc } = require("./lib/principal");
-const {
-  requestHeader,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const { finalObjectKey, mediaProjection } = require("./lib/media-contract");
-const {
-  formatMediaEtag,
-  isMediaAssetId,
-  mediaAssetSummary,
-  parseMediaIfMatch,
-} = require("./lib/media-library");
-const {
-  assertMediaLifecycleDeploymentFence,
-} = require("./lib/public-deployment");
+const { formatMediaEtag, isMediaAssetId, mediaAssetSummary, parseMediaIfMatch } = require("./lib/media-library");
+const { assertMediaLifecycleDeploymentFence } = require("./lib/public-deployment");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { ownerRef } = require("./lib/media-hash-owner");
 const {
@@ -85,8 +75,7 @@ function validateMediaLifecycleRequest(body) {
 }
 
 function sourceIp(req) {
-  return requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.ip || null;
+  return requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function deploymentRef(firestore) {
@@ -94,9 +83,7 @@ function deploymentRef(firestore) {
 }
 
 function usageQuery(firestore, state, assetId, generation = null) {
-  let query = firestore
-    .collectionGroup("mediaUsage")
-    .where("state", "==", state);
+  let query = firestore.collectionGroup("mediaUsage").where("state", "==", state);
   if (generation !== null) query = query.where("generation", "==", generation);
   return query.where("assetIds", "array-contains", assetId).limit(1);
 }
@@ -123,17 +110,12 @@ function assertStoredAsset(stored, assetId, principal, baseVersion) {
     throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
   }
   if (!Number.isSafeInteger(stored.version) || stored.version < 1) {
-    throw new MediaLifecycleRejection(
-      409,
-      "This media asset has no current version.",
-    );
+    throw new MediaLifecycleRejection(409, "This media asset has no current version.");
   }
   if (stored.version !== baseVersion) {
-    throw new MediaLifecycleRejection(
-      412,
-      "This media asset changed since you opened it. Reload before saving.",
-      { etag: formatMediaEtag(assetId, stored.version) },
-    );
+    throw new MediaLifecycleRejection(412, "This media asset changed since you opened it. Reload before saving.", {
+      etag: formatMediaEtag(assetId, stored.version),
+    });
   }
   if (stored.lifecycle !== "active" && stored.lifecycle !== "tombstoned") {
     assertMediaNotRemoved(stored.kind, stored.lifecycle);
@@ -151,10 +133,7 @@ function assertCommittedOwner(owner, stored, assetId) {
     !isMediaAssetId(owner.attemptId) ||
     (owner.finalObjectAttemptId !== undefined && !isMediaAssetId(owner.finalObjectAttemptId))
   ) {
-    throw new MediaLifecycleRejection(
-      409,
-      "The stored media object cannot be verified.",
-    );
+    throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
   }
   return owner.finalObjectAttemptId ?? owner.attemptId;
 }
@@ -169,10 +148,7 @@ function expectedStoredObject(stored, assetId, attemptId) {
     !Number.isSafeInteger(stored.sizeBytes) ||
     stored.sizeBytes < 1
   ) {
-    throw new MediaLifecycleRejection(
-      409,
-      "The stored media object cannot be verified.",
-    );
+    throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
   }
   let expectedKey;
   try {
@@ -183,16 +159,10 @@ function expectedStoredObject(stored, assetId, attemptId) {
       mimeType: stored.mimeType,
     });
   } catch {
-    throw new MediaLifecycleRejection(
-      409,
-      "The stored media object cannot be verified.",
-    );
+    throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
   }
   if (stored.storageKey !== expectedKey) {
-    throw new MediaLifecycleRejection(
-      409,
-      "The stored media object cannot be verified.",
-    );
+    throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
   }
   return {
     contentHash: stored.contentHash,
@@ -204,11 +174,13 @@ function expectedStoredObject(stored, assetId, attemptId) {
 }
 
 function sameExpectedStoredObject(current, expected) {
-  return current.contentHash === expected.contentHash &&
+  return (
+    current.contentHash === expected.contentHash &&
     current.assetId === expected.assetId &&
     current.attemptId === expected.attemptId &&
     current.sizeBytes === expected.sizeBytes &&
-    current.mimeType === expected.mimeType;
+    current.mimeType === expected.mimeType
+  );
 }
 
 function createDefaultStorage() {
@@ -218,18 +190,12 @@ function createDefaultStorage() {
     accessKeyId = R2_ACCESS_KEY_ID.value().trim();
     secretAccessKey = R2_SECRET_ACCESS_KEY.value().trim();
   } catch {
-    throw new MediaLifecycleRejection(
-      503,
-      "The media store credentials are not configured.",
-    );
+    throw new MediaLifecycleRejection(503, "The media store credentials are not configured.");
   }
   const endpoint = R2_ENDPOINT.value().trim();
   const bucket = R2_BUCKET.value().trim();
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
-    throw new MediaLifecycleRejection(
-      503,
-      "The media store is not configured.",
-    );
+    throw new MediaLifecycleRejection(503, "The media store is not configured.");
   }
   return new R2MediaStorage({ endpoint, bucket, accessKeyId, secretAccessKey });
 }
@@ -268,9 +234,9 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
     try {
       validateBoundedJsonRequest(req, JSON_LIMIT_BYTES);
       const validationError = restoreOnly
-        ? (!plainObject(req.body) || Object.keys(req.body).some((key) => key !== "assetId")
+        ? !plainObject(req.body) || Object.keys(req.body).some((key) => key !== "assetId")
           ? "The restore request accepts only assetId"
-          : validateMediaLifecycleRequest({ ...req.body, action: "reactivate" }))
+          : validateMediaLifecycleRequest({ ...req.body, action: "reactivate" })
         : validateMediaLifecycleRequest(req.body);
       if (validationError) {
         res.status(400).json({ error: validationError });
@@ -302,8 +268,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
       if (action === "tombstone") {
         const result = await firestore.runTransaction(async (transaction) => {
           const assetRef = firestore.collection("media_assets").doc(assetId);
-          const [deploymentSnapshot, assetSnapshot, replacementSnapshot] =
-            await Promise.all([
+          const [deploymentSnapshot, assetSnapshot, replacementSnapshot] = await Promise.all([
             transaction.get(deploymentRef(firestore)),
             transaction.get(assetRef),
             transaction.get(mediaReplacementRef(firestore, assetId)),
@@ -316,10 +281,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           const stored = assetSnapshot.data();
           assertStoredAsset(stored, assetId, user.principal, baseVersion);
           if (replacementSnapshot.exists) {
-            throw new MediaLifecycleRejection(
-              409,
-              "A file replacement is in progress. Try again after it finishes.",
-            );
+            throw new MediaLifecycleRejection(409, "A file replacement is in progress. Try again after it finishes.");
           }
           if (stored.lifecycle === "tombstoned") {
             return lifecycleResult(assetId, stored.lifecycle, stored.version, false);
@@ -330,18 +292,10 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           const [working, published, deployed] = await Promise.all([
             transaction.get(usageQuery(firestore, "working", assetId)),
             transaction.get(usageQuery(firestore, "published", assetId)),
-            transaction.get(usageQuery(
-              firestore,
-              "deployed",
-              assetId,
-              receipt.generation,
-            )),
+            transaction.get(usageQuery(firestore, "deployed", assetId, receipt.generation)),
           ]);
           if (!working.empty || !published.empty || !deployed.empty) {
-            throw new MediaLifecycleRejection(
-              409,
-              "This media asset is still used by content.",
-            );
+            throw new MediaLifecycleRejection(409, "This media asset is still used by content.");
           }
 
           const timestamp = now();
@@ -362,9 +316,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           transaction.set(assetRef, updated);
           // The usage checks prove the recycle does not withdraw aggregate content.
           bumpMediaDiscoveryRevision(transaction, firestore, admission);
-          transaction.delete(
-            firestore.collection("media_assets_public").doc(assetId),
-          );
+          transaction.delete(firestore.collection("media_assets_public").doc(assetId));
           transaction.set(
             firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
             auditEntry({
@@ -396,9 +348,8 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
         assetRef.get(),
         mediaPurgeRef(firestore, assetId).get(),
       ]);
-      if (!restoreOnly) assertMediaLifecycleDeploymentFence(
-        deploymentSnapshot.exists ? deploymentSnapshot.data() : null,
-      );
+      if (!restoreOnly)
+        assertMediaLifecycleDeploymentFence(deploymentSnapshot.exists ? deploymentSnapshot.data() : null);
       if (!assetSnapshot.exists) {
         throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
       }
@@ -412,14 +363,8 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
         return;
       }
 
-      if (
-        typeof stored.contentHash !== "string" ||
-        !/^[a-f0-9]{64}$/.test(stored.contentHash)
-      ) {
-        throw new MediaLifecycleRejection(
-          409,
-          "The stored media object cannot be verified.",
-        );
+      if (typeof stored.contentHash !== "string" || !/^[a-f0-9]{64}$/.test(stored.contentHash)) {
+        throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
       }
       const initialOwnerRef = ownerRef(firestore, stored.contentHash, assetId);
       const ownerSnapshot = await initialOwnerRef.get();
@@ -431,21 +376,20 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
       try {
         object = await storage.head(stored.storageKey);
       } catch {
-        throw new MediaLifecycleRejection(
-          409,
-          "The stored media object cannot be verified.",
-        );
+        throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
       }
       if (!storedObjectMatches(object, expectedObject)) {
-        throw new MediaLifecycleRejection(
-          409,
-          "The stored media object cannot be verified.",
-        );
+        throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
       }
 
       const result = await firestore.runTransaction(async (transaction) => {
         const currentUser = await transaction.get(firestore.collection("users").doc(user.uid));
-        const currentPrincipal = await principalFromStoredUserDoc(firestore, user.uid, currentUser.exists ? currentUser.data() : null, transaction);
+        const currentPrincipal = await principalFromStoredUserDoc(
+          firestore,
+          user.uid,
+          currentUser.exists ? currentUser.data() : null,
+          transaction,
+        );
         if (!hasCapability(currentPrincipal, "media.manage")) {
           markMaskedRefusal();
           throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
@@ -456,9 +400,9 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           transaction.get(initialOwnerRef),
           transaction.get(mediaPurgeRef(firestore, assetId)),
         ]);
-        const receipt = restoreOnly ? null : assertMediaLifecycleDeploymentFence(
-          currentDeployment.exists ? currentDeployment.data() : null,
-        );
+        const receipt = restoreOnly
+          ? null
+          : assertMediaLifecycleDeploymentFence(currentDeployment.exists ? currentDeployment.data() : null);
         if (!currentAsset.exists) {
           throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
         }
@@ -467,21 +411,23 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
         assertRestorableMedia(current, currentQueue, restoreOnly);
         if (restoreOnly) {
           try {
-            await requireManagedMediaCategories(transaction, firestore,
-              [...new Set([current.category,
-                ...normalizeMediaCategoryAssignments(current.categories, current.category)])]);
+            await requireManagedMediaCategories(transaction, firestore, [
+              ...new Set([
+                current.category,
+                ...normalizeMediaCategoryAssignments(current.categories, current.category),
+              ]),
+            ]);
           } catch (error) {
             if (!Number.isInteger(error.status)) throw error;
             const item = current.kind === "image" ? "image" : "audio file";
-            throw new MediaLifecycleRejection(409,
-              `Restore the ${item}'s primary and assigned categories before restoring this ${item}.`);
+            throw new MediaLifecycleRejection(
+              409,
+              `Restore the ${item}'s primary and assigned categories before restoring this ${item}.`,
+            );
           }
         }
         if (current.lifecycle !== "tombstoned") {
-          throw new MediaLifecycleRejection(
-            409,
-            "This media asset is no longer tombstoned.",
-          );
+          throw new MediaLifecycleRejection(409, "This media asset is no longer tombstoned.");
         }
         const currentAttemptId = assertCommittedOwner(
           currentOwner.exists ? currentOwner.data() : null,
@@ -489,20 +435,11 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           assetId,
         );
         if (currentAttemptId !== attemptId) {
-          throw new MediaLifecycleRejection(
-            409,
-            "The stored media object cannot be verified.",
-          );
+          throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
         }
         const currentExpected = expectedStoredObject(current, assetId, attemptId);
-        if (
-          current.storageKey !== stored.storageKey ||
-          !sameExpectedStoredObject(currentExpected, expectedObject)
-        ) {
-          throw new MediaLifecycleRejection(
-            409,
-            "The stored media object cannot be verified.",
-          );
+        if (current.storageKey !== stored.storageKey || !sameExpectedStoredObject(currentExpected, expectedObject)) {
+          throw new MediaLifecycleRejection(409, "The stored media object cannot be verified.");
         }
 
         const rest = { ...current };
@@ -521,19 +458,13 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           reactivatedBy: user.uid,
         };
         if (!mediaAssetSummary(assetId, updatedRecord)) {
-          throw new MediaLifecycleRejection(
-            409,
-            "This media asset record is invalid.",
-          );
+          throw new MediaLifecycleRejection(409, "This media asset record is invalid.");
         }
         let updated;
         try {
           updated = withMediaDiscovery(assetId, updatedRecord);
         } catch {
-          throw new MediaLifecycleRejection(
-            409,
-            "This media asset record is invalid.",
-          );
+          throw new MediaLifecycleRejection(409, "This media asset record is invalid.");
         }
         let admission;
         try {
@@ -552,17 +483,17 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
         await ensureThumbnailJob(transaction, jobRef(firestore, assetId), updated, Date.parse(timestamp));
         transaction.set(assetRef, updated);
         bumpMediaDiscoveryRevision(transaction, firestore, {
-          admissionCount: admission.activeCount + 1, admissionRevision: admission.revision + 1,
+          admissionCount: admission.activeCount + 1,
+          admissionRevision: admission.revision + 1,
         });
         if (currentQueue.exists) {
           transaction.update(mediaPurgeRef(firestore, assetId), {
-            state: "cancelled", cancelledAt: timestamp, cancelledBy: user.uid,
+            state: "cancelled",
+            cancelledAt: timestamp,
+            cancelledBy: user.uid,
           });
         }
-        transaction.set(
-          firestore.collection("media_assets_public").doc(assetId),
-          mediaProjection(updated),
-        );
+        transaction.set(firestore.collection("media_assets_public").doc(assetId), mediaProjection(updated));
         transaction.set(
           firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
           auditEntry({
@@ -574,8 +505,11 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
             after: {
               lifecycle: updated.lifecycle,
               version: updated.version,
-              ...(receipt ? { deploymentId: receipt.deploymentId, generation: receipt.generation } :
-                current.kind === "image" ? { purgeEntryId: `asset:${assetId}` } : {}),
+              ...(receipt
+                ? { deploymentId: receipt.deploymentId, generation: receipt.generation }
+                : current.kind === "image"
+                  ? { purgeEntryId: `asset:${assetId}` }
+                  : {}),
             },
             req,
           }),
@@ -588,20 +522,21 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
       res.status(200).json(result);
     } catch (error) {
       if (res.headersSent) return;
-      const status = error?.status ||
-        (error?.code === "failed-precondition" || error?.code === 9 ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" || error?.code === 9 ? 503 : 500);
       const expected = Number.isInteger(error?.status) && status >= 400 && status < 500;
       if (error?.details?.etag) res.set("ETag", error.details.etag);
       const errorId = expected ? null : randomUUID();
       if (errorId) {
         log.error("cmsSetMediaLifecycle failed", {
-          errorId, status: Number.isInteger(status) ? status : null, ...lifecycleErrorDiagnostic(error),
+          errorId,
+          status: Number.isInteger(status) ? status : null,
+          ...lifecycleErrorDiagnostic(error),
         });
       }
       res.status(status).json({
         error: expected
           ? error.message
-          : curatedLifecycleFailureMessage(error, status) ?? "Failed to change media lifecycle",
+          : (curatedLifecycleFailureMessage(error, status) ?? "Failed to change media lifecycle"),
         ...(errorId ? { errorId } : {}),
       });
     }
@@ -639,8 +574,12 @@ function createCmsRestoreMediaHandler(deps = {}) {
 }
 
 const cmsRestoreMedia = cmsOnRequest(
-  { cors: MEDIA_ALLOWED_ORIGINS, maxInstances: 10, timeoutSeconds: 30,
-    secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY] },
+  {
+    cors: MEDIA_ALLOWED_ORIGINS,
+    maxInstances: 10,
+    timeoutSeconds: 30,
+    secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
+  },
   createCmsRestoreMediaHandler(),
 );
 

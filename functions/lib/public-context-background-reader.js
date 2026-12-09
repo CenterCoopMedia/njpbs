@@ -4,8 +4,18 @@ const { assertPublicDeploymentPointer } = require("./public-deployment-pointer")
 const { publicationRuntime } = require("./publication-runtime-owner");
 const { CURRENT_PATH, OUTPUTS } = require("./public-context-publication");
 const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
-const { backgroundOutputForPath: outputForPath, isBackgroundAssetPath, lastGood } = require("./post-background-outputs");
-const { CHECKPOINT_FAMILIES, VIDEO_CATALOG_OUTPUT, contextOutputs, recordOutputForPath, recordFamilyRegistered } = require("./no-build-record-namespace");
+const {
+  backgroundOutputForPath: outputForPath,
+  isBackgroundAssetPath,
+  lastGood,
+} = require("./post-background-outputs");
+const {
+  CHECKPOINT_FAMILIES,
+  VIDEO_CATALOG_OUTPUT,
+  contextOutputs,
+  recordOutputForPath,
+  recordFamilyRegistered,
+} = require("./no-build-record-namespace");
 const { recordManifestOwnsAsset } = require("./post-background-record-manifest");
 const { publicationTarget } = require("./publication-target");
 const { outputWithdrawalDelta } = require("./listed-withdrawal");
@@ -18,7 +28,7 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
   const asset = isBackgroundAssetPath(path);
   const recordFamily = recordOutputForPath(path);
   if (!OUTPUTS.includes(output) && !recordFamily && !videoCatalog && !asset) return null;
-  if (recordFamily && !await recordFamilyRegistered({ firestore, transaction, family: recordFamily })) return null;
+  if (recordFamily && !(await recordFamilyRegistered({ firestore, transaction, family: recordFamily }))) return null;
   const current = (await transaction.get(firestore.doc(CURRENT_PATH))).data();
   if (!current) {
     if (recordFamily) throw new Error("Record namespace context is unavailable");
@@ -28,26 +38,48 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
   if (recordFamily && !outputs.includes(recordFamily)) throw new Error("Record namespace context is unavailable");
   if (videoCatalog && !outputs.includes(output)) return null;
   publicationRuntime(current.runtime);
-  if (current.schemaVersion !== 1 || current.runtime.owner !== "cloudflare" ||
-      !/^[A-Za-z0-9]{20}$/.test(current.operationId) || !/^[a-f0-9]{64}$/.test(current.contextDigest)) {
+  if (
+    current.schemaVersion !== 1 ||
+    current.runtime.owner !== "cloudflare" ||
+    !/^[A-Za-z0-9]{20}$/.test(current.operationId) ||
+    !/^[a-f0-9]{64}$/.test(current.contextDigest)
+  ) {
     throw new Error("Aggregate publication authority is unavailable");
   }
-  const [deployment, context] = await transaction.getAll(firestore.doc("system/publicDeployment"), firestore.doc(PUBLIC_CONTEXT_PATH));
+  const [deployment, context] = await transaction.getAll(
+    firestore.doc("system/publicDeployment"),
+    firestore.doc(PUBLIC_CONTEXT_PATH),
+  );
   const pointer = assertPublicDeploymentPointer(deployment.data());
-  if (rendererSha !== pointer.activeCommitSha && (pointer.state === "idle" || rendererSha !== pointer.candidateCommitSha)) {
+  if (
+    rendererSha !== pointer.activeCommitSha &&
+    (pointer.state === "idle" || rendererSha !== pointer.candidateCommitSha)
+  ) {
     throw new Error("Aggregate reader release is unavailable");
   }
   if (pointer.state !== "idle" && rendererSha === pointer.candidateCommitSha) {
-    const candidate = (await transaction.get(firestore.doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data();
+    const candidate = (
+      await transaction.get(
+        firestore.doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`),
+      )
+    ).data();
     // The existing static-return candidate verifies these namespaces against
     // its sealed artifact. Its normal reader still validates the lease/proof.
     if (candidate?.noBuildStatic && !recordFamily) return null;
   }
   if (asset) {
-    const states = await transaction.getAll(...outputs.map(family => firestore.doc(`cmsBackgroundOutputs/${family}`)));
-    const owned = states.some(row => [row.data()?.receipt, row.data()?.lastGood?.receipt, row.data()?.previousAssets?.good?.receipt]
-      .some(receipt => receipt?.assets?.some(file => file.path === path) ||
-        [...CHECKPOINT_FAMILIES, "search"].includes(row.id) && receipt?.fileManifest && recordManifestOwnsAsset(receipt, path)));
+    const states = await transaction.getAll(
+      ...outputs.map((family) => firestore.doc(`cmsBackgroundOutputs/${family}`)),
+    );
+    const owned = states.some((row) =>
+      [row.data()?.receipt, row.data()?.lastGood?.receipt, row.data()?.previousAssets?.good?.receipt].some(
+        (receipt) =>
+          receipt?.assets?.some((file) => file.path === path) ||
+          ([...CHECKPOINT_FAMILIES, "search"].includes(row.id) &&
+            receipt?.fileManifest &&
+            recordManifestOwnsAsset(receipt, path)),
+      ),
+    );
     // Bounded path hashes keep unrelated asset misses out of artifact IO.
     if (!owned) return null;
   }
@@ -56,36 +88,74 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
     // The release's static catalog can answer while its first refresh is being
     // prepared. Subsequent refreshes have a verified predecessor to retain.
     if (videoCatalog && !lastGood(state)) return null;
-    const job = current.servingEstablished === true ? null : (await transaction.get(firestore.doc(`cmsPublishQueue/${current.operationId}`))).data();
+    const job =
+      current.servingEstablished === true
+        ? null
+        : (await transaction.get(firestore.doc(`cmsPublishQueue/${current.operationId}`))).data();
     const established = current.servingEstablished === true || job?.status === "success";
-    const unchangedWithdrawals = Number.isSafeInteger(current.baselineWithdrawalRevision) &&
-      outputWithdrawalDelta(context.data() ?? {}, { withdrawalRevision: current.baselineWithdrawalRevision,
-        pageWithdrawalRevision: current.baselinePageWithdrawalRevision }, output) === 0;
+    const unchangedWithdrawals =
+      Number.isSafeInteger(current.baselineWithdrawalRevision) &&
+      outputWithdrawalDelta(
+        context.data() ?? {},
+        {
+          withdrawalRevision: current.baselineWithdrawalRevision,
+          pageWithdrawalRevision: current.baselinePageWithdrawalRevision,
+        },
+        output,
+      ) === 0;
     if (!recordFamily && !lastGood(state) && !established && unchangedWithdrawals) return null;
   }
   const revision = context.data()?.revision;
   const digest = publicContextDigest(revision);
   let record;
-  if (recordFamily && /^\/(programs|shows|events)\/[^/]+\/$/.test(path) &&
-      require("./no-build-record-contract").recordFamilyForPath(path) === recordFamily) {
-    const { recordRouteRef, readNoBuildRecordOwner, assertRecordOwnerSnapshot } = require("./no-build-record-ownership");
+  if (
+    recordFamily &&
+    /^\/(programs|shows|events)\/[^/]+\/$/.test(path) &&
+    require("./no-build-record-contract").recordFamilyForPath(path) === recordFamily
+  ) {
+    const {
+      recordRouteRef,
+      readNoBuildRecordOwner,
+      assertRecordOwnerSnapshot,
+    } = require("./no-build-record-ownership");
     const claim = (await transaction.get(recordRouteRef(firestore, path))).data();
     if (claim) {
-      if (claim.schemaVersion !== 1 || claim.family !== recordFamily || claim.path !== path || Object.keys(claim).length !== 4) {
+      if (
+        claim.schemaVersion !== 1 ||
+        claim.family !== recordFamily ||
+        claim.path !== path ||
+        Object.keys(claim).length !== 4
+      ) {
         throw new Error("Record route claim is unavailable");
       }
       const { state } = await readNoBuildRecordOwner({ firestore, transaction, documentId: claim.documentId });
-      if (!state || state.family !== recordFamily || !state.ownedPaths.includes(path)) throw new Error("Record route owner is unavailable");
+      if (!state || state.family !== recordFamily || !state.ownedPaths.includes(path))
+        throw new Error("Record route owner is unavailable");
       assertRecordOwnerSnapshot(state, (await transaction.get(firestore.doc(`cmsPosts/${state.documentId}`))).data());
-      record = { documentId: state.documentId, family: state.family, operationId: state.operationId,
-        sourceVersion: state.sourceVersion, generation: state.generation, snapshotDigest: state.snapshotDigest,
-        contextRevision: state.contextRevision, visible: state.visible };
+      record = {
+        documentId: state.documentId,
+        family: state.family,
+        operationId: state.operationId,
+        sourceVersion: state.sourceVersion,
+        generation: state.generation,
+        snapshotDigest: state.snapshotDigest,
+        contextRevision: state.contextRevision,
+        visible: state.visible,
+      };
     }
   }
-  return { kind: "background", ...(record ? { record } : {}), context: { contextRevision: revision, contextDigest: digest, rendererSha },
-    aggregateAuthority: { runtime: current.runtime,
-      withdrawalRevision: context.data()?.withdrawalRevision ?? 0, homeRevision: context.data()?.homeRevision ?? 0 },
-    backgroundBucket: publicationTarget(firestore.projectId === "njpbs-site-dev" ? "development" : "production").backgroundBucket };
+  return {
+    kind: "background",
+    ...(record ? { record } : {}),
+    context: { contextRevision: revision, contextDigest: digest, rendererSha },
+    aggregateAuthority: {
+      runtime: current.runtime,
+      withdrawalRevision: context.data()?.withdrawalRevision ?? 0,
+      homeRevision: context.data()?.homeRevision ?? 0,
+    },
+    backgroundBucket: publicationTarget(firestore.projectId === "njpbs-site-dev" ? "development" : "production")
+      .backgroundBucket,
+  };
 }
 
 module.exports = { readPublicContextBackgroundInTransaction };

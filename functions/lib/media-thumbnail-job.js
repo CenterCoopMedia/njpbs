@@ -46,14 +46,14 @@ async function claimThumbnailJob(firestore, ref, now) {
       return null;
     }
     const leaseUntil = now + LEASE_MS;
-    transaction.set(job, { state: "leased", contentHash: current.contentHash,
-      attempts: state.attempts, leaseUntil });
+    transaction.set(job, { state: "leased", contentHash: current.contentHash, attempts: state.attempts, leaseUntil });
     return { record: { ...current, id: ref.id }, leaseUntil };
   });
 }
 
-const hasEveryWidth = (document) => Array.isArray(document.thumbnails) && thumbnailWidths(document.width)
-  .every(width => document.thumbnails.some(thumbnail => thumbnail.width === width));
+const hasEveryWidth = (document) =>
+  Array.isArray(document.thumbnails) &&
+  thumbnailWidths(document.width).every((width) => document.thumbnails.some((thumbnail) => thumbnail.width === width));
 
 // Release the claim and move the original to its next state. A replaced asset
 // keeps the state its replacement set; its new hash already voids this job.
@@ -62,8 +62,14 @@ async function settleThumbnailJob(firestore, ref, { record, leaseUntil }, { now,
     const job = jobRef(firestore, ref.id);
     const current = dataOf(await transaction.get(ref));
     const state = dataOf(await transaction.get(job));
-    if (!current || current.contentHash !== record.contentHash || state?.contentHash !== record.contentHash ||
-        state.state !== "leased" || state.leaseUntil !== leaseUntil) return;
+    if (
+      !current ||
+      current.contentHash !== record.contentHash ||
+      state?.contentHash !== record.contentHash ||
+      state.state !== "leased" ||
+      state.leaseUntil !== leaseUntil
+    )
+      return;
     if (current.thumbnailStatus === "ready" || current.thumbnailStatus === "unavailable") {
       transaction.delete(job);
       return;
@@ -84,13 +90,25 @@ async function settleThumbnailJob(firestore, ref, { record, leaseUntil }, { now,
       transaction.set(job, { state: "failed", contentHash: current.contentHash, attempts, lastError });
       return;
     }
-    transaction.set(job, { state: "pending", contentHash: current.contentHash, attempts, lastError,
-      leaseUntil: now + RETRY_DELAYS_MS[attempts - 1] });
+    transaction.set(job, {
+      state: "pending",
+      contentHash: current.contentHash,
+      attempts,
+      lastError,
+      leaseUntil: now + RETRY_DELAYS_MS[attempts - 1],
+    });
   });
 }
 
-async function processThumbnailTick({ firestore, storageFactory, publicOrigin, log, now = Date.now,
-  limit = ASSETS_PER_TICK, maxInputPixels = MAX_IMAGE_PIXELS }) {
+async function processThumbnailTick({
+  firestore,
+  storageFactory,
+  publicOrigin,
+  log,
+  now = Date.now,
+  limit = ASSETS_PER_TICK,
+  maxInputPixels = MAX_IMAGE_PIXELS,
+}) {
   if (limit < 1) return [];
   const due = await firestore.collection(JOBS).where("leaseUntil", "<=", now()).limit(limit).get();
   if (due.empty) return [];
@@ -110,8 +128,7 @@ async function processThumbnailTick({ firestore, storageFactory, publicOrigin, l
       try {
         storage ??= await storageFactory();
         const buffer = await storage.get(record.storageKey);
-        await addMediaThumbnails({ firestore, storage, record, buffer, publicOrigin,
-          log, maxInputPixels });
+        await addMediaThumbnails({ firestore, storage, record, buffer, publicOrigin, log, maxInputPixels });
       } catch (caught) {
         error = caught?.name || "Error";
         log.warn("Background thumbnail attempt failed", { assetId: record.id, error });

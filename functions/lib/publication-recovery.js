@@ -17,14 +17,22 @@ function createPublicationReservation(firestore, { actor, changes, source, trans
   const queueRef = firestore.collection("cmsPublishQueue").doc();
   const auditRef = firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc();
   const queue = {
-    status: "reserved", transport,
-    triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null,
-    triggeredAt: FieldValue.serverTimestamp(), completedAt: null, error: null, changes,
+    status: "reserved",
+    transport,
+    triggeredBy: actor.uid,
+    triggeredByEmail: actor.email ?? null,
+    triggeredAt: FieldValue.serverTimestamp(),
+    completedAt: null,
+    error: null,
+    changes,
   };
   const audit = adminLogEntry({
-    actorUid: actor.uid, actorEmail: actor.email ?? null,
-    action: "cms.publicationRequested", target: queueRef.id,
-    after: { status: "reserved", transport, changes }, source,
+    actorUid: actor.uid,
+    actorEmail: actor.email ?? null,
+    action: "cms.publicationRequested",
+    target: queueRef.id,
+    after: { status: "reserved", transport, changes },
+    source,
   });
   return { queueRef, auditRef, queue, audit };
 }
@@ -32,12 +40,24 @@ function createPublicationReservation(firestore, { actor, changes, source, trans
 // A retry requeues an immutable public snapshot or its withdrawal. It never
 // saves the working copy. Reserve the queue with its owner in one transaction,
 // so two requests cannot create two independently owned publication jobs.
-async function reservePublicationRetry({ firestore, actor, changes, baseVersion, source, transport,
-  assertInTransactionFn = null, authorizeInTransactionFn = null }) {
+async function reservePublicationRetry({
+  firestore,
+  actor,
+  changes,
+  baseVersion,
+  source,
+  transport,
+  assertInTransactionFn = null,
+  authorizeInTransactionFn = null,
+}) {
   const addressed = addressedPublishChanges(changes);
-  if (addressed.length !== 1 || changes.length !== 1 ||
-      !["cmsPages", "cmsPosts"].includes(addressed[0].collection) ||
-      !Number.isSafeInteger(baseVersion) || baseVersion < 1) {
+  if (
+    addressed.length !== 1 ||
+    changes.length !== 1 ||
+    !["cmsPages", "cmsPosts"].includes(addressed[0].collection) ||
+    !Number.isSafeInteger(baseVersion) ||
+    baseVersion < 1
+  ) {
     reject(400, "Retry requires one exact content version.");
   }
   const change = addressed[0];
@@ -58,33 +78,52 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
       ? can(currentPrincipal, "content.unpublish", resource) || can(currentPrincipal, "content.delete", resource)
       : canEditContent(currentPrincipal, resource) || can(currentPrincipal, "content.publish", resource);
     if (!allowed) reject(403, "Publication access required.");
-    const visible = stored?.publiclyVisible === true ||
-      (stored?.publiclyVisible === undefined && stored?.status === "published");
-    if (!stored || stored.deleted === true || stored.version !== baseVersion ||
-        stored.published?.sourceVersion !== change.sourceVersion || visible === withdrawal) {
+    const visible =
+      stored?.publiclyVisible === true || (stored?.publiclyVisible === undefined && stored?.status === "published");
+    if (
+      !stored ||
+      stored.deleted === true ||
+      stored.version !== baseVersion ||
+      stored.published?.sourceVersion !== change.sourceVersion ||
+      visible === withdrawal
+    ) {
       reject(409, "Publication changed. Reload its status before retrying.");
     }
     const existingId = stored.publishBuildQueueId;
     const writeRetry = assertInTransactionFn ? await assertInTransactionFn({ transaction, stored, reservation }) : null;
     if (existingId) {
-      if (typeof existingId !== "string" || existingId.includes("/")) reject(409, "The existing publication needs recovery.");
+      if (typeof existingId !== "string" || existingId.includes("/"))
+        reject(409, "The existing publication needs recovery.");
       const existing = await transaction.get(firestore.collection("cmsPublishQueue").doc(existingId));
       if (existing.exists) {
         const queue = existing.data();
         if (["reserved", "pending", "publishing"].includes(queue.status)) {
-          const matching = addressedPublishChanges(queue.changes).some((entry) =>
-            entry.collection === change.collection && entry.id === change.id &&
-            entry.sourceVersion === change.sourceVersion && entry.operation === change.operation);
+          const matching = addressedPublishChanges(queue.changes).some(
+            (entry) =>
+              entry.collection === change.collection &&
+              entry.id === change.id &&
+              entry.sourceVersion === change.sourceVersion &&
+              entry.operation === change.operation,
+          );
           if (queue.transport === "serializer") throw fullBuildRetiredRefusal();
-          if (!matching || queue.transport !== "github" ||
-              typeof queue.triggeredBy !== "string" || !queue.triggeredBy) {
+          if (
+            !matching ||
+            queue.transport !== "github" ||
+            typeof queue.triggeredBy !== "string" ||
+            !queue.triggeredBy
+          ) {
             reject(409, "The existing publication does not match this version. Contact an administrator.");
           }
           // Only an exact single-change reservation can be resumed by this
           // endpoint. A shared scheduled batch stays owned by its batch runner.
           if (writeRetry) writeRetry();
-          return { queueId: existingId, reserved: queue.status === "reserved" && queue.changes.length === 1, transport: queue.transport, existing: true,
-            actor: { uid: queue.triggeredBy, email: queue.triggeredByEmail ?? null } };
+          return {
+            queueId: existingId,
+            reserved: queue.status === "reserved" && queue.changes.length === 1,
+            transport: queue.transport,
+            existing: true,
+            actor: { uid: queue.triggeredBy, email: queue.triggeredByEmail ?? null },
+          };
         }
         if (!["success", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(queue.status)) {
           reject(409, "The existing publication needs recovery.");

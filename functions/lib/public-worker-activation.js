@@ -5,18 +5,11 @@ const { operatorRefusal } = require("./operator-refusal");
 // module does not authorize or perform a deployment and does not call
 // Cloudflare, Firestore, a queue, or a production handler.
 
-const {
-  PublicDeploymentStateError,
-  assertPublicDeploymentLeaseReceipt,
-} = require("./public-deployment");
-const {
-  projectPublicWorkerCandidate,
-} = require("./public-worker-candidate");
+const { PublicDeploymentStateError, assertPublicDeploymentLeaseReceipt } = require("./public-deployment");
+const { projectPublicWorkerCandidate } = require("./public-worker-candidate");
 
-const CLOUDFLARE_UUID =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const RFC3339_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
+const CLOUDFLARE_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const RFC3339_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
 const RECONCILE_EVIDENCE = Object.freeze({ action: "reconcile" });
 const DEPLOYMENT_SOURCES = Object.freeze({
   api: "api",
@@ -76,18 +69,11 @@ function canonicalDate(value) {
 
 function alignedCandidate(leaseValue, candidateValue, target) {
   const lease = assertPublicDeploymentLeaseReceipt(leaseValue);
-  const candidate = projectPublicWorkerCandidate(
-    candidateValue,
-    lease.buildBatchId,
-    { target },
-  );
-  if (
-    candidate.generation !== lease.generation ||
-    candidate.commitSha !== lease.commitSha
-  ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public Worker candidate does not match its deployment lease",
-    ));
+  const candidate = projectPublicWorkerCandidate(candidateValue, lease.buildBatchId, { target });
+  if (candidate.generation !== lease.generation || candidate.commitSha !== lease.commitSha) {
+    throw operatorRefusal(
+      new PublicDeploymentStateError("The public Worker candidate does not match its deployment lease"),
+    );
   }
   return { lease, candidate };
 }
@@ -107,11 +93,7 @@ function projectDeploymentStatus(value, expectedSource) {
     evidenceError("The Cloudflare deployment status is invalid");
   }
   const version = value.versions[0];
-  if (
-    !plainObject(version) ||
-    !CLOUDFLARE_UUID.test(version.version_id) ||
-    version.percentage !== 100
-  ) {
+  if (!plainObject(version) || !CLOUDFLARE_UUID.test(version.version_id) || version.percentage !== 100) {
     evidenceError("The active Cloudflare deployment is ambiguous");
   }
   return Object.freeze({

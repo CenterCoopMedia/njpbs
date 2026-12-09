@@ -16,10 +16,7 @@ const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
-const {
-  DISCARD_REASONS,
-  appendDiscardReceipt,
-} = require("./lib/media-discard-audit");
+const { DISCARD_REASONS, appendDiscardReceipt } = require("./lib/media-discard-audit");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { isApprovedActiveAccount } = require("./lib/active-account");
 const { can, hasCapability } = require("./lib/rbac");
@@ -59,11 +56,7 @@ const {
   AUTHOR_PHOTO_MIN_DIMENSION,
 } = require("./lib/author-profile-contract");
 const { R2MediaStorage } = require("./lib/r2-media");
-const {
-  MASTER_EXTENSIONS,
-  R2MediaMasterStorage,
-  masterObjectKey,
-} = require("./lib/r2-media-masters");
+const { MASTER_EXTENSIONS, R2MediaMasterStorage, masterObjectKey } = require("./lib/r2-media-masters");
 const { cleanupUploadMaster, queueUploadMasterCleanup } = require("./lib/media-master-cleanup");
 const { addMediaThumbnails, thumbnailWidths } = require("./lib/media-thumbnails");
 const { jobRef, isRetryableThumbnailAsset, enqueueThumbnailJob } = require("./lib/media-thumbnail-queue");
@@ -116,8 +109,7 @@ const WEBP_SOURCE_MIME_TYPES = new Set(["image/jpeg", "image/png"]);
 // scaled down, never refused (the 100-megapixel decode cap still applies).
 const MAX_WEB_COPY_LONG_SIDE = 6_000;
 const FORBIDDEN_MESSAGE = "You do not have permission to upload media.";
-const PROFILE_PHOTO_FORBIDDEN_MESSAGE =
-  "CMS authoring access is required to add a staff profile photo.";
+const PROFILE_PHOTO_FORBIDDEN_MESSAGE = "CMS authoring access is required to add a staff profile photo.";
 
 class MediaRequestError extends Error {
   constructor(message, status = 400, details = {}) {
@@ -149,49 +141,31 @@ class ProfilePhotoCapacityError extends MediaCapacityError {
 }
 
 function getClientIp(req) {
-  return (
-    req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null
-  );
+  return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function readMaxUploadBytes() {
   const value = Number.parseInt(MEDIA_MAX_UPLOAD_BYTES.value(), 10);
-  if (
-    !Number.isSafeInteger(value) ||
-    value < 1 ||
-    value > MAX_CONFIGURED_UPLOAD_BYTES
-  ) {
-    throw new MediaRequestError(
-      "The media upload limit is not configured",
-      503,
-    );
+  if (!Number.isSafeInteger(value) || value < 1 || value > MAX_CONFIGURED_UPLOAD_BYTES) {
+    throw new MediaRequestError("The media upload limit is not configured", 503);
   }
   return value;
 }
 
 function validateUploadRequest(req, maxBytes) {
   const encoding = requestHeader(req, "content-encoding");
-  if (
-    encoding !== undefined &&
-    encoding.toLocaleLowerCase("en-US") !== "identity"
-  ) {
+  if (encoding !== undefined && encoding.toLocaleLowerCase("en-US") !== "identity") {
     throw new MediaRequestError("Compressed uploads are not supported", 415);
   }
   const contentType = requestHeader(req, "content-type") ?? "";
   if (!/^multipart\/form-data\s*;\s*boundary=/i.test(contentType)) {
-    throw new MediaRequestError(
-      "Content-Type must be multipart/form-data",
-      415,
-    );
+    throw new MediaRequestError("Content-Type must be multipart/form-data", 415);
   }
   if (!Buffer.isBuffer(req.rawBody)) {
     throw new MediaRequestError("A multipart file upload is required");
   }
   if (req.rawBody.length > maxBytes + MAX_MULTIPART_OVERHEAD_BYTES) {
-    throw new MediaRequestError(
-      `The upload exceeds the ${maxBytes} byte file limit`,
-      413,
-    );
+    throw new MediaRequestError(`The upload exceeds the ${maxBytes} byte file limit`, 413);
   }
 }
 
@@ -217,9 +191,7 @@ function parseMultipartUpload(req, maxBytes, allowedFields = ALLOWED_FIELDS) {
         },
       });
     } catch {
-      reject(
-        new MediaRequestError("A valid multipart file upload is required"),
-      );
+      reject(new MediaRequestError("A valid multipart file upload is required"));
       return;
     }
 
@@ -247,9 +219,7 @@ function parseMultipartUpload(req, maxBytes, allowedFields = ALLOWED_FIELDS) {
     });
     parser.on("file", (name, stream, info) => {
       if (name !== "file" || upload !== null) {
-        fail(
-          new MediaRequestError("Upload exactly one file in the file field"),
-        );
+        fail(new MediaRequestError("Upload exactly one file in the file field"));
         stream.resume();
         return;
       }
@@ -261,12 +231,7 @@ function parseMultipartUpload(req, maxBytes, allowedFields = ALLOWED_FIELDS) {
         buffer: null,
       };
       stream.on("limit", () => {
-        fail(
-          new MediaRequestError(
-            `The file exceeds the ${maxBytes} byte upload limit`,
-            413,
-          ),
-        );
+        fail(new MediaRequestError(`The file exceeds the ${maxBytes} byte upload limit`, 413));
       });
       stream.on("data", (chunk) => {
         size += chunk.length;
@@ -286,27 +251,15 @@ function parseMultipartUpload(req, maxBytes, allowedFields = ALLOWED_FIELDS) {
       fail(new MediaRequestError("The upload has too many parts"));
     });
     parser.on("error", (error) => {
-      fail(
-        new MediaRequestError(
-          error?.message || "The multipart upload is invalid",
-        ),
-      );
+      fail(new MediaRequestError(error?.message || "The multipart upload is invalid"));
     });
     parser.on("close", () => {
       if (failure) {
         reject(failure);
         return;
       }
-      if (
-        !upload ||
-        !Buffer.isBuffer(upload.buffer) ||
-        upload.buffer.length === 0
-      ) {
-        reject(
-          new MediaRequestError(
-            "Upload exactly one non-empty file in the file field",
-          ),
-        );
+      if (!upload || !Buffer.isBuffer(upload.buffer) || upload.buffer.length === 0) {
+        reject(new MediaRequestError("Upload exactly one non-empty file in the file field"));
         return;
       }
       resolve({ ...upload, fields });
@@ -317,8 +270,7 @@ function parseMultipartUpload(req, maxBytes, allowedFields = ALLOWED_FIELDS) {
 
 async function inspectUpload(buffer, declaredMimeType) {
   const type = mediaType(declaredMimeType);
-  if (!type)
-    throw new MediaValidationError("This file type is not supported", 415);
+  if (!type) throw new MediaValidationError("This file type is not supported", 415);
   if (type.kind === "document") {
     try {
       const document = await PDFDocument.load(buffer, {
@@ -328,14 +280,12 @@ async function inspectUpload(buffer, declaredMimeType) {
       });
       return { width: null, height: null, animated: false, pageCount: document.getPageCount() };
     } catch {
-      throw new MediaValidationError(
-        "The file content does not match its PDF type",
-        415,
-      );
+      throw new MediaValidationError("The file content does not match its PDF type", 415);
     }
   }
   if (type.kind === "audio") {
-    if (buffer.length > MAX_AUDIO_BYTES) throw new MediaValidationError("Choose a WAV file that is 10 MiB or smaller", 413);
+    if (buffer.length > MAX_AUDIO_BYTES)
+      throw new MediaValidationError("Choose a WAV file that is 10 MiB or smaller", 413);
     try {
       inspectWaveAudio(buffer);
     } catch (error) {
@@ -358,10 +308,7 @@ async function inspectUpload(buffer, declaredMimeType) {
     throw new MediaValidationError("The image cannot be decoded safely", 415);
   }
   if (metadata.format !== type.sharpFormat) {
-    throw new MediaValidationError(
-      "The file content does not match its image type",
-      415,
-    );
+    throw new MediaValidationError("The file content does not match its image type", 415);
   }
   const storedWidth = metadata.width;
   const storedHeight = metadata.pageHeight ?? metadata.height;
@@ -372,10 +319,7 @@ async function inspectUpload(buffer, declaredMimeType) {
     storedHeight < 1 ||
     storedWidth * storedHeight > MAX_IMAGE_PIXELS
   ) {
-    throw new MediaValidationError(
-      "The image dimensions are invalid or too large",
-      415,
-    );
+    throw new MediaValidationError("The image dimensions are invalid or too large", 415);
   }
   try {
     // metadata() reads headers only. stats() visits every pixel, including all
@@ -384,10 +328,7 @@ async function inspectUpload(buffer, declaredMimeType) {
   } catch {
     throw new MediaValidationError("The image cannot be decoded safely", 415);
   }
-  const swapsAxes =
-    Number.isInteger(metadata.orientation) &&
-    metadata.orientation >= 5 &&
-    metadata.orientation <= 8;
+  const swapsAxes = Number.isInteger(metadata.orientation) && metadata.orientation >= 5 && metadata.orientation <= 8;
   const displayWidth = swapsAxes ? storedHeight : storedWidth;
   const displayHeight = swapsAxes ? storedWidth : storedHeight;
   return {
@@ -436,10 +377,7 @@ async function processUploadImage(buffer, mimeType, mode, dimensions) {
     throw new MediaValidationError("Image processing must be webp");
   }
   if (!WEBP_SOURCE_MIME_TYPES.has(mimeType)) {
-    throw new MediaValidationError(
-      "Only JPEG and PNG files can be converted to WebP",
-      415,
-    );
+    throw new MediaValidationError("Only JPEG and PNG files can be converted to WebP", 415);
   }
   if (
     !Number.isInteger(dimensions?.width) ||
@@ -474,15 +412,10 @@ async function processUploadImage(buffer, mimeType, mode, dimensions) {
     // embedded field, including a GPS position, is dropped.
     const exif = webCopyExif(credits);
     if (exif) pipeline = pipeline.withExif(exif);
-    const processed = await pipeline
-      .webp({ quality: 82, smartSubsample: true, effort: 4 })
-      .toBuffer();
+    const processed = await pipeline.webp({ quality: 82, smartSubsample: true, effort: 4 }).toBuffer();
     return { buffer: processed, mimeType: "image/webp", credits };
   } catch {
-    throw new MediaValidationError(
-      "The image could not be optimized safely",
-      415,
-    );
+    throw new MediaValidationError("The image could not be optimized safely", 415);
   }
 }
 
@@ -507,24 +440,13 @@ function storedObjectMatches(object, expected) {
   );
 }
 
-async function putOrConfirm({
-  storage,
-  method,
-  key,
-  body,
-  mimeType,
-  metadata,
-  expected,
-}) {
+async function putOrConfirm({ storage, method, key, body, mimeType, metadata, expected }) {
   try {
     const result = await storage[method]({ key, body, mimeType, metadata });
     if (result?.created === false) {
       const existing = await storage.head(key);
       if (!storedObjectMatches(existing, expected)) {
-        throw new MediaRequestError(
-          "The immutable media key is already occupied",
-          409,
-        );
+        throw new MediaRequestError("The immutable media key is already occupied", 409);
       }
     }
   } catch (error) {
@@ -551,10 +473,7 @@ function mayUseMediaCategory(principal, category, kind, audioReadAdmitted = fals
  */
 function assertProfilePhotoUpload({ mimeType, sizeBytes, dimensions, animated = false }) {
   if (!AUTHOR_PHOTO_MIME_TYPES.includes(mimeType)) {
-    throw new MediaValidationError(
-      "A profile photo must be a JPEG, PNG, WebP or AVIF image",
-      415,
-    );
+    throw new MediaValidationError("A profile photo must be a JPEG, PNG, WebP or AVIF image", 415);
   }
   if (animated === true) {
     throw new MediaValidationError("A profile photo must be a still image", 415);
@@ -581,9 +500,7 @@ function uploadRecordFromClaim({ contentHash, claim, publicOrigin, nowIso, thumb
     name: claim.recordSeed.metadata.name,
     originalName: claim.recordSeed.originalName,
     category: claim.recordSeed.metadata.category,
-    categories: claim.recordSeed.metadata.categories ?? [
-      claim.recordSeed.metadata.category,
-    ],
+    categories: claim.recordSeed.metadata.categories ?? [claim.recordSeed.metadata.category],
     tags: claim.recordSeed.metadata.tags,
     description: claim.recordSeed.metadata.description,
     metadataUpdateRequested: claim.recordSeed.metadata.metadataUpdateRequested === true,
@@ -594,14 +511,11 @@ function uploadRecordFromClaim({ contentHash, claim, publicOrigin, nowIso, thumb
     kind: mediaType(claim.mimeType).kind,
     // Commit the thumbnail retry state atomically with the original. The
     // synchronous thumbnail attempt changes it to ready only after persistence.
-    ...(thumbnailAttempt && mediaType(claim.mimeType).kind === "image"
-      ? { thumbnailStatus: "retryable" } : {}),
+    ...(thumbnailAttempt && mediaType(claim.mimeType).kind === "image" ? { thumbnailStatus: "retryable" } : {}),
     sizeBytes: claim.sizeBytes,
     width: claim.recordSeed.dimensions.width,
     height: claim.recordSeed.dimensions.height,
-    ...(typeof claim.recordSeed.animated === "boolean"
-      ? { animated: claim.recordSeed.animated }
-      : {}),
+    ...(typeof claim.recordSeed.animated === "boolean" ? { animated: claim.recordSeed.animated } : {}),
     ...(claim.recordSeed.master ? { master: claim.recordSeed.master } : {}),
     ...(claim.recordSeed.archiveImport ? { archiveImport: claim.recordSeed.archiveImport } : {}),
     contentHash,
@@ -637,16 +551,19 @@ async function mayDiscloseDuplicate(
 ) {
   if (mayUseMediaCategory(principal, owner.category)) return true;
   const audioReadable = audioReadAdmitted && can(principal, "media.audio.read");
-  const ownPhoto = typeof scopedCategory === "string" && owner.category === scopedCategory &&
-    typeof actorUid === "string" && actorUid.length > 0;
+  const ownPhoto =
+    typeof scopedCategory === "string" &&
+    owner.category === scopedCategory &&
+    typeof actorUid === "string" &&
+    actorUid.length > 0;
   if ((!audioReadable && !ownPhoto) || typeof owner.assetId !== "string") return false;
-  const asset = await transaction.get(
-    firestore.collection("media_assets").doc(owner.assetId),
-  );
+  const asset = await transaction.get(firestore.collection("media_assets").doc(owner.assetId));
   if (!asset.exists) return false;
   const summary = mediaAssetSummary(asset.id, asset.data());
-  return (audioReadable && summary?.kind === "audio" && summary.category === owner.category) ||
-    (ownPhoto && asset.data()?.createdBy === actorUid);
+  return (
+    (audioReadable && summary?.kind === "audio" && summary.category === owner.category) ||
+    (ownPhoto && asset.data()?.createdBy === actorUid)
+  );
 }
 
 async function reserveHashOwner({
@@ -678,15 +595,15 @@ async function reserveHashOwner({
     // Imported voiceovers retain private objects and have no public upload receipt.
     // Check their canonical media records before reserving a new public WAV object.
     if (!current.exists && claim.mimeType === "audio/wav") {
-      const matches = await transaction.get(firestore.collection("media_assets")
-        .where("contentHash", "==", contentHash).limit(101));
-      const duplicate = matches.docs.find(snapshot => voiceoverMediaLocator(snapshot.id, snapshot.data()));
+      const matches = await transaction.get(
+        firestore.collection("media_assets").where("contentHash", "==", contentHash).limit(101),
+      );
+      const duplicate = matches.docs.find((snapshot) => voiceoverMediaLocator(snapshot.id, snapshot.data()));
       if (duplicate || matches.size > 100) {
         const stored = duplicate?.data();
         throw new MediaRequestError("This file is already in the media library", 409, {
-          duplicateAssetId: stored && mayUseMediaCategory(
-            principal, stored.category, "audio", audioReadAdmitted,
-          ) ? duplicate.id : null,
+          duplicateAssetId:
+            stored && mayUseMediaCategory(principal, stored.category, "audio", audioReadAdmitted) ? duplicate.id : null,
         });
       }
     }
@@ -705,18 +622,13 @@ async function reserveHashOwner({
           typeof owner.attemptId === "string" &&
           owner.attemptId.length > 0
         ) {
-          const supersedingAsset = await transaction.get(
-            firestore.collection("media_assets").doc(owner.assetId),
-          );
+          const supersedingAsset = await transaction.get(firestore.collection("media_assets").doc(owner.assetId));
           if (
             !supersedingAsset.exists ||
             !/^[a-f0-9]{64}$/.test(supersedingAsset.data()?.contentHash ?? "") ||
             supersedingAsset.data()?.contentHash === contentHash
           ) {
-            throw new MediaRequestError(
-              "This historical media receipt needs operator recovery",
-              503,
-            );
+            throw new MediaRequestError("This historical media receipt needs operator recovery", 503);
           }
           // One hash-owner document identifies the current binary. Preserve the
           // superseded receipt separately before the new upload claims this key.
@@ -735,43 +647,24 @@ async function reserveHashOwner({
           actorUid,
           audioReadAdmitted,
         });
-        throw new MediaRequestError(
-          "This file is already in the media library",
-          409,
-          {
-            duplicateAssetId: disclose ? (owner.assetId ?? null) : null,
-          },
-        );
+        throw new MediaRequestError("This file is already in the media library", 409, {
+          duplicateAssetId: disclose ? (owner.assetId ?? null) : null,
+        });
       }
       if (owner.operation === "replacement") {
-        throw new MediaRequestError(
-          "A media replacement claim cannot be resumed as an upload",
-          503,
-        );
+        throw new MediaRequestError("A media replacement claim cannot be resumed as an upload", 503);
       }
-      if (
-        owner.state !== "reserved" &&
-        owner.state !== "object_ready" &&
-        owner.state !== "capacity_cleanup"
-      ) {
-        throw new MediaRequestError(
-          "This upload claim needs operator recovery",
-          503,
-        );
+      if (owner.state !== "reserved" && owner.state !== "object_ready" && owner.state !== "capacity_cleanup") {
+        throw new MediaRequestError("This upload claim needs operator recovery", 503);
       }
       const leaseExpiresAt = Date.parse(owner.leaseExpiresAt);
       if (!Number.isFinite(leaseExpiresAt)) {
-        throw new MediaRequestError(
-          "This upload claim has an invalid recovery lease",
-          503,
-        );
+        throw new MediaRequestError("This upload claim has an invalid recovery lease", 503);
       }
       if (leaseExpiresAt > nowDate.getTime() && owner.attemptId !== claim.attemptId) {
-        throw new MediaRequestError(
-          "An upload of this file is already being recovered. Try again later.",
-          409,
-          { retryable: true },
-        );
+        throw new MediaRequestError("An upload of this file is already being recovered. Try again later.", 409, {
+          retryable: true,
+        });
       }
       let expectedFinalKey;
       try {
@@ -785,10 +678,7 @@ async function reserveHashOwner({
           throw new Error("staging key mismatch");
         }
         const seed = owner.recordSeed;
-        const normalizedMetadata = normalizeUploadMetadata(
-          seed?.metadata,
-          seed?.originalName,
-        );
+        const normalizedMetadata = normalizeUploadMetadata(seed?.metadata, seed?.originalName);
         const canonicalSeed = {
           ...seed.metadata,
           categories: seed.metadata.categories ?? [seed.metadata.category],
@@ -802,10 +692,7 @@ async function reserveHashOwner({
           throw new Error("record seed mismatch");
         }
       } catch {
-        throw new MediaRequestError(
-          "This upload claim has invalid recovery metadata",
-          503,
-        );
+        throw new MediaRequestError("This upload claim has invalid recovery metadata", 503);
       }
       if (
         owner.finalKey !== expectedFinalKey ||
@@ -813,42 +700,34 @@ async function reserveHashOwner({
         owner.mimeType !== claim.mimeType ||
         owner.sizeBytes !== claim.sizeBytes
       ) {
-        throw new MediaRequestError(
-          "The pending upload uses different file metadata and cannot be resumed",
-          409,
-        );
+        throw new MediaRequestError("The pending upload uses different file metadata and cannot be resumed", 409);
       }
       if (scopedOwnerUid !== null && owner.recordSeed.actor.uid !== scopedOwnerUid) {
-        throw new MediaRequestError(
-          "This file is already reserved by another account",
-          409,
-        );
+        throw new MediaRequestError("This file is already reserved by another account", 409);
       }
-      if ((owner.recordSeed.master?.contentHash ?? null) !==
-          (claim.recordSeed.master?.contentHash ?? null)) {
+      if ((owner.recordSeed.master?.contentHash ?? null) !== (claim.recordSeed.master?.contentHash ?? null)) {
         throw new MediaRequestError("The pending upload uses a different original", 409);
       }
       const resumed = {
         ...owner,
         recordSeed: {
           ...owner.recordSeed,
-          ...(typeof owner.recordSeed?.animated === "boolean" ||
-          typeof claim.recordSeed?.animated !== "boolean"
+          ...(typeof owner.recordSeed?.animated === "boolean" || typeof claim.recordSeed?.animated !== "boolean"
             ? {}
             : { animated: claim.recordSeed.animated }),
           // Reserve the original key again before retrying private storage.
-          ...(claim.recordSeed.master ? { master: owner.recordSeed?.master?.retained === true
-            ? owner.recordSeed.master : claim.recordSeed.master } : {}),
+          ...(claim.recordSeed.master
+            ? {
+                master: owner.recordSeed?.master?.retained === true ? owner.recordSeed.master : claim.recordSeed.master,
+              }
+            : {}),
         },
-        state:
-          owner.state === "capacity_cleanup" ? "object_ready" : owner.state,
+        state: owner.state === "capacity_cleanup" ? "object_ready" : owner.state,
         capacityCleanupAt: null,
         updatedAt: claim.updatedAt,
         leaseExpiresAt: claim.leaseExpiresAt,
         resumedAt: claim.updatedAt,
-        recoveryCount: Number.isInteger(owner.recoveryCount)
-          ? owner.recoveryCount + 1
-          : 1,
+        recoveryCount: Number.isInteger(owner.recoveryCount) ? owner.recoveryCount + 1 : 1,
       };
       transaction.set(ref, resumed);
       return { claim: resumed, resumed: true };
@@ -864,20 +743,13 @@ async function markObjectReady({ firestore, ref, attemptId, nowIso }) {
     const current = await transaction.get(ref);
     const owner = current.exists ? current.data() : null;
     if (!owner || owner.attemptId !== attemptId) {
-      throw new MediaRequestError(
-        "The upload reservation changed before the object was ready",
-        503,
-        {
-          retryable: true,
-        },
-      );
+      throw new MediaRequestError("The upload reservation changed before the object was ready", 503, {
+        retryable: true,
+      });
     }
     if (owner.state === "object_ready" || owner.state === "committed") return;
     if (owner.state !== "reserved") {
-      throw new MediaRequestError(
-        "The upload reservation is not recoverable",
-        503,
-      );
+      throw new MediaRequestError("The upload reservation is not recoverable", 503);
     }
     transaction.update(ref, {
       state: "object_ready",
@@ -911,115 +783,99 @@ async function commitUpload({
   adminLogEntryFn = adminLogEntry,
   authorizeInTransaction,
 }) {
-  const capacityError = await firestore.runTransaction(async (transaction) => {
-    if (authorizeInTransaction) await authorizeInTransaction(transaction);
-    const current = await transaction.get(ref);
-    const owner = current.exists ? current.data() : null;
-    if (
-      !owner ||
-      owner.attemptId !== attemptId ||
-      owner.state !== "object_ready" ||
-      !isDeepStrictEqual(owner.recordSeed?.master ?? null, record.master ?? null) ||
-      (expectedLeaseExpiresAt !== null &&
-        owner.leaseExpiresAt !== expectedLeaseExpiresAt)
-    ) {
-      throw new MediaRequestError(
-        "The upload reservation is not ready to commit",
-        503,
-        {
-          retryable: true,
-        },
-      );
-    }
-    // A deletion fence also serializes a delayed commit against master cleanup.
-    await requireMasterAvailable(transaction, firestore, owner.recordSeed?.master);
-    // The reservation check cannot cover an archive that lands after the R2
-    // copy. Read the category again in this final transaction so an archive
-    // and the media record creation serialize on the same registry document.
-    await requireActiveMediaCategory(
-      transaction,
-      firestore,
-      record.category,
-    );
-    if (profilePhotoOwnerUid !== null) {
+  const capacityError = await firestore
+    .runTransaction(async (transaction) => {
+      if (authorizeInTransaction) await authorizeInTransaction(transaction);
+      const current = await transaction.get(ref);
+      const owner = current.exists ? current.data() : null;
       if (
-        record.category !== AUTHOR_PHOTO_CATEGORY ||
-        record.createdBy !== profilePhotoOwnerUid
+        !owner ||
+        owner.attemptId !== attemptId ||
+        owner.state !== "object_ready" ||
+        !isDeepStrictEqual(owner.recordSeed?.master ?? null, record.master ?? null) ||
+        (expectedLeaseExpiresAt !== null && owner.leaseExpiresAt !== expectedLeaseExpiresAt)
       ) {
-        throw new MediaRequestError(
-          "The scoped profile-photo owner does not match the upload",
-          503,
-        );
+        throw new MediaRequestError("The upload reservation is not ready to commit", 503, {
+          retryable: true,
+        });
       }
-      const profilePhotos = await transaction.get(
-        scopedProfilePhotos(firestore, profilePhotoOwnerUid),
+      // A deletion fence also serializes a delayed commit against master cleanup.
+      await requireMasterAvailable(transaction, firestore, owner.recordSeed?.master);
+      // The reservation check cannot cover an archive that lands after the R2
+      // copy. Read the category again in this final transaction so an archive
+      // and the media record creation serialize on the same registry document.
+      await requireActiveMediaCategory(transaction, firestore, record.category);
+      if (profilePhotoOwnerUid !== null) {
+        if (record.category !== AUTHOR_PHOTO_CATEGORY || record.createdBy !== profilePhotoOwnerUid) {
+          throw new MediaRequestError("The scoped profile-photo owner does not match the upload", 503);
+        }
+        const profilePhotos = await transaction.get(scopedProfilePhotos(firestore, profilePhotoOwnerUid));
+        if (profilePhotos.size >= MAX_SCOPED_PROFILE_PHOTOS) {
+          return new ProfilePhotoCapacityError();
+        }
+      }
+      let admission;
+      try {
+        admission = await readMediaAdmission(transaction, firestore);
+      } catch (error) {
+        if (error.code === "media-admission-overflow") return new MediaCapacityError();
+        throw error;
+      }
+      if (admission.activeCount >= admission.limit) {
+        // Remember a reconciled count on refusal, too, so retries do not rescan.
+        writeMediaAdmission(transaction, firestore, admission.activeCount, admission.revision);
+        return new MediaCapacityError();
+      }
+      const privateRef = firestore.collection("media_assets").doc(record.id);
+      const publicRef = firestore.collection("media_assets_public").doc(record.id);
+      transaction.create(privateRef, record);
+      if (isRetryableThumbnailAsset(record)) {
+        enqueueThumbnailJob(transaction, jobRef(firestore, record.id), record, Date.parse(nowIso));
+      }
+      transaction.create(publicRef, projection);
+      bumpMediaDiscoveryRevision(transaction, firestore, {
+        admissionCount: admission.activeCount + 1,
+        admissionRevision: admission.revision + 1,
+      });
+      transaction.set(ref, {
+        ...owner,
+        state: "committed",
+        committedAt: nowIso,
+        updatedAt: nowIso,
+      });
+      transaction.create(
+        firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+        adminLogEntryFn({
+          actorUid: actor.uid,
+          actorEmail: actor.email ?? null,
+          action: "media.upload",
+          target: `media_assets/${record.id}`,
+          before: null,
+          after: {
+            contentHash: record.contentHash,
+            mimeType: record.mimeType,
+            sizeBytes: record.sizeBytes,
+            category: record.category,
+            categories: record.categories,
+            license: record.license,
+          },
+          source,
+        }),
       );
-      if (profilePhotos.size >= MAX_SCOPED_PROFILE_PHOTOS) {
+    })
+    .catch(async (error) => {
+      // A competing upload may fill the quota while the SDK exhausts contention
+      // attempts. Preserve receipt recovery if an earlier attempt already landed.
+      if (![10, 409].includes(error?.code) || profilePhotoOwnerUid === null) throw error;
+      const [profilePhotos, uploaded] = await Promise.all([
+        scopedProfilePhotos(firestore, profilePhotoOwnerUid).get(),
+        firestore.collection("media_assets").doc(record.id).get(),
+      ]);
+      if (profilePhotos.size >= MAX_SCOPED_PROFILE_PHOTOS && !uploaded.exists) {
         return new ProfilePhotoCapacityError();
       }
-    }
-    let admission;
-    try {
-      admission = await readMediaAdmission(transaction, firestore);
-    } catch (error) {
-      if (error.code === "media-admission-overflow") return new MediaCapacityError();
       throw error;
-    }
-    if (admission.activeCount >= admission.limit) {
-      // Remember a reconciled count on refusal, too, so retries do not rescan.
-      writeMediaAdmission(transaction, firestore, admission.activeCount, admission.revision);
-      return new MediaCapacityError();
-    }
-    const privateRef = firestore.collection("media_assets").doc(record.id);
-    const publicRef = firestore
-      .collection("media_assets_public")
-      .doc(record.id);
-    transaction.create(privateRef, record);
-    if (isRetryableThumbnailAsset(record)) {
-      enqueueThumbnailJob(transaction, jobRef(firestore, record.id), record, Date.parse(nowIso));
-    }
-    transaction.create(publicRef, projection);
-    bumpMediaDiscoveryRevision(transaction, firestore, {
-      admissionCount: admission.activeCount + 1, admissionRevision: admission.revision + 1,
     });
-    transaction.set(ref, {
-      ...owner,
-      state: "committed",
-      committedAt: nowIso,
-      updatedAt: nowIso,
-    });
-    transaction.create(
-      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
-      adminLogEntryFn({
-        actorUid: actor.uid,
-        actorEmail: actor.email ?? null,
-        action: "media.upload",
-        target: `media_assets/${record.id}`,
-        before: null,
-        after: {
-          contentHash: record.contentHash,
-          mimeType: record.mimeType,
-          sizeBytes: record.sizeBytes,
-          category: record.category,
-          categories: record.categories,
-          license: record.license,
-        },
-        source,
-      }),
-    );
-  }).catch(async (error) => {
-    // A competing upload may fill the quota while the SDK exhausts contention
-    // attempts. Preserve receipt recovery if an earlier attempt already landed.
-    if (![10, 409].includes(error?.code) || profilePhotoOwnerUid === null) throw error;
-    const [profilePhotos, uploaded] = await Promise.all([
-      scopedProfilePhotos(firestore, profilePhotoOwnerUid).get(),
-      firestore.collection("media_assets").doc(record.id).get(),
-    ]);
-    if (profilePhotos.size >= MAX_SCOPED_PROFILE_PHOTOS && !uploaded.exists) {
-      return new ProfilePhotoCapacityError();
-    }
-    throw error;
-  });
   // Complete the capacity refusal before cleanup takes the claim's write lock.
   // Throwing inside the callback starts an asynchronous SDK rollback instead.
   if (capacityError) throw capacityError;
@@ -1055,11 +911,10 @@ async function discardUploadAfterCommitRejection({
       (owner.state !== "object_ready" && !(allowReserved && owner.state === "reserved")) ||
       owner.leaseExpiresAt !== leaseExpiresAt
     ) {
-      throw new MediaRequestError(
-        `The ${rejectionLabel} upload changed before cleanup`,
-        503,
-        { retryable: true, attemptId },
-      );
+      throw new MediaRequestError(`The ${rejectionLabel} upload changed before cleanup`, 503, {
+        retryable: true,
+        attemptId,
+      });
     }
     previousState = owner.state;
     transaction.update(ref, {
@@ -1071,8 +926,7 @@ async function discardUploadAfterCommitRejection({
   });
 
   try {
-    await cleanupUploadMaster({ firestore, ref, attemptId, leaseExpiresAt,
-      masterStorageFactory, nowIso });
+    await cleanupUploadMaster({ firestore, ref, attemptId, leaseExpiresAt, masterStorageFactory, nowIso });
     if (thumbnailKeys.length) {
       await storage.deleteFinal(finalKey, thumbnailKeys);
     } else {
@@ -1085,12 +939,15 @@ async function discardUploadAfterCommitRejection({
       const current = await transaction.get(ref);
       if (!current.exists) return;
       const owner = current.data();
-      if (owner.attemptId !== attemptId || owner.state !== "capacity_cleanup" || owner.leaseExpiresAt !== leaseExpiresAt) {
-        throw new MediaRequestError(
-          `The ${rejectionLabel} upload changed during cleanup`,
-          503,
-          { retryable: true, attemptId },
-        );
+      if (
+        owner.attemptId !== attemptId ||
+        owner.state !== "capacity_cleanup" ||
+        owner.leaseExpiresAt !== leaseExpiresAt
+      ) {
+        throw new MediaRequestError(`The ${rejectionLabel} upload changed during cleanup`, 503, {
+          retryable: true,
+          attemptId,
+        });
       }
       // Destructive removal, so it is audited in the same commit that finishes
       // it (#205): the finished object is already gone from the media store and
@@ -1169,10 +1026,7 @@ async function discardArchiveRejectedUpload(args) {
   });
 }
 
-async function committedUpload(
-  firestore,
-  { contentHash, attemptId, record, allowTombstoned = false },
-) {
+async function committedUpload(firestore, { contentHash, attemptId, record, allowTombstoned = false }) {
   const [ownerSnapshot, privateSnapshot, publicSnapshot] = await Promise.all([
     ownerRef(firestore, contentHash, record.id).get(),
     firestore.collection("media_assets").doc(record.id).get(),
@@ -1212,10 +1066,7 @@ function createDefaultStorage() {
     accessKeyId = R2_ACCESS_KEY_ID.value().trim();
     secretAccessKey = R2_SECRET_ACCESS_KEY.value().trim();
   } catch {
-    throw new MediaRequestError(
-      "The media store credentials are not configured",
-      503,
-    );
+    throw new MediaRequestError("The media store credentials are not configured", 503);
   }
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) {
     throw new MediaRequestError("The media store is not configured", 503);
@@ -1244,7 +1095,8 @@ function masterIntent(upload, dimensions) {
     width: dimensions.width,
     height: dimensions.height,
     ...(Object.hasOwn(MASTER_EXTENSIONS, upload.mimeType)
-      ? { key: masterObjectKey({ contentHash, mimeType: upload.mimeType }) } : {}),
+      ? { key: masterObjectKey({ contentHash, mimeType: upload.mimeType }) }
+      : {}),
     retained: false,
     reason: "pending",
   };
@@ -1256,12 +1108,18 @@ async function recordMasterResult({ firestore, refs, attemptId, leaseExpiresAt, 
     const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
     for (const snapshot of snapshots) {
       const claim = snapshot.data();
-      if (!claim || claim.attemptId !== attemptId || claim.leaseExpiresAt !== leaseExpiresAt ||
-          (master.key && claim.recordSeed?.master?.key !== master.key) ||
-          !["reserved", "object_ready"].includes(claim.state) ||
-          claim.recordSeed?.master?.contentHash !== master.contentHash) {
-        throw new MediaRequestError("The original reservation changed before it was ready", 503,
-          { retryable: true, attemptId });
+      if (
+        !claim ||
+        claim.attemptId !== attemptId ||
+        claim.leaseExpiresAt !== leaseExpiresAt ||
+        (master.key && claim.recordSeed?.master?.key !== master.key) ||
+        !["reserved", "object_ready"].includes(claim.state) ||
+        claim.recordSeed?.master?.contentHash !== master.contentHash
+      ) {
+        throw new MediaRequestError("The original reservation changed before it was ready", 503, {
+          retryable: true,
+          attemptId,
+        });
       }
       // A failed PUT receipt has no key, but must still honor the reserved key's
       // fence so it cannot erase recovery evidence while deletion is in flight.
@@ -1277,12 +1135,9 @@ async function recordMasterResult({ firestore, refs, attemptId, leaseExpiresAt, 
 
 async function requireMasterAvailable(transaction, firestore, master) {
   if (!master?.key) return;
-  const lock = await transaction.get(
-    firestore.doc(`system/media/masterLocks/${master.contentHash}`),
-  );
+  const lock = await transaction.get(firestore.doc(`system/media/masterLocks/${master.contentHash}`));
   if (lock.data()?.state === "purging") {
-    throw new MediaRequestError("The original is being purged. Try again later.", 503,
-      { retryable: true });
+    throw new MediaRequestError("The original is being purged. Try again later.", 503, { retryable: true });
   }
 }
 
@@ -1336,12 +1191,13 @@ async function retainMaster({ masterStorageFactory, upload, dimensions, log, onS
 
 /** Verify and process the binary identically for uploads and replacements. */
 async function prepareMediaUpload({
-  upload, limit, inspectUploadFn = inspectUpload,
-  processUploadImageFn = processUploadImage, profilePhoto = false,
+  upload,
+  limit,
+  inspectUploadFn = inspectUpload,
+  processUploadImageFn = processUploadImage,
+  profilePhoto = false,
 }) {
-  let { dimensions, animated } = inspectionParts(
-    await inspectUploadFn(upload.buffer, upload.mimeType),
-  );
+  let { dimensions, animated } = inspectionParts(await inspectUploadFn(upload.buffer, upload.mimeType));
   if (profilePhoto) {
     assertProfilePhotoUpload({
       mimeType: upload.mimeType,
@@ -1357,19 +1213,12 @@ async function prepareMediaUpload({
     dimensions,
   );
   if (storedUpload.buffer.length > limit) {
-    throw new MediaRequestError(
-      `The processed file exceeds the ${limit} byte upload limit`,
-      413,
-    );
+    throw new MediaRequestError(`The processed file exceeds the ${limit} byte upload limit`, 413);
   }
-  const processed =
-    storedUpload.buffer !== upload.buffer ||
-    storedUpload.mimeType !== upload.mimeType;
+  const processed = storedUpload.buffer !== upload.buffer || storedUpload.mimeType !== upload.mimeType;
   const sourceDimensions = dimensions;
   if (processed) {
-    ({ dimensions, animated } = inspectionParts(
-      await inspectUploadFn(storedUpload.buffer, storedUpload.mimeType),
-    ));
+    ({ dimensions, animated } = inspectionParts(await inspectUploadFn(storedUpload.buffer, storedUpload.mimeType)));
     if (profilePhoto) {
       assertProfilePhotoUpload({
         mimeType: storedUpload.mimeType,
@@ -1421,8 +1270,7 @@ function createCmsUploadMediaHandler(deps = {}) {
       // profile photograph. The category below confines this exception.
       const generalUpload = hasCapability(actor.principal, "media.upload");
       if (!generalUpload) {
-        if (!hasCapability(actor.principal, "content.create") &&
-            !hasCapability(actor.principal, "profiles.manage")) {
+        if (!hasCapability(actor.principal, "content.create") && !hasCapability(actor.principal, "profiles.manage")) {
           res.status(403).json({ error: FORBIDDEN_MESSAGE });
           return;
         }
@@ -1441,19 +1289,11 @@ function createCmsUploadMediaHandler(deps = {}) {
         throw error;
       }
 
-      const configuredLimit =
-        typeof maxUploadBytes === "function"
-          ? maxUploadBytes()
-          : maxUploadBytes;
-      const limit = generalUpload
-        ? configuredLimit
-        : Math.min(configuredLimit, AUTHOR_PHOTO_MAX_BYTES);
+      const configuredLimit = typeof maxUploadBytes === "function" ? maxUploadBytes() : maxUploadBytes;
+      const limit = generalUpload ? configuredLimit : Math.min(configuredLimit, AUTHOR_PHOTO_MAX_BYTES);
       validateUploadRequest(req, limit);
       const upload = await parseUploadFn(req, limit);
-      const metadata = normalizeUploadMetadata(
-        upload.fields,
-        upload.originalName,
-      );
+      const metadata = normalizeUploadMetadata(upload.fields, upload.originalName);
       const profilePhoto = metadata.category === AUTHOR_PHOTO_CATEGORY;
       // Held past the authorization check because a duplicate-bytes retry has to
       // know this caller was authorized for this one category: without it a
@@ -1469,22 +1309,11 @@ function createCmsUploadMediaHandler(deps = {}) {
         if (!categoryUpload) {
           profilePhotoOwnerUid = actor.uid;
         }
-        if (
-          !categoryUpload &&
-          (metadata.categories.length !== 1 ||
-            metadata.categories[0] !== metadata.category)
-        ) {
-          throw new MediaValidationError(
-            "A self-service profile photo cannot use additional categories",
-          );
+        if (!categoryUpload && (metadata.categories.length !== 1 || metadata.categories[0] !== metadata.category)) {
+          throw new MediaValidationError("A self-service profile photo cannot use additional categories");
         }
-        if (
-          upload.fields.imageProcessing !== undefined &&
-          upload.fields.imageProcessing !== ""
-        ) {
-          throw new MediaValidationError(
-            "Profile photos must keep the original file",
-          );
+        if (upload.fields.imageProcessing !== undefined && upload.fields.imageProcessing !== "") {
+          throw new MediaValidationError("Profile photos must keep the original file");
         }
       } else if (!generalUpload) {
         // The profile-photo scope buys nothing here: every other category still
@@ -1493,19 +1322,17 @@ function createCmsUploadMediaHandler(deps = {}) {
         return;
       }
       if (upload.buffer.length > limit) {
-        throw new MediaRequestError(
-          `The file exceeds the ${limit} byte upload limit`,
-          413,
-        );
+        throw new MediaRequestError(`The file exceeds the ${limit} byte upload limit`, 413);
       }
-      const { storedUpload, dimensions, animated, processed, sourceDimensions } =
-        await prepareMediaUpload({
-          upload, limit, inspectUploadFn, processUploadImageFn, profilePhoto,
-        });
+      const { storedUpload, dimensions, animated, processed, sourceDimensions } = await prepareMediaUpload({
+        upload,
+        limit,
+        inspectUploadFn,
+        processUploadImageFn,
+        profilePhoto,
+      });
       const recordMetadata = withEmbeddedCredits(metadata, storedUpload.credits);
-      const contentHash = createHash("sha256")
-        .update(storedUpload.buffer)
-        .digest("hex");
+      const contentHash = createHash("sha256").update(storedUpload.buffer).digest("hex");
       const proposedAssetId = mintId();
       const proposedAttemptId = mintId();
       const nowDate = now();
@@ -1516,8 +1343,7 @@ function createCmsUploadMediaHandler(deps = {}) {
         contentHash,
         mimeType: storedUpload.mimeType,
       });
-      const resolvedPublicOrigin =
-        typeof publicOrigin === "function" ? publicOrigin() : publicOrigin;
+      const resolvedPublicOrigin = typeof publicOrigin === "function" ? publicOrigin() : publicOrigin;
       publicMediaUrl(resolvedPublicOrigin, proposedFinalKey);
       const proposedStagingKey = stagingObjectKey(proposedAttemptId);
       const proposedObject = {
@@ -1572,9 +1398,7 @@ function createCmsUploadMediaHandler(deps = {}) {
         },
         createdAt: nowIso,
         updatedAt: nowIso,
-        leaseExpiresAt: new Date(
-          nowDate.getTime() + RESERVATION_LEASE_MS,
-        ).toISOString(),
+        leaseExpiresAt: new Date(nowDate.getTime() + RESERVATION_LEASE_MS).toISOString(),
       };
       const reservation = await reserveHashOwner({
         firestore,
@@ -1590,17 +1414,31 @@ function createCmsUploadMediaHandler(deps = {}) {
       reservationCreated = true;
       const ref = reservation.ref;
       const activeClaim = reservation.claim;
-      masterCleanup = { firestore, ref, attemptId: activeClaim.attemptId,
-        leaseExpiresAt: activeClaim.leaseExpiresAt, masterStorageFactory, nowIso };
+      masterCleanup = {
+        firestore,
+        ref,
+        attemptId: activeClaim.attemptId,
+        leaseExpiresAt: activeClaim.leaseExpiresAt,
+        masterStorageFactory,
+        nowIso,
+      };
       // The reservation owns this staging object even if master persistence fails.
       if (!reservation.resumed) unclaimedStagingKey = null;
       if (processed && activeClaim.recordSeed.master?.retained !== true) {
         activeClaim.recordSeed.master = await retainMaster({
-          masterStorageFactory, upload, dimensions: sourceDimensions, log,
+          masterStorageFactory,
+          upload,
+          dimensions: sourceDimensions,
+          log,
           onStoreFailure: () => cleanupUploadMaster(masterCleanup),
         });
-        await recordMasterResult({ firestore, refs: [ref], attemptId: activeClaim.attemptId,
-          leaseExpiresAt: activeClaim.leaseExpiresAt, master: activeClaim.recordSeed.master });
+        await recordMasterResult({
+          firestore,
+          refs: [ref],
+          attemptId: activeClaim.attemptId,
+          leaseExpiresAt: activeClaim.leaseExpiresAt,
+          master: activeClaim.recordSeed.master,
+        });
       }
       const assetId = activeClaim.assetId;
       const attemptId = activeClaim.attemptId;
@@ -1636,11 +1474,10 @@ function createCmsUploadMediaHandler(deps = {}) {
           contentHash,
           finalKey,
         });
-        throw new MediaRequestError(
-          "The upload needs recovery before it can be retried",
-          503,
-          { retryable: true, attemptId },
-        );
+        throw new MediaRequestError("The upload needs recovery before it can be retried", 503, {
+          retryable: true,
+          attemptId,
+        });
       }
       await markObjectReady({ firestore, ref, attemptId, nowIso });
 
@@ -1674,12 +1511,8 @@ function createCmsUploadMediaHandler(deps = {}) {
           adminLogEntryFn,
         });
       } catch (error) {
-        if (
-          error instanceof MediaCapacityError ||
-          error instanceof MediaCategoryValidationError
-        ) {
-          const categoryRejected =
-            error instanceof MediaCategoryValidationError;
+        if (error instanceof MediaCapacityError || error instanceof MediaCategoryValidationError) {
+          const categoryRejected = error instanceof MediaCategoryValidationError;
           try {
             const discardRejectedUpload = categoryRejected
               ? discardCategoryRejectedUpload
@@ -1691,15 +1524,17 @@ function createCmsUploadMediaHandler(deps = {}) {
               ref,
               attemptId,
               finalKey,
-              thumbnailKeys: record.kind === "image"
-                ? thumbnailWidths(record.width).map((width) =>
-                  thumbnailObjectKey({
-                    category: record.category,
-                    assetId: record.id,
-                    contentHash,
-                    width,
-                  }))
-                : [],
+              thumbnailKeys:
+                record.kind === "image"
+                  ? thumbnailWidths(record.width).map((width) =>
+                      thumbnailObjectKey({
+                        category: record.category,
+                        assetId: record.id,
+                        contentHash,
+                        width,
+                      }),
+                    )
+                  : [],
               stagingKeys: [claimedStagingKey, unclaimedStagingKey],
               nowIso,
               leaseExpiresAt: activeClaim.leaseExpiresAt,
@@ -1737,17 +1572,14 @@ function createCmsUploadMediaHandler(deps = {}) {
             assetId,
             contentHash,
           });
-          throw new MediaRequestError(
-            "The upload needs recovery before it can be retried",
-            503,
-            { retryable: true, attemptId },
-          );
+          throw new MediaRequestError("The upload needs recovery before it can be retried", 503, {
+            retryable: true,
+            attemptId,
+          });
         }
       }
 
-      for (const key of new Set(
-        [claimedStagingKey, unclaimedStagingKey].filter(Boolean),
-      )) {
+      for (const key of new Set([claimedStagingKey, unclaimedStagingKey].filter(Boolean))) {
         try {
           await storage.deleteStaging(key);
         } catch (error) {
@@ -1774,9 +1606,12 @@ function createCmsUploadMediaHandler(deps = {}) {
     } catch (error) {
       if (masterCleanup) {
         try {
-          const terminal = error instanceof MediaValidationError ||
+          const terminal =
+            error instanceof MediaValidationError ||
             error instanceof MediaCategoryValidationError ||
-            (error instanceof MediaRequestError && error.status >= 400 && error.status < 500 &&
+            (error instanceof MediaRequestError &&
+              error.status >= 400 &&
+              error.status < 500 &&
               !error.details?.retryable);
           if (terminal) await cleanupUploadMaster(masterCleanup);
           else await queueUploadMasterCleanup(masterCleanup);
@@ -1808,31 +1643,25 @@ function createCmsUploadMediaHandler(deps = {}) {
           error: error?.message || String(error),
           ...uploadContext,
         });
-        responseError = new MediaRequestError(
-          "The upload needs recovery before it can be retried",
-          503,
-          { retryable: true, attemptId: uploadContext?.attemptId ?? null },
-        );
+        responseError = new MediaRequestError("The upload needs recovery before it can be retried", 503, {
+          retryable: true,
+          attemptId: uploadContext?.attemptId ?? null,
+        });
       } else if (!expected && (error?.status ?? 500) >= 500) {
         log.error("cmsUploadMedia failed", {
           error: error?.message || String(error),
           ...uploadContext,
         });
       }
-      const status =
-        typeof responseError?.status === "number" ? responseError.status : 500;
+      const status = typeof responseError?.status === "number" ? responseError.status : 500;
       const safeMessage =
         status < 500 ||
         responseError instanceof MediaRequestError ||
         responseError instanceof MediaValidationError ||
         responseError instanceof MediaCategoryValidationError;
       res.status(status).json({
-        error: safeMessage
-          ? responseError.message
-          : "The media file could not be uploaded",
-        ...(responseError instanceof MediaRequestError
-          ? responseError.details
-          : {}),
+        error: safeMessage ? responseError.message : "The media file could not be uploaded",
+        ...(responseError instanceof MediaRequestError ? responseError.details : {}),
       });
     }
   };

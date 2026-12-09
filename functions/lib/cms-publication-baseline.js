@@ -6,14 +6,7 @@ const BASELINE_ACTOR = Object.freeze({
   uid: "system:publication-baseline",
   email: null,
 });
-const QUEUE_STATUSES = new Set([
-  "reserved",
-  "pending",
-  "publishing",
-  "success",
-  "failed",
-  "cancelled",
-]);
+const QUEUE_STATUSES = new Set(["reserved", "pending", "publishing", "success", "failed", "cancelled"]);
 
 class CmsPublicationBaselineError extends Error {
   constructor(message) {

@@ -4,14 +4,10 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { defineSecret } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const {
-  reconcileStalePublishRows,
-} = require("./lib/publish-reconcile");
+const { reconcileStalePublishRows } = require("./lib/publish-reconcile");
 
 const PUBLISH_RECONCILE_SCHEDULE = "every 60 minutes";
-const HEALTHCHECKS_PUBLISH_RECONCILE = defineSecret(
-  "HEALTHCHECKS_PUBLISH_RECONCILE",
-);
+const HEALTHCHECKS_PUBLISH_RECONCILE = defineSecret("HEALTHCHECKS_PUBLISH_RECONCILE");
 
 async function pingHealthchecks({ url, fetchImpl = fetch }) {
   if (typeof url !== "string" || !url.startsWith("https://")) {
@@ -23,9 +19,7 @@ async function pingHealthchecks({ url, fetchImpl = fetch }) {
     headers: { "User-Agent": "njpbs-publish-queue-reconcile" },
   });
   if (!response.ok) {
-    throw new Error(
-      `Healthchecks publish reconcile ping failed: ${response.status}`,
-    );
+    throw new Error(`Healthchecks publish reconcile ping failed: ${response.status}`);
   }
 }
 

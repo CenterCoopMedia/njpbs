@@ -11,10 +11,7 @@ const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
-const {
-  njpbsEmailLogoAttachment,
-  renderNjpbsEmailHeader,
-} = require("./lib/njpbs-email-brand");
+const { njpbsEmailLogoAttachment, renderNjpbsEmailHeader } = require("./lib/njpbs-email-brand");
 
 const STAFF_EMAIL_API_TOKEN = defineSecret("CMS_STAFF_EMAIL_API_TOKEN");
 const STAFF_EMAIL_ACCOUNT_ID = defineString("CMS_STAFF_EMAIL_ACCOUNT_ID", {
@@ -183,15 +180,9 @@ function renderEmailText({
 }) {
   const blocks = ["NJ PBS", serviceLabel, heading, ...paragraphs];
   if (details.length > 0) {
-    blocks.push(
-      `${detailsTitle}\n${details.map(({ label, value }) => `${label}: ${value}`).join("\n")}`,
-    );
+    blocks.push(`${detailsTitle}\n${details.map(({ label, value }) => `${label}: ${value}`).join("\n")}`);
   }
-  blocks.push(
-    `${ctaLabel}: ${ctaUrl}`,
-    closing,
-    "NJ PBS\nMontclair State University",
-  );
+  blocks.push(`${ctaLabel}: ${ctaUrl}`, closing, "NJ PBS\nMontclair State University");
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
 }
 
@@ -205,8 +196,7 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
     case "verify":
       subject = "Verify your NJ PBS Admin email";
       content = {
-        preheader:
-          "Verify your email address to continue your NJ PBS Admin access request.",
+        preheader: "Verify your email address to continue your NJ PBS Admin access request.",
         heading: "Verify your email",
         paragraphs: [
           hello,
@@ -214,8 +204,7 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
         ],
         ctaLabel: "Verify my email",
         ctaUrl: webUrl(message.verificationLink, origin),
-        closing:
-          "If you did not create this account, you can ignore this message.",
+        closing: "If you did not create this account, you can ignore this message.",
       };
       break;
     case "received":
@@ -228,9 +217,7 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
           "Your NJ PBS Admin access request is in an administrator's review queue.",
           "You will receive another email after an administrator approves or rejects it.",
         ],
-        details: [
-          { label: "Reference", value: plainText(message.reference) },
-        ].filter(({ value }) => value),
+        details: [{ label: "Reference", value: plainText(message.reference) }].filter(({ value }) => value),
         ctaLabel: "Check request status",
         ctaUrl: origin,
         closing: "Keep this reference for any questions about your request.",
@@ -251,9 +238,7 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
             : "An administrator approved your account.",
           "Sign in with the same email address that you used for your request.",
         ],
-        details: [
-          { label: "Reference", value: plainText(message.reference) },
-        ].filter(({ value }) => value),
+        details: [{ label: "Reference", value: plainText(message.reference) }].filter(({ value }) => value),
         ctaLabel: "Open NJ PBS Admin",
         ctaUrl: origin,
         closing: "Reply to this email if you need help with your account.",
@@ -270,13 +255,10 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
           "An administrator did not approve this NJ PBS Admin access request.",
           "If you think this is an error, reply to this email.",
         ],
-        details: [
-          { label: "Reference", value: plainText(message.reference) },
-        ].filter(({ value }) => value),
+        details: [{ label: "Reference", value: plainText(message.reference) }].filter(({ value }) => value),
         ctaLabel: "Return to NJ PBS Admin",
         ctaUrl: origin,
-        closing:
-          "Include the reference above if you contact NJ PBS about this request.",
+        closing: "Include the reference above if you contact NJ PBS about this request.",
       };
       break;
     case "password_reset":
@@ -284,14 +266,10 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
       content = {
         preheader: "Use this secure link to reset your NJ PBS Admin password.",
         heading: "Reset your password",
-        paragraphs: [
-          hello,
-          "Use this link to reset your NJ PBS Admin password.",
-        ],
+        paragraphs: [hello, "Use this link to reset your NJ PBS Admin password."],
         ctaLabel: "Reset my password",
         ctaUrl: webUrl(message.passwordResetLink, origin),
-        closing:
-          "If you did not request a password reset, you can ignore this message.",
+        closing: "If you did not request a password reset, you can ignore this message.",
       };
       break;
     default:
@@ -312,31 +290,25 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
 
 function staffEmailIdentity(deps = {}) {
   return {
-    fromAddress: normalizeEmail(
-      deps.from ?? configuredValue(STAFF_EMAIL_FROM, "CMS_STAFF_EMAIL_FROM"),
-    ),
+    fromAddress: normalizeEmail(deps.from ?? configuredValue(STAFF_EMAIL_FROM, "CMS_STAFF_EMAIL_FROM")),
     fromName: "NJ PBS",
-    replyTo: normalizeEmail(
-      deps.replyTo ??
-        configuredValue(STAFF_EMAIL_REPLY_TO, "CMS_STAFF_EMAIL_REPLY_TO"),
-    ),
+    replyTo: normalizeEmail(deps.replyTo ?? configuredValue(STAFF_EMAIL_REPLY_TO, "CMS_STAFF_EMAIL_REPLY_TO")),
   };
 }
 
 function createCloudflareEmailSender(deps = {}) {
   const fetchFn = deps.fetchFn ?? fetch;
-  const accountId =
-    deps.accountId ??
-    configuredValue(STAFF_EMAIL_ACCOUNT_ID, "CMS_STAFF_EMAIL_ACCOUNT_ID");
+  const accountId = deps.accountId ?? configuredValue(STAFF_EMAIL_ACCOUNT_ID, "CMS_STAFF_EMAIL_ACCOUNT_ID");
   const apiToken =
-    deps.apiToken ??
-    process.env.CMS_STAFF_EMAIL_API_TOKEN?.trim() ??
-    STAFF_EMAIL_API_TOKEN.value().trim();
+    deps.apiToken ?? process.env.CMS_STAFF_EMAIL_API_TOKEN?.trim() ?? STAFF_EMAIL_API_TOKEN.value().trim();
   const { fromAddress, fromName, replyTo } = staffEmailIdentity(deps);
 
   return async ({ to, bcc, subject, html, text, attachments }) => {
-    if (!accountId || !apiToken ||
-        [fromAddress, replyTo].some(value => !value || value === "replace_me@example.org")) {
+    if (
+      !accountId ||
+      !apiToken ||
+      [fromAddress, replyTo].some((value) => !value || value === "replace_me@example.org")
+    ) {
       throw new EmailDeliveryError("Staff email delivery is not configured", {
         kind: "retryable",
       });
@@ -389,27 +361,22 @@ function createCloudflareEmailSender(deps = {}) {
     if (response.ok && result?.success === true) {
       return {
         provider: "cloudflare-email-service",
-        delivered: Array.isArray(result?.result?.delivered)
-          ? result.result.delivered.includes(to)
-          : false,
-        queued: Array.isArray(result?.result?.queued)
-          ? result.result.queued.includes(to)
-          : false,
+        delivered: Array.isArray(result?.result?.delivered) ? result.result.delivered.includes(to) : false,
+        queued: Array.isArray(result?.result?.queued) ? result.result.queued.includes(to) : false,
       };
     }
 
-    const kind =
-      response.status === 429 || response.status >= 500
-        ? "retryable"
-        : "terminal";
+    const kind = response.status === 429 || response.status >= 500 ? "retryable" : "terminal";
     if (response.status >= 400 && response.status < 500) {
       // Provider text can echo an address; keep only its code and redacted message.
       const errors = Array.isArray(result?.errors) ? result.errors.slice(0, 5) : [];
       logger.warn("Email provider refused the message", {
         status: response.status,
-        errors: errors.map(error => ({
+        errors: errors.map((error) => ({
           code: error?.code ?? null,
-          message: String(error?.message ?? "").replace(/\S+@\S+/g, "[address]").slice(0, 300),
+          message: String(error?.message ?? "")
+            .replace(/\S+@\S+/g, "[address]")
+            .slice(0, 300),
         })),
       });
     }
@@ -482,12 +449,7 @@ async function readDeliverableOutboxMessage(firestore, id, now = new Date()) {
   return { id, ref, ...row };
 }
 
-async function claimOutboxMessage(
-  firestore,
-  id,
-  now = new Date(),
-  expected = null,
-) {
+async function claimOutboxMessage(firestore, id, now = new Date(), expected = null) {
   const ref = firestore.collection(OUTBOX_COLLECTION).doc(id);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
@@ -506,13 +468,7 @@ async function claimOutboxMessage(
   });
 }
 
-async function markOutboxRenderingFailed(
-  firestore,
-  id,
-  expected,
-  error,
-  now = new Date(),
-) {
+async function markOutboxRenderingFailed(firestore, id, expected, error, now = new Date()) {
   const ref = firestore.collection(OUTBOX_COLLECTION).doc(id);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
@@ -541,9 +497,7 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   const candidate = await readDeliverableOutboxMessage(firestore, id, now());
   if (!candidate) return { state: "skipped" };
 
-  const adminOrigin =
-    deps.adminOrigin ??
-    configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
+  const adminOrigin = deps.adminOrigin ?? configuredValue(STAFF_EMAIL_ADMIN_ORIGIN, "CMS_STAFF_EMAIL_ADMIN_ORIGIN");
   let rendered;
   let deliveryError = null;
   try {
@@ -558,13 +512,7 @@ async function deliverStaffAccessEmail(id, deps = {}) {
           });
   }
   if (deliveryError) {
-    return markOutboxRenderingFailed(
-      firestore,
-      id,
-      candidate,
-      deliveryError,
-      now(),
-    );
+    return markOutboxRenderingFailed(firestore, id, candidate, deliveryError, now());
   }
 
   const row = await claimOutboxMessage(firestore, id, now(), candidate);
@@ -576,11 +524,7 @@ async function deliverStaffAccessEmail(id, deps = {}) {
       state: "sent",
       leaseUntil: null,
       provider: receipt.provider ?? "unknown",
-      providerState: receipt.delivered
-        ? "delivered"
-        : receipt.queued
-          ? "queued"
-          : "accepted",
+      providerState: receipt.delivered ? "delivered" : receipt.queued ? "queued" : "accepted",
       sentAt: now(),
       updatedAt: now(),
       verificationLink: null,
@@ -600,10 +544,7 @@ async function deliverStaffAccessEmail(id, deps = {}) {
     let nextAttemptAt = null;
     if (deliveryError.kind === "ambiguous") {
       state = "unknown";
-    } else if (
-      deliveryError.kind === "retryable" &&
-      attemptCount < MAX_ATTEMPTS
-    ) {
+    } else if (deliveryError.kind === "retryable" && attemptCount < MAX_ATTEMPTS) {
       state = "pending";
       const backoffMinutes = 2 ** Math.max(0, attemptCount - 1);
       nextAttemptAt = new Date(now().getTime() + backoffMinutes * 60 * 1000);
@@ -637,10 +578,7 @@ async function recoverExpiredSendingEmails(deps = {}) {
       const current = await transaction.get(doc.ref);
       if (!current.exists) return "skipped";
       const row = current.data();
-      if (
-        row.state !== "sending" ||
-        timestampMillis(row.leaseUntil) > currentTime.getTime()
-      ) {
+      if (row.state !== "sending" || timestampMillis(row.leaseUntil) > currentTime.getTime()) {
         return "skipped";
       }
       // The process may have stopped before or after the provider accepted the

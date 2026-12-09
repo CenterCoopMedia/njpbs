@@ -10,14 +10,22 @@ const { createPageCurrentCodeContextReader } = require("./no-build-page-schedule
 const captures = new WeakMap();
 
 async function authority({ firestore, transaction, rendererSha, reference }) {
-  const [deployment, context, manifest] = await transaction.getAll(firestore.doc("system/publicDeployment"),
-    firestore.doc(PUBLIC_CONTEXT_PATH), firestore.doc(`cmsPreviewPublicContexts/${reference.publication.buildBatchId}`));
+  const [deployment, context, manifest] = await transaction.getAll(
+    firestore.doc("system/publicDeployment"),
+    firestore.doc(PUBLIC_CONTEXT_PATH),
+    firestore.doc(`cmsPreviewPublicContexts/${reference.publication.buildBatchId}`),
+  );
   const pointer = assertPublicDeploymentPointer(deployment.data());
   const stored = manifest.data();
-  if (pointer.activeCommitSha !== rendererSha ||
-      reference.publication.commitSha !== rendererSha || pointer.activeGeneration !== reference.publication.generation ||
-      context.data()?.schemaVersion !== 1 || !Number.isSafeInteger(context.data().revision) || context.data().revision < 1 ||
-      Object.keys(reference.manifest).some(key => stored?.[key] !== reference.manifest[key])) {
+  if (
+    pointer.activeCommitSha !== rendererSha ||
+    reference.publication.commitSha !== rendererSha ||
+    pointer.activeGeneration !== reference.publication.generation ||
+    context.data()?.schemaVersion !== 1 ||
+    !Number.isSafeInteger(context.data().revision) ||
+    context.data().revision < 1 ||
+    Object.keys(reference.manifest).some((key) => stored?.[key] !== reference.manifest[key])
+  ) {
     refuse("The Home CODE publication is unavailable.");
   }
   return { deployment: deployment.data(), context: context.data(), manifest: stored };
@@ -25,24 +33,41 @@ async function authority({ firestore, transaction, rendererSha, reference }) {
 
 /** Read the full private CODE object before final writes. Its original Home
  * publication and provider clocks remain separate from current Page rendering. */
-async function capturePageHomeCodeSources({ firestore, target, rendererSha, request,
-  now = Date.now, deadline = now() + 45_000 }) {
+async function capturePageHomeCodeSources({
+  firestore,
+  target,
+  rendererSha,
+  request,
+  now = Date.now,
+  deadline = now() + 45_000,
+}) {
   target = pagePublicationTarget({ firestore, target });
   if (!Number.isFinite(deadline) || deadline <= now()) refuse("The Home CODE deadline expired.");
   const signal = AbortSignal.timeout(Math.max(1, Math.ceil(deadline - now())));
   const readCode = createPageCurrentCodeContextReader({ firestore, rendererSha, target, request, signal });
   const code = await readCode();
   if (!code.publicContext.homeSources) refuse("The current CODE Home sources are unavailable.");
-  const read = reference => firestore.runTransaction(transaction => authority({ firestore, transaction,
-    rendererSha, reference }), { readOnly: true });
+  const read = (reference) =>
+    firestore.runTransaction((transaction) => authority({ firestore, transaction, rendererSha, reference }), {
+      readOnly: true,
+    });
   const before = await read(code.reference);
   const afterCode = await readCode();
   const after = await read(afterCode.reference);
-  if (!isDeepStrictEqual(code, afterCode) || !isDeepStrictEqual(before, after)) refuse("The Home CODE source moved after IO.");
+  if (!isDeepStrictEqual(code, afterCode) || !isDeepStrictEqual(before, after))
+    refuse("The Home CODE source moved after IO.");
   signal.throwIfAborted();
   const capture = Object.freeze({});
-  captures.set(capture, { target, rendererSha, reference: code.reference, homeSources: code.publicContext.homeSources,
-    selection: after, now, deadline, signal });
+  captures.set(capture, {
+    target,
+    rendererSha,
+    reference: code.reference,
+    homeSources: code.publicContext.homeSources,
+    selection: after,
+    now,
+    deadline,
+    signal,
+  });
   return capture;
 }
 
@@ -64,13 +89,22 @@ async function readCapturedPageHomeCodeSourcesInTransaction({ firestore, transac
  * Unowned Home and first transfer must qualify the actual CODE baseline. */
 async function capturePageHomeCodeSourcesIfNeeded(options) {
   const { firestore } = options;
-  const needed = await firestore.runTransaction(async transaction => {
-    const [owner, background, context] = await transaction.getAll(
-      firestore.doc("system/publicDeployment/noBuildPageOwners/home"), firestore.doc("cmsBackgroundOutputs/home"),
-      firestore.doc(PUBLIC_CONTEXT_PATH));
-    return !owner.exists || background.data()?.retainedSource == null && context.data()?.externalInputs == null;
-  }, { readOnly: true });
+  const needed = await firestore.runTransaction(
+    async (transaction) => {
+      const [owner, background, context] = await transaction.getAll(
+        firestore.doc("system/publicDeployment/noBuildPageOwners/home"),
+        firestore.doc("cmsBackgroundOutputs/home"),
+        firestore.doc(PUBLIC_CONTEXT_PATH),
+      );
+      return !owner.exists || (background.data()?.retainedSource == null && context.data()?.externalInputs == null);
+    },
+    { readOnly: true },
+  );
   return needed ? capturePageHomeCodeSources(options) : undefined;
 }
 
-module.exports = { capturePageHomeCodeSources, capturePageHomeCodeSourcesIfNeeded, readCapturedPageHomeCodeSourcesInTransaction };
+module.exports = {
+  capturePageHomeCodeSources,
+  capturePageHomeCodeSourcesIfNeeded,
+  readCapturedPageHomeCodeSourcesInTransaction,
+};

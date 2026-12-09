@@ -44,7 +44,7 @@ async function verifyAppCheckUnlessAutomation(req, actor, { firestore, verifyApp
     return await verifyAppCheckFn(token);
   } catch (error) {
     const missing = error?.code === "app_check_failed" && (typeof token !== "string" || !token.trim());
-    if (missing && await readAutomationAccount(firestore, actor?.uid)) return null;
+    if (missing && (await readAutomationAccount(firestore, actor?.uid))) return null;
     throw error;
   }
 }
@@ -67,15 +67,11 @@ function holdsLiveLease(lock, { uid, collection, documentId, nowMs }) {
  * the record authorization, so it reveals nothing to a caller who could not write anyway and so
  * a lease change during the transaction makes Firestore run the callback again.
  */
-async function automationWriteRefusal(transaction, firestore, {
-  automationAccount,
-  uid,
-  collection,
-  documentId,
-  echoesVersion,
-  creating = false,
-  nowMs = Date.now(),
-}) {
+async function automationWriteRefusal(
+  transaction,
+  firestore,
+  { automationAccount, uid, collection, documentId, echoesVersion, creating = false, nowMs = Date.now() },
+) {
   if (!automationAccount) return null;
   // A lease addresses saved content, and firestore.rules refuse leases on absent Posts.
   if (creating) return { status: 400, message: AUTOMATION_CREATE_MESSAGE, details: {} };

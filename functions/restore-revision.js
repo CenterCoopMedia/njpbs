@@ -15,10 +15,7 @@ const { changesPublicLibraryFields } = require("./lib/library-card-publication")
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const {
-  requireCurrentPrincipalInTransaction,
-  requirePrincipal,
-} = require("./lib/auth");
+const { requireCurrentPrincipalInTransaction, requirePrincipal } = require("./lib/auth");
 const { automationWriteRefusal, readAutomationAccount } = require("./lib/automation-accounts");
 const { can } = require("./lib/rbac");
 const {
@@ -27,11 +24,7 @@ const {
   contentResource,
   mayReachContentWrite,
 } = require("./lib/content-authorization");
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  versionHistoryEntry,
-} = require("./lib/audit");
+const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
 const { parseBlocks } = require("./lib/content-blocks");
 const { blockContentError } = require("./lib/block-content-validation");
 const { creditsFromLegacyAuthor } = require("./lib/story-credits");
@@ -43,21 +36,11 @@ const {
 const { validateSection } = require("./lib/editor-section-contract");
 const { homeCompositionError } = require("./lib/home-composition-contract");
 const { serviceCompositionError } = require("./lib/service-composition");
-const {
-  documentSizeError,
-  firestoreDocumentBytes,
-} = require("./lib/document-size");
-const {
-  normalizeLegacyPostDate,
-  validateKnownMetadata,
-} = require("./lib/content-metadata");
+const { documentSizeError, firestoreDocumentBytes } = require("./lib/document-size");
+const { normalizeLegacyPostDate, validateKnownMetadata } = require("./lib/content-metadata");
 const { editorTemplateForPage } = require("./lib/public-page-contract");
 const { CONTENT_STATUSES } = require("./lib/content-statuses");
-const {
-  MediaUsageError,
-  collectWorkingMediaUsage,
-  prepareMediaUsageWrite,
-} = require("./lib/media-usage");
+const { MediaUsageError, collectWorkingMediaUsage, prepareMediaUsageWrite } = require("./lib/media-usage");
 
 const RESTORE_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
 const REVISION_COLLECTION = AUDIT_COLLECTIONS.versionHistory;
@@ -65,8 +48,7 @@ const MAX_DOCUMENT_ID_BYTES = 1_500;
 const FORBIDDEN_MESSAGE = "You do not have permission to restore this record.";
 const RECORD_NOT_FOUND_MESSAGE = "This record is no longer available.";
 const REVISION_NOT_FOUND_MESSAGE = "That revision could not be found.";
-const CONFLICT_MESSAGE =
-  "This document changed since you opened it. Reload it before restoring a revision.";
+const CONFLICT_MESSAGE = "This document changed since you opened it. Reload it before restoring a revision.";
 
 // These fields are part of an editor form, but restoring them would perform a
 // separate operational action. Keep the current kind, canonical page template,
@@ -151,16 +133,10 @@ function serverDate(value) {
   let date = null;
   if (value instanceof Date) {
     date = value;
-  } else if (
-    typeof value === "object" &&
-    value !== null &&
-    typeof value.toDate === "function"
-  ) {
+  } else if (typeof value === "object" && value !== null && typeof value.toDate === "function") {
     date = value.toDate();
   }
-  return date instanceof Date && !Number.isNaN(date.getTime())
-    ? date.toISOString()
-    : null;
+  return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
 }
 
 // Firestore can return legacy Timestamp values for editor date fields that now use a JSON string
@@ -168,9 +144,7 @@ function serverDate(value) {
 // calendar-only; event dates and the shared schedule field retain the complete instant.
 function normalizeServerReadDates(kind, document) {
   let normalized = kind === "post" ? normalizeLegacyPostDate(document) : document;
-  const instantFields = kind === "event"
-    ? ["publishAt", "startsAt", "endsAt"]
-    : ["publishAt"];
+  const instantFields = kind === "event" ? ["publishAt", "startsAt", "endsAt"] : ["publishAt"];
   for (const field of instantFields) {
     const normalizedDate = serverDate(normalized[field]);
     if (normalizedDate === null) continue;
@@ -243,10 +217,9 @@ function createCmsRestoreRevisionHandler(deps = {}) {
     log = logger,
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
-  const currentPrincipalFn = deps.currentPrincipalFn ??
-    (requirePrincipalFn === requirePrincipal
-      ? requireCurrentPrincipalInTransaction
-      : (_req, actor) => actor.principal);
+  const currentPrincipalFn =
+    deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal ? requireCurrentPrincipalInTransaction : (_req, actor) => actor.principal);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -274,9 +247,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
       const { collection, id, revisionId, baseVersion } = body;
       const source = getClientIp(req);
       const contentRef = firestore.collection(collection).doc(id);
-      const sourceRevisionRef = firestore
-        .collection(REVISION_COLLECTION)
-        .doc(revisionId);
+      const sourceRevisionRef = firestore.collection(REVISION_COLLECTION).doc(revisionId);
 
       const automationAccount = await readAutomationAccountFn(user.uid);
       const result = await firestore.runTransaction(async (tx) => {
@@ -323,8 +294,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           throw new RestoreRevisionRejection(404, RECORD_NOT_FOUND_MESSAGE);
         }
 
-        const authorizationStatus =
-          typeof current.status === "string" ? current.status : "__invalid_status__";
+        const authorizationStatus = typeof current.status === "string" ? current.status : "__invalid_status__";
         const writeDecision = authorizeContentWrite(currentPrincipal, {
           creating: false,
           publishing: false,
@@ -342,54 +312,41 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           throw new RestoreRevisionRejection(403, FORBIDDEN_MESSAGE);
         }
         const automationRefusal = await automationWriteRefusal(tx, firestore, {
-          automationAccount, uid: user.uid, collection, documentId: id, echoesVersion: true,
+          automationAccount,
+          uid: user.uid,
+          collection,
+          documentId: id,
+          echoesVersion: true,
         });
         if (automationRefusal) {
-          throw Object.assign(new RestoreRevisionRejection(automationRefusal.status, automationRefusal.message),
-            automationRefusal.details);
+          throw Object.assign(
+            new RestoreRevisionRejection(automationRefusal.status, automationRefusal.message),
+            automationRefusal.details,
+          );
         }
         if (!CONTENT_STATUSES.has(current.status)) {
-          throw new RestoreRevisionRejection(
-            400,
-            `The current record has an unknown status ${String(current.status)}`,
-          );
+          throw new RestoreRevisionRejection(400, `The current record has an unknown status ${String(current.status)}`);
         }
         if (current.version !== baseVersion) {
           throw new RestoreRevisionRejection(409, CONFLICT_MESSAGE);
         }
         if (current.status === "approved") {
-          throw new RestoreRevisionRejection(
-            400,
-            "Select Edit before restoring a revision to approved content.",
-          );
+          throw new RestoreRevisionRejection(400, "Select Edit before restoring a revision to approved content.");
         }
         if (current.status === "scheduled") {
-          throw new RestoreRevisionRejection(
-            400,
-            "Cancel scheduled publication before restoring a revision.",
-          );
+          throw new RestoreRevisionRejection(400, "Cancel scheduled publication before restoring a revision.");
         }
         if (current.status === "published") {
-          throw new RestoreRevisionRejection(
-            400,
-            "Start a revision before restoring an older version.",
-          );
+          throw new RestoreRevisionRejection(400, "Start a revision before restoring an older version.");
         }
 
         const revisionSnapshot = await tx.get(sourceRevisionRef);
         const revision = revisionSnapshot.exists ? revisionSnapshot.data() : null;
-        if (
-          !revisionSnapshot.exists ||
-          revision?.collection !== collection ||
-          revision?.documentId !== id
-        ) {
+        if (!revisionSnapshot.exists || revision?.collection !== collection || revision?.documentId !== id) {
           throw new RestoreRevisionRejection(404, REVISION_NOT_FOUND_MESSAGE);
         }
         if (revision.restorable === false || !isPlainObject(revision.after)) {
-          throw new RestoreRevisionRejection(
-            400,
-            "That revision does not contain a complete restorable snapshot.",
-          );
+          throw new RestoreRevisionRejection(400, "That revision does not contain a complete restorable snapshot.");
         }
 
         const kind = collection === "cmsPages" ? "page" : current.type;
@@ -399,23 +356,19 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         }
         const contract = contentContract(collection, kind);
         if (!contract) {
-          throw new RestoreRevisionRejection(
-            400,
-            `The current record has an unknown content type ${String(kind)}`,
-          );
+          throw new RestoreRevisionRejection(400, `The current record has an unknown content type ${String(kind)}`);
         }
         if (collection === "cmsPosts" && revision.after.type !== kind) {
-          throw new RestoreRevisionRejection(
-            400,
-            "That revision belongs to a different record type.",
-          );
+          throw new RestoreRevisionRejection(400, "That revision belongs to a different record type.");
         }
         // Old service snapshots still use template slots and may omit copy
         // inserted by migration. Keeping layout ownership while copying those
         // blocks would produce an incomplete or misordered composed page.
-        if (collection === "cmsPages" &&
+        if (
+          collection === "cmsPages" &&
           current.serviceCompositionVersion !== undefined &&
-          revision.after.serviceCompositionVersion === undefined) {
+          revision.after.serviceCompositionVersion === undefined
+        ) {
           throw new RestoreRevisionRejection(
             400,
             "That revision was saved before this page's layout was migrated. Restore a revision saved after the layout migration.",
@@ -430,7 +383,10 @@ function createCmsRestoreRevisionHandler(deps = {}) {
             throw new RestoreRevisionRejection(400, error.message);
           }
           if (savedCopy?.version !== historicalCopy?.version) {
-            throw new RestoreRevisionRejection(400, "That revision has different Schedule copy ownership. Restore a revision saved after copy editing was enabled.");
+            throw new RestoreRevisionRejection(
+              400,
+              "That revision has different Schedule copy ownership. Restore a revision saved after copy editing was enabled.",
+            );
           }
         }
 
@@ -444,21 +400,40 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         if (kind === "post") {
           try {
             if (candidate.liveBlog !== undefined) candidate.liveBlog = parseLiveBlogDraft(candidate.liveBlog);
-            await require("./lib/live-blog-compatibility").assertLiveBlogFollowUpsRenderer({ firestore, transaction: tx, liveBlog: candidate.liveBlog });
-            if (candidate.liveBlog?.presentation !== undefined &&
-                await require("./lib/live-blog-compatibility").readLiveBlogContractVersion({ firestore, transaction: tx }) < 2) {
+            await require("./lib/live-blog-compatibility").assertLiveBlogFollowUpsRenderer({
+              firestore,
+              transaction: tx,
+              liveBlog: candidate.liveBlog,
+            });
+            if (
+              candidate.liveBlog?.presentation !== undefined &&
+              (await require("./lib/live-blog-compatibility").readLiveBlogContractVersion({
+                firestore,
+                transaction: tx,
+              })) < 2
+            ) {
               throw new RestoreRevisionRejection(409, require("./lib/live-blog-compatibility").PRESENTATION_PENDING);
             }
-            require("./lib/live-blog").assertLiveBlogFollowUpsEditable(candidate.liveBlog, current.liveBlog, current.published?.metadata?.liveBlog);
+            require("./lib/live-blog").assertLiveBlogFollowUpsEditable(
+              candidate.liveBlog,
+              current.liveBlog,
+              current.published?.metadata?.liveBlog,
+            );
             assertLiveBlogRetainsPublished(candidate.liveBlog, current.published?.metadata?.liveBlog);
           } catch (error) {
             if (error instanceof RestoreRevisionRejection) throw error;
             throw new RestoreRevisionRejection(error.status ?? 400, error.message);
           }
         }
-        if (collection === "cmsPosts" && changesPublicLibraryFields(current, candidate) &&
-            !can(currentPrincipal, "content.publish", resource)) {
-          throw new RestoreRevisionRejection(403, "You need publication permission to change public sponsor or newsletter fields.");
+        if (
+          collection === "cmsPosts" &&
+          changesPublicLibraryFields(current, candidate) &&
+          !can(currentPrincipal, "content.publish", resource)
+        ) {
+          throw new RestoreRevisionRejection(
+            403,
+            "You need publication permission to change public sponsor or newsletter fields.",
+          );
         }
         // Complete the one-way byline conversion, exactly as an ordinary save
         // does. Whatever the restored byline came from -- the historical
@@ -490,14 +465,12 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           section = "post";
         }
 
-        const incompleteDraftIsAllowed = current.status === "draft" &&
-          (collection === "cmsPages" || kind === "post");
-        const fieldError = validateContentFieldValues(
-          collection,
-          kind,
-          candidate,
-          { complete: !incompleteDraftIsAllowed, validateTypes: true, allowIncomplete: incompleteDraftIsAllowed },
-        );
+        const incompleteDraftIsAllowed = current.status === "draft" && (collection === "cmsPages" || kind === "post");
+        const fieldError = validateContentFieldValues(collection, kind, candidate, {
+          complete: !incompleteDraftIsAllowed,
+          validateTypes: true,
+          allowIncomplete: incompleteDraftIsAllowed,
+        });
         if (fieldError) {
           throw new RestoreRevisionRejection(400, fieldError);
         }
@@ -510,8 +483,10 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         }
 
         if (Object.prototype.hasOwnProperty.call(candidate, "blocks")) {
-          const parsed = parseBlocksFn(candidate.blocks, { complete: candidate.status !== "draft",
-            pageId: collection === "cmsPages" ? id : undefined });
+          const parsed = parseBlocksFn(candidate.blocks, {
+            complete: candidate.status !== "draft",
+            pageId: collection === "cmsPages" ? id : undefined,
+          });
           if (!parsed.ok) {
             throw new RestoreRevisionRejection(400, parsed.error);
           }
@@ -533,7 +508,9 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         if (collection === "cmsPages") {
           const serviceError = serviceCompositionError(id, candidate.serviceCompositionVersion);
           if (serviceError) throw new RestoreRevisionRejection(400, serviceError);
-          const homeError = homeCompositionError(id, candidate.homeCompositionVersion, candidate.blocks ?? [], { complete: current.status !== "draft" });
+          const homeError = homeCompositionError(id, candidate.homeCompositionVersion, candidate.blocks ?? [], {
+            complete: current.status !== "draft",
+          });
           if (homeError) throw new RestoreRevisionRejection(400, homeError);
         }
 
@@ -557,16 +534,12 @@ function createCmsRestoreRevisionHandler(deps = {}) {
         };
         const documentPath = `${collection}/${id}`;
         const historyPath = newRevisionRef.path;
-        const contentSizeError = documentSizeErrorFn(
-          candidate,
-          documentPath,
-          { label: "the restored content document" },
-        );
-        let historySizeError = documentSizeErrorFn(
-          historyEntry,
-          historyPath,
-          { label: "the version-history row for this restore" },
-        );
+        const contentSizeError = documentSizeErrorFn(candidate, documentPath, {
+          label: "the restored content document",
+        });
+        let historySizeError = documentSizeErrorFn(historyEntry, historyPath, {
+          label: "the version-history row for this restore",
+        });
 
         // A large legacy record can fit by itself while its full before plus the smaller
         // restored result does not fit in one history row. Permit only a strict shrink, and
@@ -644,10 +617,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           version: nextVersion,
         };
         tx.set(contentRef, candidate);
-        tx.set(
-          workingMediaUsageWrite.ref,
-          workingMediaUsageWrite.document,
-        );
+        tx.set(workingMediaUsageWrite.ref, workingMediaUsageWrite.document);
         tx.set(newRevisionRef, historyEntry);
         tx.set(
           firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
@@ -685,8 +655,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
       });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        error?.status || (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (!(error instanceof RestoreRevisionRejection) && status >= 500) {
         log.error("cmsRestoreRevision failed", error);
       }
@@ -698,10 +667,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
   };
 }
 
-const cmsRestoreRevision = cmsOnRequest(
-  { cors: true, invoker: "public" },
-  createCmsRestoreRevisionHandler(),
-);
+const cmsRestoreRevision = cmsOnRequest({ cors: true, invoker: "public" }, createCmsRestoreRevisionHandler());
 
 module.exports = {
   CONFLICT_MESSAGE,

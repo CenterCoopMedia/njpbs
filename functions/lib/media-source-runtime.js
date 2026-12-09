@@ -20,28 +20,17 @@ const REPLACEMENT_CLEANUP_ROLE = defineString("CMS_VIDEO_REPLACEMENT_CLEANUP_ROL
 const REPLACEMENT_REPLICA_BUCKET = defineString("CMS_VIDEO_REPLACEMENT_REPLICA_BUCKET", { default: "" });
 const REPLACEMENT_DRY_RUN = defineString("CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN", { default: "true" });
 function videoReplacementRuntimeConfig() {
-  const cleanupRoleArn = REPLACEMENT_CLEANUP_ROLE.value(), dryRun = REPLACEMENT_DRY_RUN.value() !== "false";
+  const cleanupRoleArn = REPLACEMENT_CLEANUP_ROLE.value(),
+    dryRun = REPLACEMENT_DRY_RUN.value() !== "false";
   const replicaBucket = REPLACEMENT_REPLICA_BUCKET.value();
   return { cleanupRoleArn, replicaBucket, dryRun, enabled: Boolean(cleanupRoleArn && replicaBucket) && !dryRun };
 }
 const AWS_ARCHIVE_ENABLED = defineString("CMS_MEDIA_AWS_ARCHIVE_ENABLED", { default: "false" });
 const AWS_ARCHIVE_ACCOUNT_ID = defineString("CMS_MEDIA_AWS_ARCHIVE_ACCOUNT_ID", { default: "" });
-const AWS_ARCHIVE_ORIGINALS_BUCKET = defineString(
-  "CMS_MEDIA_AWS_ARCHIVE_ORIGINALS_BUCKET",
-  { default: "" },
-);
-const AWS_ARCHIVE_ORIGINALS_PREFIX = defineString(
-  "CMS_MEDIA_AWS_ARCHIVE_ORIGINALS_PREFIX",
-  { default: "" },
-);
-const AWS_ARCHIVE_WORKING_BUCKET = defineString(
-  "CMS_MEDIA_AWS_ARCHIVE_WORKING_BUCKET",
-  { default: "" },
-);
-const AWS_ARCHIVE_WORKING_PREFIX = defineString(
-  "CMS_MEDIA_AWS_ARCHIVE_WORKING_PREFIX",
-  { default: "" },
-);
+const AWS_ARCHIVE_ORIGINALS_BUCKET = defineString("CMS_MEDIA_AWS_ARCHIVE_ORIGINALS_BUCKET", { default: "" });
+const AWS_ARCHIVE_ORIGINALS_PREFIX = defineString("CMS_MEDIA_AWS_ARCHIVE_ORIGINALS_PREFIX", { default: "" });
+const AWS_ARCHIVE_WORKING_BUCKET = defineString("CMS_MEDIA_AWS_ARCHIVE_WORKING_BUCKET", { default: "" });
+const AWS_ARCHIVE_WORKING_PREFIX = defineString("CMS_MEDIA_AWS_ARCHIVE_WORKING_PREFIX", { default: "" });
 const AWS_ARCHIVE_ROLE_ARN = defineString("CMS_MEDIA_AWS_ARCHIVE_ROLE_ARN", { default: "" });
 
 function runtimeRegistry() {
