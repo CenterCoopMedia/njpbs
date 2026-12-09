@@ -9,14 +9,14 @@ const source = readFileSync(
 
 describe("skip-to-content link", () => {
   it("targets a programmatically focusable main landmark", () => {
-    expect(source).toMatch(/<a class="skip" href="#main">Skip to content<\/a>/);
-    expect(source).toMatch(/<main id="main" tabindex="-1"[^>]*>/);
+    expect(source).toMatch(/<a\s+class="skip"\s+href="#main"\s*>\s*Skip to content\s*<\/a>/);
+    expect(source).toMatch(/<main\s+id="main"\s+tabindex="-1"[^>]*>/);
   });
 });
 
 describe("public footer", () => {
   it("acknowledges Montclair State and the College of Communication and Media", () => {
-    expect(source).toContain(
+    expect(source.replace(/\s+/g, " ")).toContain(
       "NJ PBS is housed at the College of Communication and Media at Montclair State University.",
     );
   });

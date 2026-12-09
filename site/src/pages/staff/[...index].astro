@@ -20,11 +20,13 @@ export async function getStaticPaths() {
   return [{ params: { index: undefined } }];
 }
 
-const cmsEntry = Astro.locals.cmsRender ? renderPage(Astro.locals.cmsRender, "staff") : (await getCollection("cmsPages")).find(
-  (entry) => entry.data.pageId === "staff",
-);
+const cmsEntry = Astro.locals.cmsRender
+  ? renderPage(Astro.locals.cmsRender, "staff")
+  : (await getCollection("cmsPages")).find((entry) => entry.data.pageId === "staff");
 const staff = staffDirectoryEntries(
-  (Astro.locals.cmsRender ? renderAuthors(Astro.locals.cmsRender) : await getCollection("cmsAuthorsPublic")).map((entry) => entry.data),
+  (Astro.locals.cmsRender ? renderAuthors(Astro.locals.cmsRender) : await getCollection("cmsAuthorsPublic")).map(
+    (entry) => entry.data,
+  ),
 );
 const title = cmsEntry?.data.title ?? STAFF_PAGE_HERO_DEFAULTS.title;
 const description = cmsEntry?.data.description ?? STAFF_PAGE_HERO_DEFAULTS.description;
@@ -54,14 +56,23 @@ const noindex = (cmsEntry?.data.noindex ?? false) || staff.length === 0;
   noAnalytics={containsVideo(cmsEntry?.data.blocks)}
   childDirected={cmsEntry?.data.childDirected}
 >
-  {cmsEntry && cmsEntry.data.path !== "/staff/" ? <main><h1>Page moved</h1><p><a href={cmsEntry.data.path}>Continue to the page</a></p></main> : <>
-  <StaffDirectory
-    staff={staff}
-    title={title}
-    description={description}
-    heroBackgroundImage={heroBackgroundImage}
-    heroBackgroundPosition={cmsEntry?.data.heroBackgroundPosition}
-  />
-  {cmsEntry && cmsEntry.data.blocks.length > 0 && <CmsBlocks entry={cmsEntry} readerControls />}
-  </>}
+  {cmsEntry && cmsEntry.data.path !== "/staff/" ? (
+    <main>
+      <h1>Page moved</h1>
+      <p>
+        <a href={cmsEntry.data.path}>Continue to the page</a>
+      </p>
+    </main>
+  ) : (
+    <>
+      <StaffDirectory
+        staff={staff}
+        title={title}
+        description={description}
+        heroBackgroundImage={heroBackgroundImage}
+        heroBackgroundPosition={cmsEntry?.data.heroBackgroundPosition}
+      />
+      {cmsEntry && cmsEntry.data.blocks.length > 0 && <CmsBlocks entry={cmsEntry} readerControls />}
+    </>
+  )}
 </PublicSiteLayout>

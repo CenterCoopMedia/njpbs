@@ -107,7 +107,7 @@ describe("joined record projection and render", () => {
     expect(renderRecordCards(undefined, collected)).toBe(collected);
     for (const file of ["PostPage.astro", "PostBlockList.astro"]) {
       const source = readFileSync(path.join(process.cwd(), "src/components", file), "utf8");
-      expect(source).toContain("renderRecordCards(Astro.locals.cmsRender");
+      expect(source).toMatch(/renderRecordCards\(\s*Astro\.locals\.cmsRender/);
       expect(source.indexOf("renderRecordCards")).toBeLessThan(source.indexOf('getCollection("cmsRecordCards")'));
     }
   });

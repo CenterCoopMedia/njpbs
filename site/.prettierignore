@@ -1,0 +1,16 @@
+# Prettier changes the compiled template output for these files.
+src/components/CinematicHomePage.astro
+src/components/NativeSchedule.astro
+src/components/PostsBrowse.astro
+src/components/PublicSubpage.astro
+src/components/ScheduleDayPanel.astro
+src/components/SiteSearch.astro
+src/components/TransmitterCoverageMap.astro
+src/layouts/Base.astro
+src/pages/events/\[...index\].astro
+src/pages/events/\[...slug\].astro
+src/pages/index.astro
+
+# The Astro ESLint parser cannot read these templates after formatting.
+src/components/GuideSearch.astro
+src/pages/_design-system-public-specimens.astro

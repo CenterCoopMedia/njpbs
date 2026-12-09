@@ -14,43 +14,68 @@ interface Props {
 const { entry } = Astro.props as Props;
 const program = entry.data;
 const context = Astro.locals.cmsRender?.content;
-const prepared = context?.kind === "public-record-family"
-  ? context.programKeyArt ?? context.programImageDescriptors?.programs.find(record => record.programId === program.programId)?.content : undefined;
+const prepared =
+  context?.kind === "public-record-family"
+    ? (context.programKeyArt ??
+      context.programImageDescriptors?.programs.find((record) => record.programId === program.programId)?.content)
+    : undefined;
 const art = isIncorrectProgramArtwork(program.path, program.keyArt)
   ? null
-  : prepared ?? (program.keyArt ? await resolveCmsResponsiveImage(program.keyArt, "content", getImage) : null);
+  : (prepared ?? (program.keyArt ? await resolveCmsResponsiveImage(program.keyArt, "content", getImage) : null));
 const artLoading = createPageImageLoading()(art, "lcp");
 ---
 
 <article class="program">
   <header class="program__head">
     <p class="program__eyebrow">NJ PBS program</p>
-    <h1 data-pagefind-filter="show" data-pagefind-meta="title">{program.title}</h1>
+    <h1 data-pagefind-filter="show" data-pagefind-meta="title">
+      {program.title}
+    </h1>
     <ul class="program__facts">
-      {program.genre && <li class="program__fact" data-pagefind-filter="genre">{program.genre}</li>}
-      {program.memberOnly && (
-        <li class="program__fact program__fact--member">Passport members</li>
+      {program.genre && (
+        <li class="program__fact" data-pagefind-filter="genre">
+          {program.genre}
+        </li>
       )}
+      {program.memberOnly && <li class="program__fact program__fact--member">Passport members</li>}
     </ul>
   </header>
 
-  {art && <picture class="program__art">
-    {art.sources?.map((source) => <source type={source.type} srcset={source.srcset} sizes={art.sizes} />)}
-    <img src={art.url} srcset={art.srcset} sizes={art.sizes} width={art.width} height={art.height} alt={program.keyArtDecorative ? "" : program.keyArtAlt} {...artLoading} />
-  </picture>}
+  {art && (
+    <picture class="program__art">
+      {art.sources?.map((source) => (
+        <source type={source.type} srcset={source.srcset} sizes={art.sizes} />
+      ))}
+      <img
+        src={art.url}
+        srcset={art.srcset}
+        sizes={art.sizes}
+        width={art.width}
+        height={art.height}
+        alt={program.keyArtDecorative ? "" : program.keyArtAlt}
+        {...artLoading}
+      />
+    </picture>
+  )}
 
   <div class="program__body" set:html={renderRichText(program.description)} />
 
   <footer class="program__watch">
     <h2>Where to watch</h2>
     <p>
-      Watch NJ PBS live on the broadcast channel or stream the livestream online.
-      Full episodes and specials are on the NJ PBS video portal.
+      Watch NJ PBS live on the broadcast channel or stream the livestream online. Full episodes and specials are on the
+      NJ PBS video portal.
     </p>
     <div class="program__actions">
-      <a class="btn btn--primary" href={program.watchUrl ?? "https://watch.njpbs.org/"}>Watch {program.watchUrl ? "this program" : "on demand"}</a>
-      <a class="btn btn--ghost" href="/live/">Watch live</a>
-      <a class="btn btn--ghost" href="/schedule/">See the schedule</a>
+      <a class="btn btn--primary" href={program.watchUrl ?? "https://watch.njpbs.org/"}>
+        Watch {program.watchUrl ? "this program" : "on demand"}
+      </a>
+      <a class="btn btn--ghost" href="/live/">
+        Watch live
+      </a>
+      <a class="btn btn--ghost" href="/schedule/">
+        See the schedule
+      </a>
     </div>
     {program.memberOnly && (
       <p class="program__member-note">
@@ -114,8 +139,15 @@ const artLoading = createPageImageLoading()(art, "lcp");
   /* Plain flow, not a grid. The synopsis arrives from renderRichText as bare
      paragraphs, so a grid gap here would stack on top of their own margins and
      double-space every break. */
-  .program__art { display: block; margin-top: 2rem; }
-  .program__art img { display: block; width: 100%; height: auto; }
+  .program__art {
+    display: block;
+    margin-top: 2rem;
+  }
+  .program__art img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
 
   .program__body {
     margin-top: clamp(1.75rem, 4vw, 2.5rem);

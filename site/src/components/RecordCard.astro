@@ -5,7 +5,10 @@ import EventCard from "./record-cards/EventCard.astro";
 import SponsorCard from "./record-cards/SponsorCard.astro";
 import NewsletterCard from "./record-cards/NewsletterCard.astro";
 
-interface Props { card: RecordCardPayload; headingLevel: number }
+interface Props {
+  card: RecordCardPayload;
+  headingLevel: number;
+}
 const { card, headingLevel } = Astro.props;
 export const recordCardRenderers = {
   program: ProgramCard,
@@ -15,4 +18,5 @@ export const recordCardRenderers = {
 } as const;
 const Renderer = recordCardRenderers[card.kind];
 ---
+
 <Renderer card={card} headingLevel={headingLevel} />

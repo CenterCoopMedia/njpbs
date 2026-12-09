@@ -69,11 +69,11 @@ const SURFACE_BINDINGS: Record<PbsFreeSurface, { source: string; landmarks: RegE
   editorialContent: {
     source: shell,
     landmarks: [
-      /<main id="main"[^>]*>/,
-      /<main id="main"[^>]*>\s*<Fragment set:html=\{publicPageContent\}\s*\/>/,
+      /<main\s+id="main"[^>]*>/,
+      /<main\s+id="main"[^>]*>\s*<Fragment\s+set:html=\{publicPageContent\}\s*\/>/,
       /const pageContent = await Astro\.slots\.render\("default"\);/,
       /const deferredPageContent = isKidsRoute \? pageContent : deferYoutubeEmbeds\(pageContent\);/,
-      /const publicPageContent = isKidsRoute \|\| isLiveRoute \|\| blocksUnderwriting\(pageContent, underwritingNonce\)\s*\? withoutUnderwriting\(deferredPageContent, underwritingNonce\) : deferredPageContent;/,
+      /const publicPageContent =\s*isKidsRoute\s*\|\|\s*isLiveRoute\s*\|\|\s*blocksUnderwriting\(pageContent, underwritingNonce\)\s*\?\s*withoutUnderwriting\(deferredPageContent, underwritingNonce\)\s*:\s*deferredPageContent;/,
     ],
   },
   giveLandingPage: {

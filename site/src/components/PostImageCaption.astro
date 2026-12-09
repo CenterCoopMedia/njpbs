@@ -8,10 +8,17 @@ const caption = Astro.props.caption?.trim() ? Astro.props.caption : "";
 const credit = Astro.props.credit?.trim();
 ---
 
-{(caption || credit) && <figcaption class="post-image-caption">{caption}{credit && <span class="post-image-credit">{credit}</span>}</figcaption>}
+{(caption || credit) && (
+  <figcaption class="post-image-caption">
+    {caption}
+    {credit && <span class="post-image-credit">{credit}</span>}
+  </figcaption>
+)}
 
 <style>
-  .post-image-credit { display: block; }
+  .post-image-credit {
+    display: block;
+  }
   .post-image-caption {
     margin: 0;
     padding: 0.75rem 0;

@@ -10,28 +10,26 @@ const { nav, current } = Astro.props;
 ---
 
 <nav aria-label="Wiki sections">
-  {
-    nav.map((group) => (
-      <div class="wiki-nav__group">
-        <a class="wiki-nav__head" href={`/wiki/#${group.section.dir}`}>
-          {group.section.label}
-        </a>
-        <ul>
-          {group.pages.map((p) => (
-            <li>
-              <a
-                href={p.path}
-                class={p.slug === current ? "is-current" : ""}
-                aria-current={p.slug === current ? "page" : undefined}
-              >
-                {p.title}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ))
-  }
+  {nav.map((group) => (
+    <div class="wiki-nav__group">
+      <a class="wiki-nav__head" href={`/wiki/#${group.section.dir}`}>
+        {group.section.label}
+      </a>
+      <ul>
+        {group.pages.map((p) => (
+          <li>
+            <a
+              href={p.path}
+              class={p.slug === current ? "is-current" : ""}
+              aria-current={p.slug === current ? "page" : undefined}
+            >
+              {p.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ))}
 </nav>
 
 <style>

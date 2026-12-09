@@ -20,11 +20,7 @@ import ApEmbedControls from "../components/ApEmbedControls.astro";
 import DeferredYoutubeEmbeds from "../components/DeferredYoutubeEmbeds.astro";
 import type { BoardwalkEditTarget } from "../../../packages/content-core/src/boardwalk-edit";
 import { PUBLIC_PAGES } from "../../../packages/content-core/src/public-pages";
-import {
-  breadcrumbJsonLd,
-  jsonLdHtml,
-  organizationJsonLd,
-} from "../lib/structured-data";
+import { breadcrumbJsonLd, jsonLdHtml, organizationJsonLd } from "../lib/structured-data";
 import { getCollection, getEntry } from "astro:content";
 import { donateUrl } from "../data/launch-fallback";
 import { resolveSiteNavigation } from "../../../packages/content-core/src/site-navigation";
@@ -51,9 +47,7 @@ import { isChildDirectedPage } from "../lib/analytics-page-policy";
 import { blocksUnderwriting, withoutUnderwriting } from "../lib/underwriting-page";
 import { hasVideoPlayer } from "../../../packages/content-core/src/video-page";
 import AnalyticsConsent from "../components/AnalyticsConsent.astro";
-import {
-  isGa4MeasurementId,
-} from "../lib/analytics-consent";
+import { isGa4MeasurementId } from "../lib/analytics-consent";
 // Boot-time console capture for the report dialog. Emitted as an inline script in
 // the document head (via Base's "head" slot) so it records console output from
 // the earliest page scripts — which run before the footer island mounts — and the
@@ -131,14 +125,26 @@ const {
   editTarget,
 } = Astro.props;
 const path = Astro.url.pathname;
-const builtinEditPage = PUBLIC_PAGES.find(page => page.path === (canonicalPath ?? path) ||
-  ("aliases" in page && page.aliases.some(alias => alias === (canonicalPath ?? path))));
-const resolvedEditTarget = editTarget ?? (builtinEditPage ? {
-  type: builtinEditPage.id === "home" ? "home" as const : "page" as const, id: builtinEditPage.id,
-} : undefined);
+const builtinEditPage = PUBLIC_PAGES.find(
+  (page) =>
+    page.path === (canonicalPath ?? path) ||
+    ("aliases" in page && page.aliases.some((alias) => alias === (canonicalPath ?? path))),
+);
+const resolvedEditTarget =
+  editTarget ??
+  (builtinEditPage
+    ? {
+        type: builtinEditPage.id === "home" ? ("home" as const) : ("page" as const),
+        id: builtinEditPage.id,
+      }
+    : undefined);
 const pathSegments = path.split("/").filter(Boolean);
-const isKidsRoute = isChildDirectedPage({ path, canonicalPath, childDirected,
-  pageId: resolvedEditTarget?.type === "page" ? resolvedEditTarget.id : undefined });
+const isKidsRoute = isChildDirectedPage({
+  path,
+  canonicalPath,
+  childDirected,
+  pageId: resolvedEditTarget?.type === "page" ? resolvedEditTarget.id : undefined,
+});
 // Set the shared policy before rendering child slots, including their picker.
 Astro.locals.readerTextSizeDisabled = isKidsRoute;
 const underwritingNonce = crypto.randomUUID();
@@ -148,23 +154,18 @@ const deferredPageContent = isKidsRoute ? pageContent : deferYoutubeEmbeds(pageC
 const isLiveRoute = pathSegments.at(-1) === "live";
 const isVideoRoute = isLiveRoute || hasVideoPlayer(pageContent);
 // Video, children's and Custom HTML pages carry no underwriting; see underwriting-page.ts.
-const publicPageContent = isKidsRoute || isLiveRoute || blocksUnderwriting(pageContent, underwritingNonce)
-  ? withoutUnderwriting(deferredPageContent, underwritingNonce) : deferredPageContent;
+const publicPageContent =
+  isKidsRoute || isLiveRoute || blocksUnderwriting(pageContent, underwritingNonce)
+    ? withoutUnderwriting(deferredPageContent, underwritingNonce)
+    : deferredPageContent;
 const isDevelopment = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 const ga4MeasurementId = isDevelopment ? undefined : process.env.PUBLIC_GA4_MEASUREMENT_ID?.trim();
-const analyticsRequired =
-  !isDevelopment && (process.env.PUBLIC_GA4_REQUIRED === "1" || process.env.WORKERS_CI === "1");
+const analyticsRequired = !isDevelopment && (process.env.PUBLIC_GA4_REQUIRED === "1" || process.env.WORKERS_CI === "1");
 if (analyticsRequired && !isGa4MeasurementId(ga4MeasurementId)) {
-  throw new Error(
-    "PUBLIC_GA4_MEASUREMENT_ID must contain a GA4 G- measurement ID for this deployment.",
-  );
+  throw new Error("PUBLIC_GA4_MEASUREMENT_ID must contain a GA4 G- measurement ID for this deployment.");
 }
 const analyticsEnabled =
-  !preview &&
-  !isKidsRoute &&
-  !isVideoRoute &&
-  !noAnalytics &&
-  isGa4MeasurementId(ga4MeasurementId);
+  !preview && !isKidsRoute && !isVideoRoute && !noAnalytics && isGa4MeasurementId(ga4MeasurementId);
 const mailchimpConnectedSiteEnabled = analyticsEnabled && !noindex;
 const wisepopsEnabled = analyticsEnabled && !noindex && !metaRefreshTo;
 const pageHref = (publicSlug: string) => `/${publicSlug}/`;
@@ -172,12 +173,10 @@ const homeHref = "/";
 const donateHref = donateUrl;
 const searchHref = language === "es" ? "/es/search/" : pageHref("search");
 const accountHref = pageHref("account");
-const isActive = (href: string) =>
-  href.startsWith("/") && (path === href || path === href.replace(/\/$/, ""));
+const isActive = (href: string) => href.startsWith("/") && (path === href || path === href.replace(/\/$/, ""));
 // Navigation links carry the resolver's opensInNewTab; only the fixed legal
 // links use this local rule.
-const opensInNewTab = (link: LayoutLink) =>
-  link.external === true && /^https?:\/\//i.test(link.href);
+const opensInNewTab = (link: LayoutLink) => link.external === true && /^https?:\/\//i.test(link.href);
 
 // Structured data (issue #222), indexed public pages only: the Organization
 // entity on the homepage, a home-to-page breadcrumb trail everywhere else.
@@ -200,7 +199,9 @@ const storedNavigation = cmsRender
   ? cmsRender.content.settings.find((setting) => setting.settingId === "site-navigation")
   : (await getEntry("cmsSiteNavigation", "site-navigation"))?.data;
 const publishedPages = cmsRender
-  ? cmsRender.content.kind === "private-preview" ? cmsRender.content.pages : cmsRender.content.navigationPages
+  ? cmsRender.content.kind === "private-preview"
+    ? cmsRender.content.pages
+    : cmsRender.content.navigationPages
   : (await getCollection("cmsPages")).map((entry) => entry.data);
 const publishedPagePaths = new Map(publishedPages.map((page) => [page.pageId, page.path]));
 const publishedPaths = new Set(publishedPagePaths.values());
@@ -272,21 +273,17 @@ const legalLinks: LayoutLink[] = [
       meant to observe. */}
   <script is:inline slot="head" set:html={EARLY_CONSOLE_CAPTURE_SNIPPET} />
   {isKidsRoute && <meta slot="head" name="njpbs-child-directed" content="true" data-child-directed />}
-  {mailchimpConnectedSiteEnabled && (
-    <script id="mcjs" is:inline slot="head" set:html={MAILCHIMP_CONSENT_SNIPPET} />
-  )}
+  {mailchimpConnectedSiteEnabled && <script id="mcjs" is:inline slot="head" set:html={MAILCHIMP_CONSENT_SNIPPET} />}
   {analyticsEnabled && (
     <script id="analytics-consent-default" is:inline slot="head" set:html={ANALYTICS_DEFAULT_SNIPPET} />
   )}
-  {metaRefreshTo && (
-    <meta slot="head" http-equiv="refresh" content={`0; url=${metaRefreshTo}`} />
-  )}
+  {metaRefreshTo && <meta slot="head" http-equiv="refresh" content={`0; url=${metaRefreshTo}`} />}
 
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main">
+    Skip to content
+  </a>
 
-  {structuredData && (
-    <script is:inline type="application/ld+json" set:html={jsonLdHtml(structuredData)} />
-  )}
+  {structuredData && <script is:inline type="application/ld+json" set:html={jsonLdHtml(structuredData)} />}
 
   {preview && (
     <p class="preview-ribbon" role="note">
@@ -294,41 +291,43 @@ const legalLinks: LayoutLink[] = [
     </p>
   )}
 
-  {resolvedEditTarget && !pathSegments.includes("kids") && !metaRefreshTo && <BoardwalkEdit target={resolvedEditTarget} />}
+  {resolvedEditTarget && !pathSegments.includes("kids") && !metaRefreshTo && (
+    <BoardwalkEdit target={resolvedEditTarget} />
+  )}
 
   <header class="site-head" lang={language === "es" ? "en" : undefined}>
     <div class="head-inner">
       <a class="brand" href={homeHref} aria-label="NJ PBS home">
         <img src="/brand/njpbs-horizontal-white.svg" alt="NJ PBS" width="146" height="40" />
       </a>
-      <button
-        class="nav-toggle"
-        type="button"
-        aria-expanded="false"
-        aria-controls="primary-nav"
-        aria-label="Menu"
-      >
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Menu">
         <span class="nav-toggle__bars" aria-hidden="true"></span>
       </button>
       <nav class="primary" id="primary-nav" aria-label="Primary">
         <ul>
-          {
-            primaryNav.map((n) => (
-              <li>
-                <a
-                  href={n.href}
-                  class={isActive(n.href) ? "active" : ""}
-                  aria-current={isActive(n.href) ? "page" : undefined}
-                  {...(n.opensInNewTab ? { rel: "noopener", target: "_blank" } : {})}
-                >
-                  {n.label}
-                  {n.opensInNewTab && <span class="sr-only"> (opens in new tab)</span>}
-                </a>
-              </li>
-            ))
-          }
-          <li class="primary__util"><a href={searchHref} aria-current={isActive(searchHref) ? "page" : undefined}>Search</a></li>
-          {preview && <li class="primary__util"><a href={accountHref}>Sign in</a></li>}
+          {primaryNav.map((n) => (
+            <li>
+              <a
+                href={n.href}
+                class={isActive(n.href) ? "active" : ""}
+                aria-current={isActive(n.href) ? "page" : undefined}
+                {...(n.opensInNewTab ? { rel: "noopener", target: "_blank" } : {})}
+              >
+                {n.label}
+                {n.opensInNewTab && <span class="sr-only"> (opens in new tab)</span>}
+              </a>
+            </li>
+          ))}
+          <li class="primary__util">
+            <a href={searchHref} aria-current={isActive(searchHref) ? "page" : undefined}>
+              Search
+            </a>
+          </li>
+          {preview && (
+            <li class="primary__util">
+              <a href={accountHref}>Sign in</a>
+            </li>
+          )}
           {showNewsletter && (
             <li class="primary__util">
               <a
@@ -344,8 +343,14 @@ const legalLinks: LayoutLink[] = [
         </ul>
       </nav>
       <div class="utility">
-        <a class="util-icon" href={searchHref} aria-current={isActive(searchHref) ? "page" : undefined}>Search</a>
-        {preview && <a class="util-icon" href={accountHref}>Sign in</a>}
+        <a class="util-icon" href={searchHref} aria-current={isActive(searchHref) ? "page" : undefined}>
+          Search
+        </a>
+        {preview && (
+          <a class="util-icon" href={accountHref}>
+            Sign in
+          </a>
+        )}
         {showNewsletter && (
           <a
             class="newsletter"
@@ -356,19 +361,9 @@ const legalLinks: LayoutLink[] = [
             {newsletter.opensInNewTab && <span class="sr-only"> (opens in new tab)</span>}
           </a>
         )}
-        <a
-          class="donate"
-          href={donateHref}
-          rel="noopener"
-          target="_blank"
-        >
+        <a class="donate" href={donateHref} rel="noopener" target="_blank">
           {/* The decorative heart keeps the donation action recognizable. */}
-          <svg
-            class="donate__heart"
-            viewBox="0 0 22 18"
-            aria-hidden="true"
-            focusable="false"
-          >
+          <svg class="donate__heart" viewBox="0 0 22 18" aria-hidden="true" focusable="false">
             <path
               fill="currentColor"
               d="M21.765 5.812C21.765 2.596 19.169 0 15.977 0a5.77 5.77 0 0 0-4.597 2.276A5.77 5.77 0 0 0 6.784 0C3.592 0 .995 2.607.995 5.812c0 1.678.703 3.184 1.83 4.242l6.96 7.234s1.542 1.602 3.138 0l6.98-7.202a5.82 5.82 0 0 0 1.862-4.274"
@@ -486,62 +481,64 @@ const legalLinks: LayoutLink[] = [
   */}
   {!hasNjDecidesPageHeading && <PublicElectionBanner canonicalPath={canonicalPath ?? path} />}
 
-  <main id="main" tabindex="-1" data-pagefind-body={searchable ? true : undefined} data-meaning-search-source={meaningSearchSource}>
+  <main
+    id="main"
+    tabindex="-1"
+    data-pagefind-body={searchable ? true : undefined}
+    data-meaning-search-source={meaningSearchSource}
+  >
     <Fragment set:html={publicPageContent} />
   </main>
 
-  {analyticsEnabled && <AnalyticsConsent measurementId={ga4MeasurementId} activeCampaign={!noindex && !metaRefreshTo} />}
+  {analyticsEnabled && (
+    <AnalyticsConsent measurementId={ga4MeasurementId} activeCampaign={!noindex && !metaRefreshTo} />
+  )}
 
   <footer class="site-foot" lang={language === "es" ? "en" : undefined}>
     <div class="foot-cols">
-      {
-        footerCols.map((col) => (
-          <nav aria-label={col.heading}>
-            <h2>{col.heading}</h2>
-            <ul>
-              {col.links.map((l) => (
-                <li>
-                  <a
-                    href={l.href}
-                    {...(l.opensInNewTab ? { rel: "noopener", target: "_blank" } : {})}
-                  >
-                    {l.label}
-                    {l.opensInNewTab && <span class="sr-only"> (opens in new tab)</span>}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        ))
-      }
+      {footerCols.map((col) => (
+        <nav aria-label={col.heading}>
+          <h2>{col.heading}</h2>
+          <ul>
+            {col.links.map((l) => (
+              <li>
+                <a href={l.href} {...(l.opensInNewTab ? { rel: "noopener", target: "_blank" } : {})}>
+                  {l.label}
+                  {l.opensInNewTab && <span class="sr-only"> (opens in new tab)</span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ))}
     </div>
 
     <div class="foot-fcc" aria-label="FCC public inspection files">
       <span>FCC public inspection file:</span>
       <ul>
-        <li><a href={pageHref("public-file")}>Public file</a></li>
-        {
-          fccStations.map((s) => (
-            <li><a href={s.href} rel="noopener" target="_blank">{s.call}<span class="sr-only"> (opens in new tab)</span></a></li>
-          ))
-        }
+        <li>
+          <a href={pageHref("public-file")}>Public file</a>
+        </li>
+        {fccStations.map((s) => (
+          <li>
+            <a href={s.href} rel="noopener" target="_blank">
+              {s.call}
+              <span class="sr-only"> (opens in new tab)</span>
+            </a>
+          </li>
+        ))}
       </ul>
     </div>
 
     <ul class="foot-legal">
-      {
-        legalLinks.map((l) => (
-          <li>
-            <a
-              href={l.href}
-              {...(opensInNewTab(l) ? { rel: "noopener", target: "_blank" } : {})}
-            >
-              {l.label}
-              {opensInNewTab(l) && <span class="sr-only"> (opens in new tab)</span>}
-            </a>
-          </li>
-        ))
-      }
+      {legalLinks.map((l) => (
+        <li>
+          <a href={l.href} {...(opensInNewTab(l) ? { rel: "noopener", target: "_blank" } : {})}>
+            {l.label}
+            {opensInNewTab(l) && <span class="sr-only"> (opens in new tab)</span>}
+          </a>
+        </li>
+      ))}
       <li>
         <a
           href="mailto:njpbs@montclair.edu?subject=Website%20problem%20report"
@@ -568,8 +565,8 @@ const legalLinks: LayoutLink[] = [
         <span>Montclair, NJ 07043</span>
       </address>
       <p>
-        NJ PBS — New Jersey's PBS member stations (WNJS, WNJN, WNJT, WNJB).
-        NJ PBS is housed at the College of Communication and Media at Montclair State University.
+        NJ PBS — New Jersey's PBS member stations (WNJS, WNJN, WNJT, WNJB). NJ PBS is housed at the College of
+        Communication and Media at Montclair State University.
         {/* TODO: confirm the legal copyright entity before changing the footer
             copyright name. */}
         <br />© 2026 NJ PBS. All rights reserved.
@@ -578,7 +575,6 @@ const legalLinks: LayoutLink[] = [
 
     <ReportProblem />
   </footer>
-
 
   <script is:inline>
     (function () {
@@ -615,27 +611,37 @@ const legalLinks: LayoutLink[] = [
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Light.woff2") format("woff2");
-      font-weight: 300; font-style: normal; font-display: optional;
+      font-weight: 300;
+      font-style: normal;
+      font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans.woff2") format("woff2");
-      font-weight: 400; font-style: normal; font-display: optional;
+      font-weight: 400;
+      font-style: normal;
+      font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Medium.woff2") format("woff2");
-      font-weight: 500; font-style: normal; font-display: optional;
+      font-weight: 500;
+      font-style: normal;
+      font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Bold.woff2") format("woff2");
-      font-weight: 700; font-style: normal; font-display: optional;
+      font-weight: 700;
+      font-style: normal;
+      font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Black.woff2") format("woff2");
-      font-weight: 900; font-style: normal; font-display: optional;
+      font-weight: 900;
+      font-style: normal;
+      font-display: optional;
     }
 
     html {
@@ -655,8 +661,17 @@ const legalLinks: LayoutLink[] = [
       background-attachment: fixed;
       line-height: 1.6;
     }
-    h1, h2, h3 { font-weight: 700; line-height: 1.15; letter-spacing: 0; }
-    ::selection { background: var(--color-brand); color: var(--color-text-on-brand); }
+    h1,
+    h2,
+    h3 {
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+    ::selection {
+      background: var(--color-brand);
+      color: var(--color-text-on-brand);
+    }
 
     /* Low-bandwidth downgrades — keyed off html[data-saver], set pre-paint by the
        Base.astro head script (Save-Data / 2g / prefers-reduced-data). Only the
@@ -665,7 +680,11 @@ const legalLinks: LayoutLink[] = [
       /* Drop "PBS Sans" from the stack so no glyph ever references it and the
          118 KB woff2 set is never fetched. The system stack carries this path;
          every element inherits family from body, so this one override is enough. */
-      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-family:
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
     }
     html[data-saver] .site-head {
       /* backdrop blur forces a full-width GPU compositing pass that's expensive
@@ -730,11 +749,18 @@ const legalLinks: LayoutLink[] = [
   </style>
 
   <style>
-    .skip { position: absolute; left: -999px; }
+    .skip {
+      position: absolute;
+      left: -999px;
+    }
     .skip:focus {
       --color-focus-ring: var(--color-focus-ring-on-light);
-      left: 0.5rem; top: 0.5rem; z-index: 30;
-      background: var(--color-paper); color: var(--color-black); padding: 0.5rem 0.75rem;
+      left: 0.5rem;
+      top: 0.5rem;
+      z-index: 30;
+      background: var(--color-paper);
+      color: var(--color-black);
+      padding: 0.5rem 0.75rem;
     }
 
     /* Header — translucent, sticky, frosted (Apple TV register) */
@@ -756,8 +782,17 @@ const legalLinks: LayoutLink[] = [
       margin: 0 auto;
       padding: 0.85rem 1.5rem;
     }
-    .brand { flex: none; display: inline-flex; align-items: center; min-height: var(--target-comfortable); }
-    .brand img { display: block; height: 40px; width: auto; }
+    .brand {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--target-comfortable);
+    }
+    .brand img {
+      display: block;
+      height: 40px;
+      width: auto;
+    }
 
     /* Hamburger — only shown below the collapse breakpoint */
     .nav-toggle {
@@ -777,7 +812,9 @@ const legalLinks: LayoutLink[] = [
       font-size: 0.9rem;
       cursor: pointer;
     }
-    .nav-toggle:hover { background: rgba(255, 255, 255, 0.12); }
+    .nav-toggle:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
     .nav-toggle:focus-visible {
       outline: var(--focus-outline);
       outline-offset: var(--focus-offset);
@@ -792,14 +829,27 @@ const legalLinks: LayoutLink[] = [
       background: currentColor;
       border-radius: 2px;
     }
-    .nav-toggle__bars { position: relative; flex: none; }
-    .nav-toggle__bars::before { position: absolute; top: -6px; }
-    .nav-toggle__bars::after { position: absolute; top: 6px; }
+    .nav-toggle__bars {
+      position: relative;
+      flex: none;
+    }
+    .nav-toggle__bars::before {
+      position: absolute;
+      top: -6px;
+    }
+    .nav-toggle__bars::after {
+      position: absolute;
+      top: 6px;
+    }
 
     /* "Search" / "Sign in" links folded into the collapsed nav panel */
-    .primary__util { display: none; }
+    .primary__util {
+      display: none;
+    }
 
-    .primary { flex: 1 1 auto; }
+    .primary {
+      flex: 1 1 auto;
+    }
     .primary ul {
       display: flex;
       flex-direction: row;
@@ -809,7 +859,9 @@ const legalLinks: LayoutLink[] = [
       margin: 0;
       padding: 0;
     }
-    .primary a { white-space: nowrap; }
+    .primary a {
+      white-space: nowrap;
+    }
     .primary a:not(.newsletter) {
       display: inline-flex;
       align-items: center;
@@ -825,7 +877,9 @@ const legalLinks: LayoutLink[] = [
       border-bottom: 2px solid transparent; /* bottom underline = active, never top/left */
       transition: color var(--motion-duration-fast) var(--motion-ease-standard);
     }
-    .primary a:not(.newsletter):hover { color: var(--text); }
+    .primary a:not(.newsletter):hover {
+      color: var(--text);
+    }
     .primary a.active {
       color: var(--color-text-on-surface);
       font-weight: 700;
@@ -848,7 +902,9 @@ const legalLinks: LayoutLink[] = [
       color: var(--text-dim);
       text-decoration: none;
     }
-    .util-icon:hover { color: var(--text); }
+    .util-icon:hover {
+      color: var(--text);
+    }
 
     /* Opaque light surfaces keep these actions clear over the frosted header. */
     .newsletter,
@@ -890,7 +946,9 @@ const legalLinks: LayoutLink[] = [
       color: var(--pbs-blue);
     }
 
-    main { display: block; }
+    main {
+      display: block;
+    }
 
     /* Footer */
     .site-foot {
@@ -900,7 +958,10 @@ const legalLinks: LayoutLink[] = [
       padding-bottom: max(4rem, calc(env(safe-area-inset-bottom) + 2.5rem));
       border-top: 1px solid var(--line);
     }
-    .site-foot a { color: var(--text-dim); text-decoration: none; }
+    .site-foot a {
+      color: var(--text-dim);
+      text-decoration: none;
+    }
     .site-foot a:hover,
     .site-foot a:focus-visible {
       color: var(--color-text-on-surface);
@@ -914,9 +975,20 @@ const legalLinks: LayoutLink[] = [
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
       gap: 1.1rem 2rem;
     }
-    .foot-cols h2 { font-size: 0.95rem; color: var(--color-text-on-surface); margin: 0 0 0.55rem; }
-    .foot-cols ul { list-style: none; margin: 0; padding: 0; font-size: 0.88rem; }
-    .foot-cols li { margin: 0; }
+    .foot-cols h2 {
+      font-size: 0.95rem;
+      color: var(--color-text-on-surface);
+      margin: 0 0 0.55rem;
+    }
+    .foot-cols ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-size: 0.88rem;
+    }
+    .foot-cols li {
+      margin: 0;
+    }
     .foot-cols li a {
       display: inline-flex;
       align-items: center;
@@ -939,7 +1011,9 @@ const legalLinks: LayoutLink[] = [
       -webkit-overflow-scrolling: touch;
       font-size: 0.85rem;
     }
-    .foot-fcc > span { white-space: nowrap; }
+    .foot-fcc > span {
+      white-space: nowrap;
+    }
     .foot-fcc ul {
       display: flex;
       flex-wrap: nowrap;
@@ -990,7 +1064,9 @@ const legalLinks: LayoutLink[] = [
       white-space: nowrap;
     }
     .motion-toggle:hover,
-    .motion-toggle:focus-visible { color: var(--color-text-on-surface); }
+    .motion-toggle:focus-visible {
+      color: var(--color-text-on-surface);
+    }
     .motion-toggle__switch {
       position: relative;
       flex: none;
@@ -1009,7 +1085,9 @@ const legalLinks: LayoutLink[] = [
       border-radius: 50%;
       background: var(--color-text-on-surface);
     }
-    .motion-toggle[aria-pressed="true"] { color: var(--color-text-on-surface); }
+    .motion-toggle[aria-pressed="true"] {
+      color: var(--color-text-on-surface);
+    }
     .motion-toggle[aria-pressed="true"] .motion-toggle__switch {
       background: var(--pbs-blue-bright);
     }
@@ -1051,13 +1129,28 @@ const legalLinks: LayoutLink[] = [
       line-height: 1.45;
       color: var(--color-footer-quiet);
     }
-    .foot-brand img { flex: none; width: 112px; height: auto; opacity: 0.95; }
-    .foot-address { flex: none; margin: 0; font-style: normal; }
-    .foot-address span { display: block; }
-    .foot-brand p { margin: 0; }
+    .foot-brand img {
+      flex: none;
+      width: 112px;
+      height: auto;
+      opacity: 0.95;
+    }
+    .foot-address {
+      flex: none;
+      margin: 0;
+      font-style: normal;
+    }
+    .foot-address span {
+      display: block;
+    }
+    .foot-brand p {
+      margin: 0;
+    }
 
     @media (max-width: 520px) {
-      .foot-motion { width: 100%; }
+      .foot-motion {
+        width: 100%;
+      }
       .motion-toggle {
         width: 100%;
         padding-inline: 0.75rem;
@@ -1070,7 +1163,9 @@ const legalLinks: LayoutLink[] = [
         flex-direction: column;
         overflow-x: visible;
       }
-      .foot-fcc > span { white-space: normal; }
+      .foot-fcc > span {
+        white-space: normal;
+      }
       .foot-fcc ul {
         flex-wrap: wrap;
         gap: 0.15rem 0.65rem;
@@ -1082,28 +1177,45 @@ const legalLinks: LayoutLink[] = [
       }
     }
 
-    a:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
+    a:focus-visible {
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-offset);
+    }
 
     /* Keep the inline navigation intact through narrower desktop widths. Font-relative
        breakpoints also move the disclosure wider when a reader enlarges text. */
     @media (80em <= width <= 86.1875em) {
-      .head-inner { gap: 1.25rem; }
-      .primary ul { gap: 0.8rem; }
+      .head-inner {
+        gap: 1.25rem;
+      }
+      .primary ul {
+        gap: 0.8rem;
+      }
     }
 
     /* Collapse with a small cross-browser fit margin below 1280px, moving the
        nav behind a hamburger disclosure. Brand + menu button + Donate stay. */
     @media (width < 80em) {
-      .nav-toggle { display: inline-flex; }
+      .nav-toggle {
+        display: inline-flex;
+      }
       .utility .util-icon,
-      .utility .newsletter { display: none; }
+      .utility .newsletter {
+        display: none;
+      }
 
       /* Reclaim vertical space on phones. Tighten the header padding and shrink
          the wordmark a touch. */
-      .head-inner { flex-wrap: wrap; padding: 0.55rem 1.25rem; gap: 1rem; }
+      .head-inner {
+        flex-wrap: wrap;
+        padding: 0.55rem 1.25rem;
+        gap: 1rem;
+      }
       /* Shrink the wordmark for the tighter bar; the brand link keeps its 44px
          tap target (the 44px toggle/Donate already set the row height). */
-      .brand img { height: 34px; }
+      .brand img {
+        height: 34px;
+      }
 
       .primary {
         position: absolute;
@@ -1137,8 +1249,13 @@ const legalLinks: LayoutLink[] = [
         margin: 0 auto;
         padding: 0.5rem 1.5rem 1rem;
       }
-      .primary li { width: 100%; }
-      .primary a { white-space: normal; overflow-wrap: anywhere; }
+      .primary li {
+        width: 100%;
+      }
+      .primary a {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
       .primary a:not(.newsletter) {
         width: 100%;
         min-height: 48px;
@@ -1146,18 +1263,32 @@ const legalLinks: LayoutLink[] = [
         font-size: 1rem;
         border-bottom: 1px solid var(--line);
       }
-      .primary .newsletter { width: 100%; min-height: 48px; font-size: 1rem; }
-      .primary a.active { border-bottom-color: var(--pbs-blue-bright); }
-      .primary__util { display: block; }
-      .site-head { position: sticky; }
+      .primary .newsletter {
+        width: 100%;
+        min-height: 48px;
+        font-size: 1rem;
+      }
+      .primary a.active {
+        border-bottom-color: var(--pbs-blue-bright);
+      }
+      .primary__util {
+        display: block;
+      }
+      .site-head {
+        position: sticky;
+      }
     }
 
     /* Desktop fit fallback. The header script sets data-nav-collapsed when the
        header links do not fit on one row at 80em or wider. The header then uses
        the same menu button and panel as the narrow layout. */
-    .site-head[data-nav-collapsed] .nav-toggle { display: inline-flex; }
+    .site-head[data-nav-collapsed] .nav-toggle {
+      display: inline-flex;
+    }
     .site-head[data-nav-collapsed] .utility .util-icon,
-    .site-head[data-nav-collapsed] .utility .newsletter { display: none; }
+    .site-head[data-nav-collapsed] .utility .newsletter {
+      display: none;
+    }
     .site-head[data-nav-collapsed] .primary {
       position: absolute;
       left: 0;
@@ -1182,8 +1313,13 @@ const legalLinks: LayoutLink[] = [
       margin: 0 auto;
       padding: 0.5rem 1.5rem 1rem;
     }
-    .site-head[data-nav-collapsed] .primary li { width: 100%; }
-    .site-head[data-nav-collapsed] .primary a { white-space: normal; overflow-wrap: anywhere; }
+    .site-head[data-nav-collapsed] .primary li {
+      width: 100%;
+    }
+    .site-head[data-nav-collapsed] .primary a {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
     .site-head[data-nav-collapsed] .primary a:not(.newsletter) {
       width: 100%;
       min-height: 48px;
@@ -1191,33 +1327,46 @@ const legalLinks: LayoutLink[] = [
       font-size: 1rem;
       border-bottom: 1px solid var(--line);
     }
-    .site-head[data-nav-collapsed] .primary .newsletter { width: 100%; min-height: 48px; font-size: 1rem; }
-    .site-head[data-nav-collapsed] .primary a.active { border-bottom-color: var(--pbs-blue-bright); }
-    .site-head[data-nav-collapsed] .primary__util { display: block; }
+    .site-head[data-nav-collapsed] .primary .newsletter {
+      width: 100%;
+      min-height: 48px;
+      font-size: 1rem;
+    }
+    .site-head[data-nav-collapsed] .primary a.active {
+      border-bottom-color: var(--pbs-blue-bright);
+    }
+    .site-head[data-nav-collapsed] .primary__util {
+      display: block;
+    }
 
     /* Without scripts the menu button cannot open, so a desktop header whose
        links do not fit wraps them instead of overflowing the page. */
     @media (scripting: none) and (width >= 80em) {
-      .primary { min-width: 0; }
-      .primary ul { flex-wrap: wrap; }
+      .primary {
+        min-width: 0;
+      }
+      .primary ul {
+        flex-wrap: wrap;
+      }
     }
 
     @media (max-width: 360px) {
-      .head-inner { padding-inline: 0.75rem; gap: 0.5rem; }
-      .brand img { height: 32px; }
-      .donate { padding-inline: 0.75rem; }
+      .head-inner {
+        padding-inline: 0.75rem;
+        gap: 0.5rem;
+      }
+      .brand img {
+        height: 32px;
+      }
+      .donate {
+        padding-inline: 0.75rem;
+      }
     }
   </style>
   {!isKidsRoute && <ApEmbedControls slot="body-end" />}
   {!isKidsRoute && <DeferredYoutubeEmbeds slot="body-end" />}
   {wisepopsEnabled && (
-    <script
-      id="wisepopsjs"
-      data-cfasync="false"
-      is:inline
-      slot="body-end"
-      set:html={WISEPOPS_CONSENT_SNIPPET}
-    />
+    <script id="wisepopsjs" data-cfasync="false" is:inline slot="body-end" set:html={WISEPOPS_CONSENT_SNIPPET} />
   )}
 </Base>
 
@@ -1225,19 +1374,19 @@ const legalLinks: LayoutLink[] = [
   import { mountSpotlightImages } from "../../../packages/content-core/src/spotlight-image-dom";
   mountSpotlightImages(document);
   // The homepage shelf IDs are shared by the rail, grid, and curated layouts.
-  document.querySelectorAll<HTMLImageElement>(
-    ":is(#featured-rail, #more-rail, .video-page) img[data-fallback-src]",
-  ).forEach(image => {
-    const fallback = image.dataset.fallbackSrc;
-    if (!fallback) return;
-    const showFallback = () => {
-      image.removeAttribute("srcset");
-      image.removeAttribute("sizes");
-      image.src = fallback;
-    };
-    if (image.complete && image.naturalWidth === 0) showFallback();
-    else image.addEventListener("error", showFallback, { once: true });
-  });
+  document
+    .querySelectorAll<HTMLImageElement>(":is(#featured-rail, #more-rail, .video-page) img[data-fallback-src]")
+    .forEach((image) => {
+      const fallback = image.dataset.fallbackSrc;
+      if (!fallback) return;
+      const showFallback = () => {
+        image.removeAttribute("srcset");
+        image.removeAttribute("sizes");
+        image.src = fallback;
+      };
+      if (image.complete && image.naturalWidth === 0) showFallback();
+      else image.addEventListener("error", showFallback, { once: true });
+    });
   import { installCustomShelfControls } from "../../../packages/content-core/src/custom-shelf-controls";
   installCustomShelfControls(document);
   import { installElectionResults } from "../../../packages/content-core/src/election-results-dom";

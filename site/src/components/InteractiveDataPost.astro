@@ -36,9 +36,17 @@ const topics = publicPostTopics(post.tags);
 const categories = publicPostCategories(post.categories);
 const chapters = postChapters(post.blocks);
 const showContents = chapters.length >= 2;
-const availableSidebarSections = { overview: true, contents: showContents, topics: categories.length > 0 || topics.length > 0 };
-const sidebarSections = post.postSidebar?.enabled === false ? [] : postSidebarSections(post.postSidebar)
-  .filter(section => section.visible && availableSidebarSections[section.id]);
+const availableSidebarSections = {
+  overview: true,
+  contents: showContents,
+  topics: categories.length > 0 || topics.length > 0,
+};
+const sidebarSections =
+  post.postSidebar?.enabled === false
+    ? []
+    : postSidebarSections(post.postSidebar).filter(
+        (section) => section.visible && availableSidebarSections[section.id],
+      );
 const inventory = interactivePostInventory(post.blocks);
 assertInteractiveInventory(inventory);
 const inventoryText = interactiveInventoryText(inventory, chapters.length);
@@ -55,12 +63,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     <span>Data Lab</span>
   </div>
 
-  <header
-    class:list={[
-      "interactive-data__masthead",
-      { "cms-hero-surface": Boolean(post.heroBackgroundImage) },
-    ]}
-  >
+  <header class:list={["interactive-data__masthead", { "cms-hero-surface": Boolean(post.heroBackgroundImage) }]}>
     <CmsHeroBackground
       image={post.heroBackgroundImage}
       imageLoading={imageLoading}
@@ -83,60 +86,73 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
 
     {hero && (
       <figure class="interactive-data__lead-media">
-        <img
-          src={hero.url}
-          width={hero.width}
-          height={hero.height}
-          alt={heroAlt}
-          {...heroLoading}
-        />
+        <img src={hero.url} width={hero.width} height={hero.height} alt={heroAlt} {...heroLoading} />
         <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
       </figure>
     )}
-    {videoLead && <figure class="interactive-data__lead-media"><PostLeadPlayer post={post} /></figure>}
+    {videoLead && (
+      <figure class="interactive-data__lead-media">
+        <PostLeadPlayer post={post} />
+      </figure>
+    )}
   </header>
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
   <ReaderTextSize />
 
   <div class:list={["interactive-data__layout", { "interactive-data__layout--with-rail": sidebarSections.length > 0 }]}>
-    {sidebarSections.length > 0 && <aside class="interactive-data__rail" aria-label="Interactive page guide">
-      {sidebarSections.map(({ id }) => id === "overview" ? (
-        <div class="interactive-data__rail-section">
-          <h2>On this page</h2>
-          <p>{inventoryText}</p>
-        </div>
-      ) : id === "contents" ? (
-        <nav class="interactive-data__contents" aria-label="Reporting sections">
-          <ul>
-            {chapters.map((chapter) => (
-              <li><a href={`#${chapter.id}`}>{chapter.label}</a></li>
-            ))}
-          </ul>
-        </nav>
-      ) : (
-        <div class="interactive-data__rail-section">
-          {categories.length > 0 && (
-            <><h2>Categories</h2><ul class="interactive-data__topics">{categories.map((category) => (
-              <li><a href={postIndexFilterHref("category", category)}>{category}</a></li>
-            ))}</ul></>
-          )}
-          {topics.length > 0 && (
-            <><h2>Tags</h2><ul class="interactive-data__topics">{topics.map((topic) => (
-              <li><a href={postIndexFilterHref("tag", topic)}>{topic}</a></li>
-            ))}</ul></>
-          )}
-        </div>
-      ))}
-    </aside>}
+    {sidebarSections.length > 0 && (
+      <aside class="interactive-data__rail" aria-label="Interactive page guide">
+        {sidebarSections.map(({ id }) =>
+          id === "overview" ? (
+            <div class="interactive-data__rail-section">
+              <h2>On this page</h2>
+              <p>{inventoryText}</p>
+            </div>
+          ) : id === "contents" ? (
+            <nav class="interactive-data__contents" aria-label="Reporting sections">
+              <ul>
+                {chapters.map((chapter) => (
+                  <li>
+                    <a href={`#${chapter.id}`}>{chapter.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : (
+            <div class="interactive-data__rail-section">
+              {categories.length > 0 && (
+                <>
+                  <h2>Categories</h2>
+                  <ul class="interactive-data__topics">
+                    {categories.map((category) => (
+                      <li>
+                        <a href={postIndexFilterHref("category", category)}>{category}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {topics.length > 0 && (
+                <>
+                  <h2>Tags</h2>
+                  <ul class="interactive-data__topics">
+                    {topics.map((topic) => (
+                      <li>
+                        <a href={postIndexFilterHref("tag", topic)}>{topic}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ),
+        )}
+      </aside>
+    )}
 
     <div class="interactive-data__story">
-      <PostBlockList
-        entry={entry}
-        className="interactive-data__body"
-        presentation="interactive"
-        chapters={chapters}
-      />
+      <PostBlockList entry={entry} className="interactive-data__body" presentation="interactive" chapters={chapters} />
       <UnderwritingSlot placements={underwriting.rail} variant="inline" />
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
     </div>
@@ -495,7 +511,6 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     .interactive-data__layout--with-rail .interactive-data__story {
       grid-row: 2;
     }
-
   }
 
   @media (max-width: 560px) {

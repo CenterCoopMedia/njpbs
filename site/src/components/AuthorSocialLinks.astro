@@ -28,12 +28,7 @@ const PLATFORM_LABELS: Record<Props["links"][number]["platform"], string> = {
   <ul class="author-social">
     {links.map((link) => (
       <li>
-        <a
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer me"
-          class="author-social__link"
-        >
+        <a href={link.url} target="_blank" rel="noopener noreferrer me" class="author-social__link">
           <span class="author-social__glyph" aria-hidden="true">
             {link.platform === "x" && (
               <svg viewBox="0 0 24 24" width="18" height="18" focusable="false">

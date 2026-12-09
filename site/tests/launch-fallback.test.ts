@@ -308,16 +308,16 @@ describe("public launch copy", () => {
     const route = readSource("../src/pages/[...slug].astro");
 
     expect(route).toContain('cmsEntry?.data.family === "service"');
-    expect(route).toContain("<PublicSubpage page={cmsServicePage}");
+    expect(route).toMatch(/<PublicSubpage\s+page\s*=\s*\{\s*cmsServicePage\s*\}/);
     expect(route).toContain("projectCmsServicePage");
-    expect(route).toContain(
-      '<div class="wrap"><CmsBlocks entry={cmsTailEntry} contained={false} /></div>',
+    expect(route).toMatch(
+      /<div\s+class="wrap"\s*>\s*<CmsBlocks\s+entry=\{cmsTailEntry\}\s+contained=\{false\}\s*\/>\s*<\/div>/,
     );
     expect(route).toMatch(
       /publicPageAliases\(\s*definition,\s*cmsEntry\.data\.path,\s*cmsEntry\.data\.previousSlugs\s*\)/,
     );
-    expect(route).toContain(
-      "path !== cmsEntry.data.path ? { redirectTo: cmsEntry.data.path } : {}",
+    expect(route).toMatch(
+      /path\s*!==\s*cmsEntry\.data\.path\s*\?\s*\{\s*redirectTo:\s*cmsEntry\.data\.path\s*\}\s*:\s*\{\s*\}/,
     );
     expect(route).toMatch(
       /const noindex\s*=\s*[^;]*page\?\.slug === "donate"[^;]*;/,

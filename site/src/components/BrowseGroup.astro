@@ -20,7 +20,10 @@ const { title, items } = Astro.props as Props;
       <li>
         <a href={item.href}>
           <span>{item.label}</span>
-          <span class="post-index-browse-group__count" aria-label={`${item.count} ${item.count === 1 ? "Post" : "Posts"}`}>
+          <span
+            class="post-index-browse-group__count"
+            aria-label={`${item.count} ${item.count === 1 ? "Post" : "Posts"}`}
+          >
             {item.count}
           </span>
         </a>

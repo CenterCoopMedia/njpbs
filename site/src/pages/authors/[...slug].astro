@@ -45,8 +45,10 @@ const canonicalPath = authorPublicPath(author.slug);
 // must not spend a build reading and rendering the whole archive twice.
 const listings = redirectFrom
   ? []
-  : authorPageContent(author, (await getCollection("cmsPosts")).map((post) => post.data))
-      .listings;
+  : authorPageContent(
+      author,
+      (await getCollection("cmsPosts")).map((post) => post.data),
+    ).listings;
 
 // The page description is what a search result and a social card show. The job
 // title is the honest one-line answer when there is one; otherwise it says what
@@ -77,13 +79,7 @@ const profileJsonLd = redirectFrom
   noindex={Boolean(redirectFrom)}
   metaRefreshTo={redirectFrom ? canonicalPath : undefined}
 >
-  {profileJsonLd && (
-    <script
-      type="application/ld+json"
-      is:inline
-      set:html={jsonLdHtml(profileJsonLd)}
-    />
-  )}
+  {profileJsonLd && <script type="application/ld+json" is:inline set:html={jsonLdHtml(profileJsonLd)} />}
   {redirectFrom ? (
     <PermanentRedirect to={canonicalPath} label={author.displayName} />
   ) : (

@@ -19,18 +19,15 @@ const { measurementId, activeCampaign = false } = Astro.props;
     <p class="analytics-consent__label">Privacy choice</p>
     <h2 id="analytics-consent-title">Help us improve njpbs.org</h2>
     <p data-consent-choice>
-      With your permission, NJ PBS will use Google Analytics to understand how
-      people use this site and load Mailchimp and Wisepops newsletter tools. On
-      eligible pages, ActiveCampaign will record page visits and your IP address
-      for newsletter marketing and may associate visits with an existing contact
-      record. These tools load automatically only if you allow them. You can
-      also open a newsletter sign-up form using session cookies. You can
-      withdraw permission through the privacy policy at any time.
+      With your permission, NJ PBS will use Google Analytics to understand how people use this site and load Mailchimp
+      and Wisepops newsletter tools. On eligible pages, ActiveCampaign will record page visits and your IP address for
+      newsletter marketing and may associate visits with an existing contact record. These tools load automatically only
+      if you allow them. You can also open a newsletter sign-up form using session cookies. You can withdraw permission
+      through the privacy policy at any time.
     </p>
     <p data-consent-gpc hidden>
-      Your browser sent a Global Privacy Control signal. Google Analytics,
-      Mailchimp and ActiveCampaign are off. Newsletter sign-up forms load only
-      when you ask to open them, with session cookies.
+      Your browser sent a Global Privacy Control signal. Google Analytics, Mailchimp and ActiveCampaign are off.
+      Newsletter sign-up forms load only when you ask to open them, with session cookies.
     </p>
     <a href="/privacy/#your-privacy-choices">Read the privacy policy</a>
   </div>
@@ -43,15 +40,14 @@ const { measurementId, activeCampaign = false } = Astro.props;
     </button>
   </div>
   <div class="analytics-consent__actions" data-consent-gpc hidden>
-    <button class="btn btn--primary" type="button" data-consent-close>Close</button>
+    <button class="btn btn--primary" type="button" data-consent-close>
+      Close
+    </button>
   </div>
 </aside>
 
 <script>
-  import {
-    initAnalyticsConsent,
-    recordDonateClick,
-  } from "../lib/analytics-consent";
+  import { initAnalyticsConsent, recordDonateClick } from "../lib/analytics-consent";
 
   const root = document.querySelector<HTMLElement>("[data-analytics-consent]");
   if (root) {

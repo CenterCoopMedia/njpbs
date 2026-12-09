@@ -29,39 +29,34 @@ const groups = groupPublicPages(pages);
   <article class="wiki-prose">
     <h1>NJ PBS public record</h1>
     <p>
-      These pages provide public history and context about NJ PBS, its operators,
-      publicly announced staff, and the 2026 change from WNET operation to
-      Montclair State University operation.
+      These pages provide public history and context about NJ PBS, its operators, publicly announced staff, and the 2026
+      change from WNET operation to Montclair State University operation.
     </p>
     <p>
-      Each entry summarizes dated official announcements and public reporting.
-      Source links are included when a stable public page is available.
+      Each entry summarizes dated official announcements and public reporting. Source links are included when a stable
+      public page is available.
     </p>
   </article>
 
   <div class="wiki-sections">
-    {
-      groups.map((group) => (
-        <section class="wiki-sec" id={group.section.dir}>
-          <h2>
-            <a href={`/wiki/#${group.section.dir}`}>{group.section.label}</a>
-          </h2>
-          <p class="wiki-sec__blurb">{group.section.blurb}</p>
-          <ul class="wiki-cards">
-            {group.pages.map((p) => (
-              <li>
-                <a href={p.path}>
-                  <span class="wiki-card__title">{p.title}</span>
-                  {p.description && (
-                    <span class="wiki-card__desc">{p.description}</span>
-                  )}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))
-    }
+    {groups.map((group) => (
+      <section class="wiki-sec" id={group.section.dir}>
+        <h2>
+          <a href={`/wiki/#${group.section.dir}`}>{group.section.label}</a>
+        </h2>
+        <p class="wiki-sec__blurb">{group.section.blurb}</p>
+        <ul class="wiki-cards">
+          {group.pages.map((p) => (
+            <li>
+              <a href={p.path}>
+                <span class="wiki-card__title">{p.title}</span>
+                {p.description && <span class="wiki-card__desc">{p.description}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
   </div>
 
   <style>

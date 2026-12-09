@@ -11,6 +11,7 @@ const description = "Subscribe to NJ PBS news, topics and programs in your feed 
 if (!Astro.site) throw new Error("The public site URL is not configured");
 const feeds = createExternalRssCatalog(await loadExternalContent(Astro.site)).feeds;
 ---
+
 <PublicSiteLayout {title} {description} canonicalPath={RSS_DIRECTORY_PATH} preview={false}>
   <div class="feed-index">
     <header class="feed-index__heading">

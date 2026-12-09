@@ -19,11 +19,6 @@ const Content = module.Content;
 const headings = module.getHeadings();
 ---
 
-<AdminDocsLayout
-  title={page.title}
-  description={page.description}
-  route={page.href}
-  headings={headings}
->
+<AdminDocsLayout title={page.title} description={page.description} route={page.href} headings={headings}>
   <Content />
 </AdminDocsLayout>

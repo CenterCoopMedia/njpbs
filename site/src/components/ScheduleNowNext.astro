@@ -13,7 +13,10 @@ const days = sourceDays.map(({ date, callsign, entries }) => ({
   date,
   callsign,
   entries: entries.map(({ title, episodeTitle, startsAt, endsAt }) => ({
-    title, episodeTitle, startsAt, endsAt,
+    title,
+    episodeTitle,
+    startsAt,
+    endsAt,
   })),
 }));
 const serializedDays = JSON.stringify(days).replace(/</g, "\\u003c");
@@ -21,12 +24,7 @@ const frame = renderScheduleNowNextFrame(variant);
 ---
 
 <Fragment set:html={frame} />
-<script
-  type="application/json"
-  data-now-next-data
-  is:inline
-  set:html={serializedDays}
-></script>
+<script type="application/json" data-now-next-data is:inline set:html={serializedDays}></script>
 
 <script>
   import {
@@ -46,11 +44,7 @@ const frame = renderScheduleNowNextFrame(variant);
     root.dataset.nowNextMounted = "true";
     const clock = resolveNowNextClock(window.location.search, new Date());
     const update = () =>
-      renderScheduleNowNext(
-        root,
-        days,
-        clock.fixed ? clock.at : resolveNowNextClock("", new Date()).at,
-      );
+      renderScheduleNowNext(root, days, clock.fixed ? clock.at : resolveNowNextClock("", new Date()).at);
 
     update();
     if (clock.fixed) return;

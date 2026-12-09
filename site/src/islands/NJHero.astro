@@ -25,11 +25,7 @@ const {
 } = Astro.props;
 ---
 
-<div
-  class:list={["nj-hero", className]}
-  data-nj-hero
-  data-nj-config={JSON.stringify(config)}
->
+<div class:list={["nj-hero", className]} data-nj-hero data-nj-config={JSON.stringify(config)}>
   <canvas class="nj-hero__canvas" aria-hidden="true"></canvas>
   <img
     class="nj-hero__fallback"
@@ -52,10 +48,7 @@ const {
   import { readConnection, shouldLoadHeavyEnhancement } from "../lib/network-preference";
 
   type IdleCapableWindow = Window & {
-    requestIdleCallback?: (
-      callback: () => void,
-      options?: { timeout?: number },
-    ) => number;
+    requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
     cancelIdleCallback?: (handle: number) => void;
   };
 
@@ -85,8 +78,7 @@ const {
     // adds the 3g threshold the attribute doesn't cover. Absent signal
     // (Safari/Firefox/fast) → loads as before.
     const constrained =
-      el.ownerDocument.documentElement.hasAttribute("data-saver") ||
-      !shouldLoadHeavyEnhancement(readConnection());
+      el.ownerDocument.documentElement.hasAttribute("data-saver") || !shouldLoadHeavyEnhancement(readConnection());
     if (constrained) return;
     mounted.add(el);
     let config = {};
@@ -120,10 +112,7 @@ const {
     let fallbackHandle: number | null = null;
 
     function clearScheduledWork() {
-      if (
-        idleHandle !== null &&
-        typeof idleWindow.cancelIdleCallback === "function"
-      ) {
+      if (idleHandle !== null && typeof idleWindow.cancelIdleCallback === "function") {
         idleWindow.cancelIdleCallback(idleHandle);
       }
       if (fallbackHandle !== null) window.clearTimeout(fallbackHandle);
@@ -193,9 +182,7 @@ const {
     else window.addEventListener("load", queueWhenIdle, { once: true });
   }
 
-  const heroes = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-nj-hero]"),
-  );
+  const heroes = Array.from(document.querySelectorAll<HTMLElement>("[data-nj-hero]"));
   if ("IntersectionObserver" in window) {
     const io = new IntersectionObserver(
       (entries) => {

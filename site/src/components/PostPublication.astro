@@ -13,7 +13,10 @@ interface Props {
 }
 const { spotlightNews, coverageLabelId, placement = "headline", linked = placement === "headline" } = Astro.props;
 const registry = Astro.locals.cmsRender
-  ? Astro.locals.cmsRender.content.settings.find(setting => setting.settingId === COVERAGE_LABELS_SETTINGS_ID)
+  ? Astro.locals.cmsRender.content.settings.find((setting) => setting.settingId === COVERAGE_LABELS_SETTINGS_ID)
   : (await getEntry("cmsPublicSiteChrome", COVERAGE_LABELS_SETTINGS_ID))?.data;
 ---
-<Fragment set:html={renderPostBranding(spotlightNews, placement, resolveCoverageLabel(coverageLabelId, registry), linked)} />
+
+<Fragment
+  set:html={renderPostBranding(spotlightNews, placement, resolveCoverageLabel(coverageLabelId, registry), linked)}
+/>

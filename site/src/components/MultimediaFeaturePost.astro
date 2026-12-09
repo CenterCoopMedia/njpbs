@@ -11,15 +11,8 @@ import { postUnderwriting } from "../lib/underwriting-source";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
 import PostLeadPlayer from "./PostLeadPlayer.astro";
 import PostImageCaption from "./PostImageCaption.astro";
-import {
-  postMediaInventory,
-  postMediaInventoryText,
-} from "../lib/post-media";
-import {
-  primaryPostTopic,
-  publicPostCategories,
-  publicPostTopics,
-} from "../lib/post-formats";
+import { postMediaInventory, postMediaInventoryText } from "../lib/post-media";
+import { primaryPostTopic, publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { postIndexFilterHref } from "../lib/post-index-links";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
@@ -35,8 +28,7 @@ const post = entry.data;
 const underwriting = await postUnderwriting(Astro.locals, post);
 const topics = publicPostTopics(post.tags);
 const categories = publicPostCategories(post.categories);
-const subject = post.categories.map((category) => category.trim()).find(Boolean)
-  ?? primaryPostTopic(post.tags);
+const subject = post.categories.map((category) => category.trim()).find(Boolean) ?? primaryPostTopic(post.tags);
 const inventory = postMediaInventory(post);
 const inventoryText = postMediaInventoryText(inventory);
 const videoLead = post.leadMedia && post.leadMedia.kind !== "image";
@@ -52,12 +44,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     <span>{subject}</span>
   </div>
 
-  <header
-    class:list={[
-      "multimedia-feature__masthead",
-      { "cms-hero-surface": Boolean(post.heroBackgroundImage) },
-    ]}
-  >
+  <header class:list={["multimedia-feature__masthead", { "cms-hero-surface": Boolean(post.heroBackgroundImage) }]}>
     <CmsHeroBackground
       image={post.heroBackgroundImage}
       imageLoading={imageLoading}
@@ -75,35 +62,31 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
         updatedDate={post.updatedDate}
       />
       <PostShareControls title={post.title} url={canonicalUrl} placement="top" />
-      {inventory.totalModules > 0 && <p class="multimedia-feature__inventory">
-        <strong>Media in this feature:</strong> {inventoryText}
-      </p>}
+      {inventory.totalModules > 0 && (
+        <p class="multimedia-feature__inventory">
+          <strong>Media in this feature:</strong> {inventoryText}
+        </p>
+      )}
     </div>
 
     {hero && (
       <figure class="multimedia-feature__lead-media">
-        <img
-          src={hero.url}
-          width={hero.width}
-          height={hero.height}
-          alt={heroAlt}
-          {...heroLoading}
-        />
+        <img src={hero.url} width={hero.width} height={hero.height} alt={heroAlt} {...heroLoading} />
         <PostImageCaption caption={post.heroImageCaption} credit={hero.credit} />
       </figure>
     )}
-    {videoLead && <figure class="multimedia-feature__lead-media"><PostLeadPlayer post={post} /></figure>}
+    {videoLead && (
+      <figure class="multimedia-feature__lead-media">
+        <PostLeadPlayer post={post} />
+      </figure>
+    )}
   </header>
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
   <ReaderTextSize />
 
   <div class="multimedia-feature__story">
-    <PostBlockList
-      entry={entry}
-      className="multimedia-feature__body"
-      presentation="multimedia"
-    />
+    <PostBlockList entry={entry} className="multimedia-feature__body" presentation="multimedia" />
 
     <UnderwritingSlot placements={underwriting.rail} variant="inline" />
     <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
@@ -111,14 +94,28 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     {(categories.length > 0 || topics.length > 0) && (
       <footer class="multimedia-feature__topics">
         {categories.length > 0 && (
-          <><h2>Categories</h2><ul>{categories.map((category) => (
-            <li><a href={postIndexFilterHref("category", category)}>{category}</a></li>
-          ))}</ul></>
+          <>
+            <h2>Categories</h2>
+            <ul>
+              {categories.map((category) => (
+                <li>
+                  <a href={postIndexFilterHref("category", category)}>{category}</a>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         {topics.length > 0 && (
-          <><h2>Tags</h2><ul>{topics.map((topic) => (
-            <li><a href={postIndexFilterHref("tag", topic)}>{topic}</a></li>
-          ))}</ul></>
+          <>
+            <h2>Tags</h2>
+            <ul>
+              {topics.map((topic) => (
+                <li>
+                  <a href={postIndexFilterHref("tag", topic)}>{topic}</a>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </footer>
     )}
@@ -207,7 +204,8 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     background: var(--color-black);
   }
 
-  .multimedia-feature__lead-media :is(.post-image-caption, .post-lead-player__caption, .cms-video__caption, .embed__heading) {
+  .multimedia-feature__lead-media
+    :is(.post-image-caption, .post-lead-player__caption, .cms-video__caption, .embed__heading) {
     padding-inline: max(var(--gutter), calc((100vw - var(--wrap)) / 2 + var(--gutter)));
   }
 
@@ -242,7 +240,8 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
     color: inherit;
   }
 
-  .multimedia-feature__body > :is(
+  .multimedia-feature__body
+    > :is(
       .cms-block--image,
       .cms-block--image_gallery,
       .cms-block--embed,

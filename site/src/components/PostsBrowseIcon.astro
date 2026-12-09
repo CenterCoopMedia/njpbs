@@ -1,6 +1,8 @@
 ---
 import type { PostsBrowseIcon } from "../../../packages/content-core/src/posts-browse";
-interface Props { icon: PostsBrowseIcon }
+interface Props {
+  icon: PostsBrowseIcon;
+}
 const paths = {
   ballot: "M5 3h14v7H5z M3 12h18v9H3z M8 6l3 2 5-4",
   heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z",
@@ -10,4 +12,15 @@ const paths = {
   pin: "M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
 };
 ---
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={paths[Astro.props.icon]} /></svg>
+
+<svg
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.65"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  <path d={paths[Astro.props.icon]} />
+</svg>

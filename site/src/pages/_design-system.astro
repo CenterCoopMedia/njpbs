@@ -22,10 +22,7 @@ const assetGroups = groupDesignAssets(DESIGN_ASSETS);
 const imageAssetCount = DESIGN_ASSETS.length;
 const assetCount = DESIGN_ASSETS.length + DESIGN_FONT_ASSETS.length;
 const contrastPairings = measureDesignContrast(tokenSource);
-const playgroundGroups = groupDesignPlaygroundTokens(
-  getDesignPlaygroundTokens(tokenSource),
-);
-
+const playgroundGroups = groupDesignPlaygroundTokens(getDesignPlaygroundTokens(tokenSource));
 ---
 
 <PublicSiteLayout
@@ -41,16 +38,27 @@ const playgroundGroups = groupDesignPlaygroundTokens(
         <p class="design-lab__eyebrow">Internal design reference</p>
         <h1>NJ PBS Design and Asset Lab</h1>
         <p class="design-lab__lead">
-          Inspect production values, try reversible draft changes against real
-          components, and download approved web assets from one governed workspace.
+          Inspect production values, try reversible draft changes against real components, and download approved web
+          assets from one governed workspace.
         </p>
         <dl class="release-facts">
-          <div><dt>Lab release</dt><dd>v{DESIGN_SYSTEM_VERSION}</dd></div>
-          <div><dt>Tokens cataloged</dt><dd>{tokenCount}</dd></div>
-          <div><dt>Assets cataloged</dt><dd>{assetCount}</dd></div>
+          <div>
+            <dt>Lab release</dt>
+            <dd>v{DESIGN_SYSTEM_VERSION}</dd>
+          </div>
+          <div>
+            <dt>Tokens cataloged</dt>
+            <dd>{tokenCount}</dd>
+          </div>
+          <div>
+            <dt>Assets cataloged</dt>
+            <dd>{assetCount}</dd>
+          </div>
         </dl>
         <div class="download-actions" aria-label="Token downloads">
-          <a class="lab-button" href="/design-system/tokens.css" download>Download CSS</a>
+          <a class="lab-button" href="/design-system/tokens.css" download>
+            Download CSS
+          </a>
           <a class="lab-button lab-button--secondary" href="/design-system/tokens.json" download>
             Download JSON
           </a>
@@ -60,13 +68,27 @@ const playgroundGroups = groupDesignPlaygroundTokens(
 
     <nav class="design-lab__nav" aria-label="Design lab sections">
       <div class="wrap design-lab__nav-inner">
-        <a href="#playground" data-lab-nav>Playground</a>
-        <a href="#components" data-lab-nav>Components</a>
-        <a href="#governance" data-lab-nav>Status guide</a>
-        <a href="#tokens" data-lab-nav>Tokens <span>{tokenCount}</span></a>
-        <a href="#contrast" data-lab-nav>Contrast</a>
-        <a href="#assets" data-lab-nav>Assets <span>{assetCount}</span></a>
-        <a href="#next" data-lab-nav>Releases</a>
+        <a href="#playground" data-lab-nav>
+          Playground
+        </a>
+        <a href="#components" data-lab-nav>
+          Components
+        </a>
+        <a href="#governance" data-lab-nav>
+          Status guide
+        </a>
+        <a href="#tokens" data-lab-nav>
+          Tokens <span>{tokenCount}</span>
+        </a>
+        <a href="#contrast" data-lab-nav>
+          Contrast
+        </a>
+        <a href="#assets" data-lab-nav>
+          Assets <span>{assetCount}</span>
+        </a>
+        <a href="#next" data-lab-nav>
+          Releases
+        </a>
       </div>
     </nav>
 
@@ -76,9 +98,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <p class="section-kicker">Experimental draft — browser local</p>
           <h2 id="playground-heading">Try token changes without changing the site</h2>
           <p>
-            Edit the selected foundations below. Valid changes apply only to the draft
-            specimen in this tab; they never write to the CMS or production CSS. Download
-            a draft when it is ready for discussion and review.
+            Edit the selected foundations below. Valid changes apply only to the draft specimen in this tab; they never
+            write to the CMS or production CSS. Download a draft when it is ready for discussion and review.
           </p>
         </header>
 
@@ -88,7 +109,12 @@ const playgroundGroups = groupDesignPlaygroundTokens(
             allowlisted tokens changed
           </p>
           <div class="playground-actions" aria-label="Draft actions">
-            <button class="playground-button playground-button--secondary" type="button" data-playground-compare aria-pressed="false">
+            <button
+              class="playground-button playground-button--secondary"
+              type="button"
+              data-playground-compare
+              aria-pressed="false"
+            >
               Compare baseline
             </button>
             <button class="playground-button playground-button--secondary" type="button" data-playground-reset disabled>
@@ -106,8 +132,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           No draft changes. The live baseline is unchanged.
         </p>
         <p class="playground-note">
-          Format validation keeps the preview safe; it does not certify contrast or brand approval.
-          Treat every download as an experimental proposal until the normal review gates pass.
+          Format validation keeps the preview safe; it does not certify contrast or brand approval. Treat every download
+          as an experimental proposal until the normal review gates pass.
         </p>
 
         <div class="playground-workspace">
@@ -157,7 +183,10 @@ const playgroundGroups = groupDesignPlaygroundTokens(
 
           <div class="playground-preview" data-playground-preview-grid data-compare="off">
             <section class="playground-frame" data-playground-baseline-frame hidden>
-              <header><h3>Live baseline</h3><span>Production values</span></header>
+              <header>
+                <h3>Live baseline</h3>
+                <span>Production values</span>
+              </header>
               <iframe
                 src="/design-system/specimens/public/"
                 title="Public component specimen with the live token baseline"
@@ -165,7 +194,10 @@ const playgroundGroups = groupDesignPlaygroundTokens(
               ></iframe>
             </section>
             <section class="playground-frame">
-              <header><h3>Draft preview</h3><span>Experimental values</span></header>
+              <header>
+                <h3>Draft preview</h3>
+                <span>Experimental values</span>
+              </header>
               <iframe
                 src="/design-system/specimens/public/"
                 title="Public component specimen with experimental token overrides"
@@ -181,8 +213,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <p class="section-kicker">Live public components</p>
           <h2 id="components-heading">Inspect the real interface at useful widths</h2>
           <p>
-            The frame renders production Astro components with clearly labeled fixture
-            content. Change its width to exercise the components' own responsive rules.
+            The frame renders production Astro components with clearly labeled fixture content. Change its width to
+            exercise the components' own responsive rules.
           </p>
         </header>
         <div class="specimen-toolbar">
@@ -203,10 +235,7 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           Showing the wide 1280 pixel frame.
         </p>
         <div class="specimen-stage" data-specimen-stage="wide">
-          <iframe
-            src="/design-system/specimens/public/"
-            title="Responsive public-site component specimens"
-          ></iframe>
+          <iframe src="/design-system/specimens/public/" title="Responsive public-site component specimens"></iframe>
         </div>
       </section>
 
@@ -215,15 +244,27 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <p class="section-kicker">Foundation</p>
           <h2 id="governance-heading">Know what is ready to use</h2>
           <p>
-            Brand files and web implementation values are related, but they are not
-            interchangeable. Draft work will always carry a visible experimental label.
+            Brand files and web implementation values are related, but they are not interchangeable. Draft work will
+            always carry a visible experimental label.
           </p>
         </header>
         <dl class="status-grid">
-          <div><dt>Official brand asset</dt><dd>Approved source material for the stated use.</dd></div>
-          <div><dt>Production web token</dt><dd>A value currently consumed by the public site or CMS.</dd></div>
-          <div><dt>Experimental draft</dt><dd>A playground proposal that is not approved for publication.</dd></div>
-          <div><dt>Deprecated</dt><dd>Retained for compatibility, with a replacement identified.</dd></div>
+          <div>
+            <dt>Official brand asset</dt>
+            <dd>Approved source material for the stated use.</dd>
+          </div>
+          <div>
+            <dt>Production web token</dt>
+            <dd>A value currently consumed by the public site or CMS.</dd>
+          </div>
+          <div>
+            <dt>Experimental draft</dt>
+            <dd>A playground proposal that is not approved for publication.</dd>
+          </div>
+          <div>
+            <dt>Deprecated</dt>
+            <dd>Retained for compatibility, with a replacement identified.</dd>
+          </div>
         </dl>
       </section>
 
@@ -232,8 +273,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <p class="section-kicker">Production web tokens</p>
           <h2 id="tokens-heading">The current CSS contract</h2>
           <p>
-            Values are read from <code>site/src/styles/design-tokens.css</code> during the
-            build. This page does not maintain a second copy.
+            Values are read from <code>site/src/styles/design-tokens.css</code> during the build. This page does not
+            maintain a second copy.
           </p>
         </header>
 
@@ -252,12 +293,9 @@ const playgroundGroups = groupDesignPlaygroundTokens(
               aria-describedby="token-catalog-count"
               data-catalog-filter="tokens"
             />
-            <output
-              id="token-catalog-count"
-              for="token-catalog-filter"
-              aria-live="polite"
-              data-catalog-count="tokens"
-            >Showing all {tokenCount} tokens.</output>
+            <output id="token-catalog-count" for="token-catalog-filter" aria-live="polite" data-catalog-count="tokens">
+              Showing all {tokenCount} tokens.
+            </output>
           </div>
         </div>
         <p class="catalog-empty" data-catalog-empty="tokens" hidden>
@@ -266,7 +304,11 @@ const playgroundGroups = groupDesignPlaygroundTokens(
 
         <div id="token-catalog" class="token-groups">
           {tokenGroups.map((group) => (
-            <section class="token-group" aria-labelledby={`token-${group.category.toLowerCase().replaceAll(" ", "-")}`} data-catalog-group="tokens">
+            <section
+              class="token-group"
+              aria-labelledby={`token-${group.category.toLowerCase().replaceAll(" ", "-")}`}
+              data-catalog-group="tokens"
+            >
               <h3 id={`token-${group.category.toLowerCase().replaceAll(" ", "-")}`}>
                 {group.category} <span>{group.tokens.length}</span>
               </h3>
@@ -284,7 +326,9 @@ const playgroundGroups = groupDesignPlaygroundTokens(
                         aria-hidden="true"
                       ></span>
                     ) : (
-                      <span class="token-marker" aria-hidden="true">Aa</span>
+                      <span class="token-marker" aria-hidden="true">
+                        Aa
+                      </span>
                     )}
                     <div class="token-name">
                       <code>{token.name}</code>
@@ -313,9 +357,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <p class="section-kicker">Accessibility contract</p>
           <h2 id="contrast-heading">Representative contrast pairings</h2>
           <p>
-            Ratios are calculated at build time from the same live CSS source. Text
-            pairs must clear 4.5:1; focus and other interface indicators must clear 3:1.
-            The repository's full contrast suite remains the release gate.
+            Ratios are calculated at build time from the same live CSS source. Text pairs must clear 4.5:1; focus and
+            other interface indicators must clear 3:1. The repository's full contrast suite remains the release gate.
           </p>
         </header>
         <ul class="contrast-grid">
@@ -331,7 +374,9 @@ const playgroundGroups = groupDesignPlaygroundTokens(
                 <h3>{pairing.label}</h3>
                 <p>
                   <strong>{pairing.ratio.toFixed(2)}:1</strong>
-                  <span>{pairing.passes ? "Pass" : "Fail"} · minimum {pairing.minimum}:1</span>
+                  <span>
+                    {pairing.passes ? "Pass" : "Fail"} · minimum {pairing.minimum}:1
+                  </span>
                 </p>
                 <code>{pairing.foreground}</code>
                 <code>{pairing.background}</code>
@@ -346,9 +391,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <p class="section-kicker">Current asset registry</p>
           <h2 id="assets-heading">Approved and production brand files</h2>
           <p>
-            Use the stated background and purpose. A production label identifies a
-            checked-in web implementation file; it does not make that file a substitute
-            for authoritative PBS brand guidance.
+            Use the stated background and purpose. A production label identifies a checked-in web implementation file;
+            it does not make that file a substitute for authoritative PBS brand guidance.
           </p>
         </header>
         <div class="catalog-filter">
@@ -366,12 +410,9 @@ const playgroundGroups = groupDesignPlaygroundTokens(
               aria-describedby="asset-catalog-count"
               data-catalog-filter="assets"
             />
-            <output
-              id="asset-catalog-count"
-              for="asset-catalog-filter"
-              aria-live="polite"
-              data-catalog-count="assets"
-            >Showing all {imageAssetCount} image assets.</output>
+            <output id="asset-catalog-count" for="asset-catalog-filter" aria-live="polite" data-catalog-count="assets">
+              Showing all {imageAssetCount} image assets.
+            </output>
           </div>
         </div>
         <p class="catalog-empty" data-catalog-empty="assets" hidden>
@@ -380,7 +421,11 @@ const playgroundGroups = groupDesignPlaygroundTokens(
 
         <div id="asset-catalog" class="asset-groups">
           {assetGroups.map((group) => (
-            <section class="asset-group" aria-labelledby={`asset-${group.group.toLowerCase().replaceAll(" ", "-")}`} data-catalog-group="assets">
+            <section
+              class="asset-group"
+              aria-labelledby={`asset-${group.group.toLowerCase().replaceAll(" ", "-")}`}
+              data-catalog-group="assets"
+            >
               <h3 id={`asset-${group.group.toLowerCase().replaceAll(" ", "-")}`}>
                 {group.group} <span>{group.assets.length}</span>
               </h3>
@@ -392,24 +437,36 @@ const playgroundGroups = groupDesignPlaygroundTokens(
                     data-catalog-search={`${group.group} ${asset.name} ${asset.use} ${asset.avoid} ${asset.format} ${asset.status} ${asset.background} background ${asset.path} ${asset.version}`}
                   >
                     <div class:list={["asset-preview", `asset-preview--${asset.background}`]}>
-                      <img
-                        src={asset.path}
-                        alt={asset.alt}
-                        width={asset.width}
-                        height={asset.height}
-                        loading="lazy"
-                      />
+                      <img src={asset.path} alt={asset.alt} width={asset.width} height={asset.height} loading="lazy" />
                     </div>
                     <div class="asset-card__body">
                       <p class:list={["asset-status", `asset-status--${asset.status}`]}>{asset.status}</p>
                       <h4>{asset.name}</h4>
-                      <p><strong>Use:</strong> {asset.use}</p>
-                      <p><strong>Avoid:</strong> {asset.avoid}</p>
+                      <p>
+                        <strong>Use:</strong> {asset.use}
+                      </p>
+                      <p>
+                        <strong>Avoid:</strong> {asset.avoid}
+                      </p>
                       <dl>
-                        <div><dt>Format</dt><dd>{asset.format}</dd></div>
-                        <div><dt>Dimensions</dt><dd>{asset.width} × {asset.height}</dd></div>
-                        <div><dt>Version</dt><dd>{asset.version}</dd></div>
-                        <div><dt>Background</dt><dd>{asset.background}</dd></div>
+                        <div>
+                          <dt>Format</dt>
+                          <dd>{asset.format}</dd>
+                        </div>
+                        <div>
+                          <dt>Dimensions</dt>
+                          <dd>
+                            {asset.width} × {asset.height}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Version</dt>
+                          <dd>{asset.version}</dd>
+                        </div>
+                        <div>
+                          <dt>Background</dt>
+                          <dd>{asset.background}</dd>
+                        </div>
                       </dl>
                       <code class="asset-path">{asset.path}</code>
                       <a class="asset-download" href={asset.path} download>
@@ -427,8 +484,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <header>
             <h3 id="font-assets-heading">Packaged type assets</h3>
             <p>
-              The public site packages these PBS Sans files. Reuse its existing family
-              declarations so fallback behavior and weights stay consistent.
+              The public site packages these PBS Sans files. Reuse its existing family declarations so fallback behavior
+              and weights stay consistent.
             </p>
           </header>
           <ul>
@@ -436,10 +493,14 @@ const playgroundGroups = groupDesignPlaygroundTokens(
               <li style={`--font-asset-weight: ${font.weight}`}>
                 <div>
                   <strong>{font.name}</strong>
-                  <span>{font.weight} · {font.format} · {font.status}</span>
+                  <span>
+                    {font.weight} · {font.format} · {font.status}
+                  </span>
                 </div>
                 <p>The quick brown fox jumps over New Jersey.</p>
-                <a href={font.path} download>Download {font.name}</a>
+                <a href={font.path} download>
+                  Download {font.name}
+                </a>
               </li>
             ))}
           </ul>
@@ -452,10 +513,22 @@ const playgroundGroups = groupDesignPlaygroundTokens(
           <h2 id="next-heading">Release history</h2>
         </header>
         <ol class="release-roadmap">
-          <li><strong>v0.3.1 · Catalog navigation refinement.</strong> Searchable token and image-asset inventories, live result counts, and a persistent section guide for long-page orientation.</li>
-          <li><strong>v0.3.0 · Browser-local token playground.</strong> Allowlisted draft overrides, live specimen preview, baseline comparison, reset, and deterministic CSS/JSON export.</li>
-          <li><strong>v0.2.0 · Public specimens and complete site-asset catalog.</strong> Real components, responsive frames, usage guidance, hosted fonts, and representative contrast results.</li>
-          <li><strong>v0.1.0 · Foundation.</strong> Live token inventory, governance labels, initial brand registry, and CSS/JSON exports.</li>
+          <li>
+            <strong>v0.3.1 · Catalog navigation refinement.</strong> Searchable token and image-asset inventories, live
+            result counts, and a persistent section guide for long-page orientation.
+          </li>
+          <li>
+            <strong>v0.3.0 · Browser-local token playground.</strong> Allowlisted draft overrides, live specimen
+            preview, baseline comparison, reset, and deterministic CSS/JSON export.
+          </li>
+          <li>
+            <strong>v0.2.0 · Public specimens and complete site-asset catalog.</strong> Real components, responsive
+            frames, usage guidance, hosted fonts, and representative contrast results.
+          </li>
+          <li>
+            <strong>v0.1.0 · Foundation.</strong> Live token inventory, governance labels, initial brand registry, and
+            CSS/JSON exports.
+          </li>
         </ol>
       </section>
     </div>
@@ -471,9 +544,7 @@ const playgroundGroups = groupDesignPlaygroundTokens(
   } from "../lib/design-system-playground";
 
   const playgroundForm = document.querySelector<HTMLFormElement>("[data-playground-form]");
-  const playgroundInputs = [
-    ...document.querySelectorAll<HTMLInputElement>("[data-playground-input]"),
-  ];
+  const playgroundInputs = [...document.querySelectorAll<HTMLInputElement>("[data-playground-input]")];
   const playgroundDraftFrame = document.querySelector<HTMLIFrameElement>("[data-playground-draft]");
   const playgroundBaselineFrame = document.querySelector<HTMLElement>("[data-playground-baseline-frame]");
   const playgroundPreviewGrid = document.querySelector<HTMLElement>("[data-playground-preview-grid]");
@@ -484,8 +555,7 @@ const playgroundGroups = groupDesignPlaygroundTokens(
   const playgroundCount = document.querySelector<HTMLElement>("[data-playground-count]");
   const playgroundStatus = document.querySelector<HTMLElement>("[data-playground-status]");
   const playgroundVersion =
-    document.querySelector<HTMLElement>("[data-design-version]")?.dataset.designVersion ??
-    "draft";
+    document.querySelector<HTMLElement>("[data-design-version]")?.dataset.designVersion ?? "draft";
   const playgroundDraft = new Map<string, string>();
 
   const applyPlaygroundDraft = () => {
@@ -528,20 +598,19 @@ const playgroundGroups = groupDesignPlaygroundTokens(
       }
     });
 
-    const hasEditedInput = playgroundInputs.some(
-      (input) => input.value.trim() !== input.dataset.playgroundBaseline,
-    );
+    const hasEditedInput = playgroundInputs.some((input) => input.value.trim() !== input.dataset.playgroundBaseline);
     const canExport = changedCount > 0 && invalidCount === 0;
     if (playgroundCount) playgroundCount.textContent = String(changedCount);
     if (playgroundReset) playgroundReset.disabled = !hasEditedInput;
     if (playgroundExportCss) playgroundExportCss.disabled = !canExport;
     if (playgroundExportJson) playgroundExportJson.disabled = !canExport;
     if (playgroundStatus) {
-      playgroundStatus.textContent = invalidCount > 0
-        ? `${invalidCount} ${invalidCount === 1 ? "value needs" : "values need"} attention before export.`
-        : changedCount > 0
-          ? `${changedCount} experimental ${changedCount === 1 ? "change is" : "changes are"} active in the draft preview.`
-          : "No draft changes. The live baseline is unchanged.";
+      playgroundStatus.textContent =
+        invalidCount > 0
+          ? `${invalidCount} ${invalidCount === 1 ? "value needs" : "values need"} attention before export.`
+          : changedCount > 0
+            ? `${changedCount} experimental ${changedCount === 1 ? "change is" : "changes are"} active in the draft preview.`
+            : "No draft changes. The live baseline is unchanged.";
     }
     applyPlaygroundDraft();
   };
@@ -556,7 +625,8 @@ const playgroundGroups = groupDesignPlaygroundTokens(
     link.download = `njpbs-design-token-draft-v${playgroundVersion}.${extension}`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
-    if (playgroundStatus) playgroundStatus.textContent = `Downloaded the experimental ${extension.toUpperCase()} draft.`;
+    if (playgroundStatus)
+      playgroundStatus.textContent = `Downloaded the experimental ${extension.toUpperCase()} draft.`;
   };
 
   playgroundInputs.forEach((input) => input.addEventListener("input", readPlaygroundDraft));
@@ -577,17 +647,11 @@ const playgroundGroups = groupDesignPlaygroundTokens(
   });
 
   playgroundExportCss?.addEventListener("click", () => {
-    downloadPlaygroundDraft(
-      serializeDesignTokenCss(Object.fromEntries(playgroundDraft)),
-      "css",
-    );
+    downloadPlaygroundDraft(serializeDesignTokenCss(Object.fromEntries(playgroundDraft)), "css");
   });
 
   playgroundExportJson?.addEventListener("click", () => {
-    downloadPlaygroundDraft(
-      serializeDesignTokenJson(Object.fromEntries(playgroundDraft)),
-      "json",
-    );
+    downloadPlaygroundDraft(serializeDesignTokenJson(Object.fromEntries(playgroundDraft)), "json");
   });
 
   const specimenStage = document.querySelector<HTMLElement>("[data-specimen-stage]");
@@ -637,9 +701,7 @@ const playgroundGroups = groupDesignPlaygroundTokens(
   setupDesignCatalogFilter("tokens");
   setupDesignCatalogFilter("assets");
 
-  const labNavigation = [
-    ...document.querySelectorAll<HTMLAnchorElement>("[data-lab-nav]"),
-  ].flatMap((link) => {
+  const labNavigation = [...document.querySelectorAll<HTMLAnchorElement>("[data-lab-nav]")].flatMap((link) => {
     const id = link.hash.slice(1);
     const section = id ? document.getElementById(id) : null;
     return section ? [{ link, section }] : [];
