@@ -173,6 +173,7 @@ jobs:
       - name: Own-site crawl Worker checks
         if: steps.crawl-paths.outputs.changed == 'true'
         run: |
+          npm --prefix crawl-worker run format:check
           npm ci --prefix crawl-worker --ignore-scripts
           npm --prefix crawl-worker test
           npx --no-install wrangler deploy --config crawl-worker/wrangler.jsonc --dry-run

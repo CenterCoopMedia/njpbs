@@ -28,3 +28,7 @@ node --check src/policy.mjs
 
 This package contains JavaScript modules and has no TypeScript typecheck script.
 The upstream notice in `LICENSE.upstream` covers the adapted extraction code.
+
+After installing the root dependencies, run `npm --prefix crawl-worker run format`
+from the repository root. Firebase CI runs `npm --prefix crawl-worker run format:check`
+against the Worker source and its tests.

@@ -3,7 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "scripts": {"test": "node --test test/*.test.mjs"},
+  "scripts": {
+    "format": "prettier --write \"{src,test}/**/*.mjs\"",
+    "format:check": "prettier --check \"{src,test}/**/*.mjs\"",
+    "test": "node --test test/*.test.mjs"
+  },
   "dependencies": {
     "fast-xml-parser": "5.12.1",
     "node-html-markdown": "2.0.0",
