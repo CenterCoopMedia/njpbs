@@ -76,15 +76,19 @@ async function commitDraft(firestore, story, context) {
   });
 }
 
-// The preview reads current state but writes nothing. Its slugs ignore collisions, which
-// only the transaction can settle.
+// The preview reads current state but writes nothing. It remembers its planned creates,
+// so a repeated source id reports what the apply would. Its slugs ignore collisions,
+// which only the transaction can settle.
 async function previewDraft(firestore, story, context) {
-  const { postRef, recordRef } = refs(firestore, context.source, story);
-  const decided = existing(story, ...await firestore.getAll(postRef, recordRef));
+  const { id, postRef, recordRef } = refs(firestore, context.source, story);
+  const planned = context.planned.get(id);
+  const decided = planned ? existing(story, { exists: true }, { exists: true, data: () => planned })
+    : existing(story, ...await firestore.getAll(postRef, recordRef));
   if (decided) return decided;
   const slug = preferredSlug(story);
   const draft = archiveDraft(story, { ...context, slug, now: new Date(0).toISOString() });
   if (draft.error) return { action: "review", reason: draft.error };
+  context.planned.set(id, draft.record);
   return { action: "create", slug, slugChanged: slug !== story.slug, conversion: draft.record.conversion.status };
 }
 
@@ -94,7 +98,7 @@ const increment = (counts, key) => { counts[key] = (counts[key] ?? 0) + 1; };
 export async function importArchivePosts({ firestore, file, apply = false, report = async () => {} }) {
   const { source, rows } = await readRows(file);
   const stories = rows.filter(row => row.kind === "story");
-  const context = { source, terms: storyTermMapper(mapArchiveTaxonomy(stories)), names: bylineNames(rows) };
+  const context = { source, terms: storyTermMapper(mapArchiveTaxonomy(stories)), names: bylineNames(rows), planned: new Map() };
   const counts = { stories: {}, excluded: {}, actions: {}, reasons: {}, conversion: {}, slugChanged: 0 };
   for (const story of stories) {
     increment(counts.stories, `${story.postType}|${story.sourceStatus}`);

@@ -23,12 +23,19 @@ afterEach(async () => {
 });
 
 // The fixture's published story with changed fields, re-hashed as the extractor would.
-async function changedFixture(changes = { title: "Changed at source" }) {
+// With `repeat`, the changed story follows the original as a second occurrence.
+async function changedFixture(changes = { title: "Changed at source" }, { repeat = false } = {}) {
   const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n");
   const { revision, ...story } = { ...JSON.parse(lines[2]), ...changes };
   const canonical = Object.fromEntries(Object.keys(story).sort().map(key => [key, story[key]]));
-  lines[2] = JSON.stringify({ ...story, revision: { ...revision,
+  const changed = JSON.stringify({ ...story, revision: { ...revision,
     sha256: createHash("sha256").update(JSON.stringify(canonical)).digest("hex") } });
+  if (repeat) {
+    // The second occurrence goes before the summary row, which counts it.
+    const summary = JSON.parse(lines.pop());
+    summary.counts.story += 1;
+    lines.push(changed, JSON.stringify(summary));
+  } else lines[2] = changed;
   scratch = await mkdtemp(join(tmpdir(), "wordpress-posts-test-"));
   const file = join(scratch, "archive.ndjson");
   await writeFile(file, `${lines.join("\n")}\n`);
@@ -75,6 +82,14 @@ it("skips Posts it already created and sends a changed source or a foreign Post 
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "post-exists-without-import-record": 1 } });
 });
 
+it("previews a repeated source id as the apply would", async () => {
+  const file = await changedFixture({ title: "Changed at source" }, { repeat: true });
+  await expect(importArchivePosts({ firestore, file }))
+    .resolves.toMatchObject({ actions: { create: 1, review: 1 }, reasons: { "source-revision-conflict": 1 } });
+  await expect(importArchivePosts({ firestore, file, apply: true }))
+    .resolves.toMatchObject({ actions: { create: 1, review: 1 }, reasons: { "source-revision-conflict": 1 } });
+});
+
 it("gives the draft the next free slug when another Post holds the WordPress slug", async () => {
   await firestore.doc("cmsPosts/current-story").set({ type: "post", slug: "transit", previousSlugs: [] });
   await firestore.doc("cmsPosts/renamed-story").set({ type: "post", slug: "renamed", previousSlugs: ["transit-2"] });
@@ -90,4 +105,22 @@ it("sends a draft over the Firestore size budget to review and finishes the run"
     .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-size-limit": 1 }, totals: { balanced: true } });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
   expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).exists).toBe(false);
+});
+
+it("sends a byline term with no name in the export to review", async () => {
+  const fixtureStory = JSON.parse((await readFile(fixture, "utf8")).split("\n")[2]);
+  const file = await changedFixture({ taxonomy: [...fixtureStory.taxonomy,
+    { label: "missing-writer", slug: "cap-missing-writer", taxonomy: "author" }] });
+  await expect(importArchivePosts({ firestore, file, apply: true }))
+    .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "unresolved-byline": 1 } });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
+});
+
+it("sends a draft that Firestore would nest too deep to review", async () => {
+  // The history row holds the Post one level down, so a three-level list passes the
+  // Post's own depth check and still fails there.
+  const file = await changedFixture({ html: "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>" });
+  await expect(importArchivePosts({ firestore, file, apply: true }))
+    .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-depth-limit": 1 } });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
 });

@@ -13,6 +13,7 @@ const { blockContentError } = require("../../functions/lib/block-content-validat
 const { STORY_CREDITS_MAX, normalizeStoryCredits } = require("../../functions/lib/story-credits.js");
 const { isMintablePostSlug, mintablePostSlugRoot } = require("../../functions/lib/post-slug-contract.js");
 const { DOCUMENT_SIZE_BUDGET_BYTES, firestoreDocumentBytes } = require("../../functions/lib/document-size.js");
+import { fitsFirestoreDepth } from "../stage-wordpress-archive.mjs";
 
 export const IMPORT_ACTOR = "system:wordpress-archive-import";
 // Articles and special reports become Posts here. Videos wait for #1400. Unpublished
@@ -40,17 +41,21 @@ export function bylineNames(rows) {
   return { users, guests };
 }
 
+// A byline term with no name in the export goes to review: dropping it would lose a
+// contributor, and the WordPress author can be the editor who entered the story.
 function storyCredits(story, names) {
   const credits = [];
   const add = name => {
     if (name && !credits.some(credit => credit.name === name)) credits.push({ kind: "custom", name });
   };
-  for (const { taxonomy, slug } of story.taxonomy) {
-    if (taxonomy !== "author") continue;
+  const terms = story.taxonomy.filter(({ taxonomy }) => taxonomy === "author");
+  for (const { slug } of terms) {
     const login = slug.startsWith("cap-") ? slug.slice(4) : slug;
-    add(names.guests.get(login) ?? names.users.get(login));
+    const name = names.guests.get(login) ?? names.users.get(login);
+    if (!name) return null;
+    add(name);
   }
-  if (credits.length === 0 && story.authorLogin) add(names.users.get(story.authorLogin));
+  if (terms.length === 0 && story.authorLogin) add(names.users.get(story.authorLogin));
   // A story with more bylines than Boardwalk allows keeps the first ones in source order.
   return normalizeStoryCredits(credits.slice(0, STORY_CREDITS_MAX));
 }
@@ -74,6 +79,7 @@ export function archiveDraft(story, { source, terms, names, slug, now }) {
   const sourceRef = { source, postId: story.postId };
   const { blocks, report } = converter.convertWordPressStory({ html: story.html, permalink: story.permalink, sourceRef });
   const credits = storyCredits(story, names);
+  if (!credits) return { error: "unresolved-byline" };
   if (!credits.ok) return { error: "invalid-credits" };
   const post = {
     id, type: "post", status: "draft", version: 1, contentVersion: 1,
@@ -88,10 +94,11 @@ export function archiveDraft(story, { source, terms, names, slug, now }) {
     date: "",
     blocks,
   };
-  // Firestore refuses a document over its size limit, and the refusal would stop every
-  // rerun at the same story. The budget's reserve also covers the history row, which
-  // holds this Post plus a few fixed fields.
+  // Firestore refuses a document over its size or nesting limit, and the refusal would
+  // stop every rerun at the same story. The budget's reserve also covers the history
+  // row, which holds this Post one level down plus a few fixed fields.
   if (firestoreDocumentBytes(post, `cmsPosts/${id}`) > DOCUMENT_SIZE_BUDGET_BYTES) return { error: "draft-size-limit" };
+  if (!fitsFirestoreDepth({ after: post })) return { error: "draft-depth-limit" };
   if (unsupportedContentFields("cmsPosts", "post", post).length) return { error: "unsupported-field" };
   if (validateContentFieldValues("cmsPosts", "post", post, { complete: false })) return { error: "invalid-draft" };
   const parsed = parseBlocks(blocks, { complete: false });
