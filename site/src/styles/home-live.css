@@ -72,6 +72,7 @@
 }
 .home-live__copy {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .home-live__eyebrow {
   margin: 0 0 var(--space-2);
