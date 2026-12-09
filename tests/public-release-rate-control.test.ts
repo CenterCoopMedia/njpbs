@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { admitReleaseAuthority, admitReleaseIngress, ingressRateRefusal, type IngressRateBinding } from "../workers/src/public-release-rate-control";
 
 function request(cf = true) {
@@ -7,6 +7,9 @@ function request(cf = true) {
   if (cf) Object.defineProperty(value, "cf", { value: { country: "US" } });
   return value;
 }
+// A frozen clock and fake timers make every deadline below fixed. Runner speed cannot expire one.
+beforeEach(() => { vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] }); });
+afterEach(() => { vi.useRealTimers(); });
 const deadline = () => performance.now() + 1_000;
 it("binds public admission to the edge IP and ignores forged proof/success headers", async () => {
   const consumeReleaseViewer = vi.fn(async () => ({ status: 200 as const })), consumeReleaseProof = vi.fn();
@@ -25,7 +28,9 @@ it.each([{}, { consumeReleaseViewer: async () => { throw new Error("Unavailable"
   { consumeReleaseViewer: async () => ({ allowed: true }) },
   { consumeReleaseViewer: async () => ({ status: 429, retryAfterSeconds: -1 }) }])(
   "fails closed on absent/error/stalled/malformed installed limiter %j", async binding => {
-    await expect(admitReleaseIngress(request(), binding as IngressRateBinding, performance.now() + 20)).rejects.toMatchObject({ status: 503 });
+    const refusal = expect(admitReleaseIngress(request(), binding as IngressRateBinding, performance.now() + 20)).rejects.toMatchObject({ status: 503 });
+    await vi.advanceTimersByTimeAsync(20);
+    await refusal;
   });
 it("renders bounded429 admission without a response body or cache permission", async () => {
   let failure;

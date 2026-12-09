@@ -207,7 +207,13 @@ it("keeps every accepted Page route readable from Assets during an authority out
       expect(await response.text()).toBe(method === "HEAD" ? "" : "Static active Page fixture");
     }
   }
-  await recover({ fetchPublic: fetchPublic(outage), deadline: Date.now() + 2_000 });
+  // An injected clock passes the deadline at the first public read, after the claim. Runner speed cannot expire it first.
+  let time = Date.now();
+  const deadline = time + 2_000, read = fetchPublic(outage);
+  await recover({ now: () => time, deadline, fetchPublic: async (url, options) => {
+    time = deadline;
+    return read(url, options);
+  } });
   expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 1 });
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBeUndefined();
 });
@@ -2014,8 +2020,12 @@ it.each([2 * 1024 * 1024 + 1, 4 * 1024 * 1024, 4 * 1024 * 1024 + 1])(
     const html = pageHtmlOfSize(size);
     const read = fetchPublic(worker({ html }));
     let oversizedFallback = false;
-    await recover({ ...(size > 4 * 1024 * 1024 ? { deadline: Date.now() + 2_000 } : {}),
+    // The oversized case uses an injected clock that passes the deadline at the first public read, after the claim.
+    let time = Date.now();
+    const deadline = time + 2_000;
+    await recover({ ...(size > 4 * 1024 * 1024 ? { now: () => time, deadline } : {}),
       fetchPublic: async (url, options) => {
+        time = deadline;
         const response = await read(url, options);
         if (size > 4 * 1024 * 1024 && new URL(url).pathname === state.path) {
           expect(response.headers.get("x-njpbs-content-source")).toBe("assets");
