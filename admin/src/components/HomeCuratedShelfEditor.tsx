@@ -278,14 +278,12 @@ export function HomeCuratedShelfEditor({
             />
           </label>
           {pbsSource ? (
-            <small id={`shelf-${block.id}-search-help`}>
-              Lists every NJ PBS program plus the current PBS picks.
-            </small>
+            <small id={`shelf-${block.id}-search-help`}>Lists every NJ PBS program plus the current PBS picks.</small>
           ) : null}
           {full ? (
             <p id={`shelf-${block.id}-full`} role="status">
-              This shelf is full ({selected.length} of {shelf.data.itemLimit} cards). Remove a card or raise {limitLabel}{" "}
-              to add another.
+              This shelf is full ({selected.length} of {shelf.data.itemLimit} cards). Remove a card or raise{" "}
+              {limitLabel} to add another.
             </p>
           ) : null}
           <ul aria-label="Available source cards">
