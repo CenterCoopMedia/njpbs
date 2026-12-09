@@ -50,7 +50,8 @@ Each Post commits in one transaction with its first version history row, an
 - `review` names a reason: `source-revision-conflict` (the source changed after
   import), `post-exists-without-import-record`, or a draft that fails the
   Boardwalk validators (`invalid-draft`, `invalid-blocks`, `invalid-credits`,
-  `unsupported-field`).
+  `unsupported-field`) or exceeds the Firestore document size budget
+  (`draft-size-limit`).
 
 The last row (`plan-complete` or `apply-complete`) counts stories by type and
 status, exclusions by reason, actions, review reasons, converter statuses and

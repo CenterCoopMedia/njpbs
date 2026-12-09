@@ -12,6 +12,7 @@ const { validateSection } = require("../../functions/lib/editor-section-contract
 const { blockContentError } = require("../../functions/lib/block-content-validation.js");
 const { STORY_CREDITS_MAX, normalizeStoryCredits } = require("../../functions/lib/story-credits.js");
 const { isMintablePostSlug, mintablePostSlugRoot } = require("../../functions/lib/post-slug-contract.js");
+const { DOCUMENT_SIZE_BUDGET_BYTES, firestoreDocumentBytes } = require("../../functions/lib/document-size.js");
 
 export const IMPORT_ACTOR = "system:wordpress-archive-import";
 // Articles and special reports become Posts here. Videos wait for #1400. Unpublished
@@ -87,6 +88,10 @@ export function archiveDraft(story, { source, terms, names, slug, now }) {
     date: "",
     blocks,
   };
+  // Firestore refuses a document over its size limit, and the refusal would stop every
+  // rerun at the same story. The budget's reserve also covers the history row, which
+  // holds this Post plus a few fixed fields.
+  if (firestoreDocumentBytes(post, `cmsPosts/${id}`) > DOCUMENT_SIZE_BUDGET_BYTES) return { error: "draft-size-limit" };
   if (unsupportedContentFields("cmsPosts", "post", post).length) return { error: "unsupported-field" };
   if (validateContentFieldValues("cmsPosts", "post", post, { complete: false })) return { error: "invalid-draft" };
   const parsed = parseBlocks(blocks, { complete: false });

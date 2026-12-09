@@ -22,10 +22,10 @@ afterEach(async () => {
   scratch = undefined;
 });
 
-// The fixture's published story with a changed title, re-hashed as the extractor would.
-async function changedFixture() {
+// The fixture's published story with changed fields, re-hashed as the extractor would.
+async function changedFixture(changes = { title: "Changed at source" }) {
   const lines = (await readFile(fixture, "utf8")).trimEnd().split("\n");
-  const { revision, ...story } = { ...JSON.parse(lines[2]), title: "Changed at source" };
+  const { revision, ...story } = { ...JSON.parse(lines[2]), ...changes };
   const canonical = Object.fromEntries(Object.keys(story).sort().map(key => [key, story[key]]));
   lines[2] = JSON.stringify({ ...story, revision: { ...revision,
     sha256: createHash("sha256").update(JSON.stringify(canonical)).digest("hex") } });
@@ -81,4 +81,13 @@ it("gives the draft the next free slug when another Post holds the WordPress slu
   await expect(importArchivePosts({ firestore, file: fixture, apply: true }))
     .resolves.toMatchObject({ actions: { create: 1 }, slugChanged: 1 });
   expect((await firestore.doc(`cmsPosts/${id}`).get()).data().slug).toBe("transit-3");
+});
+
+it("sends a draft over the Firestore size budget to review and finishes the run", async () => {
+  // The converter limits HTML by characters; three-byte characters make the draft too large.
+  const file = await changedFixture({ html: `<p>${"\u4e2d".repeat(500000)}</p>` });
+  await expect(importArchivePosts({ firestore, file, apply: true }))
+    .resolves.toMatchObject({ actions: { review: 1 }, reasons: { "draft-size-limit": 1 }, totals: { balanced: true } });
+  expect((await firestore.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
+  expect((await firestore.doc(`wordpressArchivePosts/${id}`).get()).exists).toBe(false);
 });
