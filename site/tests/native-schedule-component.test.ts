@@ -32,7 +32,7 @@ describe("native schedule source wiring", () => {
     expect(page).toContain(
       'import { loadScheduleData } from "../../lib/build/schedule-data"',
     );
-    expect(page).toContain("sealedSchedule?.data ?? await loadScheduleData()");
+    expect(page).toMatch(/sealedSchedule\?\.data\s*\?\?\s*\(?\s*await loadScheduleData\(\)\s*\)?/);
     expect(page).toContain('cmsSchedule?.data.title ?? "TV schedule"');
     expect(page).toContain("cmsSchedule?.data.description");
     expect(page).toContain(

@@ -38,9 +38,9 @@ describe("record card renderers", () => {
       expect(source).toMatch(/!compact && .*\b(?:art|image|logoUrl)/);
     }
     expect(component("Program")).toContain("!compact && program.summary");
-    expect(component("Event")).toContain("!compact ? <p>");
+    expect(component("Event")).toMatch(/!compact\s*\?\s*\(?\s*<p>/);
     expect(component("Sponsor")).toContain("!compact && sponsor.description");
-    expect(component("Newsletter")).toContain("compact ? <Heading><a href={data.signupUrl}");
+    expect(component("Newsletter")).toMatch(/compact\s*\?\s*\(?\s*<Heading>\s*<a\s+href=\{data\.signupUrl\}/);
   });
   it("uses the generated outline level for Program, Event and Newsletter cards", () => {
     const leaf = readFileSync(path.join(process.cwd(), "src/components/CmsBlockLeaf.astro"), "utf8");

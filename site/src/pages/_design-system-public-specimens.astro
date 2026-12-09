@@ -44,9 +44,7 @@ const tiles: readonly ContentTileData[] = [
     <title>NJ PBS public component specimens</title>
   </head>
   <body>
-    <a class="specimen-skip" href="#specimens">
-      Skip to specimens
-    </a>
+    <a class="specimen-skip" href="#specimens">Skip to specimens</a>
     <main id="specimens" class="specimen-page" data-pagefind-ignore>
       <header class="specimen-intro">
         <p>Production component fixture</p>
@@ -63,15 +61,9 @@ const tiles: readonly ContentTileData[] = [
         </div>
         <NjDecidesBand
           copy="Live results and coverage election night, Tuesday, November 3."
-          links={[
-            { label: "Live results", href: "#nj-decides-specimen" },
-            { label: "Watch live", href: "#nj-decides-specimen" },
-          ]}
+          links={[{ label: "Live results", href: "#nj-decides-specimen" }, { label: "Watch live", href: "#nj-decides-specimen" }]}
         />
-        <details>
-          <summary>Without optional copy or links</summary>
-          <NjDecidesBand />
-        </details>
+        <details><summary>Without optional copy or links</summary><NjDecidesBand /></details>
       </section>
 
       <section class="specimen-section" aria-labelledby="token-probe-specimen">
@@ -83,82 +75,33 @@ const tiles: readonly ContentTileData[] = [
           <article class="token-probe token-probe--colors">
             <h3>Color foundations</h3>
             <ul>
-              <li data-token-probe="--pbs-blue">
-                <span class="probe-pbs-blue"></span>
-                <code>--pbs-blue</code>
-              </li>
-              <li data-token-probe="--pbs-blue-bright">
-                <span class="probe-pbs-blue-bright"></span>
-                <code>--pbs-blue-bright</code>
-              </li>
-              <li data-token-probe="--focus">
-                <span class="probe-focus"></span>
-                <code>--focus</code>
-              </li>
-              <li data-token-probe="--bg-0">
-                <span class="probe-bg-0"></span>
-                <code>--bg-0</code>
-              </li>
-              <li data-token-probe="--bg-1">
-                <span class="probe-bg-1"></span>
-                <code>--bg-1</code>
-              </li>
-              <li data-token-probe="--bg-2">
-                <span class="probe-bg-2"></span>
-                <code>--bg-2</code>
-              </li>
-              <li data-token-probe="--bg-now">
-                <span class="probe-bg-now"></span>
-                <code>--bg-now</code>
-              </li>
-              <li data-token-probe="--text">
-                <span class="probe-text"></span>
-                <code>--text</code>
-              </li>
-              <li data-token-probe="--text-dim">
-                <span class="probe-text-dim"></span>
-                <code>--text-dim</code>
-              </li>
-              <li data-token-probe="--text-quiet">
-                <span class="probe-text-quiet"></span>
-                <code>--text-quiet</code>
-              </li>
-              <li data-token-probe="--action-red">
-                <span class="probe-action-red"></span>
-                <code>--action-red</code>
-              </li>
-              <li data-token-probe="--status-green">
-                <span class="probe-status-green"></span>
-                <code>--status-green</code>
-              </li>
+              <li data-token-probe="--pbs-blue"><span class="probe-pbs-blue"></span><code>--pbs-blue</code></li>
+              <li data-token-probe="--pbs-blue-bright"><span class="probe-pbs-blue-bright"></span><code>--pbs-blue-bright</code></li>
+              <li data-token-probe="--focus"><span class="probe-focus"></span><code>--focus</code></li>
+              <li data-token-probe="--bg-0"><span class="probe-bg-0"></span><code>--bg-0</code></li>
+              <li data-token-probe="--bg-1"><span class="probe-bg-1"></span><code>--bg-1</code></li>
+              <li data-token-probe="--bg-2"><span class="probe-bg-2"></span><code>--bg-2</code></li>
+              <li data-token-probe="--bg-now"><span class="probe-bg-now"></span><code>--bg-now</code></li>
+              <li data-token-probe="--text"><span class="probe-text"></span><code>--text</code></li>
+              <li data-token-probe="--text-dim"><span class="probe-text-dim"></span><code>--text-dim</code></li>
+              <li data-token-probe="--text-quiet"><span class="probe-text-quiet"></span><code>--text-quiet</code></li>
+              <li data-token-probe="--action-red"><span class="probe-action-red"></span><code>--action-red</code></li>
+              <li data-token-probe="--status-green"><span class="probe-status-green"></span><code>--status-green</code></li>
             </ul>
           </article>
 
           <article class="token-probe token-probe--spacing">
             <h3>Spacing</h3>
-            <div data-token-probe="--space-4">
-              <span class="probe-space-4"></span>
-              <code>--space-4</code>
-            </div>
-            <div data-token-probe="--space-6">
-              <span class="probe-space-6"></span>
-              <code>--space-6</code>
-            </div>
-            <div data-token-probe="--space-8">
-              <span class="probe-space-8"></span>
-              <code>--space-8</code>
-            </div>
+            <div data-token-probe="--space-4"><span class="probe-space-4"></span><code>--space-4</code></div>
+            <div data-token-probe="--space-6"><span class="probe-space-6"></span><code>--space-6</code></div>
+            <div data-token-probe="--space-8"><span class="probe-space-8"></span><code>--space-8</code></div>
           </article>
 
           <article class="token-probe token-probe--shape">
             <h3 data-token-probe="--heading-tracking">Shape and heading rhythm</h3>
             <div class="probe-radius-row">
-              <span class="probe-radius-control" data-token-probe="--radius-control">
-                <code>Control</code>
-              </span>
-              <span class="probe-radius-surface" data-token-probe="--radius-surface">
-                <code>Surface</code>
-              </span>
+              <span class="probe-radius-control" data-token-probe="--radius-control"><code>Control</code></span>
+              <span class="probe-radius-surface" data-token-probe="--radius-surface"><code>Surface</code></span>
             </div>
           </article>
 
@@ -191,9 +134,7 @@ const tiles: readonly ContentTileData[] = [
         </div>
         <div class="specimen-surface">
           <div class="tile-grid">
-            {tiles.map((tile) => (
-              <ContentTile tile={tile} />
-            ))}
+            {tiles.map((tile) => <ContentTile tile={tile} />)}
           </div>
         </div>
       </section>
@@ -244,7 +185,9 @@ const tiles: readonly ContentTileData[] = [
 </html>
 
 <script>
-  const specimenNavigationStatus = document.querySelector<HTMLElement>("[data-specimen-navigation-status]");
+  const specimenNavigationStatus = document.querySelector<HTMLElement>(
+    "[data-specimen-navigation-status]",
+  );
 
   const containFixtureNavigation = (event: MouseEvent) => {
     if (!(event.target instanceof Element)) return;
@@ -254,7 +197,8 @@ const tiles: readonly ContentTileData[] = [
 
     event.preventDefault();
     if (specimenNavigationStatus) {
-      specimenNavigationStatus.textContent = "Fixture link contained. The specimen comparison is still active.";
+      specimenNavigationStatus.textContent =
+        "Fixture link contained. The specimen comparison is still active.";
     }
   };
 
@@ -458,42 +402,18 @@ const tiles: readonly ContentTileData[] = [
     border-radius: var(--radius-control);
   }
 
-  .probe-pbs-blue {
-    background: var(--pbs-blue);
-  }
-  .probe-pbs-blue-bright {
-    background: var(--pbs-blue-bright);
-  }
-  .probe-focus {
-    background: var(--focus);
-  }
-  .probe-bg-0 {
-    background: var(--bg-0);
-  }
-  .probe-bg-1 {
-    background: var(--bg-1);
-  }
-  .probe-bg-2 {
-    background: var(--bg-2);
-  }
-  .probe-bg-now {
-    background: var(--bg-now);
-  }
-  .probe-text {
-    background: var(--text);
-  }
-  .probe-text-dim {
-    background: var(--text-dim);
-  }
-  .probe-text-quiet {
-    background: var(--text-quiet);
-  }
-  .probe-action-red {
-    background: var(--action-red);
-  }
-  .probe-status-green {
-    background: var(--status-green);
-  }
+  .probe-pbs-blue { background: var(--pbs-blue); }
+  .probe-pbs-blue-bright { background: var(--pbs-blue-bright); }
+  .probe-focus { background: var(--focus); }
+  .probe-bg-0 { background: var(--bg-0); }
+  .probe-bg-1 { background: var(--bg-1); }
+  .probe-bg-2 { background: var(--bg-2); }
+  .probe-bg-now { background: var(--bg-now); }
+  .probe-text { background: var(--text); }
+  .probe-text-dim { background: var(--text-dim); }
+  .probe-text-quiet { background: var(--text-quiet); }
+  .probe-action-red { background: var(--action-red); }
+  .probe-status-green { background: var(--status-green); }
 
   .token-probe--spacing > div {
     display: grid;
@@ -512,15 +432,9 @@ const tiles: readonly ContentTileData[] = [
     background: var(--color-brand-bright);
   }
 
-  .probe-space-4 {
-    width: var(--space-4);
-  }
-  .probe-space-6 {
-    width: var(--space-6);
-  }
-  .probe-space-8 {
-    width: var(--space-8);
-  }
+  .probe-space-4 { width: var(--space-4); }
+  .probe-space-6 { width: var(--space-6); }
+  .probe-space-8 { width: var(--space-8); }
 
   .token-probe--shape h3 {
     letter-spacing: var(--heading-tracking);
@@ -541,12 +455,8 @@ const tiles: readonly ContentTileData[] = [
     background: var(--color-surface-page);
   }
 
-  .probe-radius-control {
-    border-radius: var(--radius-control);
-  }
-  .probe-radius-surface {
-    border-radius: var(--radius-surface);
-  }
+  .probe-radius-control { border-radius: var(--radius-control); }
+  .probe-radius-surface { border-radius: var(--radius-surface); }
 
   .token-probe--motion button {
     width: 100%;

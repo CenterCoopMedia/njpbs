@@ -10,3 +10,7 @@ src/layouts/Base.astro
 src/pages/events/\[...index\].astro
 src/pages/events/\[...slug\].astro
 src/pages/index.astro
+
+# The Astro ESLint parser cannot read these templates after formatting.
+src/components/GuideSearch.astro
+src/pages/_design-system-public-specimens.astro
