@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { requireReleaseSource } from "./require-release-source.mjs";
-import { requireMainCi } from "./require-main-ci.mjs";
+import { developmentCi, requireMainCi } from "./require-main-ci.mjs";
 import { failureText, faultCause, faultKind } from "../../scripts/lib/provider-call.mjs";
 import { repositoryMatches, workflowMatches } from "../../scripts/lib/repository-identity.mjs";
 import { deploymentInputFingerprint, productionDeploymentInputs, readDeploymentManifest } from "../../scripts/render-development-config.mjs";
@@ -44,10 +44,18 @@ export async function verifySource({ sha, cwd = process.cwd(), env = process.env
     throw new ImageRefusal("Publisher image workflow identity refused");
   }
   if (!/^[a-f0-9]{40}$/.test(sha ?? "")) throw new ImageRefusal("A full deploy SHA is required");
-  try { requireReleaseSource({ sha, cwd }); }
-  catch (error) { throw new ImageRefusal("Publisher source must be clean and on main at the exact SHA", faultCause(error)); }
-  try { return await requireMainCi({ repository: env.GITHUB_REPOSITORY, sha, request, env }); }
-  catch (error) { throw new ImageRefusal("No successful main CI/ci proof for publisher source", faultCause(error)); }
+  const development = publisherTarget(env.PUBLISHER_TARGET ?? "production").environment === "development";
+  try { requireReleaseSource({ sha, cwd, development }); }
+  catch (error) {
+    const branch = development ? "a branch of this repository" : "main";
+    throw new ImageRefusal(`Publisher source must be clean and on ${branch} at the exact SHA`, faultCause(error));
+  }
+  const verifyCi = development ? developmentCi : requireMainCi;
+  try { return await verifyCi({ repository: env.GITHUB_REPOSITORY, sha, request, env }); }
+  catch (error) {
+    const proof = development ? "development" : "main";
+    throw new ImageRefusal(`No successful ${proof} CI/ci proof for publisher source`, faultCause(error));
+  }
 }
 
 // Wrangler's managed-registry API issues a short-lived pull credential. Keep it
@@ -149,11 +157,13 @@ export function productionConfig(source, prepared, { checkout, sha, image, varia
 
 export function receiptFiles({ sha, image, config, runId, checkout, inputFingerprint, target = publisherTarget("production") }) {
   if (!/^[1-9][0-9]*$/.test(runId)) throw new ImageRefusal("Workflow run ID missing");
-  const configBytes = bytes(config);
-  if (target.environment === "production") return {
-    "publisher.json": configBytes,
-    "receipt.json": bytes({ schema: 1, source_sha: sha, image, config: "publisher.json", config_sha256: sha256(configBytes), workflow_run_id: runId, source_checkout: checkout, deployment_input_sha256: inputFingerprint }),
-  };
+  if (target.environment === "production") {
+    const configBytes = bytes(config);
+    return {
+      "publisher.json": configBytes,
+      "receipt.json": bytes({ schema: 1, source_sha: sha, image, config: "publisher.json", config_sha256: sha256(configBytes), workflow_run_id: runId, source_checkout: checkout, deployment_input_sha256: inputFingerprint }),
+    };
+  }
   // A development Worker bundles development templates, so a config pointing at
   // this unrendered checkout is not deployable. A future development deployer
   // must render its checkout with the inputs this fingerprint records.
@@ -199,8 +209,14 @@ async function main(mode, env = process.env) {
   const target = publisherTarget(env.PUBLISHER_TARGET), imageName = target.publisherWorker;
   const source = () => targetSource(json("publisher/wrangler.json"), target);
   const metadataPath = path.join(env.RUNNER_TEMP, "publisher-image-prepared.json");
+  const archive = path.join(env.RUNNER_TEMP, "publisher-image-build");
+  const writeReceipt = (image, inputFingerprint, config) => {
+    const directory = path.join(env.RUNNER_TEMP, "publisher-image-receipt");
+    mkdirSync(directory);
+    for (const [name, content] of Object.entries(receiptFiles({ sha, image, config, checkout, target, runId: env.GITHUB_RUN_ID, inputFingerprint }))) writeFileSync(path.join(directory, name), content);
+  };
   if (mode === "verify") {
-    await verifySource({ sha, env, request: async route => {
+    const ci = await verifySource({ sha, env, request: async route => {
       const response = await fetch(`https://api.github.com${route}`, {
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${env.GH_TOKEN}` },
         redirect: "error", signal: AbortSignal.timeout(30_000),
@@ -208,6 +224,7 @@ async function main(mode, env = process.env) {
       if (!response.ok) throw new ImageRefusal("Source CI lookup refused");
       return response.json();
     } });
+    if (ci === null) console.log(`::warning::No completed source CI result for development SHA ${sha}`);
   } else if (mode === "prepare") {
     // The development pin comes from its own repository variable, separate from the account in the vars JSON.
     const variables = { ...JSON.parse(env.PUBLISHER_PUBLIC_VARS_JSON),
@@ -216,6 +233,29 @@ async function main(mode, env = process.env) {
     const dockerfile = readFileSync(path.join(prepared.source, "publisher/Dockerfile"), "utf8");
     writeFileSync(path.join(prepared.directory, "Dockerfile"), `${dockerfile}\nLABEL ${inputLabel}="${inputFingerprint}"\n`);
     writeFileSync(metadataPath, bytes({ ...prepared, variables, inputFingerprint }), { mode: 0o600 });
+  } else if (mode === "build-development" && target.environment === "development") {
+    const tag = `${imageName}:${sha}`;
+    const { directory } = json(metadataPath);
+    mkdirSync(archive);
+    command("docker", ["build", "--platform", "linux/amd64", "--tag", tag, directory]);
+    command("docker", ["save", "--output", path.join(archive, "image.tar"), tag]);
+  } else if (mode === "push-development" && target.environment === "development") {
+    // The credentialed runner only loads image data and runs Wrangler from
+    // the trusted workflow checkout. It never executes branch code.
+    const variables = JSON.parse(env.PUBLISHER_PUBLIC_VARS_JSON);
+    const account = variables.CLOUDFLARE_ACCOUNT_ID;
+    if (!/^[a-f0-9]{32}$/.test(account ?? "") || account !== env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID || !env.CLOUDFLARE_API_TOKEN) {
+      throw new ImageRefusal("Development registry configuration refused");
+    }
+    const inputFingerprint = command("docker", ["image", "inspect", "--format", `{{index .Config.Labels "${inputLabel}"}}`, `${imageName}:${sha}`]).trim();
+    const image = await publishImage({ sha, account, imageName, inputFingerprint,
+      lookup: async ref => (await registryReader(account, env.CLOUDFLARE_API_TOKEN, imageName))(ref),
+      build: tag => command(process.execPath, ["publisher/node_modules/wrangler/bin/wrangler.js", "containers", "push", tag], {
+        env: { ...env, CLOUDFLARE_ACCOUNT_ID: account },
+      }),
+    });
+    writeFileSync(metadataPath, bytes({ variables: { CLOUDFLARE_ACCOUNT_ID: account } }), { mode: 0o600 });
+    writeReceipt(image, inputFingerprint);
   } else if (mode === "image") {
     const prepared = json(metadataPath), account = prepared.variables.CLOUDFLARE_ACCOUNT_ID;
     if (!/^[a-f0-9]{32}$/.test(account ?? "") || !env.CLOUDFLARE_API_TOKEN) throw new ImageRefusal("Registry configuration missing");
@@ -226,10 +266,8 @@ async function main(mode, env = process.env) {
       }),
     });
     const config = productionConfig(source(), targetSource(json(prepared.configPath), target), { checkout, sha, image, target, variables: prepared.variables });
-    const directory = path.join(env.RUNNER_TEMP, "publisher-image-receipt");
-    mkdirSync(directory);
-    for (const [name, content] of Object.entries(receiptFiles({ sha, image, config, checkout, target, runId: env.GITHUB_RUN_ID, inputFingerprint: prepared.inputFingerprint }))) writeFileSync(path.join(directory, name), content);
-  } else throw new ImageRefusal("Expected verify, prepare or image");
+    writeReceipt(image, prepared.inputFingerprint, config);
+  } else throw new ImageRefusal("Publisher image command refused for this target");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

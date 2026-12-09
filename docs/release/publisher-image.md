@@ -1,6 +1,6 @@
 # Publisher image artifact
 
-`publisher-image.yml` builds the exact main commit after its `CI/ci` result
+For production, `publisher-image.yml` builds the exact main commit after its `CI/ci` result
 succeeds. It prepares the committed source with its locked dependencies, then
 uses `wrangler containers build --push --tag njpbs-cms-publisher:<SHA>`.
 The command follows Cloudflare's [image management documentation](https://developers.cloudflare.com/containers/guides/image-management/).
@@ -93,8 +93,13 @@ consumes registry images; it adds no alternate deployment path.
 
 ## Development target
 
-Dispatch with `target=development` to build the development publisher from the
-same source. The image is named `njpbs-dev-cms-publisher`. The run checks the
+Dispatch from `main` with `target=development` and the exact SHA of a commit
+reachable from a branch of this repository. The run checks `CI / ci` for that
+SHA and warns if there is no completed result. The build runs without the
+registry credential. A separate runner loads the image data and uses the
+workflow checkout's locked Wrangler to push the development tag.
+
+The image is named `njpbs-dev-cms-publisher`. The build checks the
 development config against the source with only the Worker and container name
 (`njpbs-dev-cms-publisher`), the `DURABLE_POST_WITHDRAWALS` bucket
 (`njpbs-dev-cms-publication`) and the route (`dev-publisher-health.njpbs.org`)
@@ -104,11 +109,11 @@ is `Publisher image development <SHA>` and the artifact is
 `publisher-image-development-<SHA>-<attempt>`. Production titles, artifacts and
 receipts are unchanged.
 
-The development job reads `PUBLISHER_DEVELOPMENT_PUBLIC_VARS_JSON` from the same
-`publisher-image` environment: the same key set, with `CMS_DEPLOYMENT_ENVIRONMENT`
-`development` and `PUBLICATION_SERIALIZER_ID` `cloudflare-dev-publisher`. Both
-targets refuse a variables map whose environment or serializer names the other
-target.
+The development build uses `PUBLISHER_DEVELOPMENT_PUBLIC_VARS_JSON` from the
+`publisher-image` environment. Keep only public values in this map. It has the
+same key set with `CMS_DEPLOYMENT_ENVIRONMENT` set to `development` and
+`PUBLICATION_SERIALIZER_ID` set to `cloudflare-dev-publisher`. Both targets
+check that these values match the target.
 
 A development run also adds the repository variable
 `CMS_DEV_CLOUDFLARE_ACCOUNT_ID` to its variables map, and the development
