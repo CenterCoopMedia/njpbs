@@ -1,5 +1,5 @@
 import type { PageBlock } from "../../../packages/content-core/src/content-model";
-import type { ResolvedRenderAsset } from "../../../packages/content-core/src/content-render";
+import { promotionImagePlacement, type ResolvedRenderAsset } from "../../../packages/content-core/src/content-render";
 
 export type CmsImagePlacement = "content" | "grid";
 
@@ -162,7 +162,7 @@ export function cmsResponsiveImageRequests(blocks: readonly PageBlock[]): CmsRes
       continue;
     }
     if (block.type === "promotion_playlist") {
-      for (const card of block.data.cards) add(card.imageAssetId, "grid");
+      for (const card of block.data.cards) add(card.imageAssetId, promotionImagePlacement(block.data.presentation));
     }
   }
 

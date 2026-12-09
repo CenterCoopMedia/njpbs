@@ -312,6 +312,12 @@ function opensExternalInNewTab(href: string | null, options: RenderBlockOptions)
   return options.externalLinksNewTab === true && href !== null && /^https?:\/\//i.test(href);
 }
 
+/** A feature card shows its art at most of the content width; other layouts use card-sized art.
+ * Page builds request the same placement (site/src/lib/cms-responsive-image.ts). */
+export function promotionImagePlacement(presentation: string | undefined): RenderAssetPlacement {
+  return presentation === "feature" ? "content" : "grid";
+}
+
 /** One shelf presentation for Home, page bodies, Posts, and the editor. */
 export function renderCustomShelf(block: PromotionPlaylistBlock, options: RenderBlockOptions = {}): string {
   if (!block.visible || block.data.cards.length === 0) return "";
@@ -325,7 +331,7 @@ export function renderCustomShelf(block: PromotionPlaylistBlock, options: Render
   const title = escapeHtml(block.data.title);
   const cards = block.data.cards
     .map((card) => {
-      const asset = options.resolveAsset?.(card.imageAssetId, "grid");
+      const asset = options.resolveAsset?.(card.imageAssetId, promotionImagePlacement(presentation));
       const image = asset
         ? renderResolvedImage(card.imageAssetId, card.altDecorative ? "" : card.alt, asset, {
             className: "custom-shelf__image",
