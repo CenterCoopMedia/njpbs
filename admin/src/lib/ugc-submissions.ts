@@ -33,21 +33,35 @@ export interface UgcPreview {
 }
 
 export function listUgcSubmissions(token: string, status: UgcStatus | "all", cursor?: string) {
-  return postFunction<UgcPage>("cmsListUgcSubmissions", token,
-    { status, ...(cursor ? { cursor } : {}) }, {}, { appCheck: true });
+  return postFunction<UgcPage>(
+    "cmsListUgcSubmissions",
+    token,
+    { status, ...(cursor ? { cursor } : {}) },
+    {},
+    { appCheck: true },
+  );
 }
 
 export function getUgcSubmissionPreview(token: string, submissionId: string) {
-  return postFunction<UgcPreview>("cmsGetUgcSubmissionPreview", token,
-    { submissionId }, {}, { appCheck: true });
+  return postFunction<UgcPreview>("cmsGetUgcSubmissionPreview", token, { submissionId }, {}, { appCheck: true });
 }
 
 export function rejectUgcSubmission(token: string, submissionId: string) {
-  return postFunction<{ success: true; status: "rejected" }>("cmsRejectUgcSubmission", token,
-    { submissionId }, {}, { appCheck: true });
+  return postFunction<{ success: true; status: "rejected" }>(
+    "cmsRejectUgcSubmission",
+    token,
+    { submissionId },
+    {},
+    { appCheck: true },
+  );
 }
 
 export function importUgcSubmission(token: string, submissionId: string, category: string) {
   return postFunction<{ success: true; status: "imported"; asset: NonNullable<UgcSubmission["importedAsset"]> }>(
-    "cmsImportUgcSubmission", token, { submissionId, category }, {}, { appCheck: true });
+    "cmsImportUgcSubmission",
+    token,
+    { submissionId, category },
+    {},
+    { appCheck: true },
+  );
 }

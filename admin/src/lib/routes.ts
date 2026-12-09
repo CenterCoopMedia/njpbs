@@ -12,11 +12,7 @@ import { isRecordKind } from "./content-vocab";
 import type { RouteCategory } from "./perf-receipts";
 import { encodeContentQuery, type ContentQuery } from "./content-query";
 import type { RecordKind, SectionId } from "../../../packages/content-core/src/editor-admin";
-import {
-  isPublicPageId,
-  publicPage,
-  type PublicPageId,
-} from "../../../packages/content-core/src/public-pages";
+import { isPublicPageId, publicPage, type PublicPageId } from "../../../packages/content-core/src/public-pages";
 
 // The top-level route paths, the fixed vocabulary the shell nav and the Cloudflare _redirects
 // file both depend on. Kept as one object so a path is named once.
@@ -61,11 +57,9 @@ export const ROUTE_PATHS = {
 // editor surface without recording which page or record was open.
 export function routeCategoryForPath(pathname: string): RouteCategory {
   const path = pathname.replace(/\/+$/, "") || ROUTE_PATHS.root;
-  if (path === ROUTE_PATHS.root || path === ROUTE_PATHS.legacyDashboard)
-    return "dashboard";
+  if (path === ROUTE_PATHS.root || path === ROUTE_PATHS.legacyDashboard) return "dashboard";
   if (path === ROUTE_PATHS.open) return "open";
-  if (path === ROUTE_PATHS.content || path.startsWith(`${ROUTE_PATHS.content}/`))
-    return "content";
+  if (path === ROUTE_PATHS.content || path.startsWith(`${ROUTE_PATHS.content}/`)) return "content";
   if (path === ROUTE_PATHS.postTemplates || path.startsWith(`${ROUTE_PATHS.postTemplates}/`)) return "post-templates";
   if (path === ROUTE_PATHS.cuez) return "cuez";
   if (path === ROUTE_PATHS.analytics) return "analytics";
@@ -73,10 +67,8 @@ export function routeCategoryForPath(pathname: string): RouteCategory {
   if (path === ROUTE_PATHS.mediaLibrary || path.startsWith(`${ROUTE_PATHS.mediaLibrary}/`)) return "media";
   if (path === ROUTE_PATHS.voiceovers) return "voiceovers";
   if (path === ROUTE_PATHS.publishQueue) return "queue";
-  if (path === ROUTE_PATHS.reports || path.startsWith(`${ROUTE_PATHS.reports}/`))
-    return "reports";
-  if (path === ROUTE_PATHS.guide || path.startsWith(`${ROUTE_PATHS.guide}/`))
-    return "guide";
+  if (path === ROUTE_PATHS.reports || path.startsWith(`${ROUTE_PATHS.reports}/`)) return "reports";
+  if (path === ROUTE_PATHS.guide || path.startsWith(`${ROUTE_PATHS.guide}/`)) return "guide";
   if (path === ROUTE_PATHS.whatsNew) return "whats-new";
   if (path === ROUTE_PATHS.politicsResource) return "resources";
   if (path === ROUTE_PATHS.liveProduction || path === ROUTE_PATHS.liveProductionStudio) return "live-production";
@@ -197,9 +189,7 @@ export function parseMediaWorkspacePath(pathname: string): MediaWorkspaceRoute {
     if (match[1] === "collections" && !/^[a-f0-9]{64}$/.test(id)) {
       return { kind: "not-found" };
     }
-    return match[1] === "videos"
-      ? { kind: "videos", sourceId: id }
-      : { kind: "collections", collectionId: id };
+    return match[1] === "videos" ? { kind: "videos", sourceId: id } : { kind: "collections", collectionId: id };
   } catch {
     return { kind: "not-found" };
   }
@@ -270,15 +260,11 @@ export function publishQueuePath(): string {
 }
 
 export function reportsPath(reportId?: string): string {
-  return reportId
-    ? `${ROUTE_PATHS.reports}/${encodeURIComponent(reportId)}`
-    : ROUTE_PATHS.reports;
+  return reportId ? `${ROUTE_PATHS.reports}/${encodeURIComponent(reportId)}` : ROUTE_PATHS.reports;
 }
 
 export function guidePath(slug?: string): string {
-  return slug === undefined
-    ? ROUTE_PATHS.guide
-    : `${ROUTE_PATHS.guide}/${encodeURIComponent(slug)}`;
+  return slug === undefined ? ROUTE_PATHS.guide : `${ROUTE_PATHS.guide}/${encodeURIComponent(slug)}`;
 }
 
 export function politicsResourcePath(): string {
@@ -397,9 +383,7 @@ export function surfaceForContentRoute(route: ContentRoute): EditorSurface | nul
       return { kind: "record", record: route.type, id: route.id };
     case "edit-page": {
       const page = publicPage(route.pageId);
-      return page
-        ? { kind: "page", pageId: route.pageId, section: page.editorTemplate }
-        : null;
+      return page ? { kind: "page", pageId: route.pageId, section: page.editorTemplate } : null;
     }
     case "not-found":
       return null;
@@ -425,10 +409,17 @@ export function keepsEditorMounted(pathname: string): boolean {
   return mountedSurfaceForRoute(parseContentPath(pathname)) !== null;
 }
 
-export function analyticsPath(): string { return ROUTE_PATHS.analytics; }
+export function analyticsPath(): string {
+  return ROUTE_PATHS.analytics;
+}
 
-
-export function liveProductionPath(): string { return ROUTE_PATHS.liveProduction; }
-export function cuezPath(): string { return ROUTE_PATHS.cuez; }
+export function liveProductionPath(): string {
+  return ROUTE_PATHS.liveProduction;
+}
+export function cuezPath(): string {
+  return ROUTE_PATHS.cuez;
+}
 // The full-screen iPad show screen; same module, sign-in and capability as the Boardwalk page.
-export function liveProductionStudioPath(): string { return ROUTE_PATHS.liveProductionStudio; }
+export function liveProductionStudioPath(): string {
+  return ROUTE_PATHS.liveProductionStudio;
+}

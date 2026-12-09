@@ -1,8 +1,18 @@
 import { Children, useEffect, useId, useRef, useState } from "react";
 import { contentStatusPresentation, displayContentStatus, displayLiveVersion } from "../lib/content-status";
 import type { ContentPublicationMetadata } from "../lib/functions";
-import { loadPublicPageStatus, PUBLIC_PAGE_STATUS_TIMEOUT_MS, publicContentKey, type PublicPageStatus } from "../lib/public-content-status";
-import { usePublicationMetadata, usePublicationRetry, usePublicationRecheck, usePublicContentStatus } from "../context/PublicContentStatusContext";
+import {
+  loadPublicPageStatus,
+  PUBLIC_PAGE_STATUS_TIMEOUT_MS,
+  publicContentKey,
+  type PublicPageStatus,
+} from "../lib/public-content-status";
+import {
+  usePublicationMetadata,
+  usePublicationRetry,
+  usePublicationRecheck,
+  usePublicContentStatus,
+} from "../context/PublicContentStatusContext";
 import { PublicationRecheckAction } from "./PublicationRecheckAction";
 import { isCustomPageId, publicPage } from "../../../packages/content-core/src/public-pages";
 import { Icon } from "./ui/Icon";
@@ -100,31 +110,50 @@ export function PublishedVersionStatus({
     loadPublicationMetadata ? documentId : undefined,
     workingVersion,
   );
-  const saved = metadata?.data && (!workingVersion || (metadata.data.workingVersion ?? 0) >= workingVersion)
-    ? metadata.data : null;
+  const saved =
+    metadata?.data && (!workingVersion || (metadata.data.workingVersion ?? 0) >= workingVersion) ? metadata.data : null;
   const retry = usePublicationRetry();
   const recheck = usePublicationRecheck();
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   const badge = useRef<HTMLSpanElement>(null);
-  const [listedPage, setListedPage] = useState<{ id: string; path: string; current?: PublicPageStatus; checking?: boolean }>();
+  const [listedPage, setListedPage] = useState<{
+    id: string;
+    path: string;
+    current?: PublicPageStatus;
+    checking?: boolean;
+  }>();
   const identity = collection && documentId ? `${collection}/${documentId}` : null;
   const [key, setKey] = useState<{ identity: string; value: string } | null>(null);
   useEffect(() => {
-    if (!collection || collection === "cmsPages" && loadPublicationMetadata || !documentId || !identity) return;
+    if (!collection || (collection === "cmsPages" && loadPublicationMetadata) || !documentId || !identity) return;
     let stopped = false;
-    void publicContentKey(collection, documentId).then((value) => {
-      if (!stopped) setKey({ identity, value });
-    }).catch(() => { if (!stopped) setKey(null); });
-    return () => { stopped = true; };
+    void publicContentKey(collection, documentId)
+      .then((value) => {
+        if (!stopped) setKey({ identity, value });
+      })
+      .catch(() => {
+        if (!stopped) setKey(null);
+      });
+    return () => {
+      stopped = true;
+    };
   }, [collection, documentId, identity, loadPublicationMetadata]);
 
   const isPage = collection === "cmsPages";
   const matchingKey = key?.identity === identity ? key?.value : null;
   const inventoryRoute = publicStatus?.routes.find((entry) => entry.contentKey === matchingKey);
-  const listedPath = isPage && documentId && !loadPublicationMetadata && watchPublicReceipts &&
-    !pageReceipt && !publicationTransport && publicStatus?.state === "current" && matchingKey
-    ? inventoryRoute?.path ?? (isCustomPageId(documentId) ? undefined : publicPage(documentId)?.path) : undefined;
+  const listedPath =
+    isPage &&
+    documentId &&
+    !loadPublicationMetadata &&
+    watchPublicReceipts &&
+    !pageReceipt &&
+    !publicationTransport &&
+    publicStatus?.state === "current" &&
+    matchingKey
+      ? (inventoryRoute?.path ?? (isCustomPageId(documentId) ? undefined : publicPage(documentId)?.path))
+      : undefined;
   useEffect(() => {
     if (!documentId || !listedPath || !badge.current) return;
     let active: AbortController | undefined;
@@ -136,25 +165,35 @@ export function PublishedVersionStatus({
       window.clearTimeout(retryTimer);
       const controller = new AbortController();
       active = controller;
-      setListedPage(previous => previous?.path === listedPath && previous.id === documentId && previous.current
-        ? previous : { id: documentId, path: listedPath, checking: true });
+      setListedPage((previous) =>
+        previous?.path === listedPath && previous.id === documentId && previous.current
+          ? previous
+          : { id: documentId, path: listedPath, checking: true },
+      );
       timer = window.setTimeout(() => controller.abort(), PUBLIC_PAGE_STATUS_TIMEOUT_MS);
       const current = await loadPublicPageStatus(listedPath, documentId, controller.signal);
       window.clearTimeout(timer);
       if (active === controller) {
         active = undefined;
         setListedPage({ id: documentId, path: listedPath, current });
-        if (!current && allowRetry) retryTimer = window.setTimeout(() => { void read(false); }, 5_000);
+        if (!current && allowRetry)
+          retryTimer = window.setTimeout(() => {
+            void read(false);
+          }, 5_000);
       }
     };
-    const observer = visible ? null : new IntersectionObserver(entries => {
-      const wasVisible = visible;
-      visible = entries.some(entry => entry.isIntersecting);
-      if (visible && !wasVisible) void read();
-    });
+    const observer = visible
+      ? null
+      : new IntersectionObserver((entries) => {
+          const wasVisible = visible;
+          visible = entries.some((entry) => entry.isIntersecting);
+          if (visible && !wasVisible) void read();
+        });
     if (observer) observer.observe(badge.current);
     else void read();
-    const refresh = () => { void read(); };
+    const refresh = () => {
+      void read();
+    };
     window.addEventListener("focus", refresh);
     window.addEventListener("online", refresh);
     return () => {
@@ -167,48 +206,108 @@ export function PublishedVersionStatus({
       active = undefined;
     };
   }, [documentId, listedPath, publishedSourceVersion, pendingSourceVersion]);
-  const listedResult = listedPath && listedPage?.path === listedPath && listedPage.id === documentId ? listedPage : undefined;
+  const listedResult =
+    listedPath && listedPage?.path === listedPath && listedPage.id === documentId ? listedPage : undefined;
   const pageStatus = saved && !metadata?.unavailable ? metadata?.publicPage : listedResult?.current;
-  const pageChecking = isPage && (loadPublicationMetadata
-    ? !metadata?.unavailable && ((!metadata && publicStatus) || metadata?.publicPageChecking)
-    : listedResult?.checking || listedPath && !listedResult);
-  const unpublishedCustomPage = isPage && documentId && isCustomPageId(documentId) &&
-    (!metadata?.unavailable && saved?.publishedSourceVersion === null ||
-      !loadPublicationMetadata && publicStatus?.state === "current" && matchingKey && !inventoryRoute &&
-      !publishedSourceVersion && !pendingSourceVersion && liveSourceVersion == null);
+  const pageChecking =
+    isPage &&
+    (loadPublicationMetadata
+      ? !metadata?.unavailable && ((!metadata && publicStatus) || metadata?.publicPageChecking)
+      : listedResult?.checking || (listedPath && !listedResult));
+  const unpublishedCustomPage =
+    isPage &&
+    documentId &&
+    isCustomPageId(documentId) &&
+    ((!metadata?.unavailable && saved?.publishedSourceVersion === null) ||
+      (!loadPublicationMetadata &&
+        publicStatus?.state === "current" &&
+        matchingKey &&
+        !inventoryRoute &&
+        !publishedSourceVersion &&
+        !pendingSourceVersion &&
+        liveSourceVersion == null));
   // An unverified HEAD does not identify what GET serves. The public Worker
   // can replace the committed Contact asset with a live projection on GET.
   const route = isPage ? (pageStatus?.state === "live" ? pageStatus.route : undefined) : inventoryRoute;
   const pendingVersion = saved?.publishedSourceVersion ?? publishedSourceVersion ?? pendingSourceVersion;
-  const servedPost = !metadata?.unavailable && collection === "cmsPosts" && saved?.postServingConfirmed === true &&
-    saved.publiclyVisible && saved.queueStatus === "success" && !saved.publicUpdatePending &&
+  const servedPost =
+    !metadata?.unavailable &&
+    collection === "cmsPosts" &&
+    saved?.postServingConfirmed === true &&
+    saved.publiclyVisible &&
+    saved.queueStatus === "success" &&
+    !saved.publicUpdatePending &&
     saved.publicSourceVersion === pendingVersion;
   const confirmedPage = saved ? saved.pageReceipt : pageReceipt;
-  const pageConfirmed = !metadata?.unavailable && collection === "cmsPages" &&
-    (saved ? saved.queueStatus === "success" : !publicUpdatePending) && confirmedPage &&
-    confirmedPage.sourceVersion === pendingVersion && (!saved || confirmedPage.visible === saved.publiclyVisible);
+  const pageConfirmed =
+    !metadata?.unavailable &&
+    collection === "cmsPages" &&
+    (saved ? saved.queueStatus === "success" : !publicUpdatePending) &&
+    confirmedPage &&
+    confirmedPage.sourceVersion === pendingVersion &&
+    (!saved || confirmedPage.visible === saved.publiclyVisible);
   const noBuildPage = (saved?.publicationTransport ?? publicationTransport) === "page-no-build-v1";
   const confirmedRecord = saved ? saved.recordPublication : recordPublication;
-  const recordConfirmed = !metadata?.unavailable && confirmedRecord?.status === "success" &&
-    (saved ? saved.queueStatus === "success" && !saved.publicUpdatePending && confirmedRecord.withdrawal === !saved.publiclyVisible : !publicUpdatePending) &&
+  const recordConfirmed =
+    !metadata?.unavailable &&
+    confirmedRecord?.status === "success" &&
+    (saved
+      ? saved.queueStatus === "success" &&
+        !saved.publicUpdatePending &&
+        confirmedRecord.withdrawal === !saved.publiclyVisible
+      : !publicUpdatePending) &&
     confirmedRecord.sourceVersion === pendingVersion;
-  const recordPageLive = !metadata?.unavailable && Boolean(saved?.publiclyVisible) && saved?.recordPublication?.pageLive === true &&
-    saved.recordPublication.status === "pending" && saved.recordPublication.sourceVersion === pendingVersion;
-  const canConfirm = Boolean(recordConfirmed || recordPageLive || pageConfirmed || (isPage ? pageStatus || unpublishedCustomPage
-    : !confirmedRecord && identity && matchingKey && publicStatus?.state === "current"));
-  const actualVersion = recordPageLive ? pendingVersion : recordConfirmed ? (confirmedRecord.withdrawal ? null : confirmedRecord.sourceVersion) : pageConfirmed ? (confirmedPage!.visible ? confirmedPage!.sourceVersion : null) : canConfirm ? route?.sourceVersion : null;
+  const recordPageLive =
+    !metadata?.unavailable &&
+    Boolean(saved?.publiclyVisible) &&
+    saved?.recordPublication?.pageLive === true &&
+    saved.recordPublication.status === "pending" &&
+    saved.recordPublication.sourceVersion === pendingVersion;
+  const canConfirm = Boolean(
+    recordConfirmed ||
+    recordPageLive ||
+    pageConfirmed ||
+    (isPage
+      ? pageStatus || unpublishedCustomPage
+      : !confirmedRecord && identity && matchingKey && publicStatus?.state === "current"),
+  );
+  const actualVersion = recordPageLive
+    ? pendingVersion
+    : recordConfirmed
+      ? confirmedRecord.withdrawal
+        ? null
+        : confirmedRecord.sourceVersion
+      : pageConfirmed
+        ? confirmedPage!.visible
+          ? confirmedPage!.sourceVersion
+          : null
+        : canConfirm
+          ? route?.sourceVersion
+          : null;
   const pending = saved?.publicUpdatePending ?? publicUpdatePending;
   const queueId = saved ? saved.publicBuildQueueId : publicBuildQueueId;
-  const withdrawal = (saved ? saved.publiclyVisible === false : confirmedRecord?.withdrawal === true) && Boolean(pendingVersion);
-  const effectConfirmed = servedPost || (canConfirm && (withdrawal ? !actualVersion : actualVersion === pendingVersion));
-  const removalBuildPending = withdrawal && (Boolean(saved?.homeWarning) || saved?.withdrawalBuildPending === true) && saved?.queueStatus !== "success";
-  const settlementSucceeded = saved?.queueStatus === "success" || Boolean(saved &&
-    !saved.queueStatus && !pending && !queueId &&
-    (withdrawal ? saved.publicSourceVersion === null : saved.publicSourceVersion === pendingVersion));
+  const withdrawal =
+    (saved ? saved.publiclyVisible === false : confirmedRecord?.withdrawal === true) && Boolean(pendingVersion);
+  const effectConfirmed =
+    servedPost || (canConfirm && (withdrawal ? !actualVersion : actualVersion === pendingVersion));
+  const removalBuildPending =
+    withdrawal &&
+    (Boolean(saved?.homeWarning) || saved?.withdrawalBuildPending === true) &&
+    saved?.queueStatus !== "success";
+  const settlementSucceeded =
+    saved?.queueStatus === "success" ||
+    Boolean(
+      saved &&
+      !saved.queueStatus &&
+      !pending &&
+      !queueId &&
+      (withdrawal ? saved.publicSourceVersion === null : saved.publicSourceVersion === pendingVersion),
+    );
   const queueActive = ["reserved", "pending", "publishing"].includes(saved?.queueStatus ?? "");
   const stillPending = (pending || queueActive) && (!effectConfirmed || removalBuildPending);
   const waitingForConfirmation = withdrawal
-    ? "Waiting for public removal confirmation" : "Waiting for public confirmation";
+    ? "Waiting for public removal confirmation"
+    : "Waiting for public confirmation";
   const version = saved?.workingVersion ?? workingVersion;
   const editorialVersion = saved?.contentVersion ?? contentVersion ?? version;
   const publishedVersion = saved?.publishedContentVersion ?? publishedContentVersion;
@@ -216,15 +315,22 @@ export function PublishedVersionStatus({
   let progressActive = false;
   if (stillPending) {
     const subject = withdrawal ? "Removal" : "The saved copy";
-    if (metadata?.unavailable || saved?.queueStatus === "unavailable") progress = "Publish progress unavailable. Check again shortly.";
-    else if (saved?.queueStatus === "failed" && saved.recheckQueueId) progress = withdrawal
-      ? "Public removal could not be confirmed. Check again or retry removal."
-      : "The public update could not be confirmed. Check again or retry publication.";
-    else if (["failed", "cancelled", "superseded"].includes(saved?.queueStatus ?? "")) progress = withdrawal
-      ? "Removal did not complete. Retry removal." : `${subject} was not published. Retry publication.`;
-    else if (saved?.queueStatus === "public_unconfirmed" || saved?.queueStatus === "success") progress = waitingForConfirmation;
-    else if (!queueId) progress = withdrawal
-      ? "Removal has not started. Retry removal." : "The public update has not started. Retry publication.";
+    if (metadata?.unavailable || saved?.queueStatus === "unavailable")
+      progress = "Publish progress unavailable. Check again shortly.";
+    else if (saved?.queueStatus === "failed" && saved.recheckQueueId)
+      progress = withdrawal
+        ? "Public removal could not be confirmed. Check again or retry removal."
+        : "The public update could not be confirmed. Check again or retry publication.";
+    else if (["failed", "cancelled", "superseded"].includes(saved?.queueStatus ?? ""))
+      progress = withdrawal
+        ? "Removal did not complete. Retry removal."
+        : `${subject} was not published. Retry publication.`;
+    else if (saved?.queueStatus === "public_unconfirmed" || saved?.queueStatus === "success")
+      progress = waitingForConfirmation;
+    else if (!queueId)
+      progress = withdrawal
+        ? "Removal has not started. Retry removal."
+        : "The public update has not started. Retry publication.";
     else if (saved?.queueStatus === "pending" && noBuildPage) {
       progress = withdrawal ? "Removing from the public site" : `${subject} is publishing`;
       progressActive = true;
@@ -237,18 +343,40 @@ export function PublishedVersionStatus({
     } else {
       progress = "Checking publication status.";
     }
-  } else if (!servedPost && saved?.postProofStatus !== "failed" && canConfirm && saved?.publiclyVisible && pendingVersion && actualVersion !== pendingVersion) {
+  } else if (
+    !servedPost &&
+    saved?.postProofStatus !== "failed" &&
+    canConfirm &&
+    saved?.publiclyVisible &&
+    pendingVersion &&
+    actualVersion !== pendingVersion
+  ) {
     progress = waitingForConfirmation;
   } else if (canConfirm && saved && !saved.publiclyVisible && actualVersion) {
     progress = waitingForConfirmation;
   }
   if (recordPageLive) progress = "The page is live. The Programs list and search are updating.";
-  const retryAvailable = Boolean(retry && collection && documentId && saved?.workingVersion && pendingVersion &&
-    (withdrawal ? canRetryWithdrawal : canRetry) && (!effectConfirmed || removalBuildPending) && !settlementSucceeded && !metadata?.unavailable &&
-    (pending || canConfirm || ["failed", "cancelled", "superseded", "public_unconfirmed"].includes(saved?.queueStatus ?? "")) &&
-    (saved?.queueStatus === "reserved" ? saved.canResumeReservation === true
-      : !["pending", "publishing", "success", "unavailable"].includes(saved?.queueStatus ?? "")));
-  let liveLabel = typeof liveSourceVersion === "number" ? "Published copy live" : displayLiveVersion(liveSourceVersion, publicUpdatePending);
+  const retryAvailable = Boolean(
+    retry &&
+    collection &&
+    documentId &&
+    saved?.workingVersion &&
+    pendingVersion &&
+    (withdrawal ? canRetryWithdrawal : canRetry) &&
+    (!effectConfirmed || removalBuildPending) &&
+    !settlementSucceeded &&
+    !metadata?.unavailable &&
+    (pending ||
+      canConfirm ||
+      ["failed", "cancelled", "superseded", "public_unconfirmed"].includes(saved?.queueStatus ?? "")) &&
+    (saved?.queueStatus === "reserved"
+      ? saved.canResumeReservation === true
+      : !["pending", "publishing", "success", "unavailable"].includes(saved?.queueStatus ?? "")),
+  );
+  let liveLabel =
+    typeof liveSourceVersion === "number"
+      ? "Published copy live"
+      : displayLiveVersion(liveSourceVersion, publicUpdatePending);
   if (saved?.postProofStatus === "failed") {
     liveLabel = "Public check failed";
   } else if (servedPost) {
@@ -256,33 +384,64 @@ export function PublishedVersionStatus({
   } else if (recordPageLive) {
     liveLabel = publishedVersion ? `Version ${publishedVersion} live` : "Published copy live";
   } else if (recordConfirmed) {
-    liveLabel = !confirmedRecord.withdrawal ? (publishedVersion ? `Version ${publishedVersion} live` : "Published copy live") : "Not live";
+    liveLabel = !confirmedRecord.withdrawal
+      ? publishedVersion
+        ? `Version ${publishedVersion} live`
+        : "Published copy live"
+      : "Not live";
   } else if (pageConfirmed) {
-    liveLabel = confirmedPage.visible ? (publishedVersion ? `Version ${publishedVersion} live` : "Published copy live") : "Not live";
+    liveLabel = confirmedPage.visible
+      ? publishedVersion
+        ? `Version ${publishedVersion} live`
+        : "Published copy live"
+      : "Not live";
   } else if (identity && watchPublicReceipts) {
     if (canConfirm) {
-      liveLabel = !pageConfirmed && route?.source === "site" ? "Site content live" : actualVersion ? (actualVersion === pendingVersion && publishedVersion ? `Version ${publishedVersion} live` : "Published copy live") : "Not live";
+      liveLabel =
+        !pageConfirmed && route?.source === "site"
+          ? "Site content live"
+          : actualVersion
+            ? actualVersion === pendingVersion && publishedVersion
+              ? `Version ${publishedVersion} live`
+              : "Published copy live"
+            : "Not live";
     } else if (publicStatus?.state === "checking" || pageChecking) {
       liveLabel = "Checking public site…";
     } else {
       liveLabel = unknownLabel;
     }
   }
-  const confirmedVersion = servedPost ? saved.publicSourceVersion
-    : recordConfirmed || recordPageLive || pageConfirmed ? actualVersion : identity && watchPublicReceipts ? actualVersion : liveSourceVersion;
+  const confirmedVersion = servedPost
+    ? saved.publicSourceVersion
+    : recordConfirmed || recordPageLive || pageConfirmed
+      ? actualVersion
+      : identity && watchPublicReceipts
+        ? actualVersion
+        : liveSourceVersion;
   // The public receipt identifies a transaction, not an editorial revision.
   // Compare editorial numbers only for the snapshot confirmed by that receipt.
   // Legacy records still use their transaction number as the display baseline.
-  const confirmedContentVersion = confirmedVersion === pendingVersion && publishedVersion
-    ? publishedVersion
-    : editorialVersion === version ? confirmedVersion : undefined;
-  const workingIsNewer = !stillPending && typeof editorialVersion === "number" &&
-    typeof confirmedContentVersion === "number" && editorialVersion > confirmedContentVersion;
+  const confirmedContentVersion =
+    confirmedVersion === pendingVersion && publishedVersion
+      ? publishedVersion
+      : editorialVersion === version
+        ? confirmedVersion
+        : undefined;
+  const workingIsNewer =
+    !stillPending &&
+    typeof editorialVersion === "number" &&
+    typeof confirmedContentVersion === "number" &&
+    editorialVersion > confirmedContentVersion;
 
-  const publicState = saved?.postProofStatus === "failed" ? "unknown"
-    : identity && watchPublicReceipts && !canConfirm && !servedPost ? "unknown"
-    : ((!pageConfirmed && !recordConfirmed && identity && route?.source === "site") || (Number.isSafeInteger(confirmedVersion) && Number(confirmedVersion) > 0))
-      ? "live" : "not-live";
+  const publicState =
+    saved?.postProofStatus === "failed"
+      ? "unknown"
+      : identity && watchPublicReceipts && !canConfirm && !servedPost
+        ? "unknown"
+        : (!pageConfirmed && !recordConfirmed && identity && route?.source === "site") ||
+            (Number.isSafeInteger(confirmedVersion) && Number(confirmedVersion) > 0)
+          ? "live"
+          : "not-live";
 
   const unified = workingStatus !== undefined;
   const presentation = contentStatusPresentation({
@@ -299,19 +458,29 @@ export function PublishedVersionStatus({
   });
   const statusLabel = unified ? (
     <>
-      <StatusBadge tone={presentation.tone}
-        className={presentation.newerDraft ? "content-status-with-draft" : undefined}>
+      <StatusBadge
+        tone={presentation.tone}
+        className={presentation.newerDraft ? "content-status-with-draft" : undefined}
+      >
         <span className="content-status-text">{presentation.label}</span>
         {presentation.newerDraft ? (
           <Tooltip content="Newer draft available" openOnClick>
-            <button type="button" className="content-status-draft"
-              aria-label={`Draft status for ${recordTitle || documentId || "this record"}`} aria-describedby={draftDescriptionId}>
+            <button
+              type="button"
+              className="content-status-draft"
+              aria-label={`Draft status for ${recordTitle || documentId || "this record"}`}
+              aria-describedby={draftDescriptionId}
+            >
               <Icon name="pencil" />
             </button>
           </Tooltip>
         ) : null}
       </StatusBadge>
-      {presentation.newerDraft ? <span className="sr-only" id={draftDescriptionId}>Newer draft available</span> : null}
+      {presentation.newerDraft ? (
+        <span className="sr-only" id={draftDescriptionId}>
+          Newer draft available
+        </span>
+      ) : null}
     </>
   ) : (
     <span className="published-version-label">
@@ -322,24 +491,73 @@ export function PublishedVersionStatus({
 
   if (documentBar) {
     const draft = workingStatus === "draft" || workingStatus === undefined;
-    const label = documentBar.draftState === "new" ? "New draft" : documentBar.draftState === "saving" ? "Saving…" : documentBar.draftState === "dirty" ? "Unsaved changes"
-      : draft ? documentBar.kind === "post" ? "Captured draft" : "Draft saved" : displayContentStatus(workingStatus);
-    const live = publicState === "live" && typeof confirmedContentVersion === "number" ? `v${confirmedContentVersion} live` : liveLabel;
-    const revision = documentBar.kind === "post" && draft && editorialVersion ? `Draft v${editorialVersion}` : workingIsNewer ? "Newer draft" : null;
-    return <span className="editor-document-state" data-public-state={publicState} aria-live={ariaLive}>
-      <span className="editor-document-save-state"><Icon name={documentBar.draftState === "saved" ? "check" : "pencil"} />{label}</span>
-      <span className="editor-document-version-state">{progress || <><span>{live}</span>{revision ? <> · {revision}</> : null}</>}</span>
-    </span>;
+    const label =
+      documentBar.draftState === "new"
+        ? "New draft"
+        : documentBar.draftState === "saving"
+          ? "Saving…"
+          : documentBar.draftState === "dirty"
+            ? "Unsaved changes"
+            : draft
+              ? documentBar.kind === "post"
+                ? "Captured draft"
+                : "Draft saved"
+              : displayContentStatus(workingStatus);
+    const live =
+      publicState === "live" && typeof confirmedContentVersion === "number"
+        ? `v${confirmedContentVersion} live`
+        : liveLabel;
+    const revision =
+      documentBar.kind === "post" && draft && editorialVersion
+        ? `Draft v${editorialVersion}`
+        : workingIsNewer
+          ? "Newer draft"
+          : null;
+    return (
+      <span className="editor-document-state" data-public-state={publicState} aria-live={ariaLive}>
+        <span className="editor-document-save-state">
+          <Icon name={documentBar.draftState === "saved" ? "check" : "pencil"} />
+          {label}
+        </span>
+        <span className="editor-document-version-state">
+          {progress || (
+            <>
+              <span>{live}</span>
+              {revision ? <> · {revision}</> : null}
+            </>
+          )}
+        </span>
+      </span>
+    );
   }
 
-  if (statusOnly) return <span ref={badge} className="published-version-status" data-public-state={publicState} aria-live={ariaLive}>{statusLabel}</span>;
+  if (statusOnly)
+    return (
+      <span ref={badge} className="published-version-status" data-public-state={publicState} aria-live={ariaLive}>
+        {statusLabel}
+      </span>
+    );
 
   const details = Children.toArray([
-    !alertsOnly && unified && (publicState === "unknown" || publicState === "live") && presentation.label !== liveLabel ?
+    !alertsOnly &&
+    unified &&
+    (publicState === "unknown" || publicState === "live") &&
+    presentation.label !== liveLabel ? (
       compact && publicState === "unknown" ? (
-        <span className="published-version-label"><Icon name="info" />{liveLabel}</span>
-      ) : <span className="published-version-note">{liveLabel}</span> : null,
-    !alertsOnly && identity && watchPublicReceipts && !canConfirm && !servedPost && typeof liveSourceVersion === "number" ? (
+        <span className="published-version-label">
+          <Icon name="info" />
+          {liveLabel}
+        </span>
+      ) : (
+        <span className="published-version-note">{liveLabel}</span>
+      )
+    ) : null,
+    !alertsOnly &&
+    identity &&
+    watchPublicReceipts &&
+    !canConfirm &&
+    !servedPost &&
+    typeof liveSourceVersion === "number" ? (
       <span className="published-version-note">A published copy was last recorded</span>
     ) : null,
     !alertsOnly && identity && watchPublicReceipts && !canConfirm && version && !saved ? (
@@ -347,7 +565,9 @@ export function PublishedVersionStatus({
     ) : null,
     progress && progressActive ? (
       <LoadingIndicator
-        activeStage={noBuildPage ? pagePublishProgressStage(saved?.pageConfirmation) : publishProgressStage(saved?.queueStatus)}
+        activeStage={
+          noBuildPage ? pagePublishProgressStage(saved?.pageConfirmation) : publishProgressStage(saved?.queueStatus)
+        }
         className="published-version-note published-version-progress"
         label={progress}
         stages={noBuildPage ? PAGE_PUBLISH_PROGRESS_STAGES : PUBLISH_PROGRESS_STAGES}
@@ -356,16 +576,27 @@ export function PublishedVersionStatus({
       <span className="published-version-note toolbar">{progress}</span>
     ) : null,
     !alertsOnly && workingIsNewer && !unified ? (
-      <span className="published-version-note">
-        Working version {editorialVersion} is newer
+      <span className="published-version-note">Working version {editorialVersion} is newer</span>
+    ) : null,
+    saved?.homeWarning ? (
+      <span role="status" className="published-version-note">
+        {saved.homeWarning}
       </span>
     ) : null,
-    saved?.homeWarning ? <span role="status" className="published-version-note">{saved.homeWarning}</span> : null,
-    saved?.recordPublication?.warning ? <span role="status" className="published-version-note">{saved.recordPublication.warning}</span> : null,
-    saved?.postProofWarning ? <span role="status" className="published-version-note">{saved.postProofWarning}</span> : null,
+    saved?.recordPublication?.warning ? (
+      <span role="status" className="published-version-note">
+        {saved.recordPublication.warning}
+      </span>
+    ) : null,
+    saved?.postProofWarning ? (
+      <span role="status" className="published-version-note">
+        {saved.postProofWarning}
+      </span>
+    ) : null,
     !alertsOnly && !compact && saved && !workingIsNewer ? (
       <span className="published-version-note">
-        {version ? `Saved version ${editorialVersion}` : "No saved version"}{!unified ? ` · ${displayContentStatus(saved.workingStatus)}` : ""}
+        {version ? `Saved version ${editorialVersion}` : "No saved version"}
+        {!unified ? ` · ${displayContentStatus(saved.workingStatus)}` : ""}
       </span>
     ) : null,
     retryAvailable || (removalBuildPending && canRetryWithdrawal && retry) ? (
@@ -378,22 +609,41 @@ export function PublishedVersionStatus({
         onClick={() => {
           setRetrying(true);
           setRetryError(null);
-          void retry!({ collection: collection!, id: documentId!,
-            sourceVersion: pendingVersion!, baseVersion: saved!.workingVersion!,
+          void retry!({
+            collection: collection!,
+            id: documentId!,
+            sourceVersion: pendingVersion!,
+            baseVersion: saved!.workingVersion!,
             ...(withdrawal ? { operation: "withdraw" as const } : {}),
-          }).catch((error: unknown) => setRetryError(error instanceof Error ? error.message : "Publication could not be retried."))
+          })
+            .catch((error: unknown) =>
+              setRetryError(error instanceof Error ? error.message : "Publication could not be retried."),
+            )
             .finally(() => setRetrying(false));
         }}
       />
     ) : null,
-    canRetry && recheck && collection && documentId &&
-      (saved?.recheckQueueId || saved?.postProofQueueId || metadata?.lastRecheck) ? (
-      <PublicationRecheckAction key={saved?.recheckQueueId ?? saved?.postProofQueueId ?? metadata?.lastRecheck?.queueId}
+    canRetry &&
+    recheck &&
+    collection &&
+    documentId &&
+    (saved?.recheckQueueId || saved?.postProofQueueId || metadata?.lastRecheck) ? (
+      <PublicationRecheckAction
+        key={saved?.recheckQueueId ?? saved?.postProofQueueId ?? metadata?.lastRecheck?.queueId}
         available={!metadata?.unavailable && Boolean(saved?.recheckQueueId || saved?.postProofQueueId)}
-        recordedResult={metadata?.lastRecheck ? { message: metadata.lastRecheck.message, failed: metadata.lastRecheck.outcome === "failed" } : undefined}
-        onCheck={() => recheck(saved!.recheckQueueId ?? saved!.postProofQueueId!, collection, documentId)} />
+        recordedResult={
+          metadata?.lastRecheck
+            ? { message: metadata.lastRecheck.message, failed: metadata.lastRecheck.outcome === "failed" }
+            : undefined
+        }
+        onCheck={() => recheck(saved!.recheckQueueId ?? saved!.postProofQueueId!, collection, documentId)}
+      />
     ) : null,
-    retryError ? <span role="alert" className="published-version-note">{retryError}</span> : null,
+    retryError ? (
+      <span role="alert" className="published-version-note">
+        {retryError}
+      </span>
+    ) : null,
   ]);
   if (detailsOnly && details.length === 0) return null;
 

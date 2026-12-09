@@ -38,9 +38,7 @@ export interface UnavailableAdminStatusManifest extends AdminStatusBase {
   milestones: null;
 }
 
-export type AdminStatusManifest =
-  | CurrentAdminStatusManifest
-  | UnavailableAdminStatusManifest;
+export type AdminStatusManifest = CurrentAdminStatusManifest | UnavailableAdminStatusManifest;
 
 export type AdminStatusDisplayState = "current" | "stale" | "unavailable";
 
@@ -53,12 +51,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function requiredString(value: unknown, maxLength: number): string {
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    value.length > maxLength ||
-    value.trim() !== value
-  ) {
+  if (typeof value !== "string" || value.length === 0 || value.length > maxLength || value.trim() !== value) {
     invalid();
   }
   return value;
@@ -127,13 +120,11 @@ function parseMilestone(value: unknown, repository: string): AdminMilestoneStatu
   };
 }
 
-export function parseAdminStatusManifest(value: unknown, repository =
-  typeof __CANONICAL_GITHUB_REPOSITORY__ === "string" ? __CANONICAL_GITHUB_REPOSITORY__ : "",
+export function parseAdminStatusManifest(
+  value: unknown,
+  repository = typeof __CANONICAL_GITHUB_REPOSITORY__ === "string" ? __CANONICAL_GITHUB_REPOSITORY__ : "",
 ): AdminStatusManifest {
-  if (
-    !isRecord(value) ||
-    value.schemaVersion !== 2
-  ) {
+  if (!isRecord(value) || value.schemaVersion !== 2) {
     invalid();
   }
 
@@ -143,11 +134,7 @@ export function parseAdminStatusManifest(value: unknown, repository =
   if (Date.parse(refreshAfter) < Date.parse(generatedAt)) invalid();
 
   if (value.status === "unavailable") {
-    if (
-      value.build !== null ||
-      value.milestone !== null ||
-      value.milestones !== null
-    ) invalid();
+    if (value.build !== null || value.milestone !== null || value.milestones !== null) invalid();
     return {
       schemaVersion: 2,
       status: "unavailable",
@@ -161,23 +148,18 @@ export function parseAdminStatusManifest(value: unknown, repository =
   }
   if (value.status !== "current") invalid();
 
-  if (
-    !Array.isArray(value.milestones) ||
-    value.milestones.length === 0 ||
-    value.milestones.length > 100
-  ) invalid();
-  const milestones = value.milestones.map(value => parseMilestone(value, repository));
+  if (!Array.isArray(value.milestones) || value.milestones.length === 0 || value.milestones.length > 100) invalid();
+  const milestones = value.milestones.map((value) => parseMilestone(value, repository));
   if (new Set(milestones.map(({ number }) => number)).size !== milestones.length) {
     invalid();
   }
   const milestone = parseMilestone(value.milestone, repository);
   if (
     !milestones.some(
-      (candidate) =>
-        candidate.number === milestone.number &&
-        JSON.stringify(candidate) === JSON.stringify(milestone),
+      (candidate) => candidate.number === milestone.number && JSON.stringify(candidate) === JSON.stringify(milestone),
     )
-  ) invalid();
+  )
+    invalid();
 
   return {
     schemaVersion: 2,
@@ -195,22 +177,15 @@ export function milestoneForNumber(
   manifest: CurrentAdminStatusManifest,
   milestoneNumber: number | null | undefined,
 ): AdminMilestoneStatus {
-  return manifest.milestones.find(({ number }) => number === milestoneNumber) ??
-    manifest.milestone;
+  return manifest.milestones.find(({ number }) => number === milestoneNumber) ?? manifest.milestone;
 }
 
-export function classifyAdminStatus(
-  manifest: AdminStatusManifest,
-  now = Date.now(),
-): AdminStatusDisplayState {
+export function classifyAdminStatus(manifest: AdminStatusManifest, now = Date.now()): AdminStatusDisplayState {
   if (manifest.status === "unavailable") return "unavailable";
   return now >= Date.parse(manifest.refreshAfter) ? "stale" : "current";
 }
 
-export async function fetchAdminStatus(
-  idToken = "",
-  fetcher: typeof fetch = fetch,
-): Promise<AdminStatusManifest> {
+export async function fetchAdminStatus(idToken = "", fetcher: typeof fetch = fetch): Promise<AdminStatusManifest> {
   if (!idToken) throw new Error("The signed-in session is unavailable.");
   const response = await fetcher("/guide-content/admin-status.json", {
     cache: "no-store",

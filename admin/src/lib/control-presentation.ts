@@ -14,7 +14,5 @@ export function readControlPresentation(profile: unknown): ControlPresentation {
   const preferences = record(record(profile)?.preferences);
   const display = record(preferences?.display);
   const value = display?.controlPresentation;
-  return value === "icons" || value === "text"
-    ? value
-    : DEFAULT_CONTROL_PRESENTATION;
+  return value === "icons" || value === "text" ? value : DEFAULT_CONTROL_PRESENTATION;
 }

@@ -1,6 +1,14 @@
-import { CoverageLabelsSettings, COVERAGE_LABELS_SETTINGS_ID, type CoverageLabelsSettingsTransport } from "../components/CoverageLabelsSettings";
+import {
+  CoverageLabelsSettings,
+  COVERAGE_LABELS_SETTINGS_ID,
+  type CoverageLabelsSettingsTransport,
+} from "../components/CoverageLabelsSettings";
 import type { CoverageLabelsSettingsValues } from "../../../packages/content-core/src/cms-settings";
-import { StoryCtaSettings, STORY_CTAS_SETTINGS_ID, type StoryCtaSettingsTransport } from "../components/StoryCtaSettings";
+import {
+  StoryCtaSettings,
+  STORY_CTAS_SETTINGS_ID,
+  type StoryCtaSettingsTransport,
+} from "../components/StoryCtaSettings";
 import type { StoryCtasSettingsValues } from "../../../packages/content-core/src/story-cta-rules";
 import { SettingsWorkspace, useSettingsDirty } from "../components/SettingsWorkspace";
 import { ConnectedLiveProductionDevices } from "../components/LiveProductionDevices";
@@ -19,14 +27,7 @@ import {
   NEWSROOM_HOME_SETTINGS_ID,
   NEWSROOM_MILESTONE_SETTINGS_ID,
 } from "../../../packages/content-core/src/cms-settings";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Panel,
-  Select,
-  TextInput,
-} from "../components/ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Panel, Select, TextInput } from "../components/ui/Primitives";
 import { SkeletonBlock, SkeletonRegion, SkeletonText } from "../components/ui/Skeleton";
 import { useAuth } from "../context/AuthContext";
 import { MediaCategorySettings } from "../components/MediaCategorySettings";
@@ -54,30 +55,13 @@ import {
   type NjDecidesSettingsTransport,
   type NjDecidesValues,
 } from "../components/NjDecidesSettings";
-import {
-  UnderwritingSettings,
-  type UnderwritingSettingsTransport,
-} from "../components/UnderwritingSettings";
+import { UnderwritingSettings, type UnderwritingSettingsTransport } from "../components/UnderwritingSettings";
 import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import type { PublicUnderwritingSettingsValues } from "../../../packages/content-core/src/public-underwriting";
-import {
-  canManageSettings,
-  canUploadMedia,
-  canUseMediaLibrary,
-} from "../lib/access";
-import {
-  resetMediaCategoryRegistry,
-  useMediaCategories,
-} from "../lib/use-media-categories";
-import {
-  defaultMediaUploadCategory,
-  uploadMediaReusingDuplicates,
-} from "../lib/media-upload";
-import {
-  fetchAdminStatus,
-  type AdminMilestoneStatus,
-  type AdminStatusManifest,
-} from "../lib/admin-status";
+import { canManageSettings, canUploadMedia, canUseMediaLibrary } from "../lib/access";
+import { resetMediaCategoryRegistry, useMediaCategories } from "../lib/use-media-categories";
+import { defaultMediaUploadCategory, uploadMediaReusingDuplicates } from "../lib/media-upload";
+import { fetchAdminStatus, type AdminMilestoneStatus, type AdminStatusManifest } from "../lib/admin-status";
 import {
   cmsGetSettings,
   cmsPublishedVocabulary,
@@ -110,9 +94,7 @@ export type MilestoneSettingsValues = { milestoneNumber?: unknown };
  */
 export interface BannerSettingsTransport {
   load: () => Promise<GetSettingsResponse<BannerSettingsValues>>;
-  save: (
-    request: SaveSettingsRequest<BannerSettingsValues>,
-  ) => Promise<MutateSettingsResponse<BannerSettingsValues>>;
+  save: (request: SaveSettingsRequest<BannerSettingsValues>) => Promise<MutateSettingsResponse<BannerSettingsValues>>;
 }
 
 export interface MilestoneSettingsTransport {
@@ -124,9 +106,7 @@ export interface MilestoneSettingsTransport {
 }
 
 type LoadState =
-  | { status: "loading" }
-  | { status: "error" }
-  | { status: "ready"; heading: string; version: number | null };
+  { status: "loading" } | { status: "error" } | { status: "ready"; heading: string; version: number | null };
 
 type SaveState = "idle" | "saved" | "conflict" | "error";
 
@@ -259,8 +239,8 @@ export function AdminSettingsForm({ load, save: saveSetting }: BannerSettingsTra
         <div>
           <h2 id="newsroom-banner-heading">Newsroom home banner</h2>
           <p>
-            Set the heading in the expandable Build and publication details section on Home.
-            Build and milestone facts remain automatic.
+            Set the heading in the expandable Build and publication details section on Home. Build and milestone facts
+            remain automatic.
           </p>
         </div>
       </div>
@@ -275,7 +255,7 @@ export function AdminSettingsForm({ load, save: saveSetting }: BannerSettingsTra
           id="newsroom-banner-heading-input"
           onChange={(event) => {
             setDraft(event.target.value);
-            setSaveState((state) => state === "conflict" ? state : "idle");
+            setSaveState((state) => (state === "conflict" ? state : "idle"));
           }}
           required
           value={draft}
@@ -290,9 +270,7 @@ export function AdminSettingsForm({ load, save: saveSetting }: BannerSettingsTra
         </div>
 
         {invalid ? (
-          <InlineMessage tone="error">
-            Enter a heading of no more than {MAX_BANNER_HEADING_BYTES} bytes.
-          </InlineMessage>
+          <InlineMessage tone="error">Enter a heading of no more than {MAX_BANNER_HEADING_BYTES} bytes.</InlineMessage>
         ) : null}
         {saveState === "saved" && !successNotice.available ? (
           <InlineMessage tone="success">Newsroom banner saved.</InlineMessage>
@@ -300,19 +278,13 @@ export function AdminSettingsForm({ load, save: saveSetting }: BannerSettingsTra
         {saveState === "conflict" ? (
           <InlineMessage tone="error">
             <p>This setting changed after you opened it.</p>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => setAttempt((value) => value + 1)}
-            >
+            <Button type="button" variant="primary" onClick={() => setAttempt((value) => value + 1)}>
               Reload saved heading
             </Button>
           </InlineMessage>
         ) : null}
         {saveState === "error" ? (
-          <InlineMessage tone="error">
-            The newsroom banner could not be saved. Try again.
-          </InlineMessage>
+          <InlineMessage tone="error">The newsroom banner could not be saved. Try again.</InlineMessage>
         ) : null}
 
         <div className="admin-settings-actions">
@@ -338,32 +310,21 @@ function milestoneSettingsFromResponses(
   if (status.status !== "current") {
     throw new Error("The milestone catalog is unavailable.");
   }
-  const savedNumber = response.found
-    ? response.settings.values.milestoneNumber
-    : DEFAULT_NEWSROOM_MILESTONE_NUMBER;
+  const savedNumber = response.found ? response.settings.values.milestoneNumber : DEFAULT_NEWSROOM_MILESTONE_NUMBER;
   if (!Number.isSafeInteger(savedNumber)) {
     throw new Error("The saved milestone is invalid.");
   }
-  const savedMilestoneIsCurrent = status.milestones.some(
-    ({ number }) => number === savedNumber,
-  );
+  const savedMilestoneIsCurrent = status.milestones.some(({ number }) => number === savedNumber);
   return {
     status: "ready",
     milestones: status.milestones,
-    milestoneNumber: savedMilestoneIsCurrent
-      ? (savedNumber as number)
-      : status.milestone.number,
-    staleMilestoneNumber:
-      response.found && !savedMilestoneIsCurrent ? (savedNumber as number) : null,
+    milestoneNumber: savedMilestoneIsCurrent ? (savedNumber as number) : status.milestone.number,
+    staleMilestoneNumber: response.found && !savedMilestoneIsCurrent ? (savedNumber as number) : null,
     version: response.found ? response.settings.version : null,
   };
 }
 
-export function MilestoneSettingsForm({
-  loadSettings,
-  loadStatus,
-  save: saveSetting,
-}: MilestoneSettingsTransport) {
+export function MilestoneSettingsForm({ loadSettings, loadStatus, save: saveSetting }: MilestoneSettingsTransport) {
   const successNotice = useSuccessNotice();
   const [attempt, setAttempt] = useState(0);
   const [loadState, setLoadState] = useState<MilestoneLoadState>({
@@ -412,10 +373,7 @@ export function MilestoneSettingsForm({
             },
       );
       const savedNumber = response.settings.values.milestoneNumber;
-      if (
-        !Number.isSafeInteger(savedNumber) ||
-        !loadState.milestones.some(({ number }) => number === savedNumber)
-      ) {
+      if (!Number.isSafeInteger(savedNumber) || !loadState.milestones.some(({ number }) => number === savedNumber)) {
         throw new Error("The saved milestone is invalid.");
       }
       setDraft(savedNumber as number);
@@ -437,9 +395,7 @@ export function MilestoneSettingsForm({
   useSettingsDirty(loadState.status === "ready" && draft !== loadState.milestoneNumber, saving);
 
   if (loadState.status === "loading") {
-    return (
-      <SettingsPanelSkeleton label="Loading current milestone" heading="Current milestone" field="Milestone" />
-    );
+    return <SettingsPanelSkeleton label="Loading current milestone" heading="Current milestone" field="Milestone" />;
   }
   if (loadState.status === "error") {
     return (
@@ -454,8 +410,13 @@ export function MilestoneSettingsForm({
     <Panel className="admin-settings-panel" aria-labelledby="current-milestone-heading">
       <div className="panel-heading">
         <div>
-          <div className="editor-field-label-row"><h2 id="current-milestone-heading">Current milestone</h2>
-          <InfoTooltip label="current milestone" content="A milestone groups repository tasks. This selects the progress shown in the expandable Build and publication details section on Home; it does not publish content or change staff access." /></div>
+          <div className="editor-field-label-row">
+            <h2 id="current-milestone-heading">Current milestone</h2>
+            <InfoTooltip
+              label="current milestone"
+              content="A milestone groups repository tasks. This selects the progress shown in the expandable Build and publication details section on Home; it does not publish content or change staff access."
+            />
+          </div>
           <p>Choose the GitHub milestone shown under Build and publication details on Home.</p>
         </div>
       </div>
@@ -468,7 +429,7 @@ export function MilestoneSettingsForm({
           id="current-milestone-select"
           onChange={(event) => {
             setDraft(Number(event.target.value));
-            setSaveState((state) => state === "conflict" ? state : "idle");
+            setSaveState((state) => (state === "conflict" ? state : "idle"));
           }}
           value={draft}
         >
@@ -481,8 +442,8 @@ export function MilestoneSettingsForm({
 
         {loadState.staleMilestoneNumber !== null ? (
           <InlineMessage tone="warning">
-            Saved milestone {loadState.staleMilestoneNumber} is no longer in the
-            GitHub catalog. Choose a current milestone and save it.
+            Saved milestone {loadState.staleMilestoneNumber} is no longer in the GitHub catalog. Choose a current
+            milestone and save it.
           </InlineMessage>
         ) : null}
 
@@ -498,17 +459,14 @@ export function MilestoneSettingsForm({
           </InlineMessage>
         ) : null}
         {saveState === "error" ? (
-          <InlineMessage tone="error">
-            The current milestone could not be saved. Try again.
-          </InlineMessage>
+          <InlineMessage tone="error">The current milestone could not be saved. Try again.</InlineMessage>
         ) : null}
 
         <div className="admin-settings-actions">
           <AsyncActionButton
             disabled={
               saveState === "conflict" ||
-              (loadState.staleMilestoneNumber === null &&
-                draft === loadState.milestoneNumber)
+              (loadState.staleMilestoneNumber === null && draft === loadState.milestoneNumber)
             }
             label="Save current milestone"
             pending={saving}
@@ -528,10 +486,7 @@ export function MilestoneSettingsForm({
 function ConnectedAdminSettingsForm() {
   const { getIdToken } = useAuth();
   const load = useCallback(
-    () =>
-      getIdToken().then((token) =>
-        cmsGetSettings<BannerSettingsValues>(token, { id: NEWSROOM_HOME_SETTINGS_ID }),
-      ),
+    () => getIdToken().then((token) => cmsGetSettings<BannerSettingsValues>(token, { id: NEWSROOM_HOME_SETTINGS_ID })),
     [getIdToken],
   );
   const save = useCallback(
@@ -555,36 +510,36 @@ function ConnectedMilestoneSettingsForm() {
   );
   const save = useCallback(
     (request: SaveSettingsRequest<MilestoneSettingsValues>) =>
-      getIdToken().then((token) =>
-        cmsSaveSettings<MilestoneSettingsValues>(token, request),
-      ),
+      getIdToken().then((token) => cmsSaveSettings<MilestoneSettingsValues>(token, request)),
     [getIdToken],
   );
-  const loadStatus = useCallback(
-    async () => fetchAdminStatus(await getIdToken()),
-    [getIdToken],
-  );
-  return (
-    <MilestoneSettingsForm
-      loadSettings={loadSettings}
-      loadStatus={loadStatus}
-      save={save}
-    />
-  );
+  const loadStatus = useCallback(async () => fetchAdminStatus(await getIdToken()), [getIdToken]);
+  return <MilestoneSettingsForm loadSettings={loadSettings} loadStatus={loadStatus} save={save} />;
 }
 
 function ConnectedPublicHomepageBannerSettings() {
   const { getIdToken } = useAuth();
-  const loadPages = useCallback(() => getIdToken().then(cmsListPages).then(response => response.pages), [getIdToken]);
-  const loadLibrarySelection = useCallback(async (query: ContentQuery) =>
-    cmsListContent(await getIdToken(), encodeContentQuery(query)), [getIdToken]);
-  const loadRecord = useCallback(async (kind: RecordKind, id: string): Promise<LoadedRecord> => {
-    const response = await cmsGetContent(await getIdToken(), { collection: "cmsPosts", id });
-    if (!response.found || !response.document) return { status: "missing" };
-    if (response.document.deleted === true) return { status: "deleted" };
-    if (kind !== "post" || response.document.type !== "post") return { status: "invalid" };
-    return { status: "ready", record: { ...response.document, id } };
-  }, [getIdToken]);
+  const loadPages = useCallback(
+    () =>
+      getIdToken()
+        .then(cmsListPages)
+        .then((response) => response.pages),
+    [getIdToken],
+  );
+  const loadLibrarySelection = useCallback(
+    async (query: ContentQuery) => cmsListContent(await getIdToken(), encodeContentQuery(query)),
+    [getIdToken],
+  );
+  const loadRecord = useCallback(
+    async (kind: RecordKind, id: string): Promise<LoadedRecord> => {
+      const response = await cmsGetContent(await getIdToken(), { collection: "cmsPosts", id });
+      if (!response.found || !response.document) return { status: "missing" };
+      if (response.document.deleted === true) return { status: "deleted" };
+      if (kind !== "post" || response.document.type !== "post") return { status: "invalid" };
+      return { status: "ready", record: { ...response.document, id } };
+    },
+    [getIdToken],
+  );
   const load = useCallback(
     () =>
       getIdToken().then((token) =>
@@ -601,23 +556,23 @@ function ConnectedPublicHomepageBannerSettings() {
     const published = projectPublishedCmsSettings({ documentId: NJ_DECIDES_SETTINGS_ID, document: response.settings });
     if (!published) return undefined;
     const values = published.values as unknown as NjDecidesValues;
-    const assetIds = [...new Set([values.logoAssetId, values.backgroundAssetId].filter((id): id is string => Boolean(id)))];
+    const assetIds = [
+      ...new Set([values.logoAssetId, values.backgroundAssetId].filter((id): id is string => Boolean(id))),
+    ];
     const media = assetIds.length ? await cmsListMedia(token, { assetIds }) : undefined;
-    return { ...values, assets: Object.fromEntries((media?.records ?? [])
-      .filter(asset => asset.lifecycle === "active").map(asset => [asset.id, asset])) };
+    return {
+      ...values,
+      assets: Object.fromEntries(
+        (media?.records ?? []).filter((asset) => asset.lifecycle === "active").map((asset) => [asset.id, asset]),
+      ),
+    };
   }, [getIdToken]);
   const save = useCallback<PublicHomepageBannerSettingsTransport["save"]>(
-    (request) =>
-      getIdToken().then((token) =>
-        cmsSaveSettings<PublicHomepageBannerValues>(token, request),
-      ),
+    (request) => getIdToken().then((token) => cmsSaveSettings<PublicHomepageBannerValues>(token, request)),
     [getIdToken],
   );
   const publish = useCallback<PublicHomepageBannerSettingsTransport["publish"]>(
-    (request) =>
-      getIdToken().then((token) =>
-        cmsPublishSettings<PublicHomepageBannerValues>(token, request),
-      ),
+    (request) => getIdToken().then((token) => cmsPublishSettings<PublicHomepageBannerValues>(token, request)),
     [getIdToken],
   );
 
@@ -636,24 +591,23 @@ function ConnectedSiteNavigationSettings() {
   const { getIdToken } = useAuth();
   const load = useCallback(
     () =>
-      getIdToken().then((token) =>
-        cmsGetSettings<SiteNavigationValues>(token, { id: SITE_NAVIGATION_SETTINGS_ID }),
-      ),
+      getIdToken().then((token) => cmsGetSettings<SiteNavigationValues>(token, { id: SITE_NAVIGATION_SETTINGS_ID })),
     [getIdToken],
   );
   const save = useCallback<SiteNavigationSettingsTransport["save"]>(
-    (request) =>
-      getIdToken().then((token) => cmsSaveSettings<SiteNavigationValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsSaveSettings<SiteNavigationValues>(token, request)),
     [getIdToken],
   );
   const publish = useCallback<SiteNavigationSettingsTransport["publish"]>(
-    (request) =>
-      getIdToken().then((token) => cmsPublishSettings<SiteNavigationValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsPublishSettings<SiteNavigationValues>(token, request)),
     [getIdToken],
   );
 
   const loadPages = useCallback<SiteNavigationSettingsTransport["loadPages"]>(
-    () => getIdToken().then((token) => cmsListPages(token)).then(({ pages }) => pages),
+    () =>
+      getIdToken()
+        .then((token) => cmsListPages(token))
+        .then(({ pages }) => pages),
     [getIdToken],
   );
   const loadVocabulary = useCallback(() => getIdToken().then(cmsPublishedVocabulary), [getIdToken]);
@@ -678,47 +632,65 @@ function ConnectedPublicSiteChromeSettings() {
     [getIdToken],
   );
   const save = useCallback<PublicSiteChromeSettingsTransport["save"]>(
-    (request) =>
-      getIdToken().then((token) => cmsSaveSettings<PublicSiteChromeValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsSaveSettings<PublicSiteChromeValues>(token, request)),
     [getIdToken],
   );
   const publish = useCallback<PublicSiteChromeSettingsTransport["publish"]>(
-    (request) =>
-      getIdToken().then((token) => cmsPublishSettings<PublicSiteChromeValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsPublishSettings<PublicSiteChromeValues>(token, request)),
     [getIdToken],
   );
 
-  return (
-    <PublicSiteChromeSettings
-      load={load}
-      publish={publish}
-      save={save}
-    />
-  );
+  return <PublicSiteChromeSettings load={load} publish={publish} save={save} />;
 }
 
 export function ConnectedCoverageLabelsSettings() {
   const { getIdToken } = useAuth();
-  const load = useCallback(() => getIdToken().then(token => cmsGetSettings<CoverageLabelsSettingsValues>(token, { id: COVERAGE_LABELS_SETTINGS_ID })), [getIdToken]);
-  const save = useCallback<CoverageLabelsSettingsTransport["save"]>(request => getIdToken().then(token => cmsSaveSettings<CoverageLabelsSettingsValues>(token, request)), [getIdToken]);
-  const publish = useCallback<CoverageLabelsSettingsTransport["publish"]>(request => getIdToken().then(token => cmsPublishSettings<CoverageLabelsSettingsValues>(token, request)), [getIdToken]);
+  const load = useCallback(
+    () =>
+      getIdToken().then((token) =>
+        cmsGetSettings<CoverageLabelsSettingsValues>(token, { id: COVERAGE_LABELS_SETTINGS_ID }),
+      ),
+    [getIdToken],
+  );
+  const save = useCallback<CoverageLabelsSettingsTransport["save"]>(
+    (request) => getIdToken().then((token) => cmsSaveSettings<CoverageLabelsSettingsValues>(token, request)),
+    [getIdToken],
+  );
+  const publish = useCallback<CoverageLabelsSettingsTransport["publish"]>(
+    (request) => getIdToken().then((token) => cmsPublishSettings<CoverageLabelsSettingsValues>(token, request)),
+    [getIdToken],
+  );
   return <CoverageLabelsSettings load={load} save={save} publish={publish} />;
 }
 
 export function ConnectedStoryCtaSettings() {
   const { getIdToken } = useAuth();
-  const load = useCallback(() => getIdToken().then(token => cmsGetSettings<StoryCtasSettingsValues>(token, { id: STORY_CTAS_SETTINGS_ID })), [getIdToken]);
-  const save = useCallback<StoryCtaSettingsTransport["save"]>(request => getIdToken().then(token => cmsSaveSettings<StoryCtasSettingsValues>(token, request)), [getIdToken]);
-  const publish = useCallback<StoryCtaSettingsTransport["publish"]>(request => getIdToken().then(token => cmsPublishSettings<StoryCtasSettingsValues>(token, request)), [getIdToken]);
-  const loadLibrarySelection = useCallback(async (query: ContentQuery) =>
-    cmsListContent(await getIdToken(), encodeContentQuery(query)), [getIdToken]);
-  const loadRecord = useCallback(async (kind: RecordKind, id: string): Promise<LoadedRecord> => {
-    const response = await cmsGetContent(await getIdToken(), { collection: "cmsPosts", id });
-    if (!response.found || !response.document) return { status: "missing" };
-    if (response.document.deleted === true) return { status: "deleted" };
-    if (kind !== "newsletter" || response.document.type !== "newsletter") return { status: "invalid" };
-    return { status: "ready", record: { ...response.document, id } };
-  }, [getIdToken]);
+  const load = useCallback(
+    () => getIdToken().then((token) => cmsGetSettings<StoryCtasSettingsValues>(token, { id: STORY_CTAS_SETTINGS_ID })),
+    [getIdToken],
+  );
+  const save = useCallback<StoryCtaSettingsTransport["save"]>(
+    (request) => getIdToken().then((token) => cmsSaveSettings<StoryCtasSettingsValues>(token, request)),
+    [getIdToken],
+  );
+  const publish = useCallback<StoryCtaSettingsTransport["publish"]>(
+    (request) => getIdToken().then((token) => cmsPublishSettings<StoryCtasSettingsValues>(token, request)),
+    [getIdToken],
+  );
+  const loadLibrarySelection = useCallback(
+    async (query: ContentQuery) => cmsListContent(await getIdToken(), encodeContentQuery(query)),
+    [getIdToken],
+  );
+  const loadRecord = useCallback(
+    async (kind: RecordKind, id: string): Promise<LoadedRecord> => {
+      const response = await cmsGetContent(await getIdToken(), { collection: "cmsPosts", id });
+      if (!response.found || !response.document) return { status: "missing" };
+      if (response.document.deleted === true) return { status: "deleted" };
+      if (kind !== "newsletter" || response.document.type !== "newsletter") return { status: "invalid" };
+      return { status: "ready", record: { ...response.document, id } };
+    },
+    [getIdToken],
+  );
   const contentSources = useMemo(() => ({ loadLibrarySelection, loadRecord }), [loadLibrarySelection, loadRecord]);
   return <StoryCtaSettings contentSources={contentSources} load={load} save={save} publish={publish} />;
 }
@@ -730,18 +702,15 @@ function ConnectedNjDecidesSettings() {
   const mayUploadMedia = Boolean(principal && canUploadMedia(principal));
   const { state: mediaCategoryRegistry } = useMediaCategories(mayReadMedia);
   const load = useCallback(
-    () => getIdToken().then((token) =>
-      cmsGetSettings<NjDecidesValues>(token, { id: NJ_DECIDES_SETTINGS_ID })),
+    () => getIdToken().then((token) => cmsGetSettings<NjDecidesValues>(token, { id: NJ_DECIDES_SETTINGS_ID })),
     [getIdToken],
   );
   const save = useCallback<NjDecidesSettingsTransport["save"]>(
-    (request) => getIdToken().then((token) =>
-      cmsSaveSettings<NjDecidesValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsSaveSettings<NjDecidesValues>(token, request)),
     [getIdToken],
   );
   const publish = useCallback<NjDecidesSettingsTransport["publish"]>(
-    (request) => getIdToken().then((token) =>
-      cmsPublishSettings<NjDecidesValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsPublishSettings<NjDecidesValues>(token, request)),
     [getIdToken],
   );
   const loadMedia = useCallback<NonNullable<NjDecidesSettingsTransport["loadMedia"]>>(
@@ -749,26 +718,24 @@ function ConnectedNjDecidesSettings() {
     [getIdToken],
   );
   const uploadMedia = useCallback<NonNullable<NjDecidesSettingsTransport["uploadMedia"]>>(
-    (file, metadata, signal) => getIdToken().then((token) =>
-      uploadMediaReusingDuplicates(token, file, metadata, signal)),
+    (file, metadata, signal) =>
+      getIdToken().then((token) => uploadMediaReusingDuplicates(token, file, metadata, signal)),
     [getIdToken],
   );
 
-  return <RoutedNjDecidesSettings
-    canUploadCategory={principal
-      ? (category) => canUploadMedia(principal, category)
-      : undefined}
-    defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
-    load={load}
-    loadMedia={mayReadMedia ? loadMedia : undefined}
-    mediaCategories={mediaCategoryRegistry.status === "ready"
-      ? mediaCategoryRegistry.categories
-      : undefined}
-    mediaPickerUnavailable={!mayReadMedia}
-    publish={publish}
-    save={save}
-    uploadMedia={mayUploadMedia ? uploadMedia : undefined}
-  />;
+  return (
+    <RoutedNjDecidesSettings
+      canUploadCategory={principal ? (category) => canUploadMedia(principal, category) : undefined}
+      defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
+      load={load}
+      loadMedia={mayReadMedia ? loadMedia : undefined}
+      mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
+      mediaPickerUnavailable={!mayReadMedia}
+      publish={publish}
+      save={save}
+      uploadMedia={mayUploadMedia ? uploadMedia : undefined}
+    />
+  );
 }
 
 export function RoutedNjDecidesSettings(props: NjDecidesSettingsTransport) {
@@ -783,18 +750,18 @@ function ConnectedUnderwritingSettings() {
   const mayUploadMedia = Boolean(principal && canUploadMedia(principal));
   const { state: mediaCategoryRegistry } = useMediaCategories(mayReadMedia);
   const load = useCallback(
-    () => getIdToken().then((token) =>
-      cmsGetSettings<PublicUnderwritingSettingsValues>(token, { id: PUBLIC_UNDERWRITING_SETTINGS_ID })),
+    () =>
+      getIdToken().then((token) =>
+        cmsGetSettings<PublicUnderwritingSettingsValues>(token, { id: PUBLIC_UNDERWRITING_SETTINGS_ID }),
+      ),
     [getIdToken],
   );
   const save = useCallback<UnderwritingSettingsTransport["save"]>(
-    (request) => getIdToken().then((token) =>
-      cmsSaveSettings<PublicUnderwritingSettingsValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsSaveSettings<PublicUnderwritingSettingsValues>(token, request)),
     [getIdToken],
   );
   const publish = useCallback<UnderwritingSettingsTransport["publish"]>(
-    (request) => getIdToken().then((token) =>
-      cmsPublishSettings<PublicUnderwritingSettingsValues>(token, request)),
+    (request) => getIdToken().then((token) => cmsPublishSettings<PublicUnderwritingSettingsValues>(token, request)),
     [getIdToken],
   );
   const loadMedia = useCallback<NonNullable<UnderwritingSettingsTransport["loadMedia"]>>(
@@ -802,33 +769,29 @@ function ConnectedUnderwritingSettings() {
     [getIdToken],
   );
   const uploadMedia = useCallback<NonNullable<UnderwritingSettingsTransport["uploadMedia"]>>(
-    (file, metadata, signal) => getIdToken().then((token) =>
-      uploadMediaReusingDuplicates(token, file, metadata, signal)),
+    (file, metadata, signal) =>
+      getIdToken().then((token) => uploadMediaReusingDuplicates(token, file, metadata, signal)),
     [getIdToken],
   );
-  return <UnderwritingSettings
-    canUploadCategory={principal ? (category) => canUploadMedia(principal, category) : undefined}
-    defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
-    load={load}
-    loadMedia={mayReadMedia ? loadMedia : undefined}
-    mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
-    publish={publish}
-    save={save}
-    uploadMedia={mayUploadMedia ? uploadMedia : undefined}
-  />;
+  return (
+    <UnderwritingSettings
+      canUploadCategory={principal ? (category) => canUploadMedia(principal, category) : undefined}
+      defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
+      load={load}
+      loadMedia={mayReadMedia ? loadMedia : undefined}
+      mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
+      publish={publish}
+      save={save}
+      uploadMedia={mayUploadMedia ? uploadMedia : undefined}
+    />
+  );
 }
 
 function ConnectedMediaCategorySettings() {
   const { getIdToken } = useAuth();
-  const load = useCallback(
-    () => getIdToken().then((token) => cmsListMediaCategories(token)),
-    [getIdToken],
-  );
+  const load = useCallback(() => getIdToken().then((token) => cmsListMediaCategories(token)), [getIdToken]);
   const mutate = useCallback(
-    async (
-      request: Parameters<typeof cmsMutateMediaCategory>[1],
-      etag?: string,
-    ) => {
+    async (request: Parameters<typeof cmsMutateMediaCategory>[1], etag?: string) => {
       const token = await getIdToken();
       const result = await cmsMutateMediaCategory(token, request, etag);
       resetMediaCategoryRegistry();
@@ -844,35 +807,94 @@ export function AdminSettingsFrame({ children }: { children: ReactNode }) {
 }
 
 export function PublicWebsiteSettingsSection({ children }: { children: ReactNode }) {
-  return <section className="admin-settings-group" aria-label="Public website settings">
-    <div className="admin-settings-group-heading">
-      <span className="eyebrow">Public website</span>
-      <p>Control public messages, navigation, the header newsletter action, NJ Decides branding and underwriting, then publish their saved versions.</p>
-    </div>
-    {children}
-  </section>;
+  return (
+    <section className="admin-settings-group" aria-label="Public website settings">
+      <div className="admin-settings-group-heading">
+        <span className="eyebrow">Public website</span>
+        <p>
+          Control public messages, navigation, the header newsletter action, NJ Decides branding and underwriting, then
+          publish their saved versions.
+        </p>
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export function AdminSettingsRoute() {
   const studioDevicesEnabled = import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT !== "development";
   return (
-    <RequireCapability
-      allowed={canManageSettings}
-      notice="Admin settings aren't available for your account."
-    >
+    <RequireCapability allowed={canManageSettings} notice="Admin settings aren't available for your account.">
       <AdminSettingsFrame>
-        <SettingsWorkspace sections={[
-          { id: "public-homepage-banner", label: "Homepage banner", group: "Public website", content: <ConnectedPublicHomepageBannerSettings /> },
-          { id: "nj-decides-brand", label: "NJ Decides brand", headingId: "nj-decides-settings-heading", group: "Public website", content: <ConnectedNjDecidesSettings /> },
-          { id: "public-underwriting", label: "Underwriting", group: "Public website", content: <ConnectedUnderwritingSettings /> },
-          { id: "coverage-labels", label: "Coverage labels", group: "Public website", content: <ConnectedCoverageLabelsSettings /> },
-          { id: "story-ctas", label: "Story CTAs", group: "Public website", content: <ConnectedStoryCtaSettings /> },
-          { id: "site-navigation", label: "Site navigation", group: "Public website", content: <ConnectedSiteNavigationSettings /> },
-          { id: "public-site-chrome", label: "Header newsletter", group: "Public website", content: <ConnectedPublicSiteChromeSettings /> },
-          { id: "media-categories", label: "Media categories", group: "Workspace", content: <ConnectedMediaCategorySettings /> },
-          ...(studioDevicesEnabled ? [{ id: "studio-devices", label: "Studio devices", group: "Workspace" as const, content: <ConnectedLiveProductionDevices /> }] : []),
-          { id: "newsroom-defaults", label: "Newsroom defaults", group: "Workspace", content: <div className="admin-settings-internal-grid"><ConnectedAdminSettingsForm /><ConnectedMilestoneSettingsForm /></div> },
-        ]} />
+        <SettingsWorkspace
+          sections={[
+            {
+              id: "public-homepage-banner",
+              label: "Homepage banner",
+              group: "Public website",
+              content: <ConnectedPublicHomepageBannerSettings />,
+            },
+            {
+              id: "nj-decides-brand",
+              label: "NJ Decides brand",
+              headingId: "nj-decides-settings-heading",
+              group: "Public website",
+              content: <ConnectedNjDecidesSettings />,
+            },
+            {
+              id: "public-underwriting",
+              label: "Underwriting",
+              group: "Public website",
+              content: <ConnectedUnderwritingSettings />,
+            },
+            {
+              id: "coverage-labels",
+              label: "Coverage labels",
+              group: "Public website",
+              content: <ConnectedCoverageLabelsSettings />,
+            },
+            { id: "story-ctas", label: "Story CTAs", group: "Public website", content: <ConnectedStoryCtaSettings /> },
+            {
+              id: "site-navigation",
+              label: "Site navigation",
+              group: "Public website",
+              content: <ConnectedSiteNavigationSettings />,
+            },
+            {
+              id: "public-site-chrome",
+              label: "Header newsletter",
+              group: "Public website",
+              content: <ConnectedPublicSiteChromeSettings />,
+            },
+            {
+              id: "media-categories",
+              label: "Media categories",
+              group: "Workspace",
+              content: <ConnectedMediaCategorySettings />,
+            },
+            ...(studioDevicesEnabled
+              ? [
+                  {
+                    id: "studio-devices",
+                    label: "Studio devices",
+                    group: "Workspace" as const,
+                    content: <ConnectedLiveProductionDevices />,
+                  },
+                ]
+              : []),
+            {
+              id: "newsroom-defaults",
+              label: "Newsroom defaults",
+              group: "Workspace",
+              content: (
+                <div className="admin-settings-internal-grid">
+                  <ConnectedAdminSettingsForm />
+                  <ConnectedMilestoneSettingsForm />
+                </div>
+              ),
+            },
+          ]}
+        />
       </AdminSettingsFrame>
     </RequireCapability>
   );
@@ -897,13 +919,17 @@ function SettingsPanelSkeleton({
       <div className="panel-heading">
         <div>
           <h2>{heading}</h2>
-          <p><SkeletonText width="80%" /></p>
+          <p>
+            <SkeletonText width="80%" />
+          </p>
         </div>
       </div>
       <div className="admin-settings-form">
         <span className="editor-field-label">{field}</span>
         <SkeletonBlock height="var(--cms-control-height)" radius="control" />
-        <p className="muted"><SkeletonText width="30%" /></p>
+        <p className="muted">
+          <SkeletonText width="30%" />
+        </p>
         {withPreview ? <SkeletonBlock height={88} radius="control" /> : null}
         <div className="admin-settings-actions">
           <SkeletonBlock className="admin-settings-action-shape" height="var(--cms-control-height)" radius="control" />

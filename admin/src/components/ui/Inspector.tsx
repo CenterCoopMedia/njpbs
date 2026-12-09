@@ -61,10 +61,8 @@ interface InspectorBaseProps {
  * Beside results the inspector has a close control and handles Escape. Docked inside a
  * dialog such as the video viewer it has neither: the dialog owns closing, Escape and focus.
  */
-export type InspectorProps = InspectorBaseProps & (
-  | { docked?: false; onClose: () => void }
-  | { docked: true; onClose?: never }
-);
+export type InspectorProps = InspectorBaseProps &
+  ({ docked?: false; onClose: () => void } | { docked: true; onClose?: never });
 
 const StorageScope = createContext("media");
 
@@ -157,10 +155,11 @@ export function Inspector({
 
   useEffect(() => {
     if (!open || modal || docked || !onClickOutside) return;
-    const inside = (path: EventTarget[]) => Boolean(
-      (sheetRef.current && path.includes(sheetRef.current)) ||
-      path.some(node => node instanceof Element && node.matches(`${KEEP_WITHIN}, dialog, [role="dialog"]`)),
-    );
+    const inside = (path: EventTarget[]) =>
+      Boolean(
+        (sheetRef.current && path.includes(sheetRef.current)) ||
+        path.some((node) => node instanceof Element && node.matches(`${KEEP_WITHIN}, dialog, [role="dialog"]`)),
+      );
     const rememberStart = (event: PointerEvent) => {
       pointerStartedInside.current = inside(event.composedPath());
     };
@@ -203,7 +202,11 @@ export function Inspector({
     for (let ancestor = panel.parentElement; ancestor; ancestor = ancestor.parentElement) {
       observer?.observe(ancestor);
     }
-    for (let ancestor = initialTarget; ancestor && ancestor !== panel.parentElement; ancestor = ancestor.parentElement) {
+    for (
+      let ancestor = initialTarget;
+      ancestor && ancestor !== panel.parentElement;
+      ancestor = ancestor.parentElement
+    ) {
       observer?.observe(ancestor);
     }
     window.addEventListener("resize", schedule);
@@ -227,9 +230,12 @@ export function Inspector({
   useLayoutEffect(() => {
     if (!open || docked) return;
     const active = document.activeElement;
-    openerRef.current = focusReturn !== undefined
-      ? focusReturn
-      : active instanceof HTMLElement && active !== document.body ? active : null;
+    openerRef.current =
+      focusReturn !== undefined
+        ? focusReturn
+        : active instanceof HTMLElement && active !== document.body
+          ? active
+          : null;
     shownHeading.current = heading;
     setAnnouncement("");
     if (autoFocusOnOpen || compact) headingRef.current?.focus();
@@ -257,9 +263,12 @@ export function Inspector({
     if (wasOpen.current && !open) restoreFocus();
     wasOpen.current = open;
   }, [open, restoreFocus]);
-  useEffect(() => () => {
-    if (wasOpen.current) restoreFocus();
-  }, [restoreFocus]);
+  useEffect(
+    () => () => {
+      if (wasOpen.current) restoreFocus();
+    },
+    [restoreFocus],
+  );
 
   // A layout effect, so its cleanup lifts inert before the passive effects above return focus.
   useLayoutEffect(() => {
@@ -288,22 +297,25 @@ export function Inspector({
     // Menus use the overlay root. When Tab closes one, return to its trigger inside this sheet.
     const menu = event.target instanceof Element ? event.target.closest<HTMLElement>('[role="menu"]') : null;
     if (menu && !sheet.contains(menu)) {
-      const trigger = Array.from(sheet.querySelectorAll<HTMLElement>('[aria-controls]'))
-        .find(element => element.getAttribute("aria-controls") === menu.id);
+      const trigger = Array.from(sheet.querySelectorAll<HTMLElement>("[aria-controls]")).find(
+        (element) => element.getAttribute("aria-controls") === menu.id,
+      );
       if (trigger) {
         event.preventDefault();
         trigger.focus();
         return;
       }
     }
-    const focusable = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE))
-      .filter(element => !element.closest("[hidden], [inert]"));
+    const focusable = Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+      (element) => !element.closest("[hidden], [inert]"),
+    );
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    const active = event.currentTarget.getRootNode() instanceof ShadowRoot
-      ? (event.currentTarget.getRootNode() as ShadowRoot).activeElement
-      : document.activeElement;
+    const active =
+      event.currentTarget.getRootNode() instanceof ShadowRoot
+        ? (event.currentTarget.getRootNode() as ShadowRoot).activeElement
+        : document.activeElement;
     if (event.shiftKey && (active === first || active === headingRef.current)) {
       event.preventDefault();
       last.focus();
@@ -321,55 +333,59 @@ export function Inspector({
     modal ? "ui-inspector-sheet" : null,
     docked ? "ui-inspector-docked" : null,
     className,
-  ].filter(Boolean).join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
   const close = docked ? undefined : onClose;
   return (
     <ControlSizingProvider size="standard">
-    {modal ? (
-      <div
-        aria-hidden="true"
-        className="ui-inspector-scrim"
-        onClick={() => {
-          if (onClickOutside) onClickOutside();
-          else if (!dirty) close?.();
-        }}
-        ref={scrimRef}
-      />
-    ) : null}
-    <aside
-      aria-label={label}
-      aria-modal={modal ? true : undefined}
-      className={classes}
-      hidden={!open}
-      onKeyDown={(event) => {
-        if (modal && event.key === "Tab") {
-          keepTabInside(event);
-          return;
-        }
-        if (!close || event.key !== "Escape" || event.defaultPrevented) return;
-        // The form may open its own discard prompt; an enclosing dialog must not also act.
-        event.preventDefault();
-        event.stopPropagation();
-        if (dirty) onDirtyEscape?.();
-        else close();
-      }}
-      ref={sheetRef}
-      role={modal ? "dialog" : undefined}
-      style={resizable ? { width: `${width}rem` } : undefined}
-    >
-      {resizable ? (
-        <InspectorResizeHandle width={width} onChange={setWidth} />
+      {modal ? (
+        <div
+          aria-hidden="true"
+          className="ui-inspector-scrim"
+          onClick={() => {
+            if (onClickOutside) onClickOutside();
+            else if (!dirty) close?.();
+          }}
+          ref={scrimRef}
+        />
       ) : null}
-      <header className="ui-inspector-header">
-        <h2 className="ui-inspector-heading" ref={headingRef} tabIndex={-1}>{heading}</h2>
-        {close ? <ActionControl action="close" label={closeLabel} onClick={close} variant="ghost" /> : null}
-      </header>
-      <p aria-live="polite" className="sr-only">{announcement}</p>
-      <div className="ui-inspector-body">
-        <StorageScope.Provider value={storageKey}>{children}</StorageScope.Provider>
-      </div>
-      {footer ? <footer className="ui-inspector-footer">{footer}</footer> : null}
-    </aside>
+      <aside
+        aria-label={label}
+        aria-modal={modal ? true : undefined}
+        className={classes}
+        hidden={!open}
+        onKeyDown={(event) => {
+          if (modal && event.key === "Tab") {
+            keepTabInside(event);
+            return;
+          }
+          if (!close || event.key !== "Escape" || event.defaultPrevented) return;
+          // The form may open its own discard prompt; an enclosing dialog must not also act.
+          event.preventDefault();
+          event.stopPropagation();
+          if (dirty) onDirtyEscape?.();
+          else close();
+        }}
+        ref={sheetRef}
+        role={modal ? "dialog" : undefined}
+        style={resizable ? { width: `${width}rem` } : undefined}
+      >
+        {resizable ? <InspectorResizeHandle width={width} onChange={setWidth} /> : null}
+        <header className="ui-inspector-header">
+          <h2 className="ui-inspector-heading" ref={headingRef} tabIndex={-1}>
+            {heading}
+          </h2>
+          {close ? <ActionControl action="close" label={closeLabel} onClick={close} variant="ghost" /> : null}
+        </header>
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+        <div className="ui-inspector-body">
+          <StorageScope.Provider value={storageKey}>{children}</StorageScope.Provider>
+        </div>
+        {footer ? <footer className="ui-inspector-footer">{footer}</footer> : null}
+      </aside>
     </ControlSizingProvider>
   );
 }
@@ -392,7 +408,17 @@ export interface InspectorSectionProps {
 }
 
 // A collapsible inspector section (disclosure pattern) that remembers its state.
-export function InspectorSection({ actions, children, count, defaultOpen = true, id, mountWhenOpen, onOpenRequestHandled, openRequest = 0, title }: InspectorSectionProps) {
+export function InspectorSection({
+  actions,
+  children,
+  count,
+  defaultOpen = true,
+  id,
+  mountWhenOpen,
+  onOpenRequestHandled,
+  openRequest = 0,
+  title,
+}: InspectorSectionProps) {
   const scope = useContext(StorageScope);
   const key = `cms.inspector.${scope}.section.${id}`;
   const parse = useMemo(() => parseSection(defaultOpen), [defaultOpen]);
@@ -438,7 +464,9 @@ export function InspectorSection({ actions, children, count, defaultOpen = true,
         </h3>
         {actions ? <div className="ui-inspector-section-actions">{actions}</div> : null}
       </div>
-      <div className="ui-inspector-section-body" hidden={!expanded} id={panelId}>{!mountWhenOpen || expanded ? children : null}</div>
+      <div className="ui-inspector-section-body" hidden={!expanded} id={panelId}>
+        {!mountWhenOpen || expanded ? children : null}
+      </div>
     </section>
   );
 }

@@ -35,30 +35,49 @@ export function EditorActionsProvider({ label, children }: { label: string | nul
     return () => observer.disconnect();
   }, [publishing, routine, destructive]);
 
-  return <EditorActionTargets.Provider value={label ? { save, preview, workflow, publishing, routine, destructive } : null}>
-    {label ? <WorkspaceActions>
-      <div className="editor-actions" role="group" aria-label="Editing and publishing">
-        <div className="editor-actions-editing" role="group" aria-label="Editing">
-          {(view?.kind ? ["preview", "save"] : ["save", "preview"]).map(group =>
-            <div key={group} className={`editor-action-slot editor-action-${group}`} ref={group === "save" ? setSave : setPreview} />)}
-        </div>
-        <div className="editor-action-slot" ref={setWorkflow} />
-        <PostTemplateActions closeOnAction label={view?.kind ? "Review & publish" : "Publishing"} variant={view?.kind ? "primary" : "secondary"} icon={view?.kind ? "upload" : undefined} hidden={!hasPublishing}>
-          <div className="editor-action-menu-group" ref={setPublishing} />
-        </PostTemplateActions>
-        {view?.kind ? <WorkspaceSecondaryActions>
-          <div className="editor-document-routine-actions" role="group" aria-label={`${label} actions`}>
-            <div className="editor-action-menu-group" ref={setRoutine} />
-            <div className="editor-action-menu-group editor-action-menu-destructive" ref={setDestructive} />
+  return (
+    <EditorActionTargets.Provider value={label ? { save, preview, workflow, publishing, routine, destructive } : null}>
+      {label ? (
+        <WorkspaceActions>
+          <div className="editor-actions" role="group" aria-label="Editing and publishing">
+            <div className="editor-actions-editing" role="group" aria-label="Editing">
+              {(view?.kind ? ["preview", "save"] : ["save", "preview"]).map((group) => (
+                <div
+                  key={group}
+                  className={`editor-action-slot editor-action-${group}`}
+                  ref={group === "save" ? setSave : setPreview}
+                />
+              ))}
+            </div>
+            <div className="editor-action-slot" ref={setWorkflow} />
+            <PostTemplateActions
+              closeOnAction
+              label={view?.kind ? "Review & publish" : "Publishing"}
+              variant={view?.kind ? "primary" : "secondary"}
+              icon={view?.kind ? "upload" : undefined}
+              hidden={!hasPublishing}
+            >
+              <div className="editor-action-menu-group" ref={setPublishing} />
+            </PostTemplateActions>
+            {view?.kind ? (
+              <WorkspaceSecondaryActions>
+                <div className="editor-document-routine-actions" role="group" aria-label={`${label} actions`}>
+                  <div className="editor-action-menu-group" ref={setRoutine} />
+                  <div className="editor-action-menu-group editor-action-menu-destructive" ref={setDestructive} />
+                </div>
+              </WorkspaceSecondaryActions>
+            ) : (
+              <PostTemplateActions closeOnAction label={`${label} actions`} hidden={!hasActions}>
+                <div className="editor-action-menu-group" ref={setRoutine} />
+                <div className="editor-action-menu-group editor-action-menu-destructive" ref={setDestructive} />
+              </PostTemplateActions>
+            )}
           </div>
-        </WorkspaceSecondaryActions> : <PostTemplateActions closeOnAction label={`${label} actions`} hidden={!hasActions}>
-          <div className="editor-action-menu-group" ref={setRoutine} />
-          <div className="editor-action-menu-group editor-action-menu-destructive" ref={setDestructive} />
-        </PostTemplateActions>}
-      </div>
-    </WorkspaceActions> : null}
-    {children}
-  </EditorActionTargets.Provider>;
+        </WorkspaceActions>
+      ) : null}
+      {children}
+    </EditorActionTargets.Provider>
+  );
 }
 
 export function useEditorActionsAvailable() {

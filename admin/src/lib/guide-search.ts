@@ -2,10 +2,7 @@ import GithubSlugger from "github-slugger";
 import { toString } from "mdast-util-to-string";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import {
-  chunkGuideSearchText,
-  GUIDE_SEARCH_TEXT_LIMIT,
-} from "./guide-video-assets";
+import { chunkGuideSearchText, GUIDE_SEARCH_TEXT_LIMIT } from "./guide-video-assets";
 
 export interface GuideSearchPassage {
   url: string;
@@ -25,7 +22,11 @@ export function guideSearchPassages(
   let parts = [page.description];
 
   const emit = () => {
-    const text = parts.join(" ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    const text = parts
+      .join(" ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     for (const chunk of chunkGuideSearchText(text)) {
       if (chunk.length > GUIDE_SEARCH_TEXT_LIMIT) {
         throw new Error(`Boardwalk guide search passage is too long: ${url}`);

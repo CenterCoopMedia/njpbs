@@ -34,7 +34,10 @@ export function MediaToolbarSpecimenFrame({
   query?: Partial<MediaListQuery>;
 }) {
   const ready = useFontsReady();
-  const [state, setState] = useState<MediaLocationState>({ query: { ...DEFAULT_MEDIA_QUERY, ...query }, selectedId: null });
+  const [state, setState] = useState<MediaLocationState>({
+    query: { ...DEFAULT_MEDIA_QUERY, ...query },
+    selectedId: null,
+  });
   const { display, resetDisplay, setDisplay } = useMediaDisplay();
   return (
     <section className="panel" aria-label="Images">

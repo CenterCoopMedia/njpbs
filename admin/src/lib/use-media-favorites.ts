@@ -1,20 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  listMediaFavoriteStates,
-  setMediaFavorite,
-  type MediaFavoriteRef,
-} from "./media-favorites";
+import { listMediaFavoriteStates, setMediaFavorite, type MediaFavoriteRef } from "./media-favorites";
 
 type FavoriteSeed = { states?: readonly { ref: MediaFavoriteRef; favorite: boolean }[] };
 
 export function mediaFavoriteKey(ref: MediaFavoriteRef): string {
-  return JSON.stringify(ref.backend === "r2"
-    ? [ref.backend, ref.id]
-    : [ref.backend, ref.sourceId, ref.id]);
+  return JSON.stringify(ref.backend === "r2" ? [ref.backend, ref.id] : [ref.backend, ref.sourceId, ref.id]);
 }
 
 function uniqueMediaFavoriteRefs(refs: readonly MediaFavoriteRef[]): MediaFavoriteRef[] {
-  return [...new Map(refs.map(ref => [mediaFavoriteKey(ref), ref])).values()];
+  return [...new Map(refs.map((ref) => [mediaFavoriteKey(ref), ref])).values()];
 }
 
 type FavoriteState = {
@@ -60,7 +54,7 @@ export function useMediaFavorites(
 
   useEffect(() => {
     const currentGeneration = ++generation.current;
-    setState(previous => ({
+    setState((previous) => ({
       context,
       values: previous.context === context ? previous.values : {},
       loadError: "",
@@ -70,12 +64,16 @@ export function useMediaFavorites(
     if (!userId || pageRefs.length === 0) return;
     if (awaitingSeed?.current) return;
     const states = seed?.states;
-    if (seed && states && !usedSeeds.current.has(seed) &&
-        JSON.stringify(uniqueMediaFavoriteRefs(states.map(item => item.ref))) === refsKey) {
+    if (
+      seed &&
+      states &&
+      !usedSeeds.current.has(seed) &&
+      JSON.stringify(uniqueMediaFavoriteRefs(states.map((item) => item.ref))) === refsKey
+    ) {
       usedSeeds.current.add(seed);
-      setState(previous => ({
+      setState((previous) => ({
         context,
-        values: Object.fromEntries(states.map(item => [mediaFavoriteKey(item.ref), item.favorite])),
+        values: Object.fromEntries(states.map((item) => [mediaFavoriteKey(item.ref), item.favorite])),
         loadError: "",
         saveError: previous.context === context ? previous.saveError : "",
       }));
@@ -84,30 +82,18 @@ export function useMediaFavorites(
     async function load() {
       try {
         const token = await getIdToken();
-        if (
-          generation.current !== currentGeneration ||
-          contextRef.current.context !== context
-        ) return;
+        if (generation.current !== currentGeneration || contextRef.current.context !== context) return;
         const result = await listMediaFavoriteStates(token, pageRefs);
-        if (
-          generation.current !== currentGeneration ||
-          contextRef.current.context !== context
-        ) return;
-        setState(previous => ({
+        if (generation.current !== currentGeneration || contextRef.current.context !== context) return;
+        setState((previous) => ({
           context,
-          values: Object.fromEntries(result.states.map(item => [
-            mediaFavoriteKey(item.ref),
-            item.favorite,
-          ])),
+          values: Object.fromEntries(result.states.map((item) => [mediaFavoriteKey(item.ref), item.favorite])),
           loadError: "",
           saveError: previous.context === context ? previous.saveError : "",
         }));
       } catch {
-        if (
-          generation.current === currentGeneration &&
-          contextRef.current.context === context
-        ) {
-          setState(previous => ({
+        if (generation.current === currentGeneration && contextRef.current.context === context) {
+          setState((previous) => ({
             context,
             values: previous.context === context ? previous.values : {},
             loadError: "Favorites could not be loaded.",
@@ -117,28 +103,28 @@ export function useMediaFavorites(
       }
     }
     void load();
-    return () => { generation.current++; };
+    return () => {
+      generation.current++;
+    };
   }, [attempt, context, getIdToken, mutationRevision, refsKey, seed, userId]);
 
   const visible = state.context === context ? state : undefined;
-  const operationKey = (ref: MediaFavoriteRef) => JSON.stringify([
-    userId,
-    mediaFavoriteKey(ref),
-  ]);
-  const hasPendingForCurrentUser = () => [...pendingMutations.current.values()]
-    .some(mutation => mutation.userId === userId);
+  const operationKey = (ref: MediaFavoriteRef) => JSON.stringify([userId, mediaFavoriteKey(ref)]);
+  const hasPendingForCurrentUser = () =>
+    [...pendingMutations.current.values()].some((mutation) => mutation.userId === userId);
 
-  async function setFavorite(ref: MediaFavoriteRef, favorite: boolean,
-    options: { throwOnError?: boolean; canWrite?: () => boolean } = {}) {
+  async function setFavorite(
+    ref: MediaFavoriteRef,
+    favorite: boolean,
+    options: { throwOnError?: boolean; canWrite?: () => boolean } = {},
+  ) {
     const key = mediaFavoriteKey(ref);
     const scopedKey = operationKey(ref);
     if (!userId || pendingMutations.current.has(scopedKey)) return;
     const mutation: PendingMutation = { id: Symbol(key), userId };
     pendingMutations.current.set(scopedKey, mutation);
-    renderPending(value => value + 1);
-    setState(previous => previous.context === context
-      ? { ...previous, saveError: "" }
-      : previous);
+    renderPending((value) => value + 1);
+    setState((previous) => (previous.context === context ? { ...previous, saveError: "" } : previous));
     let reconcile = false;
     try {
       const token = await getIdToken();
@@ -146,12 +132,11 @@ export function useMediaFavorites(
         contextRef.current.userId !== mutation.userId ||
         options.canWrite?.() === false ||
         pendingMutations.current.get(scopedKey)?.id !== mutation.id
-      ) return;
+      )
+        return;
       const result = await setMediaFavorite(token, ref, favorite);
-      if (
-        mediaFavoriteKey(result.ref) !== key ||
-        result.favorite !== favorite
-      ) throw new Error("Favorite response identity mismatch");
+      if (mediaFavoriteKey(result.ref) !== key || result.favorite !== favorite)
+        throw new Error("Favorite response identity mismatch");
       if (
         contextRef.current.userId === mutation.userId &&
         pendingMutations.current.get(scopedKey)?.id === mutation.id
@@ -160,13 +145,15 @@ export function useMediaFavorites(
           // A read that started before this confirmed write cannot replace it with an older
           // projection. Invalidating its generation keeps the authoritative mutation result.
           generation.current++;
-          setState(previous => previous.context === context
-            ? {
-                ...previous,
-                values: { ...previous.values, [key]: result.favorite },
-                saveError: "",
-              }
-            : previous);
+          setState((previous) =>
+            previous.context === context
+              ? {
+                  ...previous,
+                  values: { ...previous.values, [key]: result.favorite },
+                  saveError: "",
+                }
+              : previous,
+          );
         } else {
           // The visible page changed while the write was pending. Refresh that page once so a
           // matching reference, if present there too, cannot keep its pre-write value.
@@ -180,18 +167,20 @@ export function useMediaFavorites(
         contextRef.current.userId === mutation.userId &&
         pendingMutations.current.get(scopedKey)?.id === mutation.id
       ) {
-        setState(previous => previous.context === context
-          ? { ...previous, saveError: "The favorite could not be saved. Try again." }
-          : previous);
+        setState((previous) =>
+          previous.context === context
+            ? { ...previous, saveError: "The favorite could not be saved. Try again." }
+            : previous,
+        );
       }
       if (options.throwOnError) throw error;
     } finally {
       if (pendingMutations.current.get(scopedKey)?.id === mutation.id) {
         pendingMutations.current.delete(scopedKey);
-        renderPending(value => value + 1);
+        renderPending((value) => value + 1);
       }
       if (reconcile && contextRef.current.userId === mutation.userId) {
-        setMutationRevision(value => value + 1);
+        setMutationRevision((value) => value + 1);
       }
     }
   }
@@ -209,11 +198,11 @@ export function useMediaFavorites(
     saveError: visible?.saveError ?? "",
     retryDisabled: hasPendingForCurrentUser(),
     retry: () => {
-      if (!hasPendingForCurrentUser()) setAttempt(value => value + 1);
+      if (!hasPendingForCurrentUser()) setAttempt((value) => value + 1);
     },
     // A batch can finish after the server saved some items and the request still failed,
     // and a single-item write must not swallow that reload.
-    reconcile: () => setAttempt(value => value + 1),
+    reconcile: () => setAttempt((value) => value + 1),
     setFavorite,
     toggle,
   };

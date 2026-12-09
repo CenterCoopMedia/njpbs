@@ -61,8 +61,18 @@ export function AdminUpdateNotice() {
     <InlineMessage className="admin-update-notice" tone="info" role="status" title="A Boardwalk update is ready">
       <p>Save your work, then reload to use the latest version.</p>
       <div className="button-row">
-        <Button size="comfortable" onClick={() => requestExit(() => window.location.reload())}>Reload Boardwalk</Button>
-        <a className="admin-update-notes-link" href="/guide?whats-new=1" target="_blank" rel="noopener noreferrer" aria-label="What's new (opens in a new tab)">What's new</a>
+        <Button size="comfortable" onClick={() => requestExit(() => window.location.reload())}>
+          Reload Boardwalk
+        </Button>
+        <a
+          className="admin-update-notes-link"
+          href="/guide?whats-new=1"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="What's new (opens in a new tab)"
+        >
+          What's new
+        </a>
       </div>
     </InlineMessage>
   );

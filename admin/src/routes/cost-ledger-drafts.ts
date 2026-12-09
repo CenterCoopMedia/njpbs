@@ -112,18 +112,12 @@ export type HardwareDraft = Pick<HardwareMachine, "id" | "label"> & {
   internetShare: string;
 };
 
-export type ComparisonDraft = Omit<
-  LedgerComparison,
-  "monthlyCents" | "annualCents"
-> & {
+export type ComparisonDraft = Omit<LedgerComparison, "monthlyCents" | "annualCents"> & {
   monthlyAmount: string;
   annualAmount: string;
 };
 
-export type LineDraft = Pick<
-  LedgerLine,
-  "category" | "project" | "vendor" | "notes" | "enabled"
->;
+export type LineDraft = Pick<LedgerLine, "category" | "project" | "vendor" | "notes" | "enabled">;
 
 export function lineDraft(line: LedgerLine): LineDraft {
   const { category, project, vendor, notes, enabled } = line;
@@ -152,8 +146,7 @@ export function centsFromInput(value: string): number | null | undefined {
   if (trimmed === "") return null;
   const match = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(trimmed);
   if (!match) return undefined;
-  const cents =
-    Number(match[2]) * 100 + Number((match[3] ?? "").padEnd(2, "0"));
+  const cents = Number(match[2]) * 100 + Number((match[3] ?? "").padEnd(2, "0"));
   if (!Number.isSafeInteger(cents) || cents > MAX_CENTS) return undefined;
   return match[1] === "-" ? -cents : cents;
 }
@@ -176,10 +169,7 @@ export function monthName(period: string): string {
   }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
-export function freshnessLabel(
-  status: string,
-  at: string | null = null,
-): string {
+export function freshnessLabel(status: string, at: string | null = null): string {
   if (status === "manual" && at) return "Freshness recorded";
   const labels: Record<string, string> = {
     disabled: "Pull off",
@@ -210,10 +200,8 @@ export function hardwareDraft(machine: HardwareMachine): HardwareDraft {
     purchaseCost: moneyInput(machine.purchaseCents),
     lifeMonths: machine.lifeMonths === null ? "" : String(machine.lifeMonths),
     watts: machine.watts === null ? "" : String(machine.watts),
-    hoursPerMonth:
-      machine.hoursPerMonth === null ? "" : String(machine.hoursPerMonth),
-    centsPerKwh:
-      machine.centsPerKwh === null ? "" : String(machine.centsPerKwh),
+    hoursPerMonth: machine.hoursPerMonth === null ? "" : String(machine.hoursPerMonth),
+    centsPerKwh: machine.centsPerKwh === null ? "" : String(machine.centsPerKwh),
     internetShare: moneyInput(machine.internetShareCents),
   };
 }
@@ -227,25 +215,15 @@ export function comparisonDraft(row: LedgerComparison): ComparisonDraft {
   };
 }
 
-export function sameDraft<T extends object>(
-  draft: T | undefined,
-  previous: T,
-): boolean {
-  return (
-    draft !== undefined &&
-    (Object.keys(previous) as Array<keyof T>).every(
-      (key) => draft[key] === previous[key],
-    )
-  );
+export function sameDraft<T extends object>(draft: T | undefined, previous: T): boolean {
+  return draft !== undefined && (Object.keys(previous) as Array<keyof T>).every((key) => draft[key] === previous[key]);
 }
 
 export function message(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function parseHardwareDraft(
-  machine: HardwareDraft,
-): HardwareMachine | null {
+export function parseHardwareDraft(machine: HardwareDraft): HardwareMachine | null {
   const purchaseCents = centsFromInput(machine.purchaseCost),
     internetShareCents = centsFromInput(machine.internetShare);
   const lifeMonths = whole(machine.lifeMonths),
@@ -253,14 +231,9 @@ export function parseHardwareDraft(
     hoursPerMonth = whole(machine.hoursPerMonth),
     centsPerKwh = whole(machine.centsPerKwh);
   if (
-    [
-      purchaseCents,
-      internetShareCents,
-      lifeMonths,
-      watts,
-      hoursPerMonth,
-      centsPerKwh,
-    ].some((value) => value === undefined)
+    [purchaseCents, internetShareCents, lifeMonths, watts, hoursPerMonth, centsPerKwh].some(
+      (value) => value === undefined,
+    )
   )
     return null;
   return {
@@ -301,9 +274,7 @@ const hardwareFields = [
 export function hardwareDraftParseError(machine: HardwareDraft): string {
   for (const [field] of hardwareFields) {
     const monetary = field === "purchaseCost" || field === "internetShare";
-    const parsed = monetary
-      ? centsFromInput(machine[field])
-      : whole(machine[field]);
+    const parsed = monetary ? centsFromInput(machine[field]) : whole(machine[field]);
     if (parsed === undefined)
       return `${machine.label}: ${hardwareFieldLabel(field)} needs ${monetary ? "a dollar amount with at most two decimal places" : "a whole number"}.`;
   }
@@ -323,8 +294,7 @@ export function rebaseHardwareDraft(
   for (const [field] of hardwareFields) {
     if (draft[field] === before[field]) continue;
     result[field] = draft[field];
-    if (before[field] !== fresh[field] && draft[field] !== fresh[field])
-      conflicts.add(`${draft.id}:${field}`);
+    if (before[field] !== fresh[field] && draft[field] !== fresh[field]) conflicts.add(`${draft.id}:${field}`);
   }
   return result;
 }
@@ -336,10 +306,7 @@ export function hardwareConflictError(
   for (const machine of machines) {
     const current = saved.find((row) => row.id === machine.id);
     for (const [field, storedField] of hardwareFields)
-      if (
-        conflicts.has(`${machine.id}:${field}`) &&
-        machine[storedField] !== current?.[storedField]
-      )
+      if (conflicts.has(`${machine.id}:${field}`) && machine[storedField] !== current?.[storedField])
         return `${machine.label}: ${hardwareFieldLabel(field)} changed while your draft was pending. Reload and reconcile before saving; your drafts are retained.`;
   }
   return null;

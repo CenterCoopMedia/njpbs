@@ -19,7 +19,12 @@ import { clampHeadingLevel } from "../../../packages/content-core/src/heading-ou
 import { isNoticeAddedAt } from "../../../packages/content-core/src/document-list";
 import type { AdminBlock } from "./block-factory";
 import { recordsEqual } from "./record-equality";
-import { editContentRows, restoreContentStructure, type ContentRowEdit, type ContentStructureEntry } from "./content-row-editing";
+import {
+  editContentRows,
+  restoreContentStructure,
+  type ContentRowEdit,
+  type ContentStructureEntry,
+} from "./content-row-editing";
 import { isRichTextDoc, type CardGridBlock } from "../../../packages/content-core/src/content-model";
 import { homeSectionMemberIds } from "../../../packages/content-core/src/home-composition";
 import { homeDetailText, homePassportHeading } from "../../../packages/content-core/src/home-composition-contract";
@@ -76,7 +81,8 @@ function replaceHomeText(
     if (block.type !== "prose" || block.section !== "home-passport-copy" || !isRichTextDoc(doc)) return null;
     const previous = homePassportHeading(doc) ?? "";
     const heading = {
-      type: "heading", attrs: { level: 2 },
+      type: "heading",
+      attrs: { level: 2 },
       content: value ? [{ type: "text", text: value }] : [],
     };
     const content = { ...doc, content: [heading, ...doc.content.slice(1)] };
@@ -91,7 +97,7 @@ function replaceHomeText(
     type: "doc",
     content: [{ type: "paragraph", content: value ? [{ type: "text", text: value }] : [] }],
   };
-  const nextCards = cards.map((item, index) => index === field ? { ...item, body } : item);
+  const nextCards = cards.map((item, index) => (index === field ? { ...item, body } : item));
   return { previous, block: { ...block, data: { ...block.data, cards: nextCards } } };
 }
 
@@ -148,7 +154,9 @@ function changedPlainFields(
   next: Record<string, unknown>,
 ): string[] {
   const richKeys = new Set(
-    editorFieldsForBlock(type).filter((f) => f.kind === "richText").map((f) => f.key),
+    editorFieldsForBlock(type)
+      .filter((f) => f.kind === "richText")
+      .map((f) => f.key),
   );
   const nestedRichLists = nestedRichTextLists(type);
   const keys = new Set([...Object.keys(prior), ...Object.keys(next)]);
@@ -195,16 +203,9 @@ function nestedRichTextLists(type: AdminBlock["type"]): Map<string, readonly Edi
 // setData, so no single edit rewrites two bodies at once, and the only thing that moves several
 // bodies in one step is a reorder. That is structural, and being structural it is not overlay-safe,
 // so undo restores the snapshot wholesale and every body travels back inside its own card.
-type ListChange =
-  | { kind: "none" }
-  | { kind: "item"; position: number; subKeys: string[] }
-  | { kind: "structural" };
+type ListChange = { kind: "none" } | { kind: "item"; position: number; subKeys: string[] } | { kind: "structural" };
 
-function describeListChange(
-  itemFields: readonly EditorField[],
-  prior: unknown,
-  next: unknown,
-): ListChange {
+function describeListChange(itemFields: readonly EditorField[], prior: unknown, next: unknown): ListChange {
   // A list value should be an array; if either side is not one, treat the (already-unequal) change
   // as structural rather than guess. A length difference is an add or a remove.
   if (!Array.isArray(prior) || !Array.isArray(next)) return { kind: "structural" };
@@ -277,11 +278,7 @@ function richValuesEqual(prior: unknown, next: unknown): boolean {
 // Whether two values for one `list` field differ in a way the outer undo stack should own, rather
 // than only in nested rich-text content the item's own editor owns. Any change but `none` -- a
 // count, order, or non-rich sub-field change -- is owned by the outer stack.
-function listChangedStructurally(
-  itemFields: readonly EditorField[],
-  prior: unknown,
-  next: unknown,
-): boolean {
+function listChangedStructurally(itemFields: readonly EditorField[], prior: unknown, next: unknown): boolean {
   return describeListChange(itemFields, prior, next).kind !== "none";
 }
 
@@ -319,7 +316,9 @@ function csvEditKey(id: string, prior: unknown, next: unknown): string | null {
       }
     }
     return key;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 // The coalesce key for the edit `changed` represents, so consecutive keystrokes fold into one undo
@@ -348,9 +347,7 @@ function coalesceKey(
   const change = describeListChange(itemFields, prior[key], next[key]);
   if (change.kind !== "item") return null;
   const nextItems = next[key];
-  const itemIdentity = Array.isArray(nextItems)
-    ? collectionItemId(nextItems[change.position])
-    : null;
+  const itemIdentity = Array.isArray(nextItems) ? collectionItemId(nextItems[change.position]) : null;
   return `${id}:${key}#${itemIdentity ?? change.position}:${change.subKeys.join(",")}`;
 }
 
@@ -366,11 +363,7 @@ function overlaySafeFields(
   changed: string[],
 ): string[] {
   const nestedRichLists = nestedRichTextLists(type);
-  return changed.filter(
-    (key) =>
-      nestedRichLists.has(key) &&
-      sameCollectionItemIds(prior[key], next[key]),
-  );
+  return changed.filter((key) => nestedRichLists.has(key) && sameCollectionItemIds(prior[key], next[key]));
 }
 
 function mergeRestoredFields(
@@ -396,9 +389,7 @@ function mergeRestoredFields(
       currentById &&
       sameCollectionItemIds(restored, current[key])
     ) {
-      const richKeys = itemFields
-        .filter((field) => field.kind === "richText")
-        .map((field) => field.key);
+      const richKeys = itemFields.filter((field) => field.kind === "richText").map((field) => field.key);
       merged[key] = restored.map((item) => {
         const itemId = collectionItemId(item);
         const liveItem = itemId ? currentById.get(itemId) : undefined;
@@ -426,19 +417,13 @@ function overlayCurrentRichText(restored: unknown, current: unknown, richKeys: s
 // entries can: one that removes the block outright, and one that restores a nested-rich-text list
 // wholesale (a card grid's cards, where each card's body travels back inside the snapshot). An
 // entry that only moves a block, restores its visibility, or names a different block cannot.
-function redoEntryDestroysRichText(
-  entry: UndoEntry<AdminBlock>,
-  id: string,
-  type: AdminBlock["type"],
-): boolean {
-  if (entry.kind === "restoreStructure") return !entry.structure.some(block => block.id === id);
+function redoEntryDestroysRichText(entry: UndoEntry<AdminBlock>, id: string, type: AdminBlock["type"]): boolean {
+  if (entry.kind === "restoreStructure") return !entry.structure.some((block) => block.id === id);
   if (entry.kind === "remove") return entry.id === id;
   if (entry.kind === "restoreBlock") return entry.block.id === id;
   if (entry.kind !== "restoreData" || entry.id !== id) return false;
   const nestedRichLists = nestedRichTextLists(type);
-  return Object.keys(entry.fields).some(
-    (key) => nestedRichLists.has(key) && !entry.overlaySafe.includes(key),
-  );
+  return Object.keys(entry.fields).some((key) => nestedRichLists.has(key) && !entry.overlaySafe.includes(key));
 }
 
 // The redo stack after rich text was written into block `id`.
@@ -519,23 +504,14 @@ function normalizeLoadedCollectionItems(block: AdminBlock): AdminBlock {
     sequence += 1;
     return `collection-item:${block.id}:${field}:${sequence}`;
   });
-  return items === block.data[field]
-    ? block
-    : { ...block, data: { ...block.data, [field]: items } };
+  return items === block.data[field] ? block : { ...block, data: { ...block.data, [field]: items } };
 }
 
-function reconcileEditedCollectionItems(
-  block: AdminBlock,
-  data: Record<string, unknown>,
-): Record<string, unknown> {
+function reconcileEditedCollectionItems(block: AdminBlock, data: Record<string, unknown>): Record<string, unknown> {
   const field = COLLECTION_FIELD_BY_TYPE[block.type];
   if (!field || !Array.isArray(data[field])) return data;
   const previous = Array.isArray(block.data[field]) ? block.data[field] : [];
-  const items = reconcileCollectionItemIds(
-    previous as unknown[],
-    data[field] as unknown[],
-    mintCollectionItemId,
-  );
+  const items = reconcileCollectionItemIds(previous as unknown[], data[field] as unknown[], mintCollectionItemId);
   return items === data[field] ? data : { ...data, [field]: items };
 }
 
@@ -550,9 +526,7 @@ function normalizeLoadedHeadlineLevel(block: AdminBlock): AdminBlock {
   // NaN, or infinities instead of this boundary concealing corrupt data.
   if (typeof level !== "number" || !Number.isFinite(level)) return block;
   const normalized = clampHeadingLevel(level);
-  return normalized === level
-    ? block
-    : { ...block, data: { ...block.data, level: normalized } };
+  return normalized === level ? block : { ...block, data: { ...block.data, level: normalized } };
 }
 
 export function normalizeLoadedEditorBlocks(blocks: AdminBlock[]): AdminBlock[] {
@@ -562,10 +536,7 @@ export function normalizeLoadedEditorBlocks(blocks: AdminBlock[]): AdminBlock[] 
     const headlineNormalized = normalizeLoadedHeadlineLevel(collectionNormalized);
     // The array is the editor's visible order. Repair a stale, duplicate, or reversed stored
     // order before any data-only edit can round-trip it back to Firestore (#506).
-    const next =
-      headlineNormalized.order === index
-        ? headlineNormalized
-        : { ...headlineNormalized, order: index };
+    const next = headlineNormalized.order === index ? headlineNormalized : { ...headlineNormalized, order: index };
     if (next !== block) changed = true;
     return next;
   });
@@ -604,11 +575,11 @@ function applyHistoryEntry(
     }
   }
   if (entry.kind === "restoreHomeText") {
-    const target = blocks.find(block => block.id === entry.id);
+    const target = blocks.find((block) => block.id === entry.id);
     const result = target ? replaceHomeText(target, entry.field, entry.value) : null;
     if (!result) return { error: "The Home text field is no longer available." };
     return {
-      blocks: blocks.map(block => block.id === entry.id ? result.block : block),
+      blocks: blocks.map((block) => (block.id === entry.id ? result.block : block)),
       inverse: { ...entry, value: result.previous },
     };
   }
@@ -633,12 +604,13 @@ function applyHistoryEntry(
     };
   }
   if (entry.kind === "restoreLiveBlogSidebar") {
-    const target = blocks.find(block => block.id === entry.id);
-    if (!target || !canPlaceInLiveBlogSidebar(target)) return { error: "That sidebar destination is no longer available." };
+    const target = blocks.find((block) => block.id === entry.id);
+    if (!target || !canPlaceInLiveBlogSidebar(target))
+      return { error: "That sidebar destination is no longer available." };
     const { section: _section, ...rest } = target;
     const restored = entry.sidebar ? { ...rest, section: LIVE_BLOG_SIDEBAR } : rest;
     return {
-      blocks: blocks.map(block => block.id === entry.id ? restored : block),
+      blocks: blocks.map((block) => (block.id === entry.id ? restored : block)),
       inverse: { ...entry, sidebar: target.section === LIVE_BLOG_SIDEBAR },
     };
   }
@@ -679,23 +651,32 @@ function applyHistoryEntry(
 // Run one structural op through the decision core and fold the result into state. A
 // rejected op leaves the list exactly as it was and surfaces its reason; the bad state
 // never lands. An accepted op replaces the list and pushes the inverse for undo.
-function applyOp(
-  section: SectionId,
-  state: BlockEditorState,
-  op: EditorOp<AdminBlock>,
-): BlockEditorState {
-  if (state.blocks.some(block => block.type === "row" || block.layout) || (op.kind === "insert" && op.block.type === "row")) {
+function applyOp(section: SectionId, state: BlockEditorState, op: EditorOp<AdminBlock>): BlockEditorState {
+  if (
+    state.blocks.some((block) => block.type === "row" || block.layout) ||
+    (op.kind === "insert" && op.block.type === "row")
+  ) {
     if (op.kind === "remove") return applyRowEdit(section, state, op);
-    const target = op.kind === "move" ? state.blocks.find(block => block.id === op.id) : null;
-    const remaining = op.kind === "move" ? state.blocks.filter(block => block.id !== op.id && !(target?.type === "row" && block.layout?.rowId === op.id)) : state.blocks;
+    const target = op.kind === "move" ? state.blocks.find((block) => block.id === op.id) : null;
+    const remaining =
+      op.kind === "move"
+        ? state.blocks.filter(
+            (block) => block.id !== op.id && !(target?.type === "row" && block.layout?.rowId === op.id),
+          )
+        : state.blocks;
     const index = op.kind === "insert" ? op.index : op.toIndex;
     const before = remaining[Math.max(0, Math.min(Math.trunc(index), remaining.length))];
-    const destination = target?.type === "row"
-      ? { beforeId: before?.layout?.rowId ?? before?.id }
-      : { beforeId: before?.id, layout: op.kind === "insert" ? op.block.layout ?? before?.layout : before?.layout };
-    return applyRowEdit(section, state, op.kind === "insert"
-      ? { kind: "insert", block: op.block, destination }
-      : { kind: "move", id: op.id, destination });
+    const destination =
+      target?.type === "row"
+        ? { beforeId: before?.layout?.rowId ?? before?.id }
+        : { beforeId: before?.id, layout: op.kind === "insert" ? (op.block.layout ?? before?.layout) : before?.layout };
+    return applyRowEdit(
+      section,
+      state,
+      op.kind === "insert"
+        ? { kind: "insert", block: op.block, destination }
+        : { kind: "move", id: op.id, destination },
+    );
   }
   const result = applyEditorOp(section, state.blocks, op);
   if ("error" in result) return { ...state, error: result.error.reason };
@@ -715,7 +696,14 @@ function applyRowEdit(section: SectionId, state: BlockEditorState, edit: Content
   try {
     const result = editContentRows(section, state.blocks, edit);
     if (result.blocks === state.blocks) return { ...state, error: null };
-    return { ...state, blocks: result.blocks, undo: [...state.undo, { kind: "restoreStructure", structure: result.inverse }], redo: [], coalesce: null, error: null };
+    return {
+      ...state,
+      blocks: result.blocks,
+      undo: [...state.undo, { kind: "restoreStructure", structure: result.inverse }],
+      redo: [],
+      coalesce: null,
+      error: null,
+    };
   } catch (error) {
     return { ...state, error: error instanceof Error ? error.message : "The layout could not be changed." };
   }
@@ -741,12 +729,18 @@ function pushHistory(
 // server just re-minted must point at the canonical id, or replaying it would target a block
 // that no longer carries that id. An op naming an id the server did not mint (a block added
 // after the save was submitted, minted on the next save) is left untouched.
-function reconcileNoticeData(data: Record<string, unknown>, savedData?: Record<string, unknown>): Record<string, unknown> {
+function reconcileNoticeData(
+  data: Record<string, unknown>,
+  savedData?: Record<string, unknown>,
+): Record<string, unknown> {
   if (!Array.isArray(data.documents) || !Array.isArray(savedData?.documents)) return data;
-  const dates = new Map(savedData.documents.filter(item => item && typeof item === "object" && isNoticeAddedAt(item.addedAt))
-    .map(item => [item.itemId, item.addedAt]));
+  const dates = new Map(
+    savedData.documents
+      .filter((item) => item && typeof item === "object" && isNoticeAddedAt(item.addedAt))
+      .map((item) => [item.itemId, item.addedAt]),
+  );
   let changed = false;
-  const documents = data.documents.map(item => {
+  const documents = data.documents.map((item) => {
     const addedAt = item && typeof item === "object" ? dates.get(item.itemId) : undefined;
     if (!addedAt || item.addedAt === addedAt) return item;
     changed = true;
@@ -755,13 +749,22 @@ function reconcileNoticeData(data: Record<string, unknown>, savedData?: Record<s
   return changed ? { ...data, documents } : data;
 }
 
-export function reconcileBlockId(block: AdminBlock, idMap: Record<string, string>, savedBlocks?: readonly AdminBlock[]): AdminBlock {
+export function reconcileBlockId(
+  block: AdminBlock,
+  idMap: Record<string, string>,
+  savedBlocks?: readonly AdminBlock[],
+): AdminBlock {
   const id = ownCanonicalId(idMap, block.id) ?? block.id;
   const rowId = block.layout ? ownCanonicalId(idMap, block.layout.rowId) : undefined;
   // Only server-owned first-added dates are adopted. Titles, files, new entries,
   // and edits made while the request was in flight stay in the live draft.
-  const data = block.type === "document_list" ? reconcileNoticeData(block.data,
-    savedBlocks?.find(saved => saved.id === id && saved.type === "document_list")?.data) : block.data;
+  const data =
+    block.type === "document_list"
+      ? reconcileNoticeData(
+          block.data,
+          savedBlocks?.find((saved) => saved.id === id && saved.type === "document_list")?.data,
+        )
+      : block.data;
   if (id === block.id && rowId === undefined && data === block.data) return block;
   return { ...block, id, data, ...(rowId ? { layout: { ...block.layout!, rowId } } : {}) };
 }
@@ -779,15 +782,10 @@ function reconcileOpId(
   return canonicalId ? { ...op, id: canonicalId } : op;
 }
 
-function ownCanonicalId(
-  idMap: Record<string, string>,
-  clientId: string,
-): string | undefined {
+function ownCanonicalId(idMap: Record<string, string>, clientId: string): string | undefined {
   if (!Object.prototype.hasOwnProperty.call(idMap, clientId)) return undefined;
   const canonicalId: unknown = idMap[clientId];
-  return typeof canonicalId === "string" && canonicalId.length > 0
-    ? canonicalId
-    : undefined;
+  return typeof canonicalId === "string" && canonicalId.length > 0 ? canonicalId : undefined;
 }
 
 // Remap the id an undo entry references onto the server's canonical id (#515). A field-restore or
@@ -799,22 +797,42 @@ function reconcileEntryId(
   savedBlocks?: readonly AdminBlock[],
 ): UndoEntry<AdminBlock> {
   if (entry.kind === "restoreStructure") {
-    return { ...entry, structure: entry.structure.map(item => ({
-      ...item,
-      id: ownCanonicalId(idMap, item.id) ?? item.id,
-      ...(item.layout ? { layout: { ...item.layout, rowId: ownCanonicalId(idMap, item.layout.rowId) ?? item.layout.rowId } } : {}),
-      ...(item.removed ? { removed: reconcileBlockId(item.removed, idMap, savedBlocks) } : {}),
-    })) };
+    return {
+      ...entry,
+      structure: entry.structure.map((item) => ({
+        ...item,
+        id: ownCanonicalId(idMap, item.id) ?? item.id,
+        ...(item.layout
+          ? { layout: { ...item.layout, rowId: ownCanonicalId(idMap, item.layout.rowId) ?? item.layout.rowId } }
+          : {}),
+        ...(item.removed ? { removed: reconcileBlockId(item.removed, idMap, savedBlocks) } : {}),
+      })),
+    };
   }
-  if (entry.kind === "restoreData" || entry.kind === "restoreVisible" || entry.kind === "restoreHomeText" || entry.kind === "restoreLiveBlogSidebar") {
+  if (
+    entry.kind === "restoreData" ||
+    entry.kind === "restoreVisible" ||
+    entry.kind === "restoreHomeText" ||
+    entry.kind === "restoreLiveBlogSidebar"
+  ) {
     const canonicalId = ownCanonicalId(idMap, entry.id);
     if (entry.kind === "restoreData") {
       const id = canonicalId ?? entry.id;
-      return { ...entry, id, fields: reconcileNoticeData(entry.fields,
-        savedBlocks?.find(saved => saved.id === id && saved.type === "document_list")?.data) };
+      return {
+        ...entry,
+        id,
+        fields: reconcileNoticeData(
+          entry.fields,
+          savedBlocks?.find((saved) => saved.id === id && saved.type === "document_list")?.data,
+        ),
+      };
     }
-    return { ...entry, id: ownCanonicalId(idMap, entry.id) ?? entry.id,
-      ...(entry.kind === "restoreVisible" && entry.ids ? { ids: entry.ids.map(id => ownCanonicalId(idMap, id) ?? id) } : {}),
+    return {
+      ...entry,
+      id: ownCanonicalId(idMap, entry.id) ?? entry.id,
+      ...(entry.kind === "restoreVisible" && entry.ids
+        ? { ids: entry.ids.map((id) => ownCanonicalId(idMap, id) ?? id) }
+        : {}),
     };
   }
   if (entry.kind === "restoreBlock") {
@@ -877,51 +895,43 @@ export function blockEditorReducer(
       if ("error" in result) return { ...state, error: result.error };
       if (result.inverse.kind === "restoreHomeText" && result.inverse.value === action.value) return state;
       const key = `${action.id}:home-text:${action.field}`;
-      if (key === state.coalesce && state.undo.length > 0) return { ...state, blocks: result.blocks, redo: [], error: null };
+      if (key === state.coalesce && state.undo.length > 0)
+        return { ...state, blocks: result.blocks, redo: [], error: null };
       return pushHistory(state, result.blocks, result.inverse, key);
     }
     case "setData": {
-    const target = state.blocks.find((block) => block.id === action.id);
-    if (!target || recordsEqual(target.data, action.data)) return state;
-    const nextData = reconcileEditedCollectionItems(target, action.data);
-    const blocks = state.blocks.map((block) =>
-      block.id === action.id ? { ...block, data: nextData } : block,
-    );
-    const changed = changedPlainFields(target.type, target.data, nextData);
-    if (changed.length === 0) {
-      const redo = pruneRedoAfterRichTextEdit(state.redo, action.id, target.type);
-      return {
-        ...state,
+      const target = state.blocks.find((block) => block.id === action.id);
+      if (!target || recordsEqual(target.data, action.data)) return state;
+      const nextData = reconcileEditedCollectionItems(target, action.data);
+      const blocks = state.blocks.map((block) => (block.id === action.id ? { ...block, data: nextData } : block));
+      const changed = changedPlainFields(target.type, target.data, nextData);
+      if (changed.length === 0) {
+        const redo = pruneRedoAfterRichTextEdit(state.redo, action.id, target.type);
+        return {
+          ...state,
+          blocks,
+          redo,
+          coalesce: null,
+        };
+      }
+      const key = action.discrete ? null : coalesceKey(target.type, action.id, target.data, nextData, changed);
+      if (key && key === state.coalesce && state.undo.length > 0) {
+        return { ...state, blocks, redo: [], coalesce: key };
+      }
+      const fields = Object.fromEntries(changed.map((field) => [field, target.data[field]]));
+      const overlaySafe = overlaySafeFields(target.type, target.data, nextData, changed);
+      return pushHistory(
+        state,
         blocks,
-        redo,
-        coalesce: null,
-      };
+        {
+          kind: "restoreData",
+          id: action.id,
+          fields,
+          overlaySafe,
+        },
+        key,
+      );
     }
-    const key = action.discrete ? null : coalesceKey(target.type, action.id, target.data, nextData, changed);
-    if (key && key === state.coalesce && state.undo.length > 0) {
-      return { ...state, blocks, redo: [], coalesce: key };
-    }
-    const fields = Object.fromEntries(
-      changed.map((field) => [field, target.data[field]]),
-    );
-    const overlaySafe = overlaySafeFields(
-      target.type,
-      target.data,
-      nextData,
-      changed,
-    );
-    return pushHistory(
-      state,
-      blocks,
-      {
-        kind: "restoreData",
-        id: action.id,
-        fields,
-        overlaySafe,
-      },
-      key,
-    );
-  }
     case "replaceBlock": {
       const target = state.blocks.find((block) => block.id === action.id);
       if (!target) return state;
@@ -939,13 +949,17 @@ export function blockEditorReducer(
       return pushHistory(state, blocks, { kind: "restoreBlock", block: target }, null);
     }
     case "setLiveBlogSidebar": {
-      const target = state.blocks.find(block => block.id === action.id);
+      const target = state.blocks.find((block) => block.id === action.id);
       if (section !== "post" || !target || !canPlaceInLiveBlogSidebar(target)) return state;
       if ((target.section === LIVE_BLOG_SIDEBAR) === action.sidebar) return state;
       const { section: _section, ...rest } = target;
       const next = action.sidebar ? { ...rest, section: LIVE_BLOG_SIDEBAR } : rest;
-      return pushHistory(state, state.blocks.map(block => block.id === target.id ? next : block),
-        { kind: "restoreLiveBlogSidebar", id: target.id, sidebar: target.section === LIVE_BLOG_SIDEBAR }, null);
+      return pushHistory(
+        state,
+        state.blocks.map((block) => (block.id === target.id ? next : block)),
+        { kind: "restoreLiveBlogSidebar", id: target.id, sidebar: target.section === LIVE_BLOG_SIDEBAR },
+        null,
+      );
     }
     case "setVisible": {
       const target = state.blocks.find((block) => block.id === action.id);
@@ -962,14 +976,17 @@ export function blockEditorReducer(
       return {
         ...state,
         blocks,
-        undo: [...state.undo, { kind: "restoreVisible", id: action.id, visible: target.visible, ...(action.homeSection ? { ids } : {}) }],
+        undo: [
+          ...state.undo,
+          { kind: "restoreVisible", id: action.id, visible: target.visible, ...(action.homeSection ? { ids } : {}) },
+        ],
         redo: [],
         coalesce: null,
       };
     }
     case "reconcileIds": {
       const idMap = action.idMap;
-      const blocks = state.blocks.map(block => reconcileBlockId(block, idMap, action.savedBlocks));
+      const blocks = state.blocks.map((block) => reconcileBlockId(block, idMap, action.savedBlocks));
       // Preserve the undo stack, remapped onto the canonical ids, rather than clearing it:
       // an edit made while the save was in flight keeps its undo entry, and every inverse
       // stays replayable because the ids the server minted are remapped in lockstep. A save is a
@@ -984,5 +1001,3 @@ export function blockEditorReducer(
       return state.error === null ? state : { ...state, error: null };
   }
 }
-
-

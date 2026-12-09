@@ -10,14 +10,8 @@ import { canSaveContent } from "../lib/access";
 import { browseSurfaceDescription, browseSurfaceLabel, type BrowseSurface } from "../lib/browse-surface-copy";
 import type { ContentQuery } from "../lib/content-query";
 import type { LibrarySelection } from "../lib/content-library";
-import type {
-  BulkArchiveItem,
-  BulkArchiveResponse,
-} from "../lib/functions";
-import type {
-  SavedContentView,
-  SavedContentViewMutation,
-} from "../lib/saved-content-views";
+import type { BulkArchiveItem, BulkArchiveResponse } from "../lib/functions";
+import type { SavedContentView, SavedContentViewMutation } from "../lib/saved-content-views";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
 
@@ -27,21 +21,12 @@ interface ContentBrowseWorkspaceProps {
   pageDirectoryApi?: PageDirectoryApi;
   principal: Principal;
   surface: BrowseSurface;
-  listRecords?: (
-    kind: RecordKind,
-    page: number,
-  ) => Promise<RecordListPage>;
+  listRecords?: (kind: RecordKind, page: number) => Promise<RecordListPage>;
   canArchiveLibrary?: boolean;
-  archiveLibraryRecords?: (
-    items: BulkArchiveItem[],
-  ) => Promise<BulkArchiveResponse>;
-  loadLibrarySelection?: (
-    query: ContentQuery,
-  ) => Promise<LibrarySelection>;
+  archiveLibraryRecords?: (items: BulkArchiveItem[]) => Promise<BulkArchiveResponse>;
+  loadLibrarySelection?: (query: ContentQuery) => Promise<LibrarySelection>;
   loadSavedViews?: () => Promise<SavedContentView[]>;
-  mutateSavedViews?: (
-    mutation: SavedContentViewMutation,
-  ) => Promise<SavedContentView[]>;
+  mutateSavedViews?: (mutation: SavedContentViewMutation) => Promise<SavedContentView[]>;
   onSavingChange?: (saving: boolean) => void;
   persistentEditorDirty?: boolean;
 }
@@ -65,10 +50,8 @@ export function ContentBrowseWorkspace({
   const [params, setParams] = useSearchParams();
   const title = browseSurfaceLabel(surface);
   const description = browseSurfaceDescription(surface);
-  const [headingActionsTarget, setHeadingActionsTarget] =
-    useState<HTMLDivElement | null>(null);
-  const [headingTitleTarget, setHeadingTitleTarget] =
-    useState<HTMLDivElement | null>(null);
+  const [headingActionsTarget, setHeadingActionsTarget] = useState<HTMLDivElement | null>(null);
+  const [headingTitleTarget, setHeadingTitleTarget] = useState<HTMLDivElement | null>(null);
 
   return (
     <>
@@ -78,19 +61,10 @@ export function ContentBrowseWorkspace({
       <section className="content-studio" aria-label="Content studio">
         <div className="content-studio-layout">
           <header className="content-browse-heading">
-            <div
-              className="content-browse-heading-copy"
-              ref={setHeadingTitleTarget}
-            />
-            <div
-              className="content-browse-heading-actions"
-              ref={setHeadingActionsTarget}
-            />
+            <div className="content-browse-heading-copy" ref={setHeadingTitleTarget} />
+            <div className="content-browse-heading-actions" ref={setHeadingActionsTarget} />
           </header>
-          <WorkspaceTargetsScope
-            actionsTarget={headingActionsTarget}
-            titleTarget={headingTitleTarget}
-          >
+          <WorkspaceTargetsScope actionsTarget={headingActionsTarget} titleTarget={headingTitleTarget}>
             <WorkspaceTitle>
               <div>
                 <h1 id="page-title" className="programmatic-focus-target">
@@ -99,19 +73,25 @@ export function ContentBrowseWorkspace({
                 <p>{description}</p>
               </div>
             </WorkspaceTitle>
-            {surface.kind === "library" ? <WorkspaceActions><Button onClick={() => setParams(current => {
-              const next = new URLSearchParams(current); next.set("panel", "datasets"); return next;
-            })}>Datasets</Button></WorkspaceActions> : null}
-            <Panel
-              className="editor-canvas content-browse-panel"
-              aria-labelledby="page-title"
-            >
+            {surface.kind === "library" ? (
+              <WorkspaceActions>
+                <Button
+                  onClick={() =>
+                    setParams((current) => {
+                      const next = new URLSearchParams(current);
+                      next.set("panel", "datasets");
+                      return next;
+                    })
+                  }
+                >
+                  Datasets
+                </Button>
+              </WorkspaceActions>
+            ) : null}
+            <Panel className="editor-canvas content-browse-panel" aria-labelledby="page-title">
               <div className="editor-form-region editor-form-region-wide content-browse-region">
                 {surface.kind === "page-list" ? (
-                  <PagesDirectory
-                    api={pageDirectoryApi}
-                    persistentEditorDirty={persistentEditorDirty}
-                  />
+                  <PagesDirectory api={pageDirectoryApi} persistentEditorDirty={persistentEditorDirty} />
                 ) : surface.kind === "library" || surface.record === "post" ? (
                   <ContentLibrary
                     key={surface.kind === "library" ? "library" : "posts"}
@@ -141,9 +121,11 @@ export function ContentBrowseWorkspace({
           </WorkspaceTargetsScope>
         </div>
       </section>
-      {surface.kind === "library" && params.get("panel") === "datasets" ? <Suspense fallback={<p role="status">Loading datasets…</p>}>
-        <DatasetLibrary principal={principal} />
-      </Suspense> : null}
+      {surface.kind === "library" && params.get("panel") === "datasets" ? (
+        <Suspense fallback={<p role="status">Loading datasets…</p>}>
+          <DatasetLibrary principal={principal} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

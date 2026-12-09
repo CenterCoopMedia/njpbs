@@ -56,10 +56,18 @@ export function MediaContextMenu({
   tile,
 }: MediaContextMenuProps) {
   const multiple = tile.selected && selectionCount > 1;
-  const selectionActions = selectionActionsProp ?? mediaSelectionActions({ surface: tile.surface, count: selectionCount, canEdit: canEditSelection });
+  const selectionActions =
+    selectionActionsProp ??
+    mediaSelectionActions({ surface: tile.surface, count: selectionCount, canEdit: canEditSelection });
   const items = multiple
-    ? mediaMenuItems(availableSelectionActions(selectionActions, actionsDisabled, selectionBusy, allowSelectionActionWhileDisabled), onSelectionAction)
-    : mediaMenuItems(lockedMenuActions(settledMenuActions(mediaTileActions(tile), favoriteSettled), actionsDisabled), onAction);
+    ? mediaMenuItems(
+        availableSelectionActions(selectionActions, actionsDisabled, selectionBusy, allowSelectionActionWhileDisabled),
+        onSelectionAction,
+      )
+    : mediaMenuItems(
+        lockedMenuActions(settledMenuActions(mediaTileActions(tile), favoriteSettled), actionsDisabled),
+        onAction,
+      );
   return (
     <ContextMenuArea
       items={items}

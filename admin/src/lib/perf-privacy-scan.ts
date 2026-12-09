@@ -45,17 +45,13 @@ function unsafeString(value: string): boolean {
 // free text, so a violation names itself instead of having to be eyeballed.
 export function findUnsafePerfValues(value: unknown, path = ""): string[] {
   if (typeof value === "string") return unsafeString(value) ? [path] : [];
-  if (typeof value === "number" || typeof value === "boolean" || value === null)
-    return [];
+  if (typeof value === "number" || typeof value === "boolean" || value === null) return [];
   if (Array.isArray(value)) {
-    return value.flatMap((entry, index) =>
-      findUnsafePerfValues(entry, path ? `${path}.${index}` : String(index)),
-    );
+    return value.flatMap((entry, index) => findUnsafePerfValues(entry, path ? `${path}.${index}` : String(index)));
   }
   if (typeof value === "object") {
-    return Object.entries(value as Record<string, unknown>).flatMap(
-      ([key, entry]) =>
-        findUnsafePerfValues(entry, path ? `${path}.${key}` : key),
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, entry]) =>
+      findUnsafePerfValues(entry, path ? `${path}.${key}` : key),
     );
   }
   return [];

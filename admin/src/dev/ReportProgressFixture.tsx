@@ -18,9 +18,15 @@ const shell = {
 } as ShellData;
 const reportId = `br_${"a".repeat(32)}`;
 createRoot(document.getElementById("report-progress-root")!).render(
-  <MemoryRouter initialEntries={[params.get("usage") === "1" ? "/reports/usage" : params.get("list") === "1" ? "/reports" : `/reports/${reportId}`]}>
+  <MemoryRouter
+    initialEntries={[
+      params.get("usage") === "1" ? "/reports/usage" : params.get("list") === "1" ? "/reports" : `/reports/${reportId}`,
+    ]}
+  >
     <ShellProvider value={shell}>
-      <main style={{ padding: "var(--space-5)" }}><ReportsRoute /></main>
+      <main style={{ padding: "var(--space-5)" }}>
+        <ReportsRoute />
+      </main>
     </ShellProvider>
   </MemoryRouter>,
 );

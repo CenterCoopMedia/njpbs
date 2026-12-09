@@ -33,10 +33,7 @@ export interface ListOriginState {
   from: string;
 }
 
-export function listOriginState(location: {
-  pathname: string;
-  search: string;
-}): ListOriginState {
+export function listOriginState(location: { pathname: string; search: string }): ListOriginState {
   return { from: `${location.pathname}${location.search}` };
 }
 
@@ -63,9 +60,7 @@ function splitOrigin(origin: string | null | undefined): { pathname: string; suf
   if (typeof origin !== "string") return null;
   if (!origin.startsWith("/") || origin.startsWith("//")) return null;
   const cut = origin.search(/[?#]/);
-  return cut === -1
-    ? { pathname: origin, suffix: "" }
-    : { pathname: origin.slice(0, cut), suffix: origin.slice(cut) };
+  return cut === -1 ? { pathname: origin, suffix: "" } : { pathname: origin.slice(0, cut), suffix: origin.slice(cut) };
 }
 
 // The work list that lives outside `/content/**` and still opens editors: newsroom home, whose
@@ -84,7 +79,7 @@ export function editorBackDestination(input: BackDestinationInput): BackDestinat
       ? {
           to: recordListPath(input.surface.record),
           label: `Back to ${(input.listLabel ?? "").toLowerCase()} list`,
-          shortLabel: input.surface.record === "post" ? "Posts" : input.listLabel ?? "",
+          shortLabel: input.surface.record === "post" ? "Posts" : (input.listLabel ?? ""),
         }
       : { to: contentPagesPath(), label: "Back to pages", shortLabel: "Pages" };
 
@@ -95,9 +90,7 @@ export function editorBackDestination(input: BackDestinationInput): BackDestinat
   // route and must not recreate the wrong turn, while a sub-path is some other surface entirely
   // and sending Back there would be a destination that cannot show this document.
   const normalized = stripTrailingSlash(origin.pathname);
-  const workList = WORK_LIST_ORIGINS.find(
-    (candidate) => candidate.path === normalized,
-  );
+  const workList = WORK_LIST_ORIGINS.find((candidate) => candidate.path === normalized);
   if (workList) {
     return { to: `${workList.path}${origin.suffix}`, label: workList.label, shortLabel: workList.shortLabel };
   }
@@ -111,7 +104,11 @@ export function editorBackDestination(input: BackDestinationInput): BackDestinat
   if (input.surface.kind === "record") {
     // A list of some other record kind cannot show this record, so it is not an honest Back.
     if (route.kind === "record-list" && route.type === input.surface.record) {
-      return { to: `${recordListPath(route.type)}${origin.suffix}`, label: fallback.label, shortLabel: fallback.shortLabel };
+      return {
+        to: `${recordListPath(route.type)}${origin.suffix}`,
+        label: fallback.label,
+        shortLabel: fallback.shortLabel,
+      };
     }
     return fallback;
   }

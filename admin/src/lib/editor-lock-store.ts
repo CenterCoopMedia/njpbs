@@ -1,11 +1,4 @@
-import {
-  deleteField,
-  doc,
-  onSnapshot,
-  runTransaction,
-  serverTimestamp,
-  type DocumentData,
-} from "firebase/firestore";
+import { deleteField, doc, onSnapshot, runTransaction, serverTimestamp, type DocumentData } from "firebase/firestore";
 import { db } from "./firebase";
 import { prepareEditorLockExitRelease } from "./editor-lock-exit";
 import {
@@ -30,17 +23,9 @@ const LEGACY_LOCK_FIELDS = new Set([
   "heartbeatAt",
   "takeoverAt",
 ]);
-const LEGACY_RELEASE_FIELDS = new Set([
-  "surfaceKey",
-  "ownerId",
-  "sessionId",
-  "releasedAt",
-]);
+const LEGACY_RELEASE_FIELDS = new Set(["surfaceKey", "ownerId", "sessionId", "releasedAt"]);
 
-function hasOnlyFields(
-  data: Record<string, unknown>,
-  fields: ReadonlySet<string>,
-): boolean {
+function hasOnlyFields(data: Record<string, unknown>, fields: ReadonlySet<string>): boolean {
   return Object.keys(data).every((field) => fields.has(field));
 }
 
@@ -63,10 +48,7 @@ function timestampMillis(value: unknown): number | undefined {
   return undefined;
 }
 
-export function parseEditorLock(
-  value: unknown,
-  observedAtMs = editorLockObservationNow(),
-): EditorLock | null {
+export function parseEditorLock(value: unknown, observedAtMs = editorLockObservationNow()): EditorLock | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const data = value as Record<string, unknown>;
   const acquiredAtMs = timestampMillis(data.acquiredAt);
@@ -79,11 +61,8 @@ export function parseEditorLock(
     !contentAddress ||
     (isLegacy
       ? !hasOnlyFields(data, LEGACY_LOCK_FIELDS)
-      : data.contentCollection !== contentAddress.contentCollection ||
-        data.contentId !== contentAddress.contentId) ||
-    (isLegacy &&
-      "takeoverAt" in data &&
-      timestampMillis(data.takeoverAt) === undefined) ||
+      : data.contentCollection !== contentAddress.contentCollection || data.contentId !== contentAddress.contentId) ||
+    (isLegacy && "takeoverAt" in data && timestampMillis(data.takeoverAt) === undefined) ||
     typeof data.ownerId !== "string" ||
     typeof data.ownerName !== "string" ||
     typeof data.sessionId !== "string" ||
@@ -107,9 +86,7 @@ export function parseEditorLock(
 // A request triple is optional and advisory. A half-written or malformed one is dropped rather
 // than failing the whole lease read: presence must keep naming the holder even if the ask is
 // unreadable.
-function parseEditorLockRequest(
-  data: Record<string, unknown>,
-): { request: EditorLockRequest } | null {
+function parseEditorLockRequest(data: Record<string, unknown>): { request: EditorLockRequest } | null {
   const atMs = timestampMillis(data.requestedAt);
   if (
     typeof data.requestedById !== "string" ||
@@ -132,12 +109,7 @@ function lockRef(surfaceKey: string) {
   return doc(db, LOCK_COLLECTION, editorLockDocumentId(surfaceKey));
 }
 
-function lockWrite(
-  surfaceKey: string,
-  actor: EditorLockActor,
-  sessionId: string,
-  force = false,
-) {
+function lockWrite(surfaceKey: string, actor: EditorLockActor, sessionId: string, force = false) {
   const contentAddress = editorLockContentAddress(surfaceKey);
   if (!contentAddress) throw new Error("Unsupported editor lock surface key.");
   return {
@@ -174,8 +146,7 @@ function isEditorLockRelease(value: unknown, surfaceKey: string): boolean {
     data.surfaceKey === surfaceKey &&
     (isLegacy
       ? hasOnlyFields(data, LEGACY_RELEASE_FIELDS)
-      : data.contentCollection === contentAddress.contentCollection &&
-        data.contentId === contentAddress.contentId) &&
+      : data.contentCollection === contentAddress.contentCollection && data.contentId === contentAddress.contentId) &&
     typeof data.ownerId === "string" &&
     typeof data.sessionId === "string" &&
     timestampMillis(data.releasedAt) !== undefined

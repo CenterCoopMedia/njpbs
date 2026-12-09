@@ -35,11 +35,7 @@ export async function resetNavigationPreferences(getIdToken: TokenProvider): Pro
 }
 
 /** Toggle one owned plank or span. This request has no navigation snapshot. */
-export async function shareNavigationItem(
-  getIdToken: TokenProvider,
-  itemId: string,
-  shared: boolean,
-): Promise<void> {
+export async function shareNavigationItem(getIdToken: TokenProvider, itemId: string, shared: boolean): Promise<void> {
   try {
     if (!getIdToken) throw new Error("Session is unavailable");
     await cmsShareNavigationItem(await getIdToken(), itemId, shared);

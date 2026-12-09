@@ -134,15 +134,20 @@ export interface HomePreviewFrameProps {
 
 function eventElement(event: Event): Element | null {
   const target = event.target as { closest?: unknown } | null;
-  return target && typeof target.closest === "function"
-    ? (target as unknown as Element)
-    : null;
+  return target && typeof target.closest === "function" ? (target as unknown as Element) : null;
 }
 
-export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, blockLabels = {}, onRender, viewportHeight, interactivePlayers = false }: HomePreviewFrameProps) {
-  const [frameDocument] = useState(() =>
-    FRAME_DOCUMENT.replace("</style>", `${styles}</style>`),
-  );
+export function HomePreviewFrame({
+  html,
+  title,
+  styles = "",
+  onSelectBlock,
+  blockLabels = {},
+  onRender,
+  viewportHeight,
+  interactivePlayers = false,
+}: HomePreviewFrameProps) {
+  const [frameDocument] = useState(() => FRAME_DOCUMENT.replace("</style>", `${styles}</style>`));
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const latestHtml = useRef(html);
   const fixedHeight = useRef(viewportHeight);
@@ -190,16 +195,8 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
 
       const updateButtonState = (track: HTMLElement) => {
         const id = track.id;
-        const previous = id
-          ? document.querySelector<HTMLButtonElement>(
-              `[data-rail-prev="${CSS.escape(id)}"]`,
-            )
-          : null;
-        const next = id
-          ? document.querySelector<HTMLButtonElement>(
-              `[data-rail-next="${CSS.escape(id)}"]`,
-            )
-          : null;
+        const previous = id ? document.querySelector<HTMLButtonElement>(`[data-rail-prev="${CSS.escape(id)}"]`) : null;
+        const next = id ? document.querySelector<HTMLButtonElement>(`[data-rail-next="${CSS.escape(id)}"]`) : null;
         if (!previous || !next) return;
 
         const maximum = track.scrollWidth - track.clientWidth;
@@ -232,10 +229,7 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
         scheduleHeight();
       };
 
-      const resizeObserver =
-        typeof ResizeObserver === "undefined"
-          ? null
-          : new ResizeObserver(updateLayout);
+      const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateLayout);
 
       let cleanupRender: (() => void) | undefined;
       const replace = (nextHtml: string) => {
@@ -247,14 +241,16 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
         mountSpotlightImages(main);
         mountHomeStoryImages(main);
         // The public hero controller does not run in this inert preview.
-        main.querySelectorAll<HTMLImageElement>("img[data-home-hero-image][srcset]:not([data-spotlight-fallback])").forEach(image => {
-          const retryOriginal = () => {
-            image.removeAttribute("srcset");
-            image.removeAttribute("sizes");
-          };
-          image.addEventListener("error", retryOriginal, { once: true });
-          if (image.complete && image.naturalWidth === 0) retryOriginal();
-        });
+        main
+          .querySelectorAll<HTMLImageElement>("img[data-home-hero-image][srcset]:not([data-spotlight-fallback])")
+          .forEach((image) => {
+            const retryOriginal = () => {
+              image.removeAttribute("srcset");
+              image.removeAttribute("sizes");
+            };
+            image.addEventListener("error", retryOriginal, { once: true });
+            if (image.complete && image.naturalWidth === 0) retryOriginal();
+          });
         cleanupRender = renderFrame.current?.(main) || undefined;
         document.querySelectorAll<HTMLAnchorElement>("a").forEach((anchor) => {
           if (!interactivePlayers || !anchor.matches('[data-home-newscast-play][role="button"]')) anchor.tabIndex = -1;
@@ -268,15 +264,9 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
             element.prepend(button);
           });
         }
-        tracks.forEach((track) =>
-          track.removeEventListener("scroll", updateLayout),
-        );
-        tracks = Array.from(
-          document.querySelectorAll<HTMLElement>(".rail__track"),
-        );
-        tracks.forEach((track) =>
-          track.addEventListener("scroll", updateLayout, { passive: true }),
-        );
+        tracks.forEach((track) => track.removeEventListener("scroll", updateLayout));
+        tracks = Array.from(document.querySelectorAll<HTMLElement>(".rail__track"));
+        tracks.forEach((track) => track.addEventListener("scroll", updateLayout, { passive: true }));
         resizeObserver?.disconnect();
         resizeObserver?.observe(main);
         tracks.forEach((track) => resizeObserver?.observe(track));
@@ -302,13 +292,9 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
           return;
         }
 
-        const button = target.closest<HTMLElement>(
-          "[data-rail-prev], [data-rail-next]",
-        );
+        const button = target.closest<HTMLElement>("[data-rail-prev], [data-rail-next]");
         if (!button) return;
-        const targetId =
-          button.getAttribute("data-rail-prev") ??
-          button.getAttribute("data-rail-next");
+        const targetId = button.getAttribute("data-rail-prev") ?? button.getAttribute("data-rail-next");
         const track = targetId ? document.getElementById(targetId) : null;
         if (!track || !track.classList.contains("rail__track")) return;
 
@@ -316,11 +302,7 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
         const maximum = track.scrollWidth - track.clientWidth;
         const nextLeft = Math.max(
           0,
-          Math.min(
-            maximum,
-            track.scrollLeft +
-              direction * Math.max(320, track.clientWidth * 0.78),
-          ),
+          Math.min(maximum, track.scrollLeft + direction * Math.max(320, track.clientWidth * 0.78)),
         );
         const reduceMotion =
           document.documentElement.dataset.motion === "off" ||
@@ -349,11 +331,7 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
       setError(null);
 
       void document.fonts.ready.then(() => {
-        if (
-          !documentStopped &&
-          !stopped &&
-          iframe.contentDocument === document
-        ) {
+        if (!documentStopped && !stopped && iframe.contentDocument === document) {
           updateLayout();
         }
       });
@@ -367,9 +345,7 @@ export function HomePreviewFrame({ html, title, styles = "", onSelectBlock, bloc
           frameId = null;
         }
         resizeObserver?.disconnect();
-        tracks.forEach((track) =>
-          track.removeEventListener("scroll", updateLayout),
-        );
+        tracks.forEach((track) => track.removeEventListener("scroll", updateLayout));
         document.removeEventListener("click", handleClick);
         document.removeEventListener("keydown", handleKey);
         document.removeEventListener("auxclick", preventLinkNavigation);

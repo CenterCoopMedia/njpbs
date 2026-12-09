@@ -1,8 +1,4 @@
-import {
-  collection,
-  getDocs,
-  type Firestore,
-} from "firebase/firestore";
+import { collection, getDocs, type Firestore } from "firebase/firestore";
 import { principalFromUserDoc, type CmsUserDoc } from "./principal";
 import { accessTierReadsActive } from "./access-tier-activation";
 import { hasCapability } from "../../../packages/content-core/src/rbac";
@@ -17,24 +13,17 @@ export function isAssignableUserDoc(user: CmsUserDoc, tiersActive = false): bool
 }
 
 export function assignableUserLabel(id: string, user: CmsUserDoc): string {
-  const displayName =
-    typeof user.displayName === "string" && user.displayName.trim()
-      ? user.displayName.trim()
-      : null;
-  const email =
-    typeof user.email === "string" && user.email.trim()
-      ? user.email.trim()
-      : null;
+  const displayName = typeof user.displayName === "string" && user.displayName.trim() ? user.displayName.trim() : null;
+  const email = typeof user.email === "string" && user.email.trim() ? user.email.trim() : null;
   if (displayName && email) return `${displayName} (${email})`;
   return displayName ?? email ?? id;
 }
 
-export async function loadAssignableUsers(
-  firestore: Firestore,
-): Promise<AssignableUser[]> {
+export async function loadAssignableUsers(firestore: Firestore): Promise<AssignableUser[]> {
   const snapshot = await getDocs(collection(firestore, "users"));
   const tiersActive = snapshot.docs.some((document) => Object.hasOwn(document.data(), "accessTier"))
-    ? await accessTierReadsActive(firestore) : false;
+    ? await accessTierReadsActive(firestore)
+    : false;
   return snapshot.docs
     .map((userDocument) => ({
       id: userDocument.id,

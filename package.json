@@ -12,8 +12,8 @@
     "cms-api"
   ],
   "scripts": {
-    "format:admin": "prettier --write \"admin/src/{context,hooks}/**/*.{ts,tsx}\"",
-    "format:admin:check": "prettier --check \"admin/src/{context,hooks}/**/*.{ts,tsx}\"",
+    "format:admin": "prettier --write \"admin/src/**/*.{ts,tsx}\"",
+    "format:admin:check": "prettier --check \"admin/src/**/*.{ts,tsx}\"",
     "dev": "vite admin --config admin/vite.config.ts",
     "admin:dev": "npm run dev -w njpbs-admin",
     "admin:build": "npm run build -w njpbs-admin",

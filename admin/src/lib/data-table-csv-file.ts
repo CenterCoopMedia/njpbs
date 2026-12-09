@@ -1,4 +1,8 @@
-import { DATA_TABLE_FIELD_LIMITS, parseDataTable, parseDataTableForEditing } from "../../../packages/content-core/src/data-table";
+import {
+  DATA_TABLE_FIELD_LIMITS,
+  parseDataTable,
+  parseDataTableForEditing,
+} from "../../../packages/content-core/src/data-table";
 
 export async function readCsvFile(file: File): Promise<string> {
   if (file.size > DATA_TABLE_FIELD_LIMITS.csv * 4) {
@@ -25,18 +29,26 @@ export async function readCsvFile(file: File): Promise<string> {
 /** Spreadsheet applications can interpret cell text as formulas when opening CSV. */
 export function csvHasSpreadsheetFormulas(csv: string): boolean {
   const { headers, rows } = parseDataTableForEditing(csv);
-  return [headers, ...rows].some((row) => row.some((cell) => {
-    const value = cell.replace(/^[\s\u0000-\u001f\u007f-\u009f]+/, "").trimEnd();
-    if (!/^[=+@-]/.test(value)) return false;
-    // Ordinary negative decimal numbers, including scientific notation, are data.
-    return !/^-(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
-  }));
+  return [headers, ...rows].some((row) =>
+    row.some((cell) => {
+      const value = cell.replace(/^[\s\u0000-\u001f\u007f-\u009f]+/, "").trimEnd();
+      if (!/^[=+@-]/.test(value)) return false;
+      // Ordinary negative decimal numbers, including scientific notation, are data.
+      return !/^-(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value);
+    }),
+  );
 }
 
 export function createCsvDownload(csv: string, title: string): { blob: Blob; filename: string } {
   parseDataTable(csv);
-  const name = title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100).replace(/-$/, "");
+  const name = title
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 100)
+    .replace(/-$/, "");
   const filename = !name || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(name) ? "data-table" : name;
   return {
     blob: new Blob(["\uFEFF", csv.replace(/^\uFEFF+/, "")], { type: "text/csv;charset=utf-8" }),

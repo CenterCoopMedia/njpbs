@@ -44,16 +44,12 @@ export interface RegistryDocSnapshot {
  * server will reject on the save. The document id is authoritative here, and the payload's
  * own `id` is dropped before parsing rather than blended with it.
  */
-export function parseContentSectionSnapshot(
-  docs: readonly RegistryDocSnapshot[],
-): ContentSectionDefinition[] {
+export function parseContentSectionSnapshot(docs: readonly RegistryDocSnapshot[]): ContentSectionDefinition[] {
   const parsed: ContentSectionDefinition[] = [];
   for (const sectionDoc of docs) {
     const data = sectionDoc?.data?.();
     const fields =
-      typeof data === "object" && data !== null && !Array.isArray(data)
-        ? (data as Record<string, unknown>)
-        : {};
+      typeof data === "object" && data !== null && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
     const entry = parseContentSectionDefinition({
       ...fields,
       id: sectionDoc.id,
@@ -68,8 +64,7 @@ export function useContentSections(): ContentSectionDefinition[] {
 }
 
 export function useContentSectionRegistry() {
-  const [sections, setSections] =
-    useState<ContentSectionDefinition[]>(seededContentSections);
+  const [sections, setSections] = useState<ContentSectionDefinition[]>(seededContentSections);
 
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);

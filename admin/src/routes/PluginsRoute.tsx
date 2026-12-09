@@ -4,15 +4,46 @@ import { useAuth } from "../context/AuthContext";
 import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
-  awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginBuildState, type PluginConnection, type PluginFileProblem, type PluginIntakeRun, type PluginInstallReview, type PluginPreview, type PluginRelease,
-  type PluginRequest, type PluginSelection, type PluginStatus, type PluginUpdateCheck, type PluginUpdateReview,
+  awaitsApproval,
+  connectionState,
+  HOLD_KIND_HELP,
+  PERMISSION_WORDS,
+  pluginApi,
+  pluginState,
+  type PluginApi,
+  type PluginBuildState,
+  type PluginConnection,
+  type PluginFileProblem,
+  type PluginIntakeRun,
+  type PluginInstallReview,
+  type PluginPreview,
+  type PluginRelease,
+  type PluginRequest,
+  type PluginSelection,
+  type PluginStatus,
+  type PluginUpdateCheck,
+  type PluginUpdateReview,
 } from "../lib/plugins";
-import { githubTagLink, parseGitHubPluginLink, type PluginPermission } from "../../../packages/content-core/src/plugins";
+import {
+  githubTagLink,
+  parseGitHubPluginLink,
+  type PluginPermission,
+} from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { contentPagesPath, datasetLibraryPath, pluginsPath } from "../lib/routes";
-import { Button, buttonClassName, EmptyState, InlineMessage, Panel, Select, StatusBadge, Textarea, TextInput, type StatusTone } from "../components/ui/Primitives";
+import {
+  Button,
+  buttonClassName,
+  EmptyState,
+  InlineMessage,
+  Panel,
+  Select,
+  StatusBadge,
+  Textarea,
+  TextInput,
+  type StatusTone,
+} from "../components/ui/Primitives";
 import { Icon, type IconName } from "../components/ui/Icon";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useShell } from "./ShellContext";
@@ -22,35 +53,57 @@ import "./PluginsRoute.css";
 // The plugin library (docs/cms/plugins.md, build-order item 5): a card for each install, and a
 // detail view with what the plugin is, what it can do, the pinned version and its data connections.
 
-const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Plugins are unavailable. Try again.";
-const dateLabel = (value: string | null | undefined) => value ? new Date(value).toLocaleString() : "None yet";
+const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : "Plugins are unavailable. Try again.");
+const dateLabel = (value: string | null | undefined) => (value ? new Date(value).toLocaleString() : "None yet");
 /** Who sees a plugin's screens, from the install record's lowest access level; a record without a known level says so. */
-const audienceLabel = (tier: AccessTier | undefined) => !tier || !Object.hasOwn(ACCESS_TIER_TEXT, tier) ? "None yet"
-  : tier === "owner" ? "Owners only" : `${ACCESS_TIER_TEXT[tier].name}s and above`;
+const audienceLabel = (tier: AccessTier | undefined) =>
+  !tier || !Object.hasOwn(ACCESS_TIER_TEXT, tier)
+    ? "None yet"
+    : tier === "owner"
+      ? "Owners only"
+      : `${ACCESS_TIER_TEXT[tier].name}s and above`;
 const iconData = (icon: { contentType: string; data: string }) => `data:${icon.contentType};base64,${icon.data}`;
 
 type OverviewState = ReturnType<typeof pluginState> | "Paused" | "Waiting for first feed";
 // `staffDetail` replaces `detail` for staff who cannot take the step it names.
-const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; detail: string; staffDetail?: string }> = {
-  Off: { tone: "cancelled", icon: "close", detail: "Turn the plugin on before you connect its datasets.",
-    staffDetail: "An admin turns plugins on. Use Ask an admin to request it." },
-  Held: { tone: "failed", icon: "info", detail: "Check the connection below for the reason Boardwalk is holding a feed." },
-  "Needs approval": { tone: "pending", icon: "eye", detail: "Select Approve on the waiting feed to publish it." },
-  Paused: { tone: "cancelled", icon: "pause", detail: "Resume a connection when its feeds can publish again." },
-  "Waiting for first feed": { tone: "neutral", icon: "download", detail: "Ask the plugin owner to send the first feed. When it arrives, select Approve here to publish it." },
-  On: { tone: "success", icon: "check", detail: "Feeds publish automatically after a publisher approves the first feed." },
-};
+const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; detail: string; staffDetail?: string }> =
+  {
+    Off: {
+      tone: "cancelled",
+      icon: "close",
+      detail: "Turn the plugin on before you connect its datasets.",
+      staffDetail: "An admin turns plugins on. Use Ask an admin to request it.",
+    },
+    Held: {
+      tone: "failed",
+      icon: "info",
+      detail: "Check the connection below for the reason Boardwalk is holding a feed.",
+    },
+    "Needs approval": { tone: "pending", icon: "eye", detail: "Select Approve on the waiting feed to publish it." },
+    Paused: { tone: "cancelled", icon: "pause", detail: "Resume a connection when its feeds can publish again." },
+    "Waiting for first feed": {
+      tone: "neutral",
+      icon: "download",
+      detail: "Ask the plugin owner to send the first feed. When it arrives, select Approve here to publish it.",
+    },
+    On: {
+      tone: "success",
+      icon: "check",
+      detail: "Feeds publish automatically after a publisher approves the first feed.",
+    },
+  };
 
 function overviewState(status: PluginStatus): OverviewState {
   const state = pluginState(status);
   if (state !== "On" || status.connections.length === 0) return state;
-  if (status.connections.every(connection => connection.paused)) return "Paused";
-  if (status.connections.some(connection => !connection.paused && !connection.lastGoodAt)) return "Waiting for first feed";
+  if (status.connections.every((connection) => connection.paused)) return "Paused";
+  if (status.connections.some((connection) => !connection.paused && !connection.lastGoodAt))
+    return "Waiting for first feed";
   return state;
 }
 
 function latestDate(dates: Array<string | null>): string {
-  return dates.reduce<string>((latest, at) => at && at > latest ? at : latest, "");
+  return dates.reduce<string>((latest, at) => (at && at > latest ? at : latest), "");
 }
 
 // ---- Icon tile ----
@@ -67,11 +120,26 @@ function monogram(name: string): string {
   return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
 }
 
-function PluginTile({ id, name, iconUrl, size }: { id: string; name: string; iconUrl: string | null | undefined; size: "card" | "detail" }) {
+function PluginTile({
+  id,
+  name,
+  iconUrl,
+  size,
+}: {
+  id: string;
+  name: string;
+  iconUrl: string | null | undefined;
+  size: "card" | "detail";
+}) {
   if (iconUrl) return <img className={`plugins-tile plugins-tile-${size}`} src={iconUrl} alt="" />;
-  return <span className={`plugins-tile plugins-tile-${size} plugins-monogram plugins-monogram-${monogramTone(id)}`} aria-hidden="true">
-    {monogram(name)}
-  </span>;
+  return (
+    <span
+      className={`plugins-tile plugins-tile-${size} plugins-monogram plugins-monogram-${monogramTone(id)}`}
+      aria-hidden="true"
+    >
+      {monogram(name)}
+    </span>
+  );
 }
 
 /** The icon a plugin's active version pins, cached by its digest; a version with no icon, or an unreadable one, shows a monogram. */
@@ -90,7 +158,7 @@ function usePluginIcons(api: PluginApi, plugins: PluginStatus[]) {
       );
     }
   }, [api, plugins]);
-  return (status: PluginStatus) => status.activeVersion.iconDigest ? byDigest[status.activeVersion.iconDigest] : null;
+  return (status: PluginStatus) => (status.activeVersion.iconDigest ? byDigest[status.activeVersion.iconDigest] : null);
 }
 
 // ---- Confirmation and install dialogs ----
@@ -110,7 +178,10 @@ function useStepFocus(step: unknown) {
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (first.current) {
+      first.current = false;
+      return;
+    }
     heading.current?.focus();
   }, [step]);
   return heading;
@@ -129,7 +200,9 @@ function ConfirmDialog({ confirmation, onClose }: { confirmation: Confirmation |
   const dialog = useModal(Boolean(confirmation));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { setError(""); }, [confirmation]);
+  useEffect(() => {
+    setError("");
+  }, [confirmation]);
   async function confirm() {
     if (!confirmation) return;
     setBusy(true);
@@ -143,18 +216,39 @@ function ConfirmDialog({ confirmation, onClose }: { confirmation: Confirmation |
       setBusy(false);
     }
   }
-  return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-confirm-title"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    {confirmation ? <>
-      <h2 id="plugins-confirm-title">{confirmation.title}</h2>
-      {confirmation.body.map((line) => <p key={line}>{line}</p>)}
-      {error ? <InlineMessage tone="error" title="Not saved">{error}</InlineMessage> : null}
-      <div className="plugins-actions">
-        <Button disabled={busy} onClick={onClose}>{error && confirmation.reviseLabel ? confirmation.reviseLabel : "Cancel"}</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void confirm()}>{busy ? confirmation.busyLabel : confirmation.confirmLabel}</Button>
-      </div>
-    </> : null}
-  </dialog>;
+  return (
+    <dialog
+      ref={dialog}
+      className="plugins-dialog"
+      aria-labelledby="plugins-confirm-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      {confirmation ? (
+        <>
+          <h2 id="plugins-confirm-title">{confirmation.title}</h2>
+          {confirmation.body.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          {error ? (
+            <InlineMessage tone="error" title="Not saved">
+              {error}
+            </InlineMessage>
+          ) : null}
+          <div className="plugins-actions">
+            <Button disabled={busy} onClick={onClose}>
+              {error && confirmation.reviseLabel ? confirmation.reviseLabel : "Cancel"}
+            </Button>
+            <Button variant="primary" disabled={busy} onClick={() => void confirm()}>
+              {busy ? confirmation.busyLabel : confirmation.confirmLabel}
+            </Button>
+          </div>
+        </>
+      ) : null}
+    </dialog>
+  );
 }
 
 const DATASET_KIND_WORDS: Record<string, string> = {
@@ -164,49 +258,102 @@ const DATASET_KIND_WORDS: Record<string, string> = {
 /** What the commit holds, as install will keep it: branding, permissions, datasets and digests. */
 function PreviewFacts({ preview }: { preview: PluginPreview }) {
   const { manifest } = preview;
-  return <>
-    <div className="plugins-preview-head">
-      <PluginTile id={preview.pluginId} name={manifest.name} iconUrl={preview.icon ? iconData(preview.icon) : null} size="card" />
-      <div>
-        <strong>{manifest.name}</strong>
-        <p className="plugins-muted">{manifest.publisher ?? preview.repository} · Version {manifest.version}</p>
+  return (
+    <>
+      <div className="plugins-preview-head">
+        <PluginTile
+          id={preview.pluginId}
+          name={manifest.name}
+          iconUrl={preview.icon ? iconData(preview.icon) : null}
+          size="card"
+        />
+        <div>
+          <strong>{manifest.name}</strong>
+          <p className="plugins-muted">
+            {manifest.publisher ?? preview.repository} · Version {manifest.version}
+          </p>
+        </div>
       </div>
-    </div>
-    <p>{manifest.description}</p>
-    <dl className="plugins-facts">
-      <div><dt>Repository</dt><dd>{preview.repository}</dd></div>
-      <div><dt>Commit</dt><dd className="plugins-code">
-        {/* The short commit fits a phone; the link and its title carry the full one. */}
-        <a href={`https://github.com/${preview.repository}/commit/${preview.commit}`} target="_blank" rel="noreferrer" title={preview.commit}>
-          {preview.commit.slice(0, 8)}<Icon name="external-link" /><span className="sr-only"> (full commit {preview.commit}, opens GitHub)</span>
-        </a>
-      </dd></div>
-      <div><dt>Plugin id</dt><dd className="plugins-code">{preview.pluginId}</dd></div>
-    </dl>
-    <section className="plugins-preview-section" aria-labelledby="plugins-preview-permissions">
-      <h3 id="plugins-preview-permissions">What it can do</h3>
-      {manifest.permissions.length ? <ul className="plugins-permissions">
-        {manifest.permissions.map((permission) => <li key={permission}>{PERMISSION_WORDS[permission]}</li>)}
-      </ul> : <p className="plugins-muted">This plugin asks for no permissions.</p>}
-    </section>
-    <section className="plugins-preview-section" aria-labelledby="plugins-preview-datasets">
-      <h3 id="plugins-preview-datasets">Datasets</h3>
-      {manifest.datasets.length ? <ul className="plugins-permissions">
-        {manifest.datasets.map((dataset) => <li key={dataset.key}>
-          <strong>{dataset.title}</strong> <span className="plugins-muted">{DATASET_KIND_WORDS[dataset.kind] ?? dataset.kind}</span>
-        </li>)}
-      </ul> : <p className="plugins-muted">This plugin has no datasets.</p>}
-    </section>
-    <details className="plugins-disclosure">
-      <summary><Icon name="chevron-down" />File digests ({Object.keys(preview.schemaDigests).length + 1 + (preview.icon ? 1 : 0)})</summary>
-      <dl className="plugins-facts plugins-facts-stacked">
-        <div><dt>Manifest</dt><dd className="plugins-code">{preview.manifestDigest}</dd></div>
-        {Object.entries(preview.schemaDigests).map(([key, digest]) =>
-          <div key={key}><dt>Schema, {key}</dt><dd className="plugins-code">{digest}</dd></div>)}
-        {preview.icon ? <div><dt>Icon</dt><dd className="plugins-code">{preview.icon.digest}</dd></div> : null}
+      <p>{manifest.description}</p>
+      <dl className="plugins-facts">
+        <div>
+          <dt>Repository</dt>
+          <dd>{preview.repository}</dd>
+        </div>
+        <div>
+          <dt>Commit</dt>
+          <dd className="plugins-code">
+            {/* The short commit fits a phone; the link and its title carry the full one. */}
+            <a
+              href={`https://github.com/${preview.repository}/commit/${preview.commit}`}
+              target="_blank"
+              rel="noreferrer"
+              title={preview.commit}
+            >
+              {preview.commit.slice(0, 8)}
+              <Icon name="external-link" />
+              <span className="sr-only"> (full commit {preview.commit}, opens GitHub)</span>
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt>Plugin id</dt>
+          <dd className="plugins-code">{preview.pluginId}</dd>
+        </div>
       </dl>
-    </details>
-  </>;
+      <section className="plugins-preview-section" aria-labelledby="plugins-preview-permissions">
+        <h3 id="plugins-preview-permissions">What it can do</h3>
+        {manifest.permissions.length ? (
+          <ul className="plugins-permissions">
+            {manifest.permissions.map((permission) => (
+              <li key={permission}>{PERMISSION_WORDS[permission]}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="plugins-muted">This plugin asks for no permissions.</p>
+        )}
+      </section>
+      <section className="plugins-preview-section" aria-labelledby="plugins-preview-datasets">
+        <h3 id="plugins-preview-datasets">Datasets</h3>
+        {manifest.datasets.length ? (
+          <ul className="plugins-permissions">
+            {manifest.datasets.map((dataset) => (
+              <li key={dataset.key}>
+                <strong>{dataset.title}</strong>{" "}
+                <span className="plugins-muted">{DATASET_KIND_WORDS[dataset.kind] ?? dataset.kind}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="plugins-muted">This plugin has no datasets.</p>
+        )}
+      </section>
+      <details className="plugins-disclosure">
+        <summary>
+          <Icon name="chevron-down" />
+          File digests ({Object.keys(preview.schemaDigests).length + 1 + (preview.icon ? 1 : 0)})
+        </summary>
+        <dl className="plugins-facts plugins-facts-stacked">
+          <div>
+            <dt>Manifest</dt>
+            <dd className="plugins-code">{preview.manifestDigest}</dd>
+          </div>
+          {Object.entries(preview.schemaDigests).map(([key, digest]) => (
+            <div key={key}>
+              <dt>Schema, {key}</dt>
+              <dd className="plugins-code">{digest}</dd>
+            </div>
+          ))}
+          {preview.icon ? (
+            <div>
+              <dt>Icon</dt>
+              <dd className="plugins-code">{preview.icon.digest}</dd>
+            </div>
+          ) : null}
+        </dl>
+      </details>
+    </>
+  );
 }
 
 const releaseDate = (value: string) => new Date(value).toLocaleDateString();
@@ -219,23 +366,49 @@ function releaseLabel(release: PluginRelease) {
 /** What the review read, in plain words: a release, a tag that is not a release, or the default branch head. */
 function SelectionText({ selection }: { selection: PluginSelection }) {
   if (selection.kind === "branch") {
-    return <p>This repository has no published release. Boardwalk will use the newest copy from the default branch ({selection.branch}).</p>;
+    return (
+      <p>
+        This repository has no published release. Boardwalk will use the newest copy from the default branch (
+        {selection.branch}).
+      </p>
+    );
   }
   if (selection.kind === "tag") return <p>Boardwalk will use the copy named by the tag {selection.tag}.</p>;
-  return <p>{selection.release?.prerelease ? "This release is a prerelease. " : ""}Boardwalk keeps the copy you review here.</p>;
+  return (
+    <p>
+      {selection.release?.prerelease ? "This release is a prerelease. " : ""}Boardwalk keeps the copy you review here.
+    </p>
+  );
 }
 
 function FileProblems({ problems }: { problems: PluginFileProblem[] }) {
-  return <ul className="plugins-permissions">
-    {problems.map(({ path, repair }) => <li key={`${path}:${repair}`}><code>{path}</code><p>{repair}</p></li>)}
-  </ul>;
+  return (
+    <ul className="plugins-permissions">
+      {problems.map(({ path, repair }) => (
+        <li key={`${path}:${repair}`}>
+          <code>{path}</code>
+          <p>{repair}</p>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function InstallDialog({ open, onClose, reviewInstall, install }: {
+function InstallDialog({
+  open,
+  onClose,
+  reviewInstall,
+  install,
+}: {
   open: boolean;
   onClose: () => void;
   reviewInstall: (link: string) => Promise<PluginInstallReview>;
-  install: (input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }) => Promise<void>;
+  install: (input: {
+    repository: string;
+    repositoryId: number;
+    commit: string;
+    screenAudience: AccessTier;
+  }) => Promise<void>;
 }) {
   const dialog = useModal(open);
   const [link, setLink] = useState("");
@@ -252,12 +425,22 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!open) { ticket.current += 1; setReview(null); setReading(false); setError(""); setAudience("admin"); }
+    if (!open) {
+      ticket.current += 1;
+      setReview(null);
+      setReading(false);
+      setError("");
+      setAudience("admin");
+    }
   }, [open]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     const value = link.trim();
-    try { parseGitHubPluginLink(value); } catch (cause) { return setError(errorText(cause)); }
+    try {
+      parseGitHubPluginLink(value);
+    } catch (cause) {
+      return setError(errorText(cause));
+    }
     setError("");
     setBusy(true);
     const mine = ++ticket.current;
@@ -277,12 +460,16 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
     setChosen(tag);
     setError("");
     const mine = ++ticket.current;
-    if (tag === review.selection.tag) { setReading(false); return; }
+    if (tag === review.selection.tag) {
+      setReading(false);
+      return;
+    }
     setReading(true);
     try {
       const result = await reviewInstall(githubTagLink(review.repository, tag));
       if (ticket.current !== mine) return;
-      if (result.selection.tag !== tag) throw new Error("Boardwalk read a different release. Choose the release again.");
+      if (result.selection.tag !== tag)
+        throw new Error("Boardwalk read a different release. Choose the release again.");
       setReview(result);
     } catch (cause) {
       if (ticket.current === mine) setError(errorText(cause));
@@ -297,7 +484,12 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
     setBusy(true);
     setError("");
     try {
-      await install({ repository: preview.repository, repositoryId: preview.repositoryId, commit: selection.commit, screenAudience: audience });
+      await install({
+        repository: preview.repository,
+        repositoryId: preview.repositoryId,
+        commit: selection.commit,
+        screenAudience: audience,
+      });
       setLink("");
       onClose();
     } catch (cause) {
@@ -309,78 +501,183 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
   const hasScreens = preview?.manifest.permissions.includes("screens") ?? false;
   // A choice whose review has not arrived, or failed, never installs what is on screen.
   const current = Boolean(review) && !reading && chosen === (review?.selection.tag ?? "");
-  const choices = review ? [...(review.selection.kind === "tag" && review.selection.tag
-    ? [{ value: review.selection.tag, label: `Tag ${review.selection.tag}, not a release` }] : []),
-  ...review.releases.map((release) => ({ value: release.tag, label: releaseLabel(release) }))] : [];
-  return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-install-title"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2 id="plugins-install-title" ref={reviewHeading} tabIndex={-1}>{heading}</h2>
-    {review ? <>
-      {choices.length ? <label>Release to review
-        <Select value={chosen} onChange={(event) => void choose(event.target.value)} disabled={busy}>
-          {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-        </Select>
-      </label> : null}
-      {/* One line is always kept for this status, so nothing below moves while another release is read. */}
-      <p className="plugins-install-status plugins-muted" role="status">{reading ? "Reading the selected release" : ""}</p>
-      <SelectionText selection={review.selection} />
-      {review.sourceProblems.length ? <section aria-label="Files to fix before install">
-        <p>Ask the repository owner to make these repairs and send you the updated GitHub link.</p>
-        <FileProblems problems={review.sourceProblems} />
-      </section> : null}
-      {review.buildProblems.length ? <section aria-labelledby="plugins-build-files">
-        <h3 id="plugins-build-files">Files to check before the trusted build</h3>
-        <FileProblems problems={review.buildProblems} />
-      </section> : null}
-      {preview ? <>
-        <PreviewFacts preview={preview} />
-        <label>Who sees its screens
-          <Select value={audience} onChange={(event) => setAudience(event.target.value as AccessTier)} disabled={busy}>
-            {ACCESS_TIERS.map((tier) => <option key={tier} value={tier}>{audienceLabel(tier)}</option>)}
-          </Select>
-          <span className="plugins-muted">{hasScreens
-            ? "Staff below this access level do not see the plugin's screens."
-            : "This version has no screens. The choice applies when a later version adds them."}</span>
-        </label>
-        <p>Boardwalk keeps this manifest, these schemas and this icon. The plugin stays off until an admin turns it on, so installing changes nothing on the site.</p>
-        <p>Screens from this plugin can read the approved data in its own datasets. They cannot read drafts. A screen can send what it reads to an outside address. It cannot read staff names, emails, sign-ins or other Boardwalk content.</p>
-        {preview.installed ? <InlineMessage tone="warning" title="Already installed">
-          A plugin with the id {preview.pluginId} is installed.{" "}
-          <Link to={`${pluginsPath()}?plugin=${encodeURIComponent(preview.pluginId)}`} onClick={onClose}>Open it to check for updates</Link>.
-        </InlineMessage> : null}
-      </> : null}
-      {error ? <InlineMessage tone="error" title={current && preview ? "Not installed" : "Release not read"}>{error}</InlineMessage> : null}
-      <div className="plugins-actions">
-        <Button disabled={busy} onClick={() => { ticket.current += 1; setReview(null); setReading(false); setError(""); }}>Back</Button>
-        {preview ? <Button variant="primary" disabled={busy || !current || preview.installed} onClick={() => void confirm()}>
-          {busy ? "Installing" : "Install"}
-        </Button> : null}
-      </div>
-    </> : <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate aria-busy={busy}>
-      <p>Boardwalk checks the files in the newest GitHub release or the release or tag you link to. You can review the plugin before you install it.</p>
-      <label>GitHub link
-        <TextInput value={link} onChange={(event) => { setLink(event.target.value); setError(""); }} placeholder="https://github.com/owner/name"
-          inputMode="url" autoComplete="off" spellCheck={false} disabled={busy}
-          aria-invalid={Boolean(error)} aria-describedby="plugins-install-link-help plugins-install-link-status" />
-      </label>
-      <p id="plugins-install-link-help" className="plugins-muted">Use a repository, release or tag link. Boardwalk needs a public repository it can read without signing in to GitHub.</p>
-      <p className={`plugins-link-status ${error ? "plugins-source-error" : "plugins-muted"}`}
-        id="plugins-install-link-status" role="status" tabIndex={error ? 0 : undefined}>
-        {error || (busy ? "Reading the plugin from GitHub" : "")}
-      </p>
-      <div className="plugins-actions">
-        <Button disabled={busy} onClick={onClose}>Cancel</Button>
-        {/* One label in both states, so the buttons never move. */}
-        <Button type="submit" variant="primary" disabled={busy}>Review install</Button>
-      </div>
-    </form>}
-  </dialog>;
+  const choices = review
+    ? [
+        ...(review.selection.kind === "tag" && review.selection.tag
+          ? [{ value: review.selection.tag, label: `Tag ${review.selection.tag}, not a release` }]
+          : []),
+        ...review.releases.map((release) => ({ value: release.tag, label: releaseLabel(release) })),
+      ]
+    : [];
+  return (
+    <dialog
+      ref={dialog}
+      className="plugins-dialog"
+      aria-labelledby="plugins-install-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <h2 id="plugins-install-title" ref={reviewHeading} tabIndex={-1}>
+        {heading}
+      </h2>
+      {review ? (
+        <>
+          {choices.length ? (
+            <label>
+              Release to review
+              <Select value={chosen} onChange={(event) => void choose(event.target.value)} disabled={busy}>
+                {choices.map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          ) : null}
+          {/* One line is always kept for this status, so nothing below moves while another release is read. */}
+          <p className="plugins-install-status plugins-muted" role="status">
+            {reading ? "Reading the selected release" : ""}
+          </p>
+          <SelectionText selection={review.selection} />
+          {review.sourceProblems.length ? (
+            <section aria-label="Files to fix before install">
+              <p>Ask the repository owner to make these repairs and send you the updated GitHub link.</p>
+              <FileProblems problems={review.sourceProblems} />
+            </section>
+          ) : null}
+          {review.buildProblems.length ? (
+            <section aria-labelledby="plugins-build-files">
+              <h3 id="plugins-build-files">Files to check before the trusted build</h3>
+              <FileProblems problems={review.buildProblems} />
+            </section>
+          ) : null}
+          {preview ? (
+            <>
+              <PreviewFacts preview={preview} />
+              <label>
+                Who sees its screens
+                <Select
+                  value={audience}
+                  onChange={(event) => setAudience(event.target.value as AccessTier)}
+                  disabled={busy}
+                >
+                  {ACCESS_TIERS.map((tier) => (
+                    <option key={tier} value={tier}>
+                      {audienceLabel(tier)}
+                    </option>
+                  ))}
+                </Select>
+                <span className="plugins-muted">
+                  {hasScreens
+                    ? "Staff below this access level do not see the plugin's screens."
+                    : "This version has no screens. The choice applies when a later version adds them."}
+                </span>
+              </label>
+              <p>
+                Boardwalk keeps this manifest, these schemas and this icon. The plugin stays off until an admin turns it
+                on, so installing changes nothing on the site.
+              </p>
+              <p>
+                Screens from this plugin can read the approved data in its own datasets. They cannot read drafts. A
+                screen can send what it reads to an outside address. It cannot read staff names, emails, sign-ins or
+                other Boardwalk content.
+              </p>
+              {preview.installed ? (
+                <InlineMessage tone="warning" title="Already installed">
+                  A plugin with the id {preview.pluginId} is installed.{" "}
+                  <Link to={`${pluginsPath()}?plugin=${encodeURIComponent(preview.pluginId)}`} onClick={onClose}>
+                    Open it to check for updates
+                  </Link>
+                  .
+                </InlineMessage>
+              ) : null}
+            </>
+          ) : null}
+          {error ? (
+            <InlineMessage tone="error" title={current && preview ? "Not installed" : "Release not read"}>
+              {error}
+            </InlineMessage>
+          ) : null}
+          <div className="plugins-actions">
+            <Button
+              disabled={busy}
+              onClick={() => {
+                ticket.current += 1;
+                setReview(null);
+                setReading(false);
+                setError("");
+              }}
+            >
+              Back
+            </Button>
+            {preview ? (
+              <Button variant="primary" disabled={busy || !current || preview.installed} onClick={() => void confirm()}>
+                {busy ? "Installing" : "Install"}
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate aria-busy={busy}>
+          <p>
+            Boardwalk checks the files in the newest GitHub release or the release or tag you link to. You can review
+            the plugin before you install it.
+          </p>
+          <label>
+            GitHub link
+            <TextInput
+              value={link}
+              onChange={(event) => {
+                setLink(event.target.value);
+                setError("");
+              }}
+              placeholder="https://github.com/owner/name"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={busy}
+              aria-invalid={Boolean(error)}
+              aria-describedby="plugins-install-link-help plugins-install-link-status"
+            />
+          </label>
+          <p id="plugins-install-link-help" className="plugins-muted">
+            Use a repository, release or tag link. Boardwalk needs a public repository it can read without signing in to
+            GitHub.
+          </p>
+          <p
+            className={`plugins-link-status ${error ? "plugins-source-error" : "plugins-muted"}`}
+            id="plugins-install-link-status"
+            role="status"
+            tabIndex={error ? 0 : undefined}
+          >
+            {error || (busy ? "Reading the plugin from GitHub" : "")}
+          </p>
+          <div className="plugins-actions">
+            <Button disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            {/* One label in both states, so the buttons never move. */}
+            <Button type="submit" variant="primary" disabled={busy}>
+              Review install
+            </Button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
 }
 
 // ---- Updates ----
 
 /** The release the update check announced, for one plugin. */
-interface UpdateTarget { pluginId: string; name: string; release: PluginRelease; commit: string }
+interface UpdateTarget {
+  pluginId: string;
+  name: string;
+  release: PluginRelease;
+  commit: string;
+}
 
 /** Why a release with no applicable build waits, in plain words. */
 const BUILD_WAIT_WORDS: Record<Exclude<PluginBuildState["state"], "ready" | "active">, string> = {
@@ -406,7 +703,13 @@ const INTAKE_RUN_WORDS: Record<PluginIntakeRun["state"], string> = {
  * review shows the files Boardwalk stored and can be installed by its digest; otherwise the GitHub
  * source shows for reading only, and the update waits for a build that passes.
  */
-function UpdateDialog({ target, onClose, reviewUpdate, startUpdateBuild, applyUpdate }: {
+function UpdateDialog({
+  target,
+  onClose,
+  reviewUpdate,
+  startUpdateBuild,
+  applyUpdate,
+}: {
   target: UpdateTarget | null;
   onClose: (active?: boolean) => void;
   reviewUpdate: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginUpdateReview>;
@@ -424,17 +727,24 @@ function UpdateDialog({ target, onClose, reviewUpdate, startUpdateBuild, applyUp
     if (!target) return undefined;
     let active = true;
     reviewUpdate({ pluginId: target.pluginId, tag: target.release.tag, commit: target.commit }).then(
-      (review) => { if (active) setResult({ target, review }); },
-      (cause) => { if (active) setError(errorText(cause)); },
+      (review) => {
+        if (active) setResult({ target, review });
+      },
+      (cause) => {
+        if (active) setError(errorText(cause));
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [target, reviewUpdate]);
   // Only the review of this target, at the commit the check announced, can be installed.
-  const shown = result?.target === target ? result?.review ?? null : null;
+  const shown = result?.target === target ? (result?.review ?? null) : null;
   const review = shown && shown.update.commit === target?.commit ? shown.review : null;
   const activeVersion = review?.build.state === "active";
   const reviewHeading = useStepFocus(review?.build.state === "ready" || activeVersion ? "complete" : Boolean(review));
-  const ready = review?.source === "build" && review.build.state === "ready" && !review.build.reason && Boolean(review.digest);
+  const ready =
+    review?.source === "build" && review.build.state === "ready" && !review.build.reason && Boolean(review.digest);
   async function checkBuild(start = false) {
     if (!target || !shown) return;
     setBusy(true);
@@ -461,7 +771,12 @@ function UpdateDialog({ target, onClose, reviewUpdate, startUpdateBuild, applyUp
     setBusy(true);
     setError("");
     try {
-      await applyUpdate({ pluginId: target.pluginId, versionId: review.versionId, digest: review.digest, baseVersion: review.baseVersion });
+      await applyUpdate({
+        pluginId: target.pluginId,
+        versionId: review.versionId,
+        digest: review.digest,
+        baseVersion: review.baseVersion,
+      });
       onClose();
     } catch (cause) {
       setError(errorText(cause));
@@ -469,49 +784,114 @@ function UpdateDialog({ target, onClose, reviewUpdate, startUpdateBuild, applyUp
       setBusy(false);
     }
   }
-  return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-update-title"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(activeVersion); }}>
-    {target ? <>
-      <h2 id="plugins-update-title" ref={reviewHeading} tabIndex={-1}>Update {target.name} to {target.release.tag}?</h2>
-      {target.release.prerelease ? <p>This release is a prerelease.</p> : null}
-      <p className="plugins-install-status plugins-muted" role="status">{!review && !error ? "Reading this release" : ""}</p>
-      {review ? <>
-        {review.build.state === "active"
-          ? <p role="status">This release is active.</p>
-          : review.source === "build"
-          ? <p>Boardwalk built this release, checked it and passed its code review. These are the files Boardwalk stored from that build.</p>
-          : <InlineMessage tone="warning" title="Not ready to install">
-            {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none}{" "}
-            This is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks before the update can be installed.
-          </InlineMessage>}
-        <PreviewFacts preview={review.preview} />
-        {review.build.state !== "ready" && !activeVersion ? <section aria-labelledby="plugins-intake-status">
-          <h3 id="plugins-intake-status">Trusted build</h3>
-          <p className="plugins-intake-status" role="status">{checkingBuild ? "Checking the trusted build" : review.run
-            ? INTAKE_RUN_WORDS[review.run.state] : review.canStartBuild ? "Boardwalk will build the exact release shown here."
-            : review.build.state === "none" ? "Ask the Boardwalk release owner to set up trusted builds." : ""}</p>
-          <div className="plugins-build-controls">
-            <Button disabled={busy || !review.canStartBuild} onClick={() => void checkBuild(true)}>Start trusted build</Button>
-            <Button disabled={busy} onClick={() => void checkBuild()}>Check build status</Button>
-          </div>
-          <p className="plugins-build-link">
-            {review.run?.url ? <a href={review.run.url} target="_blank" rel="noreferrer">View the GitHub build</a> : null}
+  return (
+    <dialog
+      ref={dialog}
+      className="plugins-dialog"
+      aria-labelledby="plugins-update-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose(activeVersion);
+      }}
+    >
+      {target ? (
+        <>
+          <h2 id="plugins-update-title" ref={reviewHeading} tabIndex={-1}>
+            Update {target.name} to {target.release.tag}?
+          </h2>
+          {target.release.prerelease ? <p>This release is a prerelease.</p> : null}
+          <p className="plugins-install-status plugins-muted" role="status">
+            {!review && !error ? "Reading this release" : ""}
           </p>
-        </section> : null}
-        {review.accessIncrease.length ? <InlineMessage tone="warning" title="More access">
-          Review the new access before you install this update.
-          <ul className="plugins-permissions">{review.accessIncrease.map((item) => <li key={item}>{accessIncreaseLabel(item)}</li>)}</ul>
-        </InlineMessage> : null}
-        {review.source === "build" && review.build.reason ? <InlineMessage tone="warning" title="Cannot install yet">{review.build.reason}</InlineMessage> : null}
-        {ready ? <p>Installing makes this the active version now. The current version stays available to roll back to.</p> : null}
-      </> : null}
-      {error ? <InlineMessage tone="error" title={review ? "Action did not finish" : "Release not read"}>{error}</InlineMessage> : null}
-      <div className="plugins-actions">
-        <Button disabled={busy} onClick={() => onClose(activeVersion)}>{ready ? "Cancel" : "Close"}</Button>
-        {ready ? <Button variant="primary" disabled={busy} onClick={() => void confirm()}>{busy ? "Installing update" : "Install update"}</Button> : null}
-      </div>
-    </> : null}
-  </dialog>;
+          {review ? (
+            <>
+              {review.build.state === "active" ? (
+                <p role="status">This release is active.</p>
+              ) : review.source === "build" ? (
+                <p>
+                  Boardwalk built this release, checked it and passed its code review. These are the files Boardwalk
+                  stored from that build.
+                </p>
+              ) : (
+                <InlineMessage tone="warning" title="Not ready to install">
+                  {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none} This
+                  is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks before the
+                  update can be installed.
+                </InlineMessage>
+              )}
+              <PreviewFacts preview={review.preview} />
+              {review.build.state !== "ready" && !activeVersion ? (
+                <section aria-labelledby="plugins-intake-status">
+                  <h3 id="plugins-intake-status">Trusted build</h3>
+                  <p className="plugins-intake-status" role="status">
+                    {checkingBuild
+                      ? "Checking the trusted build"
+                      : review.run
+                        ? INTAKE_RUN_WORDS[review.run.state]
+                        : review.canStartBuild
+                          ? "Boardwalk will build the exact release shown here."
+                          : review.build.state === "none"
+                            ? "Ask the Boardwalk release owner to set up trusted builds."
+                            : ""}
+                  </p>
+                  <div className="plugins-build-controls">
+                    <Button disabled={busy || !review.canStartBuild} onClick={() => void checkBuild(true)}>
+                      Start trusted build
+                    </Button>
+                    <Button disabled={busy} onClick={() => void checkBuild()}>
+                      Check build status
+                    </Button>
+                  </div>
+                  <p className="plugins-build-link">
+                    {review.run?.url ? (
+                      <a href={review.run.url} target="_blank" rel="noreferrer">
+                        View the GitHub build
+                      </a>
+                    ) : null}
+                  </p>
+                </section>
+              ) : null}
+              {review.accessIncrease.length ? (
+                <InlineMessage tone="warning" title="More access">
+                  Review the new access before you install this update.
+                  <ul className="plugins-permissions">
+                    {review.accessIncrease.map((item) => (
+                      <li key={item}>{accessIncreaseLabel(item)}</li>
+                    ))}
+                  </ul>
+                </InlineMessage>
+              ) : null}
+              {review.source === "build" && review.build.reason ? (
+                <InlineMessage tone="warning" title="Cannot install yet">
+                  {review.build.reason}
+                </InlineMessage>
+              ) : null}
+              {ready ? (
+                <p>
+                  Installing makes this the active version now. The current version stays available to roll back to.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {error ? (
+            <InlineMessage tone="error" title={review ? "Action did not finish" : "Release not read"}>
+              {error}
+            </InlineMessage>
+          ) : null}
+          <div className="plugins-actions">
+            <Button disabled={busy} onClick={() => onClose(activeVersion)}>
+              {ready ? "Cancel" : "Close"}
+            </Button>
+            {ready ? (
+              <Button variant="primary" disabled={busy} onClick={() => void confirm()}>
+                {busy ? "Installing update" : "Install update"}
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+    </dialog>
+  );
 }
 
 function accessIncreaseLabel(item: string) {
@@ -521,7 +901,8 @@ function accessIncreaseLabel(item: string) {
   return Object.hasOwn(PERMISSION_WORDS, permission) ? PERMISSION_WORDS[permission] : item;
 }
 
-type UpdateCheckState = { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error"; message: string };
+type UpdateCheckState =
+  { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error"; message: string };
 
 /**
  * The open plugin's update check: once when it opens and on each Check for updates, apart from the
@@ -533,41 +914,77 @@ function useUpdateCheck(api: PluginApi, pluginId: string | null, wanted: boolean
     if (!pluginId || !wanted) return undefined;
     let active = true;
     api.checkUpdate(pluginId).then(
-      (update) => { if (active) setState({ pluginId, attempt, value: { status: "done", update } }); },
-      (cause) => { if (active) setState({ pluginId, attempt, value: { status: "error", message: errorText(cause) } }); },
+      (update) => {
+        if (active) setState({ pluginId, attempt, value: { status: "done", update } });
+      },
+      (cause) => {
+        if (active) setState({ pluginId, attempt, value: { status: "error", message: errorText(cause) } });
+      },
     );
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [api, pluginId, wanted, attempt]);
   // Only this plugin's answer to this check shows; until it arrives the slot says it is checking.
   return state && state.pluginId === pluginId && state.attempt === attempt ? state.value : { status: "checking" };
 }
 
 /** The update status in the Software card. Its space is always kept, so the controls around it never move. */
-function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (release: PluginRelease, commit: string) => void }) {
+function UpdateSlot({
+  check,
+  review,
+}: {
+  check: UpdateCheckState;
+  review: (release: PluginRelease, commit: string) => void;
+}) {
   let text = "Checking GitHub for a newer release";
   if (check.status === "error") text = check.message;
   else if (check.status === "done") {
     const { update } = check;
-    text = update.state === "available" ? "Review the release before you install it."
-      : update.state === "current" ? "Up to date."
-        : update.state === "not-ahead" ? "Boardwalk found no newer release for this version."
-          : "This repository has no published release to update to.";
+    text =
+      update.state === "available"
+        ? "Review the release before you install it."
+        : update.state === "current"
+          ? "Up to date."
+          : update.state === "not-ahead"
+            ? "Boardwalk found no newer release for this version."
+            : "This repository has no published release to update to.";
   }
   const update = check.status === "done" && check.update.state === "available" ? check.update : null;
   const available = update?.release && update.commit ? { release: update.release, commit: update.commit } : null;
-  return <div className="plugins-update">
-    <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}><StatusBadge tone="neutral" icon="arrow-up">Update available</StatusBadge></span>
-    <p className={check.status === "error" ? "plugins-source-error" : "plugins-muted"} role="status"
-      tabIndex={check.status === "error" ? 0 : undefined}>
-      {available ? <span className="sr-only">Update available for {available.release.tag}. </span> : null}{text}
-    </p>
-    <Button className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available} disabled={!available}
-      onClick={available ? () => review(available.release, available.commit) : undefined}>Review update</Button>
-  </div>;
+  return (
+    <div className="plugins-update">
+      <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}>
+        <StatusBadge tone="neutral" icon="arrow-up">
+          Update available
+        </StatusBadge>
+      </span>
+      <p
+        className={check.status === "error" ? "plugins-source-error" : "plugins-muted"}
+        role="status"
+        tabIndex={check.status === "error" ? 0 : undefined}
+      >
+        {available ? <span className="sr-only">Update available for {available.release.tag}. </span> : null}
+        {text}
+      </p>
+      <Button
+        className={available ? undefined : "plugins-update-hidden"}
+        aria-hidden={!available}
+        disabled={!available}
+        onClick={available ? () => review(available.release, available.commit) : undefined}
+      >
+        Review update
+      </Button>
+    </div>
+  );
 }
 
 /** A staff member asks an admin to install a plugin, or to turn one on. */
-function AskDialog({ subject, onClose, ask }: {
+function AskDialog({
+  subject,
+  onClose,
+  ask,
+}: {
   subject: { id: string | null; name: string } | null;
   onClose: () => void;
   ask: (input: { subject: string | null; note: string }) => Promise<void>;
@@ -578,7 +995,11 @@ function AskDialog({ subject, onClose, ask }: {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const sentHeading = useStepFocus(sent);
-  useEffect(() => { setNote(""); setError(""); setSent(false); }, [subject]);
+  useEffect(() => {
+    setNote("");
+    setError("");
+    setSent(false);
+  }, [subject]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!subject) return;
@@ -595,26 +1016,68 @@ function AskDialog({ subject, onClose, ask }: {
       setBusy(false);
     }
   }
-  return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-ask-title"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    {subject && sent ? <>
-      <h2 id="plugins-ask-title" ref={sentHeading} tabIndex={-1}>Request sent</h2>
-      <p role="status">Admins see your request on the Plugins page.</p>
-      <div className="plugins-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
-    </> : subject ? <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate>
-      <h2 id="plugins-ask-title">{subject.id ? `Ask an admin about ${subject.name}` : "Ask an admin for a plugin"}</h2>
-      <p>Admins see your request on the Plugins page. A new request from you about the same {subject.id ? "plugin" : "thing"} replaces this one.</p>
-      <label>What do you need?
-        <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={4}
-          placeholder={subject.id ? "For example: please turn it on so we can connect the rates dataset." : "For example: the repository of a plugin we want, and what it is for."} />
-      </label>
-      {error ? <InlineMessage tone="error" title="Not sent">{error}</InlineMessage> : null}
-      <div className="plugins-actions">
-        <Button disabled={busy} onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? "Sending" : "Send request"}</Button>
-      </div>
-    </form> : null}
-  </dialog>;
+  return (
+    <dialog
+      ref={dialog}
+      className="plugins-dialog"
+      aria-labelledby="plugins-ask-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      {subject && sent ? (
+        <>
+          <h2 id="plugins-ask-title" ref={sentHeading} tabIndex={-1}>
+            Request sent
+          </h2>
+          <p role="status">Admins see your request on the Plugins page.</p>
+          <div className="plugins-actions">
+            <Button variant="primary" onClick={onClose}>
+              Done
+            </Button>
+          </div>
+        </>
+      ) : subject ? (
+        <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate>
+          <h2 id="plugins-ask-title">
+            {subject.id ? `Ask an admin about ${subject.name}` : "Ask an admin for a plugin"}
+          </h2>
+          <p>
+            Admins see your request on the Plugins page. A new request from you about the same{" "}
+            {subject.id ? "plugin" : "thing"} replaces this one.
+          </p>
+          <label>
+            What do you need?
+            <Textarea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={500}
+              rows={4}
+              placeholder={
+                subject.id
+                  ? "For example: please turn it on so we can connect the rates dataset."
+                  : "For example: the repository of a plugin we want, and what it is for."
+              }
+            />
+          </label>
+          {error ? (
+            <InlineMessage tone="error" title="Not sent">
+              {error}
+            </InlineMessage>
+          ) : null}
+          <div className="plugins-actions">
+            <Button disabled={busy} onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? "Sending" : "Send request"}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </dialog>
+  );
 }
 
 /**
@@ -633,14 +1096,21 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     if (!admin) return undefined;
     let active = true;
     setLoadError(false);
-    api.requests().then((result) => {
-      if (!active) return;
-      // A read that began before a clear can show that row again; its Clear then answers that it was
-      // already cleared, and the next read drops it (coordinator ruling on #1213: accepted).
-      setList(result);
-      setCleared({});
-    }, () => { if (active) setLoadError(true); });
-    return () => { active = false; };
+    api.requests().then(
+      (result) => {
+        if (!active) return;
+        // A read that began before a clear can show that row again; its Clear then answers that it was
+        // already cleared, and the next read drops it (coordinator ruling on #1213: accepted).
+        setList(result);
+        setCleared({});
+      },
+      () => {
+        if (active) setLoadError(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [api, admin, revision, attempt]);
   async function dismiss({ id, requestedAt }: PluginRequest) {
     setBusy(id);
@@ -657,39 +1127,70 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     }
   }
   // A failed read shows even when an earlier read's rows stay on screen, so a missed request is never silent.
-  const failure = loadError ? <InlineMessage tone="error" title="Requests unavailable">
-    Boardwalk could not read the requests from staff. <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
-  </InlineMessage> : null;
+  const failure = loadError ? (
+    <InlineMessage tone="error" title="Requests unavailable">
+      Boardwalk could not read the requests from staff.{" "}
+      <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+    </InlineMessage>
+  ) : null;
   if (!admin) return null;
-  return <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
-    <h3 id="plugins-requests-title">Requests from staff</h3>
-    {list?.more ? <p className="plugins-muted">There are more than {list.requests.length} requests. The oldest show as you clear handled ones.</p> : null}
-    {!failure && !list?.requests.length ? <p className="plugins-muted">{list ? "None yet" : "Loading requests"}</p> : null}
-    <ul>
-      {list?.requests.map((request) => <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
-        <div>
-          <strong>{request.pluginName ?? "A new plugin"}</strong>
-          <span className="plugins-muted">{request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}</span>
-          <p>{request.note}</p>
-        </div>
-        {/* A cleared row stays in place with a badge, so the rows below it never move. */}
-        {cleared[request.id] ? <StatusBadge tone="neutral">Cleared</StatusBadge>
-          : <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>Clear</Button>}
-      </li>)}
-    </ul>
-    {error ? <InlineMessage tone="error" title="Not cleared">{error}</InlineMessage> : null}
-    {failure}
-  </Panel>;
+  return (
+    <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
+      <h3 id="plugins-requests-title">Requests from staff</h3>
+      {list?.more ? (
+        <p className="plugins-muted">
+          There are more than {list.requests.length} requests. The oldest show as you clear handled ones.
+        </p>
+      ) : null}
+      {!failure && !list?.requests.length ? (
+        <p className="plugins-muted">{list ? "None yet" : "Loading requests"}</p>
+      ) : null}
+      <ul>
+        {list?.requests.map((request) => (
+          <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
+            <div>
+              <strong>{request.pluginName ?? "A new plugin"}</strong>
+              <span className="plugins-muted">
+                {request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}
+              </span>
+              <p>{request.note}</p>
+            </div>
+            {/* A cleared row stays in place with a badge, so the rows below it never move. */}
+            {cleared[request.id] ? (
+              <StatusBadge tone="neutral">Cleared</StatusBadge>
+            ) : (
+              <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>
+                Clear
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {error ? (
+        <InlineMessage tone="error" title="Not cleared">
+          {error}
+        </InlineMessage>
+      ) : null}
+      {failure}
+    </Panel>
+  );
 }
 
 // ---- Datasets a connection can use ----
 
-interface DatasetsState { status: "loading" | "ready" | "error"; items: DatasetSummary[]; retry: () => void }
+interface DatasetsState {
+  status: "loading" | "ready" | "error";
+  items: DatasetSummary[];
+  retry: () => void;
+}
 
 /** Every approved dataset, page by page, with a retry when a page fails. */
 function useApprovedDatasets(getIdToken: () => Promise<string>, wanted: boolean): DatasetsState {
   const api = useMemo(() => datasetApi(getIdToken), [getIdToken]);
-  const [state, setState] = useState<{ status: DatasetsState["status"]; items: DatasetSummary[] }>({ status: "loading", items: [] });
+  const [state, setState] = useState<{ status: DatasetsState["status"]; items: DatasetSummary[] }>({
+    status: "loading",
+    items: [],
+  });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!wanted) return undefined;
@@ -709,28 +1210,46 @@ function useApprovedDatasets(getIdToken: () => Promise<string>, wanted: boolean)
         if (active) setState({ status: "error", items: [] });
       }
     })();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [api, wanted, attempt]);
   return { ...state, retry: () => setAttempt((value) => value + 1) };
 }
 
-function DatasetSelect({ datasets, value, onChange, disabled = false }: {
+function DatasetSelect({
+  datasets,
+  value,
+  onChange,
+  disabled = false,
+}: {
   datasets: DatasetsState;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  if (datasets.status === "error") return <InlineMessage tone="error" title="Datasets unavailable">
-    Boardwalk could not list the approved datasets. <Button onClick={datasets.retry}>Try again</Button>
-  </InlineMessage>;
+  if (datasets.status === "error")
+    return (
+      <InlineMessage tone="error" title="Datasets unavailable">
+        Boardwalk could not list the approved datasets. <Button onClick={datasets.retry}>Try again</Button>
+      </InlineMessage>
+    );
   const canChoose = datasets.status === "ready" && datasets.items.length > 0;
-  const firstOption = datasets.status === "loading" ? "Loading datasets" : canChoose ? "Choose a dataset" : "No approved datasets";
-  return <label>Boardwalk dataset
-    <Select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled || !canChoose}>
-      <option value="">{firstOption}</option>
-      {datasets.items.map((dataset) => <option key={dataset.id} value={dataset.id}>{dataset.title}</option>)}
-    </Select>
-  </label>;
+  const firstOption =
+    datasets.status === "loading" ? "Loading datasets" : canChoose ? "Choose a dataset" : "No approved datasets";
+  return (
+    <label>
+      Boardwalk dataset
+      <Select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled || !canChoose}>
+        <option value="">{firstOption}</option>
+        {datasets.items.map((dataset) => (
+          <option key={dataset.id} value={dataset.id}>
+            {dataset.title}
+          </option>
+        ))}
+      </Select>
+    </label>
+  );
 }
 
 // ---- Detail view ----
@@ -747,7 +1266,19 @@ interface DetailProps {
   refresh: () => void;
 }
 
-function ConnectionRow({ api, status, datasetKey, title, dataFigure, removed, connection, canAct, datasets, ask, refresh }: Omit<DetailProps, "admin" | "iconUrl" | "askAdmin"> & {
+function ConnectionRow({
+  api,
+  status,
+  datasetKey,
+  title,
+  dataFigure,
+  removed,
+  connection,
+  canAct,
+  datasets,
+  ask,
+  refresh,
+}: Omit<DetailProps, "admin" | "iconUrl" | "askAdmin"> & {
   datasetKey: string;
   title: string;
   dataFigure?: boolean;
@@ -759,21 +1290,27 @@ function ConnectionRow({ api, status, datasetKey, title, dataFigure, removed, co
   const [changing, setChanging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const datasetTitle = (id: string | undefined) => datasets.items.find((dataset) => dataset.id === id)?.title ?? id ?? "Unknown dataset";
+  const datasetTitle = (id: string | undefined) =>
+    datasets.items.find((dataset) => dataset.id === id)?.title ?? id ?? "Unknown dataset";
   const state = connection ? connectionState(connection) : "Not connected";
   const baseVersion = connection?.version ?? 0;
-  const connect = () => ask({
-    title: `${connection ? "Change the dataset for" : "Connect"} ${title}?`,
-    body: [`Feeds for ${title} will go to the Boardwalk dataset ${datasetTitle(datasetId)}.`,
-      "The next feed waits for a publisher to approve it. Later feeds publish on their own until someone pauses the connection."],
-    confirmLabel: connection ? "Confirm dataset" : "Connect", busyLabel: "Saving", reviseLabel: "Change dataset",
-    run: async () => {
-      await api.connect({ pluginId, datasetKey, datasetId, baseVersion });
-      setChanging(false);
-      setDatasetId("");
-      refresh();
-    },
-  });
+  const connect = () =>
+    ask({
+      title: `${connection ? "Change the dataset for" : "Connect"} ${title}?`,
+      body: [
+        `Feeds for ${title} will go to the Boardwalk dataset ${datasetTitle(datasetId)}.`,
+        "The next feed waits for a publisher to approve it. Later feeds publish on their own until someone pauses the connection.",
+      ],
+      confirmLabel: connection ? "Confirm dataset" : "Connect",
+      busyLabel: "Saving",
+      reviseLabel: "Change dataset",
+      run: async () => {
+        await api.connect({ pluginId, datasetKey, datasetId, baseVersion });
+        setChanging(false);
+        setDatasetId("");
+        refresh();
+      },
+    });
   // Pause takes effect at once and asks nothing, so its failure shows here, beside the connection.
   async function pause() {
     setBusy(true);
@@ -789,72 +1326,202 @@ function ConnectionRow({ api, status, datasetKey, title, dataFigure, removed, co
   }
   const canConnect = canAct && status.plugin.enabled && !removed;
   const figureDatasetId = dataFigure && connection?.lastGoodAt ? connection.config?.datasetId : undefined;
-  return <li className="plugins-connection">
-    <div className="plugins-connection-head">
-      <div className="plugins-connection-route">
-        <div><span className="plugins-muted">Plugin source</span><strong>{title}</strong></div>
-        <Icon name="arrow-right" />
-        <div><span className="plugins-muted">Boardwalk dataset</span>
-          {connection?.config?.datasetId
-            ? <Link to={datasetLibraryPath(connection.config.datasetId)}>{datasetTitle(connection.config.datasetId)}</Link>
-            : <strong>None yet</strong>}
+  return (
+    <li className="plugins-connection">
+      <div className="plugins-connection-head">
+        <div className="plugins-connection-route">
+          <div>
+            <span className="plugins-muted">Plugin source</span>
+            <strong>{title}</strong>
+          </div>
+          <Icon name="arrow-right" />
+          <div>
+            <span className="plugins-muted">Boardwalk dataset</span>
+            {connection?.config?.datasetId ? (
+              <Link to={datasetLibraryPath(connection.config.datasetId)}>
+                {datasetTitle(connection.config.datasetId)}
+              </Link>
+            ) : (
+              <strong>None yet</strong>
+            )}
+          </div>
         </div>
+        {canConnect && connection && !changing ? (
+          <Button onClick={() => setChanging(true)}>Change dataset</Button>
+        ) : null}
       </div>
-      {canConnect && connection && !changing ? <Button onClick={() => setChanging(true)}>Change dataset</Button> : null}
-    </div>
-    {connection?.paused && overviewState(status) !== "Paused" ? <p className="plugins-muted">Paused</p> : null}
-    {removed ? <p className="plugins-muted">
-      This version no longer offers this dataset.{state === "Paused" ? "" : " Pause the connection to free its place."}
-    </p> : null}
-    {connection ? <dl className="plugins-facts plugins-connection-facts">
-      <div><dt>Latest feed</dt><dd>{dateLabel(connection.pendingGeneratedAt ?? connection.lastSourceSuccessAt)}
-        {connection.pendingCommit ? <details className="plugins-disclosure">
-          <summary><Icon name="chevron-down" />Feed details</summary>
-          {connection.pendingPointCount !== null ? <p>{connection.pendingPointCount} data point{connection.pendingPointCount === 1 ? "" : "s"}</p> : null}
-          <span className="plugins-code">{connection.pendingCommit}</span>
-        </details> : null}
-      </dd></div>
-      <div><dt>Last checked</dt><dd>{dateLabel(connection.lastCheckAt)}</dd></div>
-      <div><dt>Last published</dt><dd>{dateLabel(connection.lastGoodAt)}</dd></div>
-    </dl> : null}
-    {connection?.lastHoldReason && state === "Held" ? <InlineMessage tone="warning" title="Held">
-      {connection.lastHoldReason}{connection.holdKind ? ` ${HOLD_KIND_HELP[connection.holdKind]}` : ""}
-    </InlineMessage> : null}
-    {connection?.feedFailure ? <InlineMessage tone="warning" title="Last feed failed">
-      {connection.feedFailure.reason} It stays until that feed or a newer one passes.
-    </InlineMessage> : null}
-    {error ? <InlineMessage tone="error" title="Not paused">{error}</InlineMessage> : null}
-    {canAct && !removed && (!connection || changing) ? <div className="plugins-connect">
-      <p>Choose an approved Boardwalk dataset that will show {title}. If you need one, create it in Datasets. Save the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to connect it.</p>
-      <Link className={buttonClassName("secondary")} to={datasetLibraryPath()} aria-label={`Open datasets for ${title}`}>Open datasets</Link>
-      <DatasetSelect datasets={datasets} value={datasetId} onChange={setDatasetId} disabled={!canConnect} />
-      <Button variant="primary" disabled={!canConnect || !datasetId} onClick={connect}>{connection ? "Change dataset" : "Connect"}</Button>
-      {changing ? <Button onClick={() => { setChanging(false); setDatasetId(""); }}>Cancel</Button> : null}
-    </div> : null}
-    {canAct && connection ? <div className="plugins-actions">
-      {figureDatasetId ? <Link className={buttonClassName("secondary")} to={contentPagesPath(figureDatasetId)} aria-label={`Place on a page for ${title}`}>
-        Place on a page
-      </Link> : null}
-      {awaitsApproval(connection) && !removed ? <Button variant="primary" onClick={() => ask({
-        title: `Approve the waiting feed for ${title}?`,
-        body: [`It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`],
-        confirmLabel: "Approve and publish", busyLabel: "Publishing",
-        run: async () => {
-          await api.connection({ action: "approve", pluginId, datasetKey, baseVersion, pendingDigest: connection.pendingDigest ?? "" });
-          refresh();
-        },
-      })}><Icon name="check" />Approve</Button> : null}
-      {connection.paused
-        ? !removed ? <Button onClick={() => ask({ title: `Resume ${title}?`, body: ["New feeds can publish again. A feed sent while it was paused waits for the next check."],
-          confirmLabel: "Resume", busyLabel: "Resuming",
-          run: async () => { await api.connection({ action: "resume", pluginId, datasetKey, baseVersion }); refresh(); } })}>
-          <Icon name="play" />Resume</Button> : null
-        : <Button disabled={busy} onClick={() => void pause()}><Icon name="pause" />{busy ? "Pausing" : "Pause"}</Button>}
-    </div> : null}
-  </li>;
+      {connection?.paused && overviewState(status) !== "Paused" ? <p className="plugins-muted">Paused</p> : null}
+      {removed ? (
+        <p className="plugins-muted">
+          This version no longer offers this dataset.
+          {state === "Paused" ? "" : " Pause the connection to free its place."}
+        </p>
+      ) : null}
+      {connection ? (
+        <dl className="plugins-facts plugins-connection-facts">
+          <div>
+            <dt>Latest feed</dt>
+            <dd>
+              {dateLabel(connection.pendingGeneratedAt ?? connection.lastSourceSuccessAt)}
+              {connection.pendingCommit ? (
+                <details className="plugins-disclosure">
+                  <summary>
+                    <Icon name="chevron-down" />
+                    Feed details
+                  </summary>
+                  {connection.pendingPointCount !== null ? (
+                    <p>
+                      {connection.pendingPointCount} data point{connection.pendingPointCount === 1 ? "" : "s"}
+                    </p>
+                  ) : null}
+                  <span className="plugins-code">{connection.pendingCommit}</span>
+                </details>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt>Last checked</dt>
+            <dd>{dateLabel(connection.lastCheckAt)}</dd>
+          </div>
+          <div>
+            <dt>Last published</dt>
+            <dd>{dateLabel(connection.lastGoodAt)}</dd>
+          </div>
+        </dl>
+      ) : null}
+      {connection?.lastHoldReason && state === "Held" ? (
+        <InlineMessage tone="warning" title="Held">
+          {connection.lastHoldReason}
+          {connection.holdKind ? ` ${HOLD_KIND_HELP[connection.holdKind]}` : ""}
+        </InlineMessage>
+      ) : null}
+      {connection?.feedFailure ? (
+        <InlineMessage tone="warning" title="Last feed failed">
+          {connection.feedFailure.reason} It stays until that feed or a newer one passes.
+        </InlineMessage>
+      ) : null}
+      {error ? (
+        <InlineMessage tone="error" title="Not paused">
+          {error}
+        </InlineMessage>
+      ) : null}
+      {canAct && !removed && (!connection || changing) ? (
+        <div className="plugins-connect">
+          <p>
+            Choose an approved Boardwalk dataset that will show {title}. If you need one, create it in Datasets. Save
+            the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to
+            connect it.
+          </p>
+          <Link
+            className={buttonClassName("secondary")}
+            to={datasetLibraryPath()}
+            aria-label={`Open datasets for ${title}`}
+          >
+            Open datasets
+          </Link>
+          <DatasetSelect datasets={datasets} value={datasetId} onChange={setDatasetId} disabled={!canConnect} />
+          <Button variant="primary" disabled={!canConnect || !datasetId} onClick={connect}>
+            {connection ? "Change dataset" : "Connect"}
+          </Button>
+          {changing ? (
+            <Button
+              onClick={() => {
+                setChanging(false);
+                setDatasetId("");
+              }}
+            >
+              Cancel
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {canAct && connection ? (
+        <div className="plugins-actions">
+          {figureDatasetId ? (
+            <Link
+              className={buttonClassName("secondary")}
+              to={contentPagesPath(figureDatasetId)}
+              aria-label={`Place on a page for ${title}`}
+            >
+              Place on a page
+            </Link>
+          ) : null}
+          {awaitsApproval(connection) && !removed ? (
+            <Button
+              variant="primary"
+              onClick={() =>
+                ask({
+                  title: `Approve the waiting feed for ${title}?`,
+                  body: [
+                    `It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`,
+                  ],
+                  confirmLabel: "Approve and publish",
+                  busyLabel: "Publishing",
+                  run: async () => {
+                    await api.connection({
+                      action: "approve",
+                      pluginId,
+                      datasetKey,
+                      baseVersion,
+                      pendingDigest: connection.pendingDigest ?? "",
+                    });
+                    refresh();
+                  },
+                })
+              }
+            >
+              <Icon name="check" />
+              Approve
+            </Button>
+          ) : null}
+          {connection.paused ? (
+            !removed ? (
+              <Button
+                onClick={() =>
+                  ask({
+                    title: `Resume ${title}?`,
+                    body: ["New feeds can publish again. A feed sent while it was paused waits for the next check."],
+                    confirmLabel: "Resume",
+                    busyLabel: "Resuming",
+                    run: async () => {
+                      await api.connection({ action: "resume", pluginId, datasetKey, baseVersion });
+                      refresh();
+                    },
+                  })
+                }
+              >
+                <Icon name="play" />
+                Resume
+              </Button>
+            ) : null
+          ) : (
+            <Button disabled={busy} onClick={() => void pause()}>
+              <Icon name="pause" />
+              {busy ? "Pausing" : "Pause"}
+            </Button>
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
 }
 
-function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets, ask, refresh, headingRef, refreshing, checkForUpdates, update, reviewUpdate }: DetailProps & {
+function PluginDetail({
+  api,
+  askAdmin,
+  status,
+  iconUrl,
+  admin,
+  canAct,
+  datasets,
+  ask,
+  refresh,
+  headingRef,
+  refreshing,
+  checkForUpdates,
+  update,
+  reviewUpdate,
+}: DetailProps & {
   headingRef: RefObject<HTMLHeadingElement>;
   refreshing: boolean;
   /** Reads the status again and, for settings managers, checks GitHub for a newer release. */
@@ -876,87 +1543,175 @@ function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets,
     ask({
       title: `${action} ${plugin.name}?`,
       body: enabled
-        ? ["Boardwalk starts taking feeds for its connected datasets. The first feed of each connection still waits for a publisher's approval."]
-        : ["Boardwalk stops taking its feeds at once. Its published data stays on the site.", "Turning it on again does not replay feeds sent while it was off."],
+        ? [
+            "Boardwalk starts taking feeds for its connected datasets. The first feed of each connection still waits for a publisher's approval.",
+          ]
+        : [
+            "Boardwalk stops taking its feeds at once. Its published data stays on the site.",
+            "Turning it on again does not replay feeds sent while it was off.",
+          ],
       confirmLabel: action,
       busyLabel: enabled ? "Turning on" : "Turning off",
-      run: async () => { await api.setEnabled({ pluginId: plugin.id, enabled, baseVersion: plugin.version }); refresh(); },
+      run: async () => {
+        await api.setEnabled({ pluginId: plugin.id, enabled, baseVersion: plugin.version });
+        refresh();
+      },
     });
   }
-  return <article className="plugins-detail" aria-labelledby="plugin-detail-title">
-    <Link className="plugins-back" to={pluginsPath()}><Icon name="arrow-left" />All plugins</Link>
-    <Panel className="plugins-detail-head">
-      <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="detail" />
-      <div className="plugins-detail-title">
-        <h2 id="plugin-detail-title" ref={headingRef} tabIndex={-1}>{plugin.name}</h2>
-        <p className="plugins-detail-summary">{manifest.description}</p>
-        <a href={`https://github.com/${plugin.repository}`} target="_blank" rel="noreferrer">
-          {plugin.repository}<Icon name="external-link" /><span className="sr-only"> (opens GitHub)</span>
-        </a>
+  return (
+    <article className="plugins-detail" aria-labelledby="plugin-detail-title">
+      <Link className="plugins-back" to={pluginsPath()}>
+        <Icon name="arrow-left" />
+        All plugins
+      </Link>
+      <Panel className="plugins-detail-head">
+        <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="detail" />
+        <div className="plugins-detail-title">
+          <h2 id="plugin-detail-title" ref={headingRef} tabIndex={-1}>
+            {plugin.name}
+          </h2>
+          <p className="plugins-detail-summary">{manifest.description}</p>
+          <a href={`https://github.com/${plugin.repository}`} target="_blank" rel="noreferrer">
+            {plugin.repository}
+            <Icon name="external-link" />
+            <span className="sr-only"> (opens GitHub)</span>
+          </a>
+        </div>
+        <div className="plugins-detail-switch">
+          {admin ? (
+            <Button role="switch" aria-checked={plugin.enabled} aria-label="Plugin enabled" onClick={togglePlugin}>
+              <span className="plugins-switch-track" aria-hidden="true" />
+              {plugin.enabled ? "On" : "Off"}
+            </Button>
+          ) : (
+            <Button onClick={() => askAdmin({ id: plugin.id, name: plugin.name })}>Ask an admin</Button>
+          )}
+        </div>
+      </Panel>
+      <div className="plugins-status-strip" role="status">
+        <Icon name={PLUGIN_STATES[state].icon} />
+        <p>
+          {state !== "On" && (state !== "Off" || !admin) ? <strong>{state}. </strong> : null}
+          {(!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail}
+        </p>
       </div>
-      <div className="plugins-detail-switch">
-        {admin ? <Button role="switch" aria-checked={plugin.enabled} aria-label="Plugin enabled" onClick={togglePlugin}>
-          <span className="plugins-switch-track" aria-hidden="true" />{plugin.enabled ? "On" : "Off"}
-        </Button> : <Button onClick={() => askAdmin({ id: plugin.id, name: plugin.name })}>Ask an admin</Button>}
+      <div className="plugins-detail-body">
+        <div className="plugins-detail-main">
+          <Panel className="plugins-section">
+            <h3>Data connections</h3>
+            {offered.length + removed.length === 0 ? (
+              <p className="plugins-muted">This plugin has no datasets to connect.</p>
+            ) : (
+              <ul className="plugins-connections">
+                {offered.map((dataset) => (
+                  <ConnectionRow
+                    key={dataset.key}
+                    api={api}
+                    status={status}
+                    datasetKey={dataset.key}
+                    title={dataset.title}
+                    dataFigure={dataset.kind === "dataset-release"}
+                    removed={false}
+                    connection={connections.find((connection) => connection.datasetKey === dataset.key)}
+                    canAct={canAct}
+                    datasets={datasets}
+                    ask={ask}
+                    refresh={refresh}
+                  />
+                ))}
+                {removed.map((connection) => (
+                  <ConnectionRow
+                    key={connection.datasetKey}
+                    api={api}
+                    status={status}
+                    datasetKey={connection.datasetKey}
+                    title={connection.datasetKey}
+                    removed
+                    connection={connection}
+                    canAct={canAct}
+                    datasets={datasets}
+                    ask={ask}
+                    refresh={refresh}
+                  />
+                ))}
+              </ul>
+            )}
+          </Panel>
+          <PluginActivity status={status} />
+        </div>
+        <aside className="plugins-detail-side">
+          <Panel className="plugins-section">
+            <h3>Publishing</h3>
+            <p>
+              A publisher approves the first feed. Later feeds publish automatically until a publisher pauses the
+              connection.
+            </p>
+          </Panel>
+          <Panel className="plugins-section">
+            <h3>Access</h3>
+            <p>The verified GitHub workflow in this repository sends its feeds.</p>
+            {manifest.permissions.length ? (
+              <ul className="plugins-permissions">
+                {manifest.permissions.map((permission) => (
+                  <li key={permission}>{PERMISSION_WORDS[permission]}</li>
+                ))}
+              </ul>
+            ) : null}
+            {manifest.permissions.includes("screens") ? (
+              <p>Screens seen by {audienceLabel(plugin.screenAudience)}.</p>
+            ) : null}
+          </Panel>
+          <Panel className="plugins-section">
+            <h3>Software</h3>
+            <p>Version {manifest.version}</p>
+            {update ? <UpdateSlot check={update} review={reviewUpdate} /> : null}
+            <Button variant="ghost" disabled={refreshing} aria-busy={refreshing} onClick={checkForUpdates}>
+              <Icon name="refresh" />
+              {admin ? "Check for updates" : "Refresh status"}
+            </Button>
+            <details className="plugins-disclosure">
+              <summary>
+                <Icon name="chevron-down" />
+                Technical details
+              </summary>
+              <dl className="plugins-facts plugins-facts-stacked">
+                <div>
+                  <dt>Commit</dt>
+                  <dd className="plugins-code">
+                    <a
+                      href={`https://github.com/${plugin.repository}/commit/${activeVersion.commit}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {activeVersion.commit}
+                      <Icon name="external-link" />
+                      <span className="sr-only"> (opens GitHub)</span>
+                    </a>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Manifest digest</dt>
+                  <dd className="plugins-code">{activeVersion.manifestDigest}</dd>
+                </div>
+                {Object.entries(activeVersion.schemaDigests).map(([key, digest]) => (
+                  <div key={key}>
+                    <dt>Schema digest for {key}</dt>
+                    <dd className="plugins-code">{digest}</dd>
+                  </div>
+                ))}
+                {activeVersion.iconDigest ? (
+                  <div>
+                    <dt>Icon digest</dt>
+                    <dd className="plugins-code">{activeVersion.iconDigest}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </details>
+          </Panel>
+        </aside>
       </div>
-    </Panel>
-    <div className="plugins-status-strip" role="status">
-      <Icon name={PLUGIN_STATES[state].icon} />
-      <p>{state !== "On" && (state !== "Off" || !admin) ? <strong>{state}. </strong> : null}{(!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail}</p>
-    </div>
-    <div className="plugins-detail-body">
-      <div className="plugins-detail-main">
-        <Panel className="plugins-section">
-          <h3>Data connections</h3>
-          {offered.length + removed.length === 0 ? <p className="plugins-muted">This plugin has no datasets to connect.</p> : <ul className="plugins-connections">
-            {offered.map((dataset) => <ConnectionRow key={dataset.key} api={api} status={status} datasetKey={dataset.key} title={dataset.title} dataFigure={dataset.kind === "dataset-release"} removed={false}
-              connection={connections.find((connection) => connection.datasetKey === dataset.key)}
-              canAct={canAct} datasets={datasets} ask={ask} refresh={refresh} />)}
-            {removed.map((connection) => <ConnectionRow key={connection.datasetKey} api={api} status={status} datasetKey={connection.datasetKey}
-              title={connection.datasetKey} removed connection={connection}
-              canAct={canAct} datasets={datasets} ask={ask} refresh={refresh} />)}
-          </ul>}
-        </Panel>
-        <PluginActivity status={status} />
-      </div>
-      <aside className="plugins-detail-side">
-        <Panel className="plugins-section">
-          <h3>Publishing</h3>
-          <p>A publisher approves the first feed. Later feeds publish automatically until a publisher pauses the connection.</p>
-        </Panel>
-        <Panel className="plugins-section">
-          <h3>Access</h3>
-          <p>The verified GitHub workflow in this repository sends its feeds.</p>
-          {manifest.permissions.length ? <ul className="plugins-permissions">
-            {manifest.permissions.map((permission) => <li key={permission}>{PERMISSION_WORDS[permission]}</li>)}
-          </ul> : null}
-          {manifest.permissions.includes("screens") ? <p>Screens seen by {audienceLabel(plugin.screenAudience)}.</p> : null}
-        </Panel>
-        <Panel className="plugins-section">
-          <h3>Software</h3>
-          <p>Version {manifest.version}</p>
-          {update ? <UpdateSlot check={update} review={reviewUpdate} /> : null}
-          <Button variant="ghost" disabled={refreshing} aria-busy={refreshing} onClick={checkForUpdates}>
-            <Icon name="refresh" />{admin ? "Check for updates" : "Refresh status"}
-          </Button>
-          <details className="plugins-disclosure">
-            <summary><Icon name="chevron-down" />Technical details</summary>
-            <dl className="plugins-facts plugins-facts-stacked">
-              <div><dt>Commit</dt><dd className="plugins-code">
-                <a href={`https://github.com/${plugin.repository}/commit/${activeVersion.commit}`} target="_blank" rel="noreferrer">
-                  {activeVersion.commit}<Icon name="external-link" /><span className="sr-only"> (opens GitHub)</span>
-                </a>
-              </dd></div>
-              <div><dt>Manifest digest</dt><dd className="plugins-code">{activeVersion.manifestDigest}</dd></div>
-              {Object.entries(activeVersion.schemaDigests).map(([key, digest]) =>
-                <div key={key}><dt>Schema digest for {key}</dt><dd className="plugins-code">{digest}</dd></div>)}
-              {activeVersion.iconDigest ? <div><dt>Icon digest</dt><dd className="plugins-code">{activeVersion.iconDigest}</dd></div> : null}
-            </dl>
-          </details>
-        </Panel>
-      </aside>
-    </div>
-  </article>;
+    </article>
+  );
 }
 
 // ---- Library ----
@@ -965,75 +1720,144 @@ const PLUGIN_STEPS: { icon: "download" | "check" | "link" | "eye"; title: string
   { icon: "download", title: "Install", text: "An admin pastes the GitHub link, reviews the plugin and installs it." },
   { icon: "check", title: "Turn on", text: "A plugin starts off. An admin turns it on when it is ready to send data." },
   { icon: "link", title: "Connect", text: "A publisher points each plugin dataset at a Boardwalk dataset." },
-  { icon: "eye", title: "Approve", text: "The first feed waits for a publisher's approval. Later feeds publish on their own until someone pauses them." },
+  {
+    icon: "eye",
+    title: "Approve",
+    text: "The first feed waits for a publisher's approval. Later feeds publish on their own until someone pauses them.",
+  },
 ];
 
 function HowPluginsWork({ admin }: { admin: boolean }) {
-  return <details className="plugins-steps plugins-disclosure">
-    <summary><Icon name="chevron-down" />How plugins work</summary>
-    <ol>
-      {PLUGIN_STEPS.map((step) => <li key={step.title}>
-        <span className="plugins-step-icon" aria-hidden="true"><Icon name={step.icon} /></span>
-        <span><strong>{step.title}</strong><span className="plugins-muted">{step.text}</span></span>
-      </li>)}
-    </ol>
-    <p><a href="https://github.com/CenterCoopMedia/boardwalk-plugin-template" target="_blank" rel="noreferrer"
-      aria-label="Boardwalk data plugin template on GitHub (opens in a new tab)">
-      Boardwalk data plugin template on GitHub
-    </a></p>
-    {!admin ? <p className="plugins-muted">Only admins install plugins and turn them on or off.</p> : null}
-  </details>;
+  return (
+    <details className="plugins-steps plugins-disclosure">
+      <summary>
+        <Icon name="chevron-down" />
+        How plugins work
+      </summary>
+      <ol>
+        {PLUGIN_STEPS.map((step) => (
+          <li key={step.title}>
+            <span className="plugins-step-icon" aria-hidden="true">
+              <Icon name={step.icon} />
+            </span>
+            <span>
+              <strong>{step.title}</strong>
+              <span className="plugins-muted">{step.text}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p>
+        <a
+          href="https://github.com/CenterCoopMedia/boardwalk-plugin-template"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Boardwalk data plugin template on GitHub (opens in a new tab)"
+        >
+          Boardwalk data plugin template on GitHub
+        </a>
+      </p>
+      {!admin ? <p className="plugins-muted">Only admins install plugins and turn them on or off.</p> : null}
+    </details>
+  );
 }
 
 /** A failed plugin read and its retry, or nothing. */
 function readFailure(error: string, retry: () => void) {
-  return error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={retry}>Try again</Button></InlineMessage> : null;
+  return error ? (
+    <InlineMessage tone="error" title="Plugins unavailable">
+      {error} <Button onClick={retry}>Try again</Button>
+    </InlineMessage>
+  ) : null;
 }
 
 /** Admins install; other staff ask an admin. */
 function LibraryAction({ admin, install, ask }: { admin: boolean; install: () => void; ask: () => void }) {
-  return admin ? <Button variant="primary" onClick={install}><Icon name="plus" />Install a plugin</Button>
-    : <Button onClick={ask}>Ask an admin for a plugin</Button>;
+  return admin ? (
+    <Button variant="primary" onClick={install}>
+      <Icon name="plus" />
+      Install a plugin
+    </Button>
+  ) : (
+    <Button onClick={ask}>Ask an admin for a plugin</Button>
+  );
 }
 
 function PluginActivity({ status }: { status: PluginStatus }) {
-  const events = status.activity?.length ? status.activity : [{ id: "installed", label: "Installed", at: status.plugin.installedAt }];
-  return <Panel className="plugins-section">
-    <h3>Recent activity</h3>
-    {events.length ? <ol className="plugins-activity">
-      {events.map(event => <li key={event.id}>
-        <span>{event.label}</span><time dateTime={event.at}>{dateLabel(event.at)}</time>
-      </li>)}
-    </ol> : <p className="plugins-muted">None yet</p>}
-  </Panel>;
+  const events = status.activity?.length
+    ? status.activity
+    : [{ id: "installed", label: "Installed", at: status.plugin.installedAt }];
+  return (
+    <Panel className="plugins-section">
+      <h3>Recent activity</h3>
+      {events.length ? (
+        <ol className="plugins-activity">
+          {events.map((event) => (
+            <li key={event.id}>
+              <span>{event.label}</span>
+              <time dateTime={event.at}>{dateLabel(event.at)}</time>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="plugins-muted">None yet</p>
+      )}
+    </Panel>
+  );
 }
 
-function PluginCard({ status, iconUrl, datasets }: { status: PluginStatus; iconUrl: string | null | undefined; datasets: DatasetSummary[] }) {
+function PluginCard({
+  status,
+  iconUrl,
+  datasets,
+}: {
+  status: PluginStatus;
+  iconUrl: string | null | undefined;
+  datasets: DatasetSummary[];
+}) {
   const { plugin, activeVersion, connections } = status;
   const state = overviewState(status);
-  const lastPublished = latestDate(connections.map(connection => connection.lastGoodAt));
-  const names = connections.map(connection => datasets.find(dataset => dataset.id === connection.config?.datasetId)?.title ??
-    activeVersion.manifest.datasets.find(dataset => dataset.key === connection.datasetKey)?.title ?? connection.datasetKey);
-  return <li>
-    <Link className="plugins-card" data-plugin-id={plugin.id} to={`${pluginsPath()}?plugin=${encodeURIComponent(plugin.id)}`}>
-      <span className="plugins-card-identity">
-        <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="card" />
-        <span className="plugins-card-text">
-          <span className="plugins-card-name">{plugin.name}</span>
-          <span className="plugins-card-summary plugins-muted">{activeVersion.manifest.summary ?? activeVersion.manifest.description}</span>
+  const lastPublished = latestDate(connections.map((connection) => connection.lastGoodAt));
+  const names = connections.map(
+    (connection) =>
+      datasets.find((dataset) => dataset.id === connection.config?.datasetId)?.title ??
+      activeVersion.manifest.datasets.find((dataset) => dataset.key === connection.datasetKey)?.title ??
+      connection.datasetKey,
+  );
+  return (
+    <li>
+      <Link
+        className="plugins-card"
+        data-plugin-id={plugin.id}
+        to={`${pluginsPath()}?plugin=${encodeURIComponent(plugin.id)}`}
+      >
+        <span className="plugins-card-identity">
+          <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="card" />
+          <span className="plugins-card-text">
+            <span className="plugins-card-name">{plugin.name}</span>
+            <span className="plugins-card-summary plugins-muted">
+              {activeVersion.manifest.summary ?? activeVersion.manifest.description}
+            </span>
+          </span>
         </span>
-      </span>
-      <span className="plugins-card-field"><span className="plugins-card-label">State</span>
-        <StatusBadge tone={PLUGIN_STATES[state].tone} presentation="inline">{state}</StatusBadge>
-      </span>
-      <span className="plugins-card-field"><span className="plugins-card-label">Connections</span>
-        <strong>{connections.length}</strong><span className="plugins-card-summary plugins-muted">{names.join(", ") || "None yet"}</span>
-      </span>
-      <span className="plugins-card-field"><span className="plugins-card-label">Last published</span>
-        <span>{dateLabel(lastPublished)}</span>
-      </span>
-    </Link>
-  </li>;
+        <span className="plugins-card-field">
+          <span className="plugins-card-label">State</span>
+          <StatusBadge tone={PLUGIN_STATES[state].tone} presentation="inline">
+            {state}
+          </StatusBadge>
+        </span>
+        <span className="plugins-card-field">
+          <span className="plugins-card-label">Connections</span>
+          <strong>{connections.length}</strong>
+          <span className="plugins-card-summary plugins-muted">{names.join(", ") || "None yet"}</span>
+        </span>
+        <span className="plugins-card-field">
+          <span className="plugins-card-label">Last published</span>
+          <span>{dateLabel(lastPublished)}</span>
+        </span>
+      </Link>
+    </li>
+  );
 }
 
 /** The page body. The route passes the signed-in account's token; the gallery passes a fixture. */
@@ -1068,19 +1892,29 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   // The GitHub update check runs on open and on Check for updates only, not after every action on the plugin.
   const [updateAttempt, setUpdateAttempt] = useState(0);
   const updateCheck = useUpdateCheck(api, selectedId, admin, updateAttempt);
-  const checkForUpdates = useCallback(() => { refreshDetail(); setUpdateAttempt((value) => value + 1); }, [refreshDetail]);
+  const checkForUpdates = useCallback(() => {
+    refreshDetail();
+    setUpdateAttempt((value) => value + 1);
+  }, [refreshDetail]);
   const [updating, setUpdating] = useState<UpdateTarget | null>(null);
   const focusAfterUpdate = useRef(false);
 
   useEffect(() => {
     let active = true;
     setError("");
-    api.list(null).then((page) => {
-      if (!active) return;
-      setPlugins(page.plugins);
-      setNextCursor(page.nextCursor);
-    }, (cause) => { if (active) setError(errorText(cause)); });
-    return () => { active = false; };
+    api.list(null).then(
+      (page) => {
+        if (!active) return;
+        setPlugins(page.plugins);
+        setNextCursor(page.nextCursor);
+      },
+      (cause) => {
+        if (active) setError(errorText(cause));
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [api, revision]);
   async function loadMore() {
     if (!nextCursor) return;
@@ -1096,20 +1930,40 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     }
   }
   useEffect(() => {
-    if (!selectedId) { setDetail(null); return undefined; }
+    if (!selectedId) {
+      setDetail(null);
+      return undefined;
+    }
     let active = true;
     setRefreshing(true);
-    api.status(selectedId).then((status) => {
-      if (!active) return;
-      setDetail(status);
-      setPlugins((current) => current?.map((item) => item.plugin.id === status.plugin.id ? status : item) ?? current);
-    }, (cause) => { if (active) setError(errorText(cause)); })
-      .finally(() => { if (active) setRefreshing(false); });
-    return () => { active = false; };
+    api
+      .status(selectedId)
+      .then(
+        (status) => {
+          if (!active) return;
+          setDetail(status);
+          setPlugins(
+            (current) => current?.map((item) => (item.plugin.id === status.plugin.id ? status : item)) ?? current,
+          );
+        },
+        (cause) => {
+          if (active) setError(errorText(cause));
+        },
+      )
+      .finally(() => {
+        if (active) setRefreshing(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [api, selectedId, detailRevision]);
   // The loaded entry shows at once while the fresh read runs, so opening a plugin never flashes a loading state.
-  const selected = (detail?.plugin.id === selectedId ? detail : plugins?.find((item) => item.plugin.id === selectedId)) ?? null;
-  const iconFor = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]));
+  const selected =
+    (detail?.plugin.id === selectedId ? detail : plugins?.find((item) => item.plugin.id === selectedId)) ?? null;
+  const iconFor = usePluginIcons(
+    api,
+    useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]),
+  );
   // Opening a plugin and going back change only the query, so the shell does not move focus: the
   // detail heading takes it on open, and the card of the plugin left takes it on return.
   const selectedReady = Boolean(selected);
@@ -1120,15 +1974,24 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     } else if (!selectedId && lastOpened.current && plugins) {
       const left = lastOpened.current;
       lastOpened.current = null;
-      const card = [...(libraryRef.current?.querySelectorAll<HTMLElement>("[data-plugin-id]") ?? [])].find((item) => item.dataset.pluginId === left);
+      const card = [...(libraryRef.current?.querySelectorAll<HTMLElement>("[data-plugin-id]") ?? [])].find(
+        (item) => item.dataset.pluginId === left,
+      );
       // A refresh reloads only the first page, so the card may be gone; the library heading takes focus then.
       (card ?? libraryHeadingRef.current)?.focus();
     }
   }, [selectedId, selectedReady, plugins]);
   const datasets = useApprovedDatasets(getIdToken, canAct);
-  const lastFeed = latestDate(plugins?.flatMap(item => item.connections.map(connection => connection.lastSourceSuccessAt)) ?? []);
+  const lastFeed = latestDate(
+    plugins?.flatMap((item) => item.connections.map((connection) => connection.lastSourceSuccessAt)) ?? [],
+  );
 
-  async function install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }) {
+  async function install(input: {
+    repository: string;
+    repositoryId: number;
+    commit: string;
+    screenAudience: AccessTier;
+  }) {
     const plugin = await api.install(input);
     setSearchParams({ plugin: plugin.id });
     refresh();
@@ -1158,47 +2021,124 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
 
   // A failed read shows where the loading indicator was, or after what is already on screen, so
   // nothing on the page moves down when it appears.
-  const failure = readFailure(error, () => { setError(""); refresh(); refreshDetail(); });
+  const failure = readFailure(error, () => {
+    setError("");
+    refresh();
+    refreshDetail();
+  });
 
-  return <div className="plugins-page">
-    {selectedId ? selected
-      ? <><PluginDetail api={api} askAdmin={setAsking} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
-        datasets={datasets} ask={setConfirmation} refresh={refreshDetail}
-        headingRef={headingRef} refreshing={refreshing} checkForUpdates={checkForUpdates} update={admin ? updateCheck : null}
-        reviewUpdate={(release, commit) => setUpdating({ pluginId: selected.plugin.id, name: selected.plugin.name, release, commit })} />{failure}</>
-      : failure ?? <LoadingIndicator label="Loading the plugin" />
-      : <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
-        <div className="plugins-library-head">
-          <div>
-            <h2 className="sr-only" id="plugins-library-title" ref={libraryHeadingRef} tabIndex={-1}>Plugins</h2>
-            <p className="plugins-summary">{plugins ? `${plugins.length}${nextCursor ? "+" : ""} installed · ${plugins.filter(item => item.plugin.enabled).length} on · Last feed ${dateLabel(lastFeed)}` : "Loading plugin totals"}</p>
+  return (
+    <div className="plugins-page">
+      {selectedId ? (
+        selected ? (
+          <>
+            <PluginDetail
+              api={api}
+              askAdmin={setAsking}
+              status={selected}
+              iconUrl={iconFor(selected)}
+              admin={admin}
+              canAct={canAct}
+              datasets={datasets}
+              ask={setConfirmation}
+              refresh={refreshDetail}
+              headingRef={headingRef}
+              refreshing={refreshing}
+              checkForUpdates={checkForUpdates}
+              update={admin ? updateCheck : null}
+              reviewUpdate={(release, commit) =>
+                setUpdating({ pluginId: selected.plugin.id, name: selected.plugin.name, release, commit })
+              }
+            />
+            {failure}
+          </>
+        ) : (
+          (failure ?? <LoadingIndicator label="Loading the plugin" />)
+        )
+      ) : (
+        <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
+          <div className="plugins-library-head">
+            <div>
+              <h2 className="sr-only" id="plugins-library-title" ref={libraryHeadingRef} tabIndex={-1}>
+                Plugins
+              </h2>
+              <p className="plugins-summary">
+                {plugins
+                  ? `${plugins.length}${nextCursor ? "+" : ""} installed · ${plugins.filter((item) => item.plugin.enabled).length} on · Last feed ${dateLabel(lastFeed)}`
+                  : "Loading plugin totals"}
+              </p>
+            </div>
+            <LibraryAction
+              admin={admin}
+              install={() => setInstalling(true)}
+              ask={() => setAsking({ id: null, name: "" })}
+            />
           </div>
-          <LibraryAction admin={admin} install={() => setInstalling(true)} ask={() => setAsking({ id: null, name: "" })} />
-        </div>
-        {plugins ? null : failure ?? <LoadingIndicator label="Loading plugins" />}
-        {plugins && plugins.length === 0 ? <EmptyState title="No plugins installed"
-          description={admin ? "Install a plugin from its GitHub repository." : "An admin installs plugins. Use Ask an admin for a plugin to request one."} /> : null}
-        {plugins?.length ? <div className="plugins-table">
-          <div className="plugins-table-head" aria-hidden="true"><span>Plugin</span><span>State</span><span>Connections</span><span>Last published</span></div>
-          <ul className="plugins-grid" aria-label="Installed plugins">
-            {plugins.map((status) => <PluginCard key={status.plugin.id} status={status} iconUrl={iconFor(status)} datasets={datasets.items} />)}
-          </ul>
-        </div> : null}
-        {nextCursor ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading more plugins" : "Show more plugins"}</Button> : null}
-        {plugins ? failure : null}
-        {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
-        {plugins ? <HowPluginsWork admin={admin} /> : null}
-      </section>}
-    <InstallDialog open={installing} onClose={() => setInstalling(false)} reviewInstall={api.reviewInstall} install={install} />
-    <UpdateDialog target={updating} onClose={closeUpdate} reviewUpdate={api.reviewUpdate} startUpdateBuild={api.startUpdateBuild} applyUpdate={applyUpdate} />
-    <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />
-    <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
-  </div>;
+          {plugins ? null : (failure ?? <LoadingIndicator label="Loading plugins" />)}
+          {plugins && plugins.length === 0 ? (
+            <EmptyState
+              title="No plugins installed"
+              description={
+                admin
+                  ? "Install a plugin from its GitHub repository."
+                  : "An admin installs plugins. Use Ask an admin for a plugin to request one."
+              }
+            />
+          ) : null}
+          {plugins?.length ? (
+            <div className="plugins-table">
+              <div className="plugins-table-head" aria-hidden="true">
+                <span>Plugin</span>
+                <span>State</span>
+                <span>Connections</span>
+                <span>Last published</span>
+              </div>
+              <ul className="plugins-grid" aria-label="Installed plugins">
+                {plugins.map((status) => (
+                  <PluginCard
+                    key={status.plugin.id}
+                    status={status}
+                    iconUrl={iconFor(status)}
+                    datasets={datasets.items}
+                  />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {nextCursor ? (
+            <Button disabled={loadingMore} onClick={() => void loadMore()}>
+              {loadingMore ? "Loading more plugins" : "Show more plugins"}
+            </Button>
+          ) : null}
+          {plugins ? failure : null}
+          {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
+          {plugins ? <HowPluginsWork admin={admin} /> : null}
+        </section>
+      )}
+      <InstallDialog
+        open={installing}
+        onClose={() => setInstalling(false)}
+        reviewInstall={api.reviewInstall}
+        install={install}
+      />
+      <UpdateDialog
+        target={updating}
+        onClose={closeUpdate}
+        reviewUpdate={api.reviewUpdate}
+        startUpdateBuild={api.startUpdateBuild}
+        applyUpdate={applyUpdate}
+      />
+      <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />
+      <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
+    </div>
+  );
 }
 
 export function PluginsRoute() {
   const { getIdToken } = useAuth();
-  return <RequireCapability allowed={canApproveDatasets} notice="Plugins are not available for your account.">
-    <PluginsSurface getIdToken={getIdToken} />
-  </RequireCapability>;
+  return (
+    <RequireCapability allowed={canApproveDatasets} notice="Plugins are not available for your account.">
+      <PluginsSurface getIdToken={getIdToken} />
+    </RequireCapability>
+  );
 }

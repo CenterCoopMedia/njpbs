@@ -75,9 +75,7 @@ function embeddedShotUrl(id: string): string {
 
 export function EmbeddedSpecimen({ shot }: { shot: Shot }) {
   const width = shot.width;
-  const title = width
-    ? `${shot.title} — ${width}px responsive viewport`
-    : `${shot.title} — isolated document`;
+  const title = width ? `${shot.title} — ${width}px responsive viewport` : `${shot.title} — isolated document`;
   return (
     <iframe
       className="gx-embedded-specimen"

@@ -6,24 +6,13 @@ import { Menu } from "../ui/Menu";
 import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "./MediaPreviewHeaderActions";
 import { mediaPermalink } from "../../lib/media-permalink";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { formatMediaBytes } from "../../lib/media-display";
-import {
-  stepPosition,
-  stepTarget,
-  viewerKeyAction,
-  type StepDirection,
-} from "../../lib/media-step";
+import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import type { MediaAssetSummary } from "../../lib/functions";
 import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
@@ -59,11 +48,18 @@ export interface ImageViewerBodyProps extends Omit<
 
 function NonImagePreview({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
   if (asset.kind === "audio") return <AudioPlayback asset={asset} getIdToken={getIdToken} />;
-  return <div className="image-viewer-document">
-    <span aria-hidden="true" className="image-viewer-document-mark"><Icon name="file" /><strong>PDF</strong></span>
-    <p>A preview is not available for this PDF.</p>
-    <a href={asset.url} rel="noreferrer" target="_blank">Open original <Icon name="external-link" /></a>
-  </div>;
+  return (
+    <div className="image-viewer-document">
+      <span aria-hidden="true" className="image-viewer-document-mark">
+        <Icon name="file" />
+        <strong>PDF</strong>
+      </span>
+      <p>A preview is not available for this PDF.</p>
+      <a href={asset.url} rel="noreferrer" target="_blank">
+        Open original <Icon name="external-link" />
+      </a>
+    </div>
+  );
 }
 
 function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
@@ -71,7 +67,9 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
   async function download(variant?: ImageDownloadVariant) {
     if (state === "busy") return;
@@ -83,15 +81,47 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
       if (mounted.current) setState("error");
     }
   }
-  return <>
-    <Menu label="Download" icon="download" variant="primary" disabled={state === "busy"} items={hasImageWebCopy(asset) ? [
-      { key: "original", label: `Original (${asset.originalFormat ? `${asset.originalFormat}, ` : ""}full quality)`, onSelect: () => void download("original") },
-      { key: "web", label: `Web copy (${asset.mimeType === "image/webp" ? "WebP" : asset.mimeType.split("/")[1].toUpperCase()})`, description: formatMediaBytes(asset.sizeBytes), onSelect: () => void download("web") },
-    ] : [
-      { key: "original", label: "Original", description: formatMediaBytes(asset.sizeBytes), onSelect: () => void download() },
-    ]}>Download</Menu>
-    {state === "error" ? <InlineMessage tone="error" title="The file could not be downloaded">Try again.</InlineMessage> : null}
-  </>;
+  return (
+    <>
+      <Menu
+        label="Download"
+        icon="download"
+        variant="primary"
+        disabled={state === "busy"}
+        items={
+          hasImageWebCopy(asset)
+            ? [
+                {
+                  key: "original",
+                  label: `Original (${asset.originalFormat ? `${asset.originalFormat}, ` : ""}full quality)`,
+                  onSelect: () => void download("original"),
+                },
+                {
+                  key: "web",
+                  label: `Web copy (${asset.mimeType === "image/webp" ? "WebP" : asset.mimeType.split("/")[1].toUpperCase()})`,
+                  description: formatMediaBytes(asset.sizeBytes),
+                  onSelect: () => void download("web"),
+                },
+              ]
+            : [
+                {
+                  key: "original",
+                  label: "Original",
+                  description: formatMediaBytes(asset.sizeBytes),
+                  onSelect: () => void download(),
+                },
+              ]
+        }
+      >
+        Download
+      </Menu>
+      {state === "error" ? (
+        <InlineMessage tone="error" title="The file could not be downloaded">
+          Try again.
+        </InlineMessage>
+      ) : null}
+    </>
+  );
 }
 
 export function ImageDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
@@ -111,42 +141,67 @@ export function ImageViewerBody({
   onSavingChange,
   ...inspectorProps
 }: ImageViewerBodyProps) {
-  const inspector = <MediaInspector
-    {...inspectorProps}
-    asset={asset}
-    getIdToken={getIdToken}
-    docked
-    locked={reloadBusy}
-    onDirtyChange={onDirtyChange}
-    onSavingChange={onSavingChange}
-  />;
-  if (asset.kind === "image") return <>
-    {closePrompt}
-    <MediaDialogNotice>{navigationPrompt}{reloadError ? <InlineMessage tone="error" title="Reload failed">{reloadError}</InlineMessage> : null}</MediaDialogNotice>
-    <ImageViewingSurface asset={asset} inspector={inspector} comparisonAssets={comparisonAssets} />
-  </>;
-  return <>
-    <div className="component-editor-dialog-content image-viewer-content">
-      {closePrompt}
-      {reloadError ? <InlineMessage tone="error" title="Reload failed">{reloadError}</InlineMessage> : null}
-      <NonImagePreview asset={asset} getIdToken={getIdToken} />
-    </div>
-    <aside className="component-editor-dialog-settings image-viewer-settings" role="none">
-      {navigationPrompt}{inspector}
-    </aside>
-  </>;
+  const inspector = (
+    <MediaInspector
+      {...inspectorProps}
+      asset={asset}
+      getIdToken={getIdToken}
+      docked
+      locked={reloadBusy}
+      onDirtyChange={onDirtyChange}
+      onSavingChange={onSavingChange}
+    />
+  );
+  if (asset.kind === "image")
+    return (
+      <>
+        {closePrompt}
+        <MediaDialogNotice>
+          {navigationPrompt}
+          {reloadError ? (
+            <InlineMessage tone="error" title="Reload failed">
+              {reloadError}
+            </InlineMessage>
+          ) : null}
+        </MediaDialogNotice>
+        <ImageViewingSurface asset={asset} inspector={inspector} comparisonAssets={comparisonAssets} />
+      </>
+    );
+  return (
+    <>
+      <div className="component-editor-dialog-content image-viewer-content">
+        {closePrompt}
+        {reloadError ? (
+          <InlineMessage tone="error" title="Reload failed">
+            {reloadError}
+          </InlineMessage>
+        ) : null}
+        <NonImagePreview asset={asset} getIdToken={getIdToken} />
+      </div>
+      <aside className="component-editor-dialog-settings image-viewer-settings" role="none">
+        {navigationPrompt}
+        {inspector}
+      </aside>
+    </>
+  );
 }
 
 export function imageViewerFacts(asset: MediaAssetSummary): string {
   const created = asset.createdAt ? new Date(asset.createdAt) : null;
   return [
-    asset.mimeType.split("/").pop()?.replace(/\+xml$/i, "").toUpperCase() || asset.mimeType,
+    asset.mimeType
+      .split("/")
+      .pop()
+      ?.replace(/\+xml$/i, "")
+      .toUpperCase() || asset.mimeType,
     asset.width && asset.height ? `${asset.width} × ${asset.height}` : null,
     formatMediaBytes(asset.sizeBytes),
     created && Number.isFinite(created.getTime())
       ? created.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
       : null,
-  ].filter(Boolean).join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function ImageViewerHeaderActions({
@@ -158,11 +213,13 @@ export function ImageViewerHeaderActions({
   getIdToken?: AudioToken;
   favorite?: MediaPreviewHeaderActionsProps["favorite"];
 }) {
-  return <MediaPreviewHeaderActions
-    downloads={<ImageDownload asset={asset} getIdToken={getIdToken} />}
-    favorite={favorite}
-    copyLink={mediaPermalink(asset.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath(), asset.id)}
-  />;
+  return (
+    <MediaPreviewHeaderActions
+      downloads={<ImageDownload asset={asset} getIdToken={getIdToken} />}
+      favorite={favorite}
+      copyLink={mediaPermalink(asset.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath(), asset.id)}
+    />
+  );
 }
 
 export function ImageViewer({
@@ -236,8 +293,7 @@ export function ImageViewer({
   function request(action: "close" | StepDirection, opener?: HTMLElement) {
     if (busy || reloadBusy || navigationPrompt) return;
     if (dirty) {
-      promptOpener.current = opener
-        ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      promptOpener.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setConfirmAction(action);
       return;
     }
@@ -254,22 +310,31 @@ export function ImageViewer({
     });
   }
 
-  const closePrompt = confirmAction && !navigationPrompt ? (
-    <InlineMessage tone="warning" title={`Unsaved ${asset.kind} changes`}>
-      <p>
-        {confirmAction === "close"
-          ? "Close without saving your changes?"
-          : `Open the ${confirmAction} item without saving your changes?`}
-      </p>
-      <Button disabled={busy || reloadBusy} onClick={() => finish(confirmAction)}>Discard changes</Button>
-      <Button ref={keepEditing} disabled={busy || reloadBusy} onClick={keepCurrentItem}>Keep editing</Button>
-    </InlineMessage>
-  ) : null;
+  const closePrompt =
+    confirmAction && !navigationPrompt ? (
+      <InlineMessage tone="warning" title={`Unsaved ${asset.kind} changes`}>
+        <p>
+          {confirmAction === "close"
+            ? "Close without saving your changes?"
+            : `Open the ${confirmAction} item without saving your changes?`}
+        </p>
+        <Button disabled={busy || reloadBusy} onClick={() => finish(confirmAction)}>
+          Discard changes
+        </Button>
+        <Button ref={keepEditing} disabled={busy || reloadBusy} onClick={keepCurrentItem}>
+          Keep editing
+        </Button>
+      </InlineMessage>
+    ) : null;
 
   const navigation = mediaDialogNavigation({
-    position, previousRef: previousButton, nextRef: nextButton,
-    previousAvailable: Boolean(previousId), nextAvailable: Boolean(nextId),
-    blocked: busy || reloadBusy || Boolean(navigationPrompt), request: (direction, opener) => request(direction, opener),
+    position,
+    previousRef: previousButton,
+    nextRef: nextButton,
+    previousAvailable: Boolean(previousId),
+    nextAvailable: Boolean(nextId),
+    blocked: busy || reloadBusy || Boolean(navigationPrompt),
+    request: (direction, opener) => request(direction, opener),
   });
 
   return (
@@ -285,30 +350,33 @@ export function ImageViewer({
       headerNavigation={navigation}
       variant="media"
       headerFacts={facts}
-      headerActions={<ImageViewerHeaderActions getIdToken={bodyProps.getIdToken} key={asset.id} asset={asset} favorite={favorite} />}
+      headerActions={
+        <ImageViewerHeaderActions getIdToken={bodyProps.getIdToken} key={asset.id} asset={asset} favorite={favorite} />
+      }
       footerActions={<div className="media-viewer-footer-slot" ref={setFooterTarget} />}
       onFrameKeyDown={(event) => {
         if (navigationPrompt) return;
-        const keyOwner = event.target instanceof Element
-          ? event.target.closest('dialog, [role="dialog"]')
-          : null;
+        const keyOwner = event.target instanceof Element ? event.target.closest('dialog, [role="dialog"]') : null;
         if (keyOwner !== event.currentTarget) return;
-        const action = viewerKeyAction({
-          key: event.key,
-          metaKey: event.metaKey,
-          ctrlKey: event.ctrlKey,
-          altKey: event.altKey,
-          shiftKey: event.shiftKey,
-          isComposing: event.nativeEvent.isComposing,
-          defaultPrevented: event.defaultPrevented,
-          target: event.target,
-        }, { previous: Boolean(previousId), next: Boolean(nextId) });
+        const action = viewerKeyAction(
+          {
+            key: event.key,
+            metaKey: event.metaKey,
+            ctrlKey: event.ctrlKey,
+            altKey: event.altKey,
+            shiftKey: event.shiftKey,
+            isComposing: event.nativeEvent.isComposing,
+            defaultPrevented: event.defaultPrevented,
+            target: event.target,
+          },
+          { previous: Boolean(previousId), next: Boolean(nextId) },
+        );
         if (action !== "previous" && action !== "next" && action !== "close") return;
         event.preventDefault();
         event.stopPropagation();
         request(action, event.target instanceof HTMLElement ? event.target : event.currentTarget);
       }}
-      body={(
+      body={
         <ImageViewerBody
           key={asset.id}
           {...bodyProps}
@@ -322,7 +390,7 @@ export function ImageViewer({
           reloadBusy={reloadBusy}
           reloadError={reloadError}
         />
-      )}
+      }
     />
   );
 }

@@ -57,8 +57,12 @@ export function MentionTextarea({
   useEffect(() => {
     if (open && !staff.list && !staff.loading && !staff.error) onNeedStaff();
   }, [open, staff.list, staff.loading, staff.error, onNeedStaff]);
-  useEffect(() => { setActive(-1); }, [query?.start, query?.query]);
-  useEffect(() => { if (dismissed && !stillDismissed) setDismissed(null); }, [dismissed, stillDismissed]);
+  useEffect(() => {
+    setActive(-1);
+  }, [query?.start, query?.query]);
+  useEffect(() => {
+    if (dismissed && !stillDismissed) setDismissed(null);
+  }, [dismissed, stillDismissed]);
 
   function track() {
     const element = field.current;
@@ -90,8 +94,8 @@ export function MentionTextarea({
       return;
     }
     if (!listed) return;
-    if (event.key === "ArrowDown") setActive(index => (index + 1) % matches.length);
-    else if (event.key === "ArrowUp") setActive(index => (index <= 0 ? matches.length : index) - 1);
+    if (event.key === "ArrowDown") setActive((index) => (index + 1) % matches.length);
+    else if (event.key === "ArrowUp") setActive((index) => (index <= 0 ? matches.length : index) - 1);
     else if (event.key === "Enter" && active >= 0) pick(matches[active]);
     else return;
     event.preventDefault();
@@ -108,27 +112,72 @@ export function MentionTextarea({
           ? "No staff match."
           : "";
 
-  return <div className="media-mention">
-    <label className="media-feedback-field" htmlFor={fieldId}>{label}</label>
-    <textarea ref={field} id={fieldId} className="field-control" maxLength={2000} rows={rows} value={value}
-      disabled={disabled} aria-describedby={hintId} aria-autocomplete="list"
-      aria-controls={listed ? listId : undefined}
-      aria-activedescendant={listed && active >= 0 ? optionId(active) : undefined}
-      onChange={event => { onChange(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); }}
-      onSelect={track} onKeyUp={track} onClick={track} onKeyDown={onKeyDown}
-      onBlur={() => setActive(-1)} />
-    <p id={hintId} className="media-feedback-help">Type @ and a name to mention a staff member.</p>
-    {open ? <div className="media-mention-popup">
-      {listed ? <ul role="listbox" id={listId} aria-label="Staff to mention" className="media-mention-list">
-        {matches.map((person, index) => <li key={person.uid} id={optionId(index)} role="option"
-          aria-selected={index === active} className="media-mention-option"
-          // Mouse down keeps focus in the field; the click then inserts the name.
-          onMouseDown={event => event.preventDefault()} onClick={() => pick(person)}>{person.name}</li>)}
-      </ul> : staff.error ? <div className="media-feedback-actions">
-        <p className="media-feedback-status">{staff.error}</p>
-        <Button onMouseDown={event => event.preventDefault()} onClick={onNeedStaff}>Load staff again</Button>
-      </div> : <p className="media-feedback-status">{staff.loading || !staff.list ? "Loading staff" : "No staff match."}</p>}
-    </div> : null}
-    <p className="sr-only" role="status">{announcement}</p>
-  </div>;
+  return (
+    <div className="media-mention">
+      <label className="media-feedback-field" htmlFor={fieldId}>
+        {label}
+      </label>
+      <textarea
+        ref={field}
+        id={fieldId}
+        className="field-control"
+        maxLength={2000}
+        rows={rows}
+        value={value}
+        disabled={disabled}
+        aria-describedby={hintId}
+        aria-autocomplete="list"
+        aria-controls={listed ? listId : undefined}
+        aria-activedescendant={listed && active >= 0 ? optionId(active) : undefined}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setCaret(event.target.selectionStart ?? event.target.value.length);
+        }}
+        onSelect={track}
+        onKeyUp={track}
+        onClick={track}
+        onKeyDown={onKeyDown}
+        onBlur={() => setActive(-1)}
+      />
+      <p id={hintId} className="media-feedback-help">
+        Type @ and a name to mention a staff member.
+      </p>
+      {open ? (
+        <div className="media-mention-popup">
+          {listed ? (
+            <ul role="listbox" id={listId} aria-label="Staff to mention" className="media-mention-list">
+              {matches.map((person, index) => (
+                <li
+                  key={person.uid}
+                  id={optionId(index)}
+                  role="option"
+                  aria-selected={index === active}
+                  className="media-mention-option"
+                  // Mouse down keeps focus in the field; the click then inserts the name.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pick(person)}
+                >
+                  {person.name}
+                </li>
+              ))}
+            </ul>
+          ) : staff.error ? (
+            <div className="media-feedback-actions">
+              <p className="media-feedback-status">{staff.error}</p>
+              <Button onMouseDown={(event) => event.preventDefault()} onClick={onNeedStaff}>
+                Load staff again
+              </Button>
+            </div>
+          ) : (
+            <p className="media-feedback-status">
+              {staff.loading || !staff.list ? "Loading staff" : "No staff match."}
+            </p>
+          )}
+        </div>
+      ) : null}
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
+    </div>
+  );
 }

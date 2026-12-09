@@ -1,17 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  diffStates,
-  type FieldChange,
-  type Json,
-} from "../../../packages/content-core/src/audit-diff";
+import { diffStates, type FieldChange, type Json } from "../../../packages/content-core/src/audit-diff";
 import { useAuth } from "../context/AuthContext";
 import { canViewAudit } from "../lib/access";
-import {
-  cmsListAudit,
-  type AuditEntry,
-  type ListAuditResponse,
-  type ResolvedActivity,
-} from "../lib/functions";
+import { cmsListAudit, type AuditEntry, type ListAuditResponse, type ResolvedActivity } from "../lib/functions";
 import {
   AsyncActionButton,
   Button,
@@ -77,9 +68,7 @@ function actionLabel(action: string): string {
   const known = ACTION_LABELS[action];
   if (known) return known;
   const words = action.replace(/[._-]+/g, " ").trim();
-  return words
-    ? `${words[0]?.toUpperCase()}${words.slice(1)}`
-    : "Unknown action";
+  return words ? `${words[0]?.toUpperCase()}${words.slice(1)}` : "Unknown action";
 }
 
 // The server resolves people and content names at read time (#1038). This map
@@ -91,12 +80,7 @@ function entryActionLabel(entry: AuditEntry): string {
 }
 
 function actorLabel(entry: AuditEntry): string {
-  return (
-    entry.resolved?.actor.label ??
-    entry.actorEmail ??
-    entry.actorUid ??
-    "Unknown actor"
-  );
+  return entry.resolved?.actor.label ?? entry.actorEmail ?? entry.actorUid ?? "Unknown actor";
 }
 
 function actorBadge(resolved: ResolvedActivity | undefined): string | null {
@@ -108,9 +92,7 @@ function actorBadge(resolved: ResolvedActivity | undefined): string | null {
 
 // Rows a support conversation needs by exact id. The stored target string is only
 // worth repeating here when it is not already the visible label.
-function supportDetails(
-  entry: AuditEntry,
-): readonly { term: string; value: string }[] {
+function supportDetails(entry: AuditEntry): readonly { term: string; value: string }[] {
   const rows: { term: string; value: string }[] = [
     { term: "Activity ID", value: entry.id },
     { term: "Recorded timestamp", value: entry.at ?? "Unavailable" },
@@ -126,9 +108,7 @@ function supportDetails(
     rows.push({ term: "Recorded email", value: entry.actorEmail });
   }
   rows.push({ term: "Action code", value: entry.action });
-  const sourceDetail =
-    entry.resolved?.source.detail ??
-    (typeof entry.source === "string" ? entry.source : null);
+  const sourceDetail = entry.resolved?.source.detail ?? (typeof entry.source === "string" ? entry.source : null);
   if (sourceDetail) rows.push({ term: "Recorded source", value: sourceDetail });
   if (entry.automation) {
     rows.push({ term: "Staff request", value: entry.automation.requestReference });
@@ -235,8 +215,7 @@ function activityDay(at: string | null): { key: string; label: string } {
     day: "2-digit",
     timeZone: "America/New_York",
   }).formatToParts(date);
-  const value = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "00";
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "00";
   return {
     key: `${value("year")}-${value("month")}-${value("day")}`,
     label: ACTIVITY_DAY_FORMATTER.format(date),
@@ -260,10 +239,7 @@ function groupActivityByDay(entries: readonly AuditEntry[]): ActivityDay[] {
   return groups;
 }
 
-function mergeActivityPages(
-  current: readonly AuditEntry[],
-  incoming: readonly AuditEntry[],
-): AuditEntry[] {
+function mergeActivityPages(current: readonly AuditEntry[], incoming: readonly AuditEntry[]): AuditEntry[] {
   const byId = new Map(current.map((entry) => [entry.id, entry]));
   for (const entry of incoming) byId.set(entry.id, entry);
   return [...byId.values()].sort((left, right) => {
@@ -287,9 +263,7 @@ function ActivityEvent({
   const badge = actorBadge(entry.resolved);
   const changes = changesFor(entry);
   const target = entry.resolved?.target;
-  const targetUid = target?.type === "Staff account"
-    ? target.id?.replace(/^(users|cmsStaffRecords)\//, "")
-    : null;
+  const targetUid = target?.type === "Staff account" ? target.id?.replace(/^(users|cmsStaffRecords)\//, "") : null;
   const targetIsActor = Boolean(targetUid && targetUid === entry.resolved?.actor.uid);
 
   return (
@@ -309,23 +283,19 @@ function ActivityEvent({
         <p className="activity-event-context">
           <span className="activity-context-item">
             <strong>{actorLabel(entry)}</strong>
-            {badge ? (
-              <StatusBadge tone="cancelled">{badge}</StatusBadge>
-            ) : null}
+            {badge ? <StatusBadge tone="cancelled">{badge}</StatusBadge> : null}
           </span>
           {target ? (
             <span className="activity-context-item">
               <span className="activity-context-separator" aria-hidden="true">
                 ·
               </span>
-              {(target.label !== actorLabel(entry) || !targetIsActor) ? (
+              {target.label !== actorLabel(entry) || !targetIsActor ? (
                 <span className="activity-target-name">{target.label}</span>
               ) : null}
               <span className="activity-target-type">{target.type}</span>
               {target.status === "deactivated" || target.status === "deleted" ? (
-                <StatusBadge tone="cancelled">
-                  {target.status === "deleted" ? "Deleted" : "Deactivated"}
-                </StatusBadge>
+                <StatusBadge tone="cancelled">{target.status === "deleted" ? "Deleted" : "Deactivated"}</StatusBadge>
               ) : null}
             </span>
           ) : (
@@ -341,9 +311,7 @@ function ActivityEvent({
               ·
             </span>
             <span className="activity-source">
-              {entry.resolved
-                ? entry.resolved.source.label
-                : textValue(entry.source, "Not recorded")}
+              {entry.resolved ? entry.resolved.source.label : textValue(entry.source, "Not recorded")}
             </span>
           </span>
         </p>
@@ -375,9 +343,7 @@ function ActivityEvent({
                           <li key={change.path}>
                             <div className="activity-change-heading">
                               <code>{change.path}</code>
-                              <StatusBadge tone="neutral">
-                                {changeLabel(change)}
-                              </StatusBadge>
+                              <StatusBadge tone="neutral">{changeLabel(change)}</StatusBadge>
                             </div>
                             <dl className="activity-change-values">
                               {change.kind !== "added" ? (
@@ -423,11 +389,7 @@ function ActivityEvent({
           </div>
         </details>
       </div>
-      <time
-        className="activity-event-time"
-        dateTime={entry.at ?? undefined}
-        title={entry.at ?? "Time unavailable"}
-      >
+      <time className="activity-event-time" dateTime={entry.at ?? undefined} title={entry.at ?? "Time unavailable"}>
         {formattedTime(entry.at)}
       </time>
     </li>
@@ -456,9 +418,7 @@ export function ActivitySurface({
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const [action, setAction] = useState(initialAction);
-  const [expandedEntryIds, setExpandedEntryIds] = useState(
-    () => new Set(initialExpandedEntryIds),
-  );
+  const [expandedEntryIds, setExpandedEntryIds] = useState(() => new Set(initialExpandedEntryIds));
   const hasLoadedRef = useRef(false);
 
   useEffect(() => {
@@ -478,11 +438,7 @@ export function ActivitySurface({
       })
       .catch((loadError: unknown) => {
         if (!current) return;
-        setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Activity could not be loaded",
-        );
+        setError(loadError instanceof Error ? loadError.message : "Activity could not be loaded");
         setLoading(false);
         setRefreshing(false);
       });
@@ -506,14 +462,10 @@ export function ActivitySurface({
     const normalizedSearch = search.trim().toLocaleLowerCase();
     return entries.filter(
       (entry) =>
-        (!action || entry.action === action) &&
-        (!normalizedSearch || searchText(entry).includes(normalizedSearch)),
+        (!action || entry.action === action) && (!normalizedSearch || searchText(entry).includes(normalizedSearch)),
     );
   }, [action, entries, search]);
-  const groupedEntries = useMemo(
-    () => groupActivityByDay(filteredEntries),
-    [filteredEntries],
-  );
+  const groupedEntries = useMemo(() => groupActivityByDay(filteredEntries), [filteredEntries]);
 
   async function loadMore() {
     if (!nextCursor || loadingMore || refreshing) return;
@@ -524,11 +476,7 @@ export function ActivitySurface({
       setEntries((current) => mergeActivityPages(current, response.entries));
       setNextCursor(response.nextCursor);
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Older activity could not be loaded",
-      );
+      setError(loadError instanceof Error ? loadError.message : "Older activity could not be loaded");
     } finally {
       setLoadingMore(false);
     }
@@ -539,10 +487,7 @@ export function ActivitySurface({
       <div className="surface-intro">
         <div>
           <h2 id="activity-heading">Administrative activity</h2>
-          <p>
-            A readable record of server-recorded changes, with original details
-            one step away.
-          </p>
+          <p>A readable record of server-recorded changes, with original details one step away.</p>
         </div>
         <AsyncActionButton
           aria-label="Refresh activity"
@@ -569,26 +514,17 @@ export function ActivitySurface({
       ) : null}
 
       {error ? (
-        <InlineMessage
-          tone="error"
-          title="Administrative activity could not be loaded"
-        >
+        <InlineMessage tone="error" title="Administrative activity could not be loaded">
           <span>{error}</span>
           {entries.length === 0 ? (
-            <Button onClick={() => setAttempt((value) => value + 1)}>
-              Try loading activity again
-            </Button>
+            <Button onClick={() => setAttempt((value) => value + 1)}>Try loading activity again</Button>
           ) : null}
         </InlineMessage>
       ) : null}
 
       {!loading && entries.length > 0 ? (
         <>
-          <div
-            className="activity-filters"
-            role="search"
-            aria-label="Filter activity"
-          >
+          <div className="activity-filters" role="search" aria-label="Filter activity">
             <div className="compact-field activity-search-field">
               <label htmlFor="activity-search">Search activity</label>
               <TextInput
@@ -601,11 +537,7 @@ export function ActivitySurface({
             </div>
             <div className="compact-field">
               <label htmlFor="activity-action">Action</label>
-              <Select
-                id="activity-action"
-                value={action}
-                onChange={(event) => setAction(event.target.value)}
-              >
+              <Select id="activity-action" value={action} onChange={(event) => setAction(event.target.value)}>
                 <option value="">All actions</option>
                 {actions.map((value) => (
                   <option key={value.code} value={value.code}>
@@ -670,8 +602,7 @@ export function ActivitySurface({
 
           <div className="activity-pagination">
             <span>
-              {entries.length} {entries.length === 1 ? "event" : "events"} loaded
-              from the server
+              {entries.length} {entries.length === 1 ? "event" : "events"} loaded from the server
             </span>
             <AsyncActionButton
               disabled={!nextCursor || refreshing}
@@ -700,18 +631,13 @@ export function ActivityRoute() {
   const loadActivity = useCallback<ActivityLoader>(
     async (cursor) => {
       const token = await getIdToken();
-      return cursor === undefined
-        ? cmsListAudit(token)
-        : cmsListAudit(token, cursor);
+      return cursor === undefined ? cmsListAudit(token) : cmsListAudit(token, cursor);
     },
     [getIdToken],
   );
 
   return (
-    <RequireCapability
-      allowed={canViewAudit}
-      notice="Administrative activity isn't available for your account."
-    >
+    <RequireCapability allowed={canViewAudit} notice="Administrative activity isn't available for your account.">
       <ActivitySurface loadActivity={loadActivity} />
     </RequireCapability>
   );

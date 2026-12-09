@@ -34,16 +34,10 @@ export interface EditorLock {
   request?: EditorLockRequest;
 }
 
-export type EditorLockClaim =
-  | { status: "acquired"; lock: EditorLock }
-  | { status: "blocked"; lock: EditorLock };
+export type EditorLockClaim = { status: "acquired"; lock: EditorLock } | { status: "blocked"; lock: EditorLock };
 
 export interface EditorLockClient {
-  subscribe: (
-    surfaceKey: string,
-    onLock: (lock: EditorLock | null) => void,
-    onError: () => void,
-  ) => () => void;
+  subscribe: (surfaceKey: string, onLock: (lock: EditorLock | null) => void, onError: () => void) => () => void;
   claim: (
     surfaceKey: string,
     actor: EditorLockActor,
@@ -57,37 +51,17 @@ export interface EditorLockClient {
       observedLock?: EditorLock;
     },
   ) => Promise<EditorLockClaim>;
-  heartbeat: (
-    surfaceKey: string,
-    actorId: string,
-    sessionId: string,
-  ) => Promise<boolean>;
-  release: (
-    surfaceKey: string,
-    actorId: string,
-    sessionId: string,
-  ) => Promise<void>;
+  heartbeat: (surfaceKey: string, actorId: string, sessionId: string) => Promise<boolean>;
+  release: (surfaceKey: string, actorId: string, sessionId: string) => Promise<void>;
   // Prepare credentials while the document is active. The returned function must start its
   // keepalive request synchronously because pagehide cannot wait for token retrieval.
-  prepareExitRelease?: (
-    surfaceKey: string,
-    actorId: string,
-    sessionId: string,
-  ) => Promise<() => void>;
+  prepareExitRelease?: (surfaceKey: string, actorId: string, sessionId: string) => Promise<() => void>;
   // Attach this actor's ask to the live lease named by `ownerSessionId`. Resolves false when the
   // lease moved on, so the caller re-reads the subscription rather than asking a session that
   // no longer holds the record.
-  requestTakeover: (
-    surfaceKey: string,
-    actor: EditorLockActor,
-    ownerSessionId: string,
-  ) => Promise<boolean>;
+  requestTakeover: (surfaceKey: string, actor: EditorLockActor, ownerSessionId: string) => Promise<boolean>;
   // Clear the request from this session's own lease, after answering it either way.
-  clearRequest: (
-    surfaceKey: string,
-    actorId: string,
-    sessionId: string,
-  ) => Promise<void>;
+  clearRequest: (surfaceKey: string, actorId: string, sessionId: string) => Promise<void>;
 }
 
 export function editorLockDocumentId(surfaceKey: string): string {
@@ -96,9 +70,7 @@ export function editorLockDocumentId(surfaceKey: string): string {
   return surfaceKey;
 }
 
-export function editorLockContentAddress(
-  surfaceKey: string,
-): EditorLockContentAddress | null {
+export function editorLockContentAddress(surfaceKey: string): EditorLockContentAddress | null {
   const match = /^(cmsPages|cmsPosts):([A-Za-z0-9_-]{1,128})$/.exec(surfaceKey);
   if (!match) return null;
   return {
@@ -111,10 +83,7 @@ export function editorLockObservationNow(): number {
   return globalThis.performance?.now() ?? Date.now();
 }
 
-export function isEditorLockStale(
-  lock: EditorLock,
-  observationNowMs = editorLockObservationNow(),
-): boolean {
+export function isEditorLockStale(lock: EditorLock, observationNowMs = editorLockObservationNow()): boolean {
   return observationNowMs - lock.observedAtMs >= EDITOR_LOCK_LEASE_MS;
 }
 
@@ -124,10 +93,7 @@ export function isEditorLockStale(
 // and it is safe to act on because the workstation never decides the outcome: the Firestore rule
 // re-checks the same age against server request time, so a fast local clock produces a refused
 // claim rather than an evicted editor (#1047).
-export function isEditorLockAbandoned(
-  lock: EditorLock,
-  wallNowMs = Date.now(),
-): boolean {
+export function isEditorLockAbandoned(lock: EditorLock, wallNowMs = Date.now()): boolean {
   return wallNowMs - lock.heartbeatAtMs >= EDITOR_LOCK_LEASE_MS;
 }
 

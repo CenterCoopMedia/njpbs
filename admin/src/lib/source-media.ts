@@ -69,8 +69,12 @@ export interface SourceMediaAssetSummary {
     frameRateDenominator?: number;
     errorCode?: string;
   };
-  replacement?: { state: "uploading" | "processing" | "ready" | "promoting" | "complete" | "failed";
-    requestedAt: string | null; requestedBy: string | null; errorCode?: string };
+  replacement?: {
+    state: "uploading" | "processing" | "ready" | "promoting" | "complete" | "failed";
+    requestedAt: string | null;
+    requestedBy: string | null;
+    errorCode?: string;
+  };
   license: string | null;
   credit: string | null;
   tags: string[];
@@ -120,13 +124,20 @@ export interface SourceMediaRead {
 
 export async function listMediaSources(token: string | null, options: { counts?: boolean } = {}) {
   const result = await postFunction<{ success: true; sources: MediaSourceSummary[]; counts?: MediaTabCounts }>(
-    "cmsListMediaSources", token, options.counts ? { counts: true } : {},
+    "cmsListMediaSources",
+    token,
+    options.counts ? { counts: true } : {},
   );
   // Admin and Functions deploy separately. Keep the station tab copy current for every
   // consumer, including routed uploads and collection viewers, with an older source API.
-  return { ...result, sources: result.sources.map(source => source.id === "video-library"
-    ? { ...source, label: "Videos", description: "Browse station videos for production, preview, and download." }
-    : source) };
+  return {
+    ...result,
+    sources: result.sources.map((source) =>
+      source.id === "video-library"
+        ? { ...source, label: "Videos", description: "Browse station videos for production, preview, and download." }
+        : source,
+    ),
+  };
 }
 
 export interface SourceMediaQuery extends MediaMetadataBounds {
@@ -143,9 +154,19 @@ export interface SourceMediaQuery extends MediaMetadataBounds {
   posters?: true;
 }
 
-export async function deleteSourceMedia(token: string | null, sourceId: string, assetId: string, expectedVersion: number) {
-  const result = await postFunction<{ success: true; deleted: true }>("cmsDeleteSourceMedia", token,
-    { sourceId, assetId, expectedVersion }, {}, { appCheck: true });
+export async function deleteSourceMedia(
+  token: string | null,
+  sourceId: string,
+  assetId: string,
+  expectedVersion: number,
+) {
+  const result = await postFunction<{ success: true; deleted: true }>(
+    "cmsDeleteSourceMedia",
+    token,
+    { sourceId, assetId, expectedVersion },
+    {},
+    { appCheck: true },
+  );
   invalidateVideoSearchCorpus(sourceId);
   return result;
 }
@@ -175,26 +196,50 @@ export interface BinnedVideoUsagePage {
 }
 
 export function listBinnedVideos(token: string, sourceId: string, cursor: string | undefined, signal: AbortSignal) {
-  return postFunction<BinnedVideoPage>("cmsSourceVideoBin", token, { action: "list", sourceId, cursor }, {}, { signal });
+  return postFunction<BinnedVideoPage>(
+    "cmsSourceVideoBin",
+    token,
+    { action: "list", sourceId, cursor },
+    {},
+    { signal },
+  );
 }
 
-export function listBinnedVideoUsage(token: string, sourceId: string, assetId: string, cursor: string | undefined, signal: AbortSignal) {
-  return postFunction<BinnedVideoUsagePage>("cmsSourceVideoBin", token, { action: "usage", sourceId, assetId, cursor }, {}, { signal });
+export function listBinnedVideoUsage(
+  token: string,
+  sourceId: string,
+  assetId: string,
+  cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  return postFunction<BinnedVideoUsagePage>(
+    "cmsSourceVideoBin",
+    token,
+    { action: "usage", sourceId, assetId, cursor },
+    {},
+    { signal },
+  );
 }
 
-export function restoreBinnedVideo(token: string, sourceId: string, { id: assetId, version: expectedVersion }: BinnedVideo) {
+export function restoreBinnedVideo(
+  token: string,
+  sourceId: string,
+  { id: assetId, version: expectedVersion }: BinnedVideo,
+) {
   return postFunction<{ originalState?: "archived" | "restoring"; viewingCopyUnavailable?: boolean }>(
-    "cmsSourceVideoBin", token, { action: "restore", sourceId, assetId, expectedVersion }, {}, { appCheck: true });
+    "cmsSourceVideoBin",
+    token,
+    { action: "restore", sourceId, assetId, expectedVersion },
+    {},
+    { appCheck: true },
+  );
 }
 
 export function listSourceMedia(
   token: string | null,
   query: { sourceId: string; pendingIds: string[] },
 ): Promise<SourceMediaStatusPage>;
-export function listSourceMedia(
-  token: string | null,
-  query: SourceMediaQuery,
-): Promise<SourceMediaPage>;
+export function listSourceMedia(token: string | null, query: SourceMediaQuery): Promise<SourceMediaPage>;
 export function listSourceMedia(
   token: string | null,
   query: SourceMediaQuery | { sourceId: string; pendingIds: string[] },
@@ -231,9 +276,11 @@ export async function createSourceMediaRead(
   assetId: string,
   action: "preview" | "download" | "poster" | "download_web",
 ) {
-  const response = await postFunction<{ success: true; access: SourceMediaRead }>(
-    "cmsCreateSourceMediaRead", token, { sourceId, assetId, action },
-  );
+  const response = await postFunction<{ success: true; access: SourceMediaRead }>("cmsCreateSourceMediaRead", token, {
+    sourceId,
+    assetId,
+    action,
+  });
   return response.access;
 }
 
@@ -252,7 +299,11 @@ export async function publishSourceVideo(
   content: { collection: "cmsPages" | "cmsPosts"; id: string },
 ) {
   const response = await postFunction<{ success: true; media: PublishedSourceVideo }>(
-    "cmsPublishSourceVideo", token, { sourceId: "video-library", assetId, ...content }, {}, { operation: "publish" },
+    "cmsPublishSourceVideo",
+    token,
+    { sourceId: "video-library", assetId, ...content },
+    {},
+    { operation: "publish" },
   );
   return response.media;
 }
@@ -262,12 +313,26 @@ export async function updateSourceMediaMetadata(
   sourceId: string,
   assetId: string,
   expectedVersion: number,
-  changes: { name?: string; description?: string; steward?: string | null; credit?: string; license?: string; tags?: string[]; rightsStatus?: "complete" | "pending"; markers?: SourceMediaMarker[] },
+  changes: {
+    name?: string;
+    description?: string;
+    steward?: string | null;
+    credit?: string;
+    license?: string;
+    tags?: string[];
+    rightsStatus?: "complete" | "pending";
+    markers?: SourceMediaMarker[];
+  },
   options: { preserveVideoSearchCache?: boolean } = {},
 ): Promise<{ success: true; asset: SourceMediaAssetSummary; videoSearchRevision?: number }> {
   const videoSearchRevision = videoSearchCacheRevision();
-  const result = await postFunction<{ success: true; asset: SourceMediaAssetSummary }>("cmsUpdateSourceMediaMetadata", token,
-    { sourceId, assetId, expectedVersion, changes }, {}, { appCheck: true });
+  const result = await postFunction<{ success: true; asset: SourceMediaAssetSummary }>(
+    "cmsUpdateSourceMediaMetadata",
+    token,
+    { sourceId, assetId, expectedVersion, changes },
+    {},
+    { appCheck: true },
+  );
   if (!options.preserveVideoSearchCache) {
     invalidateVideoSearchCorpus(sourceId);
     return result;

@@ -11,12 +11,7 @@ import {
   type StaffAccessLevelRequest,
 } from "../lib/functions";
 import { accessStateFromUserDoc, type CmsUserDoc } from "../lib/principal";
-import {
-  Button,
-  InlineMessage,
-  TableFrame,
-  StatusBadge,
-} from "./ui/Primitives";
+import { Button, InlineMessage, TableFrame, StatusBadge } from "./ui/Primitives";
 import { SkeletonBlock, SkeletonRegion, SkeletonTableRows, SkeletonText, type SkeletonCell } from "./ui/Skeleton";
 import { StaffLevelsTable, type AdminUserRecord } from "./StaffLevelsTable";
 
@@ -27,8 +22,7 @@ function userFromDoc(id: string, data: CmsUserDoc): AdminUserRecord {
     // server treats only explicit false as inactive, so the roster mirrors that contract.
     active: data.active !== false,
     email: typeof data.email === "string" ? data.email : null,
-    displayName:
-      typeof data.displayName === "string" ? data.displayName : null,
+    displayName: typeof data.displayName === "string" ? data.displayName : null,
     ...(Object.hasOwn(data, "accessTier") ? { accessTier: data.accessTier } : {}),
     accessState: accessStateFromUserDoc(data),
     offboarding: data.offboarding,
@@ -37,8 +31,7 @@ function userFromDoc(id: string, data: CmsUserDoc): AdminUserRecord {
 
 export function UsersTab({ canManage }: { canManage: boolean }) {
   const { getIdToken, state } = useAuth();
-  const currentUserId =
-    state.status === "signed-in" ? state.user.uid : undefined;
+  const currentUserId = state.status === "signed-in" ? state.user.uid : undefined;
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -55,9 +48,7 @@ export function UsersTab({ canManage }: { canManage: boolean }) {
           return;
         }
         const nextUsers = snapshot.docs
-          .map((userDoc) =>
-            userFromDoc(userDoc.id, userDoc.data() as CmsUserDoc),
-          )
+          .map((userDoc) => userFromDoc(userDoc.id, userDoc.data() as CmsUserDoc))
           .sort((a, b) => (a.email || a.id).localeCompare(b.email || b.id));
         setUsers(nextUsers);
         setLoading(false);
@@ -134,8 +125,12 @@ const USER_SKELETON_COLUMNS: SkeletonCell[] = [
       <div className="user-identity">
         <SkeletonBlock width="2.4rem" height="2.4rem" radius="round" style={{ flex: "0 0 2.4rem" }} />
         <span>
-          <strong className="content-title"><SkeletonText width="9rem" /></strong>
-          <small><SkeletonText width="12rem" /></small>
+          <strong className="content-title">
+            <SkeletonText width="9rem" />
+          </strong>
+          <small>
+            <SkeletonText width="12rem" />
+          </small>
         </span>
       </div>
     ),
@@ -174,7 +169,11 @@ export function UsersTableSkeleton({ canManage }: { canManage: boolean }) {
       <TableFrame tabIndex={-1}>
         <table className="data-table users-table staff-levels-table">
           <thead>
-            <tr>{headings.map((heading) => <th key={heading}>{heading}</th>)}</tr>
+            <tr>
+              {headings.map((heading) => (
+                <th key={heading}>{heading}</th>
+              ))}
+            </tr>
           </thead>
           <tbody>
             <SkeletonTableRows columns={columns} rows={6} headings={headings} />

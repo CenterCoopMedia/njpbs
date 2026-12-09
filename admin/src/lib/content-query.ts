@@ -26,13 +26,7 @@ export type AssignmentMode = "any" | "me" | "specific";
 export type SortField = "updatedAt" | "createdAt" | "title" | "status" | "publishAt";
 export type SortDirection = "asc" | "desc";
 
-const SORT_FIELDS: readonly SortField[] = [
-  "updatedAt",
-  "createdAt",
-  "title",
-  "status",
-  "publishAt",
-];
+const SORT_FIELDS: readonly SortField[] = ["updatedAt", "createdAt", "title", "status", "publishAt"];
 const SORT_DIRECTIONS: readonly SortDirection[] = ["asc", "desc"];
 
 // The trimmed search cap, matching the saved-view schema's limit (#593), so a value that
@@ -120,16 +114,8 @@ function normalizeStringSet<T extends string>(
 export function parseContentQuery(input: string | URLSearchParams): ContentQuery {
   const params = toSearchParams(input);
 
-  const types = normalizeStringSet(
-    params.getAll("type"),
-    LIBRARY_RECORD_KINDS,
-    isLibraryRecordKind,
-  );
-  const statuses = normalizeStringSet(
-    params.getAll("status"),
-    CONTENT_STATUSES,
-    isContentStatus,
-  );
+  const types = normalizeStringSet(params.getAll("type"), LIBRARY_RECORD_KINDS, isLibraryRecordKind);
+  const statuses = normalizeStringSet(params.getAll("status"), CONTENT_STATUSES, isContentStatus);
 
   // Owner: "me" is the signed-in user; a non-empty, non-reserved value is a specific uid;
   // anything else (absent, "any", empty) is no owner filter.
@@ -193,18 +179,10 @@ export function encodeContentQuery(query: ContentQuery): string {
   // Arrays are already vocabulary-ordered by construction when the value came from
   // parseContentQuery; re-normalize defensively so a hand-built query still encodes
   // canonically.
-  for (const type of normalizeStringSet(
-    query.types,
-    LIBRARY_RECORD_KINDS,
-    isLibraryRecordKind,
-  )) {
+  for (const type of normalizeStringSet(query.types, LIBRARY_RECORD_KINDS, isLibraryRecordKind)) {
     params.append("type", type);
   }
-  for (const status of normalizeStringSet(
-    query.statuses,
-    CONTENT_STATUSES,
-    isContentStatus,
-  )) {
+  for (const status of normalizeStringSet(query.statuses, CONTENT_STATUSES, isContentStatus)) {
     params.append("status", status);
   }
 

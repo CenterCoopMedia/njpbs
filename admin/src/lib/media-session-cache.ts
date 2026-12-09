@@ -37,7 +37,9 @@ function notifyMediaCacheIdentity(): void {
   for (const listener of [...identityListeners]) listener();
 }
 
-export function mediaCacheIdentityRevision() { return identityRevision; }
+export function mediaCacheIdentityRevision() {
+  return identityRevision;
+}
 
 export function setMediaCacheUser(uid: string | null) {
   setRecentTagsUser(uid);
@@ -93,7 +95,9 @@ export function cachedMediaList(uid: string, query: MediaListQuery) {
   return result;
 }
 
-export function mediaListRevision() { return revision; }
+export function mediaListRevision() {
+  return revision;
+}
 
 /**
  * Notifies after list invalidations, for useSyncExternalStore with mediaListRevision. A user or
@@ -102,11 +106,14 @@ export function mediaListRevision() { return revision; }
  */
 export function subscribeMediaListRevision(listener: () => void) {
   revisionListeners.add(listener);
-  return () => { revisionListeners.delete(listener); };
+  return () => {
+    revisionListeners.delete(listener);
+  };
 }
 
 export function cacheMediaList(uid: string, query: MediaListQuery, result: ListMediaResponse, requestRevision: number) {
-  if (currentUid === uid && revision === requestRevision) remember(mediaLists, listKey(uid, query), result, MAX_MEDIA_LISTS);
+  if (currentUid === uid && revision === requestRevision)
+    remember(mediaLists, listKey(uid, query), result, MAX_MEDIA_LISTS);
 }
 
 let favoritesChangeRevision = 0;
@@ -119,11 +126,15 @@ export function publishFavoritesChange() {
   for (const listener of [...favoritesChangeListeners]) listener();
 }
 
-export function favoritesChangeRevisionValue() { return favoritesChangeRevision; }
+export function favoritesChangeRevisionValue() {
+  return favoritesChangeRevision;
+}
 
 export function subscribeFavoritesChange(listener: () => void) {
   favoritesChangeListeners.add(listener);
-  return () => { favoritesChangeListeners.delete(listener); };
+  return () => {
+    favoritesChangeListeners.delete(listener);
+  };
 }
 
 export function invalidateMediaLists() {
@@ -194,20 +205,29 @@ function parseTabCounts(value: unknown): MediaTabCounts {
     if (exactCount(raw[key])) parsed[key] = raw[key];
   }
   if (raw.sources && typeof raw.sources === "object" && !Array.isArray(raw.sources)) {
-    const sources = Object.fromEntries(Object.entries(raw.sources as Record<string, unknown>)
-      .filter((entry): entry is [string, number] => exactCount(entry[1])));
+    const sources = Object.fromEntries(
+      Object.entries(raw.sources as Record<string, unknown>).filter((entry): entry is [string, number] =>
+        exactCount(entry[1]),
+      ),
+    );
     if (Object.keys(sources).length > 0) parsed.sources = sources;
   }
   return parsed;
 }
 
-export function mediaTabCounts(): MediaTabCounts { return tabCounts; }
+export function mediaTabCounts(): MediaTabCounts {
+  return tabCounts;
+}
 
-export function mediaTabCountsRevision() { return tabCountsRevision; }
+export function mediaTabCountsRevision() {
+  return tabCountsRevision;
+}
 
 export function subscribeMediaTabCounts(listener: () => void) {
   tabCountListeners.add(listener);
-  return () => { tabCountListeners.delete(listener); };
+  return () => {
+    tabCountListeners.delete(listener);
+  };
 }
 
 /** Claims the one counted load this session needs, or returns null when counts are in hand. */
@@ -294,16 +314,31 @@ export function cachedPoster(sourceId: string, assetId: string, fileVersion?: st
   return entry.url;
 }
 
-export function cachePoster(sourceId: string, assetId: string, url: string, expiresAt: string | undefined, requestedAt: number, fileVersion?: string | null) {
+export function cachePoster(
+  sourceId: string,
+  assetId: string,
+  url: string,
+  expiresAt: string | undefined,
+  requestedAt: number,
+  fileVersion?: string | null,
+) {
   const expiry = expiresAt ? Date.parse(expiresAt) : NaN;
-  remember(posters, posterKey(sourceId, assetId, fileVersion), {
-    url,
-    usableUntil: (Number.isFinite(expiry) ? expiry : requestedAt + 5 * 60_000) - 60_000,
-  }, MAX_POSTERS);
+  remember(
+    posters,
+    posterKey(sourceId, assetId, fileVersion),
+    {
+      url,
+      usableUntil: (Number.isFinite(expiry) ? expiry : requestedAt + 5 * 60_000) - 60_000,
+    },
+    MAX_POSTERS,
+  );
 }
 
 export function invalidatePoster(sourceId: string, assetId: string, fileVersion?: string | null) {
-  if (fileVersion !== undefined) { posters.delete(posterKey(sourceId, assetId, fileVersion)); return; }
+  if (fileVersion !== undefined) {
+    posters.delete(posterKey(sourceId, assetId, fileVersion));
+    return;
+  }
   // Callers without a file identity invalidate all versions of this asset.
   for (const key of posters.keys()) if (key.startsWith(`${sourceId}:${assetId}:`)) posters.delete(key);
 }

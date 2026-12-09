@@ -10,15 +10,24 @@ import { EditorActionsProvider } from "./EditorActions";
 import { HOME_HERO_CONTENT } from "../../../packages/content-core/src/home-section-render";
 import { postPresentationError } from "../../../packages/content-core/src/post-formats";
 import { ContentShelfSources } from "./ContentShelfPicker";
-import { HttpError, type CapturePostTemplateRequest, type PublishBuildResponse, type PostTemplateReceipt } from "../lib/functions";
-import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import {
-  RecordForm,
-  isRecordSaveReceipt,
-  type RecordFormHandle,
-  type RecordSaveReceipt,
-} from "./RecordForm";
+  HttpError,
+  type CapturePostTemplateRequest,
+  type PublishBuildResponse,
+  type PostTemplateReceipt,
+} from "../lib/functions";
+import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from "react";
+import { RecordForm, isRecordSaveReceipt, type RecordFormHandle, type RecordSaveReceipt } from "./RecordForm";
 import { AssignmentPanel } from "./AssignmentPanel";
 import { ElectionResultsHistory } from "./ElectionResultsHistory";
 import { RecordList, type RecordListPage } from "./RecordList";
@@ -56,12 +65,7 @@ import {
   type PageWorkspaceRevisions,
 } from "./EditorWorkspacePagePanels";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
-import {
-  Button,
-  InlineMessage,
-  Panel,
-  StatusLabel,
-} from "./ui/Primitives";
+import { Button, InlineMessage, Panel, StatusLabel } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 import { EditorFormSkeleton } from "./EditorSkeleton";
 import {
@@ -72,10 +76,7 @@ import {
   useWorkspaceActionsAvailable,
 } from "./WorkspaceActions";
 import { canManageAuthorProfiles, canManageSettings, canSaveContent } from "../lib/access";
-import {
-  adminPerf,
-  registerAdminPerfEditorLeaseRelease,
-} from "../lib/perf-receipts";
+import { adminPerf, registerAdminPerfEditorLeaseRelease } from "../lib/perf-receipts";
 import type { ExitSaveOutcome } from "../lib/exit-save";
 import {
   readOnlyNotice,
@@ -92,10 +93,7 @@ import { normalizeEditorRecordDates } from "../lib/content-records";
 import { recordsEqual } from "../lib/record-equality";
 import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { useEditorLock } from "../hooks/useEditorLock";
-import type {
-  EditorLockActor,
-  EditorLockClient,
-} from "../lib/editor-locks";
+import type { EditorLockActor, EditorLockClient } from "../lib/editor-locks";
 import {
   browserEditorWorkStorage,
   canKeepBrowserRecoveredWork,
@@ -117,15 +115,9 @@ import {
   takeoverRequestMessage,
   yieldedMessage,
 } from "./EditorWorkspacePresence";
-import {
-  type RecordKind,
-  type SectionId,
-} from "../../../packages/content-core/src/editor-admin";
+import { type RecordKind, type SectionId } from "../../../packages/content-core/src/editor-admin";
 import { HOME_EDITABLE_BLOCK_TYPES } from "../lib/public-page-block-ownership";
-import {
-  publicPage,
-  type PublicPageId,
-} from "../../../packages/content-core/src/public-pages";
+import { publicPage, type PublicPageId } from "../../../packages/content-core/src/public-pages";
 import type { AdminBlock } from "../lib/block-factory";
 import type { ContentQuery } from "../lib/content-query";
 import type { LibrarySelection } from "../lib/content-library";
@@ -154,17 +146,10 @@ import {
   parseScheduledPublishFailure,
   type ScheduledPublishFailure,
 } from "../../../packages/content-core/src/content-model";
-import type {
-  SavedContentView,
-  SavedContentViewMutation,
-} from "../lib/saved-content-views";
+import type { SavedContentView, SavedContentViewMutation } from "../lib/saved-content-views";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
 import type { MediaUploader } from "./MediaUploadForm";
-import {
-  contentStatusTone,
-  displayContentStatus,
-  livePublishedSourceVersion,
-} from "../lib/content-status";
+import { contentStatusTone, displayContentStatus, livePublishedSourceVersion } from "../lib/content-status";
 
 const ACTIVE_DRAFT_RECONCILE_MS = 250;
 
@@ -204,7 +189,9 @@ export type Surface =
 // never been created, and one stored before `version` existed, both read as undefined. A
 // never-created page carries `expectedAbsent` instead, so its first save is still guarded
 // against another editor creating the page in the meantime (#567).
-const LockedElectionSourceControls = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
+const LockedElectionSourceControls = lazyPage(() =>
+  import("./ElectionResultsEditor").then((module) => ({ default: module.ElectionResultsSourceControls })),
+);
 const noSourceChange = () => {};
 const noSourceConnections = new Map<string, boolean>();
 
@@ -301,18 +288,13 @@ function isSameSurface(surface: Surface, value: Surface): boolean {
   if (surface.kind !== value.kind) return false;
   if (surface.kind === "page-list" || surface.kind === "library") return true;
   if (surface.kind === "record-list") {
-    return (
-      surface.record ===
-      (value as Extract<Surface, { kind: "record-list" }>).record
-    );
+    return surface.record === (value as Extract<Surface, { kind: "record-list" }>).record;
   }
   if (surface.kind === "record") {
     const other = value as Extract<Surface, { kind: "record" }>;
     return surface.record === other.record && surface.id === other.id;
   }
-  return (
-    surface.pageId === (value as Extract<Surface, { kind: "page" }>).pageId
-  );
+  return surface.pageId === (value as Extract<Surface, { kind: "page" }>).pageId;
 }
 
 // A stable key for one surface, so drafts can be held per surface rather than per mount. A record
@@ -327,7 +309,9 @@ function surfaceKey(surface: Surface): string {
       : surface.kind === "record-list"
         ? `record-list:${surface.record}`
         : surface.kind === "record"
-          ? surface.id === null ? newRecordDraftKey(surface.record) : `record:${surface.record}:${surface.id}`
+          ? surface.id === null
+            ? newRecordDraftKey(surface.record)
+            : `record:${surface.record}:${surface.id}`
           : `page:${surface.pageId}`;
 }
 
@@ -455,9 +439,7 @@ interface EditorWorkspaceProps {
   // Firestore/auth dependencies.
   canAssignRecords?: boolean;
   loadAssignableUsers?: () => Promise<AssignableUser[]>;
-  assignRecord?: (
-    request: AssignContentRequest,
-  ) => Promise<Record<string, unknown>>;
+  assignRecord?: (request: AssignContentRequest) => Promise<Record<string, unknown>>;
   // Browse and hydrate records through the Firestore boundary owned by ContentTab. The per-kind
   // list supports quick type-specific browsing, one bounded page at a time (#1066); the combined
   // loader feeds the URL-filtered library.
@@ -465,14 +447,10 @@ interface EditorWorkspaceProps {
   // substituted for a failed read.
   listRecords?: (kind: RecordKind, page: number) => Promise<RecordListPage>;
   canArchiveLibrary?: boolean;
-  archiveLibraryRecords?: (
-    items: BulkArchiveItem[],
-  ) => Promise<BulkArchiveResponse>;
+  archiveLibraryRecords?: (items: BulkArchiveItem[]) => Promise<BulkArchiveResponse>;
   loadLibrarySelection?: (query: ContentQuery) => Promise<LibrarySelection>;
   loadSavedViews?: () => Promise<SavedContentView[]>;
-  mutateSavedViews?: (
-    mutation: SavedContentViewMutation,
-  ) => Promise<SavedContentView[]>;
+  mutateSavedViews?: (mutation: SavedContentViewMutation) => Promise<SavedContentView[]>;
   loadRecord?: (kind: RecordKind, id: string) => Promise<LoadedRecord>;
   // Read a page's stored blocks so the editor hydrates before it can save (#515 data-loss
   // guard), and the version they were read at so a save can claim it (#530). Injected from
@@ -491,9 +469,7 @@ interface EditorWorkspaceProps {
   // every record form it renders, so opening five posts is one request, not five.
   // Paged: called again with the previous page's cursor until the feed is exhausted.
   // Absent in a bare test render: the byline control then offers custom credits only.
-  loadBylineAuthors?: (
-    body?: { startAfter?: string | null },
-  ) => Promise<BylineAuthorsResponse>;
+  loadBylineAuthors?: (body?: { startAfter?: string | null }) => Promise<BylineAuthorsResponse>;
   loadCoverageLabels?: CoverageLabelsLoader;
   loadPublishedVocabulary?: import("../lib/use-published-vocabulary").VocabularyLoader;
   uploadMedia?: MediaUploader;
@@ -511,25 +487,15 @@ interface EditorWorkspaceProps {
   // Revision summaries and full rows stay behind the same authenticated
   // record-aware boundary as content hydration. The workspace supplies only
   // the addressed collection and id, so this component remains auth-free.
-  loadRevisions?: (
-    collection: SaveCollection,
-    id: string,
-    cursor?: string,
-  ) => Promise<ListRevisionsResponse>;
-  loadRevision?: (
-    collection: SaveCollection,
-    id: string,
-    revisionId: string,
-  ) => Promise<GetRevisionResponse>;
+  loadRevisions?: (collection: SaveCollection, id: string, cursor?: string) => Promise<ListRevisionsResponse>;
+  loadRevision?: (collection: SaveCollection, id: string, revisionId: string) => Promise<GetRevisionResponse>;
   restoreRevision?: (
     collection: SaveCollection,
     id: string,
     revisionId: string,
     baseVersion: number,
   ) => Promise<RestoreRevisionResponse>;
-  transitionContent?: (
-    request: TransitionContentRequest,
-  ) => Promise<TransitionContentResponse>;
+  transitionContent?: (request: TransitionContentRequest) => Promise<TransitionContentResponse>;
   publishContent?: (
     collection: SaveCollection,
     id: string,
@@ -573,10 +539,7 @@ interface EditorWorkspaceProps {
   // A routed selection, when the surface is URL-controlled. The layout turns it into a navigation;
   // the resulting surface flows back through the `surface` prop. Absent means uncontrolled: the
   // isolated surface picker moves internal state directly.
-  onNavigateSurface?: (
-    surface: Surface,
-    options?: { replace?: boolean; committed?: boolean },
-  ) => void;
+  onNavigateSurface?: (surface: Surface, options?: { replace?: boolean; committed?: boolean }) => void;
   // Raised when the set of surfaces holding unsaved work becomes non-empty or empties again, so
   // the content layout's navigation guard can prompt before a dirty leave (#580). Draft existence
   // arms this cheaply and immediately; after input idles, the active surface is reconciled against
@@ -620,9 +583,19 @@ interface EditorWorkspaceProps {
 // gated on the principal's capability; publishing is a higher capability surfaced here but not
 // yet a separate lifecycle action.
 export function EditorWorkspace(props: EditorWorkspaceProps) {
-  return <ContentShelfSources.Provider value={{ loadLibrarySelection: props.loadLibrarySelection, loadRecord: props.loadRecord, loadPages: props.pageDirectoryApi?.load }}>
-    <CoverageLabelsProvider load={props.loadCoverageLabels}><EditorWorkspaceContent {...props} /></CoverageLabelsProvider>
-  </ContentShelfSources.Provider>;
+  return (
+    <ContentShelfSources.Provider
+      value={{
+        loadLibrarySelection: props.loadLibrarySelection,
+        loadRecord: props.loadRecord,
+        loadPages: props.pageDirectoryApi?.load,
+      }}
+    >
+      <CoverageLabelsProvider load={props.loadCoverageLabels}>
+        <EditorWorkspaceContent {...props} />
+      </CoverageLabelsProvider>
+    </ContentShelfSources.Provider>
+  );
 }
 
 function EditorWorkspaceContent({
@@ -730,32 +703,30 @@ function EditorWorkspaceContent({
   // used to unlock navigation while the composition request was still writing (#669). A set
   // also makes each source idempotent, which matters because editor cleanup reports `false`
   // after the request's own `finally` has already done so.
-  const [savingSources, setSavingSources] = useState<ReadonlySet<SavingSource>>(
-    () => new Set(),
-  );
+  const [savingSources, setSavingSources] = useState<ReadonlySet<SavingSource>>(() => new Set());
   const saving = savingSources.size > 0;
   const restoring = savingSources.has("revision-restore");
   const changingLifecycle = savingSources.has("lifecycle-transition");
-  const changingElectionSources = [...savingSources].some(source => source.startsWith("election-source:"));
+  const changingElectionSources = [...savingSources].some((source) => source.startsWith("election-source:"));
   const onElectionSourceBusyChange = useCallback((blockId: string, active: boolean) => {
-    setSavingSources(current => {
+    setSavingSources((current) => {
       const source: SavingSource = `election-source:${blockId}`;
       if (current.has(source) === active) return current;
-      const next = new Set(current); if (active) next.add(source); else next.delete(source); return next;
+      const next = new Set(current);
+      if (active) next.add(source);
+      else next.delete(source);
+      return next;
     });
   }, []);
-  const setSavingSource = useCallback(
-    (source: SavingSource, active: boolean) => {
-      setSavingSources((current) => {
-        if (current.has(source) === active) return current;
-        const next = new Set(current);
-        if (active) next.add(source);
-        else next.delete(source);
-        return next;
-      });
-    },
-    [],
-  );
+  const setSavingSource = useCallback((source: SavingSource, active: boolean) => {
+    setSavingSources((current) => {
+      if (current.has(source) === active) return current;
+      const next = new Set(current);
+      if (active) next.add(source);
+      else next.delete(source);
+      return next;
+    });
+  }, []);
   // Stable callbacks keep each child's cleanup effect tied to its actual mount. An inline
   // callback would change identity on every parent render and could report a false settle while
   // that child still owns an in-flight request.
@@ -802,10 +773,15 @@ function EditorWorkspaceContent({
   useLayoutEffect(() => {
     if (homeV2Confirmation) homeV2Cancel.current?.focus();
   }, [homeV2Confirmation]);
-  useEffect(() => { setHomeV2Confirmation(false); }, [surface.kind, surface.kind === "page" ? surface.pageId : null]);
+  useEffect(() => {
+    setHomeV2Confirmation(false);
+  }, [surface.kind, surface.kind === "page" ? surface.pageId : null]);
   const homeEditorTarget = useRef<HTMLDivElement>(null);
   const [homeHeroTarget, setHomeHeroTarget] = useState<HTMLDivElement | null>(null);
-  const [reportingSelection, setReportingSelection] = useState<{target: HTMLElement; figure: DataHubFigure | "featured"} | null>(null);
+  const [reportingSelection, setReportingSelection] = useState<{
+    target: HTMLElement;
+    figure: DataHubFigure | "featured";
+  } | null>(null);
   const reportingValidationRevealed = useRef(false);
   const [pageWritingTarget, setPageWritingTarget] = useState<HTMLDivElement | null>(null);
   const focusConvertedHome = useRef(false);
@@ -893,7 +869,9 @@ function EditorWorkspaceContent({
   // be overwritten in silence. It is deliberately scoped to the sequence -- set when one starts,
   // cleared when it ends -- so an independent later save by the sibling form still has to prove
   // its own currency, which is what #670 is about.
-  const pageSaveSequence = useRef<{ version?: number; id: string; blocks: boolean; metadata: boolean } | undefined>(undefined);
+  const pageSaveSequence = useRef<{ version?: number; id: string; blocks: boolean; metadata: boolean } | undefined>(
+    undefined,
+  );
   // Existing-page save authority is resolved from the same trusted snapshot as the visible
   // content. Keep it beside the version and create claim so restoring a draft cannot accidentally
   // authorize against a different page or against lifecycle data fetched later.
@@ -919,9 +897,7 @@ function EditorWorkspaceContent({
   // The template-keyed document these blocks came from, when this page is being split out of
   // the old singleton storage contract. It is part of the same hydration claim as the blocks,
   // version, and expected-absence flag, so drafts preserve it and a successful save clears it.
-  const seedFromLegacyPage = useRef<
-    { id: SectionId; version?: number } | undefined
-  >(undefined);
+  const seedFromLegacyPage = useRef<{ id: SectionId; version?: number } | undefined>(undefined);
   // Work in progress on surfaces that are not mounted, keyed by surface (#579). Written from
   // each editor's onDraftChange and read when a surface is selected. A ref, not state: nothing
   // renders it, and the hydration effect has to read the value current when it runs rather than
@@ -942,10 +918,12 @@ function EditorWorkspaceContent({
   // target. Restored browser drafts and later React props cannot mint receipts.
   const previewReceipts = useRef(new Map<string, SavedEditorReceipt>());
   function rememberPreviewReceipt(value: Surface, version: unknown) {
-    const target = value.kind === "page"
-      ? editorSaveReceipt("cmsPages", value.pageId, version)
-      : value.kind === "record" && recordKindHasPublicRoute(value.record) && value.id
-        ? editorSaveReceipt("cmsPosts", value.id, version) : undefined;
+    const target =
+      value.kind === "page"
+        ? editorSaveReceipt("cmsPages", value.pageId, version)
+        : value.kind === "record" && recordKindHasPublicRoute(value.record) && value.id
+          ? editorSaveReceipt("cmsPosts", value.id, version)
+          : undefined;
     if (target) previewReceipts.current.set(surfaceKey(value), target);
     else previewReceipts.current.delete(surfaceKey(value));
   }
@@ -955,9 +933,7 @@ function EditorWorkspaceContent({
   const pageMetadataDrafts = useRef(new Map<string, PageMetadataDraft>());
   const [, refreshCanvasMetadata] = useState(0);
   const [, refreshPageSectionCount] = useState(0);
-  const pageMetadataBaselines = useRef(
-    new Map<string, Record<string, unknown>>(),
-  );
+  const pageMetadataBaselines = useRef(new Map<string, Record<string, unknown>>());
   // A readable name per draft key, recorded when the draft is, so an exit can say which work is
   // still unsaved without reverse-engineering a surface out of its key.
   const draftLabels = useRef(new Map<string, string>());
@@ -967,9 +943,7 @@ function EditorWorkspaceContent({
   // Draft existence gives typing an immediate, constant-time dirty signal. Once input pauses,
   // reconcile the active draft against its clean baseline so an edit reverted in place releases
   // its courtesy lease without putting a full rich-text structural walk on every keystroke.
-  const activeDraftCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const activeDraftCheckTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSnapshot = useRef<{ key: string; write: () => void }>();
   const flushWorkspaceSnapshot = useCallback(() => {
     const pending = pendingSnapshot.current;
@@ -987,7 +961,10 @@ function EditorWorkspaceContent({
   const [bylineAuthorsUnavailable, setBylineAuthorsUnavailable] = useState(false);
   const [bylineAuthorsLoading, setBylineAuthorsLoading] = useState(Boolean(loadBylineAuthors));
   useEffect(() => {
-    if (!loadBylineAuthors) { setBylineAuthorsLoading(false); return; }
+    if (!loadBylineAuthors) {
+      setBylineAuthorsLoading(false);
+      return;
+    }
     setBylineAuthorsLoading(true);
     let live = true;
     void (async () => {
@@ -1002,9 +979,7 @@ function EditorWorkspaceContent({
       // A cursor that never resolves to null is a server fault, not a bigger
       // newsroom. Cap the walk so a bad feed cannot spin here forever.
       for (let page = 0; page < 25; page += 1) {
-        const response = await loadBylineAuthors(
-          cursor === null ? undefined : { startAfter: cursor },
-        );
+        const response = await loadBylineAuthors(cursor === null ? undefined : { startAfter: cursor });
         if (!live) return;
         collected.push(...response.authors);
         if (page === 0) selfAuthorId = response.selfAuthorId;
@@ -1014,37 +989,31 @@ function EditorWorkspaceContent({
       // Sorted across pages, not within one: each page arrives sorted by display
       // name, but the cursor walks the staff document id, so concatenating them
       // interleaves the alphabets.
-      collected.sort((left, right) =>
-        left.displayName.localeCompare(right.displayName),
-      );
+      collected.sort((left, right) => left.displayName.localeCompare(right.displayName));
       setBylineAuthors(collected);
       setBylineSelfAuthorId(selfAuthorId);
       setBylineAuthorsUnavailable(false);
-    })().catch(() => {
-      if (!live) return;
-      setBylineAuthorsUnavailable(true);
-    }).finally(() => {
-      if (live) setBylineAuthorsLoading(false);
-    });
+    })()
+      .catch(() => {
+        if (!live) return;
+        setBylineAuthorsUnavailable(true);
+      })
+      .finally(() => {
+        if (live) setBylineAuthorsLoading(false);
+      });
     return () => {
       live = false;
     };
   }, [loadBylineAuthors]);
   const canSave = canSaveContent(principal);
 
-  function pageMetadataKey(
-    pageSurface: Extract<Surface, { kind: "page" }>,
-  ): string {
+  function pageMetadataKey(pageSurface: Extract<Surface, { kind: "page" }>): string {
     return `${surfaceKey(pageSurface)}:metadata`;
   }
 
   function surfaceHasDraft(value: Surface): boolean {
     const key = surfaceKey(value);
-    return (
-      drafts.current.has(key) ||
-      (value.kind === "page" &&
-        pageMetadataDrafts.current.has(pageMetadataKey(value)))
-    );
+    return drafts.current.has(key) || (value.kind === "page" && pageMetadataDrafts.current.has(pageMetadataKey(value)));
   }
 
   function refreshDirty(value: Surface = surface) {
@@ -1096,9 +1065,10 @@ function EditorWorkspaceContent({
   const activeSurfaceKey = surfaceKey(surface);
   // Document modes follow canonical identity; pane preferences and editor hosts stay mounted.
   const setDocumentIdentity = editorView?.setDocumentIdentity;
-  useLayoutEffect(() => { setDocumentIdentity?.(activeSurfaceKey); }, [activeSurfaceKey, setDocumentIdentity]);
-  const [renderedSurfaceKey, setRenderedSurfaceKey] =
-    useState(activeSurfaceKey);
+  useLayoutEffect(() => {
+    setDocumentIdentity?.(activeSurfaceKey);
+  }, [activeSurfaceKey, setDocumentIdentity]);
+  const [renderedSurfaceKey, setRenderedSurfaceKey] = useState(activeSurfaceKey);
   if (activeSurfaceKey !== renderedSurfaceKey) {
     if (activeDraftCheckTimer.current !== null) {
       globalThis.clearTimeout(activeDraftCheckTimer.current);
@@ -1113,17 +1083,9 @@ function EditorWorkspaceContent({
     const restoringRecord = recordDraftFor(surface) !== undefined;
     setDirty(drafts.current.size > 0 || pageMetadataDrafts.current.size > 0);
     setActiveSurfaceDirty(surfaceHasDraft(surface));
-    setPageLoad(
-      restoredPageLoad ??
-        (surface.kind === "page" && loadPage
-          ? { status: "loading" }
-          : { status: "idle" }),
-    );
+    setPageLoad(restoredPageLoad ?? (surface.kind === "page" && loadPage ? { status: "loading" } : { status: "idle" }));
     setRecordLoad(
-      surface.kind === "record" &&
-        surface.id !== null &&
-        loadRecord &&
-        !restoringRecord
+      surface.kind === "record" && surface.id !== null && loadRecord && !restoringRecord
         ? { status: "loading" }
         : { status: "idle" },
     );
@@ -1143,9 +1105,7 @@ function EditorWorkspaceContent({
   const lockSection =
     surface.kind === "page"
       ? surface.section
-      : surface.kind === "record" &&
-          recordLoad.status === "ready" &&
-          typeof recordLoad.record.section === "string"
+      : surface.kind === "record" && recordLoad.status === "ready" && typeof recordLoad.record.section === "string"
         ? recordLoad.record.section
         : undefined;
   const activeEditorLockSurfaceKey = editorLockSurfaceKey(surface);
@@ -1160,23 +1120,16 @@ function EditorWorkspaceContent({
   const activeSurfaceMayMutate =
     canSave &&
     (surface.kind === "page"
-      ? !loadPage ||
-        (pageLoad.status === "ready" &&
-          pageSaveDecision(principal, surface.pageId, pageLoad).allowed)
+      ? !loadPage || (pageLoad.status === "ready" && pageSaveDecision(principal, surface.pageId, pageLoad).allowed)
       : surface.kind === "record"
         ? surface.id === null ||
-          (recordLoad.status === "ready" &&
-            recordSaveDecision(principal, recordLoad.record).allowed)
+          (recordLoad.status === "ready" && recordSaveDecision(principal, recordLoad.record).allowed)
         : false);
   const editorLock = useEditorLock({
     actor: activeEditorLockActor,
     // With no stored section, can() still authorizes an intentionally unscoped admin grant while
     // denying a section-scoped editor because the resource section cannot be confirmed.
-    canTakeOver: can(
-      principal,
-      "content.edit.any",
-      lockSection === undefined ? undefined : { section: lockSection },
-    ),
+    canTakeOver: can(principal, "content.edit.any", lockSection === undefined ? undefined : { section: lockSection }),
     client: editorLockClient,
     mutable: activeSurfaceMayMutate,
     surfaceKey: activeEditorLockSurfaceKey,
@@ -1189,9 +1142,7 @@ function EditorWorkspaceContent({
   // the first edit and the effect that starts the claim as well as the transaction's pending
   // window. A failed presence service still fails open after naming the outage; optimistic version
   // checks remain the correctness boundary on every save.
-  const editorLockEnabled = Boolean(
-    activeEditorLockSurfaceKey && activeEditorLockActor && editorLockClient,
-  );
+  const editorLockEnabled = Boolean(activeEditorLockSurfaceKey && activeEditorLockActor && editorLockClient);
   // An untouched persisted editor normally claims on its first draft. Keep an explicit save
   // available while presence is ready and unblocked too: an absent page seeded from a legacy
   // document (or an intentionally empty new page) has a meaningful create-only save without a
@@ -1208,16 +1159,9 @@ function EditorWorkspaceContent({
     !editorLock.blockingLock,
   );
   const canSaveInActiveEditor =
-    canSave &&
-    (!editorLockEnabled ||
-      editorLock.lockUnavailable ||
-      editorLock.ownsLock ||
-      canClaimEditorOnSave);
+    canSave && (!editorLockEnabled || editorLock.lockUnavailable || editorLock.ownsLock || canClaimEditorOnSave);
   const editorLockSaveDisabledReason =
-    canSave &&
-    editorLockEnabled &&
-    !editorLock.lockUnavailable &&
-    !editorLock.ownsLock
+    canSave && editorLockEnabled && !editorLock.lockUnavailable && !editorLock.ownsLock
       ? editorLock.yielded
         ? "You handed this record over. Take it back before saving."
         : "Save is disabled until this tab reserves the editor."
@@ -1225,17 +1169,12 @@ function EditorWorkspaceContent({
   // A clean tab may claim the lease inside a lifecycle action. Keep the action
   // available long enough to reach reserveEditorForSave; a real blocking lock,
   // an active claim, or an unavailable presence state still supplies the reason.
-  const editorLockLifecycleDisabledReason = canClaimEditorOnSave
-    ? undefined
-    : editorLockSaveDisabledReason;
+  const editorLockLifecycleDisabledReason = canClaimEditorOnSave ? undefined : editorLockSaveDisabledReason;
 
   async function reserveEditorForSave() {
-    if (!editorLockEnabled || editorLock.lockUnavailable || editorLock.ownsLock)
-      return;
+    if (!editorLockEnabled || editorLock.lockUnavailable || editorLock.ownsLock) return;
     if (await editorLock.reserveForSave()) return;
-    throw new Error(
-      "Another editing session reserved this content before the save began.",
-    );
+    throw new Error("Another editing session reserved this content before the save began.");
   }
 
   async function restoreFromHistory(
@@ -1256,14 +1195,13 @@ function EditorWorkspaceContent({
   const [recoveryOffer, setRecoveryOffer] = useState<RecoveredEditorWork | null>(null);
   const [recoveredWork, setRecoveredWork] = useState<RecoveredEditorWork | null>(null);
   const [recoveryWriteFailed, setRecoveryWriteFailed] = useState<string | null>(null);
-  const activeRecoveryOffer = recoveryOffer && recoveryOffer.surfaceKey === activeEditorLockSurfaceKey &&
-    recoveryOffer.actorId === recoveryOwner
-    ? recoveryOffer : null;
-  const recoveryLoaded = surface.kind === "page"
-    ? pageLoad.status === "ready" : recordLoad.status === "ready";
+  const activeRecoveryOffer =
+    recoveryOffer && recoveryOffer.surfaceKey === activeEditorLockSurfaceKey && recoveryOffer.actorId === recoveryOwner
+      ? recoveryOffer
+      : null;
+  const recoveryLoaded = surface.kind === "page" ? pageLoad.status === "ready" : recordLoad.status === "ready";
   const recoveryReady = activeSurfaceMayMutate && recoveryLoaded;
-  const recoveryReadFailed = surface.kind === "page"
-    ? pageLoad.status === "error" : recordLoad.status === "error";
+  const recoveryReadFailed = surface.kind === "page" ? pageLoad.status === "error" : recordLoad.status === "error";
 
   function clearWorkspaceSnapshot(work: RecoveredEditorWork) {
     if (recoveryStorage) {
@@ -1278,22 +1216,29 @@ function EditorWorkspaceContent({
       pendingSnapshot.current = undefined;
       for (const work of heldSnapshots.current.values()) clearWorkspaceSnapshot(work);
     };
-    return () => { discardRecoveryRef.current = null; };
+    return () => {
+      discardRecoveryRef.current = null;
+    };
   }, [discardRecoveryRef, recoveryStorage]);
 
   function syncWorkspaceSnapshot(value: Surface, displacedBy?: string) {
     const key = editorLockSurfaceKey(value);
-    if (!recoveryStorage || !recoveryOwner || !key ||
-        !canKeepBrowserRecoveredWork(recoveryOwner) || deliberateSignOut()) return;
+    if (
+      !recoveryStorage ||
+      !recoveryOwner ||
+      !key ||
+      !canKeepBrowserRecoveredWork(recoveryOwner) ||
+      deliberateSignOut()
+    )
+      return;
     const held = heldSnapshots.current.get(key);
     const prior = held?.actorId === recoveryOwner ? held : undefined;
     const draft = drafts.current.get(surfaceKey(value));
-    const metadataDraft = value.kind === "page"
-      ? pageMetadataDrafts.current.get(pageMetadataKey(value)) : undefined;
+    const metadataDraft = value.kind === "page" ? pageMetadataDrafts.current.get(pageMetadataKey(value)) : undefined;
     if (!draft && !metadataDraft) {
       if (prior) clearWorkspaceSnapshot(prior);
-      setRecoveredWork(work => work?.surfaceKey === key ? null : work);
-      setRecoveryWriteFailed(failed => failed === key ? null : failed);
+      setRecoveredWork((work) => (work?.surfaceKey === key ? null : work));
+      setRecoveryWriteFailed((failed) => (failed === key ? null : failed));
       return;
     }
     const work: RecoveredEditorWork = {
@@ -1307,7 +1252,7 @@ function EditorWorkspaceContent({
     };
     if (writeRecoveredWork(recoveryStorage, work)) {
       heldSnapshots.current.set(key, work);
-      setRecoveryWriteFailed(failed => failed === key ? null : failed);
+      setRecoveryWriteFailed((failed) => (failed === key ? null : failed));
     } else {
       setRecoveryWriteFailed(key);
     }
@@ -1316,10 +1261,10 @@ function EditorWorkspaceContent({
   useLayoutEffect(() => {
     setRecoveredWork(null);
     const active = activeSurfaceRef.current;
-    const stored = recoveryStorage && recoveryOwner && activeEditorLockSurfaceKey &&
-      !surfaceHasDraft(active)
-      ? readRecoveredWork(recoveryStorage, recoveryOwner, activeEditorLockSurfaceKey)
-      : null;
+    const stored =
+      recoveryStorage && recoveryOwner && activeEditorLockSurfaceKey && !surfaceHasDraft(active)
+        ? readRecoveredWork(recoveryStorage, recoveryOwner, activeEditorLockSurfaceKey)
+        : null;
     setRecoveryOffer(stored);
     return flushWorkspaceSnapshot;
   }, [activeEditorLockSurfaceKey, recoveryOwner, recoveryStorage, flushWorkspaceSnapshot]);
@@ -1348,7 +1293,7 @@ function EditorWorkspaceContent({
   useEffect(() => {
     if (!activeRecoveryOffer || !recoveryReadFailed) return;
     const retryRead = surface.kind === "page" ? setReloadCount : setRecordReloadCount;
-    const reconnect = () => retryRead(count => count + 1);
+    const reconnect = () => retryRead((count) => count + 1);
     window.addEventListener("online", reconnect);
     return () => window.removeEventListener("online", reconnect);
   }, [activeRecoveryOffer, recoveryReadFailed, surface.kind]);
@@ -1361,14 +1306,26 @@ function EditorWorkspaceContent({
     if (surface.kind === "page" && pageLoad.status === "ready") {
       const block = payload?.draft;
       const metadata = payload?.metadataDraft;
-      const blockDraft = block?.kind === "page" && Array.isArray(block.blocks) &&
-        block.blocks.every(item => isRecoveryRecord(item) && typeof item.id === "string" &&
-          typeof item.type === "string" && isRecoveryRecord(item.data)) &&
-        !blocksEqual(block.blocks, pageBaselines.current.get(key) ?? []) ? block : undefined;
+      const blockDraft =
+        block?.kind === "page" &&
+        Array.isArray(block.blocks) &&
+        block.blocks.every(
+          (item) =>
+            isRecoveryRecord(item) &&
+            typeof item.id === "string" &&
+            typeof item.type === "string" &&
+            isRecoveryRecord(item.data),
+        ) &&
+        !blocksEqual(block.blocks, pageBaselines.current.get(key) ?? [])
+          ? block
+          : undefined;
       const metadataKey = pageMetadataKey(surface);
-      const metadataDraft = metadata && isRecoveryRecord(metadata.metadata) &&
+      const metadataDraft =
+        metadata &&
+        isRecoveryRecord(metadata.metadata) &&
         !recordsEqual(metadata.metadata, pageMetadataBaselines.current.get(metadataKey) ?? {})
-        ? metadata : undefined;
+          ? metadata
+          : undefined;
       const claim = blockDraft ?? metadataDraft;
       if (claim) {
         // The addressed read has already initialized the host's raw blocks and access
@@ -1389,8 +1346,12 @@ function EditorWorkspaceContent({
       }
     } else if (surface.kind === "record" && recordLoad.status === "ready") {
       const draft = payload?.draft;
-      if (draft?.kind === "record" && isRecoveryRecord(draft.record) &&
-          draft.record.id === surface.id && !recordsEqual(draft.record, recordLoad.record)) {
+      if (
+        draft?.kind === "record" &&
+        isRecoveryRecord(draft.record) &&
+        draft.record.id === surface.id &&
+        !recordsEqual(draft.record, recordLoad.record)
+      ) {
         drafts.current.set(key, draft);
         draftLabels.current.set(key, work.label);
         installed = true;
@@ -1418,9 +1379,7 @@ function EditorWorkspaceContent({
     activeEditorLockSurfaceKey !== null &&
     (surface.kind === "page"
       ? !loadPage || pageLoad.status === "ready"
-      : surface.kind === "record" &&
-        surface.id !== null &&
-        recordLoad.status === "ready");
+      : surface.kind === "record" && surface.id !== null && recordLoad.status === "ready");
   // A normal lease claim takes one round trip, so its status line overlays the editor's top row
   // instead of pushing the editor. A claim still pending after this returns to the layout flow,
   // where it covers nothing a person needs.
@@ -1449,30 +1408,36 @@ function EditorWorkspaceContent({
     return draft.record;
   }
 
-  const newRecordKind = surface.kind === "record" && surface.id === null && isRecordKind(surface.record)
-    ? surface.record : null;
+  const newRecordKind =
+    surface.kind === "record" && surface.id === null && isRecordKind(surface.record) ? surface.record : null;
   const recoveryActorId = newRecordRecoveryAreas === undefined ? undefined : principal.id;
   const activeDraft = newRecordKind ? drafts.current.get(newRecordDraftKey(newRecordKind)) : undefined;
   const restoredCreate = activeDraft?.kind === "record" ? activeDraft.restoredCreate : undefined;
   const [pickedCreate, setPickedCreate] = useState<{ kind: RecordKind; id: string }>();
-  const heldCreates = recoveryActorId && newRecordKind && !activeDraft
-    ? heldNewRecords(recoveryActorId, newRecordKind) : [];
-  const heldCreate = pickedCreate?.kind === newRecordKind
-    ? heldCreates.find(draft => draft.id === pickedCreate?.id)
-    : heldCreates.length === 1 ? heldCreates[0] : undefined;
-  const heldSection = restoredCreate?.section ??
+  const heldCreates =
+    recoveryActorId && newRecordKind && !activeDraft ? heldNewRecords(recoveryActorId, newRecordKind) : [];
+  const heldCreate =
+    pickedCreate?.kind === newRecordKind
+      ? heldCreates.find((draft) => draft.id === pickedCreate?.id)
+      : heldCreates.length === 1
+        ? heldCreates[0]
+        : undefined;
+  const heldSection =
+    restoredCreate?.section ??
     (typeof heldCreate?.record.section === "string" ? heldCreate.record.section || undefined : undefined);
   const recoveryAreas = newRecordRecoveryAreas?.options ?? [];
   const recoveryAreasReady = newRecordRecoveryAreas?.status === "ready";
-  const recoveryAllowed = newRecordKind !== null && (heldSection
-    ? recoveryAreas.some(area => area.id === heldSection)
-    : newRecordKind === "post" && canCreateEditableRecord(principal, undefined, true));
+  const recoveryAllowed =
+    newRecordKind !== null &&
+    (heldSection
+      ? recoveryAreas.some((area) => area.id === heldSection)
+      : newRecordKind === "post" && canCreateEditableRecord(principal, undefined, true));
   const recoveryUnavailable = !recoveryAllowed && (Boolean(heldSection) || recoveryAreas.length === 0);
   const restoredCreateNotice = useRef<HTMLElement>(null);
 
   function restoreNewRecord(section?: string) {
     if (!heldCreate || !newRecordKind || !recoveryAreasReady) return;
-    if (section ? !recoveryAreas.some(area => area.id === section) : !recoveryAllowed) return;
+    if (section ? !recoveryAreas.some((area) => area.id === section) : !recoveryAllowed) return;
     const { id, record, savedAtMs, createNonce } = heldCreate;
     const key = newRecordDraftKey(newRecordKind);
     if (drafts.current.has(key)) return;
@@ -1483,7 +1448,7 @@ function EditorWorkspaceContent({
     });
     draftLabels.current.set(key, labelForSurface(surface));
     refreshDirty();
-    setRecordMutationRevision(revision => revision + 1);
+    setRecordMutationRevision((revision) => revision + 1);
   }
 
   useLayoutEffect(() => {
@@ -1503,8 +1468,13 @@ function EditorWorkspaceContent({
         const draft = drafts.current.get(newRecordDraftKey(kind));
         if (draft?.kind !== "record" || draft.record.id) continue;
         const section = draft.record.section || draft.restoredCreate?.section;
-        holdNewRecord(actorId, kind, { ...draft.record, section },
-          pendingRecordCreateNonce?.(kind) ?? draft.restoredCreate?.createNonce, draft.restoredCreate?.id);
+        holdNewRecord(
+          actorId,
+          kind,
+          { ...draft.record, section },
+          pendingRecordCreateNonce?.(kind) ?? draft.restoredCreate?.createNonce,
+          draft.restoredCreate?.id,
+        );
       }
     }
     window.addEventListener(HOLD_NEW_RECORDS_EVENT, holdDrafts);
@@ -1522,7 +1492,7 @@ function EditorWorkspaceContent({
     recordBaselines.current.delete(key);
     abandonRecordCreate?.(newRecordKind);
     refreshDirty();
-    setRecordMutationRevision(revision => revision + 1);
+    setRecordMutationRevision((revision) => revision + 1);
   }
 
   function newRecordRecoveryNotice() {
@@ -1531,39 +1501,56 @@ function EditorWorkspaceContent({
       return <LoadingIndicator label="Checking your editorial access" />;
     }
     if (!recoveryAreasReady) {
-      return <InlineMessage tone="warning" title="Editorial areas could not load">
-        Your draft is still held in this browser. Reload Boardwalk to check your areas again.
-      </InlineMessage>;
+      return (
+        <InlineMessage tone="warning" title="Editorial areas could not load">
+          Your draft is still held in this browser. Reload Boardwalk to check your areas again.
+        </InlineMessage>
+      );
     }
     if (newRecordKind && heldCreates.length > 0 && !heldCreate) {
       const kind = newRecordKind;
       const formatTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-      return <InlineMessage tone="info" title="Choose a held draft">
-        <div className="button-row">
-          {heldCreates.map((draft, index) => <Button key={draft.id} onClick={() => setPickedCreate({ kind, id: draft.id })}>
-            {formatTime.format(draft.savedAtMs)} (draft {index + 1})
-          </Button>)}
-        </div>
-      </InlineMessage>;
+      return (
+        <InlineMessage tone="info" title="Choose a held draft">
+          <div className="button-row">
+            {heldCreates.map((draft, index) => (
+              <Button key={draft.id} onClick={() => setPickedCreate({ kind, id: draft.id })}>
+                {formatTime.format(draft.savedAtMs)} (draft {index + 1})
+              </Button>
+            ))}
+          </div>
+        </InlineMessage>
+      );
     }
     if (recoveryUnavailable) {
-      return <InlineMessage tone="warning" title="This draft is outside your current access">
-        <p>{heldSection ? "You no longer have access to the draft’s editorial area." :
-          "You do not have an editorial area where you can create this record."}</p>
-        <Button variant="secondary" onClick={discardNewRecord}>Discard draft</Button>
-      </InlineMessage>;
+      return (
+        <InlineMessage tone="warning" title="This draft is outside your current access">
+          <p>
+            {heldSection
+              ? "You no longer have access to the draft’s editorial area."
+              : "You do not have an editorial area where you can create this record."}
+          </p>
+          <Button variant="secondary" onClick={discardNewRecord}>
+            Discard draft
+          </Button>
+        </InlineMessage>
+      );
     }
     if (restoredCreate) {
-      return <section ref={restoredCreateNotice} tabIndex={-1} aria-label="Unsaved draft restored">
-        <InlineMessage tone="info" title="Unsaved draft restored">
-          <p>Review your draft and save it when you’re ready.</p>
-          <Button variant="secondary" disabled={saving} onClick={discardNewRecord}>Discard draft</Button>
-        </InlineMessage>
-      </section>;
+      return (
+        <section ref={restoredCreateNotice} tabIndex={-1} aria-label="Unsaved draft restored">
+          <InlineMessage tone="info" title="Unsaved draft restored">
+            <p>Review your draft and save it when you’re ready.</p>
+            <Button variant="secondary" disabled={saving} onClick={discardNewRecord}>
+              Discard draft
+            </Button>
+          </InlineMessage>
+        </section>
+      );
     }
-    return !recoveryAllowed && recoveryAreas.length > 1
-      ? <HeldNewRecordArea key={newRecordKind} areas={recoveryAreas} onChoose={restoreNewRecord} />
-      : null;
+    return !recoveryAllowed && recoveryAreas.length > 1 ? (
+      <HeldNewRecordArea key={newRecordKind} areas={recoveryAreas} onChoose={restoreNewRecord} />
+    ) : null;
   }
 
   // The page draft held for a surface, if this session has edited it (#579). Two places ask this
@@ -1571,9 +1558,7 @@ function EditorWorkspaceContent({
   // surface-change render restores the draft without a loading frame, and the hydration effect
   // skips the store read. If those two ever disagree the symptom is a spinner flashing over work
   // that never left memory, or a read replacing that work.
-  function pageDraftFor(
-    surface: Surface,
-  ): Extract<Draft, { kind: "page" }> | undefined {
+  function pageDraftFor(surface: Surface): Extract<Draft, { kind: "page" }> | undefined {
     const key = surfaceKey(surface);
     const draft = drafts.current.get(key);
     if (draft?.kind !== "page") return undefined;
@@ -1614,9 +1599,7 @@ function EditorWorkspaceContent({
   // before the passive effect runs (#601), while the effect remains the owner of re-reading pages
   // that have no draft. Restore the concurrency claim at the same time as the visible content so
   // even an interaction before the effect runs cannot save with a previous page's version.
-  function restoredPageLoadFor(
-    value: Surface,
-  ): Extract<PageLoad, { status: "ready" }> | undefined {
+  function restoredPageLoadFor(value: Surface): Extract<PageLoad, { status: "ready" }> | undefined {
     if (value.kind !== "page") return undefined;
     const blockDraft = pageDraftFor(value);
     const metadataDraft = pageMetadataDraftFor(value);
@@ -1628,10 +1611,14 @@ function EditorWorkspaceContent({
     const baseVersions = pageBaseVersions.current.get(surfaceKey(value));
     blockBaseVersion.current = blockDraft
       ? blockDraft.version
-      : baseVersions ? baseVersions.blocks : metadataDraft?.version;
+      : baseVersions
+        ? baseVersions.blocks
+        : metadataDraft?.version;
     metadataBaseVersion.current = metadataDraft
       ? metadataDraft.version
-      : baseVersions ? baseVersions.metadata : blockDraft?.version;
+      : baseVersions
+        ? baseVersions.metadata
+        : blockDraft?.version;
     const claim = blockDraft ?? metadataDraft;
     pageCreatedBy.current = claim?.createdBy;
     pageEditingSection.current = claim?.editingSection;
@@ -1651,10 +1638,7 @@ function EditorWorkspaceContent({
 
     return {
       status: "ready",
-      blocks:
-        blockDraft?.blocks ??
-        pageBaselines.current.get(surfaceKey(value)) ??
-        [],
+      blocks: blockDraft?.blocks ?? pageBaselines.current.get(surfaceKey(value)) ?? [],
       metadata: metadataDraft?.metadata ??
         pageMetadataBaselines.current.get(pageMetadataKey(value)) ?? {
           title: publicPage(value.pageId)?.title ?? value.pageId,
@@ -1672,10 +1656,7 @@ function EditorWorkspaceContent({
   // means a save landed with nothing in flight, so the page is clean and the draft has to go --
   // otherwise the next visit would restore this snapshot instead of reading, and quietly hide
   // a change someone else made after the save (#579).
-  function trackPageDraft(
-    pageSurface: Extract<Surface, { kind: "page" }>,
-    blocks: AdminBlock[] | null,
-  ) {
+  function trackPageDraft(pageSurface: Extract<Surface, { kind: "page" }>, blocks: AdminBlock[] | null) {
     const key = surfaceKey(pageSurface);
     const previousDraft = drafts.current.get(key);
     const savedBlocks = pageBaselines.current.get(key) ?? [];
@@ -1686,9 +1667,7 @@ function EditorWorkspaceContent({
     } else {
       draftLabels.current.set(key, labelForSurface(pageSurface));
       setPageUpdateState((current) =>
-        current.key === key && current.status === "idle"
-          ? current
-          : { key, status: "idle" },
+        current.key === key && current.status === "idle" ? current : { key, status: "idle" },
       );
       drafts.current.set(key, {
         kind: "page",
@@ -1706,8 +1685,11 @@ function EditorWorkspaceContent({
     refreshDirty(pageSurface);
     // Drafts live in refs. Refresh the summary only when membership changes;
     // typing within a section must not rerender the workspace on each keystroke.
-    if (editorSectionCount(previousBlocks, pageSurface.pageId) !== editorSectionCount(blocks ?? savedBlocks, pageSurface.pageId)) {
-      refreshPageSectionCount(value => value + 1);
+    if (
+      editorSectionCount(previousBlocks, pageSurface.pageId) !==
+      editorSectionCount(blocks ?? savedBlocks, pageSurface.pageId)
+    ) {
+      refreshPageSectionCount((value) => value + 1);
     }
   }
 
@@ -1718,8 +1700,12 @@ function EditorWorkspaceContent({
     const key = pageMetadataKey(pageSurface);
     const previousMetadata = pageMetadataDrafts.current.get(key)?.metadata;
     // Render the canonical draft map, not a second copy that could survive reload.
-    if (metadata === null || metadata.title !== previousMetadata?.title || metadata.description !== previousMetadata?.description) {
-      refreshCanvasMetadata(value => value + 1);
+    if (
+      metadata === null ||
+      metadata.title !== previousMetadata?.title ||
+      metadata.description !== previousMetadata?.description
+    ) {
+      refreshCanvasMetadata((value) => value + 1);
     }
     if (metadata === null) {
       pageMetadataDrafts.current.delete(key);
@@ -1728,9 +1714,7 @@ function EditorWorkspaceContent({
       draftLabels.current.set(key, labelForSurface(pageSurface));
       const pageKey = surfaceKey(pageSurface);
       setPageUpdateState((current) =>
-        current.key === pageKey && current.status === "idle"
-          ? current
-          : { key: pageKey, status: "idle" },
+        current.key === pageKey && current.status === "idle" ? current : { key: pageKey, status: "idle" },
       );
       pageMetadataDrafts.current.set(key, {
         metadata,
@@ -1758,27 +1742,25 @@ function EditorWorkspaceContent({
     // The ordinary editor's claim before it adopts the returned version. Legacy
     // documents explicitly claim zero. A reviewed recovery instead claims the fresh
     // version read by ContentTab, so its old local claim cannot prove sibling currency.
-    const claimedVersion =
-      savedEditor === "blocks"
-        ? blockBaseVersion.current
-        : metadataBaseVersion.current;
+    const claimedVersion = savedEditor === "blocks" ? blockBaseVersion.current : metadataBaseVersion.current;
     const provenCreate = expectedAbsent.current;
     // An ordinary save proves currency for a sibling with the same exact claim,
     // including zero: the server refused unless that claim matched stored content.
     // Reviewed recovery does not prove a stale sibling's draft was current, so it
     // never advances that sibling. A create proves absence through createOnly.
-    const siblingVersion = savedEditor === "blocks"
-      ? metadataBaseVersion.current : blockBaseVersion.current;
-    const provedPageCurrency = !forced && (provenCreate ||
-      (claimedVersion !== undefined && claimedVersion === siblingVersion));
+    const siblingVersion = savedEditor === "blocks" ? metadataBaseVersion.current : blockBaseVersion.current;
+    const provedPageCurrency =
+      !forced && (provenCreate || (claimedVersion !== undefined && claimedVersion === siblingVersion));
 
     if (savedEditor === "blocks") blockBaseVersion.current = version;
     else metadataBaseVersion.current = version;
     // A sequence may share a receipt when its panels started with the same claim (including
     // an initial legacy load). Starting a later sequence must not clear an already-unclaimed
     // sibling's conflict merely because the first panel saved again.
-    if (pageSaveSequence.current &&
-        (claimedVersion === siblingVersion || pageSaveSequence.current.version !== undefined)) {
+    if (
+      pageSaveSequence.current &&
+      (claimedVersion === siblingVersion || pageSaveSequence.current.version !== undefined)
+    ) {
       pageSaveSequence.current.version = version;
     }
 
@@ -1797,15 +1779,10 @@ function EditorWorkspaceContent({
     pagePublication.current = {
       publishedElectionBlocks: saved.publishedElectionBlocks ?? pagePublication.current.publishedElectionBlocks,
       contentVersion: saved.contentVersion ?? pagePublication.current.contentVersion,
-      publiclyVisible:
-        saved.publiclyVisible ?? pagePublication.current.publiclyVisible,
-      publicSourceVersion:
-        saved.publicSourceVersion ?? pagePublication.current.publicSourceVersion,
-      publishedSourceVersion:
-        saved.publishedSourceVersion ??
-        pagePublication.current.publishedSourceVersion,
-      publishBuildPending:
-        saved.publishBuildPending ?? pagePublication.current.publishBuildPending,
+      publiclyVisible: saved.publiclyVisible ?? pagePublication.current.publiclyVisible,
+      publicSourceVersion: saved.publicSourceVersion ?? pagePublication.current.publicSourceVersion,
+      publishedSourceVersion: saved.publishedSourceVersion ?? pagePublication.current.publishedSourceVersion,
+      publishBuildPending: saved.publishBuildPending ?? pagePublication.current.publishBuildPending,
       publishBuildQueueId:
         saved.publishBuildQueueId !== undefined
           ? saved.publishBuildQueueId
@@ -1823,9 +1800,7 @@ function EditorWorkspaceContent({
             ...current,
             // Save only advances the fields this editor wrote. A sibling block
             // save must not replace metadata with a stale or omitted value.
-            ...(savedEditor === "metadata" && saved.metadata
-              ? { metadata: saved.metadata }
-              : {}),
+            ...(savedEditor === "metadata" && saved.metadata ? { metadata: saved.metadata } : {}),
             createdBy: saved.createdBy,
             editingSection: saved.editingSection,
             homeCompositionVersion: saved.homeCompositionVersion,
@@ -1842,9 +1817,7 @@ function EditorWorkspaceContent({
       drafts.current.set(blockKey, {
         ...blockDraft,
         homeCompositionVersion: saved.homeCompositionVersion,
-        ...(savedEditor === "blocks" || provedPageCurrency
-          ? { version }
-          : {}),
+        ...(savedEditor === "blocks" || provedPageCurrency ? { version } : {}),
         createdBy: saved.createdBy,
         editingSection: saved.editingSection,
         pageStatus: saved.status,
@@ -1859,9 +1832,7 @@ function EditorWorkspaceContent({
       pageMetadataDrafts.current.set(metadataKey, {
         ...metadataDraft,
         homeCompositionVersion: saved.homeCompositionVersion,
-        ...(savedEditor === "metadata" || provedPageCurrency
-          ? { version }
-          : {}),
+        ...(savedEditor === "metadata" || provedPageCurrency ? { version } : {}),
         createdBy: saved.createdBy,
         editingSection: saved.editingSection,
         pageStatus: saved.status,
@@ -1890,10 +1861,7 @@ function EditorWorkspaceContent({
   // is seeded straight from its draft, so keeping a saved one would hand the next mount a record
   // that already has an id, and the save after that would update that document instead of
   // creating the new one (#579).
-  function trackRecordDraft(
-    value: Extract<Surface, { kind: "record" }>,
-    next: Record<string, unknown> | null,
-  ) {
+  function trackRecordDraft(value: Extract<Surface, { kind: "record" }>, next: Record<string, unknown> | null) {
     const key = surfaceKey(value);
     if (next === null) {
       drafts.current.delete(key);
@@ -1902,7 +1870,8 @@ function EditorWorkspaceContent({
       draftLabels.current.set(key, labelForSurface(value));
       const previous = drafts.current.get(key);
       drafts.current.set(key, {
-        kind: "record", record: next,
+        kind: "record",
+        record: next,
         restoredCreate: previous?.kind === "record" ? previous.restoredCreate : undefined,
       });
     }
@@ -1928,7 +1897,7 @@ function EditorWorkspaceContent({
   function hasElectionSourceUnsavedWork(): boolean {
     const target = activeSurfaceRef.current;
     const keys = new Set([surfaceKey(target), ...(target.kind === "page" ? [pageMetadataKey(target)] : [])]);
-    return mediaPickerDirtyRef.current || unsavedDraftKeys().some(key => keys.has(key));
+    return mediaPickerDirtyRef.current || unsavedDraftKeys().some((key) => keys.has(key));
   }
 
   // The same walk, reporting which drafts are outstanding rather than only whether any is. An
@@ -1958,12 +1927,7 @@ function EditorWorkspaceContent({
   // shown raw: the sentence stays true either way, and its fallback wording covers the case.
   function unsavedItemLabels(except?: Surface): string[] {
     const excluded = new Set(
-      except
-        ? [
-            surfaceKey(except),
-            ...(except.kind === "page" ? [pageMetadataKey(except)] : []),
-          ]
-        : [],
+      except ? [surfaceKey(except), ...(except.kind === "page" ? [pageMetadataKey(except)] : [])] : [],
     );
     const labels: string[] = [];
     for (const key of unsavedDraftKeys()) {
@@ -1988,10 +1952,19 @@ function EditorWorkspaceContent({
   type PageSaveCapture = { token: object; blocks?: CapturedEditorSave; metadata?: CapturedEditorSave };
   const previewPageCapture = useRef<PageSaveCapture>();
   const runPageSave = useSaveFlight<{
-    landed: boolean; allCurrent: boolean; receipt?: SavedEditorReceipt; capture?: object;
+    landed: boolean;
+    allCurrent: boolean;
+    receipt?: SavedEditorReceipt;
+    capture?: object;
   }>(surfaceKey(surface));
-  function savePageSurface(pageSurface: Extract<Surface, { kind: "page" }>, capture?: PageSaveCapture): Promise<{
-    landed: boolean; allCurrent: boolean; receipt?: SavedEditorReceipt; capture?: object;
+  function savePageSurface(
+    pageSurface: Extract<Surface, { kind: "page" }>,
+    capture?: PageSaveCapture,
+  ): Promise<{
+    landed: boolean;
+    allCurrent: boolean;
+    receipt?: SavedEditorReceipt;
+    capture?: object;
   }> {
     // Stale callbacks cannot join another document's operation.
     if (surfaceKey(activeSurfaceRef.current) !== surfaceKey(pageSurface)) {
@@ -2007,15 +1980,12 @@ function EditorWorkspaceContent({
     const pageKey = surfaceKey(pageSurface);
     const blockDraft = drafts.current.get(pageKey);
     const blocksDirty = capture ? !!capture.blocks : blockDraft?.kind === "page";
-    const metadataDirty = capture ? !!capture.metadata : pageMetadataDrafts.current.has(
-      pageMetadataKey(pageSurface),
-    );
+    const metadataDirty = capture ? !!capture.metadata : pageMetadataDrafts.current.has(pageMetadataKey(pageSurface));
     // Repeated calls already joined the page flight. Keep the unrelated-operation gate
     // below; a lifecycle/assignment/restore operation is not an equivalent content save.
-    if (!blocksDirty && !metadataDirty)
-      return { landed: true, allCurrent: true };
+    if (!blocksDirty && !metadataDirty) return { landed: true, allCurrent: true };
     const firstPanelSource = blocksDirty ? "page-blocks" : "page-metadata";
-    const joinsFirstPanel = capture && [...savingSources].every(source => source === firstPanelSource);
+    const joinsFirstPanel = capture && [...savingSources].every((source) => source === firstPanelSource);
     if (saving && !joinsFirstPanel) return { landed: false, allCurrent: false };
 
     setPageUpdateState({ key: pageKey, status: "saving" });
@@ -2059,11 +2029,8 @@ function EditorWorkspaceContent({
         if (!landedAll) failedPanel = "metadata";
       }
       const blocksRemainDirty = drafts.current.get(pageKey)?.kind === "page";
-      const metadataRemainsDirty = pageMetadataDrafts.current.has(
-        pageMetadataKey(pageSurface),
-      );
-      const allCurrent =
-        landedAll && cleanAll && !blocksRemainDirty && !metadataRemainsDirty;
+      const metadataRemainsDirty = pageMetadataDrafts.current.has(pageMetadataKey(pageSurface));
+      const allCurrent = landedAll && cleanAll && !blocksRemainDirty && !metadataRemainsDirty;
       if (failedPanel && !reportingValidationRevealed.current) {
         revealBentoPanel(failedPanel);
       }
@@ -2080,11 +2047,16 @@ function EditorWorkspaceContent({
       if (allCurrent) successNotice.show("Draft saved.");
       saveTransaction.end({ outcome: landedAll ? "ok" : "error" });
       const target = capture ?? previewPageCapture.current;
-      const capturedAll = target && (!target.blocks || blockToken === target.blocks.token) &&
+      const capturedAll =
+        target &&
+        (!target.blocks || blockToken === target.blocks.token) &&
         (!target.metadata || metadataToken === target.metadata.token);
-      return { landed: landedAll, allCurrent,
+      return {
+        landed: landedAll,
+        allCurrent,
         ...(capturedAll ? { capture: target.token } : {}),
-        ...(landedAll && receipt ? { receipt } : {}) };
+        ...(landedAll && receipt ? { receipt } : {}),
+      };
     } finally {
       pageSaveSequence.current = undefined;
       // A save that threw still closes its own measure, so a failure is timed rather than
@@ -2095,7 +2067,8 @@ function EditorWorkspaceContent({
   }
 
   const previewPageSaver = useRef((active: Extract<Surface, { kind: "page" }>, capture: PageSaveCapture) =>
-    savePageSurface(active, capture));
+    savePageSurface(active, capture),
+  );
   previewPageSaver.current = (active, capture) => savePageSurface(active, capture);
   const previewCanSave = useRef(canSaveInActiveEditor);
   previewCanSave.current = canSaveInActiveEditor;
@@ -2109,7 +2082,8 @@ function EditorWorkspaceContent({
     };
     stillHere();
     const dirtyKeys = unsavedDraftKeys();
-    const needsSave = dirtyKeys.includes(key) || (active.kind === "page" && dirtyKeys.includes(pageMetadataKey(active)));
+    const needsSave =
+      dirtyKeys.includes(key) || (active.kind === "page" && dirtyKeys.includes(pageMetadataKey(active)));
     let receipt = previewReceipts.current.get(key);
     if (!needsSave) {
       if (!receipt) throw new Error("The editor has no trusted preview target");
@@ -2118,33 +2092,43 @@ function EditorWorkspaceContent({
     if (!previewCanSave.current) throw new Error("Saving is not available");
     // Capture before the first await. Each existing save owner retains this draft
     // and adopts only server version/ID fields while an older save finishes.
-    const pageCapture: PageSaveCapture | undefined = active.kind === "page" ? {
-      token: {},
-      // Include panels an older sequence will write even if they were reverted
-      // to their baseline before this click. That sequence can still save them.
-      blocks: dirtyKeys.includes(key) || pageSaveSequence.current?.blocks
-        ? pageBlocksEditorRef.current?.captureSave() : undefined,
-      metadata: dirtyKeys.includes(pageMetadataKey(active)) || pageSaveSequence.current?.metadata
-        ? pageMetadataEditorRef.current?.captureSave() : undefined,
-    } : undefined;
-    const recordCapture = active.kind === "record" && recordKindHasPublicRoute(active.record)
-      ? recordEditorRef.current?.captureSave() : undefined;
+    const pageCapture: PageSaveCapture | undefined =
+      active.kind === "page"
+        ? {
+            token: {},
+            // Include panels an older sequence will write even if they were reverted
+            // to their baseline before this click. That sequence can still save them.
+            blocks:
+              dirtyKeys.includes(key) || pageSaveSequence.current?.blocks
+                ? pageBlocksEditorRef.current?.captureSave()
+                : undefined,
+            metadata:
+              dirtyKeys.includes(pageMetadataKey(active)) || pageSaveSequence.current?.metadata
+                ? pageMetadataEditorRef.current?.captureSave()
+                : undefined,
+          }
+        : undefined;
+    const recordCapture =
+      active.kind === "record" && recordKindHasPublicRoute(active.record)
+        ? recordEditorRef.current?.captureSave()
+        : undefined;
     if (pageCapture) previewPageCapture.current = pageCapture;
     const token = pageCapture?.token ?? recordCapture?.token;
     try {
       for (let pass = 0; pass < 2; pass++) {
         stillHere();
         if (!previewCanSave.current) throw new Error("Saving is not available");
-        const outcome = active.kind === "page" && pageCapture
-          ? await previewPageSaver.current(active, pageCapture)
-          : await recordCapture?.save();
+        const outcome =
+          active.kind === "page" && pageCapture
+            ? await previewPageSaver.current(active, pageCapture)
+            : await recordCapture?.save();
         stillHere();
         if (!outcome?.landed || !outcome.receipt) throw new Error("No acknowledged preview target");
         receipt = outcome.receipt;
         if (token && outcome.capture === token) return receipt;
         // The first call can join an older save. The second submits the captured
         // draft, never the live content typed after Preview was selected.
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
       throw new Error("The captured preview draft was not saved");
     } finally {
@@ -2155,29 +2139,30 @@ function EditorWorkspaceContent({
     }
   }
 
-  function savedPreviewFor(
-    collection: SavedPreviewProps["collection"],
-    documentId: string,
-    canSave: boolean,
-  ) {
+  function savedPreviewFor(collection: SavedPreviewProps["collection"], documentId: string, canSave: boolean) {
     if (!requestSavedPreview || !loadPagePreviewStatus) return null;
     const hasReceipt = previewReceipts.current.has(surfaceKey(surface));
     const enabled = !mediaPickerDirty && (activeSurfaceDirty ? canSave : hasReceipt);
-    const disabledReason = mediaPickerDirty ? "Finish or cancel the media changes before previewing."
-      : activeSurfaceDirty && !canSave ? "Your access does not allow saving these changes for preview."
-        : collection === "cmsPages" ? "Wait for a saved page to load before previewing."
+    const disabledReason = mediaPickerDirty
+      ? "Finish or cancel the media changes before previewing."
+      : activeSurfaceDirty && !canSave
+        ? "Your access does not allow saving these changes for preview."
+        : collection === "cmsPages"
+          ? "Wait for a saved page to load before previewing."
           : "Wait for a saved record to load before previewing.";
-    return <SavedPreview
-      key={documentId}
-      collection={collection}
-      documentId={documentId}
-      enabled={enabled}
-      disabledReason={disabledReason}
-      preparePreview={preparePreview}
-      requestPreview={requestSavedPreview}
-      prepareSession={preparePreviewSession}
-      loadPreviewStatus={loadPagePreviewStatus}
-    />;
+    return (
+      <SavedPreview
+        key={documentId}
+        collection={collection}
+        documentId={documentId}
+        enabled={enabled}
+        disabledReason={disabledReason}
+        preparePreview={preparePreview}
+        requestPreview={requestSavedPreview}
+        prepareSession={preparePreviewSession}
+        loadPreviewStatus={loadPagePreviewStatus}
+      />
+    );
   }
 
   // The save an exit asks for: commit whatever the surface the person is on still holds, then
@@ -2199,9 +2184,7 @@ function EditorWorkspaceContent({
     if (active.kind === "page") {
       landed = (await savePageSurface(active)).allCurrent;
     } else if (active.kind === "record") {
-      landed =
-        (await recordEditorRef.current?.save())?.clean === true &&
-        !drafts.current.has(surfaceKey(active));
+      landed = (await recordEditorRef.current?.save())?.clean === true && !drafts.current.has(surfaceKey(active));
     } else {
       // A list or library surface mounts no editor, so there is nothing here to commit.
       landed = true;
@@ -2215,26 +2198,39 @@ function EditorWorkspaceContent({
     return { status: "saved" };
   }
 
-  const autosaveDraft = surface.kind === "page"
-    ? pageLoad.status === "ready" && (pageLoad.expectedAbsent || pageLoad.pageStatus === "draft")
-    : surface.kind === "record" && surface.record === "post" &&
-      (surface.id === null || (recordLoad.status === "ready" && recordLoad.record.status === "draft"));
+  const autosaveDraft =
+    surface.kind === "page"
+      ? pageLoad.status === "ready" && (pageLoad.expectedAbsent || pageLoad.pageStatus === "draft")
+      : surface.kind === "record" &&
+        surface.record === "post" &&
+        (surface.id === null || (recordLoad.status === "ready" && recordLoad.record.status === "draft"));
   const autosave = useDraftAutosave({
     identity: surfaceKey(surface),
-    enabled: autoSaveEnabled && autosaveDraft && canSaveInActiveEditor && !restoring && !changingLifecycle &&
-      heldCreates.length === 0 && !restoredCreate,
-    savedVersion: surface.kind === "page"
-      ? Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0)
-      : recordLoad.status === "ready" && typeof recordLoad.record.version === "number"
-        ? recordLoad.record.version : undefined,
+    enabled:
+      autoSaveEnabled &&
+      autosaveDraft &&
+      canSaveInActiveEditor &&
+      !restoring &&
+      !changingLifecycle &&
+      heldCreates.length === 0 &&
+      !restoredCreate,
+    savedVersion:
+      surface.kind === "page"
+        ? Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0)
+        : recordLoad.status === "ready" && typeof recordLoad.record.version === "number"
+          ? recordLoad.record.version
+          : undefined,
     saving,
     draftKey: () => {
       if (mediaPickerDirtyRef.current) return null;
       const active = activeSurfaceRef.current;
       const key = surfaceKey(active);
       const metadataKey = active.kind === "page" ? pageMetadataKey(active) : null;
-      if (!unsavedDraftKeys().some(item => item === key || item === metadataKey)) return null;
-      return JSON.stringify([drafts.current.get(key), metadataKey ? pageMetadataDrafts.current.get(metadataKey) : null]);
+      if (!unsavedDraftKeys().some((item) => item === key || item === metadataKey)) return null;
+      return JSON.stringify([
+        drafts.current.get(key),
+        metadataKey ? pageMetadataDrafts.current.get(metadataKey) : null,
+      ]);
     },
     save: async () => {
       const active = activeSurfaceRef.current;
@@ -2322,7 +2318,7 @@ function EditorWorkspaceContent({
     reloadCount,
     loadRecord,
     recordReloadCount,
-    restorePageDraft: surface => {
+    restorePageDraft: (surface) => {
       // A page this session has already edited comes back from the draft rather than the store
       // (#579). Re-reading would replace the person's unsaved blocks with the stored ones, which
       // is the same loss the read is meant to prevent, only through the front door. The draft
@@ -2334,7 +2330,7 @@ function EditorWorkspaceContent({
       setPageLoad(restoredPageLoad);
       return true;
     },
-    onPageReadStarted: surface => {
+    onPageReadStarted: (surface) => {
       previewReceipts.current.delete(surfaceKey(surface));
       blockBaseVersion.current = undefined;
       metadataBaseVersion.current = undefined;
@@ -2351,27 +2347,30 @@ function EditorWorkspaceContent({
     // claim about what the person can see, so it has to be set from the same read that seeds the
     // editor. Clearing it before the read means a load that fails or resolves late can never
     // leave a version from the previous page attached to this one's blocks.
-    onPageRead: ({ pageId, section }, {
-      blocks,
-      homeCompositionVersion: loadedHomeCompositionVersion,
-      publishedElectionBlocks: loadedPublishedElectionBlocks,
-      electionResultsApprovals: loadedElectionResultsApprovals,
-      metadata: loadedMetadata,
-      createdBy: loadedCreatedBy,
-      editingSection: loadedEditingSection,
-      status: loadedStatus,
-      publishAt: loadedPublishAt,
-      version,
-      scheduledPublishFailure: loadedScheduledPublishFailure,
-      contentVersion: loadedContentVersion,
-      publiclyVisible: loadedPubliclyVisible,
-      publicSourceVersion: loadedPublicSourceVersion,
-      publishedSourceVersion: loadedPublishedSourceVersion,
-      publishBuildPending: loadedPublishBuildPending,
-      publishBuildQueueId: loadedPublishBuildQueueId,
-      expectedAbsent: loadedExpectedAbsent,
-      seedFromLegacyPage: loadedLegacySeed,
-    }) => {
+    onPageRead: (
+      { pageId, section },
+      {
+        blocks,
+        homeCompositionVersion: loadedHomeCompositionVersion,
+        publishedElectionBlocks: loadedPublishedElectionBlocks,
+        electionResultsApprovals: loadedElectionResultsApprovals,
+        metadata: loadedMetadata,
+        createdBy: loadedCreatedBy,
+        editingSection: loadedEditingSection,
+        status: loadedStatus,
+        publishAt: loadedPublishAt,
+        version,
+        scheduledPublishFailure: loadedScheduledPublishFailure,
+        contentVersion: loadedContentVersion,
+        publiclyVisible: loadedPubliclyVisible,
+        publicSourceVersion: loadedPublicSourceVersion,
+        publishedSourceVersion: loadedPublishedSourceVersion,
+        publishBuildPending: loadedPublishBuildPending,
+        publishBuildQueueId: loadedPublishBuildQueueId,
+        expectedAbsent: loadedExpectedAbsent,
+        seedFromLegacyPage: loadedLegacySeed,
+      },
+    ) => {
       blockBaseVersion.current = version;
       metadataBaseVersion.current = version;
       pageCreatedBy.current = loadedCreatedBy;
@@ -2408,25 +2407,20 @@ function EditorWorkspaceContent({
       // headline levels to the shared renderer's displayed value, so keeping the raw
       // stored list here would make a later fully reverted edit compare permanently
       // dirty and restore a stale draft instead of re-reading (#525/#595).
-      const editorBlocks = normalizeLoadedEditorBlocks(pageId === "data-hub" &&
-        loadedMetadata?.dataHubCompositionVersion !== 1
-        ? seedDataHubPageBlocks(blocks) : blocks);
-      pageBaselines.current.set(
-        surfaceKey(addressedSurface),
-        editorBlocks,
+      const editorBlocks = normalizeLoadedEditorBlocks(
+        pageId === "data-hub" && loadedMetadata?.dataHubCompositionVersion !== 1
+          ? seedDataHubPageBlocks(blocks)
+          : blocks,
       );
-      pageMetadataBaselines.current.set(
-        pageMetadataKey(addressedSurface),
-        metadata,
-      );
+      pageBaselines.current.set(surfaceKey(addressedSurface), editorBlocks);
+      pageMetadataBaselines.current.set(pageMetadataKey(addressedSurface), metadata);
       setPageLoad({
         status: "ready",
         publishedElectionBlocks: loadedPublishedElectionBlocks,
         electionResultsApprovals: loadedElectionResultsApprovals,
         blocks: editorBlocks,
         homeCompositionVersion: loadedHomeCompositionVersion,
-        metadata:
-          pageMetadataDraftFor(addressedSurface)?.metadata ?? metadata,
+        metadata: pageMetadataDraftFor(addressedSurface)?.metadata ?? metadata,
         createdBy: loadedCreatedBy,
         editingSection: loadedEditingSection,
         pageStatus: loadedStatus,
@@ -2441,24 +2435,21 @@ function EditorWorkspaceContent({
         expectedAbsent: loadedExpectedAbsent === true,
       });
     },
-    onPageReadError: message => setPageLoad({ status: "error", message }),
-    restoreRecordDraft: surface => {
+    onPageReadError: (message) => setPageLoad({ status: "error", message }),
+    restoreRecordDraft: (surface) => {
       const draft = recordDraftFor(surface);
       if (!draft) return false;
       setRecordLoad({ status: "ready", record: draft, initialIsClean: false });
       return true;
     },
-    onRecordReadStarted: surface => {
+    onRecordReadStarted: (surface) => {
       previewReceipts.current.delete(surfaceKey(surface));
       setRecordLoad({ status: "loading" });
     },
     onRecordRead: (addressedSurface, result) => {
       if (result.status === "ready") {
         rememberPreviewReceipt(addressedSurface, result.record.version);
-        recordBaselines.current.set(
-          surfaceKey(addressedSurface),
-          result.record,
-        );
+        recordBaselines.current.set(surfaceKey(addressedSurface), result.record);
         setRecordLoad({
           status: "ready",
           record: result.record,
@@ -2468,7 +2459,7 @@ function EditorWorkspaceContent({
         setRecordLoad(result);
       }
     },
-    onRecordReadError: message => setRecordLoad({ status: "error", message }),
+    onRecordReadError: (message) => setRecordLoad({ status: "error", message }),
   });
 
   // Raise the aggregate in-flight save signal to the shell so it can hold primary navigation too.
@@ -2498,38 +2489,22 @@ function EditorWorkspaceContent({
         : recordSaveDecision(principal, initial);
     const canSaveRecord = canSaveInActiveEditor && saveDecision.allowed;
     const recordViewOnly = viewOnlyReason(canSave, saveDecision);
-    const recordSaveDisabledReason = saveDecision.allowed
-      ? editorLockSaveDisabledReason
-      : saveDecision.reason;
+    const recordSaveDisabledReason = saveDecision.allowed ? editorLockSaveDisabledReason : saveDecision.reason;
     const persistedRecordId =
-      recordSurface.id !== null && typeof initial?.id === "string"
-        ? initial.id
-        : recordSurface.id;
+      recordSurface.id !== null && typeof initial?.id === "string" ? initial.id : recordSurface.id;
     const recordVersion =
-      typeof initial?.version === "number" &&
-      Number.isSafeInteger(initial.version) &&
-      initial.version >= 1
+      typeof initial?.version === "number" && Number.isSafeInteger(initial.version) && initial.version >= 1
         ? initial.version
         : undefined;
     const currentAssignee =
-      typeof initial?.assignee === "string" && initial.assignee.length > 0
-        ? initial.assignee
-        : null;
+      typeof initial?.assignee === "string" && initial.assignee.length > 0 ? initial.assignee : null;
     const recordStatus = initial?.status;
     const displayedRecordStatus =
-      typeof recordStatus === "string"
-        ? recordStatus
-        : recordSurface.id === null
-          ? "draft"
-          : undefined;
-    const recordScheduledPublishFailure = parseScheduledPublishFailure(
-      initial?.scheduledPublishFailure,
-    );
+      typeof recordStatus === "string" ? recordStatus : recordSurface.id === null ? "draft" : undefined;
+    const recordScheduledPublishFailure = parseScheduledPublishFailure(initial?.scheduledPublishFailure);
     const recordLiveSourceVersion = livePublishedSourceVersion(initial ?? {});
     const recordPublished =
-      typeof initial?.published === "object" &&
-      initial.published !== null &&
-      !Array.isArray(initial.published)
+      typeof initial?.published === "object" && initial.published !== null && !Array.isArray(initial.published)
         ? (initial.published as Record<string, unknown>)
         : undefined;
     const recordPendingSourceVersion =
@@ -2553,24 +2528,28 @@ function EditorWorkspaceContent({
         : saving
           ? "Wait for the current content change to finish before changing assignment."
           : editorLockSaveDisabledReason);
-    const historyRestoreDisabledReason = recordStatus === "published"
-      ? "Save your edits as a draft before restoring a saved version."
-      : !saveDecision.allowed
-      ? saveDecision.reason
-      : activeSurfaceDirty
-        ? "Save or revert your unsaved work before restoring a version."
-        : saving
-          ? "Wait for the current content change to finish before restoring a version."
-          : canSaveInActiveEditor
-            ? undefined
-            : editorLockSaveDisabledReason;
+    const historyRestoreDisabledReason =
+      recordStatus === "published"
+        ? "Save your edits as a draft before restoring a saved version."
+        : !saveDecision.allowed
+          ? saveDecision.reason
+          : activeSurfaceDirty
+            ? "Save or revert your unsaved work before restoring a version."
+            : saving
+              ? "Wait for the current content change to finish before restoring a version."
+              : canSaveInActiveEditor
+                ? undefined
+                : editorLockSaveDisabledReason;
     const recordLifecycleResourceValue = recordLifecycleResource(initial ?? {});
     // Editor access may publish live blog entries and coverage state directly on a
     // public live blog. The server enforces the same rule and refuses other changes.
     const recordPublishedLiveBlog = (recordPublished?.metadata as { liveBlog?: unknown } | undefined)?.liveBlog;
     const liveBlogUpdateTarget =
-      recordSurface.record === "post" && typeof persistedRecordId === "string" && publishLiveBlogUpdate &&
-      initial?.liveBlog !== undefined && recordPublishedLiveBlog !== undefined &&
+      recordSurface.record === "post" &&
+      typeof persistedRecordId === "string" &&
+      publishLiveBlogUpdate &&
+      initial?.liveBlog !== undefined &&
+      recordPublishedLiveBlog !== undefined &&
       (initial?.publiclyVisible === true || (initial?.publiclyVisible === undefined && recordStatus === "published")) &&
       (recordStatus === "published" || recordStatus === "draft") &&
       can(principal, "content.edit.any", recordLifecycleResourceValue)
@@ -2583,17 +2562,21 @@ function EditorWorkspaceContent({
     const editionOf = typeof initial?.editionOf === "string" ? initial.editionOf : null;
     const translationSourceStatus = initial?.translationSourceStatus;
     const translationSourceRead = translationSourceStatus ? { translationSourceStatus } : {};
-    const translationSourceNotice = translationSourceStatus === "changed"
-      ? "The original Post changed after this draft was created. Compare both versions before approving the translation."
-      : translationSourceStatus === "unavailable"
-        ? "Boardwalk could not check the original Post. Verify the source before approving the translation."
-        : null;
+    const translationSourceNotice =
+      translationSourceStatus === "changed"
+        ? "The original Post changed after this draft was created. Compare both versions before approving the translation."
+        : translationSourceStatus === "unavailable"
+          ? "Boardwalk could not check the original Post. Verify the source before approving the translation."
+          : null;
     const approval = initial?.translationApproval as { contentVersion?: number; reviewedVersion?: number } | undefined;
-    const translationApproved = recordStatus === "approved" &&
+    const translationApproved =
+      recordStatus === "approved" &&
       Number.isSafeInteger(approval?.contentVersion) &&
       approval?.contentVersion === (initial?.contentVersion ?? recordVersion) &&
-      typeof approval?.reviewedVersion === "number" && approval.reviewedVersion + 1 === recordVersion;
-    const publicationSupported = recordKindHasPublicRoute(recordSurface.record) &&
+      typeof approval?.reviewedVersion === "number" &&
+      approval.reviewedVersion + 1 === recordVersion;
+    const publicationSupported =
+      recordKindHasPublicRoute(recordSurface.record) &&
       (editionOf === null || translationApproved || recordStatus === "published" || recordStatus === "scheduled");
     const canDuplicatePost =
       recordSurface.record === "post" &&
@@ -2601,8 +2584,7 @@ function EditorWorkspaceContent({
       editionOf === null &&
       duplicatePost !== undefined &&
       can(principal, "content.create", duplicateResource) &&
-      (can(principal, "content.edit.any", duplicateResource) ||
-        can(principal, "content.edit.own", duplicateResource));
+      (can(principal, "content.edit.any", duplicateResource) || can(principal, "content.edit.own", duplicateResource));
     const lifecycleDisabledReason = activeSurfaceDirty
       ? "Save or revert your content edits before changing lifecycle."
       : saving && !changingLifecycle
@@ -2612,10 +2594,15 @@ function EditorWorkspaceContent({
       if (recordSurface.record !== "post" || !initial) return;
       const parsed = parseBlocks(initial.blocks);
       if (!parsed.ok) throw new Error(parsed.error);
-      if (!Array.isArray(initial.tags) || initial.tags.some(tag => typeof tag !== "string")) {
+      if (!Array.isArray(initial.tags) || initial.tags.some((tag) => typeof tag !== "string")) {
         throw new Error("Post tags must be a list of topics.");
       }
-      const error = postPresentationError({ tags: initial.tags, blocks: parsed.blocks, heroImage: initial.heroImage, leadMedia: initial.leadMedia });
+      const error = postPresentationError({
+        tags: initial.tags,
+        blocks: parsed.blocks,
+        heroImage: initial.heroImage,
+        leadMedia: initial.leadMedia,
+      });
       if (error) throw new Error(error);
     }
     async function validateRecordForPublication() {
@@ -2631,21 +2618,16 @@ function EditorWorkspaceContent({
           recordTitle={typeof initial?.title === "string" ? initial.title : undefined}
           baseVersion={recordVersion}
           contentVersion={typeof initial?.contentVersion === "number" ? initial.contentVersion : recordVersion}
-          canArchive={can(
-            principal,
-            "content.delete",
-            recordLifecycleResourceValue,
-          )}
-          canApprove={can(
-            principal,
-            "content.edit.any",
-            recordLifecycleResourceValue,
-          )}
+          canArchive={can(principal, "content.delete", recordLifecycleResourceValue)}
+          canApprove={can(principal, "content.edit.any", recordLifecycleResourceValue)}
           canEdit={
             can(principal, "content.edit.any", recordLifecycleResourceValue) ||
             can(principal, "content.edit.own", recordLifecycleResourceValue)
           }
-          canPublish={(editionOf === null || publicationSupported) && can(principal, "content.publish", recordLifecycleResourceValue)}
+          canPublish={
+            (editionOf === null || publicationSupported) &&
+            can(principal, "content.publish", recordLifecycleResourceValue)
+          }
           // Publication is offered for exactly the kinds whose server action can
           // complete. That is the shared routed-kind contract's answer (#923),
           // not a list restated here: Program joined Post when its public route
@@ -2655,44 +2637,38 @@ function EditorWorkspaceContent({
           publicationSupported={publicationSupported}
           cardPublication={["sponsor", "newsletter"].includes(recordSurface.record)}
           translationReview={editionOf !== null}
-          approvable={["sponsor", "newsletter"].includes(recordSurface.record) ||
+          approvable={
+            ["sponsor", "newsletter"].includes(recordSurface.record) ||
             (recordSurface.record === "post" && editionOf !== null) ||
-            hasVisibleElectionResults(initial?.blocks)}
-          canRestore={can(
-            principal,
-            "content.delete",
-            recordLifecycleResourceValue,
-          )}
-          canUnpublish={can(
-            principal,
-            "content.unpublish",
-            recordLifecycleResourceValue,
-          )}
+            hasVisibleElectionResults(initial?.blocks)
+          }
+          canRestore={can(principal, "content.delete", recordLifecycleResourceValue)}
+          canUnpublish={can(principal, "content.unpublish", recordLifecycleResourceValue)}
           collection="cmsPosts"
           disabledReason={lifecycleDisabledReason}
           documentId={persistedRecordId}
           headless={recordSurface.record === "post" || recordSurface.record === "program"}
           liveSourceVersion={recordLiveSourceVersion}
           publicUpdatePending={initial?.publishBuildPending === true}
-          publicBuildQueueId={
-            typeof initial?.publishBuildQueueId === "string"
-              ? initial.publishBuildQueueId
-              : null
-          }
+          publicBuildQueueId={typeof initial?.publishBuildQueueId === "string" ? initial.publishBuildQueueId : null}
           pendingSourceVersion={recordPendingSourceVersion}
           onChanged={reloadRecord}
-          videos={videosForPublication(initial?.blocks, initial?.leadMedia, recordSurface.record === "post" ? initial?.liveBlog : undefined)}
+          videos={videosForPublication(
+            initial?.blocks,
+            initial?.leadMedia,
+            recordSurface.record === "post" ? initial?.liveBlog : undefined,
+          )}
           onPublish={
             publishContent
               ? async (baseVersion, onProgress) => {
                   await validateRecordForPublication();
                   await reserveEditorForSave();
-                  return publishContent(
-                    "cmsPosts",
-                    persistedRecordId,
-                    baseVersion,
-                    { blocks: initial?.blocks, leadMedia: initial?.leadMedia, liveBlog: recordSurface.record === "post" ? initial?.liveBlog : undefined, onProgress },
-                  );
+                  return publishContent("cmsPosts", persistedRecordId, baseVersion, {
+                    blocks: initial?.blocks,
+                    leadMedia: initial?.leadMedia,
+                    liveBlog: recordSurface.record === "post" ? initial?.liveBlog : undefined,
+                    onProgress,
+                  });
                 }
               : undefined
           }
@@ -2701,13 +2677,12 @@ function EditorWorkspaceContent({
               ? async (baseVersion, scheduleAt, onProgress) => {
                   await validateRecordForPublication();
                   await reserveEditorForSave();
-                  return scheduleContent(
-                    "cmsPosts",
-                    persistedRecordId,
-                    baseVersion,
-                    scheduleAt,
-                    { blocks: initial?.blocks, leadMedia: initial?.leadMedia, liveBlog: recordSurface.record === "post" ? initial?.liveBlog : undefined, onProgress },
-                  );
+                  return scheduleContent("cmsPosts", persistedRecordId, baseVersion, scheduleAt, {
+                    blocks: initial?.blocks,
+                    leadMedia: initial?.leadMedia,
+                    liveBlog: recordSurface.record === "post" ? initial?.liveBlog : undefined,
+                    onProgress,
+                  });
                 }
               : undefined
           }
@@ -2748,10 +2723,10 @@ function EditorWorkspaceContent({
             // Callable responses carry Firestore Timestamps as JSON
             // {_seconds,_nanoseconds} maps. Normalize the addressed record kind before this
             // response becomes either the clean baseline or a fresh uncontrolled form seed.
-            const normalizedSaved = normalizeEditorRecordDates(
-              recordSurface.record,
-              { ...saved, ...translationSourceRead },
-            );
+            const normalizedSaved = normalizeEditorRecordDates(recordSurface.record, {
+              ...saved,
+              ...translationSourceRead,
+            });
             rememberPreviewReceipt(recordSurface, normalizedSaved.version);
             recordBaselines.current.set(key, normalizedSaved);
             drafts.current.delete(key);
@@ -2762,13 +2737,7 @@ function EditorWorkspaceContent({
             });
             if (recordSurface.record === "post") {
               const serverFields: Record<string, unknown> = {};
-              for (const field of [
-                "id",
-                "version",
-                "assignee",
-                "updatedAt",
-                "updatedBy",
-              ]) {
+              for (const field of ["id", "version", "assignee", "updatedAt", "updatedBy"]) {
                 if (field in normalizedSaved) {
                   serverFields[field] = normalizedSaved[field];
                 }
@@ -2785,52 +2754,88 @@ function EditorWorkspaceContent({
           recordId={persistedRecordId}
         />
       ) : null;
-    const recordPreview = persistedRecordId && recordKindHasPublicRoute(recordSurface.record) && recordStatus !== "archived"
-      ? savedPreviewFor("cmsPosts", persistedRecordId, canSaveRecord)
-      : null;
+    const recordPreview =
+      persistedRecordId && recordKindHasPublicRoute(recordSurface.record) && recordStatus !== "archived"
+        ? savedPreviewFor("cmsPosts", persistedRecordId, canSaveRecord)
+        : null;
     return (
       <div className="record-editor">
         {workspaceActionsAvailable ? (
           <WorkspaceStatus>
             {recordSurface.record === "post" ? (
               <span className="status-label" aria-live="polite">
-                {!editorView?.kind ? <span className="status-label-key">Status:</span> : null}
-                {" "}
-                <PublishedVersionStatus collection="cmsPosts" documentId={persistedRecordId ?? undefined}
-                  documentBar={editorView?.kind ? { kind: "post", draftState: saving ? "saving" : activeSurfaceDirty ? "dirty" : persistedRecordId ? "saved" : "new" } : undefined}
+                {!editorView?.kind ? <span className="status-label-key">Status:</span> : null}{" "}
+                <PublishedVersionStatus
+                  collection="cmsPosts"
+                  documentId={persistedRecordId ?? undefined}
+                  documentBar={
+                    editorView?.kind
+                      ? {
+                          kind: "post",
+                          draftState: saving
+                            ? "saving"
+                            : activeSurfaceDirty
+                              ? "dirty"
+                              : persistedRecordId
+                                ? "saved"
+                                : "new",
+                        }
+                      : undefined
+                  }
                   recordTitle={typeof initial?.title === "string" ? initial.title : undefined}
-                  workingStatus={displayedRecordStatus ?? "draft"} workingVersion={recordVersion}
+                  workingStatus={displayedRecordStatus ?? "draft"}
+                  workingVersion={recordVersion}
                   contentVersion={typeof initial?.contentVersion === "number" ? initial.contentVersion : undefined}
-                  liveSourceVersion={recordLiveSourceVersion} pendingSourceVersion={recordPendingSourceVersion}
-                  publicUpdatePending={initial?.publishBuildPending === true} statusOnly />
+                  liveSourceVersion={recordLiveSourceVersion}
+                  pendingSourceVersion={recordPendingSourceVersion}
+                  publicUpdatePending={initial?.publishBuildPending === true}
+                  statusOnly
+                />
               </span>
             ) : (
               <StatusLabel tone={contentStatusTone(displayedRecordStatus)}>
                 {displayContentStatus(displayedRecordStatus)}
               </StatusLabel>
             )}
-            {recordSurface.record === "post" ? <ScheduledPublicationTime status={displayedRecordStatus} publishAt={typeof initial?.publishAt === "string" ? initial.publishAt : undefined} /> : null}
+            {recordSurface.record === "post" ? (
+              <ScheduledPublicationTime
+                status={displayedRecordStatus}
+                publishAt={typeof initial?.publishAt === "string" ? initial.publishAt : undefined}
+              />
+            ) : null}
           </WorkspaceStatus>
         ) : null}
         <EditorBackLink
           surface={{ kind: "record", record: recordSurface.record }}
           listLabel={labelForSurface(recordSurface)}
         />
-        {editionOf !== null ? <InlineMessage title="Spanish edition" tone={translationSourceNotice ? "warning" : "info"}>
-          <div>
-            {translationSourceNotice ? <p>{translationSourceNotice}</p> : null}
-            {recordStatus !== "published" && recordStatus !== "scheduled" && <p>{translationApproved
-              ? "Translation approved for this saved version."
-              : recordStatus === "approved"
-                ? "Select Edit to change this version, then approve the saved Spanish version again."
-                : "Use Preview to check the saved Spanish version privately."}</p>}
-            <Button type="button" variant="secondary" onClick={() => {
-              const original: Surface = { kind: "record", record: "post", id: editionOf };
-              if (onNavigateSurface) onNavigateSurface(original);
-              else selectIsolatedSurface(original);
-            }}>Open original Post</Button>
-          </div>
-        </InlineMessage> : null}
+        {editionOf !== null ? (
+          <InlineMessage title="Spanish edition" tone={translationSourceNotice ? "warning" : "info"}>
+            <div>
+              {translationSourceNotice ? <p>{translationSourceNotice}</p> : null}
+              {recordStatus !== "published" && recordStatus !== "scheduled" && (
+                <p>
+                  {translationApproved
+                    ? "Translation approved for this saved version."
+                    : recordStatus === "approved"
+                      ? "Select Edit to change this version, then approve the saved Spanish version again."
+                      : "Use Preview to check the saved Spanish version privately."}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const original: Surface = { kind: "record", record: "post", id: editionOf };
+                  if (onNavigateSurface) onNavigateSurface(original);
+                  else selectIsolatedSurface(original);
+                }}
+              >
+                Open original Post
+              </Button>
+            </div>
+          </InlineMessage>
+        ) : null}
         {recordSurface.record === "program" ? (
           <details className="editor-metadata" open={Boolean(recordScheduledPublishFailure)}>
             <summary role="button">Workflow and assignment</summary>
@@ -2838,42 +2843,72 @@ function EditorWorkspaceContent({
             {lifecyclePanel}
             {assignmentPanel}
           </details>
-        ) : recordSurface.record === "post" ? null : <>{lifecyclePanel}{assignmentPanel}</>}
+        ) : recordSurface.record === "post" ? null : (
+          <>
+            {lifecyclePanel}
+            {assignmentPanel}
+          </>
+        )}
         <RecordForm
           ref={recordEditorRef}
           key={`${key}:${recordMutationRevision}`}
           kind={recordSurface.record}
           capturePostTemplate={recordSurface.record === "post" && editionOf === null ? capturePostTemplate : undefined}
-          electionSourceHost={electionSources && recordSurface.record === "post" ? { api: electionSources, collection: "cmsPosts", canPublish: can(principal, "content.publish", recordLifecycleResourceValue), locked: saving || !canSaveInActiveEditor, pauseLocked: saving, hasUnsavedWork: hasElectionSourceUnsavedWork, onBusyChange: onElectionSourceBusyChange } : undefined}
+          electionSourceHost={
+            electionSources && recordSurface.record === "post"
+              ? {
+                  api: electionSources,
+                  collection: "cmsPosts",
+                  canPublish: can(principal, "content.publish", recordLifecycleResourceValue),
+                  locked: saving || !canSaveInActiveEditor,
+                  pauseLocked: saving,
+                  hasUnsavedWork: hasElectionSourceUnsavedWork,
+                  onBusyChange: onElectionSourceBusyChange,
+                }
+              : undefined
+          }
           canEditCustomHtml={can(principal, "content.publish", recordLifecycleResourceValue)}
-          canCreateSpanishEdition={canDuplicatePost && recordStatus !== "archived" &&
-            typeof initial?.section === "string" && (initial.locale === undefined || initial.locale === "en")}
-          duplicatePost={canDuplicatePost ? async (sourceId, sourceVersion, editionLocale) => {
-            const duplicated = editionLocale === undefined
-              ? await duplicatePost(sourceId, sourceVersion)
-              : await duplicatePost(sourceId, sourceVersion, editionLocale);
-            if (typeof duplicated.id !== "string") {
-              throw new Error(editionLocale === "es"
-                ? "The Spanish draft receipt is missing its record ID."
-                : "The duplicate receipt is missing its record ID.");
-            }
-            if (editionLocale === undefined) successNotice.show("Post duplicated as a draft.");
-            const nextSurface: Surface = {
-              kind: "record",
-              record: "post",
-              id: duplicated.id,
-            };
-            if (onNavigateSurface) {
-              onNavigateSurface(nextSurface, { committed: true });
-            } else {
-              selectIsolatedSurface(nextSurface);
-            }
-          } : undefined}
-          duplicateDisabledReason={mediaPickerDirty
-            ? "Finish or cancel the media changes before duplicating this Post."
-            : saving
-              ? "Wait for the current content change to finish before duplicating this Post."
-              : undefined}
+          canCreateSpanishEdition={
+            canDuplicatePost &&
+            recordStatus !== "archived" &&
+            typeof initial?.section === "string" &&
+            (initial.locale === undefined || initial.locale === "en")
+          }
+          duplicatePost={
+            canDuplicatePost
+              ? async (sourceId, sourceVersion, editionLocale) => {
+                  const duplicated =
+                    editionLocale === undefined
+                      ? await duplicatePost(sourceId, sourceVersion)
+                      : await duplicatePost(sourceId, sourceVersion, editionLocale);
+                  if (typeof duplicated.id !== "string") {
+                    throw new Error(
+                      editionLocale === "es"
+                        ? "The Spanish draft receipt is missing its record ID."
+                        : "The duplicate receipt is missing its record ID.",
+                    );
+                  }
+                  if (editionLocale === undefined) successNotice.show("Post duplicated as a draft.");
+                  const nextSurface: Surface = {
+                    kind: "record",
+                    record: "post",
+                    id: duplicated.id,
+                  };
+                  if (onNavigateSurface) {
+                    onNavigateSurface(nextSurface, { committed: true });
+                  } else {
+                    selectIsolatedSurface(nextSurface);
+                  }
+                }
+              : undefined
+          }
+          duplicateDisabledReason={
+            mediaPickerDirty
+              ? "Finish or cancel the media changes before duplicating this Post."
+              : saving
+                ? "Wait for the current content change to finish before duplicating this Post."
+                : undefined
+          }
           initial={initial}
           initialIsClean={initialIsClean}
           canSave={canSaveRecord}
@@ -2886,44 +2921,60 @@ function EditorWorkspaceContent({
           selfAuthorId={bylineSelfAuthorId}
           loadMedia={loadMedia}
           mediaPickerUnavailable={mediaPickerUnavailable}
-          uploadMedia={
-            recordSurface.record === "post" ? uploadMedia : undefined
-          }
+          uploadMedia={recordSurface.record === "post" ? uploadMedia : undefined}
           mediaCategories={mediaCategories}
           defaultUploadCategory={defaultUploadCategory}
           canUploadCategory={canUploadCategory}
           onMediaPickerDirtyChange={onMediaPickerDirtyChange}
           newId={newId}
-          sections={restoredCreate ? recoveryAreas.length ? recoveryAreas : undefined : contentSections}
+          sections={restoredCreate ? (recoveryAreas.length ? recoveryAreas : undefined) : contentSections}
           newPostSections={restoredCreate ? null : newPostSections}
           postInspector={
-            recordSurface.record === "post" &&
-            (assignmentPanel || lifecyclePanel || requestSavedPreview) ? (
+            recordSurface.record === "post" && (assignmentPanel || lifecyclePanel || requestSavedPreview) ? (
               <>
                 {recordPreview}
                 {assignmentPanel}
                 {lifecyclePanel}
-                <ElectionResultsHistory approvals={Array.isArray(initial?.electionResultsApprovals) ? initial.electionResultsApprovals : undefined} />
+                <ElectionResultsHistory
+                  approvals={
+                    Array.isArray(initial?.electionResultsApprovals) ? initial.electionResultsApprovals : undefined
+                  }
+                />
               </>
             ) : undefined
           }
           saveDisabledReason={recordSaveDisabledReason}
           // While the lease is checked or claimed the editor body shows that wait; the same reason
           // beside Save would widen the header for a round trip and move its actions.
-          saveDisabledReasonShown={saveDecision.allowed && editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)}
-          publishLiveBlogUpdate={liveBlogUpdateTarget
-            ? async (liveBlog, baseVersion) => {
-                await reserveEditorForSave();
-                const receipt = await liveBlogUpdateTarget.publish(liveBlogUpdateTarget.id, baseVersion, liveBlog, recordPublishedLiveBlog);
-                reloadRecord();
-                return receipt;
-              }
-            : undefined}
+          saveDisabledReasonShown={
+            saveDecision.allowed && editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)
+          }
+          publishLiveBlogUpdate={
+            liveBlogUpdateTarget
+              ? async (liveBlog, baseVersion) => {
+                  await reserveEditorForSave();
+                  const receipt = await liveBlogUpdateTarget.publish(
+                    liveBlogUpdateTarget.id,
+                    baseVersion,
+                    liveBlog,
+                    recordPublishedLiveBlog,
+                  );
+                  reloadRecord();
+                  return receipt;
+                }
+              : undefined
+          }
           onSave={
             saveRecord
               ? async (record, options) => {
-                  if (restoredCreate && !canCreateEditableRecord(principal,
-                    typeof record.section === "string" ? record.section : undefined, recordSurface.record === "post")) {
+                  if (
+                    restoredCreate &&
+                    !canCreateEditableRecord(
+                      principal,
+                      typeof record.section === "string" ? record.section : undefined,
+                      recordSurface.record === "post",
+                    )
+                  ) {
                     throw new Error("Choose an editorial area where you can create this record.");
                   }
                   await reserveEditorForSave();
@@ -2932,14 +2983,17 @@ function EditorWorkspaceContent({
                     record,
                     restoredCreate?.createNonce ? { ...options, createNonce: restoredCreate.createNonce } : options,
                   );
-                  const receipt = isRecordSaveReceipt(saved)
-                    ? saved
-                    : undefined;
+                  const receipt = isRecordSaveReceipt(saved) ? saved : undefined;
                   const savedDocument: Record<string, unknown> = receipt
                     ? receipt.document
                     : (saved as Record<string, unknown>);
                   if (restoredCreate && recoveryActorId && typeof savedDocument.id === "string") {
-                    clearHeldNewRecord(recoveryActorId, recordSurface.record, restoredCreate.id, restoredCreate.savedAtMs);
+                    clearHeldNewRecord(
+                      recoveryActorId,
+                      recordSurface.record,
+                      restoredCreate.id,
+                      restoredCreate.savedAtMs,
+                    );
                     const draft = drafts.current.get(key);
                     if (draft?.kind === "record") delete draft.restoredCreate;
                   }
@@ -2963,9 +3017,7 @@ function EditorWorkspaceContent({
                   if (Array.isArray(savedDocument.previousSlugs)) identity.previousSlugs = savedDocument.previousSlugs;
                   recordBaselines.current.set(key, {
                     ...record,
-                    ...(receipt && Array.isArray(savedDocument.blocks)
-                      ? { blocks: savedDocument.blocks }
-                      : {}),
+                    ...(receipt && Array.isArray(savedDocument.blocks) ? { blocks: savedDocument.blocks } : {}),
                     ...identity,
                   });
                   if (recordSurface.id !== null) {
@@ -2989,7 +3041,12 @@ function EditorWorkspaceContent({
             recordSurface.id === null
               ? (id) => {
                   if (restoredCreate && recoveryActorId) {
-                    clearHeldNewRecord(recoveryActorId, recordSurface.record, restoredCreate.id, restoredCreate.savedAtMs);
+                    clearHeldNewRecord(
+                      recoveryActorId,
+                      recordSurface.record,
+                      restoredCreate.id,
+                      restoredCreate.savedAtMs,
+                    );
                   }
                   drafts.current.delete(key);
                   recordBaselines.current.delete(key);
@@ -3015,11 +3072,7 @@ function EditorWorkspaceContent({
             // RecordForm raises this only when the committed snapshot is still the live form —
             // never when the person typed during the request. Clear the create draft explicitly
             // because canonicalizing the URL unmounts that form before its settle effect can.
-            if (
-              recordSurface.id === null &&
-              typeof saved.id === "string" &&
-              onNavigateSurface
-            ) {
+            if (recordSurface.id === null && typeof saved.id === "string" && onNavigateSurface) {
               drafts.current.delete(key);
               refreshDirty();
               onNavigateSurface(
@@ -3028,9 +3081,7 @@ function EditorWorkspaceContent({
               );
             }
           }}
-          preserveSuccessNoticeOnNextRoute={
-            recordSurface.id === null && !!onNavigateSurface
-          }
+          preserveSuccessNoticeOnNextRoute={recordSurface.id === null && !!onNavigateSurface}
           onSavingChange={onRecordSavingChange}
           onDraftChange={(record) => trackRecordDraft(recordSurface, record)}
           readOnly={
@@ -3042,19 +3093,21 @@ function EditorWorkspaceContent({
             recordViewOnly !== null
           }
           readOnlyNotice={
-            changingElectionSources ? { title: "Updating the election source connection", message: "Manual editing resumes when the connection change finishes." } : readOnlyNotice({
-              status: recordStatus,
-              restoring,
-              changingLifecycle,
-              noun: recordSurface.record === "post" ? "post" : "record",
-              viewOnly: recordViewOnly,
-            }) ?? undefined
+            changingElectionSources
+              ? {
+                  title: "Updating the election source connection",
+                  message: "Manual editing resumes when the connection change finishes.",
+                }
+              : (readOnlyNotice({
+                  status: recordStatus,
+                  restoring,
+                  changingLifecycle,
+                  noun: recordSurface.record === "post" ? "post" : "record",
+                  viewOnly: recordViewOnly,
+                }) ?? undefined)
           }
           saveLabel="Save draft"
-          showSaveAction={
-            recordSurface.record !== "post" ||
-            !["approved", "scheduled"].includes(String(recordStatus))
-          }
+          showSaveAction={recordSurface.record !== "post" || !["approved", "scheduled"].includes(String(recordStatus))}
         />
         {recordSurface.record === "post" && persistedRecordId ? (
           <LivePostAction documentId={persistedRecordId} />
@@ -3083,11 +3136,7 @@ function EditorWorkspaceContent({
     content: Extract<RecordLoad, { status: "ready" }>,
   ) {
     const draft = recordDraftFor(recordSurface);
-    return recordFormFor(
-      recordSurface,
-      draft ?? content.record,
-      draft ? false : content.initialIsClean,
-    );
+    return recordFormFor(recordSurface, draft ?? content.record, draft ? false : content.initialIsClean);
   }
 
   function pageEditorsFor(
@@ -3100,57 +3149,43 @@ function EditorWorkspaceContent({
     const saveDecision = pageSaveDecision(principal, pageSurface.pageId, content);
     const canSavePage = canSaveInActiveEditor && saveDecision.allowed;
     const pageViewOnly = viewOnlyReason(canSave, saveDecision);
-    const pageSaveDisabledReason = saveDecision.allowed
-      ? editorLockSaveDisabledReason
-      : saveDecision.reason;
-    const pageCurrentVersion =
-      Math.max(
-        blockBaseVersion.current ?? 0,
-        metadataBaseVersion.current ?? 0,
-      ) || undefined;
-    const historyRestoreDisabledReason = content.pageStatus === "published"
-      ? "Save your edits as a draft before restoring a saved version."
-      : !saveDecision.allowed
-      ? saveDecision.reason
-      : activeSurfaceDirty
-        ? "Save or revert your unsaved work before restoring a version."
-        : saving
-          ? "Wait for the current content change to finish before restoring a version."
-          : canSaveInActiveEditor
-            ? undefined
-            : editorLockSaveDisabledReason;
-    const pageLifecycleResourceValue = pageLifecycleResource(
-      pageSurface.pageId,
-      content,
-    );
+    const pageSaveDisabledReason = saveDecision.allowed ? editorLockSaveDisabledReason : saveDecision.reason;
+    const pageCurrentVersion = Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0) || undefined;
+    const historyRestoreDisabledReason =
+      content.pageStatus === "published"
+        ? "Save your edits as a draft before restoring a saved version."
+        : !saveDecision.allowed
+          ? saveDecision.reason
+          : activeSurfaceDirty
+            ? "Save or revert your unsaved work before restoring a version."
+            : saving
+              ? "Wait for the current content change to finish before restoring a version."
+              : canSaveInActiveEditor
+                ? undefined
+                : editorLockSaveDisabledReason;
+    const pageLifecycleResourceValue = pageLifecycleResource(pageSurface.pageId, content);
     const lifecycleDisabledReason = activeSurfaceDirty
       ? "Save or revert your content edits before changing lifecycle."
       : saving && !changingLifecycle
         ? "Wait for the current content change to finish before changing lifecycle."
         : editorLockLifecycleDisabledReason;
     const initialMetadata: Record<string, unknown> = {
-      ...(pageSurface.pageId === "home" ? {
-        homeHeroTitle: HOME_HERO_CONTENT.title,
-        homeHeroSubtitle: HOME_HERO_CONTENT.subtitle,
-      } : {}),
+      ...(pageSurface.pageId === "home"
+        ? {
+            homeHeroTitle: HOME_HERO_CONTENT.title,
+            homeHeroSubtitle: HOME_HERO_CONTENT.subtitle,
+          }
+        : {}),
       ...(metadataDraft?.metadata ?? content.metadata),
     };
     const homeCanvas = pageSurface.pageId === "home" && content.homeCompositionVersion !== undefined;
-    const homeShelfOnly =
-      enforcePublicPageOwnership && pageSurface.pageId === "home" && !homeCanvas;
+    const homeShelfOnly = enforcePublicPageOwnership && pageSurface.pageId === "home" && !homeCanvas;
     const pageKey = surfaceKey(pageSurface);
-    const combinedPageActions =
-      workspaceActionsAvailable &&
-      savePage !== undefined &&
-      savePageMetadata !== undefined;
-    const pageUpdateSaving =
-      pageUpdateState.key === pageKey && pageUpdateState.status === "saving";
-    const pageUpdateSaved =
-      pageUpdateState.key === pageKey && pageUpdateState.status === "saved";
+    const combinedPageActions = workspaceActionsAvailable && savePage !== undefined && savePageMetadata !== undefined;
+    const pageUpdateSaving = pageUpdateState.key === pageKey && pageUpdateState.status === "saving";
+    const pageUpdateSaved = pageUpdateState.key === pageKey && pageUpdateState.status === "saved";
     const pageUpdateError =
-      pageUpdateState.key === pageKey && pageUpdateState.status === "error"
-        ? pageUpdateState.message
-        : undefined;
+      pageUpdateState.key === pageKey && pageUpdateState.status === "error" ? pageUpdateState.message : undefined;
     const pageUpdateDisabledReason = !canSavePage
       ? (pageSaveDisabledReason ?? "Saving is not available.")
       : saving && !pageUpdateSaving
@@ -3158,8 +3193,7 @@ function EditorWorkspaceContent({
         : !activeSurfaceDirty
           ? "There are no changes to save."
           : undefined;
-    const pageUpdateDisabled =
-      !canSavePage || (saving && !pageUpdateSaving) || !activeSurfaceDirty;
+    const pageUpdateDisabled = !canSavePage || (saving && !pageUpdateSaving) || !activeSurfaceDirty;
     async function validatePageForPublication() {
       if (!homeShelfOnly && !pageBlocksEditorRef.current?.validateForPublication()) {
         revealBentoPanel("content");
@@ -3178,46 +3212,64 @@ function EditorWorkspaceContent({
     });
     const convertingHome = savingSources.has("home-conversion");
     const conversionDisabledReason = !canSavePage
-      ? pageSaveDisabledReason ?? "Editing is not available."
+      ? (pageSaveDisabledReason ?? "Editing is not available.")
       : content.pageStatus !== "draft" || content.expectedAbsent || !pageCurrentVersion
         ? "Open a saved Home draft before enabling editing."
         : content.publishBuildPending
           ? "Wait for the current publication to finish."
           : activeSurfaceDirty || mediaPickerDirty
             ? "Save or revert your changes before enabling Home editing."
-            : saving ? "Wait for the current change to finish." : undefined;
+            : saving
+              ? "Wait for the current change to finish."
+              : undefined;
 
-    const canConvertHomeV2 = pageSurface.pageId === "home" && content.homeCompositionVersion === 1 &&
-      homeLayoutsEnabled() && can(principal, "content.edit.any", pageLifecycleResourceValue);
+    const canConvertHomeV2 =
+      pageSurface.pageId === "home" &&
+      content.homeCompositionVersion === 1 &&
+      homeLayoutsEnabled() &&
+      can(principal, "content.edit.any", pageLifecycleResourceValue);
     const editorialConversionDisabledReason = !canSavePage
-      ? pageSaveDisabledReason ?? "Editing is not available."
+      ? (pageSaveDisabledReason ?? "Editing is not available.")
       : !["draft", "published"].includes(content.pageStatus ?? "") || content.expectedAbsent || !pageCurrentVersion
-      ? "Open a saved Home draft or published Home before changing its layout."
-      : content.publishBuildPending || content.pageStatus !== "published" && content.publishAt
-        ? "Wait for scheduled or pending publication to finish before changing the layout."
-        : activeSurfaceDirty || mediaPickerDirty
-          ? "Save or revert your changes before changing the Home layout."
-          : saving ? "Wait for the current change to finish." : undefined;
+        ? "Open a saved Home draft or published Home before changing its layout."
+        : content.publishBuildPending || (content.pageStatus !== "published" && content.publishAt)
+          ? "Wait for scheduled or pending publication to finish before changing the layout."
+          : activeSurfaceDirty || mediaPickerDirty
+            ? "Save or revert your changes before changing the Home layout."
+            : saving
+              ? "Wait for the current change to finish."
+              : undefined;
     function cancelEditorialConversion() {
       setHomeV2Confirmation(false);
       homeV2Trigger.current?.focus();
     }
     async function useEditorialHome() {
-      if (!convertHomeV2 || !canConvertHomeV2 || editorialConversionDisabledReason || !pageCurrentVersion || homeConversionBusy.current) return;
+      if (
+        !convertHomeV2 ||
+        !canConvertHomeV2 ||
+        editorialConversionDisabledReason ||
+        !pageCurrentVersion ||
+        homeConversionBusy.current
+      )
+        return;
       homeConversionBusy.current = true;
       setHomeConversionError(undefined);
       setSavingSource("home-conversion", true);
       try {
         await reserveEditorForSave();
-        if (!isSameSurface(activeSurfaceRef.current, pageSurface) || mediaPickerDirtyRef.current ||
-            unsavedDraftKeys().some(key => key === pageKey || key === pageMetadataKey(pageSurface))) {
+        if (
+          !isSameSurface(activeSurfaceRef.current, pageSurface) ||
+          mediaPickerDirtyRef.current ||
+          unsavedDraftKeys().some((key) => key === pageKey || key === pageMetadataKey(pageSurface))
+        ) {
           throw new Error("Save or revert your Home changes before changing its layout.");
         }
         if (homeConversionAttempt.current?.version !== pageCurrentVersion) {
           homeConversionAttempt.current = { version: pageCurrentVersion, key: crypto.randomUUID() };
         }
         const saved = await convertHomeV2(pageCurrentVersion, homeConversionAttempt.current.key);
-        if (saved.homeCompositionVersion !== 2) throw new Error("The editorial draft could not be confirmed. Reload Home.");
+        if (saved.homeCompositionVersion !== 2)
+          throw new Error("The editorial draft could not be confirmed. Reload Home.");
         if (!isSameSurface(activeSurfaceRef.current, pageSurface)) return;
         advancePageAfterSave(pageSurface, saved, "blocks", false);
         homeConversionAttempt.current = null;
@@ -3225,7 +3277,11 @@ function EditorWorkspaceContent({
         focusConvertedHome.current = true;
         reloadPage();
       } catch (error) {
-        setHomeConversionError(error instanceof Error ? error.message : "The editorial draft could not be loaded. Reload Home before trying again.");
+        setHomeConversionError(
+          error instanceof Error
+            ? error.message
+            : "The editorial draft could not be loaded. Reload Home before trying again.",
+        );
       } finally {
         homeConversionBusy.current = false;
         setSavingSource("home-conversion", false);
@@ -3233,28 +3289,43 @@ function EditorWorkspaceContent({
     }
 
     async function enableHomeEditing() {
-      if (!convertHome || !homeShelfOnly || conversionDisabledReason || !pageCurrentVersion || homeConversionBusy.current) return;
+      if (
+        !convertHome ||
+        !homeShelfOnly ||
+        conversionDisabledReason ||
+        !pageCurrentVersion ||
+        homeConversionBusy.current
+      )
+        return;
       homeConversionBusy.current = true;
       setHomeConversionError(undefined);
       setSavingSource("home-conversion", true);
       try {
         await reserveEditorForSave();
-        if (!isSameSurface(activeSurfaceRef.current, pageSurface) || mediaPickerDirtyRef.current ||
-          unsavedDraftKeys().some(key => key === pageKey || key === pageMetadataKey(pageSurface))) {
+        if (
+          !isSameSurface(activeSurfaceRef.current, pageSurface) ||
+          mediaPickerDirtyRef.current ||
+          unsavedDraftKeys().some((key) => key === pageKey || key === pageMetadataKey(pageSurface))
+        ) {
           throw new Error("Save or revert your Home changes before enabling editing.");
         }
         if (homeConversionAttempt.current?.version !== pageCurrentVersion) {
           homeConversionAttempt.current = { version: pageCurrentVersion, key: crypto.randomUUID() };
         }
         const saved = await convertHome(pageCurrentVersion, homeConversionAttempt.current.key);
-        if (saved.homeCompositionVersion !== 1) throw new Error("Home editing could not be confirmed. Reload its current draft.");
+        if (saved.homeCompositionVersion !== 1)
+          throw new Error("Home editing could not be confirmed. Reload its current draft.");
         if (!isSameSurface(activeSurfaceRef.current, pageSurface)) return;
         advancePageAfterSave(pageSurface, saved, "blocks", false);
         homeConversionAttempt.current = null;
         focusConvertedHome.current = true;
         reloadPage();
       } catch (error) {
-        setHomeConversionError(error instanceof Error ? error.message : "Home editing could not be enabled. Reload to check its current draft.");
+        setHomeConversionError(
+          error instanceof Error
+            ? error.message
+            : "Home editing could not be enabled. Reload to check its current draft.",
+        );
       } finally {
         homeConversionBusy.current = false;
         setSavingSource("home-conversion", false);
@@ -3268,14 +3339,16 @@ function EditorWorkspaceContent({
     }
     const enablingScheduleCopy = savingSources.has("schedule-copy");
     const scheduleCopyDisabledReason = !canSavePage
-      ? pageSaveDisabledReason ?? "Editing is unavailable."
+      ? (pageSaveDisabledReason ?? "Editing is unavailable.")
       : !["draft", "published"].includes(content.pageStatus ?? "") || content.expectedAbsent || !pageCurrentVersion
         ? "Open a saved Schedule draft or published page."
         : content.publishBuildPending
           ? "Wait for publication to finish."
           : activeSurfaceDirty || mediaPickerDirty
             ? "Save or revert your changes before enabling editing."
-            : saving ? "Wait for the current change to finish." : undefined;
+            : saving
+              ? "Wait for the current change to finish."
+              : undefined;
     async function enableScheduleHeadingAndIntroduction() {
       if (!enableScheduleCopy || !pageCurrentVersion || scheduleCopyDisabledReason || scheduleCopyBusy.current) return;
       scheduleCopyBusy.current = true;
@@ -3283,8 +3356,11 @@ function EditorWorkspaceContent({
       setSavingSource("schedule-copy", true);
       try {
         await reserveEditorForSave();
-        if (!isSameSurface(activeSurfaceRef.current, pageSurface) || mediaPickerDirtyRef.current ||
-            unsavedDraftKeys().some(key => key === pageKey || key === pageMetadataKey(pageSurface))) {
+        if (
+          !isSameSurface(activeSurfaceRef.current, pageSurface) ||
+          mediaPickerDirtyRef.current ||
+          unsavedDraftKeys().some((key) => key === pageKey || key === pageMetadataKey(pageSurface))
+        ) {
           throw new Error("Save or revert your changes before enabling editing.");
         }
         const saved = await enableScheduleCopy(pageCurrentVersion);
@@ -3299,8 +3375,14 @@ function EditorWorkspaceContent({
         setSavingSource("schedule-copy", false);
       }
     }
-    const pageEditorReadOnly = convertingHome || enablingScheduleCopy || restoring || changingLifecycle ||
-      content.pageStatus === "approved" || content.pageStatus === "scheduled" || pageViewOnly !== null;
+    const pageEditorReadOnly =
+      convertingHome ||
+      enablingScheduleCopy ||
+      restoring ||
+      changingLifecycle ||
+      content.pageStatus === "approved" ||
+      content.pageStatus === "scheduled" ||
+      pageViewOnly !== null;
     const sharedEditorControls: PageEditorSharedControls = {
       allowIncomplete: autosaveDraft,
       loadMedia,
@@ -3317,7 +3399,20 @@ function EditorWorkspaceContent({
     const blocksEditor: PageBlockEditorControls = {
       figureDatasetId: isSameSurface(surface, pageSurface) ? figureDatasetId : undefined,
       ref: pageBlocksEditorRef,
-      electionSourceHost: electionSources ? { api: electionSources, collection: "cmsPages", documentId: pageSurface.pageId, version: pageCurrentVersion, publicBlocks: content.publishedElectionBlocks, canPublish: can(principal, "content.publish", pageLifecycleResourceValue), locked: saving || !canSaveInActiveEditor, pauseLocked: saving, hasUnsavedWork: hasElectionSourceUnsavedWork, onBusyChange: onElectionSourceBusyChange } : undefined,
+      electionSourceHost: electionSources
+        ? {
+            api: electionSources,
+            collection: "cmsPages",
+            documentId: pageSurface.pageId,
+            version: pageCurrentVersion,
+            publicBlocks: content.publishedElectionBlocks,
+            canPublish: can(principal, "content.publish", pageLifecycleResourceValue),
+            locked: saving || !canSaveInActiveEditor,
+            pauseLocked: saving,
+            hasUnsavedWork: hasElectionSourceUnsavedWork,
+            onBusyChange: onElectionSourceBusyChange,
+          }
+        : undefined,
       onReportingSelectionChange: pageSurface.pageId === "data-hub" ? setReportingSelection : undefined,
       loadHomeSources,
       allowedBlockTypes: homeShelfOnly ? HOME_EDITABLE_BLOCK_TYPES : undefined,
@@ -3327,57 +3422,59 @@ function EditorWorkspaceContent({
       saveDisabledReason: pageSaveDisabledReason,
       newId,
       onSave: savePage
-          ? async (blocks, options) => {
-              if (homeCanvas && options?.force) throw new Error("Reload Home before applying edits to its latest version.");
-              await reserveEditorForSave();
-              const forced = options?.force === true;
-              // "Save anyway" asks the adapter to read and explicitly confirm the
-              // latest saved version. A create-only claim is never dropped: this
-              // editor has not seen the new document, so BlockEditor offers reload as
-              // its only safe conflict resolution.
-              const saved = await savePage(
-                pageSurface.pageId,
-                pageSurface.section,
-                blocks,
-                pageSaveBaseVersion("blocks", forced),
-                expectedAbsent.current ? true : undefined,
-                seedFromLegacyPage.current,
-                pageSaveSequence.current?.id,
-              );
-              // The write that just landed is the new base. Without this a second
-              // save in the same session would echo the version the first one had
-              // already superseded, and the editor would conflict with itself.
-              advancePageAfterSave(
-                pageSurface,
-                saved,
-                "blocks",
-                forced,
-              );
-              pageBaselines.current.set(
-                surfaceKey(pageSurface),
-                saved.blocks,
-              );
-              return {
-                blocks: saved.blocks,
-                mintedIds: saved.mintedIds ?? {},
-                warnings: saved.warnings ?? [],
-                savedTarget: editorSaveReceipt("cmsPages", pageSurface.pageId, saved.version),
-              };
-            }
-          : undefined,
+        ? async (blocks, options) => {
+            if (homeCanvas && options?.force)
+              throw new Error("Reload Home before applying edits to its latest version.");
+            await reserveEditorForSave();
+            const forced = options?.force === true;
+            // "Save anyway" asks the adapter to read and explicitly confirm the
+            // latest saved version. A create-only claim is never dropped: this
+            // editor has not seen the new document, so BlockEditor offers reload as
+            // its only safe conflict resolution.
+            const saved = await savePage(
+              pageSurface.pageId,
+              pageSurface.section,
+              blocks,
+              pageSaveBaseVersion("blocks", forced),
+              expectedAbsent.current ? true : undefined,
+              seedFromLegacyPage.current,
+              pageSaveSequence.current?.id,
+            );
+            // The write that just landed is the new base. Without this a second
+            // save in the same session would echo the version the first one had
+            // already superseded, and the editor would conflict with itself.
+            advancePageAfterSave(pageSurface, saved, "blocks", forced);
+            pageBaselines.current.set(surfaceKey(pageSurface), saved.blocks);
+            return {
+              blocks: saved.blocks,
+              mintedIds: saved.mintedIds ?? {},
+              warnings: saved.warnings ?? [],
+              savedTarget: editorSaveReceipt("cmsPages", pageSurface.pageId, saved.version),
+            };
+          }
+        : undefined,
       onSavingChange: onPageBlocksSavingChange,
       onDraftChange: (blocks) => trackPageDraft(pageSurface, blocks),
       readOnly: changingElectionSources || pageEditorReadOnly,
       readOnlyNotice: changingElectionSources
-        ? { title: "Updating the election source connection", message: "Manual editing resumes when the connection change finishes." }
-        : readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page", viewOnly: pageViewOnly }) ?? undefined,
+        ? {
+            title: "Updating the election source connection",
+            message: "Manual editing resumes when the connection change finishes.",
+          }
+        : (readOnlyNotice({
+            status: content.pageStatus,
+            restoring,
+            changingLifecycle,
+            noun: "page",
+            viewOnly: pageViewOnly,
+          }) ?? undefined),
     };
     const metadataEditor: PageMetadataEditorControls = {
       ref: pageMetadataEditorRef,
       homeHeroTarget: pageSurface.pageId === "home" ? homeHeroTarget : undefined,
       dataHubReportingTarget: pageSurface.pageId === "data-hub" ? reportingSelection?.target : undefined,
       dataHubReportingFigure: pageSurface.pageId === "data-hub" ? reportingSelection?.figure : undefined,
-      onReportingFigureReveal: figure => {
+      onReportingFigureReveal: (figure) => {
         if (!pageBlocksEditorRef.current?.revealDataHubFigure(figure)) {
           setReportingSelection(null);
           if (editorView?.kind) editorView.openPane("details", "document");
@@ -3394,9 +3491,10 @@ function EditorWorkspaceContent({
           return;
         }
         revealBentoPanel(
-          key === "title" || key === "description" ? "page-title"
+          key === "title" || key === "description"
+            ? "page-title"
             : pageSurface.pageId === "home" &&
-              (key === "homeHero" || key.startsWith("homeHero") || key.startsWith("heroBackground"))
+                (key === "homeHero" || key.startsWith("homeHero") || key.startsWith("heroBackground"))
               ? "content"
               : "metadata",
           fieldId,
@@ -3406,107 +3504,110 @@ function EditorWorkspaceContent({
       canManageSettings: canManageSettings(principal),
       canSave: canSavePage && savePageMetadata !== undefined,
       saveDisabledReason: !saveDecision.allowed
-          ? saveDecision.reason
-          : canSave && savePageMetadata === undefined
-            ? "Metadata saving is not connected in this workspace."
-            : pageSaveDisabledReason,
+        ? saveDecision.reason
+        : canSave && savePageMetadata === undefined
+          ? "Metadata saving is not connected in this workspace."
+          : pageSaveDisabledReason,
       onSave: savePageMetadata
-          ? async (metadata, options) => {
-              if (homeCanvas && options?.force) throw new Error("Reload Home before applying edits to its latest version.");
-              await reserveEditorForSave();
-              const forced = options?.force === true;
-              // A form with no claim of its own -- a page loaded without a usable version
-              // (#670) -- still claims what an Update sequence's earlier write returned:
-              // that version describes the document this same sequence just wrote, so an
-              // interleaved write by someone else is refused instead of overwritten.
-              const saved = await savePageMetadata(
-                pageSurface.pageId,
-                pageSurface.section,
-                metadata,
-                pageSaveBaseVersion("metadata", forced),
-                expectedAbsent.current ? true : undefined,
-                seedFromLegacyPage.current,
-                pageSaveSequence.current?.id,
-              );
-              const persisted = saved.metadata ?? metadata;
-              advancePageAfterSave(pageSurface, { ...saved, metadata: persisted }, "metadata", forced);
-              pageMetadataBaselines.current.set(
-                pageMetadataKey(pageSurface),
-                persisted,
-              );
-              return {
-                kind: "record-save-receipt" as const,
-                document: persisted,
-                mintedIds: {},
-                savedTarget: editorSaveReceipt("cmsPages", pageSurface.pageId, saved.version),
-              };
-            }
-          : undefined,
+        ? async (metadata, options) => {
+            if (homeCanvas && options?.force)
+              throw new Error("Reload Home before applying edits to its latest version.");
+            await reserveEditorForSave();
+            const forced = options?.force === true;
+            // A form with no claim of its own -- a page loaded without a usable version
+            // (#670) -- still claims what an Update sequence's earlier write returned:
+            // that version describes the document this same sequence just wrote, so an
+            // interleaved write by someone else is refused instead of overwritten.
+            const saved = await savePageMetadata(
+              pageSurface.pageId,
+              pageSurface.section,
+              metadata,
+              pageSaveBaseVersion("metadata", forced),
+              expectedAbsent.current ? true : undefined,
+              seedFromLegacyPage.current,
+              pageSaveSequence.current?.id,
+            );
+            const persisted = saved.metadata ?? metadata;
+            advancePageAfterSave(pageSurface, { ...saved, metadata: persisted }, "metadata", forced);
+            pageMetadataBaselines.current.set(pageMetadataKey(pageSurface), persisted);
+            return {
+              kind: "record-save-receipt" as const,
+              document: persisted,
+              mintedIds: {},
+              savedTarget: editorSaveReceipt("cmsPages", pageSurface.pageId, saved.version),
+            };
+          }
+        : undefined,
       onSavingChange: onPageMetadataSavingChange,
-      onDraftChange: (metadata) =>
-        trackPageMetadataDraft(pageSurface, metadata),
+      onDraftChange: (metadata) => trackPageMetadataDraft(pageSurface, metadata),
       readOnly: pageEditorReadOnly,
-      readOnlyNotice: readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page", viewOnly: pageViewOnly }) ?? undefined,
+      readOnlyNotice:
+        readOnlyNotice({
+          status: content.pageStatus,
+          restoring,
+          changingLifecycle,
+          noun: "page",
+          viewOnly: pageViewOnly,
+        }) ?? undefined,
     };
 
-    const lifecycle: PageWorkspaceLifecycle | null = content.expectedAbsent ? null : {
-      canArchive: can(principal, "content.delete", pageLifecycleResourceValue),
-      canApprove: can(principal, "content.edit.any", pageLifecycleResourceValue),
-      canEdit: can(principal, "content.edit.any", pageLifecycleResourceValue) ||
-        can(principal, "content.edit.own", pageLifecycleResourceValue),
-      canPublish: can(principal, "content.publish", pageLifecycleResourceValue),
-      canRestore: can(principal, "content.delete", pageLifecycleResourceValue),
-      canUnpublish: can(principal, "content.unpublish", pageLifecycleResourceValue),
-      publicationDisabledReason: pageSurface.pageId === "home" && content.homeCompositionVersion === 2 && !homeLayoutsEnabled()
-        ? "Version 2 Home editing is not enabled. Its saved draft has been preserved."
-        : undefined,
-      disabledReason: lifecycleDisabledReason,
-      videos: videosForPublication(content.blocks),
-      onPublish:
-          publishContent
+    const lifecycle: PageWorkspaceLifecycle | null = content.expectedAbsent
+      ? null
+      : {
+          canArchive: can(principal, "content.delete", pageLifecycleResourceValue),
+          canApprove: can(principal, "content.edit.any", pageLifecycleResourceValue),
+          canEdit:
+            can(principal, "content.edit.any", pageLifecycleResourceValue) ||
+            can(principal, "content.edit.own", pageLifecycleResourceValue),
+          canPublish: can(principal, "content.publish", pageLifecycleResourceValue),
+          canRestore: can(principal, "content.delete", pageLifecycleResourceValue),
+          canUnpublish: can(principal, "content.unpublish", pageLifecycleResourceValue),
+          publicationDisabledReason:
+            pageSurface.pageId === "home" && content.homeCompositionVersion === 2 && !homeLayoutsEnabled()
+              ? "Version 2 Home editing is not enabled. Its saved draft has been preserved."
+              : undefined,
+          disabledReason: lifecycleDisabledReason,
+          videos: videosForPublication(content.blocks),
+          onPublish: publishContent
             ? async (baseVersion, onProgress) => {
                 await validatePageForPublication();
                 await reserveEditorForSave();
-                return publishContent(
-                  "cmsPages",
-                  pageSurface.pageId,
-                  baseVersion,
-                  { blocks: content.blocks, onProgress },
-                );
+                return publishContent("cmsPages", pageSurface.pageId, baseVersion, {
+                  blocks: content.blocks,
+                  onProgress,
+                });
               }
             : undefined,
-      onSchedule:
-          scheduleContent
+          onSchedule: scheduleContent
             ? async (baseVersion, scheduleAt, onProgress) => {
                 await validatePageForPublication();
                 await reserveEditorForSave();
-                return scheduleContent(
-                  "cmsPages",
-                  pageSurface.pageId,
-                  baseVersion,
-                  scheduleAt,
-                  { blocks: content.blocks, onProgress },
-                );
+                return scheduleContent("cmsPages", pageSurface.pageId, baseVersion, scheduleAt, {
+                  blocks: content.blocks,
+                  onProgress,
+                });
               }
             : undefined,
-      onSubmittingChange: onLifecycleChanging,
-      onTransition:
-          transitionContent
+          onSubmittingChange: onLifecycleChanging,
+          onTransition: transitionContent
             ? async (request) => {
                 if (request.action === "approve") await validatePageForPublication();
                 await reserveEditorForSave();
                 return transitionContent(request);
               }
             : undefined,
-    };
-    const revisions: PageWorkspaceRevisions | null = !content.expectedAbsent && loadRevisions && loadRevision ? {
-      loadRevisions,
-      loadRevision,
-      onRestoringChange: onRevisionRestoringChange,
-      refreshKey: pageSaveRevision,
-      restoreDisabledReason: historyRestoreDisabledReason,
-      restoreRevision: restoreRevision ? restoreFromHistory : undefined,
-    } : null;
+        };
+    const revisions: PageWorkspaceRevisions | null =
+      !content.expectedAbsent && loadRevisions && loadRevision
+        ? {
+            loadRevisions,
+            loadRevision,
+            onRestoringChange: onRevisionRestoringChange,
+            refreshKey: pageSaveRevision,
+            restoreDisabledReason: historyRestoreDisabledReason,
+            restoreRevision: restoreRevision ? restoreFromHistory : undefined,
+          }
+        : null;
     return (
       <EditorWorkspacePagePanels
         pageSurface={pageSurface}
@@ -3518,12 +3619,16 @@ function EditorWorkspaceContent({
         blocksEditor={blocksEditor}
         metadataEditor={metadataEditor}
         metadataKey={`${pageMetadataKey(pageSurface)}${initialMetadata.scheduleCopy ? ":schedule-copy" : ""}`}
-        scheduleCopyAction={pageSurface.pageId === "schedule" && enableScheduleCopy && !initialMetadata.scheduleCopy
-          ? {
-              enable: enableScheduleHeadingAndIntroduction, pending: enablingScheduleCopy,
-              disabledReason: scheduleCopyDisabledReason, error: scheduleCopyError,
-            }
-          : undefined}
+        scheduleCopyAction={
+          pageSurface.pageId === "schedule" && enableScheduleCopy && !initialMetadata.scheduleCopy
+            ? {
+                enable: enableScheduleHeadingAndIntroduction,
+                pending: enablingScheduleCopy,
+                disabledReason: scheduleCopyDisabledReason,
+                error: scheduleCopyError,
+              }
+            : undefined
+        }
         sharedEditorControls={sharedEditorControls}
         inWorkspace={Boolean(editorView?.kind)}
         workspaceActionsAvailable={workspaceActionsAvailable}
@@ -3553,15 +3658,19 @@ function EditorWorkspaceContent({
         setPageWritingTarget={setPageWritingTarget}
         setHomeHeroTarget={setHomeHeroTarget}
         homeEditorTarget={homeEditorTarget}
-        pageUpdate={combinedPageActions ? {
-          disabled: pageUpdateDisabled,
-          disabledReason: pageUpdateDisabledReason,
-          saving: pageUpdateSaving,
-          saved: pageUpdateSaved,
-          error: pageUpdateError,
-          localConfirmation: !successNotice.available,
-          updatePage,
-        } : null}
+        pageUpdate={
+          combinedPageActions
+            ? {
+                disabled: pageUpdateDisabled,
+                disabledReason: pageUpdateDisabledReason,
+                saving: pageUpdateSaving,
+                saved: pageUpdateSaved,
+                error: pageUpdateError,
+                localConfirmation: !successNotice.available,
+                updatePage,
+              }
+            : null
+        }
         preview={savedPreviewFor("cmsPages", pageSurface.pageId, canSavePage)}
         reloadPage={reloadPage}
         lifecycle={lifecycle}
@@ -3575,25 +3684,55 @@ function EditorWorkspaceContent({
     let target: Pick<ElectionSourceHost, "collection" | "documentId" | "version" | "canPublish"> | null = null;
     let blocks: readonly AdminBlock[] = [];
     if (surface.kind === "page" && pageLoad.status === "ready") {
-      target = { collection: "cmsPages", documentId: surface.pageId, version: Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0) || undefined,
-        canPublish: can(principal, "content.publish", pageLifecycleResource(surface.pageId, pageLoad)) };
+      target = {
+        collection: "cmsPages",
+        documentId: surface.pageId,
+        version: Math.max(blockBaseVersion.current ?? 0, metadataBaseVersion.current ?? 0) || undefined,
+        canPublish: can(principal, "content.publish", pageLifecycleResource(surface.pageId, pageLoad)),
+      };
       blocks = [...pageLoad.blocks, ...(pageLoad.publishedElectionBlocks ?? [])];
     } else if (surface.kind === "record" && surface.record === "post" && surface.id && recordLoad.status === "ready") {
       const record = recordLoad.record;
-      target = { collection: "cmsPosts", documentId: surface.id, version: typeof record.version === "number" ? record.version : undefined,
-        canPublish: can(principal, "content.publish", recordLifecycleResource(record)) };
-      blocks = [...(Array.isArray(record.blocks) ? record.blocks as AdminBlock[] : []),
-        ...((record.published as { blocks?: AdminBlock[] } | undefined)?.blocks ?? [])];
+      target = {
+        collection: "cmsPosts",
+        documentId: surface.id,
+        version: typeof record.version === "number" ? record.version : undefined,
+        canPublish: can(principal, "content.publish", recordLifecycleResource(record)),
+      };
+      blocks = [
+        ...(Array.isArray(record.blocks) ? (record.blocks as AdminBlock[]) : []),
+        ...((record.published as { blocks?: AdminBlock[] } | undefined)?.blocks ?? []),
+      ];
     }
     if (!target?.canPublish) return null;
-    const results = [...new Map(blocks.filter(block => block.type === "election_results").map(block => [block.id, block])).values()];
+    const results = [
+      ...new Map(
+        blocks.filter((block) => block.type === "election_results").map((block) => [block.id, block]),
+      ).values(),
+    ];
     if (!results.length) return null;
     // Inspect only the shared source controls. The locked content editor remains
     // unmounted, and pause never claims or changes the colleague's lease.
-    return <ElectionResultsSourceHost.Provider value={{ ...target, api: electionSources, locked: true, pauseLocked: saving,
-      hasUnsavedWork: () => false, onBusyChange: onElectionSourceBusyChange, connectionStates: noSourceConnections, onConnectedChange: noSourceChange }}>
-      <Suspense fallback={null}>{results.map(block => <LockedElectionSourceControls key={block.id} block={block} readOnly onChange={noSourceChange} />)}</Suspense>
-    </ElectionResultsSourceHost.Provider>;
+    return (
+      <ElectionResultsSourceHost.Provider
+        value={{
+          ...target,
+          api: electionSources,
+          locked: true,
+          pauseLocked: saving,
+          hasUnsavedWork: () => false,
+          onBusyChange: onElectionSourceBusyChange,
+          connectionStates: noSourceConnections,
+          onConnectedChange: noSourceChange,
+        }}
+      >
+        <Suspense fallback={null}>
+          {results.map((block) => (
+            <LockedElectionSourceControls key={block.id} block={block} readOnly onChange={noSourceChange} />
+          ))}
+        </Suspense>
+      </ElectionResultsSourceHost.Provider>
+    );
   }
 
   function unavailableRecord(
@@ -3609,299 +3748,300 @@ function EditorWorkspaceContent({
     surface.kind === "record" && recordLoad.status === "ready"
       ? ["title", "headline", "name"]
           .map((key) => recordLoad.record[key])
-          .find(
-            (value): value is string =>
-              typeof value === "string" && value.trim().length > 0,
-          )
+          .find((value): value is string => typeof value === "string" && value.trim().length > 0)
       : undefined;
   const workspaceDocumentTitle =
     surface.kind === "record-list" && surface.record === "post"
       ? "Posts"
       : surface.kind === "record" && surface.id === null
-      ? `New ${recordDestination(surface.record).label.toLowerCase()}`
-      : surface.kind === "page" && pageLoad.status === "ready" && typeof pageLoad.metadata.title === "string"
-        ? pageLoad.metadata.title : loadedRecordTitle ?? labelForSurface(surface);
+        ? `New ${recordDestination(surface.record).label.toLowerCase()}`
+        : surface.kind === "page" && pageLoad.status === "ready" && typeof pageLoad.metadata.title === "string"
+          ? pageLoad.metadata.title
+          : (loadedRecordTitle ?? labelForSurface(surface));
   return (
-    <EditorActionsProvider label={workspaceActionsAvailable
-      ? surface.kind === "page" ? "Page"
-        : surface.kind === "record" && recordKindHasPublicRoute(surface.record)
-          ? recordDestination(surface.record).label : null
-      : null}>
-    <section className="content-studio" aria-label="Content studio">
-      {autoSaveEnabled && autosave !== "idle" && !(autosave === "saved" && activeSurfaceDirty) ? (
-        <WorkspaceFeedback>
-          <p role="status">{autosave === "saving" ? "Saving draft…" : autosave === "saved" ? "Draft autosaved." : "Autosave did not finish. Check the editor and save again."}</p>
-        </WorkspaceFeedback>
-      ) : null}
-      <div className="content-studio-layout">
-        {!controlledSurface
-          ? renderIsolatedSurfacePicker(surface, saving, selectIsolatedSurface, isSameSurface)
-          : null}
-        <WorkspaceTitle>
-          <h1 id="page-title" className="programmatic-focus-target" tabIndex={-1}>
-            {editorView?.kind === "post" && surface.kind === "record" && surface.id !== null ? "Edit post" : workspaceDocumentTitle}
-          </h1>
-        </WorkspaceTitle>
-        <Panel
-          className={surface.kind === "page-list" || surface.kind === "record-list" || surface.kind === "library" ? "editor-canvas content-browse-panel" : "editor-canvas"}
-          aria-labelledby="page-title"
-        >
-          <div
+    <EditorActionsProvider
+      label={
+        workspaceActionsAvailable
+          ? surface.kind === "page"
+            ? "Page"
+            : surface.kind === "record" && recordKindHasPublicRoute(surface.record)
+              ? recordDestination(surface.record).label
+              : null
+          : null
+      }
+    >
+      <section className="content-studio" aria-label="Content studio">
+        {autoSaveEnabled && autosave !== "idle" && !(autosave === "saved" && activeSurfaceDirty) ? (
+          <WorkspaceFeedback>
+            <p role="status">
+              {autosave === "saving"
+                ? "Saving draft…"
+                : autosave === "saved"
+                  ? "Draft autosaved."
+                  : "Autosave did not finish. Check the editor and save again."}
+            </p>
+          </WorkspaceFeedback>
+        ) : null}
+        <div className="content-studio-layout">
+          {!controlledSurface
+            ? renderIsolatedSurfacePicker(surface, saving, selectIsolatedSurface, isSameSurface)
+            : null}
+          <WorkspaceTitle>
+            <h1 id="page-title" className="programmatic-focus-target" tabIndex={-1}>
+              {editorView?.kind === "post" && surface.kind === "record" && surface.id !== null
+                ? "Edit post"
+                : workspaceDocumentTitle}
+            </h1>
+          </WorkspaceTitle>
+          <Panel
             className={
               surface.kind === "page-list" || surface.kind === "record-list" || surface.kind === "library"
-                ? "editor-form-region editor-form-region-wide content-browse-region"
-                : "editor-form-region editor-form-region-wide"
+                ? "editor-canvas content-browse-panel"
+                : "editor-canvas"
             }
+            aria-labelledby="page-title"
           >
-            {editorLockCanGateActiveEditor && editorLock.checking ? (
-              <div className="editor-loading">
-                <LoadingIndicator
-                  label="Checking whether someone else is editing"
-                  stages={[
-                    "Reading the editor lease for this surface",
-                    "Comparing it with your session",
-                  ]}
-                />
-              </div>
-            ) : editorLockCanGateActiveEditor &&
-              editorLock.blockingLock &&
-              (!saving || changingElectionSources) &&
-              !activeRecoveryOffer &&
-              !activeSurfaceDirty ? (
-              <>
-                {lockedSurfaceMessage(editorLock.blockingLock, editorLock, surface, editorLockActor)}
-                {lockedElectionSources()}
-              </>
-            ) : (
-              <>
-                {editorLockCanGateActiveEditor && editorLock.blockingLock ? (
-                  lockedSurfaceMessage(editorLock.blockingLock, editorLock, surface, editorLockActor, {
-                    preserveEditor: true,
-                    saving,
-                  })
-                ) : editorLockCanGateActiveEditor &&
-                  editorLock.lockUnavailable ? (
-                  <InlineMessage
-                    tone="warning"
-                    title="Editing presence is unavailable"
-                  >
-                    The courtesy lock could not be checked. Version conflict
-                    protection still guards every save.
-                  </InlineMessage>
-                ) : editorLockCanGateActiveEditor && editorLock.yielded ? (
-                  yieldedMessage(editorLock)
-                ) : editorLockCanGateActiveEditor && editorLock.staleLock ? (
-                  <InlineMessage
-                    tone="info"
-                    title="The previous editing session expired"
-                  >
-                    Nobody has renewed that session, so this tab is reserving the
-                    record now. The existing version check still protects content
-                    saved from another session.
-                  </InlineMessage>
-                ) : editorLockCanGateActiveEditor && editorLock.claiming ? (
-                  <div className={editorLockClaimSlow ? "editor-lock-status editor-lock-status-slow" : "editor-lock-status"}>
-                    <LoadingIndicator
-                      label="Reserving this editor"
-                      stages={[
-                        "Claiming the editor lease for your session",
-                        "Confirming no one else holds it",
-                      ]}
-                    />
-                  </div>
-                ) : null}
-                {editorLockCanGateActiveEditor
-                  ? takeoverRequestMessage(editorLock, activeSurfaceDirty, saving)
-                  : null}
-                {recoveredWorkMessage(
-                  recoveredWork?.surfaceKey === activeEditorLockSurfaceKey ? recoveredWork : null,
-                  () => setRecoveredWork(null),
-                )}
-                {recoveryWriteFailed === activeEditorLockSurfaceKey && recoveryWriteFailed !== null ? (
-                  <InlineMessage tone="warning" title="This device could not keep your latest changes">
-                    Save a draft before closing the editor to keep this work.
-                  </InlineMessage>
-                ) : null}
-                {activeRecoveryOffer ? (
-                  <InlineMessage tone="info" title="Unsaved changes on this device">
-                    <p role="status">{recoveryReady
-                      ? `Saved on this device ${new Date(activeRecoveryOffer.savedAtMs).toLocaleString()}. Changes made after that time may be missing.`
-                      : recoveryLoaded
-                        ? "You need editing access to restore these changes."
-                        : "The editor needs to load the saved content before you can restore these changes."}</p>
-                    <div className="button-row">
-                      <Button variant="primary" disabled={!recoveryReady} onClick={() => {
-                        restoreWorkspaceSnapshot(activeRecoveryOffer);
-                        document.getElementById("page-title")?.focus();
-                      }}>
-                        Restore unsaved changes
-                      </Button>
-                      <Button variant="danger-quiet" onClick={() => {
-                        clearWorkspaceSnapshot(activeRecoveryOffer);
-                        setRecoveryOffer(null);
-                        document.getElementById("page-title")?.focus();
-                      }}>
-                        Discard unsaved changes
-                      </Button>
-                    </div>
-                  </InlineMessage>
-                ) : null}
-                {activeRecoveryOffer && recoveryLoaded ? null : surface.kind === "page-list" ? (
-                  <PagesDirectory api={pageDirectoryApi} persistentEditorDirty={dirty} />
-                ) : surface.kind === "library" || (surface.kind === "record-list" && surface.record === "post") ? (
-                  <ContentLibrary
-                    key={surface.kind === "library" ? "library" : "posts"}
-                    postOnly={surface.kind === "record-list"}
-                    persistentEditorDirty={dirty}
-                    archiveRecords={archiveLibraryRecords}
-                    canArchive={canArchiveLibrary}
-                    canCreate={canSave}
-                    currentUserId={principal.id}
-                    loadSelection={loadLibrarySelection}
-                    loadSavedViews={loadSavedViews}
-                    mutateSavedViews={mutateSavedViews}
-                    onMutatingChange={onLibraryMutatingChange}
+            <div
+              className={
+                surface.kind === "page-list" || surface.kind === "record-list" || surface.kind === "library"
+                  ? "editor-form-region editor-form-region-wide content-browse-region"
+                  : "editor-form-region editor-form-region-wide"
+              }
+            >
+              {editorLockCanGateActiveEditor && editorLock.checking ? (
+                <div className="editor-loading">
+                  <LoadingIndicator
+                    label="Checking whether someone else is editing"
+                    stages={["Reading the editor lease for this surface", "Comparing it with your session"]}
                   />
-                ) : surface.kind === "record-list" ? (
-                  <RecordList
-                    key={surface.record}
-                    canCreate={canSave}
-                    kind={surface.record}
-                    label={labelForSurface(surface)}
-                    loadRecords={listRecords}
-                    persistentEditorDirty={dirty}
-                  />
-                ) : surface.kind === "record" ? (
-                  surface.id === null ? (
-                    <>
-                      {newRecordRecoveryNotice()}
-                      {heldCreates.length === 0 && (!restoredCreate || !recoveryUnavailable && recoveryAreasReady)
-                        ? recordFormFor(surface, recordDraftFor(surface))
-                        : null}
-                    </>
-                  ) : !loadRecord ? (
-                    unavailableRecord(
-                      surface,
-                      "Record editing unavailable",
-                      "This editor has no record data source, so it cannot safely open the addressed record.",
-                      false,
-                    )
-                  ) : recordLoad.status === "ready" ? (
-                    loadedRecordFormFor(surface, recordLoad)
-                  ) : recordLoad.status === "missing" ? (
-                    unavailableRecord(
-                      surface,
-                      `This ${labelForSurface(surface).toLowerCase()} could not be found`,
-                      "It may have been removed, or the link may be out of date.",
-                    )
-                  ) : recordLoad.status === "deleted" ? (
-                    unavailableRecord(
-                      surface,
-                      `This ${labelForSurface(surface).toLowerCase()} was deleted`,
-                      "Deleted records cannot be edited here.",
-                      false,
-                    )
-                  ) : recordLoad.status === "invalid" ? (
-                    unavailableRecord(
-                      surface,
-                      "This record cannot be opened",
-                      "Its stored type does not match this address, so editing is disabled.",
-                      false,
-                    )
-                  ) : recordLoad.status === "error" ? (
-                    <InlineMessage
-                      tone="error"
-                      title="Record editing unavailable"
+                </div>
+              ) : editorLockCanGateActiveEditor &&
+                editorLock.blockingLock &&
+                (!saving || changingElectionSources) &&
+                !activeRecoveryOffer &&
+                !activeSurfaceDirty ? (
+                <>
+                  {lockedSurfaceMessage(editorLock.blockingLock, editorLock, surface, editorLockActor)}
+                  {lockedElectionSources()}
+                </>
+              ) : (
+                <>
+                  {editorLockCanGateActiveEditor && editorLock.blockingLock ? (
+                    lockedSurfaceMessage(editorLock.blockingLock, editorLock, surface, editorLockActor, {
+                      preserveEditor: true,
+                      saving,
+                    })
+                  ) : editorLockCanGateActiveEditor && editorLock.lockUnavailable ? (
+                    <InlineMessage tone="warning" title="Editing presence is unavailable">
+                      The courtesy lock could not be checked. Version conflict protection still guards every save.
+                    </InlineMessage>
+                  ) : editorLockCanGateActiveEditor && editorLock.yielded ? (
+                    yieldedMessage(editorLock)
+                  ) : editorLockCanGateActiveEditor && editorLock.staleLock ? (
+                    <InlineMessage tone="info" title="The previous editing session expired">
+                      Nobody has renewed that session, so this tab is reserving the record now. The existing version
+                      check still protects content saved from another session.
+                    </InlineMessage>
+                  ) : editorLockCanGateActiveEditor && editorLock.claiming ? (
+                    <div
+                      className={
+                        editorLockClaimSlow ? "editor-lock-status editor-lock-status-slow" : "editor-lock-status"
+                      }
                     >
+                      <LoadingIndicator
+                        label="Reserving this editor"
+                        stages={["Claiming the editor lease for your session", "Confirming no one else holds it"]}
+                      />
+                    </div>
+                  ) : null}
+                  {editorLockCanGateActiveEditor
+                    ? takeoverRequestMessage(editorLock, activeSurfaceDirty, saving)
+                    : null}
+                  {recoveredWorkMessage(
+                    recoveredWork?.surfaceKey === activeEditorLockSurfaceKey ? recoveredWork : null,
+                    () => setRecoveredWork(null),
+                  )}
+                  {recoveryWriteFailed === activeEditorLockSurfaceKey && recoveryWriteFailed !== null ? (
+                    <InlineMessage tone="warning" title="This device could not keep your latest changes">
+                      Save a draft before closing the editor to keep this work.
+                    </InlineMessage>
+                  ) : null}
+                  {activeRecoveryOffer ? (
+                    <InlineMessage tone="info" title="Unsaved changes on this device">
+                      <p role="status">
+                        {recoveryReady
+                          ? `Saved on this device ${new Date(activeRecoveryOffer.savedAtMs).toLocaleString()}. Changes made after that time may be missing.`
+                          : recoveryLoaded
+                            ? "You need editing access to restore these changes."
+                            : "The editor needs to load the saved content before you can restore these changes."}
+                      </p>
+                      <div className="button-row">
+                        <Button
+                          variant="primary"
+                          disabled={!recoveryReady}
+                          onClick={() => {
+                            restoreWorkspaceSnapshot(activeRecoveryOffer);
+                            document.getElementById("page-title")?.focus();
+                          }}
+                        >
+                          Restore unsaved changes
+                        </Button>
+                        <Button
+                          variant="danger-quiet"
+                          onClick={() => {
+                            clearWorkspaceSnapshot(activeRecoveryOffer);
+                            setRecoveryOffer(null);
+                            document.getElementById("page-title")?.focus();
+                          }}
+                        >
+                          Discard unsaved changes
+                        </Button>
+                      </div>
+                    </InlineMessage>
+                  ) : null}
+                  {activeRecoveryOffer && recoveryLoaded ? null : surface.kind === "page-list" ? (
+                    <PagesDirectory api={pageDirectoryApi} persistentEditorDirty={dirty} />
+                  ) : surface.kind === "library" || (surface.kind === "record-list" && surface.record === "post") ? (
+                    <ContentLibrary
+                      key={surface.kind === "library" ? "library" : "posts"}
+                      postOnly={surface.kind === "record-list"}
+                      persistentEditorDirty={dirty}
+                      archiveRecords={archiveLibraryRecords}
+                      canArchive={canArchiveLibrary}
+                      canCreate={canSave}
+                      currentUserId={principal.id}
+                      loadSelection={loadLibrarySelection}
+                      loadSavedViews={loadSavedViews}
+                      mutateSavedViews={mutateSavedViews}
+                      onMutatingChange={onLibraryMutatingChange}
+                    />
+                  ) : surface.kind === "record-list" ? (
+                    <RecordList
+                      key={surface.record}
+                      canCreate={canSave}
+                      kind={surface.record}
+                      label={labelForSurface(surface)}
+                      loadRecords={listRecords}
+                      persistentEditorDirty={dirty}
+                    />
+                  ) : surface.kind === "record" ? (
+                    surface.id === null ? (
+                      <>
+                        {newRecordRecoveryNotice()}
+                        {heldCreates.length === 0 && (!restoredCreate || (!recoveryUnavailable && recoveryAreasReady))
+                          ? recordFormFor(surface, recordDraftFor(surface))
+                          : null}
+                      </>
+                    ) : !loadRecord ? (
+                      unavailableRecord(
+                        surface,
+                        "Record editing unavailable",
+                        "This editor has no record data source, so it cannot safely open the addressed record.",
+                        false,
+                      )
+                    ) : recordLoad.status === "ready" ? (
+                      loadedRecordFormFor(surface, recordLoad)
+                    ) : recordLoad.status === "missing" ? (
+                      unavailableRecord(
+                        surface,
+                        `This ${labelForSurface(surface).toLowerCase()} could not be found`,
+                        "It may have been removed, or the link may be out of date.",
+                      )
+                    ) : recordLoad.status === "deleted" ? (
+                      unavailableRecord(
+                        surface,
+                        `This ${labelForSurface(surface).toLowerCase()} was deleted`,
+                        "Deleted records cannot be edited here.",
+                        false,
+                      )
+                    ) : recordLoad.status === "invalid" ? (
+                      unavailableRecord(
+                        surface,
+                        "This record cannot be opened",
+                        "Its stored type does not match this address, so editing is disabled.",
+                        false,
+                      )
+                    ) : recordLoad.status === "error" ? (
+                      <InlineMessage tone="error" title="Record editing unavailable">
+                        <span className="error-text">
+                          {recordLoad.message} Editing is disabled so a save cannot overwrite the stored record.
+                        </span>
+                        <Button onClick={reloadRecord}>Try loading the record again</Button>
+                      </InlineMessage>
+                    ) : (
+                      <EditorFormSkeleton label="Loading the record" />
+                    )
+                  ) : !loadPage ? (
+                    // Bare render (tests) with no hydration source: the editor starts empty, every
+                    // time. Production always injects loadPage, so this path is a test-only
+                    // affordance, and #579's keep-the-draft guarantee is scoped to the hydrated path
+                    // rather than reimplemented here for a branch nothing ships. Nothing read the
+                    // page, so there is no version to claim and no read to repeat: the save echoes
+                    // nothing and there is no reload to offer, which means a conflict cannot arise
+                    // here to need one.
+                    <BlockEditor
+                      key={surface.pageId}
+                      section={surface.section}
+                      canSave={canSaveInActiveEditor}
+                      saveDisabledReason={editorLockSaveDisabledReason}
+                      saveDisabledReasonShown={
+                        editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)
+                      }
+                      newId={newId}
+                      loadMedia={loadMedia}
+                      mediaPickerUnavailable={mediaPickerUnavailable}
+                      uploadMedia={uploadMedia}
+                      mediaCategories={mediaCategories}
+                      defaultUploadCategory={defaultUploadCategory}
+                      canUploadCategory={canUploadCategory}
+                      onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+                      onSave={
+                        savePage
+                          ? async (blocks) => {
+                              await reserveEditorForSave();
+                              const saved = await savePage(surface.pageId, surface.section, blocks);
+                              return {
+                                blocks: saved.blocks,
+                                mintedIds: saved.mintedIds ?? {},
+                                warnings: saved.warnings ?? [],
+                              };
+                            }
+                          : undefined
+                      }
+                      onSavingChange={onPageBlocksSavingChange}
+                      onDraftChange={(blocks) => trackPageDraft(surface, blocks)}
+                    />
+                  ) : pageLoad.status === "error" ? (
+                    // The read is the only way back to a page, so a failure here has to stay
+                    // askable. It is reached two ways -- selecting a page, and reloading after a
+                    // conflict -- and the second is why the retry is not a convenience (#574): that
+                    // reload has already discarded the person's blocks, by their own instruction and
+                    // by unmounting the editor. Without a retry they are left holding neither their
+                    // work nor the page they traded it for, and "Save anyway" is foreclosed too
+                    // because it needed those blocks. The retry does not give the blocks back. It
+                    // finishes the trade.
+                    <InlineMessage className="page-load-error" tone="error" title="Page editing unavailable">
                       <span className="error-text">
-                        {recordLoad.message} Editing is disabled so a save
-                        cannot overwrite the stored record.
+                        {pageLoad.message} Editing is disabled so a save cannot overwrite the stored page.
                       </span>
-                      <Button onClick={reloadRecord}>
-                        Try loading the record again
+                      <Button variant="primary" onClick={reloadPage}>
+                        Try loading the page again
                       </Button>
                     </InlineMessage>
+                  ) : pageLoad.status === "ready" ? (
+                    // Both forms are hydrated from the same page snapshot and persist partial document
+                    // overlays. Saving metadata never replaces blocks, and saving blocks never drops
+                    // metadata; the shared version claim still catches an intervening page write.
+                    pageEditorsFor(surface, pageLoad)
                   ) : (
-                    <EditorFormSkeleton label="Loading the record" />
-                  )
-                ) : !loadPage ? (
-                  // Bare render (tests) with no hydration source: the editor starts empty, every
-                  // time. Production always injects loadPage, so this path is a test-only
-                  // affordance, and #579's keep-the-draft guarantee is scoped to the hydrated path
-                  // rather than reimplemented here for a branch nothing ships. Nothing read the
-                  // page, so there is no version to claim and no read to repeat: the save echoes
-                  // nothing and there is no reload to offer, which means a conflict cannot arise
-                  // here to need one.
-                  <BlockEditor
-                    key={surface.pageId}
-                    section={surface.section}
-                    canSave={canSaveInActiveEditor}
-                    saveDisabledReason={editorLockSaveDisabledReason}
-                    saveDisabledReasonShown={editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)}
-                    newId={newId}
-                    loadMedia={loadMedia}
-                    mediaPickerUnavailable={mediaPickerUnavailable}
-                    uploadMedia={uploadMedia}
-                    mediaCategories={mediaCategories}
-                    defaultUploadCategory={defaultUploadCategory}
-                    canUploadCategory={canUploadCategory}
-                    onMediaPickerDirtyChange={onMediaPickerDirtyChange}
-                    onSave={
-                      savePage
-                        ? async (blocks) => {
-                            await reserveEditorForSave();
-                            const saved = await savePage(
-                              surface.pageId,
-                              surface.section,
-                              blocks,
-                            );
-                            return {
-                              blocks: saved.blocks,
-                              mintedIds: saved.mintedIds ?? {},
-                              warnings: saved.warnings ?? [],
-                            };
-                          }
-                        : undefined
-                    }
-                    onSavingChange={onPageBlocksSavingChange}
-                    onDraftChange={(blocks) => trackPageDraft(surface, blocks)}
-                  />
-                ) : pageLoad.status === "error" ? (
-                  // The read is the only way back to a page, so a failure here has to stay
-                  // askable. It is reached two ways -- selecting a page, and reloading after a
-                  // conflict -- and the second is why the retry is not a convenience (#574): that
-                  // reload has already discarded the person's blocks, by their own instruction and
-                  // by unmounting the editor. Without a retry they are left holding neither their
-                  // work nor the page they traded it for, and "Save anyway" is foreclosed too
-                  // because it needed those blocks. The retry does not give the blocks back. It
-                  // finishes the trade.
-                  <InlineMessage
-                    className="page-load-error"
-                    tone="error"
-                    title="Page editing unavailable"
-                  >
-                    <span className="error-text">
-                      {pageLoad.message} Editing is disabled so a save cannot
-                      overwrite the stored page.
-                    </span>
-                    <Button variant="primary" onClick={reloadPage}>
-                      Try loading the page again
-                    </Button>
-                  </InlineMessage>
-                ) : pageLoad.status === "ready" ? (
-                  // Both forms are hydrated from the same page snapshot and persist partial document
-                  // overlays. Saving metadata never replaces blocks, and saving blocks never drops
-                  // metadata; the shared version claim still catches an intervening page write.
-                  pageEditorsFor(surface, pageLoad)
-                ) : (
-                  <EditorFormSkeleton label="Loading the page" />
-                )}
-              </>
-            )}
-          </div>
-        </Panel>
-      </div>
-    </section>
+                    <EditorFormSkeleton label="Loading the page" />
+                  )}
+                </>
+              )}
+            </div>
+          </Panel>
+        </div>
+      </section>
     </EditorActionsProvider>
   );
 }

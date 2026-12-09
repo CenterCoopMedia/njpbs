@@ -2,10 +2,12 @@ import type { MediaAssetSummary } from "./functions";
 
 export function mediaImageSources(asset: MediaAssetSummary, displayWidth: number) {
   const thumbnails = [...(asset.thumbnails ?? [])].sort((a, b) => a.width - b.width);
-  const selected = thumbnails.find(thumbnail => thumbnail.width >= displayWidth) ?? thumbnails.at(-1);
+  const selected = thumbnails.find((thumbnail) => thumbnail.width >= displayWidth) ?? thumbnails.at(-1);
   return {
     src: selected?.url ?? asset.url,
-    srcSet: thumbnails.length ? thumbnails.map(thumbnail => `${thumbnail.url} ${thumbnail.width}w`).join(", ") : undefined,
+    srcSet: thumbnails.length
+      ? thumbnails.map((thumbnail) => `${thumbnail.url} ${thumbnail.width}w`).join(", ")
+      : undefined,
     sizes: thumbnails.length ? `${displayWidth}px` : undefined,
     width: asset.width ?? undefined,
     height: asset.height ?? undefined,
@@ -28,37 +30,32 @@ export function mediaDisplayUrl(
   const thumbnails = [...(asset.thumbnails ?? [])]
     .filter((item) => {
       const height = item?.height;
-      return typeof item?.url === "string"
-        && Number.isInteger(item.width)
-        && item.width >= displayWidth
-        && (displayHeight <= 0 || (typeof height === "number" && Number.isInteger(height) && height >= displayHeight));
+      return (
+        typeof item?.url === "string" &&
+        Number.isInteger(item.width) &&
+        item.width >= displayWidth &&
+        (displayHeight <= 0 || (typeof height === "number" && Number.isInteger(height) && height >= displayHeight))
+      );
     })
     .sort((left, right) => left.width - right.width);
   return thumbnails[0]?.url ?? asset.url;
 }
 
-function coveringThumbnails(
-  asset: MediaAssetSummary,
-  displayWidth: number,
-  displayHeight: number,
-) {
+function coveringThumbnails(asset: MediaAssetSummary, displayWidth: number, displayHeight: number) {
   return [...(asset.thumbnails ?? [])]
-    .filter((item) => (
-      typeof item?.url === "string"
-      && Number.isInteger(item.width)
-      && Number.isInteger(item.height)
-      && item.width >= displayWidth
-      && item.height >= displayHeight
-    ))
+    .filter(
+      (item) =>
+        typeof item?.url === "string" &&
+        Number.isInteger(item.width) &&
+        Number.isInteger(item.height) &&
+        item.width >= displayWidth &&
+        item.height >= displayHeight,
+    )
     .sort((left, right) => left.width - right.width);
 }
 
 /** Props for a preview image. GIFs and multi-frame uploads stay on the original. */
-export function mediaPreviewImage(
-  asset: MediaAssetSummary,
-  displayWidth: number,
-  displayHeight = 0,
-) {
+export function mediaPreviewImage(asset: MediaAssetSummary, displayWidth: number, displayHeight = 0) {
   const width = asset.width ?? undefined;
   const height = asset.height ?? undefined;
   if (keepsAnimation(asset)) {

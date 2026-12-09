@@ -8,8 +8,7 @@ import type { RevisionSummary } from "../lib/functions";
 import { createStudyReferenceFixtures } from "./StudyReferenceFixtures";
 import "../styles.css";
 
-if (!import.meta.env.DEV)
-  throw new Error("Revision fixtures are development-only.");
+if (!import.meta.env.DEV) throw new Error("Revision fixtures are development-only.");
 const params = new URLSearchParams(location.search);
 const kind = params.get("kind") === "page" ? "page" : "post";
 const longValues = params.get("values") === "long";
@@ -19,9 +18,8 @@ const beforeTitle = longValues
 const afterTitle = longValues
   ? "Updated sample headline with several complete words in a narrow revision panel"
   : "Updated sample headline";
-const revisionBlocks = (text: string, anchor: string) => longValues
-  ? [{ id: "sample-heading", type: "heading", data: { text, anchor } }]
-  : [];
+const revisionBlocks = (text: string, anchor: string) =>
+  longValues ? [{ id: "sample-heading", type: "heading", data: { text, anchor } }] : [];
 const api = createStudyReferenceFixtures();
 const stamps =
   params.get("boundary") === "fall-east"
@@ -56,9 +54,7 @@ const entries: RevisionSummary[] = stamps.map((at, index) => ({
   changedFieldsTruncated: false,
 }));
 const unavailable = async () => {
-  throw new Error(
-    "This read-only fixture does not save, restore, preview or publish.",
-  );
+  throw new Error("This read-only fixture does not save, restore, preview or publish.");
 };
 const principal: ShellData["principal"] = {
   id: "revision-fixture",
@@ -145,11 +141,7 @@ const router = createMemoryRouter(
     },
   ],
   {
-    initialEntries: [
-      kind === "page"
-        ? "/content/pages/home/edit"
-        : "/content/post/study-post/edit",
-    ],
+    initialEntries: [kind === "page" ? "/content/pages/home/edit" : "/content/post/study-post/edit"],
   },
 );
 createRoot(document.getElementById("root")!).render(

@@ -44,14 +44,9 @@ export function authorInitials(name: string): string {
  * out-of-range coordinate centers rather than throwing -- a photograph with an odd
  * crop is still better than no photograph.
  */
-export function focalObjectPosition(
-  focalX: number | null | undefined,
-  focalY: number | null | undefined,
-): string {
+export function focalObjectPosition(focalX: number | null | undefined, focalY: number | null | undefined): string {
   const axis = (value: number | null | undefined): number =>
-    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
-      ? value
-      : 0.5;
+    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : 0.5;
   return `${Math.round(axis(focalX) * 100)}% ${Math.round(axis(focalY) * 100)}%`;
 }
 

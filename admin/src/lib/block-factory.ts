@@ -3,8 +3,15 @@ import { TOWN_LOOKUP_DEFAULTS } from "../../../packages/content-core/src/town-lo
 import type { EditorBlock } from "../../../packages/content-core/src/editor-admin";
 import { adminFieldsForBlock, homeLayoutsEnabled } from "./home-layouts";
 import { defaultValueForField } from "./field-defaults";
-import { SUPPORT_APPEAL_DEFAULTS, type BlockLayout, type BlockType } from "../../../packages/content-core/src/content-model";
-import { HOME_NEWSCAST_DEFAULTS, createHomeNewscastBlock } from "../../../packages/content-core/src/home-newscast-section";
+import {
+  SUPPORT_APPEAL_DEFAULTS,
+  type BlockLayout,
+  type BlockType,
+} from "../../../packages/content-core/src/content-model";
+import {
+  HOME_NEWSCAST_DEFAULTS,
+  createHomeNewscastBlock,
+} from "../../../packages/content-core/src/home-newscast-section";
 
 // An admin working block: an `EditorBlock` (the id / type / order the reducer addresses and
 // renumbers) plus the envelope fields the shell edits (`visible`, `data`). The
@@ -26,7 +33,8 @@ export function defaultBlockData(type: BlockType): Record<string, unknown> {
   if (type === "support_appeal") return { ...SUPPORT_APPEAL_DEFAULTS };
   if (type === "home_newscast") return { ...HOME_NEWSCAST_DEFAULTS };
   if (type === "document_list") return { documents: [] };
-  if (type === "bio_card") return { profileId: "", kind: "person", name: "", role: "", summary: "", sourceUrl: "", sourceLabel: "", asOf: "" };
+  if (type === "bio_card")
+    return { profileId: "", kind: "person", name: "", role: "", summary: "", sourceUrl: "", sourceLabel: "", asOf: "" };
   if (type === "data_hub_section") return { sectionId: "introduction", heading: "", introduction: "" };
   if (type === "data_figure") return { datasetId: "", version: { mode: "pinned", releaseId: "" }, display: "expanded" };
   if (type === "county_comparison") return { ...COUNTY_COMPARISON_DEFAULTS };
@@ -61,4 +69,3 @@ export function createBlock(type: BlockType, id: string, order = 0): AdminBlock 
   if (type === "home_newscast") return { ...createHomeNewscastBlock(id), order } as unknown as AdminBlock;
   return { id, type, order, visible: true, data: defaultBlockData(type) };
 }
-

@@ -52,47 +52,47 @@ export function MediaLibraryResults({
       {result ? (
         <>
           {result.records.length > 0 ? (
-            <MediaGrid
-              {...grid}
-              items={result.records}
-              header={<MediaRowHeader {...rowHeader} />}
-            />
+            <MediaGrid {...grid} items={result.records} header={<MediaRowHeader {...rowHeader} />} />
           ) : result.paging === "cursor" && result.nextCursor ? (
-            <EmptyState
-              title="Search continues"
-              description="Choose Next to check more items."
-            />
+            <EmptyState title="Search continues" description="Choose Next to check more items." />
           ) : result.paging === "cursor" && (result.page > 1 || (result.total ?? 0) > 0) ? (
-            <EmptyState
-              title="No matches on this page"
-              description="Return to a previous page."
-            />
+            <EmptyState title="No matches on this page" description="Return to a previous page." />
           ) : (
             <EmptyState
               title={empty.title}
               description={empty.description}
-              action={empty.clearLabel ? (
-                <Button onClick={clearFilters}>{empty.clearLabel}</Button>
-              ) : undefined}
+              action={empty.clearLabel ? <Button onClick={clearFilters}>{empty.clearLabel}</Button> : undefined}
             />
           )}
 
-          {result.paging === "cursor" ? <MediaResultBar
-            filterLabels={filterLabels}
-            keyword={resultKeyword} page={result.page} pageCount={null}
-            paging="cursor" refreshing={requestPending} total={result.total}
-            isLastPage={!result.nextCursor} recordsOnPage={result.records.length}
-            onFirst={onFirstCursorPage}
-            onPrevious={onPreviousCursorPage}
-            onNext={() => {
-              if (result.nextCursor) onNextCursorPage(result.nextCursor);
-            }}
-          /> : <MediaResultBar
-            filterLabels={filterLabels}
-            keyword={resultKeyword} page={result.page} pageCount={result.pageCount}
-            refreshing={requestPending} total={result.total}
-            onPage={onPage}
-          />}
+          {result.paging === "cursor" ? (
+            <MediaResultBar
+              filterLabels={filterLabels}
+              keyword={resultKeyword}
+              page={result.page}
+              pageCount={null}
+              paging="cursor"
+              refreshing={requestPending}
+              total={result.total}
+              isLastPage={!result.nextCursor}
+              recordsOnPage={result.records.length}
+              onFirst={onFirstCursorPage}
+              onPrevious={onPreviousCursorPage}
+              onNext={() => {
+                if (result.nextCursor) onNextCursorPage(result.nextCursor);
+              }}
+            />
+          ) : (
+            <MediaResultBar
+              filterLabels={filterLabels}
+              keyword={resultKeyword}
+              page={result.page}
+              pageCount={result.pageCount}
+              refreshing={requestPending}
+              total={result.total}
+              onPage={onPage}
+            />
+          )}
         </>
       ) : null}
     </>

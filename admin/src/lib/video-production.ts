@@ -1,17 +1,37 @@
 import { postFunction } from "./functions";
 import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
 
-export interface VideoIdentity { sourceId: string; assetId: string }
+export interface VideoIdentity {
+  sourceId: string;
+  assetId: string;
+}
 export interface ClipSettings {
   resolution: "source" | "1080p" | "720p" | "480p";
   quality: "smaller" | "balanced" | "high";
 }
 export function clipResolutionAvailable(resolution: ClipSettings["resolution"], width?: number, height?: number) {
   if (resolution === "source") return true;
-  return Number.isSafeInteger(width) && Number.isSafeInteger(height) && Math.min(width!, height!) >= Number.parseInt(resolution, 10);
+  return (
+    Number.isSafeInteger(width) &&
+    Number.isSafeInteger(height) &&
+    Math.min(width!, height!) >= Number.parseInt(resolution, 10)
+  );
 }
-export interface TranscriptSettings { languageCode: "en-US" | "es-US"; maxSpeakers: number; transcriptId?: string }
-export interface TranscriptSegment { index?: number; speaker: string; startSeconds: number; endSeconds: number; text: string; words?: { startSeconds: number; endSeconds: number; text: string }[]; speakerUncertain?: boolean; overlappingSpeech?: boolean }
+export interface TranscriptSettings {
+  languageCode: "en-US" | "es-US";
+  maxSpeakers: number;
+  transcriptId?: string;
+}
+export interface TranscriptSegment {
+  index?: number;
+  speaker: string;
+  startSeconds: number;
+  endSeconds: number;
+  text: string;
+  words?: { startSeconds: number; endSeconds: number; text: string }[];
+  speakerUncertain?: boolean;
+  overlappingSpeech?: boolean;
+}
 export interface VideoProcessingStatus {
   stage: "queued" | "preparing" | "processing" | "finalizing" | "ready" | "failed" | "needs_attention" | "expired";
   provider: "amazon-transcribe" | "aws-mediaconvert" | "local-whisper" | "elevenlabs";
@@ -24,7 +44,8 @@ export interface VideoProcessingStatus {
   percentComplete: number | null;
   statusCode: string | null;
   localStage?: "downloading" | "preparing" | "transcribing" | "aligning" | "diarizing" | "finalizing" | null;
-  fallbackReason?: "local_worker_unavailable" | "local_processing_failed" | "local_model_unavailable" | "local_input_failed" | null;
+  fallbackReason?:
+    "local_worker_unavailable" | "local_processing_failed" | "local_model_unavailable" | "local_input_failed" | null;
   estimatedAwsChargeUsd?: number | null;
 }
 
@@ -35,11 +56,17 @@ export function estimateAwsTranscriptionCharge(durationSeconds: number) {
 }
 
 export function transcriptionChargeLabel(amount: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(amount);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(amount);
 }
 export interface VideoTranscript {
   id?: string;
-  state: "not_requested" | "queued" | "processing" | "ready" | "failed" | "needs_reconciliation" | "cancelled" | "stale";
+  state:
+    "not_requested" | "queued" | "processing" | "ready" | "failed" | "needs_reconciliation" | "cancelled" | "stale";
   languageCode?: string;
   maxSpeakers?: number;
   durationSeconds?: number;
@@ -57,7 +84,17 @@ export interface VideoTranscript {
   processing?: VideoProcessingStatus;
 }
 export interface TranscriptAlignment {
-  state: "not_requested" | "queued" | "processing" | "partial" | "review_required" | "ready" | "unavailable" | "needs_reconciliation" | "cancelled" | "stale";
+  state:
+    | "not_requested"
+    | "queued"
+    | "processing"
+    | "partial"
+    | "review_required"
+    | "ready"
+    | "unavailable"
+    | "needs_reconciliation"
+    | "cancelled"
+    | "stale";
   timingBasis: "viewing-copy-elapsed";
   revision?: number;
   requestId?: string;
@@ -100,66 +137,220 @@ export interface VideoClip {
 }
 
 function transcriptSelection(settings: TranscriptSettings) {
-  return settings.transcriptId ? { transcriptId: settings.transcriptId } : { languageCode: settings.languageCode, maxSpeakers: settings.maxSpeakers };
+  return settings.transcriptId
+    ? { transcriptId: settings.transcriptId }
+    : { languageCode: settings.languageCode, maxSpeakers: settings.maxSpeakers };
 }
-export async function getVideoTranscript(token: string, identity: VideoIdentity, settings: TranscriptSettings, cursor?: string) {
-  const response = await postFunction<{ success: true; transcript: VideoTranscript & { segments?: TranscriptSegment[]; nextCursor?: string | null }; cached: boolean; requestPolicy?: TranscriptRequestPolicy }>("cmsGetVideoTranscript", token, { ...identity, ...transcriptSelection(settings), cursor }, {}, { appCheck: "unless-automation" });
+export async function getVideoTranscript(
+  token: string,
+  identity: VideoIdentity,
+  settings: TranscriptSettings,
+  cursor?: string,
+) {
+  const response = await postFunction<{
+    success: true;
+    transcript: VideoTranscript & { segments?: TranscriptSegment[]; nextCursor?: string | null };
+    cached: boolean;
+    requestPolicy?: TranscriptRequestPolicy;
+  }>(
+    "cmsGetVideoTranscript",
+    token,
+    { ...identity, ...transcriptSelection(settings), cursor },
+    {},
+    { appCheck: "unless-automation" },
+  );
   return { ...response, segments: response.transcript.segments, nextCursor: response.transcript.nextCursor };
 }
-export type TranscriptEdits = {
-  revision: number;
-  segments: { index: number; text?: string; speaker?: string }[];
-  speakerNames?: Record<string, string>;
-  speakerRoles?: Record<string, string>;
-  reviewed?: never;
-} | { revision: number; reviewed: true; segments?: never; speakerNames?: never; speakerRoles?: never };
-export async function saveVideoTranscript(token: string, identity: VideoIdentity, settings: TranscriptSettings, edits: TranscriptEdits): Promise<TranscriptResponse> {
-  const response = await postFunction<{ success: true; transcript: VideoTranscript & { segments?: TranscriptSegment[]; nextCursor?: string | null }; cached: boolean }>("cmsSaveVideoTranscript", token, { ...identity, ...transcriptSelection(settings), ...edits }, {}, { appCheck: true });
+export type TranscriptEdits =
+  | {
+      revision: number;
+      segments: { index: number; text?: string; speaker?: string }[];
+      speakerNames?: Record<string, string>;
+      speakerRoles?: Record<string, string>;
+      reviewed?: never;
+    }
+  | { revision: number; reviewed: true; segments?: never; speakerNames?: never; speakerRoles?: never };
+export async function saveVideoTranscript(
+  token: string,
+  identity: VideoIdentity,
+  settings: TranscriptSettings,
+  edits: TranscriptEdits,
+): Promise<TranscriptResponse> {
+  const response = await postFunction<{
+    success: true;
+    transcript: VideoTranscript & { segments?: TranscriptSegment[]; nextCursor?: string | null };
+    cached: boolean;
+  }>(
+    "cmsSaveVideoTranscript",
+    token,
+    { ...identity, ...transcriptSelection(settings), ...edits },
+    {},
+    { appCheck: true },
+  );
   invalidateVideoSearchCorpus(identity.sourceId);
   return { ...response, segments: response.transcript.segments, nextCursor: response.transcript.nextCursor };
 }
-export function requestVideoTranscript(token: string, identity: VideoIdentity, settings: TranscriptSettings, attempt?: { provider: "local" | "amazon-transcribe"; newAttemptOf: string; attemptKey?: string }) {
-  return postFunction<TranscriptResponse>("cmsRequestVideoTranscript", token, { ...identity, languageCode: settings.languageCode, maxSpeakers: settings.maxSpeakers, ...attempt }, {}, { appCheck: true });
+export function requestVideoTranscript(
+  token: string,
+  identity: VideoIdentity,
+  settings: TranscriptSettings,
+  attempt?: { provider: "local" | "amazon-transcribe"; newAttemptOf: string; attemptKey?: string },
+) {
+  return postFunction<TranscriptResponse>(
+    "cmsRequestVideoTranscript",
+    token,
+    { ...identity, languageCode: settings.languageCode, maxSpeakers: settings.maxSpeakers, ...attempt },
+    {},
+    { appCheck: true },
+  );
 }
 type TranscriptAlignmentResponse = { success: true; alignment: TranscriptAlignment; cached: boolean };
-export function requestVideoTranscriptAlignment(token: string, identity: VideoIdentity, transcriptId: string,
-  revision: number, retry = false) {
-  return postFunction<TranscriptAlignmentResponse>("cmsRequestVideoTranscriptAlignment", token,
-    { ...identity, transcriptId, revision, ...(retry ? { retry: true } : {}) }, {}, { appCheck: true });
+export function requestVideoTranscriptAlignment(
+  token: string,
+  identity: VideoIdentity,
+  transcriptId: string,
+  revision: number,
+  retry = false,
+) {
+  return postFunction<TranscriptAlignmentResponse>(
+    "cmsRequestVideoTranscriptAlignment",
+    token,
+    { ...identity, transcriptId, revision, ...(retry ? { retry: true } : {}) },
+    {},
+    { appCheck: true },
+  );
 }
-export function cancelVideoTranscriptAlignment(token: string, identity: VideoIdentity, transcriptId: string,
-  revision: number, requestId: string) {
-  return postFunction<TranscriptAlignmentResponse>("cmsCancelVideoTranscriptAlignment", token,
-    { ...identity, transcriptId, revision, requestId }, {}, { appCheck: true });
+export function cancelVideoTranscriptAlignment(
+  token: string,
+  identity: VideoIdentity,
+  transcriptId: string,
+  revision: number,
+  requestId: string,
+) {
+  return postFunction<TranscriptAlignmentResponse>(
+    "cmsCancelVideoTranscriptAlignment",
+    token,
+    { ...identity, transcriptId, revision, requestId },
+    {},
+    { appCheck: true },
+  );
 }
 export type TranscriptDownloadFormat = "txt" | "vtt" | "vtt-draft" | "srt" | "tsv" | "avid" | "premiere";
-export const avidFrameRates = ["24000/1001", "24/1", "25/1", "30000/1001", "30/1", "50/1", "60000/1001", "60/1"] as const;
-export type AvidFrameRate = typeof avidFrameRates[number];
-export interface AvidTranscriptOptions { frameRate: AvidFrameRate; frameOffset: number }
-export function readVideoTranscript(token: string, identity: VideoIdentity, settings: TranscriptSettings, format: TranscriptDownloadFormat, avid?: AvidTranscriptOptions) {
-  return postFunction<{ success: true; url: string; expiresAt: string }>("cmsCreateVideoTranscriptRead", token, { ...identity, ...transcriptSelection(settings), format, ...(format === "avid" ? avid : {}) }, {}, { appCheck: true });
+export const avidFrameRates = [
+  "24000/1001",
+  "24/1",
+  "25/1",
+  "30000/1001",
+  "30/1",
+  "50/1",
+  "60000/1001",
+  "60/1",
+] as const;
+export type AvidFrameRate = (typeof avidFrameRates)[number];
+export interface AvidTranscriptOptions {
+  frameRate: AvidFrameRate;
+  frameOffset: number;
+}
+export function readVideoTranscript(
+  token: string,
+  identity: VideoIdentity,
+  settings: TranscriptSettings,
+  format: TranscriptDownloadFormat,
+  avid?: AvidTranscriptOptions,
+) {
+  return postFunction<{ success: true; url: string; expiresAt: string }>(
+    "cmsCreateVideoTranscriptRead",
+    token,
+    { ...identity, ...transcriptSelection(settings), format, ...(format === "avid" ? avid : {}) },
+    {},
+    { appCheck: true },
+  );
 }
 export type ClipTranscriptFormat = "txt" | "vtt" | "srt" | "tsv";
-export function readClipTranscript(token: string, identity: VideoIdentity, settings: TranscriptSettings, clipId: string, format: ClipTranscriptFormat) {
-  return postFunction<{ success: true; filename: string; contentType: string; body: string; clipId: string; inMs: number; outMs: number; transcriptId: string; revision: number; timingBasis: "clip-elapsed" }>(
-    "cmsCreateVideoTranscriptRead", token, { ...identity, ...transcriptSelection(settings), clipId, format }, {}, { appCheck: true });
+export function readClipTranscript(
+  token: string,
+  identity: VideoIdentity,
+  settings: TranscriptSettings,
+  clipId: string,
+  format: ClipTranscriptFormat,
+) {
+  return postFunction<{
+    success: true;
+    filename: string;
+    contentType: string;
+    body: string;
+    clipId: string;
+    inMs: number;
+    outMs: number;
+    transcriptId: string;
+    revision: number;
+    timingBasis: "clip-elapsed";
+  }>(
+    "cmsCreateVideoTranscriptRead",
+    token,
+    { ...identity, ...transcriptSelection(settings), clipId, format },
+    {},
+    { appCheck: true },
+  );
 }
-export function requestVideoClip(token: string, identity: VideoIdentity, inMs: number, outMs: number, retry = false, settings: ClipSettings = { resolution: "source", quality: "balanced" }) {
-  return postFunction<{ success: true; clip: VideoClip }>("cmsRequestVideoClip", token, { ...identity, inMs, outMs, retry, ...settings }, {}, { appCheck: true });
+export function requestVideoClip(
+  token: string,
+  identity: VideoIdentity,
+  inMs: number,
+  outMs: number,
+  retry = false,
+  settings: ClipSettings = { resolution: "source", quality: "balanced" },
+) {
+  return postFunction<{ success: true; clip: VideoClip }>(
+    "cmsRequestVideoClip",
+    token,
+    { ...identity, inMs, outMs, retry, ...settings },
+    {},
+    { appCheck: true },
+  );
 }
 export function getVideoClip(token: string, identity: VideoIdentity, clipId: string) {
-  return postFunction<{ success: true; clip: VideoClip }>("cmsGetVideoClip", token, { ...identity, clipId }, {}, { appCheck: true });
+  return postFunction<{ success: true; clip: VideoClip }>(
+    "cmsGetVideoClip",
+    token,
+    { ...identity, clipId },
+    {},
+    { appCheck: true },
+  );
 }
 export function listVideoClips(token: string, identity: VideoIdentity, cursor?: string) {
-  return postFunction<{ success: true; clips: VideoClip[]; nextCursor?: string | null }>("cmsGetVideoClip", token, { ...identity, ...(cursor ? { cursor } : {}) }, {}, { appCheck: true });
+  return postFunction<{ success: true; clips: VideoClip[]; nextCursor?: string | null }>(
+    "cmsGetVideoClip",
+    token,
+    { ...identity, ...(cursor ? { cursor } : {}) },
+    {},
+    { appCheck: true },
+  );
 }
 export function readVideoClip(token: string, identity: VideoIdentity, clipId: string) {
-  return postFunction<{ success: true; access: { url: string; expiresAt: string } }>("cmsCreateVideoClipRead", token, { ...identity, clipId }, {}, { appCheck: true });
+  return postFunction<{ success: true; access: { url: string; expiresAt: string } }>(
+    "cmsCreateVideoClipRead",
+    token,
+    { ...identity, clipId },
+    {},
+    { appCheck: true },
+  );
 }
 
-export function registerVideoClip(token: string, identity: VideoIdentity, clipId: string, attemptId: string, signal: AbortSignal) {
-  return postFunction<{ success: true } & ({ asset: { id: string; name: string } } | { pending: true })>("cmsRegisterVideoClip", token,
-    { ...identity, clipId, attemptId }, {}, { appCheck: true, signal });
+export function registerVideoClip(
+  token: string,
+  identity: VideoIdentity,
+  clipId: string,
+  attemptId: string,
+  signal: AbortSignal,
+) {
+  return postFunction<{ success: true } & ({ asset: { id: string; name: string } } | { pending: true })>(
+    "cmsRegisterVideoClip",
+    token,
+    { ...identity, clipId, attemptId },
+    {},
+    { appCheck: true, signal },
+  );
 }
 
 export function videoTime(seconds: number) {

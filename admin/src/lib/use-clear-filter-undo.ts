@@ -18,9 +18,14 @@ export function useClearFilterUndo(routeKey: string, search: string, restore: (s
     // The notice provider clears the preceding route's notice in this commit.
     window.setTimeout(() => {
       if (!notice.isCurrent() || currentSearch.current !== cleared.after) return;
-      notice.show("Filters cleared.", { action: { label: "Undo", onClick: () => {
-        if (notice.isCurrent() && currentSearch.current === cleared.after) restoreCurrent.current(cleared.before);
-      } } });
+      notice.show("Filters cleared.", {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            if (notice.isCurrent() && currentSearch.current === cleared.after) restoreCurrent.current(cleared.before);
+          },
+        },
+      });
     }, 0);
   }, [notice, routeKey, search]);
 

@@ -1,11 +1,7 @@
 import { canUseLiveProduction } from "./live-production-access";
 import { canUseCuez } from "./cuez-access";
 import type { IconName } from "../components/ui/Icon";
-import {
-  can,
-  hasCapability,
-  type Principal,
-} from "../../../packages/content-core/src/rbac";
+import { can, hasCapability, type Principal } from "../../../packages/content-core/src/rbac";
 import {
   canApproveDatasets,
   canBrowseContentPages,
@@ -81,15 +77,9 @@ export interface NavDestinationDef extends OrganizableDestination {
   group?: "Content" | "Workflow" | "Team" | "Administration";
 }
 
-function contentSection(
-  pathname: string,
-  section: "pages" | "posts" | "library",
-): boolean {
+function contentSection(pathname: string, section: "pages" | "posts" | "library"): boolean {
   const route = parseContentPath(pathname);
-  const isRecordRoute =
-    route.kind === "record-list" ||
-    route.kind === "create-record" ||
-    route.kind === "edit-record";
+  const isRecordRoute = route.kind === "record-list" || route.kind === "create-record" || route.kind === "edit-record";
   if (section === "pages") {
     return route.kind === "page-list" || route.kind === "edit-page";
   }
@@ -131,8 +121,7 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
         id: "edit-home",
         label: "Edit home page",
         to: editPagePath("home"),
-        visible: (principal) =>
-          can(principal, "content.edit.any", { section: "station" }),
+        visible: (principal) => can(principal, "content.edit.any", { section: "station" }),
       },
     ],
   },
@@ -146,7 +135,12 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
     activeFor: (pathname) => contentSection(pathname, "posts"),
     subitems: [
       { id: "all-posts", label: "All posts", to: recordListPath("post") },
-      { id: "add-post", label: "Add new post", to: createRecordPath("post"), visible: (principal) => hasCapability(principal, "content.create") },
+      {
+        id: "add-post",
+        label: "Add new post",
+        to: createRecordPath("post"),
+        visible: (principal) => hasCapability(principal, "content.create"),
+      },
     ],
   },
   {
@@ -186,8 +180,12 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
     visible: canViewPublishActivity,
   },
   {
-    id: "cuez-storydesk", group: "Workflow", label: "StoryDesk",
-    icon: "external-link", to: cuezPath(), visible: canUseCuez,
+    id: "cuez-storydesk",
+    group: "Workflow",
+    label: "StoryDesk",
+    icon: "external-link",
+    to: cuezPath(),
+    visible: canUseCuez,
   },
   {
     id: "activity",
@@ -198,8 +196,12 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
     visible: canViewAudit,
   },
   {
-    id: "live-production", group: "Workflow", label: "Live production",
-    icon: "media", to: liveProductionPath(), visible: canUseLiveProduction,
+    id: "live-production",
+    group: "Workflow",
+    label: "Live production",
+    icon: "media",
+    to: liveProductionPath(),
+    visible: canUseLiveProduction,
   },
   {
     id: "resources",
@@ -261,9 +263,7 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
       const path = stripTrailingSlash(pathname);
       return path === adminSettingsPath() || path.startsWith(`${adminSettingsPath()}/`);
     },
-    subitems: [
-      { id: "costs", label: "Costs", to: adminCostsPath() },
-    ],
+    subitems: [{ id: "costs", label: "Costs", to: adminCostsPath() }],
   },
 ];
 
@@ -272,24 +272,27 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
  * capability decides what the rail can contain; arrangement never widens it, and hiding a
  * destination never narrows what the account is authorized to open.
  */
-export function eligibleNavDestinations(
-  principal: Principal,
-): NavDestinationDef[] {
+export function eligibleNavDestinations(principal: Principal): NavDestinationDef[] {
   const dev = import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development";
   const devDestinations = new Set([
-    "home", "pages", "posts", "library", "media", "editorial-queue",
-    "activity", "admin-settings", "live-production",
+    "home",
+    "pages",
+    "posts",
+    "library",
+    "media",
+    "editorial-queue",
+    "activity",
+    "admin-settings",
+    "live-production",
   ]);
-  return NAV_DESTINATIONS.filter((destination) =>
-    destination.visible(principal) && (!dev || devDestinations.has(destination.id)),
+  return NAV_DESTINATIONS.filter(
+    (destination) => destination.visible(principal) && (!dev || devDestinations.has(destination.id)),
   ).map((destination) => {
     if (!destination.subitems) return destination;
 
     const subitems = destination.subitems.filter(
       (subitem) => (!dev || subitem.id !== "costs") && (subitem.visible?.(principal) ?? true),
     );
-    return subitems.length === destination.subitems.length
-      ? destination
-      : { ...destination, subitems };
+    return subitems.length === destination.subitems.length ? destination : { ...destination, subitems };
   });
 }

@@ -46,7 +46,9 @@ function schedulePosterRead(run: () => Promise<void>) {
   const task = { cancelled: false, run };
   posterReadQueue.push(task);
   drainPosterReadQueue();
-  return () => { task.cancelled = true; };
+  return () => {
+    task.cancelled = true;
+  };
 }
 
 type PosterReadResult = { url: string } | { failed: true } | null;
@@ -82,7 +84,9 @@ export function sharePosterRead(asset: SourceMediaAssetSummary, getIdToken: () =
   if (!entry) {
     let settle!: (result: PosterReadResult) => void;
     const created: SharedPosterRead = {
-      promise: new Promise(resolve => { settle = resolve; }),
+      promise: new Promise((resolve) => {
+        settle = resolve;
+      }),
       users: 0,
       started: false,
       revision: requestRevision,
@@ -94,7 +98,10 @@ export function sharePosterRead(asset: SourceMediaAssetSummary, getIdToken: () =
       try {
         const requestedAt = Date.now();
         const access = await createVersionedSourceMediaRead(await getIdToken(), asset, "poster");
-        if (created.stale || mediaListRevision() !== created.revision) { settle(null); return; }
+        if (created.stale || mediaListRevision() !== created.revision) {
+          settle(null);
+          return;
+        }
         cachePoster(asset.sourceId, asset.id, access.url, access.expiresAt, requestedAt, asset.fileVersion);
         settle({ url: access.url });
       } catch {
@@ -131,7 +138,13 @@ function forgetPosterRead(asset: Pick<SourceMediaAssetSummary, "sourceId" | "id"
   posterReads.delete(key);
 }
 
-export function VideoPoster({ asset, getIdToken }: { asset: SourceMediaAssetSummary; getIdToken: () => Promise<string> }) {
+export function VideoPoster({
+  asset,
+  getIdToken,
+}: {
+  asset: SourceMediaAssetSummary;
+  getIdToken: () => Promise<string>;
+}) {
   const frame = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const [posterUrl, setPosterUrl] = useState<{ identity: string; url: string }>();
@@ -154,11 +167,14 @@ export function VideoPoster({ asset, getIdToken }: { asset: SourceMediaAssetSumm
       setVisible(true);
       return;
     }
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      setVisible(true);
-      observer.disconnect();
-    }, { rootMargin: "160px" });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setVisible(true);
+        observer.disconnect();
+      },
+      { rootMargin: "160px" },
+    );
     observer.observe(frame.current);
     return () => observer.disconnect();
   }, [ready]);
@@ -172,16 +188,38 @@ export function VideoPoster({ asset, getIdToken }: { asset: SourceMediaAssetSumm
     }
     let current = true;
     const read = sharePosterRead(asset, getIdToken);
-    void read.promise.then(result => {
+    void read.promise.then((result) => {
       if (!current || !result) return;
       if ("url" in result) setPosterUrl({ identity: posterIdentity, url: result.url });
       else setPosterFailed(true);
     });
-    return () => { current = false; read.release(); };
+    return () => {
+      current = false;
+      read.release();
+    };
   }, [asset.id, asset.sourceId, asset.fileVersion, getIdToken, ready, visible]);
 
-  return <span ref={frame} className="source-video-card-preview">
-    {posterUrl?.identity === posterIdentity && !posterFailed ? <img src={posterUrl.url} alt="" loading="lazy" decoding="async" onError={() => { invalidatePoster(asset.sourceId, asset.id, asset.fileVersion); setPosterFailed(true); }} /> : <Icon name="video" />}
-    {canPlayInBrowser(asset) ? <span className="source-video-play" aria-hidden="true"><Icon name="play" /></span> : null}
-  </span>;
+  return (
+    <span ref={frame} className="source-video-card-preview">
+      {posterUrl?.identity === posterIdentity && !posterFailed ? (
+        <img
+          src={posterUrl.url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => {
+            invalidatePoster(asset.sourceId, asset.id, asset.fileVersion);
+            setPosterFailed(true);
+          }}
+        />
+      ) : (
+        <Icon name="video" />
+      )}
+      {canPlayInBrowser(asset) ? (
+        <span className="source-video-play" aria-hidden="true">
+          <Icon name="play" />
+        </span>
+      ) : null}
+    </span>
+  );
 }

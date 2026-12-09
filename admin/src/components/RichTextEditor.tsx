@@ -99,9 +99,7 @@ const TOOLBAR_AFTER_HEADINGS: ToolbarButton[] = [
 ];
 
 function contextualToolbar(options: RenderRichTextOptions): ToolbarButton[] {
-  const displayLevels = RICH_TEXT_HEADING_LEVELS.map((level) =>
-    resolvedRichTextHeadingLevel(level, options),
-  );
+  const displayLevels = RICH_TEXT_HEADING_LEVELS.map((level) => resolvedRichTextHeadingLevel(level, options));
   const duplicateDisplayLevel = displayLevels[0] === displayLevels[1];
   const headingButtons = RICH_TEXT_HEADING_LEVELS.map((storedLevel, index) => {
     const displayLevel = displayLevels[index];
@@ -110,20 +108,12 @@ function contextualToolbar(options: RenderRichTextOptions): ToolbarButton[] {
       label: duplicateDisplayLevel
         ? `Heading level ${displayLevel}, depth ${index + 1}`
         : `Heading level ${displayLevel}`,
-      glyph: duplicateDisplayLevel
-        ? `H${displayLevel}.${index + 1}`
-        : `H${displayLevel}`,
-      isActive: (editor: Editor) =>
-        editor.isActive("heading", { level: storedLevel }),
-      run: (editor: Editor) =>
-        editor.chain().focus().toggleHeading({ level: storedLevel }).run(),
+      glyph: duplicateDisplayLevel ? `H${displayLevel}.${index + 1}` : `H${displayLevel}`,
+      isActive: (editor: Editor) => editor.isActive("heading", { level: storedLevel }),
+      run: (editor: Editor) => editor.chain().focus().toggleHeading({ level: storedLevel }).run(),
     };
   });
-  return [
-    ...TOOLBAR_BEFORE_HEADINGS,
-    ...headingButtons,
-    ...TOOLBAR_AFTER_HEADINGS,
-  ];
+  return [...TOOLBAR_BEFORE_HEADINGS, ...headingButtons, ...TOOLBAR_AFTER_HEADINGS];
 }
 
 function protectedTextRect(editor: Editor): DOMRect {
@@ -133,8 +123,7 @@ function protectedTextRect(editor: Editor): DOMRect {
     const end = editor.view.coordsAtPos(to);
     const left = Math.min(start.left, end.left);
     const right = Math.max(start.right, end.right, left + 1);
-    const lineHeight = Number.parseFloat(getComputedStyle(editor.view.dom).lineHeight)
-      || start.bottom - start.top;
+    const lineHeight = Number.parseFloat(getComputedStyle(editor.view.dom).lineHeight) || start.bottom - start.top;
     const top = Math.min(start.top, end.top) - lineHeight;
     const bottom = Math.max(start.bottom, end.bottom, top + 1);
     return new DOMRect(left, top, right - left, bottom - top);
@@ -148,7 +137,7 @@ function safeToolbarTop(top: number, height: number, text: DOMRect): number | nu
   if (top + height <= text.top - 8 || top >= text.bottom + 8) return top;
   const above = text.top - height - 8;
   const below = text.bottom + 8;
-  const candidates = [above, below].filter(value => value >= 8 && value + height <= window.innerHeight - 8);
+  const candidates = [above, below].filter((value) => value >= 8 && value + height <= window.innerHeight - 8);
   return candidates.sort((a, b) => Math.abs(a - top) - Math.abs(b - top))[0] ?? null;
 }
 
@@ -194,7 +183,10 @@ export function RichTextEditor({
   const linkErrorId = useId();
   const toolbarRef = useRef<HTMLDivElement | null>(null);
   const [toolbarElement, setToolbarElement] = useState<HTMLDivElement | null>(null);
-  const setToolbar = useCallback((element: HTMLDivElement | null) => { toolbarRef.current = element; setToolbarElement(element); }, []);
+  const setToolbar = useCallback((element: HTMLDivElement | null) => {
+    toolbarRef.current = element;
+    setToolbarElement(element);
+  }, []);
   useToolbarNavigation(toolbarElement);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const linkTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -207,7 +199,10 @@ export function RichTextEditor({
   const contextKey = `${headingLevelOffset}:${minimumHeadingLevel}`;
   const previousContextKey = useRef(contextKey);
   const toolbar = useMemo(
-    () => shortTextOnly ? TOOLBAR_BEFORE_HEADINGS.filter(button => button.action !== "inline-code") : contextualToolbar(headingOptions),
+    () =>
+      shortTextOnly
+        ? TOOLBAR_BEFORE_HEADINGS.filter((button) => button.action !== "inline-code")
+        : contextualToolbar(headingOptions),
     [headingOptions, shortTextOnly],
   );
 
@@ -234,9 +229,7 @@ export function RichTextEditor({
       },
       handleKeyDown: (_view, event) => {
         if (!(event.altKey && event.key === "F10")) return false;
-        const firstControl = toolbarRef.current?.querySelector<HTMLButtonElement>(
-          "button:not(:disabled)",
-        );
+        const firstControl = toolbarRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
         if (!firstControl) return false;
         event.preventDefault();
         firstControl.focus();
@@ -288,9 +281,7 @@ export function RichTextEditor({
     currentEditor.on("selectionUpdate", update);
     currentEditor.on("transaction", update);
 
-    const observer = typeof ResizeObserver === "undefined"
-      ? null
-      : new ResizeObserver(update);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     observer?.observe(bubble);
     void instance.update();
 
@@ -307,8 +298,11 @@ export function RichTextEditor({
     if (!bubble || !editor || pinned || !manualPosition) return;
     // Popper releases its styles on cleanup; apply the user's position afterward.
     const place = () => {
-      Object.assign(bubble.style, { position: "fixed", transform: "none",
-        maxHeight: "min(50dvh, calc(100dvh - 16px))" });
+      Object.assign(bubble.style, {
+        position: "fixed",
+        transform: "none",
+        maxHeight: "min(50dvh, calc(100dvh - 16px))",
+      });
       const bounds = bubble.getBoundingClientRect();
       bubble.style.left = `${Math.max(8, Math.min(manualPosition.left, window.innerWidth - bounds.width - 8))}px`;
       const desiredTop = Math.max(8, Math.min(manualPosition.top, window.innerHeight - bounds.height - 8));
@@ -342,18 +336,12 @@ export function RichTextEditor({
   // Skip the initial mount: the extension already rendered that initial context, and
   // avoiding a setup-time view mutation keeps route teardown race-free.
   useEffect(() => {
-    if (
-      !editor ||
-      editor.isDestroyed ||
-      previousContextKey.current === contextKey
-    ) {
+    if (!editor || editor.isDestroyed || previousContextKey.current === contextKey) {
       return;
     }
     previousContextKey.current = contextKey;
     editor.view.dispatch(
-      editor.state.tr
-        .setMeta(RICH_TEXT_HEADING_CONTEXT_KEY, contextKey)
-        .setMeta("addToHistory", false),
+      editor.state.tr.setMeta(RICH_TEXT_HEADING_CONTEXT_KEY, contextKey).setMeta("addToHistory", false),
     );
   }, [contextKey, editor]);
 
@@ -365,8 +353,7 @@ export function RichTextEditor({
     surface.setAttribute("aria-required", String(ariaRequired));
     if (ariaInvalid) surface.setAttribute("aria-invalid", "true");
     else surface.removeAttribute("aria-invalid");
-    if (ariaDescribedBy)
-      surface.setAttribute("aria-describedby", ariaDescribedBy);
+    if (ariaDescribedBy) surface.setAttribute("aria-describedby", ariaDescribedBy);
     else surface.removeAttribute("aria-describedby");
   }, [ariaDescribedBy, ariaInvalid, ariaRequired, editor]);
 
@@ -408,7 +395,10 @@ export function RichTextEditor({
     if (!editor || !workspaceView?.kind || !textHistory) return;
     const update = () => textHistory.update(editor);
     editor.on("transaction", update);
-    return () => { editor.off("transaction", update); textHistory.release(editor); };
+    return () => {
+      editor.off("transaction", update);
+      textHistory.release(editor);
+    };
   }, [editor, workspaceView?.kind, textHistory]);
 
   if (!editor) {
@@ -436,8 +426,7 @@ export function RichTextEditor({
       if (!isAllowedRichTextHref(href)) {
         setLinkError({
           kind: "address",
-          message:
-            "Enter a link that starts with http://, https://, mailto:, tel:, or a relative NJ PBS path.",
+          message: "Enter a link that starts with http://, https://, mailto:, tel:, or a relative NJ PBS path.",
         });
         return;
       }
@@ -464,7 +453,6 @@ export function RichTextEditor({
     setLinkOpen(false);
   }
 
-
   function removeLink() {
     if (!editor) return;
     editor.chain().focus().unsetLink().run();
@@ -481,226 +469,344 @@ export function RichTextEditor({
   }
 
   const toolbarSurface = (
-          <div
-            className={`rich-text-context-menu${pinned ? " rich-text-context-menu-pinned" : ""}`}
-            ref={bubbleRef}
-            onKeyDownCapture={(event) => {
-              if (event.key !== "Escape" || linkOpen) return;
+    <div
+      className={`rich-text-context-menu${pinned ? " rich-text-context-menu-pinned" : ""}`}
+      ref={bubbleRef}
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Escape" || linkOpen) return;
+        event.preventDefault();
+        event.stopPropagation();
+        editor.view.dom.focus({ preventScroll: true });
+        editor.view.focus();
+      }}
+    >
+      <div className="rich-text-toolbar" ref={setToolbar} role="toolbar" aria-label={`Formatting for ${ariaLabel}`}>
+        {(workspaceFormatting
+          ? toolbar.filter((button) => ["bold", "italic", "quote", "bulleted-list"].includes(button.action))
+          : toolbar
+        ).map((button) => (
+          <ActionControl
+            action={button.action}
+            key={button.label}
+            className="rich-text-button"
+            variant="ghost"
+            graphic={
+              button.glyph ? (
+                <span aria-hidden="true" className="action-control-glyph">
+                  {button.glyph}
+                </span>
+              ) : undefined
+            }
+            graphicText={button.glyph}
+            label={button.label}
+            aria-pressed={button.isActive(editor)}
+            onClick={() => button.run(editor)}
+          />
+        ))}
+        {!workspaceFormatting ? (
+          <ActionControl
+            ref={modeButtonRef}
+            action={pinned ? "float-toolbar" : "pin-toolbar"}
+            className="rich-text-button"
+            variant="ghost"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              restoreModeFocus.current =
+                event.detail === 0 && event.currentTarget === event.currentTarget.ownerDocument.activeElement;
+              setManualPosition(null);
+              setToolbarMode(pinned ? "floating" : "pinned");
+            }}
+          />
+        ) : null}
+        {!pinned ? (
+          <ActionControl
+            action="move-toolbar"
+            data-toolbar-local-arrows
+            className="rich-text-button rich-text-toolbar-move"
+            variant="ghost"
+            tooltipLabel="Move toolbar: drag or use arrow keys"
+            onPointerDown={(event) => {
+              if (event.button !== 0) return;
+              const bounds = bubbleRef.current!.getBoundingClientRect();
+              drag.current = {
+                pointerId: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                left: bounds.left,
+                top: bounds.top,
+              };
+              event.currentTarget.setPointerCapture(event.pointerId);
+              moveToolbar(bounds.left, bounds.top);
+            }}
+            onPointerMove={(event) => {
+              const start = drag.current;
+              if (!start || start.pointerId !== event.pointerId) return;
+              moveToolbar(start.left + event.clientX - start.x, start.top + event.clientY - start.y);
+            }}
+            onPointerUp={() => {
+              drag.current = null;
+              const bounds = bubbleRef.current!.getBoundingClientRect();
+              moveToolbar(bounds.left, bounds.top);
+            }}
+            onPointerCancel={() => {
+              drag.current = null;
+              const bounds = bubbleRef.current!.getBoundingClientRect();
+              moveToolbar(bounds.left, bounds.top);
+            }}
+            onKeyDown={(event) => {
+              const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[
+                event.key
+              ];
+              if (!delta) return;
               event.preventDefault();
-              event.stopPropagation();
-              editor.view.dom.focus({ preventScroll: true });
-              editor.view.focus();
+              const bounds = bubbleRef.current!.getBoundingClientRect();
+              moveToolbar(bounds.left + delta[0], bounds.top + delta[1]);
+            }}
+          />
+        ) : null}
+        {workspaceFormatting ? (
+          <Select
+            aria-label="Text style"
+            controlSize="compact"
+            value={
+              toolbar.find((button) => button.action === "heading" && button.isActive(editor))?.label ?? "Paragraph"
+            }
+            onChange={(event) => {
+              if (event.target.value === "Paragraph") editor.chain().focus().setParagraph().run();
+              else toolbar.find((button) => button.label === event.target.value)?.run(editor);
             }}
           >
-            <div
-              className="rich-text-toolbar"
-              ref={setToolbar}
-              role="toolbar"
-              aria-label={`Formatting for ${ariaLabel}`}
-            >
-              {(workspaceFormatting ? toolbar.filter(button => ["bold", "italic", "quote", "bulleted-list"].includes(button.action)) : toolbar).map((button) => (
-                <ActionControl
-                  action={button.action}
-                  key={button.label}
-                  className="rich-text-button"
-                  variant="ghost"
-                  graphic={
-                    button.glyph ? (
-                      <span aria-hidden="true" className="action-control-glyph">
-                        {button.glyph}
-                      </span>
-                    ) : undefined
-                  }
-                  graphicText={button.glyph}
-                  label={button.label}
-                  aria-pressed={button.isActive(editor)}
-                  onClick={() => button.run(editor)}
-                />
+            <option>Paragraph</option>
+            {toolbar
+              .filter((button) => button.action === "heading")
+              .map((button) => (
+                <option key={button.label}>{button.label}</option>
               ))}
-              {!workspaceFormatting ? <ActionControl ref={modeButtonRef} action={pinned ? "float-toolbar" : "pin-toolbar"} className="rich-text-button" variant="ghost"
-                onMouseDown={event => event.preventDefault()}
-                onClick={event => {
-                  restoreModeFocus.current = event.detail === 0 && event.currentTarget === event.currentTarget.ownerDocument.activeElement;
-                  setManualPosition(null);
-                  setToolbarMode(pinned ? "floating" : "pinned");
-                }} /> : null}
-              {!pinned ? <ActionControl action="move-toolbar" data-toolbar-local-arrows className="rich-text-button rich-text-toolbar-move" variant="ghost"
-                tooltipLabel="Move toolbar: drag or use arrow keys"
-                onPointerDown={(event) => {
-                  if (event.button !== 0) return;
-                  const bounds = bubbleRef.current!.getBoundingClientRect();
-                  drag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
-                    left: bounds.left, top: bounds.top };
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  moveToolbar(bounds.left, bounds.top);
-                }}
-                onPointerMove={(event) => {
-                  const start = drag.current;
-                  if (!start || start.pointerId !== event.pointerId) return;
-                  moveToolbar(start.left + event.clientX - start.x, start.top + event.clientY - start.y);
-                }}
-                onPointerUp={() => {
-                  drag.current = null;
-                  const bounds = bubbleRef.current!.getBoundingClientRect();
-                  moveToolbar(bounds.left, bounds.top);
-                }}
-                onPointerCancel={() => {
-                  drag.current = null;
-                  const bounds = bubbleRef.current!.getBoundingClientRect();
-                  moveToolbar(bounds.left, bounds.top);
-                }}
-                onKeyDown={(event) => {
-                  const delta = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[event.key];
-                  if (!delta) return;
-                  event.preventDefault();
-                  const bounds = bubbleRef.current!.getBoundingClientRect();
-                  moveToolbar(bounds.left + delta[0], bounds.top + delta[1]);
-                }} /> : null}
-              {workspaceFormatting ? <Select aria-label="Text style" controlSize="compact" value={toolbar.find(button => button.action === "heading" && button.isActive(editor))?.label ?? "Paragraph"} onChange={event => {
-                if (event.target.value === "Paragraph") editor.chain().focus().setParagraph().run();
-                else toolbar.find(button => button.label === event.target.value)?.run(editor);
-              }}><option>Paragraph</option>{toolbar.filter(button => button.action === "heading").map(button => <option key={button.label}>{button.label}</option>)}</Select> : null}
-              {!workspaceFormatting ? <ActionControl action="paragraph" className="rich-text-button" variant="ghost"
-                aria-pressed={editor.isActive("paragraph")}
-                onClick={() => editor.chain().focus().setParagraph().run()} /> : null}
-              <ActionControl
-                action="link"
-                className="rich-text-button"
-                variant="ghost"
-                aria-pressed={editor.isActive("link")}
-                aria-expanded={linkOpen}
-                aria-controls={linkOpen ? linkBarId : undefined}
-                onClick={(event) => {
-                  linkTriggerRef.current = event.currentTarget;
-                  openLink();
-                }}
-              />
-              <ActionControl action={expandedToolbar ? "collapse" : "expand"}
-                className="rich-text-button" variant="ghost"
-                label={expandedToolbar ? "Collapse formatting" : "Expand formatting"}
-                aria-expanded={expandedToolbar} aria-controls={expandedToolbarId}
-                onClick={() => setExpandedToolbar((expanded) => !expanded)} />
-              <div id={expandedToolbarId} className="rich-text-toolbar-more" hidden={!expandedToolbar}
-                role="group" aria-label="More formatting">
-                {workspaceFormatting ? toolbar.filter(button => ["inline-code", "numbered-list"].includes(button.action)).map(button => <ActionControl key={button.label} action={button.action} label={button.label} className="rich-text-button" variant="ghost" aria-pressed={button.isActive(editor)} onClick={() => button.run(editor)} />) : null}
-                {!shortTextOnly ? <><ActionControl action="code-block" className="rich-text-button" variant="ghost"
-                  aria-pressed={editor.isActive("codeBlock")}
-                  onClick={() => editor.chain().focus().toggleCodeBlock().run()} />
-                <ActionControl action="horizontal-rule" className="rich-text-button" variant="ghost"
-                  onClick={() => editor.chain().focus().setHorizontalRule().run()} />
-                </> : null}
-                <ActionControl action="clear-formatting" className="rich-text-button" variant="ghost"
-                  onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()} />
-                {!shortTextOnly ? <><ActionControl action="indent-list" className="rich-text-button" variant="ghost"
-                  disabled={!editor.can().sinkListItem("listItem")}
-                  onClick={() => editor.chain().focus().sinkListItem("listItem").run()} />
-                <ActionControl action="outdent-list" className="rich-text-button" variant="ghost"
-                  disabled={!editor.can().liftListItem("listItem")}
-                  onClick={() => editor.chain().focus().liftListItem("listItem").run()} />
-                </> : null}
-                <ActionControl action="select-all" className="rich-text-button" variant="ghost"
-                  onClick={() => editor.chain().focus().selectAll().run()} />
-              </div>
-              {!workspaceFormatting ? <><span className="rich-text-divider" aria-hidden="true" />
-              <ActionControl
-                action="undo"
-                className="rich-text-button"
-                variant="ghost"
-                disabled={!editor.can().undo()}
-                onClick={() => editor.chain().focus().undo().run()}
-              />
-              <ActionControl
-                action="redo"
-                className="rich-text-button"
-                variant="ghost"
-                disabled={!editor.can().redo()}
-                onClick={() => editor.chain().focus().redo().run()}
-              /></> : null}
-            </div>
-
-            {linkOpen ? (
-              <div
-                className="rich-text-linkbar"
-                id={linkBarId}
-                role="group"
-                aria-label="Link settings"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    cancelLink();
-                  }
-                }}
-              >
-                <InfoTooltip label="Link address" content="Use http://, https://, mailto:, tel:, or a relative NJ PBS path such as /about/." />
-                <TextInput
-                  aria-describedby={`${linkHintId}${linkError ? ` ${linkErrorId}` : ""}`}
-                  aria-invalid={linkError?.kind === "address" ? "true" : undefined}
-                  aria-label="Link address"
-                  autoFocus
-                  inputMode="url"
-                  placeholder="https://example.org"
-                  value={linkUrl}
-                  onChange={(event) => {
-                    setLinkUrl(event.target.value);
-                    setLinkError(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") {
-                      event.preventDefault();
-                      applyLink();
-                    }
-                  }}
-                />
-                <Button onClick={applyLink}>Apply</Button>
-                <Button variant="ghost" onClick={removeLink}>
-                  Remove
-                </Button>
-                <Button variant="ghost" onClick={cancelLink}>
-                  Cancel
-                </Button>
-                <p className="sr-only" id={linkHintId}>
-                  Use http://, https://, mailto:, tel:, or a relative NJ PBS path such as /about/.
-                </p>
-                {linkError ? (
-                  <p
-                    className="field-error rich-text-link-help"
-                    id={linkErrorId}
-                    role="alert"
-                  >
-                    {linkError.message}
-                  </p>
-                ) : null}
-                <label className="rich-text-legacy-host-opt-in">
-                  <input
-                    className="editor-toggle"
-                    type="checkbox"
-                    checked={allowLegacyHost}
-                    onChange={(event) => setAllowLegacyHost(event.target.checked)}
+          </Select>
+        ) : null}
+        {!workspaceFormatting ? (
+          <ActionControl
+            action="paragraph"
+            className="rich-text-button"
+            variant="ghost"
+            aria-pressed={editor.isActive("paragraph")}
+            onClick={() => editor.chain().focus().setParagraph().run()}
+          />
+        ) : null}
+        <ActionControl
+          action="link"
+          className="rich-text-button"
+          variant="ghost"
+          aria-pressed={editor.isActive("link")}
+          aria-expanded={linkOpen}
+          aria-controls={linkOpen ? linkBarId : undefined}
+          onClick={(event) => {
+            linkTriggerRef.current = event.currentTarget;
+            openLink();
+          }}
+        />
+        <ActionControl
+          action={expandedToolbar ? "collapse" : "expand"}
+          className="rich-text-button"
+          variant="ghost"
+          label={expandedToolbar ? "Collapse formatting" : "Expand formatting"}
+          aria-expanded={expandedToolbar}
+          aria-controls={expandedToolbarId}
+          onClick={() => setExpandedToolbar((expanded) => !expanded)}
+        />
+        <div
+          id={expandedToolbarId}
+          className="rich-text-toolbar-more"
+          hidden={!expandedToolbar}
+          role="group"
+          aria-label="More formatting"
+        >
+          {workspaceFormatting
+            ? toolbar
+                .filter((button) => ["inline-code", "numbered-list"].includes(button.action))
+                .map((button) => (
+                  <ActionControl
+                    key={button.label}
+                    action={button.action}
+                    label={button.label}
+                    className="rich-text-button"
+                    variant="ghost"
+                    aria-pressed={button.isActive(editor)}
+                    onClick={() => button.run(editor)}
                   />
-                  <span>Allow this legacy host link</span>
-                </label>
-              </div>
-            ) : null}
-          </div>
+                ))
+            : null}
+          {!shortTextOnly ? (
+            <>
+              <ActionControl
+                action="code-block"
+                className="rich-text-button"
+                variant="ghost"
+                aria-pressed={editor.isActive("codeBlock")}
+                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+              />
+              <ActionControl
+                action="horizontal-rule"
+                className="rich-text-button"
+                variant="ghost"
+                onClick={() => editor.chain().focus().setHorizontalRule().run()}
+              />
+            </>
+          ) : null}
+          <ActionControl
+            action="clear-formatting"
+            className="rich-text-button"
+            variant="ghost"
+            onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
+          />
+          {!shortTextOnly ? (
+            <>
+              <ActionControl
+                action="indent-list"
+                className="rich-text-button"
+                variant="ghost"
+                disabled={!editor.can().sinkListItem("listItem")}
+                onClick={() => editor.chain().focus().sinkListItem("listItem").run()}
+              />
+              <ActionControl
+                action="outdent-list"
+                className="rich-text-button"
+                variant="ghost"
+                disabled={!editor.can().liftListItem("listItem")}
+                onClick={() => editor.chain().focus().liftListItem("listItem").run()}
+              />
+            </>
+          ) : null}
+          <ActionControl
+            action="select-all"
+            className="rich-text-button"
+            variant="ghost"
+            onClick={() => editor.chain().focus().selectAll().run()}
+          />
+        </div>
+        {!workspaceFormatting ? (
+          <>
+            <span className="rich-text-divider" aria-hidden="true" />
+            <ActionControl
+              action="undo"
+              className="rich-text-button"
+              variant="ghost"
+              disabled={!editor.can().undo()}
+              onClick={() => editor.chain().focus().undo().run()}
+            />
+            <ActionControl
+              action="redo"
+              className="rich-text-button"
+              variant="ghost"
+              disabled={!editor.can().redo()}
+              onClick={() => editor.chain().focus().redo().run()}
+            />
+          </>
+        ) : null}
+      </div>
+
+      {linkOpen ? (
+        <div
+          className="rich-text-linkbar"
+          id={linkBarId}
+          role="group"
+          aria-label="Link settings"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              cancelLink();
+            }
+          }}
+        >
+          <InfoTooltip
+            label="Link address"
+            content="Use http://, https://, mailto:, tel:, or a relative NJ PBS path such as /about/."
+          />
+          <TextInput
+            aria-describedby={`${linkHintId}${linkError ? ` ${linkErrorId}` : ""}`}
+            aria-invalid={linkError?.kind === "address" ? "true" : undefined}
+            aria-label="Link address"
+            autoFocus
+            inputMode="url"
+            placeholder="https://example.org"
+            value={linkUrl}
+            onChange={(event) => {
+              setLinkUrl(event.target.value);
+              setLinkError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                applyLink();
+              }
+            }}
+          />
+          <Button onClick={applyLink}>Apply</Button>
+          <Button variant="ghost" onClick={removeLink}>
+            Remove
+          </Button>
+          <Button variant="ghost" onClick={cancelLink}>
+            Cancel
+          </Button>
+          <p className="sr-only" id={linkHintId}>
+            Use http://, https://, mailto:, tel:, or a relative NJ PBS path such as /about/.
+          </p>
+          {linkError ? (
+            <p className="field-error rich-text-link-help" id={linkErrorId} role="alert">
+              {linkError.message}
+            </p>
+          ) : null}
+          <label className="rich-text-legacy-host-opt-in">
+            <input
+              className="editor-toggle"
+              type="checkbox"
+              checked={allowLegacyHost}
+              onChange={(event) => setAllowLegacyHost(event.target.checked)}
+            />
+            <span>Allow this legacy host link</span>
+          </label>
+        </div>
+      ) : null}
+    </div>
   );
 
   return (
     <div
       className="rich-text"
-      onFocusCapture={() => { setActive(true); if (workspaceView?.kind && editor) textHistory?.set(editor); }}
+      onFocusCapture={() => {
+        setActive(true);
+        if (workspaceView?.kind && editor) textHistory?.set(editor);
+      }}
       onBlurCapture={(event) => {
         const next = event.relatedTarget;
-        const staysInEditor = next instanceof Node && (
-          event.currentTarget.contains(next) || bubbleRef.current?.contains(next) || workspaceFormatting && Boolean((next as HTMLElement).closest?.(".workspace-editing-bar"))
-        );
+        const staysInEditor =
+          next instanceof Node &&
+          (event.currentTarget.contains(next) ||
+            bubbleRef.current?.contains(next) ||
+            (workspaceFormatting && Boolean((next as HTMLElement).closest?.(".workspace-editing-bar"))));
         if (!staysInEditor) {
           setActive(false);
           setLinkOpen(false);
         }
       }}
     >
-      {workspaceFormatting ? active && workspaceView?.formattingTarget ? createPortal(<ControlSizingProvider size="compact"><fieldset className="editor-contextual-formatting" disabled={readOnly}>{toolbarSurface}</fieldset></ControlSizingProvider>, workspaceView.formattingTarget) : null : pinned ? toolbarSurface : active ? createPortal(toolbarSurface, overlayOwner ?? document.body) : null}
+      {workspaceFormatting
+        ? active && workspaceView?.formattingTarget
+          ? createPortal(
+              <ControlSizingProvider size="compact">
+                <fieldset className="editor-contextual-formatting" disabled={readOnly}>
+                  {toolbarSurface}
+                </fieldset>
+              </ControlSizingProvider>,
+              workspaceView.formattingTarget,
+            )
+          : null
+        : pinned
+          ? toolbarSurface
+          : active
+            ? createPortal(toolbarSurface, overlayOwner ?? document.body)
+            : null}
 
       <EditorContent editor={editor} />
     </div>

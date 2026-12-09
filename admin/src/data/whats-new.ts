@@ -8,4 +8,7 @@ const fragments = import.meta.glob<WhatsNewNote>("./whats-new/*.json", {
   import: "default",
 });
 
-export const WHATS_NEW_NOTES: readonly WhatsNewNote[] = sortWhatsNewNotes(fragments, import.meta.env.VITE_VIDEO_REPLACEMENT_ENABLED === "true");
+export const WHATS_NEW_NOTES: readonly WhatsNewNote[] = sortWhatsNewNotes(
+  fragments,
+  import.meta.env.VITE_VIDEO_REPLACEMENT_ENABLED === "true",
+);

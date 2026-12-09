@@ -55,7 +55,12 @@ export function MediaToolbarSpecimen() {
         ]}
         label="Images actions"
         search={<input aria-label="Search media" className="field-control" placeholder="Search media" type="search" />}
-        trailing={<button className="button button-primary" type="button"><Icon name="upload" />Upload</button>}
+        trailing={
+          <button className="button button-primary" type="button">
+            <Icon name="upload" />
+            Upload
+          </button>
+        }
       />
     </div>
   );

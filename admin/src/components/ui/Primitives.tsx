@@ -34,25 +34,12 @@ export function buttonClassName(variant: ButtonVariant = "secondary", size: Butt
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  {
-    className,
-    type = "button",
-    variant = "secondary",
-    size,
-    ...props
-  },
+  { className, type = "button", variant = "secondary", size, ...props },
   ref,
 ) {
   const inheritedSize = useControlSize();
   const resolvedSize = size ?? inheritedSize ?? "legacy";
-  return (
-    <button
-      className={buttonClassName(variant, resolvedSize, className)}
-      ref={ref}
-      type={type}
-      {...props}
-    />
-  );
+  return <button className={buttonClassName(variant, resolvedSize, className)} ref={ref} type={type} {...props} />;
 });
 
 // The pending glyph inside a control: the shared spinner at the size a button label allows.
@@ -122,8 +109,14 @@ export function AsyncActionButton({
             {pending ? <ActivityIndicator /> : icon ? <Icon className="button-compact-icon" name={icon} /> : null}
           </span>
           <span className="async-action-copy">
-            {reserveLabel ? <span aria-hidden="true" className="async-action-idle-reserve">{reserveLabel}</span> : null}
-            <span aria-hidden={pending || undefined} className={iconPresentation ? "button-compact-label" : undefined}>{label}</span>
+            {reserveLabel ? (
+              <span aria-hidden="true" className="async-action-idle-reserve">
+                {reserveLabel}
+              </span>
+            ) : null}
+            <span aria-hidden={pending || undefined} className={iconPresentation ? "button-compact-label" : undefined}>
+              {label}
+            </span>
           </span>
           {pending ? <span className="sr-only">{pendingLabel}</span> : null}
         </span>
@@ -137,19 +130,45 @@ export function AsyncActionButton({
   );
 }
 
-interface FieldSizingProps { controlSize?: ControlSize }
-
-export function TextInput({ className, controlSize, ...props }: InputHTMLAttributes<HTMLInputElement> & FieldSizingProps) {
-  const inherited = useControlSize();
-  return <input className={classes("field-control", `field-size-${controlSize ?? inherited ?? "legacy"}`, className)} {...props} />;
+interface FieldSizingProps {
+  controlSize?: ControlSize;
 }
 
-export function Select({ className, controlSize, ...props }: SelectHTMLAttributes<HTMLSelectElement> & FieldSizingProps) {
+export function TextInput({
+  className,
+  controlSize,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & FieldSizingProps) {
   const inherited = useControlSize();
-  return <select className={classes("field-control", `field-size-${controlSize ?? inherited ?? "legacy"}`, className)} {...props} />;
+  return (
+    <input
+      className={classes("field-control", `field-size-${controlSize ?? inherited ?? "legacy"}`, className)}
+      {...props}
+    />
+  );
 }
 
-export function Textarea({ className, controlSize, autoGrow = false, singleLine = false, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldSizingProps & { autoGrow?: boolean; singleLine?: boolean }) {
+export function Select({
+  className,
+  controlSize,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & FieldSizingProps) {
+  const inherited = useControlSize();
+  return (
+    <select
+      className={classes("field-control", `field-size-${controlSize ?? inherited ?? "legacy"}`, className)}
+      {...props}
+    />
+  );
+}
+
+export function Textarea({
+  className,
+  controlSize,
+  autoGrow = false,
+  singleLine = false,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldSizingProps & { autoGrow?: boolean; singleLine?: boolean }) {
   const inherited = useControlSize();
   const area = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -166,7 +185,9 @@ export function Textarea({ className, controlSize, autoGrow = false, singleLine 
     const beforeInput = (event: InputEvent) => {
       if (event.isComposing) return;
       if (event.inputType === "insertLineBreak" || event.inputType === "insertParagraph") {
-        event.preventDefault(); element.form?.requestSubmit(); return;
+        event.preventDefault();
+        element.form?.requestSubmit();
+        return;
       }
       insert(event, event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
     };
@@ -190,14 +211,24 @@ export function Textarea({ className, controlSize, autoGrow = false, singleLine 
     const fonts = element.ownerDocument.fonts;
     // A swapped web font can change wrapping without changing this box's
     // width, so the ResizeObserver alone cannot notice clipped text.
-    if (fonts?.status === "loading") void fonts.ready.then(() => { if (!disposed) fit(); });
+    if (fonts?.status === "loading")
+      void fonts.ready.then(() => {
+        if (!disposed) fit();
+      });
     fonts?.addEventListener("loadingdone", fit);
     let width = element.clientWidth;
     let frame: number | null = null;
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
-      if (element.clientWidth === width || frame !== null) return;
-      frame = requestAnimationFrame(() => { frame = null; width = element.clientWidth; fit(); });
-    }) : null;
+    const observer =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+            if (element.clientWidth === width || frame !== null) return;
+            frame = requestAnimationFrame(() => {
+              frame = null;
+              width = element.clientWidth;
+              fit();
+            });
+          })
+        : null;
     observer?.observe(element);
     window.addEventListener("resize", fit);
     return () => {
@@ -208,7 +239,13 @@ export function Textarea({ className, controlSize, autoGrow = false, singleLine 
       window.removeEventListener("resize", fit);
     };
   }, [autoGrow, props.value]);
-  return <textarea ref={area} className={classes("field-control", `field-size-${controlSize ?? inherited ?? "legacy"}`, className)} {...props} />;
+  return (
+    <textarea
+      ref={area}
+      className={classes("field-control", `field-size-${controlSize ?? inherited ?? "legacy"}`, className)}
+      {...props}
+    />
+  );
 }
 
 export interface TabOption<T extends string> {
@@ -219,7 +256,13 @@ export interface TabOption<T extends string> {
 }
 
 /** Automatic-activation tabs. Consumers own and retain the corresponding panels. */
-export function Tabs<T extends string>({ id, label, value, options, onChange }: {
+export function Tabs<T extends string>({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
   id: string;
   label: string;
   value: T;
@@ -227,34 +270,43 @@ export function Tabs<T extends string>({ id, label, value, options, onChange }: 
   onChange: (value: T) => void;
 }) {
   const refs = useRef(new Map<T, HTMLButtonElement>());
-  return <div className="control-tabs" role="tablist" aria-label={label}>
-    {options.map(option => <button
-      key={option.value}
-      type="button"
-      role="tab"
-      className="control-tab"
-      id={`${id}-tab-${option.value}`}
-      aria-controls={option.panelId}
-      aria-selected={value === option.value}
-      tabIndex={value === option.value ? 0 : -1}
-      disabled={option.disabled}
-      ref={element => { if (element) refs.current.set(option.value, element); else refs.current.delete(option.value); }}
-      onClick={() => onChange(option.value)}
-      onKeyDown={event => {
-        const enabled = options.filter(item => !item.disabled);
-        const index = enabled.findIndex(item => item.value === option.value);
-        let next: TabOption<T> | undefined;
-        if (event.key === "ArrowRight") next = enabled[(index + 1) % enabled.length];
-        else if (event.key === "ArrowLeft") next = enabled[(index - 1 + enabled.length) % enabled.length];
-        else if (event.key === "Home") next = enabled[0];
-        else if (event.key === "End") next = enabled.at(-1);
-        if (!next) return;
-        event.preventDefault();
-        onChange(next.value);
-        refs.current.get(next.value)?.focus();
-      }}
-    >{option.label}</button>)}
-  </div>;
+  return (
+    <div className="control-tabs" role="tablist" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          className="control-tab"
+          id={`${id}-tab-${option.value}`}
+          aria-controls={option.panelId}
+          aria-selected={value === option.value}
+          tabIndex={value === option.value ? 0 : -1}
+          disabled={option.disabled}
+          ref={(element) => {
+            if (element) refs.current.set(option.value, element);
+            else refs.current.delete(option.value);
+          }}
+          onClick={() => onChange(option.value)}
+          onKeyDown={(event) => {
+            const enabled = options.filter((item) => !item.disabled);
+            const index = enabled.findIndex((item) => item.value === option.value);
+            let next: TabOption<T> | undefined;
+            if (event.key === "ArrowRight") next = enabled[(index + 1) % enabled.length];
+            else if (event.key === "ArrowLeft") next = enabled[(index - 1 + enabled.length) % enabled.length];
+            else if (event.key === "Home") next = enabled[0];
+            else if (event.key === "End") next = enabled.at(-1);
+            if (!next) return;
+            event.preventDefault();
+            onChange(next.value);
+            refs.current.get(next.value)?.focus();
+          }}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 interface PanelProps extends HTMLAttributes<HTMLElement> {
@@ -266,16 +318,7 @@ export function Panel({ className, tone = "default", ...props }: PanelProps) {
 }
 
 export type StatusTone =
-  | "draft"
-  | "neutral"
-  | "brand"
-  | "pending"
-  | "publishing"
-  | "success"
-  | "cancelled"
-  | "deleted"
-  | "failed"
-  | "unknown";
+  "draft" | "neutral" | "brand" | "pending" | "publishing" | "success" | "cancelled" | "deleted" | "failed" | "unknown";
 
 interface StatusBadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: StatusTone;
@@ -327,29 +370,17 @@ interface RoleTagProps extends HTMLAttributes<HTMLSpanElement> {
  * text, and an absent role reads as the absence it is (#1036).
  */
 export function RoleTag({ assigned = true, className, ...props }: RoleTagProps) {
-  return (
-    <span
-      className={classes("role-tag", assigned ? null : "role-tag-none", className)}
-      {...props}
-    />
-  );
+  return <span className={classes("role-tag", assigned ? null : "role-tag-none", className)} {...props} />;
 }
 
 interface StatusLabelProps extends Omit<StatusBadgeProps, "presentation"> {
   label?: string;
 }
 
-export function StatusLabel({
-  children,
-  className,
-  label = "Status",
-  tone = "neutral",
-  ...props
-}: StatusLabelProps) {
+export function StatusLabel({ children, className, label = "Status", tone = "neutral", ...props }: StatusLabelProps) {
   return (
     <span className={classes("status-label", className)}>
-      <span className="status-label-key">{label}:</span>
-      {" "}
+      <span className="status-label-key">{label}:</span>{" "}
       <StatusBadge tone={tone} {...props}>
         {children}
       </StatusBadge>
@@ -363,14 +394,7 @@ interface InlineMessageProps extends HTMLAttributes<HTMLDivElement> {
   tone?: "info" | "success" | "error" | "warning";
 }
 
-export function InlineMessage({
-  children,
-  className,
-  title,
-  tone = "info",
-  role,
-  ...props
-}: InlineMessageProps) {
+export function InlineMessage({ children, className, title, tone = "info", role, ...props }: InlineMessageProps) {
   // Errors interrupt through their own alert role. Successes and warnings are announced politely
   // through the shared region, which exists before the message mounts (#720). A warning that is
   // not announced at all is a warning a screen-reader user never learns about, which defeats the
@@ -380,8 +404,8 @@ export function InlineMessage({
   // labels are spoken as they were under its own role, so staff hear how to undo or cancel. A caller that
   // gives the message another live role or aria-live announces it that way instead.
   const status = role === "status";
-  const polite = status || ((tone === "success" || tone === "warning") &&
-    role === undefined && props["aria-live"] === undefined);
+  const polite =
+    status || ((tone === "success" || tone === "warning") && role === undefined && props["aria-live"] === undefined);
   const copyRef = useRef<HTMLDivElement>(null);
   const announced = useRef("");
   const withdraw = useRef<(() => void) | null>(null);
@@ -397,20 +421,25 @@ export function InlineMessage({
     withdraw.current = text ? announcePolitely(text, copy) : null;
   });
 
-  useEffect(() => () => {
-    withdraw.current?.();
-    withdraw.current = null;
-    announced.current = "";
-  }, []);
+  useEffect(
+    () => () => {
+      withdraw.current?.();
+      withdraw.current = null;
+      announced.current = "";
+    },
+    [],
+  );
 
   return (
     <div
       className={classes("inline-message", `inline-message-${tone}`, className)}
-      role={status ? undefined : role ?? (tone === "error" ? "alert" : undefined)}
+      role={status ? undefined : (role ?? (tone === "error" ? "alert" : undefined))}
       {...props}
     >
       {title ? <strong className="inline-message-title">{title}</strong> : null}
-      <div ref={copyRef} className="inline-message-copy">{children}</div>
+      <div ref={copyRef} className="inline-message-copy">
+        {children}
+      </div>
     </div>
   );
 }
@@ -421,13 +450,7 @@ interface EmptyStateProps extends HTMLAttributes<HTMLDivElement> {
   title: string;
 }
 
-export function EmptyState({
-  action,
-  className,
-  description,
-  title,
-  ...props
-}: EmptyStateProps) {
+export function EmptyState({ action, className, description, title, ...props }: EmptyStateProps) {
   return (
     <div className={classes("empty-state", className)} {...props}>
       <p className="empty-state-title">{title}</p>
@@ -455,10 +478,18 @@ export function TableFrame({ children, className, ...props }: HTMLAttributes<HTM
     if (frame.firstElementChild) observer.observe(frame.firstElementChild);
     return () => observer.disconnect();
   }, [children]);
-  return <div className={classes("table-frame", className)} ref={frameRef}
-    role={scrollable ? "region" : labelled ? "group" : undefined}
-    aria-label={scrollable ? "Scrollable table" : undefined}
-    tabIndex={scrollable ? 0 : undefined} {...props}>{children}</div>;
+  return (
+    <div
+      className={classes("table-frame", className)}
+      ref={frameRef}
+      role={scrollable ? "region" : labelled ? "group" : undefined}
+      aria-label={scrollable ? "Scrollable table" : undefined}
+      tabIndex={scrollable ? 0 : undefined}
+      {...props}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function Toolbar({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

@@ -56,7 +56,11 @@ export function Checkbox({
         <Icon className="ui-checkbox-mixed" name="remove" />
       </span>
       <span className={hideLabel ? "sr-only" : "ui-checkbox-label"}>{label}</span>
-      {hideLabel && visibleLabel ? <span aria-hidden="true" className="ui-checkbox-label">{visibleLabel}</span> : null}
+      {hideLabel && visibleLabel ? (
+        <span aria-hidden="true" className="ui-checkbox-label">
+          {visibleLabel}
+        </span>
+      ) : null}
     </label>
   );
 }

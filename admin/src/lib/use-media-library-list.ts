@@ -84,67 +84,59 @@ export function useMediaLibraryList({
     const requestRevision = mediaListRevision();
     // Cached lists are cleared on every invalidation, so a cached total belongs to this revision.
     if (cached && cached.allCount !== null) onCountChange(cached.allCount, requestRevision);
-    const timer = globalThis.setTimeout(
-      () => {
-        setUpdating(true);
-        setState((previous) =>
-          previous.status === "ready"
-            ? { ...previous, error: undefined }
-            : previous,
-        );
-        const favoriteEpoch = mediaFavoriteWriteEpoch();
-        void loadMedia(requestQuery, { tabCounts: true })
-          .then(({ favoriteStates, ...result }) => {
-            if (!current) return;
-            setCursorRestartRequired(false);
-            if (mediaListRevision() !== requestRevision) {
-              setUpdating(false);
-              if (restartHeldRef.current) {
-                restartWaiting.current = true;
-              } else {
-                setState({ status: "loading" });
-                restartList();
-              }
-              return;
-            }
-            cacheMediaList(userId, requestQuery, result, requestRevision);
-            if (result.allCount !== null) onCountChange(result.allCount, requestRevision);
-            setState({ status: "ready", result, query: requestQuery });
-            // Set in the same render as the records, so the hearts use it instead of a second read.
-            // States from a read that overlapped a favorite write are dropped; the hook reads them again.
-            awaitingFavoriteSeed.current = false;
-            setFavoriteSeed({ states: favoriteEpoch !== null && favoriteEpoch === mediaFavoriteWriteEpoch() ? favoriteStates : undefined });
-            onLoaded(result);
+    const timer = globalThis.setTimeout(() => {
+      setUpdating(true);
+      setState((previous) => (previous.status === "ready" ? { ...previous, error: undefined } : previous));
+      const favoriteEpoch = mediaFavoriteWriteEpoch();
+      void loadMedia(requestQuery, { tabCounts: true })
+        .then(({ favoriteStates, ...result }) => {
+          if (!current) return;
+          setCursorRestartRequired(false);
+          if (mediaListRevision() !== requestRevision) {
             setUpdating(false);
-            onCorrectPage(result);
-          })
-          .catch((loadError: unknown) => {
-            if (!current) return;
-            awaitingFavoriteSeed.current = false;
-            setFavoriteSeed({});
-            onFailed();
-            const message =
-              loadError instanceof Error
-                ? loadError.message
-                : "The media library could not be loaded.";
-            setCursorRestartRequired(continuationRestartRequired(requestQuery.cursor, loadError));
-            onCountChange(null, mediaListRevision());
-            if (loadError instanceof HttpError && (loadError.status === 401 || loadError.status === 403)) {
-              invalidateMediaLists();
-              setState({ status: "error", message });
-              setUpdating(false);
-              return;
+            if (restartHeldRef.current) {
+              restartWaiting.current = true;
+            } else {
+              setState({ status: "loading" });
+              restartList();
             }
-            setState((previous) =>
-              previous.status === "ready"
-                ? { ...previous, query: requestQuery, error: message }
-                : { status: "error", message },
-            );
-            setUpdating(false);
+            return;
+          }
+          cacheMediaList(userId, requestQuery, result, requestRevision);
+          if (result.allCount !== null) onCountChange(result.allCount, requestRevision);
+          setState({ status: "ready", result, query: requestQuery });
+          // Set in the same render as the records, so the hearts use it instead of a second read.
+          // States from a read that overlapped a favorite write are dropped; the hook reads them again.
+          awaitingFavoriteSeed.current = false;
+          setFavoriteSeed({
+            states: favoriteEpoch !== null && favoriteEpoch === mediaFavoriteWriteEpoch() ? favoriteStates : undefined,
           });
-      },
-      0,
-    );
+          onLoaded(result);
+          setUpdating(false);
+          onCorrectPage(result);
+        })
+        .catch((loadError: unknown) => {
+          if (!current) return;
+          awaitingFavoriteSeed.current = false;
+          setFavoriteSeed({});
+          onFailed();
+          const message = loadError instanceof Error ? loadError.message : "The media library could not be loaded.";
+          setCursorRestartRequired(continuationRestartRequired(requestQuery.cursor, loadError));
+          onCountChange(null, mediaListRevision());
+          if (loadError instanceof HttpError && (loadError.status === 401 || loadError.status === 403)) {
+            invalidateMediaLists();
+            setState({ status: "error", message });
+            setUpdating(false);
+            return;
+          }
+          setState((previous) =>
+            previous.status === "ready"
+              ? { ...previous, query: requestQuery, error: message }
+              : { status: "error", message },
+          );
+          setUpdating(false);
+        });
+    }, 0);
     return () => {
       current = false;
       globalThis.clearTimeout(timer);

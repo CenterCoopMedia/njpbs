@@ -13,8 +13,14 @@ const viewer: Principal = { id: "gallery-viewer", grants: [{ role: "staff", tier
 const pending = () => new Promise<never>(() => {});
 
 /** Real browse owners with local read outcomes; never a backend operation. */
-export function BrowsingWorkflowSpecimen({ records, recordPage, jobs }: {
-  records: ContentRecordSummary[]; recordPage: RecordListPage; jobs: QueueItem[];
+export function BrowsingWorkflowSpecimen({
+  records,
+  recordPage,
+  jobs,
+}: {
+  records: ContentRecordSummary[];
+  recordPage: RecordListPage;
+  jobs: QueueItem[];
 }) {
   const params = new URLSearchParams(window.location.search);
   const family = params.get("family") ?? "directory";
@@ -27,25 +33,65 @@ export function BrowsingWorkflowSpecimen({ records, recordPage, jobs }: {
     return value;
   };
   const readonly = state === "readonly";
-  const entry = family === "record-list" ? "/content/sponsor" : family === "library" ? "/content/library"
-    : family === "directory" && state === "empty" ? "/content?page_q=no-matching-fixture-page" : "/content";
-  return <MemoryRouter initialEntries={[entry]}>
-    {family === "queue" ? <QueueSurface
-      publishItems={state === "empty" ? [] : jobs}
-      publishRecoveryCount={state === "empty" ? 0 : jobs.filter(job => job.status === "failed").length}
-      publishLoading={state === "loading"} publishError={failed && !publishRetried ? "The local fixture could not load publish activity." : null}
-      onPublishRefresh={() => setPublishRetried(true)}
-    /> : <ContentBrowseWorkspace
-      principal={readonly ? viewer : owner}
-      surface={family === "directory" ? { kind: "page-list" } : family === "library" ? { kind: "library" } : { kind: "record-list", record: "sponsor" }}
-      pageDirectoryApi={{ sections: [{ id: "station", label: "Station" }], canCreate: !readonly,
-        canOpenBuiltIn: id => id === "home", create: async () => { throw new Error("Creation is not part of this read-only fixture."); },
-        load: () => load([{ id: "home", title: "Home", path: "/", section: "station", status: "draft", published: true,
-          version: 2, contentVersion: 2, publishedSourceVersion: 1, publishedContentVersion: 1 }]) }}
-      listRecords={() => load(state === "empty" ? { records: [], page: 1, pageCount: 1, total: 0 } : recordPage)}
-      canArchiveLibrary={!readonly}
-      loadLibrarySelection={query => load(selectLibraryRecords(state === "empty" ? [] : records, query, owner.id))}
-      loadSavedViews={async () => []}
-    />}
-  </MemoryRouter>;
+  const entry =
+    family === "record-list"
+      ? "/content/sponsor"
+      : family === "library"
+        ? "/content/library"
+        : family === "directory" && state === "empty"
+          ? "/content?page_q=no-matching-fixture-page"
+          : "/content";
+  return (
+    <MemoryRouter initialEntries={[entry]}>
+      {family === "queue" ? (
+        <QueueSurface
+          publishItems={state === "empty" ? [] : jobs}
+          publishRecoveryCount={state === "empty" ? 0 : jobs.filter((job) => job.status === "failed").length}
+          publishLoading={state === "loading"}
+          publishError={failed && !publishRetried ? "The local fixture could not load publish activity." : null}
+          onPublishRefresh={() => setPublishRetried(true)}
+        />
+      ) : (
+        <ContentBrowseWorkspace
+          principal={readonly ? viewer : owner}
+          surface={
+            family === "directory"
+              ? { kind: "page-list" }
+              : family === "library"
+                ? { kind: "library" }
+                : { kind: "record-list", record: "sponsor" }
+          }
+          pageDirectoryApi={{
+            sections: [{ id: "station", label: "Station" }],
+            canCreate: !readonly,
+            canOpenBuiltIn: (id) => id === "home",
+            create: async () => {
+              throw new Error("Creation is not part of this read-only fixture.");
+            },
+            load: () =>
+              load([
+                {
+                  id: "home",
+                  title: "Home",
+                  path: "/",
+                  section: "station",
+                  status: "draft",
+                  published: true,
+                  version: 2,
+                  contentVersion: 2,
+                  publishedSourceVersion: 1,
+                  publishedContentVersion: 1,
+                },
+              ]),
+          }}
+          listRecords={() => load(state === "empty" ? { records: [], page: 1, pageCount: 1, total: 0 } : recordPage)}
+          canArchiveLibrary={!readonly}
+          loadLibrarySelection={(query) =>
+            load(selectLibraryRecords(state === "empty" ? [] : records, query, owner.id))
+          }
+          loadSavedViews={async () => []}
+        />
+      )}
+    </MemoryRouter>
+  );
 }

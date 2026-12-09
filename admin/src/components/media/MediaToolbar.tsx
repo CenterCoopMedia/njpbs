@@ -1,6 +1,17 @@
 import { WorkspaceBrowseToolbar } from "../WorkspaceActions";
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
-import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import type { ListMediaResponse, MediaKind } from "../../lib/functions";
 import type { MediaDisplayPreferences } from "../../lib/media-display";
@@ -22,10 +33,7 @@ import { universalUploadAccept } from "../../lib/upload-destination";
 import { mediaShortcut } from "../../lib/media-search";
 import { revealInlineFocus } from "../../lib/reveal-inline-focus";
 import { useMediaFilterDraft } from "../../lib/use-media-filter-draft";
-import {
-  useSavedMediaViews,
-  type SavedMediaViewsConfiguration,
-} from "../../lib/use-saved-media-views";
+import { useSavedMediaViews, type SavedMediaViewsConfiguration } from "../../lib/use-saved-media-views";
 import { ActionControl } from "../ui/ActionControl";
 import { useMediaQuery } from "../ui/floating";
 import { Icon } from "../ui/Icon";
@@ -124,68 +132,68 @@ export interface MediaToolbarUploadConfiguration {
 /** Each route supplies its complete allowed control set; absent controls are explicit nulls. */
 export type MediaToolbarSurfaceConfiguration =
   | {
-    surface: "images";
-    search: MediaToolbarSearchConfiguration;
-    filter: MediaToolbarFilterConfiguration;
-    sort: MediaToolbarSortConfiguration;
-    display: MediaDisplayConfiguration;
-    upload: MediaToolbarUploadConfiguration | null;
-    moreItems: readonly MenuItem[];
-    shortcuts: "images";
-    onOpenRecycleBin?: () => void;
-  }
+      surface: "images";
+      search: MediaToolbarSearchConfiguration;
+      filter: MediaToolbarFilterConfiguration;
+      sort: MediaToolbarSortConfiguration;
+      display: MediaDisplayConfiguration;
+      upload: MediaToolbarUploadConfiguration | null;
+      moreItems: readonly MenuItem[];
+      shortcuts: "images";
+      onOpenRecycleBin?: () => void;
+    }
   | {
-    surface: "video";
-    search: MediaToolbarSearchConfiguration;
-    filter: MediaToolbarFilterConfiguration;
-    sort: MediaToolbarSortConfiguration;
-    display: MediaDisplayConfiguration;
-    upload: MediaToolbarUploadConfiguration | null;
-    moreItems: readonly MenuItem[];
-    shortcuts: null;
-  }
+      surface: "video";
+      search: MediaToolbarSearchConfiguration;
+      filter: MediaToolbarFilterConfiguration;
+      sort: MediaToolbarSortConfiguration;
+      display: MediaDisplayConfiguration;
+      upload: MediaToolbarUploadConfiguration | null;
+      moreItems: readonly MenuItem[];
+      shortcuts: null;
+    }
   | {
-    surface: "favorites";
-    search: null;
-    filter: MediaToolbarFilterConfiguration;
-    sort: null;
-    display: MediaDisplayConfiguration;
-    upload: null;
-    moreItems: readonly MenuItem[];
-    shortcuts: null;
-  }
+      surface: "favorites";
+      search: null;
+      filter: MediaToolbarFilterConfiguration;
+      sort: null;
+      display: MediaDisplayConfiguration;
+      upload: null;
+      moreItems: readonly MenuItem[];
+      shortcuts: null;
+    }
   | {
-    surface: "collections";
-    view: "list";
-    search: null;
-    filter: MediaToolbarFilterConfiguration;
-    sort: null;
-    display: null;
-    upload: null;
-    moreItems: readonly [];
-    shortcuts: null;
-  }
+      surface: "collections";
+      view: "list";
+      search: null;
+      filter: MediaToolbarFilterConfiguration;
+      sort: null;
+      display: null;
+      upload: null;
+      moreItems: readonly [];
+      shortcuts: null;
+    }
   | {
-    surface: "collections";
-    view: "items";
-    search: null;
-    filter: null;
-    sort: null;
-    display: MediaDisplayConfiguration;
-    upload: null;
-    moreItems: readonly MenuItem[];
-    shortcuts: null;
-  }
+      surface: "collections";
+      view: "items";
+      search: null;
+      filter: null;
+      sort: null;
+      display: MediaDisplayConfiguration;
+      upload: null;
+      moreItems: readonly MenuItem[];
+      shortcuts: null;
+    }
   | {
-    surface: "voiceovers";
-    search: MediaToolbarSearchConfiguration;
-    filter: MediaToolbarFilterConfiguration;
-    sort: null;
-    display: null;
-    upload: null;
-    moreItems: readonly [];
-    shortcuts: null;
-  };
+      surface: "voiceovers";
+      search: MediaToolbarSearchConfiguration;
+      filter: MediaToolbarFilterConfiguration;
+      sort: null;
+      display: null;
+      upload: null;
+      moreItems: readonly [];
+      shortcuts: null;
+    };
 
 export interface ConfiguredMediaToolbarProps {
   configuration: MediaToolbarSurfaceConfiguration;
@@ -214,7 +222,10 @@ const IMAGE_FIELDS = [
 ] as const;
 
 /** The control when it is on the page, else the More trigger that holds it, else the toolbar. */
-export function resolvePopoverAnchor(control: HTMLElement | null | undefined, toolbar: HTMLElement | null): HTMLElement | null {
+export function resolvePopoverAnchor(
+  control: HTMLElement | null | undefined,
+  toolbar: HTMLElement | null,
+): HTMLElement | null {
   if (control?.isConnected) return control;
   return toolbar?.querySelector<HTMLElement>(".ui-overflow-toolbar-more") ?? toolbar;
 }
@@ -251,17 +262,34 @@ function imageDisplayConfiguration({
   return {
     rows: [
       {
-        kind: "segmented", id: "layout", label: "Layout", value: display.layout,
-        options: [{ value: "grid", label: "Grid", icon: "grid" }, { value: "list", label: "List", icon: "columns" }],
+        kind: "segmented",
+        id: "layout",
+        label: "Layout",
+        value: display.layout,
+        options: [
+          { value: "grid", label: "Grid", icon: "grid" },
+          { value: "list", label: "List", icon: "columns" },
+        ],
         onChange: (layout) => onDisplayChange({ ...display, layout: layout as MediaDisplayPreferences["layout"] }),
       },
       {
-        kind: "segmented", id: "thumbnail", label: "Thumbnails", value: display.thumbnail,
-        options: [{ value: "s", label: "Small" }, { value: "m", label: "Medium" }, { value: "l", label: "Large" }],
-        onChange: (thumbnail) => onDisplayChange({ ...display, thumbnail: thumbnail as MediaDisplayPreferences["thumbnail"] }),
+        kind: "segmented",
+        id: "thumbnail",
+        label: "Thumbnails",
+        value: display.thumbnail,
+        options: [
+          { value: "s", label: "Small" },
+          { value: "m", label: "Medium" },
+          { value: "l", label: "Large" },
+        ],
+        onChange: (thumbnail) =>
+          onDisplayChange({ ...display, thumbnail: thumbnail as MediaDisplayPreferences["thumbnail"] }),
       },
       {
-        kind: "select", id: "density", label: "Density", value: display.density,
+        kind: "select",
+        id: "density",
+        label: "Density",
+        value: display.density,
         options: [
           { value: "app", label: "Use app setting", appSetting: true },
           { value: "compact", label: "Compact" },
@@ -271,17 +299,25 @@ function imageDisplayConfiguration({
         onChange: (density) => onDisplayChange({ ...display, density: density as MediaDisplayPreferences["density"] }),
       },
       {
-        kind: "select", id: "sort", label: "Sort by", value: sort,
+        kind: "select",
+        id: "sort",
+        label: "Sort by",
+        value: sort,
         options: SORT_OPTIONS,
         onChange: (value) => onSortChange({ value, direction }),
       },
       {
-        kind: "select", id: "direction", label: "Direction", value: direction,
+        kind: "select",
+        id: "direction",
+        label: "Direction",
+        value: direction,
         options: sortDirections(sort).map((value) => ({ value, label: sortDirectionLabel(sort, value) })),
         onChange: (nextDirection) => onSortChange({ value: sort, direction: nextDirection }),
       },
       {
-        kind: "fields", id: "fields", label: "Show on cards and in list columns",
+        kind: "fields",
+        id: "fields",
+        label: "Show on cards and in list columns",
         options: [
           { value: "name", label: "Name", selected: true, disabled: true, note: "Always shown" },
           ...IMAGE_FIELDS.map(([value, label]) => ({ value, label, selected: display.fields[value] })),
@@ -293,8 +329,13 @@ function imageDisplayConfiguration({
         },
       },
       {
-        kind: "select", id: "per-page", label: "Per page", value: "30",
-        options: [{ value: "30", label: "30" }], disabled: true, note: "Set by the server",
+        kind: "select",
+        id: "per-page",
+        label: "Per page",
+        value: "30",
+        options: [{ value: "30", label: "30" }],
+        disabled: true,
+        note: "Set by the server",
       },
     ],
     onReset,
@@ -340,15 +381,16 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
     onCommit: (next) => change(applyFilterDraft(stateRef.current, next)),
   });
   const search = (q: string) => change({ ...stateRef.current, query: { ...stateRef.current.query, q, page: 1 } });
-  const changeSort = ({ value, direction }: MediaSortModelChange) => change({
-    ...stateRef.current,
-    query: {
-      ...stateRef.current.query,
-      sort: value as MediaLocationState["query"]["sort"],
-      direction: direction as MediaLocationState["query"]["direction"],
-      page: 1,
-    },
-  });
+  const changeSort = ({ value, direction }: MediaSortModelChange) =>
+    change({
+      ...stateRef.current,
+      query: {
+        ...stateRef.current.query,
+        sort: value as MediaLocationState["query"]["sort"],
+        direction: direction as MediaLocationState["query"]["direction"],
+        page: 1,
+      },
+    });
   const pickTag = (tag: string) => {
     draft.flush();
     change(chooseTag(stateRef.current, tag));
@@ -357,7 +399,10 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
   const selectedCategories = [...new Set([...state.query.categories, ...draft.value.categories])];
   const properties: MediaFilterPropertyModel[] = [
     {
-      id: "kind", label: "Type", picker: "options", appliedCount: draft.value.kinds.length,
+      id: "kind",
+      label: "Type",
+      picker: "options",
+      appliedCount: draft.value.kinds.length,
       options: IMAGE_KINDS.map((entry) => ({
         ...entry,
         selected: draft.value.kinds.includes(entry.value),
@@ -365,17 +410,23 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       })),
     },
     {
-      id: "category", label: "Category", picker: "options", appliedCount: draft.value.categories.length,
+      id: "category",
+      label: "Category",
+      picker: "options",
+      appliedCount: draft.value.categories.length,
       options: categoryOptions(result, selectedCategories, categoryIds).map((value) => ({
         value,
         label: categoryLabel(value),
         description: categoryDescription?.(value),
         selected: draft.value.categories.includes(value),
-        count: result?.categoryCounts ? result.categoryCounts[value] ?? 0 : undefined,
+        count: result?.categoryCounts ? (result.categoryCounts[value] ?? 0) : undefined,
       })),
     },
     {
-      id: "tag", label: "Tag", picker: "actions", hint: "A tag replaces the search text.",
+      id: "tag",
+      label: "Tag",
+      picker: "actions",
+      hint: "A tag replaces the search text.",
       emptyLabel: "No tags on this page",
       options: pageTags(result?.records ?? []).map((value) => ({ value, label: value })),
     },
@@ -383,7 +434,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       duration: Boolean(props.audioLibrary),
       aspect: !props.audioLibrary && (!draft.value.kinds.length || draft.value.kinds.includes("image")),
       requested: state.query.metadataUpdateRequested === true,
-      applyRange: bounds => {
+      applyRange: (bounds) => {
         draft.flush();
         const current = stateRef.current;
         change({ ...current, query: { ...current.query, ...bounds, page: 1 } });
@@ -401,7 +452,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       locked: detailsDirty,
     },
     filter: {
-      properties: props.audioLibrary ? properties.filter(property => property.id !== "kind") : properties,
+      properties: props.audioLibrary ? properties.filter((property) => property.id !== "kind") : properties,
       chips,
       onSelect: (property, value) => {
         if (property === "kind") draft.toggleKind(value as MediaKind);
@@ -410,9 +461,10 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
         else if (property === "metadata" || property === "aspect") {
           draft.flush();
           const current = stateRef.current;
-          const query = property === "metadata"
-            ? { metadataUpdateRequested: current.query.metadataUpdateRequested ? undefined : true as const }
-            : { aspect: current.query.aspect === value ? undefined : mediaAspect(value) };
+          const query =
+            property === "metadata"
+              ? { metadataUpdateRequested: current.query.metadataUpdateRequested ? undefined : (true as const) }
+              : { aspect: current.query.aspect === value ? undefined : mediaAspect(value) };
           change({ ...current, query: { ...current.query, ...query, page: 1 } });
         }
       },
@@ -438,28 +490,38 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
       onSortChange: changeSort,
       sort: state.query.sort,
     }),
-    upload: mayUpload && !uploadOpen ? {
-      buttonLabel: uploadDraftLabel ?? "Upload",
-      accessibleLabel: uploadDraftLabel ?? "Upload media",
-      title: detailsDirty ? "Save or discard details first."
-        : uploadDraftLabel ? "Continue this upload with its queued files and details."
-        : props.audioLibrary ? "Upload WAV audio or videos"
-          : "Upload images, PDFs, or videos",
-      onUpload: () => onUpload?.(),
-      onFiles: onPickFiles,
-      accept: universalUploadAccept(),
-      multiple: true,
-      focusRequest: uploadFocusRequest,
-      lockedReason: detailsDirty ? "Save or discard details first." : undefined,
-    } : null,
-    moreItems: onSelectPage ? [{
-      key: "select-page",
-      label: "Select this page",
-      icon: "check-square",
-      group: "selection",
-      shortcut: selectPageShortcut(),
-      onSelect: onSelectPage,
-    }] : [],
+    upload:
+      mayUpload && !uploadOpen
+        ? {
+            buttonLabel: uploadDraftLabel ?? "Upload",
+            accessibleLabel: uploadDraftLabel ?? "Upload media",
+            title: detailsDirty
+              ? "Save or discard details first."
+              : uploadDraftLabel
+                ? "Continue this upload with its queued files and details."
+                : props.audioLibrary
+                  ? "Upload WAV audio or videos"
+                  : "Upload images, PDFs, or videos",
+            onUpload: () => onUpload?.(),
+            onFiles: onPickFiles,
+            accept: universalUploadAccept(),
+            multiple: true,
+            focusRequest: uploadFocusRequest,
+            lockedReason: detailsDirty ? "Save or discard details first." : undefined,
+          }
+        : null,
+    moreItems: onSelectPage
+      ? [
+          {
+            key: "select-page",
+            label: "Select this page",
+            icon: "check-square",
+            group: "selection",
+            shortcut: selectPageShortcut(),
+            onSelect: onSelectPage,
+          },
+        ]
+      : [],
     shortcuts: "images",
     onOpenRecycleBin: props.onOpenRecycleBin,
   };
@@ -505,15 +567,16 @@ function MediaToolbarOwner({
   const uploadRef = useRef<HTMLButtonElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const chipAnchorRef = useRef<HTMLElement | null>(null);
-  const validInitialPopover = initialPopover === "display" && !display
-    ? null
-    : initialPopover === "filter" && !filter
+  const validInitialPopover =
+    initialPopover === "display" && !display
       ? null
-      : initialPopover === "sort" && !sort
+      : initialPopover === "filter" && !filter
         ? null
-        : initialPopover === "shortcuts" && !shortcuts
+        : initialPopover === "sort" && !sort
           ? null
-          : initialPopover ?? null;
+          : initialPopover === "shortcuts" && !shortcuts
+            ? null
+            : (initialPopover ?? null);
   const [popover, setPopover] = useState<MediaToolbarPopover | null>(validInitialPopover);
   const [filterStart, setFilterStart] = useState<MediaFilterStart | null>(
     validInitialPopover === "filter" && initialFilterProperty ? { property: initialFilterProperty } : null,
@@ -532,34 +595,52 @@ function MediaToolbarOwner({
   const popoverRef = useRef(popover);
   popoverRef.current = popover;
 
-  const filterAnchor = useMemo<RefObject<HTMLElement | null>>(() => ({
-    get current() {
-      const chip = chipAnchorRef.current;
-      return resolvePopoverAnchor(chip?.isConnected ? chip : filterRef.current, chromeRef.current);
-    },
-  }), []);
-  const displayAnchor = useMemo<RefObject<HTMLElement | null>>(() => ({
-    get current() {
-      return resolvePopoverAnchor(displayRef.current, chromeRef.current);
-    },
-  }), []);
-  const moreAnchor = useMemo<RefObject<HTMLElement | null>>(() => ({
-    get current() {
-      return resolvePopoverAnchor(null, chromeRef.current);
-    },
-  }), []);
+  const filterAnchor = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        const chip = chipAnchorRef.current;
+        return resolvePopoverAnchor(chip?.isConnected ? chip : filterRef.current, chromeRef.current);
+      },
+    }),
+    [],
+  );
+  const displayAnchor = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return resolvePopoverAnchor(displayRef.current, chromeRef.current);
+      },
+    }),
+    [],
+  );
+  const moreAnchor = useMemo<RefObject<HTMLElement | null>>(
+    () => ({
+      get current() {
+        return resolvePopoverAnchor(null, chromeRef.current);
+      },
+    }),
+    [],
+  );
 
-  useImperativeHandle(handleRef, () => ({
-    popoverTrigger: () => {
-      switch (popoverRef.current) {
-        case "filter": return filterAnchor.current;
-        case "sort": return resolvePopoverAnchor(sortRef.current, chromeRef.current);
-        case "display": return displayAnchor.current;
-        case "shortcuts": return moreAnchor.current;
-        default: return null;
-      }
-    },
-  }), [displayAnchor, filterAnchor, moreAnchor]);
+  useImperativeHandle(
+    handleRef,
+    () => ({
+      popoverTrigger: () => {
+        switch (popoverRef.current) {
+          case "filter":
+            return filterAnchor.current;
+          case "sort":
+            return resolvePopoverAnchor(sortRef.current, chromeRef.current);
+          case "display":
+            return displayAnchor.current;
+          case "shortcuts":
+            return moreAnchor.current;
+          default:
+            return null;
+        }
+      },
+    }),
+    [displayAnchor, filterAnchor, moreAnchor],
+  );
 
   useEffect(() => {
     if (!display) return;
@@ -575,12 +656,7 @@ function MediaToolbarOwner({
   useEffect(() => {
     if (!savedViewsConfiguration || (popover !== "filter" && popover !== "display")) return;
     void savedViewsController.load();
-  }, [
-    popover,
-    savedViewsConfiguration?.surface,
-    savedViewsConfiguration?.userId,
-    savedViewsController.load,
-  ]);
+  }, [popover, savedViewsConfiguration?.surface, savedViewsConfiguration?.userId, savedViewsController.load]);
 
   useEffect(() => {
     if (upload?.focusRequest) uploadRef.current?.focus();
@@ -604,7 +680,7 @@ function MediaToolbarOwner({
         written = `${Math.round(height)}px`;
         host.style.setProperty("--media-chrome-height", written);
       }
-      const width = getComputedStyle(chrome).display === "contents" ? rowBox?.width ?? 0 : box.width;
+      const width = getComputedStyle(chrome).display === "contents" ? (rowBox?.width ?? 0) : box.width;
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       setNarrow(width > 0 && width < NARROW_TOOLBAR_REM * rem);
       const secondary = chrome.querySelector<HTMLElement>(".media-toolbar-secondary");
@@ -657,7 +733,11 @@ function MediaToolbarOwner({
     >
       <Icon name="filter" />
       <span className="button-compact-label">Filter</span>
-      {count ? <span aria-hidden="true" className="media-toolbar-count">{count}</span> : null}
+      {count ? (
+        <span aria-hidden="true" className="media-toolbar-count">
+          {count}
+        </span>
+      ) : null}
     </Button>
   ) : null;
   const sortControl = sort ? (
@@ -683,33 +763,44 @@ function MediaToolbarOwner({
       }
     />
   ) : null;
-  const displayItems: OverflowToolbarItem[] = display ? [{
-    key: "display",
-    priority: 1,
-    zone: "trailing",
-    node: (
-      <ActionControl
-        action="media-display"
-        aria-expanded={popover === "display"}
-        aria-haspopup="dialog"
-        label="Display"
-        onClick={() => (popover === "display" ? hide("display") : show("display"))}
-        ref={displayRef}
-        tooltipLabel={DISPLAY_TOOLTIP}
-      />
-    ),
-    menuItem: { key: "display", label: "Display…", icon: "sliders", onSelect: () => show("display") },
-  }] : [];
-  const moreItems: MenuItem[] = surface.hideMoreItemsOnPhone && phone ? [] : [
-    ...configuration.moreItems,
-    ...(shortcuts ? [{
-      key: "shortcuts",
-      label: "Keyboard shortcuts",
-      icon: "info" as const,
-      group: "help",
-      onSelect: () => show("shortcuts"),
-    }] : []),
-  ];
+  const displayItems: OverflowToolbarItem[] = display
+    ? [
+        {
+          key: "display",
+          priority: 1,
+          zone: "trailing",
+          node: (
+            <ActionControl
+              action="media-display"
+              aria-expanded={popover === "display"}
+              aria-haspopup="dialog"
+              label="Display"
+              onClick={() => (popover === "display" ? hide("display") : show("display"))}
+              ref={displayRef}
+              tooltipLabel={DISPLAY_TOOLTIP}
+            />
+          ),
+          menuItem: { key: "display", label: "Display…", icon: "sliders", onSelect: () => show("display") },
+        },
+      ]
+    : [];
+  const moreItems: MenuItem[] =
+    surface.hideMoreItemsOnPhone && phone
+      ? []
+      : [
+          ...configuration.moreItems,
+          ...(shortcuts
+            ? [
+                {
+                  key: "shortcuts",
+                  label: "Keyboard shortcuts",
+                  icon: "info" as const,
+                  group: "help",
+                  onSelect: () => show("shortcuts"),
+                },
+              ]
+            : []),
+        ];
   if (configuration.surface === "images" && configuration.onOpenRecycleBin) {
     moreItems.push({
       key: "recycle-bin",
@@ -756,49 +847,61 @@ function MediaToolbarOwner({
       >
         {presentation === "icons" ? <Icon name="upload" /> : null}
         <span className="button-compact-label">{upload.buttonLabel}</span>
-        {upload.lockedReason ? <span className="sr-only" id={uploadNoteId}>{upload.lockedReason}</span> : null}
+        {upload.lockedReason ? (
+          <span className="sr-only" id={uploadNoteId}>
+            {upload.lockedReason}
+          </span>
+        ) : null}
       </Button>
     </>
   ) : undefined;
   const filterOnly = Boolean(filter && !sort && !search && !display && !upload && moreItems.length === 0);
-  const leading = filterButton || sortControl ? (
-    <>
-      {filterButton}
-      {sortControl}
-      {filterOnly ? null : <span aria-hidden="true" className="media-toolbar-divider" />}
-    </>
-  ) : undefined;
-  const secondary = filterButton || sortControl || chipRow ? (
-    <div aria-label={sortControl ? "Filter and sort" : "Filters"} className="media-toolbar-secondary" role="group"
-      onFocusCapture={event => {
-        const port = event.currentTarget;
-        const target = event.target;
-        // Native focus can finish its own partial reveal after focusin returns.
-        queueMicrotask(() => {
-          if (target === document.activeElement && port.contains(target)) revealInlineFocus(port, target);
-        });
-      }}>
-      {filterButton}
-      {sortControl}
-      {chipRow}
-    </div>
-  ) : null;
+  const leading =
+    filterButton || sortControl ? (
+      <>
+        {filterButton}
+        {sortControl}
+        {filterOnly ? null : <span aria-hidden="true" className="media-toolbar-divider" />}
+      </>
+    ) : undefined;
+  const secondary =
+    filterButton || sortControl || chipRow ? (
+      <div
+        aria-label={sortControl ? "Filter and sort" : "Filters"}
+        className="media-toolbar-secondary"
+        role="group"
+        onFocusCapture={(event) => {
+          const port = event.currentTarget;
+          const target = event.target;
+          // Native focus can finish its own partial reveal after focusin returns.
+          queueMicrotask(() => {
+            if (target === document.activeElement && port.contains(target)) revealInlineFocus(port, target);
+          });
+        }}
+      >
+        {filterButton}
+        {sortControl}
+        {chipRow}
+      </div>
+    ) : null;
 
   return (
     <>
-      <WorkspaceBrowseToolbar media><div className={compact ? "media-chrome media-chrome-compact" : "media-chrome"} ref={registerChrome}>
-        <OverflowToolbar
-          className="media-library-toolbar"
-          moreVariant="ghost"
-          items={displayItems}
-          label="Library controls"
-          leading={compact && !filterOnly ? undefined : leading}
-          moreItems={moreItems}
-          search={search ? <MediaSearchField {...search} /> : undefined}
-          trailing={uploadControl}
-        />
-        {compact && !filterOnly ? secondary : chipRow}
-      </div></WorkspaceBrowseToolbar>
+      <WorkspaceBrowseToolbar media>
+        <div className={compact ? "media-chrome media-chrome-compact" : "media-chrome"} ref={registerChrome}>
+          <OverflowToolbar
+            className="media-library-toolbar"
+            moreVariant="ghost"
+            items={displayItems}
+            label="Library controls"
+            leading={compact && !filterOnly ? undefined : leading}
+            moreItems={moreItems}
+            search={search ? <MediaSearchField {...search} /> : undefined}
+            trailing={uploadControl}
+          />
+          {compact && !filterOnly ? secondary : chipRow}
+        </div>
+      </WorkspaceBrowseToolbar>
       {filter ? (
         <MediaFilterPopover
           anchorRef={filterAnchor}
@@ -835,16 +938,22 @@ function MediaToolbarOwner({
   );
 }
 
-function propertiesCloseAfterSelection(properties: readonly MediaFilterPropertyModel[], property: string, value: string): boolean {
+function propertiesCloseAfterSelection(
+  properties: readonly MediaFilterPropertyModel[],
+  property: string,
+  value: string,
+): boolean {
   const picker = properties.find((candidate) => candidate.id === property)?.picker;
   return picker === "actions" || (picker === "text" && Boolean(value.trim()));
 }
 
 function supportsSavedViews(configuration: MediaToolbarSurfaceConfiguration): boolean {
-  return configuration.surface === "images"
-    || configuration.surface === "video"
-    || configuration.surface === "favorites"
-    || (configuration.surface === "collections" && configuration.view === "list");
+  return (
+    configuration.surface === "images" ||
+    configuration.surface === "video" ||
+    configuration.surface === "favorites" ||
+    (configuration.surface === "collections" && configuration.view === "list")
+  );
 }
 
 interface MediaToolbarSurfaceRules {
@@ -886,7 +995,11 @@ function ConfiguredMediaToolbar(props: ConfiguredMediaToolbarProps) {
 }
 
 export function MediaToolbar(props: MediaToolbarProps | ConfiguredMediaToolbarProps) {
-  return <ControlSizingProvider size="standard"><SizedMediaToolbar {...props} /></ControlSizingProvider>;
+  return (
+    <ControlSizingProvider size="standard">
+      <SizedMediaToolbar {...props} />
+    </ControlSizingProvider>
+  );
 }
 
 function SizedMediaToolbar(props: MediaToolbarProps | ConfiguredMediaToolbarProps) {

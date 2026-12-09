@@ -7,18 +7,20 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { listOriginState } from "../lib/editor-back";
 import { createRecordPath, editRecordPath } from "../lib/routes";
 import { contentStatusTone, displayContentStatus, listRowNeedsPublicationWatch } from "../lib/content-status";
-import {
-  DEFAULT_CONTENT_QUERY,
-  encodeContentQuery,
-  parseContentQuery,
-} from "../lib/content-query";
+import { DEFAULT_CONTENT_QUERY, encodeContentQuery, parseContentQuery } from "../lib/content-query";
 import { ContentQuickEdit } from "./ContentQuickEdit";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { Icon } from "./ui/Icon";
 import { ActionControl } from "./ui/ActionControl";
 import { Button, EmptyState, InlineMessage, StatusBadge, TableFrame } from "./ui/Primitives";
 import { SkeletonTable } from "./ui/Skeleton";
-import { EVENT_RECORD_LIST_COLUMNS, EVENT_RECORD_LIST_HEADINGS, RECORD_LIST_COLUMNS, RECORD_LIST_HEADINGS, RecordListCreateShape } from "./EditorSkeleton";
+import {
+  EVENT_RECORD_LIST_COLUMNS,
+  EVENT_RECORD_LIST_HEADINGS,
+  RECORD_LIST_COLUMNS,
+  RECORD_LIST_HEADINGS,
+  RecordListCreateShape,
+} from "./EditorSkeleton";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
 
 export interface RecordListItem {
@@ -108,28 +110,22 @@ function pageAddress(page: number): string {
 // the ones that happen to fit (#1066). The page position lives in the URL, so a refresh, a
 // shared link, Back, and an editor's Back action all return to the page the person was reading.
 export function RecordList(props: RecordListProps) {
-  return <ControlSizingProvider size="standard"><RecordListContent {...props} /></ControlSizingProvider>;
+  return (
+    <ControlSizingProvider size="standard">
+      <RecordListContent {...props} />
+    </ControlSizingProvider>
+  );
 }
 
-function RecordListContent({
-  canCreate,
-  kind,
-  label,
-  loadRecords,
-  persistentEditorDirty = false,
-}: RecordListProps) {
+function RecordListContent({ canCreate, kind, label, loadRecords, persistentEditorDirty = false }: RecordListProps) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ListState>({ status: "loading" });
   // A page request is in flight over rows that are still readable. It disables the paging
   // controls so a second click cannot outrun the first, and marks the table busy for assistive
   // technology.
   const [updating, setUpdating] = useState(false);
-  const [expandedPostIds, setExpandedPostIds] = useState<Set<string>>(
-    () => new Set(),
-  );
-  const [openedPostIds, setOpenedPostIds] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [expandedPostIds, setExpandedPostIds] = useState<Set<string>>(() => new Set());
+  const [openedPostIds, setOpenedPostIds] = useState<Set<string>>(() => new Set());
   const detailsPrefix = useId();
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -164,9 +160,7 @@ function RecordListContent({
           setState({
             status: "error",
             message:
-              error instanceof Error
-                ? error.message
-                : "The record list could not be loaded. Reload to try again.",
+              error instanceof Error ? error.message : "The record list could not be loaded. Reload to try again.",
           });
           setUpdating(false);
         }
@@ -236,11 +230,24 @@ function RecordListContent({
             label={`Loading ${lowerPlural}`}
             tableClassName={kind === "post" ? "browse-table record-list-post-table" : "browse-table"}
             rowClassName="content-index-row"
-            headings={kind === "post" ? ["Post", "Status", "Last updated", "Actions"] : kind === "event" ? EVENT_RECORD_LIST_HEADINGS : RECORD_LIST_HEADINGS}
+            headings={
+              kind === "post"
+                ? ["Post", "Status", "Last updated", "Actions"]
+                : kind === "event"
+                  ? EVENT_RECORD_LIST_HEADINGS
+                  : RECORD_LIST_HEADINGS
+            }
             columns={
               kind === "post"
-                ? [{ kind: "text", width: "72%", lines: 2 }, { kind: "chip" }, { kind: "text", width: "60%" }, RECORD_LIST_COLUMNS[3]!]
-                : kind === "event" ? EVENT_RECORD_LIST_COLUMNS : RECORD_LIST_COLUMNS
+                ? [
+                    { kind: "text", width: "72%", lines: 2 },
+                    { kind: "chip" },
+                    { kind: "text", width: "60%" },
+                    RECORD_LIST_COLUMNS[3]!,
+                  ]
+                : kind === "event"
+                  ? EVENT_RECORD_LIST_COLUMNS
+                  : RECORD_LIST_COLUMNS
             }
             rows={8}
           />
@@ -253,9 +260,7 @@ function RecordListContent({
     return (
       <InlineMessage tone="error" title={`The ${label.toLowerCase()} list could not be loaded`}>
         <span>{state.message} No records were changed.</span>
-        <Button onClick={() => setAttempt((value) => value + 1)}>
-          Try loading {lowerPlural} again
-        </Button>
+        <Button onClick={() => setAttempt((value) => value + 1)}>Try loading {lowerPlural} again</Button>
       </InlineMessage>
     );
   }
@@ -267,11 +272,7 @@ function RecordListContent({
         description={`Create the first ${label.toLowerCase()} when you are ready.`}
         action={
           canCreate ? (
-            <Link
-              className={buttonClassName("primary", "standard")}
-              to={createRecordPath(kind)}
-              state={origin}
-            >
+            <Link className={buttonClassName("primary", "standard")} to={createRecordPath(kind)} state={origin}>
               Create {label.toLowerCase()}
             </Link>
           ) : undefined
@@ -282,33 +283,31 @@ function RecordListContent({
 
   return (
     <div
-      className={
-        kind === "post"
-          ? "record-list record-list-post content-index"
-          : "record-list content-index"
-      }
+      className={kind === "post" ? "record-list record-list-post content-index" : "record-list content-index"}
       aria-busy={updating}
     >
       {canCreate ? (
-        <WorkspaceBrowseToolbar><div className="record-list-actions">
-          <Link
-            className={buttonClassName("primary", "standard")}
-            to={createRecordPath(kind)}
-            state={origin}
-          >
-            New {label.toLowerCase()}
-          </Link>
-        </div></WorkspaceBrowseToolbar>
+        <WorkspaceBrowseToolbar>
+          <div className="record-list-actions">
+            <Link className={buttonClassName("primary", "standard")} to={createRecordPath(kind)} state={origin}>
+              New {label.toLowerCase()}
+            </Link>
+          </div>
+        </WorkspaceBrowseToolbar>
       ) : null}
       <TableFrame>
-        <table className={kind === "post" ? "data-table browse-table record-list-post-table" : "data-table browse-table"}>
+        <table
+          className={kind === "post" ? "data-table browse-table record-list-post-table" : "data-table browse-table"}
+        >
           <thead>
             <tr>
               <th scope="col">{kind === "post" ? "Post" : "Name"}</th>
               <th scope="col">Status</th>
               {kind === "event" ? <th scope="col">Starts</th> : null}
               <th scope="col">Last updated</th>
-              <th scope="col" className="content-index-actions-cell"><span className="sr-only">Actions</span></th>
+              <th scope="col" className="content-index-actions-cell">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -320,21 +319,13 @@ function RecordListContent({
                   const editorPath = editRecordPath(kind, record.id);
                   return (
                     <Fragment key={record.id}>
-                      <tr
-                        className="content-index-row"
-                        data-expanded={expanded ? "true" : "false"}
-                      >
+                      <tr className="content-index-row" data-expanded={expanded ? "true" : "false"}>
                         <td data-label="Post" className="content-title">
                           <div className="content-index-identity">
-                            <Link
-                              className="content-index-title-link"
-                              to={editorPath}
-                              state={origin}
-                            >
+                            <Link className="content-index-title-link" to={editorPath} state={origin}>
                               <Icon name="file" />
                               <span>{record.title}</span>
                             </Link>
-
                           </div>
                         </td>
                         <td data-label="Status">
@@ -387,10 +378,7 @@ function RecordListContent({
                         </td>
                       </tr>
                       {openedPostIds.has(record.id) ? (
-                        <tr
-                          className="content-index-detail-row"
-                          hidden={!expanded}
-                        >
+                        <tr className="content-index-detail-row" hidden={!expanded}>
                           <td colSpan={4}>
                             <section
                               className="content-index-detail-panel"
@@ -413,7 +401,9 @@ function RecordListContent({
                                 <div>
                                   <dt>Working revision</dt>
                                   <dd>
-                                    {record.version ? `Version ${record.contentVersion ?? record.version}` : "Not recorded"}
+                                    {record.version
+                                      ? `Version ${record.contentVersion ?? record.version}`
+                                      : "Not recorded"}
                                   </dd>
                                 </div>
                                 <div>
@@ -444,13 +434,11 @@ function RecordListContent({
                                 label={record.title}
                                 persistentEditorDirty={persistentEditorDirty}
                                 target={{ kind: "post", recordId: record.id }}
-                                onDocumentChange={() =>
-                                  setAttempt((value) => value + 1)
-                                }
+                                onDocumentChange={() => setAttempt((value) => value + 1)}
                               />
                               <p className="content-index-detail-note">
-                                Open the full editor to review the body, media, assignment, dates,
-                                search, social sharing, and publishing controls.
+                                Open the full editor to review the body, media, assignment, dates, search, social
+                                sharing, and publishing controls.
                               </p>
                               <div className="content-index-detail-actions">
                                 <Link
@@ -474,14 +462,9 @@ function RecordListContent({
                     <tr className="content-index-row" key={record.id}>
                       <td data-label="Name" className="content-title">
                         <div className="content-index-identity">
-                          <Link
-                            className="content-index-title-link"
-                            to={editorPath}
-                            state={origin}
-                          >
+                          <Link className="content-index-title-link" to={editorPath} state={origin}>
                             {record.title}
                           </Link>
-
                         </div>
                       </td>
                       <td data-label="Status">
@@ -490,9 +473,7 @@ function RecordListContent({
                         </StatusBadge>
                       </td>
                       {kind === "event" ? <td data-label="Starts">{displayEventStart(record.startsAt)}</td> : null}
-                      <td data-label="Last updated">
-                        {displayUpdatedAt(record.updatedAt)}
-                      </td>
+                      <td data-label="Last updated">{displayUpdatedAt(record.updatedAt)}</td>
                       <td data-label="Actions" className="content-index-actions-cell">
                         <BrowseRowActions
                           name={record.title}
@@ -506,20 +487,16 @@ function RecordListContent({
                               Edit
                             </Link>
                           }
-                        >
-                        </BrowseRowActions>
+                        ></BrowseRowActions>
                       </td>
-                      </tr>
+                    </tr>
                   );
                 })}
           </tbody>
         </table>
       </TableFrame>
       {selection.pageCount > 1 ? (
-        <nav
-          className="record-list-pagination"
-          aria-label={`${plural} pages`}
-        >
+        <nav className="record-list-pagination" aria-label={`${plural} pages`}>
           <ActionControl
             action="previous-page"
             label="Previous"

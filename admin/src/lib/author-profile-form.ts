@@ -22,12 +22,7 @@ import {
   type AuthorPhotoRightsBasis,
   type SocialPlatform,
 } from "../../../packages/content-core/src/author-profiles";
-import type {
-  AuthorPhotoRequest,
-  AuthorProfileDraft,
-  AuthorSocialLinks,
-  SelfAuthorProfile,
-} from "./functions";
+import type { AuthorPhotoRequest, AuthorProfileDraft, AuthorSocialLinks, SelfAuthorProfile } from "./functions";
 
 export const AUTHOR_PROFILE_LIMITS = {
   displayName: AUTHOR_NAME_MAX,
@@ -86,13 +81,7 @@ export interface AuthorProfileFormValues {
 }
 
 export type AuthorProfileFieldName =
-  | "displayName"
-  | "jobTitle"
-  | "bio"
-  | "photo"
-  | "pinnedPostId"
-  | "hiddenPostIds"
-  | SocialPlatform;
+  "displayName" | "jobTitle" | "bio" | "photo" | "pinnedPostId" | "hiddenPostIds" | SocialPlatform;
 
 /**
  * The editable content of a submission. The version is deliberately not part of it:
@@ -158,10 +147,7 @@ export function photoFormValueFromAsset(
 
 /** Fill the form from a stored profile. Absent optional values become empty fields. */
 export function authorProfileFormFromProfile(
-  profile: Pick<
-    SelfAuthorProfile,
-    "displayName" | "jobTitle" | "bio" | "links" | "photo"
-  > &
+  profile: Pick<SelfAuthorProfile, "displayName" | "jobTitle" | "bio" | "links" | "photo"> &
     // Optional so a profile stored before the author-page controls existed fills
     // the form as "no pin, nothing hidden" instead of failing to open at all.
     Partial<Pick<SelfAuthorProfile, "pinnedPostId" | "hiddenPostIds">>,
@@ -199,10 +185,7 @@ export function authorProfileFormFromProfile(
 }
 
 /** Whether the photograph, its crop, or its rights details differ. */
-export function authorPhotoChanged(
-  a: AuthorPhotoFormValue | null,
-  b: AuthorPhotoFormValue | null,
-): boolean {
+export function authorPhotoChanged(a: AuthorPhotoFormValue | null, b: AuthorPhotoFormValue | null): boolean {
   if (a === null || b === null) return a !== b;
   return (
     a.assetId !== b.assetId ||
@@ -214,10 +197,7 @@ export function authorPhotoChanged(
 }
 
 /** Whether two form states differ, so an unchanged form does not offer a save. */
-export function authorProfileFormChanged(
-  a: AuthorProfileFormValues,
-  b: AuthorProfileFormValues,
-): boolean {
+export function authorProfileFormChanged(a: AuthorProfileFormValues, b: AuthorProfileFormValues): boolean {
   if (a.displayName !== b.displayName) return true;
   if (a.jobTitle !== b.jobTitle) return true;
   if (a.bio !== b.bio) return true;
@@ -228,9 +208,7 @@ export function authorProfileFormChanged(
   // unchanged rather than as an edit worth a request.
   if (a.hiddenPostIds.length !== b.hiddenPostIds.length) return true;
   if (a.hiddenPostIds.some((id, index) => id !== b.hiddenPostIds[index])) return true;
-  return SOCIAL_PLATFORMS.some(
-    (platform) => a.links[platform].url !== b.links[platform].url,
-  );
+  return SOCIAL_PLATFORMS.some((platform) => a.links[platform].url !== b.links[platform].url);
 }
 
 /**
@@ -240,15 +218,12 @@ export function authorProfileFormChanged(
  * the server uses. The contract derives the compatibility handle and rebuilds the
  * canonical URL, so the author's typed string never travels.
  */
-export function validateAuthorProfileForm(
-  values: AuthorProfileFormValues,
-): AuthorProfileFormValidation {
+export function validateAuthorProfileForm(values: AuthorProfileFormValues): AuthorProfileFormValidation {
   const fieldErrors: Partial<Record<AuthorProfileFieldName, string>> = {};
 
   const displayName = values.displayName.trim();
   if (displayName.length === 0) {
-    fieldErrors.displayName =
-      "Enter the name that should appear on your published work.";
+    fieldErrors.displayName = "Enter the name that should appear on your published work.";
   } else if (displayName.length > AUTHOR_NAME_MAX) {
     fieldErrors.displayName = `Use ${AUTHOR_NAME_MAX} characters or fewer.`;
   }
@@ -270,8 +245,7 @@ export function validateAuthorProfileForm(
     if (url === "") continue;
     const normalized = normalizeSocialLink(platform, { url });
     if (!normalized.ok || !normalized.value) {
-      fieldErrors[platform] =
-        `Check this ${label} profile link. Use a link like ${PLATFORM_URL_EXAMPLES[platform]}.`;
+      fieldErrors[platform] = `Check this ${label} profile link. Use a link like ${PLATFORM_URL_EXAMPLES[platform]}.`;
       continue;
     }
     links[platform] = normalized.value;
@@ -308,8 +282,7 @@ export function validateAuthorProfileForm(
   } else if (hiddenPostIds.some((id) => !isPostReference(id))) {
     fieldErrors.hiddenPostIds = "One of those posts could not be recognized.";
   } else if (pinnedPostId !== null && hiddenPostIds.includes(pinnedPostId)) {
-    fieldErrors.pinnedPostId =
-      "A pinned post is shown, so it cannot also be left off the page.";
+    fieldErrors.pinnedPostId = "A pinned post is shown, so it cannot also be left off the page.";
   }
 
   const draft = {
@@ -326,10 +299,7 @@ export function validateAuthorProfileForm(
   // field checks above did not already name is surfaced as a form-level message rather
   // than swallowed, so a contract rule added later still reaches the author.
   const contractCheck = validateAuthorProfileDraft({ ...draft, photo: undefined });
-  const formErrors =
-    contractCheck.ok || Object.keys(fieldErrors).length > 0
-      ? []
-      : contractCheck.errors;
+  const formErrors = contractCheck.ok || Object.keys(fieldErrors).length > 0 ? [] : contractCheck.errors;
 
   const ok = Object.keys(fieldErrors).length === 0 && contractCheck.ok;
   return {

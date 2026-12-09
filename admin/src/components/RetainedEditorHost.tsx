@@ -3,10 +3,29 @@ import { createPortal } from "react-dom";
 import { EditorOverlayOwner, useOverlayOwner } from "./EditorOverlayOwner";
 
 /** A stable portal destination retains live editor instances while their shell moves. */
-export function RetainedEditorHost({ target, children, overlayOwner: requestedOverlayOwner, associateForm = true }: { target: HTMLElement | null; children: ReactNode; overlayOwner?: HTMLElement | null; associateForm?: boolean }) {
+export function RetainedEditorHost({
+  target,
+  children,
+  overlayOwner: requestedOverlayOwner,
+  associateForm = true,
+}: {
+  target: HTMLElement | null;
+  children: ReactNode;
+  overlayOwner?: HTMLElement | null;
+  associateForm?: boolean;
+}) {
   const inheritedOverlayOwner = useOverlayOwner();
-  const overlayOwner = requestedOverlayOwner !== undefined ? requestedOverlayOwner : target ? target.closest<HTMLDialogElement>("dialog") : inheritedOverlayOwner;
-  const [host] = useState(() => { const element = document.createElement("div"); element.className = "editor-retained-host"; return element; });
+  const overlayOwner =
+    requestedOverlayOwner !== undefined
+      ? requestedOverlayOwner
+      : target
+        ? target.closest<HTMLDialogElement>("dialog")
+        : inheritedOverlayOwner;
+  const [host] = useState(() => {
+    const element = document.createElement("div");
+    element.className = "editor-retained-host";
+    return element;
+  });
   const placeholder = useRef<HTMLDivElement>(null);
   const owner = useRef<HTMLFormElement | null>(null);
   useLayoutEffect(() => {
@@ -34,9 +53,15 @@ export function RetainedEditorHost({ target, children, overlayOwner: requestedOv
     }
     return () => {
       observer.disconnect();
-      for (const element of assigned) if (element.getAttribute("form") === owner.current?.id) element.removeAttribute("form");
+      for (const element of assigned)
+        if (element.getAttribute("form") === owner.current?.id) element.removeAttribute("form");
     };
   }, [associateForm, host, target]);
   useLayoutEffect(() => () => host.remove(), [host]);
-  return <><div className="editor-retained-host-origin" ref={placeholder} />{createPortal(<EditorOverlayOwner.Provider value={overlayOwner}>{children}</EditorOverlayOwner.Provider>, host)}</>;
+  return (
+    <>
+      <div className="editor-retained-host-origin" ref={placeholder} />
+      {createPortal(<EditorOverlayOwner.Provider value={overlayOwner}>{children}</EditorOverlayOwner.Provider>, host)}
+    </>
+  );
 }

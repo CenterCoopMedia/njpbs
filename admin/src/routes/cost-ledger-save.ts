@@ -36,15 +36,11 @@ export interface CostSaveOperation {
 
 function text(value: string, max: number, label: string, required = false) {
   if (value.trim().length > max || (required && !value.trim()))
-    throw new Error(
-      `${label} ${required && !value.trim() ? "is required" : "is too long"}.`,
-    );
+    throw new Error(`${label} ${required && !value.trim() ? "is required" : "is too long"}.`);
 }
 export function validateCostRequest(request: CostLedgerMutation) {
   if (new TextEncoder().encode(JSON.stringify(request)).byteLength > 16 * 1024)
-    throw new Error(
-      "A cost request exceeds the server 16 KiB limit. No changes were sent.",
-    );
+    throw new Error("A cost request exceeds the server 16 KiB limit. No changes were sent.");
   const id =
     request.action === "saveLine"
       ? request.line.id
@@ -61,8 +57,7 @@ export function validateCostRequest(request: CostLedgerMutation) {
   if (request.action === "savePeriodAmount") {
     if (
       request.amountCents !== null &&
-      (!Number.isSafeInteger(request.amountCents) ||
-        Math.abs(request.amountCents) > MAX_CENTS)
+      (!Number.isSafeInteger(request.amountCents) || Math.abs(request.amountCents) > MAX_CENTS)
     )
       throw new Error("Enter a dollar amount with at most two decimal places.");
   } else if (request.action === "saveLine") {
@@ -78,13 +73,9 @@ export function validateCostRequest(request: CostLedgerMutation) {
     if (
       !["monthly", "annual"].includes(line.cadence) ||
       typeof line.enabled !== "boolean" ||
-      (line.amountCents !== null &&
-        (!Number.isSafeInteger(line.amountCents) ||
-          Math.abs(line.amountCents) > MAX_CENTS))
+      (line.amountCents !== null && (!Number.isSafeInteger(line.amountCents) || Math.abs(line.amountCents) > MAX_CENTS))
     )
-      throw new Error(
-        "The saved standing line is invalid. Reload before saving.",
-      );
+      throw new Error("The saved standing line is invalid. Reload before saving.");
   } else if (request.action === "saveComparison") {
     const row = request.comparison;
     text(row.vendor, 80, "Reference vendor", true);
@@ -92,13 +83,10 @@ export function validateCostRequest(request: CostLedgerMutation) {
     text(row.priceLabel, 200, "Price label", true);
     text(row.rangeNote, 800, "Range note");
     text(row.notes, 500, "Reference notes");
-    if (!["published", "quote-required"].includes(row.status))
-      throw new Error("Choose a recognized reference status.");
+    if (!["published", "quote-required"].includes(row.status)) throw new Error("Choose a recognized reference status.");
     if (
       [row.monthlyCents, row.annualCents].some(
-        (value) =>
-          value !== null &&
-          (!Number.isSafeInteger(value) || value < 0 || value > MAX_CENTS),
+        (value) => value !== null && (!Number.isSafeInteger(value) || value < 0 || value > MAX_CENTS),
       )
     )
       throw new Error("Reference amounts must be blank or non-negative cents.");
@@ -125,15 +113,9 @@ export function captureCostOperations(
   only?: string,
   conflicts: ReadonlySet<string> = new Set(),
 ): CostSaveOperation[] {
-  if (!view.canEdit)
-    throw new Error("The server does not permit edits to this ledger.");
+  if (!view.canEdit) throw new Error("The server does not permit edits to this ledger.");
   const result: CostSaveOperation[] = [];
-  const add = (
-    key: string,
-    label: string,
-    changed: boolean,
-    request: () => CostLedgerMutation,
-  ) => {
+  const add = (key: string, label: string, changed: boolean, request: () => CostLedgerMutation) => {
     if (only ? key !== only : !changed) return;
     try {
       const payload = request();
@@ -145,59 +127,36 @@ export function captureCostOperations(
         request: structuredClone(payload),
       });
     } catch (error) {
-      const detail =
-        error instanceof Error
-          ? error.message
-          : "This draft could not be validated.";
-      const ValidationError =
-        error instanceof HardwareConflictError ? HardwareConflictError : Error;
+      const detail = error instanceof Error ? error.message : "This draft could not be validated.";
+      const ValidationError = error instanceof HardwareConflictError ? HardwareConflictError : Error;
       throw new ValidationError(`${label}: ${detail}`);
     }
   };
   for (const line of view.lines) {
     const value = drafts.amounts[line.id] ?? moneyInput(line.monthlyCents);
-    add(
-      `amount-${line.id}`,
-      `${line.label} · ${view.period} amount`,
-      value !== moneyInput(line.monthlyCents),
-      () => {
-        if (
-          view.periodStatus !== "open" ||
-          line.state === "inactive" ||
-          line.state === "absent"
-        )
-          throw new Error(
-            `${line.label} has no editable amount in this month.`,
-          );
-        const amount = centsFromInput(value);
-        if (amount === undefined)
-          throw new Error(
-            "Enter a dollar amount with at most two decimal places.",
-          );
-        return {
-          action: "savePeriodAmount",
-          lineId: line.id,
-          period: view.period,
-          amountCents: amount,
-        };
-      },
-    );
+    add(`amount-${line.id}`, `${line.label} · ${view.period} amount`, value !== moneyInput(line.monthlyCents), () => {
+      if (view.periodStatus !== "open" || line.state === "inactive" || line.state === "absent")
+        throw new Error(`${line.label} has no editable amount in this month.`);
+      const amount = centsFromInput(value);
+      if (amount === undefined) throw new Error("Enter a dollar amount with at most two decimal places.");
+      return {
+        action: "savePeriodAmount",
+        lineId: line.id,
+        period: view.period,
+        amountCents: amount,
+      };
+    });
     const draft = drafts.lines[line.id] ?? lineDraft(line);
-    add(
-      `line-${line.id}`,
-      `${line.label} · standing fields`,
-      !sameDraft(draft, lineDraft(line)),
-      () => ({
-        action: "saveLine",
-        line: {
-          ...draft,
-          id: line.id,
-          label: line.label,
-          cadence: line.cadence,
-          amountCents: line.standingCents,
-        },
-      }),
-    );
+    add(`line-${line.id}`, `${line.label} · standing fields`, !sameDraft(draft, lineDraft(line)), () => ({
+      action: "saveLine",
+      line: {
+        ...draft,
+        id: line.id,
+        label: line.label,
+        cadence: line.cadence,
+        amountCents: line.standingCents,
+      },
+    }));
   }
   add(
     "hardware",
@@ -212,13 +171,8 @@ export function captureCostOperations(
     () => {
       const machines = drafts.hardware.map(parseHardwareDraft);
       const invalidIndex = machines.findIndex((row) => row === null);
-      if (invalidIndex >= 0)
-        throw new Error(hardwareDraftParseError(drafts.hardware[invalidIndex]));
-      const conflict = hardwareConflictError(
-        machines as HardwareMachine[],
-        view.hardware.machines,
-        conflicts,
-      );
+      if (invalidIndex >= 0) throw new Error(hardwareDraftParseError(drafts.hardware[invalidIndex]));
+      const conflict = hardwareConflictError(machines as HardwareMachine[], view.hardware.machines, conflicts);
       if (conflict) throw new HardwareConflictError(conflict);
       return {
         action: "saveHardware",
@@ -228,30 +182,17 @@ export function captureCostOperations(
   );
   for (const row of view.comparisons) {
     const draft = drafts.comparisons[row.id] ?? comparisonDraft(row);
-    add(
-      `comparison-${row.id}`,
-      `${row.product} · reference`,
-      !sameDraft(draft, comparisonDraft(row)),
-      () => {
-        const { monthlyAmount, annualAmount, ...comparison } = draft;
-        const monthlyCents =
-            draft.status === "quote-required"
-              ? null
-              : centsFromInput(monthlyAmount),
-          annualCents =
-            draft.status === "quote-required"
-              ? null
-              : centsFromInput(annualAmount);
-        if (monthlyCents === undefined || annualCents === undefined)
-          throw new Error(
-            "Enter comparison amounts with no more than two decimal places.",
-          );
-        return {
-          action: "saveComparison",
-          comparison: { ...comparison, monthlyCents, annualCents },
-        };
-      },
-    );
+    add(`comparison-${row.id}`, `${row.product} · reference`, !sameDraft(draft, comparisonDraft(row)), () => {
+      const { monthlyAmount, annualAmount, ...comparison } = draft;
+      const monthlyCents = draft.status === "quote-required" ? null : centsFromInput(monthlyAmount),
+        annualCents = draft.status === "quote-required" ? null : centsFromInput(annualAmount);
+      if (monthlyCents === undefined || annualCents === undefined)
+        throw new Error("Enter comparison amounts with no more than two decimal places.");
+      return {
+        action: "saveComparison",
+        comparison: { ...comparison, monthlyCents, annualCents },
+      };
+    });
   }
   return result;
 }
@@ -261,18 +202,13 @@ export function mergeLatestHardware(
   latest: CostLedgerView,
 ): CostSaveOperation {
   if (operation.request.action !== "saveHardware") return operation;
-  if (!latest.canEdit)
-    throw new Error("The server no longer permits hardware edits.");
+  if (!latest.canEdit) throw new Error("The server no longer permits hardware edits.");
   const edited = operation.request.hardware.machines;
   const machines = latest.hardware.machines.map((machine) => {
-    const prior = baseline.hardware.machines.find(
-        (row) => row.id === machine.id,
-      ),
+    const prior = baseline.hardware.machines.find((row) => row.id === machine.id),
       draft = edited.find((row) => row.id === machine.id);
     if (!prior || !draft)
-      throw new HardwareConflictError(
-        "The hardware fleet changed. Reload and reconcile before saving.",
-      );
+      throw new HardwareConflictError("The hardware fleet changed. Reload and reconcile before saving.");
     const merged = { ...machine };
     for (const field of [
       "purchaseCents",
@@ -298,11 +234,8 @@ export function mergeLatestHardware(
   validateCostRequest(request);
   return { ...operation, request };
 }
-export function closeBlock(
-  result: unknown,
-): { reason: string; lineIds: string[] } | null {
-  if (!result || typeof result !== "object" || !("blocked" in result))
-    return null;
+export function closeBlock(result: unknown): { reason: string; lineIds: string[] } | null {
+  if (!result || typeof result !== "object" || !("blocked" in result)) return null;
   const blocked = result.blocked;
   if (
     !blocked ||

@@ -55,20 +55,12 @@ export function BlockEditorFeedback({
     away (#1035).
   */}
       {removalMessage !== undefined ? (
-        <InlineMessage
-          className="block-editor-removal-notice"
-          tone="info"
-          role="status"
-        >
+        <InlineMessage className="block-editor-removal-notice" tone="info" role="status">
           <span>{removalMessage}</span>
           <Button ref={undoNoticeRef} onClick={onUndoRemoval}>
             Undo removal
           </Button>
-          <Button
-            variant="ghost"
-            aria-label="Dismiss removal notice"
-            onClick={onDismissRemoval}
-          >
+          <Button variant="ghost" aria-label="Dismiss removal notice" onClick={onDismissRemoval}>
             Dismiss
           </Button>
         </InlineMessage>
@@ -108,17 +100,19 @@ export function BlockEditorFeedback({
           // fault; the role is about when it is spoken, not how it looks.
           role="alert"
           title={
-            conflictCopy?.title ?? (allowConflictOverwrite || hasHomeComposition
+            conflictCopy?.title ??
+            (allowConflictOverwrite || hasHomeComposition
               ? "Someone else saved this page while you were editing it"
               : "This page was created while you were editing it")
           }
         >
           <span>
-            {conflictCopy?.message ?? (hasHomeComposition
-              ? "Your changes are still here and have not been saved. Reload to review the latest version before applying your edits again."
-              : allowConflictOverwrite
-              ? "Your changes are still here and have not been saved. Saving now would overwrite their work."
-              : "Your changes are still here and have not been saved. Reload the page to review the version that was created.")}
+            {conflictCopy?.message ??
+              (hasHomeComposition
+                ? "Your changes are still here and have not been saved. Reload to review the latest version before applying your edits again."
+                : allowConflictOverwrite
+                  ? "Your changes are still here and have not been saved. Saving now would overwrite their work."
+                  : "Your changes are still here and have not been saved. Reload the page to review the version that was created.")}
           </span>
           <Toolbar>
             {onReload ? (
@@ -160,37 +154,31 @@ export function BlockEditorFeedback({
         // Keep the polite progress update outside the assertive conflict alert. The alert
         // has already explained why the first save stopped; placing this status inside it
         // can make assistive technology repeat the whole warning when the overwrite starts.
-        <span
-          aria-atomic="true"
-          className="block-editor-save-status sr-only"
-          role="status"
-        >
+        <span aria-atomic="true" className="block-editor-save-status sr-only" role="status">
           Saving…
         </span>
       ) : null}
 
       {/* One slot for what went wrong with this attempt, so the order here is a priority. */}
-      {saveWarnings.length ? <InlineMessage tone="warning" title="Record card warning">
-        {saveWarnings.map(warning => <p key={warning}>{warning}</p>)}
-      </InlineMessage> : null}
+      {saveWarnings.length ? (
+        <InlineMessage tone="warning" title="Record card warning">
+          {saveWarnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </InlineMessage>
+      ) : null}
       {structuralError ? (
         <InlineMessage className="block-editor-error" tone="error">
           <span className="error-text">{structuralError}</span>
         </InlineMessage>
       ) : saveError ? (
-        <InlineMessage
-          className="block-editor-error"
-          tone="error"
-          title="Save failed"
-        >
+        <InlineMessage className="block-editor-error" tone="error" title="Save failed">
           <span className="error-text">{saveError}</span>
         </InlineMessage>
       ) : hasBlockErrors ? (
         <InlineMessage className="block-editor-error" tone="error">
           <span className="error-text">
-            {conflict
-              ? "Fix the highlighted blocks before overwriting."
-              : "Fix the highlighted blocks before saving."}
+            {conflict ? "Fix the highlighted blocks before overwriting." : "Fix the highlighted blocks before saving."}
           </span>{" "}
           {/* The first invalid block takes focus; the count names the remaining work. */}
           <span className="block-editor-error-count">

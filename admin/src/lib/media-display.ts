@@ -35,8 +35,9 @@ export interface VideoMediaDisplayPreferences {
   pageSize: VideoMediaPageSize;
 }
 
-export type MediaDisplayPreferencesFor<Surface extends MediaDisplaySurface> =
-  Surface extends "video" ? VideoMediaDisplayPreferences : MediaDisplayPreferences;
+export type MediaDisplayPreferencesFor<Surface extends MediaDisplaySurface> = Surface extends "video"
+  ? VideoMediaDisplayPreferences
+  : MediaDisplayPreferences;
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -48,8 +49,23 @@ export function mediaDisplayStorageKey(surface: MediaDisplaySurface): string {
 
 export const MEDIA_DISPLAY_STORAGE_KEY = mediaDisplayStorageKey("images");
 export const VIDEO_MEDIA_DISPLAY_STORAGE_KEY = mediaDisplayStorageKey("video");
-export const MEDIA_CARD_FIELD_ORDER: readonly MediaCardField[] = ["type", "category", "size", "dimensions", "updated", "tags"];
-export const VIDEO_MEDIA_CARD_FIELD_ORDER: readonly VideoMediaCardField[] = ["type", "size", "duration", "rights", "updated", "tags", "uploader"];
+export const MEDIA_CARD_FIELD_ORDER: readonly MediaCardField[] = [
+  "type",
+  "category",
+  "size",
+  "dimensions",
+  "updated",
+  "tags",
+];
+export const VIDEO_MEDIA_CARD_FIELD_ORDER: readonly VideoMediaCardField[] = [
+  "type",
+  "size",
+  "duration",
+  "rights",
+  "updated",
+  "tags",
+  "uploader",
+];
 
 // The default card meta line: type, size, dimensions and a tag count.
 export const DEFAULT_MEDIA_DISPLAY: MediaDisplayPreferences = Object.freeze({
@@ -63,14 +79,26 @@ export const DEFAULT_VIDEO_MEDIA_DISPLAY: VideoMediaDisplayPreferences = Object.
   layout: "grid",
   thumbnail: "m",
   density: "app",
-  fields: Object.freeze({ type: true, size: true, duration: true, rights: true, updated: false, tags: true, uploader: false }),
+  fields: Object.freeze({
+    type: true,
+    size: true,
+    duration: true,
+    rights: true,
+    updated: false,
+    tags: true,
+    uploader: false,
+  }),
   pageSize: 24,
 }) as VideoMediaDisplayPreferences;
 
 const LAYOUTS = new Set<MediaLayout>(["grid", "list"]);
 const THUMBNAILS = new Set<MediaThumbnailSize>(["s", "m", "l"]);
 const DENSITIES = new Set<MediaDensity>(["app", "compact", "comfortable", "loose"]);
-const THUMBNAIL_TOKENS: Record<MediaThumbnailSize, string> = { s: "var(--cms-thumb-sm)", m: "var(--cms-thumb-md)", l: "var(--cms-thumb-lg)" };
+const THUMBNAIL_TOKENS: Record<MediaThumbnailSize, string> = {
+  s: "var(--cms-thumb-sm)",
+  m: "var(--cms-thumb-md)",
+  l: "var(--cms-thumb-lg)",
+};
 
 export function thumbnailToken(size: MediaThumbnailSize): string {
   return THUMBNAIL_TOKENS[size];
@@ -105,13 +133,17 @@ export function readMediaDisplay<Surface extends MediaDisplaySurface>(
   }
   const preferences = {
     layout: LAYOUTS.has(stored.layout as MediaLayout) ? (stored.layout as MediaLayout) : DEFAULT_MEDIA_DISPLAY.layout,
-    thumbnail: THUMBNAILS.has(stored.thumbnail as MediaThumbnailSize) ? (stored.thumbnail as MediaThumbnailSize) : DEFAULT_MEDIA_DISPLAY.thumbnail,
-    density: DENSITIES.has(stored.density as MediaDensity) ? (stored.density as MediaDensity) : DEFAULT_MEDIA_DISPLAY.density,
+    thumbnail: THUMBNAILS.has(stored.thumbnail as MediaThumbnailSize)
+      ? (stored.thumbnail as MediaThumbnailSize)
+      : DEFAULT_MEDIA_DISPLAY.thumbnail,
+    density: DENSITIES.has(stored.density as MediaDensity)
+      ? (stored.density as MediaDensity)
+      : DEFAULT_MEDIA_DISPLAY.density,
     fields,
   };
-  return (surface === "video"
-    ? { ...preferences, pageSize: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize }
-    : preferences) as MediaDisplayPreferencesFor<Surface>;
+  return (
+    surface === "video" ? { ...preferences, pageSize: DEFAULT_VIDEO_MEDIA_DISPLAY.pageSize } : preferences
+  ) as MediaDisplayPreferencesFor<Surface>;
 }
 
 export function writeMediaDisplay<Surface extends MediaDisplaySurface>(
@@ -163,7 +195,9 @@ export function mediaCardFactEntries(
     updated: formatMediaUpdated(asset.updatedAt),
     tags: asset.tags.length === 0 ? null : `${asset.tags.length} ${asset.tags.length === 1 ? "tag" : "tags"}`,
   };
-  return MEDIA_CARD_FIELD_ORDER.flatMap((field) => (fields[field] && facts[field] ? [{ field, text: facts[field] as string }] : []));
+  return MEDIA_CARD_FIELD_ORDER.flatMap((field) =>
+    fields[field] && facts[field] ? [{ field, text: facts[field] as string }] : [],
+  );
 }
 
 /** The card's meta facts for the visible fields, in one fixed order. */

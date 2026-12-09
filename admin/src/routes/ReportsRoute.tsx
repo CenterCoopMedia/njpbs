@@ -39,8 +39,9 @@ import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { ReportProgressSteps } from "../components/ReportProgressSteps";
 import { ReportNudge, type ReportNudgeActionState } from "../components/ReportNudge";
 import { CloseReportForm, type CloseReportAction } from "../components/CloseReportForm";
-const BoardwalkUsageRoute = lazyPage(() => import("./BoardwalkUsageRoute")
-  .then(module => ({ default: module.BoardwalkUsageRoute })));
+const BoardwalkUsageRoute = lazyPage(() =>
+  import("./BoardwalkUsageRoute").then((module) => ({ default: module.BoardwalkUsageRoute })),
+);
 
 const STATUS_LABELS: Record<BugReportStatus, string> = {
   open: "Open",
@@ -65,13 +66,18 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
   timeStyle: "short",
 });
 const SHORT_DATE_FORMAT = new Intl.DateTimeFormat("en-US", {
-  month: "short", day: "numeric", year: "numeric",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
 });
 const SHORT_TIME_FORMAT = new Intl.DateTimeFormat("en-US", { timeStyle: "short" });
 const BUG_REPORT_ID = /^br_[0-9a-f]{32}$/;
 const GITHUB_ISSUE_NUMBER = /^[1-9][0-9]{0,9}$/;
 
-function acceptNudge<T extends { id: string; nudge?: BugReportNudge; shared?: boolean }>(entry: T, cache: Map<string, BugReportNudge>): T {
+function acceptNudge<T extends { id: string; nudge?: BugReportNudge; shared?: boolean }>(
+  entry: T,
+  cache: Map<string, BugReportNudge>,
+): T {
   if (entry.shared || !entry.nudge) return entry;
   const known = cache.get(entry.id);
   if (known && known.version > entry.nudge.version) return { ...entry, nudge: known };
@@ -108,7 +114,8 @@ function statusTone(status: BugReportStatus) {
 }
 
 function progressTone(progress: BugReportProgress) {
-  if (["needs_attention", "checks_failed", "changes_requested", "blocked"].includes(progress.phase)) return "failed" as const;
+  if (["needs_attention", "checks_failed", "changes_requested", "blocked"].includes(progress.phase))
+    return "failed" as const;
   if (progress.phase === "resolved") return "success" as const;
   if (["dismissed", "closed"].includes(progress.phase)) return "cancelled" as const;
   if (progress.phase === "in_progress") return "publishing" as const;
@@ -145,12 +152,15 @@ function addressedGithubNumber(pathname: string): number | null {
 
 function safeReturnPath(report: BugReportRecord): string | null {
   const path = report.route?.path;
-  return typeof path === "string" && path.startsWith("/") && !path.startsWith("//")
-    ? path
-    : null;
+  return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") ? path : null;
 }
 
-function ReportRows({ reports, selectedId, onNudge, nudgeActions }: {
+function ReportRows({
+  reports,
+  selectedId,
+  onNudge,
+  nudgeActions,
+}: {
   reports: BugReportSummary[];
   selectedId: string | null;
   onNudge?: (reportId: string) => Promise<void>;
@@ -183,9 +193,25 @@ function ReportRows({ reports, selectedId, onNudge, nudgeActions }: {
                   <span className="report-row-id">{report.id}</span>
                 </Link>
               </td>
-              <td data-label="Severity">{report.severity === "work_impaired" ? "Work impaired" : report.severity[0].toUpperCase() + report.severity.slice(1)}</td>
-              <td data-label="Status"><StatusBadge tone={report.progress ? progressTone(report.progress) : statusTone(report.status)}>{report.progress?.label ?? STATUS_LABELS[report.status]}</StatusBadge>{report.progress ? <ReportProgressSteps progress={report.progress} /> : null}
-                {onNudge && report.nudge ? <ReportNudge state={report.nudge} label={report.tryingToDo || report.id} action={nudgeActions[report.id]} onNudge={() => onNudge(report.id)} /> : null}</td>
+              <td data-label="Severity">
+                {report.severity === "work_impaired"
+                  ? "Work impaired"
+                  : report.severity[0].toUpperCase() + report.severity.slice(1)}
+              </td>
+              <td data-label="Status">
+                <StatusBadge tone={report.progress ? progressTone(report.progress) : statusTone(report.status)}>
+                  {report.progress?.label ?? STATUS_LABELS[report.status]}
+                </StatusBadge>
+                {report.progress ? <ReportProgressSteps progress={report.progress} /> : null}
+                {onNudge && report.nudge ? (
+                  <ReportNudge
+                    state={report.nudge}
+                    label={report.tryingToDo || report.id}
+                    action={nudgeActions[report.id]}
+                    onNudge={() => onNudge(report.id)}
+                  />
+                ) : null}
+              </td>
               <td data-label="Created">{dateLabel(report.createdAt)}</td>
             </tr>
           ))}
@@ -195,10 +221,7 @@ function ReportRows({ reports, selectedId, onNudge, nudgeActions }: {
   );
 }
 
-function IssueRows({ issues, selectedNumber }: {
-  issues: GithubIssueSummary[];
-  selectedNumber: number | null;
-}) {
+function IssueRows({ issues, selectedNumber }: { issues: GithubIssueSummary[]; selectedNumber: number | null }) {
   if (issues.length === 0) {
     return <EmptyState title="No issues" description="No GitHub issues match this view." />;
   }
@@ -214,10 +237,7 @@ function IssueRows({ issues, selectedNumber }: {
         </thead>
         <tbody>
           {issues.map((issue) => (
-            <tr
-              data-selected={selectedNumber === issue.number ? "true" : "false"}
-              key={issue.number}
-            >
+            <tr data-selected={selectedNumber === issue.number ? "true" : "false"} key={issue.number}>
               <td data-label="Issue">
                 <Link to={reportsPath(String(issue.number))}>
                   <strong>{issue.title}</strong>
@@ -227,7 +247,9 @@ function IssueRows({ issues, selectedNumber }: {
               <td data-label="Status">
                 <StatusBadge tone={issueTone(issue.state)}>{issue.state === "closed" ? "Closed" : "Open"}</StatusBadge>
               </td>
-              <td data-label="Updated"><CompactTimestamp value={issue.updatedAt} /></td>
+              <td data-label="Updated">
+                <CompactTimestamp value={issue.updatedAt} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -240,29 +262,107 @@ function Facts({ report }: { report: BugReportRecord }) {
   const native = report.environment.native;
   return (
     <dl className="report-facts">
-      <div><dt>Reporter</dt><dd>{report.reporter.email ?? report.reporter.uid} ({report.reporter.role})</dd></div>
-      <div><dt>Area</dt><dd>{AREA_LABELS[report.area] ?? report.area}</dd></div>
-      <div><dt>Created</dt><dd>{dateLabel(report.createdAt)}</dd></div>
-      {native ? <>
-        <div><dt>Source</dt><dd>Premiere native panel ({native.mode})</dd></div>
-        <div><dt>Panel view</dt><dd>{native.view}</dd></div>
-        <div><dt>Plugin</dt><dd>{native.pluginVersion}</dd></div>
-        <div><dt>Premiere</dt><dd>{native.premiereVersion}</dd></div>
-        <div><dt>UXP</dt><dd>{native.uxpVersion}</dd></div>
-        <div><dt>System</dt><dd>{native.platform}</dd></div>
-        {native.pluginRevision ? <div><dt>Plugin revision (client-reported)</dt><dd><code>{native.pluginRevision.slice(0, 12)}</code></dd></div> : null}
-        {report.automatic ? <>
-          <div><dt>Occurrences</dt><dd>{report.automatic.repeatCount} in this 15-minute incident</dd></div>
-          <div><dt>Last seen</dt><dd>{dateLabel(report.automatic.lastSeenAt)}</dd></div>
-        </> : null}
-      </> : <div><dt>Route</dt><dd><code>{report.route?.path}</code></dd></div>}
-      {report.category ? <div><dt>Category</dt><dd>{report.category === "bug" ? "Bug or error" : report.category === "suggestion" ? "Suggestion" : "Question"}</dd></div> : null}
-      <div><dt>{native ? "Admin build" : "Build"}</dt><dd><code>{report.environment.buildRevision.slice(0, 12)}</code></dd></div>
-      {!native ? <>
-        <div><dt>Browser</dt><dd>{report.environment.browser}</dd></div>
-        <div><dt>System</dt><dd>{report.environment.operatingSystem}</dd></div>
-        <div><dt>Viewport</dt><dd>{report.environment.viewport?.width} × {report.environment.viewport?.height}</dd></div>
-      </> : null}
+      <div>
+        <dt>Reporter</dt>
+        <dd>
+          {report.reporter.email ?? report.reporter.uid} ({report.reporter.role})
+        </dd>
+      </div>
+      <div>
+        <dt>Area</dt>
+        <dd>{AREA_LABELS[report.area] ?? report.area}</dd>
+      </div>
+      <div>
+        <dt>Created</dt>
+        <dd>{dateLabel(report.createdAt)}</dd>
+      </div>
+      {native ? (
+        <>
+          <div>
+            <dt>Source</dt>
+            <dd>Premiere native panel ({native.mode})</dd>
+          </div>
+          <div>
+            <dt>Panel view</dt>
+            <dd>{native.view}</dd>
+          </div>
+          <div>
+            <dt>Plugin</dt>
+            <dd>{native.pluginVersion}</dd>
+          </div>
+          <div>
+            <dt>Premiere</dt>
+            <dd>{native.premiereVersion}</dd>
+          </div>
+          <div>
+            <dt>UXP</dt>
+            <dd>{native.uxpVersion}</dd>
+          </div>
+          <div>
+            <dt>System</dt>
+            <dd>{native.platform}</dd>
+          </div>
+          {native.pluginRevision ? (
+            <div>
+              <dt>Plugin revision (client-reported)</dt>
+              <dd>
+                <code>{native.pluginRevision.slice(0, 12)}</code>
+              </dd>
+            </div>
+          ) : null}
+          {report.automatic ? (
+            <>
+              <div>
+                <dt>Occurrences</dt>
+                <dd>{report.automatic.repeatCount} in this 15-minute incident</dd>
+              </div>
+              <div>
+                <dt>Last seen</dt>
+                <dd>{dateLabel(report.automatic.lastSeenAt)}</dd>
+              </div>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <div>
+          <dt>Route</dt>
+          <dd>
+            <code>{report.route?.path}</code>
+          </dd>
+        </div>
+      )}
+      {report.category ? (
+        <div>
+          <dt>Category</dt>
+          <dd>
+            {report.category === "bug" ? "Bug or error" : report.category === "suggestion" ? "Suggestion" : "Question"}
+          </dd>
+        </div>
+      ) : null}
+      <div>
+        <dt>{native ? "Admin build" : "Build"}</dt>
+        <dd>
+          <code>{report.environment.buildRevision.slice(0, 12)}</code>
+        </dd>
+      </div>
+      {!native ? (
+        <>
+          <div>
+            <dt>Browser</dt>
+            <dd>{report.environment.browser}</dd>
+          </div>
+          <div>
+            <dt>System</dt>
+            <dd>{report.environment.operatingSystem}</dd>
+          </div>
+          <div>
+            <dt>Viewport</dt>
+            <dd>
+              {report.environment.viewport?.width} × {report.environment.viewport?.height}
+            </dd>
+          </div>
+        </>
+      ) : null}
     </dl>
   );
 }
@@ -270,11 +370,34 @@ function Facts({ report }: { report: BugReportRecord }) {
 function ReportText({ report }: { report: BugReportRecord }) {
   return (
     <div className="report-provided-text">
-      {report.tryingToDo && report.tryingToDo !== report.happened ? <section><h3>Trying to do</h3><p>{report.tryingToDo}</p></section> : null}
-      <section><h3>What happened</h3><p>{report.happened}</p></section>
-      {report.expected ? <section><h3>Expected result</h3><p>{report.expected}</p></section> : null}
-      {report.steps ? <section><h3>Steps</h3><p>{report.steps}</p></section> : null}
-      {report.workaround ? <section><h3>Workaround tried</h3><p>{report.workaround}</p></section> : null}
+      {report.tryingToDo && report.tryingToDo !== report.happened ? (
+        <section>
+          <h3>Trying to do</h3>
+          <p>{report.tryingToDo}</p>
+        </section>
+      ) : null}
+      <section>
+        <h3>What happened</h3>
+        <p>{report.happened}</p>
+      </section>
+      {report.expected ? (
+        <section>
+          <h3>Expected result</h3>
+          <p>{report.expected}</p>
+        </section>
+      ) : null}
+      {report.steps ? (
+        <section>
+          <h3>Steps</h3>
+          <p>{report.steps}</p>
+        </section>
+      ) : null}
+      {report.workaround ? (
+        <section>
+          <h3>Workaround tried</h3>
+          <p>{report.workaround}</p>
+        </section>
+      ) : null}
       {report.environment.diagnostics ? (
         <details className="report-browser-details">
           <summary>Browser and request details</summary>
@@ -284,11 +407,15 @@ function ReportText({ report }: { report: BugReportRecord }) {
       {(report.consoleLogs ?? []).length ? (
         <section>
           <h3>Console messages</h3>
-          <ul>{report.consoleLogs?.map((entry, index) => (
-            <li key={`${entry.timestamp}-${index}`}>
-              <code className="report-console-message">[{entry.level}] {entry.message}</code>
-            </li>
-          ))}</ul>
+          <ul>
+            {report.consoleLogs?.map((entry, index) => (
+              <li key={`${entry.timestamp}-${index}`}>
+                <code className="report-console-message">
+                  [{entry.level}] {entry.message}
+                </code>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
     </div>
@@ -300,13 +427,50 @@ function ResolutionView({ resolution }: { resolution: BugReportResolution }) {
     <div className="report-resolution-view">
       <h3>Approved resolution record</h3>
       <dl>
-        <div><dt>Immediate safe action</dt><dd>{resolution.immediateSafeAction}</dd></div>
-        <div><dt>Likely cause ({resolution.likelyCause.certainty})</dt><dd>{resolution.likelyCause.summary}</dd></div>
-        <div><dt>Recommended resolution</dt><dd><ol>{resolution.recommendedResolution.map((step) => <li key={step}>{step}</li>)}</ol></dd></div>
-        <div><dt>Verification</dt><dd>{resolution.verification}</dd></div>
-        <div><dt>Fallback or rollback</dt><dd>{resolution.fallback}</dd></div>
-        <div><dt>Needs admin input</dt><dd>{resolution.needsAdminInput}</dd></div>
-        <div><dt>Missing evidence</dt><dd>{resolution.missingEvidence.length ? <ul>{resolution.missingEvidence.map((item) => <li key={item}>{item}</li>)}</ul> : "None"}</dd></div>
+        <div>
+          <dt>Immediate safe action</dt>
+          <dd>{resolution.immediateSafeAction}</dd>
+        </div>
+        <div>
+          <dt>Likely cause ({resolution.likelyCause.certainty})</dt>
+          <dd>{resolution.likelyCause.summary}</dd>
+        </div>
+        <div>
+          <dt>Recommended resolution</dt>
+          <dd>
+            <ol>
+              {resolution.recommendedResolution.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </dd>
+        </div>
+        <div>
+          <dt>Verification</dt>
+          <dd>{resolution.verification}</dd>
+        </div>
+        <div>
+          <dt>Fallback or rollback</dt>
+          <dd>{resolution.fallback}</dd>
+        </div>
+        <div>
+          <dt>Needs admin input</dt>
+          <dd>{resolution.needsAdminInput}</dd>
+        </div>
+        <div>
+          <dt>Missing evidence</dt>
+          <dd>
+            {resolution.missingEvidence.length ? (
+              <ul>
+                {resolution.missingEvidence.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            ) : (
+              "None"
+            )}
+          </dd>
+        </div>
       </dl>
     </div>
   );
@@ -318,15 +482,40 @@ function WorkProgress({ progress, status }: { progress: BugReportProgress; statu
     <section aria-labelledby="report-progress-title">
       <h3 id="report-progress-title">Work progress</h3>
       <ReportProgressSteps progress={progress} />
-      <p role="status"><strong>{progress.label}</strong></p>
+      <p role="status">
+        <strong>{progress.label}</strong>
+      </p>
       <p>{progress.detail}</p>
       <p>Report status: {STATUS_LABELS[status]}</p>
-      {outdated ? <InlineMessage tone="warning">Engineering updates are {progress.syncState === "unavailable" ? "unavailable" : "out of date"}. This is the last known progress.</InlineMessage> : null}
+      {outdated ? (
+        <InlineMessage tone="warning">
+          Engineering updates are {progress.syncState === "unavailable" ? "unavailable" : "out of date"}. This is the
+          last known progress.
+        </InlineMessage>
+      ) : null}
       {progress.lastSyncedAt ? <p>Engineering last checked: {dateLabel(progress.lastSyncedAt)}</p> : null}
       {progress.issues.length || progress.pullRequests.length ? (
         <ul aria-label="Linked engineering work">
-          {progress.issues.map((item) => <li key={`issue-${item.number}`}>Issue #{item.number}: {item.state === "unavailable" ? "Status unavailable" : item.state === "closed" ? "Closed" : "Open"}</li>)}
-          {progress.pullRequests.map((item) => <li key={`pull-${item.number}`}>Proposed fix #{item.number}: {item.state === "unavailable" ? "Status unavailable" : item.merged ? "Merged" : item.state === "closed" ? "Closed without merging" : item.draft ? "Draft in review" : "In review"}</li>)}
+          {progress.issues.map((item) => (
+            <li key={`issue-${item.number}`}>
+              Issue #{item.number}:{" "}
+              {item.state === "unavailable" ? "Status unavailable" : item.state === "closed" ? "Closed" : "Open"}
+            </li>
+          ))}
+          {progress.pullRequests.map((item) => (
+            <li key={`pull-${item.number}`}>
+              Proposed fix #{item.number}:{" "}
+              {item.state === "unavailable"
+                ? "Status unavailable"
+                : item.merged
+                  ? "Merged"
+                  : item.state === "closed"
+                    ? "Closed without merging"
+                    : item.draft
+                      ? "Draft in review"
+                      : "In review"}
+            </li>
+          ))}
         </ul>
       ) : null}
     </section>
@@ -340,7 +529,11 @@ const EMAIL_EVENT_LABELS: Record<string, string> = {
   report_resolution_updated: "Resolution update",
 };
 
-function FailedReportEmails({ emails, version, onResend }: {
+function FailedReportEmails({
+  emails,
+  version,
+  onResend,
+}: {
   emails: BugReportFailedEmail[];
   version: number;
   onResend: (emailId: string, baseVersion: number) => Promise<void>;
@@ -369,7 +562,11 @@ function FailedReportEmails({ emails, version, onResend }: {
   return (
     <section aria-labelledby="report-failed-emails-title">
       <h3 id="report-failed-emails-title">Reporter emails to check</h3>
-      {notice ? <p className="field-hint" ref={noticeRef} role="status" tabIndex={-1}>{notice}</p> : null}
+      {notice ? (
+        <p className="field-hint" ref={noticeRef} role="status" tabIndex={-1}>
+          {notice}
+        </p>
+      ) : null}
       {failure ? <InlineMessage tone="error">{failure}</InlineMessage> : null}
       {emails.length > 0 ? (
         <ul className="report-failed-emails">
@@ -378,12 +575,16 @@ function FailedReportEmails({ emails, version, onResend }: {
             const status = email.eventStatus ? ` (${STATUS_LABELS[email.eventStatus]})` : "";
             // The event time tells apart two updates with the same status.
             const label = `${kind}${status}${email.createdAt ? `, ${dateLabel(email.createdAt)}` : ""}`;
-            const state = email.state === "unknown"
-              ? "Delivery uncertain. It may have arrived, so sending again can send a second copy."
-              : "Not delivered.";
+            const state =
+              email.state === "unknown"
+                ? "Delivery uncertain. It may have arrived, so sending again can send a second copy."
+                : "Not delivered.";
             return (
               <li key={email.id}>
-                <span>{label}: {state}{email.lastError ? ` (${email.lastError})` : ""}</span>
+                <span>
+                  {label}: {state}
+                  {email.lastError ? ` (${email.lastError})` : ""}
+                </span>
                 <AsyncActionButton
                   aria-label={`Send again: ${label}`}
                   disabled={pending !== null && pending !== email.id}
@@ -403,14 +604,27 @@ function FailedReportEmails({ emails, version, onResend }: {
 
 // The first screenshot, then any others. Reports filed before more than one was allowed have one.
 function screenshotSummaries(report: BugReportRecord) {
-  return report.evidence.screenshot ? [report.evidence.screenshot, ...(report.evidence.additionalScreenshots ?? [])] : [];
+  return report.evidence.screenshot
+    ? [report.evidence.screenshot, ...(report.evidence.additionalScreenshots ?? [])]
+    : [];
 }
 
 function screenshotCount(report: BugReportRecord) {
   return screenshotSummaries(report).length;
 }
 
-function ReportDetail({ report, error, screenshots, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose, failedEmails = [], onResendEmail }: {
+function ReportDetail({
+  report,
+  error,
+  screenshots,
+  screenshotPending,
+  onLoadScreenshot,
+  onNudge,
+  nudgeAction,
+  onClose,
+  failedEmails = [],
+  onResendEmail,
+}: {
   report: BugReportRecord | SharedBugReport;
   error: string | null;
   /** One entry per screenshot; null marks one that could not be loaded. */
@@ -435,58 +649,115 @@ function ReportDetail({ report, error, screenshots, screenshotPending, onLoadScr
   return (
     <article className="report-detail" aria-labelledby="report-detail-title">
       <header className="report-detail-head">
-        <div><p className="report-kicker">{report.id}</p><h2 id="report-detail-title">{report.tryingToDo || report.happened}</h2></div>
+        <div>
+          <p className="report-kicker">{report.id}</p>
+          <h2 id="report-detail-title">{report.tryingToDo || report.happened}</h2>
+        </div>
         <StatusBadge tone={statusTone(report.status)}>{STATUS_LABELS[report.status]}</StatusBadge>
       </header>
-      {report.severity === "blocker" ? <InlineMessage tone="error" title="Blocker">This report says work cannot continue.</InlineMessage> : null}
+      {report.severity === "blocker" ? (
+        <InlineMessage tone="error" title="Blocker">
+          This report says work cannot continue.
+        </InlineMessage>
+      ) : null}
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
       {report.progress ? <WorkProgress progress={report.progress} status={report.status} /> : null}
       {!report.shared && onClose && !["resolved", "dismissed"].includes(report.status)
         ? (["resolve", "decline"] as const).map((action) => (
-          <CloseReportForm key={action} action={action} version={report.version} onClose={async (...request) => {
-            focusSavedNote.current = true;
-            try {
-              await onClose(...request);
-            } catch (failure) {
-              focusSavedNote.current = false;
-              throw failure;
-            }
-          }} />
-        ))
-        : null}
-      {!report.shared && onResendEmail
-        ? <FailedReportEmails emails={failedEmails} version={report.version} onResend={onResendEmail} />
-        : null}
-      {!report.shared && report.nudge && onNudge ? <ReportNudge state={report.nudge} label={report.tryingToDo || report.id} action={nudgeAction} onNudge={() => onNudge(report.id)} /> : null}
-      {report.shared ? <p>Shared work progress. The reporter's original text, account details and private evidence are visible only to the reporter and administrators.</p> : <>
-      {report.resolutionNote ? (
-        <section aria-labelledby="report-resolution-note-title">
-          <h3 id="report-resolution-note-title" ref={noteHeading} tabIndex={-1}>{report.status === "dismissed" ? "Closing note" : "Resolution note"}</h3>
-          <div className="report-provided-text"><p className="report-resolution-note-text">{report.resolutionNote}</p></div>
-        </section>
-      ) : null}
-      {returnPath ? <p><Link to={returnPath}>Return to the affected CMS page</Link></p> : null}
-      <section aria-labelledby="reported-facts-title"><h3 id="reported-facts-title">Observed facts</h3><Facts report={report} /></section>
-      <section aria-labelledby="reporter-text-title"><h3 id="reporter-text-title">Reporter text</h3><ReportText report={report} /></section>
-      {report.evidence.screenshot ? (
-        <section aria-labelledby="report-screenshot-title" className="report-screenshot">
-          <h3 id="report-screenshot-title">{screenshotCount(report) === 1 ? "Screenshot" : `Screenshots (${screenshotCount(report)})`}</h3>
-          {screenshots ? screenshots.map((source, index) => source === null ? (
-            <p key={index}>Screenshot {index + 1} could not be loaded.</p>
-          ) : (
-            <img
-              alt={screenshots.length === 1 ? "Screenshot supplied with this problem report" : `Screenshot ${index + 1} of ${screenshots.length} supplied with this problem report`}
-              height={screenshotSummaries(report)[index]?.height}
-              key={index}
-              src={source}
-              width={screenshotSummaries(report)[index]?.width}
+            <CloseReportForm
+              key={action}
+              action={action}
+              version={report.version}
+              onClose={async (...request) => {
+                focusSavedNote.current = true;
+                try {
+                  await onClose(...request);
+                } catch (failure) {
+                  focusSavedNote.current = false;
+                  throw failure;
+                }
+              }}
             />
-          )) : <AsyncActionButton label={screenshotCount(report) === 1 ? "Show private screenshot" : "Show private screenshots"} pending={screenshotPending} pendingLabel="Loading screenshots" onClick={onLoadScreenshot} />}
-          <p>Private evidence expires after {dateLabel(report.evidence.screenshot.expiresAt)}.</p>
-        </section>
+          ))
+        : null}
+      {!report.shared && onResendEmail ? (
+        <FailedReportEmails emails={failedEmails} version={report.version} onResend={onResendEmail} />
       ) : null}
-      <ResolutionView resolution={report.actionableResolution} />
-      </>}
+      {!report.shared && report.nudge && onNudge ? (
+        <ReportNudge
+          state={report.nudge}
+          label={report.tryingToDo || report.id}
+          action={nudgeAction}
+          onNudge={() => onNudge(report.id)}
+        />
+      ) : null}
+      {report.shared ? (
+        <p>
+          Shared work progress. The reporter's original text, account details and private evidence are visible only to
+          the reporter and administrators.
+        </p>
+      ) : (
+        <>
+          {report.resolutionNote ? (
+            <section aria-labelledby="report-resolution-note-title">
+              <h3 id="report-resolution-note-title" ref={noteHeading} tabIndex={-1}>
+                {report.status === "dismissed" ? "Closing note" : "Resolution note"}
+              </h3>
+              <div className="report-provided-text">
+                <p className="report-resolution-note-text">{report.resolutionNote}</p>
+              </div>
+            </section>
+          ) : null}
+          {returnPath ? (
+            <p>
+              <Link to={returnPath}>Return to the affected CMS page</Link>
+            </p>
+          ) : null}
+          <section aria-labelledby="reported-facts-title">
+            <h3 id="reported-facts-title">Observed facts</h3>
+            <Facts report={report} />
+          </section>
+          <section aria-labelledby="reporter-text-title">
+            <h3 id="reporter-text-title">Reporter text</h3>
+            <ReportText report={report} />
+          </section>
+          {report.evidence.screenshot ? (
+            <section aria-labelledby="report-screenshot-title" className="report-screenshot">
+              <h3 id="report-screenshot-title">
+                {screenshotCount(report) === 1 ? "Screenshot" : `Screenshots (${screenshotCount(report)})`}
+              </h3>
+              {screenshots ? (
+                screenshots.map((source, index) =>
+                  source === null ? (
+                    <p key={index}>Screenshot {index + 1} could not be loaded.</p>
+                  ) : (
+                    <img
+                      alt={
+                        screenshots.length === 1
+                          ? "Screenshot supplied with this problem report"
+                          : `Screenshot ${index + 1} of ${screenshots.length} supplied with this problem report`
+                      }
+                      height={screenshotSummaries(report)[index]?.height}
+                      key={index}
+                      src={source}
+                      width={screenshotSummaries(report)[index]?.width}
+                    />
+                  ),
+                )
+              ) : (
+                <AsyncActionButton
+                  label={screenshotCount(report) === 1 ? "Show private screenshot" : "Show private screenshots"}
+                  pending={screenshotPending}
+                  pendingLabel="Loading screenshots"
+                  onClick={onLoadScreenshot}
+                />
+              )}
+              <p>Private evidence expires after {dateLabel(report.evidence.screenshot.expiresAt)}.</p>
+            </section>
+          ) : null}
+          <ResolutionView resolution={report.actionableResolution} />
+        </>
+      )}
     </article>
   );
 }
@@ -503,13 +774,17 @@ function IssueDetail({ issue, error }: { issue: GithubIssueRecord; error: string
       </header>
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
       <p>
-        <a href={issue.htmlUrl} target="_blank" rel="noreferrer">Open on GitHub</a>
+        <a href={issue.htmlUrl} target="_blank" rel="noreferrer">
+          Open on GitHub
+        </a>
         {issue.author ? ` · ${issue.author}` : ""}
         {` · Updated ${dateLabel(issue.updatedAt)}`}
       </p>
       {issue.labels.length ? (
         <ul className="report-issue-labels">
-          {issue.labels.map((label) => <li key={label}>{label}</li>)}
+          {issue.labels.map((label) => (
+            <li key={label}>{label}</li>
+          ))}
         </ul>
       ) : null}
       <section aria-labelledby="issue-body-title">
@@ -522,14 +797,16 @@ function IssueDetail({ issue, error }: { issue: GithubIssueRecord; error: string
       </section>
       <section aria-labelledby="issue-comments-title">
         <h3 id="issue-comments-title">Comments</h3>
-        {issue.commentsTruncated ? (
-          <InlineMessage tone="warning">Showing the first 50 comments.</InlineMessage>
-        ) : null}
-        {issue.comments.length === 0 ? <p>No comments.</p> : (
+        {issue.commentsTruncated ? <InlineMessage tone="warning">Showing the first 50 comments.</InlineMessage> : null}
+        {issue.comments.length === 0 ? (
+          <p>No comments.</p>
+        ) : (
           <ol className="report-github-comments">
             {issue.comments.map((comment) => (
               <li key={comment.id}>
-                <p className="report-kicker">{comment.author} · {dateLabel(comment.createdAt)}</p>
+                <p className="report-kicker">
+                  {comment.author} · {dateLabel(comment.createdAt)}
+                </p>
                 <p className="report-github-body">{comment.body || "No comment text."}</p>
               </li>
             ))}
@@ -581,7 +858,9 @@ function ConnectedReports() {
   const screenshotRequestRef = useRef(0);
   const nudgeRequestRef = useRef(0);
   const nudgeSnapshotsRef = useRef(new Map<string, BugReportNudge>());
-  const nudgeActionsRef = useRef(new Map<string, { mutationId: string; requestedAt: string | null; promise?: Promise<void> }>());
+  const nudgeActionsRef = useRef(
+    new Map<string, { mutationId: string; requestedAt: string | null; promise?: Promise<void> }>(),
+  );
   const [nudgeActions, setNudgeActions] = useState<Record<string, ReportNudgeActionState>>({});
   selectedReportIdRef.current = selectedReportId;
   selectedIssueNumberRef.current = selectedIssueNumber;
@@ -638,9 +917,13 @@ function ConnectedReports() {
     } catch (loadError) {
       if (requestNumber !== listRequestRef.current) return;
       if (loadError instanceof HttpError && [401, 403].includes(loadError.status)) clearPrivateView();
-      setListError(loadError instanceof Error ? loadError.message : githubView
-        ? "GitHub issues could not be loaded."
-        : "Reports could not be loaded.");
+      setListError(
+        loadError instanceof Error
+          ? loadError.message
+          : githubView
+            ? "GitHub issues could not be loaded."
+            : "Reports could not be loaded.",
+      );
     } finally {
       if (requestNumber === listRequestRef.current) {
         listPendingRef.current = false;
@@ -674,13 +957,14 @@ function ConnectedReports() {
       setScreenshots(null);
       setScreenshotError(null);
     }
-    setReport((previous) => previous?.id === requestedReportId ? previous : null);
-    setIssue((previous) => previous?.number === requestedIssueNumber ? previous : null);
+    setReport((previous) => (previous?.id === requestedReportId ? previous : null));
+    setIssue((previous) => (previous?.number === requestedIssueNumber ? previous : null));
     try {
       const token = await getIdToken();
       if (requestedIssueNumber) {
         const response = await cmsGetGithubIssue(token, requestedIssueNumber);
-        if (requestNumber !== detailRequestRef.current || selectedIssueNumberRef.current !== requestedIssueNumber) return;
+        if (requestNumber !== detailRequestRef.current || selectedIssueNumberRef.current !== requestedIssueNumber)
+          return;
         setIssue(response.issue);
         setReport(null);
       } else if (requestedReportId) {
@@ -714,21 +998,34 @@ function ConnectedReports() {
     }
   }, [getIdToken, selectedIssueNumber, selectedReportId, clearPrivateView]);
 
-  useEffect(() => { void loadList(); }, [loadList]);
-  useEffect(() => { void loadDetail(); }, [loadDetail]);
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail]);
 
-  async function closeReport(reportId: string, action: CloseReportAction, baseVersion: number, mutationId: string, resolutionNote: string) {
+  async function closeReport(
+    reportId: string,
+    action: CloseReportAction,
+    baseVersion: number,
+    mutationId: string,
+    resolutionNote: string,
+  ) {
     if (!getIdToken) throw new Error("Sign in again before saving.");
     try {
       const token = await getIdToken();
       if (selectedReportIdRef.current !== reportId) return;
       const base = { reportId, baseVersion, mutationId, resolutionNote };
-      const { report: updated } = await cmsResolveBugReport(token, action === "resolve"
-        ? { ...base, action, fixDeliveryConfirmed: true }
-        : { ...base, action });
-      setReports((previous) => previous.map((entry) => entry.id === reportId
-        ? { ...entry, status: updated.status, progress: updated.progress }
-        : entry));
+      const { report: updated } = await cmsResolveBugReport(
+        token,
+        action === "resolve" ? { ...base, action, fixDeliveryConfirmed: true } : { ...base, action },
+      );
+      setReports((previous) =>
+        previous.map((entry) =>
+          entry.id === reportId ? { ...entry, status: updated.status, progress: updated.progress } : entry,
+        ),
+      );
       if (selectedReportIdRef.current === reportId) {
         setReport(acceptNudge(updated, nudgeSnapshotsRef.current));
         void Promise.all([loadList(), loadDetail()]);
@@ -766,17 +1063,21 @@ function ConnectedReports() {
       const token = await getIdToken();
       const numbers = screenshotSummaries(report).map((_, index) => index + 1);
       // Each screenshot expires on its own, so show every one that loads.
-      const results = await Promise.allSettled(numbers.map((number) => cmsGetBugReportEvidence(token, requestedId, number)));
+      const results = await Promise.allSettled(
+        numbers.map((number) => cmsGetBugReportEvidence(token, requestedId, number)),
+      );
       if (requestNumber !== screenshotRequestRef.current || selectedReportIdRef.current !== requestedId) return;
-      const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+      const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
       if (failures.length === results.length) throw failures[0];
       if (failures.some((failure) => failure instanceof HttpError && [401, 403].includes(failure.status))) {
         clearPrivateView();
         return;
       }
-      setScreenshots(results.map((result) => result.status === "fulfilled"
-        ? `data:${result.value.mimeType};base64,${result.value.base64}`
-        : null));
+      setScreenshots(
+        results.map((result) =>
+          result.status === "fulfilled" ? `data:${result.value.mimeType};base64,${result.value.base64}` : null,
+        ),
+      );
     } catch (loadError) {
       if (requestNumber !== screenshotRequestRef.current || selectedReportIdRef.current !== requestedId) return;
       if (loadError instanceof HttpError && [401, 403].includes(loadError.status)) clearPrivateView();
@@ -797,7 +1098,8 @@ function ConnectedReports() {
     // a new key once eligible, rather than replaying the accepted old receipt.
     if (snapshot?.requestedAt && snapshot.requestedAt !== existing?.requestedAt) existing = undefined;
     const action: { mutationId: string; requestedAt: string | null; promise?: Promise<void> } = existing ?? {
-      mutationId: crypto.randomUUID(), requestedAt: snapshot?.requestedAt ?? null,
+      mutationId: crypto.randomUUID(),
+      requestedAt: snapshot?.requestedAt ?? null,
     };
     nudgeActionsRef.current.set(reportId, action);
     setNudgeActions((current) => ({ ...current, [reportId]: { pending: true, error: null } }));
@@ -810,32 +1112,52 @@ function ConnectedReports() {
         if (request !== nudgeRequestRef.current) return;
         const response = await cmsNudgeBugReport(token, reportId, action.mutationId);
         succeeded = true;
-        if (request !== nudgeRequestRef.current || response.nudge.version < (nudgeSnapshotsRef.current.get(reportId)?.version ?? 0)) return;
+        if (
+          request !== nudgeRequestRef.current ||
+          response.nudge.version < (nudgeSnapshotsRef.current.get(reportId)?.version ?? 0)
+        )
+          return;
         nudgeSnapshotsRef.current.set(reportId, response.nudge);
-        setReports((current) => current.map((entry) => entry.id === reportId ? { ...entry, nudge: response.nudge } : entry));
-        setReport((current) => current?.id === reportId && !current.shared ? { ...current, nudge: response.nudge } : current);
+        setReports((current) =>
+          current.map((entry) => (entry.id === reportId ? { ...entry, nudge: response.nudge } : entry)),
+        );
+        setReport((current) =>
+          current?.id === reportId && !current.shared ? { ...current, nudge: response.nudge } : current,
+        );
       } catch (failure) {
         error = failure instanceof Error ? failure.message : "The nudge could not be queued. Try again.";
-        if (request === nudgeRequestRef.current && failure instanceof HttpError && [401, 403].includes(failure.status)) clearPrivateView();
+        if (request === nudgeRequestRef.current && failure instanceof HttpError && [401, 403].includes(failure.status))
+          clearPrivateView();
         throw failure;
       } finally {
         if (request === nudgeRequestRef.current && nudgeActionsRef.current.get(reportId) === action) {
           action.promise = undefined;
           if (succeeded) nudgeActionsRef.current.delete(reportId);
-          setNudgeActions((current) => ({ ...current, [reportId]: { pending: false, error, version: snapshot?.version } }));
+          setNudgeActions((current) => ({
+            ...current,
+            [reportId]: { pending: false, error, version: snapshot?.version },
+          }));
         }
       }
     });
     return action.promise;
   }
 
-  const activeReports = reports.some((item) => item.progress?.active ?? !["resolved", "dismissed"].includes(item.status));
+  const activeReports = reports.some(
+    (item) => item.progress?.active ?? !["resolved", "dismissed"].includes(item.status),
+  );
   const activeView = githubView ? issueState !== "closed" : activeReports || Boolean(report?.progress?.active);
   useEffect(() => {
     const refresh = (automatic = false) => {
-      if (document.visibilityState !== "visible" || !navigator.onLine ||
-          listPendingRef.current || detailPendingRef.current ||
-          Date.now() - lastReadAttemptRef.current < 15_000 || (automatic && !activeView)) return;
+      if (
+        document.visibilityState !== "visible" ||
+        !navigator.onLine ||
+        listPendingRef.current ||
+        detailPendingRef.current ||
+        Date.now() - lastReadAttemptRef.current < 15_000 ||
+        (automatic && !activeView)
+      )
+        return;
       void Promise.all([loadList(), loadDetail()]);
     };
     const onFocus = () => refresh();
@@ -851,12 +1173,15 @@ function ConnectedReports() {
     };
   }, [activeView, loadList, loadDetail]);
 
-  useEffect(() => () => {
-    ++listRequestRef.current;
-    ++detailRequestRef.current;
-    ++screenshotRequestRef.current;
-    ++nudgeRequestRef.current;
-  }, []);
+  useEffect(
+    () => () => {
+      ++listRequestRef.current;
+      ++detailRequestRef.current;
+      ++screenshotRequestRef.current;
+      ++nudgeRequestRef.current;
+    },
+    [],
+  );
 
   const selectedId = selectedReportId || (selectedIssueNumber ? String(selectedIssueNumber) : null);
 
@@ -865,44 +1190,68 @@ function ConnectedReports() {
       <div className="surface-intro route-page-intro">
         <div>
           <h2>Reports</h2>
-          <p>{admin
-            ? `Follow your reports, all staff reports and GitHub issues${repository ? ` for ${repository}` : ""}.`
-            : sharedReportsActive
-              ? "Follow your problem reports and shared staff work progress."
-              : "Follow your problem reports."}</p>
+          <p>
+            {admin
+              ? `Follow your reports, all staff reports and GitHub issues${repository ? ` for ${repository}` : ""}.`
+              : sharedReportsActive
+                ? "Follow your problem reports and shared staff work progress."
+                : "Follow your problem reports."}
+          </p>
         </div>
       </div>
       <div className="reports-toolbar">
-        <Link className="button" to={`${ROUTE_PATHS.reports}/usage`}>Boardwalk usage analytics</Link>
-        {(admin || sharedReportsActive) ? (
+        <Link className="button" to={`${ROUTE_PATHS.reports}/usage`}>
+          Boardwalk usage analytics
+        </Link>
+        {admin || sharedReportsActive ? (
           <div className="reports-view-tabs" role="group" aria-label="Report view">
-            <span className="reports-toolbar-label" aria-hidden="true">View</span>
+            <span className="reports-toolbar-label" aria-hidden="true">
+              View
+            </span>
             <Button
               aria-pressed={!githubView && reportListView === "mine"}
-              onClick={() => { setListView("mine"); navigate(reportsPath()); }}
-            >My reports</Button>
+              onClick={() => {
+                setListView("mine");
+                navigate(reportsPath());
+              }}
+            >
+              My reports
+            </Button>
             <Button
               aria-pressed={!githubView && reportListView === "all"}
-              onClick={() => { setListView("all"); navigate(reportsPath()); }}
+              onClick={() => {
+                setListView("all");
+                navigate(reportsPath());
+              }}
             >
               All reports
             </Button>
-            {admin ? <Button
-              aria-pressed={githubView}
-              onClick={() => { setListView("github"); navigate(reportsPath()); }}
-            >
-              GitHub issues
-            </Button> : null}
+            {admin ? (
+              <Button
+                aria-pressed={githubView}
+                onClick={() => {
+                  setListView("github");
+                  navigate(reportsPath());
+                }}
+              >
+                GitHub issues
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {githubView ? (
           <div className="reports-view-tabs" role="group" aria-label="Issue status">
-            <span className="reports-toolbar-label" aria-hidden="true">Status</span>
+            <span className="reports-toolbar-label" aria-hidden="true">
+              Status
+            </span>
             {ISSUE_STATE_FILTERS.map((state) => (
               <Button
                 key={state}
                 aria-pressed={issueState === state}
-                onClick={() => { setIssueState(state); navigate(reportsPath()); }}
+                onClick={() => {
+                  setIssueState(state);
+                  navigate(reportsPath());
+                }}
               >
                 {state === "all" ? "All" : state === "closed" ? "Closed" : "Open"}
               </Button>
@@ -916,19 +1265,27 @@ function ConnectedReports() {
           onClick={() => void Promise.all([loadList(), loadDetail()])}
         />
       </div>
-      {(listError || detailError) ? <InlineMessage tone="warning">Last shown information may be out of date. {listError || detailError} Use Refresh to try again.</InlineMessage> : null}
+      {listError || detailError ? (
+        <InlineMessage tone="warning">
+          Last shown information may be out of date. {listError || detailError} Use Refresh to try again.
+        </InlineMessage>
+      ) : null}
       {screenshotError && !report && !issue ? <InlineMessage tone="error">{screenshotError}</InlineMessage> : null}
       <div className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}>
         <section className="reports-list" aria-labelledby="reports-list-title">
           <div className="reports-list-heading">
-            <h2 id="reports-list-title">{githubView ? "GitHub issues" : reportListView === "all" ? "All reports" : "My reports"}</h2>
+            <h2 id="reports-list-title">
+              {githubView ? "GitHub issues" : reportListView === "all" ? "All reports" : "My reports"}
+            </h2>
             {!loading && !(githubView && issuesTruncated) ? (
               <span className="reports-list-count">
                 {githubView ? `${issues.length} shown` : `${reports.length} shown`}
               </span>
             ) : null}
             {githubView && issuesTruncated && !loading ? (
-              <span className="reports-list-limit">Showing the 100 most recently updated issues. Older issues are not shown.</span>
+              <span className="reports-list-limit">
+                Showing the 100 most recently updated issues. Older issues are not shown.
+              </span>
             ) : null}
           </div>
           {!githubView && listTruncated ? (
@@ -939,13 +1296,22 @@ function ConnectedReports() {
           {listLoading && (githubView ? issues.length === 0 : reports.length === 0) ? (
             <LoadingIndicator
               label={githubView ? "Loading GitHub issues" : "Loading reports"}
-              stages={githubView
-                ? ["Asking GitHub for issues", "Sorting by most recently updated"]
-                : ["Asking the CMS for problem reports", "Sorting by most recent"]}
+              stages={
+                githubView
+                  ? ["Asking GitHub for issues", "Sorting by most recently updated"]
+                  : ["Asking the CMS for problem reports", "Sorting by most recent"]
+              }
             />
-          ) : githubView
-            ? <IssueRows issues={issues} selectedNumber={selectedIssueNumber} />
-            : <ReportRows reports={reports} selectedId={selectedReportId} nudgeActions={nudgeActions} onNudge={sharedReportsActive ? nudgeReport : undefined} />}
+          ) : githubView ? (
+            <IssueRows issues={issues} selectedNumber={selectedIssueNumber} />
+          ) : (
+            <ReportRows
+              reports={reports}
+              selectedId={selectedReportId}
+              nudgeActions={nudgeActions}
+              onNudge={sharedReportsActive ? nudgeReport : undefined}
+            />
+          )}
         </section>
         {detailLoading && selectedId && !issue && report?.id !== selectedReportId ? (
           // The selected item's wait sits in the detail column the item will fill.
@@ -964,13 +1330,17 @@ function ConnectedReports() {
             onLoadScreenshot={() => void loadScreenshot()}
             onNudge={sharedReportsActive ? nudgeReport : undefined}
             nudgeAction={nudgeActions[report.id]}
-            onClose={admin && canAdministerReport
-              ? (action, version, mutationId, note) => closeReport(report.id, action, version, mutationId, note)
-              : undefined}
+            onClose={
+              admin && canAdministerReport
+                ? (action, version, mutationId, note) => closeReport(report.id, action, version, mutationId, note)
+                : undefined
+            }
             failedEmails={failedEmails}
-            onResendEmail={admin && canAdministerReport
-              ? (emailId, baseVersion) => resendEmail(report.id, baseVersion, emailId)
-              : undefined}
+            onResendEmail={
+              admin && canAdministerReport
+                ? (emailId, baseVersion) => resendEmail(report.id, baseVersion, emailId)
+                : undefined
+            }
           />
         ) : null}
       </div>
@@ -980,9 +1350,13 @@ function ConnectedReports() {
 
 function ReportsContents() {
   const usage = useLocation().pathname === `${ROUTE_PATHS.reports}/usage`;
-  return usage ? <Suspense fallback={<LoadingIndicator label="Opening Boardwalk usage" />}>
-    <BoardwalkUsageRoute />
-  </Suspense> : <ConnectedReports />;
+  return usage ? (
+    <Suspense fallback={<LoadingIndicator label="Opening Boardwalk usage" />}>
+      <BoardwalkUsageRoute />
+    </Suspense>
+  ) : (
+    <ConnectedReports />
+  );
 }
 
 export function ReportsRoute() {

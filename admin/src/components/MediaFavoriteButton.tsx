@@ -18,11 +18,8 @@ export function MediaFavoriteButton({
   tabIndex?: number;
   onToggle: () => void;
 }) {
-  const actionLabel = favorite === undefined
-    ? "Loading favorite"
-    : favorite
-      ? "Remove from favorites"
-      : "Add to favorites";
+  const actionLabel =
+    favorite === undefined ? "Loading favorite" : favorite ? "Remove from favorites" : "Add to favorites";
   const label = pending ? "Saving favorite" : actionLabel;
   return (
     <Button

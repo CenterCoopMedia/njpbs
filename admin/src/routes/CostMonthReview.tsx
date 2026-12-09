@@ -1,19 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EditorOverlayOwner } from "../components/EditorOverlayOwner";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-} from "../components/ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage } from "../components/ui/Primitives";
 import { useOverlayRoot } from "../components/ui/floating";
 import { monthName, money, type CostLedgerView } from "./cost-ledger-drafts";
 
@@ -59,10 +48,7 @@ export function CostMonthReview({
   const overlay = useOverlayRoot();
   useEffect(() => {
     const element = dialog.current;
-    const trigger =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element?.showModal();
     cancel.current?.focus();
     return () => {
@@ -75,12 +61,9 @@ export function CostMonthReview({
     if (
       element &&
       (!element.contains(document.activeElement) ||
-        (document.activeElement instanceof HTMLButtonElement &&
-          document.activeElement.disabled))
+        (document.activeElement instanceof HTMLButtonElement && document.activeElement.disabled))
     ) {
-      (
-        element.querySelector<HTMLElement>("button:not(:disabled)") ?? element
-      ).focus();
+      (element.querySelector<HTMLElement>("button:not(:disabled)") ?? element).focus();
     }
   }, [busy, pendingCount]);
   const closing = view.periodStatus === "open";
@@ -122,10 +105,7 @@ export function CostMonthReview({
         queueMicrotask(() => {
           if (closed.isConnected && !closed.open) {
             closed.showModal();
-            (
-              closed.querySelector<HTMLElement>("button:not(:disabled)") ??
-              closed
-            ).focus();
+            (closed.querySelector<HTMLElement>("button:not(:disabled)") ?? closed).focus();
           }
         });
       }}
@@ -146,9 +126,7 @@ export function CostMonthReview({
       <dl className="cost-ledger-facts">
         <div>
           <dt>Saved known total</dt>
-          <dd>
-            {view.knownLineCount > 0 ? money(view.monthlyCents) : "No amounts"}
-          </dd>
+          <dd>{view.knownLineCount > 0 ? money(view.monthlyCents) : "No amounts"}</dd>
         </div>
         <div>
           <dt>Known lines</dt>
@@ -200,9 +178,7 @@ export function CostMonthReview({
       {blocked ? (
         <InlineMessage tone="error" title="Month action blocked">
           <p>Returned reason: {blocked.reason}</p>
-          <p>
-            Returned line IDs: {blocked.lineIds.join(", ") || "None returned"}
-          </p>
+          <p>Returned line IDs: {blocked.lineIds.join(", ") || "None returned"}</p>
         </InlineMessage>
       ) : null}
       {error && !blocked && !reloadRequired ? (

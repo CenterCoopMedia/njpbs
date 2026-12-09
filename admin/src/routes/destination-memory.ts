@@ -38,9 +38,7 @@ export function useDestinationMemory(principal: Principal, uid: string): void {
   }
   const here = `${location.pathname}${search}${location.hash}`;
 
-  const [rememberedAtBoot] = useState(() =>
-    readRememberedDestination(adminDestinationStorage(), uid),
-  );
+  const [rememberedAtBoot] = useState(() => readRememberedDestination(adminDestinationStorage(), uid));
   const restored = useRef(false);
   // The principal read at restore time, held in a ref so a later capability change cannot
   // re-trigger a boot-time decision.

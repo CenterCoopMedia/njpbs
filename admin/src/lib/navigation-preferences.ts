@@ -36,9 +36,7 @@ export interface OrganizableDestination {
   required?: boolean;
 }
 
-export interface ResolvedNavDestination<
-  T extends OrganizableDestination = OrganizableDestination,
-> {
+export interface ResolvedNavDestination<T extends OrganizableDestination = OrganizableDestination> {
   destination: T;
   hidden: boolean;
 }
@@ -64,9 +62,7 @@ function idList(value: unknown): string[] | null {
  * entries, de-duplicated; reconciliation against the live catalog happens later, in
  * `resolveNavigation`. Version 1 arrangements migrate the retired Voiceover destination into Media.
  */
-export function parseNavigationPreferences(
-  value: unknown,
-): NavigationPreferences | null {
+export function parseNavigationPreferences(value: unknown): NavigationPreferences | null {
   if (!isRecord(value)) return null;
   if (
     value.version !== 1 &&
@@ -100,9 +96,7 @@ export function parseNavigationPreferences(
  * shell reads its arrangement from the live profile listener rather than fetching, so a save in
  * one tab reaches the rail in every tab of that account.
  */
-export function readNavigationPreferences(
-  profile: unknown,
-): NavigationPreferences | null {
+export function readNavigationPreferences(profile: unknown): NavigationPreferences | null {
   if (!isRecord(profile)) return null;
   const preferences = profile.preferences;
   if (!isRecord(preferences)) return null;
@@ -114,11 +108,7 @@ export function readNavigationPreferences(
 // This is what "append a new destination at its default position" means: an editor who arranged
 // the rail before a destination existed finds it where the default would have put it, not dumped
 // at the bottom.
-function insertAtDefaultPosition(
-  result: string[],
-  id: string,
-  defaultOrder: readonly string[],
-): void {
+function insertAtDefaultPosition(result: string[], id: string, defaultOrder: readonly string[]): void {
   const defaultIndex = defaultOrder.indexOf(id);
   for (let index = defaultIndex - 1; index >= 0; index -= 1) {
     const anchor = defaultOrder[index];
@@ -196,9 +186,7 @@ export function setDestinationHidden<T extends OrganizableDestination>(
   hidden: boolean,
 ): Array<ResolvedNavDestination<T>> {
   return rows.map((row) =>
-    row.destination.id === id
-      ? { ...row, hidden: hidden && row.destination.required !== true }
-      : { ...row },
+    row.destination.id === id ? { ...row, hidden: hidden && row.destination.required !== true } : { ...row },
   );
 }
 
@@ -210,10 +198,7 @@ export function isDefaultArrangement<T extends OrganizableDestination>(
   if (rows.some((row) => row.hidden)) return false;
   const defaultOrder = eligible.map((destination) => destination.id);
   const current = rows.map((row) => row.destination.id);
-  return (
-    current.length === defaultOrder.length &&
-    current.every((id, index) => id === defaultOrder[index])
-  );
+  return current.length === defaultOrder.length && current.every((id, index) => id === defaultOrder[index]);
 }
 
 /**

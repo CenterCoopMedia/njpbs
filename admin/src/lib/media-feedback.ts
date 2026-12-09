@@ -31,15 +31,28 @@ export interface MediaApprovalPage {
 }
 
 export function listMediaApprovals(token: string, ref: MediaAssetRef, cursor?: string, signal?: AbortSignal) {
-  return postFunction<MediaApprovalPage>("cmsGetMediaReview", token,
-    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, approvalHistory: { cursor } }, {},
-    { signal, operation: "media-read" });
+  return postFunction<MediaApprovalPage>(
+    "cmsGetMediaReview",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, approvalHistory: { cursor } },
+    {},
+    { signal, operation: "media-read" },
+  );
 }
 
-export function saveMediaApproval(token: string, ref: MediaAssetRef, approval: MediaApprovalSelection, signal: AbortSignal) {
-  return postFunction<{ success: true; approval: MediaApproval }>("cmsSaveMediaReview", token,
-    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, approval }, {},
-    { appCheck: true, signal, operation: "media-write" });
+export function saveMediaApproval(
+  token: string,
+  ref: MediaAssetRef,
+  approval: MediaApprovalSelection,
+  signal: AbortSignal,
+) {
+  return postFunction<{ success: true; approval: MediaApproval }>(
+    "cmsSaveMediaReview",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, approval },
+    {},
+    { appCheck: true, signal, operation: "media-write" },
+  );
 }
 
 /** Frames are null when the video had no usable frame rate; endMs ends the last frame. */
@@ -55,8 +68,7 @@ export interface MediaCommentTime {
 }
 
 export type MediaCommentTimeInput = (
-  | { startFrame: number; endFrame?: number }
-  | { startMs: number; endMs?: number }
+  { startFrame: number; endFrame?: number } | { startMs: number; endMs?: number }
 ) & { fileVersion: string };
 
 /** A staff member named on a comment. The name is read from the staff directory at request time. */
@@ -87,11 +99,7 @@ export interface MediaComment {
   hasReplies?: boolean;
 }
 
-export function getMediaReview(
-  token: string,
-  ref: MediaAssetRef,
-  signal?: AbortSignal,
-) {
+export function getMediaReview(token: string, ref: MediaAssetRef, signal?: AbortSignal) {
   return postFunction<{ success: true; review: MediaReview | null }>(
     "cmsGetMediaReview",
     token,
@@ -139,10 +147,17 @@ export function listMediaComments(
 }
 
 /** Complete filtered comments; the server commits the export audit before answering. */
-export async function exportMediaComments(token: string, ref: MediaAssetRef, filter: CommentFilter, signal: AbortSignal) {
+export async function exportMediaComments(
+  token: string,
+  ref: MediaAssetRef,
+  filter: CommentFilter,
+  signal: AbortSignal,
+) {
   const result = await postFunction<{ success: true; exported: true; comments: MediaComment[] }>(
-    "cmsListMediaComments", token,
-    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, export: filter }, {},
+    "cmsListMediaComments",
+    token,
+    { schemaVersion: MEDIA_FEEDBACK_SCHEMA_VERSION, ref, export: filter },
+    {},
     { appCheck: true, signal, operation: "media-write" },
   );
   if (result.exported !== true) throw new Error("Comment export is not available. Reload and try again.");
@@ -150,11 +165,7 @@ export async function exportMediaComments(token: string, ref: MediaAssetRef, fil
 }
 
 /** Active staff that can be mentioned. The server answers only readers of the item. */
-export function listMentionStaff(
-  token: string,
-  ref: MediaAssetRef,
-  signal?: AbortSignal,
-) {
+export function listMentionStaff(token: string, ref: MediaAssetRef, signal?: AbortSignal) {
   return postFunction<{ success: true; staff: MediaCommentPerson[] }>(
     "cmsListMediaComments",
     token,
@@ -191,11 +202,7 @@ export type MediaCommentMutation =
       baseVersion: number;
     };
 
-export function mutateMediaComment(
-  token: string,
-  input: MediaCommentMutation,
-  signal?: AbortSignal,
-) {
+export function mutateMediaComment(token: string, input: MediaCommentMutation, signal?: AbortSignal) {
   return postFunction<{ success: true; comment: MediaComment | null }>(
     "cmsMutateMediaComment",
     token,

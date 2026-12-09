@@ -21,7 +21,11 @@ export interface AddResult {
 export const tagKey = (value: string) => value.toLocaleLowerCase("en-US");
 
 // Most tag fields refuse case variants; exact-taxonomy fields can keep both.
-export function addTokens(tokens: Token[], values: string[], { maxCount, maxLength, promoteMixed = false, caseSensitive = false }: TokenLimits): AddResult {
+export function addTokens(
+  tokens: Token[],
+  values: string[],
+  { maxCount, maxLength, promoteMixed = false, caseSensitive = false }: TokenLimits,
+): AddResult {
   const key = caseSensitive ? (value: string) => value : tagKey;
   const next = [...tokens];
   const seen = new Set(next.map((token) => key(token.value)));

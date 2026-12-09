@@ -27,7 +27,11 @@ function browserStore(): Storage | null {
 }
 
 /** Newest first, at most 20. */
-export function readRecentTags(surface: MediaTileSurface, userId: string, store: Storage | null = browserStore()): string[] {
+export function readRecentTags(
+  surface: MediaTileSurface,
+  userId: string,
+  store: Storage | null = browserStore(),
+): string[] {
   if (!store || !userId) return [];
   try {
     const parsed: unknown = JSON.parse(store.getItem(recentTagsKey(surface, userId)) ?? "[]");
@@ -41,7 +45,12 @@ export function readRecentTags(surface: MediaTileSurface, userId: string, store:
 }
 
 /** Puts the saved tags first, in the order given, and drops older copies in any letter case. */
-export function recordRecentTags(surface: MediaTileSurface, tags: readonly string[], userId: string, store: Storage | null = browserStore()): void {
+export function recordRecentTags(
+  surface: MediaTileSurface,
+  tags: readonly string[],
+  userId: string,
+  store: Storage | null = browserStore(),
+): void {
   if (!store || !userId || userId !== currentUserId) return;
   const seen = new Set<string>();
   const next: string[] = [];

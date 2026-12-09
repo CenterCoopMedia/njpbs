@@ -1,18 +1,17 @@
 import type { AdminBlock } from "./block-factory";
-import {
-  parseBlocks,
-  type BlockType,
-} from "../../../packages/content-core/src/content-model";
+import { parseBlocks, type BlockType } from "../../../packages/content-core/src/content-model";
 import { homeCompositionError } from "../../../packages/content-core/src/home-composition-contract";
 import type { PublicPageId } from "../../../packages/content-core/src/public-pages";
-import { givingBlocksInDisplayOrder, givingDonationBlock, usesOrderedGivingBlocks } from "../../../packages/content-core/src/service-composition";
+import {
+  givingBlocksInDisplayOrder,
+  givingDonationBlock,
+  usesOrderedGivingBlocks,
+} from "../../../packages/content-core/src/service-composition";
 
 // Legacy Home documents expose only the optional manual shelf and preserve every other stored
 // block. A marked Home document exposes its complete composition while the versioned contract
 // fixes its regions. Keep both ownership policies beside the authenticated ContentTab adapter.
-export const HOME_EDITABLE_BLOCK_TYPES: readonly BlockType[] = Object.freeze([
-  "promotion_playlist",
-]);
+export const HOME_EDITABLE_BLOCK_TYPES: readonly BlockType[] = Object.freeze(["promotion_playlist"]);
 
 function isHomeEditableBlock(block: AdminBlock): boolean {
   return block.type === "promotion_playlist";
@@ -27,12 +26,7 @@ function completeHomeComposition(
   if (!parsed.ok) {
     throw new Error("This Home page does not match the saved block format.");
   }
-  const error = homeCompositionError(
-    pageId,
-    homeCompositionVersion,
-    parsed.blocks,
-    { complete: false },
-  );
+  const error = homeCompositionError(pageId, homeCompositionVersion, parsed.blocks, { complete: false });
   if (error) throw new Error(error);
   return blocks.slice();
 }
@@ -48,7 +42,7 @@ export function editableBlocksForPublicPage(
   if (usesOrderedGivingBlocks(pageId)) {
     const ordered = givingBlocksInDisplayOrder(pageId, blocks.slice());
     const donation = givingDonationBlock(pageId, ordered);
-    return ordered.map(block => {
+    return ordered.map((block) => {
       if (block === donation) return block;
       const { section, ...plank } = block;
       return section === undefined ? block : plank;
@@ -71,18 +65,14 @@ export function blocksForPublicPageSave(
 ): AdminBlock[] {
   if (homeCompositionVersion !== undefined) {
     completeHomeComposition(pageId, storedBlocks, homeCompositionVersion);
-    const proposed = completeHomeComposition(
-      pageId,
-      editableBlocks,
-      homeCompositionVersion,
-    );
+    const proposed = completeHomeComposition(pageId, editableBlocks, homeCompositionVersion);
     if (homeCompositionVersion !== 2) return proposed;
     // The editor supplies internal item identities to loaded grids. Start has
     // no editing surface, so those local identities must not alter its recovery
     // payload. Only its position follows the new array.
-    return proposed.map(block => {
+    return proposed.map((block) => {
       if (!["home-start", "home-start-action"].includes(block.section ?? "")) return block;
-      const stored = storedBlocks.find(previous => previous.id === block.id && previous.section === block.section);
+      const stored = storedBlocks.find((previous) => previous.id === block.id && previous.section === block.section);
       return stored ? { ...stored, order: block.order } : block;
     });
   }

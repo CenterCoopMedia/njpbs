@@ -3,14 +3,7 @@ import { MediaUploadTagInput } from "./media/MediaTagInput";
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "../lib/media-tags";
 import { Link } from "react-router";
 import { mediaImagesPath } from "../lib/routes";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type MutableRefObject,
-} from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import type {
   MediaCategoryDefinition,
   MediaAssetSummary,
@@ -26,7 +19,12 @@ import {
   reusedUploadMessage,
   validateMediaUploadFile,
 } from "../lib/media-upload";
-import { splitUploadFiles, universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
+import {
+  splitUploadFiles,
+  universalUploadAccept,
+  UNSUPPORTED_UPLOAD_MESSAGE,
+  VIDEO_UPLOAD_ACCEPT,
+} from "../lib/upload-destination";
 import { routeChosenFiles } from "../lib/upload-router";
 import {
   attachUploadOwner,
@@ -149,12 +147,7 @@ interface MediaUploadFormDraft {
   pendingIncoming: readonly File[];
 }
 
-type MediaUploadScope =
-  | "document"
-  | "library"
-  | "image"
-  | "images-and-documents"
-  | "audio";
+type MediaUploadScope = "document" | "library" | "image" | "images-and-documents" | "audio";
 
 const SCOPED_UPLOAD_ACCEPT: Record<Exclude<MediaUploadScope, "library">, string> = {
   document: "application/pdf,.pdf",
@@ -163,25 +156,15 @@ const SCOPED_UPLOAD_ACCEPT: Record<Exclude<MediaUploadScope, "library">, string>
   audio: `audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,.wav,${VIDEO_UPLOAD_ACCEPT}`,
 };
 
-function validateScopedUploadFile(
-  file: File,
-  scope: MediaUploadScope,
-): string | null {
+function validateScopedUploadFile(file: File, scope: MediaUploadScope): string | null {
   if (scope === "document" && file.type !== "application/pdf") return "Choose a PDF file.";
   if (scope === "audio" && file.type !== AUDIO_UPLOAD_MIME_TYPE) {
-    return IMAGE_UPLOAD_MIME_TYPES.has(file.type) ||
-      file.type === "application/pdf"
+    return IMAGE_UPLOAD_MIME_TYPES.has(file.type) || file.type === "application/pdf"
       ? "Upload images and PDFs from Images."
       : "Choose a WAV file in Audio.";
   }
-  if (
-    scope === "images-and-documents" &&
-    !IMAGE_UPLOAD_MIME_TYPES.has(file.type) &&
-    file.type !== "application/pdf"
-  ) {
-    return file.type === AUDIO_UPLOAD_MIME_TYPE
-      ? "Upload WAV files from Audio."
-      : "Choose an image or PDF in Images.";
+  if (scope === "images-and-documents" && !IMAGE_UPLOAD_MIME_TYPES.has(file.type) && file.type !== "application/pdf") {
+    return file.type === AUDIO_UPLOAD_MIME_TYPE ? "Upload WAV files from Audio." : "Choose an image or PDF in Images.";
   }
   return validateMediaUploadFile(file, scope === "image");
 }
@@ -207,9 +190,7 @@ function queueStatusLabel(status: MediaUploadQueueStatus): string {
   }
 }
 
-function queueStatusTone(
-  status: MediaUploadQueueStatus,
-): "neutral" | "pending" | "success" | "failed" {
+function queueStatusTone(status: MediaUploadQueueStatus): "neutral" | "pending" | "success" | "failed" {
   switch (status) {
     case "uploading":
       return "pending";
@@ -222,16 +203,12 @@ function queueStatusTone(
   }
 }
 
-function itemMatchesInitialState(
-  item: MediaUploadQueueItem,
-  initial: MediaUploadQueueItem,
-): boolean {
+function itemMatchesInitialState(item: MediaUploadQueueItem, initial: MediaUploadQueueItem): boolean {
   return (
     item.file === initial.file &&
     item.name === initial.name &&
     item.category === initial.category &&
-    JSON.stringify(item.assignedCategories) ===
-      JSON.stringify(initial.assignedCategories) &&
+    JSON.stringify(item.assignedCategories) === JSON.stringify(initial.assignedCategories) &&
     item.description === initial.description &&
     item.altText === initial.altText &&
     item.license === initial.license &&
@@ -243,11 +220,7 @@ function itemMatchesInitialState(
   );
 }
 
-function itemIsBlankPlaceholder(
-  item: MediaUploadQueueItem,
-  defaultCategory: string,
-  batchLicense: string,
-): boolean {
+function itemIsBlankPlaceholder(item: MediaUploadQueueItem, defaultCategory: string, batchLicense: string): boolean {
   return (
     item.file === null &&
     item.name === "" &&
@@ -343,16 +316,11 @@ export function MediaUploadForm({
   const itemCounter = useRef(restored?.nextItemId ?? 1);
   const completionReported = useRef(false);
   const initialBatchLicense = useRef(restored?.initialBatchLicense ?? initialState?.license ?? "");
-  const [batchLicense, setBatchLicense] = useState(
-    restored?.batchLicense ?? initialBatchLicense.current,
-  );
+  const [batchLicense, setBatchLicense] = useState(restored?.batchLicense ?? initialBatchLicense.current);
   const [batchTitle, setBatchTitle] = useState(restored?.batchTitle ?? "");
   const [batchDescription, setBatchDescription] = useState(restored?.batchDescription ?? "");
   const [batchMetadataRequested, setBatchMetadataRequested] = useState(restored?.batchMetadataRequested ?? false);
-  const makeItem = (
-    file: File | null,
-    seed?: Partial<MediaUploadQueueItem>,
-  ): MediaUploadQueueItem => ({
+  const makeItem = (file: File | null, seed?: Partial<MediaUploadQueueItem>): MediaUploadQueueItem => ({
     id: `media-upload-${itemCounter.current++}`,
     file,
     name: seed?.name ?? "",
@@ -372,26 +340,27 @@ export function MediaUploadForm({
     asset: seed?.asset ?? null,
     reused: seed?.reused ?? false,
   });
-  const [items, setItems] = useState<MediaUploadQueueItem[]>(() => restored?.items ?? [
-    makeItem(initialState?.file ?? null, {
-      name: initialState?.name ?? "",
-      category: initialState?.category ?? defaultCategory,
-      assignedCategories: initialState?.categories ?? [
-        initialState?.category ?? defaultCategory,
+  const [items, setItems] = useState<MediaUploadQueueItem[]>(
+    () =>
+      restored?.items ?? [
+        makeItem(initialState?.file ?? null, {
+          name: initialState?.name ?? "",
+          category: initialState?.category ?? defaultCategory,
+          assignedCategories: initialState?.categories ?? [initialState?.category ?? defaultCategory],
+          description: initialState?.description ?? "",
+          altText: initialState?.altText ?? "",
+          license: initialState?.license ?? "",
+          licenseOverridden: false,
+          credit: initialState?.credit ?? "",
+          tags: { committed: "", draft: initialState?.tags ?? "" },
+          metadataUpdateRequested: initialState?.metadataUpdateRequested ?? false,
+          optimizeToWebp: initialState?.optimizeToWebp ?? true,
+          status: initialState?.uploading ? "uploading" : "pending",
+        }),
       ],
-      description: initialState?.description ?? "",
-      altText: initialState?.altText ?? "",
-      license: initialState?.license ?? "",
-      licenseOverridden: false,
-      credit: initialState?.credit ?? "",
-      tags: { committed: "", draft: initialState?.tags ?? "" },
-      metadataUpdateRequested: initialState?.metadataUpdateRequested ?? false,
-      optimizeToWebp: initialState?.optimizeToWebp ?? true,
-      status: initialState?.uploading ? "uploading" : "pending",
-    }),
-  ]);
+  );
   // A restored draft is unsaved work, so it is compared with a blank form, not with itself.
-  const [initialItemValue] = useState(() => restored ? makeItem(null) : items[0]);
+  const [initialItemValue] = useState(() => (restored ? makeItem(null) : items[0]));
   const initialItem = useRef(initialItemValue);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [intakeErrors, setIntakeErrors] = useState<IntakeError[]>([]);
@@ -408,13 +377,15 @@ export function MediaUploadForm({
   const failed = realItems.filter((item) => item.status === "failed");
   const pending = realItems.filter((item) => item.status === "pending");
   const completedQueue = realItems.length > 0 && realItems.every((item) => item.status === "succeeded");
-  const acceptsFiles =
-    !busy && (completedQueue || realItems.length < MAX_MEDIA_UPLOAD_BATCH_FILES);
+  const acceptsFiles = !busy && (completedQueue || realItems.length < MAX_MEDIA_UPLOAD_BATCH_FILES);
   // An upload in flight, and a running batch with its details and remaining files, finish
   // after the form closes, so they are not unsaved work.
   const dirty =
-    (!uploadingBatch && (batchTitle !== "" || batchDescription !== "" || batchMetadataRequested ||
-      batchLicense !== initialBatchLicense.current)) ||
+    (!uploadingBatch &&
+      (batchTitle !== "" ||
+        batchDescription !== "" ||
+        batchMetadataRequested ||
+        batchLicense !== initialBatchLicense.current)) ||
     pendingIncoming.length > 0 ||
     items.some((item) => {
       if (item.status === "succeeded" || item.status === "uploading") return false;
@@ -461,10 +432,13 @@ export function MediaUploadForm({
       asset: item.asset,
     }));
     // The shell tray may outlive this form's receipt, so its row carries the reuse warning.
-    publishUploadQueue(owner, queue.map((row, index) => {
-      const asset = queued[index].reused ? row.asset : null;
-      return asset && !row.message ? { ...row, message: reusedUploadMessage(row.name, asset.name) } : row;
-    }));
+    publishUploadQueue(
+      owner,
+      queue.map((row, index) => {
+        const asset = queued[index].reused ? row.asset : null;
+        return asset && !row.message ? { ...row, message: reusedUploadMessage(row.name, asset.name) } : row;
+      }),
+    );
     onQueueChange?.(queue);
   }, [items, onQueueChange, owner]);
 
@@ -475,11 +449,7 @@ export function MediaUploadForm({
 
   useEffect(() => {
     setPreviewUrl(null);
-    if (
-      !current?.file ||
-      !current.file.type.startsWith("image/") ||
-      typeof URL.createObjectURL !== "function"
-    ) {
+    if (!current?.file || !current.file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") {
       return;
     }
     const url = URL.createObjectURL(current.file);
@@ -487,7 +457,9 @@ export function MediaUploadForm({
     return () => URL.revokeObjectURL(url);
   }, [current?.file]);
 
-  function updateCurrent(patch: Partial<MediaUploadQueueItem> | ((item: MediaUploadQueueItem) => Partial<MediaUploadQueueItem>)) {
+  function updateCurrent(
+    patch: Partial<MediaUploadQueueItem> | ((item: MediaUploadQueueItem) => Partial<MediaUploadQueueItem>),
+  ) {
     setItems((existing) =>
       existing.map((item, index) =>
         index === currentIndex ? { ...item, ...(typeof patch === "function" ? patch(item) : patch) } : item,
@@ -499,9 +471,7 @@ export function MediaUploadForm({
     setBatchLicense(nextLicense);
     setItems((existing) =>
       existing.map((item) =>
-        !item.licenseOverridden &&
-        item.status !== "uploading" &&
-        item.status !== "succeeded"
+        !item.licenseOverridden && item.status !== "uploading" && item.status !== "succeeded"
           ? {
               ...item,
               license: nextLicense,
@@ -511,29 +481,21 @@ export function MediaUploadForm({
     );
   }
 
-  function receiptFor(
-    queue: readonly MediaUploadQueueItem[],
-  ): MediaUploadBatchReceipt {
+  function receiptFor(queue: readonly MediaUploadQueueItem[]): MediaUploadBatchReceipt {
     const reused = queue.flatMap((item) =>
-      item.file && item.asset && item.reused
-        ? [{ fileName: item.file.name, asset: item.asset }]
-        : [],
+      item.file && item.asset && item.reused ? [{ fileName: item.file.name, asset: item.asset }] : [],
     );
     return {
       // Two files can resolve to one existing asset; list that asset once.
       succeeded: queue.flatMap((item, index) =>
-        item.asset &&
-        queue.findIndex((other) => other.asset?.id === item.asset?.id) === index
-          ? [item.asset]
-          : [],
+        item.asset && queue.findIndex((other) => other.asset?.id === item.asset?.id) === index ? [item.asset] : [],
       ),
       failed: queue.flatMap((item) =>
         item.file && item.status === "failed"
           ? [
               {
                 fileName: item.file.name,
-                message:
-                  item.error ?? "The media file could not be uploaded.",
+                message: item.error ?? "The media file could not be uploaded.",
               },
             ]
           : [],
@@ -562,20 +524,17 @@ export function MediaUploadForm({
     }
     completionReported.current = false;
     const queuedCount = completedQueue ? 0 : realItems.length;
-    const available = Math.max(
-      0,
-      MAX_MEDIA_UPLOAD_BATCH_FILES - queuedCount,
-    );
+    const available = Math.max(0, MAX_MEDIA_UPLOAD_BATCH_FILES - queuedCount);
     const accepted: File[] = [];
-    const rejected: IntakeError[] = resolvedUploadScope === "library"
-      ? routed.unsupported.map((file) => ({
-          fileName: file.name,
-          message: UNSUPPORTED_UPLOAD_MESSAGE,
-        }))
-      : [];
-    const candidates = resolvedUploadScope === "library"
-      ? routed.library
-      : [...routed.library, ...routed.video, ...routed.unsupported];
+    const rejected: IntakeError[] =
+      resolvedUploadScope === "library"
+        ? routed.unsupported.map((file) => ({
+            fileName: file.name,
+            message: UNSUPPORTED_UPLOAD_MESSAGE,
+          }))
+        : [];
+    const candidates =
+      resolvedUploadScope === "library" ? routed.library : [...routed.library, ...routed.video, ...routed.unsupported];
     candidates.forEach((file) => {
       const validationError = validateScopedUploadFile(file, resolvedUploadScope);
       if (validationError) {
@@ -598,17 +557,15 @@ export function MediaUploadForm({
     if (completedQueue) onDirtyChange(true);
     // A file retried from the shell tray brings back the details staff entered for it. They are
     // read here, not in the updater, which StrictMode runs twice.
-    const retried = new Map(accepted.map((file) => {
-      const kept = retryDetailsFor(file) as MediaUploadQueueItem | undefined;
-      return [file, kept && { ...kept, status: "pending" as const, error: null, asset: null, reused: false }];
-    }));
+    const retried = new Map(
+      accepted.map((file) => {
+        const kept = retryDetailsFor(file) as MediaUploadQueueItem | undefined;
+        return [file, kept && { ...kept, status: "pending" as const, error: null, asset: null, reused: false }];
+      }),
+    );
     setItems((existing) => {
       const placeholder =
-        existing.length === 1 &&
-        existing[0].file === null &&
-        existing[0].status === "pending"
-          ? existing[0]
-          : null;
+        existing.length === 1 && existing[0].file === null && existing[0].status === "pending" ? existing[0] : null;
       const seed = placeholder
         ? {
             name: placeholder.name,
@@ -626,9 +583,9 @@ export function MediaUploadForm({
           }
         : undefined;
       const additions = accepted.map((file) => makeItem(file, retried.get(file) ?? seed));
-      const replaceCompleted = existing.some((item) => item.file) && existing
-        .filter((item) => item.file)
-        .every((item) => item.status === "succeeded");
+      const replaceCompleted =
+        existing.some((item) => item.file) &&
+        existing.filter((item) => item.file).every((item) => item.status === "succeeded");
       const next = placeholder || replaceCompleted ? additions : [...existing, ...additions];
       setCurrentIndex(placeholder || replaceCompleted ? 0 : existing.length);
       return next;
@@ -639,8 +596,28 @@ export function MediaUploadForm({
   const pendingAddFiles = useRef(addFiles);
   pendingAddFiles.current = addFiles;
   const [appliedIncoming, setAppliedIncoming] = useState<readonly File[] | null>(restored?.appliedIncoming ?? null);
-  const latest = useRef({ items, dirty, uploadingBatch, batchTitle, batchDescription, batchMetadataRequested, batchLicense, appliedIncoming, pendingIncoming });
-  latest.current = { items, dirty, uploadingBatch, batchTitle, batchDescription, batchMetadataRequested, batchLicense, appliedIncoming, pendingIncoming };
+  const latest = useRef({
+    items,
+    dirty,
+    uploadingBatch,
+    batchTitle,
+    batchDescription,
+    batchMetadataRequested,
+    batchLicense,
+    appliedIncoming,
+    pendingIncoming,
+  });
+  latest.current = {
+    items,
+    dirty,
+    uploadingBatch,
+    batchTitle,
+    batchDescription,
+    batchMetadataRequested,
+    batchLicense,
+    appliedIncoming,
+    pendingIncoming,
+  };
   useEffect(() => {
     if (!draftStore) return;
     draftStore.claim();
@@ -652,13 +629,23 @@ export function MediaUploadForm({
       }
       // An upload in flight, and a running batch's remaining files, finish without the form.
       // A fileless item is the placeholder; its edits are unsaved work too.
-      const kept = state.items.filter((item) => !item.file || item.status !== "succeeded"
-        && item.status !== "uploading" && !(state.uploadingBatch && item.status === "pending"));
+      const kept = state.items.filter(
+        (item) =>
+          !item.file ||
+          (item.status !== "succeeded" &&
+            item.status !== "uploading" &&
+            !(state.uploadingBatch && item.status === "pending")),
+      );
       draftStore.release({
-        items: kept.length > 0 ? kept : [makeItem(null, {
-          license: state.batchLicense,
-          metadataUpdateRequested: state.batchMetadataRequested,
-        })],
+        items:
+          kept.length > 0
+            ? kept
+            : [
+                makeItem(null, {
+                  license: state.batchLicense,
+                  metadataUpdateRequested: state.batchMetadataRequested,
+                }),
+              ],
         nextItemId: itemCounter.current,
         batchTitle: state.batchTitle,
         batchDescription: state.batchDescription,
@@ -678,8 +665,7 @@ export function MediaUploadForm({
       if (busy || pendingIncomingRef.current.length > 0) {
         pendingIncomingRef.current = [...pendingIncomingRef.current, ...incomingFiles];
         setPendingIncoming(pendingIncomingRef.current);
-      }
-      else addFiles(incomingFiles);
+      } else addFiles(incomingFiles);
     }
   }
   useEffect(() => {
@@ -690,13 +676,8 @@ export function MediaUploadForm({
     pendingAddFiles.current(files);
   }, [busy, pendingIncoming]);
 
-  function findNextPending(
-    queue: readonly MediaUploadQueueItem[],
-    afterIndex: number,
-  ): number {
-    const following = queue.findIndex(
-      (item, index) => index > afterIndex && item.status === "pending",
-    );
+  function findNextPending(queue: readonly MediaUploadQueueItem[], afterIndex: number): number {
+    const following = queue.findIndex((item, index) => index > afterIndex && item.status === "pending");
     if (following >= 0) return following;
     return queue.findIndex((item) => item.status === "pending");
   }
@@ -718,9 +699,7 @@ export function MediaUploadForm({
     setCurrentIndex(Math.min(currentIndex, next.length - 1));
     if (
       next.some((item) => item.status === "succeeded") &&
-      !next.some(
-        (item) => item.status === "pending" || item.status === "failed",
-      )
+      !next.some((item) => item.status === "pending" || item.status === "failed")
     ) {
       completeBatch(next);
     }
@@ -747,14 +726,10 @@ export function MediaUploadForm({
       return { queue: [...queue], stopped: false };
     }
     const fileError = validateScopedUploadFile(item.file, resolvedUploadScope);
-    const normalizedCategory = item.category
-      .trim()
-      .toLocaleLowerCase("en-US");
+    const normalizedCategory = item.category.trim().toLocaleLowerCase("en-US");
     const normalizedLicense = item.license.trim();
     const tagResult = normalizeMediaTags(uploadMediaTagsText(item.tags));
-    const selectedCategory = categories.find(
-      (candidate) => candidate.id === normalizedCategory,
-    );
+    const selectedCategory = categories.find((candidate) => candidate.id === normalizedCategory);
     let validationError = fileError;
     if (
       !validationError &&
@@ -767,9 +742,11 @@ export function MediaUploadForm({
     }
     // Extra categories are discovery guidance. Keep the authorized primary category and
     // omit stale choices rather than preventing an otherwise valid upload.
-    const additionalCategories = item.assignedCategories.filter(id =>
-      id !== normalizedCategory && categories.some(candidate => candidate.id === id && candidate.active),
-    ).slice(0, 7);
+    const additionalCategories = item.assignedCategories
+      .filter(
+        (id) => id !== normalizedCategory && categories.some((candidate) => candidate.id === id && candidate.active),
+      )
+      .slice(0, 7);
     if (!validationError && tagResult.error) validationError = tagResult.error;
     if (validationError) {
       const failedQueue = queue.map((candidate, candidateIndex) =>
@@ -800,19 +777,14 @@ export function MediaUploadForm({
           name: item.name.trim() || batchTitle.trim() || undefined,
           metadataUpdateRequested: item.metadataUpdateRequested,
           category: normalizedCategory,
-          categories: [
-            normalizedCategory,
-            ...additionalCategories,
-          ],
+          categories: [normalizedCategory, ...additionalCategories],
           description: item.description.trim() || batchDescription.trim() || undefined,
           altText: item.file.type === AUDIO_UPLOAD_MIME_TYPE ? undefined : item.altText.trim() || undefined,
           license: normalizedLicense || undefined,
           credit: item.credit.trim() || undefined,
           tags: tagResult.tags,
           imageProcessing:
-            item.optimizeToWebp &&
-            (item.file.type === "image/jpeg" ||
-              item.file.type === "image/png")
+            item.optimizeToWebp && (item.file.type === "image/jpeg" || item.file.type === "image/png")
               ? "webp"
               : undefined,
         },
@@ -849,27 +821,20 @@ export function MediaUploadForm({
       if (mounted.current) {
         onUploaded(
           response.asset,
-          response.reusedDuplicate
-            ? { fileName: item.file.name, asset: response.asset }
-            : undefined,
+          response.reusedDuplicate ? { fileName: item.file.name, asset: response.asset } : undefined,
         );
       }
       onSuccess?.(next);
       return { queue: next, stopped: false };
     } catch (uploadError) {
-      const message =
-        uploadError instanceof Error
-          ? uploadError.message
-          : "The media file could not be uploaded.";
+      const message = uploadError instanceof Error ? uploadError.message : "The media file could not be uploaded.";
       const failedQueue = uploadingQueue.map((candidate, candidateIndex) =>
         candidateIndex === index
           ? {
               ...candidate,
               status: "failed" as const,
               error: message,
-              duplicateAssetId: candidate.file?.type.startsWith("image/")
-                ? duplicateUploadAssetId(uploadError)
-                : null,
+              duplicateAssetId: candidate.file?.type.startsWith("image/") ? duplicateUploadAssetId(uploadError) : null,
             }
           : candidate,
       );
@@ -896,9 +861,7 @@ export function MediaUploadForm({
         setCurrentIndex(nextPendingIndex);
         return;
       }
-      const nextFailureIndex = nextQueue.findIndex(
-        (item) => item.status === "failed",
-      );
+      const nextFailureIndex = nextQueue.findIndex((item) => item.status === "failed");
       if (nextFailureIndex >= 0) setCurrentIndex(nextFailureIndex);
       else completeBatch(nextQueue);
     });
@@ -939,9 +902,7 @@ export function MediaUploadForm({
   }
 
   const activeFileNumber = current?.file ? currentIndex + 1 : 0;
-  const canEditCurrent = Boolean(
-    current && current.status !== "succeeded" && !busy,
-  );
+  const canEditCurrent = Boolean(current && current.status !== "succeeded" && !busy);
   // Audio has no alt text or image processing.
   const currentIsAudio = current?.file?.type === AUDIO_UPLOAD_MIME_TYPE;
   const currentIsDocument = resolvedUploadScope === "document" || current?.file?.type === "application/pdf";
@@ -951,7 +912,13 @@ export function MediaUploadForm({
     <Panel className="media-upload-panel" aria-labelledby={headingId}>
       <div className="media-upload-heading">
         <div>
-          <div className="editor-field-label-row"><h3 id={headingId}>{resolvedHeading}</h3><InfoTooltip label={resolvedHeading} content={`Add up to ${MAX_MEDIA_UPLOAD_BATCH_FILES} files. Edit details when needed, then upload one file or the whole batch.`} /></div>
+          <div className="editor-field-label-row">
+            <h3 id={headingId}>{resolvedHeading}</h3>
+            <InfoTooltip
+              label={resolvedHeading}
+              content={`Add up to ${MAX_MEDIA_UPLOAD_BATCH_FILES} files. Edit details when needed, then upload one file or the whole batch.`}
+            />
+          </div>
         </div>
         {realItems.length > 0 ? (
           <span aria-live="polite" id={queueStatusId}>
@@ -965,11 +932,7 @@ export function MediaUploadForm({
         data-dragging={draggingFiles || undefined}
         data-disabled={!acceptsFiles || undefined}
         onDragOver={(event) => {
-          if (
-            !acceptsFiles ||
-            (event.dataTransfer.types &&
-              !event.dataTransfer.types.includes("Files"))
-          ) {
+          if (!acceptsFiles || (event.dataTransfer.types && !event.dataTransfer.types.includes("Files"))) {
             return;
           }
           event.preventDefault();
@@ -981,10 +944,7 @@ export function MediaUploadForm({
           }
         }}
         onDrop={(event) => {
-          if (
-            event.dataTransfer.types &&
-            !event.dataTransfer.types.includes("Files")
-          ) {
+          if (event.dataTransfer.types && !event.dataTransfer.types.includes("Files")) {
             return;
           }
           event.preventDefault();
@@ -993,15 +953,18 @@ export function MediaUploadForm({
         }}
       >
         {realItems.length > 0 ? "Add files" : "Files"} (25 MB maximum each)
-        <span className="field-hint">Drop files here or use the file picker.{currentIsAudio ? " WAV: PCM mono or stereo, 44.1 or 48 kHz, 16 or 24 bit, up to 10 MiB." : ""}</span>
+        <span className="field-hint">
+          Drop files here or use the file picker.
+          {currentIsAudio ? " WAV: PCM mono or stereo, 44.1 or 48 kHz, 16 or 24 bit, up to 10 MiB." : ""}
+        </span>
         <input
           autoFocus={autoFocusFileInput && !busy && !current?.error}
           className="field-control"
           type="file"
           multiple
-          accept={resolvedUploadScope === "library"
-            ? universalUploadAccept()
-            : SCOPED_UPLOAD_ACCEPT[resolvedUploadScope]}
+          accept={
+            resolvedUploadScope === "library" ? universalUploadAccept() : SCOPED_UPLOAD_ACCEPT[resolvedUploadScope]
+          }
           aria-describedby={realItems.length > 0 ? queueStatusId : undefined}
           disabled={!acceptsFiles}
           onChange={(event) => {
@@ -1011,26 +974,60 @@ export function MediaUploadForm({
         />
       </label>
 
-      {current && (current.assignedCategories.length === 0 || current.assignedCategories.length > 8 ||
-        current.assignedCategories.some(id => !categories.some(category => category.id === id && category.active))) ? (
+      {current &&
+      (current.assignedCategories.length === 0 ||
+        current.assignedCategories.length > 8 ||
+        current.assignedCategories.some(
+          (id) => !categories.some((category) => category.id === id && category.active),
+        )) ? (
         <InlineMessage tone="warning" title="Category choices need review">
-          The authorized primary category will be kept. Inactive or excess extra categories will be omitted; you can still upload.
+          The authorized primary category will be kept. Inactive or excess extra categories will be omitted; you can
+          still upload.
         </InlineMessage>
       ) : null}
       <fieldset className="media-upload-batch-license" disabled={busy}>
         <legend>Batch assignment</legend>
         <p>Used for files without their own title or description.</p>
-        <label>Batch title default<TextInput maxLength={180} value={batchTitle} onChange={event => setBatchTitle(event.target.value)} /></label>
-        <label>Batch description default<Textarea maxLength={2_000} rows={2} value={batchDescription} onChange={event => setBatchDescription(event.target.value)} /></label>
-        <label className="media-upload-processing"><input type="checkbox" checked={batchMetadataRequested} onChange={event => {
-          const checked = event.target.checked;
-          setBatchMetadataRequested(checked);
-          setItems(existing => existing.map(item => !item.metadataRequestOverridden && item.status !== "uploading" && item.status !== "succeeded"
-            ? { ...item, metadataUpdateRequested: checked } : item));
-        }} /> Request metadata update for the batch</label>
+        <label>
+          Batch title default
+          <TextInput maxLength={180} value={batchTitle} onChange={(event) => setBatchTitle(event.target.value)} />
+        </label>
+        <label>
+          Batch description default
+          <Textarea
+            maxLength={2_000}
+            rows={2}
+            value={batchDescription}
+            onChange={(event) => setBatchDescription(event.target.value)}
+          />
+        </label>
+        <label className="media-upload-processing">
+          <input
+            type="checkbox"
+            checked={batchMetadataRequested}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setBatchMetadataRequested(checked);
+              setItems((existing) =>
+                existing.map((item) =>
+                  !item.metadataRequestOverridden && item.status !== "uploading" && item.status !== "succeeded"
+                    ? { ...item, metadataUpdateRequested: checked }
+                    : item,
+                ),
+              );
+            }}
+          />{" "}
+          Request metadata update for the batch
+        </label>
       </fieldset>
       <div className="media-upload-batch-license">
-        <div className="editor-field-label-row"><label htmlFor={batchLicenseInputId}>Batch license default</label><InfoTooltip label="Batch license default" content="Applies to new files and queued files that do not have a custom license." /></div>
+        <div className="editor-field-label-row">
+          <label htmlFor={batchLicenseInputId}>Batch license default</label>
+          <InfoTooltip
+            label="Batch license default"
+            content="Applies to new files and queued files that do not have a custom license."
+          />
+        </div>
         <TextInput
           id={batchLicenseInputId}
           value={batchLicense}
@@ -1040,8 +1037,7 @@ export function MediaUploadForm({
           onChange={(event) => updateBatchLicense(event.target.value)}
         />
         <span className="sr-only" id={batchLicenseHintId}>
-          Applies to new files and queued files that do not have a custom
-          license.
+          Applies to new files and queued files that do not have a custom license.
         </span>
       </div>
 
@@ -1058,17 +1054,16 @@ export function MediaUploadForm({
       ) : null}
 
       {pendingIncoming.length > 0 ? (
-        <p role="status">{pendingIncoming.length} {pendingIncoming.length === 1 ? "file is" : "files are"} waiting for the current upload to finish.</p>
+        <p role="status">
+          {pendingIncoming.length} {pendingIncoming.length === 1 ? "file is" : "files are"} waiting for the current
+          upload to finish.
+        </p>
       ) : null}
 
       {realItems.length > 0 ? (
         <div className="media-upload-batch" aria-label="Upload batch">
           <div className="media-upload-progress">
-            <progress
-              aria-label="Batch progress"
-              max={realItems.length}
-              value={succeeded.length + failed.length}
-            />
+            <progress aria-label="Batch progress" max={realItems.length} value={succeeded.length + failed.length} />
             <span>
               {pending.length} pending, {failed.length} failed
             </span>
@@ -1087,9 +1082,7 @@ export function MediaUploadForm({
                     <span>
                       {index + 1}. {item.file.name}
                     </span>
-                    <StatusBadge tone={queueStatusTone(item.status)}>
-                      {queueStatusLabel(item.status)}
-                    </StatusBadge>
+                    <StatusBadge tone={queueStatusTone(item.status)}>{queueStatusLabel(item.status)}</StatusBadge>
                   </Button>
                 </li>
               ) : null,
@@ -1111,10 +1104,7 @@ export function MediaUploadForm({
             {previewUrl ? (
               <img src={previewUrl} alt="" />
             ) : (
-              <span
-                className="media-upload-preview-placeholder"
-                aria-hidden="true"
-              >
+              <span className="media-upload-preview-placeholder" aria-hidden="true">
                 {current.file.type === "application/pdf" ? "PDF" : currentIsAudio ? "WAV" : "File"}
               </span>
             )}
@@ -1131,9 +1121,7 @@ export function MediaUploadForm({
               maxLength={180}
               placeholder={batchTitle || "Uses the filename when empty"}
               disabled={!canEditCurrent}
-              onChange={(event) =>
-                updateCurrent({ name: event.target.value, error: null })
-              }
+              onChange={(event) => updateCurrent({ name: event.target.value, error: null })}
             />
           </label>
           <label>
@@ -1146,87 +1134,81 @@ export function MediaUploadForm({
               disabled={!canEditCurrent}
               onChange={(event) => {
                 const nextCategory = event.target.value;
-                const assignedCategories =
-                  current?.assignedCategories ?? [];
+                const assignedCategories = current?.assignedCategories ?? [];
                 updateCurrent({
                   category: nextCategory,
                   assignedCategories: assignedCategories.includes(nextCategory)
-                    ? [
-                        nextCategory,
-                        ...assignedCategories.filter(
-                          (id) => id !== nextCategory,
-                        ),
-                      ]
+                    ? [nextCategory, ...assignedCategories.filter((id) => id !== nextCategory)]
                     : [nextCategory, ...assignedCategories].slice(0, 8),
                   error: null,
                 });
               }}
             >
               {categories
-                .filter(
-                  (candidate) =>
-                    candidate.active &&
-                    candidate.canUpload &&
-                    canUploadCategory(candidate.id),
-                )
+                .filter((candidate) => candidate.active && candidate.canUpload && canUploadCategory(candidate.id))
                 .map((candidate) => (
                   <option key={candidate.id} value={candidate.id}>
-                    {candidate.label}{candidate.description ? ` — ${candidate.description}` : ""}
+                    {candidate.label}
+                    {candidate.description ? ` — ${candidate.description}` : ""}
                   </option>
                 ))}
             </Select>
-            <small id={`${headingId}-category-description`}>{categories.find((candidate) => candidate.id === (current?.category ?? defaultCategory))?.description}</small>
+            <small id={`${headingId}-category-description`}>
+              {categories.find((candidate) => candidate.id === (current?.category ?? defaultCategory))?.description}
+            </small>
           </label>
           {categories.filter((candidate) => candidate.active).length > 1 ? (
             <fieldset className="media-category-assignments" aria-label="Category assignments">
-              <legend>Category assignments <InfoTooltip label="Category assignments" content="The primary category is required. Additional categories improve discovery." /></legend>
+              <legend>
+                Category assignments{" "}
+                <InfoTooltip
+                  label="Category assignments"
+                  content="The primary category is required. Additional categories improve discovery."
+                />
+              </legend>
               <div>
                 {categories
                   .filter((candidate) => candidate.active)
                   .map((candidate) => {
                     const primary = candidate.id === current?.category;
-                    const checked =
-                      current?.assignedCategories.includes(candidate.id) ??
-                      false;
+                    const checked = current?.assignedCategories.includes(candidate.id) ?? false;
                     return (
                       <label key={candidate.id}>
                         <input
                           type="checkbox"
                           aria-label={`${candidate.label}${primary ? " (primary)" : ""}`}
-                          aria-describedby={candidate.description ? `${headingId}-${candidate.id}-description` : undefined}
+                          aria-describedby={
+                            candidate.description ? `${headingId}-${candidate.id}-description` : undefined
+                          }
                           checked={checked}
                           disabled={!canEditCurrent || primary}
                           onChange={() => {
-                            const assignments =
-                              current?.assignedCategories ?? [];
+                            const assignments = current?.assignedCategories ?? [];
                             if (assignments.includes(candidate.id)) {
                               updateCurrent({
-                                assignedCategories: assignments.filter(
-                                  (id) => id !== candidate.id,
-                                ),
+                                assignedCategories: assignments.filter((id) => id !== candidate.id),
                                 error: null,
                               });
                               return;
                             }
                             if (assignments.length >= 8) {
                               updateCurrent({
-                                error:
-                                  "Choose no more than eight categories.",
+                                error: "Choose no more than eight categories.",
                               });
                               return;
                             }
                             updateCurrent({
-                              assignedCategories: [
-                                ...assignments,
-                                candidate.id,
-                              ],
+                              assignedCategories: [...assignments, candidate.id],
                               error: null,
                             });
                           }}
                         />
                         <span>
-                          {candidate.label}{primary ? " (primary)" : ""}
-                          {candidate.description ? <small id={`${headingId}-${candidate.id}-description`}>{candidate.description}</small> : null}
+                          {candidate.label}
+                          {primary ? " (primary)" : ""}
+                          {candidate.description ? (
+                            <small id={`${headingId}-${candidate.id}-description`}>{candidate.description}</small>
+                          ) : null}
                         </span>
                       </label>
                     );
@@ -1273,53 +1255,59 @@ export function MediaUploadForm({
               value={current?.credit ?? ""}
               maxLength={300}
               disabled={!canEditCurrent}
-              onChange={(event) =>
-                updateCurrent({ credit: event.target.value, error: null })
-              }
+              onChange={(event) => updateCurrent({ credit: event.target.value, error: null })}
             />
           </label>
-          {currentIsAudio || currentIsDocument ? <label>
-            Tags
-            <TextInput
-              value={current ? uploadMediaTagsText(current.tags) : ""}
-              placeholder="studio, control room"
+          {currentIsAudio || currentIsDocument ? (
+            <label>
+              Tags
+              <TextInput
+                value={current ? uploadMediaTagsText(current.tags) : ""}
+                placeholder="studio, control room"
+                disabled={!canEditCurrent}
+                onChange={(event) => updateCurrent({ tags: { committed: "", draft: event.target.value }, error: null })}
+              />
+            </label>
+          ) : (
+            <MediaUploadTagInput
+              key={current?.id}
+              surface="images"
+              value={current?.tags}
               disabled={!canEditCurrent}
-              onChange={(event) =>
-                updateCurrent({ tags: { committed: "", draft: event.target.value }, error: null })
-              }
+              onUpdate={(patch) => updateCurrent((item) => ({ tags: { ...item.tags, ...patch }, error: null }))}
             />
-          </label> : <MediaUploadTagInput
-            key={current?.id}
-            surface="images"
-            value={current?.tags}
-            disabled={!canEditCurrent}
-            onUpdate={patch => updateCurrent(item => ({ tags: { ...item.tags, ...patch }, error: null }))}
-          />}
-          {currentIsAudio || currentIsDocument ? null : <label>
-            Alt-text suggestion
-            <TextInput
-              value={current?.altText ?? ""}
-              maxLength={500}
-              disabled={!canEditCurrent}
-              onChange={(event) =>
-                updateCurrent({ altText: event.target.value, error: null })
-              }
-            />
-          </label>}
+          )}
+          {currentIsAudio || currentIsDocument ? null : (
+            <label>
+              Alt-text suggestion
+              <TextInput
+                value={current?.altText ?? ""}
+                maxLength={500}
+                disabled={!canEditCurrent}
+                onChange={(event) => updateCurrent({ altText: event.target.value, error: null })}
+              />
+            </label>
+          )}
         </div>
-        {currentIsAudio || currentIsDocument ? null : <div>
-          <div className="editor-field-label-row"><label className="media-upload-processing">
-            <input
-              checked={current?.optimizeToWebp ?? true}
-              disabled={!canEditCurrent}
-              onChange={(event) =>
-                updateCurrent({ optimizeToWebp: event.target.checked })
-              }
-              type="checkbox"
-            />
-            Optimize JPEG and PNG files and convert them to WebP
-          </label><InfoTooltip label="Image optimization" content="On by default. Turn this off to keep the original JPEG or PNG file. Other file types stay unchanged." /></div>
-        </div>}
+        {currentIsAudio || currentIsDocument ? null : (
+          <div>
+            <div className="editor-field-label-row">
+              <label className="media-upload-processing">
+                <input
+                  checked={current?.optimizeToWebp ?? true}
+                  disabled={!canEditCurrent}
+                  onChange={(event) => updateCurrent({ optimizeToWebp: event.target.checked })}
+                  type="checkbox"
+                />
+                Optimize JPEG and PNG files and convert them to WebP
+              </label>
+              <InfoTooltip
+                label="Image optimization"
+                content="On by default. Turn this off to keep the original JPEG or PNG file. Other file types stay unchanged."
+              />
+            </div>
+          </div>
+        )}
         <label>
           Description
           <Textarea
@@ -1328,53 +1316,67 @@ export function MediaUploadForm({
             maxLength={2_000}
             rows={2}
             disabled={!canEditCurrent}
-            onChange={(event) =>
-              updateCurrent({ description: event.target.value, error: null })
-            }
+            onChange={(event) => updateCurrent({ description: event.target.value, error: null })}
           />
         </label>
-        <label className="media-upload-processing"><input type="checkbox" disabled={!canEditCurrent} checked={current?.metadataUpdateRequested ?? false}
-          onChange={event => updateCurrent({ metadataUpdateRequested: event.target.checked, metadataRequestOverridden: true })} /> Request metadata update</label>
-        <small>Records a request for tags, description and alt text where supported. Person-edited values must be kept.</small>
+        <label className="media-upload-processing">
+          <input
+            type="checkbox"
+            disabled={!canEditCurrent}
+            checked={current?.metadataUpdateRequested ?? false}
+            onChange={(event) =>
+              updateCurrent({ metadataUpdateRequested: event.target.checked, metadataRequestOverridden: true })
+            }
+          />{" "}
+          Request metadata update
+        </label>
+        <small>
+          Records a request for tags, description and alt text where supported. Person-edited values must be kept.
+        </small>
         {current?.error ? (
           <InlineMessage tone="error" title="Media was not uploaded">
             {current.error}
-            {current.duplicateAssetId ? <p>{canOpenRecycleBin ? "The matching image may be in the Recycle bin. Restore it from the Media library's Recycle bin." : "The matching image may be in the Recycle bin. Ask a media manager to restore it."} {canOpenRecycleBin && librarySearch !== undefined ? <Link to={`${mediaImagesPath()}?${binParams}&binAsset=${encodeURIComponent(current.duplicateAssetId)}`}>Find it in the Recycle bin</Link> : null}</p> : null}
+            {current.duplicateAssetId ? (
+              <p>
+                {canOpenRecycleBin
+                  ? "The matching image may be in the Recycle bin. Restore it from the Media library's Recycle bin."
+                  : "The matching image may be in the Recycle bin. Ask a media manager to restore it."}{" "}
+                {canOpenRecycleBin && librarySearch !== undefined ? (
+                  <Link
+                    to={`${mediaImagesPath()}?${binParams}&binAsset=${encodeURIComponent(current.duplicateAssetId)}`}
+                  >
+                    Find it in the Recycle bin
+                  </Link>
+                ) : null}
+              </p>
+            ) : null}
           </InlineMessage>
         ) : null}
         {succeeded.length > 0 && (pending.length > 0 || failed.length > 0) ? (
           <InlineMessage tone="success" title="Uploaded files are safe">
-            {succeeded.length} completed{" "}
-            {succeeded.length === 1 ? "asset is" : "assets are"} already in the
-            library. Closing or stopping this batch will not remove{" "}
-            {succeeded.length === 1 ? "it" : "them"}.
+            {succeeded.length} completed {succeeded.length === 1 ? "asset is" : "assets are"} already in the library.
+            Closing or stopping this batch will not remove {succeeded.length === 1 ? "it" : "them"}.
           </InlineMessage>
         ) : null}
 
         <div className="media-upload-step-actions">
           <Button
             disabled={busy || currentIndex <= 0}
-            onClick={() =>
-              setCurrentIndex((index) => Math.max(0, index - 1))
-            }
+            onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))}
           >
             Previous file
           </Button>
           <Button
             disabled={busy || currentIndex >= items.length - 1}
-            onClick={() =>
-              setCurrentIndex((index) =>
-                Math.min(items.length - 1, index + 1),
-              )
-            }
+            onClick={() => setCurrentIndex((index) => Math.min(items.length - 1, index + 1))}
           >
             Next file
           </Button>
         </div>
         {realItems.length > 1 ? (
           <p className="field-hint">
-            Upload all files uses their current details. Staff with media
-            management access can add or change details later.
+            Upload all files uses their current details. Staff with media management access can add or change details
+            later.
           </p>
         ) : null}
         <div className="media-form-actions">
@@ -1392,13 +1394,7 @@ export function MediaUploadForm({
           {!uploadingBatch && current?.status !== "succeeded" ? (
             <AsyncActionButton
               disabled={!current?.file}
-              label={
-                current?.status === "failed"
-                  ? "Retry upload"
-                  : realItems.length <= 1
-                    ? "Upload"
-                    : "Upload file"
-              }
+              label={current?.status === "failed" ? "Retry upload" : realItems.length <= 1 ? "Upload" : "Upload file"}
               pending={uploading}
               pendingLabel="Uploading…"
               type="submit"
@@ -1411,10 +1407,7 @@ export function MediaUploadForm({
           {current?.status === "failed" && nextPendingIndex < 0 ? (
             <Button onClick={() => completeBatch(items)}>Finish batch</Button>
           ) : null}
-          {current &&
-          current.status !== "succeeded" &&
-          current.status !== "uploading" &&
-          current.file ? (
+          {current && current.status !== "succeeded" && current.status !== "uploading" && current.file ? (
             <Button variant="ghost" onClick={removeCurrent}>
               Remove file
             </Button>
@@ -1442,11 +1435,7 @@ export function MediaUploadForm({
         </div>
       </form>
       {uploading && current?.file ? (
-        <p
-          role="status"
-          aria-label="Media upload progress"
-          aria-live="polite"
-        >
+        <p role="status" aria-label="Media upload progress" aria-live="polite">
           {current.file.name} is uploading. Other files are waiting.
         </p>
       ) : null}

@@ -21,19 +21,13 @@ export function aggregateWaveformPeaks(
     throw new RangeError("Waveform bucket count must be a positive integer.");
   }
 
-  const sampleCount = channels.reduce(
-    (largest, channel) => Math.max(largest, channel.length),
-    0,
-  );
+  const sampleCount = channels.reduce((largest, channel) => Math.max(largest, channel.length), 0);
   const peaks = Array.from({ length: bucketCount }, () => 0);
   if (sampleCount === 0 || channels.length === 0) return peaks;
 
   for (let bucket = 0; bucket < bucketCount; bucket += 1) {
     const start = Math.floor((bucket * sampleCount) / bucketCount);
-    const end = Math.min(
-      sampleCount,
-      Math.max(start + 1, Math.floor(((bucket + 1) * sampleCount) / bucketCount)),
-    );
+    const end = Math.min(sampleCount, Math.max(start + 1, Math.floor(((bucket + 1) * sampleCount) / bucketCount)));
     let peak = 0;
 
     for (const channel of channels) {
@@ -59,9 +53,8 @@ export async function deriveWaveformPeaks(blob: Blob): Promise<number[]> {
 
   const context = new OfflineContext(1, 1, 44_100);
   const audioBuffer = await context.decodeAudioData(await blob.arrayBuffer());
-  const channels = Array.from(
-    { length: audioBuffer.numberOfChannels },
-    (_, channel) => audioBuffer.getChannelData(channel),
+  const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, channel) =>
+    audioBuffer.getChannelData(channel),
   );
   return aggregateWaveformPeaks(channels);
 }

@@ -40,10 +40,7 @@ export function lockedSurfaceMessage(
       : asked
         ? `Waiting for ${lock.ownerName} to hand this over`
         : `${lock.ownerName} is editing this right now`;
-  const backPath =
-    surface.kind === "record"
-      ? recordListPath(surface.record)
-      : contentPagesPath();
+  const backPath = surface.kind === "record" ? recordListPath(surface.record) : contentPagesPath();
   return (
     <InlineMessage
       tone={displaced ? "warning" : asked ? "info" : "warning"}
@@ -63,7 +60,7 @@ export function lockedSurfaceMessage(
             ? "Your unsaved changes are still here and are kept in this browser, so you can come back to them. Saving is off until you hold the record again."
             : displaced
               ? `${lock.ownerName} now holds the record and this tab is read-only. Nothing you had already saved was affected.`
-                : asked
+              : asked
                 ? `Your request was sent. ${lock.ownerName} can hand the record over, and this page updates on its own when it becomes free.`
                 : `${samePerson ? "That session" : "The editing session"} began ${lockStartLabel(lock)}. This tab is read-only and has not changed the content.`}
       </p>
@@ -74,11 +71,7 @@ export function lockedSurfaceMessage(
             disabled={editorLock.claiming || options?.saving}
             onClick={() => void editorLock.takeOver()}
           >
-            {editorLock.claiming
-              ? "Taking over…"
-              : displaced
-                ? "Take the record back"
-                : "Take over editing"}
+            {editorLock.claiming ? "Taking over…" : displaced ? "Take the record back" : "Take over editing"}
           </Button>
         ) : null}
         {!samePerson && !asked && !waitingElse && !options?.saving ? (
@@ -101,10 +94,7 @@ export function lockedSurfaceMessage(
         </p>
       ) : null}
       {!editorLock.canTakeOver && !waitingElse ? (
-        <p>
-          Your role cannot take another editor’s active session, so asking is the
-          way in.
-        </p>
+        <p>Your role cannot take another editor’s active session, so asking is the way in.</p>
       ) : null}
     </InlineMessage>
   );
@@ -122,24 +112,17 @@ export function takeoverRequestMessage(editorLock: EditorPresence, activeSurface
       className="editor-lock-message editor-lock-message-incoming"
     >
       <p>
-        You still hold the record. Hand it over when you are at a good stopping
-        point, or keep going and answer later.
+        You still hold the record. Hand it over when you are at a good stopping point, or keep going and answer later.
       </p>
       <div className="button-row">
-        <Button
-          variant="primary"
-          disabled={activeSurfaceDirty || saving}
-          onClick={() => void editorLock.yieldEditor()}
-        >
+        <Button variant="primary" disabled={activeSurfaceDirty || saving} onClick={() => void editorLock.yieldEditor()}>
           Hand over editing
         </Button>
         <Button variant="secondary" onClick={() => void editorLock.dismissRequest()}>
           Keep editing
         </Button>
       </div>
-      {activeSurfaceDirty ? (
-        <p>Save or discard your changes first, then hand it over.</p>
-      ) : null}
+      {activeSurfaceDirty ? <p>Save or discard your changes first, then hand it over.</p> : null}
     </InlineMessage>
   );
 }
@@ -151,10 +134,7 @@ export function yieldedMessage(editorLock: EditorPresence) {
       title="You handed this record over"
       className="editor-lock-message editor-lock-message-yielded"
     >
-      <p>
-        This tab is read-only until you ask for the record back. Nothing you saved
-        was lost.
-      </p>
+      <p>This tab is read-only until you ask for the record back. Nothing you saved was lost.</p>
       <div className="button-row">
         <Button variant="primary" onClick={() => void editorLock.reclaim()}>
           Take the record back
@@ -173,9 +153,11 @@ export function recoveredWorkMessage(recoveredWork: RecoveredEditorWork | null, 
       title="Recovered your unsaved changes"
       className="editor-lock-message editor-lock-message-recovered"
     >
-      <p>{recoveredWork.displacedBy
-        ? `These are the changes you had open when ${recoveredWork.displacedBy} took over. Review them before saving, because the record may have changed since.`
-        : "Review the recovered changes, then save them as a draft."}</p>
+      <p>
+        {recoveredWork.displacedBy
+          ? `These are the changes you had open when ${recoveredWork.displacedBy} took over. Review them before saving, because the record may have changed since.`
+          : "Review the recovered changes, then save them as a draft."}
+      </p>
       <div className="button-row">
         <Button variant="secondary" onClick={discardRecoveredWork}>
           Dismiss this notice

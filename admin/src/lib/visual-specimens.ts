@@ -16,10 +16,7 @@
 // exercise data handling rather than control presentation, so they are excluded to keep the
 // baseline set reviewable.
 
-import {
-  CONTROL_PRESENTATIONS,
-  type ControlPresentation,
-} from "./control-presentation";
+import { CONTROL_PRESENTATIONS, type ControlPresentation } from "./control-presentation";
 
 /** One entry of the gallery's specimen registry, reduced to what a capture needs. */
 export interface GallerySpecimen {
@@ -126,8 +123,7 @@ export const PRESENTATION_PINNED_SPECIMEN_IDS: readonly string[] = [
 export const VISUAL_WIDTHS: readonly number[] = [1280, 320];
 
 /** The captured presentations. Both modes, per criterion 7. */
-export const VISUAL_PRESENTATIONS: readonly ControlPresentation[] =
-  CONTROL_PRESENTATIONS;
+export const VISUAL_PRESENTATIONS: readonly ControlPresentation[] = CONTROL_PRESENTATIONS;
 
 export class MissingVisualSpecimenError extends Error {
   constructor(readonly missing: readonly string[]) {
@@ -177,10 +173,7 @@ export function visualSpecimenName(pair: VisualSpecimenPair): string {
 }
 
 /** The gallery URL for one pair, relative to the gallery page. */
-export function visualSpecimenUrl(
-  galleryPath: string,
-  pair: VisualSpecimenPair,
-): string {
+export function visualSpecimenUrl(galleryPath: string, pair: VisualSpecimenPair): string {
   const search = new URLSearchParams({
     embed: pair.id,
     presentation: pair.presentation,
@@ -194,7 +187,5 @@ export function unselectedSpecimenIds(
   selected: readonly string[] = VISUAL_SPECIMEN_IDS,
 ): string[] {
   const chosen = new Set(selected);
-  return registry
-    .map((specimen) => specimen.id)
-    .filter((id) => !chosen.has(id));
+  return registry.map((specimen) => specimen.id).filter((id) => !chosen.has(id));
 }

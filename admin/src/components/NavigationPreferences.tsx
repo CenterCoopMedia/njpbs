@@ -36,7 +36,10 @@ type Row = ResolvedNavDestination<NavDestinationDef>;
 
 function signature(rows: readonly Row[]): string {
   return rows
-    .map((row) => `${row.destination.id}:${row.hidden ? "hidden" : "shown"}:${JSON.stringify(row.destination.customItem ?? null)}`)
+    .map(
+      (row) =>
+        `${row.destination.id}:${row.hidden ? "hidden" : "shown"}:${JSON.stringify(row.destination.customItem ?? null)}`,
+    )
     .join("|");
 }
 
@@ -45,11 +48,17 @@ function arrangementKey(rows: readonly Row[], hiddenChildren: readonly string[],
 }
 
 function ownChildHidden(stored: StoredNavigationPreferences | null): string[] {
-  return stored?.hidden.filter((id) => (stored.custom ?? []).some((item) => item.kind === "section" && item.links.some((link) => link.id === id))) ?? [];
+  return (
+    stored?.hidden.filter((id) =>
+      (stored.custom ?? []).some((item) => item.kind === "section" && item.links.some((link) => link.id === id)),
+    ) ?? []
+  );
 }
 
 function shareSnapshotKey(shares: readonly NavigationShare[]): string {
-  return shares.map((share) => `${share.id}:${share.status}:${share.removedReason ?? ""}:${JSON.stringify(share.item)}`).join("|");
+  return shares
+    .map((share) => `${share.id}:${share.status}:${share.removedReason ?? ""}:${JSON.stringify(share.item)}`)
+    .join("|");
 }
 
 function profileKeyFor(stored: StoredNavigationPreferences | null, eligible: readonly NavDestinationDef[]): string {
@@ -70,10 +79,7 @@ function placeSharedRow(rows: readonly Row[], row: Row, storedOrder: readonly st
 }
 
 /** Put unresolved shared ids back where the stored order kept them. */
-function restoreUnresolvedShared(
-  next: StoredNavigationPreferences,
-  stored: StoredNavigationPreferences | null,
-): void {
+function restoreUnresolvedShared(next: StoredNavigationPreferences, stored: StoredNavigationPreferences | null): void {
   const storedOrder = stored?.order ?? [];
   const unresolved = (stored?.shared ?? []).filter((id) => !next.order.includes(id));
   for (const id of storedOrder) {
@@ -105,7 +111,9 @@ function patchSharedRows(
   storedOrder: readonly string[],
   storedHidden: readonly string[],
 ): Row[] {
-  const destinations = new Map(customSettingsDestinations(adoptedItems).map((destination) => [destination.id, destination]));
+  const destinations = new Map(
+    customSettingsDestinations(adoptedItems).map((destination) => [destination.id, destination]),
+  );
   const ownIds = new Set(custom.map((item) => item.id));
   let next = rows.flatMap((row) => {
     const updated = destinations.get(row.destination.id);
@@ -118,10 +126,14 @@ function patchSharedRows(
     if (next.some((row) => row.destination.id === item.id)) continue;
     const destination = destinations.get(item.id);
     if (!destination) continue;
-    next = placeSharedRow(next, {
-      destination,
-      hidden: storedHidden.includes(item.id),
-    }, storedOrder);
+    next = placeSharedRow(
+      next,
+      {
+        destination,
+        hidden: storedHidden.includes(item.id),
+      },
+      storedOrder,
+    );
   }
   return next;
 }
@@ -210,12 +222,10 @@ export function NavigationPreferences({
   onShare?: (item: CustomNavItem, shared: boolean) => Promise<void> | void;
 }) {
   const successNotice = useSuccessNotice();
-  const adopted = useMemo(
-    () => adoptedCustomItems(shares, stored, viewerUid),
-    [shares, stored, viewerUid],
-  );
+  const adopted = useMemo(() => adoptedCustomItems(shares, stored, viewerUid), [shares, stored, viewerUid]);
   const upstream = useMemo(
-    () => resolveNavigation(stored, [...eligible, ...customSettingsDestinations([...(stored?.custom ?? []), ...adopted])]),
+    () =>
+      resolveNavigation(stored, [...eligible, ...customSettingsDestinations([...(stored?.custom ?? []), ...adopted])]),
     [stored, eligible, adopted],
   );
   const [rows, setRows] = useState<Row[]>(upstream);
@@ -284,7 +294,12 @@ export function NavigationPreferences({
   const draftRef = useRef({ rows, custom, enabledIds, childHidden });
   draftRef.current = { rows, custom, enabledIds, childHidden };
   const settledRef = useRef(arrangementKey(upstream, ownChildHidden(stored), stored?.shared ?? []));
-  const savedDraft = useRef({ rows: upstream, custom: stored?.custom ?? [], childHidden: ownChildHidden(stored), enabledIds: stored?.shared ?? [] });
+  const savedDraft = useRef({
+    rows: upstream,
+    custom: stored?.custom ?? [],
+    childHidden: ownChildHidden(stored),
+    enabledIds: stored?.shared ?? [],
+  });
 
   useEffect(() => {
     const profileChanged = profileKey !== profileRef.current;
@@ -298,7 +313,12 @@ export function NavigationPreferences({
       const nextEnabled = stored?.shared ?? [];
       const nextRows = upstreamRef.current;
       settledRef.current = arrangementKey(nextRows, nextChildHidden, nextEnabled);
-      savedDraft.current = { rows: nextRows, custom: nextCustom, childHidden: nextChildHidden, enabledIds: nextEnabled };
+      savedDraft.current = {
+        rows: nextRows,
+        custom: nextCustom,
+        childHidden: nextChildHidden,
+        enabledIds: nextEnabled,
+      };
       setRows(nextRows);
       setCustom(nextCustom);
       setChildHidden(nextChildHidden);
@@ -309,17 +329,23 @@ export function NavigationPreferences({
     shareRef.current = shareKey;
     const draft = draftRef.current;
     const wasDirty = arrangementKey(draft.rows, draft.childHidden, draft.enabledIds) !== settledRef.current;
-    const liveIds = new Set(shares.filter((share) => share.status === "active").flatMap((share) => shareEntryIds(share.item)));
+    const liveIds = new Set(
+      shares.filter((share) => share.status === "active").flatMap((share) => shareEntryIds(share.item)),
+    );
     // Keep saved references until Save prunes them, so a removed share can still
     // explain why it left the rail (including while its tombstone is loading).
     const nextEnabled = draft.enabledIds.filter((id) => liveIds.has(id) || stored?.shared?.includes(id));
-    const adoptedNow = adoptedCustomItems(shares, {
-      version: 4,
-      order: stored?.order ?? [],
-      hidden: stored?.hidden ?? [],
-      custom: draft.custom,
-      shared: nextEnabled,
-    }, viewerUid);
+    const adoptedNow = adoptedCustomItems(
+      shares,
+      {
+        version: 4,
+        order: stored?.order ?? [],
+        hidden: stored?.hidden ?? [],
+        custom: draft.custom,
+        shared: nextEnabled,
+      },
+      viewerUid,
+    );
     const nextRows = patchSharedRows(
       draft.rows,
       draft.custom,
@@ -332,7 +358,12 @@ export function NavigationPreferences({
     setEnabledIds(nextEnabled);
     if (!wasDirty) {
       settledRef.current = arrangementKey(nextRows, draft.childHidden, nextEnabled);
-      savedDraft.current = { rows: nextRows, custom: draft.custom, childHidden: draft.childHidden, enabledIds: nextEnabled };
+      savedDraft.current = {
+        rows: nextRows,
+        custom: draft.custom,
+        childHidden: draft.childHidden,
+        enabledIds: nextEnabled,
+      };
     }
   }, [eligible, profileKey, shareKey, shares, stored, viewerUid]);
 
@@ -366,17 +397,15 @@ export function NavigationPreferences({
     for (const [element, top] of previous) {
       const delta = top - element.getBoundingClientRect().top;
       if (delta === 0) continue;
-      element.animate?.(
-        [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
-        {
-          duration: parseFloat(tokens.getPropertyValue("--cms-motion-normal")),
-          easing: tokens.getPropertyValue("--cms-ease").trim(),
-        },
-      );
+      element.animate?.([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], {
+        duration: parseFloat(tokens.getPropertyValue("--cms-motion-normal")),
+        easing: tokens.getPropertyValue("--cms-ease").trim(),
+      });
     }
   }, [rows]);
 
-  const dirty = `${signature(rows)}|${JSON.stringify(childHidden)}|${JSON.stringify(enabledIds)}` !== settledRef.current;
+  const dirty =
+    `${signature(rows)}|${JSON.stringify(childHidden)}|${JSON.stringify(enabledIds)}` !== settledRef.current;
   const isDefault = isDefaultArrangement(rows, eligible);
   // Reset clears the stored record, so it stays available whenever there is a record to clear —
   // including for an account whose role change left every destination it can still see sitting at
@@ -387,32 +416,25 @@ export function NavigationPreferences({
 
   function move(id: string, direction: -1 | 1): void {
     movePositions.current = new Map(
-      Array.from(listRef.current?.children ?? []).map((element) => [
-        element,
-        element.getBoundingClientRect().top,
-      ]),
+      Array.from(listRef.current?.children ?? []).map((element) => [element, element.getBoundingClientRect().top]),
     );
     const next = moveDestination(rows, id, direction);
     const position = next.findIndex((row) => row.destination.id === id);
     const label = next[position]?.destination.label ?? "";
     setRows(next);
     setSaveStatus("idle");
-    setAnnouncement(
-      `${label} moved to position ${position + 1} of ${next.length}.`,
-    );
+    setAnnouncement(`${label} moved to position ${position + 1} of ${next.length}.`);
     const atStart = position === 0;
     const atEnd = position === next.length - 1;
-    setFocusRequest(
-      `${id}:${direction === -1 ? (atStart ? "down" : "up") : atEnd ? "up" : "down"}`,
-    );
+    setFocusRequest(`${id}:${direction === -1 ? (atStart ? "down" : "up") : atEnd ? "up" : "down"}`);
   }
 
   function placeDestination(id: string, targetId: string, after: boolean): void {
     if (busy !== null || editing !== null) return;
-    const row = rows.find(entry => entry.destination.id === id);
+    const row = rows.find((entry) => entry.destination.id === id);
     if (!row || id === targetId) return;
-    const next = rows.filter(entry => entry.destination.id !== id);
-    const index = next.findIndex(entry => entry.destination.id === targetId);
+    const next = rows.filter((entry) => entry.destination.id !== id);
+    const index = next.findIndex((entry) => entry.destination.id === targetId);
     if (index < 0) return;
     next.splice(index + Number(after), 0, row);
     setRows(next);
@@ -423,7 +445,7 @@ export function NavigationPreferences({
   }
 
   const reorder = useReorder({
-    items: rows.map(row => ({ id: row.destination.id, label: row.destination.label })),
+    items: rows.map((row) => ({ id: row.destination.id, label: row.destination.label })),
     disabled: busy !== null || editing !== null,
     onMove: (id, { targetId, after }) => placeDestination(id, targetId, after),
   });
@@ -434,17 +456,36 @@ export function NavigationPreferences({
 
   function cancelChanges(): void {
     const saved = savedDraft.current;
-    const liveIds = new Set(shares.filter(share => share.status === "active").flatMap(share => shareEntryIds(share.item)));
+    const liveIds = new Set(
+      shares.filter((share) => share.status === "active").flatMap((share) => shareEntryIds(share.item)),
+    );
     const nextEnabled = sharesReady
-      ? saved.enabledIds.filter(id => liveIds.has(id) || stored?.shared?.includes(id))
+      ? saved.enabledIds.filter((id) => liveIds.has(id) || stored?.shared?.includes(id))
       : saved.enabledIds;
-    const savedOrder = saved.rows.map(row => row.destination.id);
-    const savedHidden = [...saved.rows.filter(row => row.hidden).map(row => row.destination.id), ...saved.childHidden];
-    const adoptedNow = adoptedCustomItems(shares, {
-      version: 4, order: savedOrder, hidden: savedHidden, custom: saved.custom, shared: nextEnabled,
-    }, viewerUid);
-    const nextRows = patchSharedRows(saved.rows, saved.custom, adoptedNow,
-      new Set(eligible.map(destination => destination.id)), savedOrder, savedHidden);
+    const savedOrder = saved.rows.map((row) => row.destination.id);
+    const savedHidden = [
+      ...saved.rows.filter((row) => row.hidden).map((row) => row.destination.id),
+      ...saved.childHidden,
+    ];
+    const adoptedNow = adoptedCustomItems(
+      shares,
+      {
+        version: 4,
+        order: savedOrder,
+        hidden: savedHidden,
+        custom: saved.custom,
+        shared: nextEnabled,
+      },
+      viewerUid,
+    );
+    const nextRows = patchSharedRows(
+      saved.rows,
+      saved.custom,
+      adoptedNow,
+      new Set(eligible.map((destination) => destination.id)),
+      savedOrder,
+      savedHidden,
+    );
     savedDraft.current = { ...saved, rows: nextRows, enabledIds: nextEnabled };
     settledRef.current = arrangementKey(nextRows, saved.childHidden, nextEnabled);
     setRows(nextRows);
@@ -474,14 +515,26 @@ export function NavigationPreferences({
     setError(null);
     setSaveStatus("idle");
     const written = rows;
-    const customIds = custom.flatMap(item => [item.id, ...(item.kind === "section" ? item.links.map(link => link.id) : [])]);
-    const next = storedFromResolved(written, { ...stored, version: 4, order: stored?.order ?? [], hidden: stored?.hidden ?? [], custom }, [...NAV_DESTINATIONS, ...customIds.map(id => ({ id }))]);
-    const childIds = custom.flatMap(item => item.kind === "section" ? item.links.map(link => link.id) : []);
-    next.hidden = [...next.hidden.filter(id => !childIds.includes(id)), ...childHidden.filter(id => childIds.includes(id))];
-    next.order = [...next.order.filter(id => !childIds.includes(id)), ...childIds];
-    const liveShareIds = new Set(shares.filter(share => share.status === "active").flatMap(share => shareEntryIds(share.item)));
-    const keptShared = sharesReady ? enabledIds.filter(id => liveShareIds.has(id)) : enabledIds;
-    if (sharesReady) next.order = [...next.order, ...keptShared.filter(id => !next.order.includes(id))];
+    const customIds = custom.flatMap((item) => [
+      item.id,
+      ...(item.kind === "section" ? item.links.map((link) => link.id) : []),
+    ]);
+    const next = storedFromResolved(
+      written,
+      { ...stored, version: 4, order: stored?.order ?? [], hidden: stored?.hidden ?? [], custom },
+      [...NAV_DESTINATIONS, ...customIds.map((id) => ({ id }))],
+    );
+    const childIds = custom.flatMap((item) => (item.kind === "section" ? item.links.map((link) => link.id) : []));
+    next.hidden = [
+      ...next.hidden.filter((id) => !childIds.includes(id)),
+      ...childHidden.filter((id) => childIds.includes(id)),
+    ];
+    next.order = [...next.order.filter((id) => !childIds.includes(id)), ...childIds];
+    const liveShareIds = new Set(
+      shares.filter((share) => share.status === "active").flatMap((share) => shareEntryIds(share.item)),
+    );
+    const keptShared = sharesReady ? enabledIds.filter((id) => liveShareIds.has(id)) : enabledIds;
+    if (sharesReady) next.order = [...next.order, ...keptShared.filter((id) => !next.order.includes(id))];
     else restoreUnresolvedShared(next, stored);
     if (keptShared.length > 0 || stored?.shared) next.shared = keptShared;
     try {
@@ -494,9 +547,7 @@ export function NavigationPreferences({
     } catch (failure) {
       setSaveStatus("error");
       setError(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : "Your rail could not be saved. Try again.",
+        failure instanceof Error && failure.message ? failure.message : "Your rail could not be saved. Try again.",
       );
     } finally {
       setBusy(null);
@@ -524,9 +575,7 @@ export function NavigationPreferences({
     } catch (failure) {
       setSaveStatus("error");
       setError(
-        failure instanceof Error && failure.message
-          ? failure.message
-          : "Your rail could not be saved. Try again.",
+        failure instanceof Error && failure.message ? failure.message : "Your rail could not be saved. Try again.",
       );
     } finally {
       setBusy(null);
@@ -534,16 +583,27 @@ export function NavigationPreferences({
   }
 
   function applyCustom(item: CustomNavItem): void {
-    const next = custom.some(entry => entry.id === item.id) ? custom.map(entry => entry.id === item.id ? item : entry) : [...custom, item];
+    const next = custom.some((entry) => entry.id === item.id)
+      ? custom.map((entry) => (entry.id === item.id ? item : entry))
+      : [...custom, item];
     setCustom(next);
-    const validChildren = next.flatMap(entry => entry.kind === "section" ? entry.links.map(link => link.id) : []);
-    setChildHidden(current => current.filter(id => validChildren.includes(id)));
-    const arrangement = { version: 4 as const, custom: next, shared: enabledIds, order: rows.map(row => row.destination.id), hidden: rows.filter(row => row.hidden).map(row => row.destination.id) };
+    const validChildren = next.flatMap((entry) => (entry.kind === "section" ? entry.links.map((link) => link.id) : []));
+    setChildHidden((current) => current.filter((id) => validChildren.includes(id)));
+    const arrangement = {
+      version: 4 as const,
+      custom: next,
+      shared: enabledIds,
+      order: rows.map((row) => row.destination.id),
+      hidden: rows.filter((row) => row.hidden).map((row) => row.destination.id),
+    };
     const nextAdopted = adoptedCustomItems(shares, arrangement, viewerUid);
-    const nextRows = resolveNavigation(arrangement, [...eligible, ...customSettingsDestinations([...next, ...nextAdopted])]);
+    const nextRows = resolveNavigation(arrangement, [
+      ...eligible,
+      ...customSettingsDestinations([...next, ...nextAdopted]),
+    ]);
     setRows(nextRows);
     if (editing === "new" && customNavigationCount(next) === MAX_CUSTOM_NAVIGATION_ITEMS && nextRows.length > 1) {
-      const position = nextRows.findIndex(row => row.destination.id === item.id);
+      const position = nextRows.findIndex((row) => row.destination.id === item.id);
       setFocusRequest(`${item.id}:${position > 0 ? "up" : "down"}`);
     }
     setEditing(null);
@@ -552,8 +612,11 @@ export function NavigationPreferences({
   }
 
   function shareState(item: CustomNavItem): "shared" | "private" {
-    return shares.some(share => share.status === "active" && share.ownerUid === viewerUid && share.item.id === item.id)
-      ? "shared" : "private";
+    return shares.some(
+      (share) => share.status === "active" && share.ownerUid === viewerUid && share.item.id === item.id,
+    )
+      ? "shared"
+      : "private";
   }
 
   async function shareItem(item: CustomNavItem): Promise<void> {
@@ -566,11 +629,13 @@ export function NavigationPreferences({
       setAnnouncement(active ? `${item.label} is no longer shared.` : `${item.label} is shared with staff.`);
     } catch (failure) {
       setSaveStatus("error");
-      setError(failure instanceof Error && failure.message
-        ? failure.message
-        : item.kind === "section"
-          ? "This span could not be shared. Try again."
-          : "This plank could not be shared. Try again.");
+      setError(
+        failure instanceof Error && failure.message
+          ? failure.message
+          : item.kind === "section"
+            ? "This span could not be shared. Try again."
+            : "This plank could not be shared. Try again.",
+      );
     } finally {
       setSharing(null);
     }
@@ -580,36 +645,42 @@ export function NavigationPreferences({
     const ids = shareEntryIds(share.item);
     if (on && !sharedEntriesFit(enabledIds, share.item, shares, viewerUid, new Set(custom.map((item) => item.id)))) {
       setSaveStatus("error");
-      setError(`You can turn on up to ${MAX_SHARED_NAVIGATION_ENTRIES} shared planks and spans. A span and each plank count as one entry.`);
+      setError(
+        `You can turn on up to ${MAX_SHARED_NAVIGATION_ENTRIES} shared planks and spans. A span and each plank count as one entry.`,
+      );
       return;
     }
     const nextIds = on
-      ? [...enabledIds, ...ids.filter(id => !enabledIds.includes(id))]
-      : enabledIds.filter(id => !ids.includes(id));
+      ? [...enabledIds, ...ids.filter((id) => !enabledIds.includes(id))]
+      : enabledIds.filter((id) => !ids.includes(id));
     setEnabledIds(nextIds);
     if (on) {
-      if (!rows.some(row => row.destination.id === share.item.id)) {
+      if (!rows.some((row) => row.destination.id === share.item.id)) {
         setRows([...rows, { destination: customSettingsDestinations([share.item])[0], hidden: false }]);
       }
     } else {
-      setRows(rows.filter(row => row.destination.id !== share.item.id));
-      setChildHidden(current => current.filter(id => !ids.includes(id)));
+      setRows(rows.filter((row) => row.destination.id !== share.item.id));
+      setChildHidden((current) => current.filter((id) => !ids.includes(id)));
     }
     setSaveStatus("idle");
     setError(null);
-    setAnnouncement(on
-      ? `${share.item.label} turned on. Save your rail to keep this change.`
-      : `${share.item.label} turned off. Save your rail to keep this change.`);
+    setAnnouncement(
+      on
+        ? `${share.item.label} turned on. Save your rail to keep this change.`
+        : `${share.item.label} turned off. Save your rail to keep this change.`,
+    );
   }
 
   function removeCustom(item: CustomNavItem): void {
-    setCustom(custom.filter(entry => entry.id !== item.id));
-    if (item.kind === "section") setChildHidden(current => current.filter(id => !item.links.some(link => link.id === id)));
-    const index = rows.findIndex(row => row.destination.id === item.id);
-    const next = rows.filter(row => row.destination.id !== item.id);
+    setCustom(custom.filter((entry) => entry.id !== item.id));
+    if (item.kind === "section")
+      setChildHidden((current) => current.filter((id) => !item.links.some((link) => link.id === id)));
+    const index = rows.findIndex((row) => row.destination.id === item.id);
+    const next = rows.filter((row) => row.destination.id !== item.id);
     setRows(next);
     const survivor = next[Math.min(index, next.length - 1)];
-    if (survivor && next.length > 1) setFocusRequest(`${survivor.destination.id}:${Math.min(index, next.length - 1) > 0 ? "up" : "down"}`);
+    if (survivor && next.length > 1)
+      setFocusRequest(`${survivor.destination.id}:${Math.min(index, next.length - 1) > 0 ? "up" : "down"}`);
     else addControl.current?.focus();
     setEditing(null);
     setSaveStatus("idle");
@@ -623,7 +694,7 @@ export function NavigationPreferences({
   function shareControl(item: CustomNavItem | undefined) {
     if (!onShare || !item) return null;
     const active = shareState(item) === "shared";
-    const saved = (stored?.custom ?? []).some(entry => sameCustomItem(entry, item));
+    const saved = (stored?.custom ?? []).some((entry) => sameCustomItem(entry, item));
     return (
       <Button
         aria-label={active ? `Stop sharing ${item.label}` : `Share ${item.label}`}
@@ -641,177 +712,284 @@ export function NavigationPreferences({
   return (
     <Panel className="nav-preferences" aria-labelledby="navigation-preferences-heading">
       <div className="nav-preferences-scroll">
-      <div className="nav-preferences-layout">
-        <header className="nav-preferences-intro">
-          <h2 id="navigation-preferences-heading">Your rail</h2>
-          <p>Reorder or hide your destinations.</p>
-          <p className="nav-preferences-helper" id="navigation-preferences-help">
-            Hidden destinations still open by address. Drag a grip or open Move for more options.
+        <div className="nav-preferences-layout">
+          <header className="nav-preferences-intro">
+            <h2 id="navigation-preferences-heading">Your rail</h2>
+            <p>Reorder or hide your destinations.</p>
+            <p className="nav-preferences-helper" id="navigation-preferences-help">
+              Hidden destinations still open by address. Drag a grip or open Move for more options.
+            </p>
+          </header>
+
+          <p className="sr-only" role="status" aria-live="polite">
+            {announcement}
           </p>
-        </header>
+          <p className="sr-only" id={reorder.helpId}>
+            {reorder.instructions}
+          </p>
 
-        <p className="sr-only" role="status" aria-live="polite">
-          {announcement}
-        </p>
-        <p className="sr-only" id={reorder.helpId}>{reorder.instructions}</p>
-
-        <ol
-          className="nav-preference-list"
-          aria-label="Your rail order"
-          aria-describedby="navigation-preferences-help"
-          ref={listRef}
-        >
-          {rows.map((row, index) => {
-            const ownItem = custom.find((entry) => entry.id === row.destination.id);
-            return (
-            <li
-              {...reorder.itemProps(row.destination.id)}
-              className="nav-preference-row"
-              data-hidden={row.hidden ? "true" : "false"}
-              data-custom={ownItem ? "true" : undefined}
-              key={row.destination.id}
-            >
-              <ReorderHandle {...reorder.handleProps(row.destination.id)} ref={element => {
-                reorder.handleProps(row.destination.id).ref(element);
-                for (const direction of ["up", "down"]) {
-                  const key = `${row.destination.id}:${direction}`;
-                  if (element) controlRefs.current.set(key, element);
-                  else controlRefs.current.delete(key);
-                }
-              }} />
-              <span className="nav-preference-identity">
-                <Icon name={row.destination.icon} />
-                <span className="nav-preference-copy">
-                  <span className="nav-preference-name" title={row.destination.label}>{row.destination.label}</span>
-                  {row.destination.required ? <span className="nav-preference-required">Always shown</span> : null}
-                </span>
-              </span>
-              {/* Every row control is held while a write is in flight. A move or a hide made
+          <ol
+            className="nav-preference-list"
+            aria-label="Your rail order"
+            aria-describedby="navigation-preferences-help"
+            ref={listRef}
+          >
+            {rows.map((row, index) => {
+              const ownItem = custom.find((entry) => entry.id === row.destination.id);
+              return (
+                <li
+                  {...reorder.itemProps(row.destination.id)}
+                  className="nav-preference-row"
+                  data-hidden={row.hidden ? "true" : "false"}
+                  data-custom={ownItem ? "true" : undefined}
+                  key={row.destination.id}
+                >
+                  <ReorderHandle
+                    {...reorder.handleProps(row.destination.id)}
+                    ref={(element) => {
+                      reorder.handleProps(row.destination.id).ref(element);
+                      for (const direction of ["up", "down"]) {
+                        const key = `${row.destination.id}:${direction}`;
+                        if (element) controlRefs.current.set(key, element);
+                        else controlRefs.current.delete(key);
+                      }
+                    }}
+                  />
+                  <span className="nav-preference-identity">
+                    <Icon name={row.destination.icon} />
+                    <span className="nav-preference-copy">
+                      <span className="nav-preference-name" title={row.destination.label}>
+                        {row.destination.label}
+                      </span>
+                      {row.destination.required ? <span className="nav-preference-required">Always shown</span> : null}
+                    </span>
+                  </span>
+                  {/* Every row control is held while a write is in flight. A move or a hide made
                   during a slow save or reset would look accepted and then be replaced when the
                   write settled, so the controls say plainly that they are unavailable instead. */}
-              <span className="nav-preference-controls">
-                {ownItem ? <>
-                  {shareControl(ownItem)}
-                  <Button aria-label={`Edit ${row.destination.label}`} disabled={busy !== null || editing !== null} onClick={() => beginEditing(ownItem)} variant="ghost"><Icon name="pencil" /><span>Edit</span></Button>
-                  <Button aria-label={`Delete ${row.destination.label}`} disabled={busy !== null || editing !== null} onClick={() => removeCustom(ownItem)} variant="danger-quiet"><Icon name="trash" /><span>Delete</span></Button>
-                </> : null}
-                <Menu variant="ghost" className="nav-preference-move" icon="sort"
-                  label={`Move options for ${row.destination.label}`} disabled={busy !== null || editing !== null || rows.length < 2}
-                  items={[
-                    { key: "up", label: "Move up", hidden: index === 0, onSelect: () => move(row.destination.id, -1) },
-                    { key: "down", label: "Move down", hidden: index === rows.length - 1, onSelect: () => move(row.destination.id, 1) },
-                    { key: "first", label: "Move to first", hidden: index === 0, onSelect: () => placeDestination(row.destination.id, rows[0].destination.id, false) },
-                    { key: "last", label: "Move to last", hidden: index === rows.length - 1, onSelect: () => placeDestination(row.destination.id, rows[rows.length - 1].destination.id, true) },
-                  ]}>
-                  <span aria-hidden="true">Move</span><span className="sr-only">{`Move options for ${row.destination.label}`}</span>
-                </Menu>
-                {row.destination.required ? null : (
-                  <ActionControl
-                    action={row.hidden ? "show" : "hide"}
-                    className="nav-preference-control"
-                    contextLabel={row.destination.label}
-                    disabled={busy !== null || editing !== null}
-                    label={row.hidden ? "Show" : "Hide"}
-                    onClick={() => toggleHidden(row)}
-                    variant="ghost"
-                  />
-                )}
-              </span>
-            </li>
-            );
-          })}
-        </ol>
-
-        <section className="nav-shared" aria-labelledby="shared-navigation-heading">
-          <h3 id="shared-navigation-heading">Shared planks</h3>
-          <p className="nav-preferences-helper">Turn a plank on to add it to your rail. You can turn on {MAX_SHARED_NAVIGATION_ENTRIES} shared planks and spans. The owner can change a shared plank or span.</p>
-          {shareRows.length === 0 ? <p>No shared planks.</p> : (
-            <ul className="nav-preference-list" aria-label="Shared planks">
-              {shareRows.map((shareRow) => {
-                const share = shares.find(entry => entry.item.id === shareRow.id);
-                const omission = shareCap.omissions.find(entry => entry.id === shareRow.id);
-                const onRail = shareCap.items.some(item => item.id === shareRow.id);
-                return (
-                  <li className="nav-preference-row" key={shareRow.id}>
-                    <span className="nav-preference-identity">
-                      <span className="nav-preference-name" title={shareRow.label}>{shareRow.label}</span>
-                      <span className="nav-preferences-helper">Shared by {shareRow.ownerName}</span>
-                      {omission ? <span className="nav-preferences-helper">{sharedCapMessage(omission, onRail)}</span> : null}
-                    </span>
-                    <span className="nav-preference-controls">
-                      {shareRow.reason ? <span className="nav-preferences-helper">{shareRow.reason}</span> : shareRow.owned || !share ? null : (
+                  <span className="nav-preference-controls">
+                    {ownItem ? (
+                      <>
+                        {shareControl(ownItem)}
                         <Button
-                          aria-label={shareRow.enabled ? `Turn off ${shareRow.label}` : `Turn on ${shareRow.label}`}
-                          aria-pressed={shareRow.enabled}
+                          aria-label={`Edit ${row.destination.label}`}
                           disabled={busy !== null || editing !== null}
-                          onClick={() => setShareEnabled(share, !shareRow.enabled)}
+                          onClick={() => beginEditing(ownItem)}
                           variant="ghost"
                         >
-                          <Icon name={shareRow.enabled ? "check" : "plus"} />
-                          <span>{shareRow.enabled ? "Turn off" : "Turn on"}</span>
+                          <Icon name="pencil" />
+                          <span>Edit</span>
                         </Button>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+                        <Button
+                          aria-label={`Delete ${row.destination.label}`}
+                          disabled={busy !== null || editing !== null}
+                          onClick={() => removeCustom(ownItem)}
+                          variant="danger-quiet"
+                        >
+                          <Icon name="trash" />
+                          <span>Delete</span>
+                        </Button>
+                      </>
+                    ) : null}
+                    <Menu
+                      variant="ghost"
+                      className="nav-preference-move"
+                      icon="sort"
+                      label={`Move options for ${row.destination.label}`}
+                      disabled={busy !== null || editing !== null || rows.length < 2}
+                      items={[
+                        {
+                          key: "up",
+                          label: "Move up",
+                          hidden: index === 0,
+                          onSelect: () => move(row.destination.id, -1),
+                        },
+                        {
+                          key: "down",
+                          label: "Move down",
+                          hidden: index === rows.length - 1,
+                          onSelect: () => move(row.destination.id, 1),
+                        },
+                        {
+                          key: "first",
+                          label: "Move to first",
+                          hidden: index === 0,
+                          onSelect: () => placeDestination(row.destination.id, rows[0].destination.id, false),
+                        },
+                        {
+                          key: "last",
+                          label: "Move to last",
+                          hidden: index === rows.length - 1,
+                          onSelect: () =>
+                            placeDestination(row.destination.id, rows[rows.length - 1].destination.id, true),
+                        },
+                      ]}
+                    >
+                      <span aria-hidden="true">Move</span>
+                      <span className="sr-only">{`Move options for ${row.destination.label}`}</span>
+                    </Menu>
+                    {row.destination.required ? null : (
+                      <ActionControl
+                        action={row.hidden ? "show" : "hide"}
+                        className="nav-preference-control"
+                        contextLabel={row.destination.label}
+                        disabled={busy !== null || editing !== null}
+                        label={row.hidden ? "Show" : "Hide"}
+                        onClick={() => toggleHidden(row)}
+                        variant="ghost"
+                      />
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
 
-        <footer className="nav-preferences-footer">
-          <p className="nav-preferences-helper">Use up to {MAX_CUSTOM_NAVIGATION_ITEMS} planks and spans. A span and each plank count as one entry.</p>
-          <Button ref={addControl} disabled={busy !== null || editing !== null || customNavigationCount(custom) >= MAX_CUSTOM_NAVIGATION_ITEMS} onClick={() => beginEditing("new")}>Add to your rail</Button>
-          {confirmReset ? <div className="nav-preferences-actions" role="group" aria-label="Confirm rail reset">
-            <p>Reset removes all your planks and spans, stops sharing them, and restores the built-in order.</p>
-            {resetRemovalList(resetRemovalItems(rows, stored?.custom, custom))}
-            <AsyncActionButton variant="danger-quiet" disabled={busy !== null || editing !== null} onClick={() => void reset()}
-              label="Remove your planks and spans and reset" pending={busy === "reset"} pendingLabel="Resetting…"
-              pendingAnnouncement="Reset removes all your planks and spans, stops sharing them, and restores the built-in order." />
-            <Button ref={resetCancel} className="nav-reset-cancel" disabled={busy !== null || editing !== null} onClick={() => setConfirmReset(false)}>Cancel reset</Button>
-          </div> : null}
-          <p className="nav-preferences-change-state">
-            {dirty ? "Unsaved changes" : "No unsaved changes"}
-          </p>
-          {saveStatus === "saved" && !successNotice.available ? (
-            <InlineMessage tone="success">Your rail is saved.</InlineMessage>
-          ) : null}
-          {saveStatus === "error" && error ? (
-            <InlineMessage tone="error">{error}</InlineMessage>
-          ) : null}
+          <section className="nav-shared" aria-labelledby="shared-navigation-heading">
+            <h3 id="shared-navigation-heading">Shared planks</h3>
+            <p className="nav-preferences-helper">
+              Turn a plank on to add it to your rail. You can turn on {MAX_SHARED_NAVIGATION_ENTRIES} shared planks and
+              spans. The owner can change a shared plank or span.
+            </p>
+            {shareRows.length === 0 ? (
+              <p>No shared planks.</p>
+            ) : (
+              <ul className="nav-preference-list" aria-label="Shared planks">
+                {shareRows.map((shareRow) => {
+                  const share = shares.find((entry) => entry.item.id === shareRow.id);
+                  const omission = shareCap.omissions.find((entry) => entry.id === shareRow.id);
+                  const onRail = shareCap.items.some((item) => item.id === shareRow.id);
+                  return (
+                    <li className="nav-preference-row" key={shareRow.id}>
+                      <span className="nav-preference-identity">
+                        <span className="nav-preference-name" title={shareRow.label}>
+                          {shareRow.label}
+                        </span>
+                        <span className="nav-preferences-helper">Shared by {shareRow.ownerName}</span>
+                        {omission ? (
+                          <span className="nav-preferences-helper">{sharedCapMessage(omission, onRail)}</span>
+                        ) : null}
+                      </span>
+                      <span className="nav-preference-controls">
+                        {shareRow.reason ? (
+                          <span className="nav-preferences-helper">{shareRow.reason}</span>
+                        ) : shareRow.owned || !share ? null : (
+                          <Button
+                            aria-label={shareRow.enabled ? `Turn off ${shareRow.label}` : `Turn on ${shareRow.label}`}
+                            aria-pressed={shareRow.enabled}
+                            disabled={busy !== null || editing !== null}
+                            onClick={() => setShareEnabled(share, !shareRow.enabled)}
+                            variant="ghost"
+                          >
+                            <Icon name={shareRow.enabled ? "check" : "plus"} />
+                            <span>{shareRow.enabled ? "Turn off" : "Turn on"}</span>
+                          </Button>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
-          <div className="nav-preferences-actions">
-            <AsyncActionButton
-              disabled={!dirty || busy !== null || editing !== null}
-              label="Save rail"
-              onClick={() => void save()}
-              pending={busy === "save"}
-              pendingAnnouncement="Saving your rail."
-              pendingLabel="Saving…"
-              type="button"
-              variant="primary"
-            />
-            <Button disabled={!dirty || busy !== null || editing !== null} onClick={cancelChanges}>Cancel changes</Button>
-          </div>
-          <div className="nav-preferences-reset">
-            <AsyncActionButton
-              disabled={resetUnavailable || busy !== null || editing !== null}
-              label="Reset to default"
-              onClick={() => { if (resetRemovalItems(rows, stored?.custom, custom).length > 0) { resetOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setConfirmReset(true); } else void reset(); }}
-              pending={busy === "reset" && !confirmReset}
-              pendingAnnouncement="Restoring the default navigation."
-              pendingLabel="Resetting…"
-              type="button"
-              variant="secondary"
-            />
-          </div>
-        </footer>
+          <footer className="nav-preferences-footer">
+            <p className="nav-preferences-helper">
+              Use up to {MAX_CUSTOM_NAVIGATION_ITEMS} planks and spans. A span and each plank count as one entry.
+            </p>
+            <Button
+              ref={addControl}
+              disabled={
+                busy !== null || editing !== null || customNavigationCount(custom) >= MAX_CUSTOM_NAVIGATION_ITEMS
+              }
+              onClick={() => beginEditing("new")}
+            >
+              Add to your rail
+            </Button>
+            {confirmReset ? (
+              <div className="nav-preferences-actions" role="group" aria-label="Confirm rail reset">
+                <p>Reset removes all your planks and spans, stops sharing them, and restores the built-in order.</p>
+                {resetRemovalList(resetRemovalItems(rows, stored?.custom, custom))}
+                <AsyncActionButton
+                  variant="danger-quiet"
+                  disabled={busy !== null || editing !== null}
+                  onClick={() => void reset()}
+                  label="Remove your planks and spans and reset"
+                  pending={busy === "reset"}
+                  pendingLabel="Resetting…"
+                  pendingAnnouncement="Reset removes all your planks and spans, stops sharing them, and restores the built-in order."
+                />
+                <Button
+                  ref={resetCancel}
+                  className="nav-reset-cancel"
+                  disabled={busy !== null || editing !== null}
+                  onClick={() => setConfirmReset(false)}
+                >
+                  Cancel reset
+                </Button>
+              </div>
+            ) : null}
+            <p className="nav-preferences-change-state">{dirty ? "Unsaved changes" : "No unsaved changes"}</p>
+            {saveStatus === "saved" && !successNotice.available ? (
+              <InlineMessage tone="success">Your rail is saved.</InlineMessage>
+            ) : null}
+            {saveStatus === "error" && error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
+
+            <div className="nav-preferences-actions">
+              <AsyncActionButton
+                disabled={!dirty || busy !== null || editing !== null}
+                label="Save rail"
+                onClick={() => void save()}
+                pending={busy === "save"}
+                pendingAnnouncement="Saving your rail."
+                pendingLabel="Saving…"
+                type="button"
+                variant="primary"
+              />
+              <Button disabled={!dirty || busy !== null || editing !== null} onClick={cancelChanges}>
+                Cancel changes
+              </Button>
+            </div>
+            <div className="nav-preferences-reset">
+              <AsyncActionButton
+                disabled={resetUnavailable || busy !== null || editing !== null}
+                label="Reset to default"
+                onClick={() => {
+                  if (resetRemovalItems(rows, stored?.custom, custom).length > 0) {
+                    resetOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                    setConfirmReset(true);
+                  } else void reset();
+                }}
+                pending={busy === "reset" && !confirmReset}
+                pendingAnnouncement="Restoring the default navigation."
+                pendingLabel="Resetting…"
+                type="button"
+                variant="secondary"
+              />
+            </div>
+          </footer>
+        </div>
       </div>
-      </div>
-      {editing ? <CustomNavigationEditor key={editing === "new" ? "new" : editing.id} item={editing === "new" ? undefined : editing}
-        remaining={MAX_CUSTOM_NAVIGATION_ITEMS - customNavigationCount(custom) + (editing === "new" ? 0 : customNavigationCount([editing]))}
-        searchContent={searchContent} hiddenIds={childHidden} onHiddenChange={(id, hidden) => setChildHidden(current => hidden ? [...new Set([...current, id])] : current.filter(value => value !== id))}
-        onApply={applyCustom} onCancel={() => setEditing(null)} /> : null}
+      {editing ? (
+        <CustomNavigationEditor
+          key={editing === "new" ? "new" : editing.id}
+          item={editing === "new" ? undefined : editing}
+          remaining={
+            MAX_CUSTOM_NAVIGATION_ITEMS -
+            customNavigationCount(custom) +
+            (editing === "new" ? 0 : customNavigationCount([editing]))
+          }
+          searchContent={searchContent}
+          hiddenIds={childHidden}
+          onHiddenChange={(id, hidden) =>
+            setChildHidden((current) =>
+              hidden ? [...new Set([...current, id])] : current.filter((value) => value !== id),
+            )
+          }
+          onApply={applyCustom}
+          onCancel={() => setEditing(null)}
+        />
+      ) : null}
     </Panel>
   );
 }

@@ -5,7 +5,8 @@
 export type MediaShortcut = "focus-search" | "open-display";
 export type EscapeSearchAction = "clear-and-commit" | "clear-draft" | "blur";
 
-const TEXT_ENTRY = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']";
+const TEXT_ENTRY =
+  "input, textarea, select, [contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']";
 const BLOCKING_LAYER = "[role='dialog'][aria-modal='true'], dialog[open], .ui-popover, .media-quick-look";
 
 function eventTarget(event: KeyboardEvent): Element | null {
@@ -24,11 +25,12 @@ export function mediaShortcutBlocked(event: KeyboardEvent, doc: Document = docum
 
 export function mediaShortcut(event: KeyboardEvent, doc: Document = document): MediaShortcut | null {
   if (event.ctrlKey || event.metaKey || event.altKey || mediaShortcutBlocked(event, doc)) return null;
-  const shortcut: MediaShortcut | null = event.key === "/" && !event.shiftKey
-    ? "focus-search"
-    : (event.key === "V" || event.key === "v") && event.shiftKey
-      ? "open-display"
-      : null;
+  const shortcut: MediaShortcut | null =
+    event.key === "/" && !event.shiftKey
+      ? "focus-search"
+      : (event.key === "V" || event.key === "v") && event.shiftKey
+        ? "open-display"
+        : null;
   if (!shortcut) return null;
   return shortcut;
 }

@@ -90,17 +90,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [saveError, setFailureMessage] = useState<string | null>(null);
   const failedReadPeriod = useRef<string | undefined>(undefined);
-  const [errorKind, setErrorKind] = useState<"save" | "load" | "hardware-load">(
-    "save",
-  );
+  const [errorKind, setErrorKind] = useState<"save" | "load" | "hardware-load">("save");
   const [errorScope, setErrorScope] = useState<CostFailureScope>("global");
   const [errorIdentity, setErrorIdentity] = useState<string | null>(null);
   const setSaveError = useCallback(
-    (
-      value: string | null,
-      scope: CostFailureScope = "global",
-      identity: string | null = null,
-    ) => {
+    (value: string | null, scope: CostFailureScope = "global", identity: string | null = null) => {
       setFailureMessage(value);
       setErrorKind("save");
       setErrorScope(scope);
@@ -108,8 +102,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     },
     [],
   );
-  const errorHeading =
-    errorKind !== "save" ? "Costs could not be loaded" : "Costs need attention";
+  const errorHeading = errorKind !== "save" ? "Costs could not be loaded" : "Costs need attention";
   const [hardwareNeedsReload, setHardwareNeedsReload] = useState(false);
   const [hardwareReloaded, setHardwareReloaded] = useState(false);
   const [saveReport, setReportMessage] = useState<string | null>(null);
@@ -135,9 +128,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [hardware, setHardware] = useState<HardwareDraft[]>([]);
   const hardwareConflicts = useRef(new Set<string>());
-  const [comparisons, setComparisons] = useState<
-    Record<string, ComparisonDraft>
-  >({});
+  const [comparisons, setComparisons] = useState<Record<string, ComparisonDraft>>({});
   const [lines, setLines] = useState<Record<string, LineDraft>>({});
   const previousView = useRef<CostLedgerView | null>(null);
   const requestExit = useExitGuard();
@@ -146,37 +137,18 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   const readGeneration = useRef(0);
   // undefined selects month details; null closes the pane. Drafts belong to the route.
   const compactDetails = useMediaQuery("(max-width: 73.749rem)");
-  const [selectedLine, setSelectedLine] = useState<string | null | undefined>(
-    () =>
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(max-width: 73.749rem)").matches
-        ? null
-        : undefined,
+  const [selectedLine, setSelectedLine] = useState<string | null | undefined>(() =>
+    typeof window.matchMedia === "function" && window.matchMedia("(max-width: 73.749rem)").matches ? null : undefined,
   );
   useEffect(() => {
     if (monthReview) return;
-    const sheet = document.querySelector<HTMLElement>(
-      '.cost-ledger-inspector[role="dialog"]',
-    );
+    const sheet = document.querySelector<HTMLElement>('.cost-ledger-inspector[role="dialog"]');
     const active = document.activeElement;
-    if (
-      sheet &&
-      (active === document.body ||
-        (active instanceof HTMLButtonElement && active.disabled))
-    )
+    if (sheet && (active === document.body || (active instanceof HTMLButtonElement && active.disabled)))
       sheet.querySelector<HTMLElement>(".ui-inspector-heading")?.focus();
-  }, [
-    saving,
-    loadingPeriod,
-    reloadRequired,
-    selectedLine,
-    monthReview,
-    saveError,
-    task,
-  ]);
+  }, [saving, loadingPeriod, reloadRequired, selectedLine, monthReview, saveError, task]);
   useEffect(() => {
-    if (compactDetails)
-      setSelectedLine((current) => (current === undefined ? null : current));
+    if (compactDetails) setSelectedLine((current) => (current === undefined ? null : current));
   }, [compactDetails]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
@@ -194,16 +166,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   const amountForm = useRef<HTMLFormElement>(null);
   const [amountFocus, setAmountFocus] = useState(0);
   useEffect(() => {
-    if (amountFocus)
-      amountForm.current?.querySelector<HTMLInputElement>("input")?.focus();
+    if (amountFocus) amountForm.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [amountFocus]);
 
   const refresh = useCallback(
-    async (
-      period?: string,
-      saved?: CostSaveOperation[],
-      hardwareOnly = false,
-    ) => {
+    async (period?: string, saved?: CostSaveOperation[], hardwareOnly = false) => {
       const generation = ++readGeneration.current;
       setHardwareReloaded(false);
       if (saved !== undefined && !saveLock.current) setLoadingPeriod(true);
@@ -222,83 +189,49 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
         const preserve =
           (hardwareOnly || saved !== undefined || reloadRequiredRef.current) &&
           previous?.period === view.period &&
-          !completedOperations.current.some(
-            (operation) => operation.request.action === "seed",
-          );
+          !completedOperations.current.some((operation) => operation.request.action === "seed");
         const successful = new Map(
-          completedOperations.current.map((operation) => [
-            operation.key,
-            operation.generation,
-          ]),
+          completedOperations.current.map((operation) => [operation.key, operation.generation]),
         );
         const wasReconciled = (key: string) =>
-          successful.has(key) &&
-          successful.get(key) === (generations.current[key] ?? 0);
+          successful.has(key) && successful.get(key) === (generations.current[key] ?? 0);
         setAmounts((current) =>
           Object.fromEntries(
             view.lines.map((line) => {
               const oldLine = previous?.lines.find((row) => row.id === line.id);
               const edited =
-                oldLine &&
-                current[line.id] !== undefined &&
-                current[line.id] !== moneyInput(oldLine.monthlyCents);
+                oldLine && current[line.id] !== undefined && current[line.id] !== moneyInput(oldLine.monthlyCents);
               const wasSaved = wasReconciled(`amount-${line.id}`);
-              return [
-                line.id,
-                preserve && edited && !wasSaved
-                  ? current[line.id]
-                  : moneyInput(line.monthlyCents),
-              ];
+              return [line.id, preserve && edited && !wasSaved ? current[line.id] : moneyInput(line.monthlyCents)];
             }),
           ),
         );
         if (
           !preserve ||
           hardwareOnly ||
-          completedOperations.current.some(
-            (operation) => operation.request.action === "saveHardware",
-          )
+          completedOperations.current.some((operation) => operation.request.action === "saveHardware")
         ) {
           hardwareConflicts.current.clear();
           setHardwareNeedsReload(false);
         }
         setHardware((current) =>
           view.hardware.machines.map((machine) => {
-            const oldMachine = previous?.hardware.machines.find(
-              (row) => row.id === machine.id,
-            );
+            const oldMachine = previous?.hardware.machines.find((row) => row.id === machine.id);
             const draft = current.find((row) => row.id === machine.id);
-            const edited =
-              draft &&
-              oldMachine &&
-              !sameDraft(draft, hardwareDraft(oldMachine));
-            return preserve &&
-              edited &&
-              !hardwareOnly &&
-              !wasReconciled("hardware")
-              ? rebaseHardwareDraft(
-                  draft,
-                  oldMachine!,
-                  machine,
-                  hardwareConflicts.current,
-                )
+            const edited = draft && oldMachine && !sameDraft(draft, hardwareDraft(oldMachine));
+            return preserve && edited && !hardwareOnly && !wasReconciled("hardware")
+              ? rebaseHardwareDraft(draft, oldMachine!, machine, hardwareConflicts.current)
               : hardwareDraft(machine);
           }),
         );
         setComparisons((current) =>
           Object.fromEntries(
             view.comparisons.map((row) => {
-              const oldRow = previous?.comparisons.find(
-                (item) => item.id === row.id,
-              );
+              const oldRow = previous?.comparisons.find((item) => item.id === row.id);
               const draft = current[row.id];
-              const edited =
-                draft && oldRow && !sameDraft(draft, comparisonDraft(oldRow));
+              const edited = draft && oldRow && !sameDraft(draft, comparisonDraft(oldRow));
               const wasSaved = wasReconciled(`comparison-${row.id}`);
-              return [
-                row.id,
-                preserve && edited && !wasSaved ? draft : comparisonDraft(row),
-              ];
+              return [row.id, preserve && edited && !wasSaved ? draft : comparisonDraft(row)];
             }),
           ),
         );
@@ -307,13 +240,9 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             view.lines.map((row) => {
               const oldRow = previous?.lines.find((item) => item.id === row.id);
               const draft = current[row.id];
-              const edited =
-                draft && oldRow && !sameDraft(draft, lineDraft(oldRow));
+              const edited = draft && oldRow && !sameDraft(draft, lineDraft(oldRow));
               const wasSaved = wasReconciled(`line-${row.id}`);
-              return [
-                row.id,
-                preserve && edited && !wasSaved ? draft : lineDraft(row),
-              ];
+              return [row.id, preserve && edited && !wasSaved ? draft : lineDraft(row)];
             }),
           ),
         );
@@ -400,8 +329,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   const lineErrorInDetails =
     !!selected &&
     errorKind === "save" &&
-    (errorScope === "batch" ||
-      (errorScope === "line" && errorIdentity === selected.id));
+    (errorScope === "batch" || (errorScope === "line" && errorIdentity === selected.id));
   const visibleLines = view.lines
     .filter((line) => {
       const matchesSearch = `${line.label} ${line.vendor} ${line.notes}`
@@ -417,15 +345,12 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     .sort((left, right) => {
       if (sort === "amount") {
         const leftKnown = left.state === "known" && left.monthlyCents !== null;
-        const rightKnown =
-          right.state === "known" && right.monthlyCents !== null;
+        const rightKnown = right.state === "known" && right.monthlyCents !== null;
         if (leftKnown !== rightKnown) return leftKnown ? -1 : 1;
         if (leftKnown && rightKnown && left.monthlyCents !== right.monthlyCents)
           return left.monthlyCents! - right.monthlyCents!;
       }
-      return (
-        left.label.localeCompare(right.label) || left.id.localeCompare(right.id)
-      );
+      return left.label.localeCompare(right.label) || left.id.localeCompare(right.id);
     });
   function openLine(line: LedgerLine, focusAmount: boolean) {
     setFocusDetails(true);
@@ -436,8 +361,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   function restoreLineFocus() {
     if (selectedLine === undefined && !focusDetails) return;
     const target = returnTarget.current;
-    const control =
-      target && rowControls.current.get(`${target.id}:${target.amount}`);
+    const control = target && rowControls.current.get(`${target.id}:${target.amount}`);
     if (control && !control.disabled) {
       control.focus();
       return;
@@ -454,14 +378,12 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       (count, line) =>
         count +
         Number(
-          acknowledged[`amount-${line.id}`] !==
-            (generations.current[`amount-${line.id}`] ?? 0) &&
+          acknowledged[`amount-${line.id}`] !== (generations.current[`amount-${line.id}`] ?? 0) &&
             amounts[line.id] !== undefined &&
             amounts[line.id] !== moneyInput(line.monthlyCents),
         ) +
         Number(
-          acknowledged[`line-${line.id}`] !==
-            (generations.current[`line-${line.id}`] ?? 0) &&
+          acknowledged[`line-${line.id}`] !== (generations.current[`line-${line.id}`] ?? 0) &&
             lines[line.id] !== undefined &&
             !sameDraft(lines[line.id], lineDraft(line)),
         ),
@@ -477,8 +399,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     }).length +
     view.comparisons.filter(
       (row) =>
-        acknowledged[`comparison-${row.id}`] !==
-          (generations.current[`comparison-${row.id}`] ?? 0) &&
+        acknowledged[`comparison-${row.id}`] !== (generations.current[`comparison-${row.id}`] ?? 0) &&
         comparisons[row.id] &&
         !sameDraft(comparisons[row.id], comparisonDraft(row)),
     ).length;
@@ -492,23 +413,12 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   };
 
   async function execute(only?: string, direct?: CostLedgerMutation) {
-    if (
-      saveLock.current ||
-      loadingPeriod ||
-      reloadRequiredRef.current ||
-      !view.canEdit
-    )
+    if (saveLock.current || loadingPeriod || reloadRequiredRef.current || !view.canEdit)
       return { status: "failed" } as const;
     setMonthBlocked(null);
     setHardwareNeedsReload(false);
-    if (
-      direct &&
-      (direct.action === "closeMonth" || direct.action === "reopenMonth") &&
-      pendingCount > 0
-    ) {
-      setSaveError(
-        "Save or discard pending drafts before changing month status.",
-      );
+    if (direct && (direct.action === "closeMonth" || direct.action === "reopenMonth") && pendingCount > 0) {
+      setSaveError("Save or discard pending drafts before changing month status.");
       return { status: "failed" } as const;
     }
     const single = only?.match(/^(amount|line|comparison)-(.+)$/);
@@ -552,24 +462,15 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             hardwareConflicts.current,
           );
       // Validate the entire captured batch and merge the latest full fleet before the first write.
-      if (
-        operations.some(
-          (operation) => operation.request.action === "saveHardware",
-        )
-      ) {
+      if (operations.some((operation) => operation.request.action === "saveHardware")) {
         const latest = await load(view.period);
         if (latest.period !== view.period)
-          throw new Error(
-            "The requested hardware month changed. Reload before saving.",
-          );
-        if (!latest.canEdit)
-          throw new Error("The server no longer permits edits to this ledger.");
+          throw new Error("The requested hardware month changed. Reload before saving.");
+        if (!latest.canEdit) throw new Error("The server no longer permits edits to this ledger.");
         for (const operation of operations) {
           if (operation.request.action === "savePeriodAmount") {
             const amountRequest = operation.request;
-            const latestLine = latest.lines.find(
-              (row) => row.id === amountRequest.lineId,
-            );
+            const latestLine = latest.lines.find((row) => row.id === amountRequest.lineId);
             if (
               latest.periodStatus !== "open" ||
               !latestLine ||
@@ -577,15 +478,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               latestLine.state === "inactive" ||
               latestLine.state === "absent"
             )
-              throw new Error(
-                "The latest month or line no longer permits this amount edit. Reload before saving.",
-              );
+              throw new Error("The latest month or line no longer permits this amount edit. Reload before saving.");
           }
           if (operation.request.action === "saveLine") {
             const lineRequest = operation.request.line;
-            const latestLine = latest.lines.find(
-              (row) => row.id === lineRequest.id,
-            );
+            const latestLine = latest.lines.find((row) => row.id === lineRequest.id);
             if (
               !latestLine ||
               latestLine.standingCents !== lineRequest.amountCents ||
@@ -597,12 +494,9 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               );
           }
         }
-        operations = operations.map((operation) =>
-          mergeLatestHardware(operation, view, latest),
-        );
+        operations = operations.map((operation) => mergeLatestHardware(operation, view, latest));
       }
-      for (const operation of operations)
-        validateCostRequest(operation.request);
+      for (const operation of operations) validateCostRequest(operation.request);
       for (let index = 0; index < operations.length; index++) {
         failedAt = index;
         const operation = operations[index];
@@ -621,19 +515,14 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             ...current,
             [operation.key]: operation.generation,
           }));
-          if (
-            operation.request.action === "closeMonth" ||
-            operation.request.action === "reopenMonth"
-          )
+          if (operation.request.action === "closeMonth" || operation.request.action === "reopenMonth")
             setMonthReview(false);
         } catch (error) {
           failure = error;
           break;
         }
       }
-      const reloaded = completed.length
-        ? await refresh(view.period, completed)
-        : true;
+      const reloaded = completed.length ? await refresh(view.period, completed) : true;
       if (failure) {
         setSaveReportHadFailure(true);
         const saved = completed.length
@@ -654,10 +543,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     } catch (error) {
       if (error instanceof HardwareConflictError) setHardwareNeedsReload(true);
       setSaveError(
-        message(
-          error,
-          "The cost drafts could not be validated. No changes were sent.",
-        ),
+        message(error, "The cost drafts could not be validated. No changes were sent."),
         failureScope,
         failureIdentity,
       );
@@ -683,23 +569,14 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     const period = failedReadPeriod.current;
     const hardwareOnly = errorKind === "hardware-load";
     const retry = async () => {
-      document
-        .querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')
-        ?.focus();
+      document.querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')?.focus();
       if (!hardwareOnly) discardDrafts();
       const read = refresh(period, undefined, hardwareOnly);
       const generation = readGeneration.current;
       await read;
       requestAnimationFrame(() => {
-        if (
-          generation === readGeneration.current &&
-          document.activeElement === document.body
-        ) {
-          document
-            .querySelector<HTMLSelectElement>(
-              'select[aria-label="Ledger month"]',
-            )
-            ?.focus();
+        if (generation === readGeneration.current && document.activeElement === document.body) {
+          document.querySelector<HTMLSelectElement>('select[aria-label="Ledger month"]')?.focus();
         }
       });
     };
@@ -712,24 +589,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     const savedView = previousView.current ?? view;
     hardwareConflicts.current.clear();
     setHardwareNeedsReload(false);
-    setAmounts(
-      Object.fromEntries(
-        savedView.lines.map((line) => [line.id, moneyInput(line.monthlyCents)]),
-      ),
-    );
-    setLines(
-      Object.fromEntries(
-        savedView.lines.map((line) => [line.id, lineDraft(line)]),
-      ),
-    );
+    setAmounts(Object.fromEntries(savedView.lines.map((line) => [line.id, moneyInput(line.monthlyCents)])));
+    setLines(Object.fromEntries(savedView.lines.map((line) => [line.id, lineDraft(line)])));
     setHardware(savedView.hardware.machines.map(hardwareDraft));
-    setComparisons(
-      Object.fromEntries(
-        savedView.comparisons.map((row) => [row.id, comparisonDraft(row)]),
-      ),
-    );
-    for (const key of Object.keys(generations.current))
-      generations.current[key]++;
+    setComparisons(Object.fromEntries(savedView.comparisons.map((row) => [row.id, comparisonDraft(row)])));
+    for (const key of Object.keys(generations.current)) generations.current[key]++;
     setSaveError(null);
     setSaveReport(null);
   }
@@ -739,40 +603,27 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
     const active = document.activeElement;
     const owner =
       active instanceof HTMLElement
-        ? active.closest<HTMLElement>(
-            ".cost-ledger-month-review, .cost-ledger-inspector",
-          )
+        ? active.closest<HTMLElement>(".cost-ledger-month-review, .cost-ledger-inspector")
         : null;
     const target = owner?.matches(".cost-ledger-month-review")
       ? owner
       : (owner?.querySelector<HTMLElement>(".ui-inspector-heading") ??
         (task === "ledger"
           ? resultsHeading.current
-          : document
-              .getElementById(`cost-panel-${task}`)
-              ?.querySelector<HTMLElement>("h2")));
+          : document.getElementById(`cost-panel-${task}`)?.querySelector<HTMLElement>("h2")));
     target?.focus();
     void refresh(view.period, []);
   }
 
   const recoveryNotice = reloadRequired ? (
-    <InlineMessage
-      className="cost-ledger-recovery"
-      tone="warning"
-      role="alert"
-      title="Saved view needs a reload"
-    >
+    <InlineMessage className="cost-ledger-recovery" tone="warning" role="alert" title="Saved view needs a reload">
       <div>
         {saveReportHadFailure && saveReport ? <p>{saveReport}</p> : null}
         <p>
-          {saveError ||
-            "A write was confirmed, but its saved view could not be reloaded."}
+          {saveError || "A write was confirmed, but its saved view could not be reloaded."}
           {pendingCount > 0 ? " Failed and unsent drafts remain." : ""}
         </p>
-        <Button
-          disabled={loadingPeriod || saving !== null}
-          onClick={reloadConfirmedView}
-        >
+        <Button disabled={loadingPeriod || saving !== null} onClick={reloadConfirmedView}>
           Reload saved costs
         </Button>
       </div>
@@ -780,10 +631,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
   ) : null;
 
   return (
-    <div
-      className="cost-ledger"
-      data-density={comfortable ? "comfortable" : "compact"}
-    >
+    <div className="cost-ledger" data-density={comfortable ? "comfortable" : "compact"}>
       <CostLedgerGuard dirty={pendingCount > 0} busy={saving !== null} />
       <CostWorkspaceChrome
         view={view}
@@ -856,9 +704,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           reloadRequired={reloadRequired}
           recoveryNotice={recoveryNotice}
           blocked={monthBlocked}
-          error={
-            monthReviewAttempted && errorKind === "save" ? saveError : null
-          }
+          error={monthReviewAttempted && errorKind === "save" ? saveError : null}
           onClose={() => setMonthReview(false)}
           onSave={() => {
             setMonthReviewAttempted(true);
@@ -868,27 +714,19 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
           onConfirm={() => {
             setMonthReviewAttempted(true);
             void execute(view.periodStatus === "open" ? "close" : "reopen", {
-              action:
-                view.periodStatus === "open" ? "closeMonth" : "reopenMonth",
+              action: view.periodStatus === "open" ? "closeMonth" : "reopenMonth",
               period: view.period,
             });
           }}
         />
       ) : null}
-      {saveReport && !saveReportHadFailure && !reloadRequired ? (
-        <p role="status">{saveReport}</p>
-      ) : null}
-      {!monthReview && (task === "history" || (task === "ledger" && !selected))
-        ? recoveryNotice
-        : null}
+      {saveReport && !saveReportHadFailure && !reloadRequired ? <p role="status">{saveReport}</p> : null}
+      {!monthReview && (task === "history" || (task === "ledger" && !selected)) ? recoveryNotice : null}
       {task === "ledger" ? (
         <div className="cost-ledger-intro">
           <div>
             <h2>Monthly ledger</h2>
-            <p>
-              CMS, hosting, tooling and hardware costs. Labor excluded.
-              USD.
-            </p>
+            <p>CMS, hosting, tooling and hardware costs. Labor excluded. USD.</p>
           </div>
         </div>
       ) : null}
@@ -899,17 +737,12 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       (task === "ledger" || task === "history") ? (
         <InlineMessage
           tone="error"
-          className={
-            errorKind !== "save" ? "cost-ledger-load-error" : undefined
-          }
+          className={errorKind !== "save" ? "cost-ledger-load-error" : undefined}
           title={errorHeading ?? "Costs need attention"}
         >
           <p>{saveError}</p>
           {errorKind !== "save" ? (
-            <Button
-              disabled={loadingPeriod || saving !== null}
-              onClick={retryRead}
-            >
+            <Button disabled={loadingPeriod || saving !== null} onClick={retryRead}>
               Try again
             </Button>
           ) : null}
@@ -917,58 +750,34 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
       ) : null}
       {!reloadRequired && (pendingCount || saving !== null) ? (
         <p role="status">
-          {saving !== null
-            ? "Saving cost changes…"
-            : `${pendingCount} pending change${pendingCount === 1 ? "" : "s"}.`}{" "}
+          {saving !== null ? "Saving cost changes…" : `${pendingCount} pending change${pendingCount === 1 ? "" : "s"}.`}{" "}
           Saved totals and CSV exclude local drafts.
         </p>
       ) : null}
-      <section
-        id="cost-panel-ledger"
-        role="tabpanel"
-        aria-labelledby="cost-task-tab-ledger"
-        hidden={task !== "ledger"}
-      >
-        <div
-          className="cost-ledger-layout"
-          data-details-open={selectedLine !== null}
-        >
+      <section id="cost-panel-ledger" role="tabpanel" aria-labelledby="cost-task-tab-ledger" hidden={task !== "ledger"}>
+        <div className="cost-ledger-layout" data-details-open={selectedLine !== null}>
           <div className="cost-ledger-main">
-            <section
-              className="cost-ledger-total-grid"
-              aria-label="Saved cost totals"
-            >
+            <section className="cost-ledger-total-grid" aria-label="Saved cost totals">
               <TotalCard
                 label="Known monthly total"
-                value={
-                  view.knownLineCount ? money(view.monthlyCents) : "No amounts"
-                }
+                value={view.knownLineCount ? money(view.monthlyCents) : "No amounts"}
                 detail={`${monthName(view.period)} · ${view.periodStatus} month`}
               />
               <TotalCard
                 label="Year to date"
-                value={
-                  view.yearToDateMonths
-                    ? money(view.yearToDateCents)
-                    : "No tracked months"
-                }
+                value={view.yearToDateMonths ? money(view.yearToDateCents) : "No tracked months"}
                 detail={`${view.yearToDateMonths} calendar month${view.yearToDateMonths === 1 ? "" : "s"} tracked`}
               />
               <TotalCard
                 label="Annual run rate"
-                value={
-                  view.knownLineCount
-                    ? money(view.annualRunRateCents)
-                    : "No amounts"
-                }
+                value={view.knownLineCount ? money(view.annualRunRateCents) : "No amounts"}
                 detail="Known monthly total × 12"
               />
             </section>
             <div className="cost-ledger-coverage">
               <span>
                 {view.knownLineCount} known · {view.blankLineCount} blank ·{" "}
-                {view.lines.filter((line) => line.state === "inactive").length}{" "}
-                inactive
+                {view.lines.filter((line) => line.state === "inactive").length} inactive
                 {view.lines.some((line) => line.state === "absent")
                   ? ` · ${view.lines.filter((line) => line.state === "absent").length} not included`
                   : ""}
@@ -1006,30 +815,21 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                   <Button
                     size="compact"
                     variant="ghost"
-                    aria-expanded={
-                      task === "ledger" &&
-                      selectedLine === undefined &&
-                      (!compactDetails || monthDrawer)
-                    }
+                    aria-expanded={task === "ledger" && selectedLine === undefined && (!compactDetails || monthDrawer)}
                     ref={monthDetailsTrigger}
                     disabled={writeLocked}
                     onClick={() => {
                       setFocusDetails(true);
                       setMonthDrawer(compactDetails);
                       returnTarget.current = null;
-                      setSelectedLine(
-                        selectedLine === undefined ? null : undefined,
-                      );
+                      setSelectedLine(selectedLine === undefined ? null : undefined);
                     }}
                   >
                     Month details
                   </Button>
                 </div>
               </div>
-              <div
-                className="cost-ledger-tools"
-                data-filters-open={showFilters}
-              >
+              <div className="cost-ledger-tools" data-filters-open={showFilters}>
                 <TextInput
                   aria-label="Search cost lines"
                   controlSize="compact"
@@ -1115,19 +915,13 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                 <InlineMessage title="The cost ledger has not been set up">
                   <p>Set up the ledger before it can show cost lines.</p>
                   {view.canEdit ? (
-                    <Button
-                      disabled={writeLocked}
-                      onClick={() => void execute("seed", { action: "seed" })}
-                    >
+                    <Button disabled={writeLocked} onClick={() => void execute("seed", { action: "seed" })}>
                       {saving === "seed" ? "Setting up…" : "Set up cost ledger"}
                     </Button>
                   ) : null}
                 </InlineMessage>
               ) : (
-                <TableFrame
-                  aria-label="Cost ledger lines"
-                  className="cost-ledger-table-frame cost-ledger-lines-frame"
-                >
+                <TableFrame aria-label="Cost ledger lines" className="cost-ledger-table-frame cost-ledger-lines-frame">
                   <table className="cost-ledger-lines-table">
                     <thead>
                       <tr>
@@ -1152,29 +946,18 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                     <tbody>
                       {visibleLines.map((line) => {
                         const pending =
-                          acknowledged[`amount-${line.id}`] !==
-                            (generations.current[`amount-${line.id}`] ?? 0) &&
+                          acknowledged[`amount-${line.id}`] !== (generations.current[`amount-${line.id}`] ?? 0) &&
                           amounts[line.id] !== undefined &&
                           amounts[line.id] !== moneyInput(line.monthlyCents);
                         return (
-                          <tr
-                            key={line.id}
-                            data-selected={selectedLine === line.id}
-                          >
+                          <tr key={line.id} data-selected={selectedLine === line.id}>
                             <td data-label="Line">
                               <button
                                 type="button"
                                 className="cost-ledger-name"
                                 ref={(element) => {
-                                  if (element)
-                                    rowControls.current.set(
-                                      `${line.id}:false`,
-                                      element,
-                                    );
-                                  else
-                                    rowControls.current.delete(
-                                      `${line.id}:false`,
-                                    );
+                                  if (element) rowControls.current.set(`${line.id}:false`, element);
+                                  else rowControls.current.delete(`${line.id}:false`);
                                 }}
                                 disabled={writeLocked}
                                 onClick={() => openLine(line, false)}
@@ -1182,69 +965,37 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                                 {line.label}
                               </button>
                               <small className="cost-ledger-mobile-meta">
-                                {breakdownLabel(line.category)} ·{" "}
-                                {breakdownLabel(line.project)}
+                                {breakdownLabel(line.category)} · {breakdownLabel(line.project)}
                               </small>
                             </td>
-                            <td className="cost-ledger-category">
-                              {breakdownLabel(line.category)}
-                            </td>
-                            <td className="cost-ledger-project">
-                              {breakdownLabel(line.project)}
-                            </td>
-                            <td
-                              data-label="Amount"
-                              className="cost-ledger-number"
-                            >
+                            <td className="cost-ledger-category">{breakdownLabel(line.category)}</td>
+                            <td className="cost-ledger-project">{breakdownLabel(line.project)}</td>
+                            <td data-label="Amount" className="cost-ledger-number">
                               <button
                                 type="button"
                                 className={`cost-ledger-amount ${line.state === "blank" ? "cost-ledger-blank" : ""}`}
                                 ref={(element) => {
-                                  if (element)
-                                    rowControls.current.set(
-                                      `${line.id}:true`,
-                                      element,
-                                    );
-                                  else
-                                    rowControls.current.delete(
-                                      `${line.id}:true`,
-                                    );
+                                  if (element) rowControls.current.set(`${line.id}:true`, element);
+                                  else rowControls.current.delete(`${line.id}:true`);
                                 }}
                                 aria-label={`${line.label} amount for ${monthName(view.period)}: ${lineAmount(line)}${pending ? "; pending edit" : ""}`}
                                 disabled={writeLocked}
                                 onClick={() => openLine(line, true)}
                               >
                                 {lineAmount(line)}
-                                {pending ? (
-                                  <span className="cost-ledger-pending">
-                                    Pending
-                                  </span>
-                                ) : null}
+                                {pending ? <span className="cost-ledger-pending">Pending</span> : null}
                               </button>
                             </td>
                             <td className="cost-ledger-source">
-                              <span>
-                                {line.source === "auto"
-                                  ? "Automatic"
-                                  : "Manual"}
-                              </span>
-                              <small>
-                                {freshnessLabel(
-                                  line.freshnessStatus,
-                                  line.freshnessAt,
-                                )}
-                              </small>
+                              <span>{line.source === "auto" ? "Automatic" : "Manual"}</span>
+                              <small>{freshnessLabel(line.freshnessStatus, line.freshnessAt)}</small>
                             </td>
                             <td>
                               <ActionControl
                                 action={view.canEdit ? "edit" : "preview"}
                                 label={view.canEdit ? "Edit" : "View"}
                                 size="compact"
-                                accessibleName={
-                                  view.canEdit
-                                    ? `Edit ${line.label} line`
-                                    : `View ${line.label} details`
-                                }
+                                accessibleName={view.canEdit ? `Edit ${line.label} line` : `View ${line.label} details`}
                                 disabled={writeLocked}
                                 onClick={() => openLine(line, false)}
                               />
@@ -1282,23 +1033,15 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             className="cost-ledger-inspector"
           >
             {selected && !monthReview ? recoveryNotice : null}
-            {saveError &&
-            !reloadRequired &&
-            !monthReview &&
-            lineErrorInDetails ? (
+            {saveError && !reloadRequired && !monthReview && lineErrorInDetails ? (
               <InlineMessage
                 tone="error"
-                className={
-                  errorKind !== "save" ? "cost-ledger-load-error" : undefined
-                }
+                className={errorKind !== "save" ? "cost-ledger-load-error" : undefined}
                 title={errorHeading ?? "Costs need attention"}
               >
                 <p>{saveError}</p>
                 {errorKind !== "save" ? (
-                  <Button
-                    disabled={loadingPeriod || saving !== null}
-                    onClick={retryRead}
-                  >
+                  <Button disabled={loadingPeriod || saving !== null} onClick={retryRead}>
                     Try again
                   </Button>
                 ) : null}
@@ -1340,58 +1083,36 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                         />
                       </label>
                       <p id="cost-ledger-amount-help">
-                        Affects this month only. Saving replaces the automatic
-                        value with a manual amount. Clearing creates a blank
-                        manual override; it does not restore automatic values.
-                        Zero and signed credits are valid.
+                        Affects this month only. Saving replaces the automatic value with a manual amount. Clearing
+                        creates a blank manual override; it does not restore automatic values. Zero and signed credits
+                        are valid.
                       </p>
-                      <Button
-                        type="submit"
-                        size="standard"
-                        disabled={writeLocked}
-                      >
-                        {saving === `amount-${selected.id}`
-                          ? "Saving…"
-                          : "Save amount"}
+                      <Button type="submit" size="standard" disabled={writeLocked}>
+                        {saving === `amount-${selected.id}` ? "Saving…" : "Save amount"}
                       </Button>
                     </form>
                   ) : (
                     <p>
                       {lineAmount(selected)}
-                      {view.periodStatus === "closed"
-                        ? ". Closed-month amounts are frozen."
-                        : ""}
+                      {view.periodStatus === "closed" ? ". Closed-month amounts are frozen." : ""}
                     </p>
                   )}
                   {(!view.canEdit ||
                     view.periodStatus !== "open" ||
-                    (selected.state !== "known" &&
-                      selected.state !== "blank")) &&
+                    (selected.state !== "known" && selected.state !== "blank")) &&
                   amounts[selected.id] !== undefined &&
                   amounts[selected.id] !== moneyInput(selected.monthlyCents) ? (
-                    <section
-                      aria-label="Retained amount change"
-                      className="cost-ledger-retained-amount"
-                    >
-                      <p>
-                        This amount change cannot be saved in the current line
-                        or month state. Other drafts remain.
-                      </p>
+                    <section aria-label="Retained amount change" className="cost-ledger-retained-amount">
+                      <p>This amount change cannot be saved in the current line or month state. Other drafts remain.</p>
                       <dl>
                         <div>
                           <dt>Draft amount</dt>
-                          <dd>
-                            {amounts[selected.id].trim() === ""
-                              ? "Blank"
-                              : `${amounts[selected.id]} USD`}
-                          </dd>
+                          <dd>{amounts[selected.id].trim() === "" ? "Blank" : `${amounts[selected.id]} USD`}</dd>
                         </div>
                         <div>
                           <dt>Saved amount</dt>
                           <dd>
-                            {selected.monthlyCents === null
-                              ? "Blank"
-                              : `${moneyInput(selected.monthlyCents)} USD`}
+                            {selected.monthlyCents === null ? "Blank" : `${moneyInput(selected.monthlyCents)} USD`}
                           </dd>
                         </div>
                       </dl>
@@ -1404,9 +1125,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                           if (!changed(`amount-${selected.id}`)) return;
                           event.currentTarget
                             .closest(".cost-ledger-inspector")
-                            ?.querySelector<HTMLButtonElement>(
-                              'button[aria-label="Close details"]',
-                            )
+                            ?.querySelector<HTMLButtonElement>('button[aria-label="Close details"]')
                             ?.focus();
                           setAmounts((current) => ({
                             ...current,
@@ -1453,9 +1172,7 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
                   <dl className="cost-ledger-facts">
                     <div>
                       <dt>Amount source</dt>
-                      <dd>
-                        {selected.source === "auto" ? "Automatic" : "Manual"}
-                      </dd>
+                      <dd>{selected.source === "auto" ? "Automatic" : "Manual"}</dd>
                     </div>
                     <div>
                       <dt>Line freshness</dt>
@@ -1497,23 +1214,16 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
               </>
             ) : (
               <>
-                <p>
-                  Known amounts only. These totals use saved values; local
-                  drafts are excluded.
-                </p>
+                <p>Known amounts only. These totals use saved values; local drafts are excluded.</p>
                 <Breakdown
                   heading="By category"
                   values={view.byCategory}
-                  knownKeys={view.lines
-                    .filter((line) => line.state === "known")
-                    .map((line) => line.category)}
+                  knownKeys={view.lines.filter((line) => line.state === "known").map((line) => line.category)}
                 />
                 <Breakdown
                   heading="By project"
                   values={view.byProject}
-                  knownKeys={view.lines
-                    .filter((line) => line.state === "known")
-                    .map((line) => line.project)}
+                  knownKeys={view.lines.filter((line) => line.state === "known").map((line) => line.project)}
                 />
               </>
             )}
@@ -1557,16 +1267,14 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             onRetryLoad={errorKind !== "save" ? retryRead : undefined}
             error={reloadRequired || monthReview ? null : saveError}
             errorReferenceId={
-              errorKind !== "save" ||
-              (errorScope !== "batch" && errorScope !== "reference")
+              errorKind !== "save" || (errorScope !== "batch" && errorScope !== "reference")
                 ? null
                 : errorScope === "reference"
                   ? errorIdentity
                   : undefined
             }
             onChange={(draft) =>
-              changed(`comparison-${draft.id}`) &&
-              setComparisons((current) => ({ ...current, [draft.id]: draft }))
+              changed(`comparison-${draft.id}`) && setComparisons((current) => ({ ...current, [draft.id]: draft }))
             }
             onSave={saveComparison}
           />
@@ -1589,17 +1297,11 @@ export function CostLedgerSurface({ load, mutate }: CostLedgerTransport) {
             onRetryLoad={errorKind !== "save" ? retryRead : undefined}
             error={reloadRequired || monthReview ? null : saveError}
             errorInDetails={errorScope === "hardware" || errorScope === "batch"}
-            reloadStatus={
-              hardwareReloaded
-                ? "Hardware assumptions reloaded. Other drafts were kept."
-                : null
-            }
+            reloadStatus={hardwareReloaded ? "Hardware assumptions reloaded. Other drafts were kept." : null}
             onChange={(draft) => {
               if (!changed("hardware")) return;
               setHardwareReloaded(false);
-              setHardware((current) =>
-                current.map((row) => (row.id === draft.id ? draft : row)),
-              );
+              setHardware((current) => current.map((row) => (row.id === draft.id ? draft : row)));
             }}
             onSave={saveHardware}
             onReloadHardware={
@@ -1652,9 +1354,7 @@ function LineEditor({
                 aria-label={`${line.label} ${field}`}
                 className="field-control"
                 value={draft[field]}
-                onChange={(event) =>
-                  onChange({ ...draft, [field]: event.target.value })
-                }
+                onChange={(event) => onChange({ ...draft, [field]: event.target.value })}
               >
                 {(field === "category"
                   ? ["cloud", "ai", "saas", "hardware"]
@@ -1673,9 +1373,7 @@ function LineEditor({
               aria-label={`${line.label} vendor`}
               maxLength={80}
               value={draft.vendor}
-              onChange={(event) =>
-                onChange({ ...draft, vendor: event.target.value })
-              }
+              onChange={(event) => onChange({ ...draft, vendor: event.target.value })}
             />
           </label>
           <label>
@@ -1685,9 +1383,7 @@ function LineEditor({
               aria-label={`${line.label} notes`}
               maxLength={500}
               value={draft.notes}
-              onChange={(event) =>
-                onChange({ ...draft, notes: event.target.value })
-              }
+              onChange={(event) => onChange({ ...draft, notes: event.target.value })}
             />
           </label>
           <label>
@@ -1696,25 +1392,18 @@ function LineEditor({
               aria-label={`${line.label} active`}
               aria-describedby={`line-${line.id}-active-help`}
               checked={draft.enabled}
-              onChange={(event) =>
-                onChange({ ...draft, enabled: event.target.checked })
-              }
+              onChange={(event) => onChange({ ...draft, enabled: event.target.checked })}
             />
             Active
           </label>
           <p id={`line-${line.id}-active-help`}>
-            An inactive line is not counted in open months and does not block
-            month close. Closed-month amounts stay unchanged.
+            An inactive line is not counted in open months and does not block month close. Closed-month amounts stay
+            unchanged.
           </p>
           <Button type="submit" size="standard">
             {savingThis ? "Saving…" : "Save"}
           </Button>
-          <Button
-            type="button"
-            size="standard"
-            variant="ghost"
-            onClick={onCancel}
-          >
+          <Button type="button" size="standard" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         </fieldset>
@@ -1723,15 +1412,7 @@ function LineEditor({
   );
 }
 
-function TotalCard({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-}) {
+function TotalCard({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
     <Panel className="cost-ledger-total">
       <span>{label}</span>
@@ -1783,10 +1464,7 @@ function CostLedgerSkeleton() {
   return (
     <div className="cost-ledger">
       <CostWorkspaceChromeShape />
-      <SkeletonRegion
-        label="Loading cost ledger"
-        className="cost-ledger-skeleton"
-      >
+      <SkeletonRegion label="Loading cost ledger" className="cost-ledger-skeleton">
         <div className="cost-ledger-intro">
           <SkeletonText width={92} />
           <SkeletonText width="48%" />
@@ -1808,12 +1486,7 @@ function CostLedgerSkeleton() {
         </div>
         <SkeletonTable
           className="cost-ledger-table-frame"
-          columns={[
-            { kind: "text" },
-            { kind: "text" },
-            { kind: "text" },
-            { kind: "text" },
-          ]}
+          columns={[{ kind: "text" }, { kind: "text" }, { kind: "text" }, { kind: "text" }]}
           headings={["Snapshot", "Month", "Known monthly total", "Blank lines"]}
           label="Loading weekly trend"
           rows={4}
@@ -1829,14 +1502,7 @@ function CostLedgerSkeleton() {
             { kind: "chip" },
             { kind: "text" },
           ]}
-          headings={[
-            "Line",
-            "Category",
-            "Project",
-            "Amount",
-            "Source",
-            "Line freshness",
-          ]}
+          headings={["Line", "Category", "Project", "Amount", "Source", "Line freshness"]}
           label="Loading cost lines"
           rows={6}
           tableClassName="cost-ledger-table cost-ledger-lines-table"
@@ -1873,8 +1539,7 @@ function ConnectedCostLedgerSurface() {
     [getIdToken],
   );
   const mutate = useCallback(
-    (request: CostLedgerMutation) =>
-      getIdToken().then((token) => cmsCostLedger(token, request)),
+    (request: CostLedgerMutation) => getIdToken().then((token) => cmsCostLedger(token, request)),
     [getIdToken],
   );
   return <CostLedgerSurface load={load} mutate={mutate} />;
@@ -1882,10 +1547,7 @@ function ConnectedCostLedgerSurface() {
 
 export function CostLedgerRoute() {
   return (
-    <RequireCapability
-      allowed={canManageSettings}
-      notice="Costs aren't available for your account."
-    >
+    <RequireCapability allowed={canManageSettings} notice="Costs aren't available for your account.">
       <style>{costLedgerStyles}</style>
       <ConnectedCostLedgerSurface />
     </RequireCapability>

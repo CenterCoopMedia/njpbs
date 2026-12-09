@@ -86,9 +86,7 @@ export interface MemoryBentoStore extends BentoLayoutStore {
 
 // A deterministic in-memory store for tests: no Storage, no reconciliation surprises, and a
 // snapshot() to assert what was persisted.
-export function createMemoryBentoStore(
-  initial?: Record<string, BentoPanelState[]>,
-): MemoryBentoStore {
+export function createMemoryBentoStore(initial?: Record<string, BentoPanelState[]>): MemoryBentoStore {
   const map = new Map<string, BentoPanelState[]>(
     Object.entries(initial ?? {}).map(([key, value]) => [key, value.map((p) => ({ ...p }))]),
   );
@@ -107,9 +105,7 @@ export function createMemoryBentoStore(
       return defaultBentoLayout(defs);
     },
     snapshot() {
-      return Object.fromEntries(
-        [...map].map(([key, value]) => [key, value.map((panel) => ({ ...panel }))]),
-      );
+      return Object.fromEntries([...map].map(([key, value]) => [key, value.map((panel) => ({ ...panel }))]));
     },
   };
 }

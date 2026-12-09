@@ -63,9 +63,7 @@ type CommentsState = {
 };
 
 function refKey(ref: MediaAssetRef): string {
-  return JSON.stringify(ref.backend === "r2"
-    ? [ref.backend, ref.id]
-    : [ref.backend, ref.sourceId, ref.id]);
+  return JSON.stringify(ref.backend === "r2" ? [ref.backend, ref.id] : [ref.backend, ref.sourceId, ref.id]);
 }
 
 function reviewChanged(saved: MediaReview, draft: MediaReview): boolean {
@@ -77,9 +75,8 @@ function requestId(): string {
 }
 
 function mergeComments(...pages: MediaComment[][]): MediaComment[] {
-  const byId = new Map(pages.flat().map(comment => [comment.id, comment]));
-  return [...byId.values()].sort((a, b) =>
-    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const byId = new Map(pages.flat().map((comment) => [comment.id, comment]));
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 
 function message(error: unknown, fallback: string): string {
@@ -126,7 +123,13 @@ export function useMediaFeedback(
   });
   const createOperation = useRef<{ key: string; text: string; time: string; thread: string; requestId: string }>();
   // A retried resolve or reopen of the same version reuses its request id, so the server replays it.
-  const stateOperation = useRef<{ key: string; action: CommentAction; commentId: string; baseVersion: number; requestId: string }>();
+  const stateOperation = useRef<{
+    key: string;
+    action: CommentAction;
+    commentId: string;
+    baseVersion: number;
+    requestId: string;
+  }>();
   // Resolved threads stay hidden until a reader picks another filter.
   const [commentFilter, setCommentFilter] = useState<CommentFilter>("open");
   const [staff, setStaff] = useState<StaffState>({ list: null, loading: false, error: "" });
@@ -139,28 +142,52 @@ export function useMediaFeedback(
 
   useEffect(() => {
     if (!enabled || !getIdToken) {
-      setReview(previous => ({ ...previous, key, loading: false, ready: false }));
+      setReview((previous) => ({ ...previous, key, loading: false, ready: false }));
       return;
     }
     const controller = new AbortController();
-    setReview(previous => previous.key === key
-      ? { ...previous, loading: true, error: "", conflict: false, savedNotice: false }
-      : { key, saved: EMPTY_REVIEW, draft: EMPTY_REVIEW, loading: true, ready: false,
-          saving: false, error: "", conflict: false, savedNotice: false });
+    setReview((previous) =>
+      previous.key === key
+        ? { ...previous, loading: true, error: "", conflict: false, savedNotice: false }
+        : {
+            key,
+            saved: EMPTY_REVIEW,
+            draft: EMPTY_REVIEW,
+            loading: true,
+            ready: false,
+            saving: false,
+            error: "",
+            conflict: false,
+            savedNotice: false,
+          },
+    );
     void (async () => {
       try {
         const result = await getMediaReview(await getIdToken(), ref, controller.signal);
         if (controller.signal.aborted || currentKey.current !== key) return;
         const saved = result.review ?? EMPTY_REVIEW;
-        setReview(previous => {
+        setReview((previous) => {
           const preserveDraft = previous.key === key && previous.ready && reviewChanged(previous.saved, previous.draft);
-          return { key, saved, draft: preserveDraft ? previous.draft : saved, loading: false, ready: true,
-            saving: false, error: "", conflict: false, savedNotice: false };
+          return {
+            key,
+            saved,
+            draft: preserveDraft ? previous.draft : saved,
+            loading: false,
+            ready: true,
+            saving: false,
+            error: "",
+            conflict: false,
+            savedNotice: false,
+          };
         });
       } catch (error) {
         if (!controller.signal.aborted && currentKey.current === key) {
-          setReview(previous => ({ ...previous, key, loading: false,
-            error: message(error, "Your review could not be loaded.") }));
+          setReview((previous) => ({
+            ...previous,
+            key,
+            loading: false,
+            error: message(error, "Your review could not be loaded."),
+          }));
         }
       }
     })();
@@ -169,7 +196,7 @@ export function useMediaFeedback(
 
   useEffect(() => {
     if (!enabled || !getIdToken) {
-      setComments(previous => ({ ...previous, key, loading: false, ready: false }));
+      setComments((previous) => ({ ...previous, key, loading: false, ready: false }));
       return;
     }
     commentLoadCount.current += 1;
@@ -177,10 +204,23 @@ export function useMediaFeedback(
     // A new file or an overlap replaces a list that can hold comments past the pages loaded so far.
     const replacesAll = comments.key === key && comments.ready && comments.loadedVersion !== commentVersion;
     const loadedTarget = replacesAll ? Infinity : comments.key === key ? Math.max(comments.comments.length, 30) : 30;
-    setComments(previous => previous.key === key
-      ? { ...previous, loading: true, loadError: "", moreError: "", mutationError: null }
-      : { key, comments: [], nextCursor: null, loading: true, ready: false, loadedVersion: null,
-          loadingMore: false, loadError: "", moreError: "", mutation: null, mutationError: null });
+    setComments((previous) =>
+      previous.key === key
+        ? { ...previous, loading: true, loadError: "", moreError: "", mutationError: null }
+        : {
+            key,
+            comments: [],
+            nextCursor: null,
+            loading: true,
+            ready: false,
+            loadedVersion: null,
+            loadingMore: false,
+            loadError: "",
+            moreError: "",
+            mutation: null,
+            mutationError: null,
+          },
+    );
     void (async () => {
       try {
         const token = await getIdToken();
@@ -188,40 +228,63 @@ export function useMediaFeedback(
         let cursor: string | undefined;
         let nextCursor: string | null = null;
         do {
-          const result = await listMediaComments(token, { ref, ...(cursor ? { cursor } : {}), limit: 30 }, controller.signal);
+          const result = await listMediaComments(
+            token,
+            { ref, ...(cursor ? { cursor } : {}), limit: 30 },
+            controller.signal,
+          );
           loaded.push(...result.comments);
           nextCursor = result.nextCursor;
           cursor = result.nextCursor ?? undefined;
         } while (!controller.signal.aborted && cursor && loaded.length < loadedTarget);
         if (controller.signal.aborted || currentKey.current !== key) return;
-        setComments(previous => ({ ...previous, key, comments: loaded, loadedVersion: commentVersion,
-          nextCursor, loading: false, ready: true, loadError: "", moreError: "" }));
+        setComments((previous) => ({
+          ...previous,
+          key,
+          comments: loaded,
+          loadedVersion: commentVersion,
+          nextCursor,
+          loading: false,
+          ready: true,
+          loadError: "",
+          moreError: "",
+        }));
       } catch (error) {
         if (!controller.signal.aborted && currentKey.current === key) {
-          setComments(previous => ({ ...previous, key, loading: false,
-            loadError: message(error, "Staff comments could not be loaded.") }));
+          setComments((previous) => ({
+            ...previous,
+            key,
+            loading: false,
+            loadError: message(error, "Staff comments could not be loaded."),
+          }));
         }
       }
     })();
     return () => controller.abort();
   }, [commentsAttempt, commentVersion, enabled, getIdToken, key]);
 
-  const visibleReview = review.key === key ? review : {
-    ...review,
-    key,
-    saved: EMPTY_REVIEW,
-    draft: EMPTY_REVIEW,
-    loading: enabled,
-    ready: false,
-  };
-  const visibleComments = comments.key === key ? comments : {
-    ...comments,
-    key,
-    comments: [],
-    nextCursor: null,
-    loading: enabled,
-    ready: false,
-  };
+  const visibleReview =
+    review.key === key
+      ? review
+      : {
+          ...review,
+          key,
+          saved: EMPTY_REVIEW,
+          draft: EMPTY_REVIEW,
+          loading: enabled,
+          ready: false,
+        };
+  const visibleComments =
+    comments.key === key
+      ? comments
+      : {
+          ...comments,
+          key,
+          comments: [],
+          nextCursor: null,
+          loading: enabled,
+          ready: false,
+        };
   const commentTimesCurrent = visibleComments.ready && visibleComments.loadedVersion === commentVersion;
   const reviewDirty = enabled && visibleReview.ready && reviewChanged(visibleReview.saved, visibleReview.draft);
 
@@ -229,13 +292,17 @@ export function useMediaFeedback(
     if (!enabled || !getIdToken || !reviewDirty || visibleReview.saving) return !reviewDirty;
     const draft = visibleReview.draft;
     const baseVersion = visibleReview.saved.version;
-    setReview(previous => previous.key === key ? {
-      ...previous,
-      saving: true,
-      error: "",
-      conflict: false,
-      savedNotice: false,
-    } : previous);
+    setReview((previous) =>
+      previous.key === key
+        ? {
+            ...previous,
+            saving: true,
+            error: "",
+            conflict: false,
+            savedNotice: false,
+          }
+        : previous,
+    );
     try {
       const result = await saveMediaReview(await getIdToken(), {
         ref,
@@ -244,24 +311,32 @@ export function useMediaFeedback(
         notes: draft.notes,
       });
       if (currentKey.current !== key) return false;
-      setReview(previous => previous.key === key ? {
-        ...previous,
-        saved: result.review,
-        draft: result.review,
-        saving: false,
-        error: "",
-        conflict: false,
-        savedNotice: true,
-      } : previous);
+      setReview((previous) =>
+        previous.key === key
+          ? {
+              ...previous,
+              saved: result.review,
+              draft: result.review,
+              saving: false,
+              error: "",
+              conflict: false,
+              savedNotice: true,
+            }
+          : previous,
+      );
       return true;
     } catch (error) {
       if (currentKey.current === key) {
-        setReview(previous => previous.key === key ? {
-          ...previous,
-          saving: false,
-          error: message(error, "Your review could not be saved."),
-          conflict: error instanceof HttpError && error.status === 409,
-        } : previous);
+        setReview((previous) =>
+          previous.key === key
+            ? {
+                ...previous,
+                saving: false,
+                error: message(error, "Your review could not be saved."),
+                conflict: error instanceof HttpError && error.status === 409,
+              }
+            : previous,
+        );
       }
       return false;
     }
@@ -277,34 +352,43 @@ export function useMediaFeedback(
     const startCount = commentLoadCount.current;
     return () => {
       if (!running && commentLoadCount.current === startCount) return;
-      setComments(previous => previous.key === key ? { ...previous, loadedVersion: null } : previous);
-      setCommentsAttempt(value => value + 1);
+      setComments((previous) => (previous.key === key ? { ...previous, loadedVersion: null } : previous));
+      setCommentsAttempt((value) => value + 1);
     };
   }
 
   async function loadMoreComments() {
-    if (!enabled || !getIdToken || !visibleComments.ready || visibleComments.loadingMore || !visibleComments.nextCursor) return;
+    if (!enabled || !getIdToken || !visibleComments.ready || visibleComments.loadingMore || !visibleComments.nextCursor)
+      return;
     const cursor = visibleComments.nextCursor;
     const reloadIfOverlapped = watchCommentLoads();
-    setComments(previous => previous.key === key ? { ...previous, loadingMore: true, moreError: "" } : previous);
+    setComments((previous) => (previous.key === key ? { ...previous, loadingMore: true, moreError: "" } : previous));
     try {
       const result = await listMediaComments(await getIdToken(), { ref, cursor, limit: 30 });
       if (currentKey.current !== key) return;
-      setComments(previous => previous.key === key ? {
-        ...previous,
-        comments: mergeComments(previous.comments, result.comments),
-        nextCursor: result.nextCursor,
-        loadingMore: false,
-        moreError: "",
-      } : previous);
+      setComments((previous) =>
+        previous.key === key
+          ? {
+              ...previous,
+              comments: mergeComments(previous.comments, result.comments),
+              nextCursor: result.nextCursor,
+              loadingMore: false,
+              moreError: "",
+            }
+          : previous,
+      );
       reloadIfOverlapped();
     } catch (error) {
       if (currentKey.current === key) {
-        setComments(previous => previous.key === key ? {
-          ...previous,
-          loadingMore: false,
-          moreError: message(error, "More comments could not be loaded."),
-        } : previous);
+        setComments((previous) =>
+          previous.key === key
+            ? {
+                ...previous,
+                loadingMore: false,
+                moreError: message(error, "More comments could not be loaded."),
+              }
+            : previous,
+        );
       }
     }
   }
@@ -321,7 +405,7 @@ export function useMediaFeedback(
   }
 
   async function exportComments() {
-    if (!enabled || !getIdToken || exportRequest.current && !exportRequest.current.signal.aborted) return;
+    if (!enabled || !getIdToken || (exportRequest.current && !exportRequest.current.signal.aborted)) return;
     const controller = new AbortController();
     exportRequest.current = controller;
     setCommentExport({ key, pending: true, error: "", notice: "" });
@@ -329,12 +413,21 @@ export function useMediaFeedback(
       const exported = await exportMediaComments(await getIdToken(), ref, commentFilter, controller.signal);
       if (controller.signal.aborted || currentKey.current !== key) return;
       downloadMediaCommentsCsv(exported, commentFilter);
-      const label = COMMENT_FILTERS.find(option => option.value === commentFilter)!.label;
-      setCommentExport({ key, pending: false, error: "",
-        notice: `Downloaded ${exported.length} comment${exported.length === 1 ? "" : "s"} (${label}).` });
+      const label = COMMENT_FILTERS.find((option) => option.value === commentFilter)!.label;
+      setCommentExport({
+        key,
+        pending: false,
+        error: "",
+        notice: `Downloaded ${exported.length} comment${exported.length === 1 ? "" : "s"} (${label}).`,
+      });
     } catch (error) {
       if (!controller.signal.aborted && currentKey.current === key) {
-        setCommentExport({ key, pending: false, notice: "", error: message(error, "Comments could not be exported. Try again.") });
+        setCommentExport({
+          key,
+          pending: false,
+          notice: "",
+          error: message(error, "Comments could not be exported. Try again."),
+        });
       }
     } finally {
       controller.abort();
@@ -344,11 +437,17 @@ export function useMediaFeedback(
   /** Resolves to the new comment ID for a create, true for other changes, or false on failure. */
   async function runCommentMutation(
     action: CommentAction,
-    options: { commentId?: string; text?: string; time?: MediaCommentTimeInput; parentId?: string; mentions?: string[] },
+    options: {
+      commentId?: string;
+      text?: string;
+      time?: MediaCommentTimeInput;
+      parentId?: string;
+      mentions?: string[];
+    },
   ): Promise<string | boolean> {
     if (!enabled || !getIdToken || visibleComments.mutation) return false;
     const comment = options.commentId
-      ? visibleComments.comments.find(candidate => candidate.id === options.commentId)
+      ? visibleComments.comments.find((candidate) => candidate.id === options.commentId)
       : undefined;
     if (action !== "create" && !comment) return false;
     const text = options.text?.trim();
@@ -356,58 +455,94 @@ export function useMediaFeedback(
     // A retry reuses the request id only for the same text at the same time in the same thread.
     const time = JSON.stringify(options.time ?? null);
     const thread = JSON.stringify([options.parentId ?? null, options.mentions ?? []]);
-    const create = action === "create"
-      ? createOperation.current?.key === key && createOperation.current.text === text &&
-        createOperation.current.time === time && createOperation.current.thread === thread
-        ? createOperation.current
-        : { key, text: text!, time, thread, requestId: requestId() }
-      : undefined;
+    const create =
+      action === "create"
+        ? createOperation.current?.key === key &&
+          createOperation.current.text === text &&
+          createOperation.current.time === time &&
+          createOperation.current.thread === thread
+          ? createOperation.current
+          : { key, text: text!, time, thread, requestId: requestId() }
+        : undefined;
     if (create) createOperation.current = create;
-    const stateChange = action === "resolve" || action === "reopen"
-      ? stateOperation.current?.key === key && stateOperation.current.action === action &&
-        stateOperation.current.commentId === comment!.id && stateOperation.current.baseVersion === comment!.version
-        ? stateOperation.current
-        : { key, action, commentId: comment!.id, baseVersion: comment!.version, requestId: requestId() }
-      : undefined;
+    const stateChange =
+      action === "resolve" || action === "reopen"
+        ? stateOperation.current?.key === key &&
+          stateOperation.current.action === action &&
+          stateOperation.current.commentId === comment!.id &&
+          stateOperation.current.baseVersion === comment!.version
+          ? stateOperation.current
+          : { key, action, commentId: comment!.id, baseVersion: comment!.version, requestId: requestId() }
+        : undefined;
     if (stateChange) stateOperation.current = stateChange;
     const reloadIfOverlapped = watchCommentLoads();
-    setComments(previous => previous.key === key ? {
-      ...previous,
-      mutation: { action, ...(comment ? { commentId: comment.id } : {}),
-        ...(options.parentId ? { parentId: options.parentId } : {}) },
-      mutationError: null,
-    } : previous);
+    setComments((previous) =>
+      previous.key === key
+        ? {
+            ...previous,
+            mutation: {
+              action,
+              ...(comment ? { commentId: comment.id } : {}),
+              ...(options.parentId ? { parentId: options.parentId } : {}),
+            },
+            mutationError: null,
+          }
+        : previous,
+    );
     try {
       const token = await getIdToken();
       const mentions = options.mentions?.length ? { mentions: options.mentions } : {};
-      const input = action === "create"
-        ? { ref, action, requestId: create!.requestId, text: text!,
-            ...(options.time ? { time: options.time } : {}),
-            ...(options.parentId ? { parentId: options.parentId } : {}), ...mentions } as const
-        : action === "edit"
-          ? { ref, action, requestId: requestId(), commentId: comment!.id,
-              baseVersion: comment!.version, text: text!,
-              ...(options.mentions ? { mentions: options.mentions } : {}) } as const
-          : { ref, action, requestId: stateChange?.requestId ?? requestId(), commentId: comment!.id,
-              baseVersion: comment!.version } as const;
+      const input =
+        action === "create"
+          ? ({
+              ref,
+              action,
+              requestId: create!.requestId,
+              text: text!,
+              ...(options.time ? { time: options.time } : {}),
+              ...(options.parentId ? { parentId: options.parentId } : {}),
+              ...mentions,
+            } as const)
+          : action === "edit"
+            ? ({
+                ref,
+                action,
+                requestId: requestId(),
+                commentId: comment!.id,
+                baseVersion: comment!.version,
+                text: text!,
+                ...(options.mentions ? { mentions: options.mentions } : {}),
+              } as const)
+            : ({
+                ref,
+                action,
+                requestId: stateChange?.requestId ?? requestId(),
+                commentId: comment!.id,
+                baseVersion: comment!.version,
+              } as const);
       const result = await mutateMediaComment(token, input);
       if (currentKey.current !== key) return false;
       if (action === "create" && !result.comment) {
         createOperation.current = undefined;
-        throw new Error("This comment was added earlier and later removed. Your draft is still here. Try again to add it as a new comment.");
+        throw new Error(
+          "This comment was added earlier and later removed. Your draft is still here. Try again to add it as a new comment.",
+        );
       }
       if (action !== "create" && action !== "delete" && !result.comment) {
-        throw new Error(action === "edit"
-          ? "The comment response was incomplete."
-          : "This comment is no longer available. Reload the comments.");
+        throw new Error(
+          action === "edit"
+            ? "The comment response was incomplete."
+            : "This comment is no longer available. Reload the comments.",
+        );
       }
-      setComments(previous => {
+      setComments((previous) => {
         if (previous.key !== key) return previous;
-        const next = action === "create"
-          ? mergeComments(previous.comments, [result.comment!])
-          : action === "delete"
-            ? previous.comments.filter(item => item.id !== comment!.id)
-            : previous.comments.map(item => item.id === result.comment!.id ? result.comment! : item);
+        const next =
+          action === "create"
+            ? mergeComments(previous.comments, [result.comment!])
+            : action === "delete"
+              ? previous.comments.filter((item) => item.id !== comment!.id)
+              : previous.comments.map((item) => (item.id === result.comment!.id ? result.comment! : item));
         return { ...previous, comments: next, mutation: null, mutationError: null };
       });
       reloadIfOverlapped();
@@ -416,21 +551,28 @@ export function useMediaFeedback(
       return action === "create" ? result.comment!.id : true;
     } catch (error) {
       if (currentKey.current === key) {
-        setComments(previous => previous.key === key ? {
-          ...previous,
-          mutation: null,
-          mutationError: {
-            action,
-            ...(comment ? { commentId: comment.id } : {}),
-            ...(options.parentId ? { parentId: options.parentId } : {}),
-            message: message(error, action === "delete"
-              ? "The comment could not be deleted."
-              : action === "resolve" || action === "reopen"
-                ? "The thread could not be changed."
-                : "The comment could not be saved."),
-            conflict: error instanceof HttpError && error.status === 409,
-          },
-        } : previous);
+        setComments((previous) =>
+          previous.key === key
+            ? {
+                ...previous,
+                mutation: null,
+                mutationError: {
+                  action,
+                  ...(comment ? { commentId: comment.id } : {}),
+                  ...(options.parentId ? { parentId: options.parentId } : {}),
+                  message: message(
+                    error,
+                    action === "delete"
+                      ? "The comment could not be deleted."
+                      : action === "resolve" || action === "reopen"
+                        ? "The thread could not be changed."
+                        : "The comment could not be saved.",
+                  ),
+                  conflict: error instanceof HttpError && error.status === 409,
+                },
+              }
+            : previous,
+        );
       }
       return false;
     }
@@ -445,24 +587,33 @@ export function useMediaFeedback(
     reviewDirty,
     pending: visibleReview.saving || Boolean(visibleComments.mutation),
     updateReview: (draft: Partial<Pick<MediaReview, "moreLikeThis" | "notes">>) => {
-      setReview(previous => previous.key === key ? {
-        ...previous,
-        draft: { ...previous.draft, ...draft },
-        error: "",
-        conflict: false,
-        savedNotice: false,
-      } : previous);
+      setReview((previous) =>
+        previous.key === key
+          ? {
+              ...previous,
+              draft: { ...previous.draft, ...draft },
+              error: "",
+              conflict: false,
+              savedNotice: false,
+            }
+          : previous,
+      );
     },
-    resetReview: () => setReview(previous => previous.key === key ? {
-      ...previous,
-      draft: previous.saved,
-      error: "",
-      conflict: false,
-      savedNotice: false,
-    } : previous),
-    reloadReview: () => setReviewAttempt(value => value + 1),
+    resetReview: () =>
+      setReview((previous) =>
+        previous.key === key
+          ? {
+              ...previous,
+              draft: previous.saved,
+              error: "",
+              conflict: false,
+              savedNotice: false,
+            }
+          : previous,
+      ),
+    reloadReview: () => setReviewAttempt((value) => value + 1),
     saveReview,
-    reloadComments: () => setCommentsAttempt(value => value + 1),
+    reloadComments: () => setCommentsAttempt((value) => value + 1),
     loadMoreComments,
     exportComments,
     commentExport: commentExport.key === key ? commentExport : { key, pending: false, error: "", notice: "" },
@@ -479,10 +630,11 @@ export function useMediaFeedback(
     setCommentFilter,
     staff,
     loadStaff,
-    clearCommentError: () => setComments(previous => previous.key === key
-      ? { ...previous, mutationError: null }
-      : previous),
-    resetCreateOperation: () => { createOperation.current = undefined; },
+    clearCommentError: () =>
+      setComments((previous) => (previous.key === key ? { ...previous, mutationError: null } : previous)),
+    resetCreateOperation: () => {
+      createOperation.current = undefined;
+    },
   };
 }
 

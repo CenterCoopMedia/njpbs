@@ -37,11 +37,14 @@ export function DashboardRoute() {
     const idToken = await getIdToken();
     return cmsListContent(idToken, encodeContentQuery(MY_DRAFTS_QUERY));
   }, [getIdToken]);
-  const archiveDraft = useCallback(async (draft: ContentRecordSummary & { version: number }) => {
-    const idToken = await getIdToken();
-    const response = await cmsBulkArchiveContent(idToken, [{ id: draft.id, baseVersion: draft.version }]);
-    return response.outcomes.find(outcome => outcome.id === draft.id);
-  }, [getIdToken]);
+  const archiveDraft = useCallback(
+    async (draft: ContentRecordSummary & { version: number }) => {
+      const idToken = await getIdToken();
+      const response = await cmsBulkArchiveContent(idToken, [{ id: draft.id, baseVersion: draft.version }]);
+      return response.outcomes.find((outcome) => outcome.id === draft.id);
+    },
+    [getIdToken],
+  );
   const loadHomeSettings = useCallback(async () => {
     const idToken = await getIdToken();
     const response = await cmsGetNewsroomBanner(idToken);
@@ -50,10 +53,7 @@ export function DashboardRoute() {
       milestoneNumber: response.milestoneNumber,
     };
   }, [getIdToken]);
-  const loadAdminStatus = useCallback(
-    async () => fetchAdminStatus(await getIdToken()),
-    [getIdToken],
-  );
+  const loadAdminStatus = useCallback(async () => fetchAdminStatus(await getIdToken()), [getIdToken]);
   return (
     <NewsroomHome
       homeActions={
@@ -61,7 +61,7 @@ export function DashboardRoute() {
           key={user.uid}
           principal={principal}
           stored={readHomeShortcuts(userDoc?.preferences)}
-          onSave={ids => saveHomeShortcuts(user.uid, ids)}
+          onSave={(ids) => saveHomeShortcuts(user.uid, ids)}
         />
       }
       canBrowsePages={canBrowseContentPages(principal)}

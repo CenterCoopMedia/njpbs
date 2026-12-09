@@ -1,5 +1,15 @@
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "./media-tags";
-import { startVideoUpload, findVideoUploadSession, cancelVideoUpload, transferVideo, UploadFileMismatchError, VideoUploadValidationError, type VideoUploadMetadata, type VideoUploadResult, type VideoUploadSession } from "./source-media-upload";
+import {
+  startVideoUpload,
+  findVideoUploadSession,
+  cancelVideoUpload,
+  transferVideo,
+  UploadFileMismatchError,
+  VideoUploadValidationError,
+  type VideoUploadMetadata,
+  type VideoUploadResult,
+  type VideoUploadSession,
+} from "./source-media-upload";
 import { HttpError, RequestNotDispatchedError } from "./functions";
 import { videoUploadCompletionMessage } from "./upload-destination";
 import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
@@ -44,7 +54,11 @@ export interface Transfer {
   session?: VideoUploadSession;
 }
 export type TransferPhase = "checking" | "uploading" | "finishing" | "paused" | "error" | "ready";
-export interface TransferState { phase: TransferPhase; bytes: number; error?: string }
+export interface TransferState {
+  phase: TransferPhase;
+  bytes: number;
+  error?: string;
+}
 export interface BatchAssignment {
   name: string;
   description: string;
@@ -57,7 +71,12 @@ export const MAX_ACTIVE_TRANSFERS = 2;
 // When a route loads media-preview first, this module runs before media-tags, so a load-time
 // read of EMPTY_UPLOAD_MEDIA_TAGS here was undefined and the Videos page crashed.
 // Keep the batch default free of imported values.
-const EMPTY_ASSIGNMENT: BatchAssignment = { name: "", description: "", tags: { committed: "", draft: "" }, metadataUpdateRequested: false };
+const EMPTY_ASSIGNMENT: BatchAssignment = {
+  name: "",
+  description: "",
+  tags: { committed: "", draft: "" },
+  metadataUpdateRequested: false,
+};
 
 export function defaultDraft(fileName: string): TransferDraft {
   return {
@@ -90,12 +109,14 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
   const fallback = defaultDraft(fileName);
   if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
   const candidate = value as Partial<Record<keyof TransferDraft, unknown>>;
-  const tags = typeof candidate.tags === "string"
-    ? { draft: candidate.tags }
-    : candidate.tags as Partial<UploadMediaTagDraft> | undefined;
+  const tags =
+    typeof candidate.tags === "string"
+      ? { draft: candidate.tags }
+      : (candidate.tags as Partial<UploadMediaTagDraft> | undefined);
   return {
     name: typeof candidate.name === "string" && candidate.name.length <= 500 ? candidate.name : fallback.name,
-    description: typeof candidate.description === "string" && candidate.description.length <= 2_000 ? candidate.description : "",
+    description:
+      typeof candidate.description === "string" && candidate.description.length <= 2_000 ? candidate.description : "",
     credit: typeof candidate.credit === "string" && candidate.credit.length <= 500 ? candidate.credit : "",
     license: typeof candidate.license === "string" && candidate.license.length <= 500 ? candidate.license : "",
     tags: { committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) },
@@ -105,9 +126,15 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
     descriptionOverridden: candidate.descriptionOverridden !== false,
     // Drafts saved before batch tags existed have no flag: their own nonempty tags stay theirs,
     // and empty tags can take the batch tags visibly.
-    tagsOverridden: typeof candidate.tagsOverridden === "boolean"
-      ? candidate.tagsOverridden
-      : Boolean(uploadMediaTagsText({ committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) }).trim()),
+    tagsOverridden:
+      typeof candidate.tagsOverridden === "boolean"
+        ? candidate.tagsOverridden
+        : Boolean(
+            uploadMediaTagsText({
+              committed: restoredTagText(tags?.committed),
+              draft: restoredTagText(tags?.draft),
+            }).trim(),
+          ),
     rightsStatus: candidate.rightsStatus === "complete" ? "complete" : "pending",
     collection: restoredCollection(candidate.collection),
   };
@@ -143,17 +170,29 @@ function metadataErrorFor(transfer: Transfer): string | undefined {
   const metadata = metadataFor(transfer);
   if (!metadata.name) return "Enter a title before uploading.";
   if ((metadata.tags?.length ?? 0) > 30) return "Enter no more than 30 tags.";
-  if (metadata.tags?.some(tag => tag.length > 80)) return "Keep each tag at 80 characters or fewer.";
+  if (metadata.tags?.some((tag) => tag.length > 80)) return "Keep each tag at 80 characters or fewer.";
   return undefined;
 }
 function savedTransfers(key: string): Transfer[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     if (!Array.isArray(value)) return [];
-    return value.filter((item): item is Transfer => item && typeof item.id === "string" && typeof item.name === "string" && Number.isSafeInteger(item.size) && item.size > 0 && Number.isFinite(item.lastModified) && (!item.session || typeof item.session.sessionId === "string"))
+    return value
+      .filter(
+        (item): item is Transfer =>
+          item &&
+          typeof item.id === "string" &&
+          typeof item.name === "string" &&
+          Number.isSafeInteger(item.size) &&
+          item.size > 0 &&
+          Number.isFinite(item.lastModified) &&
+          (!item.session || typeof item.session.sessionId === "string"),
+      )
       .slice(0, MAX_TRANSFERS)
-      .map(item => ({ ...item, queued: false, draft: restoredDraft(item.draft, item.name) }));
-  } catch { return []; }
+      .map((item) => ({ ...item, queued: false, draft: restoredDraft(item.draft, item.name) }));
+  } catch {
+    return [];
+  }
 }
 
 /** What the queue's current view wants to hear. The queue reads the latest values each time. */
@@ -237,14 +276,24 @@ export class VideoTransferQueue {
     this.ownerKey = `${this.storageKey}:owner`;
     this.rows = savedTransfers(this.storageKey);
     this.snapshot = {
-      transfers: this.rows, states: {}, active: [], cancelingIds: [], notice: "", completionEvent: 0,
-      isClearing: false, ownsQueue: false, ownershipUnavailable: false, assignment: this.assignment,
+      transfers: this.rows,
+      states: {},
+      active: [],
+      cancelingIds: [],
+      notice: "",
+      completionEvent: 0,
+      isClearing: false,
+      ownsQueue: false,
+      ownershipUnavailable: false,
+      assignment: this.assignment,
     };
   }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
   getSnapshot = () => this.snapshot;
@@ -257,7 +306,9 @@ export class VideoTransferQueue {
     if (!this.panel) this.settleSoon();
   }
 
-  hasFile(id: string) { return this.files.has(id); }
+  hasFile(id: string) {
+    return this.files.has(id);
+  }
 
   /** The panel that shows this queue, or null while only the shell tray shows it. */
   private get view(): VideoTransferView | null {
@@ -269,11 +320,17 @@ export class VideoTransferQueue {
     const getIdToken = this.view?.getIdToken ?? this.idToken;
     return getIdToken ? getIdToken() : Promise.reject(new Error("Sign in again to continue this upload."));
   };
-  get panelOpen() { return this.panel !== null; }
+  get panelOpen() {
+    return this.panel !== null;
+  }
 
   /** File bytes that a reload or sign-out would lose. */
-  hasUnsavedWork() { return this.busy.size > 0 || this.files.size > 0; }
-  hasRunningTransfer() { return this.busy.size > 0; }
+  hasUnsavedWork() {
+    return this.busy.size > 0 || this.files.size > 0;
+  }
+  hasRunningTransfer() {
+    return this.busy.size > 0;
+  }
   private settleSoon() {
     if (this.settling) return;
     this.settling = true;
@@ -283,7 +340,8 @@ export class VideoTransferQueue {
       // A problem the queue cannot fix without its panel stays listed after the queue ends.
       for (const row of this.rows) {
         const error = this.snapshot.states[row.id]?.error;
-        if (error) addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, error });
+        if (error)
+          addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, error });
       }
       this.stop();
     });
@@ -325,16 +383,20 @@ export class VideoTransferQueue {
       setOwner(false, true);
       return;
     }
-    void navigator.locks.request(this.ownerKey, { mode: "exclusive", signal: abort.signal }, async () => {
-      if (abort.signal.aborted) return;
-      this.rows = savedTransfers(this.storageKey);
-      this.set({ transfers: this.rows });
-      setOwner(true);
-      await new Promise<void>(resolve => { this.releaseLock = resolve; });
-    }).catch(error => {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      setOwner(false, true);
-    });
+    void navigator.locks
+      .request(this.ownerKey, { mode: "exclusive", signal: abort.signal }, async () => {
+        if (abort.signal.aborted) return;
+        this.rows = savedTransfers(this.storageKey);
+        this.set({ transfers: this.rows });
+        setOwner(true);
+        await new Promise<void>((resolve) => {
+          this.releaseLock = resolve;
+        });
+      })
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setOwner(false, true);
+      });
   }
 
   /** Ends the queue: transfers stop, and the lock goes once pending server calls settle. */
@@ -358,51 +420,76 @@ export class VideoTransferQueue {
     if (this.alive) this.view?.onRowsChanging?.(this.rows, next);
     this.rows = next;
     this.set({ transfers: next });
-    try { localStorage.setItem(this.storageKey, JSON.stringify(next)); }
-    catch { this.set({ notice: "Browser storage is unavailable. Keep this page open to retain upload progress." }); }
+    try {
+      localStorage.setItem(this.storageKey, JSON.stringify(next));
+    } catch {
+      this.set({ notice: "Browser storage is unavailable. Keep this page open to retain upload progress." });
+    }
   }
   private update(id: string, phase: TransferPhase, transferred = 0, error?: string) {
     this.set({ states: { ...this.snapshot.states, [id]: { phase, bytes: transferred, error } } });
   }
   private clearStates(ids: ReadonlySet<string>) {
     const previous = this.snapshot.states;
-    if (![...ids].some(id => previous[id])) return;
+    if (![...ids].some((id) => previous[id])) return;
     const next = { ...previous };
     for (const id of ids) delete next[id];
     this.set({ states: next });
   }
-  private setActive() { this.set({ active: [...this.busy] }); }
-  private setNotice(notice: string) { this.set({ notice }); }
+  private setActive() {
+    this.set({ active: [...this.busy] });
+  }
+  private setNotice(notice: string) {
+    this.set({ notice });
+  }
 
   /** Clears an upload confirmation once its time is up, unless a newer notice replaced it. */
   expireNotice(notice: string) {
     if (this.snapshot.notice === notice) this.setNotice("");
   }
-  isCompletionNotice(notice: string) { return notice !== "" && notice === this.completionNotice; }
+  isCompletionNotice(notice: string) {
+    return notice !== "" && notice === this.completionNotice;
+  }
 
   updateDraft(id: string, patch: Partial<TransferDraft> | ((draft: TransferDraft) => Partial<TransferDraft>)) {
-    this.store(this.rows.map(item => {
-      if (item.id !== id) return item;
-      const draft = draftFor(item);
-      return { ...item, draft: { ...draft, ...(typeof patch === "function" ? patch(draft) : patch) } };
-    }));
+    this.store(
+      this.rows.map((item) => {
+        if (item.id !== id) return item;
+        const draft = draftFor(item);
+        return { ...item, draft: { ...draft, ...(typeof patch === "function" ? patch(draft) : patch) } };
+      }),
+    );
     this.clearStates(new Set([id]));
   }
-  currentAssignment() { return this.assignment; }
+  currentAssignment() {
+    return this.assignment;
+  }
   updateAssignment(next: BatchAssignment) {
     const previous = this.assignment;
     this.assignment = next;
     this.set({ assignment: next });
-    this.store(this.rows.map(item => {
-      if (item.session || item.queued || item.startRequested !== false || this.busy.has(item.id)) return item;
-      const draft = draftFor(item);
-      return { ...item, draft: { ...draft,
-        ...(next.name !== previous.name && !draft.nameOverridden ? { name: next.name.trim() ? next.name : defaultDraft(item.name).name } : {}),
-        ...(next.description !== previous.description && !draft.descriptionOverridden ? { description: next.description } : {}),
-        ...(next.tags !== previous.tags && !draft.tagsOverridden ? { tags: next.tags } : {}),
-        ...(next.metadataUpdateRequested !== previous.metadataUpdateRequested && !draft.metadataRequestOverridden ? { metadataUpdateRequested: next.metadataUpdateRequested } : {}),
-      } };
-    }));
+    this.store(
+      this.rows.map((item) => {
+        if (item.session || item.queued || item.startRequested !== false || this.busy.has(item.id)) return item;
+        const draft = draftFor(item);
+        return {
+          ...item,
+          draft: {
+            ...draft,
+            ...(next.name !== previous.name && !draft.nameOverridden
+              ? { name: next.name.trim() ? next.name : defaultDraft(item.name).name }
+              : {}),
+            ...(next.description !== previous.description && !draft.descriptionOverridden
+              ? { description: next.description }
+              : {}),
+            ...(next.tags !== previous.tags && !draft.tagsOverridden ? { tags: next.tags } : {}),
+            ...(next.metadataUpdateRequested !== previous.metadataUpdateRequested && !draft.metadataRequestOverridden
+              ? { metadataUpdateRequested: next.metadataUpdateRequested }
+              : {}),
+          },
+        };
+      }),
+    );
   }
   private trackMutation<T>(operation: Promise<T>) {
     this.pendingMutations.add(operation);
@@ -414,8 +501,7 @@ export class VideoTransferQueue {
     return operation;
   }
   private routedLeft(exceptId?: string) {
-    return this.rows.some(item => this.routedIds.has(item.id))
-      || [...this.busy].some(id => id !== exceptId);
+    return this.rows.some((item) => this.routedIds.has(item.id)) || [...this.busy].some((id) => id !== exceptId);
   }
   private async run(row: Transfer, file: File) {
     if (this.busy.has(row.id) || this.busy.size >= MAX_ACTIVE_TRANSFERS) return;
@@ -434,25 +520,47 @@ export class VideoTransferQueue {
     try {
       if (!session) {
         if (row.startRequested === false) {
-          this.store(this.rows.map(item => item.id === row.id
-            ? { ...item, queued: false, startRequested: true }
-            : item));
+          this.store(
+            this.rows.map((item) => (item.id === row.id ? { ...item, queued: false, startRequested: true } : item)),
+          );
         }
-        session = (await startVideoUpload(this.getIdToken, this.sourceId, row,
-          metadataFor(row),
-          { requestId: row.id, signal: controller.signal, ...(collectionId ? { collectionId } : {}) })).upload;
-        this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+        session = (
+          await startVideoUpload(this.getIdToken, this.sourceId, row, metadataFor(row), {
+            requestId: row.id,
+            signal: controller.signal,
+            ...(collectionId ? { collectionId } : {}),
+          })
+        ).upload;
+        this.store(this.rows.map((item) => (item.id === row.id ? { ...item, session } : item)));
       }
-      const asset = await transferVideo({ file, sourceId: this.sourceId, session, getIdToken: this.getIdToken, signal: controller.signal,
-        onProgress: value => { transferred = value; this.update(row.id, phase, value); },
-        onPhase: value => { phase = value; this.update(row.id, value, transferred); },
-        onSession: value => {
-          const clean: VideoUploadSession = { sessionId: value.sessionId, assetId: value.assetId, partSize: value.partSize, totalParts: value.totalParts, expiresAt: value.expiresAt, version: value.version };
-          this.store(this.rows.map(item => item.id === row.id ? { ...item, session: clean } : item));
+      const asset = await transferVideo({
+        file,
+        sourceId: this.sourceId,
+        session,
+        getIdToken: this.getIdToken,
+        signal: controller.signal,
+        onProgress: (value) => {
+          transferred = value;
+          this.update(row.id, phase, value);
+        },
+        onPhase: (value) => {
+          phase = value;
+          this.update(row.id, value, transferred);
+        },
+        onSession: (value) => {
+          const clean: VideoUploadSession = {
+            sessionId: value.sessionId,
+            assetId: value.assetId,
+            partSize: value.partSize,
+            totalParts: value.totalParts,
+            expiresAt: value.expiresAt,
+            version: value.version,
+          };
+          this.store(this.rows.map((item) => (item.id === row.id ? { ...item, session: clean } : item)));
         },
       });
       invalidateVideoSearchCorpus(this.sourceId);
-      this.store(this.rows.filter(item => item.id !== row.id));
+      this.store(this.rows.filter((item) => item.id !== row.id));
       this.files.delete(row.id);
       this.routedIds.delete(row.id);
       this.view?.onMoreWork?.(this.routedLeft(row.id));
@@ -470,18 +578,31 @@ export class VideoTransferQueue {
         this.view?.onUploaded?.(asset);
       }
     } catch (error) {
-      if (!session && (destinationUnavailable(error) || (firstStart &&
-          (error instanceof RequestNotDispatchedError || error instanceof VideoUploadValidationError ||
-           (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))))) {
-        this.store(this.rows.map(item => item.id === row.id
-          ? { ...item, queued: false, startRequested: false }
-          : item));
+      if (
+        !session &&
+        (destinationUnavailable(error) ||
+          (firstStart &&
+            (error instanceof RequestNotDispatchedError ||
+              error instanceof VideoUploadValidationError ||
+              (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))))
+      ) {
+        this.store(
+          this.rows.map((item) => (item.id === row.id ? { ...item, queued: false, startRequested: false } : item)),
+        );
       }
       if (error instanceof UploadFileMismatchError) this.files.delete(row.id);
       this.view?.onMoreWork?.(this.routedLeft(row.id));
       this.view?.onTransferStopped?.();
-      this.update(row.id, controller.signal.aborted ? "paused" : "error", transferred,
-        controller.signal.aborted ? undefined : error instanceof Error ? error.message : "The transfer stopped. Resume to try again.");
+      this.update(
+        row.id,
+        controller.signal.aborted ? "paused" : "error",
+        transferred,
+        controller.signal.aborted
+          ? undefined
+          : error instanceof Error
+            ? error.message
+            : "The transfer stopped. Resume to try again.",
+      );
     } finally {
       this.busy.delete(row.id);
       this.controllers.delete(row.id);
@@ -501,7 +622,9 @@ export class VideoTransferQueue {
     if (staffInitiated) this.view?.onTransferStarted?.();
     const operation = this.trackMutation(this.run(row, file));
     this.operations.set(row.id, operation);
-    void operation.finally(() => { if (this.operations.get(row.id) === operation) this.operations.delete(row.id); });
+    void operation.finally(() => {
+      if (this.operations.get(row.id) === operation) this.operations.delete(row.id);
+    });
   }
   private drainQueue() {
     if (!this.ownsQueue || this.clearing) return;
@@ -514,10 +637,14 @@ export class VideoTransferQueue {
   }
   withAssignment(row: Transfer): Transfer {
     const draft = draftFor(row);
-    return { ...row, draft: { ...draft,
-      name: draft.name.trim() ? draft.name : this.assignment.name,
-      description: draft.description.trim() ? draft.description : this.assignment.description,
-    } };
+    return {
+      ...row,
+      draft: {
+        ...draft,
+        name: draft.name.trim() ? draft.name : this.assignment.name,
+        description: draft.description.trim() ? draft.description : this.assignment.description,
+      },
+    };
   }
   private requestStart(row: Transfer, file: File) {
     if (!row.session && row.startRequested === false) {
@@ -529,7 +656,7 @@ export class VideoTransferQueue {
       }
       this.clearStates(new Set([row.id]));
       if (!row.queued) {
-        this.store(this.rows.map(item => item.id === row.id ? { ...approved, queued: true } : item));
+        this.store(this.rows.map((item) => (item.id === row.id ? { ...approved, queued: true } : item)));
       }
       this.view?.onTransferStarted?.();
       this.drainQueue();
@@ -545,11 +672,14 @@ export class VideoTransferQueue {
     this.requestStart(row, file);
     return "started";
   }
-  pause(id: string) { this.controllers.get(id)?.abort(); }
+  pause(id: string) {
+    this.controllers.get(id)?.abort();
+  }
   startPreparedBatch() {
-    const prepared = this.rows
-      .filter(row => !row.session && row.startRequested === false && !row.queued && this.files.has(row.id));
-    const ids = new Set(prepared.map(row => row.id));
+    const prepared = this.rows.filter(
+      (row) => !row.session && row.startRequested === false && !row.queued && this.files.has(row.id),
+    );
+    const ids = new Set(prepared.map((row) => row.id));
     if (ids.size < 2) return;
     for (const row of prepared) {
       const error = metadataErrorFor(this.withAssignment(row));
@@ -559,7 +689,7 @@ export class VideoTransferQueue {
       }
     }
     this.clearStates(ids);
-    this.store(this.rows.map(row => ids.has(row.id) ? { ...this.withAssignment(row), queued: true } : row));
+    this.store(this.rows.map((row) => (ids.has(row.id) ? { ...this.withAssignment(row), queued: true } : row)));
     this.view?.onTransferStarted?.();
     this.drainQueue();
   }
@@ -570,7 +700,7 @@ export class VideoTransferQueue {
       if (!operation) return false;
       this.controllers.get(row.id)?.abort();
       await operation;
-      const current = this.rows.find(item => item.id === row.id);
+      const current = this.rows.find((item) => item.id === row.id);
       if (!current) return true;
       row = current;
     }
@@ -582,7 +712,7 @@ export class VideoTransferQueue {
     try {
       let session = row.session;
       if (!session && row.startRequested === undefined) {
-        this.store(this.rows.filter(item => item.id !== row.id));
+        this.store(this.rows.filter((item) => item.id !== row.id));
         this.files.delete(row.id);
         clearProblemReceipt(row.id);
         this.lastNote = this.lastNote
@@ -595,17 +725,21 @@ export class VideoTransferQueue {
       if (!session && row.startRequested) {
         const collectionId = row.draft?.collection?.id;
         try {
-          session = (await findVideoUploadSession(this.getIdToken, this.sourceId, row,
-            metadataFor(row),
-            { requestId: row.id, ...(collectionId ? { collectionId } : {}) })).upload;
-          this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+          session = (
+            await findVideoUploadSession(this.getIdToken, this.sourceId, row, metadataFor(row), {
+              requestId: row.id,
+              ...(collectionId ? { collectionId } : {}),
+            })
+          ).upload;
+          this.store(this.rows.map((item) => (item.id === row.id ? { ...item, session } : item)));
         } catch (error) {
           if (!destinationUnavailable(error)) throw error;
         }
       }
       if (session) {
-        try { await cancelVideoUpload(this.getIdToken, this.sourceId, session); }
-        catch (error) {
+        try {
+          await cancelVideoUpload(this.getIdToken, this.sourceId, session);
+        } catch (error) {
           if (error instanceof HttpError && error.status === 409 && error.data.code === "upload_completed") {
             completed = `${row.name} is already in the video library. Refresh the library to see it.`;
             this.lastNote = this.lastNote ? `${this.lastNote} ${completed}` : completed;
@@ -613,11 +747,18 @@ export class VideoTransferQueue {
           } else if (!(error instanceof HttpError) || ![404, 410].includes(error.status)) throw error;
         }
       }
-      this.store(this.rows.filter(item => item.id !== row.id));
+      this.store(this.rows.filter((item) => item.id !== row.id));
       this.files.delete(row.id);
       clearProblemReceipt(row.id);
       // Cancellation lost the race with completion. Without a panel, only a receipt can say so.
-      if (completed && this.alive && !this.panel) addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, uploaded: completed });
+      if (completed && this.alive && !this.panel)
+        addReceipt({
+          id: row.id,
+          fileName: row.name,
+          sourceId: this.sourceId,
+          getIdToken: this.getIdToken,
+          uploaded: completed,
+        });
       const message = this.lastNote || `${row.name} was canceled.`;
       this.setNotice(message);
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
@@ -646,7 +787,7 @@ export class VideoTransferQueue {
     this.cancellations.set(row.id, operation);
     void operation.finally(() => {
       if (this.cancellations.get(row.id) === operation) this.cancellations.delete(row.id);
-      this.set({ cancelingIds: this.snapshot.cancelingIds.filter(id => id !== row.id) });
+      this.set({ cancelingIds: this.snapshot.cancelingIds.filter((id) => id !== row.id) });
     });
     return operation;
   }
@@ -668,9 +809,11 @@ export class VideoTransferQueue {
           }
           continue;
         }
-        const row = this.rows.find(item => item.id === saved.id);
+        const row = this.rows.find((item) => item.id === saved.id);
         if (row && !row.session && row.startRequested === undefined) {
-          this.setNotice("Older saved transfers need individual removal. Select Remove saved transfer for each one; server cancellation cannot be confirmed.");
+          this.setNotice(
+            "Older saved transfers need individual removal. Select Remove saved transfer for each one; server cancellation cannot be confirmed.",
+          );
           break;
         }
         if (row && !(await this.beginCancellation(row))) {
@@ -679,8 +822,8 @@ export class VideoTransferQueue {
         }
       }
     })().finally(() => {
-      if (this.rows.some(row => row.queued)) {
-        this.store(this.rows.map(row => row.queued ? { ...row, queued: false } : row));
+      if (this.rows.some((row) => row.queued)) {
+        this.store(this.rows.map((row) => (row.queued ? { ...row, queued: false } : row)));
       }
       this.clearing = false;
       this.set({ isClearing: false });
@@ -690,7 +833,7 @@ export class VideoTransferQueue {
   /** Staff selected the file again for a saved row. */
   resumeWithFile(id: string, file: File) {
     if (!this.ownsQueue || this.clearing) return;
-    const row = this.rows.find(item => item.id === id);
+    const row = this.rows.find((item) => item.id === id);
     if (!row) return;
     if (file.name !== row.name || file.size !== row.size || file.lastModified !== row.lastModified) {
       this.update(row.id, "error", 0, "Select the original file to resume this upload.");
@@ -706,12 +849,26 @@ export class VideoTransferQueue {
     if (selected.length > available) {
       const message = `Add up to ${available} more files to this transfer list.`;
       this.setNotice(message);
-      if (routed || this.rows.length === 0 || this.view?.presentation === "sheet") this.view?.onAdmissionFailed?.(message);
+      if (routed || this.rows.length === 0 || this.view?.presentation === "sheet")
+        this.view?.onAdmissionFailed?.(message);
       return;
     }
     const assignment = this.assignment;
-    const additions = selected.map(file => {
-      const row: Transfer = { id: crypto.randomUUID(), name: file.name, size: file.size, lastModified: file.lastModified, draft: { ...defaultDraft(file.name), ...(assignment.name.trim() ? { name: assignment.name } : {}), description: assignment.description, tags: assignment.tags, metadataUpdateRequested: assignment.metadataUpdateRequested }, startRequested: false };
+    const additions = selected.map((file) => {
+      const row: Transfer = {
+        id: crypto.randomUUID(),
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        draft: {
+          ...defaultDraft(file.name),
+          ...(assignment.name.trim() ? { name: assignment.name } : {}),
+          description: assignment.description,
+          tags: assignment.tags,
+          metadataUpdateRequested: assignment.metadataUpdateRequested,
+        },
+        startRequested: false,
+      };
       this.files.set(row.id, file);
       return row;
     });
@@ -719,7 +876,7 @@ export class VideoTransferQueue {
   }
   /** Files from the upload router. Rows added here count toward the routed session. */
   addRoutedFiles(picked: readonly File[], initialBatch: boolean) {
-    const before = new Set(this.rows.map(item => item.id));
+    const before = new Set(this.rows.map((item) => item.id));
     try {
       this.addFiles(picked, initialBatch);
     } finally {
@@ -759,12 +916,12 @@ export function videoTransferQueue(userId: string, sourceId: string): VideoTrans
 }
 
 function addReceipt(receipt: VideoTransferReceipt) {
-  receipts = [...receipts.filter(item => item.id !== receipt.id), receipt];
+  receipts = [...receipts.filter((item) => item.id !== receipt.id), receipt];
   queuesChanged();
 }
 
 function clearProblemReceipt(id: string) {
-  if (receipts.some(item => item.id === id && item.error)) clearVideoTransferReceipt(id);
+  if (receipts.some((item) => item.id === id && item.error)) clearVideoTransferReceipt(id);
 }
 
 export function videoTransferReceipts(): readonly VideoTransferReceipt[] {
@@ -772,19 +929,21 @@ export function videoTransferReceipts(): readonly VideoTransferReceipt[] {
 }
 
 export function clearVideoTransferReceipt(id: string) {
-  receipts = receipts.filter(item => item.id !== id);
+  receipts = receipts.filter((item) => item.id !== id);
   queuesChanged();
 }
 
 /** The status poll answered for a receipt's processing viewing copy. */
 export function updateVideoTransferReceipt(id: string, asset: VideoUploadResult) {
-  receipts = receipts.map(item => item.id === id ? { ...item, asset } : item);
+  receipts = receipts.map((item) => (item.id === id ? { ...item, asset } : item));
   queuesChanged();
 }
 
 export function subscribeVideoTransfers(listener: () => void) {
   registryListeners.add(listener);
-  return () => { registryListeners.delete(listener); };
+  return () => {
+    registryListeners.delete(listener);
+  };
 }
 
 /** Every live queue. A new array whenever any queue changes, for useSyncExternalStore. */
@@ -818,20 +977,20 @@ connectVideoTransfers({
   // Videos shows it.
   hiddenTransfers: () => {
     const hidden = [...queues.values()]
-      .filter(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
-      .map(queue => {
+      .filter((queue) => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
+      .map((queue) => {
         const { transfers, active, cancelingIds } = queue.getSnapshot();
         // Every row that is not running waits for staff, except a queued one, which starts by itself.
-        const waiting = transfers.filter(row => !active.includes(row.id) && !row.queued).length;
+        const waiting = transfers.filter((row) => !active.includes(row.id) && !row.queued).length;
         // A row being canceled is in the active set, but it is not uploading.
-        const uploading = active.filter(id => !cancelingIds.includes(id)).length;
+        const uploading = active.filter((id) => !cancelingIds.includes(id)).length;
         return { sourceId: queue.sourceId, fileName: transfers[0].name, uploading, waiting };
       });
     return hidden.length ? JSON.stringify(hidden) : "";
   },
   loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
-  hasUnsavedWork: () => [...queues.values()].some(queue => queue.hasUnsavedWork()),
-  hasRunning: () => [...queues.values()].some(queue => queue.hasRunningTransfer()),
+  hasUnsavedWork: () => [...queues.values()].some((queue) => queue.hasUnsavedWork()),
+  hasRunning: () => [...queues.values()].some((queue) => queue.hasRunningTransfer()),
   // Sign-out ends every transfer: the next account must not inherit them or their receipts.
   stopAll: () => {
     for (const queue of [...queues.values()]) queue.stop();

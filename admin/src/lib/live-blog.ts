@@ -10,14 +10,27 @@ export interface LiveBlogPublicationIssue {
 /** Explain missing entry content without replacing the strict publication validator. */
 export function liveBlogPublicationIssue(value: unknown): LiveBlogPublicationIssue | null {
   let draft;
-  try { draft = parseLiveBlogDraft(value); } catch { return null; }
+  try {
+    draft = parseLiveBlogDraft(value);
+  } catch {
+    return null;
+  }
   for (const [index, entry] of draft.updates.entries()) {
     if (entry.withdrawal !== undefined) continue;
-    const field = !entry.headline.trim() ? "headline" : richTextIsEmpty(entry.body) ? "body"
-      : entry.credits.length === 0 ? "byline" : null;
+    const field = !entry.headline.trim()
+      ? "headline"
+      : richTextIsEmpty(entry.body)
+        ? "body"
+        : entry.credits.length === 0
+          ? "byline"
+          : null;
     if (!field) continue;
     const label = `Entry ${index + 1}${entry.headline.trim() ? ` (headline “${entry.headline.trim()}”)` : ""}`;
-    return { entryId: entry.id, field, message: `${label} needs ${field === "body" ? "a readable body" : `a ${field}`}.` };
+    return {
+      entryId: entry.id,
+      field,
+      message: `${label} needs ${field === "body" ? "a readable body" : `a ${field}`}.`,
+    };
   }
   return null;
 }

@@ -120,53 +120,95 @@ export function MediaCommentTimeline({
   const cardGroup = card === null ? undefined : shown[card];
   const percent = (ms: number) => `${Math.min(100, (ms / durationMs) * 100)}%`;
 
-  return <div className="media-comment-timeline" onKeyDown={onKeyDown} onMouseLeave={() => setPreview(null)}>
-    <div className="media-comment-track" role="toolbar" aria-label="Comment markers" aria-orientation="horizontal">
-      <div ref={track} className="media-comment-lane">
-      {placed.filter(comment => comment.time.endMs !== null).map(comment =>
-        <span key={`band-${comment.id}`} aria-hidden="true" className="media-comment-band"
-          data-active={comment.id === activeId || undefined}
-          style={{ left: percent(comment.time.startMs), width: `calc(${percent(comment.time.endMs! - comment.time.startMs)} + 2px)` }} />)}
-      {shown.map((group, index) => {
-        const cluster = group.comments.length > 1;
-        return <button key={group.comments[0].id} type="button" data-marker="true"
-          ref={element => { buttons.current[index] = element; }}
-          className="media-comment-marker" data-cluster={cluster || undefined}
-          data-active={group.comments.some(comment => comment.id === activeId) || undefined}
-          tabIndex={index === focusIndex ? 0 : -1}
-          aria-label={groupName(group)}
-          aria-expanded={cluster ? expanded === index : undefined}
-          style={{ left: `${group.x}px` }}
-          onFocus={() => { setFocusIndex(index); setPreview(index); }}
-          onBlur={event => { if (!event.currentTarget.closest(".media-comment-timeline")?.contains(event.relatedTarget)) setPreview(null); }}
-          onMouseEnter={() => setPreview(index)}
-          onClick={() => {
-            setFocusIndex(index);
-            if (cluster) setExpanded(expanded === index ? null : index);
-            else onOpen(group.comments[0]);
-          }}>
-          {cluster ? <span aria-hidden="true">{group.comments.length}</span> : null}
-        </button>;
-      })}
+  return (
+    <div className="media-comment-timeline" onKeyDown={onKeyDown} onMouseLeave={() => setPreview(null)}>
+      <div className="media-comment-track" role="toolbar" aria-label="Comment markers" aria-orientation="horizontal">
+        <div ref={track} className="media-comment-lane">
+          {placed
+            .filter((comment) => comment.time.endMs !== null)
+            .map((comment) => (
+              <span
+                key={`band-${comment.id}`}
+                aria-hidden="true"
+                className="media-comment-band"
+                data-active={comment.id === activeId || undefined}
+                style={{
+                  left: percent(comment.time.startMs),
+                  width: `calc(${percent(comment.time.endMs! - comment.time.startMs)} + 2px)`,
+                }}
+              />
+            ))}
+          {shown.map((group, index) => {
+            const cluster = group.comments.length > 1;
+            return (
+              <button
+                key={group.comments[0].id}
+                type="button"
+                data-marker="true"
+                ref={(element) => {
+                  buttons.current[index] = element;
+                }}
+                className="media-comment-marker"
+                data-cluster={cluster || undefined}
+                data-active={group.comments.some((comment) => comment.id === activeId) || undefined}
+                tabIndex={index === focusIndex ? 0 : -1}
+                aria-label={groupName(group)}
+                aria-expanded={cluster ? expanded === index : undefined}
+                style={{ left: `${group.x}px` }}
+                onFocus={() => {
+                  setFocusIndex(index);
+                  setPreview(index);
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.closest(".media-comment-timeline")?.contains(event.relatedTarget))
+                    setPreview(null);
+                }}
+                onMouseEnter={() => setPreview(index)}
+                onClick={() => {
+                  setFocusIndex(index);
+                  if (cluster) setExpanded(expanded === index ? null : index);
+                  else onOpen(group.comments[0]);
+                }}
+              >
+                {cluster ? <span aria-hidden="true">{group.comments.length}</span> : null}
+              </button>
+            );
+          })}
+        </div>
       </div>
+      {cardGroup ? (
+        <div
+          className="media-comment-card"
+          data-expanded={expanded !== null || undefined}
+          style={{ left: `${Math.max(0, Math.min(cardGroup.x, width - 264))}px` }}
+          onMouseEnter={() => setPreview(card)}
+        >
+          {expanded !== null ? (
+            <ul aria-label={groupName(cardGroup)}>
+              {cardGroup.comments.map((comment) => (
+                <li key={comment.id}>
+                  <button
+                    type="button"
+                    className="media-comment-card-choice"
+                    aria-label={commentMarkerName(comment)}
+                    onClick={() => onOpen(comment)}
+                  >
+                    <strong>{comment.authorName}</strong> · {commentTimeLabel(comment.time)}
+                    <span>{excerpt(comment.text)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            cardGroup.comments.map((comment) => (
+              <p key={comment.id} aria-hidden="true">
+                <strong>{comment.authorName}</strong> · {commentTimeLabel(comment.time)}
+                <span>{cardGroup.comments.length > 1 ? excerpt(comment.text) : comment.text}</span>
+              </p>
+            ))
+          )}
+        </div>
+      ) : null}
     </div>
-    {cardGroup ? <div className="media-comment-card" data-expanded={expanded !== null || undefined}
-      style={{ left: `${Math.max(0, Math.min(cardGroup.x, width - 264))}px` }}
-      onMouseEnter={() => setPreview(card)}>
-      {expanded !== null
-        ? <ul aria-label={groupName(cardGroup)}>
-          {cardGroup.comments.map(comment => <li key={comment.id}>
-            <button type="button" className="media-comment-card-choice" aria-label={commentMarkerName(comment)}
-              onClick={() => onOpen(comment)}>
-              <strong>{comment.authorName}</strong> · {commentTimeLabel(comment.time)}
-              <span>{excerpt(comment.text)}</span>
-            </button>
-          </li>)}
-        </ul>
-        : cardGroup.comments.map(comment => <p key={comment.id} aria-hidden="true">
-          <strong>{comment.authorName}</strong> · {commentTimeLabel(comment.time)}
-          <span>{cardGroup.comments.length > 1 ? excerpt(comment.text) : comment.text}</span>
-        </p>)}
-    </div> : null}
-  </div>;
+  );
 }

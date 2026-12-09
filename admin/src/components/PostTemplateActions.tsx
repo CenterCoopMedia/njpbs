@@ -7,7 +7,25 @@ import { Icon, type IconName } from "./ui/Icon";
 import { createPopper } from "@popperjs/core";
 
 /** Keep the menu on screen whether its actions are in the header or form footer. */
-export function PostTemplateActions({ children, label = "Post actions", hidden = false, closeOnAction = false, variant = "secondary", size, icon, iconOnly = false }: { children: ReactNode; label?: string; hidden?: boolean; closeOnAction?: boolean; variant?: ButtonVariant; size?: ButtonSize; icon?: IconName; iconOnly?: boolean }) {
+export function PostTemplateActions({
+  children,
+  label = "Post actions",
+  hidden = false,
+  closeOnAction = false,
+  variant = "secondary",
+  size,
+  icon,
+  iconOnly = false,
+}: {
+  children: ReactNode;
+  label?: string;
+  hidden?: boolean;
+  closeOnAction?: boolean;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  icon?: IconName;
+  iconOnly?: boolean;
+}) {
   const inheritedSize = useControlSize();
   const [open, setOpen] = useState(false);
   const menuId = useId();
@@ -15,11 +33,19 @@ export function PostTemplateActions({ children, label = "Post actions", hidden =
   const trigger = useRef<HTMLElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
-  useEffect(() => { setOpen(false); }, [label]);
-  useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
   useEffect(() => {
-    if (wasOpen.current && !open && closeOnAction &&
-      (document.activeElement === document.body || menu.current?.contains(document.activeElement))) {
+    setOpen(false);
+  }, [label]);
+  useEffect(() => {
+    if (hidden) setOpen(false);
+  }, [hidden]);
+  useEffect(() => {
+    if (
+      wasOpen.current &&
+      !open &&
+      closeOnAction &&
+      (document.activeElement === document.body || menu.current?.contains(document.activeElement))
+    ) {
       trigger.current?.focus();
     }
     wasOpen.current = open;
@@ -35,8 +61,7 @@ export function PostTemplateActions({ children, label = "Post actions", hidden =
         { name: "preventOverflow", options: { altAxis: true, padding: 12, tether: false } },
       ],
     });
-    menu.current.querySelector<HTMLElement>("button:not(:disabled), a[href]")
-      ?.focus({ preventScroll: true });
+    menu.current.querySelector<HTMLElement>("button:not(:disabled), a[href]")?.focus({ preventScroll: true });
     return () => instance.destroy();
   }, [open]);
   useEffect(() => {
@@ -44,7 +69,9 @@ export function PostTemplateActions({ children, label = "Post actions", hidden =
 
     function closeOnEscape(event: KeyboardEvent) {
       const containing = details.current?.closest('dialog[open]:not([role="presentation"])');
-      const blocking = Array.from(document.querySelectorAll('dialog[open]:not([role="presentation"])')).some(element => element !== containing);
+      const blocking = Array.from(document.querySelectorAll('dialog[open]:not([role="presentation"])')).some(
+        (element) => element !== containing,
+      );
       if (event.key !== "Escape" || blocking) return;
       event.preventDefault();
       setOpen(false);
@@ -71,9 +98,12 @@ export function PostTemplateActions({ children, label = "Post actions", hidden =
       document.removeEventListener("pointerdown", closeWhenOutside);
     };
   }, [open]);
-  const overlayRoot = typeof document === "undefined"
-    ? null
-    : details.current?.closest<HTMLDialogElement>('dialog[open]:not([role="presentation"])') ?? document.getElementById("admin-overlay-root") ?? document.body;
+  const overlayRoot =
+    typeof document === "undefined"
+      ? null
+      : (details.current?.closest<HTMLDialogElement>('dialog[open]:not([role="presentation"])') ??
+        document.getElementById("admin-overlay-root") ??
+        document.body);
   return (
     <>
       <details className="post-template-actions" hidden={hidden} open={open} ref={details}>
@@ -84,46 +114,57 @@ export function PostTemplateActions({ children, label = "Post actions", hidden =
           ref={trigger}
           aria-label={icon ? label : undefined}
           title={iconOnly ? label : undefined}
-          className={buttonClassName(variant, size ?? inheritedSize ?? "legacy", iconOnly ? "editor-action-icon-only" : undefined)}
+          className={buttonClassName(
+            variant,
+            size ?? inheritedSize ?? "legacy",
+            iconOnly ? "editor-action-icon-only" : undefined,
+          )}
           onClick={(event) => {
             event.preventDefault();
             setOpen((current) => !current);
           }}
-        >{icon ? <Icon name={icon} /> : null}{iconOnly ? null : icon ? <span className="post-template-action-label">{label}</span> : label}</summary>
+        >
+          {icon ? <Icon name={icon} /> : null}
+          {iconOnly ? null : icon ? <span className="post-template-action-label">{label}</span> : label}
+        </summary>
       </details>
-      {overlayRoot ? createPortal(
-        <div
-          id={menuId}
-          hidden={!open}
-          aria-label={label}
-          role="group"
-          ref={menu}
-          className="post-template-action-menu post-template-action-menu--floating"
-          onClick={(event) => {
-            if (!closeOnAction || !(event.target instanceof Element)) return;
-            const action = event.target.closest("button:not(:disabled), a[href]");
-            if (action && action.getAttribute("aria-haspopup") !== "dialog") setOpen(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Tab") return;
-            const actions = Array.from(
-              event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]"),
-            );
-            const active = document.activeElement;
-            if (event.shiftKey && active === actions[0]) {
-              event.preventDefault();
-              setOpen(false);
-              trigger.current?.focus();
-            } else if (!event.shiftKey && active === actions.at(-1)) {
-              // Let native Tab continue into the next header control after the
-              // floating menu closes.
-              setOpen(false);
-              trigger.current?.focus();
-            }
-          }}
-        >{children}</div>,
-        overlayRoot,
-      ) : null}
+      {overlayRoot
+        ? createPortal(
+            <div
+              id={menuId}
+              hidden={!open}
+              aria-label={label}
+              role="group"
+              ref={menu}
+              className="post-template-action-menu post-template-action-menu--floating"
+              onClick={(event) => {
+                if (!closeOnAction || !(event.target instanceof Element)) return;
+                const action = event.target.closest("button:not(:disabled), a[href]");
+                if (action && action.getAttribute("aria-haspopup") !== "dialog") setOpen(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Tab") return;
+                const actions = Array.from(
+                  event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]"),
+                );
+                const active = document.activeElement;
+                if (event.shiftKey && active === actions[0]) {
+                  event.preventDefault();
+                  setOpen(false);
+                  trigger.current?.focus();
+                } else if (!event.shiftKey && active === actions.at(-1)) {
+                  // Let native Tab continue into the next header control after the
+                  // floating menu closes.
+                  setOpen(false);
+                  trigger.current?.focus();
+                }
+              }}
+            >
+              {children}
+            </div>,
+            overlayRoot,
+          )
+        : null}
     </>
   );
 }

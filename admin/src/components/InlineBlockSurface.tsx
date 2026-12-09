@@ -28,36 +28,14 @@ import { RichTextEditor } from "./RichTextEditor";
 import { useResolvedMediaAsset, useResolvedMediaAssets } from "./useResolvedMediaAsset";
 import { Button, Select, TextInput } from "./ui/Primitives";
 import { ActionControl } from "./ui/ActionControl";
-import {
-  EMPTY_RICH_TEXT_DOC,
-  emptyRichTextDoc,
-  richTextIsEmpty,
-} from "../lib/rich-text";
+import { EMPTY_RICH_TEXT_DOC, emptyRichTextDoc, richTextIsEmpty } from "../lib/rich-text";
 import { emptyItem } from "../lib/field-defaults";
 import { useRemovalNotice } from "../context/RemovalNoticeContext";
-import {
-  collectionItemId,
-  mintCollectionItemId,
-} from "../lib/collection-item-keys";
-import {
-  galleryImageName,
-  listItemName,
-  removedAssetName,
-} from "../lib/destructive-actions";
-import {
-  GALLERY_PRESENTATION_FIELD,
-  HEADLINE_LEVEL_FIELD,
-  blockHasSettings,
-} from "../lib/block-settings";
-import {
-  editorFieldValidationMessage,
-  richTextHasUnsafeLink,
-} from "../lib/field-validation";
-import {
-  clampHeadingLevel,
-  ctaVariantClass,
-  renderBlock,
-} from "../../../packages/content-core/src/content-render";
+import { collectionItemId, mintCollectionItemId } from "../lib/collection-item-keys";
+import { galleryImageName, listItemName, removedAssetName } from "../lib/destructive-actions";
+import { GALLERY_PRESENTATION_FIELD, HEADLINE_LEVEL_FIELD, blockHasSettings } from "../lib/block-settings";
+import { editorFieldValidationMessage, richTextHasUnsafeLink } from "../lib/field-validation";
+import { clampHeadingLevel, ctaVariantClass, renderBlock } from "../../../packages/content-core/src/content-render";
 import { outlineTypeLabel } from "../lib/content-outline";
 import {
   apResultsEditorFields,
@@ -70,8 +48,12 @@ import type { AdminBlock } from "../lib/block-factory";
 import { adminFieldsForBlock, homeLayoutsEnabled } from "../lib/home-layouts";
 import { pageSeedAsset } from "../../../packages/content-core/src/page-composition-seeds";
 
-const CountyComparisonEditor = lazyPage(() => import("./CountyComparisonEditor").then(module => ({ default: module.CountyComparisonEditor })));
-const ElectionResultsEditor = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsEditor })));
+const CountyComparisonEditor = lazyPage(() =>
+  import("./CountyComparisonEditor").then((module) => ({ default: module.CountyComparisonEditor })),
+);
+const ElectionResultsEditor = lazyPage(() =>
+  import("./ElectionResultsEditor").then((module) => ({ default: module.ElectionResultsEditor })),
+);
 import type {
   BlockType,
   CtaRowData,
@@ -91,10 +73,7 @@ import type {
   ImageData,
   RichTextDoc,
 } from "../../../packages/content-core/src/content-model";
-import type {
-  MediaAssetSummary,
-  MediaCategoryDefinition,
-} from "../lib/functions";
+import type { MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
 import {
   COVERAGE_LIST_LIMITS,
   GALLERY_PRESENTATION_SPECS,
@@ -104,10 +83,7 @@ import {
   isSafeHref,
   type GalleryPresentation,
 } from "../../../packages/content-core/src/content-model";
-import {
-  inspectCoverageProse,
-  type CoverageProseInspection,
-} from "../../../packages/content-core/src/coverage-list";
+import { inspectCoverageProse, type CoverageProseInspection } from "../../../packages/content-core/src/coverage-list";
 import {
   SHELF_ITEM_LIMITS,
   SHELF_SORTS,
@@ -115,14 +91,8 @@ import {
   TOPIC_SHELF_SOURCES,
   VIDEO_LIBRARIES,
 } from "../../../packages/content-core/src/dynamic-shelves";
-import {
-  resolveTopicShelf,
-  resolveVideoPlaylist,
-} from "../../../packages/content-core/src/dynamic-shelf-resolve";
-import {
-  APPROVED_VIDEO_LIBRARY,
-  RELATED_STORY_INDEX,
-} from "../../../packages/content-core/src/shelf-catalog";
+import { resolveTopicShelf, resolveVideoPlaylist } from "../../../packages/content-core/src/dynamic-shelf-resolve";
+import { APPROVED_VIDEO_LIBRARY, RELATED_STORY_INDEX } from "../../../packages/content-core/src/shelf-catalog";
 
 const INLINE_TYPES: readonly BlockType[] = [
   "document_list",
@@ -160,8 +130,7 @@ const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
 const PROSE_CONTENT_FIELD = editorFieldsForBlock("prose")[0];
 const GALLERY_ITEM_FIELDS =
-  editorFieldsForBlock("image_gallery").find((field) => field.key === "images")
-    ?.itemFields ?? [];
+  editorFieldsForBlock("image_gallery").find((field) => field.key === "images")?.itemFields ?? [];
 
 // The inline collection groups (buttons, image gallery, cards) are each a block's required list
 // field. A role="group" cannot carry aria-required, so the required state has to live in the
@@ -170,16 +139,18 @@ const GALLERY_ITEM_FIELDS =
 // reaching an empty group, before a save fails, not only after. Derived from the block's own field
 // descriptor so the spoken label cannot drift from the required rule.
 function collectionGroupName(base: string, blockType: BlockType): string {
-  return editorFieldsForBlock(blockType)[0]?.required
-    ? `${base} (required)`
-    : base;
+  return editorFieldsForBlock(blockType)[0]?.required ? `${base} (required)` : base;
 }
 
 export function isInlineBlockType(type: BlockType): boolean {
   return INLINE_TYPES.includes(type);
 }
 
-function InlineRecordCard({ block, onChange, readOnly = false }: Pick<BlockSurfaceProps, "block" | "onChange" | "readOnly">) {
+function InlineRecordCard({
+  block,
+  onChange,
+  readOnly = false,
+}: Pick<BlockSurfaceProps, "block" | "onChange" | "readOnly">) {
   const { loadRecord } = useContext(ContentShelfSources);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [chosen, setChosen] = useState<{ title: string; status: string; available?: boolean } | null>(null);
@@ -189,55 +160,88 @@ function InlineRecordCard({ block, onChange, readOnly = false }: Pick<BlockSurfa
     setChosen(null);
     if (!id || !loadRecord) return;
     let current = true;
-    void loadRecord(kind, id).then(result => {
-      if (!current) return;
-      if (result.status !== "ready") {
-        setChosen({ title: "Record unavailable", status: result.status });
-        return;
-      }
-      const record = result.record;
-      const status = record.deleted ? "deleted" : String(record.status ?? "Unknown status");
-      const routed = kind === "program" || kind === "event";
-      setChosen({
-        title: String(record.title ?? record.name ?? "Untitled record"),
-        status,
-        available: status !== "deleted" && status !== "archived" &&
-          (!routed || (Boolean(record.published) &&
-            isPublishable(record as never, new Date()))),
+    void loadRecord(kind, id)
+      .then((result) => {
+        if (!current) return;
+        if (result.status !== "ready") {
+          setChosen({ title: "Record unavailable", status: result.status });
+          return;
+        }
+        const record = result.record;
+        const status = record.deleted ? "deleted" : String(record.status ?? "Unknown status");
+        const routed = kind === "program" || kind === "event";
+        setChosen({
+          title: String(record.title ?? record.name ?? "Untitled record"),
+          status,
+          available:
+            status !== "deleted" &&
+            status !== "archived" &&
+            (!routed || (Boolean(record.published) && isPublishable(record as never, new Date()))),
+        });
+      })
+      .catch(() => {
+        if (current) setChosen({ title: "Record unavailable", status: "Could not load" });
       });
-    }).catch(() => {
-      if (current) setChosen({ title: "Record unavailable", status: "Could not load" });
-    });
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [kind, id, loadRecord]);
-  const unavailable = chosen && (chosen.available === false ||
-    ["missing", "deleted", "archived", "Could not load"].includes(chosen.status));
-  return <section className="inline-block-surface inline-record-card" aria-label="Record card">
-    {id ? <>
-      <p><strong>{chosen?.title ?? "Loading record…"}</strong></p>
-      <p>Status: {chosen?.status ?? "Checking…"}</p>
-      {unavailable ? <p role="status">This card will be hidden on the public site until you choose an available record.</p> : null}
-      <a href={editRecordPath(kind, id)}>Edit record</a>
-    </> : <p>Choose a record for this card.</p>}
-    <div className="button-row">
-      <Button disabled={readOnly} onClick={() => setPickerOpen(true)}>{id ? "Change record" : "Choose record"}</Button>
-      {id ? <Button disabled={readOnly} onClick={() => {
-        setChosen(null);
-        onChange({ recordKind: kind, recordId: "" });
-      }}>Remove record</Button> : null}
-    </div>
-    <label>Display
-      <Select disabled={readOnly} value={String(block.data.variant ?? "card")} onChange={event =>
-        onChange({ ...block.data, variant: event.target.value })}>
-        <option value="card">Card</option>
-        <option value="compact">Compact</option>
-      </Select>
-    </label>
-    <RecordPickerDialog open={pickerOpen} onClose={() => setPickerOpen(false)} onChoose={record => {
-      setChosen({ title: record.title, status: record.status });
-      onChange({ recordKind: record.kind, recordId: record.id, variant: block.data.variant ?? "card" });
-    }} />
-  </section>;
+  const unavailable =
+    chosen &&
+    (chosen.available === false || ["missing", "deleted", "archived", "Could not load"].includes(chosen.status));
+  return (
+    <section className="inline-block-surface inline-record-card" aria-label="Record card">
+      {id ? (
+        <>
+          <p>
+            <strong>{chosen?.title ?? "Loading record…"}</strong>
+          </p>
+          <p>Status: {chosen?.status ?? "Checking…"}</p>
+          {unavailable ? (
+            <p role="status">This card will be hidden on the public site until you choose an available record.</p>
+          ) : null}
+          <a href={editRecordPath(kind, id)}>Edit record</a>
+        </>
+      ) : (
+        <p>Choose a record for this card.</p>
+      )}
+      <div className="button-row">
+        <Button disabled={readOnly} onClick={() => setPickerOpen(true)}>
+          {id ? "Change record" : "Choose record"}
+        </Button>
+        {id ? (
+          <Button
+            disabled={readOnly}
+            onClick={() => {
+              setChosen(null);
+              onChange({ recordKind: kind, recordId: "" });
+            }}
+          >
+            Remove record
+          </Button>
+        ) : null}
+      </div>
+      <label>
+        Display
+        <Select
+          disabled={readOnly}
+          value={String(block.data.variant ?? "card")}
+          onChange={(event) => onChange({ ...block.data, variant: event.target.value })}
+        >
+          <option value="card">Card</option>
+          <option value="compact">Compact</option>
+        </Select>
+      </label>
+      <RecordPickerDialog
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onChoose={(record) => {
+          setChosen({ title: record.title, status: record.status });
+          onChange({ recordKind: record.kind, recordId: record.id, variant: block.data.variant ?? "card" });
+        }}
+      />
+    </section>
+  );
 }
 
 function renderedHeadlineLevel(block: AdminBlock): number {
@@ -317,16 +321,45 @@ export function InlineBlockSurface({
 }: BlockSurfaceProps) {
   switch (block.type) {
     case "document_list":
-      return <DocumentListEditor block={block} readOnly={readOnly} loadMedia={loadMedia} uploadMedia={uploadMedia}
-        mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory} canUploadCategory={canUploadCategory}
-        onMediaPickerDirtyChange={onMediaPickerDirtyChange} onChange={onChange} />;
+      return (
+        <DocumentListEditor
+          block={block}
+          readOnly={readOnly}
+          loadMedia={loadMedia}
+          uploadMedia={uploadMedia}
+          mediaCategories={mediaCategories}
+          defaultUploadCategory={defaultUploadCategory}
+          canUploadCategory={canUploadCategory}
+          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+          onChange={onChange}
+        />
+      );
     case "bio_card":
-      return <BioCardEditor block={block} readOnly={readOnly} hasError={hasError} onChange={onChange}
-        loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable} uploadMedia={uploadMedia}
-        mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory}
-        canUploadCategory={canUploadCategory} onMediaPickerDirtyChange={onMediaPickerDirtyChange} />;
+      return (
+        <BioCardEditor
+          block={block}
+          readOnly={readOnly}
+          hasError={hasError}
+          onChange={onChange}
+          loadMedia={loadMedia}
+          mediaPickerUnavailable={mediaPickerUnavailable}
+          uploadMedia={uploadMedia}
+          mediaCategories={mediaCategories}
+          defaultUploadCategory={defaultUploadCategory}
+          canUploadCategory={canUploadCategory}
+          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+        />
+      );
     case "video":
-      return <VideoBlockEditor block={block} readOnly={readOnly} hasError={hasError} onChange={onChange} onMediaPickerDirtyChange={onMediaPickerDirtyChange} />;
+      return (
+        <VideoBlockEditor
+          block={block}
+          readOnly={readOnly}
+          hasError={hasError}
+          onChange={onChange}
+          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+        />
+      );
     case "record_card":
       return <InlineRecordCard block={block} readOnly={readOnly} onChange={onChange} />;
     case "prose":
@@ -380,23 +413,54 @@ export function InlineBlockSurface({
       );
 
     case "scroll_story":
-      return <ScrollStoryEditor block={block} onChange={onChange} readOnly={readOnly}
-        errorId={errorId} hasError={hasError} generatedHeadingLevel={generatedHeadingLevel}
-        loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable}
-        onMediaPickerDirtyChange={onMediaPickerDirtyChange} />;
+      return (
+        <ScrollStoryEditor
+          block={block}
+          onChange={onChange}
+          readOnly={readOnly}
+          errorId={errorId}
+          hasError={hasError}
+          generatedHeadingLevel={generatedHeadingLevel}
+          loadMedia={loadMedia}
+          mediaPickerUnavailable={mediaPickerUnavailable}
+          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+        />
+      );
 
     case "support_appeal": {
       const fields = editorFieldsForBlock(block.type);
-      return <fieldset className="inline-block-surface" disabled={readOnly}
-        aria-invalid={hasError || undefined} aria-describedby={hasError ? errorId : undefined}>
-        <legend className="sr-only">{outlineTypeLabel(block)}</legend>{fields.map(field => (
-        <FieldRenderer key={field.key} field={field} fieldId={`block-${block.id}-field-${field.key}`}
-          error={hasError ? editorFieldValidationMessage(field, block.data[field.key], { siblings: block.data, fields }) ?? undefined : undefined}
-          loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable} uploadMedia={uploadMedia}
-          mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory} canUploadCategory={canUploadCategory}
-          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
-          value={block.data[field.key]} onChange={value => onChange({ ...block.data, [field.key]: value })} />
-      ))}</fieldset>;
+      return (
+        <fieldset
+          className="inline-block-surface"
+          disabled={readOnly}
+          aria-invalid={hasError || undefined}
+          aria-describedby={hasError ? errorId : undefined}
+        >
+          <legend className="sr-only">{outlineTypeLabel(block)}</legend>
+          {fields.map((field) => (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              fieldId={`block-${block.id}-field-${field.key}`}
+              error={
+                hasError
+                  ? (editorFieldValidationMessage(field, block.data[field.key], { siblings: block.data, fields }) ??
+                    undefined)
+                  : undefined
+              }
+              loadMedia={loadMedia}
+              mediaPickerUnavailable={mediaPickerUnavailable}
+              uploadMedia={uploadMedia}
+              mediaCategories={mediaCategories}
+              defaultUploadCategory={defaultUploadCategory}
+              canUploadCategory={canUploadCategory}
+              onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+              value={block.data[field.key]}
+              onChange={(value) => onChange({ ...block.data, [field.key]: value })}
+            />
+          ))}
+        </fieldset>
+      );
     }
 
     case "cta_row":
@@ -478,35 +542,66 @@ export function InlineBlockSurface({
     case "data_table":
       return <InlineDataTable block={block} onChange={onChange} readOnly={readOnly} />;
     case "data_figure":
-      return <InlineDataFigure block={block} onChange={onChange} readOnly={readOnly}
-        generatedHeadingLevel={generatedHeadingLevel} onResolvedLabel={onResolvedDataFigureLabel} />;
+      return (
+        <InlineDataFigure
+          block={block}
+          onChange={onChange}
+          readOnly={readOnly}
+          generatedHeadingLevel={generatedHeadingLevel}
+          onResolvedLabel={onResolvedDataFigureLabel}
+        />
+      );
     case "county_comparison":
-      return <Suspense fallback={<p role="status">Loading county comparison…</p>}><CountyComparisonEditor block={block} onChange={onChange} readOnly={readOnly} generatedHeadingLevel={generatedHeadingLevel} /></Suspense>;
+      return (
+        <Suspense fallback={<p role="status">Loading county comparison…</p>}>
+          <CountyComparisonEditor
+            block={block}
+            onChange={onChange}
+            readOnly={readOnly}
+            generatedHeadingLevel={generatedHeadingLevel}
+          />
+        </Suspense>
+      );
     case "town_lookup":
       return <TownLookupEditor block={block} onChange={onChange} readOnly={readOnly} />;
     case "election_results":
-      return <Suspense fallback={<p role="status">Loading election results editor…</p>}><ElectionResultsEditor
-        block={block} onChange={onChange} readOnly={readOnly} loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable}
-        uploadMedia={uploadMedia} mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory}
-        canUploadCategory={canUploadCategory} onMediaPickerDirtyChange={onMediaPickerDirtyChange} /></Suspense>;
+      return (
+        <Suspense fallback={<p role="status">Loading election results editor…</p>}>
+          <ElectionResultsEditor
+            block={block}
+            onChange={onChange}
+            readOnly={readOnly}
+            loadMedia={loadMedia}
+            mediaPickerUnavailable={mediaPickerUnavailable}
+            uploadMedia={uploadMedia}
+            mediaCategories={mediaCategories}
+            defaultUploadCategory={defaultUploadCategory}
+            canUploadCategory={canUploadCategory}
+            onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+          />
+        </Suspense>
+      );
     case "embed_anchor":
-      return <fieldset disabled={readOnly}>
-        <legend>Signup embed</legend>
-        {editorFieldsForBlock("embed_anchor").map(field => <FieldRenderer key={field.key}
-          field={field} fieldId={`signup-${block.id}`} value={block.data[field.key]}
-          onChange={value => { if (!readOnly) onChange({ ...block.data, [field.key]: value }); }} />)}
-      </fieldset>;
+      return (
+        <fieldset disabled={readOnly}>
+          <legend>Signup embed</legend>
+          {editorFieldsForBlock("embed_anchor").map((field) => (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              fieldId={`signup-${block.id}`}
+              value={block.data[field.key]}
+              onChange={(value) => {
+                if (!readOnly) onChange({ ...block.data, [field.key]: value });
+              }}
+            />
+          ))}
+        </fieldset>
+      );
     case "html":
       return <InlineHtml block={block} hasError={hasError} onChange={onChange} />;
     case "embed":
-      return (
-        <InlineEmbed
-          block={block}
-          hasError={hasError}
-          errorId={errorId}
-          onChange={onChange}
-        />
-      );
+      return <InlineEmbed block={block} hasError={hasError} errorId={errorId} onChange={onChange} />;
 
     case "topic_shelf":
     case "video_playlist":
@@ -521,7 +616,15 @@ export function InlineBlockSurface({
       );
 
     case "sponsor_strip":
-      return <InlineSponsorStrip block={block} hasError={hasError} errorId={errorId} readOnly={readOnly} onChange={onChange} />;
+      return (
+        <InlineSponsorStrip
+          block={block}
+          hasError={hasError}
+          errorId={errorId}
+          readOnly={readOnly}
+          onChange={onChange}
+        />
+      );
 
     case "content_shelf":
       return (
@@ -558,40 +661,65 @@ export function InlineBlockSurface({
 function InlineSponsorStrip({ block, hasError, errorId, readOnly = false, onChange }: BlockSurfaceProps) {
   const sources = useContext(ContentShelfSources);
   const data = block.data;
-  const ids = Array.isArray(data.sponsorIds) ? data.sponsorIds.filter((id): id is string => typeof id === "string") : [];
+  const ids = Array.isArray(data.sponsorIds)
+    ? data.sponsorIds.filter((id): id is string => typeof id === "string")
+    : [];
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState<LibrarySelection | null>(null);
   const [savedNames, setSavedNames] = useState<Record<string, { name: string; status: string }>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef(0);
-  const names = { ...Object.fromEntries((selection?.records ?? []).map(record => [record.id,
-    { name: record.title, status: record.status }])), ...savedNames };
+  const names = {
+    ...Object.fromEntries(
+      (selection?.records ?? []).map((record) => [record.id, { name: record.title, status: record.status }]),
+    ),
+    ...savedNames,
+  };
   const selectedKey = ids.join("\u0000");
   useEffect(() => {
     if (!sources.loadRecord || ids.length === 0) return;
     let current = true;
-    void Promise.all(ids.map(async id => {
-      try {
-        const result = await sources.loadRecord!("sponsor", id);
-        if (result.status !== "ready") return [id, { name: "Sponsor unavailable", status: result.status }] as const;
-        const record = result.record;
-        return [id, { name: String(record.name ?? record.title ?? "Untitled sponsor"),
-          status: record.deleted ? "deleted" : String(record.status ?? "unknown") }] as const;
-      } catch {
-        return [id, { name: "Sponsor unavailable", status: "could not load" }] as const;
-      }
-    })).then(entries => { if (current) setSavedNames(Object.fromEntries(entries)); });
-    return () => { current = false; };
+    void Promise.all(
+      ids.map(async (id) => {
+        try {
+          const result = await sources.loadRecord!("sponsor", id);
+          if (result.status !== "ready") return [id, { name: "Sponsor unavailable", status: result.status }] as const;
+          const record = result.record;
+          return [
+            id,
+            {
+              name: String(record.name ?? record.title ?? "Untitled sponsor"),
+              status: record.deleted ? "deleted" : String(record.status ?? "unknown"),
+            },
+          ] as const;
+        } catch {
+          return [id, { name: "Sponsor unavailable", status: "could not load" }] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (current) setSavedNames(Object.fromEntries(entries));
+    });
+    return () => {
+      current = false;
+    };
   }, [selectedKey, sources.loadRecord]);
 
   async function search(page = 1) {
     if (!sources.loadLibrarySelection) return;
     const current = ++request.current;
-    setBusy(true); setError("");
+    setBusy(true);
+    setError("");
     try {
-      const result = await sources.loadLibrarySelection({ ...DEFAULT_CONTENT_QUERY, types: ["sponsor"], statuses: [], q: query.trim(), page });
-      if (current === request.current) setSelection({ ...result, records: result.records.filter(record => record.status !== "archived") });
+      const result = await sources.loadLibrarySelection({
+        ...DEFAULT_CONTENT_QUERY,
+        types: ["sponsor"],
+        statuses: [],
+        q: query.trim(),
+        page,
+      });
+      if (current === request.current)
+        setSelection({ ...result, records: result.records.filter((record) => record.status !== "archived") });
     } catch {
       if (current === request.current) setError("Sponsors could not be loaded. Try the search again.");
     } finally {
@@ -599,49 +727,123 @@ function InlineSponsorStrip({ block, hasError, errorId, readOnly = false, onChan
     }
   }
 
-  function replace(next: string[]) { onChange({ ...data, sponsorIds: next }, true); }
+  function replace(next: string[]) {
+    onChange({ ...data, sponsorIds: next }, true);
+  }
   function move(index: number, offset: number) {
     const next = [...ids];
     [next[index], next[index + offset]] = [next[index + offset], next[index]];
     replace(next);
   }
 
-  return <section className="inline-block-surface inline-sponsor-strip">
-    <label htmlFor={`block-${block.id}-heading`}>Heading</label>
-    <TextInput id={`block-${block.id}-heading`} maxLength={120} value={String(data.heading ?? "")} disabled={readOnly}
-      onChange={event => onChange({ ...data, heading: event.target.value })} />
-    <label htmlFor={`block-${block.id}-layout`}>Layout</label>
-    <Select id={`block-${block.id}-layout`} value={String(data.layout ?? "row")} disabled={readOnly}
-      onChange={event => onChange({ ...data, layout: event.target.value }, true)}>
-      <option value="row">Row</option><option value="grid">Grid</option>
-    </Select>
-    <p id={`block-${block.id}-sponsors-label`}>Sponsors (required, 1 to 12)</p>
-    <ol aria-labelledby={`block-${block.id}-sponsors-label`} aria-invalid={hasError} aria-describedby={hasError ? errorId : undefined}>
-      {ids.map((id, index) => <li key={id}>
-        <span>{names[id] ? `${names[id].name} (${names[id].status})` : sources.loadRecord ? "Loading sponsor…" : id}</span>{" "}
-        <a href={editRecordPath("sponsor", id)}>Edit sponsor</a>{" "}
-        <Button disabled={readOnly || index === 0} aria-label={`Move ${names[id]?.name ?? id} up`} onClick={() => move(index, -1)}>Up</Button>{" "}
-        <Button disabled={readOnly || index === ids.length - 1} aria-label={`Move ${names[id]?.name ?? id} down`} onClick={() => move(index, 1)}>Down</Button>{" "}
-        <Button disabled={readOnly} aria-label={`Remove ${names[id]?.name ?? id}`} onClick={() => replace(ids.filter(item => item !== id))}>Remove</Button>
-      </li>)}
-    </ol>
-    <div className="inline-shelf-picker">
-      <label htmlFor={`block-${block.id}-query`}>Find sponsors</label>
-      <TextInput id={`block-${block.id}-query`} value={query} disabled={readOnly || busy} onChange={event => setQuery(event.target.value)} />
-      <Button disabled={readOnly || busy || !sources.loadLibrarySelection} onClick={() => void search()}>Search sponsors</Button>
-      {error ? <p role="alert">{error}</p> : null}
-      {busy ? <p role="status">Loading sponsors</p> : null}
-      {selection ? <><ul>{selection.records.map(record => <li key={record.id}>
-        <label><input type="checkbox" checked={ids.includes(record.id)} disabled={readOnly || (ids.length >= 12 && !ids.includes(record.id))}
-          onChange={event => replace(event.target.checked ? [...ids, record.id] : ids.filter(id => id !== record.id))} />
-          {record.thumbnailUrl ? <img src={record.thumbnailUrl} alt="" width="40" height="40" /> : null}
-          {record.title} ({record.status})</label>
-      </li>)}</ul>
-      <p>{selection.records.length === 0 ? "No sponsors match on this page." : `Page ${selection.page} of ${selection.pageCount}`}</p>
-      <Button disabled={readOnly || busy || selection.page <= 1} onClick={() => void search(selection.page - 1)}>Previous sponsors</Button>{" "}
-      <Button disabled={readOnly || busy || selection.page >= selection.pageCount} onClick={() => void search(selection.page + 1)}>Next sponsors</Button></> : null}
-    </div>
-  </section>;
+  return (
+    <section className="inline-block-surface inline-sponsor-strip">
+      <label htmlFor={`block-${block.id}-heading`}>Heading</label>
+      <TextInput
+        id={`block-${block.id}-heading`}
+        maxLength={120}
+        value={String(data.heading ?? "")}
+        disabled={readOnly}
+        onChange={(event) => onChange({ ...data, heading: event.target.value })}
+      />
+      <label htmlFor={`block-${block.id}-layout`}>Layout</label>
+      <Select
+        id={`block-${block.id}-layout`}
+        value={String(data.layout ?? "row")}
+        disabled={readOnly}
+        onChange={(event) => onChange({ ...data, layout: event.target.value }, true)}
+      >
+        <option value="row">Row</option>
+        <option value="grid">Grid</option>
+      </Select>
+      <p id={`block-${block.id}-sponsors-label`}>Sponsors (required, 1 to 12)</p>
+      <ol
+        aria-labelledby={`block-${block.id}-sponsors-label`}
+        aria-invalid={hasError}
+        aria-describedby={hasError ? errorId : undefined}
+      >
+        {ids.map((id, index) => (
+          <li key={id}>
+            <span>
+              {names[id] ? `${names[id].name} (${names[id].status})` : sources.loadRecord ? "Loading sponsor…" : id}
+            </span>{" "}
+            <a href={editRecordPath("sponsor", id)}>Edit sponsor</a>{" "}
+            <Button
+              disabled={readOnly || index === 0}
+              aria-label={`Move ${names[id]?.name ?? id} up`}
+              onClick={() => move(index, -1)}
+            >
+              Up
+            </Button>{" "}
+            <Button
+              disabled={readOnly || index === ids.length - 1}
+              aria-label={`Move ${names[id]?.name ?? id} down`}
+              onClick={() => move(index, 1)}
+            >
+              Down
+            </Button>{" "}
+            <Button
+              disabled={readOnly}
+              aria-label={`Remove ${names[id]?.name ?? id}`}
+              onClick={() => replace(ids.filter((item) => item !== id))}
+            >
+              Remove
+            </Button>
+          </li>
+        ))}
+      </ol>
+      <div className="inline-shelf-picker">
+        <label htmlFor={`block-${block.id}-query`}>Find sponsors</label>
+        <TextInput
+          id={`block-${block.id}-query`}
+          value={query}
+          disabled={readOnly || busy}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <Button disabled={readOnly || busy || !sources.loadLibrarySelection} onClick={() => void search()}>
+          Search sponsors
+        </Button>
+        {error ? <p role="alert">{error}</p> : null}
+        {busy ? <p role="status">Loading sponsors</p> : null}
+        {selection ? (
+          <>
+            <ul>
+              {selection.records.map((record) => (
+                <li key={record.id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={ids.includes(record.id)}
+                      disabled={readOnly || (ids.length >= 12 && !ids.includes(record.id))}
+                      onChange={(event) =>
+                        replace(event.target.checked ? [...ids, record.id] : ids.filter((id) => id !== record.id))
+                      }
+                    />
+                    {record.thumbnailUrl ? <img src={record.thumbnailUrl} alt="" width="40" height="40" /> : null}
+                    {record.title} ({record.status})
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <p>
+              {selection.records.length === 0
+                ? "No sponsors match on this page."
+                : `Page ${selection.page} of ${selection.pageCount}`}
+            </p>
+            <Button disabled={readOnly || busy || selection.page <= 1} onClick={() => void search(selection.page - 1)}>
+              Previous sponsors
+            </Button>{" "}
+            <Button
+              disabled={readOnly || busy || selection.page >= selection.pageCount}
+              onClick={() => void search(selection.page + 1)}
+            >
+              Next sponsors
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </section>
+  );
 }
 
 interface InlineHeadlineProps extends BlockSurfaceProps {
@@ -658,13 +860,7 @@ interface InlineHeadlineProps extends BlockSurfaceProps {
 // -- paste, drag-drop, IME, autofill. Without it a pasted multi-line title would show as
 // two lines here (the textarea is pre-wrap) yet publish as one (HTML collapses the break in
 // <hN>), reopening the what-you-see-is-what-ships gap this surface exists to close.
-function InlineHeadline({
-  block,
-  level,
-  hasError,
-  errorId,
-  onChange,
-}: InlineHeadlineProps) {
+function InlineHeadline({ block, level, hasError, errorId, onChange }: InlineHeadlineProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const text = String(block.data.text ?? "");
 
@@ -703,10 +899,7 @@ function InlineHeadline({
 }
 
 function imageFromValue(value: unknown): ImageData {
-  const image =
-    typeof value === "object" && value !== null
-      ? (value as Record<string, unknown>)
-      : {};
+  const image = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
   return {
     assetId: String(image.assetId ?? ""),
     alt: String(image.alt ?? ""),
@@ -761,13 +954,10 @@ function InlineImageEditor({
   const decorativeUnavailable = hasImageLink && !decorative;
   const decorativeHelp = `${decorativeInput}-help`;
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(
-    null,
-  );
+  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(null);
   const noticeRemoval = useRemovalNotice();
   const resolvedAsset = useResolvedMediaAsset(image.assetId, loadMedia);
-  const displayedAsset =
-    selectedAsset?.id === image.assetId ? selectedAsset : resolvedAsset;
+  const displayedAsset = selectedAsset?.id === image.assetId ? selectedAsset : resolvedAsset;
   const assetInvalid = Boolean(hasError && image.assetId.trim().length === 0);
   // Marked decorative, an empty alt is the answer WCAG 1.1.1 asks for, and a description
   // left in the box contradicts the mark instead of completing it. That contradiction is
@@ -775,10 +965,7 @@ function InlineImageEditor({
   // nightly sweep fills it (#242) and it never stops a save or publish.
   const altInvalid = Boolean(hasError && decorative && image.alt.length > 0);
   const altWarningId = `${idPrefix}-alt-warning`;
-  const altMissing =
-    !decorative &&
-    image.assetId.trim().length > 0 &&
-    image.alt.trim().length === 0;
+  const altMissing = !decorative && image.assetId.trim().length > 0 && image.alt.trim().length === 0;
 
   useEffect(() => {
     if (selectedAsset && selectedAsset.id !== image.assetId) {
@@ -817,9 +1004,7 @@ function InlineImageEditor({
         <div
           className="inline-image-frame"
           role={decorative ? undefined : "img"}
-          aria-label={
-            decorative ? undefined : image.alt || `Image placeholder${suffix}`
-          }
+          aria-label={decorative ? undefined : image.alt || `Image placeholder${suffix}`}
         >
           {displayedAsset ? (
             <AssetImage
@@ -856,9 +1041,7 @@ function InlineImageEditor({
             id={captionInput}
             value={image.caption ?? ""}
             placeholder="Add a caption (optional)"
-            onChange={(event) =>
-              onChange({ ...image, caption: event.target.value })
-            }
+            onChange={(event) => onChange({ ...image, caption: event.target.value })}
           />
         </figcaption>
       </figure>
@@ -872,10 +1055,7 @@ function InlineImageEditor({
             <div className="inline-image-picker-selection">
               <TextInput
                 className="inline-image-picker-value"
-                value={
-                  displayedAsset?.name ??
-                  (image.assetId ? "Saved image" : "No image selected")
-                }
+                value={displayedAsset?.name ?? (image.assetId ? "Saved image" : "No image selected")}
                 readOnly
                 aria-label={`Image${suffix}`}
                 aria-required="true"
@@ -883,11 +1063,9 @@ function InlineImageEditor({
                 aria-describedby={assetInvalid ? errorId : undefined}
               />
               <div className="inline-image-picker-actions">
-                <Button onClick={() => setPickerOpen(true)}>
-                  {image.assetId ? "Change image" : "Choose image"}
-                </Button>
+                <Button onClick={() => setPickerOpen(true)}>{image.assetId ? "Change image" : "Choose image"}</Button>
                 {image.assetId ? (
-                  <Button variant="ghost" onClick={onRemove ? event => onRemove(event.currentTarget) : clearAsset}>
+                  <Button variant="ghost" onClick={onRemove ? (event) => onRemove(event.currentTarget) : clearAsset}>
                     Remove image
                   </Button>
                 ) : null}
@@ -921,9 +1099,7 @@ function InlineImageEditor({
               aria-required="true"
               aria-invalid={assetInvalid || undefined}
               aria-describedby={assetInvalid ? errorId : undefined}
-              onChange={(event) =>
-                onChange({ ...image, assetId: event.target.value })
-              }
+              onChange={(event) => onChange({ ...image, assetId: event.target.value })}
             />
           </>
         )}
@@ -931,32 +1107,21 @@ function InlineImageEditor({
         <TextInput
           id={altInput}
           value={image.alt}
-          placeholder={
-            decorative
-              ? "Not needed for a decorative image"
-              : "Describe the image"
-          }
+          placeholder={decorative ? "Not needed for a decorative image" : "Describe the image"}
           aria-invalid={altInvalid || undefined}
-          aria-describedby={
-            altInvalid ? errorId : altMissing ? altWarningId : undefined
-          }
+          aria-describedby={altInvalid ? errorId : altMissing ? altWarningId : undefined}
           onChange={(event) => onChange({ ...image, alt: event.target.value })}
         />
         {altMissing ? (
           <p className="warning-text inline-image-alt-warning" id={altWarningId}>
-            Alt text{suffix} is empty. You can save and publish, but describe the
-            image or mark it decorative when you can.
+            Alt text{suffix} is empty. You can save and publish, but describe the image or mark it decorative when you
+            can.
           </p>
         ) : null}
         {displayedAsset?.altText && !decorative && image.alt.trim() === "" ? (
           <div className="inline-image-alt-suggestion">
             <span>Suggestion: {displayedAsset.altText}</span>
-            <Button
-              variant="ghost"
-              onClick={() =>
-                onChange({ ...image, alt: displayedAsset.altText ?? "" })
-              }
-            >
+            <Button variant="ghost" onClick={() => onChange({ ...image, alt: displayedAsset.altText ?? "" })}>
               Use suggestion
             </Button>
           </div>
@@ -1022,9 +1187,10 @@ function InlineImage({
   // The save validator requires an empty string for a decorative image's link.
   const hasImageLink = typeof block.data.href === "string" && block.data.href !== "";
   const canOpenLinkInNewTab = !image.altDecorative && isSafeHref(block.data.href);
-  const linkFields = fields.filter(field =>
-    (field.key === "href" && (!image.altDecorative || hasImageLink)) ||
-    (field.key === "newTab" && canOpenLinkInNewTab)
+  const linkFields = fields.filter(
+    (field) =>
+      (field.key === "href" && (!image.altDecorative || hasImageLink)) ||
+      (field.key === "newTab" && canOpenLinkInNewTab),
   );
   return (
     <div className="inline-block-surface inline-image">
@@ -1045,26 +1211,38 @@ function InlineImage({
         hasImageLink={hasImageLink}
         decorativeToggleRef={decorativeToggleRef}
       />
-      {linkFields.length > 0 ? <div className="inline-image-link-fields">
-        {linkFields.map(field => {
-          const value = block.data[field.key] ?? (field.kind === "toggle" ? false : "");
-          const error = hasError ? editorFieldValidationMessage(field, value, { siblings: block.data, fields }) : null;
-          return <FieldRenderer key={field.key} field={field} value={value}
-            onChange={next => {
-              const clearsLink = field.key === "href" && next === "";
-              // A contradictory draft can still be repaired. Return focus to the
-              // decorative choice before clearing the URL removes its input.
-              if (clearsLink && image.altDecorative) decorativeToggleRef.current?.focus();
-              onChange({
-                ...block.data,
-                [field.key]: next,
-                ...(field.key === "href" && block.data.newTab === true &&
-                  (!hasImageLink || clearsLink) ? { newTab: false } : {}),
-              });
-            }}
-            fieldId={`block-${block.id}-${field.key}`} error={error ?? undefined} />;
-        })}
-      </div> : null}
+      {linkFields.length > 0 ? (
+        <div className="inline-image-link-fields">
+          {linkFields.map((field) => {
+            const value = block.data[field.key] ?? (field.kind === "toggle" ? false : "");
+            const error = hasError
+              ? editorFieldValidationMessage(field, value, { siblings: block.data, fields })
+              : null;
+            return (
+              <FieldRenderer
+                key={field.key}
+                field={field}
+                value={value}
+                onChange={(next) => {
+                  const clearsLink = field.key === "href" && next === "";
+                  // A contradictory draft can still be repaired. Return focus to the
+                  // decorative choice before clearing the URL removes its input.
+                  if (clearsLink && image.altDecorative) decorativeToggleRef.current?.focus();
+                  onChange({
+                    ...block.data,
+                    [field.key]: next,
+                    ...(field.key === "href" && block.data.newTab === true && (!hasImageLink || clearsLink)
+                      ? { newTab: false }
+                      : {}),
+                  });
+                }}
+                fieldId={`block-${block.id}-${field.key}`}
+                error={error ?? undefined}
+              />
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1074,10 +1252,7 @@ type Cta = CtaRowData["ctas"][number];
 function ctasFromBlock(block: AdminBlock): Cta[] {
   if (!Array.isArray(block.data.ctas)) return [];
   return block.data.ctas.map((value) => {
-    const cta =
-      typeof value === "object" && value !== null
-        ? (value as Record<string, unknown>)
-        : {};
+    const cta = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
     return {
       label: String(cta.label ?? ""),
       href: String(cta.href ?? ""),
@@ -1086,13 +1261,7 @@ function ctasFromBlock(block: AdminBlock): Cta[] {
   });
 }
 
-function InlineCtaRow({
-  block,
-  hasError,
-  errorId,
-  onChange,
-  textLinkActions = false,
-}: BlockSurfaceProps) {
+function InlineCtaRow({ block, hasError, errorId, onChange, textLinkActions = false }: BlockSurfaceProps) {
   const ctas = ctasFromBlock(block);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [validationIndex, setValidationIndex] = useState<number | null>(null);
@@ -1102,20 +1271,14 @@ function InlineCtaRow({
   // fixing one incomplete button while the page error still stands recomputes the marker
   // and opens the next incomplete button -- not only on the first flip of hasError, which
   // would leave a remaining incomplete sibling unmarked.
-  const invalidKey = ctas
-    .map((cta) =>
-      cta.label.trim().length === 0 || !isSafeHref(cta.href) ? "1" : "0",
-    )
-    .join("");
+  const invalidKey = ctas.map((cta) => (cta.label.trim().length === 0 || !isSafeHref(cta.href) ? "1" : "0")).join("");
 
   useEffect(() => {
     if (!hasError) {
       setValidationIndex(null);
       return;
     }
-    const firstInvalid = ctas.findIndex(
-      (cta) => cta.label.trim().length === 0 || !isSafeHref(cta.href),
-    );
+    const firstInvalid = ctas.findIndex((cta) => cta.label.trim().length === 0 || !isSafeHref(cta.href));
     setValidationIndex(firstInvalid >= 0 ? firstInvalid : null);
   }, [hasError, invalidKey]);
 
@@ -1133,21 +1296,14 @@ function InlineCtaRow({
   }
 
   function addCta() {
-    const next = [
-      ...ctas,
-      { label: "", href: "", variant: "primary" as const },
-    ];
+    const next = [...ctas, { label: "", href: "", variant: "primary" as const }];
     commit(next);
     setValidationIndex(null);
     setActiveIndex(next.length - 1);
   }
 
   function updateCta(index: number, patch: Partial<Cta>) {
-    commit(
-      ctas.map((cta, current) =>
-        current === index ? { ...cta, ...patch } : cta,
-      ),
-    );
+    commit(ctas.map((cta, current) => (current === index ? { ...cta, ...patch } : cta)));
     setValidationIndex(null);
     setActiveIndex(index);
   }
@@ -1192,12 +1348,8 @@ function InlineCtaRow({
       </div>
     );
   }
-  const labelInvalid = Boolean(
-    hasError && selected && selected.label.trim().length === 0,
-  );
-  const hrefInvalid = Boolean(
-    hasError && selected && !isSafeHref(selected.href),
-  );
+  const labelInvalid = Boolean(hasError && selected && selected.label.trim().length === 0);
+  const hrefInvalid = Boolean(hasError && selected && !isSafeHref(selected.href));
 
   return (
     <div className="inline-block-surface inline-cta-row">
@@ -1208,9 +1360,7 @@ function InlineCtaRow({
         aria-invalid={invalid}
         aria-describedby={describedBy}
       >
-        {ctas.length === 0 ? (
-          <p className="inline-cta-empty">No buttons added yet.</p>
-        ) : null}
+        {ctas.length === 0 ? <p className="inline-cta-empty">No buttons added yet.</p> : null}
         {ctas.map((cta, index) => (
           <button
             key={index}
@@ -1233,12 +1383,7 @@ function InlineCtaRow({
       </Button>
 
       {selected && selectedIndex !== null ? (
-        <div
-          className="inline-cta-editor"
-          id={editorId}
-          role="group"
-          aria-label={`Edit button ${selectedIndex + 1}`}
-        >
+        <div className="inline-cta-editor" id={editorId} role="group" aria-label={`Edit button ${selectedIndex + 1}`}>
           <div className="inline-cta-editor-fields">
             <label htmlFor={`${editorId}-label`}>Button label</label>
             <TextInput
@@ -1247,9 +1392,7 @@ function InlineCtaRow({
               aria-required="true"
               aria-invalid={labelInvalid || undefined}
               aria-describedby={labelInvalid ? describedBy : undefined}
-              onChange={(event) =>
-                updateCta(selectedIndex, { label: event.target.value })
-              }
+              onChange={(event) => updateCta(selectedIndex, { label: event.target.value })}
             />
             <label htmlFor={`${editorId}-href`}>Button link</label>
             <TextInput
@@ -1260,28 +1403,27 @@ function InlineCtaRow({
               aria-required="true"
               aria-invalid={hrefInvalid || undefined}
               aria-describedby={hrefInvalid ? describedBy : undefined}
-              onChange={(event) =>
-                updateCta(selectedIndex, { href: event.target.value })
-              }
+              onChange={(event) => updateCta(selectedIndex, { href: event.target.value })}
             />
-            {textLinkActions ? <p className="muted">This page section uses text links.</p> : <>
-            <label htmlFor={`${editorId}-variant`}>Button variant</label>
-            <Select
-              id={`${editorId}-variant`}
-              value={selected.variant ?? "primary"}
-              onChange={(event) =>
-                updateCta(selectedIndex, {
-                  variant:
-                    event.target.value === "secondary"
-                      ? "secondary"
-                      : "primary",
-                })
-              }
-            >
-              <option value="primary">Primary</option>
-              <option value="secondary">Secondary</option>
-            </Select>
-            </>}
+            {textLinkActions ? (
+              <p className="muted">This page section uses text links.</p>
+            ) : (
+              <>
+                <label htmlFor={`${editorId}-variant`}>Button variant</label>
+                <Select
+                  id={`${editorId}-variant`}
+                  value={selected.variant ?? "primary"}
+                  onChange={(event) =>
+                    updateCta(selectedIndex, {
+                      variant: event.target.value === "secondary" ? "secondary" : "primary",
+                    })
+                  }
+                >
+                  <option value="primary">Primary</option>
+                  <option value="secondary">Secondary</option>
+                </Select>
+              </>
+            )}
           </div>
           <div className="inline-cta-editor-controls">
             <ActionControl
@@ -1330,9 +1472,7 @@ function InlineImageGallery({
   // The stored values carry persisted itemId values. Edits preserve the current id, adds mint
   // one immediately, and moves carry the stored object as a unit (#1035, #1127). `images` is
   // the same list normalized for rendering only.
-  const storedImages: readonly unknown[] = Array.isArray(block.data.images)
-    ? block.data.images
-    : [];
+  const storedImages: readonly unknown[] = Array.isArray(block.data.images) ? block.data.images : [];
   const images = storedImages.map(imageFromValue);
   const noticeRemoval = useRemovalNotice();
 
@@ -1354,11 +1494,7 @@ function InlineImageGallery({
 
   function updateImage(index: number, image: ImageData) {
     const itemId = collectionItemId(storedImages[index]) ?? mintCollectionItemId();
-    commit(
-      storedImages.map((current, position) =>
-        position === index ? { ...image, itemId } : current,
-      ),
-    );
+    commit(storedImages.map((current, position) => (position === index ? { ...image, itemId } : current)));
   }
 
   function moveImage(index: number, delta: number) {
@@ -1395,10 +1531,7 @@ function InlineImageGallery({
       .join(" ") || undefined;
 
   return (
-    <div
-      className="inline-block-surface inline-image-gallery"
-      data-presentation={presentation}
-    >
+    <div className="inline-block-surface inline-image-gallery" data-presentation={presentation}>
       {carousel ? (
         <p className="image-gallery__hint" id={scrollHintId}>
           Scroll horizontally to see all images
@@ -1412,17 +1545,12 @@ function InlineImageGallery({
         aria-invalid={hasError || undefined}
         aria-describedby={galleryDescription}
       >
-        {images.length === 0 ? (
-          <p className="inline-collection-empty">No images added yet.</p>
-        ) : null}
+        {images.length === 0 ? <p className="inline-collection-empty">No images added yet.</p> : null}
         {images.map((image, index) => (
           <div
-          className="inline-gallery-item"
-          key={
-            collectionItemId(storedImages[index]) ??
-            `collection-item:${block.id}:images:${index + 1}`
-          }
-        >
+            className="inline-gallery-item"
+            key={collectionItemId(storedImages[index]) ?? `collection-item:${block.id}:images:${index + 1}`}
+          >
             <InlineImageEditor
               image={image}
               idPrefix={`block-${block.id}-image-${index}`}
@@ -1485,10 +1613,7 @@ interface EditableCard {
 function cardsFromBlock(block: AdminBlock): EditableCard[] {
   if (!Array.isArray(block.data.cards)) return [];
   return block.data.cards.map((value) => {
-    const card =
-      typeof value === "object" && value !== null
-        ? (value as Record<string, unknown>)
-        : {};
+    const card = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
     return {
       label: String(card.label ?? ""),
       title: String(card.title ?? ""),
@@ -1522,12 +1647,9 @@ function InlineCardImage({
 }: InlineCardImageProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(
-    null,
-  );
+  const [selectedAsset, setSelectedAsset] = useState<MediaAssetSummary | null>(null);
   const resolvedAsset = useResolvedMediaAsset(assetId, loadMedia);
-  const displayedAsset =
-    selectedAsset?.id === assetId ? selectedAsset : resolvedAsset;
+  const displayedAsset = selectedAsset?.id === assetId ? selectedAsset : resolvedAsset;
   const showSeedImage = seedAsset !== null && !imageFailed;
   const noticeRemoval = useRemovalNotice();
 
@@ -1553,9 +1675,7 @@ function InlineCardImage({
         className="inline-card-image-frame"
         role="img"
         aria-label={
-          displayedAsset || showSeedImage
-            ? `Card image ${itemNumber}`
-            : `Card image placeholder ${itemNumber}`
+          displayedAsset || showSeedImage ? `Card image ${itemNumber}` : `Card image placeholder ${itemNumber}`
         }
       >
         {displayedAsset ? (
@@ -1600,10 +1720,7 @@ function InlineCardImage({
         <fieldset className="inline-image-picker-field inline-card-image-picker">
           <legend>Card image {itemNumber}</legend>
           <div className="inline-image-picker-selection">
-            <span>
-              {displayedAsset?.name ??
-                (assetId ? "Saved image" : "No image selected")}
-            </span>
+            <span>{displayedAsset?.name ?? (assetId ? "Saved image" : "No image selected")}</span>
             <div className="inline-image-picker-actions">
               <Button
                 aria-label={`${assetId ? "Change" : "Choose"} card image ${itemNumber}`}
@@ -1677,14 +1794,11 @@ function InlineCardGrid({
   // cannot check, so derive the tag only after the shared runtime clamp. Reuse
   // this same value for the nested rich-text offsets below so the preview cannot
   // disagree with the published renderer.
-  const GeneratedHeading = `h${headingLevel}` as
-    "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+  const GeneratedHeading = `h${headingLevel}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   // As in the gallery, untouched stored cards keep their exact values and an edited card keeps
   // its persisted itemId. That same id carries the React key and nested rich-text history through
   // remove, reorder, undo, redo, and reload (#1035, #1127).
-  const storedCards: readonly unknown[] = Array.isArray(block.data.cards)
-    ? block.data.cards
-    : [];
+  const storedCards: readonly unknown[] = Array.isArray(block.data.cards) ? block.data.cards : [];
   const noticeRemoval = useRemovalNotice();
 
   function commit(next: readonly unknown[]) {
@@ -1694,10 +1808,7 @@ function InlineCardGrid({
   // One card in the shape it is stored in. An optional label stays absent when the editor leaves
   // it blank: hydration uses an empty string so the input stays controlled, but writing that UI
   // sentinel back would add a new empty key to a card that never had one.
-  function persistedCard({
-    label,
-    ...card
-  }: EditableCard & { itemId?: string }): Record<string, unknown> {
+  function persistedCard({ label, ...card }: EditableCard & { itemId?: string }): Record<string, unknown> {
     return label.trim() === "" ? card : { ...card, label };
   }
 
@@ -1721,9 +1832,7 @@ function InlineCardGrid({
     const itemId = collectionItemId(storedCards[index]) ?? mintCollectionItemId();
     commit(
       storedCards.map((current, position) =>
-        position === index
-          ? persistedCard({ ...edited, ...patch, itemId })
-          : current,
+        position === index ? persistedCard({ ...edited, ...patch, itemId }) : current,
       ),
     );
   }
@@ -1751,33 +1860,20 @@ function InlineCardGrid({
         aria-invalid={hasError || undefined}
         aria-describedby={hasError ? errorId : undefined}
       >
-        {cards.length === 0 ? (
-          <p className="inline-collection-empty">No cards added yet.</p>
-        ) : null}
+        {cards.length === 0 ? <p className="inline-collection-empty">No cards added yet.</p> : null}
         {cards.map((card, index) => {
           // These finite source images explain an imported service-page composition before its
           // media records exist. The caller enables this lookup only for a seeded page, so a
           // future library asset on an unrelated editor cannot be replaced by a fixture.
-          const seedAsset = showPageSeedAssets
-            ? pageSeedAsset(card.imageAssetId)
-            : null;
-          const titleInvalid = Boolean(
-            hasError && card.title.trim().length === 0,
-          );
-          const bodyInvalid = Boolean(
-            hasError && richTextHasUnsafeLink(card.body),
-          );
-          const hrefInvalid = Boolean(
-            hasError && card.href.trim().length > 0 && !isSafeHref(card.href),
-          );
+          const seedAsset = showPageSeedAssets ? pageSeedAsset(card.imageAssetId) : null;
+          const titleInvalid = Boolean(hasError && card.title.trim().length === 0);
+          const bodyInvalid = Boolean(hasError && richTextHasUnsafeLink(card.body));
+          const hrefInvalid = Boolean(hasError && card.href.trim().length > 0 && !isSafeHref(card.href));
           const itemNumber = index + 1;
           return (
             <article
               className="card-grid__card inline-card-grid-card"
-              key={
-          collectionItemId(storedCards[index]) ??
-          `collection-item:${block.id}:cards:${index + 1}`
-        }
+              key={collectionItemId(storedCards[index]) ?? `collection-item:${block.id}:cards:${index + 1}`}
             >
               <InlineCardImage
                 assetId={card.imageAssetId}
@@ -1795,9 +1891,7 @@ function InlineCardGrid({
                   className="inline-card-label"
                   value={card.label}
                   placeholder="Card label (optional)"
-                  onChange={(event) =>
-                    updateCard(index, { label: event.target.value })
-                  }
+                  onChange={(event) => updateCard(index, { label: event.target.value })}
                 />
               </label>
               <GeneratedHeading className="card-grid__title">
@@ -1809,9 +1903,7 @@ function InlineCardGrid({
                   aria-invalid={titleInvalid || undefined}
                   aria-describedby={titleInvalid ? errorId : undefined}
                   placeholder="Card title"
-                  onChange={(event) =>
-                    updateCard(index, { title: event.target.value })
-                  }
+                  onChange={(event) => updateCard(index, { title: event.target.value })}
                 />
               </GeneratedHeading>
               <div className="inline-card-body">
@@ -1826,9 +1918,7 @@ function InlineCardGrid({
                 />
               </div>
               <div className="inline-card-fields">
-                <label htmlFor={`block-${block.id}-card-${index}-href`}>
-                  Card link {itemNumber}
-                </label>
+                <label htmlFor={`block-${block.id}-card-${index}-href`}>Card link {itemNumber}</label>
                 <TextInput
                   id={`block-${block.id}-card-${index}-href`}
                   type="text"
@@ -1836,9 +1926,7 @@ function InlineCardGrid({
                   value={card.href}
                   aria-invalid={hrefInvalid || undefined}
                   aria-describedby={hrefInvalid ? errorId : undefined}
-                  onChange={(event) =>
-                    updateCard(index, { href: event.target.value })
-                  }
+                  onChange={(event) => updateCard(index, { href: event.target.value })}
                 />
               </div>
               <div className="inline-collection-controls">
@@ -1854,11 +1942,7 @@ function InlineCardGrid({
                   disabled={index === cards.length - 1}
                   onClick={() => moveCard(index, 1)}
                 />
-                <Button
-                  variant="danger"
-                  aria-label={`Remove card ${itemNumber}`}
-                  onClick={() => removeCard(index)}
-                >
+                <Button variant="danger" aria-label={`Remove card ${itemNumber}`} onClick={() => removeCard(index)}>
                   Remove
                 </Button>
               </div>
@@ -1877,10 +1961,7 @@ function InlineCardGrid({
   );
 }
 
-function coverageConversionCopy(
-  inspection: CoverageProseInspection,
-  cardCapacity: number,
-): string[] {
+function coverageConversionCopy(inspection: CoverageProseInspection, cardCapacity: number): string[] {
   const messages: string[] = [];
   if (inspection.lostYearHeadings) {
     messages.push(
@@ -1913,7 +1994,10 @@ function InlineProse({
   onHomeText,
   onConvertCoverage,
   coverageCardCapacity = Number.POSITIVE_INFINITY,
-}: Pick<BlockSurfaceProps, "block" | "hasError" | "errorId" | "onChange" | "onHomeText" | "onConvertCoverage" | "coverageCardCapacity">) {
+}: Pick<
+  BlockSurfaceProps,
+  "block" | "hasError" | "errorId" | "onChange" | "onHomeText" | "onConvertCoverage" | "coverageCardCapacity"
+>) {
   const content = (block.data.content as RichTextDoc) ?? EMPTY_RICH_TEXT_DOC;
   if (block.section === "home-passport-copy" && isRichTextDoc(content)) {
     const heading = homePassportHeading(content) ?? "";
@@ -1945,16 +2029,18 @@ function InlineProse({
         <span className="field-label">Body</span>
         <RichTextEditor
           value={body}
-          onChange={(next) => onChange({
-            ...block.data,
-            content: {
-              type: "doc",
-              content: [
-                { type: "heading", attrs: { level: 2 }, content: heading ? [{ type: "text", text: heading }] : [] },
-                ...next.content,
-              ],
-            },
-          })}
+          onChange={(next) =>
+            onChange({
+              ...block.data,
+              content: {
+                type: "doc",
+                content: [
+                  { type: "heading", attrs: { level: 2 }, content: heading ? [{ type: "text", text: heading }] : [] },
+                  ...next.content,
+                ],
+              },
+            })
+          }
           ariaLabel={PROSE_CONTENT_FIELD.label}
           ariaRequired={PROSE_CONTENT_FIELD.required}
           ariaInvalid={hasError}
@@ -1965,9 +2051,7 @@ function InlineProse({
     );
   }
   const inspection = inspectCoverageProse(content);
-  const blockedCopy = onConvertCoverage
-    ? coverageConversionCopy(inspection, coverageCardCapacity)
-    : [];
+  const blockedCopy = onConvertCoverage ? coverageConversionCopy(inspection, coverageCardCapacity) : [];
   const canConvert = inspection.convertible && inspection.entries.length <= coverageCardCapacity;
   return (
     <div className="inline-block-surface inline-prose">
@@ -1983,17 +2067,13 @@ function InlineProse({
         <div className="inline-coverage-convert">
           <p>
             This text looks like {inspection.entries.length}{" "}
-            {inspection.entries.length === 1 ? "outside article" : "outside articles"}.
-            Link cards let you edit, move, show, or hide each title, source, date, and link.
+            {inspection.entries.length === 1 ? "outside article" : "outside articles"}. Link cards let you edit, move,
+            show, or hide each title, source, date, and link.
             {inspection.leftover
               ? " Other sentences in this block will be removed. Move any introduction into its own text block first."
               : ""}
           </p>
-          <Button
-            onClick={() => onConvertCoverage(inspection.entries)}
-          >
-            Turn into link cards
-          </Button>
+          <Button onClick={() => onConvertCoverage(inspection.entries)}>Turn into link cards</Button>
         </div>
       ) : blockedCopy.length > 0 ? (
         <div className="inline-coverage-convert">
@@ -2006,13 +2086,7 @@ function InlineProse({
   );
 }
 
-function InlineLinkCard({
-  block,
-  generatedHeadingLevel = 2,
-  hasError,
-  errorId,
-  onChange,
-}: BlockSurfaceProps) {
+function InlineLinkCard({ block, generatedHeadingLevel = 2, hasError, errorId, onChange }: BlockSurfaceProps) {
   const fields = editorFieldsForBlock("link_card");
   const data = block.data as LinkCardData & Record<string, unknown>;
   const preview: LinkCardBlock = {
@@ -2039,10 +2113,7 @@ function InlineLinkCard({
     >
       <div className="inline-dynamic-shelf-preview cms-page__blocks" ref={markPreviewInert}>
         {data.title || data.url ? (
-          <div
-            className="cms-block cms-block--link_card"
-            dangerouslySetInnerHTML={{ __html: markup }}
-          />
+          <div className="cms-block cms-block--link_card" dangerouslySetInnerHTML={{ __html: markup }} />
         ) : (
           <p className="inline-dynamic-shelf-note">Add a title and link to see the card preview.</p>
         )}
@@ -2050,9 +2121,7 @@ function InlineLinkCard({
       <div className="inline-dynamic-shelf-fields">
         {fields.map((field) => {
           const value = data[field.key];
-          const error = hasError
-            ? editorFieldValidationMessage(field, value, { siblings: data, fields })
-            : null;
+          const error = hasError ? editorFieldValidationMessage(field, value, { siblings: data, fields }) : null;
           return (
             <FieldRenderer
               key={field.key}
@@ -2069,13 +2138,7 @@ function InlineLinkCard({
   );
 }
 
-function InlineCoverageList({
-  block,
-  generatedHeadingLevel = 2,
-  hasError,
-  errorId,
-  onChange,
-}: BlockSurfaceProps) {
+function InlineCoverageList({ block, generatedHeadingLevel = 2, hasError, errorId, onChange }: BlockSurfaceProps) {
   const fields = editorFieldsForBlock("coverage_list");
   const data = block.data as CoverageListData & Record<string, unknown>;
   const headingLevel = clampHeadingLevel(generatedHeadingLevel);
@@ -2095,15 +2158,9 @@ function InlineCoverageList({
       aria-invalid={hasError || undefined}
       aria-describedby={hasError ? errorId : undefined}
     >
-      <div
-        className="inline-dynamic-shelf-preview cms-page__blocks"
-        ref={markPreviewInert}
-      >
+      <div className="inline-dynamic-shelf-preview cms-page__blocks" ref={markPreviewInert}>
         {markup ? (
-          <div
-            className="cms-block cms-block--coverage_list"
-            dangerouslySetInnerHTML={{ __html: markup }}
-          />
+          <div className="cms-block cms-block--coverage_list" dangerouslySetInnerHTML={{ __html: markup }} />
         ) : (
           <p className="inline-dynamic-shelf-note">Add an article to see how it will look on the page.</p>
         )}
@@ -2133,27 +2190,16 @@ function InlineCoverageList({
   );
 }
 
-function InlineFaqItem({
-  block,
-  generatedHeadingLevel = 2,
-  hasError,
-  errorId,
-  onChange,
-}: BlockSurfaceProps) {
+function InlineFaqItem({ block, generatedHeadingLevel = 2, hasError, errorId, onChange }: BlockSurfaceProps) {
   const question = String(block.data.question ?? "");
   const headingLevel = clampHeadingLevel(generatedHeadingLevel);
-  const GeneratedHeading = `h${headingLevel}` as
-    "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+  const GeneratedHeading = `h${headingLevel}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   // The shared frozen default, not a fresh one: this value is only read (an edit replaces it
   // through onChange), and minting one per render would hand the controlled editor a new identity
   // on every pass of the block list (#511).
-  const answer = isRichTextDoc(block.data.answer)
-    ? block.data.answer
-    : EMPTY_RICH_TEXT_DOC;
+  const answer = isRichTextDoc(block.data.answer) ? block.data.answer : EMPTY_RICH_TEXT_DOC;
   const questionInvalid = Boolean(hasError && question.trim().length === 0);
-  const answerInvalid = Boolean(
-    hasError && (richTextIsEmpty(answer) || richTextHasUnsafeLink(answer)),
-  );
+  const answerInvalid = Boolean(hasError && (richTextIsEmpty(answer) || richTextHasUnsafeLink(answer)));
 
   return (
     <div
@@ -2172,9 +2218,7 @@ function InlineFaqItem({
           aria-invalid={questionInvalid || undefined}
           aria-describedby={questionInvalid ? errorId : undefined}
           placeholder="Write the question"
-          onChange={(event) =>
-            onChange({ ...block.data, question: event.target.value })
-          }
+          onChange={(event) => onChange({ ...block.data, question: event.target.value })}
         />
       </GeneratedHeading>
       <RichTextEditor
@@ -2200,7 +2244,8 @@ function renderedEmbedMarkup(block: AdminBlock): string {
   if (typeof block.data.width === "number") data.width = block.data.width;
   if (typeof block.data.height === "number") data.height = block.data.height;
   if (typeof block.data.heading === "string") data.heading = block.data.heading;
-  if (block.data.mapSize === "small" || block.data.mapSize === "medium" || block.data.mapSize === "large") data.mapSize = block.data.mapSize;
+  if (block.data.mapSize === "small" || block.data.mapSize === "medium" || block.data.mapSize === "large")
+    data.mapSize = block.data.mapSize;
   if (typeof block.data.mobileHeight === "number") data.mobileHeight = block.data.mobileHeight;
   if (block.data.mapWidth === "content" || block.data.mapWidth === "wide") data.mapWidth = block.data.mapWidth;
   const embed: EmbedBlock = {
@@ -2241,9 +2286,7 @@ function dynamicShelfBlock(block: AdminBlock): TopicShelfBlock | VideoPlaylistBl
   const shared = {
     title: String(data.title ?? ""),
     topic: typeof data.topic === "string" ? data.topic : SHELF_TOPICS[0].id,
-    itemLimit: (SHELF_ITEM_LIMITS as readonly number[]).includes(
-      data.itemLimit as number,
-    )
+    itemLimit: (SHELF_ITEM_LIMITS as readonly number[]).includes(data.itemLimit as number)
       ? (data.itemLimit as TopicShelfData["itemLimit"])
       : SHELF_ITEM_LIMITS[1],
     sort: (SHELF_SORTS as readonly string[]).includes(data.sort as string)
@@ -2265,9 +2308,7 @@ function dynamicShelfBlock(block: AdminBlock): TopicShelfBlock | VideoPlaylistBl
       visible: block.visible,
       data: {
         ...shared,
-        library: (VIDEO_LIBRARIES as readonly string[]).includes(
-          data.library as string,
-        )
+        library: (VIDEO_LIBRARIES as readonly string[]).includes(data.library as string)
           ? (data.library as VideoPlaylistData["library"])
           : VIDEO_LIBRARIES[0],
       },
@@ -2280,9 +2321,7 @@ function dynamicShelfBlock(block: AdminBlock): TopicShelfBlock | VideoPlaylistBl
     visible: block.visible,
     data: {
       ...shared,
-      source: (TOPIC_SHELF_SOURCES as readonly string[]).includes(
-        data.source as string,
-      )
+      source: (TOPIC_SHELF_SOURCES as readonly string[]).includes(data.source as string)
         ? (data.source as TopicShelfData["source"])
         : TOPIC_SHELF_SOURCES[0],
     },
@@ -2295,9 +2334,7 @@ function dynamicShelfBlock(block: AdminBlock): TopicShelfBlock | VideoPlaylistBl
 // the catalog would otherwise be fused to the admin's entry chunk. Narrowing matters: a
 // playlist pointed at the national library must not offer a station video, because the
 // resolver would then refuse to place the pin the editor just made.
-function shelfPinOptions(
-  preview: TopicShelfBlock | VideoPlaylistBlock,
-): { value: string; label: string }[] {
+function shelfPinOptions(preview: TopicShelfBlock | VideoPlaylistBlock): { value: string; label: string }[] {
   return preview.type === "video_playlist"
     ? APPROVED_VIDEO_LIBRARY.items
         .filter((item) => item.library === preview.data.library)
@@ -2311,10 +2348,7 @@ function shelfPinOptions(
 // offers nothing, the pin field is dropped entirely rather than rendered as an Add button
 // that opens a picker with no choices -- a dead end that would fail validation on save.
 // It returns by itself the moment the chosen library holds something.
-function dynamicShelfFields(
-  blockType: BlockType,
-  preview: TopicShelfBlock | VideoPlaylistBlock,
-): EditorField[] {
+function dynamicShelfFields(blockType: BlockType, preview: TopicShelfBlock | VideoPlaylistBlock): EditorField[] {
   const options = shelfPinOptions(preview);
   return editorFieldsForBlock(blockType).flatMap((field) => {
     if (field.key !== "pinned") return [field];
@@ -2322,20 +2356,13 @@ function dynamicShelfFields(
     return [
       {
         ...field,
-        itemFields: (field.itemFields ?? []).map((sub) =>
-          sub.key === "id" ? { ...sub, options } : sub,
-        ),
+        itemFields: (field.itemFields ?? []).map((sub) => (sub.key === "id" ? { ...sub, options } : sub)),
       },
     ];
   });
 }
 
-function InlineDynamicShelf({
-  block,
-  generatedHeadingLevel = 2,
-  hasError,
-  onChange,
-}: BlockSurfaceProps) {
+function InlineDynamicShelf({ block, generatedHeadingLevel = 2, hasError, onChange }: BlockSurfaceProps) {
   const data = block.data as Record<string, unknown>;
   const headingLevel = clampHeadingLevel(generatedHeadingLevel);
   const preview = dynamicShelfBlock(block);
@@ -2346,10 +2373,7 @@ function InlineDynamicShelf({
       ? resolveVideoPlaylist(preview.data, APPROVED_VIDEO_LIBRARY)
       : resolveTopicShelf(preview.data, RELATED_STORY_INDEX);
   const plural = preview.type === "video_playlist" ? "videos" : "stories";
-  const noun =
-    resolved.totalMatched === 1
-      ? (preview.type === "video_playlist" ? "video" : "story")
-      : plural;
+  const noun = resolved.totalMatched === 1 ? (preview.type === "video_playlist" ? "video" : "story") : plural;
   // A pin is an override, so a pinned item can sit outside the topic entirely. Counting it
   // inside the topic's own total produced "2 of 1 approved stories on this topic", which
   // reads as a broken shelf rather than as the override an editor asked for. The two
@@ -2395,9 +2419,7 @@ function InlineDynamicShelf({
               key={field.key}
               field={field}
               value={value}
-              onChange={(next) =>
-                onChange({ ...block.data, [field.key]: next })
-              }
+              onChange={(next) => onChange({ ...block.data, [field.key]: next })}
               fieldId={`block-${block.id}-${field.key}`}
               error={error ?? undefined}
             />
@@ -2408,17 +2430,10 @@ function InlineDynamicShelf({
   );
 }
 
-function InlineContentShelf({
-  block,
-  generatedHeadingLevel = 2,
-  hasError,
-  onChange,
-}: BlockSurfaceProps) {
-  const homeNamedShelf = block.section === "home-featured"
-    || block.section === "home-more"
-    || block.section === "home-spotlight";
-  const data = block.data as Partial<ContentShelfData> &
-    Record<string, unknown>;
+function InlineContentShelf({ block, generatedHeadingLevel = 2, hasError, onChange }: BlockSurfaceProps) {
+  const homeNamedShelf =
+    block.section === "home-featured" || block.section === "home-more" || block.section === "home-spotlight";
+  const data = block.data as Partial<ContentShelfData> & Record<string, unknown>;
   const homeLimits = data.source === "pbs_more" ? [3, 4, 6, 8, 12, 16] : [3, 4, 6, 8];
   const presentation = data.presentation ?? "rail";
   const fields = adminFieldsForBlock("content_shelf")
@@ -2428,12 +2443,11 @@ function InlineContentShelf({
       if (!homeNamedShelf || field.key !== "itemLimit" || field.kind !== "select") return field;
       return {
         ...field,
-        options: field.options?.filter(option => homeLimits.includes(Number(option.value))),
+        options: field.options?.filter((option) => homeLimits.includes(Number(option.value))),
       };
     });
   const headingLevel = clampHeadingLevel(generatedHeadingLevel);
-  const GeneratedHeading = `h${headingLevel}` as
-    "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+  const GeneratedHeading = `h${headingLevel}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   const sourceNote =
     data.source === "spotlight_news"
       ? "Headlines refresh from the NJ Spotlight News feed."
@@ -2461,12 +2475,15 @@ function InlineContentShelf({
       </header>
       <p className="inline-content-shelf-note">{sourceNote}</p>
       {homeNamedShelf ? <p className="muted">Link destination: {String(data.moreHref ?? "")}</p> : null}
-      <p className="inline-content-shelf-note">{presentation === "grid"
-        ? "Cards wrap into rows. Phones show two columns; no sideways scrolling is needed."
-        : "Cards stay in one horizontal row that visitors can scroll. Nothing advances automatically."}</p>
+      <p className="inline-content-shelf-note">
+        {presentation === "grid"
+          ? "Cards wrap into rows. Phones show two columns; no sideways scrolling is needed."
+          : "Cards stay in one horizontal row that visitors can scroll. Nothing advances automatically."}
+      </p>
       <div className="inline-content-shelf-fields">
         {fields.map((field) => {
-          const value = data[field.key] ?? (field.key === "presentation" ? "rail" : field.key === "columns" ? 3 : undefined);
+          const value =
+            data[field.key] ?? (field.key === "presentation" ? "rail" : field.key === "columns" ? 3 : undefined);
           const error = hasError
             ? editorFieldValidationMessage(field, value, {
                 siblings: data,
@@ -2489,11 +2506,16 @@ function InlineContentShelf({
   );
 }
 
-function CustomShelfPreview({ block, loadMedia, generatedHeadingLevel }: Pick<BlockSurfaceProps, "block" | "loadMedia" | "generatedHeadingLevel">) {
+function CustomShelfPreview({
+  block,
+  loadMedia,
+  generatedHeadingLevel,
+}: Pick<BlockSurfaceProps, "block" | "loadMedia" | "generatedHeadingLevel">) {
   const previewRef = useRef<HTMLDivElement | null>(null);
   const assets = useResolvedMediaAssets(
     (Array.isArray(block.data.cards) ? block.data.cards : [])
-      .map(card => String(card.imageAssetId ?? "")).filter(id => id.trim() !== ""),
+      .map((card) => String(card.imageAssetId ?? ""))
+      .filter((id) => id.trim() !== ""),
     loadMedia,
   );
   const title = String(block.data.title ?? "");
@@ -2507,7 +2529,7 @@ function CustomShelfPreview({ block, loadMedia, generatedHeadingLevel }: Pick<Bl
   } as unknown as PromotionPlaylistBlock;
   const html = renderBlock(previewBlock, {
     generatedHeadingLevel,
-    resolveAsset: id => {
+    resolveAsset: (id) => {
       const asset = assets.get(id);
       if (!asset) return null;
       // The card image is a fixed 16:9 frame (custom-shelf.css). 480 by 270 is that frame.
@@ -2521,14 +2543,20 @@ function CustomShelfPreview({ block, loadMedia, generatedHeadingLevel }: Pick<Bl
     },
   });
   useEffect(() => {
-    if (previewRef.current && typeof ResizeObserver !== "undefined") return installCustomShelfControls(previewRef.current);
+    if (previewRef.current && typeof ResizeObserver !== "undefined")
+      return installCustomShelfControls(previewRef.current);
   }, [html]);
-  return <div ref={element => {
-      previewRef.current = element;
-      // Cards are preview text; keep only the real scrolling controls interactive.
-      element?.querySelectorAll("a").forEach(link => link.removeAttribute("href"));
-    }} className="inline-custom-shelf-preview"
-    dangerouslySetInnerHTML={{ __html: html }} />;
+  return (
+    <div
+      ref={(element) => {
+        previewRef.current = element;
+        // Cards are preview text; keep only the real scrolling controls interactive.
+        element?.querySelectorAll("a").forEach((link) => link.removeAttribute("href"));
+      }}
+      className="inline-custom-shelf-preview"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
 
 function InlinePromotionPlaylist({
@@ -2544,20 +2572,35 @@ function InlinePromotionPlaylist({
   const data = block.data;
   const cards = Array.isArray(data.cards) ? data.cards : [];
   const presentation = data.presentation ?? "rail";
-  const visibleFields = fields.filter(field =>
-    (field.key !== "placement" || homeShelf) && (field.key !== "columns" || presentation === "grid"));
+  const visibleFields = fields.filter(
+    (field) => (field.key !== "placement" || homeShelf) && (field.key !== "columns" || presentation === "grid"),
+  );
   return (
     <section className="inline-block-surface inline-promotion-playlist">
-      {cards.length > 0 ? <CustomShelfPreview block={block} loadMedia={loadMedia} generatedHeadingLevel={generatedHeadingLevel} /> : null}
-      <ContentShelfPicker disabled={cards.length >= 12} onAdd={card => onChange({ ...block.data, cards: [...cards, card] })} />
+      {cards.length > 0 ? (
+        <CustomShelfPreview block={block} loadMedia={loadMedia} generatedHeadingLevel={generatedHeadingLevel} />
+      ) : null}
+      <ContentShelfPicker
+        disabled={cards.length >= 12}
+        onAdd={(card) => onChange({ ...block.data, cards: [...cards, card] })}
+      />
       <div className="inline-content-shelf-fields">
-        {visibleFields.map(field => {
-          const value = data[field.key] ?? (field.key === "presentation" ? "rail" : field.key === "columns" ? 3 : undefined);
+        {visibleFields.map((field) => {
+          const value =
+            data[field.key] ?? (field.key === "presentation" ? "rail" : field.key === "columns" ? 3 : undefined);
           const error = hasError ? editorFieldValidationMessage(field, value, { siblings: data, fields }) : null;
-          return <FieldRenderer key={field.key} field={field} value={value}
-            onChange={next => onChange({ ...block.data, [field.key]: next })}
-            fieldId={`block-${block.id}-${field.key}`} error={error ?? undefined}
-            loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable} />;
+          return (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              value={value}
+              onChange={(next) => onChange({ ...block.data, [field.key]: next })}
+              fieldId={`block-${block.id}-${field.key}`}
+              error={error ?? undefined}
+              loadMedia={loadMedia}
+              mediaPickerUnavailable={mediaPickerUnavailable}
+            />
+          );
         })}
       </div>
     </section>
@@ -2574,31 +2617,35 @@ function InlineHtml({ block, hasError, onChange }: Pick<BlockSurfaceProps, "bloc
   if (!canEdit) {
     return (
       <div className="inline-block-surface inline-html">
-        <p>Only Editors, Managers and Site owners can change custom HTML. You can still move, hide, or remove this block.</p>
+        <p>
+          Only Editors, Managers and Site owners can change custom HTML. You can still move, hide, or remove this block.
+        </p>
       </div>
     );
   }
   return (
     <div className="inline-block-surface inline-html">
-      {fields.map(field => {
+      {fields.map((field) => {
         const value = data[field.key];
         const error = hasError ? editorFieldValidationMessage(field, value, { siblings: data, fields }) : null;
-        return <FieldRenderer key={field.key} field={field} value={value}
-          onChange={next => onChange({ ...block.data, [field.key]: next })}
-          fieldId={`block-${block.id}-${field.key}`} error={error ?? undefined} />;
+        return (
+          <FieldRenderer
+            key={field.key}
+            field={field}
+            value={value}
+            onChange={(next) => onChange({ ...block.data, [field.key]: next })}
+            fieldId={`block-${block.id}-${field.key}`}
+            error={error ?? undefined}
+          />
+        );
       })}
     </div>
   );
 }
 
-function InlineEmbed({
-  block,
-  hasError,
-  errorId,
-  onChange,
-}: BlockSurfaceProps) {
+function InlineEmbed({ block, hasError, errorId, onChange }: BlockSurfaceProps) {
   const fields = editorFieldsForBlock("embed");
-  const dimensionFields = fields.filter(field => field.kind === "number");
+  const dimensionFields = fields.filter((field) => field.kind === "number");
   const url = String(block.data.url ?? "");
   const isApMap = apResultsLayoutSrc(url) !== null;
   const layoutFields = isApMap ? apResultsEditorFields() : dimensionFields;
@@ -2610,7 +2657,9 @@ function InlineEmbed({
       try {
         const link = new URL(url);
         otherWebLink = ["http:", "https:"].includes(link.protocol) && link.hostname !== "interactives.apelections.org";
-      } catch { /* Empty and partial links retain their settings. */ }
+      } catch {
+        /* Empty and partial links retain their settings. */
+      }
     }
     if (otherWebLink || nextIsApMap || embedPlayer(url) || xVideoLink(url)) {
       const inactiveFields = nextIsApMap ? dimensionFields : apResultsEditorFields();
@@ -2618,7 +2667,9 @@ function InlineEmbed({
     } else if (committed) {
       const mapFields = apResultsEditorFields();
       for (const field of mapFields) {
-        if (editorFieldValidationMessage(field, data[field.key], { siblings: data, fields: [...fields, ...mapFields] })) {
+        if (
+          editorFieldValidationMessage(field, data[field.key], { siblings: data, fields: [...fields, ...mapFields] })
+        ) {
           delete data[field.key];
         }
       }
@@ -2627,18 +2678,11 @@ function InlineEmbed({
   }
   const caption = String(block.data.caption ?? "");
   const urlInvalid = Boolean(hasError && !isSafeHref(url));
-  const preview =
-    url.trim().length > 0
-      ? renderedEmbedMarkup(block)
-      : '<div class="embed">No link added yet.</div>';
+  const preview = url.trim().length > 0 ? renderedEmbedMarkup(block) : '<div class="embed">No link added yet.</div>';
 
   return (
     <div className="inline-block-surface inline-embed">
-      <div
-        className="inline-embed-preview"
-        ref={markPreviewInert}
-        dangerouslySetInnerHTML={{ __html: preview }}
-      />
+      <div className="inline-embed-preview" ref={markPreviewInert} dangerouslySetInnerHTML={{ __html: preview }} />
       <div className="inline-embed-fields">
         <label htmlFor={`block-${block.id}-url`}>Video or embed link</label>
         <TextInput
@@ -2650,38 +2694,38 @@ function InlineEmbed({
           aria-invalid={urlInvalid || undefined}
           aria-describedby={urlInvalid ? errorId : undefined}
           placeholder="https://example.org/video"
-          onChange={event => changeUrl(event.target.value)}
-          onBlur={event => changeUrl(event.currentTarget.value, true)}
+          onChange={(event) => changeUrl(event.target.value)}
+          onBlur={(event) => changeUrl(event.currentTarget.value, true)}
         />
         <label htmlFor={`block-${block.id}-caption`}>Caption</label>
         <TextInput
           id={`block-${block.id}-caption`}
           value={caption}
           placeholder="Add a caption (optional)"
-          onChange={(event) =>
-            onChange({ ...block.data, caption: event.target.value })
-          }
+          onChange={(event) => onChange({ ...block.data, caption: event.target.value })}
         />
       </div>
       <div className="inline-embed-dimensions">
-        {layoutFields.map(field => {
-          const value = block.data[field.key] ?? (field.key === "mapSize" ? "medium" : field.key === "mapWidth" ? "content" : undefined);
-          const error = hasError
-            ? editorFieldValidationMessage(field, value, { siblings: block.data, fields })
-            : null;
-          return <FieldRenderer
-            key={field.key}
-            field={field}
-            value={value}
-            onChange={next => {
-              const data = { ...block.data };
-              if (next === undefined) delete data[field.key];
-              else data[field.key] = next;
-              onChange(data);
-            }}
-            fieldId={`block-${block.id}-${isApMap ? "ap-" : ""}${field.key}`}
-            error={error ?? undefined}
-          />;
+        {layoutFields.map((field) => {
+          const value =
+            block.data[field.key] ??
+            (field.key === "mapSize" ? "medium" : field.key === "mapWidth" ? "content" : undefined);
+          const error = hasError ? editorFieldValidationMessage(field, value, { siblings: block.data, fields }) : null;
+          return (
+            <FieldRenderer
+              key={field.key}
+              field={field}
+              value={value}
+              onChange={(next) => {
+                const data = { ...block.data };
+                if (next === undefined) delete data[field.key];
+                else data[field.key] = next;
+                onChange(data);
+              }}
+              fieldId={`block-${block.id}-${isApMap ? "ap-" : ""}${field.key}`}
+              error={error ?? undefined}
+            />
+          );
         })}
       </div>
     </div>
@@ -2714,9 +2758,7 @@ export function BlockSettings({ block, onChange }: BlockSettingsProps) {
               id={fieldId}
               value={level}
               aria-describedby={`${fieldId}-help`}
-              onChange={(event) =>
-                onChange({ ...block.data, level: Number(event.target.value) })
-              }
+              onChange={(event) => onChange({ ...block.data, level: Number(event.target.value) })}
             >
               {HEADING_LEVELS.map((option) => (
                 <option key={option} value={option}>
@@ -2737,17 +2779,24 @@ export function BlockSettings({ block, onChange }: BlockSettingsProps) {
       presentation: block.data.presentation as GalleryPresentation | undefined,
     });
     const spec =
-      GALLERY_PRESENTATION_SPECS.find((candidate) => candidate.value === selected) ??
-      GALLERY_PRESENTATION_SPECS[0]!;
+      GALLERY_PRESENTATION_SPECS.find((candidate) => candidate.value === selected) ?? GALLERY_PRESENTATION_SPECS[0]!;
     return (
       <div className="block-card-fields block-settings-fields">
         <fieldset className="gallery-presentation-choices" aria-label={GALLERY_PRESENTATION_FIELD.label}>
           <legend>{GALLERY_PRESENTATION_FIELD.label}</legend>
-          {GALLERY_PRESENTATION_SPECS.map(option => <label key={option.value} data-selected={selected === option.value || undefined}>
-            <input type="radio" name={fieldId} value={option.value} checked={selected === option.value}
-              onChange={() => onChange({ ...block.data, presentation: option.value })} />
-            <Icon name={option.value === "grid" ? "dashboard" : "panel-left"} />{option.label}
-          </label>)}
+          {GALLERY_PRESENTATION_SPECS.map((option) => (
+            <label key={option.value} data-selected={selected === option.value || undefined}>
+              <input
+                type="radio"
+                name={fieldId}
+                value={option.value}
+                checked={selected === option.value}
+                onChange={() => onChange({ ...block.data, presentation: option.value })}
+              />
+              <Icon name={option.value === "grid" ? "dashboard" : "panel-left"} />
+              {option.label}
+            </label>
+          ))}
         </fieldset>
         {/*
           What the published page actually does, read from the same mode registry the renderer
@@ -2760,9 +2809,7 @@ export function BlockSettings({ block, onChange }: BlockSettingsProps) {
           <div className="block-settings-help-copy">
             <p className="muted block-card-note">{spec.layout}</p>
             <p className="muted block-card-note">{spec.clickBehavior}</p>
-            <p className="muted block-card-note">
-              Gallery images are edited directly in the block.
-            </p>
+            <p className="muted block-card-note">Gallery images are edited directly in the block.</p>
           </div>
         </details>
       </div>

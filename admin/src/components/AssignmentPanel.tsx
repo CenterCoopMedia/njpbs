@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AssignContentRequest } from "../lib/functions";
 import type { AssignableUser } from "../lib/assignments";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Panel,
-  Select,
-} from "./ui/Primitives";
+import { AsyncActionButton, Button, InlineMessage, Panel, Select } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 
 interface AssignmentPanelProps {
@@ -17,9 +11,7 @@ interface AssignmentPanelProps {
   canAssign: boolean;
   disabledReason?: string;
   loadAssignableUsers?: () => Promise<AssignableUser[]>;
-  onAssign?: (
-    request: AssignContentRequest,
-  ) => Promise<Record<string, unknown>>;
+  onAssign?: (request: AssignContentRequest) => Promise<Record<string, unknown>>;
   onAssigned?: (record: Record<string, unknown>) => void;
   onReload?: () => void;
   onSubmittingChange?: (submitting: boolean) => void;
@@ -48,9 +40,7 @@ export function AssignmentPanel({
     value: currentValue,
   });
   const selected =
-    selection.recordId === recordId && selection.baseline === currentValue
-      ? selection.value
-      : currentValue;
+    selection.recordId === recordId && selection.baseline === currentValue ? selection.value : currentValue;
   const [users, setUsers] = useState<AssignableUser[]>([]);
   const [loading, setLoading] = useState(Boolean(loadAssignableUsers));
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,58 +78,30 @@ export function AssignmentPanel({
       .catch((error: unknown) => {
         if (cancelled) return;
         setLoading(false);
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "The staff directory could not be loaded.",
-        );
+        setLoadError(error instanceof Error ? error.message : "The staff directory could not be loaded.");
       });
     return () => {
       cancelled = true;
     };
   }, [hasAssignableUsersLoader, loadAttempt]);
 
-  useEffect(
-    () => () => onSubmittingChange?.(false),
-    [onSubmittingChange],
-  );
+  useEffect(() => () => onSubmittingChange?.(false), [onSubmittingChange]);
 
-  const versionUnavailable =
-    baseVersion === undefined
-      ? "Save this record once before assigning it."
-      : null;
-  const permissionUnavailable = !canAssign
-    ? "Assignment changes are limited to administrators during alpha."
-    : null;
-  const connectionUnavailable = !onAssign
-    ? "Assignment saving is not connected in this workspace."
-    : null;
-  const unavailableReason =
-    disabledReason ??
-    permissionUnavailable ??
-    versionUnavailable ??
-    connectionUnavailable;
-  const currentAssigneeIsMissing =
-    currentValue !== "" && !users.some((user) => user.id === currentValue);
+  const versionUnavailable = baseVersion === undefined ? "Save this record once before assigning it." : null;
+  const permissionUnavailable = !canAssign ? "Assignment changes are limited to administrators during alpha." : null;
+  const connectionUnavailable = !onAssign ? "Assignment saving is not connected in this workspace." : null;
+  const unavailableReason = disabledReason ?? permissionUnavailable ?? versionUnavailable ?? connectionUnavailable;
+  const currentAssigneeIsMissing = currentValue !== "" && !users.some((user) => user.id === currentValue);
   const unchanged = selected === currentValue;
-  const controlsUnavailable =
-    loading ||
-    loadError !== null ||
-    Boolean(unavailableReason);
+  const controlsUnavailable = loading || loadError !== null || Boolean(unavailableReason);
   const controlsDisabled = controlsUnavailable || submitting;
   // A browser moves focus away when a focused button becomes natively disabled. After a
   // successful assignment, keep this exact button focusable while exposing its no-op state to
   // assistive technology. A fresh selection clears the result and enables the action again.
-  const assignmentCommitted =
-    !controlsUnavailable && unchanged && mutationResult?.tone === "success";
+  const assignmentCommitted = !controlsUnavailable && unchanged && mutationResult?.tone === "success";
 
   async function submitAssignment() {
-    if (
-      controlsDisabled ||
-      unchanged ||
-      !onAssign ||
-      baseVersion === undefined
-    ) {
+    if (controlsDisabled || unchanged || !onAssign || baseVersion === undefined) {
       return;
     }
     setSubmitting(true);
@@ -161,17 +123,11 @@ export function AssignmentPanel({
       });
       onAssigned?.(saved);
     } catch (error) {
-      const conflict =
-        typeof error === "object" &&
-        error !== null &&
-        (error as { status?: unknown }).status === 409;
+      const conflict = typeof error === "object" && error !== null && (error as { status?: unknown }).status === 409;
       setMutationResult({
         tone: "error",
         title: "Assignment was not changed",
-        message:
-          error instanceof Error
-            ? error.message
-            : "The assignment request failed. Try again.",
+        message: error instanceof Error ? error.message : "The assignment request failed. Try again.",
         conflict,
       });
     } finally {
@@ -197,9 +153,7 @@ export function AssignmentPanel({
       {loadError ? (
         <InlineMessage tone="error" title="Staff choices could not be loaded">
           <span>{loadError}</span>
-          <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
-            Try loading staff again
-          </Button>
+          <Button onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Try loading staff again</Button>
         </InlineMessage>
       ) : null}
       {!loading && !loadError ? (
@@ -221,9 +175,7 @@ export function AssignmentPanel({
             >
               <option value="">Unassigned</option>
               {currentAssigneeIsMissing ? (
-                <option value={currentValue}>
-                  Current assignee (no longer in the staff directory)
-                </option>
+                <option value={currentValue}>Current assignee (no longer in the staff directory)</option>
               ) : null}
               {users.map((user) => (
                 <option key={user.id} value={user.id}>
@@ -234,9 +186,7 @@ export function AssignmentPanel({
           </label>
           <AsyncActionButton
             {...(assignmentCommitted ? { "aria-disabled": true } : {})}
-            disabled={
-              controlsUnavailable || (unchanged && !assignmentCommitted)
-            }
+            disabled={controlsUnavailable || (unchanged && !assignmentCommitted)}
             label="Update assignment"
             onClick={submitAssignment}
             pending={submitting}
@@ -246,18 +196,11 @@ export function AssignmentPanel({
           />
         </div>
       ) : null}
-      {unavailableReason ? (
-        <p className="assignment-disabled-reason">{unavailableReason}</p>
-      ) : null}
+      {unavailableReason ? <p className="assignment-disabled-reason">{unavailableReason}</p> : null}
       {mutationResult ? (
-        <InlineMessage
-          tone={mutationResult.tone}
-          title={mutationResult.title}
-        >
+        <InlineMessage tone={mutationResult.tone} title={mutationResult.title}>
           <span>{mutationResult.message}</span>
-          {mutationResult.conflict && onReload ? (
-            <Button onClick={onReload}>Reload record</Button>
-          ) : null}
+          {mutationResult.conflict && onReload ? <Button onClick={onReload}>Reload record</Button> : null}
         </InlineMessage>
       ) : null}
     </Panel>

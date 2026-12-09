@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type Ref,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type Ref } from "react";
 import { Button, ActivityIndicator } from "./ui/Primitives";
 import { Icon } from "./ui/Icon";
 import "./VoiceoverPlayer.css";
@@ -58,39 +50,18 @@ export function VoiceoverListenButton({
         {loading ? <ActivityIndicator /> : <Icon name="play" />}
         <span className="sr-only">Listen</span>
       </Button>
-      <output
-        aria-label={`${takeLabel} playback time`}
-        aria-live="off"
-        className="voiceover-player-time"
-      >
+      <output aria-label={`${takeLabel} playback time`} aria-live="off" className="voiceover-player-time">
         {formatTime(durationSeconds ?? 0)}
       </output>
     </div>
   );
 }
 
-function Waveform({
-  clipId,
-  peaks,
-  progress,
-}: {
-  clipId: string;
-  peaks: readonly number[];
-  progress: number;
-}) {
+function Waveform({ clipId, peaks, progress }: { clipId: string; peaks: readonly number[]; progress: number }) {
   const width = Math.max(1, peaks.length * 2 - 0.8);
   const bars = peaks.map((peak, index) => {
     const height = Math.min(1, Math.max(0, finiteTime(peak))) * 36;
-    return (
-      <rect
-        height={height}
-        key={index}
-        rx={0.6}
-        width={1.2}
-        x={index * 2}
-        y={(44 - height) / 2}
-      />
-    );
+    return <rect height={height} key={index} rx={0.6} width={1.2} x={index * 2} y={(44 - height) / 2} />;
   });
 
   return (
@@ -158,9 +129,7 @@ export function VoiceoverPlayer({
 
   const displayedDuration = mediaDuration || finiteTime(durationSeconds ?? 0);
   const seekEnabled = loaded && mediaDuration > 0;
-  const progress = seekEnabled
-    ? Math.min(1, Math.max(0, currentTime / mediaDuration))
-    : 0;
+  const progress = seekEnabled ? Math.min(1, Math.max(0, currentTime / mediaDuration)) : 0;
   const actionLabel = playing ? "Pause" : "Listen";
 
   const togglePlayback = () => {
@@ -210,11 +179,7 @@ export function VoiceoverPlayer({
         />
       </div>
 
-      <output
-        aria-label={`${takeLabel} playback time`}
-        aria-live="off"
-        className="voiceover-player-time"
-      >
+      <output aria-label={`${takeLabel} playback time`} aria-live="off" className="voiceover-player-time">
         {formatTime(loaded ? currentTime : displayedDuration)}
       </output>
 

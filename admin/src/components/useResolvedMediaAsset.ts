@@ -38,29 +38,46 @@ function schedule(loadMedia: MediaPickerLoader, reads: Reads) {
       const batch = { controller: new AbortController(), reads: entries.map(([, read]) => read) };
       for (const [, read] of entries) read.batch = batch;
       reads.active += 1;
-      void Promise.resolve().then(() => loadMedia({
-        q: "", assetIds: entries.map(([id]) => id), categories: [], kinds: ["image"],
-        sort: "updatedAt", direction: "desc", page: 1,
-      }, { signal: batch.controller.signal })).then(result => {
-        for (const [id, read] of entries) {
-          const asset = result.records.find(record => record.id === id) ?? null;
-          if (batch.controller.signal.aborted || reads.identity !== mediaCacheIdentityRevision()) {
-            read.resolve(null);
-            continue;
+      void Promise.resolve()
+        .then(() =>
+          loadMedia(
+            {
+              q: "",
+              assetIds: entries.map(([id]) => id),
+              categories: [],
+              kinds: ["image"],
+              sort: "updatedAt",
+              direction: "desc",
+              page: 1,
+            },
+            { signal: batch.controller.signal },
+          ),
+        )
+        .then((result) => {
+          for (const [id, read] of entries) {
+            const asset = result.records.find((record) => record.id === id) ?? null;
+            if (batch.controller.signal.aborted || reads.identity !== mediaCacheIdentityRevision()) {
+              read.resolve(null);
+              continue;
+            }
+            // Writes invalidate reuse for a later acquisition, not an already mounted preview.
+            if (reads.revision !== mediaListRevision()) reads.entries.delete(id);
+            read.expiresAt = Date.now() + RESULT_TTL_MS;
+            read.resolve(asset);
           }
-          // Writes invalidate reuse for a later acquisition, not an already mounted preview.
-          if (reads.revision !== mediaListRevision()) reads.entries.delete(id);
-          read.expiresAt = Date.now() + RESULT_TTL_MS;
-          read.resolve(asset);
-        }
-        const settled = [...reads.entries].filter(([, read]) => read.expiresAt);
-        for (const [id] of settled.slice(0, Math.max(0, settled.length - MAX_RESULTS))) reads.entries.delete(id);
-      }).catch(() => {
-        for (const [id, read] of entries) {
-          if (reads.entries.get(id) === read) reads.entries.delete(id);
-          read.resolve(null);
-        }
-      }).finally(() => { reads.active -= 1; schedule(loadMedia, reads); });
+          const settled = [...reads.entries].filter(([, read]) => read.expiresAt);
+          for (const [id] of settled.slice(0, Math.max(0, settled.length - MAX_RESULTS))) reads.entries.delete(id);
+        })
+        .catch(() => {
+          for (const [id, read] of entries) {
+            if (reads.entries.get(id) === read) reads.entries.delete(id);
+            read.resolve(null);
+          }
+        })
+        .finally(() => {
+          reads.active -= 1;
+          schedule(loadMedia, reads);
+        });
     }
   });
 }
@@ -78,7 +95,9 @@ function acquire(assetId: string, loadMedia: MediaPickerLoader, revision: number
   }
   if (!read) {
     let resolve!: Read["resolve"];
-    const promise = new Promise<MediaAssetSummary | null>(yes => { resolve = yes; });
+    const promise = new Promise<MediaAssetSummary | null>((yes) => {
+      resolve = yes;
+    });
     read = { promise, resolve, consumers: 0, expiresAt: 0 };
   }
   reads.entries.delete(assetId);
@@ -96,7 +115,7 @@ function acquire(assetId: string, loadMedia: MediaPickerLoader, revision: number
       if (!batch) {
         if (ownedReads.entries.get(assetId) === ownedRead) ownedReads.entries.delete(assetId);
         ownedRead.resolve(null);
-      } else if (batch.reads.every(entry => entry.consumers === 0)) {
+      } else if (batch.reads.every((entry) => entry.consumers === 0)) {
         batch.controller.abort();
         for (const [id, entry] of ownedReads.entries) {
           if (entry.batch !== batch) continue;
@@ -113,29 +132,52 @@ const NO_ASSETS: ReadonlyMap<string, MediaAssetSummary> = new Map();
 function subscribeIdentity(listener: () => void) {
   // Identity can change during an ancestor's render. Notify React after that render.
   let active = true;
-  const unsubscribe = subscribeMediaCacheIdentity(() => queueMicrotask(() => { if (active) listener(); }));
-  return () => { active = false; unsubscribe(); };
+  const unsubscribe = subscribeMediaCacheIdentity(() =>
+    queueMicrotask(() => {
+      if (active) listener();
+    }),
+  );
+  return () => {
+    active = false;
+    unsubscribe();
+  };
 }
 
-export function useResolvedMediaAssets(assetIds: string[], loadMedia?: MediaPickerLoader): ReadonlyMap<string, MediaAssetSummary> {
-  const key = JSON.stringify([...new Set(assetIds.filter(id => id.trim() !== ""))].sort());
+export function useResolvedMediaAssets(
+  assetIds: string[],
+  loadMedia?: MediaPickerLoader,
+): ReadonlyMap<string, MediaAssetSummary> {
+  const key = JSON.stringify([...new Set(assetIds.filter((id) => id.trim() !== ""))].sort());
   const identity = useSyncExternalStore(subscribeIdentity, mediaCacheIdentityRevision);
   const [resolved, setResolved] = useState<{
-    assets: ReadonlyMap<string, MediaAssetSummary>; loader: MediaPickerLoader; identity: number; key: string;
+    assets: ReadonlyMap<string, MediaAssetSummary>;
+    loader: MediaPickerLoader;
+    identity: number;
+    key: string;
   } | null>(null);
   useEffect(() => {
     let current = true;
     setResolved(null);
     if (!loadMedia) return;
     const revision = mediaListRevision();
-    const reads = (JSON.parse(key) as string[]).map(id => acquire(id, loadMedia, revision, identity));
-    void Promise.all(reads.map(read => read.promise)).then(assets => {
-      if (current && identity === mediaCacheIdentityRevision()) setResolved({ assets: new Map(assets.flatMap(asset => asset ? [[asset.id, asset]] : [])), loader: loadMedia, identity, key });
+    const reads = (JSON.parse(key) as string[]).map((id) => acquire(id, loadMedia, revision, identity));
+    void Promise.all(reads.map((read) => read.promise)).then((assets) => {
+      if (current && identity === mediaCacheIdentityRevision())
+        setResolved({
+          assets: new Map(assets.flatMap((asset) => (asset ? [[asset.id, asset]] : []))),
+          loader: loadMedia,
+          identity,
+          key,
+        });
     });
-    return () => { current = false; for (const read of reads) read.release(); };
+    return () => {
+      current = false;
+      for (const read of reads) read.release();
+    };
   }, [key, loadMedia, identity]);
   return resolved && resolved.loader === loadMedia && resolved.identity === identity && resolved.key === key
-    ? resolved.assets : NO_ASSETS;
+    ? resolved.assets
+    : NO_ASSETS;
 }
 
 export function useResolvedMediaAsset(assetId: string, loadMedia?: MediaPickerLoader): MediaAssetSummary | null {

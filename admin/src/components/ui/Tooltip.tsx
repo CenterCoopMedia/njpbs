@@ -67,21 +67,14 @@ function available(
   return viewportWidth - trigger.right >= tooltip.width + gap + 8;
 }
 
-function positionTooltip(
-  requested: Placement,
-  trigger: DOMRect,
-  tooltip: DOMRect,
-): TooltipPosition {
+function positionTooltip(requested: Placement, trigger: DOMRect, tooltip: DOMRect): TooltipPosition {
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const candidates: Array<Exclude<Placement, "auto">> =
-    requested === "auto"
-      ? ["top", "bottom", "right", "left"]
-      : [requested, "top", "bottom", "right", "left"];
+    requested === "auto" ? ["top", "bottom", "right", "left"] : [requested, "top", "bottom", "right", "left"];
   const placement =
-    candidates.find((candidate) =>
-      available(candidate, trigger, tooltip, viewportWidth, viewportHeight),
-    ) ?? candidates[0];
+    candidates.find((candidate) => available(candidate, trigger, tooltip, viewportWidth, viewportHeight)) ??
+    candidates[0];
   const gap = 4;
   let left = trigger.left + (trigger.width - tooltip.width) / 2;
   let top = trigger.top - tooltip.height - gap;
@@ -154,10 +147,7 @@ export function Tooltip({
 
   const show = useCallback(() => {
     if (dismissed.current) return;
-    if (
-      activeTooltipPendingOpenCancel &&
-      activeTooltipPendingOpenCancel !== cancelPendingOpen
-    ) {
+    if (activeTooltipPendingOpenCancel && activeTooltipPendingOpenCancel !== cancelPendingOpen) {
       activeTooltipPendingOpenCancel();
     }
     cancelPendingOpen();
@@ -274,10 +264,7 @@ export function Tooltip({
       triggerHovered.current = true;
       if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
       if (dismissed.current || focused.current) return;
-      if (
-        activeTooltipPendingOpenCancel &&
-        activeTooltipPendingOpenCancel !== cancelPendingOpen
-      ) {
+      if (activeTooltipPendingOpenCancel && activeTooltipPendingOpenCancel !== cancelPendingOpen) {
         activeTooltipPendingOpenCancel();
       }
       cancelPendingOpen();
@@ -321,9 +308,7 @@ export function Tooltip({
   // Retained editor fields can live in a native sheet without changing their React owner.
   const owner = inheritedOwner ?? triggerRef.current?.closest<HTMLElement>('dialog[open]:not([role="presentation"])');
   const overlayRoot =
-    typeof document === "undefined"
-      ? null
-      : owner ?? document.getElementById("admin-overlay-root") ?? document.body;
+    typeof document === "undefined" ? null : (owner ?? document.getElementById("admin-overlay-root") ?? document.body);
 
   return (
     <>

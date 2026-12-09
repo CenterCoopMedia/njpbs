@@ -25,21 +25,10 @@ import {
   mediaLibraryPath,
   publishQueuePath,
 } from "../lib/routes";
-import {
-  ActivityIndicator,
-  Button,
-  EmptyState,
-  InlineMessage,
-  Panel,
-  StatusBadge,
-} from "./ui/Primitives";
+import { ActivityIndicator, Button, EmptyState, InlineMessage, Panel, StatusBadge } from "./ui/Primitives";
 import { SkeletonBlock, SkeletonRegion, SkeletonText } from "./ui/Skeleton";
 import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
-import {
-  BuildStatus,
-  MilestoneStatus,
-  useAdminStatus,
-} from "./BuildMilestoneStatus";
+import { BuildStatus, MilestoneStatus, useAdminStatus } from "./BuildMilestoneStatus";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { ContentRowThumbnail } from "./ContentRowThumbnail";
 import { HomeDrafts } from "./HomeDrafts";
@@ -75,9 +64,7 @@ type HomeState =
   | { status: "ready"; selection: LibrarySelection | null }
   | { status: "error"; message: string };
 
-type PublishState =
-  | { status: "disabled" | "loading" | "error" }
-  | { status: "ready"; summary: PublishActivitySummary };
+type PublishState = { status: "disabled" | "loading" | "error" } | { status: "ready"; summary: PublishActivitySummary };
 
 function loadDefaultHomeSettings(): Promise<{
   heading: string;
@@ -127,12 +114,8 @@ export function NewsroomHome({
   const [publishAttempt, setPublishAttempt] = useState(0);
   const [state, setState] = useState<HomeState>({ status: "loading" });
   const [publishState, setPublishState] = useState<PublishState>({ status: "disabled" });
-  const [bannerHeading, setBannerHeading] = useState(
-    DEFAULT_NEWSROOM_BANNER_HEADING,
-  );
-  const [milestoneNumber, setMilestoneNumber] = useState(
-    DEFAULT_NEWSROOM_MILESTONE_NUMBER,
-  );
+  const [bannerHeading, setBannerHeading] = useState(DEFAULT_NEWSROOM_BANNER_HEADING);
+  const [milestoneNumber, setMilestoneNumber] = useState(DEFAULT_NEWSROOM_MILESTONE_NUMBER);
 
   useEffect(() => {
     let cancelled = false;
@@ -172,10 +155,7 @@ export function NewsroomHome({
         if (!cancelled) {
           setState({
             status: "error",
-            message:
-              error instanceof Error
-                ? error.message
-                : "The newsroom work list could not be loaded.",
+            message: error instanceof Error ? error.message : "The newsroom work list could not be loaded.",
           });
         }
       });
@@ -211,36 +191,19 @@ export function NewsroomHome({
   // two used to look identical, so a slow morning and a broken queue read the same on screen;
   // only the accessible label told them apart.
   const pendingCount = <ActivityIndicator />;
-  const count = (
-    status: keyof LibrarySelection["statusCounts"],
-  ): ReactNode =>
-    selection
-      ? selection.statusCounts[status]
-      : state.status === "loading"
-        ? pendingCount
-        : "—";
-  const accessibleCount = (
-    status: keyof LibrarySelection["statusCounts"],
-  ): number | string =>
-    selection
-      ? selection.statusCounts[status]
-      : state.status === "loading"
-        ? "loading"
-        : "unavailable";
+  const count = (status: keyof LibrarySelection["statusCounts"]): ReactNode =>
+    selection ? selection.statusCounts[status] : state.status === "loading" ? pendingCount : "—";
+  const accessibleCount = (status: keyof LibrarySelection["statusCounts"]): number | string =>
+    selection ? selection.statusCounts[status] : state.status === "loading" ? "loading" : "unavailable";
   const libraryPath = (patch: Partial<typeof DEFAULT_CONTENT_QUERY>) =>
     contentLibraryPath({ ...DEFAULT_CONTENT_QUERY, ...patch });
-  const mineCount: ReactNode = selection
-    ? selection.mineCount
-    : state.status === "loading"
-      ? pendingCount
-      : "—";
+  const mineCount: ReactNode = selection ? selection.mineCount : state.status === "loading" ? pendingCount : "—";
   const assignedCount: ReactNode = selection
     ? selection.assignedCount
     : state.status === "loading"
       ? pendingCount
       : "—";
-  const hasPublishRecovery =
-    publishState.status === "ready" && publishState.summary.recoveryCount > 0;
+  const hasPublishRecovery = publishState.status === "ready" && publishState.summary.recoveryCount > 0;
   const publishRecoveryCount: ReactNode =
     publishState.status === "ready"
       ? publishState.summary.recoveryCount
@@ -262,11 +225,7 @@ export function NewsroomHome({
 
       {canBrowseRecords ? (
         <>
-          <div
-            className="newsroom-status-grid"
-            role="group"
-            aria-label="Editorial status counts"
-          >
+          <div className="newsroom-status-grid" role="group" aria-label="Editorial status counts">
             <Panel className="newsroom-status-card" data-workflow="draft">
               <Link
                 aria-label={`Drafts, ${accessibleCount("draft")}. Open drafts`}
@@ -315,9 +274,7 @@ export function NewsroomHome({
                   to={publishQueuePath()}
                 >
                   <span>Publish recovery</span>
-                  <strong data-testid="failed-publish-count">
-                    {publishRecoveryCount}
-                  </strong>
+                  <strong data-testid="failed-publish-count">{publishRecoveryCount}</strong>
                   <span className="newsroom-status-detail">
                     {publishState.status === "error"
                       ? "Publish recovery status is unavailable."
@@ -351,9 +308,7 @@ export function NewsroomHome({
               {state.status === "error" ? (
                 <InlineMessage tone="error" title="Newsroom work could not be loaded">
                   <span>{state.message} No records were changed.</span>
-                  <Button onClick={() => setAttempt((value) => value + 1)}>
-                    Try loading newsroom work again
-                  </Button>
+                  <Button onClick={() => setAttempt((value) => value + 1)}>Try loading newsroom work again</Button>
                 </InlineMessage>
               ) : null}
               {state.status === "ready" && records.length === 0 ? (
@@ -366,11 +321,7 @@ export function NewsroomHome({
                   }
                   action={
                     canCreate ? (
-                      <Link
-                        className="button button-primary"
-                        state={origin}
-                        to={createRecordPath("post")}
-                      >
+                      <Link className="button button-primary" state={origin} to={createRecordPath("post")}>
                         New post
                       </Link>
                     ) : undefined
@@ -381,18 +332,12 @@ export function NewsroomHome({
                 <ol className="recent-work-list">
                   {records.slice(0, 8).map((record) => (
                     <li key={`${record.kind}:${record.id}`}>
-                      <ContentRowThumbnail
-                        src={record.thumbnailUrl}
-                        icon={recordThumbnailIcon(record.kind)}
-                      />
+                      <ContentRowThumbnail src={record.thumbnailUrl} icon={recordThumbnailIcon(record.kind)} />
                       <div className="recent-work-main">
                         {isRetiredRecordKind(record.kind) ? (
                           <span aria-disabled="true">{record.title}</span>
                         ) : (
-                          <Link
-                            state={origin}
-                            to={editRecordPath(record.kind, record.id)}
-                          >
+                          <Link state={origin} to={editRecordPath(record.kind, record.id)}>
                             {record.title}
                           </Link>
                         )}
@@ -408,7 +353,9 @@ export function NewsroomHome({
                         <StatusBadge tone={contentStatusTone(record.status)}>
                           {displayContentStatus(record.status)}
                         </StatusBadge>
-                        {record.kind === "post" ? <ScheduledPublicationTime status={record.status} publishAt={record.publishAt} /> : null}
+                        {record.kind === "post" ? (
+                          <ScheduledPublicationTime status={record.status} publishAt={record.publishAt} />
+                        ) : null}
                         <PublishedVersionStatus
                           compact
                           collection="cmsPosts"
@@ -446,9 +393,11 @@ export function NewsroomHome({
                   <li>
                     <Link
                       aria-label={`Assigned to me (${
-                        state.status === "loading" ? "loading" : state.status === "error"
-                          ? "unavailable"
-                          : assignedCount
+                        state.status === "loading"
+                          ? "loading"
+                          : state.status === "error"
+                            ? "unavailable"
+                            : assignedCount
                       })`}
                       to={libraryPath({ assignmentMode: "me" })}
                     >
@@ -459,9 +408,7 @@ export function NewsroomHome({
                   <li>
                     <Link
                       aria-label={`My recent edits (${
-                        state.status === "loading" ? "loading" : state.status === "error"
-                          ? "unavailable"
-                          : mineCount
+                        state.status === "loading" ? "loading" : state.status === "error" ? "unavailable" : mineCount
                       })`}
                       to={libraryPath({ ownerMode: "me" })}
                     >
@@ -483,10 +430,20 @@ export function NewsroomHome({
                   <h3>Shortcuts</h3>
                   <ul className="newsroom-next-links">
                     {canCreate ? (
-                      <li><Link state={origin} to={createRecordPath("post")}><span>New post</span><Icon name="plus" /></Link></li>
+                      <li>
+                        <Link state={origin} to={createRecordPath("post")}>
+                          <span>New post</span>
+                          <Icon name="plus" />
+                        </Link>
+                      </li>
                     ) : null}
                     {canEditHomepage ? (
-                      <li><Link state={origin} to={editPagePath("home")}><span>Edit homepage</span><Icon name="content" /></Link></li>
+                      <li>
+                        <Link state={origin} to={editPagePath("home")}>
+                          <span>Edit homepage</span>
+                          <Icon name="content" />
+                        </Link>
+                      </li>
                     ) : null}
                     {canUseMediaLibrary ? (
                       <li>
@@ -527,8 +484,8 @@ export function NewsroomHome({
               <InlineMessage className="newsroom-save-guidance" title="Save is not publish">
                 <Icon name="info" />
                 <span>
-                  Saving keeps your next revision in the CMS. The live site changes only through
-                  the publishing workflow.
+                  Saving keeps your next revision in the CMS. The live site changes only through the publishing
+                  workflow.
                 </span>
               </InlineMessage>
             </div>
@@ -536,20 +493,15 @@ export function NewsroomHome({
         </>
       ) : (
         <InlineMessage tone="info" title="Newsroom work is outside your current scope">
-          Stored records and pages do not carry an area yet, so this workspace requires a
-          site-wide content grant. Ask an administrator to update your access before testing
-          stored editorial work.
+          Stored records and pages do not carry an area yet, so this workspace requires a site-wide content grant. Ask
+          an administrator to update your access before testing stored editorial work.
         </InlineMessage>
       )}
       <details className="newsroom-system-status">
         <summary>
           <span>Build and publication details</span>
         </summary>
-        <div
-          aria-label="Newsroom banner"
-          className="newsroom-home-intro"
-          role="region"
-        >
+        <div aria-label="Newsroom banner" className="newsroom-home-intro" role="region">
           <div className="newsroom-banner-module" data-banner-module="heading">
             <p className="eyebrow">Build and milestone</p>
             <h2>{bannerHeading}</h2>
@@ -558,11 +510,7 @@ export function NewsroomHome({
             <BuildStatus state={adminStatus.state} onRetry={adminStatus.retry} />
           </div>
           <div className="newsroom-banner-module" data-banner-module="milestone">
-            <MilestoneStatus
-              milestoneNumber={milestoneNumber}
-              state={adminStatus.state}
-              onRetry={adminStatus.retry}
-            />
+            <MilestoneStatus milestoneNumber={milestoneNumber} state={adminStatus.state} onRetry={adminStatus.retry} />
           </div>
         </div>
       </details>

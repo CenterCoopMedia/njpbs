@@ -52,16 +52,12 @@ export function resolveFirestoreEmulatorPort(env: FirebaseConfigEnv): number {
   }
 
   if (!/^\d+$/.test(raw.trim())) {
-    throw new Error(
-      "VITE_FIRESTORE_EMULATOR_PORT must be an integer from 1 to 65535.",
-    );
+    throw new Error("VITE_FIRESTORE_EMULATOR_PORT must be an integer from 1 to 65535.");
   }
 
   const port = Number(raw.trim());
   if (port < 1 || port > 65_535) {
-    throw new Error(
-      "VITE_FIRESTORE_EMULATOR_PORT must be an integer from 1 to 65535.",
-    );
+    throw new Error("VITE_FIRESTORE_EMULATOR_PORT must be an integer from 1 to 65535.");
   }
   return port;
 }
@@ -78,24 +74,23 @@ export function resolveFirebaseConfig(
     throw new Error(`Missing Firebase env vars: ${missing.join(", ")}`);
   }
 
-  if (env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
-      env.VITE_FIREBASE_PROJECT_ID === "njpbs-site-dev") {
-    if (env.VITE_CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
-        env.VITE_FIREBASE_PROJECT_ID !== "njpbs-site-dev" ||
-        env.VITE_FIREBASE_AUTH_DOMAIN !== "njpbs-site-dev.firebaseapp.com" ||
-        !present(env.VITE_FIREBASE_EXPECTED_DEV_APP_ID) ||
-        env.VITE_FIREBASE_APP_ID !== env.VITE_FIREBASE_EXPECTED_DEV_APP_ID ||
-        env.VITE_USE_EMULATORS !== "false") {
+  if (env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" || env.VITE_FIREBASE_PROJECT_ID === "njpbs-site-dev") {
+    if (
+      env.VITE_CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
+      env.VITE_FIREBASE_PROJECT_ID !== "njpbs-site-dev" ||
+      env.VITE_FIREBASE_AUTH_DOMAIN !== "njpbs-site-dev.firebaseapp.com" ||
+      !present(env.VITE_FIREBASE_EXPECTED_DEV_APP_ID) ||
+      env.VITE_FIREBASE_APP_ID !== env.VITE_FIREBASE_EXPECTED_DEV_APP_ID ||
+      env.VITE_USE_EMULATORS !== "false"
+    ) {
       throw new Error("Dev Firebase build target was refused");
     }
   }
 
   return {
     apiKey: present(env.VITE_FIREBASE_API_KEY) ?? demoFirebaseConfig.apiKey,
-    authDomain:
-      present(env.VITE_FIREBASE_AUTH_DOMAIN) ?? demoFirebaseConfig.authDomain,
-    projectId:
-      present(env.VITE_FIREBASE_PROJECT_ID) ?? demoFirebaseConfig.projectId,
+    authDomain: present(env.VITE_FIREBASE_AUTH_DOMAIN) ?? demoFirebaseConfig.authDomain,
+    projectId: present(env.VITE_FIREBASE_PROJECT_ID) ?? demoFirebaseConfig.projectId,
     appId: present(env.VITE_FIREBASE_APP_ID) ?? demoFirebaseConfig.appId,
   };
 }

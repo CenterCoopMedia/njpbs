@@ -8,10 +8,13 @@ async function openDevSession(): Promise<void> {
   const { auth } = await loadPageFile(() => import("./firebase"));
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in to read the development site.");
-  const result = await openStaffSiteSession(publicSiteOrigin, user.getIdToken(true).then(token => {
-    if (auth.currentUser !== user) throw new Error("The CMS session changed.");
-    return token;
-  }));
+  const result = await openStaffSiteSession(
+    publicSiteOrigin,
+    user.getIdToken(true).then((token) => {
+      if (auth.currentUser !== user) throw new Error("The CMS session changed.");
+      return token;
+    }),
+  );
   if (auth.currentUser !== user) throw new Error("The CMS session changed.");
   if (!result.ok) throw new Error("The development site could not be opened.");
 }
@@ -43,7 +46,9 @@ export async function fetchStaffSiteRead(url: string, options: RequestInit): Pro
   if (result.status !== 401) return result;
   await result.body?.cancel();
   options.signal?.throwIfAborted();
-  pendingSession ??= openDevSession().finally(() => { pendingSession = undefined; });
+  pendingSession ??= openDevSession().finally(() => {
+    pendingSession = undefined;
+  });
   await waitForSession(pendingSession, options.signal);
   options.signal?.throwIfAborted();
   return fetch(url, devOptions);

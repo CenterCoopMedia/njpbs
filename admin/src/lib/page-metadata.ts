@@ -30,10 +30,11 @@ export function pageMetadataFromDocument(
   const scheduleCopy = parseScheduleCopy(pageId, document.scheduleCopy);
   if (scheduleCopy) metadata.scheduleCopy = scheduleCopy;
   if (pageId !== "home") {
-    metadata.slug = typeof document.slug === "string" ? document.slug : publicPage(pageId)?.path.slice(1, -1) ?? "";
+    metadata.slug = typeof document.slug === "string" ? document.slug : (publicPage(pageId)?.path.slice(1, -1) ?? "");
   }
   if (typeof document.heroBackgroundImage === "string") metadata.heroBackgroundImage = document.heroBackgroundImage;
-  if (typeof document.heroBackgroundPosition === "string") metadata.heroBackgroundPosition = document.heroBackgroundPosition;
+  if (typeof document.heroBackgroundPosition === "string")
+    metadata.heroBackgroundPosition = document.heroBackgroundPosition;
   if (typeof document.description === "string") metadata.description = document.description;
   if (document.dataHubCompositionVersion === 1) metadata.dataHubCompositionVersion = 1;
   if (document.dataHubReporting !== undefined) metadata.dataHubReporting = structuredClone(document.dataHubReporting);
@@ -44,16 +45,15 @@ export function pageMetadataFromDocument(
   if (typeof document.homeHeroSubtitle === "string") {
     metadata.homeHeroSubtitle = document.homeHeroSubtitle;
   }
-  for (const key of ["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"]) if (document[key] !== undefined) metadata[key] = document[key];
+  for (const key of ["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"])
+    if (document[key] !== undefined) metadata[key] = document[key];
   if (isRecord(document.seo)) metadata.seo = { ...document.seo };
   if (isRecord(document.social)) metadata.social = { ...document.social };
   return metadata;
 }
 
 /** Strip server-owned and composition fields before a partial page-metadata save. */
-export function pageMetadataSaveDocument(
-  values: Record<string, unknown>,
-): Record<string, unknown> {
+export function pageMetadataSaveDocument(values: Record<string, unknown>): Record<string, unknown> {
   const document: Record<string, unknown> = {};
   if (typeof values.title === "string") document.title = values.title;
   // Keep malformed client input visible to the strict server save boundary.
@@ -61,7 +61,8 @@ export function pageMetadataSaveDocument(
   if (values.pageTheme !== undefined) document.pageTheme = values.pageTheme;
   if (values.publishedLayout !== undefined) document.publishedLayout = values.publishedLayout;
   if (typeof values.heroBackgroundImage === "string") document.heroBackgroundImage = values.heroBackgroundImage;
-  if (typeof values.heroBackgroundPosition === "string") document.heroBackgroundPosition = values.heroBackgroundPosition;
+  if (typeof values.heroBackgroundPosition === "string")
+    document.heroBackgroundPosition = values.heroBackgroundPosition;
   if (typeof values.description === "string") document.description = values.description;
   if (values.scheduleCopy !== undefined) document.scheduleCopy = values.scheduleCopy;
   if (values.dataHubCompositionVersion === 1) document.dataHubCompositionVersion = 1;
@@ -73,7 +74,8 @@ export function pageMetadataSaveDocument(
   if (typeof values.homeHeroSubtitle === "string") {
     document.homeHeroSubtitle = values.homeHeroSubtitle;
   }
-  for (const key of ["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"]) if (values[key] !== undefined) document[key] = values[key];
+  for (const key of ["contentLinkMode", "contentLinkUrl", "contentLinkNewTab"])
+    if (values[key] !== undefined) document[key] = values[key];
   if (isRecord(values.seo)) document.seo = { ...values.seo };
   if (isRecord(values.social)) document.social = { ...values.social };
   return document;

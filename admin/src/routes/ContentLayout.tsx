@@ -1,11 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lazyPage } from "../components/PageFileRecovery";
-import {
-  useBeforeUnload,
-  useBlocker,
-  useLocation,
-  useNavigate,
-} from "react-router";
+import { useBeforeUnload, useBlocker, useLocation, useNavigate } from "react-router";
 import { ContentStudioSkeleton } from "../components/EditorSkeleton";
 import { Button, InlineMessage } from "../components/ui/Primitives";
 import { useContentQuickEditGuard } from "../context/ContentQuickActionsContext";
@@ -15,12 +10,7 @@ import type { ExitSaveOutcome } from "../lib/exit-save";
 import { NotFoundBody } from "./NotFound";
 import { useShell } from "./ShellContext";
 import "../content-scan-flow.css";
-import {
-  canBrowseContentPages,
-  canManageContentRecords,
-  canSaveContent,
-  canUseContentStudio,
-} from "../lib/access";
+import { canBrowseContentPages, canManageContentRecords, canSaveContent, canUseContentStudio } from "../lib/access";
 import {
   contentLibraryPath,
   contentPagesPath,
@@ -95,10 +85,7 @@ export function ContentLayout() {
   // surface object every render would re-read the page and remount the editor mid-edit, dropping
   // its blocks and its saved confirmation. The surface only gets a new identity when the path
   // genuinely changes, which is exactly when a re-hydration is wanted.
-  const contentRoute = useMemo(
-    () => parseContentPath(location.pathname),
-    [location.pathname],
-  );
+  const contentRoute = useMemo(() => parseContentPath(location.pathname), [location.pathname]);
 
   // `/content` was the library before the CMS became page-first. Preserve copied and bookmarked
   // filtered-library URLs by moving a query-bearing legacy root to the library's explicit route;
@@ -133,14 +120,14 @@ export function ContentLayout() {
             ? contentPagesPath()
             : contentLibraryPath()
           : next.kind === "library"
-          ? contentLibraryPath()
-          : next.kind === "page"
-          ? editPagePath(next.pageId)
-          : next.kind === "record-list"
-            ? recordListPath(next.record)
-            : next.id === null
-              ? createRecordPath(next.record)
-              : editRecordPath(next.record, next.id);
+            ? contentLibraryPath()
+            : next.kind === "page"
+              ? editPagePath(next.pageId)
+              : next.kind === "record-list"
+                ? recordListPath(next.record)
+                : next.id === null
+                  ? createRecordPath(next.record)
+                  : editRecordPath(next.record, next.id);
       if (options?.committed) committedNavigation.current = true;
       // A committed navigation is the create surface replacing its own URL with the id the server
       // just minted. It is the same editing session at a new address, so the list it was opened
@@ -184,10 +171,7 @@ export function ContentLayout() {
   // there rather than over an edit they already took back. Absent probe means no editor is mounted
   // to ask, in which case the conservative flag stands on its own.
   const unsavedProbeRef = useRef<(() => boolean) | null>(null);
-  const hasUnsavedWork = useCallback(
-    () => (unsavedProbeRef.current ? unsavedProbeRef.current() : true),
-    [],
-  );
+  const hasUnsavedWork = useCallback(() => (unsavedProbeRef.current ? unsavedProbeRef.current() : true), []);
 
   // The mounted editor's own save, published the same way as the probe above. It commits every
   // unsaved panel of the addressed surface and resolves true only when the server confirmed all
@@ -198,8 +182,7 @@ export function ContentLayout() {
   const discardRecoveryRef = useRef<(() => void) | null>(null);
   const saveBeforeExit = useCallback(
     (): Promise<ExitSaveOutcome> =>
-      saveRequestRef.current?.() ??
-      Promise.resolve<ExitSaveOutcome>({ status: "failed" }),
+      saveRequestRef.current?.() ?? Promise.resolve<ExitSaveOutcome>({ status: "failed" }),
     [],
   );
 
@@ -208,10 +191,7 @@ export function ContentLayout() {
   // and the shell always sees the current answer.
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
-  const editorHasUnsavedWork = useCallback(
-    () => dirtyRef.current && hasUnsavedWork(),
-    [hasUnsavedWork],
-  );
+  const editorHasUnsavedWork = useCallback(() => dirtyRef.current && hasUnsavedWork(), [hasUnsavedWork]);
 
   const hasAnyUnsavedWork = useCallback(
     () => editorHasUnsavedWork() || quickEditHasUnsavedWork(),
@@ -237,12 +217,7 @@ export function ContentLayout() {
     return outstanding.length > 0
       ? { status: "unsaved-elsewhere", items: [...new Set(outstanding)] }
       : { status: "saved" };
-  }, [
-    editorHasUnsavedWork,
-    quickEditHasUnsavedWork,
-    saveBeforeExit,
-    saveQuickEdits,
-  ]);
+  }, [editorHasUnsavedWork, quickEditHasUnsavedWork, saveBeforeExit, saveQuickEdits]);
 
   const guardSaving = saving || quickEditSaving;
 
@@ -291,11 +266,7 @@ export function ContentLayout() {
         // editor and drops the draft, so it must be confirmed like any other leave.
         if (
           dirty &&
-          mountedSurfaceForAccess(
-            parseContentPath(nextLocation.pathname),
-            canBrowseContent,
-            canBrowsePages,
-          ) === null &&
+          mountedSurfaceForAccess(parseContentPath(nextLocation.pathname), canBrowseContent, canBrowsePages) === null &&
           hasUnsavedWork()
         ) {
           blockReason.current = "dirty-leave";
@@ -303,26 +274,19 @@ export function ContentLayout() {
         }
         return false;
       },
-      [
-        canBrowseContent,
-        canBrowsePages,
-        dirty,
-        guardSaving,
-        hasUnsavedWork,
-        quickEditDirty,
-        quickEditHasUnsavedWork,
-      ],
+      [canBrowseContent, canBrowsePages, dirty, guardSaving, hasUnsavedWork, quickEditDirty, quickEditHasUnsavedWork],
     ),
   );
 
   // A block that is a dirty-leave (not a save-hold) is the one that asks the user. A save-hold is
   // silent and released once the save settles.
-  const isDirtyLeave =
-    blocker.state === "blocked" && blockReason.current === "dirty-leave";
+  const isDirtyLeave = blocker.state === "blocked" && blockReason.current === "dirty-leave";
   function discardRecoveryOnExit() {
-    if (blocker.state === "blocked" && mountedSurfaceForAccess(
-      parseContentPath(blocker.location.pathname), canBrowseContent, canBrowsePages,
-    ) === null) discardRecoveryRef.current?.();
+    if (
+      blocker.state === "blocked" &&
+      mountedSurfaceForAccess(parseContentPath(blocker.location.pathname), canBrowseContent, canBrowsePages) === null
+    )
+      discardRecoveryRef.current?.();
   }
 
   useEffect(() => {
@@ -330,11 +294,7 @@ export function ContentLayout() {
     // the save becomes a no-op, matching the pre-routing behavior where the nav was simply
     // disabled. Success and failure release alike, because the person clicked without knowing which
     // they would get, so neither outcome turns that click into an instruction about their draft.
-    if (
-      blocker.state === "blocked" &&
-      blockReason.current === "save-hold" &&
-      !guardSaving
-    ) {
+    if (blocker.state === "blocked" && blockReason.current === "save-hold" && !guardSaving) {
       blockReason.current = null;
       blocker.reset();
     }
@@ -345,15 +305,13 @@ export function ContentLayout() {
   useBeforeUnload(
     useCallback(
       (event: BeforeUnloadEvent) => {
-        if (
-          !guardSaving &&
-          ((!dirty && !quickEditDirty) || !hasAnyUnsavedWork())
-        ) {
+        if (!guardSaving && ((!dirty && !quickEditDirty) || !hasAnyUnsavedWork())) {
           return;
         }
         event.preventDefault();
         event.returnValue = "";
-      }, [dirty, guardSaving, hasAnyUnsavedWork, quickEditDirty],
+      },
+      [dirty, guardSaving, hasAnyUnsavedWork, quickEditDirty],
     ),
   );
 
@@ -363,8 +321,8 @@ export function ContentLayout() {
   if (!canBrowseContent) {
     return (
       <InlineMessage tone="info" title="Content studio is outside your current scope">
-        These records do not have editorial areas yet, so this workspace requires a
-        site-wide content grant. Ask an administrator to update your access.
+        These records do not have editorial areas yet, so this workspace requires a site-wide content grant. Ask an
+        administrator to update your access.
       </InlineMessage>
     );
   }
@@ -372,8 +330,8 @@ export function ContentLayout() {
   if (contentRoute.kind === "page-list" && !canBrowsePages) {
     return (
       <InlineMessage tone="info" title="Pages are outside your current access">
-        The page directory contains site-wide pages owned by other editors. Use Posts or
-        All content to create and revisit records you can access.
+        The page directory contains site-wide pages owned by other editors. Use Posts or All content to create and
+        revisit records you can access.
       </InlineMessage>
     );
   }
@@ -387,11 +345,7 @@ export function ContentLayout() {
           heading="That content page doesn't exist"
           message="This address isn't a content surface the editor can open. It may be mistyped."
         >
-          <Button
-            onClick={() =>
-              navigate(canBrowsePages ? contentPagesPath() : contentLibraryPath())
-            }
-          >
+          <Button onClick={() => navigate(canBrowsePages ? contentPagesPath() : contentLibraryPath())}>
             {canBrowsePages ? "Go to pages" : "Go to All content"}
           </Button>
         </NotFoundBody>
@@ -404,7 +358,12 @@ export function ContentLayout() {
     <>
       <Suspense
         fallback={
-          <ContentStudioSkeleton surface={effectiveSurface} label="Opening the editor." withSelect={canManageRecords} canCreate={canSaveContent(principal)} />
+          <ContentStudioSkeleton
+            surface={effectiveSurface}
+            label="Opening the editor."
+            withSelect={canManageRecords}
+            canCreate={canSaveContent(principal)}
+          />
         }
       >
         <ContentTab
@@ -439,7 +398,10 @@ function renderLeaveGuard(
     <LeaveGuardDialog
       onSave={save}
       onConfirm={() => blocker.proceed()}
-      onDiscard={() => { discard(); blocker.proceed(); }}
+      onDiscard={() => {
+        discard();
+        blocker.proceed();
+      }}
       onCancel={() => blocker.reset()}
     />
   );

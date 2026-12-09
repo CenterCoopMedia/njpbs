@@ -14,12 +14,29 @@ export function NewPostChoice({ origin, label = "New post" }: { origin?: unknown
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   useDismissibleOverlay({ open, root, trigger, onClose: () => setOpen(false) });
-  return <div className="post-start-choice" ref={root}>
-    <Link className={buttonClassName("primary", size)} to={createRecordPath("post")} state={origin}><Icon name="plus" />{label}</Link>
-    <Button ref={trigger} aria-label="Choose a post starting point" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(value => !value)}><Icon name="chevron-down" /></Button>
-    <nav id={menuId} className="post-template-action-menu" aria-label="Post starting point" hidden={!open}>
-      <Link className={buttonClassName("ghost", size)} to={createRecordPath("post")} state={origin}>Blank post</Link>
-      <Link className={buttonClassName("ghost", size)} to={postTemplatesPath()}>From template</Link>
-    </nav>
-  </div>;
+  return (
+    <div className="post-start-choice" ref={root}>
+      <Link className={buttonClassName("primary", size)} to={createRecordPath("post")} state={origin}>
+        <Icon name="plus" />
+        {label}
+      </Link>
+      <Button
+        ref={trigger}
+        aria-label="Choose a post starting point"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon name="chevron-down" />
+      </Button>
+      <nav id={menuId} className="post-template-action-menu" aria-label="Post starting point" hidden={!open}>
+        <Link className={buttonClassName("ghost", size)} to={createRecordPath("post")} state={origin}>
+          Blank post
+        </Link>
+        <Link className={buttonClassName("ghost", size)} to={postTemplatesPath()}>
+          From template
+        </Link>
+      </nav>
+    </div>
+  );
 }

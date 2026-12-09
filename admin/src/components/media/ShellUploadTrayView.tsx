@@ -28,9 +28,20 @@ export function ShellUploadTrayView({ rows, summary }: { rows: readonly UploadTr
         open={detailsOpen}
         resizable={false}
       >
-        <UploadTrayRows label="Uploads" rows={rows.map((row) => row.onViewAsset
-          ? { ...row, onViewAsset: () => { setDetailsOpen(false); row.onViewAsset!(); } }
-          : row)} />
+        <UploadTrayRows
+          label="Uploads"
+          rows={rows.map((row) =>
+            row.onViewAsset
+              ? {
+                  ...row,
+                  onViewAsset: () => {
+                    setDetailsOpen(false);
+                    row.onViewAsset!();
+                  },
+                }
+              : row,
+          )}
+        />
       </Inspector>
     </>
   );

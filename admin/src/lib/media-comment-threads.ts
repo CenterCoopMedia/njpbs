@@ -47,11 +47,16 @@ export function commentThreads(comments: readonly MediaComment[]): CommentThread
 export function threadMatches(thread: CommentThread, filter: CommentFilter): boolean {
   const all = [thread.comment, ...thread.replies];
   switch (filter) {
-    case "open": return !isResolved(thread.comment);
-    case "resolved": return isResolved(thread.comment);
-    case "mine": return all.some(comment => comment.canEdit);
-    case "mentions": return all.some(comment => comment.mentionsYou === true);
-    default: return true;
+    case "open":
+      return !isResolved(thread.comment);
+    case "resolved":
+      return isResolved(thread.comment);
+    case "mine":
+      return all.some((comment) => comment.canEdit);
+    case "mentions":
+      return all.some((comment) => comment.mentionsYou === true);
+    default:
+      return true;
   }
 }
 
@@ -65,7 +70,9 @@ export function filterCounts(threads: readonly CommentThread[]): Record<CommentF
 
 /** First comments of the threads the filter shows. Replies have no time, so they get no marker. */
 export function filteredTimelineComments(comments: readonly MediaComment[], filter: CommentFilter): MediaComment[] {
-  return commentThreads(comments).filter(thread => threadMatches(thread, filter)).map(thread => thread.comment);
+  return commentThreads(comments)
+    .filter((thread) => threadMatches(thread, filter))
+    .map((thread) => thread.comment);
 }
 
 /** The text of an @ query that ends at the caret, or null when the caret is not in one. */
@@ -82,9 +89,11 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
 export function mentionMatches(staff: readonly MediaCommentPerson[], query: string, limit = 8): MediaCommentPerson[] {
   const wanted = query.trim().toLocaleLowerCase();
   const starts = (person: MediaCommentPerson) =>
-    person.name.toLocaleLowerCase().split(/\s+/).some(word => word.startsWith(wanted)) ||
-    person.name.toLocaleLowerCase().startsWith(wanted);
-  return staff.filter(person => !wanted || starts(person)).slice(0, limit);
+    person.name
+      .toLocaleLowerCase()
+      .split(/\s+/)
+      .some((word) => word.startsWith(wanted)) || person.name.toLocaleLowerCase().startsWith(wanted);
+  return staff.filter((person) => !wanted || starts(person)).slice(0, limit);
 }
 
 /**
@@ -102,5 +111,5 @@ export function namesMention(text: string, name: string): boolean {
 
 /** Mentions the text still names. A pick whose @name was removed from the text is not sent. */
 export function mentionsInText(text: string, picked: readonly MediaCommentPerson[]): MediaCommentPerson[] {
-  return picked.filter(person => namesMention(text, person.name));
+  return picked.filter((person) => namesMention(text, person.name));
 }

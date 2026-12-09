@@ -10,15 +10,8 @@
 // rendered dialog, and one phrasing serves the confirmation, the undo notice, and the accessible
 // names of both.
 
-import {
-  BLOCK_LABELS,
-  editorFieldsForBlock,
-  type EditorField,
-} from "../../../packages/content-core/src/editor-admin";
-import {
-  isRichTextDoc,
-  richTextIsEmpty,
-} from "../../../packages/content-core/src/content-model";
+import { BLOCK_LABELS, editorFieldsForBlock, type EditorField } from "../../../packages/content-core/src/editor-admin";
+import { isRichTextDoc, richTextIsEmpty } from "../../../packages/content-core/src/content-model";
 import type { AdminBlock } from "./block-factory";
 
 // A title longer than this is cut, because the question ("Remove heading 2 “…”?") has to stay
@@ -40,9 +33,7 @@ const TITLE_KEYS = ["text", "question", "title", "caption"] as const;
 // block that was inserted by mistake.
 export function blockIsPopulated(block: AdminBlock): boolean {
   if (block.type === "election_results") return Array.isArray(block.data.races) && block.data.races.length > 0;
-  return editorFieldsForBlock(block.type).some((field) =>
-    fieldIsPopulated(field, block.data[field.key]),
-  );
+  return editorFieldsForBlock(block.type).some((field) => fieldIsPopulated(field, block.data[field.key]));
 }
 
 function fieldIsPopulated(field: EditorField, value: unknown): boolean {
@@ -99,7 +90,8 @@ export function blockRemovalPrompt(block: AdminBlock, position: number): Removal
   const label = BLOCK_LABELS[block.type];
   return {
     title: `Remove ${blockDisplayName(block, position)}?`,
-    detail: `${blockContentSummary(block)} Undo takes the removal back, and a removal you have already saved can still be recovered from revision history.`.trim(),
+    detail:
+      `${blockContentSummary(block)} Undo takes the removal back, and a removal you have already saved can still be recovered from revision history.`.trim(),
     confirmLabel: `Confirm removal of ${label} ${position}`,
     cancelLabel: `Cancel removal of ${label} ${position}`,
   };
@@ -157,21 +149,14 @@ export function removedItemNotice(itemName: string): string {
 // How a gallery image is named when it is removed: its alt text, or its caption when the image is
 // marked decorative and carries none, falling back to the position alone for an image that has
 // neither. Position leads either way, because that is what the item's own controls are labeled by.
-export function galleryImageName(
-  image: { alt?: string; caption?: string },
-  position: number,
-): string {
+export function galleryImageName(image: { alt?: string; caption?: string }, position: number): string {
   const name = firstText(image.alt, image.caption);
   return name ? `image ${position} ${quoted(name)}` : `image ${position}`;
 }
 
 // How a button or a card is named when it is removed: the label or title the editor typed, or the
 // position alone for an item still empty.
-export function listItemName(
-  noun: string,
-  item: { label?: unknown; title?: unknown },
-  position: number,
-): string {
+export function listItemName(noun: string, item: { label?: unknown; title?: unknown }, position: number): string {
   const name = firstText(
     typeof item.label === "string" ? item.label : undefined,
     typeof item.title === "string" ? item.title : undefined,

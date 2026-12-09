@@ -14,9 +14,20 @@ export interface VideoReplacementStatus {
   history: { action: string; at: string; by: string; originalName: string }[];
 }
 export function getVideoReplacement(token: string, assetId: string) {
-  return postFunction<VideoReplacementStatus>("cmsGetSourceVideoReplacement", token, { sourceId: "video-library", assetId }, {}, { appCheck: true });
+  return postFunction<VideoReplacementStatus>(
+    "cmsGetSourceVideoReplacement",
+    token,
+    { sourceId: "video-library", assetId },
+    {},
+    { appCheck: true },
+  );
 }
 export function rollbackVideoReplacement(token: string, assetId: string, expectedVersion: number) {
-  return postFunction<{ asset: SourceMediaAssetSummary }>("cmsRollbackSourceVideoReplacement", token,
-    { sourceId: "video-library", assetId, expectedVersion, confirmed: true }, {}, { appCheck: true });
+  return postFunction<{ asset: SourceMediaAssetSummary }>(
+    "cmsRollbackSourceVideoReplacement",
+    token,
+    { sourceId: "video-library", assetId, expectedVersion, confirmed: true },
+    {},
+    { appCheck: true },
+  );
 }

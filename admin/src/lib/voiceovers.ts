@@ -57,14 +57,15 @@ export interface VoiceoverSaveResponse {
   review: VoiceoverReview;
 }
 
-export function cmsListVoiceovers(
-  idToken: string,
-  signal?: AbortSignal,
-): Promise<VoiceoverLibraryResponse> {
-  return cmsListVoiceoverReviews<VoiceoverLibraryResponse>(idToken, {
-    action: "list",
-    schemaVersion: VOICEOVER_SCHEMA_VERSION,
-  }, signal);
+export function cmsListVoiceovers(idToken: string, signal?: AbortSignal): Promise<VoiceoverLibraryResponse> {
+  return cmsListVoiceoverReviews<VoiceoverLibraryResponse>(
+    idToken,
+    {
+      action: "list",
+      schemaVersion: VOICEOVER_SCHEMA_VERSION,
+    },
+    signal,
+  );
 }
 
 export function cmsSaveVoiceoverReview(
@@ -72,22 +73,26 @@ export function cmsSaveVoiceoverReview(
   input: VoiceoverSaveInput,
   signal?: AbortSignal,
 ): Promise<VoiceoverSaveResponse> {
-  return requestVoiceoverReviewSave<VoiceoverSaveResponse>(idToken, {
-    action: "save",
-    schemaVersion: VOICEOVER_SCHEMA_VERSION,
-    ...input,
-  }, signal);
+  return requestVoiceoverReviewSave<VoiceoverSaveResponse>(
+    idToken,
+    {
+      action: "save",
+      schemaVersion: VOICEOVER_SCHEMA_VERSION,
+      ...input,
+    },
+    signal,
+  );
 }
 
-export async function cmsGetVoiceoverAudio(
-  idToken: string,
-  takeId: string,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const response = await cmsGetVoiceoverAudioResponse(idToken, {
-    schemaVersion: VOICEOVER_SCHEMA_VERSION,
-    takeId,
-  }, signal);
+export async function cmsGetVoiceoverAudio(idToken: string, takeId: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await cmsGetVoiceoverAudioResponse(
+    idToken,
+    {
+      schemaVersion: VOICEOVER_SCHEMA_VERSION,
+      takeId,
+    },
+    signal,
+  );
   const type = response.headers.get("content-type")?.split(";", 1)[0].trim();
   if (type !== "audio/wav" && type !== "audio/x-wav") {
     void response.body?.cancel().catch(() => {});

@@ -58,26 +58,15 @@ function boundedText(value: unknown, maxBytes: number): string {
   return result;
 }
 
-function boundedNumber(
-  value: unknown,
-  minimum: number,
-  maximum: number,
-  fallback = minimum,
-): number {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.min(maximum, Math.max(minimum, value))
-    : fallback;
+function boundedNumber(value: unknown, minimum: number, maximum: number, fallback = minimum): number {
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
 }
 
 function boundedInteger(value: unknown, minimum: number, maximum: number): number {
   return Math.trunc(boundedNumber(value, minimum, maximum));
 }
 
-export function recordReportRequest(
-  endpoint: string,
-  status: number,
-  durationMs: number,
-): void {
+export function recordReportRequest(endpoint: string, status: number, durationMs: number): void {
   try {
     const path = new URL(endpoint, "https://cms.internal").pathname;
     const entry: ReportRequestDiagnostics = {
@@ -104,9 +93,7 @@ function performanceEntries(
   }
 }
 
-function navigationDiagnostics(
-  performanceApi: Performance | undefined,
-): ReportNavigationDiagnostics | undefined {
+function navigationDiagnostics(performanceApi: Performance | undefined): ReportNavigationDiagnostics | undefined {
   const entry = performanceEntries(performanceApi, "navigation")[0] as
     | (PerformanceEntry & {
         type?: unknown;
@@ -118,12 +105,7 @@ function navigationDiagnostics(
   if (!entry || typeof entry.type !== "string") return undefined;
   const startTime = boundedNumber(entry.startTime, 0, MAX_SESSION_MS, 0);
   const elapsed = (value: unknown) =>
-    boundedNumber(
-      typeof value === "number" ? value - startTime : value,
-      0,
-      MAX_SESSION_MS,
-      0,
-    );
+    boundedNumber(typeof value === "number" ? value - startTime : value, 0, MAX_SESSION_MS, 0);
   return {
     type: boundedText(entry.type, 32),
     ttfbMs: elapsed(entry.responseStart),
@@ -132,16 +114,18 @@ function navigationDiagnostics(
   };
 }
 
-function memoryDiagnostics(
-  performanceApi: Performance | undefined,
-): ReportMemoryDiagnostics | undefined {
-  const memory = (performanceApi as (Performance & {
-    memory?: {
-      usedJSHeapSize?: unknown;
-      totalJSHeapSize?: unknown;
-      jsHeapSizeLimit?: unknown;
-    };
-  }) | undefined)?.memory;
+function memoryDiagnostics(performanceApi: Performance | undefined): ReportMemoryDiagnostics | undefined {
+  const memory = (
+    performanceApi as
+      | (Performance & {
+          memory?: {
+            usedJSHeapSize?: unknown;
+            totalJSHeapSize?: unknown;
+            jsHeapSizeLimit?: unknown;
+          };
+        })
+      | undefined
+  )?.memory;
   if (
     !memory ||
     typeof memory.usedJSHeapSize !== "number" ||
@@ -180,12 +164,14 @@ function recentRequestDiagnostics(
       try {
         const url = new URL(resource.name, locationApi.href);
         if (url.origin !== locationApi.origin || url.pathname.startsWith("//")) return [];
-        return [{
-          path: boundedText(url.pathname, 512),
-          status: resource.responseStatus as number,
-          durationMs: boundedNumber(resource.duration, 0, MAX_SESSION_MS, 0),
-          initiatorType: boundedText(resource.initiatorType, 32),
-        }];
+        return [
+          {
+            path: boundedText(url.pathname, 512),
+            status: resource.responseStatus as number,
+            durationMs: boundedNumber(resource.duration, 0, MAX_SESSION_MS, 0),
+            initiatorType: boundedText(resource.initiatorType, 32),
+          },
+        ];
       } catch {
         return [];
       }
@@ -197,9 +183,8 @@ function recentRequestDiagnostics(
 
 export function collectReportDiagnostics(): BrowserDiagnostics {
   const browserWindow = typeof window === "undefined" ? undefined : window;
-  const browserNavigator = typeof navigator === "undefined"
-    ? undefined
-    : navigator as Navigator & { deviceMemory?: unknown };
+  const browserNavigator =
+    typeof navigator === "undefined" ? undefined : (navigator as Navigator & { deviceMemory?: unknown });
   const browserDocument = typeof document === "undefined" ? undefined : document;
   const performanceApi = typeof performance === "undefined" ? undefined : performance;
   const screenApi = browserWindow?.screen;
@@ -213,8 +198,7 @@ export function collectReportDiagnostics(): BrowserDiagnostics {
 
   let reducedMotion = false;
   try {
-    reducedMotion = browserWindow?.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-      ?? false;
+    reducedMotion = browserWindow?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   } catch {
     // An unavailable media-query API is equivalent to no reported preference.
   }
@@ -238,20 +222,10 @@ export function collectReportDiagnostics(): BrowserDiagnostics {
     typeof browserNavigator?.hardwareConcurrency === "number" &&
     Number.isFinite(browserNavigator.hardwareConcurrency)
   ) {
-    diagnostics.hardwareConcurrency = Math.min(
-      1_024,
-      Math.max(1, Math.trunc(browserNavigator.hardwareConcurrency)),
-    );
+    diagnostics.hardwareConcurrency = Math.min(1_024, Math.max(1, Math.trunc(browserNavigator.hardwareConcurrency)));
   }
-  if (
-    typeof browserNavigator?.deviceMemory === "number" &&
-    Number.isFinite(browserNavigator.deviceMemory)
-  ) {
-    diagnostics.deviceMemoryGB = boundedNumber(
-      browserNavigator.deviceMemory,
-      0,
-      MAX_DEVICE_MEMORY_GB,
-    );
+  if (typeof browserNavigator?.deviceMemory === "number" && Number.isFinite(browserNavigator.deviceMemory)) {
+    diagnostics.deviceMemoryGB = boundedNumber(browserNavigator.deviceMemory, 0, MAX_DEVICE_MEMORY_GB);
   }
 
   const navigation = navigationDiagnostics(performanceApi);

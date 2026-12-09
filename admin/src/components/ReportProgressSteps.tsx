@@ -10,17 +10,39 @@ export function ReportProgressSteps({ progress }: { progress: BugReportProgress 
   const blocked = ["blocked", "needs_attention", "changes_requested", "checks_failed", "closed"].includes(phase);
   const labels = ["Received", "Investigating", "Fix in progress", "Fix in review", "Live verification", "Fix released"];
   labels[current] = progress.label;
-  return <ol className="report-progress-steps" aria-label="Report progress">
-    {labels.map((label, index) => {
-      // Terminal administrative closure is not evidence that earlier engineering
-      // stages happened, nor that a deployment was verified.
-      const state = index === current ? blocked ? "blocked" : closed || live ? "done" : "current"
-        : index === 0 ? "done" : "ahead";
-      const description = state === "done" ? "Complete" : state === "current" ? "Underway" : state === "blocked" ? "Needs attention" : "Not confirmed";
-      return <li key={index} data-state={state} aria-current={index === current ? "step" : undefined}>
-        <span className="report-progress-dot" aria-hidden="true" />
-        <span>{label}<span className="sr-only">: {description}</span></span>
-      </li>;
-    })}
-  </ol>;
+  return (
+    <ol className="report-progress-steps" aria-label="Report progress">
+      {labels.map((label, index) => {
+        // Terminal administrative closure is not evidence that earlier engineering
+        // stages happened, nor that a deployment was verified.
+        const state =
+          index === current
+            ? blocked
+              ? "blocked"
+              : closed || live
+                ? "done"
+                : "current"
+            : index === 0
+              ? "done"
+              : "ahead";
+        const description =
+          state === "done"
+            ? "Complete"
+            : state === "current"
+              ? "Underway"
+              : state === "blocked"
+                ? "Needs attention"
+                : "Not confirmed";
+        return (
+          <li key={index} data-state={state} aria-current={index === current ? "step" : undefined}>
+            <span className="report-progress-dot" aria-hidden="true" />
+            <span>
+              {label}
+              <span className="sr-only">: {description}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }

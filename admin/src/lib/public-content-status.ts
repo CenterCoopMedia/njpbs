@@ -27,10 +27,16 @@ function object(value: unknown): value is Record<string, unknown> {
 }
 
 function readPublicContentIdentity(value: unknown): PublicContentIdentity {
-  if (!object(value) || value.schemaVersion !== 1 ||
-      typeof value.buildBatchId !== "string" || !value.buildBatchId ||
-      !Number.isSafeInteger(value.generation) || Number(value.generation) < 1 ||
-      typeof value.commitSha !== "string" || !/^[a-f0-9]{40}$/.test(value.commitSha)) {
+  if (
+    !object(value) ||
+    value.schemaVersion !== 1 ||
+    typeof value.buildBatchId !== "string" ||
+    !value.buildBatchId ||
+    !Number.isSafeInteger(value.generation) ||
+    Number(value.generation) < 1 ||
+    typeof value.commitSha !== "string" ||
+    !/^[a-f0-9]{40}$/.test(value.commitSha)
+  ) {
     throw new Error("Public version receipt is invalid.");
   }
   return {
@@ -41,23 +47,25 @@ function readPublicContentIdentity(value: unknown): PublicContentIdentity {
 }
 
 function sameIdentity(left: PublicContentIdentity, right: PublicContentIdentity): boolean {
-  return left.buildBatchId === right.buildBatchId &&
+  return (
+    left.buildBatchId === right.buildBatchId &&
     left.generation === right.generation &&
-    left.commitSha === right.commitSha;
+    left.commitSha === right.commitSha
+  );
 }
 
 // A cache or deployment can return files from different builds. Never call that
 // mixture live, or treat a malformed/absent inventory as an empty public site.
-export function readPublicContentStatus(
-  status: unknown,
-  publication: unknown,
-): PublicContentRoute[] {
+export function readPublicContentStatus(status: unknown, publication: unknown): PublicContentRoute[] {
   const statusIdentity = readPublicContentIdentity(status);
   const publicationIdentity = readPublicContentIdentity(publication);
-  if (!object(status) ||
-      JSON.stringify(status.collections) !== JSON.stringify(["cmsPages", "cmsPosts"]) ||
-      !sameIdentity(statusIdentity, publicationIdentity) ||
-      !Array.isArray(status.routes) || status.routes.length > 10_000) {
+  if (
+    !object(status) ||
+    JSON.stringify(status.collections) !== JSON.stringify(["cmsPages", "cmsPosts"]) ||
+    !sameIdentity(statusIdentity, publicationIdentity) ||
+    !Array.isArray(status.routes) ||
+    status.routes.length > 10_000
+  ) {
     throw new Error("Public version receipts do not match.");
   }
   const paths = new Set<string>();
@@ -70,12 +78,23 @@ export function readPublicContentStatus(
     if (route.source === "site" && route.sourceVersion === undefined && route.contentKey === undefined) {
       return { path: route.path, source: "site" };
     }
-    if (route.source !== "cms" || typeof route.contentKey !== "string" || !digest.test(route.contentKey) ||
-        contentKeys.has(route.contentKey) || !Number.isSafeInteger(route.sourceVersion) || Number(route.sourceVersion) < 1) {
+    if (
+      route.source !== "cms" ||
+      typeof route.contentKey !== "string" ||
+      !digest.test(route.contentKey) ||
+      contentKeys.has(route.contentKey) ||
+      !Number.isSafeInteger(route.sourceVersion) ||
+      Number(route.sourceVersion) < 1
+    ) {
       throw new Error("Public CMS version receipt is invalid.");
     }
     contentKeys.add(route.contentKey);
-    return { path: route.path, source: "cms", contentKey: route.contentKey, sourceVersion: Number(route.sourceVersion) };
+    return {
+      path: route.path,
+      source: "cms",
+      contentKey: route.contentKey,
+      sourceVersion: Number(route.sourceVersion),
+    };
   });
 }
 
@@ -100,11 +119,18 @@ export async function loadPublicPageStatus(
     async function probe(address: string) {
       const url = `${publicSiteOrigin}${address}?cms-page-status=1`;
       const response = await fetchStaffSiteRead(url, {
-        ...requestOptions(signal), method: "HEAD", redirect: "error",
+        ...requestOptions(signal),
+        method: "HEAD",
+        redirect: "error",
       });
       const receipt = /^([a-f0-9]{64}):(site|[1-9]\d*)$/.exec(response.headers.get("x-njpbs-page-status") ?? "");
-      if (signal.aborted || response.url !== url || response.headers.get("x-njpbs-page-path") !== address ||
-          receipt?.[1] !== key) return;
+      if (
+        signal.aborted ||
+        response.url !== url ||
+        response.headers.get("x-njpbs-page-path") !== address ||
+        receipt?.[1] !== key
+      )
+        return;
       return { status: response.status, version: receipt[2], alias: response.headers.get("x-njpbs-page-redirect") };
     }
     let result = await probe(path);
@@ -122,9 +148,11 @@ export async function loadPublicPageStatus(
     const sourceVersion = Number(version);
     if (!Number.isSafeInteger(sourceVersion)) return;
     if (status === 410) return { state: "gone" };
-    if (status === 200) return {
-      state: "live", route: { path, source: "cms", contentKey: key, sourceVersion },
-    };
+    if (status === 200)
+      return {
+        state: "live",
+        route: { path, source: "cms", contentKey: key, sourceVersion },
+      };
   } catch {
     // Retained content and unavailable reads cannot confirm current authority.
     return;
@@ -136,10 +164,7 @@ function requestOptions(signal: AbortSignal): RequestInit {
 }
 
 async function readPublicJson(path: string, nonce: string, signal: AbortSignal) {
-  const response = await fetchStaffSiteRead(
-    `${publicSiteOrigin}/${path}?cms-status=${nonce}`,
-    requestOptions(signal),
-  );
+  const response = await fetchStaffSiteRead(`${publicSiteOrigin}/${path}?cms-status=${nonce}`, requestOptions(signal));
   if (!response.ok) throw new Error("Public status is unavailable.");
   const bytes = await response.text();
   if (bytes.length > 2_000_000) throw new Error("Public status is too large.");
@@ -158,7 +183,11 @@ export async function loadPublicContentStatus(
   const identity = readPublicContentIdentity(publication);
   const routes = readPublicContentStatus(status, publication);
   // A pair can publish a new route inventory under the same release identity.
-  if (previous && sameIdentity(previous.identity, identity) &&
-      JSON.stringify(previous.routes) === JSON.stringify(routes)) return previous;
+  if (
+    previous &&
+    sameIdentity(previous.identity, identity) &&
+    JSON.stringify(previous.routes) === JSON.stringify(routes)
+  )
+    return previous;
   return { identity, routes };
 }

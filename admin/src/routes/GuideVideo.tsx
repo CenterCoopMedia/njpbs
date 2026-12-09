@@ -6,13 +6,7 @@ export type GuidePlayback = "direct" | "blob";
 
 const GuidePlaybackContext = createContext<GuidePlayback>("blob");
 
-export function GuidePlaybackProvider({
-  mode,
-  children,
-}: {
-  mode: GuidePlayback;
-  children: ReactNode;
-}) {
+export function GuidePlaybackProvider({ mode, children }: { mode: GuidePlayback; children: ReactNode }) {
   return <GuidePlaybackContext.Provider value={mode}>{children}</GuidePlaybackContext.Provider>;
 }
 
@@ -50,10 +44,10 @@ export function GuideVideo({ label, src }: { label?: string; src?: string }) {
   useEffect(() => {
     alive.current = true;
     return () => {
-    alive.current = false;
-    playAbort.current?.abort();
-    for (const url of owned.current) URL.revokeObjectURL(url);
-    owned.current = [];
+      alive.current = false;
+      playAbort.current?.abort();
+      for (const url of owned.current) URL.revokeObjectURL(url);
+      owned.current = [];
     };
   }, []);
 
@@ -63,11 +57,14 @@ export function GuideVideo({ label, src }: { label?: string; src?: string }) {
       setNear(true);
       return undefined;
     }
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      setNear(true);
-      observer.disconnect();
-    }, { rootMargin: "300px 0px" });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: "300px 0px" },
+    );
     observer.observe(frame);
     return () => observer.disconnect();
   }, []);
@@ -150,17 +147,10 @@ export function GuideVideo({ label, src }: { label?: string; src?: string }) {
         src={near ? source : undefined}
         width={1280}
       >
-        {streaming && chapters ? (
-          <track default kind="chapters" label="Chapters" src={chapters} srcLang="en" />
-        ) : null}
+        {streaming && chapters ? <track default kind="chapters" label="Chapters" src={chapters} srcLang="en" /> : null}
       </video>
       {!source ? (
-        <button
-          className="admin-guide-video-play"
-          disabled={busy}
-          onClick={() => void playFromButton()}
-          type="button"
-        >
+        <button className="admin-guide-video-play" disabled={busy} onClick={() => void playFromButton()} type="button">
           {busy ? "Loading video" : `Play ${label}`}
         </button>
       ) : null}
@@ -168,11 +158,11 @@ export function GuideVideo({ label, src }: { label?: string; src?: string }) {
         <p role="alert">The video could not stream. Use Play to download it instead.</p>
       ) : null}
       {unplayable ? (
-        <p role="alert">This video loaded, but the browser could not play it. Try the player controls or read the transcript.</p>
+        <p role="alert">
+          This video loaded, but the browser could not play it. Try the player controls or read the transcript.
+        </p>
       ) : null}
-      {failed ? (
-        <p role="alert">This video could not be loaded. Read the transcript below.</p>
-      ) : null}
+      {failed ? <p role="alert">This video could not be loaded. Read the transcript below.</p> : null}
     </div>
   );
 }

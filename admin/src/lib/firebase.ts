@@ -25,8 +25,7 @@ declare global {
 const firebaseEnv = {
   DEV: import.meta.env.DEV,
   VITE_USE_EMULATORS: import.meta.env.VITE_USE_EMULATORS,
-  VITE_FIRESTORE_EMULATOR_PORT:
-    import.meta.env.VITE_FIRESTORE_EMULATOR_PORT,
+  VITE_FIRESTORE_EMULATOR_PORT: import.meta.env.VITE_FIRESTORE_EMULATOR_PORT,
   VITE_FIREBASE_API_KEY: import.meta.env.VITE_FIREBASE_API_KEY,
   VITE_FIREBASE_AUTH_DOMAIN: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   VITE_FIREBASE_PROJECT_ID: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -78,10 +77,6 @@ if (emulatorMode && !globalThis.__njpbsAdminEmulatorsConnected) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", {
     disableWarnings: true,
   });
-  connectFirestoreEmulator(
-    db,
-    "127.0.0.1",
-    resolveFirestoreEmulatorPort(firebaseEnv),
-  );
+  connectFirestoreEmulator(db, "127.0.0.1", resolveFirestoreEmulatorPort(firebaseEnv));
   globalThis.__njpbsAdminEmulatorsConnected = true;
 }

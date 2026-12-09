@@ -10,8 +10,11 @@ export function previewPageUrl(origin: string, pagePath: string, queueId: string
     if (!/^[A-Za-z0-9]{20}$/.test(queueId) || ![`/p/${queueId}/`, `/s/${queueId}/`].includes(base.pathname)) {
       throw new Error("Preview URL does not match this queue");
     }
-  } else if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
-      !base.hostname.endsWith(".njpbs-preview.pages.dev") || base.pathname !== "/") {
+  } else if (
+    import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
+    !base.hostname.endsWith(".njpbs-preview.pages.dev") ||
+    base.pathname !== "/"
+  ) {
     throw new Error("Invalid preview host");
   }
   const url = new URL(pagePath.replace(/^\/+/, ""), base);

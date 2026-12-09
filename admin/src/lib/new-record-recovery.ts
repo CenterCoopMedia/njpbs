@@ -36,10 +36,19 @@ export function heldNewRecords(actorId: string, kind: RecordKind): HeldNewRecord
       const stored = readRecoveredWork(storage, actorId, key.slice(actorPrefix.length));
       const payload = stored?.payload as Partial<HeldNewRecord> | null | undefined;
       const record = payload?.record;
-      if (!stored || !record || typeof record !== "object" || Array.isArray(record) || record.id ||
-          (record.section != null && typeof record.section !== "string")) continue;
+      if (
+        !stored ||
+        !record ||
+        typeof record !== "object" ||
+        Array.isArray(record) ||
+        record.id ||
+        (record.section != null && typeof record.section !== "string")
+      )
+        continue;
       drafts.push({
-        id: key.slice(prefix.length), record, savedAtMs: stored.savedAtMs,
+        id: key.slice(prefix.length),
+        record,
+        savedAtMs: stored.savedAtMs,
         createNonce: typeof payload?.createNonce === "string" ? payload.createNonce : undefined,
       });
     }
@@ -58,13 +67,16 @@ export function holdNewRecord(
 ) {
   const storage = browserEditorWorkStorage();
   if (!storage) return;
-  if (!writeRecoveredWork(storage, {
-    actorId,
-    surfaceKey: `${newRecordDraftKey(kind)}:${id}`,
-    label: "",
-    savedAtMs: Date.now(),
-    payload: { record, createNonce: createNonce ?? id },
-  })) return;
+  if (
+    !writeRecoveredWork(storage, {
+      actorId,
+      surfaceKey: `${newRecordDraftKey(kind)}:${id}`,
+      label: "",
+      savedAtMs: Date.now(),
+      payload: { record, createNonce: createNonce ?? id },
+    })
+  )
+    return;
   window.dispatchEvent(new Event(RECOVERY_CHANGED_EVENT));
 }
 
@@ -86,12 +98,15 @@ export function subscribeToHeldNewRecords(listener: () => void): () => void {
 }
 
 export function heldNewRecordKinds(actorId: string): string {
-  return RECORD_KINDS.filter(kind => heldNewRecords(actorId, kind).length > 0).join(" ");
+  return RECORD_KINDS.filter((kind) => heldNewRecords(actorId, kind).length > 0).join(" ");
 }
 
 export function canCreateEditableRecord(principal: Principal, section?: string, unassignedPost = false): boolean {
-  const resource = section ? { section, ownerId: principal.id }
+  const resource = section
+    ? { section, ownerId: principal.id }
     : { ownerId: principal.id, unassignedDraft: unassignedPost };
-  return can(principal, "content.create", resource) &&
-    (can(principal, "content.edit.own", resource) || can(principal, "content.edit.any", resource));
+  return (
+    can(principal, "content.create", resource) &&
+    (can(principal, "content.edit.own", resource) || can(principal, "content.edit.any", resource))
+  );
 }

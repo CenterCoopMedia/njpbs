@@ -29,9 +29,7 @@ function isLayoutDensity(value: string | null): value is LayoutDensity {
   return LAYOUT_DENSITIES.some((density) => density === value);
 }
 
-export function readLayoutDensity(
-  storage: LayoutStorage | null = browserStorage(),
-): LayoutDensity {
+export function readLayoutDensity(storage: LayoutStorage | null = browserStorage()): LayoutDensity {
   try {
     const stored = storage?.getItem(DENSITY_KEY) ?? null;
     return isLayoutDensity(stored) ? stored : "comfortable";
@@ -40,10 +38,7 @@ export function readLayoutDensity(
   }
 }
 
-export function writeLayoutDensity(
-  density: LayoutDensity,
-  storage: LayoutStorage | null = browserStorage(),
-): void {
+export function writeLayoutDensity(density: LayoutDensity, storage: LayoutStorage | null = browserStorage()): void {
   try {
     storage?.setItem(DENSITY_KEY, density);
   } catch {

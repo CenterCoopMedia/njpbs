@@ -6,13 +6,7 @@ import {
   type ApprovalAccessTier,
   type PendingStaffAccessRequest,
 } from "../lib/functions";
-import {
-  Button,
-  InlineMessage,
-  Panel,
-  Select,
-  StatusBadge,
-} from "./ui/Primitives";
+import { Button, InlineMessage, Panel, Select, StatusBadge } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
@@ -60,11 +54,7 @@ export function StaffAccessRequestsPanel() {
         return next;
       });
     } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "The request queue could not be loaded",
-      );
+      setError(loadError instanceof Error ? loadError.message : "The request queue could not be loaded");
     } finally {
       setLoading(false);
     }
@@ -89,9 +79,7 @@ export function StaffAccessRequestsPanel() {
         decision,
         ...(decision === "approve" ? { accessTier } : {}),
       });
-      setRequests((current) =>
-        current.filter((item) => item.uid !== request.uid),
-      );
+      setRequests((current) => current.filter((item) => item.uid !== request.uid));
       setSuccess(
         decision === "approve"
           ? `${request.email} now has ${ACCESS_TIER_TEXT[accessTier].name} access.`
@@ -99,48 +87,28 @@ export function StaffAccessRequestsPanel() {
       );
       setConfirmation(null);
     } catch (decisionError) {
-      setError(
-        decisionError instanceof Error
-          ? decisionError.message
-          : "The request decision failed",
-      );
+      setError(decisionError instanceof Error ? decisionError.message : "The request decision failed");
     } finally {
       setPendingUid(null);
     }
   }
 
   return (
-    <section
-      className="staff-request-surface"
-      aria-labelledby="staff-request-heading"
-    >
+    <section className="staff-request-surface" aria-labelledby="staff-request-heading">
       <div className="surface-intro">
         <div>
           <h2 id="staff-request-heading">Account requests</h2>
-          <p>
-            Approve a request at one whole-site access level. An Owner makes this decision.
-          </p>
+          <p>Approve a request at one whole-site access level. An Owner makes this decision.</p>
         </div>
-        <StatusBadge
-          tone={
-            !loading && hasLoaded && requests.length > 0 ? "pending" : "neutral"
-          }
-        >
-          {loading
-            ? "Checking queue"
-            : hasLoaded
-              ? `${requests.length} pending`
-              : "Queue unavailable"}
+        <StatusBadge tone={!loading && hasLoaded && requests.length > 0 ? "pending" : "neutral"}>
+          {loading ? "Checking queue" : hasLoaded ? `${requests.length} pending` : "Queue unavailable"}
         </StatusBadge>
       </div>
 
       {loading ? (
         <LoadingIndicator
           label="Loading account requests"
-          stages={[
-            "Asking the CMS for open access requests",
-            "Reading each request's reason and decision state",
-          ]}
+          stages={["Asking the CMS for open access requests", "Reading each request's reason and decision state"]}
         />
       ) : null}
       {error ? (
@@ -186,9 +154,7 @@ export function StaffAccessRequestsPanel() {
               </dl>
               <div className="staff-request-decision">
                 <div className="staff-request-role-field">
-                  <label htmlFor={`request-role-${request.uid}`}>
-                    Access level on approval
-                  </label>
+                  <label htmlFor={`request-role-${request.uid}`}>Access level on approval</label>
                   <Select
                     aria-describedby={`request-role-help-${request.uid}`}
                     disabled={Boolean(pendingUid)}
@@ -207,25 +173,19 @@ export function StaffAccessRequestsPanel() {
                       </option>
                     ))}
                   </Select>
-                  <small id={`request-role-help-${request.uid}`}>
-                    {ACCESS_TIER_TEXT[tier].summary}
-                  </small>
+                  <small id={`request-role-help-${request.uid}`}>{ACCESS_TIER_TEXT[tier].summary}</small>
                 </div>
                 <div className="button-row staff-request-actions">
                   <Button
                     disabled={Boolean(pendingUid)}
-                    onClick={() =>
-                      setConfirmation({ request, decision: "approve" })
-                    }
+                    onClick={() => setConfirmation({ request, decision: "approve" })}
                     variant="primary"
                   >
                     Review approval
                   </Button>
                   <Button
                     disabled={Boolean(pendingUid)}
-                    onClick={() =>
-                      setConfirmation({ request, decision: "deny" })
-                    }
+                    onClick={() => setConfirmation({ request, decision: "deny" })}
                     variant="danger"
                   >
                     Review rejection
@@ -250,11 +210,7 @@ export function StaffAccessRequestsPanel() {
                     <Button
                       disabled={pendingUid === request.uid}
                       onClick={() => void decide()}
-                      variant={
-                        confirmation.decision === "approve"
-                          ? "primary"
-                          : "danger"
-                      }
+                      variant={confirmation.decision === "approve" ? "primary" : "danger"}
                     >
                       {pendingUid === request.uid
                         ? "Saving decision"
@@ -262,10 +218,7 @@ export function StaffAccessRequestsPanel() {
                           ? "Approve account"
                           : "Reject account"}
                     </Button>
-                    <Button
-                      disabled={pendingUid === request.uid}
-                      onClick={() => setConfirmation(null)}
-                    >
+                    <Button disabled={pendingUid === request.uid} onClick={() => setConfirmation(null)}>
                       Cancel
                     </Button>
                   </div>

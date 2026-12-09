@@ -26,13 +26,7 @@ export interface ShellData {
 
 const ShellContext = createContext<ShellData | null>(null);
 
-export function ShellProvider({
-  value,
-  children,
-}: {
-  value: ShellData;
-  children: ReactNode;
-}) {
+export function ShellProvider({ value, children }: { value: ShellData; children: ReactNode }) {
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
 }
 

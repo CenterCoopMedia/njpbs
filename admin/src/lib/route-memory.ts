@@ -34,12 +34,7 @@ import {
   canViewPublishActivity,
   canViewUsers,
 } from "./access";
-import {
-  dashboardPath,
-  parseContentPath,
-  parseMediaWorkspacePath,
-  ROUTE_PATHS,
-} from "./routes";
+import { dashboardPath, parseContentPath, parseMediaWorkspacePath, ROUTE_PATHS } from "./routes";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 
 export const ADMIN_DESTINATION_KEY = "njpbs.admin.destination";
@@ -105,7 +100,8 @@ export function canOpenAdminPath(principal: Principal, pathname: string): boolea
   if (path === ROUTE_PATHS.authorProfiles) return canManageAuthorProfiles(principal);
   if (path === ROUTE_PATHS.plugins) return canApproveDatasets(principal);
 
-  if (path === ROUTE_PATHS.postTemplates || /^\/post-templates\/[^/]+$/.test(path)) return canUseContentStudio(principal);
+  if (path === ROUTE_PATHS.postTemplates || /^\/post-templates\/[^/]+$/.test(path))
+    return canUseContentStudio(principal);
 
   if (path === ROUTE_PATHS.content || path.startsWith(`${ROUTE_PATHS.content}/`)) {
     const route = parseContentPath(path);
@@ -126,10 +122,7 @@ export function canOpenAdminPath(principal: Principal, pathname: string): boolea
  * default route and the memory names something else, which is exactly the shape of a destination
  * that was lost on the way back.
  */
-export function destinationToRestore(
-  current: string,
-  remembered: string | null,
-): string | null {
+export function destinationToRestore(current: string, remembered: string | null): string | null {
   if (!remembered || !isInAppDestination(remembered)) return null;
   if (current !== dashboardPath()) return null;
   if (remembered === dashboardPath()) return null;
@@ -148,10 +141,7 @@ export function destinationToRestore(
  * Every read is defensive: a private window, a browser configured to block site data, a value
  * left by an older build, and a hand-edited one all have to boot the app rather than break it.
  */
-export function readRememberedDestination(
-  storage: Storage | null,
-  uid: string,
-): string | null {
+export function readRememberedDestination(storage: Storage | null, uid: string): string | null {
   if (!storage || !uid) return null;
   try {
     const raw = storage.getItem(ADMIN_DESTINATION_KEY);
@@ -167,10 +157,7 @@ export function readRememberedDestination(
       return null;
     }
 
-    const stored =
-      typeof record === "object" && record !== null
-        ? (record as { uid?: unknown; path?: unknown })
-        : null;
+    const stored = typeof record === "object" && record !== null ? (record as { uid?: unknown; path?: unknown }) : null;
     if (!stored || typeof stored.uid !== "string" || typeof stored.path !== "string") {
       forgetDestination(storage);
       return null;
@@ -185,17 +172,10 @@ export function readRememberedDestination(
   }
 }
 
-export function rememberDestination(
-  storage: Storage | null,
-  uid: string,
-  destination: string,
-): void {
+export function rememberDestination(storage: Storage | null, uid: string, destination: string): void {
   if (!storage || !uid || !isInAppDestination(destination)) return;
   try {
-    storage.setItem(
-      ADMIN_DESTINATION_KEY,
-      JSON.stringify({ uid, path: destination }),
-    );
+    storage.setItem(ADMIN_DESTINATION_KEY, JSON.stringify({ uid, path: destination }));
   } catch {
     // A tab that cannot store its destination simply keeps the old behavior.
   }

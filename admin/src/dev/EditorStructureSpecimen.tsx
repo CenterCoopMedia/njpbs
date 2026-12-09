@@ -6,11 +6,7 @@ import { BlockEditor, type BlockEditorHandle } from "../components/BlockEditor";
 import { Button } from "../components/ui/Primitives";
 import { createBlock, type AdminBlock } from "../lib/block-factory";
 import { readOnlyNotice } from "../lib/editor-save-decisions";
-import type {
-  ListMediaResponse,
-  MediaAssetSummary,
-  MediaListQuery,
-} from "../lib/functions";
+import type { ListMediaResponse, MediaAssetSummary, MediaListQuery } from "../lib/functions";
 
 type DocumentKind = "post" | "page";
 type SpecimenState = "ready" | "validation" | "readonly";
@@ -72,11 +68,12 @@ const MEDIA = [
 
 const loadMedia = async (query: MediaListQuery): Promise<ListMediaResponse> => {
   const search = query.q.toLocaleLowerCase("en-US");
-  const records = MEDIA.filter(asset =>
-    (!query.assetIds || query.assetIds.includes(asset.id)) &&
-    (!query.kinds.length || query.kinds.includes("image")) &&
-    (!query.categories.length || query.categories.includes(asset.category)) &&
-    (!search || `${asset.name} ${asset.id}`.toLocaleLowerCase("en-US").includes(search)),
+  const records = MEDIA.filter(
+    (asset) =>
+      (!query.assetIds || query.assetIds.includes(asset.id)) &&
+      (!query.kinds.length || query.kinds.includes("image")) &&
+      (!query.categories.length || query.categories.includes(asset.category)) &&
+      (!search || `${asset.name} ${asset.id}`.toLocaleLowerCase("en-US").includes(search)),
   );
   return {
     success: true,
@@ -93,7 +90,7 @@ const loadMedia = async (query: MediaListQuery): Promise<ListMediaResponse> => {
 function paragraphs(...text: string[]): RichTextDoc {
   return {
     type: "doc",
-    content: text.map(value => ({
+    content: text.map((value) => ({
       type: "paragraph",
       content: [{ type: "text", text: value }],
     })),
@@ -121,71 +118,107 @@ export function editorStructureBlocks(kind: DocumentKind, state: SpecimenState =
     caption: "Stories from across the Garden State.",
   };
   const copy = {
-    content: state === "validation"
-      ? { type: "doc", content: [{ type: "paragraph" }] }
-      : paragraphs(
-          "New Jersey stories begin with the people who live them. Follow the conversations, places and everyday decisions that shape our communities.",
-          "Our coverage brings local voices together and makes room for the context behind the headlines.",
-          "Explore related reporting and find more to watch from NJ PBS below.",
-        ),
+    content:
+      state === "validation"
+        ? { type: "doc", content: [{ type: "paragraph" }] }
+        : paragraphs(
+            "New Jersey stories begin with the people who live them. Follow the conversations, places and everyday decisions that shape our communities.",
+            "Our coverage brings local voices together and makes room for the context behind the headlines.",
+            "Explore related reporting and find more to watch from NJ PBS below.",
+          ),
   };
-  const blocks = kind === "post" ? [
-    plank("row", `${prefix}-lead`, { columns: [8, 4] }),
-    plank("image", `${prefix}-image`, image, at("lead", 0)),
-    plank("prose", `${prefix}-copy`, copy, at("lead", 1)),
-    plank("link_card", `${prefix}-related`, {
-      title: "More reporting from New Jersey",
-      url: "https://www.njspotlightnews.org/",
-      source: "NJ Spotlight News",
-      summary: "Context and continuing coverage from across the state.",
-    }, at("lead", 1), false),
-    plank("image_gallery", `${prefix}-gallery`, {
-      presentation: "grid",
-      images: MEDIA.map((asset, index) => ({
-        itemId: `${prefix}-gallery-${index + 1}`,
-        assetId: asset.id,
-        alt: asset.altText,
-        caption: asset.name,
-      })),
-    }),
-    plank("cta_row", `${prefix}-buttons`, {
-      ctas: [
-        { itemId: `${prefix}-watch`, label: "Watch NJ PBS", href: "https://watch.njpbs.org/" },
-        { itemId: `${prefix}-live`, label: "Watch live", href: "/live/" },
-      ],
-    }),
-  ] : [
-    plank("headline", `${prefix}-heading`, { text: "Explore New Jersey with us", level: 2 }),
-    plank("row", `${prefix}-lead`, { columns: [8, 4] }),
-    plank("prose", `${prefix}-copy`, copy, at("lead", 0)),
-    plank("image", `${prefix}-image`, image, at("lead", 1)),
-    plank("row", `${prefix}-details`, { columns: [4, 8] }),
-    plank("faq_item", `${prefix}-question`, {
-      question: "Where can I find more to watch?",
-      answer: paragraphs("Explore NJ PBS programs and on-demand episodes in the Watch destination."),
-    }, at("details", 0)),
-    plank("data_table", `${prefix}-table`, {
-      title: "Stories taking shape",
-      csv: "Topic,Format,Stage\nCommunity,Interview,Planning\nEnvironment,Field report,Editing\nLocal history,Explainer,Draft",
-      source: "Illustrative editorial planning data",
-      sourceHref: "",
-    }, at("details", 1)),
-    plank("cta_row", `${prefix}-buttons`, {
-      ctas: [{ itemId: `${prefix}-watch`, label: "Explore NJ PBS programs", href: "https://watch.njpbs.org/" }],
-    }, at("details", 1)),
-    plank("row", `${prefix}-resources`, { columns: [4, 4, 4] }),
-    plank("link_card", `${prefix}-resource`, {
-      title: "Watch NJ PBS",
-      url: "https://watch.njpbs.org/",
-      summary: "Find programs and on-demand episodes.",
-    }, at("resources", 0)),
-    plank("link_card", `${prefix}-related`, {
-      title: "More reporting from New Jersey",
-      url: "https://www.njspotlightnews.org/",
-      source: "NJ Spotlight News",
-    }, at("resources", 1), false),
-    // The last column intentionally stays empty to exercise its insertion target.
-  ];
+  const blocks =
+    kind === "post"
+      ? [
+          plank("row", `${prefix}-lead`, { columns: [8, 4] }),
+          plank("image", `${prefix}-image`, image, at("lead", 0)),
+          plank("prose", `${prefix}-copy`, copy, at("lead", 1)),
+          plank(
+            "link_card",
+            `${prefix}-related`,
+            {
+              title: "More reporting from New Jersey",
+              url: "https://www.njspotlightnews.org/",
+              source: "NJ Spotlight News",
+              summary: "Context and continuing coverage from across the state.",
+            },
+            at("lead", 1),
+            false,
+          ),
+          plank("image_gallery", `${prefix}-gallery`, {
+            presentation: "grid",
+            images: MEDIA.map((asset, index) => ({
+              itemId: `${prefix}-gallery-${index + 1}`,
+              assetId: asset.id,
+              alt: asset.altText,
+              caption: asset.name,
+            })),
+          }),
+          plank("cta_row", `${prefix}-buttons`, {
+            ctas: [
+              { itemId: `${prefix}-watch`, label: "Watch NJ PBS", href: "https://watch.njpbs.org/" },
+              { itemId: `${prefix}-live`, label: "Watch live", href: "/live/" },
+            ],
+          }),
+        ]
+      : [
+          plank("headline", `${prefix}-heading`, { text: "Explore New Jersey with us", level: 2 }),
+          plank("row", `${prefix}-lead`, { columns: [8, 4] }),
+          plank("prose", `${prefix}-copy`, copy, at("lead", 0)),
+          plank("image", `${prefix}-image`, image, at("lead", 1)),
+          plank("row", `${prefix}-details`, { columns: [4, 8] }),
+          plank(
+            "faq_item",
+            `${prefix}-question`,
+            {
+              question: "Where can I find more to watch?",
+              answer: paragraphs("Explore NJ PBS programs and on-demand episodes in the Watch destination."),
+            },
+            at("details", 0),
+          ),
+          plank(
+            "data_table",
+            `${prefix}-table`,
+            {
+              title: "Stories taking shape",
+              csv: "Topic,Format,Stage\nCommunity,Interview,Planning\nEnvironment,Field report,Editing\nLocal history,Explainer,Draft",
+              source: "Illustrative editorial planning data",
+              sourceHref: "",
+            },
+            at("details", 1),
+          ),
+          plank(
+            "cta_row",
+            `${prefix}-buttons`,
+            {
+              ctas: [{ itemId: `${prefix}-watch`, label: "Explore NJ PBS programs", href: "https://watch.njpbs.org/" }],
+            },
+            at("details", 1),
+          ),
+          plank("row", `${prefix}-resources`, { columns: [4, 4, 4] }),
+          plank(
+            "link_card",
+            `${prefix}-resource`,
+            {
+              title: "Watch NJ PBS",
+              url: "https://watch.njpbs.org/",
+              summary: "Find programs and on-demand episodes.",
+            },
+            at("resources", 0),
+          ),
+          plank(
+            "link_card",
+            `${prefix}-related`,
+            {
+              title: "More reporting from New Jersey",
+              url: "https://www.njspotlightnews.org/",
+              source: "NJ Spotlight News",
+            },
+            at("resources", 1),
+            false,
+          ),
+          // The last column intentionally stays empty to exercise its insertion target.
+        ];
   return blocks.map((block, order) => ({ ...block, order }));
 }
 
@@ -201,7 +234,9 @@ function StructureDocument({ kind, state }: Required<EditorStructureSpecimenProp
   const frozen = state === "readonly";
   const title = kind === "post" ? "Community in focus: stories across New Jersey" : "Explore New Jersey with us";
   const newId = useCallback(() => `editor-structure-${kind}-added-${++nextId.current}`, [kind]);
-  const save = useCallback((blocks: AdminBlock[]) => { saved.current = structuredClone(blocks); }, []);
+  const save = useCallback((blocks: AdminBlock[]) => {
+    saved.current = structuredClone(blocks);
+  }, []);
 
   useLayoutEffect(() => {
     if (state === "validation") {
@@ -209,46 +244,65 @@ function StructureDocument({ kind, state }: Required<EditorStructureSpecimenProp
       // the editor's real refusal path, including its focus, field messages and dialog.
       editor.current?.validateForPublication();
     } else if (!frozen) {
-      surface.current?.querySelector<HTMLElement>(`[id="block-card-editor-structure-${kind}-copy"]`)
+      surface.current
+        ?.querySelector<HTMLElement>(`[id="block-card-editor-structure-${kind}-copy"]`)
         ?.focus({ preventScroll: true });
     }
   }, [frozen, kind, revision, state]);
 
-  return <section className="record-form" ref={surface} aria-labelledby={headingId}>
-    <div className="post-editor-writing-boundary">
-      <div className="post-body-heading">
-        <h2 id={headingId}>{title}</h2>
-        <p>{kind === "post" ? "Post body" : "Page content"} · Local design specimen</p>
+  return (
+    <section className="record-form" ref={surface} aria-labelledby={headingId}>
+      <div className="post-editor-writing-boundary">
+        <div className="post-body-heading">
+          <h2 id={headingId}>{title}</h2>
+          <p>{kind === "post" ? "Post body" : "Page content"} · Local design specimen</p>
+        </div>
+        <BlockEditor
+          key={revision}
+          ref={editor}
+          section={kind === "post" ? "post" : "genericPage"}
+          emptyDocumentKind={kind}
+          pageTitle={title}
+          initialBlocks={opened}
+          newId={newId}
+          commandsInline
+          onSave={save}
+          loadMedia={loadMedia}
+          readOnly={frozen}
+          canSave={!frozen}
+          readOnlyNotice={
+            frozen
+              ? readOnlyNotice({
+                  status: "approved",
+                  restoring: false,
+                  changingLifecycle: false,
+                  noun: kind,
+                })
+              : null
+          }
+        />
       </div>
-      <BlockEditor
-        key={revision}
-        ref={editor}
-        section={kind === "post" ? "post" : "genericPage"}
-        emptyDocumentKind={kind}
-        pageTitle={title}
-        initialBlocks={opened}
-        newId={newId}
-        commandsInline
-        onSave={save}
-        loadMedia={loadMedia}
-        readOnly={frozen}
-        canSave={!frozen}
-        readOnlyNotice={frozen ? readOnlyNotice({
-          status: "approved", restoring: false, changingLifecycle: false, noun: kind,
-        }) : null}
-      />
-    </div>
-    <div className="button-row">
-      <Button onClick={() => { setOpened(structuredClone(saved.current)); setRevision(value => value + 1); }}>
-        Reopen saved {kind}
-      </Button>
-      <Button onClick={() => {
-        saved.current = structuredClone(seed);
-        setOpened(structuredClone(seed));
-        setRevision(value => value + 1);
-      }}>Reset specimen</Button>
-    </div>
-  </section>;
+      <div className="button-row">
+        <Button
+          onClick={() => {
+            setOpened(structuredClone(saved.current));
+            setRevision((value) => value + 1);
+          }}
+        >
+          Reopen saved {kind}
+        </Button>
+        <Button
+          onClick={() => {
+            saved.current = structuredClone(seed);
+            setOpened(structuredClone(seed));
+            setRevision((value) => value + 1);
+          }}
+        >
+          Reset specimen
+        </Button>
+      </div>
+    </section>
+  );
 }
 
 // Gallery entries are document-isolated so focus, dialogs and the responsive canvas use

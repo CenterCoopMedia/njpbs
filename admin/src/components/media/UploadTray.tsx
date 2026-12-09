@@ -4,14 +4,7 @@ import { Button, StatusBadge, type StatusTone } from "../ui/Primitives";
 import "./UploadTrayDock.css";
 import "./UploadTray.css";
 
-export type UploadTrayRowStatus =
-  | "ready"
-  | "waiting"
-  | "uploading"
-  | "paused"
-  | "succeeded"
-  | "failed"
-  | "cancelled";
+export type UploadTrayRowStatus = "ready" | "waiting" | "uploading" | "paused" | "succeeded" | "failed" | "cancelled";
 
 export interface UploadTrayRow {
   id: string;
@@ -73,9 +66,7 @@ const STATUS_TONES: Record<UploadTrayRowStatus, StatusTone> = {
 };
 
 function safeProgress(value: number | undefined): number | undefined {
-  return value === undefined || !Number.isFinite(value)
-    ? undefined
-    : Math.min(100, Math.max(0, value));
+  return value === undefined || !Number.isFinite(value) ? undefined : Math.min(100, Math.max(0, value));
 }
 
 function UploadTrayRowView({
@@ -99,25 +90,59 @@ function UploadTrayRowView({
         <strong>{row.name}</strong>
         <StatusBadge tone={STATUS_TONES[row.status]}>{STATUS_LABELS[row.status]}</StatusBadge>
       </div>
-      {showProgress ? (
-        <progress
-          aria-label={`${row.name} upload progress`}
-          max={100}
-          value={progress}
-        />
+      {showProgress ? <progress aria-label={`${row.name} upload progress`} max={100} value={progress} /> : null}
+      {row.message ? (
+        <p role={row.announceMessage ? "status" : undefined}>
+          {row.announceMessage ? <span className="sr-only">{row.name}. </span> : null}
+          {row.message}
+        </p>
       ) : null}
-      {row.message ? <p role={row.announceMessage ? "status" : undefined}>
-        {row.announceMessage ? <span className="sr-only">{row.name}. </span> : null}{row.message}
-      </p> : null}
       {row.onStop || row.onPause || row.onResume || row.onRetry || row.onCancel || row.onClear || row.onViewAsset ? (
         <div className="media-upload-tray-actions">
-          {row.onStop ? <Button aria-label={`Stop ${row.name}`} disabled={row.stopDisabled} onClick={() => run(row.onStop!)}>Stop</Button> : null}
-          {row.onPause ? <Button aria-label={`Pause ${row.name}`} disabled={row.pauseDisabled} onClick={() => run(row.onPause!)}>Pause</Button> : null}
-          {row.onResume ? <Button aria-label={row.resumeLabel ?? `Resume ${row.name}`} disabled={row.resumeDisabled} onClick={() => run(row.onResume!)}>{row.resumeText ?? "Resume"}</Button> : null}
-          {row.onRetry ? <Button aria-label={`Retry ${row.name}`} disabled={row.retryDisabled} onClick={() => run(row.onRetry!)}>Retry</Button> : null}
-          {row.onCancel ? <Button aria-label={`Cancel ${row.name}`} disabled={row.cancelDisabled} onClick={() => run(row.onCancel!)}>Cancel</Button> : null}
-          {row.onClear ? <Button aria-label={row.clearLabel ?? `Clear ${row.name}`} disabled={row.clearDisabled} variant="ghost" onClick={() => run(row.onClear!)}>{row.clearText ?? "Clear"}</Button> : null}
-          {row.onViewAsset ? <Button aria-label={`View asset ${row.name}`} variant="ghost" onClick={() => run(row.onViewAsset!)}>View asset</Button> : null}
+          {row.onStop ? (
+            <Button aria-label={`Stop ${row.name}`} disabled={row.stopDisabled} onClick={() => run(row.onStop!)}>
+              Stop
+            </Button>
+          ) : null}
+          {row.onPause ? (
+            <Button aria-label={`Pause ${row.name}`} disabled={row.pauseDisabled} onClick={() => run(row.onPause!)}>
+              Pause
+            </Button>
+          ) : null}
+          {row.onResume ? (
+            <Button
+              aria-label={row.resumeLabel ?? `Resume ${row.name}`}
+              disabled={row.resumeDisabled}
+              onClick={() => run(row.onResume!)}
+            >
+              {row.resumeText ?? "Resume"}
+            </Button>
+          ) : null}
+          {row.onRetry ? (
+            <Button aria-label={`Retry ${row.name}`} disabled={row.retryDisabled} onClick={() => run(row.onRetry!)}>
+              Retry
+            </Button>
+          ) : null}
+          {row.onCancel ? (
+            <Button aria-label={`Cancel ${row.name}`} disabled={row.cancelDisabled} onClick={() => run(row.onCancel!)}>
+              Cancel
+            </Button>
+          ) : null}
+          {row.onClear ? (
+            <Button
+              aria-label={row.clearLabel ?? `Clear ${row.name}`}
+              disabled={row.clearDisabled}
+              variant="ghost"
+              onClick={() => run(row.onClear!)}
+            >
+              {row.clearText ?? "Clear"}
+            </Button>
+          ) : null}
+          {row.onViewAsset ? (
+            <Button aria-label={`View asset ${row.name}`} variant="ghost" onClick={() => run(row.onViewAsset!)}>
+              View asset
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -190,11 +215,28 @@ export function UploadTray({
   });
 
   return (
-    <div className="media-upload-tray-dock"
-      onDragOver={event => { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = "none"; }}
-      onDrop={event => { event.preventDefault(); event.stopPropagation(); }}>
-      <section aria-label={label} className="media-upload-tray" data-collapsed={showPill || undefined} ref={trayRef} tabIndex={-1}>
-        <p aria-atomic="true" className="sr-only" role="status">{announcement}</p>
+    <div
+      className="media-upload-tray-dock"
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "none";
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <section
+        aria-label={label}
+        className="media-upload-tray"
+        data-collapsed={showPill || undefined}
+        ref={trayRef}
+        tabIndex={-1}
+      >
+        <p aria-atomic="true" className="sr-only" role="status">
+          {announcement}
+        </p>
         {showPill ? (
           compact ? (
             <Button
@@ -202,10 +244,16 @@ export function UploadTray({
               aria-disabled={openLockedReason ? "true" : undefined}
               aria-label={`Open upload details, ${summary}`}
               className="media-upload-tray-pill"
-              onClick={() => { if (!openLockedReason) onOpen(); }}
+              onClick={() => {
+                if (!openLockedReason) onOpen();
+              }}
             >
               {summary}
-              {openLockedReason ? <span className="sr-only" id={openNoteId}>{openLockedReason}</span> : null}
+              {openLockedReason ? (
+                <span className="sr-only" id={openNoteId}>
+                  {openLockedReason}
+                </span>
+              ) : null}
             </Button>
           ) : !compact && onCollapsedChange ? (
             <Button
@@ -219,7 +267,9 @@ export function UploadTray({
             >
               {summary}
             </Button>
-          ) : <p className="media-upload-tray-pill">{summary}</p>
+          ) : (
+            <p className="media-upload-tray-pill">{summary}</p>
+          )
         ) : (
           <>
             <header className="media-upload-tray-header">

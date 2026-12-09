@@ -42,9 +42,7 @@ export function shareEntryIds(item: CustomNavItem): string[] {
 export function sharedItemReason(reason: ShareRemovalReason, kind: CustomNavItem["kind"] = "link"): string {
   if (reason === "owner_removed") return "The owner no longer has staff access.";
   if (kind === "section") {
-    return reason === "unshared"
-      ? "The owner stopped sharing this span."
-      : "The owner deleted this span.";
+    return reason === "unshared" ? "The owner stopped sharing this span." : "The owner deleted this span.";
   }
   return reason === "unshared" ? SHARED_ITEM_UNSHARED : SHARED_ITEM_DELETED;
 }
@@ -116,7 +114,9 @@ export function capAdoptedShares(
   const ranked = shares
     .filter((share) => countsTowardSharedCap(share, viewerUid, ownIds))
     .map((share) => {
-      const positions = shareEntryIds(share.item).map((id) => enabled.indexOf(id)).filter((index) => index >= 0);
+      const positions = shareEntryIds(share.item)
+        .map((id) => enabled.indexOf(id))
+        .filter((index) => index >= 0);
       return { share, at: positions.length ? Math.min(...positions) : -1 };
     })
     .filter((entry) => entry.at >= 0)
@@ -176,8 +176,10 @@ export function parseNavigationShare(id: string, value: unknown): NavigationShar
   if (typeof value.ownerName !== "string" || !value.ownerName.trim() || value.ownerName.length > 100) return null;
   if (value.status !== "active" && value.status !== "removed") return null;
   if (value.status === "active" && value.removedReason !== undefined) return null;
-  const removedReason = value.removedReason === "unshared" || value.removedReason === "deleted" || value.removedReason === "owner_removed"
-    ? value.removedReason : undefined;
+  const removedReason =
+    value.removedReason === "unshared" || value.removedReason === "deleted" || value.removedReason === "owner_removed"
+      ? value.removedReason
+      : undefined;
   if (value.status === "removed" && !removedReason) return null;
   const items = parseCustomNavigation([value.item]);
   if (!items || items[0]?.id !== id) return null;
@@ -217,9 +219,11 @@ export function sharedNavigationRows(
       ownerUid: share.ownerUid,
       enabled: share.status === "active" && enabled.has(share.item.id),
       owned: share.ownerUid === viewerUid,
-      reason: share.status === "removed" && share.removedReason ? sharedItemReason(share.removedReason, share.item.kind) : null,
+      reason:
+        share.status === "removed" && share.removedReason
+          ? sharedItemReason(share.removedReason, share.item.kind)
+          : null,
     });
   }
   return rows;
 }
-

@@ -31,12 +31,7 @@ const CATEGORIES: readonly MediaCategoryDefinition[] = [
   updatedBy: null,
 }));
 
-function image(
-  id: string,
-  name: string,
-  url: string,
-  overrides: Partial<MediaAssetSummary> = {},
-): MediaAssetSummary {
+function image(id: string, name: string, url: string, overrides: Partial<MediaAssetSummary> = {}): MediaAssetSummary {
   return {
     id,
     name,
@@ -87,10 +82,7 @@ const INITIAL_ASSETS: readonly MediaAssetSummary[] = [
 
 const galleryToken = async () => "gallery-token";
 
-function saveLocally(
-  asset: MediaAssetSummary,
-  metadata: UpdateMediaMetadata,
-): Promise<UpdateMediaMetadataResponse> {
+function saveLocally(asset: MediaAssetSummary, metadata: UpdateMediaMetadata): Promise<UpdateMediaMetadataResponse> {
   const version = asset.version + 1;
   return Promise.resolve({
     success: true,
@@ -121,11 +113,19 @@ function deleteLocally(asset: MediaAssetSummary): Promise<DeleteMediaResponse> {
 
 /** The shipped full-size image viewer with local assets and local metadata actions. */
 export function ImageViewerSpecimen() {
-  const [assets, setAssets] = useState<readonly MediaAssetSummary[]>(() => new URLSearchParams(window.location.search).has("comparison")
-    ? [...INITIAL_ASSETS,
-      image("gallery-portrait", "Transparent portrait", "/comparison-portrait.svg", { mimeType: "image/svg+xml", width: 800, height: 1600 }),
-      image("gallery-missing", "Unavailable preview", "/comparison-missing.svg")]
-    : INITIAL_ASSETS);
+  const [assets, setAssets] = useState<readonly MediaAssetSummary[]>(() =>
+    new URLSearchParams(window.location.search).has("comparison")
+      ? [
+          ...INITIAL_ASSETS,
+          image("gallery-portrait", "Transparent portrait", "/comparison-portrait.svg", {
+            mimeType: "image/svg+xml",
+            width: 800,
+            height: 1600,
+          }),
+          image("gallery-missing", "Unavailable preview", "/comparison-missing.svg"),
+        ]
+      : INITIAL_ASSETS,
+  );
   const [activeId, setActiveId] = useState(INITIAL_ASSETS[1].id);
   const [favorite, setFavorite] = useState(true);
   const current = assets.find((candidate) => candidate.id === activeId) ?? assets[0];
@@ -147,15 +147,15 @@ export function ImageViewerSpecimen() {
       canEdit
       categories={CATEGORIES}
       deleteMedia={deleteLocally}
-      favorite={{ favorite, name: asset.name, onToggle: () => setFavorite(current => !current) }}
+      favorite={{ favorite, name: asset.name, onToggle: () => setFavorite((current) => !current) }}
       onClose={() => undefined}
       navigationPrompt={navigationPrompt}
       onDeleted={() => undefined}
       onDirtyChange={() => undefined}
       onReload={() => undefined}
-      onSaved={(saved) => setAssets((current) => current.map((candidate) => (
-        candidate.id === saved.id ? saved : candidate
-      )))}
+      onSaved={(saved) =>
+        setAssets((current) => current.map((candidate) => (candidate.id === saved.id ? saved : candidate)))
+      }
       onSavingChange={() => undefined}
       onStep={(next) => setActiveId(next.id)}
       pageTags={["legislature", "newark", "transportation"]}

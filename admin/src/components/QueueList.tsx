@@ -1,11 +1,6 @@
 import { Fragment, useState } from "react";
 import { ActionControl } from "./ui/ActionControl";
-import {
-  EmptyState,
-  StatusBadge,
-  TableFrame,
-  type StatusTone,
-} from "./ui/Primitives";
+import { EmptyState, StatusBadge, TableFrame, type StatusTone } from "./ui/Primitives";
 import { contentStatusTone, displayContentStatus } from "../lib/content-status";
 import type { PublicationRecheckResult } from "../lib/functions";
 import { PublicationRecheckAction } from "./PublicationRecheckAction";
@@ -108,9 +103,7 @@ function queueChangeDetail(entry: unknown): QueueChangeDetail {
     label: label || "Summary unavailable",
     targetId,
     sourceVersion:
-      Number.isSafeInteger(value.sourceVersion) && Number(value.sourceVersion) > 0
-        ? Number(value.sourceVersion)
-        : null,
+      Number.isSafeInteger(value.sourceVersion) && Number(value.sourceVersion) > 0 ? Number(value.sourceVersion) : null,
     operation: nonemptyString(value.operation),
   };
 }
@@ -130,7 +123,9 @@ function changesSummary(changes: unknown): string {
   const visible = visibleDetails.filter((detail) => !isInternalId(detail)).map((detail) => detail.label);
   const unnamedCount = visibleDetails.length - visible.length;
   if (unnamedCount > 0) {
-    visible.push(`${unnamedCount}${visible.length ? " other" : ""} publication ${unnamedCount === 1 ? "change" : "changes"}`);
+    visible.push(
+      `${unnamedCount}${visible.length ? " other" : ""} publication ${unnamedCount === 1 ? "change" : "changes"}`,
+    );
   }
   return details.length > visibleDetails.length
     ? `${visible.join(", ")} +${details.length - visibleDetails.length} more`
@@ -143,9 +138,7 @@ function formatTimestamp(timestamp: Date | null | undefined): string {
 }
 
 function exactTimestamp(timestamp: Date | null | undefined): string {
-  return timestamp && !Number.isNaN(timestamp.getTime())
-    ? timestamp.toISOString()
-    : "Unavailable";
+  return timestamp && !Number.isNaN(timestamp.getTime()) ? timestamp.toISOString() : "Unavailable";
 }
 
 function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) {
@@ -155,32 +148,44 @@ function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) 
       <dl className="publication-job-metadata">
         <div>
           <dt>Job ID</dt>
-          <dd><code>{item.id}</code></dd>
+          <dd>
+            <code>{item.id}</code>
+          </dd>
         </div>
         <div>
           <dt>Status code</dt>
-          <dd><code>{status}</code></dd>
+          <dd>
+            <code>{status}</code>
+          </dd>
         </div>
         <div>
           <dt>Submitted at</dt>
-          <dd><code>{exactTimestamp(item.timestamp)}</code></dd>
+          <dd>
+            <code>{exactTimestamp(item.timestamp)}</code>
+          </dd>
         </div>
         {item.completedAt ? (
           <div>
             <dt>Completed at</dt>
-            <dd><code>{exactTimestamp(item.completedAt)}</code></dd>
+            <dd>
+              <code>{exactTimestamp(item.completedAt)}</code>
+            </dd>
           </div>
         ) : null}
         {item.transport ? (
           <div>
             <dt>Transport</dt>
-            <dd><code>{item.transport}</code></dd>
+            <dd>
+              <code>{item.transport}</code>
+            </dd>
           </div>
         ) : null}
         {item.triggeredById && item.triggeredById !== item.triggeredBy ? (
           <div>
             <dt>Requester ID</dt>
-            <dd><code>{item.triggeredById}</code></dd>
+            <dd>
+              <code>{item.triggeredById}</code>
+            </dd>
           </div>
         ) : null}
       </dl>
@@ -198,11 +203,11 @@ function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) 
               <li key={`${change.targetId ?? change.label}-${index}`}>
                 <strong>{change.label}</strong>
                 {change.targetId && change.targetId !== change.label ? (
-                  <span><code>{change.targetId}</code></span>
+                  <span>
+                    <code>{change.targetId}</code>
+                  </span>
                 ) : null}
-                {change.sourceVersion ? (
-                  <span>Source version {change.sourceVersion}</span>
-                ) : null}
+                {change.sourceVersion ? <span>Source version {change.sourceVersion}</span> : null}
                 {change.operation ? <span>Operation: {change.operation}</span> : null}
               </li>
             ))}
@@ -213,9 +218,15 @@ function QueueJobDetails({ item, status }: { item: QueueItem; status: string }) 
   );
 }
 
-export function QueueList({ items, onCheckAgain, onRetrySiteUpdate }: { items: QueueItem[];
+export function QueueList({
+  items,
+  onCheckAgain,
+  onRetrySiteUpdate,
+}: {
+  items: QueueItem[];
   onCheckAgain?: (queueId: string) => Promise<PublicationRecheckResult>;
-  onRetrySiteUpdate?: (queueId: string, control: HTMLButtonElement) => Promise<SiteUpdateRetryResult> }) {
+  onRetrySiteUpdate?: (queueId: string, control: HTMLButtonElement) => Promise<SiteUpdateRetryResult>;
+}) {
   const [expandedJobs, setExpandedJobs] = useState<ReadonlySet<string>>(new Set());
   if (items.length === 0) {
     return (
@@ -250,68 +261,95 @@ export function QueueList({ items, onCheckAgain, onRetrySiteUpdate }: { items: Q
             // A site update without a recorded public check can be checked, but it
             // is not recovery work (#790).
             const checkable = status === "not_recorded";
-            const recoverable = ["failed", "public_unconfirmed"].includes(status) || item.proofRecovery === true ||
-              item.contextRecheck === true && status === "superseded" && !item.recheckOutcome;
+            const recoverable =
+              ["failed", "public_unconfirmed"].includes(status) ||
+              item.proofRecovery === true ||
+              (item.contextRecheck === true && status === "superseded" && !item.recheckOutcome);
             const change = Array.isArray(item.changes) ? item.changes[0] : null;
-            const recordPath = detailRecheck && typeof change?.id === "string" ? item.transport === "page-no-build-v1"
-              ? `/content/pages/${encodeURIComponent(change.id)}/edit` : editRecordPath("post", change.id) : null;
+            const recordPath =
+              detailRecheck && typeof change?.id === "string"
+                ? item.transport === "page-no-build-v1"
+                  ? `/content/pages/${encodeURIComponent(change.id)}/edit`
+                  : editRecordPath("post", change.id)
+                : null;
             return (
               <Fragment key={item.id}>
-              <tr data-testid="queue-item" data-expanded={expanded ? "true" : "false"}>
-                <td data-label="Result">
-                  <StatusBadge
-                    className={publicationStatusClass(status)}
-                    tone={item.proofRecovery ? "failed" : publicationStatusTone(status)}
-                  >
-                    {item.proofRecovery ? "Public check failed" : publicationStatusLabel(status, item.automaticSiteUpdate)}
-                  </StatusBadge>
-                  {onCheckAgain && supported && (recoverable || checkable || item.recheckMessage) ? (
-                    <PublicationRecheckAction onCheck={() => onCheckAgain(item.id)} available={recoverable || checkable}
-                      recordedResult={item.recheckMessage ? { message: item.recheckMessage, failed: item.recheckOutcome === "failed" } : undefined} />
-                  ) : null}
-                  {onCheckAgain && recoverable && recordPath ? <a className="publication-recheck-record" href={recordPath}>Open record</a> : null}
-                  {["failed", "public_unconfirmed"].includes(status) &&
-                    !supported && !item.contextRetry ? (
-                    <span className="published-version-note">{item.automaticSiteUpdate ? item.error :
-                      "This publication cannot be checked here. Open the record to retry publication."}</span>
-                  ) : null}
-                  {item.contextRetry && onRetrySiteUpdate ?
-                    <SiteUpdateRetryAction available={status === "failed"} onRetry={control => onRetrySiteUpdate(item.id, control)} /> : null}
-                </td>
-                <td data-label="Changes" className="content-title">
-                  {changesSummary(item.changes)}
-                </td>
-                <td data-label="Requested by" className="queue-requester">
-                  {item.triggeredBy || "Unresolved account"}
-                </td>
-                <td data-label="Submitted">
-                  <time
-                    dateTime={submittedAt === "Unavailable" ? undefined : submittedAt}
-                  >
-                    {formatTimestamp(item.timestamp)}
-                  </time>
-                </td>
-                <td data-label="Details">
-                  <ActionControl
-                    action={expanded ? "collapse" : "expand"}
-                    size="compact"
-                    label="Details"
-                    contextLabel={`Publication job ${item.id}`}
-                    type="button"
-                    className="publication-details-toggle"
-                    aria-expanded={expanded}
-                    aria-controls={detailsId}
-                    onClick={() => setExpandedJobs((current) => {
-                      const next = new Set(current);
-                      if (next.has(item.id)) next.delete(item.id);
-                      else next.add(item.id);
-                      return next;
-                    })}
-                  />
-                </td>
-              </tr>
-              <tr className="publication-details-row" id={detailsId} hidden={!expanded}>
-                  <td colSpan={5}><QueueJobDetails item={item} status={status} /></td>
+                <tr data-testid="queue-item" data-expanded={expanded ? "true" : "false"}>
+                  <td data-label="Result">
+                    <StatusBadge
+                      className={publicationStatusClass(status)}
+                      tone={item.proofRecovery ? "failed" : publicationStatusTone(status)}
+                    >
+                      {item.proofRecovery
+                        ? "Public check failed"
+                        : publicationStatusLabel(status, item.automaticSiteUpdate)}
+                    </StatusBadge>
+                    {onCheckAgain && supported && (recoverable || checkable || item.recheckMessage) ? (
+                      <PublicationRecheckAction
+                        onCheck={() => onCheckAgain(item.id)}
+                        available={recoverable || checkable}
+                        recordedResult={
+                          item.recheckMessage
+                            ? { message: item.recheckMessage, failed: item.recheckOutcome === "failed" }
+                            : undefined
+                        }
+                      />
+                    ) : null}
+                    {onCheckAgain && recoverable && recordPath ? (
+                      <a className="publication-recheck-record" href={recordPath}>
+                        Open record
+                      </a>
+                    ) : null}
+                    {["failed", "public_unconfirmed"].includes(status) && !supported && !item.contextRetry ? (
+                      <span className="published-version-note">
+                        {item.automaticSiteUpdate
+                          ? item.error
+                          : "This publication cannot be checked here. Open the record to retry publication."}
+                      </span>
+                    ) : null}
+                    {item.contextRetry && onRetrySiteUpdate ? (
+                      <SiteUpdateRetryAction
+                        available={status === "failed"}
+                        onRetry={(control) => onRetrySiteUpdate(item.id, control)}
+                      />
+                    ) : null}
+                  </td>
+                  <td data-label="Changes" className="content-title">
+                    {changesSummary(item.changes)}
+                  </td>
+                  <td data-label="Requested by" className="queue-requester">
+                    {item.triggeredBy || "Unresolved account"}
+                  </td>
+                  <td data-label="Submitted">
+                    <time dateTime={submittedAt === "Unavailable" ? undefined : submittedAt}>
+                      {formatTimestamp(item.timestamp)}
+                    </time>
+                  </td>
+                  <td data-label="Details">
+                    <ActionControl
+                      action={expanded ? "collapse" : "expand"}
+                      size="compact"
+                      label="Details"
+                      contextLabel={`Publication job ${item.id}`}
+                      type="button"
+                      className="publication-details-toggle"
+                      aria-expanded={expanded}
+                      aria-controls={detailsId}
+                      onClick={() =>
+                        setExpandedJobs((current) => {
+                          const next = new Set(current);
+                          if (next.has(item.id)) next.delete(item.id);
+                          else next.add(item.id);
+                          return next;
+                        })
+                      }
+                    />
+                  </td>
+                </tr>
+                <tr className="publication-details-row" id={detailsId} hidden={!expanded}>
+                  <td colSpan={5}>
+                    <QueueJobDetails item={item} status={status} />
+                  </td>
                 </tr>
               </Fragment>
             );

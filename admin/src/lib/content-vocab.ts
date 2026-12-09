@@ -16,31 +16,20 @@ import {
   type ContentStatus,
 } from "../../../packages/content-core/src/content-model";
 
-export {
-  ASSIGNABLE_CONTENT_STATUSES,
-  CONTENT_STATUSES,
-  isAssignableContentStatus,
-  type ContentStatus,
-};
+export { ASSIGNABLE_CONTENT_STATUSES, CONTENT_STATUSES, isAssignableContentStatus, type ContentStatus };
 
 // The structured record collections addressable in a route. Held as a literal tuple so a
 // URL segment can be checked against it, and `satisfies` proves every entry is a real
 // RecordKind. The type-level guard below fails compilation if a new RecordKind is added to
 // the model without being listed here, so the routing layer can never silently drop a type.
-export const RECORD_KINDS = [
-  "program",
-  "event",
-  "sponsor",
-  "newsletter",
-  "post",
-] as const satisfies readonly Exclude<RecordKind, RetiredRecordKind>[];
+export const RECORD_KINDS = ["program", "event", "sponsor", "newsletter", "post"] as const satisfies readonly Exclude<
+  RecordKind,
+  RetiredRecordKind
+>[];
 
 // Compile-time exhaustiveness: if RecordKind gains a member missing from RECORD_KINDS this
 // resolves to `never` and the assignment fails, so the omission is caught at build time.
-type MissingRecordKind = Exclude<
-  RecordKind,
-  RetiredRecordKind | (typeof RECORD_KINDS)[number]
->;
+type MissingRecordKind = Exclude<RecordKind, RetiredRecordKind | (typeof RECORD_KINDS)[number]>;
 const _recordKindsExhaustive: [MissingRecordKind] extends [never] ? true : never = true;
 void _recordKindsExhaustive;
 
@@ -57,10 +46,9 @@ export function isRecordKind(value: string): value is ActiveRecordKind {
 // how a stored record becomes unfindable instead of retired. The server mirror in
 // functions/lib/content-library.js holds the same order, and the deployment-mirror
 // preflight proves both surfaces parse a library query identically.
-export const LIBRARY_RECORD_KINDS = [
-  ...RECORD_KINDS,
-  ...RETIRED_RECORD_KINDS,
-] as const satisfies readonly (RecordKind | RetiredRecordKind)[];
+export const LIBRARY_RECORD_KINDS = [...RECORD_KINDS, ...RETIRED_RECORD_KINDS] as const satisfies readonly (
+  RecordKind | RetiredRecordKind
+)[];
 
 export type LibraryRecordKind = (typeof LIBRARY_RECORD_KINDS)[number];
 

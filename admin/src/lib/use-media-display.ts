@@ -28,14 +28,17 @@ function defaults<Surface extends MediaDisplaySurface>(surface: Surface): MediaD
 export function useMediaDisplay<Surface extends MediaDisplaySurface = "images">(
   surface: Surface = "images" as Surface,
 ) {
-  const [display, setState] = useState<MediaDisplayPreferencesFor<Surface>>(
-    () => readMediaDisplay(surface, browserStore()),
+  const [display, setState] = useState<MediaDisplayPreferencesFor<Surface>>(() =>
+    readMediaDisplay(surface, browserStore()),
   );
 
-  const setDisplay = useCallback((next: MediaDisplayPreferencesFor<Surface>) => {
-    setState(next);
-    writeMediaDisplay(surface, browserStore(), next);
-  }, [surface]);
+  const setDisplay = useCallback(
+    (next: MediaDisplayPreferencesFor<Surface>) => {
+      setState(next);
+      writeMediaDisplay(surface, browserStore(), next);
+    },
+    [surface],
+  );
 
   const resetDisplay = useCallback(() => {
     setState(defaults(surface));

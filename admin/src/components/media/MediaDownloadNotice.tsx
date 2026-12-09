@@ -2,31 +2,52 @@ import { useRef, useState } from "react";
 import { InlineMessage } from "../ui/Primitives";
 import { MULTIPLE_DOWNLOADS_NOTE, type DownloadFailure } from "../../lib/media-download";
 
-interface DownloadState { count: number; running: boolean; failed: readonly DownloadFailure[] }
+interface DownloadState {
+  count: number;
+  running: boolean;
+  failed: readonly DownloadFailure[];
+}
 
 // Focus stays on the control that started the set, so the note is announced from a status
 // region that is always mounted; a region inserted with its text is not reliably read.
 function MediaDownloadNotice({ state }: { state: DownloadState | null }) {
   const running = Boolean(state?.running && state.count > 1);
-  return <>
-    <p className="sr-only" role="status">{running ? `Downloading ${state!.count} files. ${MULTIPLE_DOWNLOADS_NOTE}` : ""}</p>
-    <VisibleNotice state={state} />
-  </>;
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {running ? `Downloading ${state!.count} files. ${MULTIPLE_DOWNLOADS_NOTE}` : ""}
+      </p>
+      <VisibleNotice state={state} />
+    </>
+  );
 }
 
 function VisibleNotice({ state }: { state: DownloadState | null }) {
   if (!state) return null;
-  if (state.running) return state.count > 1
-    ? <InlineMessage title={`Downloading ${state.count} files`}>{MULTIPLE_DOWNLOADS_NOTE}</InlineMessage>
-    : null;
+  if (state.running)
+    return state.count > 1 ? (
+      <InlineMessage title={`Downloading ${state.count} files`}>{MULTIPLE_DOWNLOADS_NOTE}</InlineMessage>
+    ) : null;
   if (!state.failed.length) return null;
   if (state.count === 1) {
     const [failure] = state.failed;
-    return <InlineMessage tone="error" title={`${failure.name} could not be downloaded`}>{failure.message}</InlineMessage>;
+    return (
+      <InlineMessage tone="error" title={`${failure.name} could not be downloaded`}>
+        {failure.message}
+      </InlineMessage>
+    );
   }
-  return <InlineMessage tone="error" title={`${state.failed.length} of ${state.count} files could not be downloaded`}>
-    <ul>{state.failed.map((failure, index) => <li key={index}>{failure.name}: {failure.message}</li>)}</ul>
-  </InlineMessage>;
+  return (
+    <InlineMessage tone="error" title={`${state.failed.length} of ${state.count} files could not be downloaded`}>
+      <ul>
+        {state.failed.map((failure, index) => (
+          <li key={index}>
+            {failure.name}: {failure.message}
+          </li>
+        ))}
+      </ul>
+    </InlineMessage>
+  );
 }
 
 /**
@@ -52,7 +73,7 @@ export function useMediaDownloads() {
         tally.current.started = true;
         show();
         // Let the note paint before the browser's first download prompt.
-        await new Promise(resolve => requestAnimationFrame(resolve));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
       });
       tally.current.failed.push(...failed);
     } finally {

@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { fitToolbarItems } from "../../lib/toolbar-overflow";
 import { useControlSize } from "../../context/ControlSizingContext";
 import { useToolbarNavigation } from "./useToolbarNavigation";
@@ -56,7 +49,10 @@ export interface OverflowToolbarProps {
 const GAP = 8;
 const MORE_WIDTH = 44;
 
-const isTextEntry = (element: Element) => element.matches('input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]), textarea, select');
+const isTextEntry = (element: Element) =>
+  element.matches(
+    'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]), textarea, select',
+  );
 const ITEM = ".ui-overflow-toolbar-item[data-key]";
 // A search wrapper, such as a search form with a clear button, sized like a bare field.
 const SEARCH = ".ui-overflow-toolbar-search";
@@ -94,7 +90,10 @@ export function OverflowToolbar({
   const leadingRef = useRef<HTMLDivElement>(null);
   const trailingRef = useRef<HTMLDivElement>(null);
   const [toolbarElement, setToolbarElement] = useState<HTMLDivElement | null>(null);
-  const setRoot = useCallback((element: HTMLDivElement | null) => { rootRef.current = element; setToolbarElement(element); }, []);
+  const setRoot = useCallback((element: HTMLDivElement | null) => {
+    rootRef.current = element;
+    setToolbarElement(element);
+  }, []);
   useToolbarNavigation(toolbarElement);
   const widthsRef = useRef(new Map<string, number>());
   const observerRef = useRef<ResizeObserver | null>(null);
@@ -129,7 +128,9 @@ export function OverflowToolbar({
     // center's padding only makes room for focus rings and is cancelled by its margin.
     const style = getComputedStyle(center);
     const gap = px(style.columnGap, GAP);
-    const more = fixedMoreRef.current ? 0 : px(style.minWidth, MORE_WIDTH) - px(style.paddingLeft, 0) - px(style.paddingRight, 0);
+    const more = fixedMoreRef.current
+      ? 0
+      : px(style.minWidth, MORE_WIDTH) - px(style.paddingLeft, 0) - px(style.paddingRight, 0);
 
     // The fixed trailing content, with a search field at its preferred and its minimum width.
     let fixedPreferred = 0;
@@ -169,7 +170,12 @@ export function OverflowToolbar({
       overflow = [...overflow, ...fitToolbarItems(trailingItems, trailingBudget, gap, 0).overflow];
     }
     if (collapseTogetherRef.current) {
-      const budget = rootWidth - leadingWidth - fixedMinimum - (hasTrailing ? gap : 0) - (trailingItems.length > 0 ? beforeFixed : 0);
+      const budget =
+        rootWidth -
+        leadingWidth -
+        fixedMinimum -
+        (hasTrailing ? gap : 0) -
+        (trailingItems.length > 0 ? beforeFixed : 0);
       overflow = fitToolbarItems([...centerItems, ...trailingItems], budget, gap, more).overflow;
     }
     setOverflowKeys((current) => (current.join("|") === overflow.join("|") ? current : overflow));
@@ -224,9 +230,14 @@ export function OverflowToolbar({
       tooltip={moreLabel}
     />
   );
-  const shown = (zone: boolean) => items.filter((item) => isTrailing(item) === zone && !hidden.has(item.key)).map((item) => (
-    <div className="ui-overflow-toolbar-item" data-key={item.key} key={item.key}>{item.node}</div>
-  ));
+  const shown = (zone: boolean) =>
+    items
+      .filter((item) => isTrailing(item) === zone && !hidden.has(item.key))
+      .map((item) => (
+        <div className="ui-overflow-toolbar-item" data-key={item.key} key={item.key}>
+          {item.node}
+        </div>
+      ));
   const trailingShown = shown(true);
 
   return (
@@ -237,7 +248,11 @@ export function OverflowToolbar({
       ref={setRoot}
       role="toolbar"
     >
-      {leading ? <div className="ui-overflow-toolbar-leading" ref={leadingRef}>{leading}</div> : null}
+      {leading ? (
+        <div className="ui-overflow-toolbar-leading" ref={leadingRef}>
+          {leading}
+        </div>
+      ) : null}
       <div className="ui-overflow-toolbar-center" ref={centerRef}>
         {shown(false)}
         {!fixedMore && overflowItems.length > 0 ? moreMenu(overflowItems) : null}

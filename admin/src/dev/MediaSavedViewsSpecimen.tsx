@@ -34,9 +34,15 @@ export function MediaSavedViewsSpecimen() {
         setError("A saved view named “Recent news images” already exists.");
         return false;
       }
-      setViews((current) => [...current, {
-        id: "new-view", name: name.trim(), surface: "images", query: "category=news&kind=image",
-      }]);
+      setViews((current) => [
+        ...current,
+        {
+          id: "new-view",
+          name: name.trim(),
+          surface: "images",
+          query: "category=news&kind=image",
+        },
+      ]);
       setError(null);
       setNotice(`${name.trim()} saved`);
       return true;
@@ -57,14 +63,26 @@ export function MediaSavedViewsSpecimen() {
   return (
     <section aria-label="Personal saved views" className="panel">
       <div className="button-row" role="group" aria-label="Saved view specimen states">
-        <Button onClick={() => changeMode("loaded")} variant={mode === "loaded" ? "primary" : "secondary"}>Loaded</Button>
-        <Button onClick={() => changeMode("empty")} variant={mode === "empty" ? "primary" : "secondary"}>Empty</Button>
-        <Button onClick={() => changeMode("save")} variant={mode === "save" ? "primary" : "secondary"}>Save</Button>
-        <Button onClick={() => changeMode("validation")} variant={mode === "validation" ? "primary" : "secondary"}>Validation</Button>
+        <Button onClick={() => changeMode("loaded")} variant={mode === "loaded" ? "primary" : "secondary"}>
+          Loaded
+        </Button>
+        <Button onClick={() => changeMode("empty")} variant={mode === "empty" ? "primary" : "secondary"}>
+          Empty
+        </Button>
+        <Button onClick={() => changeMode("save")} variant={mode === "save" ? "primary" : "secondary"}>
+          Save
+        </Button>
+        <Button onClick={() => changeMode("validation")} variant={mode === "validation" ? "primary" : "secondary"}>
+          Validation
+        </Button>
       </div>
       <div className="button-row">
-        <Button ref={filterAnchor} onClick={() => changeMode("loaded")} variant="secondary">Filter</Button>
-        <Button ref={displayAnchor} onClick={() => changeMode("save")} variant="secondary">Display</Button>
+        <Button ref={filterAnchor} onClick={() => changeMode("loaded")} variant="secondary">
+          Filter
+        </Button>
+        <Button ref={displayAnchor} onClick={() => changeMode("save")} variant="secondary">
+          Display
+        </Button>
       </div>
       {notice ? <p role="status">{notice}</p> : null}
       <MediaFilterPopover
@@ -72,9 +90,17 @@ export function MediaSavedViewsSpecimen() {
         onOpenChange={() => undefined}
         onSelect={() => undefined}
         open={filterOpen}
-        properties={[{ id: "kind", label: "Type", picker: "options", options: [
-          { value: "image", label: "Images" }, { value: "document", label: "Documents" },
-        ] }]}
+        properties={[
+          {
+            id: "kind",
+            label: "Type",
+            picker: "options",
+            options: [
+              { value: "image", label: "Images" },
+              { value: "document", label: "Documents" },
+            ],
+          },
+        ]}
         savedViews={controller}
       />
       <MediaDisplayPopover

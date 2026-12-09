@@ -1,13 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
 import {
   WorkspaceActions,
@@ -21,20 +12,10 @@ import { Inspector } from "../components/ui/Inspector";
 import { useMediaQuery } from "../components/ui/floating";
 import { Icon } from "../components/ui/Icon";
 import { Menu } from "../components/ui/Menu";
-import {
-  Button,
-  AsyncActionButton,
-  InlineMessage,
-  Tabs,
-  TextInput,
-  Textarea,
-} from "../components/ui/Primitives";
+import { Button, AsyncActionButton, InlineMessage, Tabs, TextInput, Textarea } from "../components/ui/Primitives";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import { useRegisterExitGuard } from "./ExitGuard";
-import {
-  hardwareMonthlyCents,
-  validateHardwareMachine,
-} from "../../../packages/content-core/src/cost-hardware";
+import { hardwareMonthlyCents, validateHardwareMachine } from "../../../packages/content-core/src/cost-hardware";
 import {
   money,
   monthName,
@@ -74,17 +55,33 @@ export function CostWorkspaceChromeShape() {
               <option>Loading months</option>
             </select>
           </div>
-          <AsyncActionButton className="cost-ledger-global-save" size="standard" variant="secondary"
-            label="Save changes" pending={false} pendingLabel="Saving costs…" disabled />
-          <Button size="standard" variant="secondary" disabled aria-label="Download CSV">CSV</Button>
+          <AsyncActionButton
+            className="cost-ledger-global-save"
+            size="standard"
+            variant="secondary"
+            label="Save changes"
+            pending={false}
+            pendingLabel="Saving costs…"
+            disabled
+          />
+          <Button size="standard" variant="secondary" disabled aria-label="Download CSV">
+            CSV
+          </Button>
           <Menu label="More cost actions" disabled items={[]} />
         </div>
       </WorkspaceActions>
       <WorkspaceBrowseToolbar>
         <div className="control-tabs" aria-hidden="true" {...{ inert: "" }}>
           {tasks.map((option) => (
-            <button key={option.value} type="button" className="control-tab" tabIndex={-1}
-              aria-selected={option.value === "ledger"}>{option.label}</button>
+            <button
+              key={option.value}
+              type="button"
+              className="control-tab"
+              tabIndex={-1}
+              aria-selected={option.value === "ledger"}
+            >
+              {option.label}
+            </button>
           ))}
         </div>
       </WorkspaceBrowseToolbar>
@@ -128,9 +125,7 @@ export function CostWorkspaceChrome({
   const shared = useWorkspaceActionsAvailable();
   const periodReasonId = useId();
   const phone = useMediaQuery("(max-width: 619px)");
-  const tabletHint = useMediaQuery(
-    "(min-width: 620px) and (max-width: 1023px)",
-  );
+  const tabletHint = useMediaQuery("(min-width: 620px) and (max-width: 1023px)");
   const fieldHint = phone || tabletHint;
   const origin = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -141,10 +136,7 @@ export function CostWorkspaceChrome({
       const height = chrome.getBoundingClientRect().height;
       const short = innerHeight < 540 || height > innerHeight * 0.45;
       workspace.style.setProperty("--costs-chrome-height", `${height}px`);
-      workspace.style.setProperty(
-        "--costs-sticky-offset",
-        short ? "0px" : `${height}px`,
-      );
+      workspace.style.setProperty("--costs-sticky-offset", short ? "0px" : `${height}px`);
       workspace.toggleAttribute("data-costs-short", short);
     };
     measure();
@@ -168,27 +160,17 @@ export function CostWorkspaceChrome({
     action();
   };
   const actions = (
-    <div
-      className="cost-ledger-header-actions"
-      data-month-locked={pendingCount > 0 || undefined}
-    >
+    <div className="cost-ledger-header-actions" data-month-locked={pendingCount > 0 || undefined}>
       <div className="cost-ledger-month-controls">
         <select
           className="field-control field-size-compact"
           aria-label="Ledger month"
           disabled={busy || periodDisabled}
           aria-disabled={pendingCount > 0}
-          aria-describedby={
-            pendingCount
-              ? fieldHint
-                ? `${periodReasonId}-phone`
-                : periodReasonId
-              : undefined
-          }
+          aria-describedby={pendingCount ? (fieldHint ? `${periodReasonId}-phone` : periodReasonId) : undefined}
           value={view.period}
           onChange={(event) => {
-            if (pendingCount === 0 && !periodDisabled)
-              onPeriod(event.target.value);
+            if (pendingCount === 0 && !periodDisabled) onPeriod(event.target.value);
           }}
         >
           {periods.map((period) => (
@@ -199,8 +181,7 @@ export function CostWorkspaceChrome({
         </select>
         {pendingCount && fieldHint ? (
           <p id={`${periodReasonId}-phone`} className="cost-ledger-month-hint">
-            Save or discard {pendingCount} change{pendingCount === 1 ? "" : "s"}{" "}
-            to switch months.
+            Save or discard {pendingCount} change{pendingCount === 1 ? "" : "s"} to switch months.
           </p>
         ) : null}
       </div>
@@ -220,8 +201,7 @@ export function CostWorkspaceChrome({
         items={[
           {
             key: "month",
-            label:
-              view.periodStatus === "open" ? "Close month" : "Reopen month",
+            label: view.periodStatus === "open" ? "Close month" : "Reopen month",
             hidden: !view.canEdit,
             onSelect: onMonthAction,
           },
@@ -246,21 +226,11 @@ export function CostWorkspaceChrome({
             >
               <Icon name="download" /> Download CSV
             </Button>
-            <Button
-              size="standard"
-              variant="menu"
-              disabled={busy}
-              onClick={() => phoneAction(onReload)}
-            >
+            <Button size="standard" variant="menu" disabled={busy} onClick={() => phoneAction(onReload)}>
               <Icon name="refresh" /> Reload saved costs
             </Button>
             {view.canEdit ? (
-              <Button
-                size="standard"
-                variant="menu"
-                disabled={busy}
-                onClick={() => phoneAction(onMonthAction)}
-              >
+              <Button size="standard" variant="menu" disabled={busy} onClick={() => phoneAction(onMonthAction)}>
                 <Icon name={view.periodStatus === "open" ? "lock" : "undo"} />
                 {view.periodStatus === "open" ? "Close month" : "Reopen month"}
               </Button>
@@ -283,9 +253,7 @@ export function CostWorkspaceChrome({
               <span className="cost-ledger-pending-copy">
                 {" "}
                 ·{" "}
-                {pendingCount
-                  ? `${pendingCount} pending change${pendingCount === 1 ? "" : "s"}`
-                  : "No unsaved changes"}
+                {pendingCount ? `${pendingCount} pending change${pendingCount === 1 ? "" : "s"}` : "No unsaved changes"}
                 {pendingCount && !fieldHint ? " · save or discard first" : ""}
               </span>
             </>
@@ -310,13 +278,7 @@ export function CostWorkspaceChrome({
   );
 }
 
-export function CostLedgerGuard({
-  dirty,
-  busy,
-}: {
-  dirty: boolean;
-  busy: boolean;
-}) {
+export function CostLedgerGuard({ dirty, busy }: { dirty: boolean; busy: boolean }) {
   const current = useRef({ dirty, busy });
   current.current = { dirty, busy };
   const hasUnsavedWork = useCallback(() => current.current.dirty, []);
@@ -337,19 +299,13 @@ export function CostLedgerGuard({
 function CostRouteBlocker({ dirty, busy }: { dirty: boolean; busy: boolean }) {
   const current = useRef({ dirty, busy });
   current.current = { dirty, busy };
-  const shouldBlock = useCallback(
-    () => current.current.dirty || current.current.busy,
-    [],
-  );
+  const shouldBlock = useCallback(() => current.current.dirty || current.current.busy, []);
   const blocker = useBlocker(shouldBlock);
   useEffect(() => {
     if (blocker.state === "blocked" && !dirty && !busy) blocker.proceed();
   }, [blocker, dirty, busy]);
   return blocker.state === "blocked" && !busy && dirty ? (
-    <LeaveGuardDialog
-      onCancel={() => blocker.reset()}
-      onConfirm={() => blocker.proceed()}
-    />
+    <LeaveGuardDialog onCancel={() => blocker.reset()} onConfirm={() => blocker.proceed()} />
   ) : null;
 }
 
@@ -362,26 +318,15 @@ export function CostHistory({
   busy?: boolean;
   onPeriod: (period: string) => void;
 }) {
-  const closed = view.periods
-    .filter((period) => period.status === "closed")
-    .sort((a, b) => b.id.localeCompare(a.id));
+  const closed = view.periods.filter((period) => period.status === "closed").sort((a, b) => b.id.localeCompare(a.id));
   return (
     <section aria-label="Cost history" className="cost-ledger-task-body">
       <h2 tabIndex={-1}>History</h2>
-      <p>
-        Closed periods and monthly totals observed by the weekly refresh.
-        Snapshots are not weekly spend.
-      </p>
+      <p>Closed periods and monthly totals observed by the weekly refresh. Snapshots are not weekly spend.</p>
       <div className="cost-ledger-history-periods">
         {closed.length ? (
           closed.map((period) => (
-            <Button
-              key={period.id}
-              variant="ghost"
-              size="standard"
-              disabled={busy}
-              onClick={() => onPeriod(period.id)}
-            >
+            <Button key={period.id} variant="ghost" size="standard" disabled={busy} onClick={() => onPeriod(period.id)}>
               {monthName(period.id)} · closed
             </Button>
           ))
@@ -409,10 +354,7 @@ export function CostHistory({
                   }).format(new Date(row.takenAt))}
                 </td>
                 <td data-label="Month">{monthName(row.period)}</td>
-                <td
-                  data-label="Known monthly total"
-                  className="cost-ledger-number"
-                >
+                <td data-label="Known monthly total" className="cost-ledger-number">
                   {money(row.monthlyCents)}
                 </td>
                 <td data-label="Blank lines">{row.blankLineCount}</td>
@@ -494,26 +436,15 @@ export function CostReferencePanel({
   const [selection, setSelection] = useState<string | null>(null);
   const row = view.comparisons.find((item) => item.id === selection);
   const draft = row && drafts[row.id];
-  const errorRow = view.comparisons.find(
-    (item) => item.id === errorReferenceId,
-  );
-  const errorInDetails =
-    !!row && (errorReferenceId === undefined || row.id === errorReferenceId);
-  const errorTitle =
-    errorHeading ??
-    (errorRow
-      ? `${errorRow.product} needs attention`
-      : "Costs could not be saved");
+  const errorRow = view.comparisons.find((item) => item.id === errorReferenceId);
+  const errorInDetails = !!row && (errorReferenceId === undefined || row.id === errorReferenceId);
+  const errorTitle = errorHeading ?? (errorRow ? `${errorRow.product} needs attention` : "Costs could not be saved");
   return (
     <div className="cost-ledger-layout">
       <section className="cost-ledger-main cost-ledger-task-body">
         {notice && !row ? notice : null}
         {error && !errorInDetails ? (
-          <InlineMessage
-            tone="error"
-            className={onRetryLoad ? "cost-ledger-load-error" : undefined}
-            title={errorTitle}
-          >
+          <InlineMessage tone="error" className={onRetryLoad ? "cost-ledger-load-error" : undefined} title={errorTitle}>
             <p>{error}</p>
             {onRetryLoad ? (
               <Button disabled={retryBusy} onClick={onRetryLoad}>
@@ -525,10 +456,7 @@ export function CostReferencePanel({
         <h2 ref={taskHeading} tabIndex={-1}>
           Price references
         </h2>
-        <p>
-          Dated research, excluded from operating totals. No vendor tier is
-          assigned to NJ PBS.
-        </p>
+        <p>Dated research, excluded from operating totals. No vendor tier is assigned to NJ PBS.</p>
         <table className="cost-ledger-lines-table cost-ledger-reference-table">
           <thead>
             <tr>
@@ -554,11 +482,7 @@ export function CostReferencePanel({
                   </button>
                   <small>{item.vendor}</small>
                 </td>
-                <td>
-                  {item.status === "quote-required"
-                    ? "Quote required"
-                    : item.priceLabel}
-                </td>
+                <td>{item.status === "quote-required" ? "Quote required" : item.priceLabel}</td>
                 <td>
                   <a href={item.sourceUrl} target="_blank" rel="noreferrer">
                     Source
@@ -589,11 +513,7 @@ export function CostReferencePanel({
       >
         {notice && row ? notice : null}
         {error && errorInDetails ? (
-          <InlineMessage
-            tone="error"
-            className={onRetryLoad ? "cost-ledger-load-error" : undefined}
-            title={errorTitle}
-          >
+          <InlineMessage tone="error" className={onRetryLoad ? "cost-ledger-load-error" : undefined} title={errorTitle}>
             <p>{error}</p>
             {onRetryLoad ? (
               <Button disabled={retryBusy} onClick={onRetryLoad}>
@@ -611,11 +531,7 @@ export function CostReferencePanel({
                 <dl className="cost-ledger-facts">
                   <div>
                     <dt>Recorded price</dt>
-                    <dd>
-                      {row.status === "quote-required"
-                        ? "Quote required"
-                        : row.priceLabel}
-                    </dd>
+                    <dd>{row.status === "quote-required" ? "Quote required" : row.priceLabel}</dd>
                   </div>
                   <div>
                     <dt>Status</dt>
@@ -623,19 +539,11 @@ export function CostReferencePanel({
                   </div>
                   <div>
                     <dt>Monthly reference</dt>
-                    <dd>
-                      {row.status === "quote-required"
-                        ? "Quote required"
-                        : money(row.monthlyCents)}
-                    </dd>
+                    <dd>{row.status === "quote-required" ? "Quote required" : money(row.monthlyCents)}</dd>
                   </div>
                   <div>
                     <dt>Annual reference</dt>
-                    <dd>
-                      {row.status === "quote-required"
-                        ? "Quote required"
-                        : money(row.annualCents)}
-                    </dd>
+                    <dd>{row.status === "quote-required" ? "Quote required" : money(row.annualCents)}</dd>
                   </div>
                   <div>
                     <dt>Source / read date</dt>
@@ -697,9 +605,7 @@ function ComparisonEditor({
             aria-label={`${row.product} price label`}
             maxLength={200}
             value={draft.priceLabel}
-            onChange={(event) =>
-              onChange({ ...draft, priceLabel: event.target.value })
-            }
+            onChange={(event) => onChange({ ...draft, priceLabel: event.target.value })}
           />
         </label>
         <label>
@@ -721,17 +627,13 @@ function ComparisonEditor({
         </label>
         {(["monthlyAmount", "annualAmount"] as const).map((field) => (
           <label key={field}>
-            {field === "monthlyAmount"
-              ? "Monthly amount ($)"
-              : "Annual amount ($)"}
+            {field === "monthlyAmount" ? "Monthly amount ($)" : "Annual amount ($)"}
             <TextInput
               aria-label={`${row.product} ${field === "monthlyAmount" ? "monthly" : "annual"} amount`}
               disabled={draft.status === "quote-required"}
               inputMode="decimal"
               value={draft[field]}
-              onChange={(event) =>
-                onChange({ ...draft, [field]: event.target.value })
-              }
+              onChange={(event) => onChange({ ...draft, [field]: event.target.value })}
             />
           </label>
         ))}
@@ -741,9 +643,7 @@ function ComparisonEditor({
             aria-label={`${row.product} price range note`}
             maxLength={800}
             value={draft.rangeNote}
-            onChange={(event) =>
-              onChange({ ...draft, rangeNote: event.target.value })
-            }
+            onChange={(event) => onChange({ ...draft, rangeNote: event.target.value })}
           />
         </label>
         <label>
@@ -752,9 +652,7 @@ function ComparisonEditor({
             aria-label={`${row.product} source URL`}
             type="url"
             value={draft.sourceUrl}
-            onChange={(event) =>
-              onChange({ ...draft, sourceUrl: event.target.value })
-            }
+            onChange={(event) => onChange({ ...draft, sourceUrl: event.target.value })}
           />
         </label>
         <label>
@@ -763,9 +661,7 @@ function ComparisonEditor({
             aria-label={`${row.product} source read date`}
             type="date"
             value={draft.sourceReadOn}
-            onChange={(event) =>
-              onChange({ ...draft, sourceReadOn: event.target.value })
-            }
+            onChange={(event) => onChange({ ...draft, sourceReadOn: event.target.value })}
           />
         </label>
         <label>
@@ -774,9 +670,7 @@ function ComparisonEditor({
             aria-label={`${row.product} comparison notes`}
             maxLength={500}
             value={draft.notes}
-            onChange={(event) =>
-              onChange({ ...draft, notes: event.target.value })
-            }
+            onChange={(event) => onChange({ ...draft, notes: event.target.value })}
           />
         </label>
         <AsyncActionButton
@@ -849,14 +743,8 @@ export function CostHardwarePanel({
   const draft = drafts.find((item) => item.id === selection);
   const parsed = draft && parse(draft);
   const conflictReason = error
-    ?.replace(
-      / Reload and reconcile before saving; your drafts are (?:unchanged|retained)\.$/,
-      "",
-    )
-    .replace(
-      "changed while your draft was pending.",
-      "changed in the saved ledger.",
-    )
+    ?.replace(/ Reload and reconcile before saving; your drafts are (?:unchanged|retained)\.$/, "")
+    .replace("changed while your draft was pending.", "changed in the saved ledger.")
     .replace(/[.!?]+$/, "");
   const errorNotice = error ? (
     <InlineMessage
@@ -898,9 +786,8 @@ export function CostHardwarePanel({
           Hardware
         </h2>
         <p>
-          Saved assumptions, separate from period overrides. A purchase cost
-          requires a positive life. Optional groups can stay blank; complete
-          groups can stand alone.
+          Saved assumptions, separate from period overrides. A purchase cost requires a positive life. Optional groups
+          can stay blank; complete groups can stand alone.
         </p>
         <table className="cost-ledger-lines-table cost-ledger-fleet-table">
           <thead>
@@ -928,18 +815,14 @@ export function CostHardwarePanel({
                     {item.label}
                   </button>
                 </td>
-                <td className="cost-ledger-number">
-                  {money(hardwareMonthlyCents(item))}
-                </td>
+                <td className="cost-ledger-number">{money(hardwareMonthlyCents(item))}</td>
                 <td>
                   <small>
-                    Purchase {money(item.purchaseCents)} /{" "}
-                    {item.lifeMonths ?? "Blank"} months
+                    Purchase {money(item.purchaseCents)} / {item.lifeMonths ?? "Blank"} months
                   </small>
                   <small>
-                    Power {item.watts ?? "Blank"} W ·{" "}
-                    {item.hoursPerMonth ?? "Blank"} h ·{" "}
-                    {item.centsPerKwh ?? "Blank"} ¢/kWh
+                    Power {item.watts ?? "Blank"} W · {item.hoursPerMonth ?? "Blank"} h · {item.centsPerKwh ?? "Blank"}{" "}
+                    ¢/kWh
                   </small>
                   <small>Internet {money(item.internetShareCents)}</small>
                 </td>
@@ -957,9 +840,7 @@ export function CostHardwarePanel({
             ))}
           </tbody>
         </table>
-        {!view.hardware.machines.length ? (
-          <p>Set up the ledger before editing hardware assumptions.</p>
-        ) : null}
+        {!view.hardware.machines.length ? <p>Set up the ledger before editing hardware assumptions.</p> : null}
       </section>
       <TaskDetails
         heading={row?.label ?? "Hardware"}
@@ -974,15 +855,13 @@ export function CostHardwarePanel({
         {row && draft ? (
           <>
             <p>
-              Saved calculation: {money(hardwareMonthlyCents(row))}. A manual
-              period override still wins; closed-month amounts stay frozen.
+              Saved calculation: {money(hardwareMonthlyCents(row))}. A manual period override still wins; closed-month
+              amounts stay frozen.
             </p>
             <p>
               Local calculation:{" "}
-              {parsed && !validateHardwareMachine(parsed)
-                ? money(hardwareMonthlyCents(parsed))
-                : "Invalid inputs"}
-              . Local drafts do not change saved totals.
+              {parsed && !validateHardwareMachine(parsed) ? money(hardwareMonthlyCents(parsed)) : "Invalid inputs"}.
+              Local drafts do not change saved totals.
             </p>
             {view.canEdit ? (
               <form
@@ -992,10 +871,7 @@ export function CostHardwarePanel({
                   onSave();
                 }}
               >
-                <fieldset
-                  disabled={busy}
-                  className="cost-ledger-comparison-edit"
-                >
+                <fieldset disabled={busy} className="cost-ledger-comparison-edit">
                   {groups.map((group) => (
                     <fieldset key={group.label}>
                       <legend>{group.label}</legend>
@@ -1004,12 +880,7 @@ export function CostHardwarePanel({
                           {label}
                           <TextInput
                             aria-label={`${row.label} ${field === "purchaseCost" ? "purchase cost" : field === "lifeMonths" ? "life months" : field === "hoursPerMonth" ? "hours per month" : field === "centsPerKwh" ? "cents per kWh" : field === "internetShare" ? "internet share" : "watts"}`}
-                            inputMode={
-                              field === "purchaseCost" ||
-                              field === "internetShare"
-                                ? "decimal"
-                                : "numeric"
-                            }
+                            inputMode={field === "purchaseCost" || field === "internetShare" ? "decimal" : "numeric"}
                             value={draft[field]}
                             onChange={(event) =>
                               onChange({
@@ -1023,9 +894,8 @@ export function CostHardwarePanel({
                     </fieldset>
                   ))}
                   <p>
-                    Purchase ÷ life; watts × hours × cents/kWh ÷ 1,000; plus
-                    internet. Hours: 0–744. All blank stays blank; an entered
-                    zero is valid. Saving sends the complete five-machine set.
+                    Purchase ÷ life; watts × hours × cents/kWh ÷ 1,000; plus internet. Hours: 0–744. All blank stays
+                    blank; an entered zero is valid. Saving sends the complete five-machine set.
                   </p>
                   <AsyncActionButton
                     size="standard"

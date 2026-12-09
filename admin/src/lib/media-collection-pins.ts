@@ -8,7 +8,7 @@ export interface MediaCollectionPins {
 
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : null;
 }
 
@@ -17,8 +17,7 @@ export function parseMediaCollectionPins(value: unknown): MediaCollectionPins {
   if (candidate?.version !== MEDIA_COLLECTION_PINS_VERSION || !Array.isArray(candidate.ids)) {
     return { version: MEDIA_COLLECTION_PINS_VERSION, ids: [] };
   }
-  const ids = candidate.ids.filter((id): id is string =>
-    typeof id === "string" && /^[a-f0-9]{64}$/.test(id));
+  const ids = candidate.ids.filter((id): id is string => typeof id === "string" && /^[a-f0-9]{64}$/.test(id));
   return {
     version: MEDIA_COLLECTION_PINS_VERSION,
     ids: [...new Set(ids)].slice(0, MAX_MEDIA_COLLECTION_PINS),
@@ -34,7 +33,7 @@ export function setMediaCollectionPinned(
   collectionId: string,
   pinned: boolean,
 ): MediaCollectionPins {
-  const ids = current.ids.filter(id => id !== collectionId);
+  const ids = current.ids.filter((id) => id !== collectionId);
   if (pinned) ids.unshift(collectionId);
   return {
     version: MEDIA_COLLECTION_PINS_VERSION,

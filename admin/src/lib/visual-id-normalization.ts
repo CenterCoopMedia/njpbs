@@ -47,9 +47,7 @@ export interface NormalizeGeneratedIdsResult {
  * authored itself are left alone: they are already stable and a finding should be able to
  * cite them.
  */
-export function normalizeGeneratedIds(
-  root: ParentNode,
-): NormalizeGeneratedIdsResult {
+export function normalizeGeneratedIds(root: ParentNode): NormalizeGeneratedIdsResult {
   const mapping: Record<string, string> = {};
   let next = 0;
 
@@ -75,9 +73,7 @@ export function normalizeGeneratedIds(
       if (!value) continue;
       const tokens = value.split(/\s+/).filter(Boolean);
       if (!tokens.some(isGeneratedId)) continue;
-      const rewritten = tokens
-        .map((token) => (isGeneratedId(token) ? stableId(token) : token))
-        .join(" ");
+      const rewritten = tokens.map((token) => (isGeneratedId(token) ? stableId(token) : token)).join(" ");
       element.setAttribute(attribute, rewritten);
     }
   }

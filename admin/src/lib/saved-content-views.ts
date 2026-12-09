@@ -1,9 +1,4 @@
-import {
-  encodeContentQuery,
-  parseContentQuery,
-  resetPage,
-  type ContentQuery,
-} from "./content-query";
+import { encodeContentQuery, parseContentQuery, resetPage, type ContentQuery } from "./content-query";
 
 export const MAX_SAVED_CONTENT_VIEWS = 20;
 export const MAX_SAVED_CONTENT_VIEW_NAME_LENGTH = 60;
@@ -15,9 +10,7 @@ export interface SavedContentView {
   query: string;
 }
 
-export type SavedContentViewMutation =
-  | { type: "add"; view: SavedContentView }
-  | { type: "delete"; id: string };
+export type SavedContentViewMutation = { type: "add"; view: SavedContentView } | { type: "delete"; id: string };
 
 // These messages are safe to show to the signed-in editor. Keeping a distinct error type lets
 // the Firestore wrapper preserve validation refusals while still replacing backend/network
@@ -38,11 +31,7 @@ function canonicalQuery(value: string | ContentQuery): string {
   return encodeContentQuery(resetPage(query));
 }
 
-export function createSavedContentView(
-  id: string,
-  name: string,
-  query: string | ContentQuery,
-): SavedContentView {
+export function createSavedContentView(id: string, name: string, query: string | ContentQuery): SavedContentView {
   if (!validId(id)) throw new SavedContentViewValidationError("Saved view id is invalid");
   const normalizedName = name.trim();
   if (normalizedName === "") {
@@ -69,12 +58,7 @@ export function parseSavedContentViews(value: unknown): SavedContentView[] {
       continue;
     }
     const { id, name, query } = candidate as Record<string, unknown>;
-    if (
-      typeof id !== "string" ||
-      typeof name !== "string" ||
-      typeof query !== "string" ||
-      ids.has(id)
-    ) {
+    if (typeof id !== "string" || typeof name !== "string" || typeof query !== "string" || ids.has(id)) {
       continue;
     }
     try {
@@ -103,32 +87,20 @@ export function applySavedContentViewMutation(
     return views.filter((view) => view.id !== mutation.id);
   }
 
-  const view = createSavedContentView(
-    mutation.view.id,
-    mutation.view.name,
-    mutation.view.query,
-  );
+  const view = createSavedContentView(mutation.view.id, mutation.view.name, mutation.view.query);
   if (views.some((candidate) => candidate.id === view.id)) {
     throw new SavedContentViewValidationError("A saved view with this id already exists");
   }
   if (views.length >= MAX_SAVED_CONTENT_VIEWS) {
-    throw new SavedContentViewValidationError(
-      `You can save up to ${MAX_SAVED_CONTENT_VIEWS} views.`,
-    );
+    throw new SavedContentViewValidationError(`You can save up to ${MAX_SAVED_CONTENT_VIEWS} views.`);
   }
-  const matchingName = views.find(
-    (candidate) => candidate.name.toLocaleLowerCase() === view.name.toLocaleLowerCase(),
-  );
+  const matchingName = views.find((candidate) => candidate.name.toLocaleLowerCase() === view.name.toLocaleLowerCase());
   if (matchingName) {
-    throw new SavedContentViewValidationError(
-      `A saved view named “${matchingName.name}” already exists.`,
-    );
+    throw new SavedContentViewValidationError(`A saved view named “${matchingName.name}” already exists.`);
   }
   const matchingQuery = views.find((candidate) => candidate.query === view.query);
   if (matchingQuery) {
-    throw new SavedContentViewValidationError(
-      `These filters are already saved as “${matchingQuery.name}”.`,
-    );
+    throw new SavedContentViewValidationError(`These filters are already saved as “${matchingQuery.name}”.`);
   }
   return [...views, view];
 }

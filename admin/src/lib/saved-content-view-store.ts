@@ -40,9 +40,7 @@ export async function mutateContentLibraryViews(
       if (!snapshot.exists()) {
         throw new Error("Staff profile is unavailable");
       }
-      const current = savedViewValue(
-        snapshot.data() as Record<string, unknown>,
-      );
+      const current = savedViewValue(snapshot.data() as Record<string, unknown>);
       const next = applySavedContentViewMutation(current, mutation);
       // A field-scoped merge cannot replace identity, role, grants, or unrelated
       // preferences. Reading inside the transaction and applying one intent

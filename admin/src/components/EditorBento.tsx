@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RetainedEditorHost } from "./RetainedEditorHost";
 import { EditorOverlayOwner, useOverlayOwner } from "./EditorOverlayOwner";
@@ -25,10 +17,7 @@ import {
   type BentoPanelState,
   type BentoZone,
 } from "../lib/editor-bento-layout";
-import {
-  createLocalBentoStore,
-  type BentoLayoutStore,
-} from "../lib/editor-bento-store";
+import { createLocalBentoStore, type BentoLayoutStore } from "../lib/editor-bento-store";
 
 import { EDITOR_BENTO_RESET_LAYOUT_EVENT } from "../lib/editor-bento-events";
 import { EDITOR_BENTO_PREFERENCES_EVENT } from "../lib/layout-preferences";
@@ -78,15 +67,7 @@ const ZONE_TARGET_PHRASE: Record<BentoZone, string> = {
   side: "the side panel",
 };
 
-const TEXT_DROP_INPUT_TYPES = new Set([
-  "email",
-  "number",
-  "password",
-  "search",
-  "tel",
-  "text",
-  "url",
-]);
+const TEXT_DROP_INPUT_TYPES = new Set(["email", "number", "password", "search", "tel", "text", "url"]);
 
 let sharedStore: BentoLayoutStore | null = null;
 function resolveSharedStore(): BentoLayoutStore {
@@ -121,11 +102,7 @@ function moveBodyHost(parent: HTMLElement, host: HTMLElement) {
   // append: React state and the same DOM nodes still survive there, although browser-owned state
   // can reset during the reparent.
   const atomicParent = parent as AtomicMoveElement;
-  if (
-    atomicParent.isConnected &&
-    host.isConnected &&
-    typeof atomicParent.moveBefore === "function"
-  ) {
+  if (atomicParent.isConnected && host.isConnected && typeof atomicParent.moveBefore === "function") {
     atomicParent.moveBefore(host, null);
     return;
   }
@@ -137,14 +114,7 @@ function moveBodyHost(parent: HTMLElement, host: HTMLElement) {
 // within one, and collapse to their header — by pointer drag or by keyboard-reachable controls —
 // and the arrangement persists per browser. The layout logic and persistence are pure modules
 // under lib/; this component is their view and the drag/keyboard surface over them.
-export function EditorBento({
-  storageKey,
-  panels,
-  ariaLabel,
-  revealPanel,
-  documentOutline,
-  store,
-}: EditorBentoProps) {
+export function EditorBento({ storageKey, panels, ariaLabel, revealPanel, documentOutline, store }: EditorBentoProps) {
   const view = useEditorWorkspaceView();
   const inheritedOverlayOwner = useOverlayOwner();
   const preferences = useRef<HTMLDialogElement>(null);
@@ -170,9 +140,7 @@ export function EditorBento({
     [panels],
   );
 
-  const [layout, setLayout] = useState<BentoPanelState[]>(() =>
-    activeStore.load(storageKey, defs),
-  );
+  const [layout, setLayout] = useState<BentoPanelState[]>(() => activeStore.load(storageKey, defs));
   const [announcement, setAnnouncement] = useState("");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{
@@ -255,7 +223,8 @@ export function EditorBento({
 
     const showPreferences = (event: Event) => {
       if (!view?.kind) return;
-      preferencesTrigger.current = (event as CustomEvent<HTMLElement>).detail ?? document.activeElement as HTMLElement;
+      preferencesTrigger.current =
+        (event as CustomEvent<HTMLElement>).detail ?? (document.activeElement as HTMLElement);
       preferences.current?.showModal();
     };
     editor.addEventListener(EDITOR_BENTO_PREFERENCES_EVENT, showPreferences);
@@ -291,11 +260,7 @@ export function EditorBento({
     return host;
   }
 
-  function positionPhrase(
-    next: BentoPanelState[],
-    id: string,
-    zone: BentoZone,
-  ): string {
+  function positionPhrase(next: BentoPanelState[], id: string, zone: BentoZone): string {
     const inZone = panelsInZone(next, zone);
     const index = inZone.findIndex((panel) => panel.id === id);
     return `position ${index + 1} of ${inZone.length}`;
@@ -305,10 +270,7 @@ export function EditorBento({
     const panel = panelsById.get(id);
     if (!panel || !isPanelAllowedInZone(panel, target)) return;
     const next = movePanel(layout, defs, id, target);
-    commit(
-      next,
-      `${panel.title} moved to ${ZONE_TARGET_PHRASE[target]}, ${positionPhrase(next, id, target)}.`,
-    );
+    commit(next, `${panel.title} moved to ${ZONE_TARGET_PHRASE[target]}, ${positionPhrase(next, id, target)}.`);
     // The card shell is recreated in the other zone; keep keyboard focus on its handle.
     setFocusRequest({ id, grip: true });
   }
@@ -319,10 +281,7 @@ export function EditorBento({
     if (!entry) return;
     const next = reorderPanel(layout, defs, id, direction);
     if (placementSignature(next) === placementSignature(layout)) return;
-    commit(
-      next,
-      `${title} moved ${direction === -1 ? "up" : "down"}, ${positionPhrase(next, id, entry.zone)}.`,
-    );
+    commit(next, `${title} moved ${direction === -1 ? "up" : "down"}, ${positionPhrase(next, id, entry.zone)}.`);
     setFocusRequest({ id, grip: true });
   }
 
@@ -353,8 +312,7 @@ export function EditorBento({
     .map((entry) => panelsById.get(entry.id))
     .filter((panel): panel is BentoPanel => Boolean(panel?.outlineLabel));
   const settingsPanel =
-    panelsInZone(layout, "side")[0] ??
-    layout.find((entry) => panelsById.get(entry.id)?.defaultZone === "side");
+    panelsInZone(layout, "side")[0] ?? layout.find((entry) => panelsById.get(entry.id)?.defaultZone === "side");
 
   useEffect(() => {
     if (!revealPanel) return;
@@ -390,18 +348,12 @@ export function EditorBento({
     // the editor away.
     const target = event.target;
     const editableControl =
-      target instanceof Element &&
-      target.closest(
-        'input, textarea, [contenteditable]:not([contenteditable="false"])',
-      );
+      target instanceof Element && target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])');
     const editableTarget =
       editableControl instanceof HTMLTextAreaElement ||
       (editableControl instanceof HTMLElement &&
-        editableControl.matches(
-          '[contenteditable]:not([contenteditable="false"])',
-        )) ||
-      (editableControl instanceof HTMLInputElement &&
-        TEXT_DROP_INPUT_TYPES.has(editableControl.type));
+        editableControl.matches('[contenteditable]:not([contenteditable="false"])')) ||
+      (editableControl instanceof HTMLInputElement && TEXT_DROP_INPUT_TYPES.has(editableControl.type));
     return Boolean(draggingId) || !editableTarget;
   }
 
@@ -433,9 +385,7 @@ export function EditorBento({
       return;
     }
     const after = dropHint?.id === targetId ? dropHint.after : false;
-    const zonePanels = panelsInZone(layout, target.zone).filter(
-      (panel) => panel.id !== draggingId,
-    );
+    const zonePanels = panelsInZone(layout, target.zone).filter((panel) => panel.id !== draggingId);
     let index = zonePanels.findIndex((panel) => panel.id === targetId);
     if (index < 0) index = zonePanels.length;
     if (after) index += 1;
@@ -451,9 +401,7 @@ export function EditorBento({
     if (!shouldHandleSurfaceEvent(event)) return;
     event.preventDefault();
     if (!draggingId) return;
-    event.dataTransfer.dropEffect = canPlaceInZone(draggingId, zone)
-      ? "move"
-      : "none";
+    event.dataTransfer.dropEffect = canPlaceInZone(draggingId, zone) ? "move" : "none";
   }
 
   function dropAtZoneEnd(zone: BentoZone) {
@@ -463,14 +411,9 @@ export function EditorBento({
       onDragEnd();
       return;
     }
-    const zonePanels = panelsInZone(layout, zone).filter(
-      (panel) => panel.id !== draggingId,
-    );
+    const zonePanels = panelsInZone(layout, zone).filter((panel) => panel.id !== draggingId);
     const next = movePanel(layout, defs, draggingId, zone, zonePanels.length);
-    commit(
-      next,
-      `${dragged.title} moved to ${ZONE_TARGET_PHRASE[zone]}, ${positionPhrase(next, draggingId, zone)}.`,
-    );
+    commit(next, `${dragged.title} moved to ${ZONE_TARGET_PHRASE[zone]}, ${positionPhrase(next, draggingId, zone)}.`);
     onDragEnd();
   }
 
@@ -488,8 +431,8 @@ export function EditorBento({
         {announcement}
       </p>
       <p className="sr-only" id={`${instanceId}-move-help`}>
-        Drag to move this section. With the handle focused, use Up or Down to reorder,
-        Left to move to the main area, or Right to move to the side panel.
+        Drag to move this section. With the handle focused, use Up or Down to reorder, Left to move to the main area, or
+        Right to move to the side panel.
       </p>
       {documentOutline && !view?.kind ? (
         <nav className="editor-document-outline" aria-label="Document sections">
@@ -525,191 +468,235 @@ export function EditorBento({
       {BENTO_ZONES.map((zone) => {
         const zonePanels = panelsInZone(layout, zone);
         return (
-          <RetainedEditorHost key={zone} target={view?.kind && zone === "side" ? view.documentTarget : null} overlayOwner={view?.kind && !view.phone ? null : undefined}>
-          <section
-            className="editor-bento-zone"
-            data-zone={zone}
-            data-empty={zonePanels.length === 0}
-            aria-label={ZONE_LABEL[zone]}
-            onDragOver={(event) => onZoneDragOver(event, zone)}
-            onDrop={(event) => {
-              if (!shouldHandleSurfaceEvent(event)) return;
-              event.preventDefault();
-              dropAtZoneEnd(zone);
-            }}
+          <RetainedEditorHost
+            key={zone}
+            target={view?.kind && zone === "side" ? view.documentTarget : null}
+            overlayOwner={view?.kind && !view.phone ? null : undefined}
           >
-            {documentOutline && zone === "side" ? (
-              <h2 className="editor-bento-zone-title">
-                {documentOutline.settingsLabel}
-              </h2>
-            ) : null}
-            {zonePanels.map((state) => {
-              const panel = panelsById.get(state.id);
-              if (!panel) return null;
-              const canCollapse = panel.collapsible !== false && !panel.presentation;
-              const collapsed = canCollapse && state.collapsed;
-              const titleId = `${instanceId}-${state.id}-title`;
-              const bodyId = `${instanceId}-${state.id}-body`;
-              const Heading = panel.presentation ? "h2" : "h3";
-              const movable = BENTO_ZONES.some(candidate => isPanelAllowedInZone(panel, candidate) && (candidate !== zone || zonePanels.length > 1));
-              return (
-                <article
-                  key={state.id}
-                  className="editor-bento-card"
-                  data-panel-id={state.id}
-                  data-presentation={panel.presentation}
-                  data-collapsed={collapsed}
-                  data-dragging={draggingId === state.id}
-                  data-drop={
-                    dropHint?.id === state.id
-                      ? dropHint.after
-                        ? "after"
-                        : "before"
-                      : undefined
-                  }
-                  aria-labelledby={titleId}
-                  onFocusCapture={event => markOutlinePanel(panel, event.target as HTMLElement)}
-                  onDragOver={(event) => onCardDragOver(event, state.id)}
-                  onDrop={(event) => {
-                    if (!shouldHandleSurfaceEvent(event)) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    dropRelativeToCard(state.id);
-                  }}
-                >
-                  <header className="editor-bento-card-header" data-movable={movable}>
-                    {movable ? <button
-                      type="button"
-                      className="editor-bento-grip"
-                      aria-label={`Move section: ${panel.title}`}
-                      aria-describedby={`${instanceId}-move-help`}
-                      aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
-                      title="Drag to move. Use arrow keys when focused."
-                      ref={(element) => {
-                        if (element) gripRefs.current.set(state.id, element);
-                        else gripRefs.current.delete(state.id);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-                        if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-                        event.preventDefault();
-                        if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-                          nudge(state.id, event.key === "ArrowUp" ? -1 : 1);
-                        } else {
-                          const target = event.key === "ArrowLeft" ? "main" : "side";
-                          if (target !== zone) moveToZone(state.id, target);
-                        }
-                      }}
-                      draggable
-                      onDragStart={(event) => onDragStart(event, state.id)}
-                      onDragEnd={onDragEnd}
-                    >
-                      <Icon name="grip" />
-                    </button> : null}
-                    <div className="editor-bento-card-heading">
-                      <Heading className="editor-bento-card-title" id={titleId}>
-                        {!canCollapse ? <span>{panel.title}</span> : <Button
-                          variant="ghost"
+            <section
+              className="editor-bento-zone"
+              data-zone={zone}
+              data-empty={zonePanels.length === 0}
+              aria-label={ZONE_LABEL[zone]}
+              onDragOver={(event) => onZoneDragOver(event, zone)}
+              onDrop={(event) => {
+                if (!shouldHandleSurfaceEvent(event)) return;
+                event.preventDefault();
+                dropAtZoneEnd(zone);
+              }}
+            >
+              {documentOutline && zone === "side" ? (
+                <h2 className="editor-bento-zone-title">{documentOutline.settingsLabel}</h2>
+              ) : null}
+              {zonePanels.map((state) => {
+                const panel = panelsById.get(state.id);
+                if (!panel) return null;
+                const canCollapse = panel.collapsible !== false && !panel.presentation;
+                const collapsed = canCollapse && state.collapsed;
+                const titleId = `${instanceId}-${state.id}-title`;
+                const bodyId = `${instanceId}-${state.id}-body`;
+                const Heading = panel.presentation ? "h2" : "h3";
+                const movable = BENTO_ZONES.some(
+                  (candidate) =>
+                    isPanelAllowedInZone(panel, candidate) && (candidate !== zone || zonePanels.length > 1),
+                );
+                return (
+                  <article
+                    key={state.id}
+                    className="editor-bento-card"
+                    data-panel-id={state.id}
+                    data-presentation={panel.presentation}
+                    data-collapsed={collapsed}
+                    data-dragging={draggingId === state.id}
+                    data-drop={dropHint?.id === state.id ? (dropHint.after ? "after" : "before") : undefined}
+                    aria-labelledby={titleId}
+                    onFocusCapture={(event) => markOutlinePanel(panel, event.target as HTMLElement)}
+                    onDragOver={(event) => onCardDragOver(event, state.id)}
+                    onDrop={(event) => {
+                      if (!shouldHandleSurfaceEvent(event)) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      dropRelativeToCard(state.id);
+                    }}
+                  >
+                    <header className="editor-bento-card-header" data-movable={movable}>
+                      {movable ? (
+                        <button
                           type="button"
-                          className="editor-bento-collapse"
-                          aria-label={panel.toggleLabel}
+                          className="editor-bento-grip"
+                          aria-label={`Move section: ${panel.title}`}
+                          aria-describedby={`${instanceId}-move-help`}
+                          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+                          title="Drag to move. Use arrow keys when focused."
                           ref={(element) => {
-                            if (element)
-                              collapseRefs.current.set(state.id, element);
-                            else collapseRefs.current.delete(state.id);
+                            if (element) gripRefs.current.set(state.id, element);
+                            else gripRefs.current.delete(state.id);
                           }}
-                          aria-expanded={!collapsed}
-                          aria-controls={bodyId}
-                          onClick={() => toggleCollapsed(state.id)}
+                          onKeyDown={(event) => {
+                            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                            if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+                            event.preventDefault();
+                            if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                              nudge(state.id, event.key === "ArrowUp" ? -1 : 1);
+                            } else {
+                              const target = event.key === "ArrowLeft" ? "main" : "side";
+                              if (target !== zone) moveToZone(state.id, target);
+                            }
+                          }}
+                          draggable
+                          onDragStart={(event) => onDragStart(event, state.id)}
+                          onDragEnd={onDragEnd}
                         >
-                          <Icon
-                            name="chevron-down"
-                            className="editor-bento-chevron"
-                          />
-                          <span>{panel.title}</span>
-                        </Button>}
-                      </Heading>
-                      {panel.subtitle && !collapsed ? (
-                        <p className="editor-bento-card-subtitle">
-                          {panel.subtitle}
-                        </p>
+                          <Icon name="grip" />
+                        </button>
                       ) : null}
-                    </div>
-                    {panel.aside && !collapsed ? (
-                      <div className="editor-bento-card-aside">
-                        {panel.aside}
+                      <div className="editor-bento-card-heading">
+                        <Heading className="editor-bento-card-title" id={titleId}>
+                          {!canCollapse ? (
+                            <span>{panel.title}</span>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              type="button"
+                              className="editor-bento-collapse"
+                              aria-label={panel.toggleLabel}
+                              ref={(element) => {
+                                if (element) collapseRefs.current.set(state.id, element);
+                                else collapseRefs.current.delete(state.id);
+                              }}
+                              aria-expanded={!collapsed}
+                              aria-controls={bodyId}
+                              onClick={() => toggleCollapsed(state.id)}
+                            >
+                              <Icon name="chevron-down" className="editor-bento-chevron" />
+                              <span>{panel.title}</span>
+                            </Button>
+                          )}
+                        </Heading>
+                        {panel.subtitle && !collapsed ? (
+                          <p className="editor-bento-card-subtitle">{panel.subtitle}</p>
+                        ) : null}
                       </div>
-                    ) : null}
-                  </header>
-                  {/* The body stays mounted while collapsed, hidden rather than removed, so a
+                      {panel.aside && !collapsed ? <div className="editor-bento-card-aside">{panel.aside}</div> : null}
+                    </header>
+                    {/* The body stays mounted while collapsed, hidden rather than removed, so a
                       section keeps its state — a built preview link, a focused block, an open
                       palette — across collapse and cross-zone moves instead of resetting to its
                       initial load. A connected staging host lets supporting browsers atomically
                       move it into each new card shell without resetting focus or iframe state. */}
-                  <div
-                    className="editor-bento-card-body"
-                    id={bodyId}
-                    hidden={collapsed}
-                    ref={(element) => {
-                      const host = bodyHost(state.id);
-                      if (element && host.parentElement !== element)
-                        moveBodyHost(element, host);
-                    }}
-                  />
-                </article>
-              );
-            })}
-            {zonePanels.length === 0 ? (
-              <p className="editor-bento-empty" aria-hidden="true">
-                Drop a section here
-              </p>
-            ) : null}
-          </section>
+                    <div
+                      className="editor-bento-card-body"
+                      id={bodyId}
+                      hidden={collapsed}
+                      ref={(element) => {
+                        const host = bodyHost(state.id);
+                        if (element && host.parentElement !== element) moveBodyHost(element, host);
+                      }}
+                    />
+                  </article>
+                );
+              })}
+              {zonePanels.length === 0 ? (
+                <p className="editor-bento-empty" aria-hidden="true">
+                  Drop a section here
+                </p>
+              ) : null}
+            </section>
           </RetainedEditorHost>
         );
       })}
-      <dialog ref={preferences} className="content-picker-dialog editor-workspace-preferences" aria-labelledby={`${instanceId}-preferences-title`}
-        onClose={() => preferencesTrigger.current?.focus({ preventScroll: true })}>
-        <header className="content-picker-head"><h2 id={`${instanceId}-preferences-title`}>Workspace preferences</h2></header>
+      <dialog
+        ref={preferences}
+        className="content-picker-dialog editor-workspace-preferences"
+        aria-labelledby={`${instanceId}-preferences-title`}
+        onClose={() => preferencesTrigger.current?.focus({ preventScroll: true })}
+      >
+        <header className="content-picker-head">
+          <h2 id={`${instanceId}-preferences-title`}>Workspace preferences</h2>
+        </header>
         <div className="content-picker-body">
           <p>These preferences change your workspace, not the document.</p>
-          {layout.map(state => {
+          {layout.map((state) => {
             const panel = panelsById.get(state.id);
             if (!panel) return null;
             const siblings = panelsInZone(layout, state.zone);
-            const index = siblings.findIndex(entry => entry.id === state.id);
-            return <section key={state.id} className="editor-panel-preference" aria-label={panel.title}>
-              <h3>{panel.title}</h3>
-              <div className="button-row">
-                <Button disabled={index === 0} onClick={() => { nudge(state.id, -1); setFocusRequest(null); }}>Move up</Button>
-                <Button disabled={index === siblings.length - 1} onClick={() => { nudge(state.id, 1); setFocusRequest(null); }}>Move down</Button>
-                {BENTO_ZONES.filter(zone => zone !== state.zone && isPanelAllowedInZone(panel, zone)).map(zone =>
-                  <Button key={zone} onClick={() => { moveToZone(state.id, zone); setFocusRequest(null); }}>Move to {ZONE_LABEL[zone].toLowerCase()}</Button>)}
-                {panel.collapsible !== false && !panel.presentation ? <Button aria-pressed={state.collapsed} onClick={() => toggleCollapsed(state.id)}>{state.collapsed ? "Expand" : "Collapse"}</Button> : null}
-              </div>
-            </section>;
+            const index = siblings.findIndex((entry) => entry.id === state.id);
+            return (
+              <section key={state.id} className="editor-panel-preference" aria-label={panel.title}>
+                <h3>{panel.title}</h3>
+                <div className="button-row">
+                  <Button
+                    disabled={index === 0}
+                    onClick={() => {
+                      nudge(state.id, -1);
+                      setFocusRequest(null);
+                    }}
+                  >
+                    Move up
+                  </Button>
+                  <Button
+                    disabled={index === siblings.length - 1}
+                    onClick={() => {
+                      nudge(state.id, 1);
+                      setFocusRequest(null);
+                    }}
+                  >
+                    Move down
+                  </Button>
+                  {BENTO_ZONES.filter((zone) => zone !== state.zone && isPanelAllowedInZone(panel, zone)).map(
+                    (zone) => (
+                      <Button
+                        key={zone}
+                        onClick={() => {
+                          moveToZone(state.id, zone);
+                          setFocusRequest(null);
+                        }}
+                      >
+                        Move to {ZONE_LABEL[zone].toLowerCase()}
+                      </Button>
+                    ),
+                  )}
+                  {panel.collapsible !== false && !panel.presentation ? (
+                    <Button aria-pressed={state.collapsed} onClick={() => toggleCollapsed(state.id)}>
+                      {state.collapsed ? "Expand" : "Collapse"}
+                    </Button>
+                  ) : null}
+                </div>
+              </section>
+            );
           })}
-          <Button onClick={() => editorRef.current?.dispatchEvent(new Event(EDITOR_BENTO_RESET_LAYOUT_EVENT))}>Restore default layout</Button>
+          <Button onClick={() => editorRef.current?.dispatchEvent(new Event(EDITOR_BENTO_RESET_LAYOUT_EVENT))}>
+            Restore default layout
+          </Button>
         </div>
-        <footer className="content-picker-footer"><Button onClick={() => preferences.current?.close()}>Done</Button></footer>
+        <footer className="content-picker-footer">
+          <Button onClick={() => preferences.current?.close()}>Done</Button>
+        </footer>
       </dialog>
       {panels.map((panel) =>
         createPortal(
-          <EditorOverlayOwner.Provider value={view?.kind && layout.find(state => state.id === panel.id)?.zone === "side"
-            ? view.phone ? view.documentTarget?.closest<HTMLDialogElement>("dialog") ?? null : null : inheritedOverlayOwner}>
-          <div
-            className="editor-bento-card-body-content"
-            onFocusCapture={event => markOutlinePanel(panel, event.target as HTMLElement)}
-            onDragOver={(event) => onCardDragOver(event, panel.id)}
-            onDrop={(event) => {
-              if (!shouldHandleSurfaceEvent(event)) return;
-              event.preventDefault();
-              event.stopPropagation();
-              dropRelativeToCard(panel.id);
-            }}
+          <EditorOverlayOwner.Provider
+            value={
+              view?.kind && layout.find((state) => state.id === panel.id)?.zone === "side"
+                ? view.phone
+                  ? (view.documentTarget?.closest<HTMLDialogElement>("dialog") ?? null)
+                  : null
+                : inheritedOverlayOwner
+            }
           >
-            {panel.body}
-          </div>
+            <div
+              className="editor-bento-card-body-content"
+              onFocusCapture={(event) => markOutlinePanel(panel, event.target as HTMLElement)}
+              onDragOver={(event) => onCardDragOver(event, panel.id)}
+              onDrop={(event) => {
+                if (!shouldHandleSurfaceEvent(event)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                dropRelativeToCard(panel.id);
+              }}
+            >
+              {panel.body}
+            </div>
           </EditorOverlayOwner.Provider>,
           bodyHost(panel.id),
           panel.id,

@@ -1,13 +1,13 @@
-import type {
-  MediaListQuery,
-  MediaKind,
-  MediaSortDirection,
-  MediaSortField,
-} from "./functions";
+import type { MediaListQuery, MediaKind, MediaSortDirection, MediaSortField } from "./functions";
 import type { MediaCollectionLifecycle, MediaCollectionScope } from "./media-collections";
 import type { MediaAssetRef } from "./media-identity";
 import type { SourceMediaQuery } from "./source-media";
-import { MEDIA_METADATA_BOUND_FIELDS, mediaAspect, parseMediaRange, type MediaMetadataBounds } from "./media-browse-metadata";
+import {
+  MEDIA_METADATA_BOUND_FIELDS,
+  mediaAspect,
+  parseMediaRange,
+  type MediaMetadataBounds,
+} from "./media-browse-metadata";
 
 export interface MediaLocationState {
   query: MediaListQuery;
@@ -25,17 +25,15 @@ export const DEFAULT_MEDIA_QUERY: MediaListQuery = Object.freeze({
   page: 1,
 });
 
-export function mediaAssetLookupQuery(id: string, { categories, kinds, sort, direction }: MediaListQuery): MediaListQuery {
+export function mediaAssetLookupQuery(
+  id: string,
+  { categories, kinds, sort, direction }: MediaListQuery,
+): MediaListQuery {
   return { q: "", categories, kinds, sort, direction, page: 1, assetIds: [id] };
 }
 
 const KINDS = new Set<MediaKind>(["image", "document", "audio"]);
-const SORT_FIELDS = new Set<MediaSortField>([
-  "updatedAt",
-  "createdAt",
-  "name",
-  "sizeBytes",
-]);
+const SORT_FIELDS = new Set<MediaSortField>(["updatedAt", "createdAt", "name", "sizeBytes"]);
 const DIRECTIONS = new Set<MediaSortDirection>(["asc", "desc"]);
 const CATEGORY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSET_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -58,13 +56,11 @@ export function parseMediaLocation(search: string, audio = false): MediaLocation
   const params = new URLSearchParams(search);
   const q = (params.get("q") ?? "").slice(0, 200).trim();
   const categories = uniqueBounded(
-    params
-      .getAll("category")
-      .filter((value) => value.length <= 60 && CATEGORY_PATTERN.test(value)),
+    params.getAll("category").filter((value) => value.length <= 60 && CATEGORY_PATTERN.test(value)),
     20,
   );
-  const kinds = uniqueBounded(params.getAll("kind"), 3).filter(
-    (value): value is MediaKind => KINDS.has(value as MediaKind),
+  const kinds = uniqueBounded(params.getAll("kind"), 3).filter((value): value is MediaKind =>
+    KINDS.has(value as MediaKind),
   );
   const sortCandidate = params.get("sort") as MediaSortField | null;
   const directionCandidate = params.get("direction") as MediaSortDirection | null;
@@ -78,26 +74,18 @@ export function parseMediaLocation(search: string, audio = false): MediaLocation
       categories,
       kinds,
       ...metadataRange(params, "updated"),
-      ...(audio ? metadataRange(params, "duration")
-        : !kinds.length || kinds.includes("image") ? aspectFilter(params) : undefined),
+      ...(audio
+        ? metadataRange(params, "duration")
+        : !kinds.length || kinds.includes("image")
+          ? aspectFilter(params)
+          : undefined),
       ...(oneParam(params, "metadata") === "requested" ? { metadataUpdateRequested: true } : {}),
-      sort:
-        sortCandidate && SORT_FIELDS.has(sortCandidate)
-          ? sortCandidate
-          : DEFAULT_MEDIA_QUERY.sort,
+      sort: sortCandidate && SORT_FIELDS.has(sortCandidate) ? sortCandidate : DEFAULT_MEDIA_QUERY.sort,
       direction:
-        directionCandidate && DIRECTIONS.has(directionCandidate)
-          ? directionCandidate
-          : DEFAULT_MEDIA_QUERY.direction,
-      page:
-        Number.isSafeInteger(pageCandidate) && pageCandidate > 0
-          ? pageCandidate
-          : DEFAULT_MEDIA_QUERY.page,
+        directionCandidate && DIRECTIONS.has(directionCandidate) ? directionCandidate : DEFAULT_MEDIA_QUERY.direction,
+      page: Number.isSafeInteger(pageCandidate) && pageCandidate > 0 ? pageCandidate : DEFAULT_MEDIA_QUERY.page,
     },
-    selectedId:
-      selectedCandidate && isBoundedId(selectedCandidate)
-        ? selectedCandidate
-        : null,
+    selectedId: selectedCandidate && isBoundedId(selectedCandidate) ? selectedCandidate : null,
     ...(viewCandidate && isBoundedId(viewCandidate) ? { view: viewCandidate } : {}),
   };
 }
@@ -190,7 +178,7 @@ function metadataRange(params: URLSearchParams, kind: "updated" | "duration") {
   const [start, end] = kind === "updated" ? ["updatedFrom", "updatedTo"] : ["minDuration", "maxDuration"];
   const from = oneParam(params, start) ?? "";
   const to = oneParam(params, end) ?? "";
-  return (from || to) && parseMediaRange(kind, from, to) || undefined;
+  return ((from || to) && parseMediaRange(kind, from, to)) || undefined;
 }
 
 function aspectFilter(params: URLSearchParams) {
@@ -232,15 +220,24 @@ export function parseVideoMediaLocation(search: string): VideoMediaLocationState
   const rightsCandidate = oneParam(params, "rights");
   const rights = rightsCandidate === "pending" || rightsCandidate === "complete" ? rightsCandidate : null;
   const metadata = oneParam(params, "metadata") === "requested" && { metadata: "requested" as const };
-  const structured = [tag && { tag }, by && { by }, rights && ({ rights } as const), metadata,
-    metadataRange(params, "updated"), metadataRange(params, "duration"), aspectFilter(params)].filter(Boolean);
+  const structured = [
+    tag && { tag },
+    by && { by },
+    rights && ({ rights } as const),
+    metadata,
+    metadataRange(params, "updated"),
+    metadataRange(params, "duration"),
+    aspectFilter(params),
+  ].filter(Boolean);
   const sortCandidate = oneParam(params, "sort") as VideoMediaSort | null;
   const limitCandidate = Number(oneParam(params, "limit"));
   const query: VideoMediaLocationQuery = {
     q,
     ...(structured.length === 1 ? structured[0] : {}),
     sort: sortCandidate && VIDEO_SORTS.has(sortCandidate) ? sortCandidate : DEFAULT_VIDEO_MEDIA_QUERY.sort,
-    limit: VIDEO_LIMITS.has(limitCandidate as VideoPageSize) ? limitCandidate as VideoPageSize : DEFAULT_VIDEO_MEDIA_QUERY.limit,
+    limit: VIDEO_LIMITS.has(limitCandidate as VideoPageSize)
+      ? (limitCandidate as VideoPageSize)
+      : DEFAULT_VIDEO_MEDIA_QUERY.limit,
   };
   return {
     query,

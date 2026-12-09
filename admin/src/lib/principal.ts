@@ -27,11 +27,7 @@ export function accessStateFromUserDoc(doc: CmsUserDoc): string {
 }
 
 /** Resolve the principal from the trusted user document's access tier. */
-export function principalFromUserDoc(
-  uid: string,
-  doc: CmsUserDoc | null | undefined,
-  tiersActive = false,
-): Principal {
+export function principalFromUserDoc(uid: string, doc: CmsUserDoc | null | undefined, tiersActive = false): Principal {
   const grants: RoleGrant[] = [];
   if (!tiersActive || !doc || (doc.active !== undefined && doc.active !== true) || !isAccessTier(doc.accessTier)) {
     return { id: uid, grants };

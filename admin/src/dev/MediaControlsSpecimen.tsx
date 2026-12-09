@@ -23,7 +23,12 @@ export function MediaControlsSpecimen() {
       <section aria-labelledby="specimen-checkbox" style={{ display: "grid", gap: "var(--cms-space-2)" }}>
         <h2 id="specimen-checkbox">Checkbox</h2>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--cms-space-4)" }}>
-          <Checkbox checked={selected} hideLabel label="Select Sunset over Newark" onChange={() => setSelected(!selected)} />
+          <Checkbox
+            checked={selected}
+            hideLabel
+            label="Select Sunset over Newark"
+            onChange={() => setSelected(!selected)}
+          />
           <Checkbox checked={false} indeterminate label="Select page" onChange={() => {}} />
           <Checkbox checked={fields.name} disabled label="Name" onChange={() => {}} />
           <Checkbox checked={fields.tags} label="Tags" onChange={() => setFields({ ...fields, tags: !fields.tags })} />

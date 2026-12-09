@@ -19,7 +19,10 @@ export function useMediaProcessingPoll(
   useEffect(() => {
     if (polls.current.scope !== scope) polls.current = { scope, count: 0 };
     const ids: string[] = JSON.parse(idsKey);
-    if (!ids.length) { if (!paused) polls.current.count = 0; return; }
+    if (!ids.length) {
+      if (!paused) polls.current.count = 0;
+      return;
+    }
     if (paused) return;
     let current = true;
     let timer: number | undefined;
@@ -30,7 +33,10 @@ export function useMediaProcessingPoll(
     };
     async function poll() {
       if (!current || !available()) return;
-      if (inFlight.current) { schedule(); return; }
+      if (inFlight.current) {
+        schedule();
+        return;
+      }
       inFlight.current = true;
       try {
         const token = await getIdToken();
@@ -39,12 +45,18 @@ export function useMediaProcessingPoll(
         const result = await listSourceMedia(token, { sourceId, pendingIds: ids });
         if (!current || !available()) return;
         callbacks.current.onResult(result, ids);
-        if (callbacks.current.onComplete && ids.some(id =>
-          result.records.find(record => record.id === id)?.viewingCopy?.state !== "processing")) {
+        if (
+          callbacks.current.onComplete &&
+          ids.some((id) => result.records.find((record) => record.id === id)?.viewingCopy?.state !== "processing")
+        ) {
           callbacks.current.onComplete();
         }
-      } catch { /* A later bounded tick retries a transient read failure. */ }
-      finally { inFlight.current = false; schedule(); }
+      } catch {
+        /* A later bounded tick retries a transient read failure. */
+      } finally {
+        inFlight.current = false;
+        schedule();
+      }
     }
     document.addEventListener("visibilitychange", schedule);
     window.addEventListener("online", schedule);

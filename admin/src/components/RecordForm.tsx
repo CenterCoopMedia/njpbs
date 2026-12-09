@@ -49,35 +49,14 @@ import {
   type EditorDocumentKind,
   type EditorField,
 } from "../../../packages/content-core/src/editor-admin";
-import {
-  fieldPathKey,
-  hasFieldValue,
-  readFieldValue,
-  removeFieldValue,
-  writeFieldValue,
-} from "../lib/field-path";
-import {
-  AsyncActionButton,
-  Button,
-  InlineMessage,
-  Toolbar,
-} from "./ui/Primitives";
+import { fieldPathKey, hasFieldValue, readFieldValue, removeFieldValue, writeFieldValue } from "../lib/field-path";
+import { AsyncActionButton, Button, InlineMessage, Toolbar } from "./ui/Primitives";
 import { useWorkspaceActionsAvailable } from "./WorkspaceActions";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
 import type { MediaUploader } from "./MediaUploadForm";
-import type {
-  BylineAuthorOption,
-  MediaAssetSummary,
-  MediaCategoryDefinition,
-} from "../lib/functions";
-import {
-  defaultStoryCredits,
-  resolveStoryCredits,
-} from "../../../packages/content-core/src/story-credits";
-import {
-  hasExplicitPostTitle,
-  normalizeBlankPostTitleOverrides,
-} from "../lib/post-title-inheritance";
+import type { BylineAuthorOption, MediaAssetSummary, MediaCategoryDefinition } from "../lib/functions";
+import { defaultStoryCredits, resolveStoryCredits } from "../../../packages/content-core/src/story-credits";
+import { hasExplicitPostTitle, normalizeBlankPostTitleOverrides } from "../lib/post-title-inheritance";
 import type { BlockEditorHandle, EditorSaveOutcome, CapturedEditorSave } from "./BlockEditor";
 import type { AdminBlock } from "../lib/block-factory";
 import { useSuccessNotice } from "./ui/SuccessNoticeRegion";
@@ -112,11 +91,11 @@ function accessibilityFieldsForAsset(
       ? RECORD_ASSET_ACCESSIBILITY.post
       : kind === "program"
         ? RECORD_ASSET_ACCESSIBILITY.program
-      : kind === "event"
-        ? RECORD_ASSET_ACCESSIBILITY.event
-      : kind === "sponsor"
-        ? RECORD_ASSET_ACCESSIBILITY.sponsor
-        : null;
+        : kind === "event"
+          ? RECORD_ASSET_ACCESSIBILITY.event
+          : kind === "sponsor"
+            ? RECORD_ASSET_ACCESSIBILITY.sponsor
+            : null;
   if (!byAsset || !(assetKey in byAsset)) return null;
   return byAsset[assetKey as keyof typeof byAsset];
 }
@@ -130,21 +109,16 @@ function accessibilityFieldsForAlt(
       ? Object.entries(RECORD_ASSET_ACCESSIBILITY.post)
       : kind === "program"
         ? Object.entries(RECORD_ASSET_ACCESSIBILITY.program)
-      : kind === "event"
-        ? Object.entries(RECORD_ASSET_ACCESSIBILITY.event)
-      : kind === "sponsor"
-        ? Object.entries(RECORD_ASSET_ACCESSIBILITY.sponsor)
-        : [];
+        : kind === "event"
+          ? Object.entries(RECORD_ASSET_ACCESSIBILITY.event)
+          : kind === "sponsor"
+            ? Object.entries(RECORD_ASSET_ACCESSIBILITY.sponsor)
+            : [];
   const match = entries.find(([, fields]) => fields.alt === altKey);
-  return match
-    ? { asset: match[0], decorative: match[1].decorative }
-    : null;
+  return match ? { asset: match[0], decorative: match[1].decorative } : null;
 }
 
-function isPostTitleOverrideField(
-  kind: EditorDocumentKind,
-  field: EditorField,
-): boolean {
+function isPostTitleOverrideField(kind: EditorDocumentKind, field: EditorField): boolean {
   return (
     kind === "post" &&
     field.key === "title" &&
@@ -162,35 +136,27 @@ function accessibilityFieldsForDecorative(
       ? Object.entries(RECORD_ASSET_ACCESSIBILITY.post)
       : kind === "program"
         ? Object.entries(RECORD_ASSET_ACCESSIBILITY.program)
-      : kind === "event"
-        ? Object.entries(RECORD_ASSET_ACCESSIBILITY.event)
-      : kind === "sponsor"
-        ? Object.entries(RECORD_ASSET_ACCESSIBILITY.sponsor)
-        : [];
+        : kind === "event"
+          ? Object.entries(RECORD_ASSET_ACCESSIBILITY.event)
+          : kind === "sponsor"
+            ? Object.entries(RECORD_ASSET_ACCESSIBILITY.sponsor)
+            : [];
   const match = entries.find(([, fields]) => fields.decorative === decorativeKey);
   return match ? { asset: match[0], alt: match[1].alt } : null;
 }
 
-function assetForAccessibilityField(
-  kind: EditorDocumentKind,
-  fieldKey: string,
-): string | null {
+function assetForAccessibilityField(kind: EditorDocumentKind, fieldKey: string): string | null {
   const entries =
     kind === "post"
       ? Object.entries(RECORD_ASSET_ACCESSIBILITY.post)
       : kind === "program"
         ? Object.entries(RECORD_ASSET_ACCESSIBILITY.program)
-      : kind === "event"
-        ? Object.entries(RECORD_ASSET_ACCESSIBILITY.event)
-      : kind === "sponsor"
-        ? Object.entries(RECORD_ASSET_ACCESSIBILITY.sponsor)
-        : [];
-  return (
-    entries.find(
-      ([, fields]) =>
-        fields.alt === fieldKey || fields.decorative === fieldKey,
-    )?.[0] ?? null
-  );
+        : kind === "event"
+          ? Object.entries(RECORD_ASSET_ACCESSIBILITY.event)
+          : kind === "sponsor"
+            ? Object.entries(RECORD_ASSET_ACCESSIBILITY.sponsor)
+            : [];
+  return entries.find(([, fields]) => fields.alt === fieldKey || fields.decorative === fieldKey)?.[0] ?? null;
 }
 
 // A save may be synchronous (a standalone form with no persist returns void) or asynchronous
@@ -198,11 +164,7 @@ function assetForAccessibilityField(
 // shape rather than instanceof, so any promise-like return drives the async path. Mirrors the
 // page editor's save contract (BlockEditor).
 function isThenable(value: unknown): value is Promise<unknown> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
-  );
+  return typeof value === "object" && value !== null && typeof (value as { then?: unknown }).then === "function";
 }
 
 export interface RecordSaveReceipt {
@@ -214,11 +176,7 @@ export interface RecordSaveReceipt {
 }
 
 export function isRecordSaveReceipt(value: unknown): value is RecordSaveReceipt {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { kind?: unknown }).kind === "record-save-receipt"
-  );
+  return typeof value === "object" && value !== null && (value as { kind?: unknown }).kind === "record-save-receipt";
 }
 
 function reconcileRecordBlockIds(
@@ -341,7 +299,10 @@ interface RecordFormProps {
   postInspector?: ReactNode;
   // Present only for staff who may publish live blog entries directly on this published
   // live blog. The host reloads the record after the publication lands.
-  publishLiveBlogUpdate?: (liveBlog: LiveBlogDraft, baseVersion: number) => Promise<void | { warnings?: string[]; publicationRequested?: boolean }>;
+  publishLiveBlogUpdate?: (
+    liveBlog: LiveBlogDraft,
+    baseVersion: number,
+  ) => Promise<void | { warnings?: string[]; publicationRequested?: boolean }>;
   loadMedia?: MediaPickerLoader;
   mediaPickerUnavailable?: boolean;
   uploadMedia?: MediaUploader;
@@ -373,8 +334,15 @@ interface RecordFormProps {
 }
 
 const RECORD_SAVE_REFUSED: EditorSaveOutcome = { landed: false, clean: false };
-const LIVE_BLOG_DIRECT_IGNORED_FIELDS = new Set(["liveBlog", "id", "version", "contentVersion", "status", "section",
-  "unassignedDraft"]);
+const LIVE_BLOG_DIRECT_IGNORED_FIELDS = new Set([
+  "liveBlog",
+  "id",
+  "version",
+  "contentVersion",
+  "status",
+  "section",
+  "unassignedDraft",
+]);
 
 export interface RecordFormHandle {
   captureSave: () => CapturedEditorSave;
@@ -412,10 +380,7 @@ function seedRecord(
   //     to one custom credit, deterministically, with no name matching;
   //   - it is a brand-new post: credit the signed-in author when they have an
   //     active identity, and otherwise start empty.
-  if (
-    fields.some((field) => field.kind === "storyCredits") &&
-    !Array.isArray(record.credits)
-  ) {
+  if (fields.some((field) => field.kind === "storyCredits") && !Array.isArray(record.credits)) {
     const legacy = resolveStoryCredits(record);
     const creating = typeof record.id !== "string" || record.id.trim() === "";
     record = {
@@ -458,60 +423,63 @@ function seedRecord(
 // the kind's descriptor list through the shared FieldRenderer, refuses a save that leaves
 // a required field empty or a URL the renderer would strip by marking each one inline, and
 // confirms a successful save.
-export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function RecordForm({
-  electionSourceHost,
-  kind,
-  initial,
-  initialIsClean = false,
-  onSave,
-  capturePostTemplate,
-  canEditCustomHtml = true,
-  duplicatePost,
-  canCreateSpanishEdition,
-  duplicateDisabledReason,
-  homeHeroTarget,
-  dataHubReportingTarget,
-  dataHubReportingFigure,
-  onReportingFigureReveal,
-  reportingTransport,
-  writingTarget,
-  onRevealField,
-  onReload,
-  pageId,
-  onOpenConflictRecord,
-  allowConflictOverwrite = true,
-  onSaved,
-  preserveSuccessNoticeOnNextRoute = false,
-  canSave,
-  canManageSettings = false,
-  allowIncomplete = false,
-  saveLabel = "Save",
-  saveDisabledReason,
-  saveDisabledReasonShown = false,
-  readOnlyNotice,
-  onSavingChange,
-  onDraftChange,
-  readOnly = false,
-  showSaveAction = true,
-  postInspector,
-  publishLiveBlogUpdate,
-  loadMedia,
-  mediaPickerUnavailable = false,
-  uploadMedia,
-  mediaCategories,
-  defaultUploadCategory,
-  canUploadCategory,
-  onMediaPickerDirtyChange,
-  newId,
-  bylineAuthors,
-  bylineAuthorsUnavailable,
-  bylineAuthorsLoading = false,
-  canManageAuthorProfiles = false,
-  loadPublishedVocabulary,
-  selfAuthorId = null,
-  sections,
-  newPostSections,
-}, ref) {
+export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function RecordForm(
+  {
+    electionSourceHost,
+    kind,
+    initial,
+    initialIsClean = false,
+    onSave,
+    capturePostTemplate,
+    canEditCustomHtml = true,
+    duplicatePost,
+    canCreateSpanishEdition,
+    duplicateDisabledReason,
+    homeHeroTarget,
+    dataHubReportingTarget,
+    dataHubReportingFigure,
+    onReportingFigureReveal,
+    reportingTransport,
+    writingTarget,
+    onRevealField,
+    onReload,
+    pageId,
+    onOpenConflictRecord,
+    allowConflictOverwrite = true,
+    onSaved,
+    preserveSuccessNoticeOnNextRoute = false,
+    canSave,
+    canManageSettings = false,
+    allowIncomplete = false,
+    saveLabel = "Save",
+    saveDisabledReason,
+    saveDisabledReasonShown = false,
+    readOnlyNotice,
+    onSavingChange,
+    onDraftChange,
+    readOnly = false,
+    showSaveAction = true,
+    postInspector,
+    publishLiveBlogUpdate,
+    loadMedia,
+    mediaPickerUnavailable = false,
+    uploadMedia,
+    mediaCategories,
+    defaultUploadCategory,
+    canUploadCategory,
+    onMediaPickerDirtyChange,
+    newId,
+    bylineAuthors,
+    bylineAuthorsUnavailable,
+    bylineAuthorsLoading = false,
+    canManageAuthorProfiles = false,
+    loadPublishedVocabulary,
+    selfAuthorId = null,
+    sections,
+    newPostSections,
+  },
+  ref,
+) {
   const editorView = useEditorWorkspaceView();
   const coverage = useCoverageLabels(kind === "post");
   const coverageRegistryMissing = coverage.status === "ready" && !coverage.registry;
@@ -531,39 +499,58 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   }>();
   const spanishEdition = kind === "post" && typeof initial?.editionOf === "string";
   const groups = useMemo(() => {
-    const groupDefinitions = editorFieldGroupsFor(kind, pageId)
-      .filter(group => group.id !== "schedule-copy" || initial?.scheduleCopy !== undefined);
-    const source = spanishEdition ? groupDefinitions.map(group => ({
-      ...group, fields: group.fields.filter(field => field.key !== "slug"),
-    })) : groupDefinitions;
-    if (kind === "page" && pageId === "data-hub") return source.filter(group => group.id !== "hero-image")
-      .map(group => ({...group,fields:group.fields.filter(field => field.key !== "slug")}));
+    const groupDefinitions = editorFieldGroupsFor(kind, pageId).filter(
+      (group) => group.id !== "schedule-copy" || initial?.scheduleCopy !== undefined,
+    );
+    const source = spanishEdition
+      ? groupDefinitions.map((group) => ({
+          ...group,
+          fields: group.fields.filter((field) => field.key !== "slug"),
+        }))
+      : groupDefinitions;
+    if (kind === "page" && pageId === "data-hub")
+      return source
+        .filter((group) => group.id !== "hero-image")
+        .map((group) => ({ ...group, fields: group.fields.filter((field) => field.key !== "slug") }));
     if (kind !== "post" || !editorView?.kind) return source;
-    const basic = source.find(group => group.id === "basics")!;
-    const organization = source.find(group => group.id === "organization")!;
-    const isIdentity = (field: EditorField) => !field.path && ["credits", "coverageLabelId", "spotlightNews", "showInHomeHero", "disableStoryCtas"].includes(field.key);
+    const basic = source.find((group) => group.id === "basics")!;
+    const organization = source.find((group) => group.id === "organization")!;
+    const isIdentity = (field: EditorField) =>
+      !field.path &&
+      ["credits", "coverageLabelId", "spotlightNews", "showInHomeHero", "disableStoryCtas"].includes(field.key);
     const isSlug = (field: EditorField) => !field.path && field.key === "slug";
     return [
-      { ...basic, label: "Post identity", help: "The people credited for this story.", fields: [...basic.fields.filter(field => !isSlug(field)), ...organization.fields.filter(isIdentity)] },
-      { ...source.find(group => group.id === "hero-image")!, label: "Images", help: "The decorative heading background and lead image are separate from images in the story." },
-      { ...organization, label: "Organization", help: "Public categories and tags.", fields: organization.fields.filter(field => !isIdentity(field) && !isSlug(field)) },
-      ...source.filter(group => !["basics", "organization", "hero-image"].includes(group.id)),
+      {
+        ...basic,
+        label: "Post identity",
+        help: "The people credited for this story.",
+        fields: [...basic.fields.filter((field) => !isSlug(field)), ...organization.fields.filter(isIdentity)],
+      },
+      {
+        ...source.find((group) => group.id === "hero-image")!,
+        label: "Images",
+        help: "The decorative heading background and lead image are separate from images in the story.",
+      },
+      {
+        ...organization,
+        label: "Organization",
+        help: "Public categories and tags.",
+        fields: organization.fields.filter((field) => !isIdentity(field) && !isSlug(field)),
+      },
+      ...source.filter((group) => !["basics", "organization", "hero-image"].includes(group.id)),
       {
         id: "details",
         label: "Advanced",
-        help: spanishEdition ? "Use Excerpt only when this Post has no summary." : "The independent public URL for this story.",
+        help: spanishEdition
+          ? "Use Excerpt only when this Post has no summary."
+          : "The independent public URL for this story.",
         fields: [...basic.fields, ...organization.fields].filter(isSlug),
       },
     ] as typeof source;
   }, [kind, pageId, editorView?.kind, initial?.scheduleCopy, spanishEdition]);
-  const contentFields = useMemo(
-    () => groups.flatMap((group) => group.fields),
-    [groups],
-  );
+  const contentFields = useMemo(() => groups.flatMap((group) => group.fields), [groups]);
   const isPostWritingField = (field: EditorField): boolean =>
-    kind === "post" &&
-    field.path === undefined &&
-    (field.key === "title" || field.key === "summary");
+    kind === "post" && field.path === undefined && (field.key === "title" || field.key === "summary");
 
   function revealPostPanel(id: string, fieldId?: string) {
     postRevealRequest.current += 1;
@@ -586,18 +573,33 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       { selfAuthorId },
       pageId,
     );
-    const defaultOptions = newPostSections === undefined ? sectionField?.options
-      : newPostSections?.map(section => ({ value: section.id }));
+    const defaultOptions =
+      newPostSections === undefined
+        ? sectionField?.options
+        : newPostSections?.map((section) => ({ value: section.id }));
     const creating = typeof seeded.id !== "string" || seeded.id === "";
-    if (kind === "post" && creating && (seeded.section == null || seeded.section === "") &&
-        defaultOptions?.length === 1) {
+    if (
+      kind === "post" &&
+      creating &&
+      (seeded.section == null || seeded.section === "") &&
+      defaultOptions?.length === 1
+    ) {
       seeded.section = defaultOptions[0].value;
     }
     return seeded;
   });
-  const postBrandingMarkup = kind === "post" ? renderPostBranding(record.spotlightNews, "headline",
-    resolveCoverageLabel(postCoverageLabelId(record), coverage.registry), false) : "";
-  const [savedLiveBlog, setSavedLiveBlog] = useState<LiveBlogDraft | undefined>(initialIsClean ? initial?.liveBlog as LiveBlogDraft | undefined : undefined);
+  const postBrandingMarkup =
+    kind === "post"
+      ? renderPostBranding(
+          record.spotlightNews,
+          "headline",
+          resolveCoverageLabel(postCoverageLabelId(record), coverage.registry),
+          false,
+        )
+      : "";
+  const [savedLiveBlog, setSavedLiveBlog] = useState<LiveBlogDraft | undefined>(
+    initialIsClean ? (initial?.liveBlog as LiveBlogDraft | undefined) : undefined,
+  );
   const [followUpBaselineKnown, setFollowUpBaselineKnown] = useState(initialIsClean || !initial?.id);
   const [liveBlogEntryKeys, setLiveBlogEntryKeys] = useState<Record<string, string>>({});
   const startLiveBlogRef = useRef<HTMLButtonElement>(null);
@@ -613,26 +615,17 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   // lives. The one exception is a Post draft the server deliberately saved without a desk:
   // its marker keeps the picker available until that first assignment lands.
   const recordExists = typeof record.id === "string" && record.id !== "";
-  const unassignedPostDraft =
-    kind === "post" &&
-    record.status === "draft" &&
-    record.unassignedDraft === true;
-  const sectionIsEditable =
-    sectionField !== null && (!recordExists || unassignedPostDraft);
+  const unassignedPostDraft = kind === "post" && record.status === "draft" && record.unassignedDraft === true;
+  const sectionIsEditable = sectionField !== null && (!recordExists || unassignedPostDraft);
   // Validation covers the desk only while it is a real choice. A legacy record stored
   // before the registry existed carries none, and demanding one here would block every
   // edit to it behind a field the save cannot accept anyway.
   const fields = useMemo(
-    () =>
-      sectionIsEditable && sectionField
-        ? [...contentFields, sectionField]
-        : contentFields,
+    () => (sectionIsEditable && sectionField ? [...contentFields, sectionField] : contentFields),
     [contentFields, sectionField, sectionIsEditable],
   );
   const postBodyRef = useRef<BlockEditorHandle>(null);
-  const [assetSuggestions, setAssetSuggestions] = useState<
-    Record<string, string>
-  >({});
+  const [assetSuggestions, setAssetSuggestions] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [liveBlogIssue, setLiveBlogIssue] = useState<LiveBlogPublicationIssue | null>(null);
   const publicationValidationError = useRef<string | null>(null);
@@ -644,19 +637,20 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       : `record-${kind}-${fieldPathKey(field).replaceAll(".", "-")}`;
   const validationFieldIdFor = (field: EditorField): string =>
     kind === "post" && field.key === "heroImage" && hasConflictingLeadImageAlt(record)
-      ? `${fieldIdFor(field)}-alt` : fieldIdFor(field);
+      ? `${fieldIdFor(field)}-alt`
+      : fieldIdFor(field);
   function postPanelIdForField(field: EditorField): string | null {
     if (kind !== "post") return null;
-    if (
-      sectionField &&
-      field.key === sectionField.key &&
-      field.path === undefined
-    ) {
+    if (sectionField && field.key === sectionField.key && field.path === undefined) {
       return "post-title";
     }
     if (isPostWritingField(field)) return "post-title";
     const id = groups.find((group) => group.fields.includes(field))?.id;
-    return editorView?.kind === "post" && id === "social" ? "search" : editorView?.kind === "post" && id === "excerpt" ? "details" : id ?? null;
+    return editorView?.kind === "post" && id === "social"
+      ? "search"
+      : editorView?.kind === "post" && id === "excerpt"
+        ? "details"
+        : (id ?? null);
   }
 
   // A validation or summary-link request can target a control inside a collapsed bento card.
@@ -668,10 +662,11 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     const focusTarget = () => {
       const target =
         document.getElementById(pendingFocusFieldId) ??
-        formRef.current?.querySelector<HTMLElement>(
-          `[aria-labelledby="${pendingFocusFieldId}-label"]`,
-        ) ?? document.querySelector<HTMLElement>(`[aria-labelledby="${pendingFocusFieldId}-label"]`);
-      if (target) for (let parent = target.parentElement; parent; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true;
+        formRef.current?.querySelector<HTMLElement>(`[aria-labelledby="${pendingFocusFieldId}-label"]`) ??
+        document.querySelector<HTMLElement>(`[aria-labelledby="${pendingFocusFieldId}-label"]`);
+      if (target)
+        for (let parent = target.parentElement; parent; parent = parent.parentElement)
+          if (parent instanceof HTMLDetailsElement) parent.open = true;
       target?.focus();
       setPendingFocusFieldId(null);
     };
@@ -691,11 +686,16 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
 
   function jumpToField(field: EditorField) {
     const fieldId = validationFieldIdFor(field);
-    if (homeHeroTarget && groups.some(group =>
-      (group.id === "home-hero" || group.id === "hero-image") &&
-      group.fields.some(candidate => fieldPathKey(candidate) === fieldPathKey(field)))) {
+    if (
+      homeHeroTarget &&
+      groups.some(
+        (group) =>
+          (group.id === "home-hero" || group.id === "hero-image") &&
+          group.fields.some((candidate) => fieldPathKey(candidate) === fieldPathKey(field)),
+      )
+    ) {
       setHeroFocusId(fieldId);
-      setHeroRevealRequest(request => request + 1);
+      setHeroRevealRequest((request) => request + 1);
     }
     if (onRevealField) onRevealField(field.key, fieldId);
     else {
@@ -840,7 +840,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   useEffect(() => {
     if (kind !== "post" || interactionLocked || newPostSections?.length !== 1) return;
     const previous = recordRef.current;
-    if (previous.id || previous.section != null && previous.section !== "") return;
+    if (previous.id || (previous.section != null && previous.section !== "")) return;
     const next = { ...previous, section: newPostSections[0].id };
     // The late default is part of the seed, just like the self byline below.
     if (settledRef.current.record === previous) {
@@ -901,11 +901,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     return () => onSavingChange?.(false);
   }, [onSavingChange]);
 
-  function setField(
-    field: EditorField,
-    value: unknown,
-    options?: { removeOptionalOverride?: boolean },
-  ) {
+  function setField(field: EditorField, value: unknown, options?: { removeOptionalOverride?: boolean }) {
     if (interactionLocked) return;
     // Once the editor has worked the byline control, the late self-default above
     // must not land on top of them -- including when they worked it back to empty.
@@ -931,10 +927,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       // Otherwise blank/off means “remove this override.” The baseline is passed to the remover
       // so a newly introduced metadata group can disappear (and compare clean again), while a
       // stored group may remain as `{}` to make a partial save authoritatively clear its field.
-      if (
-        hasFieldValue(baseline, field) &&
-        Object.is(readFieldValue(baseline, field), defaultValue)
-      ) {
+      if (hasFieldValue(baseline, field) && Object.is(readFieldValue(baseline, field), defaultValue)) {
         return writeFieldValue(prev, field, value);
       }
       return removeFieldValue(prev, field, baseline);
@@ -966,9 +959,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     });
     if (!changed) return;
     const altField = fields.find((candidate) => candidate.key === accessibility.alt);
-    const decorativeField = fields.find(
-      (candidate) => candidate.key === accessibility.decorative,
-    );
+    const decorativeField = fields.find((candidate) => candidate.key === accessibility.decorative);
     if (altField) setField(altField, "");
     if (decorativeField) setField(decorativeField, false);
     if (kind === "post" && field.key === "heroImage") {
@@ -999,11 +990,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   }
 
   function changeField(field: EditorField, value: unknown) {
-    if (
-      isPostTitleOverrideField(kind, field) &&
-      typeof value === "string" &&
-      !hasExplicitPostTitle(value)
-    ) {
+    if (isPostTitleOverrideField(kind, field) && typeof value === "string" && !hasExplicitPostTitle(value)) {
       setField(field, "", { removeOptionalOverride: true });
       return;
     }
@@ -1024,40 +1011,58 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
 
   function changeCoverageLabel(id?: string) {
     if (interactionLocked || !canSave || coverage.status !== "ready") return;
-    setRecord(current => {
+    setRecord((current) => {
       const next = { ...current };
       next.coverageLabelId = id ?? null;
       if (current.liveBlog && typeof current.liveBlog === "object") {
-        const liveBlog = { ...current.liveBlog as LiveBlogDraft };
-        if (id === "nj-decides-2026") liveBlog.branding = "nj-decides-2026"; else delete liveBlog.branding;
+        const liveBlog = { ...(current.liveBlog as LiveBlogDraft) };
+        if (id === "nj-decides-2026") liveBlog.branding = "nj-decides-2026";
+        else delete liveBlog.branding;
         next.liveBlog = liveBlog;
       }
       return next;
     });
-    setSaved(false); setSaveError(null); setDuplicateError(null);
-    setErrors(current => { const next = { ...current }; delete next.coverageLabelId; return next; });
+    setSaved(false);
+    setSaveError(null);
+    setDuplicateError(null);
+    setErrors((current) => {
+      const next = { ...current };
+      delete next.coverageLabelId;
+      return next;
+    });
   }
 
   function changeLiveBlog(liveBlog: LiveBlogDraft | null) {
     if (interactionLocked || !canSave) return;
     setLiveBlogIssue(null);
-    setRecord(current => {
-      const createdBlog = liveBlog && current.liveBlog == null && postCoverageLabelId(current) === "nj-decides-2026"
-        ? { ...liveBlog, branding: "nj-decides-2026" as const }
-        : liveBlog;
+    setRecord((current) => {
+      const createdBlog =
+        liveBlog && current.liveBlog == null && postCoverageLabelId(current) === "nj-decides-2026"
+          ? { ...liveBlog, branding: "nj-decides-2026" as const }
+          : liveBlog;
       const next = { ...current, liveBlog: createdBlog };
       // A save already in flight can create the blog after this removal. Keep
       // the explicit deletion until that save settles and the next save clears it.
-      if (liveBlog === null && !saving && settledRef.current.record.liveBlog === undefined) delete (next as Record<string, unknown>).liveBlog;
+      if (liveBlog === null && !saving && settledRef.current.record.liveBlog === undefined)
+        delete (next as Record<string, unknown>).liveBlog;
       return next;
     });
-    setErrors(current => { const next = { ...current }; delete next.liveBlog; return next; });
-    setSaved(false); setSaveError(null); setDuplicateError(null);
+    setErrors((current) => {
+      const next = { ...current };
+      delete next.liveBlog;
+      return next;
+    });
+    setSaved(false);
+    setSaveError(null);
+    setDuplicateError(null);
   }
 
   function revealLiveBlogIssue(issue: LiveBlogPublicationIssue | null) {
     setLiveBlogIssue(issue);
-    revealPostPanel("post-live-blog", `${formId}-live-blog${issue ? `-entry-${liveBlogEntryKeys[issue.entryId] ?? issue.entryId}${issue.field === "headline" ? "-headline" : ""}` : ""}`);
+    revealPostPanel(
+      "post-live-blog",
+      `${formId}-live-blog${issue ? `-entry-${liveBlogEntryKeys[issue.entryId] ?? issue.entryId}${issue.field === "headline" ? "-headline" : ""}` : ""}`,
+    );
   }
 
   function validateFields(complete: boolean): boolean {
@@ -1076,49 +1081,86 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       reviewPresentation();
       return false;
     }
-    const validationFields = kind === "post" && record.leadMedia !== undefined
-      ? fields.filter(field => !["heroImage", "heroImageAlt", "heroImageDecorative", "heroImageCaption"].includes(field.key)) : fields;
+    const validationFields =
+      kind === "post" && record.leadMedia !== undefined
+        ? fields.filter(
+            (field) => !["heroImage", "heroImageAlt", "heroImageDecorative", "heroImageCaption"].includes(field.key),
+          )
+        : fields;
     const invalid = invalidEditorFields(validationFields, record, { allowIncomplete: !complete });
     if (!complete && pageId === "schedule") {
-      invalid.push(...invalidEditorFields(fields.filter(field => field.path?.[0] === "scheduleCopy"), record));
+      invalid.push(
+        ...invalidEditorFields(
+          fields.filter((field) => field.path?.[0] === "scheduleCopy"),
+          record,
+        ),
+      );
     }
     const marked: Record<string, string> = {};
     let entryIssue: LiveBlogPublicationIssue | null = null;
     if (kind === "post" && record.liveBlog != null) {
-      try { parseLiveBlogDraft(record.liveBlog, { complete }); }
-      catch (cause) {
+      try {
+        parseLiveBlogDraft(record.liveBlog, { complete });
+      } catch (cause) {
         entryIssue = complete ? liveBlogPublicationIssue(record.liveBlog) : null;
         marked.liveBlog = entryIssue?.message ?? (cause instanceof Error ? cause.message : "Check the live updates.");
       }
     }
     if (kind === "page" && pageId === "data-hub") {
-      try { parseDataHubReporting(record.dataHubReporting); } catch { marked.dataHubReporting = "Check the reporting mapping."; }
+      try {
+        parseDataHubReporting(record.dataHubReporting);
+      } catch {
+        marked.dataHubReporting = "Check the reporting mapping.";
+      }
     }
-    if (kind === "post" && record.leadMedia !== null && record.leadMedia !== undefined && !isPostLeadMedia(record.leadMedia, complete)) {
-      marked.heroImage = complete ? "Choose valid lead media. Images need alt text or a decorative mark; videos need a title or caption and a supported link or library video."
+    if (
+      kind === "post" &&
+      record.leadMedia !== null &&
+      record.leadMedia !== undefined &&
+      !isPostLeadMedia(record.leadMedia, complete)
+    ) {
+      marked.heroImage = complete
+        ? "Choose valid lead media. Images need alt text or a decorative mark; videos need a title or caption and a supported link or library video."
         : "Check the lead media selection and link. Use a supported video embed or an HTTPS video link.";
       const lead = record.leadMedia;
       if (typeof lead === "object" && !Array.isArray(lead) && "kind" in lead && lead.kind === "image") {
         const data = "data" in lead ? lead.data : null;
-        marked.heroImage = data && typeof data === "object" && !Array.isArray(data)
-          && "altDecorative" in data && data.altDecorative === true && "alt" in data && data.alt !== ""
-          ? complete && typeof data.alt === "string" && !data.alt.trim()
-            ? 'The alt text has only spaces. Clear it while "Mark lead image as decorative" is on.'
-            : 'Clear the alt text or turn off "Mark lead image as decorative".'
-          : "Check the lead image selection, alt text and caption. Choose a library image and add alt text or mark it decorative.";
+        marked.heroImage =
+          data &&
+          typeof data === "object" &&
+          !Array.isArray(data) &&
+          "altDecorative" in data &&
+          data.altDecorative === true &&
+          "alt" in data &&
+          data.alt !== ""
+            ? complete && typeof data.alt === "string" && !data.alt.trim()
+              ? 'The alt text has only spaces. Clear it while "Mark lead image as decorative" is on.'
+              : 'Clear the alt text or turn off "Mark lead image as decorative".'
+            : "Check the lead image selection, alt text and caption. Choose a library image and add alt text or mark it decorative.";
       }
     }
     if (kind === "page" && pageId === "home") {
-      try { parseHomeHero(record.homeHero); } catch (cause) { marked.homeHero = cause instanceof Error ? cause.message : "Home hero settings are invalid."; }
+      try {
+        parseHomeHero(record.homeHero);
+      } catch (cause) {
+        marked.homeHero = cause instanceof Error ? cause.message : "Home hero settings are invalid.";
+      }
     }
     for (const { field, message } of invalid) {
-      marked[kind === "post" && ["heroImageAlt", "heroImageDecorative", "heroImageCaption"].includes(field.key) ? "heroImage" : fieldPathKey(field)] = message;
+      marked[
+        kind === "post" && ["heroImageAlt", "heroImageDecorative", "heroImageCaption"].includes(field.key)
+          ? "heroImage"
+          : fieldPathKey(field)
+      ] = message;
     }
     if (kind === "program" && typeof record.watchUrl === "string" && record.watchUrl.trim()) {
       try {
         const url = new URL(record.watchUrl);
-        if (url.protocol !== "https:" || url.hostname !== "watch.njpbs.org" || url.username || url.password || url.port) marked.watchUrl = "Use an HTTPS link on watch.njpbs.org.";
-      } catch { marked.watchUrl = "Use an HTTPS link on watch.njpbs.org."; }
+        if (url.protocol !== "https:" || url.hostname !== "watch.njpbs.org" || url.username || url.password || url.port)
+          marked.watchUrl = "Use an HTTPS link on watch.njpbs.org.";
+      } catch {
+        marked.watchUrl = "Use an HTTPS link on watch.njpbs.org.";
+      }
     }
     if (kind === "event") {
       for (const field of ["registrationUrl", "onlineUrl"]) {
@@ -1134,21 +1176,39 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     if (kind === "sponsor" && typeof record.href === "string" && record.href.trim()) {
       try {
         const url = new URL(record.href);
-        if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.username || url.password ||
-          /[\u0000-\u001f\u007f]/.test(record.href)) marked.href = "Website must use an absolute HTTP or HTTPS URL.";
-      } catch { marked.href = "Website must use an absolute HTTP or HTTPS URL."; }
+        if (
+          !["http:", "https:"].includes(url.protocol) ||
+          !url.hostname ||
+          url.username ||
+          url.password ||
+          /[\u0000-\u001f\u007f]/.test(record.href)
+        )
+          marked.href = "Website must use an absolute HTTP or HTTPS URL.";
+      } catch {
+        marked.href = "Website must use an absolute HTTP or HTTPS URL.";
+      }
     }
-    if (kind === "sponsor" && typeof record.activeFrom === "string" && typeof record.activeUntil === "string" &&
-      record.activeFrom && record.activeUntil && record.activeUntil < record.activeFrom && !marked.activeUntil) {
+    if (
+      kind === "sponsor" &&
+      typeof record.activeFrom === "string" &&
+      typeof record.activeUntil === "string" &&
+      record.activeFrom &&
+      record.activeUntil &&
+      record.activeUntil < record.activeFrom &&
+      !marked.activeUntil
+    ) {
       marked.activeUntil = "Active until must be on or after Active from.";
     }
-    const slugField = fields.find(field => field.key === "slug" && !field.path);
+    const slugField = fields.find((field) => field.key === "slug" && !field.path);
     if (slugField && record.slug !== settledRef.current.record.slug) {
       const slug = record.slug;
-      const validSlug = kind === "post" || kind === "event" || kind === "program"
-        ? (!record.id && (slug === "" || slug === undefined)) || isMintablePostSlug(slug)
-        : typeof pageId === "string" && isAvailablePageSlug(pageId, slug);
-      if (!validSlug) marked.slug = "Enter an available URL slug with lowercase letters, numbers, and single hyphens (80 characters maximum).";
+      const validSlug =
+        kind === "post" || kind === "event" || kind === "program"
+          ? (!record.id && (slug === "" || slug === undefined)) || isMintablePostSlug(slug)
+          : typeof pageId === "string" && isAvailablePageSlug(pageId, slug);
+      if (!validSlug)
+        marked.slug =
+          "Enter an available URL slug with lowercase letters, numbers, and single hyphens (80 characters maximum).";
     }
     // A control still holding an unfinished draft blocks the save too. Reading `record` alone
     // cannot see this: the record holds the last value that converted, which is exactly why a
@@ -1160,30 +1220,36 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     if (Object.keys(marked).length > 0) {
       setErrors(marked);
       setSaved(false);
-      const firstField = fields.find(field => marked[fieldPathKey(field)] !== undefined);
+      const firstField = fields.find((field) => marked[fieldPathKey(field)] !== undefined);
       if (entryIssue) {
         publicationValidationError.current = entryIssue.message;
         revealLiveBlogIssue(entryIssue);
-      }
-      else if (firstField) jumpToField(firstField);
+      } else if (firstField) jumpToField(firstField);
       else if (marked.liveBlog) {
         revealPostPanel("post-live-blog", `${formId}-live-blog`);
         setPendingFocusFieldId(`${formId}-live-blog`);
-      }
-      else if (marked.dataHubReporting) {
-        setReportingReveal(value => value+1);
-        onRevealField?.("dataHubReporting",`${formId}-reporting-control`);
-      }
-      else if (marked.homeHero) {
+      } else if (marked.dataHubReporting) {
+        setReportingReveal((value) => value + 1);
+        onRevealField?.("dataHubReporting", `${formId}-reporting-control`);
+      } else if (marked.homeHero) {
         setHeroFocusId(`${formId}-hero-selection`);
-        setHeroRevealRequest(request => request + 1);
+        setHeroRevealRequest((request) => request + 1);
         if (onRevealField) onRevealField("homeHero", `${formId}-hero-selection`);
         else setPendingFocusFieldId(`${formId}-hero-selection`);
       }
-      successNotice.show(entryIssue ? `Save stopped. ${entryIssue.message}` : firstField ? `Save stopped. ${firstField.label}: ${marked[fieldPathKey(firstField)]}` : "Save stopped. Check the highlighted fields.", {
-        tone: "error",
-        ...(firstField && !entryIssue ? { action: { label: "Review fields", onClick: () => jumpToField(firstField) } } : {}),
-      });
+      successNotice.show(
+        entryIssue
+          ? `Save stopped. ${entryIssue.message}`
+          : firstField
+            ? `Save stopped. ${firstField.label}: ${marked[fieldPathKey(firstField)]}`
+            : "Save stopped. Check the highlighted fields.",
+        {
+          tone: "error",
+          ...(firstField && !entryIssue
+            ? { action: { label: "Review fields", onClick: () => jumpToField(firstField) } }
+            : {}),
+        },
+      );
       return false;
     }
     setErrors({});
@@ -1203,13 +1269,22 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   }
 
   const capturedSave = useRef<{
-    record: Record<string, unknown>; token: object; valid: boolean; body?: CapturedEditorSave;
+    record: Record<string, unknown>;
+    token: object;
+    valid: boolean;
+    body?: CapturedEditorSave;
   } | null>(null);
   const submittedSave = useRef<{ record: Record<string, unknown>; token: object } | null>(null);
   const saveCaptured = useRef<(capture: NonNullable<typeof capturedSave.current>) => Promise<EditorSaveOutcome>>();
   const runSave = useSaveFlight<EditorSaveOutcome>();
-  saveCaptured.current = capture => {
-    if (interactionLocked || liveBlogPublishInFlight.current || !canSave || capturedSave.current !== capture || !capture.valid) {
+  saveCaptured.current = (capture) => {
+    if (
+      interactionLocked ||
+      liveBlogPublishInFlight.current ||
+      !canSave ||
+      capturedSave.current !== capture ||
+      !capture.valid
+    ) {
       return Promise.resolve(RECORD_SAVE_REFUSED);
     }
     return runSave(() => persistRecord(undefined, capture));
@@ -1222,7 +1297,8 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       body: kind === "post" ? postBodyRef.current?.captureSave() : undefined,
     };
     capturedSave.current = capture;
-    return { token: capture.token,
+    return {
+      token: capture.token,
       save: () => saveCaptured.current!(capture),
       dispose: () => {
         capture.body?.dispose();
@@ -1235,272 +1311,294 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     return runSave(() => persistRecord(options));
   }
 
-  function persistRecord(options?: { force?: boolean }, capture?: NonNullable<typeof capturedSave.current>): EditorSaveOutcome | Promise<EditorSaveOutcome> {
+  function persistRecord(
+    options?: { force?: boolean },
+    capture?: NonNullable<typeof capturedSave.current>,
+  ): EditorSaveOutcome | Promise<EditorSaveOutcome> {
     // Own the flight before awaiting Post body validation, not after the request starts.
     // Repeated callers await the same result without sending competing versions.
     if (conflict && !options?.force) return RECORD_SAVE_REFUSED;
     if (capture ? !capture.valid : !validateFields(!allowIncomplete)) return RECORD_SAVE_REFUSED;
 
     // The body editor has no persistence of its own in the Post form.
-    if (kind === "post") return (async () => {
-      const body = await (capture ? capture.body?.save() : postBodyRef.current?.save());
-      if (capture ? body?.landed !== true : body?.clean !== true) {
-        revealPostPanel("post-body");
-        setSaved(false);
-        return RECORD_SAVE_REFUSED;
-      }
-      return persistValidatedRecord(options, capture);
-    })();
+    if (kind === "post")
+      return (async () => {
+        const body = await (capture ? capture.body?.save() : postBodyRef.current?.save());
+        if (capture ? body?.landed !== true : body?.clean !== true) {
+          revealPostPanel("post-body");
+          setSaved(false);
+          return RECORD_SAVE_REFUSED;
+        }
+        return persistValidatedRecord(options, capture);
+      })();
     return persistValidatedRecord(options, capture);
   }
 
-  function persistValidatedRecord(options?: { force?: boolean }, capture?: NonNullable<typeof capturedSave.current>): EditorSaveOutcome | Promise<EditorSaveOutcome> {
+  function persistValidatedRecord(
+    options?: { force?: boolean },
+    capture?: NonNullable<typeof capturedSave.current>,
+  ): EditorSaveOutcome | Promise<EditorSaveOutcome> {
     const sent = capture?.record ?? recordRef.current;
     const token = capture?.token ?? (capturedSave.current?.record === sent ? capturedSave.current.token : {});
     submittedSave.current = { record: sent, token };
-    const outgoing = kind === "page" && pageId === "data-hub" ? {...sent} : sent;
+    const outgoing = kind === "page" && pageId === "data-hub" ? { ...sent } : sent;
     if (outgoing !== sent) delete outgoing._dataHubReportingDrafts;
     const outcome = options ? onSave?.(outgoing, options) : onSave?.(outgoing);
-    if (isThenable(outcome)) return (async () => {
-      // Async persist path: hold the saving state until the server answers, then either adopt
-      // the server-minted id or surface the failure. A rejected save leaves the live record
-      // untouched so the editor can retry from the same content.
-      setSaving(true);
-      onSavingChange?.(true);
-      let cleanPersisted: Record<string, unknown> | undefined;
-      let savedCurrent = false;
-      let landed = false;
-      let savedTarget: SavedEditorReceipt | undefined;
-      try {
-        const persistedResult = await outcome;
-        const receipt = isRecordSaveReceipt(persistedResult)
-          ? persistedResult
-          : undefined;
-        const persisted: Record<string, unknown> | void = receipt
-          ? receipt.document
-          : (persistedResult as Record<string, unknown> | void);
-        const mintedIds = receipt?.mintedIds ?? {};
-        const sentBlog = sent.liveBlog as LiveBlogDraft | undefined;
-        const savedBlog = (persisted as { liveBlog?: LiveBlogDraft } | undefined)?.liveBlog;
-        const liveBlogIds = new Map((sentBlog?.updates ?? []).flatMap((entry, index) => {
-          const savedId = savedBlog?.updates[index]?.id;
-          return savedId && entry.id !== savedId ? [[entry.id, savedId] as const] : [];
-        }));
-        const followUpIds = new Map((sentBlog?.updates ?? []).map((entry, index) => [entry.id,
-          new Map((entry.followUps ?? []).flatMap((item, followIndex) => {
-            const savedId = savedBlog?.updates[index]?.followUps?.[followIndex]?.id;
-            return savedId && savedId !== item.id ? [[item.id, savedId] as const] : [];
-          })),
-        ]));
-        if (liveBlogIds.size) setLiveBlogEntryKeys(current => ({ ...current,
-          ...Object.fromEntries([...liveBlogIds].map(([before, after]) => [after, current[before] ?? before])),
-        }));
-        if ([...followUpIds.values()].some(ids => ids.size)) setLiveBlogEntryKeys(current => ({ ...current,
-          ...Object.fromEntries([...followUpIds].flatMap(([parentId, ids]) => [...ids].map(([before, after]) => [
-            `${liveBlogIds.get(parentId) ?? parentId}/${after}`, current[`${parentId}/${before}`] ?? before,
-          ]))),
-        }));
-        // Reconcile through the sent identity, so additions/reordering and text
-        // edits made during the request survive its canonical-id acknowledgment.
-        const reconcileSavedRecord = (candidate: Record<string, unknown>) => {
-          const next = reconcileRecordBlockIds(candidate, mintedIds);
-          const blog = next.liveBlog as LiveBlogDraft | undefined;
-          if (!blog) return next;
-          return { ...next, liveBlog: { ...blog, updates: blog.updates.map(entry => {
-            const id = liveBlogIds.get(entry.id);
-            const nested = followUpIds.get(entry.id);
-            return { ...entry, ...(id ? { id } : {}), ...(entry.followUps === undefined ? {} : {
-              followUps: entry.followUps.map(item => ({ ...item, id: nested?.get(item.id) ?? item.id })),
-            }) };
-          }) } };
-        };
-        savedTarget = receipt?.savedTarget ?? (recordKindHasPublicRoute(kind) && persisted
-          ? editorSaveReceipt("cmsPosts", persisted.id, persisted.version) : undefined);
-        const sentPostBlocks = Array.isArray(sent.blocks)
-          ? (sent.blocks as AdminBlock[])
-          : [];
-        // An edit composed while the save was in flight is still unsaved now that it has landed,
-        // and so is a field draft that has not converted into the record yet. The workspace draft
-        // holds records only, so a field draft does not survive a surface switch (#850).
-        const editedDuringSave = !recordsEqual(recordRef.current, sent) ||
-          Object.keys(draftErrorsRef.current).length > 0;
-        landed = true;
-        setConflict(false);
-        setAdvancedCreateRecordId(null);
-        // Adopt the server's save envelope. The id turns a create into an update; the version
-        // makes the next update claim the exact save that just landed; status and the unassigned
-        // draft marker keep a newly saved Post eligible for its one later section choice. Merge
-        // onto the live record so edits made while the save was in flight survive.
-        const serverId = (persisted as { id?: unknown } | undefined)?.id;
-        const serverVersion = (persisted as { version?: unknown } | undefined)?.version;
-        const serverStatus = (persisted as { status?: unknown } | undefined)?.status;
-        const serverSection = (persisted as { section?: unknown } | undefined)?.section;
-        const serverUnassignedDraft = (
-          persisted as { unassignedDraft?: unknown } | undefined
-        )?.unassignedDraft;
-        const serverFields: Record<string, unknown> = {};
-        if (typeof serverId === "string") serverFields.id = serverId;
-        if (
-          typeof serverVersion === "number" &&
-          Number.isInteger(serverVersion) &&
-          serverVersion >= 1
-        ) {
-          serverFields.version = serverVersion;
-          const revision = (persisted as { contentVersion?: unknown } | undefined)?.contentVersion;
-          if (typeof revision === "number") serverFields.contentVersion = revision;
-        }
-        if (kind === "post" && typeof serverStatus === "string") serverFields.status = serverStatus;
-        if (typeof serverSection === "string") serverFields.section = serverSection;
-        if (serverUnassignedDraft === true) {
-          serverFields.unassignedDraft = true;
-        }
-        // The meaningful-update request is a one-shot the server consumes and hands
-        // back off (#1041). Adopting it alongside the other server fields is what makes it
-        // one-shot on this side too: leaving the live toggle and the clean baseline on
-        // would put the request back in the next ordinary save, and a typo fix would
-        // re-stamp the story as meaningfully updated today.
-        const serverMeaningfulUpdate = (
-          persisted as { recordMeaningfulUpdate?: unknown } | undefined
-        )?.recordMeaningfulUpdate;
-        if (
-          typeof serverMeaningfulUpdate === "boolean" &&
-          sent.recordMeaningfulUpdate !== serverMeaningfulUpdate
-        ) {
-          serverFields.recordMeaningfulUpdate = serverMeaningfulUpdate;
-        }
-        // The first byline edit on a pre-#1040 post converts its free-text `author`
-        // into one custom credit, and the server deletes the old field in that same
-        // save. The live record and the clean baseline still carry it, so the next
-        // ordinary save in this session would send a field the post contract no
-        // longer has and be refused with "Unknown content field author" -- an error
-        // about a field the editor never typed and cannot see. Adopting the removal
-        // is the same move as adopting `recordMeaningfulUpdate` above, in the one
-        // direction a spread merge cannot express.
-        const droppedLegacyAuthor =
-          !!persisted &&
-          typeof persisted === "object" &&
-          Object.prototype.hasOwnProperty.call(sent, "author") &&
-          !Object.prototype.hasOwnProperty.call(persisted, "author");
-        const droppedUnassignedDraft =
-          !!persisted &&
-          typeof persisted === "object" &&
-          Object.prototype.hasOwnProperty.call(sent, "unassignedDraft") &&
-          !Object.prototype.hasOwnProperty.call(persisted, "unassignedDraft");
-        const droppedCoverageLabel = sent.coverageLabelId === null && !!persisted && !Object.prototype.hasOwnProperty.call(persisted, "coverageLabelId");
-        const serverSlug = persisted?.slug;
-        const serverPreviousSlugs = persisted?.previousSlugs;
-        const adoptSavedRoute = (candidate: Record<string, unknown>) => {
-          if (typeof serverSlug !== "string") return candidate;
-          return {
-            ...candidate,
-            ...(candidate.slug === sent.slug ? { slug: serverSlug } : {}),
-            ...(Array.isArray(serverPreviousSlugs) ? { previousSlugs: serverPreviousSlugs } : {}),
+    if (isThenable(outcome))
+      return (async () => {
+        // Async persist path: hold the saving state until the server answers, then either adopt
+        // the server-minted id or surface the failure. A rejected save leaves the live record
+        // untouched so the editor can retry from the same content.
+        setSaving(true);
+        onSavingChange?.(true);
+        let cleanPersisted: Record<string, unknown> | undefined;
+        let savedCurrent = false;
+        let landed = false;
+        let savedTarget: SavedEditorReceipt | undefined;
+        try {
+          const persistedResult = await outcome;
+          const receipt = isRecordSaveReceipt(persistedResult) ? persistedResult : undefined;
+          const persisted: Record<string, unknown> | void = receipt
+            ? receipt.document
+            : (persistedResult as Record<string, unknown> | void);
+          const mintedIds = receipt?.mintedIds ?? {};
+          const sentBlog = sent.liveBlog as LiveBlogDraft | undefined;
+          const savedBlog = (persisted as { liveBlog?: LiveBlogDraft } | undefined)?.liveBlog;
+          const liveBlogIds = new Map(
+            (sentBlog?.updates ?? []).flatMap((entry, index) => {
+              const savedId = savedBlog?.updates[index]?.id;
+              return savedId && entry.id !== savedId ? [[entry.id, savedId] as const] : [];
+            }),
+          );
+          const followUpIds = new Map(
+            (sentBlog?.updates ?? []).map((entry, index) => [
+              entry.id,
+              new Map(
+                (entry.followUps ?? []).flatMap((item, followIndex) => {
+                  const savedId = savedBlog?.updates[index]?.followUps?.[followIndex]?.id;
+                  return savedId && savedId !== item.id ? [[item.id, savedId] as const] : [];
+                }),
+              ),
+            ]),
+          );
+          if (liveBlogIds.size)
+            setLiveBlogEntryKeys((current) => ({
+              ...current,
+              ...Object.fromEntries([...liveBlogIds].map(([before, after]) => [after, current[before] ?? before])),
+            }));
+          if ([...followUpIds.values()].some((ids) => ids.size))
+            setLiveBlogEntryKeys((current) => ({
+              ...current,
+              ...Object.fromEntries(
+                [...followUpIds].flatMap(([parentId, ids]) =>
+                  [...ids].map(([before, after]) => [
+                    `${liveBlogIds.get(parentId) ?? parentId}/${after}`,
+                    current[`${parentId}/${before}`] ?? before,
+                  ]),
+                ),
+              ),
+            }));
+          // Reconcile through the sent identity, so additions/reordering and text
+          // edits made during the request survive its canonical-id acknowledgment.
+          const reconcileSavedRecord = (candidate: Record<string, unknown>) => {
+            const next = reconcileRecordBlockIds(candidate, mintedIds);
+            const blog = next.liveBlog as LiveBlogDraft | undefined;
+            if (!blog) return next;
+            return {
+              ...next,
+              liveBlog: {
+                ...blog,
+                updates: blog.updates.map((entry) => {
+                  const id = liveBlogIds.get(entry.id);
+                  const nested = followUpIds.get(entry.id);
+                  return {
+                    ...entry,
+                    ...(id ? { id } : {}),
+                    ...(entry.followUps === undefined
+                      ? {}
+                      : {
+                          followUps: entry.followUps.map((item) => ({ ...item, id: nested?.get(item.id) ?? item.id })),
+                        }),
+                  };
+                }),
+              },
+            };
           };
-        };
-        const adoptServerRemovals = (
-          candidate: Record<string, unknown>,
-        ): Record<string, unknown> => {
-          if (!droppedLegacyAuthor && !droppedUnassignedDraft && !droppedCoverageLabel) return candidate;
-          const next = { ...candidate };
-          let changed = false;
-          if (droppedCoverageLabel && next.coverageLabelId === null) {
-            delete next.coverageLabelId;
-            changed = true;
-          }
-          if (droppedLegacyAuthor && Object.prototype.hasOwnProperty.call(next, "author")) {
-            delete next.author;
-            changed = true;
-          }
-          if (
-            droppedUnassignedDraft &&
-            Object.prototype.hasOwnProperty.call(next, "unassignedDraft")
-          ) {
-            delete next.unassignedDraft;
-            changed = true;
-          }
-          return changed ? next : candidate;
-        };
-        const canonicalSent = adoptServerRemovals(
-          adoptSavedRoute(reconcileSavedRecord(sent)),
-        );
-        const canonicalLive = adoptServerRemovals(
-          adoptSavedRoute(reconcileSavedRecord(recordRef.current)),
-        );
-        if (capturedSave.current) {
-          capturedSave.current.record = {
-            ...adoptServerRemovals(adoptSavedRoute(reconcileSavedRecord(capturedSave.current.record))),
-            ...serverFields,
-          };
-        }
-        if (kind === "post") {
-          postBodyRef.current?.adoptSavedIds(mintedIds, sentPostBlocks);
-        }
-        if (
-          Object.keys(serverFields).length > 0 ||
-          canonicalLive !== recordRef.current
-        ) {
-          // The merge replaces the record object, so the effect settles the draft against the
-          // adopted server fields rather than this stale one. The baseline it settles to is what the
-          // server holds: the snapshot that was sent, under the id just minted for it — never the
-          // live record, which may already have moved on.
-          adoptingRef.current = { saved: { ...canonicalSent, ...serverFields } };
-          // A caller may request another save immediately after awaiting this one, before
-          // React commits. Keep its base on this acknowledgment without dropping newer edits.
-          recordRef.current = { ...canonicalLive, ...serverFields };
-          setRecord((prev) => ({
-            ...adoptServerRemovals(adoptSavedRoute(reconcileSavedRecord(prev))),
-            ...serverFields,
-          }));
-        } else {
-          // A save that mints no id leaves the record object untouched, so nothing reaches the
-          // effect and this is the only place the draft can settle. The prop's contract allows
-          // a void resolve, so this path is real rather than defensive.
-          settleDraft(canonicalSent, canonicalLive);
-        }
-        // Confirm only when the live record is exactly what was sent; an edit made during the
-        // save leaves unsaved changes, so it must not read as saved.
-        if (!editedDuringSave) {
-          setSaved(true);
-          setSaveWarnings(receipt?.warnings ?? []);
-          if (showSaveAction) {
-            successNotice.show(receipt?.warnings?.length
-              ? `Draft saved. ${receipt.warnings.join(" ")}`
-              : "Draft saved.", {
-              preserveOnNextRoute:
-                preserveSuccessNoticeOnNextRoute &&
-                typeof serverId === "string",
-            });
-          }
-          savedCurrent = true;
-          if (persisted && typeof persisted === "object") {
-            cleanPersisted = persisted;
-            lastSaveReceipt.current = persisted;
-          }
-        }
-      } catch (err) {
-        successNotice.show(isConflictError(err)
-          ? "Your changes were not saved because this content changed elsewhere. Your draft is still here."
-          : `Save failed. ${err instanceof Error ? err.message : "Try again. Your draft is still here."}`, { tone: "error" });
-        const replayRecordId = createReplayConflictRecordId(err);
-        if (replayRecordId) {
-          setAdvancedCreateRecordId(replayRecordId);
-          setConflict(true);
-        } else if (isConflictError(err)) {
+          savedTarget =
+            receipt?.savedTarget ??
+            (recordKindHasPublicRoute(kind) && persisted
+              ? editorSaveReceipt("cmsPosts", persisted.id, persisted.version)
+              : undefined);
+          const sentPostBlocks = Array.isArray(sent.blocks) ? (sent.blocks as AdminBlock[]) : [];
+          // An edit composed while the save was in flight is still unsaved now that it has landed,
+          // and so is a field draft that has not converted into the record yet. The workspace draft
+          // holds records only, so a field draft does not survive a surface switch (#850).
+          const editedDuringSave =
+            !recordsEqual(recordRef.current, sent) || Object.keys(draftErrorsRef.current).length > 0;
+          landed = true;
+          setConflict(false);
           setAdvancedCreateRecordId(null);
-          setConflict(true);
-        } else {
-          setSaveError(err instanceof Error ? err.message : "The save could not be completed.");
+          // Adopt the server's save envelope. The id turns a create into an update; the version
+          // makes the next update claim the exact save that just landed; status and the unassigned
+          // draft marker keep a newly saved Post eligible for its one later section choice. Merge
+          // onto the live record so edits made while the save was in flight survive.
+          const serverId = (persisted as { id?: unknown } | undefined)?.id;
+          const serverVersion = (persisted as { version?: unknown } | undefined)?.version;
+          const serverStatus = (persisted as { status?: unknown } | undefined)?.status;
+          const serverSection = (persisted as { section?: unknown } | undefined)?.section;
+          const serverUnassignedDraft = (persisted as { unassignedDraft?: unknown } | undefined)?.unassignedDraft;
+          const serverFields: Record<string, unknown> = {};
+          if (typeof serverId === "string") serverFields.id = serverId;
+          if (typeof serverVersion === "number" && Number.isInteger(serverVersion) && serverVersion >= 1) {
+            serverFields.version = serverVersion;
+            const revision = (persisted as { contentVersion?: unknown } | undefined)?.contentVersion;
+            if (typeof revision === "number") serverFields.contentVersion = revision;
+          }
+          if (kind === "post" && typeof serverStatus === "string") serverFields.status = serverStatus;
+          if (typeof serverSection === "string") serverFields.section = serverSection;
+          if (serverUnassignedDraft === true) {
+            serverFields.unassignedDraft = true;
+          }
+          // The meaningful-update request is a one-shot the server consumes and hands
+          // back off (#1041). Adopting it alongside the other server fields is what makes it
+          // one-shot on this side too: leaving the live toggle and the clean baseline on
+          // would put the request back in the next ordinary save, and a typo fix would
+          // re-stamp the story as meaningfully updated today.
+          const serverMeaningfulUpdate = (persisted as { recordMeaningfulUpdate?: unknown } | undefined)
+            ?.recordMeaningfulUpdate;
+          if (typeof serverMeaningfulUpdate === "boolean" && sent.recordMeaningfulUpdate !== serverMeaningfulUpdate) {
+            serverFields.recordMeaningfulUpdate = serverMeaningfulUpdate;
+          }
+          // The first byline edit on a pre-#1040 post converts its free-text `author`
+          // into one custom credit, and the server deletes the old field in that same
+          // save. The live record and the clean baseline still carry it, so the next
+          // ordinary save in this session would send a field the post contract no
+          // longer has and be refused with "Unknown content field author" -- an error
+          // about a field the editor never typed and cannot see. Adopting the removal
+          // is the same move as adopting `recordMeaningfulUpdate` above, in the one
+          // direction a spread merge cannot express.
+          const droppedLegacyAuthor =
+            !!persisted &&
+            typeof persisted === "object" &&
+            Object.prototype.hasOwnProperty.call(sent, "author") &&
+            !Object.prototype.hasOwnProperty.call(persisted, "author");
+          const droppedUnassignedDraft =
+            !!persisted &&
+            typeof persisted === "object" &&
+            Object.prototype.hasOwnProperty.call(sent, "unassignedDraft") &&
+            !Object.prototype.hasOwnProperty.call(persisted, "unassignedDraft");
+          const droppedCoverageLabel =
+            sent.coverageLabelId === null &&
+            !!persisted &&
+            !Object.prototype.hasOwnProperty.call(persisted, "coverageLabelId");
+          const serverSlug = persisted?.slug;
+          const serverPreviousSlugs = persisted?.previousSlugs;
+          const adoptSavedRoute = (candidate: Record<string, unknown>) => {
+            if (typeof serverSlug !== "string") return candidate;
+            return {
+              ...candidate,
+              ...(candidate.slug === sent.slug ? { slug: serverSlug } : {}),
+              ...(Array.isArray(serverPreviousSlugs) ? { previousSlugs: serverPreviousSlugs } : {}),
+            };
+          };
+          const adoptServerRemovals = (candidate: Record<string, unknown>): Record<string, unknown> => {
+            if (!droppedLegacyAuthor && !droppedUnassignedDraft && !droppedCoverageLabel) return candidate;
+            const next = { ...candidate };
+            let changed = false;
+            if (droppedCoverageLabel && next.coverageLabelId === null) {
+              delete next.coverageLabelId;
+              changed = true;
+            }
+            if (droppedLegacyAuthor && Object.prototype.hasOwnProperty.call(next, "author")) {
+              delete next.author;
+              changed = true;
+            }
+            if (droppedUnassignedDraft && Object.prototype.hasOwnProperty.call(next, "unassignedDraft")) {
+              delete next.unassignedDraft;
+              changed = true;
+            }
+            return changed ? next : candidate;
+          };
+          const canonicalSent = adoptServerRemovals(adoptSavedRoute(reconcileSavedRecord(sent)));
+          const canonicalLive = adoptServerRemovals(adoptSavedRoute(reconcileSavedRecord(recordRef.current)));
+          if (capturedSave.current) {
+            capturedSave.current.record = {
+              ...adoptServerRemovals(adoptSavedRoute(reconcileSavedRecord(capturedSave.current.record))),
+              ...serverFields,
+            };
+          }
+          if (kind === "post") {
+            postBodyRef.current?.adoptSavedIds(mintedIds, sentPostBlocks);
+          }
+          if (Object.keys(serverFields).length > 0 || canonicalLive !== recordRef.current) {
+            // The merge replaces the record object, so the effect settles the draft against the
+            // adopted server fields rather than this stale one. The baseline it settles to is what the
+            // server holds: the snapshot that was sent, under the id just minted for it — never the
+            // live record, which may already have moved on.
+            adoptingRef.current = { saved: { ...canonicalSent, ...serverFields } };
+            // A caller may request another save immediately after awaiting this one, before
+            // React commits. Keep its base on this acknowledgment without dropping newer edits.
+            recordRef.current = { ...canonicalLive, ...serverFields };
+            setRecord((prev) => ({
+              ...adoptServerRemovals(adoptSavedRoute(reconcileSavedRecord(prev))),
+              ...serverFields,
+            }));
+          } else {
+            // A save that mints no id leaves the record object untouched, so nothing reaches the
+            // effect and this is the only place the draft can settle. The prop's contract allows
+            // a void resolve, so this path is real rather than defensive.
+            settleDraft(canonicalSent, canonicalLive);
+          }
+          // Confirm only when the live record is exactly what was sent; an edit made during the
+          // save leaves unsaved changes, so it must not read as saved.
+          if (!editedDuringSave) {
+            setSaved(true);
+            setSaveWarnings(receipt?.warnings ?? []);
+            if (showSaveAction) {
+              successNotice.show(
+                receipt?.warnings?.length ? `Draft saved. ${receipt.warnings.join(" ")}` : "Draft saved.",
+                {
+                  preserveOnNextRoute: preserveSuccessNoticeOnNextRoute && typeof serverId === "string",
+                },
+              );
+            }
+            savedCurrent = true;
+            if (persisted && typeof persisted === "object") {
+              cleanPersisted = persisted;
+              lastSaveReceipt.current = persisted;
+            }
+          }
+        } catch (err) {
+          successNotice.show(
+            isConflictError(err)
+              ? "Your changes were not saved because this content changed elsewhere. Your draft is still here."
+              : `Save failed. ${err instanceof Error ? err.message : "Try again. Your draft is still here."}`,
+            { tone: "error" },
+          );
+          const replayRecordId = createReplayConflictRecordId(err);
+          if (replayRecordId) {
+            setAdvancedCreateRecordId(replayRecordId);
+            setConflict(true);
+          } else if (isConflictError(err)) {
+            setAdvancedCreateRecordId(null);
+            setConflict(true);
+          } else {
+            setSaveError(err instanceof Error ? err.message : "The save could not be completed.");
+          }
+          setSaved(false);
+        } finally {
+          submittedSave.current = null;
+          setSaving(false);
+          onSavingChange?.(captureInFlight.current);
         }
-        setSaved(false);
-      } finally {
-        submittedSave.current = null;
-        setSaving(false);
-        onSavingChange?.(captureInFlight.current);
-      }
-      if (cleanPersisted) onSaved?.(cleanPersisted);
-      return { landed, clean: savedCurrent, ...(landed ? { capture: token } : {}),
-        ...(landed && savedTarget ? { receipt: savedTarget } : {}) };
-    })();
+        if (cleanPersisted) onSaved?.(cleanPersisted);
+        return {
+          landed,
+          clean: savedCurrent,
+          ...(landed ? { capture: token } : {}),
+          ...(landed && savedTarget ? { receipt: savedTarget } : {}),
+        };
+      })();
     // A synchronous host can confirm a captured draft while later edits remain in the form.
     setConflict(false);
     const clean = recordsEqual(recordRef.current, sent) && Object.keys(draftErrorsRef.current).length === 0;
@@ -1518,28 +1616,40 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   // direct update never run together, so one host saving signal covers either flight.
   // Server envelope fields settle into the baseline only after the save effect runs,
   // so they are not editor changes here. The server checks the exact version.
-  const withoutLiveBlog = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value)
-    .filter(([field]) => !LIVE_BLOG_DIRECT_IGNORED_FIELDS.has(field)));
-  const liveBlogDirectDisabledReason = readOnly || duplicatingPost || !canSave
-    ? saveDisabledReason ?? "Live updates cannot be published from this editor right now."
-    : saving ? "Wait for the current save to finish."
-    : conflict ? "Reload this Post before publishing live updates."
-    : !settledRef.current.clean || !recordsEqual(withoutLiveBlog(record), withoutLiveBlog(settledRef.current.record))
-      ? "Save or discard your other Post changes first. Only live updates can be published directly."
-    // The video copy reads the saved Post, so a newly chosen video must be saved first.
-    : newLiveBlogVideoBlocks(record.liveBlog, settledRef.current.record.liveBlog).length > 0
-      ? "Save a draft first. A newly added video is copied to the public site from the saved Post."
-      : undefined;
+  const withoutLiveBlog = (value: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(value).filter(([field]) => !LIVE_BLOG_DIRECT_IGNORED_FIELDS.has(field)));
+  const liveBlogDirectDisabledReason =
+    readOnly || duplicatingPost || !canSave
+      ? (saveDisabledReason ?? "Live updates cannot be published from this editor right now.")
+      : saving
+        ? "Wait for the current save to finish."
+        : conflict
+          ? "Reload this Post before publishing live updates."
+          : !settledRef.current.clean ||
+              !recordsEqual(withoutLiveBlog(record), withoutLiveBlog(settledRef.current.record))
+            ? "Save or discard your other Post changes first. Only live updates can be published directly."
+            : // The video copy reads the saved Post, so a newly chosen video must be saved first.
+              newLiveBlogVideoBlocks(record.liveBlog, settledRef.current.record.liveBlog).length > 0
+              ? "Save a draft first. A newly added video is copied to the public site from the saved Post."
+              : undefined;
   async function publishLiveBlogDirectly() {
-    if (!publishLiveBlogUpdate || liveBlogPublishInFlight.current || submittedSave.current || captureInFlight.current || duplicateInFlight.current) return;
+    if (
+      !publishLiveBlogUpdate ||
+      liveBlogPublishInFlight.current ||
+      submittedSave.current ||
+      captureInFlight.current ||
+      duplicateInFlight.current
+    )
+      return;
     const liveBlog = recordRef.current.liveBlog as LiveBlogDraft;
     const baseVersion = recordRef.current.version;
     if (typeof baseVersion !== "number") throw new Error("Save this Post before publishing live updates.");
-    try { parseLiveBlogDraft(liveBlog, { complete: true }); }
-    catch (cause) {
+    try {
+      parseLiveBlogDraft(liveBlog, { complete: true });
+    } catch (cause) {
       const issue = liveBlogPublicationIssue(liveBlog);
       const message = issue?.message ?? (cause instanceof Error ? cause.message : "Check the live updates.");
-      setErrors(current => ({ ...current, liveBlog: message }));
+      setErrors((current) => ({ ...current, liveBlog: message }));
       revealLiveBlogIssue(issue);
       throw new Error(message);
     }
@@ -1551,9 +1661,14 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       const receipt = await publishLiveBlogUpdate(liveBlog, baseVersion);
       setSaveWarnings(receipt?.warnings ?? []);
       // The server accepted a queued publication; the public site confirms it later.
-      successNotice.show(receipt?.publicationRequested === false
-        ? (receipt.warnings ?? []).join(" ")
-        : ["Publication requested. The public site has not confirmed these live updates yet.", ...(receipt?.warnings ?? [])].join(" "));
+      successNotice.show(
+        receipt?.publicationRequested === false
+          ? (receipt.warnings ?? []).join(" ")
+          : [
+              "Publication requested. The public site has not confirmed these live updates yet.",
+              ...(receipt?.warnings ?? []),
+            ].join(" "),
+      );
     } catch (err) {
       // A stale version opens the same reload or discard recovery as a draft save.
       // Other 409 refusals, such as changes outside live updates, stay in Live updates.
@@ -1569,10 +1684,13 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     }
   }
 
-  const templateNeedsSave = !settledRef.current.clean ||
-    !recordsEqual(record, settledRef.current.record) || Object.keys(draftErrorsRef.current).length > 0;
+  const templateNeedsSave =
+    !settledRef.current.clean ||
+    !recordsEqual(record, settledRef.current.record) ||
+    Object.keys(draftErrorsRef.current).length > 0;
   async function captureTemplate(fields: TemplateCaptureFields): Promise<PostTemplateReceipt> {
-    if (!capturePostTemplate || captureInFlight.current || duplicateInFlight.current || liveBlogPublishInFlight.current) throw new Error("Another Post action is already in progress.");
+    if (!capturePostTemplate || captureInFlight.current || duplicateInFlight.current || liveBlogPublishInFlight.current)
+      throw new Error("Another Post action is already in progress.");
     captureInFlight.current = true;
     setCapturingTemplate(true);
     onSavingChange?.(true);
@@ -1581,10 +1699,12 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       if (templateNeedsSave) {
         lastSaveReceipt.current = null;
         const outcome = await save();
-        if (!outcome.clean || !lastSaveReceipt.current) throw new Error("The Post save did not finish. Cancel and check the editor before capturing a template.");
+        if (!outcome.clean || !lastSaveReceipt.current)
+          throw new Error("The Post save did not finish. Cancel and check the editor before capturing a template.");
         source = lastSaveReceipt.current;
       }
-      if (typeof source.id !== "string" || typeof source.version !== "number") throw new Error("Save this Post before making a template.");
+      if (typeof source.id !== "string" || typeof source.version !== "number")
+        throw new Error("Save this Post before making a template.");
       return await capturePostTemplate({ ...fields, sourceId: source.id, sourceVersion: source.version });
     } finally {
       captureInFlight.current = false;
@@ -1594,7 +1714,8 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   }
 
   async function duplicateSavedPost(editionLocale?: "es") {
-    if (!duplicatePost || duplicateInFlight.current || captureInFlight.current || liveBlogPublishInFlight.current) return;
+    if (!duplicatePost || duplicateInFlight.current || captureInFlight.current || liveBlogPublishInFlight.current)
+      return;
     const source = recordRef.current;
     if (templateNeedsSave || typeof source.id !== "string" || typeof source.version !== "number") return;
     duplicateInFlight.current = true;
@@ -1615,17 +1736,16 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   }
 
   const routedSnapshot = record.published as { metadata?: { slug?: unknown } } | undefined;
-  const publishedRecordSlug = typeof routedSnapshot?.metadata?.slug === "string"
-    ? routedSnapshot.metadata.slug
-    : settledRef.current.record.slug;
+  const publishedRecordSlug =
+    typeof routedSnapshot?.metadata?.slug === "string" ? routedSnapshot.metadata.slug : settledRef.current.record.slug;
   const hasErrors = Object.keys(errors).length > 0;
   // The marked fields in descriptor order, paired with what the save said about each. Only
   // fields this form renders are listed; a stale key for a control that is no longer shown
   // (a conditional alt-text field after its image was cleared) has nothing to jump to.
-  const invalidFields = fields.filter(
-    (field) => errors[fieldPathKey(field)] !== undefined,
-  ).map((field) => ({ field }));
-  const postTags = Array.isArray(record.tags) ? record.tags.filter((tag): tag is string => typeof tag === "string") : [];
+  const invalidFields = fields.filter((field) => errors[fieldPathKey(field)] !== undefined).map((field) => ({ field }));
+  const postTags = Array.isArray(record.tags)
+    ? record.tags.filter((tag): tag is string => typeof tag === "string")
+    : [];
   const presentationTagError = kind === "post" ? postPresentationTagError(postTags) : null;
   function removeLiveBlog() {
     returnToLiveBlogStart.current = true;
@@ -1638,7 +1758,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   function changeReportingDrafts(drafts: Record<string, string>) {
     setSaved(false);
     setSaveError(null);
-    setRecord(current => ({ ...current, _dataHubReportingDrafts: drafts }));
+    setRecord((current) => ({ ...current, _dataHubReportingDrafts: drafts }));
   }
   function submitPortalledForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1668,10 +1788,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           </span>
           <Toolbar>
             {advancedCreateRecordId && onOpenConflictRecord ? (
-              <Button
-                onClick={() => onOpenConflictRecord(advancedCreateRecordId)}
-                disabled={saving}
-              >
+              <Button onClick={() => onOpenConflictRecord(advancedCreateRecordId)} disabled={saving}>
                 Open saved record, discarding this draft
               </Button>
             ) : onReload ? (
@@ -1682,19 +1799,20 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
               </Button>
             ) : null}
             {!advancedCreateRecordId && allowConflictOverwrite && record.liveBlog === undefined ? (
-              <Button
-                disabled={!canSave || saving}
-                onClick={() => void save({ force: true })}
-              >
+              <Button disabled={!canSave || saving} onClick={() => void save({ force: true })}>
                 Save anyway, overwriting their changes
               </Button>
             ) : null}
           </Toolbar>
         </InlineMessage>
       ) : null}
-      {saveWarnings.length ? <InlineMessage tone="warning" title="Content notice">
-        {saveWarnings.map(warning => <p key={warning}>{warning}</p>)}
-      </InlineMessage> : null}
+      {saveWarnings.length ? (
+        <InlineMessage tone="warning" title="Content notice">
+          {saveWarnings.map((warning) => (
+            <p key={warning}>{warning}</p>
+          ))}
+        </InlineMessage>
+      ) : null}
       {saveError ? (
         <InlineMessage tone="error" title="Save failed">
           <span className="error-text">{saveError}</span>
@@ -1704,10 +1822,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           <span className="error-text">{duplicateError}</span>
         </InlineMessage>
       ) : hasErrors ? (
-        <InlineMessage
-          tone="error"
-          title="Fix the highlighted fields before saving."
-        >
+        <InlineMessage tone="error" title="Fix the highlighted fields before saving.">
           {/* One link per problem, named for the field and described by the message that
               already sits beside the control. Following it opens whatever panel holds the
               control and puts focus on it, so the fix is one click away instead of a scroll
@@ -1734,8 +1849,15 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
 
   const editorActionsAvailable = useEditorActionsAvailable();
   const PostActions = editorActionsAvailable ? EditorPostActions : PostTemplateActions;
-  const postSourceActionDisabled = saving || capturingTemplate || publishingLiveBlog || duplicatingPost ||
-    templateNeedsSave || duplicateDisabledReason !== undefined || typeof record.id !== "string" || typeof record.version !== "number";
+  const postSourceActionDisabled =
+    saving ||
+    capturingTemplate ||
+    publishingLiveBlog ||
+    duplicatingPost ||
+    templateNeedsSave ||
+    duplicateDisabledReason !== undefined ||
+    typeof record.id !== "string" ||
+    typeof record.version !== "number";
   const saveActions = showSaveAction ? (
     <EditorActionSlot group="save">
       <Toolbar className="record-form-actions">
@@ -1747,42 +1869,66 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           disabled={readOnly || !canSave || conflict || capturingTemplate || duplicatingPost}
           label={saveLabel}
           pending={saving}
-          pendingAnnouncement={
-            kind === "page" ? "Saving page metadata." : "Saving record."
-          }
+          pendingAnnouncement={kind === "page" ? "Saving page metadata." : "Saving record."}
           pendingLabel="Saving…"
         />
-        {kind === "post" && (capturePostTemplate || duplicatePost) ? <PostActions>
-            {duplicatePost ? <AsyncActionButton
-              label="Duplicate post"
-              variant="menu"
-              icon="stack"
-              pending={postSourceAction === "duplicate"}
-              pendingLabel="Duplicating…"
-              pendingAnnouncement="Duplicating the saved Post as a new draft."
-              disabled={postSourceActionDisabled}
-              onClick={() => void duplicateSavedPost()}
-            /> : null}
-            {duplicatePost && canCreateSpanishEdition ? <AsyncActionButton
-              label="Create or open Spanish draft"
-              variant="menu"
-              icon="file"
-              pending={postSourceAction === "es"}
-              pendingLabel="Opening Spanish draft…"
-              pendingAnnouncement="Opening the linked Spanish draft."
-              disabled={postSourceActionDisabled}
-              onClick={() => void duplicateSavedPost("es")}
-            /> : null}
-            {capturePostTemplate ? <Button variant="menu" aria-haspopup="dialog" onClick={() => setTemplateOpen(true)} disabled={saving || capturingTemplate || duplicatingPost || publishingLiveBlog || typeof record.id !== "string" || typeof record.version !== "number"}><Icon name="file" /><span>Save as template</span></Button> : null}
+        {kind === "post" && (capturePostTemplate || duplicatePost) ? (
+          <PostActions>
+            {duplicatePost ? (
+              <AsyncActionButton
+                label="Duplicate post"
+                variant="menu"
+                icon="stack"
+                pending={postSourceAction === "duplicate"}
+                pendingLabel="Duplicating…"
+                pendingAnnouncement="Duplicating the saved Post as a new draft."
+                disabled={postSourceActionDisabled}
+                onClick={() => void duplicateSavedPost()}
+              />
+            ) : null}
+            {duplicatePost && canCreateSpanishEdition ? (
+              <AsyncActionButton
+                label="Create or open Spanish draft"
+                variant="menu"
+                icon="file"
+                pending={postSourceAction === "es"}
+                pendingLabel="Opening Spanish draft…"
+                pendingAnnouncement="Opening the linked Spanish draft."
+                disabled={postSourceActionDisabled}
+                onClick={() => void duplicateSavedPost("es")}
+              />
+            ) : null}
+            {capturePostTemplate ? (
+              <Button
+                variant="menu"
+                aria-haspopup="dialog"
+                onClick={() => setTemplateOpen(true)}
+                disabled={
+                  saving ||
+                  capturingTemplate ||
+                  duplicatingPost ||
+                  publishingLiveBlog ||
+                  typeof record.id !== "string" ||
+                  typeof record.version !== "number"
+                }
+              >
+                <Icon name="file" />
+                <span>Save as template</span>
+              </Button>
+            ) : null}
             {typeof record.id !== "string" ? <p className="muted">Save this Post first.</p> : null}
-            {duplicatePost && typeof record.id === "string" && templateNeedsSave ? <p className="muted">Save or revert your changes before duplicating this Post.</p> : null}
-            {duplicatePost && !templateNeedsSave && duplicateDisabledReason && !duplicatingPost ? <p className="muted">{duplicateDisabledReason}</p> : null}
-        </PostActions> : null}
+            {duplicatePost && typeof record.id === "string" && templateNeedsSave ? (
+              <p className="muted">Save or revert your changes before duplicating this Post.</p>
+            ) : null}
+            {duplicatePost && !templateNeedsSave && duplicateDisabledReason && !duplicatingPost ? (
+              <p className="muted">{duplicateDisabledReason}</p>
+            ) : null}
+          </PostActions>
+        ) : null}
         {canSave || saveDisabledReasonShown ? null : (
           <span className="muted">
-            {saveDisabledReason ?? (kind === "page"
-              ? "Your role cannot save this page's metadata."
-              : "Your role cannot save this record.")}
+            {saveDisabledReason ??
+              (kind === "page" ? "Your role cannot save this page's metadata." : "Your role cannot save this record.")}
           </span>
         )}
         {saved && !successNotice.available ? (
@@ -1791,129 +1937,145 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           </span>
         ) : null}
       </Toolbar>
-      {templateOpen && typeof record.version === "number" ? <SavePostTemplateDialog
-        sourceVersion={record.version}
-        needsSave={templateNeedsSave}
-        canSave={canSave && !readOnly && !conflict && !publishingLiveBlog}
-        onCapture={captureTemplate}
-        onClose={() => setTemplateOpen(false)}
-      /> : null}
+      {templateOpen && typeof record.version === "number" ? (
+        <SavePostTemplateDialog
+          sourceVersion={record.version}
+          needsSave={templateNeedsSave}
+          canSave={canSave && !readOnly && !conflict && !publishingLiveBlog}
+          onCapture={captureTemplate}
+          onClose={() => setTemplateOpen(false)}
+        />
+      ) : null}
     </EditorActionSlot>
   ) : null;
 
   return (
-    <EditorReadOnly.Provider value={interactionLocked}><form
-      ref={formRef}
-      id={formId}
-      className="record-form"
-      data-record-kind={kind}
-      aria-busy={duplicatingPost}
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      {workspaceActionsAvailable ? saveActions : null}
-      {kind === "program" && typeof record.keyArt === "string" && record.keyArt.trim() ? (
-        <p className="muted" role="status">The old Media Manager ID is no longer used. Choose art from the media library.</p>
-      ) : null}
-      {kind === "program" && typeof record.slug === "string" && record.slug ? (
-        <p className="muted">Public URL: {publicSiteOrigin}/programs/{record.slug}/ {record.status === "published" ? <> · <a href={`${publicSiteOrigin}/programs/${publishedRecordSlug}/`} target="_blank" rel="noopener noreferrer">View live</a></> : null}</p>
-      ) : null}
-      {readOnly ? (
-        <InlineMessage
-          tone="info"
-          role="status"
-          title={readOnlyNotice?.title ?? "Restoring this version"}
-        >
-          {readOnlyNotice?.message ??
-            "Editing will resume after the current document reloads."}
-        </InlineMessage>
-      ) : null}
-      <RecordFormFields
-        accessibilityFieldsForAlt={accessibilityFieldsForAlt}
-        allowIncomplete={allowIncomplete}
-        assetForAccessibilityField={assetForAccessibilityField}
-        assetSuggestions={assetSuggestions}
-        bylineAuthors={bylineAuthors}
-        bylineAuthorsLoading={bylineAuthorsLoading}
-        bylineAuthorsUnavailable={bylineAuthorsUnavailable}
-        canEditCustomHtml={canEditCustomHtml}
-        canManageAuthorProfiles={canManageAuthorProfiles}
-        canManageSettings={canManageSettings}
-        canSave={canSave}
-        canUploadCategory={canUploadCategory}
-        changeCoverageLabel={changeCoverageLabel}
-        changeField={changeField}
-        changeLiveBlog={changeLiveBlog}
-        changePostBlocks={changePostBlocks}
-        changeReportingDrafts={changeReportingDrafts}
-        coverage={coverage}
-        coverageRegistryMissing={coverageRegistryMissing}
-        dataHubReportingFigure={dataHubReportingFigure}
-        dataHubReportingTarget={dataHubReportingTarget}
-        defaultUploadCategory={defaultUploadCategory}
-        editorView={editorView}
-        electionSourceHost={electionSourceHost}
-        errors={errors}
-        feedback={feedback}
-        fields={fields}
-        focusNewLiveBlog={focusNewLiveBlog.current}
-        followUpBaselineKnown={followUpBaselineKnown}
-        formId={formId}
-        groups={groups}
-        hasInitialLeadMedia={initial?.leadMedia !== undefined}
-        heroFocusId={heroFocusId}
-        heroRevealRequest={heroRevealRequest}
-        homeHeroTarget={homeHeroTarget}
-        interactionLocked={interactionLocked}
-        isPostTitleOverrideField={isPostTitleOverrideField}
-        isPostWritingField={isPostWritingField}
-        jumpToField={jumpToField}
-        kind={kind}
-        liveBlogDirectDisabledReason={liveBlogDirectDisabledReason}
-        liveBlogEntryKeys={liveBlogEntryKeys}
-        liveBlogIssue={liveBlogIssue}
-        loadMedia={loadMedia}
-        loadPublishedVocabulary={loadPublishedVocabulary}
-        mediaCategories={mediaCategories}
-        mediaPickerUnavailable={mediaPickerUnavailable}
-        newId={newId}
-        onMediaPickerDirtyChange={onMediaPickerDirtyChange}
-        onReportingFigureReveal={onReportingFigureReveal}
-        pageId={pageId}
-        postBentoReveal={postBentoReveal}
-        postBodyRef={postBodyRef}
-        postBrandingMarkup={postBrandingMarkup}
-        postInspector={postInspector}
-        postTags={postTags}
-        presentationTagError={presentationTagError}
-        publishedRecordSlug={publishedRecordSlug}
-        publishedTerms={publishedTerms}
-        publishLiveBlogDirectly={publishLiveBlogUpdate ? publishLiveBlogDirectly : undefined}
-        record={record}
-        removeLiveBlog={removeLiveBlog}
-        reportDraftError={reportDraftError}
-        reportingReveal={reportingReveal}
-        reportingTransport={reportingTransport}
-        requestVocabulary={() => setTermsRequested(true)}
-        revealPostPanel={revealPostPanel}
-        saveDisabledReason={saveDisabledReason}
-        savedLiveBlog={savedLiveBlog}
-        sectionField={sectionField}
-        sectionIsEditable={sectionIsEditable}
-        selectAsset={selectAsset}
-        selfAuthorId={selfAuthorId}
-        setField={setField}
-        startLiveBlog={startLiveBlog}
-        startLiveBlogRef={startLiveBlogRef}
-        submitPortalledForm={submitPortalledForm}
-        uploadMedia={uploadMedia}
-        writingTarget={writingTarget}
-      />
-      {!workspaceActionsAvailable ? saveActions : null}
-    </form></EditorReadOnly.Provider>
+    <EditorReadOnly.Provider value={interactionLocked}>
+      <form
+        ref={formRef}
+        id={formId}
+        className="record-form"
+        data-record-kind={kind}
+        aria-busy={duplicatingPost}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        {workspaceActionsAvailable ? saveActions : null}
+        {kind === "program" && typeof record.keyArt === "string" && record.keyArt.trim() ? (
+          <p className="muted" role="status">
+            The old Media Manager ID is no longer used. Choose art from the media library.
+          </p>
+        ) : null}
+        {kind === "program" && typeof record.slug === "string" && record.slug ? (
+          <p className="muted">
+            Public URL: {publicSiteOrigin}/programs/{record.slug}/{" "}
+            {record.status === "published" ? (
+              <>
+                {" "}
+                ·{" "}
+                <a
+                  href={`${publicSiteOrigin}/programs/${publishedRecordSlug}/`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  View live
+                </a>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {readOnly ? (
+          <InlineMessage tone="info" role="status" title={readOnlyNotice?.title ?? "Restoring this version"}>
+            {readOnlyNotice?.message ?? "Editing will resume after the current document reloads."}
+          </InlineMessage>
+        ) : null}
+        <RecordFormFields
+          accessibilityFieldsForAlt={accessibilityFieldsForAlt}
+          allowIncomplete={allowIncomplete}
+          assetForAccessibilityField={assetForAccessibilityField}
+          assetSuggestions={assetSuggestions}
+          bylineAuthors={bylineAuthors}
+          bylineAuthorsLoading={bylineAuthorsLoading}
+          bylineAuthorsUnavailable={bylineAuthorsUnavailable}
+          canEditCustomHtml={canEditCustomHtml}
+          canManageAuthorProfiles={canManageAuthorProfiles}
+          canManageSettings={canManageSettings}
+          canSave={canSave}
+          canUploadCategory={canUploadCategory}
+          changeCoverageLabel={changeCoverageLabel}
+          changeField={changeField}
+          changeLiveBlog={changeLiveBlog}
+          changePostBlocks={changePostBlocks}
+          changeReportingDrafts={changeReportingDrafts}
+          coverage={coverage}
+          coverageRegistryMissing={coverageRegistryMissing}
+          dataHubReportingFigure={dataHubReportingFigure}
+          dataHubReportingTarget={dataHubReportingTarget}
+          defaultUploadCategory={defaultUploadCategory}
+          editorView={editorView}
+          electionSourceHost={electionSourceHost}
+          errors={errors}
+          feedback={feedback}
+          fields={fields}
+          focusNewLiveBlog={focusNewLiveBlog.current}
+          followUpBaselineKnown={followUpBaselineKnown}
+          formId={formId}
+          groups={groups}
+          hasInitialLeadMedia={initial?.leadMedia !== undefined}
+          heroFocusId={heroFocusId}
+          heroRevealRequest={heroRevealRequest}
+          homeHeroTarget={homeHeroTarget}
+          interactionLocked={interactionLocked}
+          isPostTitleOverrideField={isPostTitleOverrideField}
+          isPostWritingField={isPostWritingField}
+          jumpToField={jumpToField}
+          kind={kind}
+          liveBlogDirectDisabledReason={liveBlogDirectDisabledReason}
+          liveBlogEntryKeys={liveBlogEntryKeys}
+          liveBlogIssue={liveBlogIssue}
+          loadMedia={loadMedia}
+          loadPublishedVocabulary={loadPublishedVocabulary}
+          mediaCategories={mediaCategories}
+          mediaPickerUnavailable={mediaPickerUnavailable}
+          newId={newId}
+          onMediaPickerDirtyChange={onMediaPickerDirtyChange}
+          onReportingFigureReveal={onReportingFigureReveal}
+          pageId={pageId}
+          postBentoReveal={postBentoReveal}
+          postBodyRef={postBodyRef}
+          postBrandingMarkup={postBrandingMarkup}
+          postInspector={postInspector}
+          postTags={postTags}
+          presentationTagError={presentationTagError}
+          publishedRecordSlug={publishedRecordSlug}
+          publishedTerms={publishedTerms}
+          publishLiveBlogDirectly={publishLiveBlogUpdate ? publishLiveBlogDirectly : undefined}
+          record={record}
+          removeLiveBlog={removeLiveBlog}
+          reportDraftError={reportDraftError}
+          reportingReveal={reportingReveal}
+          reportingTransport={reportingTransport}
+          requestVocabulary={() => setTermsRequested(true)}
+          revealPostPanel={revealPostPanel}
+          saveDisabledReason={saveDisabledReason}
+          savedLiveBlog={savedLiveBlog}
+          sectionField={sectionField}
+          sectionIsEditable={sectionIsEditable}
+          selectAsset={selectAsset}
+          selfAuthorId={selfAuthorId}
+          setField={setField}
+          startLiveBlog={startLiveBlog}
+          startLiveBlogRef={startLiveBlogRef}
+          submitPortalledForm={submitPortalledForm}
+          uploadMedia={uploadMedia}
+          writingTarget={writingTarget}
+        />
+        {!workspaceActionsAvailable ? saveActions : null}
+      </form>
+    </EditorReadOnly.Provider>
   );
 });
 

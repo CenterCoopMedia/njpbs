@@ -22,14 +22,20 @@ export function confirmedCollectionChangedRefs<Ref extends MediaCollectionItemRe
   result: { changed: boolean; replayed: boolean; changedRefs?: MediaCollectionItemRef[] },
   requested: readonly Ref[],
 ): Ref[] | null {
-  if (!result.changed || result.replayed || !Array.isArray(result.changedRefs) || result.changedRefs.length === 0) return null;
-  const requestedRefs = new Map(requested.map(ref => [mediaCollectionRefKey(ref), ref]));
+  if (!result.changed || result.replayed || !Array.isArray(result.changedRefs) || result.changedRefs.length === 0)
+    return null;
+  const requestedRefs = new Map(requested.map((ref) => [mediaCollectionRefKey(ref), ref]));
   const seen = new Set<string>();
   const refs: Ref[] = [];
   for (const candidate of result.changedRefs) {
-    if (!candidate || typeof candidate.id !== "string" || !candidate.id ||
+    if (
+      !candidate ||
+      typeof candidate.id !== "string" ||
+      !candidate.id ||
       !["r2", "s3", "subclip"].includes(candidate.backend) ||
-      (candidate.backend === "s3" && (typeof candidate.sourceId !== "string" || !candidate.sourceId))) return null;
+      (candidate.backend === "s3" && (typeof candidate.sourceId !== "string" || !candidate.sourceId))
+    )
+      return null;
     const key = mediaCollectionRefKey(candidate);
     const ref = requestedRefs.get(key);
     if (!ref || seen.has(key)) return null;
@@ -143,11 +149,7 @@ export function listMediaCollectionItems(
   token: string | null,
   query: { collectionId: string; cursor?: string; limit?: number },
 ) {
-  return postFunction<MediaCollectionItemPage>(
-    "cmsListMediaCollectionItems",
-    token,
-    query,
-  );
+  return postFunction<MediaCollectionItemPage>("cmsListMediaCollectionItems", token, query);
 }
 
 export function openMediaCollectionSubclip(
@@ -156,15 +158,15 @@ export function openMediaCollectionSubclip(
   subclipId: string,
   signal: AbortSignal,
 ) {
-  return postFunction<{ success: true; subclip: SavedRange; asset: SourceMediaAssetSummary; canRequestProduction: boolean }>(
-    "cmsListMediaCollectionItems", token, { collectionId, subclipId }, {}, { signal },
-  );
+  return postFunction<{
+    success: true;
+    subclip: SavedRange;
+    asset: SourceMediaAssetSummary;
+    canRequestProduction: boolean;
+  }>("cmsListMediaCollectionItems", token, { collectionId, subclipId }, {}, { signal });
 }
 
-export function mutateMediaCollection(
-  token: string | null,
-  request: MediaCollectionMutation,
-) {
+export function mutateMediaCollection(token: string | null, request: MediaCollectionMutation) {
   return postFunction<{
     success: true;
     changed: boolean;

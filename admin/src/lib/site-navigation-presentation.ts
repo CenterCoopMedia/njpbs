@@ -1,15 +1,21 @@
-import { currentCmsSettingsSchemaFor, SITE_NAVIGATION_SETTINGS_ID, type SiteNavigationTarget, type SiteNavigationLaunchKey, type SiteNavigationRouteKey, type SiteNavigationSettingsValues } from "../../../packages/content-core/src/cms-settings";
-import { navigationLinkOpensInNewTab, SITE_NAVIGATION_LAUNCH_URLS } from "../../../packages/content-core/src/site-navigation";
+import {
+  currentCmsSettingsSchemaFor,
+  SITE_NAVIGATION_SETTINGS_ID,
+  type SiteNavigationTarget,
+  type SiteNavigationLaunchKey,
+  type SiteNavigationRouteKey,
+  type SiteNavigationSettingsValues,
+} from "../../../packages/content-core/src/cms-settings";
+import {
+  navigationLinkOpensInNewTab,
+  SITE_NAVIGATION_LAUNCH_URLS,
+} from "../../../packages/content-core/src/site-navigation";
 
 export function siteNavigationSchema() {
   const schema = currentCmsSettingsSchemaFor(SITE_NAVIGATION_SETTINGS_ID);
   const header = schema?.fields.header;
   const footer = schema?.fields.footer;
-  if (
-    !schema ||
-    header?.kind !== "navigationLinks" ||
-    footer?.kind !== "navigationColumns"
-  ) {
+  if (!schema || header?.kind !== "navigationLinks" || footer?.kind !== "navigationColumns") {
     throw new Error("The site navigation schema is unavailable.");
   }
   return { schema, header, footer };
@@ -32,7 +38,10 @@ export const ROUTE_CHOICES: Record<SiteNavigationRouteKey, { label: string; note
   },
 };
 
-export function siteNavigationTargetSummary(target: SiteNavigationTarget, pageOptions: readonly { id: string; title: string }[]): string {
+export function siteNavigationTargetSummary(
+  target: SiteNavigationTarget,
+  pageOptions: readonly { id: string; title: string }[],
+): string {
   switch (target.type) {
     case "page": {
       const page = pageOptions.find(({ id }) => id === target.pageId);
@@ -47,14 +56,26 @@ export function siteNavigationTargetSummary(target: SiteNavigationTarget, pageOp
   }
 }
 
-export function siteNavigationLinkOpensInNewTab(link: Pick<SiteNavigationSettingsValues["header"][number], "target" | "external">): boolean {
-  const href = link.target.type === "launch" ? SITE_NAVIGATION_LAUNCH_URLS[link.target.key]
-    : link.target.type === "href" ? link.target.href.trim() : "";
+export function siteNavigationLinkOpensInNewTab(
+  link: Pick<SiteNavigationSettingsValues["header"][number], "target" | "external">,
+): boolean {
+  const href =
+    link.target.type === "launch"
+      ? SITE_NAVIGATION_LAUNCH_URLS[link.target.key]
+      : link.target.type === "href"
+        ? link.target.href.trim()
+        : "";
   return navigationLinkOpensInNewTab(link.external, href);
 }
 
-export function siteNavigationLinkSummary(link: Pick<SiteNavigationSettingsValues["header"][number], "target" | "external">, pages: readonly { id: string; title: string }[]): string {
-  return siteNavigationTargetSummary(link.target, pages) + (siteNavigationLinkOpensInNewTab(link) ? ", opens in a new tab" : "");
+export function siteNavigationLinkSummary(
+  link: Pick<SiteNavigationSettingsValues["header"][number], "target" | "external">,
+  pages: readonly { id: string; title: string }[],
+): string {
+  return (
+    siteNavigationTargetSummary(link.target, pages) +
+    (siteNavigationLinkOpensInNewTab(link) ? ", opens in a new tab" : "")
+  );
 }
 
 export function siteNavigationHeaderNote(count: number, maximum: number): string {

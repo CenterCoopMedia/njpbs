@@ -37,11 +37,7 @@ export function cropWindow(
   };
 }
 
-export function placementAtPoint(
-  point: FocalPlacement,
-  crop: CropWindow,
-  current: FocalPlacement,
-): FocalPlacement {
+export function placementAtPoint(point: FocalPlacement, crop: CropWindow, current: FocalPlacement): FocalPlacement {
   return {
     x: crop.width < 1 ? boundedPlacement((point.x - crop.width / 2) / (1 - crop.width)) : current.x,
     y: crop.height < 1 ? boundedPlacement((point.y - crop.height / 2) / (1 - crop.height)) : current.y,

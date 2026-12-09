@@ -97,8 +97,7 @@ export function MediaTabs({ currentId, tabs }: MediaTabsProps) {
                 <>
                   {" "}
                   <span className="media-tab-count">
-                    {tab.count.toLocaleString("en-US")}
-                    {" "}
+                    {tab.count.toLocaleString("en-US")}{" "}
                     <span className="sr-only">{tab.count === 1 ? "item" : "items"}</span>
                   </span>
                 </>

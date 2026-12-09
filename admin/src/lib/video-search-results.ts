@@ -13,9 +13,9 @@ export function groupVideoSearchResults(results: readonly VideoSearchEntry[]): V
   for (const entry of results) {
     const key = `${entry.asset.sourceId}/${entry.asset.id}`;
     const chunk = entry.chunk;
-    const passageKey = JSON.stringify(chunk
-      ? [key, chunk.transcriptId, chunk.editRevision, chunk.segmentIndex, chunk.startSeconds]
-      : [key]);
+    const passageKey = JSON.stringify(
+      chunk ? [key, chunk.transcriptId, chunk.editRevision, chunk.segmentIndex, chunk.startSeconds] : [key],
+    );
     if (seen.has(passageKey)) continue;
     seen.add(passageKey);
     let group = groups.get(key);
@@ -34,37 +34,65 @@ export function groupVideoSearchResults(results: readonly VideoSearchEntry[]): V
 }
 
 /** Nearby saved segments supply context even when a transcript uses one word per segment. */
-export function videoPassageContext(entry: VideoSearchEntry, corpus: readonly VideoSearchEntry[], query: string): string {
+export function videoPassageContext(
+  entry: VideoSearchEntry,
+  corpus: readonly VideoSearchEntry[],
+  query: string,
+): string {
   const chunk = entry.chunk;
   if (!chunk) return entry.text;
-  const neighbors = corpus.filter(row => row.asset.id === entry.asset.id && row.asset.sourceId === entry.asset.sourceId &&
-    row.chunk?.transcriptId === chunk.transcriptId && row.chunk.editRevision === chunk.editRevision)
+  const neighbors = corpus
+    .filter(
+      (row) =>
+        row.asset.id === entry.asset.id &&
+        row.asset.sourceId === entry.asset.sourceId &&
+        row.chunk?.transcriptId === chunk.transcriptId &&
+        row.chunk.editRevision === chunk.editRevision,
+    )
     .sort((a, b) => a.chunk!.segmentIndex - b.chunk!.segmentIndex || a.chunk!.id.localeCompare(b.chunk!.id));
-  const position = neighbors.findIndex(row => row.id === entry.id);
+  const position = neighbors.findIndex((row) => row.id === entry.id);
   let start = position;
   let end = position;
   let before = 0;
   let after = 0;
-  while (start > 0 && before < 90 && neighbors[start].chunk!.segmentIndex === neighbors[start - 1].chunk!.segmentIndex + 1 &&
-    neighbors[start].chunk!.startSeconds - neighbors[start - 1].chunk!.endSeconds <= 3) {
+  while (
+    start > 0 &&
+    before < 90 &&
+    neighbors[start].chunk!.segmentIndex === neighbors[start - 1].chunk!.segmentIndex + 1 &&
+    neighbors[start].chunk!.startSeconds - neighbors[start - 1].chunk!.endSeconds <= 3
+  ) {
     before += neighbors[--start].text.length + 1;
   }
-  while (end >= 0 && end < neighbors.length - 1 && after < 90 && neighbors[end + 1].chunk!.segmentIndex === neighbors[end].chunk!.segmentIndex + 1 &&
-    neighbors[end + 1].chunk!.startSeconds - neighbors[end].chunk!.endSeconds <= 3) {
+  while (
+    end >= 0 &&
+    end < neighbors.length - 1 &&
+    after < 90 &&
+    neighbors[end + 1].chunk!.segmentIndex === neighbors[end].chunk!.segmentIndex + 1 &&
+    neighbors[end + 1].chunk!.startSeconds - neighbors[end].chunk!.endSeconds <= 3
+  ) {
     after += neighbors[++end].text.length + 1;
   }
-  const text = position < 0 ? chunk.text : neighbors.slice(start, end + 1).map(row => row.text.trim()).join(" ");
+  const text =
+    position < 0
+      ? chunk.text
+      : neighbors
+          .slice(start, end + 1)
+          .map((row) => row.text.trim())
+          .join(" ");
   if (text.length <= 300) return text;
   const match = query.trim() ? text.match(new RegExp(escapePattern(query.trim()), "iu")) : null;
   const offset = Math.max(0, (match?.index ?? before) - 90);
   return `${offset ? "…" : ""}${text.slice(offset, offset + 300)}${offset + 300 < text.length ? "…" : ""}`;
 }
 
-function escapePattern(text: string) { return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+function escapePattern(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export function videoSearchHighlight(text: string, query: string): { text: string; match: boolean }[] {
   const needle = query.trim();
   if (!needle) return [{ text, match: false }];
-  return text.split(new RegExp(`(${escapePattern(needle)})`, "giu"))
+  return text
+    .split(new RegExp(`(${escapePattern(needle)})`, "giu"))
     .map((part, index) => ({ text: part, match: index % 2 === 1 }));
 }

@@ -11,7 +11,8 @@ export function videoRightsWarning(asset: Pick<SourceMediaAssetSummary, "rightsS
 }
 
 export const VIDEO_MISSING_WARNING = "This video is no longer in the media library. Choose another video.";
-export const VIDEO_RIGHTS_UNCHECKED_WARNING = "The rights for this video could not be checked. Review them before you publish.";
+export const VIDEO_RIGHTS_UNCHECKED_WARNING =
+  "The rights for this video could not be checked. Review them before you publish.";
 
 export interface VideoRightsWarning {
   assetId: string;
@@ -34,8 +35,10 @@ const savedListeners = new Set<(assetId: string) => void>();
 /** Publish an authoritative metadata-save receipt to every mounted advisory consumer. */
 export function videoRightsSaved(asset: SourceMediaAssetSummary): void {
   const message = videoRightsWarning(asset);
-  reads.set(asset.id, { startedAt: Date.now(), result: Promise.resolve(message
-    ? { assetId: asset.id, name: asset.name, message } : null) });
+  reads.set(asset.id, {
+    startedAt: Date.now(),
+    result: Promise.resolve(message ? { assetId: asset.id, name: asset.name, message } : null),
+  });
   savedRevisions.set(asset.id, (savedRevisions.get(asset.id) ?? 0) + 1);
   for (const listener of savedListeners) listener(asset.id);
 }
@@ -51,7 +54,7 @@ function readVideoRights(token: string, assetId: string, refresh: boolean): Prom
   if (!refresh && shared && Date.now() - shared.startedAt < SHARE_READ_MS) return shared.result;
   const result = listSourceMedia(token, { sourceId: VIDEO_BLOCK_SOURCE_ID, assetId })
     .then((page): VideoRightsWarning | null => {
-      const asset = page.records.find(record => record.id === assetId);
+      const asset = page.records.find((record) => record.id === assetId);
       if (!asset) return { assetId, name: null, message: VIDEO_MISSING_WARNING };
       const message = videoRightsWarning(asset);
       return message ? { assetId, name: asset.name, message } : null;
@@ -75,29 +78,37 @@ export function useVideoRightsWarnings(assetIds: readonly string[], refresh = 0)
   const lastRefresh = useRef<{ key: string; refresh: number; getIdToken: typeof getIdToken } | null>(null);
 
   useEffect(() => {
-    const listener = (assetId: string) => { if (key.split("\n").includes(assetId)) setSaved(value => value + 1); };
+    const listener = (assetId: string) => {
+      if (key.split("\n").includes(assetId)) setSaved((value) => value + 1);
+    };
     savedListeners.add(listener);
-    return () => { savedListeners.delete(listener); };
+    return () => {
+      savedListeners.delete(listener);
+    };
   }, [key]);
 
   useEffect(() => {
     if (!key || !getIdToken) return;
     let current = true;
     const ids = key.split("\n");
-    const revisions = ids.map(id => savedRevisions.get(id) ?? 0);
+    const revisions = ids.map((id) => savedRevisions.get(id) ?? 0);
     const prior = lastRefresh.current;
-    const force = refresh > 0 && (!prior || prior.key !== key || prior.refresh !== refresh || prior.getIdToken !== getIdToken);
+    const force =
+      refresh > 0 && (!prior || prior.key !== key || prior.refresh !== refresh || prior.getIdToken !== getIdToken);
     lastRefresh.current = { key, refresh, getIdToken };
     void getIdToken()
-      .then(token => Promise.all(ids.map(assetId => readVideoRights(token, assetId, force))))
+      .then((token) => Promise.all(ids.map((assetId) => readVideoRights(token, assetId, force))))
       .catch((): Array<VideoRightsWarning | null> =>
-        ids.map(assetId => ({ assetId, name: null, message: VIDEO_RIGHTS_UNCHECKED_WARNING })))
-      .then(results => {
+        ids.map((assetId) => ({ assetId, name: null, message: VIDEO_RIGHTS_UNCHECKED_WARNING })),
+      )
+      .then((results) => {
         if (current && ids.every((id, index) => (savedRevisions.get(id) ?? 0) === revisions[index])) {
           setState({ key, warnings: results.filter((result): result is VideoRightsWarning => result !== null) });
         }
       });
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [key, refresh, getIdToken, saved]);
 
   // A refresh of the same videos keeps the last result until the new one lands, so the
@@ -113,14 +124,14 @@ export function useVideoRightsWarnings(assetIds: readonly string[], refresh = 0)
 export function useShownAgainCount(ref: RefObject<Element | null>): number {
   const [count, setCount] = useState(0);
   useEffect(() => {
-    const bump = () => setCount(previous => previous + 1);
+    const bump = () => setCount((previous) => previous + 1);
     window.addEventListener("focus", bump);
     const element = ref.current;
     let observer: IntersectionObserver | null = null;
     if (element && typeof IntersectionObserver === "function") {
       let shown: boolean | null = null;
-      observer = new IntersectionObserver(entries => {
-        const visible = entries.some(entry => entry.isIntersecting);
+      observer = new IntersectionObserver((entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
         if (shown === false && visible) bump();
         shown = visible;
       });

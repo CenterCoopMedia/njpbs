@@ -10,8 +10,11 @@ import { Tooltip } from "../ui/Tooltip";
 import "./SelectionBar.css";
 
 function actionTooltip(button: ReactElement<ButtonProps>, label: string, key: string) {
-  return <Tooltip content={label} key={key}>{button.props.disabled
-    ? <span className="action-control-disabled-trigger">{button}</span> : button}</Tooltip>;
+  return (
+    <Tooltip content={label} key={key}>
+      {button.props.disabled ? <span className="action-control-disabled-trigger">{button}</span> : button}
+    </Tooltip>
+  );
 }
 
 // The floating selection bar for the images and video libraries. It shows only with a selection: the count with the off-page count
@@ -89,28 +92,41 @@ export function SelectionBar({
   }, [visible]);
   if (count <= 0) return null;
   const promoted = actions.filter((action) => action.id !== "clear-selection");
-  const reasons = [...new Set(promoted.flatMap((action) => action.disabledReason ? [action.disabledReason] : []))];
+  const reasons = [...new Set(promoted.flatMap((action) => (action.disabledReason ? [action.disabledReason] : [])))];
   const message = [...reasons, error].filter(Boolean).join(" ");
-  const clear = <Button aria-label="Clear selection" size="standard"
-    className="media-selection-bar-action media-selection-bar-clear" disabled={clearDisabled}
-    onClick={onClear} variant="ghost">
-    <Icon name="close" /><span className="media-selection-bar-label">Clear selection</span>
-  </Button>;
+  const clear = (
+    <Button
+      aria-label="Clear selection"
+      size="standard"
+      className="media-selection-bar-action media-selection-bar-clear"
+      disabled={clearDisabled}
+      onClick={onClear}
+      variant="ghost"
+    >
+      <Icon name="close" />
+      <span className="media-selection-bar-label">Clear selection</span>
+    </Button>
+  );
 
   return (
     <div className="media-selection-dock" ref={dock}>
-      <div aria-label={label} className="media-selection-bar" data-presentation={presentation} data-dense-actions={promoted.length >= 3 || undefined} role="group"
-        onFocusCapture={event => {
+      <div
+        aria-label={label}
+        className="media-selection-bar"
+        data-presentation={presentation}
+        data-dense-actions={promoted.length >= 3 || undefined}
+        role="group"
+        onFocusCapture={(event) => {
           const port = event.currentTarget;
           const target = event.target.closest<HTMLElement>(".ui-checkbox") ?? event.target;
           const frame = port.getBoundingClientRect();
           const control = target.getBoundingClientRect();
           const top = frame.top + port.clientTop;
           const bottom = top + port.clientHeight;
-          const delta = control.top < top ? control.top - top
-            : control.bottom > bottom ? control.bottom - bottom : 0;
+          const delta = control.top < top ? control.top - top : control.bottom > bottom ? control.bottom - bottom : 0;
           if (delta) port.scrollTop += delta;
-        }}>
+        }}
+      >
         <p className="media-selection-bar-summary">
           <span className="media-selection-bar-count">
             {count}
@@ -137,27 +153,33 @@ export function SelectionBar({
         />
         <span aria-hidden="true" className="media-selection-bar-divider" />
         {promoted.map((action) => {
-          const button = <Button
-            aria-label={action.label}
-            aria-describedby={action.disabledReason ? reasonId : undefined}
-            className="media-selection-bar-action"
-            disabled={(actionsDisabled && action.id !== allowActionWhileDisabled) || Boolean(action.disabledReason)}
-            onClick={event => {
-              // Some browsers leave mouse-activated buttons unfocused. The picker needs its opener.
-              if (action.id === "collect") event.currentTarget.focus();
-              onAction(action.id);
-            }}
-            variant="ghost"
-            size="standard"
-          >
-            <Icon name={action.icon} />
-            <span className="media-selection-bar-label">{action.label}</span>
-          </Button>;
+          const button = (
+            <Button
+              aria-label={action.label}
+              aria-describedby={action.disabledReason ? reasonId : undefined}
+              className="media-selection-bar-action"
+              disabled={(actionsDisabled && action.id !== allowActionWhileDisabled) || Boolean(action.disabledReason)}
+              onClick={(event) => {
+                // Some browsers leave mouse-activated buttons unfocused. The picker needs its opener.
+                if (action.id === "collect") event.currentTarget.focus();
+                onAction(action.id);
+              }}
+              variant="ghost"
+              size="standard"
+            >
+              <Icon name={action.icon} />
+              <span className="media-selection-bar-label">{action.label}</span>
+            </Button>
+          );
           return actionTooltip(button, action.label, action.id);
         })}
         <span aria-hidden="true" className="media-selection-bar-divider" />
         {actionTooltip(clear, "Clear selection", "clear-selection")}
-        {message ? <p className="media-selection-bar-error" id={reasonId} role="alert">{message}</p> : null}
+        {message ? (
+          <p className="media-selection-bar-error" id={reasonId} role="alert">
+            {message}
+          </p>
+        ) : null}
       </div>
     </div>
   );

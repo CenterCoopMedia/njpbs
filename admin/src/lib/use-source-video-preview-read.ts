@@ -34,7 +34,7 @@ export function useSourceVideoPreviewRead({
     setCanRefreshPreview(false);
     // Healthy expiry renewal stays silent; an explicit retry needs visible progress.
     setRenewing(showProgress);
-    setAttempt(value => value + 1);
+    setAttempt((value) => value + 1);
   }
 
   useEffect(() => {
@@ -45,21 +45,27 @@ export function useSourceVideoPreviewRead({
     setCanRefreshPreview(false);
     const identity = `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}`;
     onRequestIdentity(identity);
-    getIdToken().then(token => current ? createVersionedSourceMediaRead(token, asset, "preview") : undefined)
-      .then(result => {
+    getIdToken()
+      .then((token) => (current ? createVersionedSourceMediaRead(token, asset, "preview") : undefined))
+      .then((result) => {
         if (!current || !result) return;
         renewalStarted.current = false;
         onRead(result, identity);
         setRenewing(false);
       })
-      .catch(cause => { if (current) {
-        renewalStarted.current = false;
-        setRenewing(false);
-        const originalMessage = cause instanceof SourceMediaFileChangedError ? cause.message : originalAccessMessage(cause);
-        setCanRefreshPreview(!originalMessage);
-        setError(originalMessage ?? "The preview could not be opened. Try again or download the original file.");
-      } });
-    return () => { current = false; };
+      .catch((cause) => {
+        if (current) {
+          renewalStarted.current = false;
+          setRenewing(false);
+          const originalMessage =
+            cause instanceof SourceMediaFileChangedError ? cause.message : originalAccessMessage(cause);
+          setCanRefreshPreview(!originalMessage);
+          setError(originalMessage ?? "The preview could not be opened. Try again or download the original file.");
+        }
+      });
+    return () => {
+      current = false;
+    };
   }, [asset.id, asset.sourceId, asset.fileVersion, asset.preview, asset.viewingCopy?.state, attempt, getIdToken]);
 
   return { renewing, refreshPreview };

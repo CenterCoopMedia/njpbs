@@ -83,14 +83,29 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
   const video = input.surface === "video";
   const uploader = video && input.uploader?.uid ? input.uploader : null;
   const opens: MediaTileAction[] = [
-    { id: "open", label: video ? "Open and play" : "Open details", icon: video ? "play" : "eye", group: "open", hidden: false },
+    {
+      id: "open",
+      label: video ? "Open and play" : "Open details",
+      icon: video ? "play" : "eye",
+      group: "open",
+      hidden: false,
+    },
   ];
-  if (input.quickLook) opens.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
-  if (input.openFullSize && !video) opens.push({ id: "open-full-size", label: "Open full size", icon: "maximize", group: "open", hidden: false });
+  if (input.quickLook)
+    opens.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
+  if (input.openFullSize && !video)
+    opens.push({ id: "open-full-size", label: "Open full size", icon: "maximize", group: "open", hidden: false });
   if (input.download) {
     const { webCopy } = input.download;
-    opens.push({ id: "download", label: webCopy ? "Download original" : "Download", icon: "download", group: "open", hidden: false });
-    if (webCopy) opens.push({ id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false });
+    opens.push({
+      id: "download",
+      label: webCopy ? "Download original" : "Download",
+      icon: "download",
+      group: "open",
+      hidden: false,
+    });
+    if (webCopy)
+      opens.push({ id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false });
   }
   return [
     ...opens,
@@ -102,13 +117,50 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
       hidden: !input.available,
       registryId: "media-favorite",
     },
-    { id: "collect", label: "Add to collection", icon: "folder-plus", group: "organize", hidden: false, registryId: "media-collect" },
-    { id: "select", label: input.selected ? "Deselect" : "Select", icon: "check-square", group: "organize", hidden: false, registryId: "media-select" },
+    {
+      id: "collect",
+      label: "Add to collection",
+      icon: "folder-plus",
+      group: "organize",
+      hidden: false,
+      registryId: "media-collect",
+    },
+    {
+      id: "select",
+      label: input.selected ? "Deselect" : "Select",
+      icon: "check-square",
+      group: "organize",
+      hidden: false,
+      registryId: "media-select",
+    },
     video
-      ? { id: "uploader", label: `Show videos uploaded by ${input.uploader?.name ?? ""}`, icon: "users", group: "organize", hidden: !uploader }
+      ? {
+          id: "uploader",
+          label: `Show videos uploaded by ${input.uploader?.name ?? ""}`,
+          icon: "users",
+          group: "organize",
+          hidden: !uploader,
+        }
       : { id: "copy-link", label: "Copy link", icon: "link", group: "organize", hidden: false },
-    ...(input.copyFileAddress && !video ? [{ id: "copy-file-address" as const, label: "Copy file address", icon: "link" as const, group: "organize" as const, hidden: false }] : []),
-    { id: "delete", label: "Delete from library", icon: "trash", group: "danger", hidden: !input.canDelete, danger: true },
+    ...(input.copyFileAddress && !video
+      ? [
+          {
+            id: "copy-file-address" as const,
+            label: "Copy file address",
+            icon: "link" as const,
+            group: "organize" as const,
+            hidden: false,
+          },
+        ]
+      : []),
+    {
+      id: "delete",
+      label: "Delete from library",
+      icon: "trash",
+      group: "danger",
+      hidden: !input.canDelete,
+      danger: true,
+    },
   ];
 }
 
@@ -119,9 +171,7 @@ export interface MediaFavoriteTileActionInput {
 }
 
 /** One Favorites card never offers an add-back action after removal. */
-export function mediaFavoriteTileActions(
-  input: MediaFavoriteTileActionInput,
-): MediaTileAction[] {
+export function mediaFavoriteTileActions(input: MediaFavoriteTileActionInput): MediaTileAction[] {
   const remove: MediaTileAction = {
     id: "favorite-remove",
     label: "Remove from favorites",
@@ -168,9 +218,7 @@ export interface MediaCollectionTileActionInput {
 }
 
 /** Collection items can be opened or removed, but never added back to their current collection. */
-export function mediaCollectionTileActions(
-  input: MediaCollectionTileActionInput,
-): MediaTileAction[] {
+export function mediaCollectionTileActions(input: MediaCollectionTileActionInput): MediaTileAction[] {
   const remove: MediaTileAction = {
     id: "remove-collection",
     label: "Remove from collection",
@@ -229,17 +277,35 @@ export function mediaClusterActions(actions: readonly MediaTileAction[]): MediaT
  * Both: Download, when the host saves the set, then Clear selection. Bulk mode opens only
  * from Edit tags or Edit selected.
  */
-export function mediaSelectionActions({ surface, count, canEdit, download = false }: { surface: MediaTileSurface; count: number; canEdit: boolean; download?: boolean }): MediaTileAction[] {
+export function mediaSelectionActions({
+  surface,
+  count,
+  canEdit,
+  download = false,
+}: {
+  surface: MediaTileSurface;
+  count: number;
+  canEdit: boolean;
+  download?: boolean;
+}): MediaTileAction[] {
   const capError = collectionCapError(count, surface === "video" ? "videos" : "items");
-  const bulkCapError = surface === "images" && count > MAX_BULK_IMAGES
-    ? `Select no more than ${MAX_BULK_IMAGES} items in one batch.`
-    : null;
-  const favoriteActions: MediaTileAction[] = count >= 1 && count <= 100
-    ? [
-        { id: "favorite-add", label: "Add to favorites", icon: "heart", group: "organize", hidden: false },
-        { id: "favorite-remove", label: "Remove from favorites", icon: "heart-off", group: "organize", hidden: false },
-      ]
-    : [];
+  const bulkCapError =
+    surface === "images" && count > MAX_BULK_IMAGES
+      ? `Select no more than ${MAX_BULK_IMAGES} items in one batch.`
+      : null;
+  const favoriteActions: MediaTileAction[] =
+    count >= 1 && count <= 100
+      ? [
+          { id: "favorite-add", label: "Add to favorites", icon: "heart", group: "organize", hidden: false },
+          {
+            id: "favorite-remove",
+            label: "Remove from favorites",
+            icon: "heart-off",
+            group: "organize",
+            hidden: false,
+          },
+        ]
+      : [];
   return [
     ...favoriteActions,
     {
@@ -258,7 +324,13 @@ export function mediaSelectionActions({ surface, count, canEdit, download = fals
       hidden: surface !== "images" || !canEdit || bulkCapError !== null,
       ...(bulkCapError ? { disabledReason: bulkCapError } : {}),
     },
-    { id: "edit-selected", label: "Edit selected", icon: "pencil", group: "organize", hidden: surface !== "video" || !canEdit },
+    {
+      id: "edit-selected",
+      label: "Edit selected",
+      icon: "pencil",
+      group: "organize",
+      hidden: surface !== "video" || !canEdit,
+    },
     { id: "download", label: "Download", icon: "download", group: "organize", hidden: !download },
     { id: "clear-selection", label: "Clear selection", icon: "close", group: "organize", hidden: false },
   ];
@@ -274,12 +346,10 @@ export function mediaFavoriteSelectionActions({
   count,
   allAvailable,
 }: MediaFavoriteSelectionActionInput): MediaTileAction[] {
-  const favoriteCapError = count > 100
-    ? "Select no more than 100 favorites in one batch."
-    : null;
-  const collectionError = collectionCapError(count, "items") ?? (
-    allAvailable ? null : "Unavailable favorites cannot be added to a collection."
-  );
+  const favoriteCapError = count > 100 ? "Select no more than 100 favorites in one batch." : null;
+  const collectionError =
+    collectionCapError(count, "items") ??
+    (allAvailable ? null : "Unavailable favorites cannot be added to a collection.");
   return [
     {
       id: "favorite-remove",
@@ -338,7 +408,7 @@ export function availableSelectionActions(
 ): MediaTileAction[] {
   if (busy) return [];
   return locked
-    ? actions.filter(action => action.id === "clear-selection" || action.id === allowedWhileLocked)
+    ? actions.filter((action) => action.id === "clear-selection" || action.id === allowedWhileLocked)
     : [...actions];
 }
 
@@ -353,7 +423,10 @@ export function mediaMenuTitle(count: number, name: string): string {
 }
 
 /** Menu items for the Menu and ContextMenu primitives; each calls back with its action id. */
-export function mediaMenuItems(actions: readonly MediaTileAction[], onSelect: (id: MediaTileActionId) => void): MenuItem[] {
+export function mediaMenuItems(
+  actions: readonly MediaTileAction[],
+  onSelect: (id: MediaTileActionId) => void,
+): MenuItem[] {
   return actions.map((action) => ({
     key: action.id,
     label: action.label,

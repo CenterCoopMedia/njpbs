@@ -29,8 +29,12 @@ export interface SkeletonRegionProps {
 export function SkeletonRegion({ label, children, className }: SkeletonRegionProps) {
   return (
     <div className={classes("skeleton-region", className)} aria-busy="true" data-skeleton="">
-      <span className="sr-only" role="status" aria-label={label}>{label}</span>
-      <div className="skeleton-region-shapes" aria-hidden="true">{children}</div>
+      <span className="sr-only" role="status" aria-label={label}>
+        {label}
+      </span>
+      <div className="skeleton-region-shapes" aria-hidden="true">
+        {children}
+      </div>
     </div>
   );
 }
@@ -158,7 +162,9 @@ export function SkeletonTableRows({ columns, rows = 6, headings, rowClassName }:
       {Array.from({ length: rows }, (_, row) => (
         <tr className={classes("skeleton-row", rowClassName)} aria-hidden="true" key={row}>
           {columns.map((cell, column) => (
-            <td key={column} className={cell.className} data-label={headings?.[column]}><SkeletonCellShape cell={cell} /></td>
+            <td key={column} className={cell.className} data-label={headings?.[column]}>
+              <SkeletonCellShape cell={cell} />
+            </td>
           ))}
         </tr>
       ))}
@@ -176,14 +182,28 @@ export interface SkeletonTableProps extends SkeletonTableRowsProps {
 }
 
 /** A whole table while it loads: the real headings over skeleton rows. */
-export function SkeletonTable({ label, headings, columns, rows, rowClassName, tableClassName, className }: SkeletonTableProps) {
+export function SkeletonTable({
+  label,
+  headings,
+  columns,
+  rows,
+  rowClassName,
+  tableClassName,
+  className,
+}: SkeletonTableProps) {
   return (
     <div className={classes("skeleton-region", className)} aria-busy="true" data-skeleton="">
-      <span className="sr-only" role="status" aria-label={label}>{label}</span>
+      <span className="sr-only" role="status" aria-label={label}>
+        {label}
+      </span>
       <table className={classes("data-table", tableClassName)} aria-hidden="true">
         <thead>
           <tr>
-            {headings.map((heading) => <th scope="col" key={heading}>{heading}</th>)}
+            {headings.map((heading) => (
+              <th scope="col" key={heading}>
+                {heading}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>

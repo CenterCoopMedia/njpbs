@@ -9,21 +9,33 @@ import { useRegisterExitGuard } from "../routes/ExitGuard";
 // profile's own buttons through guard(), route links through the blocker, and
 // sign-out through the shell's exit guard.
 const TITLE = "Leave before the photo is added?";
-const DESCRIPTION = "Your new photo is not added yet. If you leave now, it may not be added. Check the profile after you leave.";
+const DESCRIPTION =
+  "Your new photo is not added yet. If you leave now, it may not be added. Check the profile after you leave.";
 const CONFIRM = "Leave without the photo";
 const PROMPT = { title: TITLE, description: DESCRIPTION, confirmLabel: CONFIRM };
 
-function HeldPhotoRouteGuard({ held, busy, failed, confirmed }: {
-  held: boolean; busy: boolean; failed: boolean; confirmed: MutableRefObject<boolean>;
+function HeldPhotoRouteGuard({
+  held,
+  busy,
+  failed,
+  confirmed,
+}: {
+  held: boolean;
+  busy: boolean;
+  failed: boolean;
+  confirmed: MutableRefObject<boolean>;
 }) {
   // A query change can open another profile (authorId), so it counts as leaving too.
   // The exit the person just confirmed may change the URL without asking again.
   // A profile action in flight holds only Back and Forward, which could open
   // another profile; the page's own moves, such as clearing a deleted draft's
   // authorId, go through.
-  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
-    (held || (busy && historyAction === "POP")) && !confirmed.current &&
-    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      (held || (busy && historyAction === "POP")) &&
+      !confirmed.current &&
+      (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
+  );
   const blocked = blocker.state === "blocked";
   // Once the photo question is asked, it stays open until the person answers,
   // even if the upload finishes meanwhile: the photo may only be in the unsaved
@@ -45,8 +57,7 @@ function HeldPhotoRouteGuard({ held, busy, failed, confirmed }: {
   if (busy) {
     return (
       <InlineMessage tone="info" role="status">
-        Finishing the profile action before leaving.{" "}
-        <Button onClick={() => blocker.reset()}>Keep editing</Button>
+        Finishing the profile action before leaving. <Button onClick={() => blocker.reset()}>Keep editing</Button>
       </InlineMessage>
     );
   }
@@ -62,7 +73,10 @@ function HeldPhotoRouteGuard({ held, busy, failed, confirmed }: {
   );
 }
 
-export function useHeldPhotoGuard(busy = false, failed = false): {
+export function useHeldPhotoGuard(
+  busy = false,
+  failed = false,
+): {
   onPhotoHeldChange: (held: boolean) => void;
   guard: (exit: () => void) => void;
   /** Runs the page's own cleanup move without asking, such as after a deleted draft. */
@@ -77,10 +91,13 @@ export function useHeldPhotoGuard(busy = false, failed = false): {
   const confirmed = useRef(false);
   const hasUnsavedWork = useCallback(() => true, []);
   useRegisterExitGuard(held ? { saving: false, hasUnsavedWork, prompt: PROMPT } : null);
-  const guard = useCallback((exit: () => void) => {
-    if (held) setPendingExit(() => exit);
-    else exit();
-  }, [held]);
+  const guard = useCallback(
+    (exit: () => void) => {
+      if (held) setPendingExit(() => exit);
+      else exit();
+    },
+    [held],
+  );
   const dialog = (
     <>
       {dataRouter ? <HeldPhotoRouteGuard held={held} busy={busy} failed={failed} confirmed={confirmed} /> : null}

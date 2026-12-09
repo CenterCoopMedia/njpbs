@@ -10,7 +10,10 @@ import { originalAccessMessage } from "./video-original";
 export type MediaToken = () => Promise<string>;
 export type ImageDownloadVariant = "original" | "web";
 export type VideoDownloadAction = "download" | "download_web";
-export interface DownloadFailure { name: string; message: string }
+export interface DownloadFailure {
+  name: string;
+  message: string;
+}
 
 /** Shown before a selection's first download: browsers ask once before a page saves several files. */
 export const MULTIPLE_DOWNLOADS_NOTE = "Your browser may ask to allow multiple downloads.";
@@ -18,10 +21,18 @@ export const MULTIPLE_DOWNLOADS_NOTE = "Your browser may ask to allow multiple d
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
 export async function privateAudio(asset: MediaAssetSummary, getIdToken: MediaToken, signal?: AbortSignal) {
-  const response = await cmsGetVoiceoverAudioResponse(await getIdToken(), { schemaVersion: 1, assetId: asset.id }, signal);
+  const response = await cmsGetVoiceoverAudioResponse(
+    await getIdToken(),
+    { schemaVersion: 1, assetId: asset.id },
+    signal,
+  );
   const size = Number(response.headers.get("content-length"));
-  if (response.headers.get("content-type")?.split(";")[0] !== "audio/wav" ||
-      !Number.isSafeInteger(size) || size < 1 || size > MAX_AUDIO_BYTES) {
+  if (
+    response.headers.get("content-type")?.split(";")[0] !== "audio/wav" ||
+    !Number.isSafeInteger(size) ||
+    size < 1 ||
+    size > MAX_AUDIO_BYTES
+  ) {
     void response.body?.cancel();
     throw new Error("The audio response is invalid.");
   }
@@ -43,7 +54,12 @@ export function saveFile(url: string, fileName: string, newTab = false) {
 
 /** Images with a kept original also offer the smaller web copy. */
 export function hasImageWebCopy(asset: MediaAssetSummary) {
-  return asset.kind === "image" && asset.source !== "site_seed" && asset.source !== "voiceover" && Boolean(asset.originalAvailable);
+  return (
+    asset.kind === "image" &&
+    asset.source !== "site_seed" &&
+    asset.source !== "voiceover" &&
+    Boolean(asset.originalAvailable)
+  );
 }
 
 /** A video offers its web copy once the viewing copy is ready. */
@@ -52,7 +68,9 @@ export function hasVideoWebCopy(asset: SourceMediaAssetSummary) {
 }
 
 /** The list menu's download entries for one item: the original, plus the web copy where one exists. */
-export function mediaTileDownload(item: { surface: "video"; asset: SourceMediaAssetSummary } | { surface?: "images"; asset: MediaAssetSummary }) {
+export function mediaTileDownload(
+  item: { surface: "video"; asset: SourceMediaAssetSummary } | { surface?: "images"; asset: MediaAssetSummary },
+) {
   return { webCopy: item.surface === "video" ? hasVideoWebCopy(item.asset) : hasImageWebCopy(item.asset) };
 }
 
@@ -101,7 +119,11 @@ export async function downloadSourceVideo(
   asset: SourceMediaAssetSummary,
   getIdToken: MediaToken,
   action: VideoDownloadAction,
-  { isCurrent = () => true, onStart, creditAcknowledged = false }: {
+  {
+    isCurrent = () => true,
+    onStart,
+    creditAcknowledged = false,
+  }: {
     isCurrent?: () => boolean;
     onStart?: () => void;
     /** A selection's Download already asked about this saved credit. */
@@ -109,9 +131,10 @@ export async function downloadSourceVideo(
   } = {},
 ): Promise<"saved" | "cancelled" | "expired" | "stale"> {
   // In a selection the prompt names the video, since several are saving.
-  const creditConfirmed = (credit: string) => window.confirm(
-    `${creditAcknowledged ? asset.name : "This video"} requires an on-screen credit: ${credit}\n\nContinue with the download?`,
-  );
+  const creditConfirmed = (credit: string) =>
+    window.confirm(
+      `${creditAcknowledged ? asset.name : "This video"} requires an on-screen credit: ${credit}\n\nContinue with the download?`,
+    );
   let acknowledgedCredit = asset.credit?.trim();
   if (acknowledgedCredit && !creditAcknowledged && !creditConfirmed(acknowledgedCredit)) return "cancelled";
   onStart?.();
@@ -126,14 +149,20 @@ export async function downloadSourceVideo(
     acknowledgedCredit = currentCredit;
     // Source links last five minutes. Use elapsed time to tolerate client clock skew.
     if (Date.now() - requestedAt >= 299_000) continue;
-    saveFile(result.url, action === "download" ? asset.originalName : asset.originalName.replace(/\.[^.]*$/, "") + ".mp4");
+    saveFile(
+      result.url,
+      action === "download" ? asset.originalName : asset.originalName.replace(/\.[^.]*$/, "") + ".mp4",
+    );
     return "saved";
   }
   return "expired";
 }
 
 export function videoDownloadFailure(cause: unknown, action: VideoDownloadAction) {
-  return originalAccessMessage(cause) ?? `${action === "download_web" ? "The web copy" : "The original file"} could not be downloaded. Try again.`;
+  return (
+    originalAccessMessage(cause) ??
+    `${action === "download_web" ? "The web copy" : "The original file"} could not be downloaded. Try again.`
+  );
 }
 
 /**
@@ -150,10 +179,14 @@ export async function saveSourceVideo(
   try {
     const result = await downloadSourceVideo(asset, getIdToken, action, { creditAcknowledged });
     if (result === "expired") return { name: asset.name, message: "The download link expired. Try again." };
-    if (result === "cancelled" && creditAcknowledged) return { name: asset.name, message: "Not downloaded. Its on-screen credit changed and was not accepted." };
+    if (result === "cancelled" && creditAcknowledged)
+      return { name: asset.name, message: "Not downloaded. Its on-screen credit changed and was not accepted." };
     return null;
   } catch (cause) {
-    return { name: asset.name, message: cause instanceof SourceMediaFileChangedError ? cause.message : videoDownloadFailure(cause, action) };
+    return {
+      name: asset.name,
+      message: cause instanceof SourceMediaFileChangedError ? cause.message : videoDownloadFailure(cause, action),
+    };
   }
 }
 
@@ -161,13 +194,20 @@ export async function saveSourceVideo(
  * A selection's Download for images, PDFs and voiceovers: each item in turn through the
  * single-item action, after start() shows the multiple-downloads note.
  */
-export async function downloadMediaSet(assets: readonly MediaAssetSummary[], getIdToken: MediaToken, start: () => Promise<void>) {
+export async function downloadMediaSet(
+  assets: readonly MediaAssetSummary[],
+  getIdToken: MediaToken,
+  start: () => Promise<void>,
+) {
   await start();
   const failed: DownloadFailure[] = [];
   for (const asset of assets) {
     // A built-in site image has no stored file to save; its own Download opens it instead.
     if (asset.source === "site_seed") {
-      failed.push({ name: asset.name, message: "Built-in site images open in a new tab. Use Download in its own menu." });
+      failed.push({
+        name: asset.name,
+        message: "Built-in site images open in a new tab. Use Download in its own menu.",
+      });
       continue;
     }
     try {
@@ -184,11 +224,19 @@ export async function downloadMediaSet(assets: readonly MediaAssetSummary[], get
  * saved credit in the set before anything downloads; a credit the server reports differently
  * still asks for that video.
  */
-export async function downloadSourceVideoSet(assets: readonly SourceMediaAssetSummary[], getIdToken: MediaToken, start: () => Promise<void>) {
-  const credited = assets.flatMap(asset => asset.credit?.trim() ? [`${asset.name}: ${asset.credit.trim()}`] : []);
-  if (credited.length && !window.confirm(
-    `${credited.length === 1 ? "This video requires an on-screen credit" : "These videos require an on-screen credit"}:\n${credited.join("\n")}\n\nContinue with the downloads?`,
-  )) return [];
+export async function downloadSourceVideoSet(
+  assets: readonly SourceMediaAssetSummary[],
+  getIdToken: MediaToken,
+  start: () => Promise<void>,
+) {
+  const credited = assets.flatMap((asset) => (asset.credit?.trim() ? [`${asset.name}: ${asset.credit.trim()}`] : []));
+  if (
+    credited.length &&
+    !window.confirm(
+      `${credited.length === 1 ? "This video requires an on-screen credit" : "These videos require an on-screen credit"}:\n${credited.join("\n")}\n\nContinue with the downloads?`,
+    )
+  )
+    return [];
   await start();
   const failed: DownloadFailure[] = [];
   for (const asset of assets) {
