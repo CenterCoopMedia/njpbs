@@ -191,12 +191,25 @@ describe("site navigation settings contract", () => {
 
   it("accepts root paths, web, mailto and tel links, and page section anchors", () => {
     const values = clone();
+    values.header = values.header.slice(0, 1);
     values.header.push(link("relative", { target: { type: "href", href: "/posts/some-post/?ref=1#top" } }));
     values.header.push(link("web", { target: { type: "href", href: "HTTPS://example.org/" } }));
     values.header.push(link("mail", { target: { type: "href", href: "mailto:njpbs@montclair.edu" } }));
     values.header.push(link("phone", { target: { type: "href", href: "tel:+18008826622" } }));
     values.header.push(link("anchor", { target: { type: "page", pageId: "privacy", hash: "your-privacy-choices" } }));
     expect(validate(values)).toBeNull();
+  });
+
+  it("accepts only the known link accent and keeps it when cloned in both contracts", () => {
+    const values = clone();
+    values.header[0] = link("accented", { accent: "spotlight" });
+    expect(validate(values)).toBeNull();
+    for (const copy of [cloneSettingsValues(schema, values), serverContract.cloneSettingsValues(schema, values)]) {
+      expect((copy as SiteNavigationSettingsValues).header[0].accent).toBe("spotlight");
+      expect((copy as SiteNavigationSettingsValues).header[1]).not.toHaveProperty("accent");
+    }
+    values.header[0] = { ...link("accented"), accent: "red" as never };
+    expect(validate(values)).toBe("header[0].accent is invalid");
   });
 
   it.each(["Watch more", "  watch more  ", "WATCH   MORE", "Watch\tmore"])(
@@ -287,12 +300,16 @@ describe("site navigation seed and resolver", () => {
   it("reproduces the layout's committed header", () => {
     expect(seed.header.map(({ label, href, opensInNewTab }) => [label, href, opensInNewTab])).toEqual([
       ["Live", "/live/", false],
-      ["Watch on demand", pbsVideoUrl, true],
+      ["On demand", pbsVideoUrl, true],
       ["Schedule", "/schedule/", false],
+      ["NJ Spotlight", "https://www.njspotlightnews.org/", true],
+      ["Shows", "/programs/", false],
       ["Posts", "/posts/", false],
-      ["NJ Spotlight News", "https://www.njspotlightnews.org/", true],
       ["Kids", "/kids/", false],
       ["Support", "/support/", false],
+    ]);
+    expect(seed.header.filter(({ accent }) => accent === "spotlight").map(({ label }) => label)).toEqual([
+      "NJ Spotlight",
     ]);
   });
 
@@ -346,7 +363,7 @@ describe("site navigation seed and resolver", () => {
   it("omits Posts when routed content is off", () => {
     const header = resolveSiteNavigation(undefined, { postsIndexEnabled: false }).header;
     expect(header.map(({ label }) => label)).not.toContain("Posts");
-    expect(header).toHaveLength(6);
+    expect(header).toHaveLength(7);
   });
 
   it("opens a new tab only for an external http(s) link", () => {

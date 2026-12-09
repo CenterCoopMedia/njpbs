@@ -84,6 +84,7 @@ const PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID = "public-homepage-banner";
 const SITE_NAVIGATION_SETTINGS_ID = "site-navigation";
 const PUBLIC_SITE_CHROME_SETTINGS_ID = "public-site-chrome";
 const SITE_NAVIGATION_ROUTE_KEYS = Object.freeze(["postsIndex", "inTheNews"]);
+const SITE_NAVIGATION_ACCENTS = Object.freeze(["spotlight"]);
 const SITE_NAVIGATION_LAUNCH_KEYS = Object.freeze(["pbsVideo", "donate", "passportLearnMore"]);
 const MAX_SITE_NAVIGATION_ID_BYTES = 64;
 const MAX_SITE_NAVIGATION_PAGE_ID_BYTES = 80;
@@ -582,7 +583,7 @@ function safeNavigationHref(raw) {
 
 const SITE_NAVIGATION_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SITE_NAVIGATION_HASH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const LINK_FIELDS = new Set(["id", "label", "target", "external"]);
+const LINK_FIELDS = new Set(["id", "label", "target", "external", "accent"]);
 const COLUMN_FIELDS = new Set(["id", "heading", "links"]);
 const PAGE_TARGET_FIELDS = new Set(["type", "pageId", "hash"]);
 const KEY_TARGET_FIELDS = new Set(["type", "key"]);
@@ -659,6 +660,9 @@ function navigationLinkError(link, path, labelMaxBytes, hrefMaxBytes) {
   }
   if (typeof link.external !== "boolean") {
     return `${path}.external must be a boolean`;
+  }
+  if (link.accent !== undefined && !SITE_NAVIGATION_ACCENTS.includes(link.accent)) {
+    return `${path}.accent is invalid`;
   }
   const targetError = navigationTargetError(link.target, hrefMaxBytes);
   return targetError ? `${path}.${targetError}` : null;
@@ -784,6 +788,7 @@ function cloneNavigationLink(link) {
     label: link.label,
     target: cloneNavigationTarget(link.target),
     external: link.external && navigationTargetAllowsNewTab(link.target),
+    ...(link.accent ? { accent: link.accent } : {}),
   };
 }
 

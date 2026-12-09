@@ -8,6 +8,7 @@ import {
   cmsSettingsSchemaFor,
   safeNavigationHref,
   validateCmsSettingsValues,
+  type SiteNavigationAccent,
   type SiteNavigationLaunchKey,
   type SiteNavigationLink,
   type SiteNavigationRouteKey,
@@ -39,6 +40,7 @@ export interface ResolvedNavigationLink {
   href: string;
   external: boolean;
   opensInNewTab: boolean;
+  accent?: SiteNavigationAccent;
 }
 
 export interface ResolvedNavigationColumn {
@@ -124,6 +126,7 @@ function resolveLink(link: SiteNavigationLink, options: SiteNavigationResolveOpt
     href,
     external: link.external,
     opensInNewTab: navigationLinkOpensInNewTab(link.external, href),
+    ...(link.accent ? { accent: link.accent } : {}),
   };
 }
 
