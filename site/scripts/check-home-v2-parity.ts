@@ -206,7 +206,11 @@ if (!args.includes("--browser-only")) {
     const result = await renderSavedVariant(variant);
     const variantExpected = verifyOutput(result.previewHtml, presentation, result.sources);
     assert.deepEqual(verifyOutput(result.publicHtml, `public ${presentation}`, result.sources), variantExpected);
-    for (const block of blocks.filter(block => block.type === "content_shelf")) assert.ok(attr(sectionNode(result.previewHtml, block)!, "class").split(" ").includes(`home-shelf--${presentation}`), `${block.section}: ${presentation} is rendered`);
+    for (const block of blocks.filter(block => block.type === "content_shelf")) {
+      // The News panel belongs to NJ Spotlight News; other Home shelves draw it as a rail.
+      const drawn = presentation === "panel" && block.section !== "home-spotlight" ? "rail" : presentation;
+      assert.ok(attr(sectionNode(result.previewHtml, block)!, "class").split(" ").includes(`home-shelf--${drawn}`), `${block.section}: ${drawn} is rendered`);
+    }
     await writeFile(new URL(`preview/${presentation}.html`, output), result.previewHtml);
     await writeFile(new URL(`public/${presentation}.html`, output), result.publicHtml);
     await writeFile(new URL(`input-${presentation}.json`, output), JSON.stringify({ home: variant, sources: result.sources, expected: variantExpected, rendererSha: sha }));
