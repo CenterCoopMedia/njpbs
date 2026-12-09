@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = join(root, "functions/tsconfig.checkjs.json");
+const require = createRequire(join(root, "site/package.json"));
+const ts = require("typescript");
 const sourceFile = /\.(?:[cm]?[jt]s|[jt]sx|astro|css)$/;
 const excluded = /^(?:archive|docs|proof|evidence|wiki|tasks)\/|(?:^|\/)(?:vendor|node_modules|dist)\/|\.(?:generated|min)\./;
 const testFile = /(?:^|\/)(?:fixtures?|tests?|__tests__|e2e|browser-tests)\/|\.(?:test|spec)\./;
@@ -127,6 +129,38 @@ function changedFiles(cwd, base) {
   return files;
 }
 
+// Where a type error sits: on an unchanged line (as its base line number) or
+// inside a changed hunk (by index). Unchanged lines map exactly across the diff.
+function basePosition(hunks, line) {
+  const index = hunks.findIndex(({ oldStart, oldCount }) => line >= oldStart && line < oldStart + oldCount);
+  return index < 0 ? `line ${line}` : `hunk ${index}`;
+}
+
+function headPosition(hunks, line) {
+  let offset = 0;
+  for (const [index, { oldCount, newStart, newCount }] of hunks.entries()) {
+    if (line >= newStart && line < newStart + newCount) return `hunk ${index}`;
+    if (newCount ? newStart + newCount <= line : newStart < line) offset += newCount - oldCount;
+  }
+  return `line ${line - offset}`;
+}
+
+function flaggedExpression(text) {
+  if (!text) return text;
+  const file = ts.createSourceFile("diagnostic.ts", `(${text})`, ts.ScriptTarget.Latest, true);
+  if (file.parseDiagnostics.length) return text.trim();
+
+  // The syntax tree keeps operators and literal values while ignoring layout,
+  // optional trailing commas and redundant grouping parentheses.
+  function shape(node) {
+    if (ts.isParenthesizedExpression(node)) return shape(node.expression);
+    const children = [];
+    ts.forEachChild(node, (child) => { children.push(shape(child)); });
+    return [node.kind, children.length ? children : (node.text ?? node.getText(file))];
+  }
+  return shape(file);
+}
+
 // Pair current findings with baseline findings of the same key; returns both sides' leftovers.
 function unmatched(baseline, current, key) {
   const pending = new Map();
@@ -176,18 +210,22 @@ export function compare(baseline, current, changes = new Map()) {
   // Whether a finding sits on a line the change removed (base) or added (head).
   const changed = ({ file, line }, head) => {
     const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks;
-    return Boolean(line !== null && hunks?.some(({ oldStart, oldCount, newStart, newCount }) => {
-      const start = head ? newStart : oldStart;
-      const count = head ? newCount : oldCount;
-      return line >= start && line < start + count;
-    }));
+    return Boolean(hunks && line !== null && (head ? headPosition : basePosition)(hunks, line).startsWith("hunk"));
+  };
+  // A type message can quote a callee's signature from another file. Keep the
+  // position for unchanged lines and compare flagged expressions in edited code.
+  const typeKey = ({ file, line, column, rule, message, text }, head) => {
+    if (line === null) return JSON.stringify([basePath(file, head), rule, message]);
+    const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks ?? [];
+    const position = (head ? headPosition : basePosition)(hunks, line);
+    return position.startsWith("hunk")
+      ? JSON.stringify([basePath(file, head), rule, "changed", flaggedExpression(text)])
+      : JSON.stringify([basePath(file, head), rule, position, column]);
   };
   return {
     lint: addedDiagnostics(errors(baseline.lint), errors(current.lint),
       ({ file, rule, message }, head) => JSON.stringify([basePath(file, head), rule, message]), changed),
-    // Keep separate entries for repeated diagnostics with the same message.
-    types: addedDiagnostics(baseline.types.findings, current.types.findings,
-      ({ file, rule, message }, head) => JSON.stringify([basePath(file, head), rule, message.replace(/\s+/g, " ").trim()]), changed),
+    types: addedDiagnostics(baseline.types.findings, current.types.findings, typeKey, changed),
   };
 }
 
@@ -204,9 +242,7 @@ function lintSuppressions(lint) {
 }
 
 async function main(output, candidate, base) {
-  const require = createRequire(join(root, "site/package.json"));
   const { ESLint } = require("eslint");
-  const ts = require("typescript");
   mkdirSync(output, { recursive: true });
   const save = (name, data) => writeFileSync(join(output, name + ".json"), JSON.stringify(data) + "\n");
   const summarize = ({ sha, lintFiles, lint, types, lines }) => ({
