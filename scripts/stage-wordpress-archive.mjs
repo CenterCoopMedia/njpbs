@@ -20,7 +20,7 @@ export function archiveItemRef(firestore, source, postId) {
   return firestore.collection(COLLECTION).doc(digest([source, "item", postId]));
 }
 
-function fitsFirestoreDepth(value, depth = 0) {
+export function fitsFirestoreDepth(value, depth = 0) {
   if (value === null || typeof value !== "object") return true;
   return depth <= 20 && Object.values(value).every(child => fitsFirestoreDepth(child, depth + 1));
 }
