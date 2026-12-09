@@ -51,19 +51,13 @@ export class CmsRateLimiter extends DurableObject<Env> {
     }
 
     const stored = [
-      ...this.ctx.storage.sql.exec<BucketRow>(
-        "SELECT tokens, updated_at FROM token_bucket WHERE singleton = 1",
-      ),
+      ...this.ctx.storage.sql.exec<BucketRow>("SELECT tokens, updated_at FROM token_bucket WHERE singleton = 1"),
     ][0];
     const elapsedMs = stored ? Math.max(0, nowMs - stored.updated_at) : 0;
-    const available = stored
-      ? Math.min(capacity, stored.tokens + (elapsedMs / 1_000) * refillPerSecond)
-      : capacity;
+    const available = stored ? Math.min(capacity, stored.tokens + (elapsedMs / 1_000) * refillPerSecond) : capacity;
     const allowed = available >= cost;
     const remainingTokens = allowed ? available - cost : available;
-    const retryAfterSeconds = allowed
-      ? 0
-      : Math.max(1, Math.ceil((cost - available) / refillPerSecond));
+    const retryAfterSeconds = allowed ? 0 : Math.max(1, Math.ceil((cost - available) / refillPerSecond));
 
     this.ctx.storage.sql.exec(
       `INSERT INTO token_bucket (singleton, tokens, updated_at)

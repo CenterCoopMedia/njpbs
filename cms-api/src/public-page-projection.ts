@@ -4,9 +4,25 @@ import { parseScheduleCopy, type ScheduleCopy } from "../../packages/content-cor
 import installedPageReader from "./page-reader-contract.json";
 import { heroBackgroundMetadata } from "../../packages/content-core/src/hero-background";
 import { visibleLayoutBlocks } from "../../packages/content-core/src/content-layout";
-import { isPageTheme, isPublishedLayout, parseBlocks, type ImageData, type PageBlock, type PageTheme, type PublishedLayout, type SearchMetadata, type SocialMetadata } from "../../packages/content-core/src/content-model";
+import {
+  isPageTheme,
+  isPublishedLayout,
+  parseBlocks,
+  type ImageData,
+  type PageBlock,
+  type PageTheme,
+  type PublishedLayout,
+  type SearchMetadata,
+  type SocialMetadata,
+} from "../../packages/content-core/src/content-model";
 import { validateSection, type SectionId } from "../../packages/content-core/src/editor-admin";
-import { isPublicPageId, publicPage, isPublicPagePath, type PublicPageFamily, type PublicPageId } from "../../packages/content-core/src/public-pages";
+import {
+  isPublicPageId,
+  publicPage,
+  isPublicPagePath,
+  type PublicPageFamily,
+  type PublicPageId,
+} from "../../packages/content-core/src/public-pages";
 import { parsePublishInstant } from "../../packages/content-core/src/publish-instant";
 import type { CmsApiEnv } from "./index";
 
@@ -17,12 +33,7 @@ interface PublicContentDependencies {
 interface PublicPageImageAsset {
   credit?: string;
   url: string;
-  mimeType:
-    | "image/jpeg"
-    | "image/png"
-    | "image/webp"
-    | "image/gif"
-    | "image/avif";
+  mimeType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" | "image/avif";
   width: number;
   height: number;
 }
@@ -66,13 +77,7 @@ export type PublicPageProjection =
 
 export const PUBLIC_CONTENT_FUNCTION = "cmsGetPublicPage";
 const MAX_PUBLIC_PROJECTION_BYTES = 1_500_000;
-const PUBLIC_IMAGE_MIME_TYPES = new Set<string>([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-  "image/avif",
-]);
+const PUBLIC_IMAGE_MIME_TYPES = new Set<string>(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]);
 
 export class PublicContentRpcError extends Error {
   constructor(message: string) {
@@ -90,9 +95,7 @@ function selectedImageData(data: ImageData): ImageData {
     ...(data.itemId !== undefined ? { itemId: data.itemId } : {}),
     assetId: data.assetId,
     alt: data.alt,
-    ...(data.altDecorative !== undefined
-      ? { altDecorative: data.altDecorative }
-      : {}),
+    ...(data.altDecorative !== undefined ? { altDecorative: data.altDecorative } : {}),
     ...(data.caption !== undefined ? { caption: data.caption } : {}),
   };
 }
@@ -116,8 +119,12 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
       data = structuredClone(block.data);
       break;
     case "county_comparison":
-      data = { datasetVersion: block.data.datasetVersion, heading: block.data.heading,
-        intro: block.data.intro, source: block.data.source };
+      data = {
+        datasetVersion: block.data.datasetVersion,
+        heading: block.data.heading,
+        intro: block.data.intro,
+        source: block.data.source,
+      };
       break;
     case "row":
       data = { columns: [...block.data.columns] };
@@ -141,9 +148,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
     case "image_gallery":
       data = {
         images: block.data.images.map(selectedImageData),
-        ...(block.data.presentation !== undefined
-          ? { presentation: block.data.presentation }
-          : {}),
+        ...(block.data.presentation !== undefined ? { presentation: block.data.presentation } : {}),
       };
       break;
     case "document_list":
@@ -159,9 +164,14 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
       break;
     case "support_appeal":
       data = {
-        heading: block.data.heading, copy: block.data.copy,
-        buttonLabel: block.data.buttonLabel, href: block.data.href, style: block.data.style,
-        ...(block.data.backgroundImageAssetId !== undefined ? { backgroundImageAssetId: block.data.backgroundImageAssetId } : {}),
+        heading: block.data.heading,
+        copy: block.data.copy,
+        buttonLabel: block.data.buttonLabel,
+        href: block.data.href,
+        style: block.data.style,
+        ...(block.data.backgroundImageAssetId !== undefined
+          ? { backgroundImageAssetId: block.data.backgroundImageAssetId }
+          : {}),
       };
       break;
     case "cta_row":
@@ -179,12 +189,8 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
           ...(card.itemId !== undefined ? { itemId: card.itemId } : {}),
           ...(card.label !== undefined ? { label: card.label } : {}),
           title: card.title,
-          ...(card.body !== undefined
-            ? { body: structuredClone(card.body) }
-            : {}),
-          ...(card.imageAssetId !== undefined
-            ? { imageAssetId: card.imageAssetId }
-            : {}),
+          ...(card.body !== undefined ? { body: structuredClone(card.body) } : {}),
+          ...(card.imageAssetId !== undefined ? { imageAssetId: card.imageAssetId } : {}),
           ...(card.href !== undefined ? { href: card.href } : {}),
         })),
       };
@@ -218,15 +224,18 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
       data = { heading: block.data.heading, introduction: block.data.introduction, sourceLine: block.data.sourceLine };
       break;
     case "data_table":
-      data = { title: block.data.title, csv: block.data.csv, source: block.data.source, sourceHref: block.data.sourceHref };
+      data = {
+        title: block.data.title,
+        csv: block.data.csv,
+        source: block.data.source,
+        sourceHref: block.data.sourceHref,
+      };
       break;
     case "embed":
       data = {
         url: block.data.url,
         ...(block.data.host !== undefined ? { host: block.data.host } : {}),
-        ...(block.data.caption !== undefined
-          ? { caption: block.data.caption }
-          : {}),
+        ...(block.data.caption !== undefined ? { caption: block.data.caption } : {}),
         ...(block.data.width !== undefined ? { width: block.data.width } : {}),
         ...(block.data.height !== undefined ? { height: block.data.height } : {}),
         ...(block.data.heading !== undefined ? { heading: block.data.heading } : {}),
@@ -251,24 +260,16 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
         itemLimit: block.data.itemLimit,
         moreLabel: block.data.moreLabel,
         moreHref: block.data.moreHref,
-        ...(block.data.presentation !== undefined
-          ? { presentation: block.data.presentation }
-          : {}),
-        ...(block.data.columns !== undefined
-          ? { columns: block.data.columns }
-          : {}),
+        ...(block.data.presentation !== undefined ? { presentation: block.data.presentation } : {}),
+        ...(block.data.columns !== undefined ? { columns: block.data.columns } : {}),
       };
       break;
     case "promotion_playlist":
       data = {
         title: block.data.title,
         placement: block.data.placement,
-        ...(block.data.presentation !== undefined
-          ? { presentation: block.data.presentation }
-          : {}),
-        ...(block.data.columns !== undefined
-          ? { columns: block.data.columns }
-          : {}),
+        ...(block.data.presentation !== undefined ? { presentation: block.data.presentation } : {}),
+        ...(block.data.columns !== undefined ? { columns: block.data.columns } : {}),
         cards: block.data.cards.map((card) => ({ ...card })),
       };
       break;
@@ -279,9 +280,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
         source: block.data.source,
         itemLimit: block.data.itemLimit,
         sort: block.data.sort,
-        ...(block.data.pinned !== undefined
-          ? { pinned: block.data.pinned.map(({ id }) => ({ id })) }
-          : {}),
+        ...(block.data.pinned !== undefined ? { pinned: block.data.pinned.map(({ id }) => ({ id })) } : {}),
       };
       break;
     case "video_playlist":
@@ -291,9 +290,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
         library: block.data.library,
         itemLimit: block.data.itemLimit,
         sort: block.data.sort,
-        ...(block.data.pinned !== undefined
-          ? { pinned: block.data.pinned.map(({ id }) => ({ id })) }
-          : {}),
+        ...(block.data.pinned !== undefined ? { pinned: block.data.pinned.map(({ id }) => ({ id })) } : {}),
       };
       break;
     case "divider":
@@ -308,9 +305,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
     id: block.id,
     type: block.type,
     ...(block.section !== undefined ? { section: block.section } : {}),
-    ...(block.layout !== undefined
-      ? { layout: { rowId: block.layout.rowId, column: block.layout.column } }
-      : {}),
+    ...(block.layout !== undefined ? { layout: { rowId: block.layout.rowId, column: block.layout.column } } : {}),
     order: block.order,
     visible: block.visible,
     data,
@@ -326,10 +321,7 @@ function selectedBlocks(blocks: PageBlock[]): PageBlock[] {
   return parsed.blocks;
 }
 
-function selectedMetadataGroup(
-  value: unknown,
-  owner: "seo" | "social",
-): SearchMetadata | SocialMetadata | undefined {
+function selectedMetadataGroup(value: unknown, owner: "seo" | "social"): SearchMetadata | SocialMetadata | undefined {
   if (value === undefined) return undefined;
   if (!plainObject(value)) throw new PublicContentRpcError("Invalid projection");
   const selected: Record<string, string | boolean> = {};
@@ -384,9 +376,7 @@ function selectedAsset(value: unknown, dev = false): PublicPageAsset {
     url.password === "" &&
     url.search === "" &&
     url.hash === "" &&
-    ((hosts.media.includes(url.hostname) &&
-      url.pathname.startsWith("/cms-media/") &&
-      url.pathname.length > 11) ||
+    ((hosts.media.includes(url.hostname) && url.pathname.startsWith("/cms-media/") && url.pathname.length > 11) ||
       (value.mimeType !== "application/pdf" &&
         hosts.brand.includes(url.hostname) &&
         url.pathname.startsWith("/brand/") &&
@@ -454,8 +444,7 @@ function validateAssetSlots(
     }
   }
   for (const [assetId, asset] of Object.entries(assets)) {
-    if (asset.mimeType === "application/pdf" &&
-        (!documents.has(assetId) || images.has(assetId))) {
+    if (asset.mimeType === "application/pdf" && (!documents.has(assetId) || images.has(assetId))) {
       throw new PublicContentRpcError("Invalid projection");
     }
   }
@@ -490,10 +479,8 @@ function validatePublicPageProjection(
     pageValue.title.trim() === "" ||
     typeof pageValue.description !== "string" ||
     (pageValue.childDirected !== undefined && typeof pageValue.childDirected !== "boolean") ||
-    (pageValue.homeHeroTitle !== undefined &&
-      typeof pageValue.homeHeroTitle !== "string") ||
-    (pageValue.homeHeroSubtitle !== undefined &&
-      typeof pageValue.homeHeroSubtitle !== "string") ||
+    (pageValue.homeHeroTitle !== undefined && typeof pageValue.homeHeroTitle !== "string") ||
+    (pageValue.homeHeroSubtitle !== undefined && typeof pageValue.homeHeroSubtitle !== "string") ||
     typeof pageValue.noindex !== "boolean" ||
     pageValue.contentMode !== "published" ||
     !Number.isSafeInteger(pageValue.sourceVersion) ||
@@ -506,10 +493,21 @@ function validatePublicPageProjection(
   }
   const parsed = parseBlocks(pageValue.blocks);
   let scheduleCopy;
-  try { scheduleCopy = parseScheduleCopy(requestedPageId, pageValue.scheduleCopy); }
-  catch { throw new PublicContentRpcError("Invalid projection"); }
-  if (!parsed.ok || validateSection(definition.editorTemplate, parsed.blocks) ||
-      !pageReaderContract.pageReaderSupports(parsed.blocks, requestedPageId, installedPageReader.pageReaderVersion, scheduleCopy)) {
+  try {
+    scheduleCopy = parseScheduleCopy(requestedPageId, pageValue.scheduleCopy);
+  } catch {
+    throw new PublicContentRpcError("Invalid projection");
+  }
+  if (
+    !parsed.ok ||
+    validateSection(definition.editorTemplate, parsed.blocks) ||
+    !pageReaderContract.pageReaderSupports(
+      parsed.blocks,
+      requestedPageId,
+      installedPageReader.pageReaderVersion,
+      scheduleCopy,
+    )
+  ) {
     throw new PublicContentRpcError("Invalid projection");
   }
   const assets = Object.fromEntries(
@@ -520,15 +518,9 @@ function validatePublicPageProjection(
       return [assetId, selectedAsset(asset, dev)];
     }),
   );
-  const seo = selectedMetadataGroup(pageValue.seo, "seo") as
-    | SearchMetadata
-    | undefined;
-  const social = selectedMetadataGroup(pageValue.social, "social") as
-    | SocialMetadata
-    | undefined;
-  const pageTheme = isPageTheme(pageValue.pageTheme)
-    ? pageValue.pageTheme
-    : undefined;
+  const seo = selectedMetadataGroup(pageValue.seo, "seo") as SearchMetadata | undefined;
+  const social = selectedMetadataGroup(pageValue.social, "social") as SocialMetadata | undefined;
+  const pageTheme = isPageTheme(pageValue.pageTheme) ? pageValue.pageTheme : undefined;
   const blocks = selectedBlocks(parsed.blocks);
   validateAssetSlots(blocks, assets, pageValue);
   return {
@@ -546,12 +538,8 @@ function validatePublicPageProjection(
       ...(isPublishedLayout(pageValue.publishedLayout) ? { publishedLayout: pageValue.publishedLayout } : {}),
       ...heroBackgroundMetadata(pageValue),
       description: pageValue.description,
-      ...(pageValue.homeHeroTitle !== undefined
-        ? { homeHeroTitle: pageValue.homeHeroTitle }
-        : {}),
-      ...(pageValue.homeHeroSubtitle !== undefined
-        ? { homeHeroSubtitle: pageValue.homeHeroSubtitle }
-        : {}),
+      ...(pageValue.homeHeroTitle !== undefined ? { homeHeroTitle: pageValue.homeHeroTitle } : {}),
+      ...(pageValue.homeHeroSubtitle !== undefined ? { homeHeroSubtitle: pageValue.homeHeroSubtitle } : {}),
       noindex: pageValue.noindex,
       ...(seo ? { seo } : {}),
       ...(social ? { social } : {}),
@@ -568,9 +556,7 @@ export async function boundedJson(response: Response, maximumBytes = MAX_PUBLIC_
   const declared = response.headers.get("content-length");
   if (
     declared !== null &&
-    (!Number.isSafeInteger(Number(declared)) ||
-      Number(declared) < 0 ||
-      Number(declared) > maximumBytes)
+    (!Number.isSafeInteger(Number(declared)) || Number(declared) < 0 || Number(declared) > maximumBytes)
   ) {
     throw new PublicContentRpcError("Invalid projection");
   }
@@ -609,13 +595,14 @@ export async function fetchPublicPageProjection(
   if (!isPublicPageId(pageId)) {
     throw new PublicContentRpcError("Public content request was refused");
   }
-  if (env.CMS_DEPLOYMENT_ENVIRONMENT === "development" &&
-      env.FIREBASE_PROJECT_ID !== "njpbs-site-dev") {
+  if (env.CMS_DEPLOYMENT_ENVIRONMENT === "development" && env.FIREBASE_PROJECT_ID !== "njpbs-site-dev") {
     throw new PublicContentRpcError("Dev API target was refused");
   }
-  if (env.FIREBASE_PROJECT_ID === "njpbs-site-dev" &&
-      (env.FUNCTIONS_ORIGIN !== "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
-       env.ADMIN_ORIGIN !== "https://dev-admin.example.org")) {
+  if (
+    env.FIREBASE_PROJECT_ID === "njpbs-site-dev" &&
+    (env.FUNCTIONS_ORIGIN !== "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
+      env.ADMIN_ORIGIN !== "https://dev-admin.example.org")
+  ) {
     throw new PublicContentRpcError("Dev API target was refused");
   }
   if (!env.CMS_EDGE_ORIGIN_SECRET?.trim()) {
@@ -624,19 +611,16 @@ export async function fetchPublicPageProjection(
   const fetchOrigin = deps.fetchOrigin ?? fetch;
   let response: Response;
   try {
-    response = await fetchOrigin(
-      `${env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-njpbs-cms-edge": env.CMS_EDGE_ORIGIN_SECRET,
-          "x-njpbs-request-id": crypto.randomUUID(),
-        },
-        body: JSON.stringify({ pageId }),
-        redirect: "manual",
+    response = await fetchOrigin(`${env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-njpbs-cms-edge": env.CMS_EDGE_ORIGIN_SECRET,
+        "x-njpbs-request-id": crypto.randomUUID(),
       },
-    );
+      body: JSON.stringify({ pageId }),
+      redirect: "manual",
+    });
   } catch {
     throw new PublicContentRpcError("Public content service is unavailable");
   }

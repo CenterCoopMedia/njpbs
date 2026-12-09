@@ -13,9 +13,7 @@ export interface LeaseHolder {
   ageSeconds: number;
 }
 
-export type LeaseClaim =
-  | { status: "acquired"; sessionId: string }
-  | { status: "held"; holder: LeaseHolder };
+export type LeaseClaim = { status: "acquired"; sessionId: string } | { status: "held"; holder: LeaseHolder };
 
 export class LeaseUnavailable extends Error {}
 
@@ -68,18 +66,22 @@ async function readLease(target: LeaseTarget): Promise<StoredLease | null> {
   if (response.status === 404) return null;
   if (!response.ok) throw new LeaseUnavailable(`lease read ${response.status}`);
   try {
-    return await response.json() as StoredLease;
+    return (await response.json()) as StoredLease;
   } catch {
     throw new LeaseUnavailable("lease read unreadable");
   }
 }
 
 async function commit(target: LeaseTarget, write: Record<string, unknown>): Promise<boolean> {
-  const response = await leaseFetch(target, `https://firestore.googleapis.com/v1/${database(target.projectId)}/documents:commit`, {
-    method: "POST",
-    headers: headers(target.token),
-    body: JSON.stringify({ writes: [write] }),
-  });
+  const response = await leaseFetch(
+    target,
+    `https://firestore.googleapis.com/v1/${database(target.projectId)}/documents:commit`,
+    {
+      method: "POST",
+      headers: headers(target.token),
+      body: JSON.stringify({ writes: [write] }),
+    },
+  );
   // A moved lease fails its precondition; the caller reads again and reports the holder.
   if (response.status === 409 || response.status === 400 || response.status === 412) return false;
   if (!response.ok) throw new LeaseUnavailable(`lease write ${response.status}`);
@@ -106,8 +108,8 @@ export async function claimLease(target: LeaseTarget): Promise<LeaseClaim> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const lease = await readLease(target);
     const live = lease ? holder(lease, target.nowMs) : null;
-    const own = lease?.fields?.ownerId?.stringValue === target.uid &&
-      lease?.fields?.sessionId?.stringValue === target.sessionId;
+    const own =
+      lease?.fields?.ownerId?.stringValue === target.uid && lease?.fields?.sessionId?.stringValue === target.sessionId;
     if (live && !own) return { status: "held", holder: live };
     const transforms = [
       { fieldPath: "acquiredAt", setToServerValue: "REQUEST_TIME" },
@@ -147,8 +149,12 @@ export async function renewLease(target: LeaseTarget): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const lease = await readLease(target);
     const fields = lease?.fields ?? {};
-    if (!lease || fields.releasedAt || fields.ownerId?.stringValue !== target.uid ||
-        fields.sessionId?.stringValue !== target.sessionId) {
+    if (
+      !lease ||
+      fields.releasedAt ||
+      fields.ownerId?.stringValue !== target.uid ||
+      fields.sessionId?.stringValue !== target.sessionId
+    ) {
       return false;
     }
     const written = await commit(target, {

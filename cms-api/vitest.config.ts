@@ -7,16 +7,18 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: { CMS_EDGE_ORIGIN_SECRET: "synthetic-edge" },
-        workers: [{
-          name: "njpbs-cms-preview-renderer",
-          modules: true,
-          compatibilityDate: "2026-08-13",
-          script: `import { WorkerEntrypoint } from "cloudflare:workers";
+        workers: [
+          {
+            name: "njpbs-cms-preview-renderer",
+            modules: true,
+            compatibilityDate: "2026-08-13",
+            script: `import { WorkerEntrypoint } from "cloudflare:workers";
             export default class extends WorkerEntrypoint {
               fetch() { return new Response(null, { status: 404 }); }
               async wake(sha) { if (sha !== "a".repeat(40)) throw new Error("Wrong release"); }
             }`,
-        }],
+          },
+        ],
       },
     }),
   ],

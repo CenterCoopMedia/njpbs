@@ -13,7 +13,14 @@ import {
   summarizeChanges,
   type ContentOpsRequest,
 } from "./content-ops";
-import { claimLease, LeaseUnavailable, newLeaseSessionId, releaseLease, renewLease, type LeaseTarget } from "./editor-lease";
+import {
+  claimLease,
+  LeaseUnavailable,
+  newLeaseSessionId,
+  releaseLease,
+  renewLease,
+  type LeaseTarget,
+} from "./editor-lease";
 import type { PublicPageId } from "../../packages/content-core/src/public-pages";
 import type { EndpointPolicy } from "./config";
 
@@ -72,7 +79,10 @@ function keepLease(target: LeaseTarget, intervalMs: number) {
   };
   const loop = (async () => {
     while (!stopped && !lost) {
-      await new Promise<void>(resolve => { wake = resolve; timer = setTimeout(resolve, intervalMs); });
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        timer = setTimeout(resolve, intervalMs);
+      });
       if (!stopped) await renew();
     }
   })();
@@ -119,7 +129,11 @@ async function callFunction(context: ContentOpsContext, endpoint: string, payloa
     return { status: 503, body: { error: "The CMS could not be reached. Read the record before trying again." } };
   }
   let body: unknown = null;
-  try { body = await response.json(); } catch { /* A non-JSON reply is an upstream failure. */ }
+  try {
+    body = await response.json();
+  } catch {
+    /* A non-JSON reply is an upstream failure. */
+  }
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { status: response.ok ? 502 : response.status, body: { error: "The CMS returned an unreadable reply." } };
   }
@@ -132,11 +146,20 @@ function compose(request: ContentOpsRequest, stored: Record<string, unknown>) {
     : composePostSave(stored, request);
 }
 
-async function withLease(context: ContentOpsContext, request: ContentOpsRequest,
-  run: (lease: HeldLease) => Promise<Response>): Promise<Response> {
+async function withLease(
+  context: ContentOpsContext,
+  request: ContentOpsRequest,
+  run: (lease: HeldLease) => Promise<Response>,
+): Promise<Response> {
   const target = {
-    projectId: context.projectId, token: context.token, uid: context.uid, ownerName: AGENT_LEASE_NAME,
-    collection: request.collection, id: request.id, fetcher: context.fetcher, nowMs: context.now(),
+    projectId: context.projectId,
+    token: context.token,
+    uid: context.uid,
+    ownerName: AGENT_LEASE_NAME,
+    collection: request.collection,
+    id: request.id,
+    fetcher: context.fetcher,
+    nowMs: context.now(),
     sessionId: newLeaseSessionId(context.randomUUID),
   };
   let claim;
@@ -147,8 +170,11 @@ async function withLease(context: ContentOpsContext, request: ContentOpsRequest,
     return json(503, { error: "The editing lock could not be checked. Try again later." });
   }
   if (claim.status === "held") {
-    return json(423, { error: `${claim.holder.ownerName} has this record open in Boardwalk.`, lockHeld: true,
-      holder: claim.holder });
+    return json(423, {
+      error: `${claim.holder.ownerName} has this record open in Boardwalk.`,
+      lockHeld: true,
+      holder: claim.holder,
+    });
   }
   // Video copies can outlast the 120 second lease, so it is renewed while the request runs.
   const kept = keepLease(target, context.leaseRenewMs ?? LEASE_RENEW_MS);
@@ -164,8 +190,12 @@ async function withLease(context: ContentOpsContext, request: ContentOpsRequest,
 const leaseLost = () =>
   json(423, { error: "The editing lock was lost while the publish ran. Nothing was saved.", lockHeld: true });
 
-async function publish(context: ContentOpsContext, request: ContentOpsRequest, stored: Record<string, unknown>,
-  automation: Record<string, string>): Promise<Response> {
+async function publish(
+  context: ContentOpsContext,
+  request: ContentOpsRequest,
+  stored: Record<string, unknown>,
+  automation: Record<string, string>,
+): Promise<Response> {
   return withLease(context, request, async (lease) => {
     // The editor copies each visible video to the public site before the publish save. The
     // lease comes first, so a record open in Boardwalk gets no public side effect.
@@ -175,32 +205,53 @@ async function publish(context: ContentOpsContext, request: ContentOpsRequest, s
       const refused = await context.chargeVideoCopy();
       if (refused) return refused;
       const copied = await callFunction(context, "cmsPublishSourceVideo", {
-        sourceId: "video-library", assetId: video.assetId, collection: request.collection, id: request.id,
+        sourceId: "video-library",
+        assetId: video.assetId,
+        collection: request.collection,
+        id: request.id,
       });
       if (copied.status !== 200) return refusal(copied);
     }
     if (!(await lease.confirm())) return leaseLost();
     const saved = await callFunction(context, "cmsSaveContent", {
-      collection: request.collection, id: request.id, baseVersion: request.baseVersion,
-      publish: true, document: {}, automation,
+      collection: request.collection,
+      id: request.id,
+      baseVersion: request.baseVersion,
+      publish: true,
+      document: {},
+      automation,
     });
     if (saved.status !== 200) return refusal(saved);
     const document = saved.body.document as Record<string, unknown> | undefined;
     if (saved.body.publication) {
-      return json(200, { success: true, mode: "publish", version: document?.version, publication: saved.body.publication });
+      return json(200, {
+        success: true,
+        mode: "publish",
+        version: document?.version,
+        publication: saved.body.publication,
+      });
     }
     const sourceVersion = document?.version;
     const published = Number.isSafeInteger(sourceVersion)
       ? await callFunction(context, "cmsPublish", {
-        changes: [{ collection: request.collection, id: request.id, sourceVersion }], runtimeFirst: true })
+          changes: [{ collection: request.collection, id: request.id, sourceVersion }],
+          runtimeFirst: true,
+        })
       : { status: 502, body: { error: "The published version receipt is missing." } };
     if (published.status !== 200) {
       // The same uncertain result the editor reports: the version is saved as published.
-      return json(502, { error: "The version was saved as published, but its public update was not confirmed.",
-        publicationCommitted: true, version: sourceVersion });
+      return json(502, {
+        error: "The version was saved as published, but its public update was not confirmed.",
+        publicationCommitted: true,
+        version: sourceVersion,
+      });
     }
-    return json(200, { success: true, mode: "publish", version: sourceVersion,
-      publication: { queueId: published.body.queueId ?? null, transport: published.body.transport ?? null } });
+    return json(200, {
+      success: true,
+      mode: "publish",
+      version: sourceVersion,
+      publication: { queueId: published.body.queueId ?? null, transport: published.body.transport ?? null },
+    });
   });
 }
 
@@ -227,18 +278,30 @@ export async function handleContentOps(context: ContentOpsContext): Promise<Resp
   const stored = loaded.body.document as Record<string, unknown> | undefined;
   if (loaded.body.found !== true || !stored) return json(404, { error: "This record is no longer available." });
   if (stored.version !== request.baseVersion) {
-    return json(409, { error: "This document changed since you read it. Read it again before changing it.", versionConflict: true });
+    return json(409, {
+      error: "This document changed since you read it. Read it again before changing it.",
+      versionConflict: true,
+    });
   }
   // Home, the data hub and composed Pages stay in Boardwalk for every mode, publish included.
   const refused = request.collection === "cmsPages" ? pageRefusal(request.id, stored) : null;
   if (refused) return json(409, { error: refused });
   const digest = await planDigest(request);
   if (request.mode === "publish-dry-run") {
-    return json(200, { success: true, mode: "publish-dry-run", digest, baseVersion: request.baseVersion,
-      status: typeof stored.status === "string" ? stored.status : null });
+    return json(200, {
+      success: true,
+      mode: "publish-dry-run",
+      digest,
+      baseVersion: request.baseVersion,
+      status: typeof stored.status === "string" ? stored.status : null,
+    });
   }
   if (request.mode !== "dry-run" && request.expectDigest !== digest) {
-    return json(409, { error: "This plan differs from the reviewed dry run. Run the dry run again.", digestMismatch: true, digest });
+    return json(409, {
+      error: "This plan differs from the reviewed dry run. Run the dry run again.",
+      digestMismatch: true,
+      digest,
+    });
   }
   const automation = { requestReference: request.requestReference, planDigest: digest };
   if (request.mode === "publish") return publish(context, request, stored, automation);
@@ -255,14 +318,27 @@ export async function handleContentOps(context: ContentOpsContext): Promise<Resp
   if (request.mode === "dry-run") {
     const checked = await callFunction(context, "cmsSaveContent", { ...composed.body, dryRun: true, automation });
     if (checked.status !== 200) return refusal(checked);
-    return json(200, { success: true, mode: "dry-run", digest, baseVersion: request.baseVersion, changes,
-      warnings: Array.isArray(checked.body.warnings) ? checked.body.warnings : [], document: checked.body.document });
+    return json(200, {
+      success: true,
+      mode: "dry-run",
+      digest,
+      baseVersion: request.baseVersion,
+      changes,
+      warnings: Array.isArray(checked.body.warnings) ? checked.body.warnings : [],
+      document: checked.body.document,
+    });
   }
   return withLease(context, request, async () => {
     const saved = await callFunction(context, "cmsSaveContent", { ...composed.body, automation });
     if (saved.status !== 200) return refusal(saved);
     const document = saved.body.document as Record<string, unknown> | undefined;
-    return json(200, { success: true, mode: "apply", digest, version: document?.version, changes,
-      warnings: Array.isArray(saved.body.warnings) ? saved.body.warnings : [] });
+    return json(200, {
+      success: true,
+      mode: "apply",
+      digest,
+      version: document?.version,
+      changes,
+      warnings: Array.isArray(saved.body.warnings) ? saved.body.warnings : [],
+    });
   });
 }

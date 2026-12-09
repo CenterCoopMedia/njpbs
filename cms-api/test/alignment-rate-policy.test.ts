@@ -3,9 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import { createCmsApiHandler, type CmsApiEnv } from "../src/index";
 
 function request(endpoint: string, ip: string) {
-  return new Request(`https://api.example.org/${endpoint}`, { method: "POST",
-    headers: { authorization: "Bearer test-token", "cf-connecting-ip": ip,
-      "content-type": "application/json", origin: "https://admin.njpbs.org" }, body: "{}" });
+  return new Request(`https://api.example.org/${endpoint}`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer test-token",
+      "cf-connecting-ip": ip,
+      "content-type": "application/json",
+      origin: "https://admin.njpbs.org",
+    },
+    body: "{}",
+  });
 }
 
 const settings: CmsApiEnv = {
@@ -22,8 +29,14 @@ describe("alignment admission rate limits", () => {
     const forwarded: string[] = [];
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      const api = createCmsApiHandler({ now: () => clock, verifyToken: async () => ({ uid: "alignment-actor" }),
-        fetchOrigin: async (url) => { forwarded.push(String(url)); return new Response('{"success":true}'); } });
+      const api = createCmsApiHandler({
+        now: () => clock,
+        verifyToken: async () => ({ uid: "alignment-actor" }),
+        fetchOrigin: async (url) => {
+          forwarded.push(String(url));
+          return new Response('{"success":true}');
+        },
+      });
       const ip = "203.0.113.28";
       for (let index = 0; index < 30; index++) {
         expect((await api.fetch(request("cmsRequestVideoTranscript", ip), settings)).status).toBe(200);
@@ -37,10 +50,14 @@ describe("alignment admission rate limits", () => {
       clock += 1000;
       expect((await api.fetch(request("cmsCancelVideoTranscriptAlignment", ip), settings)).status).toBe(200);
       expect(forwarded.map((url) => new URL(url).pathname)).toEqual([
-        ...Array(30).fill("/cmsRequestVideoTranscript"), "/cmsRequestVideoTranscriptAlignment",
-        "/cmsRequestVideoTranscriptAlignment", "/cmsCancelVideoTranscriptAlignment",
+        ...Array(30).fill("/cmsRequestVideoTranscript"),
+        "/cmsRequestVideoTranscriptAlignment",
+        "/cmsRequestVideoTranscriptAlignment",
+        "/cmsCancelVideoTranscriptAlignment",
       ]);
-    } finally { log.mockRestore(); }
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("bounds alignment requests from several accounts on the same IP before origin work", async () => {
@@ -48,9 +65,14 @@ describe("alignment admission rate limits", () => {
     let actor = 0;
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      const api = createCmsApiHandler({ now: () => 1000,
+      const api = createCmsApiHandler({
+        now: () => 1000,
         verifyToken: async () => ({ uid: `alignment-ip-actor-${++actor}` }),
-        fetchOrigin: async () => { forwarded += 1; return new Response('{"success":true}'); } });
+        fetchOrigin: async () => {
+          forwarded += 1;
+          return new Response('{"success":true}');
+        },
+      });
       const ip = "203.0.113.29";
       for (let index = 0; index < 8; index += 1) {
         expect((await api.fetch(request("cmsRequestVideoTranscriptAlignment", ip), settings)).status).toBe(200);
@@ -60,6 +82,8 @@ describe("alignment admission rate limits", () => {
       expect(denied.headers.get("x-rate-limit-scope")).toBe("ip");
       expect(denied.headers.get("retry-after")).toBe("75");
       expect(forwarded).toBe(8);
-    } finally { log.mockRestore(); }
+    } finally {
+      log.mockRestore();
+    }
   });
 });

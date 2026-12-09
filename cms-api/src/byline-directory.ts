@@ -90,11 +90,8 @@ async function boundedJson(response: Response): Promise<unknown> {
 function requestPage(body: ArrayBuffer): { limit: number; startAfter: string | null } {
   const parsed: unknown = JSON.parse(new TextDecoder().decode(body));
   if (!record(parsed)) throw new Error("Invalid byline request");
-  const limit = Number.isSafeInteger(parsed.limit)
-    ? Math.min(Math.max(Number(parsed.limit), 1), MAX_ROWS)
-    : MAX_ROWS;
-  const startAfter = typeof parsed.startAfter === "string" && parsed.startAfter.length > 0
-    ? parsed.startAfter : null;
+  const limit = Number.isSafeInteger(parsed.limit) ? Math.min(Math.max(Number(parsed.limit), 1), MAX_ROWS) : MAX_ROWS;
+  const startAfter = typeof parsed.startAfter === "string" && parsed.startAfter.length > 0 ? parsed.startAfter : null;
   if (startAfter && !AUTHOR_ID.test(startAfter)) throw new Error("Invalid byline cursor");
   return { limit, startAfter };
 }
@@ -125,8 +122,10 @@ function bylineRow(value: unknown, prefix: string): { id: string; author: Byline
   if (displayName === null || (jobTitle === null && !nullJobTitle)) {
     throw new Error("Invalid byline fields");
   }
-  const readiness = record(fields.profileReadiness) && record(fields.profileReadiness.mapValue)
-    ? fields.profileReadiness.mapValue.fields : null;
+  const readiness =
+    record(fields.profileReadiness) && record(fields.profileReadiness.mapValue)
+      ? fields.profileReadiness.mapValue.fields
+      : null;
   if (!record(readiness)) throw new Error("Invalid byline fields");
   const profileReadiness = {} as BylineAuthor["profileReadiness"];
   for (const key of ["hasPhoto", "hasJobTitle", "hasBio", "published"] as const) {
@@ -154,16 +153,24 @@ export async function readBylineDirectory(input: BylineRequest): Promise<BylineR
   input.onStage?.("account_lookup");
   const lookup = await fetcher(
     `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(input.apiKey)}`,
-    { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ idToken: input.token }), redirect: "manual" },
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: input.token }),
+      redirect: "manual",
+    },
   );
   if (!lookup.ok) throw new Error("Account lookup failed");
   const accountInfo = await boundedJson(lookup);
   const users = record(accountInfo) ? accountInfo.users : null;
   const account = Array.isArray(users) && users.length === 1 ? users[0] : null;
-  if (!record(account) || account.localId !== input.uid || account.disabled === true ||
-      (account.validSince !== undefined &&
-        (!/^\d+$/.test(String(account.validSince)) || input.authTime < Number(account.validSince)))) {
+  if (
+    !record(account) ||
+    account.localId !== input.uid ||
+    account.disabled === true ||
+    (account.validSince !== undefined &&
+      (!/^\d+$/.test(String(account.validSince)) || input.authTime < Number(account.validSince)))
+  ) {
     throw new Error("Account is unavailable");
   }
 
@@ -174,8 +181,7 @@ export async function readBylineDirectory(input: BylineRequest): Promise<BylineR
   );
   if (!ownAccount.ok) throw new Error("CMS account is unavailable");
   const accountDocument = await boundedJson(ownAccount);
-  if (!record(accountDocument) ||
-      (accountDocument.fields !== undefined && !record(accountDocument.fields))) {
+  if (!record(accountDocument) || (accountDocument.fields !== undefined && !record(accountDocument.fields))) {
     throw new Error("Invalid CMS account");
   }
   const accountFields = record(accountDocument.fields) ? accountDocument.fields : {};
@@ -183,28 +189,32 @@ export async function readBylineDirectory(input: BylineRequest): Promise<BylineR
     throw new Error("CMS account is inactive");
   }
 
-  const cursor = startAfter ? {
-    startAt: {
-      values: [{ referenceValue: `${root}/cmsBylineDirectory/${startAfter}` }],
-      before: false,
-    },
-  } : {};
+  const cursor = startAfter
+    ? {
+        startAt: {
+          values: [{ referenceValue: `${root}/cmsBylineDirectory/${startAfter}` }],
+          before: false,
+        },
+      }
+    : {};
   input.onStage?.("projection_fetch");
   const query = fetcher(`https://firestore.googleapis.com/v1/${root}:runQuery`, {
     method: "POST",
     headers: { ...authHeaders, "content-type": "application/json" },
-    body: JSON.stringify({ structuredQuery: {
-      from: [{ collectionId: "cmsBylineDirectory" }],
-      orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
-      limit,
-      ...cursor,
-    } }),
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "cmsBylineDirectory" }],
+        orderBy: [{ field: { fieldPath: "__name__" }, direction: "ASCENDING" }],
+        limit,
+        ...cursor,
+      },
+    }),
     redirect: "manual",
   });
-  const self = fetcher(
-    `https://firestore.googleapis.com/v1/${root}/cmsBylineSelf/${encodeURIComponent(input.uid)}`,
-    { headers: authHeaders, redirect: "manual" },
-  );
+  const self = fetcher(`https://firestore.googleapis.com/v1/${root}/cmsBylineSelf/${encodeURIComponent(input.uid)}`, {
+    headers: authHeaders,
+    redirect: "manual",
+  });
   const [queryResponse, selfResponse] = await Promise.all([query, self]);
   if (!queryResponse.ok || (selfResponse.status !== 404 && !selfResponse.ok)) {
     await Promise.all([queryResponse.body?.cancel(), selfResponse.body?.cancel()]);
@@ -217,16 +227,17 @@ export async function readBylineDirectory(input: BylineRequest): Promise<BylineR
   ]);
   if (!Array.isArray(queryValue)) throw new Error("Invalid byline query");
   const prefix = `${root}/cmsBylineDirectory/`;
-  const rows = queryValue.filter((item) => record(item) && item.document !== undefined)
+  const rows = queryValue
+    .filter((item) => record(item) && item.document !== undefined)
     .map((item) => bylineRow((item as Record<string, unknown>).document, prefix));
   if (rows.length > limit) throw new Error("Byline query exceeded limit");
-  const authors = rows.flatMap((row) => row.author ? [row.author] : []);
+  const authors = rows.flatMap((row) => (row.author ? [row.author] : []));
   authors.sort((left, right) => left.displayName.localeCompare(right.displayName));
   return {
     apiVersion: 1,
     success: true,
     authors,
-    nextCursor: rows.length === limit ? rows[rows.length - 1]?.id ?? null : null,
+    nextCursor: rows.length === limit ? (rows[rows.length - 1]?.id ?? null) : null,
     selfAuthorId: selfValue === null ? null : selfAuthorId(selfValue),
   };
 }

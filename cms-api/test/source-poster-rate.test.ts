@@ -18,27 +18,35 @@ function fixture() {
     },
   });
   const bindings: CmsApiEnv = {
-    ...env, PREVIEW_RENDERER: undefined,
-    ALLOW_LOCAL_ORIGINS: "false", CMS_EDGE_ORIGIN_SECRET: "test-edge-secret",
+    ...env,
+    PREVIEW_RENDERER: undefined,
+    ALLOW_LOCAL_ORIGINS: "false",
+    CMS_EDGE_ORIGIN_SECRET: "test-edge-secret",
   };
   return {
     upstreamBodies,
-    advance: (milliseconds: number) => { nowMs += milliseconds; },
-    send: (body: Record<string, unknown>, actor: string = uid, endpoint = "cmsListSourceMedia") => worker.fetch(
-      new Request(`https://api.example.org/${endpoint}`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${actor}`,
-          "cf-connecting-ip": ip,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(body),
-      }), bindings,
-    ),
+    advance: (milliseconds: number) => {
+      nowMs += milliseconds;
+    },
+    send: (body: Record<string, unknown>, actor: string = uid, endpoint = "cmsListSourceMedia") =>
+      worker.fetch(
+        new Request(`https://api.example.org/${endpoint}`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${actor}`,
+            "cf-connecting-ip": ip,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }),
+        bindings,
+      ),
   };
 }
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("source poster request budget", () => {
   it("charges a 100-poster batch before forwarding and leaves ordinary reads available", async () => {
@@ -57,7 +65,10 @@ describe("source poster request budget", () => {
   });
 
   it.each([
-    [undefined, 10], [24, 12], [48, 6], [96, 3],
+    [undefined, 10],
+    [24, 12],
+    [48, 6],
+    [96, 3],
   ])("bounds default and Admin page size %s without splitting a page", async (limit, acceptedPages) => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const api = fixture();
@@ -140,26 +151,41 @@ describe("source poster request budget", () => {
     for (let page = 0; page < 3; page += 1) await api.send(body);
     for (let denied = 0; denied < 10; denied += 1) expect((await api.send(body)).status).toBe(200);
     expect(api.upstreamBodies).toEqual([
-      ...Array(3).fill(body), ...Array(10).fill({ sourceId: "video-library", limit: 100 }),
+      ...Array(3).fill(body),
+      ...Array(10).fill({ sourceId: "video-library", limit: 100 }),
     ]);
     for (let colleague = 0; colleague < 3; colleague += 1) {
       const uid = crypto.randomUUID();
       for (let page = 0; page < 3; page += 1) expect((await api.send(body, uid)).status).toBe(200);
     }
-    expect(api.upstreamBodies.filter((value) => (value as { posters?: boolean }).posters)).toEqual(Array(12).fill(body));
+    expect(api.upstreamBodies.filter((value) => (value as { posters?: boolean }).posters)).toEqual(
+      Array(12).fill(body),
+    );
   });
 
-  it.each(["cmsListSourceMedia", "cmsPremiereRequest"])("preserves list filters and cursors on poster fallback through %s", async (endpoint) => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const api = fixture();
-    const actor = endpoint === "cmsPremiereRequest" ? `pds_${crypto.randomUUID()}abcdefg` : crypto.randomUUID();
-    const wrap = (payload: Record<string, unknown>) => endpoint === "cmsPremiereRequest"
-      ? { operation: "cmsListSourceMedia", payload } : payload;
-    for (let page = 0; page < 3; page += 1) {
-      expect((await api.send(wrap({ sourceId: "video-library", limit: 100, posters: true }), actor, endpoint)).status).toBe(200);
-    }
-    const filters = { sourceId: "video-library", limit: 48, q: "county", tag: "Local", sort: "name_asc", cursor: "next-page" };
-    expect((await api.send(wrap({ ...filters, posters: true }), actor, endpoint)).status).toBe(200);
-    expect(api.upstreamBodies.at(-1)).toEqual(wrap(filters));
-  });
+  it.each(["cmsListSourceMedia", "cmsPremiereRequest"])(
+    "preserves list filters and cursors on poster fallback through %s",
+    async (endpoint) => {
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
+      const api = fixture();
+      const actor = endpoint === "cmsPremiereRequest" ? `pds_${crypto.randomUUID()}abcdefg` : crypto.randomUUID();
+      const wrap = (payload: Record<string, unknown>) =>
+        endpoint === "cmsPremiereRequest" ? { operation: "cmsListSourceMedia", payload } : payload;
+      for (let page = 0; page < 3; page += 1) {
+        expect(
+          (await api.send(wrap({ sourceId: "video-library", limit: 100, posters: true }), actor, endpoint)).status,
+        ).toBe(200);
+      }
+      const filters = {
+        sourceId: "video-library",
+        limit: 48,
+        q: "county",
+        tag: "Local",
+        sort: "name_asc",
+        cursor: "next-page",
+      };
+      expect((await api.send(wrap({ ...filters, posters: true }), actor, endpoint)).status).toBe(200);
+      expect(api.upstreamBodies.at(-1)).toEqual(wrap(filters));
+    },
+  );
 });

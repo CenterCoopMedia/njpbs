@@ -16,7 +16,9 @@ function environment(allowed = true): CmsApiEnv {
 
 function request(endpoint: string, headers: Record<string, string> = {}, body = "{}") {
   return new Request(`https://api.example.test/${endpoint}`, {
-    method: "POST", headers: { "content-type": "application/json", ...headers }, body,
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body,
   });
 }
 
@@ -26,18 +28,29 @@ describe("Premiere desktop edge boundary", () => {
     for (const endpoint of ["cmsStartPremierePairing", "cmsPollPremierePairing"]) {
       expect((await handler.fetch(request(endpoint), environment())).status).toBe(200);
     }
-    for (const endpoint of ["cmsApprovePremierePairing", "cmsListSourceMedia", "cmsPremiereRequest", "cmsRevokePremiereSession"]) {
+    for (const endpoint of [
+      "cmsApprovePremierePairing",
+      "cmsListSourceMedia",
+      "cmsPremiereRequest",
+      "cmsRevokePremiereSession",
+    ]) {
       expect((await handler.fetch(request(endpoint), environment())).status).toBe(401);
     }
   });
 
   it("forwards opaque session credentials only to desktop handlers, without client principal headers", async () => {
-    const headers = { authorization: `Bearer pds_${"A".repeat(43)}`, "x-desktop-uid": "forged-user", "x-njpbs-cms-edge": "forged-edge" };
+    const headers = {
+      authorization: `Bearer pds_${"A".repeat(43)}`,
+      "x-desktop-uid": "forged-user",
+      "x-njpbs-cms-edge": "forged-edge",
+    };
     let forwarded: Headers | undefined;
-    const handler = createCmsApiHandler({ fetchOrigin: async (_url, init) => {
-      forwarded = new Headers(init?.headers);
-      return new Response("{}", { status: 401 });
-    } });
+    const handler = createCmsApiHandler({
+      fetchOrigin: async (_url, init) => {
+        forwarded = new Headers(init?.headers);
+        return new Response("{}", { status: 401 });
+      },
+    });
     expect((await handler.fetch(request("cmsPremiereRequest", headers), environment())).status).toBe(401);
     expect(forwarded?.get("authorization")).toBe(headers.authorization);
     expect(forwarded?.get("x-desktop-uid")).toBeNull();
@@ -49,9 +62,27 @@ describe("Premiere desktop edge boundary", () => {
   });
 
   it("preserves origin, size, and IP gates for the new surface", async () => {
-    const handler = createCmsApiHandler({ fetchOrigin: async () => { throw new Error("Rejected requests must not reach the origin"); } });
-    expect((await handler.fetch(request("cmsStartPremierePairing", { origin: "https://untrusted.example.test" }), environment())).status).toBe(403);
-    expect((await handler.fetch(request("cmsStartPremierePairing", {}, JSON.stringify({ deviceName: "a".repeat(3000) })), environment())).status).toBe(413);
+    const handler = createCmsApiHandler({
+      fetchOrigin: async () => {
+        throw new Error("Rejected requests must not reach the origin");
+      },
+    });
+    expect(
+      (
+        await handler.fetch(
+          request("cmsStartPremierePairing", { origin: "https://untrusted.example.test" }),
+          environment(),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await handler.fetch(
+          request("cmsStartPremierePairing", {}, JSON.stringify({ deviceName: "a".repeat(3000) })),
+          environment(),
+        )
+      ).status,
+    ).toBe(413);
     const limited = await handler.fetch(request("cmsStartPremierePairing"), environment(false));
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("5");
