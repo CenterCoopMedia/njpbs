@@ -44,6 +44,7 @@ import {
   headingTargetAttributes,
   richTextRendersEmpty,
   safeHref,
+  SHELF_PRESENTATIONS,
 } from "./content-model";
 import type {
   EmbedData,
@@ -52,6 +53,7 @@ import type {
   PageBlock,
   PromotionPlaylistBlock,
   RichTextNode,
+  ShelfPresentation,
   TopicShelfData,
   VideoPlaylistData,
 } from "./content-model";
@@ -314,15 +316,17 @@ function opensExternalInNewTab(href: string | null, options: RenderBlockOptions)
 export function renderCustomShelf(block: PromotionPlaylistBlock, options: RenderBlockOptions = {}): string {
   if (!block.visible || block.data.cards.length === 0) return "";
   const headingLevel = clampHeadingLevel(options.generatedHeadingLevel ?? 2);
-  const presentation =
-    block.data.presentation === "grid" || block.data.presentation === "list" ? block.data.presentation : "rail";
+  const presentation = SHELF_PRESENTATIONS.includes(block.data.presentation as ShelfPresentation)
+    ? (block.data.presentation as ShelfPresentation)
+    : "rail";
   const columns = block.data.columns === 2 || block.data.columns === 4 ? block.data.columns : 3;
   const headingId = `shelf-heading-${encodeURIComponent(block.id)}`;
   const trackId = `shelf-track-${encodeURIComponent(block.id)}`;
   const title = escapeHtml(block.data.title);
   const cards = block.data.cards
     .map((card) => {
-      const asset = options.resolveAsset?.(card.imageAssetId, "grid");
+      // A feature card shows its art at content width, so it takes the larger sources.
+      const asset = options.resolveAsset?.(card.imageAssetId, presentation === "feature" ? "content" : "grid");
       const image = asset
         ? renderResolvedImage(card.imageAssetId, card.altDecorative ? "" : card.alt, asset, {
             className: "custom-shelf__image",

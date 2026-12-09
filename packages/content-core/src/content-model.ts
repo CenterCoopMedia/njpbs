@@ -1107,7 +1107,8 @@ export interface PromotionPlaylistCard {
   altDecorative?: boolean;
   href: string;
 }
-export const SHELF_PRESENTATIONS = ["rail", "grid", "list"] as const;
+/** Feature shows each card large, with its copy beside the art (Home "Watch first", #1411). */
+export const SHELF_PRESENTATIONS = ["rail", "grid", "list", "feature"] as const;
 export type ShelfPresentation = (typeof SHELF_PRESENTATIONS)[number];
 export const SHELF_COLUMNS = [2, 3, 4] as const;
 export interface PromotionPlaylistData {

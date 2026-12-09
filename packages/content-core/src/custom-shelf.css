@@ -149,3 +149,38 @@
   height: 1.25rem;
   fill: currentColor;
 }
+
+/* Feature: one large card per item, copy on a navy panel beside the art, so
+   titles set into the art stay clear. Stacks with the art first when narrow. */
+.custom-shelf--feature .custom-shelf__track {
+  gap: 1.5rem;
+}
+.custom-shelf--feature .custom-shelf__card {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-surface, 0.5rem);
+  background: var(--color-theme-navy, #0b1f3f);
+  color: var(--color-text-on-brand, #fff);
+}
+.custom-shelf--feature .custom-shelf__card > :is(picture, img) {
+  order: 2;
+}
+.custom-shelf--feature .custom-shelf__copy {
+  order: 1;
+  gap: 0.75rem;
+  padding: clamp(1.25rem, 4cqi, 2.5rem);
+}
+.custom-shelf--feature .custom-shelf__title {
+  font-size: clamp(1.5rem, 3.2cqi, 2.4rem);
+  line-height: 1.15;
+}
+@container (max-width: 38rem) {
+  .custom-shelf--feature .custom-shelf__card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .custom-shelf--feature .custom-shelf__card > :is(picture, img) {
+    order: 0;
+  }
+}

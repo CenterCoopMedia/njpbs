@@ -1017,7 +1017,12 @@ const PROMOTION_PLACEMENT_LABELS: Readonly<Record<PromotionPlaylistData["placeme
   before_more: "Before More to watch",
   before_spotlight: "Before NJ Spotlight News",
 };
-const SHELF_PRESENTATION_LABELS = { rail: "Horizontal row", grid: "Card grid", list: "List" };
+const SHELF_PRESENTATION_LABELS = {
+  rail: "Horizontal row",
+  grid: "Card grid",
+  list: "List",
+  feature: "Large feature card",
+};
 const PROMOTION_PLAYLIST_FIELDS: readonly RecordFieldFor<PromotionPlaylistData>[] = [
   {
     key: "title",

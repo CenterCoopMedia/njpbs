@@ -89,7 +89,7 @@ const PROMOTION_PLAYLIST_PLACEMENT_SET = new Set([
   "before_more",
   "before_spotlight",
 ]);
-const PROMOTION_PLAYLIST_PRESENTATION_SET = new Set(["rail", "grid", "list"]);
+const PROMOTION_PLAYLIST_PRESENTATION_SET = new Set(["rail", "grid", "list", "feature"]);
 const PROMOTION_PLAYLIST_COLUMN_SET = new Set([2, 3, 4]);
 const PROMOTION_PLAYLIST_DATA_KEY_SET = new Set(["title", "placement", "presentation", "columns", "cards"]);
 const PROMOTION_PLAYLIST_CARD_KEY_SET = new Set([
