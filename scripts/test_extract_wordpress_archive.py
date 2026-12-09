@@ -38,7 +38,7 @@ class WordPressArchiveTest(unittest.TestCase):
             self.assertEqual(dry_run.stdout, result.stdout)
             self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
             text = target.read_text(encoding="utf-8")
-            header, author, story, attachment, future, skipped, restricted, summary = [
+            header, author, story, attachment, future, skipped, restricted, video, guest, summary = [
                 json.loads(line) for line in text.splitlines()
             ]
             self.assertEqual(header, {
@@ -46,7 +46,7 @@ class WordPressArchiveTest(unittest.TestCase):
                 "source": "example-news",
             })
             self.assertEqual(summary, json.loads(result.stdout))
-            self.assertEqual(summary["counts"], {"story": 2, "author": 1, "attachment": 1, "unmappable": 2})
+            self.assertEqual(summary["counts"], {"story": 3, "author": 1, "guestAuthor": 1, "attachment": 1, "unmappable": 2})
             self.assertEqual((author["login"], author["displayName"]), ("reporter", "Archive Reporter"))
             self.assertEqual((story["postId"], story["authorLogin"]), ("62", author["login"]))
             self.assertEqual(story["title"], "Transit & the café")
@@ -70,7 +70,19 @@ class WordPressArchiveTest(unittest.TestCase):
                 "kind": "unmappable", "entity": "item", "ordinal": 5, "reason": "unsupported-post-type",
             })
             self.assertEqual(restricted["reason"], "password-protected-item")
-            for omitted in ("reporter@example.org", "Unrelated comment", "example-only", "Restricted body"):
+            self.assertEqual((story["postType"], video["postType"]), ("post", "njt_video"))
+            # WordPress writes pasted control characters raw; XML 1.0 forbids them.
+            self.assertEqual(video["html"], "Line one line two.")
+            self.assertEqual(video["taxonomy"], [
+                {"taxonomy": "author", "slug": "cap-guest-anchor", "label": "guest-anchor"},
+            ])
+            self.assertEqual(guest, {
+                "kind": "guestAuthor", "postId": "68", "login": "guest-anchor", "displayName": "Guest Anchor",
+                "linkedLogin": None, "revision": guest["revision"],
+            })
+            self.assertEqual(guest["revision"]["modifiedAt"], "2021-03-04T05:06:07Z")
+            for omitted in ("reporter@example.org", "anchor@example.org", "Unrelated comment", "example-only",
+                            "Restricted body"):
                 self.assertNotIn(omitted, text)
 
     def test_revision_changes_with_content_and_keeps_source_identity(self):
@@ -97,7 +109,7 @@ class WordPressArchiveTest(unittest.TestCase):
         rows = [json.loads(line) for line in output.getvalue().splitlines()]
         self.assertEqual(rows[2]["reason"], "record-limit")
         self.assertEqual(rows[3]["postId"], "63")
-        self.assertEqual(summary["counts"]["story"], 1)
+        self.assertEqual(summary["counts"]["story"], 2)
 
     def test_failed_export_leaves_no_packet_and_existing_output_is_preserved(self):
         fixture = FIXTURE.read_bytes()

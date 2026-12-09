@@ -17,6 +17,11 @@ Malformed XML, a document type declaration, nesting beyond 64 levels, and XML
 tokens above the size limit stop extraction. A failed run leaves the requested
 path untouched. Use a new output path for each export.
 
+WordPress writes control characters that editors pasted into posts as raw
+bytes, and XML 1.0 forbids them. The extractor reads each such byte (other
+than tab, line feed and carriage return) as a space. A repaired attachment URL
+contains a space and is reported as `invalid-attachment-url`.
+
 ## Format version 1
 
 The interchange is UTF-8 newline-delimited JSON. It has one header, one row for each
@@ -26,14 +31,15 @@ reaches the end of the export.
 | `kind` | Fields |
 | --- | --- |
 | `header` | `format` is `wordpress-archive`. `version` is `1`. `source` is the stable source key. |
-| `story` | `postId`, `revision`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, and `excerpt`. |
-| `attachment` | Same fields as a story, with `attachmentUrl` in place of `featuredAttachmentId`. |
+| `story` | `postId`, `revision`, `postType`, `title`, `slug`, `permalink`, `sourceStatus`, `lifecycle`, `postDate`, `postDateUtc`, `authorLogin`, `taxonomy`, `parentPostId`, `featuredAttachmentId`, `html`, and `excerpt`. `postType` is `post`, `njt_video` or `special-report`. |
+| `attachment` | Same fields as a story without `postType`, with `attachmentUrl` in place of `featuredAttachmentId`. |
 | `author` | `authorId`, `login`, `displayName`, and `revision`. A story's `authorLogin` can refer to an author row from the same source. |
+| `guestAuthor` | `postId`, `login`, `displayName`, `linkedLogin`, and `revision`, from a published Co-Authors Plus `guest-author` item. A story's `author` taxonomy term with slug `cap-<login>` names this byline. `linkedLogin` is the WordPress user login the profile is linked to, or `null`. |
 | `unmappable` | `entity` is `item` or `author`. `ordinal` is the one-based position among all item and author rows. `reason` is a fixed code. |
-| `summary` | `counts` by row kind for stories, attachments, authors, and unmappable records. `reasons` counts unmappable records by reason code. |
+| `summary` | `counts` by row kind for stories, attachments, authors, guest authors, and unmappable records. `reasons` counts unmappable records by reason code. |
 
-- Use `(source, postId)` as the identity of an item and `(source, authorId)`
-  as the identity of an author. WordPress IDs are decimal strings. Parent and
+- Use `(source, postId)` as the identity of an item or guest author and
+  `(source, authorId)` as the identity of an author. WordPress IDs are decimal strings. Parent and
   featured attachment IDs refer to items from the same source and can be
   `null`. Related records can be absent from a partial export.
 - `revision.modifiedAt` is WordPress's modification time in UTC, or `null`
@@ -58,8 +64,13 @@ reaches the end of the export.
   as untrusted text and keep them out of rendered pages. Attachment URLs are
   references. The extractor performs zero network requests and zero CMS writes.
 - The extractor reports unsupported post types and statuses, password-protected
-  items, malformed field values, and oversized records. It omits account email
-  fields, comments, and unrelated WordPress metadata. Review unmappable rows
+  items, malformed field values, and oversized records. A guest author with more
+  than one login, display name or linked account is `ambiguous-guest-author`.
+  It omits account email fields, comments, and unrelated WordPress metadata,
+  including the video player fields of `njt_video` items.
+- WordPress lists only the post authors of exported items as authors. A byline
+  term can name a user who wrote no exported item; resolve such terms against
+  the site's user list. Review unmappable rows
   against the source export before staging.
 
 The extractor prepares input for the Boardwalk staging importer tracked in

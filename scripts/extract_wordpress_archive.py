@@ -25,6 +25,11 @@ EXCERPT = "{https://wordpress.org/export/1.2/excerpt/}"
 CONTENT = "{http://purl.org/rss/1.0/modules/content/}"
 DC = "{http://purl.org/dc/elements/1.1/}"
 STORY_STATUSES = {"publish", "future", "draft", "pending", "private"}
+STORY_TYPES = {"post", "njt_video", "special-report"}
+# WordPress exports pasted control characters as raw bytes, which XML 1.0 forbids.
+# A space keeps the text readable, and URL checks reject a repaired URL.
+XML_CONTROL_BYTES = bytes(range(0x09)) + b"\x0b\x0c" + bytes(range(0x0e, 0x20))
+XML_CONTROL_SPACES = bytes.maketrans(XML_CONTROL_BYTES, b" " * len(XML_CONTROL_BYTES))
 
 
 class InvalidExport(ValueError):
@@ -95,31 +100,61 @@ def taxonomy(item):
     return terms
 
 
-def featured_attachment(item):
-    ids = {
-        source_id(field(meta, WXR + "meta_value"))
+def meta_values(item, key):
+    return {
+        field(meta, WXR + "meta_value")
         for meta in item.findall(WXR + "postmeta")
-        if field(meta, WXR + "meta_key") == "_thumbnail_id"
+        if field(meta, WXR + "meta_key") == key
     }
+
+
+def featured_attachment(item):
+    ids = {source_id(value) for value in meta_values(item, "_thumbnail_id")}
     if len(ids) > 1:
         raise UnmappableRecord("ambiguous-featured-attachment")
     return next(iter(ids), None)
 
 
+def single_meta(item, key, reason):
+    values = meta_values(item, key)
+    if len(values) > 1:
+        raise UnmappableRecord(reason)
+    return next(iter(values), "")
+
+
+def guest_author_record(item):
+    """Co-Authors Plus keeps byline profiles as guest-author items. A story's
+    author term slug is "cap-" followed by the profile login."""
+    if field(item, WXR + "status") != "publish":
+        raise UnmappableRecord("unsupported-status")
+    login = single_meta(item, "cap-user_login", "ambiguous-guest-author")
+    if not login:
+        raise UnmappableRecord("missing-author-login")
+    return with_revision({
+        "kind": "guestAuthor",
+        "postId": source_id(field(item, WXR + "post_id"), required=True),
+        "login": login,
+        "displayName": single_meta(item, "cap-display_name", "ambiguous-guest-author"),
+        "linkedLogin": single_meta(item, "cap-linked_account", "ambiguous-guest-author") or None,
+    }, utc_date(field(item, WXR + "post_modified_gmt")))
+
+
 def item_record(item):
     post_type = field(item, WXR + "post_type")
-    if post_type not in {"post", "attachment"}:
+    if post_type not in STORY_TYPES | {"attachment", "guest-author"}:
         raise UnmappableRecord("unsupported-post-type")
     if text_field(item, WXR + "post_password"):
         raise UnmappableRecord("password-protected-item")
+    if post_type == "guest-author":
+        return guest_author_record(item)
 
     status = field(item, WXR + "status")
-    if status not in (STORY_STATUSES if post_type == "post" else {"inherit", "private", "publish"}):
+    if status not in (STORY_STATUSES if post_type != "attachment" else {"inherit", "private", "publish"}):
         raise UnmappableRecord("unsupported-status")
 
     local_date = source_date(field(item, WXR + "post_date"))
     record = {
-        "kind": "story" if post_type == "post" else "attachment",
+        "kind": "story" if post_type != "attachment" else "attachment",
         "postId": source_id(field(item, WXR + "post_id"), required=True),
         "sourceStatus": status,
         "lifecycle": "staged",
@@ -138,6 +173,7 @@ def item_record(item):
         record["attachmentUrl"] = web_url(field(item, WXR + "attachment_url"), "invalid-attachment-url")
     else:
         record["featuredAttachmentId"] = featured_attachment(item)
+        record["postType"] = post_type
     return with_revision(record, utc_date(field(item, WXR + "post_modified_gmt")))
 
 
@@ -180,7 +216,7 @@ class WxrReader:
         self.tree = None
         self.start_byte = 0
         self.elements = 0
-        self.counts = Counter(story=0, attachment=0, author=0, unmappable=0)
+        self.counts = Counter(story=0, attachment=0, author=0, guestAuthor=0, unmappable=0)
         self.reasons = Counter()
         self.parser = expat.ParserCreate(namespace_separator="}", intern=None)
         self.parser.StartElementHandler = self.start
@@ -265,7 +301,7 @@ class WxrReader:
         bytes_read = 0
         for chunk in iter(lambda: source.read(READ_SIZE), b""):
             bytes_read += len(chunk)
-            self.parser.Parse(chunk, False)
+            self.parser.Parse(chunk.translate(XML_CONTROL_SPACES), False)
             # A comment or attribute can span reads without an element callback.
             if bytes_read - self.parser.CurrentByteIndex > MAX_RECORD_BYTES:
                 raise InvalidExport("An XML token exceeds the archive limit.")
