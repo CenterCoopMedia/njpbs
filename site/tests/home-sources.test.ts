@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { createHomeSourceSnapshot } from "../src/lib/home-sources";
+import { createHomeEditorialCatalog } from "../src/lib/home-editorial-catalog";
+import { curateHomeSource } from "../../packages/content-core/src/home-source-curation";
 import { loadHomeSourceSnapshot } from "../src/lib/home-sources-loader";
 import { manualLaunchCards } from "../src/data/launch-fallback";
 
@@ -29,6 +31,22 @@ describe("Home build source snapshot", () => {
     expect(fallback.pbs.checkedAt).toBeNull();
     expect(fallback.pbs.featured.map(card => card.href)).toEqual(manualLaunchCards.map(card => card.href));
     expect(fallback.pbs.more).toEqual(fallback.pbs.featured);
+  });
+
+  it("lets hand-picked PBS shelves choose station programs without changing automatic shelves", () => {
+    const pool = Array.from({ length: 24 }, (_, index) => program(index));
+    const station = { ...program(99), image: "https://image.pbs.org/99.jpg" };
+    const publication = { buildBatchId: "batch-1", generation: 1, commitSha: "a".repeat(40) };
+    const snapshot = createHomeSourceSnapshot({ cards: pool, localShows: [pool[3], station] }, { cards: [] }, publication);
+    const cutoffAt = "2026-12-09T12:00:00.000Z";
+    const { catalog } = createHomeEditorialCatalog(snapshot, { cards: [] }, [], cutoffAt);
+    for (const [section, automatic] of [["home-featured", pool.slice(0, 8)], ["home-more", pool.slice(8, 24)]] as const) {
+      const source = catalog.sources[section];
+      expect(source.status === "ready" && source.cards.map(card => card.href))
+        .toEqual([...automatic, station].map(card => card.href));
+      expect(curateHomeSource(section, source, { cutoffAt }).cards.map(card => card.href)).toEqual(automatic.map(card => card.href));
+      expect(curateHomeSource(section, source, { cutoffAt, selectedIds: [station.href] }).cards.map(card => card.title)).toEqual([station.title]);
+    }
   });
 
   it("projects only public fields and three validated-bundle identity fields", () => {

@@ -13,9 +13,15 @@ import { readHomeSourceSnapshot } from "../../../packages/content-core/src/home-
 export function createHomeEditorialCatalog(snapshot: HomeSourceSnapshot,
   spotlight: { checkedAt?: string; cards?: unknown[] }, posts: readonly CmsPostBuildData[], cutoffAt: string, selectedPostIds: readonly string[] = [], recordCards?: readonly unknown[], selectedNewsletterIds: readonly string[] = []): HomeEditorialSourceReceipt {
   if (!snapshot.publication) throw new Error("Home selection catalogs require a published generation.");
+  // Hand-picked PBS shelves may choose any Media Manager program the build kept
+  // (the hero catalog's station programs). They follow the automatic pool and
+  // skip its cards, so automatic shelves, which take the first cards, are unchanged.
+  const poolHrefs = new Set([...snapshot.pbs.featured, ...snapshot.pbs.more].map(card => card.href));
+  const programs = (snapshot.heroCatalog ?? []).filter(card => card.source === "media_manager" && !poolHrefs.has(card.href))
+    .map(card => ({ title: card.title, href: card.href, description: card.summary, ...(card.image ? { image: card.image.url } : {}) }));
   const pbs = (section: "home-featured" | "home-more", pool: HomeSourceSnapshot["pbs"]["featured"]): HomeCardSnapshot => {
     const checkedAt = snapshot.pbs.checkedAt ?? cutoffAt;
-    const cards: HomeSourceCard[] = pool.map(card => ({ id: card.href,
+    const cards: HomeSourceCard[] = [...pool, ...programs].map(card => ({ id: card.href,
       source: section === "home-featured" ? "pbs_featured" : "pbs_more", title: card.title, href: card.href,
       ...(card.description.trim() ? { summary: card.description } : {}), sourceLabel: "PBS · NJ PBS",
       ...(card.image ? { image: { url: card.image, alt: "" } } : {}) }));

@@ -9,6 +9,7 @@ import {
   normalizeShowsToCards,
   readCommittedLaunchContent,
   selectLaunchCards,
+  stationShowsToCards,
 } from "../scripts/sync-launch-content.mjs";
 
 const immediateSleep = async () => {};
@@ -157,6 +158,20 @@ describe("selectLaunchCards", () => {
   });
 });
 
+describe("stationShowsToCards", () => {
+  it("keeps usable shows whose only local audience is the station", () => {
+    const station = (callSign: string) => ({ scope: "local", station: { attributes: { call_sign: callSign } } });
+    const record = (slug: string, audience: unknown[]) => ({ id: slug, attributes: { title: slug, slug, audience,
+      description_short: "A complete program description for launch cards.", images: [{ image: `https://image.pbs.org/${slug}.jpg` }] } });
+    const cards = stationShowsToCards({ data: [
+      record("state-of-the-arts", [{ scope: "all-stations", station: null }, station("WNJT")]),
+      record("syndicated", [station("WNJT"), station("WNET")]),
+      record("national", [{ scope: "all-stations", station: null }]),
+    ] }, "WNJT");
+    expect(cards.map((card: { href: string }) => card.href)).toEqual(["https://watch.njpbs.org/show/state-of-the-arts/"]);
+  });
+});
+
 describe("fetchShowsWithFallback", () => {
   const config = buildSyncConfig({
     MEDIA_MANAGER_API_KEY: "key",
@@ -177,6 +192,27 @@ describe("fetchShowsWithFallback", () => {
       payload,
       outage: false,
     });
+  });
+
+  it("reads every page and sends credentials only to the API origin", async () => {
+    const show = (id: string) => ({ id, attributes: { title: `Show ${id}`, slug: `show-${id}` } });
+    const pages: Record<string, unknown> = {
+      [config.url.href]: { data: [show("1")], links: { next: "https://media.services.pbs.org/api/v1/shows/?page=2" } },
+      "https://media.services.pbs.org/api/v1/shows/?page=2": { data: [show("2")], links: { next: null } },
+    };
+    const requested: string[] = [];
+    const fetchImpl = (async (url: URL) => {
+      requested.push(url.href);
+      return { ok: true, status: 200, text: async () => JSON.stringify(pages[url.href]) };
+    }) as unknown as typeof fetch;
+    const { payload } = await fetchShowsWithFallback(config, fetchImpl, immediateSleep);
+    expect(payload.data.map((record: { id: string }) => record.id)).toEqual(["1", "2"]);
+    expect(requested).toHaveLength(2);
+
+    pages["https://media.services.pbs.org/api/v1/shows/?page=2"] = { data: [], links: { next: "https://example.org/shows/" } };
+    await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow("invalid next page link");
+    pages["https://media.services.pbs.org/api/v1/shows/?page=2"] = { data: [], links: { next: config.url.href } };
+    await expect(fetchShowsWithFallback(config, fetchImpl, immediateSleep)).rejects.toThrow("invalid next page link");
   });
 
   it("retries a transient network failure and succeeds on a later attempt", async () => {

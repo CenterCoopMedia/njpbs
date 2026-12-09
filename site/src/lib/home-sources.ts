@@ -17,6 +17,7 @@ interface FeedInput {
   newscast?: unknown;
   checkedAt?: string;
   cards?: unknown[];
+  localShows?: unknown[];
 }
 
 function sourceCard(value: unknown): Record<string, unknown> {
@@ -77,7 +78,9 @@ export function createHomeSourceSnapshot(
   ).slice(0, 24).map(programCard);
   const feedStories = (spotlight.cards ?? []).map(sourceCard);
   const heroCatalog: HomeHeroCatalogItem[] = [
-    ...mediaCards.slice(0, 100).flatMap(value => {
+    // Station programs follow the automatic pool so hero and shelf pickers can
+    // reach every NJ PBS program, not only the recently updated ones.
+    ...[...mediaCards, ...(media.localShows ?? [])].slice(0, 100).flatMap(value => {
       try {
         const card = programCard(value);
         return readHomeHeroCatalog([{ id: card.href, source: "media_manager",
