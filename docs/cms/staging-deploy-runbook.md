@@ -286,7 +286,10 @@ or the loaded build in dev Boardwalk.
 To put an open pull request on development for review, push its branch to this
 repository (not a fork) and give its head commit as `--source`. Development
 accepts a commit on any branch of this repository. Production accepts only
-main.
+main. A development release deploys the CMS from landofjawn with
+`scripts/deploy-cms.mjs development` and dispatches neither `cms-deploy.yml`
+nor `cms-staging-deploy.yml`, so their main-only source checks stay as they
+are.
 
 Development holds one commit at a time. A second command refuses with
 `NJPBS_RELEASE_RUN_ACTIVE` while one runs, and the last command that finishes
