@@ -18,6 +18,7 @@ import PublicElectionBanner from "../components/PublicElectionBanner.astro";
 import BoardwalkEdit from "../components/BoardwalkEdit.astro";
 import ApEmbedControls from "../components/ApEmbedControls.astro";
 import DeferredYoutubeEmbeds from "../components/DeferredYoutubeEmbeds.astro";
+import ReaderTextSize from "../components/ReaderTextSize.astro";
 import type { BoardwalkEditTarget } from "../../../packages/content-core/src/boardwalk-edit";
 import { PUBLIC_PAGES } from "../../../packages/content-core/src/public-pages";
 import { breadcrumbJsonLd, jsonLdHtml, organizationJsonLd } from "../lib/structured-data";
@@ -318,6 +319,8 @@ const legalLinks: LayoutLink[] = [
               </a>
             </li>
           ))}
+          {/* A list item: inline after the links on desktop, a menu row when collapsed. */}
+          <ReaderTextSize />
           <li class="primary__util">
             <a href={searchHref} aria-current={isActive(searchHref) ? "page" : undefined}>
               Search

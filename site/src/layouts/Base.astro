@@ -132,8 +132,8 @@ const alternates = editionPaths ? [
       })();
     </script>
 
-    <!-- Restore reading size before the first paint. This attribute also lets
-         the picker CSS reserve its space until the controls are ready. -->
+    <!-- Restore reading size before the first paint. This attribute also shows
+         the header text size picker, so it appears without moving the header. -->
     {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <script is:inline>
       (function () {
         var size = "standard";

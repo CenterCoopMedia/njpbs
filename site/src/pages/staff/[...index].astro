@@ -72,7 +72,7 @@ const noindex = (cmsEntry?.data.noindex ?? false) || staff.length === 0;
         heroBackgroundImage={heroBackgroundImage}
         heroBackgroundPosition={cmsEntry?.data.heroBackgroundPosition}
       />
-      {cmsEntry && cmsEntry.data.blocks.length > 0 && <CmsBlocks entry={cmsEntry} readerControls />}
+      {cmsEntry && cmsEntry.data.blocks.length > 0 && <CmsBlocks entry={cmsEntry} />}
     </>
   )}
 </PublicSiteLayout>

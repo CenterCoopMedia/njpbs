@@ -4,7 +4,6 @@ import { isPrivatePreviewRender, renderPage } from "../../lib/cms-render-context
 import { dataHubReportingHtml } from "../../lib/data-hub-reporting-render";
 import { parseReportingStory } from "../../../../packages/content-core/src/data-hub-reporting-sources.ts";
 import CmsBlocks from "../../components/CmsBlocks.astro";
-import ReaderTextSize from "../../components/ReaderTextSize.astro";
 import { dataHubCompositionHtml, dataHubSectionHtml } from "../../lib/data-hub-composition-render";
 import { isDefaultDataHubComposition } from "../../../../packages/content-core/src/data-hub-composition";
 import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro";
@@ -98,7 +97,6 @@ const socialImage = resolveNjDecidesSocialImage(page ? { kind: "page", ...page.d
   childDirected={page?.data.childDirected}
   searchable={false}
 >
-  <ReaderTextSize within="data-hub" />
   {composed && page ? (
     <div class="data-hub data-hub--composed">
       <CmsBlocks

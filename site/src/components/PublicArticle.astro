@@ -1,5 +1,4 @@
 ---
-import ReaderTextSize from "./ReaderTextSize.astro";
 import type { CollectionEntry } from "astro:content";
 import NjDecidesPageHeading from "./NjDecidesPageHeading.astro";
 import type { PageTheme } from "../../../packages/content-core/src/content-model";
@@ -59,7 +58,6 @@ if (!title || description === undefined) {
     </header>
   )}
 
-  <ReaderTextSize />
   <div class="public-article__body" data-cms-runtime-body={runtimePageId}>
     <slot />
   </div>

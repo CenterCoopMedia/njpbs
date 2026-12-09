@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "improved",
+  "title": "Text size moves to the site header",
+  "body": "Readers now choose Standard, Large or Largest text from the Aa button in the site header on every public page. The picker no longer sits above the reading copy on Pages and Posts. Saved choices still apply. Kids pages keep their existing controls.",
+  "prs": []
+}
