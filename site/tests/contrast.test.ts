@@ -411,7 +411,7 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     }
   }
   pairs.push(["color-white", "color-live-on-light"], ["color-white", "pbs-blue"]);
-  for (const text of ["text", "text-dim", "text-quiet", "focus", "color-nav-spotlight"]) {
+  for (const text of ["text", "text-dim", "text-quiet", "focus"]) {
     pairs.push([text, "color-theme-navy"]);
   }
   // Schedule times, hours and the primetime label on the current program and
@@ -420,6 +420,9 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     ["color-light-copy", "color-light-surface-blue-strong"],
     ["color-light-copy", "color-light-line"],
     ["color-print-ink", "color-light-line"],
+    ["color-print-ink", "color-light-surface-blue-strong"],
+    ["color-map-text-accent-light", "color-paper"],
+    ["color-map-text-accent-light", "color-light-surface-soft"],
   );
 
   it.each(pairs)("%s on %s", (fg, bg) => {

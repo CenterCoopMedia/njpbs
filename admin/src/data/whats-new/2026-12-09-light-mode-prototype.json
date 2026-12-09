@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-09",
-  "kind": "new",
-  "title": "Try a light mode on the public site",
-  "body": "The site header has a moon button that switches public pages between dark and light colors. Light mode shows a white page with dark text and keeps the navy header and footer. On a first visit the site follows the reader's device setting, and a choice is saved on that browser. This is a prototype for staff to review before deciding whether to ship it.",
-  "prs": []
-}

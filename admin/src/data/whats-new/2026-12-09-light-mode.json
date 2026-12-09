@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "new",
+  "title": "Choose light or dark mode on the public site",
+  "body": "The public site follows the reader’s device appearance until they use the Dark mode button in the header. The browser saves their choice for other pages and future visits. Light mode uses a white page with dark text and keeps the navy header and footer.",
+  "prs": [1431]
+}
