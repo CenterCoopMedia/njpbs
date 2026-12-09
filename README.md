@@ -108,12 +108,13 @@ new errors. Function length (over 200 lines) and file size (over 1,000 lines)
 appear in the report totals only; a long function or file runs the same as a
 short one. Download the `code-health`
 artifact for the tested tree, its base, the base's ESLint bulk suppressions and
-the new findings. Lint errors match by file, rule and message. Type errors
-match by position, because a type message quotes the callee's signature and
-changes when another file changes: an error on an unchanged line matches the
-same rule at the same base line and column, and an error inside a changed hunk
-matches the same rule and flagged text in that hunk, whatever its message. Both track detected
-renames.
+the new findings. Lint errors match by file, rule and message. A TypeScript
+diagnostic on an unchanged line matches the same code at the same base line and
+column. A diagnostic in changed code matches the same code and flagged expression
+in the file. The expression comparison ignores formatting, and repeated
+diagnostics each use one baseline entry. Replacing a diagnostic with the same
+code and expression elsewhere in the file can preserve its count. Both
+comparisons track detected renames.
 Test files are linted and excluded from size counts. Main pushes record the
 current baseline in the **Code health** workflow.
 

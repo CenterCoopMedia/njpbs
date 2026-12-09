@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const project = join(root, "functions/tsconfig.checkjs.json");
+const require = createRequire(join(root, "site/package.json"));
+const ts = require("typescript");
 const sourceFile = /\.(?:[cm]?[jt]s|[jt]sx|astro|css)$/;
 const excluded = /^(?:archive|docs|proof|evidence|wiki|tasks)\/|(?:^|\/)(?:vendor|node_modules|dist)\/|\.(?:generated|min)\./;
 const testFile = /(?:^|\/)(?:fixtures?|tests?|__tests__|e2e|browser-tests)\/|\.(?:test|spec)\./;
@@ -143,6 +145,23 @@ function headPosition(hunks, line) {
   return `line ${line - offset}`;
 }
 
+function flaggedExpression(text) {
+  if (!text) return text;
+  const file = ts.createSourceFile("diagnostic.ts", `(${text})`, ts.ScriptTarget.Latest, true);
+  if (file.parseDiagnostics.length) return text.trim();
+
+  // The syntax tree keeps operators and literal values while ignoring layout,
+  // optional trailing commas and redundant grouping parentheses.
+  function shape(node) {
+    if (ts.isParenthesizedExpression(node)) return shape(node.expression);
+    const children = [];
+    ts.forEachChild(node, (child) => { children.push(shape(child)); });
+    // The compiler stores some operators on their node as numeric kinds.
+    return [node.kind, node.operator ?? null, children.length ? children : (node.text ?? node.getText(file))];
+  }
+  return shape(file);
+}
+
 // Pair current findings with baseline findings of the same key; returns both sides' leftovers.
 function unmatched(baseline, current, key) {
   const pending = new Map();
@@ -194,13 +213,15 @@ export function compare(baseline, current, changes = new Map()) {
     const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks;
     return Boolean(hunks && line !== null && (head ? headPosition : basePosition)(hunks, line).startsWith("hunk"));
   };
-  // A type message quotes the callee's signature, so type errors match by position:
-  // the same base line and column, or the same flagged text in the same changed hunk.
+  // A type message can quote a callee's signature from another file. Keep the
+  // position for unchanged lines and compare flagged expressions in edited code.
   const typeKey = ({ file, line, column, rule, message, text }, head) => {
     if (line === null) return JSON.stringify([basePath(file, head), rule, message]);
     const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks ?? [];
     const position = (head ? headPosition : basePosition)(hunks, line);
-    return JSON.stringify([basePath(file, head), rule, position, position.startsWith("hunk") ? text : column]);
+    return position.startsWith("hunk")
+      ? JSON.stringify([basePath(file, head), rule, "changed", flaggedExpression(text)])
+      : JSON.stringify([basePath(file, head), rule, position, column]);
   };
   return {
     lint: addedDiagnostics(errors(baseline.lint), errors(current.lint),
@@ -222,9 +243,7 @@ function lintSuppressions(lint) {
 }
 
 async function main(output, candidate, base) {
-  const require = createRequire(join(root, "site/package.json"));
   const { ESLint } = require("eslint");
-  const ts = require("typescript");
   mkdirSync(output, { recursive: true });
   const save = (name, data) => writeFileSync(join(output, name + ".json"), JSON.stringify(data) + "\n");
   const summarize = ({ sha, lintFiles, lint, types, lines }) => ({

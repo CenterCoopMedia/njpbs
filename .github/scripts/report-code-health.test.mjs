@@ -59,6 +59,46 @@ test("an existing type error on an edited line matches by rule and flagged text,
   assert.deepEqual(report({ ...existing, column: 23, message: message("boolean") }), { lint: [], types: [] });
 });
 
+test("a signature change keeps the existing diagnostic at an unchanged call", () => {
+  const existing = { file: "functions/caller.js", line: 4, column: 8, rule: "TS2345",
+    message: "Argument is not assignable to boolean.", text: "value" };
+  const current = { ...existing, message: "Argument is not assignable to number." };
+  const changes = new Map([["functions/callee.js", { from: "functions/callee.js", hunks: [
+    { oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 },
+  ] }]]);
+  assert.deepEqual(compare({ lint: [], types: { findings: [existing] } },
+    { lint: [], types: { findings: [current] } }, changes), { lint: [], types: [] });
+});
+
+test("changed type diagnostics follow the flagged expression through reflow and count new calls", () => {
+  const existing = { file: "functions/f.js", line: 3, column: 6, rule: "TS2345",
+    message: "Argument does not match the parameter.", text: "{ value: first }" };
+  const wrapped = { ...existing, line: 5, column: 3, text: "{\n  value: first,\n}" };
+  const different = { ...wrapped, line: 18, text: "{ value: second }" };
+  const changes = new Map([[existing.file, { from: existing.file, hunks: [
+    { oldStart: 3, oldCount: 4, newStart: 3, newCount: 8 },
+    { oldStart: 14, oldCount: 1, newStart: 18, newCount: 1 },
+  ] }]]);
+  const baseline = { lint: [], types: { findings: [existing] } };
+  const report = (findings) => compare(baseline, { lint: [], types: { findings } }, changes).types;
+  assert.deepEqual(report([wrapped]), []);
+  assert.deepEqual(report([different]), [different]);
+  assert.deepEqual(report([wrapped, { ...wrapped, line: 18 }]), [{ ...wrapped, line: 18 }]);
+});
+
+test("a changed operator makes an edited type diagnostic a different expression", () => {
+  const file = "functions/f.js";
+  const changes = new Map([[file, { from: file, hunks: [
+    { oldStart: 3, oldCount: 1, newStart: 3, newCount: 1 },
+  ] }]]);
+  for (const [previous, current] of [["+1", "!1"], ["counter++", "counter--"]]) {
+    const existing = { file, line: 3, column: 6, rule: "TS2345", message: "Argument mismatch.", text: previous };
+    const replacement = { ...existing, text: current };
+    assert.deepEqual(compare({ lint: [], types: { findings: [existing] } },
+      { lint: [], types: { findings: [replacement] } }, changes).types, [replacement]);
+  }
+});
+
 test("a finding that moves to another file with its surrounding code is not new; a copy of it is", () => {
   const lint = { file: "cms-api/src/index.ts", line: 900, rule: "no-unused-vars", severity: 2,
     message: "'exhaustive' is assigned a value but never used.", source: "const exhaustive: never = block;",
