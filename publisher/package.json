@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "format": "prettier --write \"**/*.{ts,mts}\" \"!**/*.d.ts\"",
+    "format:check": "prettier --check \"**/*.{ts,mts}\" \"!**/*.d.ts\"",
     "types": "wrangler types --strict-vars=false --include-runtime=false worker-configuration.d.ts",
     "check": "tsc --noEmit"
   },

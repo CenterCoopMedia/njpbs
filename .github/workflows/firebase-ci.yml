@@ -135,6 +135,7 @@ jobs:
           ) &
           renderer_pid=$!
           (
+            npm --prefix publisher run format:check
             npm --prefix publisher run check
             npm run test:cloud-publisher
             node publisher/node_modules/wrangler/bin/wrangler.js types --config publisher/wrangler.json --strict-vars=false --include-runtime=false --check publisher/worker-configuration.d.ts
