@@ -123,9 +123,10 @@ describe("compiled and static Post output", () => {
   });
 
   it.each([fixture, videoFixture, ...spotlight, registeredAuthor, withdrawnAuthor, ...uploadedImages, ...uploadedAuthors, ...catalogFixtures])("preserves full HTML semantics for $document.published.metadata.slug", async read => {
-    const slug = read.document.published.metadata.slug;
-    const staticHtml = readFileSync(resolve(`.shadow-static-fixtures/posts/${slug}/index.html`), "utf8");
     const input = renderFixture(read);
+    // A Spotlight-labeled Post renders at /njspotlight/ in both builds.
+    const path = input.target.pagePath;
+    const staticHtml = readFileSync(resolve(`.shadow-static-fixtures${path}index.html`), "utf8");
     const shadowHtml = await compiled.renderPublishedPost(input);
     expect(comparePostHtml(staticHtml, shadowHtml)).toEqual([]);
     const spotlightNews = "spotlightNews" in read.document.published.metadata && read.document.published.metadata.spotlightNews === true;
@@ -135,7 +136,8 @@ describe("compiled and static Post output", () => {
     expect(shadowHtml).toContain("A published fixture");
     expect(shadowHtml).not.toContain("Private working title");
     expect(shadowHtml).toMatch(/<!doctype html>/i);
-    expect(shadowHtml).toContain(`href="https://njpbs.org/posts/${slug}/"`);
+    expect(path).toBe(`/${spotlightNews ? "njspotlight" : "posts"}/${read.document.published.metadata.slug}/`);
+    expect(shadowHtml).toContain(`href="https://njpbs.org${path}"`);
     expect(shadowHtml).not.toMatch(/firebase(?:app|js)|firestore\.googleapis|gstatic\.com\/firebase/i);
   });
 
