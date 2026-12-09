@@ -76,7 +76,7 @@ export function renderHomeLiveBand(
   image: { url: string; width: number; height: number } = HOME_LIVE_DEFAULT_IMAGE,
 ): string {
   const row = `<li class="home-live__row" data-home-live-next data-empty><span class="home-live__time" data-home-live-next-time></span><span class="home-live__row-title" data-home-live-next-title></span></li>`;
-  return `<section class="home-live" data-home-live aria-labelledby="home-live-heading">
+  return `<section class="home-live" data-home-live data-home-hero-presentation="live" aria-labelledby="home-live-heading">
   <div class="home-live__inner wrap">
     <a class="home-live__poster" href="/live/" aria-label="Watch NJ PBS live">
       <img src="${escapeHtml(image.url)}" width="${image.width}" height="${image.height}" alt="" fetchpriority="high" decoding="async" />
