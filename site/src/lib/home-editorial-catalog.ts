@@ -1,7 +1,7 @@
 import { resolveHomeNewscastPacket } from "../../../packages/content-core/src/home-newscast-published.ts";
 import { forwardHomeServiceSources, createHomeNewsletterSnapshot } from "../../../packages/content-core/src/home-service-sources.ts";
 import { createHash } from "node:crypto";
-import { curateHomeSource, type HomeCardSnapshot, type HomeSourceCard, type HomeSourceSection } from "../../../packages/content-core/src/home-source-curation.ts";
+import { curateHomeSource, HOME_SOURCE_LOCKS, type HomeCardSnapshot, type HomeSourceCard, type HomeSourceSection } from "../../../packages/content-core/src/home-source-curation.ts";
 import { adaptHomeSpotlight } from "../../../packages/content-core/src/home-spotlight-source.ts";
 import { adaptHomeStationPosts } from "../../../packages/content-core/src/home-station-posts-source.ts";
 import { boundHomeNewsletterCatalog, readHomeEditorialCatalog, readHomeEditorialSourceReceipt, homeCatalogJson,
@@ -11,11 +11,22 @@ import type { CmsPostBuildData } from "./cms-posts-projection";
 import { readHomeSourceSnapshot } from "../../../packages/content-core/src/home-published-sources.ts";
 
 export function createHomeEditorialCatalog(snapshot: HomeSourceSnapshot,
-  spotlight: { checkedAt?: string; cards?: unknown[] }, posts: readonly CmsPostBuildData[], cutoffAt: string, selectedPostIds: readonly string[] = [], recordCards?: readonly unknown[], selectedNewsletterIds: readonly string[] = []): HomeEditorialSourceReceipt {
+  spotlight: { checkedAt?: string; cards?: unknown[] }, posts: readonly CmsPostBuildData[], cutoffAt: string, selectedPostIds: readonly string[] = [], recordCards?: readonly unknown[], selectedNewsletterIds: readonly string[] = [],
+  stationProgramHrefs: ReadonlySet<string> = new Set()): HomeEditorialSourceReceipt {
   if (!snapshot.publication) throw new Error("Home selection catalogs require a published generation.");
+  // Hand-picked PBS shelves may also choose any station program the build kept
+  // (Media Manager shows whose only local audience is the station). They follow
+  // the shelf's own automatic pool and skip its cards. Automatic shelves take the
+  // first cards, so they stay unchanged. A pool below its cap gets no additions:
+  // that happens only when the whole feed has fewer than 24 usable shows (870 in
+  // December 2026), and additions there would change the automatic shelf.
+  const programs = (snapshot.heroCatalog ?? []).filter(card => card.source === "media_manager" && stationProgramHrefs.has(card.href))
+    .map(card => ({ title: card.title, href: card.href, description: card.summary, ...(card.image ? { image: card.image.url } : {}) }));
   const pbs = (section: "home-featured" | "home-more", pool: HomeSourceSnapshot["pbs"]["featured"]): HomeCardSnapshot => {
     const checkedAt = snapshot.pbs.checkedAt ?? cutoffAt;
-    const cards: HomeSourceCard[] = pool.map(card => ({ id: card.href,
+    const own = new Set(pool.map(card => card.href));
+    const added = pool.length < HOME_SOURCE_LOCKS[section].cap ? [] : programs.filter(card => !own.has(card.href));
+    const cards: HomeSourceCard[] = [...pool, ...added].map(card => ({ id: card.href,
       source: section === "home-featured" ? "pbs_featured" : "pbs_more", title: card.title, href: card.href,
       ...(card.description.trim() ? { summary: card.description } : {}), sourceLabel: "PBS · NJ PBS",
       ...(card.image ? { image: { url: card.image, alt: "" } } : {}) }));

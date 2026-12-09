@@ -59,12 +59,32 @@ export function buildBasicAuthHeader(key, secret) {
   return `Basic ${Buffer.from(`${key}:${secret}`, "utf8").toString("base64")}`;
 }
 
+// Media Manager serves at most 50 shows per page whatever page-size asks for, in
+// most-recently-updated order. Read every page so a station program stays
+// pickable after other shows are edited; the feed's last page ends the loop.
 export async function fetchMediaManagerShows(config, fetchImpl = fetch) {
   if (!config.authorization) {
     return { data: [] };
   }
+  const data = [];
+  const seen = new Set();
+  for (let url = config.url; url; ) {
+    seen.add(url.href);
+    const page = await fetchMediaManagerPage(config, url, fetchImpl);
+    data.push(...page.data);
+    url = page.links?.next ? new URL(page.links.next, url) : null;
+    // The next link receives the credentials, so it must stay on the API origin.
+    if (url && (url.origin !== config.url.origin || seen.has(url.href))) {
+      const error = new Error("Media Manager sync returned an invalid next page link");
+      error.status = 200;
+      throw error;
+    }
+  }
+  return { data };
+}
 
-  const response = await fetchImpl(config.url, {
+async function fetchMediaManagerPage(config, url, fetchImpl) {
+  const response = await fetchImpl(url, {
     headers: {
       Accept: "application/json",
       Authorization: config.authorization,
@@ -130,6 +150,19 @@ export function normalizeShowsToCards(payload) {
       },
     ];
   });
+}
+
+// The local feed also lists syndicated series licensed to many stations. A show
+// whose only local audience is this station is a station program; staff can
+// hand-pick any of them for the PBS shelves through the launch file's localShows.
+export function stationShowsToCards(payload, audience) {
+  const records = Array.isArray(payload?.data) ? payload.data : [];
+  return selectLaunchCards(normalizeShowsToCards({
+    data: records.filter((record) => {
+      const local = (record?.attributes?.audience ?? []).filter((entry) => entry?.scope === "local");
+      return local.length > 0 && local.every((entry) => entry?.station?.attributes?.call_sign === audience);
+    }),
+  }), Infinity);
 }
 
 export function selectLaunchCards(cards, limit = 24) {
@@ -213,7 +246,8 @@ export async function readCommittedLaunchContent(config, readImpl = readFile) {
       Array.isArray(committed.cards) ? committed.cards : [],
     );
     if (cards.length === 0) return null;
-    return { ...committed, cards };
+    return { ...committed, cards,
+      ...(Array.isArray(committed.localShows) ? { localShows: selectLaunchCards(committed.localShows, Infinity) } : {}) };
   } catch {
     return null;
   }
@@ -232,6 +266,7 @@ export async function writeLaunchContent(config, payload, outage = false, newsca
       url: config.url.toString(),
     },
     cards: selectLaunchCards(normalizeShowsToCards(payload)),
+    localShows: stationShowsToCards(payload, config.audience),
     ...(newscast ? { newscast } : {}),
     ...(videoCatalog ? { videoCatalog } : {}),
   };

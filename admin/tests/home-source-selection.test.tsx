@@ -111,6 +111,25 @@ describe("Editor Home card selection", () => {
 });
 
 
+describe("PBS shelf picker", () => {
+  it("explains a full shelf instead of only disabling Add, and says what search lists", async () => {
+    const snapshot = source();
+    const pool = snapshot.editorial!.catalog.sources["home-featured"];
+    if (pool.status !== "ready") throw new Error("fixture");
+    const extra = (n: number) => ({ ...pool.cards[0], id: `https://watch.njpbs.org/show/extra-${n}/`, href: `https://watch.njpbs.org/show/extra-${n}/`, title: `Extra program ${n}` });
+    pool.cards = [...pool.cards, extra(1), extra(2)];
+    const block = structuredClone(fixture.home.blocks.find(block => block.section === "home-featured")!) as AdminBlock;
+    const data = block.data as { itemLimit: number; selectedIds?: string[] };
+    data.itemLimit = 3;
+    data.selectedIds = [...data.selectedIds!, extra(1).id];
+    render(<HomeCuratedShelfEditor block={block} blocks={[block]} onChange={vi.fn()} loadSources={async () => snapshot} />);
+    expect(await screen.findByRole("textbox", { name: "Find published cards" })).toHaveAccessibleDescription("Lists every NJ PBS program plus the current PBS picks.");
+    const add = screen.getByRole("button", { name: "Add Extra program 2" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAccessibleDescription("This shelf is full (3 of 3 cards). Remove a card or raise Number of cards to add another.");
+  });
+});
+
 describe("shared shelf source warnings", () => {
   it.each(["error", "missing"] as const)("keeps %s source warnings visible with technical controls closed and IDs untouched", async state => {
     const snapshot = source();

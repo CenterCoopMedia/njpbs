@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { assertHomeSourcePublication, createHomeEditorialCatalog, rebuildHomeSourcesForPosts } from "./home-editorial-catalog";
-import { createHomeSourceSnapshot } from "./home-sources";
+import { createHomeSourceSnapshot, stationProgramHrefs } from "./home-sources";
 import { homeSelectedPostIds } from "../../../packages/content-core/src/home-source-catalog";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import type { CmsPostBuildData } from "./cms-posts-projection";
@@ -66,7 +66,8 @@ export async function readPreparedHomeSources({ inputs, read, publication }: {
   const media = payloads["launch-media-manager.json"] as Parameters<typeof createHomeSourceSnapshot>[0];
   const spotlight = payloads["spotlight-news.json"] as Parameters<typeof createHomeSourceSnapshot>[1];
   const snapshot = createHomeSourceSnapshot(media, spotlight, publication);
-  const editorial = createHomeEditorialCatalog(snapshot, spotlight, [], new Date(inputs.checkedAt).toISOString());
+  const editorial = createHomeEditorialCatalog(snapshot, spotlight, [], new Date(inputs.checkedAt).toISOString(), [], undefined, [],
+    stationProgramHrefs(media));
   return assertHomeSourcePublication({ ...snapshot, editorial }, publication);
 }
 

@@ -103,6 +103,9 @@ export function HomeCuratedShelfEditor({
     onMove: (id, destination) => move(id, destination.targetId, destination.after),
   });
   const limits = [3, 4, 6, 8, 12, 16, 24].filter((limit) => limit <= lock.cap);
+  const limitLabel = shared ? "Maximum items" : "Number of cards";
+  const full = picked && selected.length >= shelf.data.itemLimit;
+  const pbsSource = section === "home-featured" || section === "home-more";
   const technicalControls = (
     <>
       <label>
@@ -268,8 +271,21 @@ export function HomeCuratedShelfEditor({
           </ol>
           <label ref={searchRef}>
             Find published cards
-            <TextInput value={query} onChange={(event) => setQuery(event.target.value)} />
+            <TextInput
+              value={query}
+              aria-describedby={pbsSource ? `shelf-${block.id}-search-help` : undefined}
+              onChange={(event) => setQuery(event.target.value)}
+            />
           </label>
+          {pbsSource ? (
+            <small id={`shelf-${block.id}-search-help`}>Lists every NJ PBS program plus the current PBS picks.</small>
+          ) : null}
+          {full ? (
+            <p id={`shelf-${block.id}-full`} role="status">
+              This shelf is full ({selected.length} of {shelf.data.itemLimit} cards). Remove a card or raise{" "}
+              {limitLabel} to add another.
+            </p>
+          ) : null}
           <ul aria-label="Available source cards">
             {available
               .filter((card) => !selected.includes(card.id) && card.title.toLowerCase().includes(query.toLowerCase()))
@@ -279,7 +295,8 @@ export function HomeCuratedShelfEditor({
                     action="add-item"
                     contextLabel={card.title}
                     accessibleName={`Add ${card.title}`}
-                    disabled={readOnly || selected.length >= shelf.data.itemLimit}
+                    disabled={readOnly || full}
+                    aria-describedby={full ? `shelf-${block.id}-full` : undefined}
                     onClick={() => {
                       replace([...selected, card.id]);
                       searchRef.current?.querySelector("input")?.focus();
@@ -323,7 +340,7 @@ export function HomeCuratedShelfEditor({
         </div>
       ) : null}
       <label className={shared ? "editor-source-limit" : undefined}>
-        {shared ? "Maximum items" : "Number of cards"}
+        {limitLabel}
         <Select
           value={shelf.data.itemLimit}
           disabled={readOnly}

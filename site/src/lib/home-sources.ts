@@ -17,6 +17,7 @@ interface FeedInput {
   newscast?: unknown;
   checkedAt?: string;
   cards?: unknown[];
+  localShows?: unknown[];
 }
 
 function sourceCard(value: unknown): Record<string, unknown> {
@@ -63,6 +64,14 @@ function checkedAt(value: string | undefined): string | null {
   return value && Number.isFinite(Date.parse(value)) ? value : null;
 }
 
+/** Links of the station programs in a Media Manager launch file (its localShows). */
+export function stationProgramHrefs(media: FeedInput): Set<string> {
+  return new Set((media.localShows ?? []).flatMap(value => {
+    const href = (value as { href?: unknown } | null)?.href;
+    return typeof href === "string" ? [href] : [];
+  }));
+}
+
 export function createHomeSourceSnapshot(
   media: FeedInput,
   spotlight: FeedInput,
@@ -77,7 +86,14 @@ export function createHomeSourceSnapshot(
   ).slice(0, 24).map(programCard);
   const feedStories = (spotlight.cards ?? []).map(sourceCard);
   const heroCatalog: HomeHeroCatalogItem[] = [
-    ...mediaCards.slice(0, 100).flatMap(value => {
+    // Station programs follow the automatic pool so hero and shelf pickers can
+    // reach every NJ PBS program, not only the recently updated ones. The 100-card
+    // bound keeps both PBS shelf catalogs within the Home catalog limits (200 cards
+    // per source, 400 KB in all); the station had 39 programs in December 2026, so
+    // a program past the bound (more than 76 station programs) is accepted as a limit.
+    ...[...mediaCards, ...(media.localShows ?? [])].filter((value, index, values) =>
+      values.findIndex(other => (other as { href?: unknown })?.href === (value as { href?: unknown })?.href) === index)
+      .slice(0, 100).flatMap(value => {
       try {
         const card = programCard(value);
         return readHomeHeroCatalog([{ id: card.href, source: "media_manager",
