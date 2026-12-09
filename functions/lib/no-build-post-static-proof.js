@@ -4,6 +4,9 @@ const { operatorRefusal } = require("./operator-refusal");
 const { isDeepStrictEqual } = require("node:util");
 const { outputForPath } = require("./post-background-paths");
 const { isPostRouteSlug, postRoutePath } = require("./post-slug-contract");
+// A retained static Post keeps its /posts/ files. The Spotlight section
+// applies to Posts the renderer serves (post-slugs.ts).
+const staticPostPath = slug => postRoutePath(slug, false);
 
 const INPUT_FIELDS = [
   "schemaVersion",
@@ -62,46 +65,22 @@ function projectStaticProof(value) {
   let total = 0;
   const paths = new Set();
   for (const file of files) {
-    if (
-      !exactFields(file, ["path", "bytes", "digest"]) ||
-      typeof file.path !== "string" ||
-      file.path.length > 256 ||
-      !file.path.startsWith("/") ||
-      /[%?#\\\s]/.test(file.path) ||
-      new URL(file.path, "https://njpbs.org").pathname !== file.path ||
-      file.path.startsWith("//") ||
-      !(
-        outputForPath(file.path) ||
-        input.ownedSlugs.some((slug) => file.path === postRoutePath(slug)) ||
-        ["/_publication.json", "/_content-status.json"].includes(file.path)
-      ) ||
-      !Number.isSafeInteger(file.bytes) ||
-      file.bytes < 1 ||
-      file.bytes > MAX_FILE_BYTES ||
-      !/^[a-f0-9]{64}$/.test(file.digest ?? "") ||
-      paths.has(file.path)
-    )
-      refuse();
+    if (!exactFields(file, ["path", "bytes", "digest"]) || typeof file.path !== "string" ||
+        file.path.length > 256 || !file.path.startsWith("/") || /[%?#\\\s]/.test(file.path) ||
+        new URL(file.path, "https://njpbs.org").pathname !== file.path || file.path.startsWith("//") ||
+        !(outputForPath(file.path) || input.ownedSlugs.some(slug => file.path === staticPostPath(slug)) ||
+          ["/_publication.json", "/_content-status.json"].includes(file.path)) ||
+        !Number.isSafeInteger(file.bytes) || file.bytes < 1 || file.bytes > MAX_FILE_BYTES ||
+        !/^[a-f0-9]{64}$/.test(file.digest ?? "") || paths.has(file.path)) refuse();
     paths.add(file.path);
     total += file.bytes;
   }
-  if (
-    total > MAX_TOTAL_BYTES ||
-    ![
-      "/posts/",
-      "/feeds/news.xml",
-      "/api/v1/content.json",
-      "/pagefind/pagefind.js",
-      "/search/meaning-index.json",
-      "/_publication.json",
-      "/_content-status.json",
-    ].every((path) => paths.has(path)) ||
-    (!paths.has("/sitemap-index.xml") && !paths.has("/sitemap.xml")) ||
-    (input.visible && !paths.has(postRoutePath(input.slug))) ||
-    (!input.visible && input.ownedSlugs.some((slug) => paths.has(postRoutePath(slug))))
-  )
-    refuse();
-  return { ...input, files: files.map((file) => ({ ...file })) };
+  if (total > MAX_TOTAL_BYTES || !["/posts/", "/feeds/news.xml", "/api/v1/content.json", "/pagefind/pagefind.js",
+    "/search/meaning-index.json", "/_publication.json", "/_content-status.json"].every(path => paths.has(path)) ||
+      (!paths.has("/sitemap-index.xml") && !paths.has("/sitemap.xml")) ||
+      (input.visible && !paths.has(staticPostPath(input.slug))) ||
+      (!input.visible && input.ownedSlugs.some(slug => paths.has(staticPostPath(slug))))) refuse();
+  return { ...input, files: files.map(file => ({ ...file })) };
 }
 
 // A static proof without its file list is the input it was built from.

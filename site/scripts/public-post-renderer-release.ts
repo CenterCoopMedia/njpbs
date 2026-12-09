@@ -17,6 +17,8 @@ export function publicPostRendererRelease(
     liveBlogVersion: 1,
     electionResultsVersion: 2,
     ...(SPANISH_POST_SEAL_ENABLED ? { spanishPostVersion: 1 } : {}),
+    // This renderer serves labeled Posts under /njspotlight/ (post-slugs.ts).
+    spotlightRouteVersion: 1,
     pageReaderVersion: PUBLIC_PAGE_READER_SEAL_VERSION,
     ...(dataHubPageEnabled(env) ? { dataHubReportingVersion: 1, dataHubCompositionVersion: 1 } : {}),
     ...(environment === "development" ? { environment } : {}),
@@ -43,48 +45,29 @@ export function publicWorkerCandidateRendererSeal(
 }
 
 export function publicWorkerCandidateRendererContract(rendererRelease: unknown, commitSha: string) {
-  const dataHubPublic =
-    rendererRelease !== null &&
-    typeof rendererRelease === "object" &&
-    "dataHubReportingVersion" in rendererRelease &&
-    rendererRelease.dataHubReportingVersion === 1;
-  const dataHubComposition =
-    dataHubPublic && "dataHubCompositionVersion" in rendererRelease && rendererRelease.dataHubCompositionVersion === 1;
-  const electionResults =
-    rendererRelease !== null &&
-    typeof rendererRelease === "object" &&
-    "electionResultsVersion" in rendererRelease &&
-    [1, 2].includes(rendererRelease.electionResultsVersion as number)
-      ? (rendererRelease.electionResultsVersion as 1 | 2)
-      : undefined;
-  const liveBlog =
-    rendererRelease !== null &&
-    typeof rendererRelease === "object" &&
-    "liveBlogVersion" in rendererRelease &&
-    rendererRelease.liveBlogVersion === 1;
-  const spanishPosts =
-    rendererRelease !== null &&
-    typeof rendererRelease === "object" &&
-    "spanishPostVersion" in rendererRelease &&
-    rendererRelease.spanishPostVersion === 1;
-  const pageReaderVersion =
-    rendererRelease !== null && typeof rendererRelease === "object" && "pageReaderVersion" in rendererRelease
-      ? rendererRelease.pageReaderVersion
-      : undefined;
-  if (pageReaderVersion !== undefined && !pageReaderContract.isPageReaderVersion(pageReaderVersion))
-    throw new Error("Unsupported Page reader contract");
-  if (
-    !isDeepStrictEqual(rendererRelease, {
-      schemaVersion: 1,
-      rendererSha: commitSha,
-      ...(dataHubPublic ? { dataHubReportingVersion: 1 } : {}),
-      ...(dataHubComposition ? { dataHubCompositionVersion: 1 } : {}),
-      ...(liveBlog ? { liveBlogVersion: 1 } : {}),
-      ...(spanishPosts ? { spanishPostVersion: 1 } : {}),
-      ...(pageReaderVersion !== undefined ? { pageReaderVersion } : {}),
-      ...(electionResults ? { electionResultsVersion: electionResults } : {}),
-    })
-  ) {
+  const dataHubPublic = rendererRelease !== null && typeof rendererRelease === "object" &&
+    "dataHubReportingVersion" in rendererRelease && rendererRelease.dataHubReportingVersion === 1;
+  const dataHubComposition = dataHubPublic && "dataHubCompositionVersion" in rendererRelease && rendererRelease.dataHubCompositionVersion === 1;
+  const electionResults = rendererRelease !== null && typeof rendererRelease === "object" &&
+    "electionResultsVersion" in rendererRelease && [1, 2].includes(rendererRelease.electionResultsVersion as number)
+    ? rendererRelease.electionResultsVersion as 1 | 2 : undefined;
+  const liveBlog = rendererRelease !== null && typeof rendererRelease === "object" &&
+    "liveBlogVersion" in rendererRelease && rendererRelease.liveBlogVersion === 1;
+  const spanishPosts = rendererRelease !== null && typeof rendererRelease === "object" &&
+    "spanishPostVersion" in rendererRelease && rendererRelease.spanishPostVersion === 1;
+  const spotlightRoutes = rendererRelease !== null && typeof rendererRelease === "object" &&
+    "spotlightRouteVersion" in rendererRelease && rendererRelease.spotlightRouteVersion === 1;
+  const pageReaderVersion = rendererRelease !== null && typeof rendererRelease === "object" &&
+    "pageReaderVersion" in rendererRelease ? rendererRelease.pageReaderVersion : undefined;
+  if (pageReaderVersion !== undefined && !pageReaderContract.isPageReaderVersion(pageReaderVersion)) throw new Error("Unsupported Page reader contract");
+  if (!isDeepStrictEqual(rendererRelease, { schemaVersion: 1, rendererSha: commitSha,
+    ...(dataHubPublic ? { dataHubReportingVersion: 1 } : {}),
+    ...(dataHubComposition ? { dataHubCompositionVersion: 1 } : {}),
+    ...(liveBlog ? { liveBlogVersion: 1 } : {}),
+    ...(spanishPosts ? { spanishPostVersion: 1 } : {}),
+    ...(spotlightRoutes ? { spotlightRouteVersion: 1 } : {}),
+    ...(pageReaderVersion !== undefined ? { pageReaderVersion } : {}),
+    ...(electionResults ? { electionResultsVersion: electionResults } : {}) })) {
     throw new Error("The public Post renderer does not match its prepared production artifact");
   }
   // Fixed metadata attests the family reader. Each request reads admission;
@@ -99,6 +82,7 @@ export function publicWorkerCandidateRendererContract(rendererRelease: unknown, 
     // Explicit zero clears a retained feature marker when --keep-vars is used.
     LIVE_BLOG_VERSION: liveBlog ? "1" : "0",
     SPANISH_POST_VERSION: spanishPosts ? "1" : "0",
+    SPOTLIGHT_ROUTE_VERSION: spotlightRoutes ? "1" : "0",
     DATA_HUB_PUBLIC: dataHubPublic ? "1" : "0",
     DATA_HUB_COMPOSITION_VERSION: dataHubComposition ? "1" : "0",
   };

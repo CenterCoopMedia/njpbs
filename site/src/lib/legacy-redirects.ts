@@ -69,7 +69,15 @@ export const LIVE_EXACT: Set<string> = new Set([
 
 // Current public namespaces pass through before legacy shape rules.
 // /shows redirects to /programs for its root and slug paths.
-export const PROTECTED_NEW_PREFIXES: string[] = ["/posts", "/authors", "/shows", "/programs", "/events", "/wiki"];
+export const PROTECTED_NEW_PREFIXES: string[] = [
+  "/posts",
+  "/njspotlight",
+  "/authors",
+  "/shows",
+  "/programs",
+  "/events",
+  "/wiki",
+];
 
 // Retired WNET namespaces still answered Gone at the root and below.
 export const PURE_LEGACY_FAMILIES: string[] = ["/njtv-pressroom", "/pbsoauth"];

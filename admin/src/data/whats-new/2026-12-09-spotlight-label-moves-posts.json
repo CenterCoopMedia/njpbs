@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "new",
+  "title": "The Spotlight News label publishes a post in NJ Spotlight News",
+  "body": "Turn on Show NJ Spotlight News label and publish to put a post in the NJ Spotlight News section. Its address changes to njpbs.org/njspotlight/ followed by its URL slug, and its old /posts/ address forwards readers to the new one. Turn the label off and publish again to move the post back. Spanish editions keep their /es/posts/ address.",
+  "prs": []
+}

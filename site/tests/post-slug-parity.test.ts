@@ -158,3 +158,41 @@ describe("the build accepts what the old writer already stored", () => {
     }
   });
 });
+
+describe("the Spotlight section route", () => {
+  const metadata = [
+    { slug: "trenton-budget", spotlightNews: true },
+    { slug: "trenton-budget", spotlightNews: false },
+    { slug: "trenton-budget" },
+    { slug: "es/trenton-budget", spotlightNews: true },
+    { slug: "es/trenton-budget" },
+    { slug: "trenton-budget", spotlightNews: true, spotlightArchive: true },
+  ];
+
+  it("places a labeled English Post under /njspotlight/ and every other Post where it was", () => {
+    expect(metadata.map(ts.postPathForMetadata)).toEqual([
+      "/njspotlight/trenton-budget/",
+      "/posts/trenton-budget/",
+      "/posts/trenton-budget/",
+      "/es/posts/trenton-budget/",
+      "/es/posts/trenton-budget/",
+      "/posts/trenton-budget/",
+    ]);
+    expect(metadata.map(cjs.postPathForMetadata)).toEqual(metadata.map(ts.postPathForMetadata));
+  });
+
+  it("resolves both English addresses to the one slug", () => {
+    const paths = ["/posts/a-b/", "/njspotlight/a-b/", "/es/posts/a-b/", "/es/njspotlight/a-b/", "/njspotlight/",
+      "/njspotlight/a-b", "/njspotlight/a/b/", "/njspotlight/A/"];
+    expect(paths.map(ts.postSlugForPath)).toEqual(["a-b", "a-b", "es/a-b", undefined, undefined, undefined, undefined, undefined]);
+    expect(paths.map(cjs.postSlugForPath)).toEqual(paths.map(ts.postSlugForPath));
+    expect(ts.postRoutePaths("a-b")).toEqual(["/posts/a-b/", "/njspotlight/a-b/"]);
+    expect(ts.postRoutePaths("es/a-b")).toEqual(["/es/posts/a-b/"]);
+    expect(cjs.postRoutePaths("a-b")).toEqual(ts.postRoutePaths("a-b"));
+  });
+
+  it("needs the section for every Post address", () => {
+    expect(() => (ts.postRoutePath as (slug: string) => string)("a-b")).toThrow("section");
+    expect(() => cjs.postRoutePath("a-b")).toThrow("section");
+  });
+});

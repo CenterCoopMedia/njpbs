@@ -200,6 +200,8 @@ export interface NoBuildPostReply {
     snapshotDigest?: string;
     datasetFiguresDigest?: string;
     contentRedirectUrl?: string;
+    /** The Post is in the NJ Spotlight section; its other address answers 301. */
+    spotlight?: true;
     mode?: "static";
   };
   catalog?: {

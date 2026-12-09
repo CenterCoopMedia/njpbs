@@ -51,13 +51,56 @@ export function isPostRouteSlug(value: unknown): value is string {
   return isServerMintableSlugShape(value) || isSpanishPostSlug(value);
 }
 
-export function postRoutePath(slug: string): string {
+// The NJ Spotlight News section (#1409, #1403). The editor's Spotlight News
+// label (`spotlightNews`) puts an English Post in the Spotlight collection, and
+// its one canonical address is `/njspotlight/<slug>/`. Every other Post stays at
+// `/posts/<slug>/`, and Spanish editions stay at `/es/posts/<slug>/`.
+//
+// The section is not part of the slug. Both English addresses resolve to the
+// same slug, so slugs stay unique across sections and the one owner of a slug
+// decides which address is canonical; it answers the other with a single 301.
+// A label change therefore moves a Post on its next publish without a build or a
+// slug change. Any code that turns a Post into an address passes the section,
+// so no caller can fall back to `/posts/` for a labeled Post by omission.
+// Archive imports (`spotlightArchive`) keep `/posts/` until the archive import
+// lands its own route slice.
+export const SPOTLIGHT_POST_ROUTE_BASE = "/njspotlight/";
+
+/** True when a Post's published metadata places it in the Spotlight section. */
+export function isSpotlightPostRoute(
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown } | null | undefined,
+): boolean {
+  return (
+    metadata?.spotlightNews === true && metadata.spotlightArchive !== true && isServerMintableSlugShape(metadata.slug)
+  );
+}
+
+export function postRoutePath(slug: string, spotlight: boolean): string {
   if (!isPostRouteSlug(slug)) throw new Error("Invalid Post route slug");
-  return isSpanishPostSlug(slug) ? `/es/posts/${slug.slice(3)}/` : `/posts/${slug}/`;
+  if (typeof spotlight !== "boolean") throw new Error("A Post route needs its section");
+  if (isSpanishPostSlug(slug)) return `/es/posts/${slug.slice(3)}/`;
+  return spotlight ? `${SPOTLIGHT_POST_ROUTE_BASE}${slug}/` : `/posts/${slug}/`;
+}
+
+/** The canonical address of a Post from its published metadata. */
+export function postPathForMetadata(metadata: {
+  slug?: unknown;
+  spotlightNews?: unknown;
+  spotlightArchive?: unknown;
+}): string {
+  // postRoutePath refuses anything that is not a Post route slug.
+  return postRoutePath(metadata.slug as string, isSpotlightPostRoute(metadata));
+}
+
+/** Every address that resolves to a slug: its canonical one and the one that redirects. */
+export function postRoutePaths(slug: string): string[] {
+  return isSpanishPostSlug(slug)
+    ? [postRoutePath(slug, false)]
+    : [postRoutePath(slug, false), postRoutePath(slug, true)];
 }
 
 export function postSlugForPath(path: string): string | undefined {
-  const match = /^(\/es)?\/posts\/([^/]+)\/$/.exec(path);
+  const match = /^(?:(\/es)?\/posts|\/njspotlight)\/([^/]+)\/$/.exec(path);
   if (match && isServerMintableSlugShape(match[2])) return match[1] ? `es/${match[2]}` : match[2];
 }
 

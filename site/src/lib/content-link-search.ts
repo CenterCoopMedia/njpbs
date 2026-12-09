@@ -1,12 +1,8 @@
 import { isPublishable } from "../../../packages/content-core/src/publish-gate";
 import { contentLink, type ContentLinkMetadata } from "../../../packages/content-core/src/content-link.ts";
 import { publicPagePath } from "../../../packages/content-core/src/public-pages";
-import { isPostRouteSlug, postRoutePath } from "../../../packages/content-core/src/post-slugs";
-export interface ContentLinkSearchRecord extends ContentLinkMetadata {
-  path: string;
-  title: string;
-  text: string;
-}
+import { isPostRouteSlug, postPathForMetadata } from "../../../packages/content-core/src/post-slugs";
+export interface ContentLinkSearchRecord extends ContentLinkMetadata { path: string; title: string; text: string }
 
 /** Search indexes the listing metadata, never the retained redirect-page body. */
 export function publishedContentLinkRecords(
@@ -21,30 +17,14 @@ export function publishedContentLinkRecords(
         !isPublishable(document, now) ||
         metadata?.contentLinkMode !== "custom" ||
         typeof document.published.publishedAt !== "string" ||
-        !Number.isFinite(Date.parse(document.published.publishedAt)) ||
-        Date.parse(document.published.publishedAt) > now.getTime()
-      )
-        return [];
-      const path = key.startsWith("cmsPosts/")
-        ? metadata.type === "post" && isPostRouteSlug(metadata.slug)
-          ? postRoutePath(metadata.slug)
-          : null
-        : publicPagePath(key.slice("cmsPages/".length), metadata);
-      if (!path || typeof metadata.title !== "string") return [];
-      const link = contentLink(metadata, path);
-      return [
-        {
-          path,
-          title: metadata.title,
-          noindex: metadata.seo?.noindex === true,
-          text: metadata.summary || metadata.excerpt || metadata.description || metadata.title,
-          contentLinkMode: "custom" as const,
-          contentLinkUrl: link.href,
-          contentLinkNewTab: link.newTab,
-        },
-      ];
-    })
-    .sort((a, b) => a.path.localeCompare(b.path));
+        !Number.isFinite(Date.parse(document.published.publishedAt)) || Date.parse(document.published.publishedAt) > now.getTime()) return [];
+    const path = key.startsWith("cmsPosts/") ? metadata.type === "post" && isPostRouteSlug(metadata.slug) ? postPathForMetadata(metadata) : null
+      : publicPagePath(key.slice("cmsPages/".length), metadata);
+    if (!path || typeof metadata.title !== "string") return [];
+    const link = contentLink(metadata, path);
+    return [{ path, title: metadata.title, noindex: metadata.seo?.noindex === true, text: metadata.summary || metadata.excerpt || metadata.description || metadata.title,
+      contentLinkMode: "custom" as const, contentLinkUrl: link.href, contentLinkNewTab: link.newTab }];
+  }).sort((a,b) => a.path.localeCompare(b.path));
 }
 
 /** A hidden search result can still be a destination in another public item. */

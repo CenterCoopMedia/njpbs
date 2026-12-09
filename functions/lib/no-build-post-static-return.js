@@ -98,7 +98,9 @@ async function assertStaticCandidateInTransaction({ firestore, transaction, stat
 }
 async function readStaticDecision({ firestore, transaction, state, pointer, rendererSha, path, candidate }) {
   const { input, metadata } = await currentStaticPublication({ firestore, transaction, state });
-  const link = input.visible ? contentLink(metadata, postRoutePath(input.slug)) : null;
+  // A retained static Post keeps the /posts/ files its proof names; the
+  // Spotlight section applies to Posts the renderer serves.
+  const link = input.visible ? contentLink(metadata, postRoutePath(input.slug, false)) : null;
   const slug = postSlugForPath(path);
   const owned = slug && input.ownedSlugs.includes(slug);
   const receipt = {
@@ -129,7 +131,7 @@ async function readStaticDecision({ firestore, transaction, state, pointer, rend
     const expected = staticProofInput(proof);
     if (!isDeepStrictEqual(input, expected)) refuse();
   }
-  if (owned && slug !== input.slug) return { kind: "alias", location: postRoutePath(input.slug), receipt };
+  if (owned && slug !== input.slug) return { kind: "alias", location: postRoutePath(input.slug, false), receipt };
   const lookup = !path.endsWith("/") && !/\.[^/]+$/.test(path) ? `${path}/` : path;
   const file = proof.files.find((file) => file.path === lookup);
   return { kind: "static", receipt, staticFile: file ?? null };

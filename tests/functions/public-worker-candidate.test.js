@@ -325,6 +325,25 @@ describe("public Worker candidate receipts", () => {
     expect(() => projectCloudflareWorkerVersion(version.value, version.expected)).toThrow("live blog metadata is invalid");
   });
 
+  it("carries the Spotlight route marker from the uploaded Worker into the activated capability", () => {
+    const input = candidate();
+    const version = familyVersion(input, [{ name: "SPOTLIGHT_ROUTE_VERSION", type: "plain_text", text: "1" }]);
+    const projected = projectCloudflareWorkerVersion(version.value, version.expected);
+    expect(projected.noBuildPost).toMatchObject({ spotlightRouteVersion: 1 });
+    expect(projectPublicWorkerCandidateInput({ ...input, noBuildPost: projected.noBuildPost }).noBuildPost)
+      .toMatchObject({ spotlightRouteVersion: 1 });
+    const writes = new Map();
+    postPublication.writeNoBuildCandidateActivation({ set(ref, value) { writes.set(ref.path, value); } },
+      { doc: path => ({ path }) }, { owners: [], contract: projected.noBuildPost },
+      { commitSha: projected.noBuildPost.rendererSha, generation: 4 });
+    expect(postState.validateCapability(writes.get("system/publicDeployment/noBuildPosts/capability")))
+      .toMatchObject({ spotlightRouteVersion: 1 });
+    version.value.resources.bindings.find(binding => binding.name === "SPOTLIGHT_ROUTE_VERSION").text = "0";
+    expect(projectCloudflareWorkerVersion(version.value, version.expected).noBuildPost).not.toHaveProperty("spotlightRouteVersion");
+    version.value.resources.bindings.find(binding => binding.name === "SPOTLIGHT_ROUTE_VERSION").text = "2";
+    expect(() => projectCloudflareWorkerVersion(version.value, version.expected)).toThrow("Spotlight route metadata is invalid");
+  });
+
   it("keeps legacy capabilities valid and activates the optional live blog version", () => {
     const rendererSha = "a".repeat(40);
     const legacy = { schemaVersion: 2, rendererSha, servingEnabled: true, generation: 1 };

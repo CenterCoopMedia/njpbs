@@ -185,40 +185,13 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
   ) {
     stateError("The uploaded public Worker version receipt is invalid");
   }
-  if (
-    target.environment === "development" &&
-    (bindings.length < 3 ||
-      new Set(bindings.map((binding) => binding?.name)).size !== bindings.length ||
-      !bindings.every((binding) =>
-        [
-          "ASSETS",
-          "CMS_API",
-          "NO_BUILD_POST_RENDERER_SHA",
-          "NO_BUILD_PAGE_RENDERER_SHA",
-          "NO_BUILD_CODE_POST_RENDERER_SHA",
-          "NO_BUILD_RECORD_RENDERER_SHA",
-          "DATA_FIGURE_VERSION",
-          "ELECTION_RESULTS_VERSION",
-          "LIVE_BLOG_VERSION",
-          "SPANISH_POST_VERSION",
-          "DATA_HUB_PUBLIC",
-          "DATA_HUB_COMPOSITION_VERSION",
-          "DURABLE_POST_WITHDRAWALS",
-          "CF_VERSION_METADATA",
-          "NO_BUILD_POST_FAMILIES",
-          "PUBLIC_PAIR_INGRESS_ENABLED",
-          "NO_BUILD_POST_ENABLED",
-          "NO_BUILD_POST_ID",
-          "PUBLICATION_ENVIRONMENT",
-        ].includes(binding?.name),
-      ) ||
-      bindings.some((binding) => binding.name === "CF_VERSION_METADATA" && binding.type !== "version_metadata") ||
-      bindings.some(
-        (binding) =>
-          binding.name === "DURABLE_POST_WITHDRAWALS" &&
-          (binding.type !== "r2_bucket" || binding.bucket_name !== "njpbs-dev-cms-publication"),
-      ))
-  ) {
+  if (target.environment === "development" &&
+      (bindings.length < 3 || new Set(bindings.map(binding => binding?.name)).size !== bindings.length ||
+        !bindings.every(binding => ["ASSETS", "CMS_API", "NO_BUILD_POST_RENDERER_SHA", "NO_BUILD_PAGE_RENDERER_SHA", "NO_BUILD_CODE_POST_RENDERER_SHA", "NO_BUILD_RECORD_RENDERER_SHA", "DATA_FIGURE_VERSION", "ELECTION_RESULTS_VERSION", "LIVE_BLOG_VERSION", "SPANISH_POST_VERSION", "SPOTLIGHT_ROUTE_VERSION", "DATA_HUB_PUBLIC", "DATA_HUB_COMPOSITION_VERSION", "DURABLE_POST_WITHDRAWALS", "CF_VERSION_METADATA",
+          "NO_BUILD_POST_FAMILIES", "PUBLIC_PAIR_INGRESS_ENABLED", "NO_BUILD_POST_ENABLED", "NO_BUILD_POST_ID", "PUBLICATION_ENVIRONMENT"].includes(binding?.name)) ||
+        bindings.some(binding => binding.name === "CF_VERSION_METADATA" && binding.type !== "version_metadata") ||
+        bindings.some(binding => binding.name === "DURABLE_POST_WITHDRAWALS" &&
+          (binding.type !== "r2_bucket" || binding.bucket_name !== "njpbs-dev-cms-publication")))) {
     stateError("The dev candidate reader bindings are invalid");
   }
   const variable = (name) => {
@@ -247,6 +220,9 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
   if (spanishPostMarker !== undefined && !["0", "1"].includes(spanishPostMarker))
     stateError("The candidate Spanish Post metadata is invalid");
   const spanishPostVersion = spanishPostMarker === "1" ? 1 : undefined;
+  const spotlightRouteMarker = variable("SPOTLIGHT_ROUTE_VERSION");
+  if (spotlightRouteMarker !== undefined && !["0", "1"].includes(spotlightRouteMarker)) stateError("The candidate Spotlight route metadata is invalid");
+  const spotlightRouteVersion = spotlightRouteMarker === "1" ? 1 : undefined;
   // New family metadata takes precedence over retained pilot variables.
   // Runtime admission is read from authority, never from these version fields.
   const postId = families === undefined ? variable("NO_BUILD_POST_ID") : undefined;
@@ -269,34 +245,22 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
     ];
     if (families === "posts") requiredPaths.unshift("/");
     if (spanishPostVersion) requiredPaths.push("/es/posts", "/es/posts/*");
-    if (paths !== true && (!Array.isArray(paths) || !requiredPaths.every((path) => paths.includes(path)))) {
+    if (spotlightRouteVersion) requiredPaths.push("/njspotlight/*");
+    if (paths !== true && (!Array.isArray(paths) || !requiredPaths.every(path => paths.includes(path)))) {
       stateError("The candidate does not preserve instant Post paths");
     }
     const rendererSha = variable("NO_BUILD_POST_RENDERER_SHA");
-    noBuildPost = candidateNoBuildContract(
-      families === "posts"
-        ? {
-            schemaVersion: 2,
-            families: ["posts"],
-            rendererSha,
-            enabled: true,
-            authoritative: true,
-            ...(dataFigureVersion ? { dataFigureVersion } : {}),
-            ...(electionResultsVersion ? { electionResultsVersion } : {}),
-            ...(liveBlogVersion ? { liveBlogVersion } : {}),
-            ...(spanishPostVersion ? { spanishPostVersion } : {}),
-          }
-        : {
-            schemaVersion: 1,
-            postId,
-            rendererSha,
-            enabled: variable("NO_BUILD_POST_ENABLED") === "true",
-            authoritative: true,
-            ...(dataFigureVersion ? { dataFigureVersion } : {}),
-            ...(electionResultsVersion ? { electionResultsVersion } : {}),
-            ...(liveBlogVersion ? { liveBlogVersion } : {}),
-          },
-    );
+    noBuildPost = candidateNoBuildContract(families === "posts"
+      ? { schemaVersion: 2, families: ["posts"], rendererSha, enabled: true, authoritative: true,
+        ...(dataFigureVersion ? { dataFigureVersion } : {}),
+        ...(electionResultsVersion ? { electionResultsVersion } : {}),
+        ...(liveBlogVersion ? { liveBlogVersion } : {}),
+        ...(spanishPostVersion ? { spanishPostVersion } : {}),
+        ...(spotlightRouteVersion ? { spotlightRouteVersion } : {}) }
+      : { schemaVersion: 1, postId, rendererSha, enabled: variable("NO_BUILD_POST_ENABLED") === "true", authoritative: true,
+        ...(dataFigureVersion ? { dataFigureVersion } : {}),
+        ...(electionResultsVersion ? { electionResultsVersion } : {}),
+        ...(liveBlogVersion ? { liveBlogVersion } : {}) });
   }
   const dataHubMarker = variable("DATA_HUB_PUBLIC");
   if (dataHubMarker !== undefined && !["0", "1"].includes(dataHubMarker)) stateError("Invalid Data Hub gate metadata");
@@ -339,12 +303,10 @@ function projectCloudflareWorkerVersion(value, { tag, message, target = publicat
     });
   }
   if (liveBlogVersion && !noBuildPost) stateError("The candidate live blog renderer has no Post reader");
-  if (spanishPostVersion && noBuildPost?.schemaVersion !== 2)
-    stateError("The Spanish Post renderer has no Post family reader");
-  if (electionResultsVersion && !noBuildPost && !noBuildPage)
-    stateError("The candidate election results renderer has no public reader");
-  if (dataFigureVersion && !noBuildPost && !noBuildPage)
-    stateError("The candidate data figure renderer has no public reader");
+  if (spanishPostVersion && noBuildPost?.schemaVersion !== 2) stateError("The Spanish Post renderer has no Post family reader");
+  if (spotlightRouteVersion && noBuildPost?.schemaVersion !== 2) stateError("The Spotlight route renderer has no Post family reader");
+  if (electionResultsVersion && !noBuildPost && !noBuildPage) stateError("The candidate election results renderer has no public reader");
+  if (dataFigureVersion && !noBuildPost && !noBuildPage) stateError("The candidate data figure renderer has no public reader");
   return Object.freeze({
     ...(noBuildPage ? { noBuildPage } : {}),
     ...(noBuildRecord ? { noBuildRecord } : {}),
