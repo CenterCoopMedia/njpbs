@@ -57,6 +57,37 @@ test("SHA admission requires successful main source CI and its ci aggregate", as
   await assert.rejects(verifySource({ sha: main, cwd, env: { ...env, GITHUB_WORKFLOW_REF: env.GITHUB_WORKFLOW_REF.replace("main", "feature") }, request: ciRequest(main) }), /identity refused/);
 });
 
+test("development admits an exact canonical branch source with green or missing CI", async t => {
+  const { cwd, git, main } = sourceFixture(t);
+  git("checkout", "-b", "review");
+  writeFileSync(path.join(cwd, "source"), "review");
+  git("commit", "-am", "review fixture");
+  const source = git("rev-parse", "HEAD");
+  const developmentEnv = { ...env, PUBLISHER_TARGET: "development" };
+  const request = async route => {
+    const rows = await ciRequest(source)(route);
+    if (rows.workflow_runs) return { workflow_runs: rows.workflow_runs.map(run => ({ ...run, event: "pull_request", head_branch: "review" })) };
+    return rows;
+  };
+  const verify = (overrides = {}) => verifySource({ sha: source, cwd, env: developmentEnv, request, ...overrides });
+
+  await assert.rejects(verify(), /a branch of this repository/);
+  git("update-ref", "refs/remotes/origin/review", source);
+  await assert.rejects(verify({ sha: main }), /at the exact SHA/);
+  await assert.rejects(verify({ env }), /on main/);
+  assert.equal(await verify(), 42);
+  assert.equal(await verify({ request: ciRequest(source, { green: false }) }), null);
+  assert.equal(await verify({ request: ciRequest(main) }), null);
+  await assert.rejects(verify({ request: ciRequest(source, { jobGreen: false }) }), /No successful development CI/);
+  const failed = async route => {
+    const rows = await request(route);
+    return { workflow_runs: rows.workflow_runs.map(run => ({ ...run, conclusion: "failure" })) };
+  };
+  await assert.rejects(verify({ request: failed }), /No successful development CI/);
+  writeFileSync(path.join(cwd, "source"), "dirty");
+  await assert.rejects(verify(), /must be clean/);
+});
+
 test("a rerun reuses the SHA digest; a new image builds once and reads back by digest", async () => {
   for (const existing of [true, false]) {
     let builds = 0, lookups = 0;

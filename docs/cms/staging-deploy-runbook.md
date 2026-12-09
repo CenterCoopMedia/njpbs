@@ -283,13 +283,12 @@ gateways, so its run list does not show when development was last deployed.
 To see the deployed commit, read the newest `njpbs-dev-admin` Pages deployment
 or the loaded build in dev Boardwalk.
 
-To put an open pull request on development for review, push its branch to this
-repository (not a fork) and give its head commit as `--source`. Development
-accepts a commit on any branch of this repository. Production accepts only
-main. A development release deploys the CMS from landofjawn with
-`scripts/deploy-cms.mjs development` and dispatches neither `cms-deploy.yml`
-nor `cms-staging-deploy.yml`, so their main-only source checks stay as they
-are.
+To put an open pull request on development for review, push its branch to
+`CenterCoopMedia/njpbs` and give its full head SHA as `--source`. The publisher
+image checks CI for that SHA. It warns if CI has yet to report a result and
+stops if there is a completed result with no successful `CI / ci` proof.
+The hosted workflows run from `main`. The release deploys the development CMS
+from landofjawn with `scripts/deploy-cms.mjs development`.
 
 Development holds one commit at a time. A second command refuses with
 `NJPBS_RELEASE_RUN_ACTIVE` while one runs, and the last command that finishes
