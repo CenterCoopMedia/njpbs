@@ -1,6 +1,12 @@
-import { createHomeNewsletterBlock, renderHomeNewsletter } from "../../packages/content-core/src/home-newsletter-section";
+import {
+  createHomeNewsletterBlock,
+  renderHomeNewsletter,
+} from "../../packages/content-core/src/home-newsletter-section";
 import { createHomeNewscastBlock, renderHomeNewscast } from "../../packages/content-core/src/home-newscast-section";
-import { adaptLatestHomeNewscast, HOME_NEWSCAST_ASSETS_URL } from "../../packages/content-core/src/home-newscast-source";
+import {
+  adaptLatestHomeNewscast,
+  HOME_NEWSCAST_ASSETS_URL,
+} from "../../packages/content-core/src/home-newscast-source";
 import newscastProvider from "./fixtures/home-sources/newscast-documented-schema.json";
 import homeNewsletterCatalogFixture from "./fixtures/home-v2-selections.json";
 import { createHomeNewsletterSnapshot } from "../../packages/content-core/src/home-service-sources";
@@ -14,13 +20,13 @@ import { extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import {
-  parseBlocks,
-  renderRichText,
-  type RichTextDoc,
-} from "../../packages/content-core/src/content-model";
+import { parseBlocks, renderRichText, type RichTextDoc } from "../../packages/content-core/src/content-model";
 import { renderBlock } from "../../packages/content-core/src/content-render";
-import { HOME_PASSPORT_CONTENT, renderHomePassport, renderHomeStart } from "../../packages/content-core/src/home-section-render";
+import {
+  HOME_PASSPORT_CONTENT,
+  renderHomePassport,
+  renderHomeStart,
+} from "../../packages/content-core/src/home-section-render";
 import { adaptHomePassport } from "../../packages/content-core/src/home-newsletter-source";
 import { renderLiveBlog } from "../../packages/content-core/src/live-blog-render";
 import { renderPostMediaPlayer } from "../../packages/content-core/src/post-media-player";
@@ -29,7 +35,12 @@ import { createHomeDonorBlock, renderHomeDonor } from "../../packages/content-co
 import { renderHomeEditorialHero } from "../../packages/content-core/src/home-editorial-render";
 import { renderHomeProgramRail, renderHomeNewsRail } from "../../packages/content-core/src/home-rail-render";
 import { projectCmsServicePage } from "../../packages/content-core/src/cms-service-page";
-import { renderServiceActions, renderServiceCards, renderServiceCopy, renderServiceNotice } from "../../packages/content-core/src/cms-service-render";
+import {
+  renderServiceActions,
+  renderServiceCards,
+  renderServiceCopy,
+  renderServiceNotice,
+} from "../../packages/content-core/src/cms-service-render";
 import { pageCompositionSeed } from "../../packages/content-core/src/page-composition-seeds";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings";
 import { resolveSiteNavigation } from "../../packages/content-core/src/site-navigation";
@@ -45,27 +56,16 @@ import { renderDonationDocument } from "./fixtures/donation-fallback-runtime";
 
 // Built where used, not at module top level: under the happy-dom test env a
 // top-level import.meta.url is not yet a file: URL (see schedule-degradation-wiring).
-const readSource = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const readSource = (relativePath: string) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
-const discoverSourceFiles = (
-  relativeRoot: string,
-  cwdCandidates: ReadonlyArray<string>,
-) => {
+const discoverSourceFiles = (relativeRoot: string, cwdCandidates: ReadonlyArray<string>) => {
   const rootUrl = new URL(relativeRoot, import.meta.url);
   // happy-dom exposes Vite's /@fs/ URL rather than a file: URL. Normalize that
   // test-runner form while keeping ordinary Node/Vitest file URLs cwd-independent.
-  const urlRoot =
-    rootUrl.protocol === "file:"
-      ? fileURLToPath(rootUrl)
-      : rootUrl.pathname.replace(/^\/@fs/, "");
-  const root = [urlRoot, ...cwdCandidates].find((candidate) =>
-    existsSync(candidate),
-  );
+  const urlRoot = rootUrl.protocol === "file:" ? fileURLToPath(rootUrl) : rootUrl.pathname.replace(/^\/@fs/, "");
+  const root = [urlRoot, ...cwdCandidates].find((candidate) => existsSync(candidate));
   if (!root) {
-    throw new Error(
-      `Could not locate ${relativeRoot} for donate-link discovery`,
-    );
+    throw new Error(`Could not locate ${relativeRoot} for donate-link discovery`);
   }
   const extensions = new Set([".astro", ".json", ".md", ".ts"]);
   const files: Array<{ path: string; source: string }> = [];
@@ -88,13 +88,14 @@ const discoverSourceFiles = (
   return files.sort((left, right) => left.path.localeCompare(right.path));
 };
 
-const discoverSiteSourceFiles = () =>
-  [...discoverSourceFiles("../src/", [
-    join(process.cwd(), "src"),
-    join(process.cwd(), "site", "src"),
-  ]), ...discoverContentCoreSourceFiles()
-    .filter(file => ["launch-fallback.ts", "cms-service-page.ts", "cms-service-render.ts", "site-navigation.ts"].includes(file.path))
-    .map(file => ({ ...file, path: `shared/${file.path}` }))];
+const discoverSiteSourceFiles = () => [
+  ...discoverSourceFiles("../src/", [join(process.cwd(), "src"), join(process.cwd(), "site", "src")]),
+  ...discoverContentCoreSourceFiles()
+    .filter((file) =>
+      ["launch-fallback.ts", "cms-service-page.ts", "cms-service-render.ts", "site-navigation.ts"].includes(file.path),
+    )
+    .map((file) => ({ ...file, path: `shared/${file.path}` })),
+];
 
 const discoverContentCoreSourceFiles = () =>
   discoverSourceFiles("../../packages/content-core/src/", [
@@ -102,48 +103,32 @@ const discoverContentCoreSourceFiles = () =>
     join(process.cwd(), "packages/content-core/src"),
   ]);
 
-const countMatches = (source: string, binding: RegExp) =>
-  source.match(binding)?.length ?? 0;
+const countMatches = (source: string, binding: RegExp) => source.match(binding)?.length ?? 0;
 
-const inventoryReferences = (
-  files: ReadonlyArray<{ path: string; source: string }>,
-  binding: RegExp,
-) =>
+const inventoryReferences = (files: ReadonlyArray<{ path: string; source: string }>, binding: RegExp) =>
   Object.fromEntries(
-    files
-      .map((file) => [file.path, countMatches(file.source, binding)] as const)
-      .filter(([, count]) => count > 0),
+    files.map((file) => [file.path, countMatches(file.source, binding)] as const).filter(([, count]) => count > 0),
   );
 
 const DONATION_CARRIER_BINDING =
   /\b(?:donateHref|giveHref|launchUtilityLinks|launchFallbackPages|launchFallbackRoutePages|fallbackPages|footerCols|cmsServicePage)\b/g;
 const PUBLIC_SUBPAGE_DONATION_CARRIER_BINDING =
   /\b(?:details|detail|card)\b|\bpage\.(?:primaryAction|secondaryAction)\b/g;
-const FALLBACK_ROUTE_DONATION_CARRIER_BINDING =
-  /\bframe\b|\bpage\.(?:primaryAction|secondaryAction)\b/g;
+const FALLBACK_ROUTE_DONATION_CARRIER_BINDING = /\bframe\b|\bpage\.(?:primaryAction|secondaryAction)\b/g;
 
-const inventoryDonationCarriers = (
-  files: ReadonlyArray<{ path: string; source: string }>,
-) =>
+const inventoryDonationCarriers = (files: ReadonlyArray<{ path: string; source: string }>) =>
   Object.fromEntries(
     files
       .map((file) => {
-        const globalCarriers = countMatches(
-          file.source,
-          DONATION_CARRIER_BINDING,
-        );
+        const globalCarriers = countMatches(file.source, DONATION_CARRIER_BINDING);
         const publicSubpageCarriers =
           file.path === "components/PublicSubpage.astro"
             ? countMatches(file.source, PUBLIC_SUBPAGE_DONATION_CARRIER_BINDING)
             : 0;
-        const fallbackRouteCarriers =
-          ["pages/[...slug].astro", "shared/cms-service-page.ts"].includes(file.path)
-            ? countMatches(file.source, FALLBACK_ROUTE_DONATION_CARRIER_BINDING)
-            : 0;
-        return [
-          file.path,
-          globalCarriers + publicSubpageCarriers + fallbackRouteCarriers,
-        ] as const;
+        const fallbackRouteCarriers = ["pages/[...slug].astro", "shared/cms-service-page.ts"].includes(file.path)
+          ? countMatches(file.source, FALLBACK_ROUTE_DONATION_CARRIER_BINDING)
+          : 0;
+        return [file.path, globalCarriers + publicSubpageCarriers + fallbackRouteCarriers] as const;
       })
       .filter(([, count]) => count > 0),
   );
@@ -222,7 +207,9 @@ const donateRenderSites: ReadonlyArray<{
   {
     name: "home hero give anchor (HomeHero)",
     source: "../src/components/HomeHero.astro",
-    landmarks: [{ name: "fallback donation anchor", binding: /class="btn btn--ghost"\s+href=\{giveHref\}/g, occurrences: 1 }],
+    landmarks: [
+      { name: "fallback donation anchor", binding: /class="btn btn--ghost"\s+href=\{giveHref\}/g, occurrences: 1 },
+    ],
   },
   {
     name: "donation-page primary action buttons (PublicSubpage)",
@@ -353,7 +340,8 @@ const donateRenderSites: ReadonlyArray<{
       },
       {
         name: "card anchor",
-        binding: /<a href="\$\{escapeHtml\(href\)\}"\$\{newTab \? EXTERNAL_LINK_ATTRIBUTES : ""\}>\$\{title\}\$\{newTab \? EXTERNAL_LINK_NOTICE : ""\}<\/a>/g,
+        binding:
+          /<a href="\$\{escapeHtml\(href\)\}"\$\{newTab \? EXTERNAL_LINK_ATTRIBUTES : ""\}>\$\{title\}\$\{newTab \? EXTERNAL_LINK_NOTICE : ""\}<\/a>/g,
         occurrences: 1,
       },
     ],
@@ -421,19 +409,12 @@ const donateRenderSites: ReadonlyArray<{
 const donatePageActionSlots = Object.values(launchFallbackPages)
   .flatMap((page) => [
     ...(page.primaryAction.href === donateUrl ? [`${page.slug}:primary`] : []),
-    ...(page.secondaryAction?.href === donateUrl
-      ? [`${page.slug}:secondary`]
-      : []),
+    ...(page.secondaryAction?.href === donateUrl ? [`${page.slug}:secondary`] : []),
   ])
   .sort();
 
 /** The donate action slots known when this guard was written, sorted for a stable compare. */
-const expectedDonatePageActionSlots = [
-  "donate:primary",
-  "give:primary",
-  "passport:primary",
-  "support:primary",
-];
+const expectedDonatePageActionSlots = ["donate:primary", "give:primary", "passport:primary", "support:primary"];
 
 /**
  * Conservative source inventory: any new static reference to the configured
@@ -442,16 +423,15 @@ const expectedDonatePageActionSlots = [
  * a new render source from bypassing the worklist merely because it lives in a
  * file the hand-written landmark list did not know about.
  */
-const expectedDonateUrlIdentifierReferences: Readonly<Record<string, number>> =
-  {
-    "components/CinematicHomePage.astro": 2,
-    "components/PublicSubpage.astro": 3,
-    "shared/launch-fallback.ts": 6,
-    "shared/site-navigation.ts": 2,
-    "layouts/PublicSiteLayout.astro": 2,
-    "lib/analytics-consent.ts": 2,
-    "lib/donate-degradation.ts": 1,
-  };
+const expectedDonateUrlIdentifierReferences: Readonly<Record<string, number>> = {
+  "components/CinematicHomePage.astro": 2,
+  "components/PublicSubpage.astro": 3,
+  "shared/launch-fallback.ts": 6,
+  "shared/site-navigation.ts": 2,
+  "layouts/PublicSiteLayout.astro": 2,
+  "lib/analytics-consent.ts": 2,
+  "lib/donate-degradation.ts": 1,
+};
 
 const expectedLiteralDonationReferences: Readonly<Record<string, number>> = {
   "content/pages/faq.md": 1,
@@ -510,16 +490,15 @@ const expectedCmsSafeHrefReferences: Readonly<Record<string, number>> = {
   "site-navigation.ts": 1,
 };
 
-const expectedCmsRichTextRendererReferences: Readonly<Record<string, number>> =
-  {
-    "cms-service-page.ts": 5,
-    "content-model.ts": 1,
-    "content-render.ts": 4,
-    "home-newsletter-source.ts": 1,
-    "home-section-render.ts": 1,
-    "live-blog-follow-ups-render.ts": 1,
-    "live-blog-render.ts": 1,
-  };
+const expectedCmsRichTextRendererReferences: Readonly<Record<string, number>> = {
+  "cms-service-page.ts": 5,
+  "content-model.ts": 1,
+  "content-render.ts": 4,
+  "home-newsletter-source.ts": 1,
+  "home-section-render.ts": 1,
+  "live-blog-follow-ups-render.ts": 1,
+  "live-blog-render.ts": 1,
+};
 
 const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "bio-render.ts": 1,
@@ -589,10 +568,12 @@ const donationRichText: RichTextDoc = {
   ],
 };
 
-const renderCmsBlock = (type: string, data: Record<string, unknown>, options: Parameters<typeof renderBlock>[1] = {}) => {
-  const parsed = parseBlocks([
-    { id: "donate-worklist", type, order: 0, visible: true, data },
-  ]);
+const renderCmsBlock = (
+  type: string,
+  data: Record<string, unknown>,
+  options: Parameters<typeof renderBlock>[1] = {},
+) => {
+  const parsed = parseBlocks([{ id: "donate-worklist", type, order: 0, visible: true, data }]);
   if (!parsed.ok) {
     throw new Error(`Invalid donate worklist fixture: ${parsed.error}`);
   }
@@ -603,28 +584,34 @@ const donationHeroCard = { id: "donate", title: "Donate", summary: "", href: don
 const ordinaryHeroCard = { id: "story", title: "A story", summary: "", href: "/about/" };
 const donationGridSettings = { title: "Support", moreLabel: "Donate", presentation: "grid", columns: 3 } as const;
 const donationFigure = {
-  datasetId: "jobs-rate", version: { mode: "pinned", releaseId: "september-2026" }, display: "expanded",
+  datasetId: "jobs-rate",
+  version: { mode: "pinned", releaseId: "september-2026" },
+  display: "expanded",
 };
 const donationFigureOptions = {
-  resolveDataFigure: () => ({ ...figureProjection, release: { ...figureProjection.release,
-    source: { ...figureProjection.release.source, url: donateUrl } } }),
+  resolveDataFigure: () => ({
+    ...figureProjection,
+    release: { ...figureProjection.release, source: { ...figureProjection.release.source, url: donateUrl } },
+  }),
 };
 
 const cmsDonationFixtures = [
   {
     name: "Homepage announcement first link",
-    render: () => renderHomepageAnnouncement({
-      message: "Support public media",
-      link: { label: "Donate", href: donateUrl },
-    }),
+    render: () =>
+      renderHomepageAnnouncement({
+        message: "Support public media",
+        link: { label: "Donate", href: donateUrl },
+      }),
   },
   {
     name: "Homepage announcement second link",
-    render: () => renderHomepageAnnouncement({
-      message: "Support public media",
-      link: { label: "About", href: "/about/" },
-      secondLink: { label: "Donate", href: donateUrl },
-    }),
+    render: () =>
+      renderHomepageAnnouncement({
+        message: "Support public media",
+        link: { label: "About", href: "/about/" },
+        secondLink: { label: "Donate", href: donateUrl },
+      }),
   },
   {
     name: "NJ Decides band call to action",
@@ -632,24 +619,67 @@ const cmsDonationFixtures = [
   },
   {
     name: "Home published Newsletter signup link",
-    render: () => renderHomeNewsletter({ ...createHomeNewsletterBlock("donation-newsletter"), data: {
-      newsletterIds: ["approved-donation-link"], actionLabel: "Sign up by email", selectionReceipt: homeNewsletterCatalogFixture.editorial.receipt,
-    } }, readHomeEditorialCatalog({ ...homeNewsletterCatalogFixture.editorial.catalog, services: { newsletters: createHomeNewsletterSnapshot([{
-      id: "approved-donation-link", kind: "newsletter", href: null, sourceVersion: 1,
-      newsletter: { card: { title: "Approved Newsletter boundary", signupUrl: donateUrl } },
-    }], homeNewsletterCatalogFixture.editorial.catalog.cutoffAt, homeNewsletterCatalogFixture.editorial.catalog.cutoffAt) } })),
+    render: () =>
+      renderHomeNewsletter(
+        {
+          ...createHomeNewsletterBlock("donation-newsletter"),
+          data: {
+            newsletterIds: ["approved-donation-link"],
+            actionLabel: "Sign up by email",
+            selectionReceipt: homeNewsletterCatalogFixture.editorial.receipt,
+          },
+        },
+        readHomeEditorialCatalog({
+          ...homeNewsletterCatalogFixture.editorial.catalog,
+          services: {
+            newsletters: createHomeNewsletterSnapshot(
+              [
+                {
+                  id: "approved-donation-link",
+                  kind: "newsletter",
+                  href: null,
+                  sourceVersion: 1,
+                  newsletter: { card: { title: "Approved Newsletter boundary", signupUrl: donateUrl } },
+                },
+              ],
+              homeNewsletterCatalogFixture.editorial.catalog.cutoffAt,
+              homeNewsletterCatalogFixture.editorial.catalog.cutoffAt,
+            ),
+          },
+        }),
+      ),
   },
   {
     name: "Live blog entry rich text",
-    render: () => renderLiveBlog({ ...LIVE_BLOG_SPECIMEN, updates: [{ ...LIVE_BLOG_SPECIMEN.updates[0], body: donationRichText }] },
-      { id: "donation-live-blog", asOf: LIVE_BLOG_SPECIMEN.updatedAt }),
+    render: () =>
+      renderLiveBlog(
+        { ...LIVE_BLOG_SPECIMEN, updates: [{ ...LIVE_BLOG_SPECIMEN.updates[0], body: donationRichText }] },
+        { id: "donation-live-blog", asOf: LIVE_BLOG_SPECIMEN.updatedAt },
+      ),
   },
   {
     name: "Live blog follow-up rich text",
-    render: () => renderLiveBlog({ ...LIVE_BLOG_SPECIMEN, updates: [{ ...LIVE_BLOG_SPECIMEN.updates[0], followUps: [{
-      id: "donation-follow-up", body: donationRichText, credits: LIVE_BLOG_SPECIMEN.updates[0].credits,
-      publishedAt: LIVE_BLOG_SPECIMEN.updates[0].publishedAt, updatedAt: LIVE_BLOG_SPECIMEN.updates[0].updatedAt,
-    }] }] }, { id: "donation-live-blog-follow-up", asOf: LIVE_BLOG_SPECIMEN.updatedAt }),
+    render: () =>
+      renderLiveBlog(
+        {
+          ...LIVE_BLOG_SPECIMEN,
+          updates: [
+            {
+              ...LIVE_BLOG_SPECIMEN.updates[0],
+              followUps: [
+                {
+                  id: "donation-follow-up",
+                  body: donationRichText,
+                  credits: LIVE_BLOG_SPECIMEN.updates[0].credits,
+                  publishedAt: LIVE_BLOG_SPECIMEN.updates[0].publishedAt,
+                  updatedAt: LIVE_BLOG_SPECIMEN.updates[0].updatedAt,
+                },
+              ],
+            },
+          ],
+        },
+        { id: "donation-live-blog-follow-up", asOf: LIVE_BLOG_SPECIMEN.updatedAt },
+      ),
   },
   {
     name: "Post lead or entry linked-video player",
@@ -657,10 +687,23 @@ const cmsDonationFixtures = [
   },
   {
     name: "Live blog entry linked-video attachment",
-    render: () => renderLiveBlog({ ...LIVE_BLOG_SPECIMEN, updates: [{ ...LIVE_BLOG_SPECIMEN.updates[0],
-      media: { kind: "linked-video", data: { url: donateUrl, title: "Donate" } } }] },
-    { id: "donation-live-blog-media", asOf: LIVE_BLOG_SPECIMEN.updatedAt,
-      renderMedia: media => media.kind === "image" ? "" : renderPostMediaPlayer(media) }),
+    render: () =>
+      renderLiveBlog(
+        {
+          ...LIVE_BLOG_SPECIMEN,
+          updates: [
+            {
+              ...LIVE_BLOG_SPECIMEN.updates[0],
+              media: { kind: "linked-video", data: { url: donateUrl, title: "Donate" } },
+            },
+          ],
+        },
+        {
+          id: "donation-live-blog-media",
+          asOf: LIVE_BLOG_SPECIMEN.updatedAt,
+          renderMedia: (media) => (media.kind === "image" ? "" : renderPostMediaPlayer(media)),
+        },
+      ),
   },
   {
     name: "Home Passport source rich text",
@@ -676,11 +719,21 @@ const cmsDonationFixtures = [
   },
   {
     name: "Home editorial overflow link",
-    render: () => renderHomeEditorialHero([ordinaryHeroCard, { ...ordinaryHeroCard, id: "second" }, donationHeroCard], { supportingCount: 1 }),
+    render: () =>
+      renderHomeEditorialHero([ordinaryHeroCard, { ...ordinaryHeroCard, id: "second" }, donationHeroCard], {
+        supportingCount: 1,
+      }),
   },
   {
     name: "Home program grid card link",
-    render: () => renderHomeProgramRail("featured", [{ title: "Donate", description: "", href: donateUrl, index: 0 }], "/watch/", true, donationGridSettings),
+    render: () =>
+      renderHomeProgramRail(
+        "featured",
+        [{ title: "Donate", description: "", href: donateUrl, index: 0 }],
+        "/watch/",
+        true,
+        donationGridSettings,
+      ),
   },
   {
     name: "Home program grid heading link",
@@ -688,47 +741,103 @@ const cmsDonationFixtures = [
   },
   {
     name: "Home news grid card link",
-    render: () => renderHomeNewsRail([{ title: "Donate", href: donateUrl, category: "", image: "/news.webp" }], donationGridSettings),
+    render: () =>
+      renderHomeNewsRail(
+        [{ title: "Donate", href: donateUrl, category: "", image: "/news.webp" }],
+        donationGridSettings,
+      ),
   },
   {
     name: "PDF notice asset link",
     blockType: "document_list",
-    render: () => renderCmsBlock("document_list", {
-      documents: [{ itemId: "notice", assetId: "notice-pdf", title: "Donate", addedAt: "2026-10-07T12:00:00.000Z" }],
-    }, { resolveAsset: () => ({ url: donateUrl, mimeType: "application/pdf" }) }),
+    render: () =>
+      renderCmsBlock(
+        "document_list",
+        {
+          documents: [
+            { itemId: "notice", assetId: "notice-pdf", title: "Donate", addedAt: "2026-10-07T12:00:00.000Z" },
+          ],
+        },
+        { resolveAsset: () => ({ url: donateUrl, mimeType: "application/pdf" }) },
+      ),
   },
   {
     name: "bio card source link",
     blockType: "bio_card",
-    render: () => renderCmsBlock("bio_card", {
-      profileId: "example-person", kind: "person", name: "Example Person", role: "State senator",
-      summary: "Previously served on the local council.", sourceUrl: donateUrl,
-      sourceLabel: "Source", asOf: "2026-10-03",
-    }, { allowBios: true }),
+    render: () =>
+      renderCmsBlock(
+        "bio_card",
+        {
+          profileId: "example-person",
+          kind: "person",
+          name: "Example Person",
+          role: "State senator",
+          summary: "Previously served on the local council.",
+          sourceUrl: donateUrl,
+          sourceLabel: "Source",
+          asOf: "2026-10-03",
+        },
+        { allowBios: true },
+      ),
   },
   {
     name: "sponsor strip website link",
     blockType: "sponsor_strip",
-    render: () => renderCmsBlock("sponsor_strip", { sponsorIds: ["donate-sponsor"], layout: "row" }, {
-      sponsors: [{ sponsorId: "donate-sponsor", name: "Donate", href: donateUrl, logoUrl: null, logoAlt: "", logoDecorative: false }],
-    }),
+    render: () =>
+      renderCmsBlock(
+        "sponsor_strip",
+        { sponsorIds: ["donate-sponsor"], layout: "row" },
+        {
+          sponsors: [
+            {
+              sponsorId: "donate-sponsor",
+              name: "Donate",
+              href: donateUrl,
+              logoUrl: null,
+              logoAlt: "",
+              logoDecorative: false,
+            },
+          ],
+        },
+      ),
   },
   {
     name: "newsletter provider signup link",
     blockType: "newsletter_signup",
-    render: () => renderCmsBlock("newsletter_signup", { newsletterIds: ["donate-newsletter"] }, {
-      resolveNewsletter: () => ({ title: "Donate", signupUrl: donateUrl }),
-    }),
+    render: () =>
+      renderCmsBlock(
+        "newsletter_signup",
+        { newsletterIds: ["donate-newsletter"] },
+        {
+          resolveNewsletter: () => ({ title: "Donate", signupUrl: donateUrl }),
+        },
+      ),
   },
-  ...["give", "about"].flatMap(pageId => {
+  ...["give", "about"].flatMap((pageId) => {
     const seed = pageCompositionSeed(pageId as "give" | "about")!;
-    const blocks = seed.blocks.map(block => block.type === "cta_row"
-      ? { ...block, data: { ...block.data, ctas: block.data.ctas.map(cta => ({ ...cta, href: donateUrl })) } }
-      : block.type === "card_grid"
-        ? { ...block, data: { ...block.data, cards: block.data.cards.map(card => ({ ...card, href: donateUrl, body: donationRichText })) } }
-        : block.type === "prose" ? { ...block, data: { content: donationRichText } } : block);
+    const blocks = seed.blocks.map((block) =>
+      block.type === "cta_row"
+        ? { ...block, data: { ...block.data, ctas: block.data.ctas.map((cta) => ({ ...cta, href: donateUrl })) } }
+        : block.type === "card_grid"
+          ? {
+              ...block,
+              data: {
+                ...block.data,
+                cards: block.data.cards.map((card) => ({ ...card, href: donateUrl, body: donationRichText })),
+              },
+            }
+          : block.type === "prose"
+            ? { ...block, data: { content: donationRichText } }
+            : block,
+    );
     const frame = launchFallbackPages[pageId];
-    const service = projectCmsServicePage({ frame, title: frame.title, description: frame.description, blocks, assets: {} });
+    const service = projectCmsServicePage({
+      frame,
+      title: frame.title,
+      description: frame.description,
+      blocks,
+      assets: {},
+    });
     return [
       { name: `${pageId} shared service actions`, render: () => renderServiceActions(service) },
       ...(pageId === "give" ? [{ name: "give shared service cards", render: () => renderServiceCards(service) }] : []),
@@ -738,7 +847,8 @@ const cmsDonationFixtures = [
   }),
   {
     name: "Home program card link",
-    render: () => renderHomeProgramRail("featured", [{ title: "Donate", description: "", href: donateUrl, index: 0 }], "/watch/"),
+    render: () =>
+      renderHomeProgramRail("featured", [{ title: "Donate", description: "", href: donateUrl, index: 0 }], "/watch/"),
   },
   {
     name: "Home rail heading and final action links",
@@ -784,10 +894,14 @@ const cmsDonationFixtures = [
   {
     name: "Post support appeal button link",
     blockType: "support_appeal",
-    render: () => renderCmsBlock("support_appeal", {
-      heading: "Support NJ PBS", copy: "Independent local reporting.",
-      buttonLabel: "Donate", href: donateUrl, style: "blue",
-    }),
+    render: () =>
+      renderCmsBlock("support_appeal", {
+        heading: "Support NJ PBS",
+        copy: "Independent local reporting.",
+        buttonLabel: "Donate",
+        href: donateUrl,
+        style: "blue",
+      }),
   },
   {
     name: "card title link",
@@ -875,23 +989,28 @@ const cmsDonationFixtures = [
   {
     name: "scroll story figure source link",
     blockType: "scroll_story",
-    render: () => renderCmsBlock("scroll_story", { steps: [
-      { text: "The source adds context.", assetId: "", alt: "", caption: "", figure: donationFigure },
-    ] }, donationFigureOptions),
+    render: () =>
+      renderCmsBlock(
+        "scroll_story",
+        { steps: [{ text: "The source adds context.", assetId: "", alt: "", caption: "", figure: donationFigure }] },
+        donationFigureOptions,
+      ),
   },
   {
     name: "election results source link",
     blockType: "election_results",
-    render: () => renderCmsBlock("election_results", {
-      races: [electionRace({ sourceUrl: donateUrl })],
-    }),
+    render: () =>
+      renderCmsBlock("election_results", {
+        races: [electionRace({ sourceUrl: donateUrl })],
+      }),
   },
   {
     name: "election results AP call credit link",
     blockType: "election_results",
-    render: () => renderCmsBlock("election_results", {
-      races: [electionRace({ status: "called", sourceKind: "ap", calledCandidateId: "ellis", apCallUrl: donateUrl })],
-    }),
+    render: () =>
+      renderCmsBlock("election_results", {
+        races: [electionRace({ status: "called", sourceKind: "ap", calledCandidateId: "ellis", apCallUrl: donateUrl })],
+      }),
   },
   {
     name: "coverage article link",
@@ -914,15 +1033,13 @@ const cmsDonationFixtures = [
 ] as const;
 
 const discoverCmsLinkCapableBlockTypes = () => {
-  const source = readSource(
-    "../../packages/content-core/src/content-render.ts",
-  );
-  const cases = source.matchAll(
-    /    case "([^"]+)":([\s\S]*?)(?=\n    case "|\n  }\n})/g,
-  );
+  const source = readSource("../../packages/content-core/src/content-render.ts");
+  const cases = source.matchAll(/    case "([^"]+)":([\s\S]*?)(?=\n    case "|\n  }\n})/g);
   return [...cases]
     .filter(([, , body]) =>
-      /\bsafeHref\s*\(|\brenderImageFigure\s*\([^;]*,\s*block\.data\)|\brenderRichText\s*\(|\brenderCustomShelf\s*\(|\brenderDataTable\s*\(|\brenderDataFigure\s*\(|\brenderElectionResults\s*\(|\brenderBioCard\s*\(|\brenderCoverageList\s*\(|\brenderLinkCard\s*\(|<a(?:\s|>)/.test(body),
+      /\bsafeHref\s*\(|\brenderImageFigure\s*\([^;]*,\s*block\.data\)|\brenderRichText\s*\(|\brenderCustomShelf\s*\(|\brenderDataTable\s*\(|\brenderDataFigure\s*\(|\brenderElectionResults\s*\(|\brenderBioCard\s*\(|\brenderCoverageList\s*\(|\brenderLinkCard\s*\(|<a(?:\s|>)/.test(
+        body,
+      ),
     )
     .map(([, type]) => type)
     .sort();
@@ -946,15 +1063,11 @@ describe("public donation render coverage", () => {
 
   it("discovers every static donation-target reference under site/src", () => {
     const files = discoverSiteSourceFiles();
-    expect(inventoryReferences(files, /\bdonateUrl\b/g)).toEqual(
-      expectedDonateUrlIdentifierReferences,
+    expect(inventoryReferences(files, /\bdonateUrl\b/g)).toEqual(expectedDonateUrlIdentifierReferences);
+    expect(inventoryReferences(files, /https:\/\/www\.pbs\.org\/donation\//g)).toEqual(
+      expectedLiteralDonationReferences,
     );
-    expect(
-      inventoryReferences(files, /https:\/\/www\.pbs\.org\/donation\//g),
-    ).toEqual(expectedLiteralDonationReferences);
-    expect(inventoryDonationCarriers(files)).toEqual(
-      expectedDonationCarrierReferences,
-    );
+    expect(inventoryDonationCarriers(files)).toEqual(expectedDonationCarrierReferences);
   });
 
   it("detects added render sinks that reuse every derived donation carrier", () => {
@@ -1043,9 +1156,7 @@ describe("public donation render coverage", () => {
 
     for (const mutation of mutations) {
       const widened = files.map((file) =>
-        file.path === mutation.path
-          ? { ...file, source: `${file.source}\n${mutation.sink}\n` }
-          : file,
+        file.path === mutation.path ? { ...file, source: `${file.source}\n${mutation.sink}\n` } : file,
       );
       expect(
         inventoryDonationCarriers(widened),
@@ -1060,20 +1171,15 @@ describe("public donation render coverage", () => {
     // sanitizer and the shared rich-text entry points, plus every raw anchor
     // emitter. A new link-capable block must join this executable worklist.
     const files = discoverContentCoreSourceFiles();
-    expect(inventoryReferences(files, /\bsafeHref\s*\(/g)).toEqual(
-      expectedCmsSafeHrefReferences,
-    );
-    expect(inventoryReferences(files, /\brenderRichText\s*\(/g)).toEqual(
-      expectedCmsRichTextRendererReferences,
-    );
-    expect(inventoryReferences(files, /<a(?:\s|>)/g)).toEqual(
-      expectedCmsAnchorEmitters,
-    );
+    expect(inventoryReferences(files, /\bsafeHref\s*\(/g)).toEqual(expectedCmsSafeHrefReferences);
+    expect(inventoryReferences(files, /\brenderRichText\s*\(/g)).toEqual(expectedCmsRichTextRendererReferences);
+    expect(inventoryReferences(files, /<a(?:\s|>)/g)).toEqual(expectedCmsAnchorEmitters);
   });
 
   it("routes every rendered CMS donation link to station help during a full PBS lapse", async () => {
-    const sections = cmsDonationFixtures.map((fixture, index) =>
-      `<section id="donation-fixture-${index}">${fixture.render()}</section>`).join("");
+    const sections = cmsDonationFixtures
+      .map((fixture, index) => `<section id="donation-fixture-${index}">${fixture.render()}</section>`)
+      .join("");
     const html = `<!doctype html><html><body><header><a href="${donateUrl}">Donate</a></header><main id="main">${sections}</main></body></html>`;
     const output = await renderDonationDocument(html, { kind: "outage", status: "forbidden" });
     const parse = (source: string) => new DOMParser().parseFromString(source, "text/html");
@@ -1087,12 +1193,12 @@ describe("public donation render coverage", () => {
 
     for (const [index, fixture] of cmsDonationFixtures.entries()) {
       const selector = `#donation-fixture-${index} a`;
-      const hrefs = Array.from(before.querySelectorAll(selector), link => link.getAttribute("href"));
+      const hrefs = Array.from(before.querySelectorAll(selector), (link) => link.getAttribute("href"));
       expect(hrefs, `${fixture.name}: fixture must contain a donation anchor`).toContain(donateUrl);
       expect(
-        Array.from(after.querySelectorAll(selector), link => link.getAttribute("href")),
+        Array.from(after.querySelectorAll(selector), (link) => link.getAttribute("href")),
         fixture.name,
-      ).toEqual(hrefs.map(href => href === donateUrl ? "/contact/" : href));
+      ).toEqual(hrefs.map((href) => (href === donateUrl ? "/contact/" : href)));
     }
     expect(SURFACES_WITH_FALLBACK).toContain("donateTransaction");
   });
@@ -1128,12 +1234,12 @@ describe("public donation render coverage", () => {
     const text = `<a href="${donateUrl}">Donate</a>`;
     const data = { ...COUNTY_COMPARISON_DEFAULTS, heading: text, intro: text, source: text };
     const html = renderCmsBlock("county_comparison", data);
-    const links = [...html.matchAll(/<a href="([^"]+)"/g)].map(match => match[1]);
+    const links = [...html.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
     // 21 native county-row links, six official election PDFs and one GIS source.
     expect(links).toHaveLength(28);
-    const fragments = links.filter(href => href.startsWith("#county-donate-worklist-senate-"));
+    const fragments = links.filter((href) => href.startsWith("#county-donate-worklist-senate-"));
     expect(fragments).toHaveLength(21);
-    const sources = links.filter(href => !href.startsWith("#"));
+    const sources = links.filter((href) => !href.startsWith("#"));
     expect(sources).toHaveLength(7);
     for (const href of sources) {
       const url = new URL(href);
@@ -1143,8 +1249,17 @@ describe("public donation render coverage", () => {
     expect(links).not.toContain(donateUrl);
     expect(html).toContain("&lt;a href=");
     for (const field of ["href", "url", "sourceHref"]) {
-      expect(parseBlocks([{ id: "county-boundary", type: "county_comparison", order: 0, visible: true,
-        data: { ...data, [field]: donateUrl } }]).ok).toBe(false);
+      expect(
+        parseBlocks([
+          {
+            id: "county-boundary",
+            type: "county_comparison",
+            order: 0,
+            visible: true,
+            data: { ...data, [field]: donateUrl },
+          },
+        ]).ok,
+      ).toBe(false);
     }
   });
 
@@ -1154,21 +1269,29 @@ describe("public donation render coverage", () => {
     const parsed = parseBlocks([block]);
     expect(parsed.ok).toBe(true);
     const html = renderBlock(block);
-    const links = [...html.matchAll(/<a href="([^"]+)"/g)].map(match => match[1]);
+    const links = [...html.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
     // Six election/turnout headings, one map link, three links in the footer and
     // eleven county corrections in the script-free table.
     expect(links).toHaveLength(21);
-    expect(links.filter(href => new URL(href).hostname === "www.nj.gov")).toEqual(
-      [...[2016, 2020, 2024].map(year => `https://www.nj.gov/state/elections/election-information-${year}.shtml#general`),
-        "https://www.nj.gov/state/elections/election-information-results.shtml",
-        "https://www.nj.gov/state/elections/election-information-ballots-cast.shtml"],
-    );
+    expect(links.filter((href) => new URL(href).hostname === "www.nj.gov")).toEqual([
+      ...[2016, 2020, 2024].map(
+        (year) => `https://www.nj.gov/state/elections/election-information-${year}.shtml#general`,
+      ),
+      "https://www.nj.gov/state/elections/election-information-results.shtml",
+      "https://www.nj.gov/state/elections/election-information-ballots-cast.shtml",
+    ]);
     for (const href of links) {
       const url = new URL(href);
       expect(url.protocol).toBe("https:");
       expect([
-        "datawrapper.dwcdn.net", "maps.nj.gov", "www.njspotlightnews.org", "www.nj.gov",
-        "www.atlanticcountyclerk.org", "www.burlingtoncountynj.gov", "www.camdencounty.com", "www.morriscountyclerk.org",
+        "datawrapper.dwcdn.net",
+        "maps.nj.gov",
+        "www.njspotlightnews.org",
+        "www.nj.gov",
+        "www.atlanticcountyclerk.org",
+        "www.burlingtoncountynj.gov",
+        "www.camdencounty.com",
+        "www.morriscountyclerk.org",
       ]).toContain(url.hostname);
     }
     expect(links).not.toContain(donateUrl);
@@ -1177,25 +1300,35 @@ describe("public donation render coverage", () => {
 
   it("exempts Newscast only while poster, Watch, recovery and Past/Live retain their closed destinations", () => {
     const cutoffAt = homeNewsletterCatalogFixture.editorial.catalog.cutoffAt;
-    const newscast = adaptLatestHomeNewscast({ status: "ready", source: "pbs_media_manager", requestUrl: HOME_NEWSCAST_ASSETS_URL,
-      checkedAt: cutoffAt, complete: true, response: newscastProvider }, cutoffAt);
-    const catalog = readHomeEditorialCatalog({ ...homeNewsletterCatalogFixture.editorial.catalog,
-      services: { newsletters: { status: "error" }, newscast } });
+    const newscast = adaptLatestHomeNewscast(
+      {
+        status: "ready",
+        source: "pbs_media_manager",
+        requestUrl: HOME_NEWSCAST_ASSETS_URL,
+        checkedAt: cutoffAt,
+        complete: true,
+        response: newscastProvider,
+      },
+      cutoffAt,
+    );
+    const catalog = readHomeEditorialCatalog({
+      ...homeNewsletterCatalogFixture.editorial.catalog,
+      services: { newsletters: { status: "error" }, newscast },
+    });
     const block = createHomeNewscastBlock("newscast-boundary");
     const html = renderHomeNewscast(block, catalog);
     expect(html.match(/<a(?:\s|>)/g)).toHaveLength(5);
     expect(html).not.toContain(donateUrl);
-    const invalid = { ...catalog, services: { ...catalog.services!, newscast: { ...newscast, episode: { ...newscast.episode!, href: donateUrl } } } };
+    const invalid = {
+      ...catalog,
+      services: { ...catalog.services!, newscast: { ...newscast, episode: { ...newscast.episode!, href: donateUrl } } },
+    };
     expect(() => renderHomeNewscast(block, invalid)).toThrow(/newscast source is invalid/);
     expect(() => renderHomeNewscast(block, invalid, { complete: false })).toThrow(/newscast source is invalid/);
   });
   it("has a dynamic donation fixture for every link-capable CMS block type", () => {
     const fixtureBlockTypes = [
-      ...new Set(
-        cmsDonationFixtures.flatMap((fixture) =>
-          "blockType" in fixture ? [fixture.blockType] : [],
-        ),
-      ),
+      ...new Set(cmsDonationFixtures.flatMap((fixture) => ("blockType" in fixture ? [fixture.blockType] : []))),
     ].sort();
 
     expect(fixtureBlockTypes).toEqual(discoverCmsLinkCapableBlockTypes());
@@ -1207,15 +1340,9 @@ describe("public donation render coverage", () => {
     expect(donatePageActionSlots).toEqual(expectedDonatePageActionSlots);
     for (const slot of donatePageActionSlots) {
       const [slug, kind] = slot.split(":");
-      const page = Object.values(launchFallbackPages).find(
-        (candidate) => candidate.slug === slug,
-      );
-      const action =
-        kind === "secondary" ? page?.secondaryAction : page?.primaryAction;
-      expect(
-        action?.external,
-        `${slot}: donate action is not an external link`,
-      ).toBe(true);
+      const page = Object.values(launchFallbackPages).find((candidate) => candidate.slug === slug);
+      const action = kind === "secondary" ? page?.secondaryAction : page?.primaryAction;
+      expect(action?.external, `${slot}: donate action is not an external link`).toBe(true);
     }
   });
 
@@ -1223,12 +1350,8 @@ describe("public donation render coverage", () => {
     // Mutation-check the exact-count guard: wiring only one of PublicSubpage's
     // two primary-action anchors must not let the worklist stay green.
     const source = readSource("../src/components/PublicSubpage.astro");
-    const partiallyWired = source.replace(
-      "href={page.primaryAction.href}",
-      "href={resolvedPrimaryAction.href}",
-    );
-    const remaining =
-      partiallyWired.match(/href=\{page\.primaryAction\.href\}/g)?.length ?? 0;
+    const partiallyWired = source.replace("href={page.primaryAction.href}", "href={resolvedPrimaryAction.href}");
+    const remaining = partiallyWired.match(/href=\{page\.primaryAction\.href\}/g)?.length ?? 0;
     expect(remaining).toBe(1);
     expect(remaining).not.toBe(2);
   });
