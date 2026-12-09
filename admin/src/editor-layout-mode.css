@@ -56,23 +56,15 @@
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
-.editor-bento[data-layout-mode="customize"]
-  .editor-bento-card:focus-within
-  .editor-bento-grip,
-.editor-bento[data-layout-mode="customize"]
-  .editor-bento-card:focus-within
-  .editor-bento-card-controls {
+.editor-bento[data-layout-mode="customize"] .editor-bento-card:focus-within .editor-bento-grip,
+.editor-bento[data-layout-mode="customize"] .editor-bento-card:focus-within .editor-bento-card-controls {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (hover: hover) {
-  .editor-bento[data-layout-mode="customize"]
-    .editor-bento-card:hover
-    .editor-bento-grip,
-  .editor-bento[data-layout-mode="customize"]
-    .editor-bento-card:hover
-    .editor-bento-card-controls {
+  .editor-bento[data-layout-mode="customize"] .editor-bento-card:hover .editor-bento-grip,
+  .editor-bento[data-layout-mode="customize"] .editor-bento-card:hover .editor-bento-card-controls {
     opacity: 1;
     pointer-events: auto;
   }

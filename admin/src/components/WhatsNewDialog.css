@@ -10,7 +10,9 @@ button.whats-new-launch:not(.ui-menu-item) {
   padding-inline: var(--space-2);
 }
 
-.whats-new-launch .icon { flex: 0 0 auto; }
+.whats-new-launch .icon {
+  flex: 0 0 auto;
+}
 
 /* The unread dot is decorative; the accessible name says "unread updates". */
 .whats-new-launch[data-unread]::after {
@@ -49,7 +51,9 @@ button.whats-new-launch:not(.ui-menu-item) {
   scrollbar-color: var(--color-border-strong) transparent;
 }
 
-.whats-new-dialog::backdrop { background: var(--color-scrim); }
+.whats-new-dialog::backdrop {
+  background: var(--color-scrim);
+}
 
 .whats-new-panel {
   display: grid;
@@ -84,4 +88,6 @@ button.whats-new-launch:not(.ui-menu-item) {
   font-size: var(--font-size-xl);
 }
 
-.whats-new-archive-link { justify-self: start; }
+.whats-new-archive-link {
+  justify-self: start;
+}

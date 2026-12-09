@@ -189,19 +189,34 @@
 
 .media-collection-card[data-color="blue"]::before,
 .media-collection-color-swatch[data-color="blue"],
-.media-collection-folder-mark[data-color="blue"] { background: #d7e4f7; color: #1d4e89; }
+.media-collection-folder-mark[data-color="blue"] {
+  background: #d7e4f7;
+  color: #1d4e89;
+}
 .media-collection-card[data-color="green"]::before,
 .media-collection-color-swatch[data-color="green"],
-.media-collection-folder-mark[data-color="green"] { background: #d7f0df; color: #1d6b3a; }
+.media-collection-folder-mark[data-color="green"] {
+  background: #d7f0df;
+  color: #1d6b3a;
+}
 .media-collection-card[data-color="gold"]::before,
 .media-collection-color-swatch[data-color="gold"],
-.media-collection-folder-mark[data-color="gold"] { background: #f8e7c2; color: #7a5410; }
+.media-collection-folder-mark[data-color="gold"] {
+  background: #f8e7c2;
+  color: #7a5410;
+}
 .media-collection-card[data-color="red"]::before,
 .media-collection-color-swatch[data-color="red"],
-.media-collection-folder-mark[data-color="red"] { background: #f8d7d7; color: #8a2424; }
+.media-collection-folder-mark[data-color="red"] {
+  background: #f8d7d7;
+  color: #8a2424;
+}
 .media-collection-card[data-color="purple"]::before,
 .media-collection-color-swatch[data-color="purple"],
-.media-collection-folder-mark[data-color="purple"] { background: #e4d8f5; color: #5b2d86; }
+.media-collection-folder-mark[data-color="purple"] {
+  background: #e4d8f5;
+  color: #5b2d86;
+}
 
 .media-collection-colors {
   min-width: 0;

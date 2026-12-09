@@ -82,7 +82,8 @@
   --media-card-pad: 10px;
 }
 
-:is(:root[data-cms-theme="editorial"][data-density="compact"], .app-shell[data-density="compact"]) :is(.media-library, .favorite-media-library, .media-collection-items-shell):not([data-density]),
+:is(:root[data-cms-theme="editorial"][data-density="compact"], .app-shell[data-density="compact"])
+  :is(.media-library, .favorite-media-library, .media-collection-items-shell):not([data-density]),
 :is(.media-library, .favorite-media-library, .media-collection-items-shell)[data-density="compact"] {
   --studio-control-height: var(--cms-control-height);
   --studio-icon-control: var(--cms-control-height);
@@ -97,7 +98,8 @@
   --media-card-pad: var(--cms-space-2);
 }
 
-:is(:root[data-cms-theme="editorial"][data-density="loose"], .app-shell[data-density="loose"]) :is(.media-library, .favorite-media-library, .media-collection-items-shell):not([data-density]),
+:is(:root[data-cms-theme="editorial"][data-density="loose"], .app-shell[data-density="loose"])
+  :is(.media-library, .favorite-media-library, .media-collection-items-shell):not([data-density]),
 :is(.media-library, .favorite-media-library, .media-collection-items-shell)[data-density="loose"] {
   --studio-control-height: 3rem;
   --studio-icon-control: 3rem;
@@ -115,11 +117,10 @@
 /* The media routes use the compact context header (styles.css .workspace-header-context): one
    control row, the shared block padding and its border, not the full 4.5rem header. The sticky
    toolbar, the inspector and the scroll margins below measure from that header. */
-.workspace-shell:has(> .workspace-header-context, > .workspace-chrome > .workspace-header-context) :is(.media-library, .voiceover-library, .source-media-library) {
+.workspace-shell:has(> .workspace-header-context, > .workspace-chrome > .workspace-header-context)
+  :is(.media-library, .voiceover-library, .source-media-library) {
   --workspace-header-height: calc(
-    var(--workspace-shell-control-height, var(--target-comfortable)) +
-    (2 * var(--space-2)) +
-    var(--border-width)
+    var(--workspace-shell-control-height, var(--target-comfortable)) + (2 * var(--space-2)) + var(--border-width)
   );
 }
 
@@ -127,7 +128,8 @@
    sticky top bar: one control row inside --space-4 padding (styles.css). The toolbar pins
    under that bar. */
 @media (max-width: 900px) {
-  .workspace-shell:has(> .workspace-header-context, > .workspace-chrome > .workspace-header-context) :is(.media-library, .voiceover-library, .source-media-library) {
+  .workspace-shell:has(> .workspace-header-context, > .workspace-chrome > .workspace-header-context)
+    :is(.media-library, .voiceover-library, .source-media-library) {
     --workspace-header-height: calc((2 * var(--space-4)) + var(--target-comfortable));
     /* The open menu grows down from that bar (z-index 10), so the toolbar and the selection
        bar stay beneath it here. */
@@ -285,7 +287,9 @@
    keep three columns instead of two oversized ones. */
 @media (min-width: 1201px) {
   @container media-library (min-width: 62.0625rem) {
-    .media-library:is([data-thumbnail="m"], [data-thumbnail="l"]) .media-library-layout:has(> .ui-inspector:not([hidden])) .media-grid {
+    .media-library:is([data-thumbnail="m"], [data-thumbnail="l"])
+      .media-library-layout:has(> .ui-inspector:not([hidden]))
+      .media-grid {
       --media-grid-thumb: 11rem;
     }
   }

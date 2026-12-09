@@ -1,3 +1,8 @@
 .media-preview-header-actions,
-.media-preview-header-slot { min-width: 0; width: 100%; }
-.media-preview-header-actions .ui-overflow-toolbar-center { justify-content: flex-end; }
+.media-preview-header-slot {
+  min-width: 0;
+  width: 100%;
+}
+.media-preview-header-actions .ui-overflow-toolbar-center {
+  justify-content: flex-end;
+}

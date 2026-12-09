@@ -20,7 +20,9 @@
   border-radius: var(--radius-control);
   background: var(--color-surface);
 }
-.service-canvas-page { overflow: hidden; }
+.service-canvas-page {
+  overflow: hidden;
+}
 .service-canvas-preview-header {
   display: flex;
   flex-wrap: wrap;
@@ -32,15 +34,32 @@
   color: var(--color-ink);
   font-size: var(--font-size-sm);
 }
-.service-canvas-preview-header > p { margin: 0; color: var(--color-text-muted); }
+.service-canvas-preview-header > p {
+  margin: 0;
+  color: var(--color-text-muted);
+}
 .service-canvas-parts {
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
 }
-.service-canvas-parts h3 { margin: 0; color: var(--color-ink); font-size: var(--font-size-lg); }
-.service-canvas-parts p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); }
-.service-canvas-parts ul { display: grid; gap: var(--space-2); padding: 0; margin: 0; list-style: none; }
+.service-canvas-parts h3 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-lg);
+}
+.service-canvas-parts p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+.service-canvas-parts ul {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
 .service-canvas-part.button {
   display: flex;
   align-items: center;
@@ -55,9 +74,19 @@
   text-align: start;
   white-space: normal;
 }
-.service-canvas-part > .icon { flex: none; }
-.service-canvas-part > span { display: grid; gap: var(--space-1); min-width: 0; }
-.service-canvas-part > span > span { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: 400; }
+.service-canvas-part > .icon {
+  flex: none;
+}
+.service-canvas-part > span {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.service-canvas-part > span > span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+}
 .service-canvas-part[aria-pressed="true"] {
   border-color: var(--color-brand);
   box-shadow: inset 0 0 0 1px var(--color-brand);
@@ -65,12 +94,20 @@
   color: var(--color-brand-strong);
 }
 @container (max-width: 44rem) {
-  .service-canvas-layout { grid-template-columns: minmax(0, 1fr); }
-  .service-canvas-parts { grid-row: 1; }
-  .service-canvas-parts ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .service-canvas-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .service-canvas-parts {
+    grid-row: 1;
+  }
+  .service-canvas-parts ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 @container (max-width: 28rem) {
-  .service-canvas-parts ul { grid-template-columns: minmax(0, 1fr); }
+  .service-canvas-parts ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .service-canvas-source {
   display: flex;
@@ -90,5 +127,9 @@
 }
 
 /* Fixed service content is visible in the public frame; its mounted host owns only the modal. */
-.service-canvas .content-row-fixed-editor .block-card { display: contents; }
-.service-canvas .content-row-fixed-editor .block-card > :not(dialog) { display: none; }
+.service-canvas .content-row-fixed-editor .block-card {
+  display: contents;
+}
+.service-canvas .content-row-fixed-editor .block-card > :not(dialog) {
+  display: none;
+}

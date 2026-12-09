@@ -29,4 +29,7 @@
   outline-offset: -2px;
 }
 
-.ui-inspector-resize-right { left: auto; right: -0.75rem; }
+.ui-inspector-resize-right {
+  left: auto;
+  right: -0.75rem;
+}

@@ -177,7 +177,9 @@
   transform: rotate(45deg);
 }
 
-.admin-guide-mobile-nav[open] summary::after { transform: rotate(225deg); }
+.admin-guide-mobile-nav[open] summary::after {
+  transform: rotate(225deg);
+}
 .admin-guide-mobile-nav summary:focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset);

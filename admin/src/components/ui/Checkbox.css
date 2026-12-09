@@ -12,9 +12,17 @@
   font-size: var(--cms-font-control);
   cursor: pointer;
 }
-.ui-checkbox[data-control-size="compact"] { --checkbox-target: var(--cms-control-compact-target); --checkbox-box: 16px; }
-.ui-checkbox[data-control-size="standard"] { --checkbox-target: var(--cms-control-standard-target); --checkbox-box: 16px; }
-.ui-checkbox[data-control-size="comfortable"] { --checkbox-target: var(--cms-control-comfortable-target); }
+.ui-checkbox[data-control-size="compact"] {
+  --checkbox-target: var(--cms-control-compact-target);
+  --checkbox-box: 16px;
+}
+.ui-checkbox[data-control-size="standard"] {
+  --checkbox-target: var(--cms-control-standard-target);
+  --checkbox-box: 16px;
+}
+.ui-checkbox[data-control-size="comfortable"] {
+  --checkbox-target: var(--cms-control-comfortable-target);
+}
 
 .ui-checkbox-input {
   position: absolute;
@@ -37,7 +45,8 @@
   border-radius: var(--cms-radius-control);
   background: var(--cms-surface);
   color: var(--cms-action-text);
-  transition: background-color var(--cms-motion-fast) var(--cms-ease),
+  transition:
+    background-color var(--cms-motion-fast) var(--cms-ease),
     border-color var(--cms-motion-fast) var(--cms-ease);
 }
 
@@ -51,7 +60,10 @@
   height: 1rem;
   stroke-width: 2.6;
 }
-.ui-checkbox:is([data-control-size="compact"], [data-control-size="standard"]) .ui-checkbox-box .icon { width: 12px; height: 12px; }
+.ui-checkbox:is([data-control-size="compact"], [data-control-size="standard"]) .ui-checkbox-box .icon {
+  width: 12px;
+  height: 12px;
+}
 
 .ui-checkbox-input:checked + .ui-checkbox-box,
 .ui-checkbox-input:indeterminate + .ui-checkbox-box {

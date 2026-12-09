@@ -104,6 +104,9 @@
 
 /* A focused result must stay physically clear even when the expanded tray is taller than
    the remaining viewport. Let the tray return to normal flow until focus leaves results. */
-:is(.media-results, .source-video-results):has(:focus):not(:has(.media-upload-tray-dock :focus)):not(:has(.media-selection-dock :focus)) .media-upload-tray-dock {
+:is(.media-results, .source-video-results):has(:focus):not(:has(.media-upload-tray-dock :focus)):not(
+    :has(.media-selection-dock :focus)
+  )
+  .media-upload-tray-dock {
   position: static;
 }

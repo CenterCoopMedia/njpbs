@@ -91,7 +91,7 @@ checks all four areas unless the same tree has valid full-CI proof. Independent
 review uses a different model provider from the author, with verified findings
 fixed before submission.
 
-Run `npm run format:admin` to format the Admin source in `admin/src`.
+Run `npm run format:admin` to format the TypeScript and CSS in `admin/src`. The formatter skips the generated design token stylesheet.
 Admin CI runs `npm run format:admin:check` against the same paths.
 Run `npm run format:cms-api` to format the CMS API Worker TypeScript in `cms-api`, except generated `.d.ts` files.
 Firebase CI runs `npm run format:cms-api:check` against the same paths.

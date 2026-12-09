@@ -128,10 +128,14 @@
 }
 
 @media (max-width: 619px) {
-  .media-chrome { padding-inline: 12px; }
+  .media-chrome {
+    padding-inline: 12px;
+  }
 }
 @media (max-width: 619px) and (max-height: 500px) {
-  .media-chrome > .media-library-toolbar { padding-inline: 12px; }
+  .media-chrome > .media-library-toolbar {
+    padding-inline: 12px;
+  }
 }
 
 @media (forced-colors: active) {

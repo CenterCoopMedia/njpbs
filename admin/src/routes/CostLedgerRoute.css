@@ -232,8 +232,7 @@
 .cost-ledger-lines-table tr[data-selected="true"] > td:first-child {
   box-shadow: inset 2px 0 var(--cms-brand);
 }
-.cost-ledger-lines-table
-  tr:focus-within:not(:has(.cost-ledger-amount:focus-visible)) {
+.cost-ledger-lines-table tr:focus-within:not(:has(.cost-ledger-amount:focus-visible)) {
   outline: 2px solid var(--cms-focus);
   outline-offset: -2px;
 }
@@ -439,8 +438,7 @@
   .cost-ledger-header-actions {
     justify-content: flex-start;
   }
-  .cost-ledger-lines-table
-    :is(.cost-ledger-category, .cost-ledger-project, .cost-ledger-source) {
+  .cost-ledger-lines-table :is(.cost-ledger-category, .cost-ledger-project, .cost-ledger-source) {
     display: none;
   }
   .cost-ledger-lines-table th:first-child {
@@ -505,9 +503,7 @@
 }
 
 .cost-ledger-lines-table:has(.action-control-text) th:last-child {
-  width: calc(
-    var(--cms-control-compact-target) + 2 * var(--cms-control-padding-inline)
-  );
+  width: calc(var(--cms-control-compact-target) + 2 * var(--cms-control-padding-inline));
 }
 
 .cost-ledger-tools .field-control {
@@ -525,8 +521,7 @@
 
 /* Keep secondary facts in Details when enlarged type outgrows the table. */
 @container (max-width: 35rem) {
-  .cost-ledger-lines-table
-    :is(.cost-ledger-category, .cost-ledger-project, .cost-ledger-source) {
+  .cost-ledger-lines-table :is(.cost-ledger-category, .cost-ledger-project, .cost-ledger-source) {
     display: none;
   }
   .cost-ledger-lines-table th:first-child {
@@ -779,9 +774,7 @@
     width: 100%;
     max-width: none;
   }
-  .workspace-shell:has(.cost-ledger-header-actions)
-    .browse-workspace-find
-    .workspace-finder-trigger {
+  .workspace-shell:has(.cost-ledger-header-actions) .browse-workspace-find .workspace-finder-trigger {
     display: none;
   }
   .workspace-shell:has(.cost-ledger-header-actions) .workspace-actions {
@@ -792,12 +785,8 @@
     flex-wrap: nowrap;
     width: 100%;
   }
-  .workspace-shell:has(.cost-ledger-header-actions)
-    .cost-ledger-header-actions
-    > .button[aria-label="Download CSV"],
-  .workspace-shell:has(.cost-ledger-header-actions)
-    .cost-ledger-header-actions
-    > .ui-menu-trigger {
+  .workspace-shell:has(.cost-ledger-header-actions) .cost-ledger-header-actions > .button[aria-label="Download CSV"],
+  .workspace-shell:has(.cost-ledger-header-actions) .cost-ledger-header-actions > .ui-menu-trigger {
     display: none;
   }
   .cost-ledger-month-controls {
@@ -813,10 +802,7 @@
   }
 }
 
-.cost-ledger-inspector
-  .cost-ledger-comparison-edit
-  > label
-  > :is(input, select) {
+.cost-ledger-inspector .cost-ledger-comparison-edit > label > :is(input, select) {
   min-height: var(--cms-field-standard-height);
   height: max(var(--cms-field-standard-height), calc(1.4em + 18px));
   padding: 8px 10px;
@@ -824,10 +810,7 @@
   line-height: 1.4;
 }
 @media (any-pointer: coarse) {
-  .cost-ledger-inspector
-    .cost-ledger-comparison-edit
-    > label
-    > :is(input, select) {
+  .cost-ledger-inspector .cost-ledger-comparison-edit > label > :is(input, select) {
     font-size: max(16px, 1rem);
   }
 }
@@ -872,8 +855,7 @@
   .cost-ledger-header-actions[data-month-locked="true"] {
     align-items: flex-start;
   }
-  .cost-ledger-header-actions[data-month-locked="true"]
-    .cost-ledger-month-controls {
+  .cost-ledger-header-actions[data-month-locked="true"] .cost-ledger-month-controls {
     flex-direction: column;
     gap: var(--cms-space-1);
   }
@@ -907,19 +889,15 @@
   .cost-ledger-header-actions[data-month-locked="true"] {
     align-items: flex-start;
   }
-  .cost-ledger-header-actions[data-month-locked="true"]
-    .cost-ledger-month-controls {
+  .cost-ledger-header-actions[data-month-locked="true"] .cost-ledger-month-controls {
     flex-direction: column;
     gap: var(--cms-space-1);
   }
-  .workspace-shell:has(.cost-ledger-header-actions[data-month-locked="true"])
-    .workspace-document-bar,
-  .workspace-shell:has(.cost-ledger-header-actions[data-month-locked="true"])
-    .workspace-tools {
+  .workspace-shell:has(.cost-ledger-header-actions[data-month-locked="true"]) .workspace-document-bar,
+  .workspace-shell:has(.cost-ledger-header-actions[data-month-locked="true"]) .workspace-tools {
     align-items: flex-start;
   }
-  .workspace-shell:has(.cost-ledger-header-actions[data-month-locked="true"])
-    .workspace-heading {
+  .workspace-shell:has(.cost-ledger-header-actions[data-month-locked="true"]) .workspace-heading {
     min-height: var(--cms-control-height);
   }
 }
@@ -953,8 +931,7 @@
     width: 100%;
     align-items: flex-start;
   }
-  .cost-ledger-header-actions[data-month-locked="true"]
-    .cost-ledger-month-controls {
+  .cost-ledger-header-actions[data-month-locked="true"] .cost-ledger-month-controls {
     flex-direction: column;
     gap: var(--cms-space-1);
   }
@@ -972,8 +949,7 @@
 
 /* Keep an active Costs operation visible in the existing phone status slot. */
 @media (max-width: 619px) {
-  .workspace-editor-document-bar
-    .workspace-status:has(.cost-ledger-save-state[data-activity="true"]) {
+  .workspace-editor-document-bar .workspace-status:has(.cost-ledger-save-state[data-activity="true"]) {
     display: flex;
     min-width: 0;
   }
@@ -987,22 +963,19 @@
 }
 
 @media (max-width: 619px) {
-  .workspace-shell:has(.cost-ledger-global-save)
-    .workspace-heading:has(.cost-ledger-save-state[data-activity="true"]) {
+  .workspace-shell:has(.cost-ledger-global-save) .workspace-heading:has(.cost-ledger-save-state[data-activity="true"]) {
     display: grid;
     grid-template-rows: var(--cms-control-height) auto;
     gap: var(--cms-space-1);
   }
-  .workspace-shell:has(.cost-ledger-global-save)
-    .workspace-status:has(.cost-ledger-save-state[data-activity="true"]) {
+  .workspace-shell:has(.cost-ledger-global-save) .workspace-status:has(.cost-ledger-save-state[data-activity="true"]) {
     margin-inline-start: 0;
     justify-self: start;
   }
 }
 
 @media (min-width: 620px) and (max-width: 1023px) {
-  .workspace-shell:has(.cost-ledger-global-save)
-    .workspace-heading:has(.cost-ledger-save-state[data-activity="true"]) {
+  .workspace-shell:has(.cost-ledger-global-save) .workspace-heading:has(.cost-ledger-save-state[data-activity="true"]) {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     grid-template-rows: var(--cms-control-height) auto;
@@ -1014,8 +987,7 @@
     grid-column: 2;
     grid-row: 1;
   }
-  .workspace-shell:has(.cost-ledger-global-save)
-    .workspace-status:has(.cost-ledger-save-state[data-activity="true"]) {
+  .workspace-shell:has(.cost-ledger-global-save) .workspace-status:has(.cost-ledger-save-state[data-activity="true"]) {
     grid-column: 1 / -1;
     grid-row: 2;
     margin-inline-start: 0;

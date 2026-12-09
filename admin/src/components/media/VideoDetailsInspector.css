@@ -55,6 +55,17 @@
   font-size: var(--cms-font-sm);
 }
 
-.video-inspector-form > [role="tabpanel"]:not([hidden]) { display: grid; gap: var(--cms-space-2); }
-.video-context-tabs { position: sticky; top: 0; z-index: 1; }
-@media (max-height: 35rem) { .video-context-tabs { position: static; } }
+.video-inspector-form > [role="tabpanel"]:not([hidden]) {
+  display: grid;
+  gap: var(--cms-space-2);
+}
+.video-context-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+@media (max-height: 35rem) {
+  .video-context-tabs {
+    position: static;
+  }
+}
