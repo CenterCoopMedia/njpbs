@@ -263,6 +263,42 @@ their own diagnosis. Record server and Admin completion times separately.
 A byline readiness-response omission is not proof a profile is incomplete, and
 reloading cannot repair a server response contract.
 
+## Development for review
+
+Development is the review copy for NJ PBS staff: dev Boardwalk at
+<https://dev-admin.njpbs.org> and the dev site at <https://dev.njpbs.org>. Both are
+behind Cloudflare Access. One command on landofjawn deploys a commit to
+development, with the CMS, publisher and public site:
+
+```bash
+jawn-ops njpbs release run --target development \
+  --repo CenterCoopMedia/njpbs --source <full commit sha> --json
+```
+
+Every production release runs this command first for its own source
+(jawn-ops `docs/release.md`), so development is never older than the last
+production release. `cms-dev-deploy.yml` deploys only the dev preview
+gateways, so its run list does not show when development was last deployed.
+`cms-dev-publish.yml` is skipped while `CMS_DEV_PUBLISH_ENABLED` is false.
+To see the deployed commit, read the newest `njpbs-dev-admin` Pages deployment
+or the loaded build in dev Boardwalk.
+
+To put an open pull request on development for review, push its branch to this
+repository (not a fork) and give its head commit as `--source`. Development
+accepts a commit on any branch of this repository. Production accepts only
+main. A development release deploys the CMS from landofjawn with
+`scripts/deploy-cms.mjs development` and dispatches neither `cms-deploy.yml`
+nor `cms-staging-deploy.yml`, so their main-only source checks stay as they
+are.
+
+Development holds one commit at a time. A second command refuses with
+`NJPBS_RELEASE_RUN_ACTIVE` while one runs, and the last command that finishes
+is the one staff see. Review branches therefore take turns: the coordinator
+names the branch that is on development, and when its review ends, the same
+command with current main puts main back. To show two changes together, stack
+the branches and deploy the top one. The next production release also puts its
+main commit back on development.
+
 ## Development published seed
 
 The [seed operator](../../scripts/seed-dev-published.mjs) keeps `export`,
