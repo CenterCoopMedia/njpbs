@@ -32,6 +32,17 @@ async function panelUrl(t) {
   return `http://127.0.0.1:${server.address().port}/index.html`;
 }
 
+function waitForAutomaticFailure(page, operation, status) {
+  return page.waitForResponse(response => {
+    const request = response.request();
+    if (request.method() !== "POST" || !request.url().endsWith("/cmsPremiereRequest")) return false;
+    const { operation: requestOperation, payload } = request.postDataJSON();
+    return requestOperation === "cmsSubmitPremiereReport" && payload.mode === "automatic" &&
+      payload.events.some(event => event.operation === operation && event.outcome === "failure" &&
+        (status === undefined || event.status === status));
+  });
+}
+
 async function openPanel(t, beforeResponse = async () => {}) {
   const browser = await chromium.launch({ channel: "chrome", headless: true, chromiumSandbox: true });
   t.after(() => browser.close());
@@ -209,7 +220,6 @@ for (const recovery of ["library", "report"]) {
   test(`a temporary startup failure recovers retained reports through ${recovery} without reloading`, async t => {
     let unavailable = false;
     const manual = [];
-    const automatic = [];
     const { page, errors } = await openPanel(t, async (operation, payload, route) => {
       const headers = { "access-control-allow-origin": "*" };
       if (operation === "session" && unavailable) {
@@ -218,7 +228,6 @@ for (const recovery of ["library", "report"]) {
       }
       if (operation !== "cmsSubmitPremiereReport") return;
       if (payload.mode === "automatic") {
-        automatic.push(payload);
         await route.fulfill({ headers, json: { success: true, mode: "automatic", accepted: true } });
       } else {
         manual.push(payload);
@@ -238,28 +247,32 @@ for (const recovery of ["library", "report"]) {
     await page.reload();
     await page.locator("#message").filter({ hasText: "Session check unavailable" }).waitFor();
     assert.equal(await page.locator("#report-description").inputValue(), "", "unvalidated credentials do not reveal the journal");
-    unavailable = false;
-    if (recovery === "library") {
-      await page.getByRole("button", { name: "Refresh", exact: true }).click();
-      await page.locator("#library-status").filter({ hasText: "2 videos loaded" }).waitFor();
-    }
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    if (recovery === "report") await page.getByRole("button", { name: "Report a problem", exact: true }).click();
-    await page.getByRole("button", { name: "Retry report", exact: true }).waitFor();
-    assert.equal(await page.locator("#report-description").inputValue(), description);
-    await page.getByRole("button", { name: "Retry report", exact: true }).click();
-    await page.locator("#report-status").filter({ hasText: "Report received" }).waitFor();
+    await Promise.all([
+      waitForAutomaticFailure(page, "auth.restore", 503),
+      (async () => {
+        unavailable = false;
+        if (recovery === "library") {
+          await page.getByRole("button", { name: "Refresh", exact: true }).click();
+          await page.locator("#library-status").filter({ hasText: "2 videos loaded" }).waitFor();
+        }
+        await page.getByRole("button", { name: "Settings", exact: true }).click();
+        if (recovery === "report") await page.getByRole("button", { name: "Report a problem", exact: true }).click();
+        await page.getByRole("button", { name: "Retry report", exact: true }).waitFor();
+        assert.equal(await page.locator("#report-description").inputValue(), description);
+        await page.getByRole("button", { name: "Retry report", exact: true }).click();
+        await page.locator("#report-status").filter({ hasText: "Report received" }).waitFor();
+      })(),
+    ]);
     assert.deepEqual(manual[1], manual[0], "recovery retries the persisted request rather than creating another report");
-    assert.ok(automatic.some(report => report.events.some(event => event.operation === "auth.restore" && event.outcome === "failure" && event.status === 503)),
-      "the recovered account receives the sanitized startup failure diagnostic");
     await page.getByRole("button", { name: "Library", exact: true }).click();
     if (recovery === "report") await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await page.evaluate(() => { window.failImport = true; });
     await page.getByLabel("Select Camera first for import").check();
-    await page.getByRole("button", { name: "Download and import selected", exact: true }).click();
-    await page.locator("#message").filter({ hasText: "0 of 1 imported" }).waitFor();
-    assert.ok(automatic.some(report => report.events.some(event => event.operation === "media.import" && event.outcome === "failure")),
-      "diagnostics resume after session recovery");
+    await Promise.all([
+      waitForAutomaticFailure(page, "media.import"),
+      page.getByRole("button", { name: "Download and import selected", exact: true }).click(),
+      page.locator("#message").filter({ hasText: "0 of 1 imported" }).waitFor(),
+    ]);
     assert.deepEqual(errors, []);
   });
 }
@@ -523,8 +536,11 @@ test("a native import failure sends safe diagnostics and a manual retry keeps th
   });
   await page.evaluate(() => { window.failImport = true; });
   await page.getByLabel("Select Camera first for import").check();
-  await page.getByRole("button", { name: "Download and import selected", exact: true }).click();
-  await page.locator("#message").filter({ hasText: "0 of 1 imported" }).waitFor();
+  await Promise.all([
+    waitForAutomaticFailure(page, "media.import"),
+    page.getByRole("button", { name: "Download and import selected", exact: true }).click(),
+    page.locator("#message").filter({ hasText: "0 of 1 imported" }).waitFor(),
+  ]);
   assert.equal(await page.locator("#transfer-loading").isVisible(), false);
   await page.setViewportSize({ width: 320, height: 400 });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
