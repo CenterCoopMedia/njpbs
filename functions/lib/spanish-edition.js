@@ -2,7 +2,12 @@
 
 const { createHash } = require("node:crypto");
 const { contentVersion } = require("./content-version");
-const { isPostRouteSlug, isServerMintableSlugShape, isSpanishPostSlug, postPathForMetadata } = require("./post-slug-contract");
+const {
+  isPostRouteSlug,
+  isServerMintableSlugShape,
+  isSpanishPostSlug,
+  postPathForMetadata,
+} = require("./post-slug-contract");
 const { parsePublishInstant } = require("./publish-instant");
 const { publiclyVisible } = require("./public-video-references");
 const { contentLink } = require("./content-link");
@@ -56,9 +61,16 @@ function visibleEditionPath(document, id, now) {
   if (!document?.published || !publiclyVisible(document)) return undefined;
   const { sourceVersion, publishedAt, metadata } = document.published;
   const instant = parsePublishInstant(publishedAt);
-  if (metadata?.type !== "post" || !Number.isSafeInteger(sourceVersion) || sourceVersion < 1 ||
-      instant === null || instant > now.getTime()) return undefined;
-  if (!isPostRouteSlug(metadata.slug) || (isSpanishPostSlug(metadata.slug) && !isLinkedSpanishPost(id, metadata))) return undefined;
+  if (
+    metadata?.type !== "post" ||
+    !Number.isSafeInteger(sourceVersion) ||
+    sourceVersion < 1 ||
+    instant === null ||
+    instant > now.getTime()
+  )
+    return undefined;
+  if (!isPostRouteSlug(metadata.slug) || (isSpanishPostSlug(metadata.slug) && !isLinkedSpanishPost(id, metadata)))
+    return undefined;
   const path = postPathForMetadata(metadata);
   return contentLink(metadata, path).external ? undefined : path;
 }

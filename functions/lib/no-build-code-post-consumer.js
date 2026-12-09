@@ -133,14 +133,29 @@ async function readCodePostConsumerInTransaction({
   const selected = await selectCodePost({ firestore, transaction, path });
   if (!selected) return { kind: "pass" };
   if (!publiclyVisible(selected.document)) refuse();
-  const frame = data.code.publicContext.posts.find(post => post.postId === selected.documentId);
-  const family = data.code.publicContext.receipt.families.find(family => family.collection === "cmsPosts");
-  const route = family?.complete === true && family.artifacts.find(route => route.documentId === selected.documentId);
-  if (!frame || !route || selected.document.published.sourceVersion !== frame.sourceVersion ||
-      selected.document.published.metadata.slug !== frame.slug || route.sourceVersion !== frame.sourceVersion ||
-      route.canonicalPath !== frame.path ||
-      !(path === frame.path || [frame.path, ...route.aliases].some(alias => postSlugForPath(alias) === postSlugForPath(path)))) refuse();
-  const published = await readPublishedPost({ firestore, transaction, slug: frame.slug, now, allowLegacyVisibility: true });
+  const frame = data.code.publicContext.posts.find((post) => post.postId === selected.documentId);
+  const family = data.code.publicContext.receipt.families.find((family) => family.collection === "cmsPosts");
+  const route = family?.complete === true && family.artifacts.find((route) => route.documentId === selected.documentId);
+  if (
+    !frame ||
+    !route ||
+    selected.document.published.sourceVersion !== frame.sourceVersion ||
+    selected.document.published.metadata.slug !== frame.slug ||
+    route.sourceVersion !== frame.sourceVersion ||
+    route.canonicalPath !== frame.path ||
+    !(
+      path === frame.path ||
+      [frame.path, ...route.aliases].some((alias) => postSlugForPath(alias) === postSlugForPath(path))
+    )
+  )
+    refuse();
+  const published = await readPublishedPost({
+    firestore,
+    transaction,
+    slug: frame.slug,
+    now,
+    allowLegacyVisibility: true,
+  });
   if (published.kind !== "published-post" || published.document.id !== selected.documentId) refuse();
   const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
   const receipt = {

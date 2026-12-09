@@ -1,8 +1,15 @@
 "use strict";
 const { isPostRouteSlug, postPathForMetadata } = require("./post-slug-contract");
-const { projectPublishedCmsSettings, SITE_NAVIGATION_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID,
-  NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID,
-  cmsSettingsSchemaFor, collectCmsSettingsAssetOccurrences } = require("./cms-settings-contract");
+const {
+  projectPublishedCmsSettings,
+  SITE_NAVIGATION_SETTINGS_ID,
+  PUBLIC_SITE_CHROME_SETTINGS_ID,
+  NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
+  cmsSettingsSchemaFor,
+  collectCmsSettingsAssetOccurrences,
+} = require("./cms-settings-contract");
 const { PUBLIC_PAGE_DEFINITIONS } = require("./public-page-contract");
 const { selectedAssets, publicPageNavigationIdentity } = require("./public-content-projection");
 const { projectPairedAsset } = require("./joined-records");
@@ -58,10 +65,22 @@ function publishedChromePageIds(settings) {
 function contentLinkDirectoryEntry(path, document) {
   const metadata = document.published?.metadata;
   if (metadata?.contentLinkMode !== "custom" || require("./content-link").contentLinkError(metadata)) return [];
-  const normalPath = path.startsWith("cmsPosts/") ? metadata.type === "post" && isPostRouteSlug(metadata.slug) ? postPathForMetadata(metadata) : null
-      : require("./public-page-contract").publicPagePath(path.slice("cmsPages/".length), metadata);
-  return normalPath ? [{ path: normalPath, contentLinkMode: "custom", contentLinkUrl: metadata.contentLinkUrl,
-      contentLinkNewTab: metadata.contentLinkNewTab !== false, previousSlugs: metadata.previousSlugs ?? [] }] : [];
+  const normalPath = path.startsWith("cmsPosts/")
+    ? metadata.type === "post" && isPostRouteSlug(metadata.slug)
+      ? postPathForMetadata(metadata)
+      : null
+    : require("./public-page-contract").publicPagePath(path.slice("cmsPages/".length), metadata);
+  return normalPath
+    ? [
+        {
+          path: normalPath,
+          contentLinkMode: "custom",
+          contentLinkUrl: metadata.contentLinkUrl,
+          contentLinkNewTab: metadata.contentLinkNewTab !== false,
+          previousSlugs: metadata.previousSlugs ?? [],
+        },
+      ]
+    : [];
 }
 function projectPublishedContentLinks(records, now) {
   return [...records].flatMap(([path, document]) => {
