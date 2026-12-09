@@ -154,7 +154,7 @@ const alternates = editionPaths ? [
         var theme = null;
         try {
           theme = localStorage.getItem("njpbs-theme");
-        } catch (e) {
+        } catch {
           /* Storage denial still follows the system setting. */
         }
         if (theme !== "light" && theme !== "dark") {
