@@ -126,6 +126,22 @@ html[data-theme="light"] {
   --color-text-soft: var(--color-light-copy);
   --color-text-emphasis: var(--color-light-heading);
   --color-schedule-live: var(--color-live-on-light);
+  /* The schedule's own text and hover colors are fixed dark-theme values. */
+  --color-schedule-time-text: var(--color-light-copy);
+  --color-schedule-primetime-text: var(--color-light-copy);
+  --color-schedule-hour-text: var(--color-light-copy);
+  --color-schedule-link: var(--color-light-link);
+  --color-schedule-rail-surface: var(--color-light-surface-soft);
+  --color-schedule-program-hover-surface: var(--color-light-line);
+}
+/* The schedule draws its lines in white alpha, which vanishes on paper. */
+html[data-theme="light"] [data-native-schedule] {
+  --schedule-line: var(--color-light-line);
+  --schedule-line-strong: var(--color-light-line-strong);
+}
+/* The search field's fill is close to the page, so its edge keeps 3:1. */
+html[data-theme="light"] .schedule-search :is(input, button) {
+  border-color: var(--color-light-text-muted);
 }
 html[data-theme="light"] body {
   background: var(--color-paper);

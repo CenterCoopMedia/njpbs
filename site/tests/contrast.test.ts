@@ -56,6 +56,7 @@ const notFoundSource = readSource("../src/pages/404.astro");
 const notFoundStyleSource = readSource("../src/styles/not-found.css");
 const publicSiteLayoutSource = readSource("../src/layouts/PublicSiteLayout.astro");
 const servicePageStyleSource = readSource("../src/styles/service-page.css");
+const readerThemeSource = readSource("../src/styles/reader-theme.css");
 const resultsStyleSource = readSource("../../packages/content-core/src/election-results.css");
 
 it("election filter control edges meet the 3:1 non-text contrast requirement", () => {
@@ -413,10 +414,30 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
   for (const text of ["text", "text-dim", "text-quiet", "focus", "color-nav-spotlight"]) {
     pairs.push([text, "color-theme-navy"]);
   }
+  // Schedule times, hours and the primetime label on the current program and
+  // the hover fill, and titles on the hover fill.
+  pairs.push(
+    ["color-light-copy", "color-light-surface-blue-strong"],
+    ["color-light-copy", "color-light-line"],
+    ["color-print-ink", "color-light-line"],
+  );
 
   it.each(pairs)("%s on %s", (fg, bg) => {
     const ratio = contrastRatio(token(fg), token(bg));
     expect(meetsAA(ratio), `${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBe(true);
+  });
+
+  // The schedule's text and hover tokens are fixed dark-theme values, so light
+  // mode must map each one to the light set checked above.
+  it.each([
+    ["color-schedule-time-text", "color-light-copy"],
+    ["color-schedule-primetime-text", "color-light-copy"],
+    ["color-schedule-hour-text", "color-light-copy"],
+    ["color-schedule-link", "color-light-link"],
+    ["color-schedule-rail-surface", "color-light-surface-soft"],
+    ["color-schedule-program-hover-surface", "color-light-line"],
+  ])("light mode maps --%s to --%s", (name, light) => {
+    expect(readerThemeSource).toContain(`--${name}: var(--${light});`);
   });
 });
 
