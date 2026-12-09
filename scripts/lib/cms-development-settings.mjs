@@ -40,8 +40,8 @@ export function assertDevelopmentSettings(env, variables) {
     );
   }
   for (const key of ["AUTHOR_PAGES_LIVE", "VITE_VIDEO_REPLACEMENT_ENABLED"]) {
-    // config-input: AUTHOR_PAGES_LIVE, VITE_VIDEO_REPLACEMENT_ENABLED
     expect(
+      // config-input: AUTHOR_PAGES_LIVE, VITE_VIDEO_REPLACEMENT_ENABLED
       [undefined, "false", variables[key]].includes(env[key]),
       `${key} must come from the development environment`,
     );

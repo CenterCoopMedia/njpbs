@@ -34,9 +34,10 @@ if (!["development", "production"].includes(environment) || positionals.length !
 }
 
 // Variables arrive as one JSON object (toJSON(vars)), as in deploy-cms.mjs; a name set in the environment wins.
-// config-input: CMS_DEPLOYMENT_VARIABLES_JSON
-for (const [name, value] of Object.entries(JSON.parse(process.env.CMS_DEPLOYMENT_VARIABLES_JSON || "{}")))
+for (const [name, value] of Object.entries(JSON.parse(process.env.CMS_DEPLOYMENT_VARIABLES_JSON || "{}"))) {
+  // config-input: CMS_DEPLOYMENT_VARIABLES_JSON
   process.env[name] ??= value;
+}
 const target = cmsTarget({ ...process.env, CMS_TARGET: environment });
 
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 }).trim();

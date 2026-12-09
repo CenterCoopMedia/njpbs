@@ -22,9 +22,9 @@ function parseArguments(args, environment = process.env) {
     (emulator && !/^(127\.0\.0\.1|localhost):[0-9]{1,5}$/.test(emulator))
   )
     refuse();
-  // config-input: FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_STORAGE_EMULATOR_HOST, FUNCTIONS_EMULATOR
   if (
     ["FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_STORAGE_EMULATOR_HOST", "FUNCTIONS_EMULATOR"].some(
+      // config-input: FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_STORAGE_EMULATOR_HOST, FUNCTIONS_EMULATOR
       (name) => environment[name],
     ) &&
     !projectId.startsWith("demo-")

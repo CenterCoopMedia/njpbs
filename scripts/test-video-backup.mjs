@@ -37,7 +37,10 @@ async function main() {
     ["PATH", "HOME", "USERPROFILE", "JAVA_HOME", "SystemRoot", "TEMP", "TMP", "TMPDIR"]
       // config-input: HOME, JAVA_HOME, PATH, SystemRoot, TEMP, TMP, TMPDIR, USERPROFILE
       .filter((name) => process.env[name])
-      .map((name) => [name, process.env[name]]),
+      .map(
+        // config-input: HOME, JAVA_HOME, PATH, SystemRoot, TEMP, TMP, TMPDIR, USERPROFILE
+        (name) => [name, process.env[name]],
+      ),
   );
   Object.assign(env, {
     CI: "true",

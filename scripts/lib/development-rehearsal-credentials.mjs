@@ -172,14 +172,14 @@ export function assertDemoRehearsalEnvironment(packet) {
     !/^demo-[a-z0-9-]+$/.test(packet.projectId) ||
     !/^127\.0\.0\.1:\d+$/.test(packet.emulatorHost) ||
     process.env.FIRESTORE_EMULATOR_HOST !== packet.emulatorHost ||
-    // config-input: FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_CONFIG, FIRESTORE_EMULATOR_HOST, GCLOUD_PROJECT
-    // config-input: GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT
     ["GOOGLE_APPLICATION_CREDENTIALS", "FIREBASE_CONFIG", "FIREBASE_AUTH_EMULATOR_HOST"].some(
+      // config-input: FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_CONFIG, FIRESTORE_EMULATOR_HOST, GCLOUD_PROJECT
+      // config-input: GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT
       (key) => process.env[key] !== undefined,
     ) ||
-    // config-input: FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_CONFIG, FIRESTORE_EMULATOR_HOST, GCLOUD_PROJECT
-    // config-input: GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT
     ["GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"].some(
+      // config-input: FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_CONFIG, FIRESTORE_EMULATOR_HOST, GCLOUD_PROJECT
+      // config-input: GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT
       (key) => process.env[key] !== undefined && process.env[key] !== packet.projectId,
     )
   )
