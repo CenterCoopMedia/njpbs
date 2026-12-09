@@ -102,6 +102,13 @@ export function HomeHeroEditor({
   const layoutsEnabled = homeLayoutsEnabled();
   const editorial = layoutsEnabled && config?.presentation === "editorial";
   const live = layoutsEnabled && config?.presentation === "live";
+  // The live layout unmounts every selection input, so their unfinished drafts
+  // can no longer block saving.
+  useEffect(() => {
+    if (!live || draftErrors.current.size === 0) return;
+    draftErrors.current.clear();
+    report.current?.(null);
+  }, [live]);
   const supportingCount = config?.supportingCount ?? 3;
   let validation = error;
   try {

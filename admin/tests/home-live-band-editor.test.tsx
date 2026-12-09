@@ -34,4 +34,17 @@ describe("Home hero live layout", () => {
     expect(changes.at(-1)).toEqual({ ...saved, presentation: "carousel" });
     expect(screen.getByLabelText("Selection")).toBeTruthy();
   });
+
+  it("clears unfinished selection drafts when the live layout hides their inputs", () => {
+    const drafts: (string | null)[] = [];
+    function Harness() {
+      const [value, setValue] = useState<unknown>({ mode: "tag", source: "cms_posts", values: ["News"] });
+      return <HomeHeroEditor value={value} onChange={setValue} onDraftError={(message) => drafts.push(message)} />;
+    }
+    render(<Harness />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Home hero tags" }), { target: { value: "Heal" } });
+    expect(drafts.at(-1)).toMatch(/Finish the Home hero tag/);
+    fireEvent.change(screen.getByLabelText("Hero layout"), { target: { value: "live" } });
+    expect(drafts.at(-1)).toBeNull();
+  });
 });
