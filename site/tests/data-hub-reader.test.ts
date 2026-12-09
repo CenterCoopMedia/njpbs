@@ -614,6 +614,16 @@ describe("Data Hub reader and downloads", () => {
     expect(script).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|__local|127\.0\.0\.1|localhost/);
   });
 
+  it("links NJ PBS reporting at its Spotlight address", () => {
+    const old = "https://njpbs.org/posts/new-jersey-voter-registration-review-finds-additional-errors/";
+    const spotlight = "https://njpbs.org/njspotlight/new-jersey-voter-registration-review-finds-additional-errors/";
+    expect(html).toContain(old);
+    const { doc } = mount(html.replace(old, spotlight));
+    expect(doc.querySelector("#metric-voterregistration .related-reporting a")!.getAttribute("href")).toBe(spotlight);
+    const other = mount(html.replace(old, "https://njpbs.org/shows/new-jersey-voter-registration/"));
+    expect(other.doc.querySelector("#metric-voterregistration .related-reporting a")).toBeNull();
+  });
+
   it("keeps prototype wording out of reader text and accessible descriptions", () => {
     // The format identifier remains stable for existing JSON readers. No other
     // prototype wording belongs in the published source, including old helpers.

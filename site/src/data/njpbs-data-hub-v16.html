@@ -2618,7 +2618,7 @@
         const url=new URL(story.href);
         return !url.username && !url.password && (
           (url.origin==='https://www.njspotlightnews.org' && /^\/\d{4}\/\d{2}\/.+/.test(url.pathname)) ||
-          (url.origin==='https://njpbs.org' && /^\/posts\/[a-zA-Z0-9_-]+\/$/.test(url.pathname))
+          (url.origin==='https://njpbs.org' && /^\/(?:posts|njspotlight)\/[a-zA-Z0-9_-]+\/$/.test(url.pathname))
         );
       } catch { return false; }
     });
