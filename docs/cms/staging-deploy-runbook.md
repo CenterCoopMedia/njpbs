@@ -266,7 +266,7 @@ reloading cannot repair a server response contract.
 ## Development for review
 
 Development is the review copy for NJ PBS staff: dev Boardwalk at
-https://dev-admin.njpbs.org and the dev site at https://dev.njpbs.org. Both are
+<https://dev-admin.njpbs.org> and the dev site at <https://dev.njpbs.org>. Both are
 behind Cloudflare Access. One command on landofjawn deploys a commit to
 development, with the CMS, publisher and public site:
 
