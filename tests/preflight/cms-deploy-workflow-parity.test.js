@@ -246,8 +246,9 @@ describe("Route D Cut A boundary placement", () => {
       expect(run("1", { PROVED_RUN_ID: "another-run" })).not.toBe(0);
       expect(run("1", { PROVED_ADMIN_DIGEST: "" })).not.toBe(0);
       expect(run("1", { PROVED_ADMIN_DIGEST: "a".repeat(64) })).not.toBe(0);
-      // Within one attempt, a proof captured two contract budgets ago no longer binds.
-      summary(Date.now() - 470_000);
+      // Within one attempt, a proof captured two contract budgets ago no longer binds. The accepted
+      // age keeps more than the 20 s test timeout below the 480 s limit, so runner speed cannot refuse it.
+      summary(Date.now() - 400_000);
       expect(run("1")).toBe(0);
       summary(Date.now() - 480_000);
       expect(run("1")).not.toBe(0);

@@ -25,7 +25,9 @@ function fixture() {
     binding.getByName(`public-release-v1:njpbs-site-dev:${role}:${createHash("sha256").update(subject).digest("hex")}`);
   return { configuration, stub };
 }
-const deadline = () => performance.now() + 1_000;
+// The largest setTimeout delay (about 24 days). The deadline cannot pass inside a test, so runner speed
+// cannot decide a result. The stall test below passes its own short deadline.
+const deadline = () => performance.now() + 2_147_483_647;
 it("bounds refusal telemetry by class/time and never records raw error or viewer data", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {}),
     clock = vi.spyOn(Date, "now").mockReturnValue(1_000);
