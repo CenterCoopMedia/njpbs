@@ -102,9 +102,11 @@
 .home-live__row {
   display: flex;
   gap: var(--space-4);
-  min-height: 3rem;
+  /* Series and episode titles often wrap to two lines. */
+  min-height: 4rem;
   align-items: center;
   padding-block: var(--space-2);
+  line-height: 1.4;
   border-bottom: 1px solid var(--color-border);
 }
 .home-live__row[data-empty] {
@@ -134,11 +136,6 @@
   .home-live__play {
     width: 3.5rem;
     height: 3.5rem;
-  }
-  /* Phone rows usually wrap a series and episode title to two lines. */
-  .home-live__row {
-    min-height: 4rem;
-    line-height: 1.4;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
