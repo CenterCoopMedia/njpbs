@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-09",
+  "kind": "fixed",
+  "title": "Masthead artwork stays in place as pages load",
+  "body": "The decorative circle on Posts and other pages appears after the masthead content. It stays in place as the header loads on a slow connection.",
+  "prs": []
+}
