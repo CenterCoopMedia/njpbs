@@ -56,7 +56,8 @@ export function HomeHeroModal({
   let summary: ReactNode = fallback ?? <p>Current Home fallback</p>;
   try {
     const hero = parseHomeHero(value);
-    if (hero?.mode === "manual")
+    if (hero?.presentation === "live") summary = <p>Live TV and schedule</p>;
+    else if (hero?.mode === "manual")
       summary = hero.items?.length ? (
         <>
           <p>{hero.presentation === "editorial" ? "Lead story and headlines" : "Rotating hero"}</p>

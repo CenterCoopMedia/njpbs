@@ -160,7 +160,7 @@ function showFallback(hooks: NowNextHooks): void {
   hooks.ready.hidden = true;
 }
 
-function formatClock(value: string): string {
+export function formatClock(value: string): string {
   return clockFormatter.format(new Date(value)).replace(" AM", " a.m.").replace(" PM", " p.m.");
 }
 

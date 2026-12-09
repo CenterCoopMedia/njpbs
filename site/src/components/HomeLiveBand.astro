@@ -1,0 +1,16 @@
+---
+import { renderHomeLiveBand } from "../../../packages/content-core/src/home-live-band";
+import "../styles/home-live.css";
+
+interface Props {
+  image?: { url: string; width: number; height: number } | null;
+}
+const { image } = Astro.props as Props;
+---
+
+<Fragment set:html={renderHomeLiveBand(image ?? undefined)} />
+
+<script>
+  import { installHomeLiveBand } from "../../../packages/content-core/src/home-live-band-dom";
+  document.querySelectorAll<HTMLElement>("[data-home-live]").forEach((root) => void installHomeLiveBand(root));
+</script>

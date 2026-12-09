@@ -101,6 +101,7 @@ export function HomeHeroEditor({
   const full = items.length >= HOME_HERO_LIMIT;
   const layoutsEnabled = homeLayoutsEnabled();
   const editorial = layoutsEnabled && config?.presentation === "editorial";
+  const live = layoutsEnabled && config?.presentation === "live";
   const supportingCount = config?.supportingCount ?? 3;
   let validation = error;
   try {
@@ -272,29 +273,43 @@ export function HomeHeroEditor({
   const querySources = Object.entries(HOME_HERO_SOURCE_CAPABILITIES).filter(([, capabilities]) =>
     config?.mode === "tag" ? capabilities.tag : capabilities.category,
   );
+  const layoutSelect = layoutsEnabled ? (
+    <label className="editor-field">
+      Hero layout
+      <Select
+        value={config?.presentation ?? "carousel"}
+        onChange={(event) =>
+          update({
+            presentation: event.target.value as HomeHeroConfig["presentation"],
+            ...(!config ? { items: [] } : {}),
+          })
+        }
+      >
+        <option value="carousel">Rotating hero</option>
+        <option value="editorial">Lead story and headlines</option>
+        <option value="live">Live TV and schedule</option>
+      </Select>
+    </label>
+  ) : null;
+  if (live)
+    return (
+      <fieldset className="record-field-group home-hero-editor" aria-label="Home live band">
+        <legend>Home live band</legend>
+        {layoutSelect}
+        <p>
+          Home opens with the live band: the station image, the program on now, the next two programs, and Watch live
+          and Full schedule buttons. Programs come from the TV schedule. The hero background image is the band image.
+          Your saved stories stay here if you switch back.
+        </p>
+      </fieldset>
+    );
   return (
     <fieldset
       className="record-field-group home-hero-editor"
       aria-label={editorial ? "Home lead story and headlines" : "Home hero slides"}
     >
       <legend>{editorial ? "Home lead story and headlines" : "Home hero slides"}</legend>
-      {layoutsEnabled ? (
-        <label className="editor-field">
-          Hero layout
-          <Select
-            value={config?.presentation ?? "carousel"}
-            onChange={(event) =>
-              update({
-                presentation: event.target.value as HomeHeroConfig["presentation"],
-                ...(!config ? { items: [] } : {}),
-              })
-            }
-          >
-            <option value="carousel">Rotating hero</option>
-            <option value="editorial">Lead story and headlines</option>
-          </Select>
-        </label>
-      ) : null}
+      {layoutSelect}
       {editorial ? (
         <fieldset className="record-field-group">
           <legend>Lead story and headlines</legend>

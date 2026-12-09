@@ -22,7 +22,7 @@ export const HOME_HERO_TAG_LIMIT = 20;
 export const HOME_HERO_TAG_MAX_LENGTH = 200;
 export const HOME_HERO_SOURCES = ["cms_posts", "media_manager", "spotlight"] as const;
 export type HomeHeroSource = (typeof HOME_HERO_SOURCES)[number];
-export const HOME_HERO_PRESENTATIONS = ["carousel", "editorial"] as const;
+export const HOME_HERO_PRESENTATIONS = ["carousel", "editorial", "live"] as const;
 export type HomeHeroPresentation = (typeof HOME_HERO_PRESENTATIONS)[number];
 export const HOME_HERO_SUPPORTING_COUNTS = [1, 2, 3] as const;
 export const HOME_HERO_HEADING_MAX_LENGTH = 120;
@@ -46,7 +46,8 @@ export interface HomeHeroManualItem {
 }
 export interface HomeHeroConfig {
   mode: "manual" | "category" | "tag";
-  /** Omission preserves the existing carousel. Editorial shows every resolved item. */
+  /** Omission preserves the existing carousel. Editorial shows every resolved item.
+   * Live replaces the hero with the live band (home-live-band.ts); selections stay saved. */
   presentation?: HomeHeroPresentation;
   /** Editorial secondary-story count; remaining selections stay visible below. */
   supportingCount?: (typeof HOME_HERO_SUPPORTING_COUNTS)[number];

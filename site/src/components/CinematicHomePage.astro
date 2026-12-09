@@ -2,6 +2,7 @@
 // The homepage composes a branded editorial hero and content rails. A full
 // build renders it at the apex; PUBLIC_ONLY selects the coming-soon surface.
 import HomeHero from "./HomeHero.astro";
+import HomeLiveBand from "./HomeLiveBand.astro";
 import type { HomeHeroItem } from "../lib/home-hero-presentation";
 import type { HomeHeroConfig } from "../../../packages/content-core/src/home-hero";
 import "../styles/home-editorial.css";
@@ -127,10 +128,14 @@ const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "n
     endsAt={announcement.standardPresentation?.endsAt} />
 )}
 
-<HomeHero items={heroItems} config={heroConfig} title={heroTitle} subtitle={heroSubtitle}
-  image={heroBackgroundImage} position={heroBackgroundPosition}
-  watchHref={watchHref} watchLabel="Watch on demand"
-  giveHref={giveHref} aboutHref={aboutHref} externalActions={true} />
+{heroConfig?.presentation === "live" ? (
+  <HomeLiveBand image={heroBackgroundImage} />
+) : (
+  <HomeHero items={heroItems} config={heroConfig} title={heroTitle} subtitle={heroSubtitle}
+    image={heroBackgroundImage} position={heroBackgroundPosition}
+    watchHref={watchHref} watchLabel="Watch on demand"
+    giveHref={giveHref} aboutHref={aboutHref} externalActions={true} />
+)}
 <UnderwritingSlot placements={underwritingBanner} variant="banner" />
 
 {!orderedContent && content.before_start && <CmsBlocks entry={content.before_start} />}
