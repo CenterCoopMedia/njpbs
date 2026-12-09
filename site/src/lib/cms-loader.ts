@@ -66,7 +66,7 @@ import {
   type CmsAuthorBuildData,
 } from "./cms-authors-loader.ts";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles.ts";
-import { eventPublicPath, postPublicPath, programPublicPath } from "./public-content-routes.ts";
+import { eventPublicPath, isSpotlightPostRoute, postPublicPath, programPublicPath } from "./public-content-routes.ts";
 import {
   readPublicArtifactBundle,
   resolvePublicArtifactBundlePath,
@@ -847,7 +847,7 @@ export function projectPublicArtifactContent(
         documentId: post.postId,
         sourceVersion: post.sourceVersion,
         canonicalPath: post.path,
-        aliases: post.previousSlugs.map(postPublicPath),
+        aliases: post.previousSlugs.map((slug) => postPublicPath(slug, isSpotlightPostRoute(post))),
         publishedSnapshot: postDocuments.get(post.postId)?.published,
       })),
       events: projectedEvents.map((event) => ({

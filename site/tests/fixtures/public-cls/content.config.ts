@@ -31,6 +31,8 @@ const posts = [
   { ...post, categories: ["News"], tags: ["Education"], credits: [{ name: "NJ PBS staff" }] },
   { ...post, postId: "cls-second-post", slug: "more-community-reporting", previousSlugs: [],
     path: "/posts/more-community-reporting/", title: "More community reporting", categories: ["Culture"], tags: ["Community"] },
+  { ...post, postId: "cls-spotlight-post", slug: "spotlight-community-reporting", previousSlugs: [], spotlightNews: true,
+    path: "/njspotlight/spotlight-community-reporting/", title: "Spotlight community reporting", categories: ["News"], tags: [] },
 ];
 
 export const collections = {

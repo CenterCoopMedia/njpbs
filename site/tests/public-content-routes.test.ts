@@ -20,7 +20,8 @@ describe("the ratified route bases", () => {
   it("are exactly /posts/{slug}/ and /authors/{slug}/", () => {
     expect(POST_PUBLIC_ROUTE_BASE).toBe("/posts/");
     expect(AUTHOR_PUBLIC_ROUTE_BASE).toBe("/authors/");
-    expect(postPublicPath("trenton-budget")).toBe("/posts/trenton-budget/");
+    expect(postPublicPath("trenton-budget", false)).toBe("/posts/trenton-budget/");
+    expect(postPublicPath("trenton-budget", true)).toBe("/njspotlight/trenton-budget/");
     expect(authorPublicPath("ada-reporter")).toBe("/authors/ada-reporter/");
   });
 
@@ -42,11 +43,11 @@ describe("the ratified route bases", () => {
     expect(programPublicPath("due-process")).toBe("/programs/due-process/");
     // A program and a post that somehow shared a slug still claim two different
     // routes, so opening a second kind cannot overwrite a live post's page.
-    expect(programPublicPath("due-process")).not.toBe(postPublicPath("due-process"));
+    expect(programPublicPath("due-process")).not.toBe(postPublicPath("due-process", false));
   });
 
   it("throws rather than building a route from a shape the writer cannot mint", () => {
-    expect(() => postPublicPath("../escape")).toThrow();
+    expect(() => postPublicPath("../escape", false)).toThrow();
     expect(() => programPublicPath("../escape")).toThrow();
     expect(() => programPublicPath("Due Process")).toThrow();
   });

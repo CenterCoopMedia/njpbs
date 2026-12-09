@@ -22,7 +22,7 @@ import type { CmsProgramBuildData } from "./cms-programs-loader";
 import type { RecordCardPayload } from "./record-card-resolution";
 import { programCardData } from "./program-card-data.ts";
 import { eventCardData } from "./event-card-data.ts";
-import { eventPublicPath, postPublicPath, programPublicPath } from "./public-content-routes.ts";
+import { eventPublicPath, isSpotlightPostRoute, postPublicPath, programPublicPath } from "./public-content-routes.ts";
 import {
   COVERAGE_LABELS_SETTINGS_ID,
   PUBLIC_UNDERWRITING_SETTINGS_ID,
@@ -464,8 +464,8 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     ...value.posts.map((entry) => ({
       id: entry.postId,
       sourceVersion: entry.sourceVersion,
-      canonicalPath: projectedCanonicalPath(entry.path, entry.slug, postPublicPath),
-      aliases: projectedAliases(entry.previousSlugs, postPublicPath),
+      canonicalPath: projectedCanonicalPath(entry.path, entry.slug, (slug) => postPublicPath(slug, isSpotlightPostRoute(entry))),
+      aliases: projectedAliases(entry.previousSlugs, (slug) => postPublicPath(slug, isSpotlightPostRoute(entry))),
     })),
     ...(value.events ?? []).map((entry) => ({
       id: entry.eventId, sourceVersion: entry.sourceVersion,

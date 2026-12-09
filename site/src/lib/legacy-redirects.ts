@@ -73,6 +73,7 @@ export const LIVE_EXACT: Set<string> = new Set([
 // /shows redirects to /programs for its root and slug paths.
 export const PROTECTED_NEW_PREFIXES: string[] = [
   "/posts",
+  "/njspotlight",
   "/authors",
   "/shows",
   "/programs",

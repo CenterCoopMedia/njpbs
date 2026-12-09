@@ -77,7 +77,8 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   const results = await readSettingsInputs(required, async (row) => {
     const owner = await readNoBuildPostOwner({ firestore, transaction, postId: row.id });
     const metadata = row.data().published.metadata;
-    const path = postRoutePath(metadata.slug);
+    // Either address of the slug reaches its owner; the receipt names the section.
+    const path = postRoutePath(metadata.slug, false);
     const link = contentLink(metadata, path);
     const destination = link.external ? { contentRedirectUrl: link.href } : {};
     if (!owner.state?.operationId || owner.state.mode === "static") {
@@ -152,7 +153,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
 async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }) {
   const expected = entry.receipt;
   const codePost = entry.kind === "code-post";
-  const path = codePost ? expected.canonicalPath : postRoutePath(expected.slug);
+  const path = codePost ? expected.canonicalPath : postRoutePath(expected.slug, expected.spotlight === true);
   const status = entry.contentRedirectUrl ? 302 : 200;
   const response = await readPublicPostAfterRefresh(`${target.origin}${path}`, fetchPublic, signal, headers);
   try {

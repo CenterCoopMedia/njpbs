@@ -13,7 +13,7 @@ export { homeCatalogJson, isHomeSelectedIds, isHomeSelectionReceipt } from "./ho
 
 import { readHomeServiceSources, type HomeServiceSources } from "./home-service-sources.ts";
 import { adaptHomeNewsletter } from "./home-newsletter-source.ts";
-import { isPostRouteSlug, postRoutePath } from "./post-slugs.ts";
+import { isPostRouteSlug, postRoutePaths } from "./post-slugs.ts";
 
 export interface HomeEditorialCatalog {
   services?: HomeServiceSources;
@@ -181,7 +181,12 @@ export function homePostPlacements(
     canonical,
     postId,
   ).map((section) => ({ ...section, refreshable: true }));
-  const paths = new Set(slugs.filter(isPostRouteSlug).map((slug) => postRoutePath(slug).slice(0, -1)));
+  const paths = new Set(
+    slugs
+      .filter(isPostRouteSlug)
+      .flatMap(postRoutePaths)
+      .map((path) => path.slice(0, -1)),
+  );
   function mentions(value: unknown): boolean {
     if (typeof value === "string") {
       if (value === postId) return true;

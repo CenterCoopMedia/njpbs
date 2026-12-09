@@ -64,7 +64,9 @@ import { projectDatasetFigures } from "./dataset-figures-projection.ts";
 import { routesOf } from "./slug-routes.ts";
 import {
   POST_PUBLIC_ROUTE_BASE,
-  postPublicPath,
+  postPathForMetadata,
+  postRoutePaths,
+  postSlugForPath,
   isPostRouteSlug,
   isSpanishPostSlug,
 } from "./public-content-routes.ts";
@@ -543,7 +545,7 @@ export function projectCmsPost(
     locale: typeof metadata.locale === "string" && metadata.locale !== ""
       ? metadata.locale
       : "en",
-    path: postPublicPath(metadata.slug),
+    path: postPathForMetadata(metadata),
     ...(spanish ? { editionOf: metadata.editionOf as string } : {}),
     ...contentLinkMetadata(metadata as unknown as Record<string, unknown>),
     title: metadata.title,
@@ -602,7 +604,8 @@ export function assertPostRouteUniqueness(posts: readonly CmsPostBuildData[]): v
   const owners = new Map<string, string>();
   const collisions: string[] = [];
   for (const post of posts) {
-    for (const route of [post.path, ...post.previousSlugs.map(postPublicPath)]) {
+    // Both section addresses of a slug reach one owner, so a slug claims both.
+    for (const route of [postSlugForPath(post.path)!, ...post.previousSlugs].flatMap(postRoutePaths)) {
       const existing = owners.get(route);
       if (existing !== undefined && existing !== post.postId) {
         collisions.push(`${route} is claimed by ${existing} and ${post.postId}`);

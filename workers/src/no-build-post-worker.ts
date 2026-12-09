@@ -12,7 +12,12 @@ import {
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
-import { isPostRouteSlug, isPublicContentSlug, postPublicPath } from "../../site/src/lib/public-content-routes";
+import {
+  isPostRouteSlug,
+  isPublicContentSlug,
+  postPublicPath,
+  postRoutePaths,
+} from "../../site/src/lib/public-content-routes";
 import { projectPublishedProgramRead, type PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import {
   projectPublishedPostRead,
@@ -125,7 +130,7 @@ export function createNoBuildPostWorker(
         const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(content)));
         const digest = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
         const key = new Request(
-          `${target.origin}${postPublicPath(slug)}?__no_build=${dependencies.rendererSha}-${digest}`,
+          `${target.origin}${postPublicPath(slug, false)}?__no_build=${dependencies.rendererSha}-${digest}`,
         );
         // Cache is only a render optimization, never an admission/visibility source.
         let cached = await dependencies.cache.match(key).catch(() => undefined);
@@ -202,11 +207,17 @@ async function serveRenderedPost(
       throw new Error("Public context changed");
     return redirect;
   }
+  // A Post answers at one address. The other address of its slug, left behind
+  // when staff turn the Spotlight News label on or off, moves with one 301.
+  const canonical = receiptPath(reply);
+  if (path !== canonical) {
+    const headers = receiptHeaders(reply, dependencies.target);
+    headers.set("Location", canonical);
+    return new Response(null, { status: 301, headers });
+  }
   const inputDigest = await sha256(JSON.stringify(content));
   const identity = await sha256(JSON.stringify([reply.receipt, inputDigest]));
-  const key = new Request(
-    `${dependencies.target.origin}${postPublicPath(reply.receipt!.slug)}?__no_build=v1-${identity}`,
-  );
+  const key = new Request(`${dependencies.target.origin}${receiptPath(reply)}?__no_build=v1-${identity}`);
   // A private or preview request can use the public reader, but never the cache.
   const cacheable =
     !request.headers.has("authorization") && !request.headers.has("cookie") && !new URL(request.url).search;
@@ -242,6 +253,11 @@ async function serveRenderedPost(
   headers.delete("Cache-Tag");
   headers.set("X-Njpbs-Render-Cache", cacheable ? (hit ? "HIT" : "MISS") : "BYPASS");
   return new Response(head ? null : cached.body, { headers });
+}
+
+/** The one address a served Post answers at: its section comes from Functions. */
+function receiptPath(reply: Pick<NoBuildPostReply, "receipt">): string {
+  return postPublicPath(reply.receipt!.slug, reply.receipt!.spotlight === true);
 }
 
 function receiptHeaders(reply: NoBuildPostReply, target: PublicationTarget): Headers {
@@ -299,7 +315,7 @@ async function serveStaticPost(
   head: boolean,
 ): Promise<Response> {
   const headers = receiptHeaders(reply, dependencies.target);
-  if (path === postPublicPath(reply.receipt!.slug) && reply.receipt?.contentRedirectUrl) {
+  if (path === postPublicPath(reply.receipt!.slug, false) && reply.receipt?.contentRedirectUrl) {
     const redirect = contentLinkRedirect(
       { contentLinkMode: "custom", contentLinkUrl: reply.receipt.contentRedirectUrl },
       headers,
@@ -438,14 +454,19 @@ async function servePostReceipts(
     );
     const refusedKeys = await Promise.all(refused.map((post) => sha256(`cmsPosts/${post.postId}`)));
     const keys = new Set([...owned.map((value) => value.contentKey), ...refusedKeys]);
-    const ownedPaths = new Set([...slugs].map(postPublicPath));
+    const ownedPaths = new Set([...slugs].flatMap(postRoutePaths));
     const routes = baseline.routes.filter(
       (route: { path?: string; contentKey?: string }) =>
         !keys.has(route.contentKey ?? "") && !ownedPaths.has(route.path ?? ""),
     );
     for (const { post, contentKey } of owned) {
       if (post.visible)
-        routes.push({ path: postPublicPath(post.slug), source: "cms", contentKey, sourceVersion: post.sourceVersion });
+        routes.push({
+          path: receiptPath({ receipt: post }),
+          source: "cms",
+          contentKey,
+          sourceVersion: post.sourceVersion,
+        });
     }
     if (routes.length > 10_000 || new Set(routes.map((route: { path?: string }) => route.path)).size !== routes.length)
       throw new Error("Invalid public inventory");
@@ -715,7 +736,7 @@ async function serveAuthoritativePost(
     if (/%[a-f0-9]{2}/i.test(path)) throw new Error("Public path encoding exceeds its bound");
     if (
       !isVideoCatalogPath(path) &&
-      !/^\/(?:$|index\.html\/?$|(?:es\/)?posts(?:\/|$)|authors(?:\/|$)|programs(?:\/|$)|shows(?:\/|$)|events(?:\/|$)|feeds\/|api\/v1\/|sitemap|pagefind\/|search\/|_astro\/|_home-sources\.json$|_publication\.json$|_content-status\.json$)/.test(
+      !/^\/(?:$|index\.html\/?$|(?:es\/)?posts(?:\/|$)|njspotlight\/|authors(?:\/|$)|programs(?:\/|$)|shows(?:\/|$)|events(?:\/|$)|feeds\/|api\/v1\/|sitemap|pagefind\/|search\/|_astro\/|_home-sources\.json$|_publication\.json$|_content-status\.json$)/.test(
         path,
       )
     )
@@ -726,7 +747,7 @@ async function serveAuthoritativePost(
     if (path === "/_publication.json" && url.searchParams.get("cms-context") === "code") return null;
     path = path.replace(/\/index\.html\/?$/, "/");
     if (
-      /^\/(?:es\/)?posts\/[^/]+$/.test(path) ||
+      /^\/(?:(?:es\/)?posts|njspotlight)\/[^/]+$/.test(path) ||
       /^\/(programs|shows|events)(?:\/[^/]+)?$/.test(path) ||
       (isVideoCatalogPath(path) && !path.endsWith("/"))
     )
@@ -761,7 +782,7 @@ async function serveAuthoritativePost(
       return new Response(null, { status: 410, headers });
     }
     if (reply.kind === "alias") {
-      if (reply.location !== postPublicPath(reply.receipt!.slug)) throw new Error("Invalid Post alias");
+      if (reply.location !== receiptPath(reply)) throw new Error("Invalid Post alias");
       headers.set("Location", reply.location);
       return new Response(null, { status: 308, headers });
     }

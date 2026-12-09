@@ -18,6 +18,7 @@ import {
   isAvailablePageSlug,
   type PublicPageDefinition,
 } from "../../../packages/content-core/src/public-pages.ts";
+import { postSlugForPath, SPOTLIGHT_POST_ROUTE_BASE } from "../../../packages/content-core/src/post-slugs.ts";
 import {
   publicRouteBaseForRecordKind,
   type PubliclyRoutedRecordKind,
@@ -354,7 +355,7 @@ function routedFamilyRoute(collection: PublicArtifactCollection, route: unknown)
     return routeUnderBase(route, AUTHOR_ROUTE_BASE);
   }
   if (collection !== "cmsPosts") return false;
-  if (routeUnderBase(route, "/es/posts/")) return true;
+  if (routeUnderBase(route, "/es/posts/") || routeUnderBase(route, SPOTLIGHT_POST_ROUTE_BASE)) return true;
   return ["post", "program", "event"].some((kind) => {
     const base = publicRouteBaseForRecordKind(kind);
     return base !== null && routeUnderBase(route, base);
@@ -1185,7 +1186,7 @@ export async function finalizePublicArtifactInventoryReceipt({
   // A hint overflow must retain static serving, never stop an unrelated build.
   const contextPaths = recordContextPostPaths.length <= 10_000 ? recordContextPostPaths : [];
   if (new Set(contextPaths).size !== contextPaths.length || contextPaths.some(path =>
-        typeof path !== "string" || path.length > 512 || !/^\/(?:es\/)?posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
+        typeof path !== "string" || path.length > 512 || !postSlugForPath(path) ||
         !routes.some(route => route.source === "cms" && route.path === path))) invalid("Invalid joined-card Post route catalog");
   for (const route of routes) if (contextPaths.includes(route.path)) route.recordContext = true;
   await atomicWriteJson(resolvedOutput, canonical);

@@ -12,7 +12,7 @@ const {
 } = require("./publication-runtime-owner");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-const { isPostRouteSlug, postRoutePath } = require("./post-slug-contract");
+const { isPostRouteSlug, postPathForMetadata, postSlugForPath } = require("./post-slug-contract");
 const { collectPublishedMediaUsage, MediaUsageError } = require("./media-usage");
 const { publiclyVisible } = require("./public-video-references");
 const { cloudBillingPaused } = require("./no-build-cloud-work");
@@ -144,8 +144,7 @@ function dependency(document) {
       meaningfulUpdatedAt: metadata.meaningfulUpdatedAt ?? null,
     },
     taxonomyDigest: digest([metadata.categories ?? [], metadata.tags ?? []]),
-    canonicalPath: postRoutePath(metadata.slug),
-  };
+    canonicalPath: postPathForMetadata(metadata) };
 }
 
 // Page authority owns the root/catalog pair. Validate the durable pair before
@@ -188,12 +187,14 @@ function validateGenerationInput(generation, task) {
   );
   requireValue(new Set(input.routes.map((route) => route.path)).size === input.routes.length);
   const after = task.dependencies.after;
-  const current = input.routes.find((route) => route.path === after.canonicalPath);
-  if (!task.contextOnly && after.visible)
-    requireValue(current?.sourceVersion === after.sourceVersion && current.digest === after.digest);
+  // Routes match by slug: a renderer without the Spotlight section lists a
+  // labeled Post under /posts/, and one with it under /njspotlight/.
+  const canonicalSlug = postSlugForPath(after.canonicalPath);
+  const current = input.routes.find(route => postSlugForPath(route.path) === canonicalSlug);
+  if (!task.contextOnly && after.visible) requireValue(current?.sourceVersion === after.sourceVersion && current.digest === after.digest);
   for (const slug of task.contextOnly ? [] : task.dependencies.slugs) {
-    const route = input.routes.find((value) => value.path === postRoutePath(slug));
-    if (!after.visible || route?.path !== after.canonicalPath) requireValue(!route);
+    const route = input.routes.find(value => postSlugForPath(value.path) === slug);
+    if (!after.visible || slug !== canonicalSlug) requireValue(!route);
   }
   return input;
 }
