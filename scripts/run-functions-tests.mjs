@@ -21,12 +21,7 @@ if (shard) {
   const match = /^--shard=([1-9]\d*)\/([1-9]\d*)$/.exec(shard);
   const index = Number(match?.[1]);
   const count = Number(match?.[2]);
-  if (
-    !match ||
-    !Number.isSafeInteger(index) ||
-    !Number.isSafeInteger(count) ||
-    index > count
-  ) {
+  if (!match || !Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index > count) {
     throw new Error("VITEST_SHARD_ARGS must use --shard=<index>/<count>");
   }
   args.push(shard);
@@ -38,12 +33,12 @@ if (filters.some((filter) => !filter.startsWith("tests/functions/") || filter.in
 
 function listedFiles(name, files) {
   const listed = /^(?:tests\/functions\/[\w-]+|admin\/tests\/functions)\.test\.[cm]?[jt]sx?$/;
-  if (!Array.isArray(files) || !files.length || files.some(file => typeof file !== "string" || !listed.test(file))) {
+  if (!Array.isArray(files) || !files.length || files.some((file) => typeof file !== "string" || !listed.test(file))) {
     throw new Error(`Functions ${name} must list Functions test files`);
   }
   return files;
 }
-const readList = name => JSON.parse(readFileSync(join(repoRoot, "tests/functions", name), "utf8"));
+const readList = (name) => JSON.parse(readFileSync(join(repoRoot, "tests/functions", name), "utf8"));
 
 function vitest(extra) {
   const result = spawnSync(process.execPath, [vitestEntry, ...args, ...extra], {
@@ -82,7 +77,7 @@ if (group === "--functions") {
   // load and no background triggers on its Firestore writes.
   const excluded = group ? [...unitFiles, ...triggerFiles, ...handlerFiles] : [];
   process.exitCode = vitest([
-    ...excluded.flatMap(file => ["--exclude", file]),
+    ...excluded.flatMap((file) => ["--exclude", file]),
     ...(filters.length ? filters : ["tests/functions"]),
   ]);
 }

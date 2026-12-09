@@ -1,9 +1,1 @@
-[
-  "@firebase/util",
-  "esbuild",
-  "fsevents",
-  "onnxruntime-node",
-  "protobufjs",
-  "re2",
-  "workerd"
-]
+["@firebase/util", "esbuild", "fsevents", "onnxruntime-node", "protobufjs", "re2", "workerd"]

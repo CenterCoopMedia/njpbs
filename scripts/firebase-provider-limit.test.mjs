@@ -26,17 +26,27 @@ test("repeats only what a provider limit left, and keeps the provider's error", 
 });
 
 test("names every Function that a limit left", () => {
-  const log = limited.replace("\tdev:onPublicVideoWithdrawalRecovery(us-central1)", "\tdev:donationHealth(us-central1)\n\tdev:onNoBuildPostConfirmationRecovery(us-central1)\n\nUnable to set the invoker for the IAM policy on the following functions:\n\tdev:donationHealth(us-central1)");
-  assert.equal(repeatAfterProviderLimit(log, everything).only, "functions:dev:donationHealth,functions:dev:onNoBuildPostConfirmationRecovery");
+  const log = limited.replace(
+    "\tdev:onPublicVideoWithdrawalRecovery(us-central1)",
+    "\tdev:donationHealth(us-central1)\n\tdev:onNoBuildPostConfirmationRecovery(us-central1)\n\nUnable to set the invoker for the IAM policy on the following functions:\n\tdev:donationHealth(us-central1)",
+  );
+  assert.equal(
+    repeatAfterProviderLimit(log, everything).only,
+    "functions:dev:donationHealth,functions:dev:onNoBuildPostConfirmationRecovery",
+  );
 });
 
 test("repeats the whole deploy when a limit ended it before any Function was named", () => {
-  const log = "Request to https://firestore.googleapis.com/v1/projects/example-dev had HTTP Error: 503, Service unavailable";
+  const log =
+    "Request to https://firestore.googleapis.com/v1/projects/example-dev had HTTP Error: 503, Service unavailable";
   assert.deepEqual(repeatAfterProviderLimit(log, everything), { error: log, left: [], only: everything });
 });
 
 test("stops on a failure that no provider limit explains", () => {
-  const log = limited.split("\n").filter(line => !/429|Quota/.test(line)).join("\n");
+  const log = limited
+    .split("\n")
+    .filter((line) => !/429|Quota/.test(line))
+    .join("\n");
   assert.match(log, /deploy had errors/);
   assert.equal(repeatAfterProviderLimit(log, everything), null);
   assert.equal(repeatAfterProviderLimit("Error: Failed to load function definition from source", everything), null);

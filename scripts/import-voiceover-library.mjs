@@ -61,9 +61,12 @@ function readChunkName(buffer, offset) {
 }
 
 export function inspectWaveBuffer(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length < 44 ||
-      readChunkName(buffer, 0) !== "RIFF" ||
-      readChunkName(buffer, 8) !== "WAVE") {
+  if (
+    !Buffer.isBuffer(buffer) ||
+    buffer.length < 44 ||
+    readChunkName(buffer, 0) !== "RIFF" ||
+    readChunkName(buffer, 8) !== "WAVE"
+  ) {
     throw new Error("The audio file is not a RIFF/WAVE file");
   }
   const riffSize = buffer.readUInt32LE(4);
@@ -97,10 +100,15 @@ export function inspectWaveBuffer(buffer) {
   if (!format || !Number.isSafeInteger(dataBytes) || dataBytes < 1) {
     throw new Error("The WAV file needs format and audio data chunks");
   }
-  if (format.codec !== 1 || format.channels !== 1 ||
-      format.sampleRate !== 48_000 || format.bitsPerSample !== 16 ||
-      format.blockAlign !== 2 || format.byteRate !== 96_000 ||
-      dataBytes % format.blockAlign !== 0) {
+  if (
+    format.codec !== 1 ||
+    format.channels !== 1 ||
+    format.sampleRate !== 48_000 ||
+    format.bitsPerSample !== 16 ||
+    format.blockAlign !== 2 ||
+    format.byteRate !== 96_000 ||
+    dataBytes % format.blockAlign !== 0
+  ) {
     throw new Error("The WAV file must be mono 48 kHz 16-bit PCM");
   }
   return {
@@ -110,8 +118,7 @@ export function inspectWaveBuffer(buffer) {
 }
 
 function safeAudioPath(root, file, takeId) {
-  if (typeof file !== "string" || file.includes("\\") ||
-      file.startsWith("/") || basename(file) !== `${takeId}.wav`) {
+  if (typeof file !== "string" || file.includes("\\") || file.startsWith("/") || basename(file) !== `${takeId}.wav`) {
     throw new Error(`Take ${takeId} has an invalid audio path`);
   }
   const path = resolve(root, file);
@@ -126,15 +133,17 @@ function normalizedTake(take, index, registries) {
   if (!isPlainObject(take) || !validId(take.id)) {
     throw new Error(`takes[${index}].id is invalid`);
   }
-  if (!validId(take.family_id) || !registries.families.has(take.family_id) ||
-      take.family !== registries.families.get(take.family_id)) {
+  if (
+    !validId(take.family_id) ||
+    !registries.families.has(take.family_id) ||
+    take.family !== registries.families.get(take.family_id)
+  ) {
     throw new Error(`Take ${take.id} has an invalid family`);
   }
   if (!validId(take.style) || !registries.styles.has(take.style)) {
     throw new Error(`Take ${take.id} has an invalid style`);
   }
-  if (!validId(take.performer_id) ||
-      !Object.hasOwn(registries.performers, take.performer_id)) {
+  if (!validId(take.performer_id) || !Object.hasOwn(registries.performers, take.performer_id)) {
     throw new Error(`Take ${take.id} has an invalid performer`);
   }
   if (!Number.isSafeInteger(take.take) || take.take < 1 || take.take > 999) {
@@ -144,15 +153,23 @@ function normalizedTake(take, index, registries) {
   if (take.id !== stableId) {
     throw new Error(`Take ${take.id} does not match its stable ID fields`);
   }
-  if (!Number.isFinite(take.start) || !Number.isFinite(take.end) ||
-      take.start < 0 || take.end <= take.start ||
-      !Number.isFinite(take.duration_seconds) || take.duration_seconds <= 0 ||
-      Math.abs(take.duration_seconds - (take.end - take.start)) > 0.002) {
+  if (
+    !Number.isFinite(take.start) ||
+    !Number.isFinite(take.end) ||
+    take.start < 0 ||
+    take.end <= take.start ||
+    !Number.isFinite(take.duration_seconds) ||
+    take.duration_seconds <= 0 ||
+    Math.abs(take.duration_seconds - (take.end - take.start)) > 0.002
+  ) {
     throw new Error(`Take ${take.id} has invalid timing`);
   }
-  if (typeof take.complete !== "boolean" || !Array.isArray(take.flags) ||
-      take.flags.length > 20 ||
-      take.flags.some((flag) => typeof flag !== "string" || !flag || flag.length > 80)) {
+  if (
+    typeof take.complete !== "boolean" ||
+    !Array.isArray(take.flags) ||
+    take.flags.length > 20 ||
+    take.flags.some((flag) => typeof flag !== "string" || !flag || flag.length > 80)
+  ) {
     throw new Error(`Take ${take.id} has invalid completion data`);
   }
   const insertNote = take.insert_note ?? "";
@@ -183,19 +200,20 @@ function hashJson(value) {
 }
 
 export async function buildImportPlan({ manifestPath, audioRoot }) {
-  const [manifestBytes, root] = await Promise.all([
-    readFile(manifestPath),
-    realpath(audioRoot),
-  ]);
+  const [manifestBytes, root] = await Promise.all([readFile(manifestPath), realpath(audioRoot)]);
   let manifest;
   try {
     manifest = JSON.parse(manifestBytes.toString("utf8"));
   } catch {
     throw new Error("The voiceover manifest is not valid JSON");
   }
-  if (!isPlainObject(manifest) || manifest.version !== SUPPORTED_MANIFEST_VERSION ||
-      manifest.status !== "review-ready" || !Array.isArray(manifest.takes) ||
-      manifest.takes.length !== EXPECTED_TAKES) {
+  if (
+    !isPlainObject(manifest) ||
+    manifest.version !== SUPPORTED_MANIFEST_VERSION ||
+    manifest.status !== "review-ready" ||
+    !Array.isArray(manifest.takes) ||
+    manifest.takes.length !== EXPECTED_TAKES
+  ) {
     throw new Error(`The import requires the review-ready v1 manifest with ${EXPECTED_TAKES} takes`);
   }
 
@@ -215,8 +233,7 @@ export async function buildImportPlan({ manifestPath, audioRoot }) {
     ids.add(take.id);
     const path = safeAudioPath(root, take.file, take.id);
     const resolvedFile = await realpath(path).catch(() => null);
-    if (!resolvedFile || (relative(root, resolvedFile) === "..") ||
-        relative(root, resolvedFile).startsWith(`..${sep}`)) {
+    if (!resolvedFile || relative(root, resolvedFile) === ".." || relative(root, resolvedFile).startsWith(`..${sep}`)) {
       throw new Error(`Take ${take.id} audio is missing or leaves the import directory`);
     }
     const audio = await readFile(resolvedFile);
@@ -260,23 +277,22 @@ export async function buildImportPlan({ manifestPath, audioRoot }) {
 }
 
 export async function resolveRecorder({ auth, firestore, email }) {
-  const normalizedEmail = requiredText(email, "recorder email", 254)
-    .trim()
-    .toLowerCase();
+  const normalizedEmail = requiredText(email, "recorder email", 254).trim().toLowerCase();
   const account = await auth.getUserByEmail(normalizedEmail);
   const snapshot = await firestore.collection("users").doc(account.uid).get();
   const profile = snapshot.exists ? snapshot.data() : null;
   const principal = await principalFromStoredUserDoc(firestore, account.uid, profile);
-  const storedEmail = typeof profile?.email === "string"
-    ? profile.email.trim().toLowerCase()
-    : "";
-  const displayName = typeof profile?.displayName === "string"
-    ? profile.displayName.trim()
-    : "";
-  if (account.disabled || account.emailVerified !== true ||
-      account.email?.trim().toLowerCase() !== normalizedEmail ||
-      storedEmail !== normalizedEmail || !displayName || displayName.length > 120 ||
-      !can(principal, "settings.manage")) {
+  const storedEmail = typeof profile?.email === "string" ? profile.email.trim().toLowerCase() : "";
+  const displayName = typeof profile?.displayName === "string" ? profile.displayName.trim() : "";
+  if (
+    account.disabled ||
+    account.emailVerified !== true ||
+    account.email?.trim().toLowerCase() !== normalizedEmail ||
+    storedEmail !== normalizedEmail ||
+    !displayName ||
+    displayName.length > 120 ||
+    !can(principal, "settings.manage")
+  ) {
     throw new Error("The recorder must be an active verified CMS settings manager");
   }
   return { uid: account.uid, displayName };
@@ -318,8 +334,8 @@ function sameFields(existing, expected, ignored = []) {
       .filter((key) => !omitted.has(key))
       .map((key) => [key, existing?.[key]]),
   );
-  return hashJson(selected) === hashJson(
-    Object.fromEntries(Object.entries(expected).filter(([key]) => !omitted.has(key))),
+  return (
+    hashJson(selected) === hashJson(Object.fromEntries(Object.entries(expected).filter(([key]) => !omitted.has(key))))
   );
 }
 
@@ -331,18 +347,14 @@ function assertStoredCompatibility(snapshot, expected, label, ignored = []) {
 
 async function verifyFirestoreCompatibility({ firestore, plan, recorder, importedAt }) {
   const libraryRef = firestore.collection("voiceoverLibrary").doc("current");
-  const takeRefs = plan.takes.map((take) =>
-    firestore.collection(TAKES_COLLECTION).doc(take.id));
+  const takeRefs = plan.takes.map((take) => firestore.collection(TAKES_COLLECTION).doc(take.id));
   const [librarySnapshot, ...takeSnapshots] = await Promise.all([
     libraryRef.get(),
     ...takeRefs.map((reference) => reference.get()),
   ]);
-  assertStoredCompatibility(
-    librarySnapshot,
-    libraryDocument(plan, recorder, importedAt),
-    LIBRARY_DOCUMENT,
-    ["importedAt"],
-  );
+  assertStoredCompatibility(librarySnapshot, libraryDocument(plan, recorder, importedAt), LIBRARY_DOCUMENT, [
+    "importedAt",
+  ]);
   for (const [index, snapshot] of takeSnapshots.entries()) {
     const expected = storedTake(plan.takes[index], recorder, importedAt);
     assertStoredCompatibility(snapshot, expected, snapshot.ref.path, ["createdAt", "updatedAt"]);
@@ -363,9 +375,12 @@ async function ensureAudioObjects(storage, takes) {
       if (result.created) created += 1;
       head = await storage.headIfExists(take.objectKey);
     }
-    if (!head || head.contentLength !== take.sizeBytes ||
-        head.contentType !== "audio/wav" ||
-        head.metadata?.sha256 !== take.contentHash) {
+    if (
+      !head ||
+      head.contentLength !== take.sizeBytes ||
+      head.contentType !== "audio/wav" ||
+      head.metadata?.sha256 !== take.contentHash
+    ) {
       throw new Error(`Stored audio for ${take.id} does not match the import`);
     }
     verified += 1;
@@ -373,33 +388,21 @@ async function ensureAudioObjects(storage, takes) {
   return { created, verified };
 }
 
-export async function applyImport({
-  firestore,
-  storage,
-  plan,
-  recorder,
-  importedAt = new Date().toISOString(),
-}) {
+export async function applyImport({ firestore, storage, plan, recorder, importedAt = new Date().toISOString() }) {
   if (!firestore || !storage || !Number.isFinite(Date.parse(importedAt))) {
     throw new Error("The voiceover import dependencies are invalid");
   }
   await verifyFirestoreCompatibility({ firestore, plan, recorder, importedAt });
   const objects = await ensureAudioObjects(storage, plan.takes);
   const libraryRef = firestore.collection("voiceoverLibrary").doc("current");
-  const takeRefs = plan.takes.map((take) =>
-    firestore.collection(TAKES_COLLECTION).doc(take.id));
+  const takeRefs = plan.takes.map((take) => firestore.collection(TAKES_COLLECTION).doc(take.id));
   const documents = await firestore.runTransaction(async (transaction) => {
     const [librarySnapshot, ...takeSnapshots] = await Promise.all([
       transaction.get(libraryRef),
       ...takeRefs.map((reference) => transaction.get(reference)),
     ]);
     const expectedLibrary = libraryDocument(plan, recorder, importedAt);
-    assertStoredCompatibility(
-      librarySnapshot,
-      expectedLibrary,
-      LIBRARY_DOCUMENT,
-      ["importedAt"],
-    );
+    assertStoredCompatibility(librarySnapshot, expectedLibrary, LIBRARY_DOCUMENT, ["importedAt"]);
     let created = 0;
     let verified = 0;
     if (!librarySnapshot.exists) transaction.create(libraryRef, expectedLibrary);
@@ -471,8 +474,8 @@ async function main() {
     if (!options.apply) {
       console.log(
         `Voiceover import dry run passed: ${plan.takeCount} takes, ` +
-        `${plan.families.length} families and ${plan.styles.length} styles. ` +
-        "The recorder account is verified. Use --apply to write R2 and Firestore.",
+          `${plan.families.length} families and ${plan.styles.length} styles. ` +
+          "The recorder account is verified. Use --apply to write R2 and Firestore.",
       );
       return;
     }
@@ -485,9 +488,9 @@ async function main() {
     const result = await applyImport({ firestore, storage, plan, recorder });
     console.log(
       `Voiceover import applied: ${result.objects.created} objects created, ` +
-      `${result.objects.verified} objects verified, ` +
-      `${result.documents.created} take documents created and ` +
-      `${result.documents.verified} take documents verified.`,
+        `${result.objects.verified} objects verified, ` +
+        `${result.documents.created} take documents created and ` +
+        `${result.documents.verified} take documents verified.`,
     );
   } finally {
     await deleteApp(app);

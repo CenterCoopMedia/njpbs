@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const repository = fileURLToPath(new URL("../", import.meta.url));
 // The previous approved synthetic fixture predates generation receipts.
 const previousFixture = "1be673cbbe1ae41c1772adc2d8d2a15b4778832f7b12f1959167b4ee98ee68bb";
-const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 function regularFile(path) {
   const metadata = lstatSync(path);
   if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.nlink !== 1) {
@@ -54,11 +54,18 @@ export function prepareEmulatorEnv(root = repository) {
         recordGeneration();
         return false;
       }
-      const keys = new Set([...content.toString("utf8").matchAll(/^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/gm)].map(match => match[1]));
-      const missing = source.toString("utf8").split("\n").filter(line => {
-        const key = line.match(/^([A-Z][A-Z0-9_]*)=/)?.[1];
-        return key && !keys.has(key);
-      });
+      const keys = new Set(
+        [...content.toString("utf8").matchAll(/^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/gm)].map(
+          (match) => match[1],
+        ),
+      );
+      const missing = source
+        .toString("utf8")
+        .split("\n")
+        .filter((line) => {
+          const key = line.match(/^([A-Z][A-Z0-9_]*)=/)?.[1];
+          return key && !keys.has(key);
+        });
       // Append only known synthetic defaults; never copy or overwrite local values.
       if (missing.length) appendFileSync(local, `\n${missing.join("\n")}\n`);
       return false;

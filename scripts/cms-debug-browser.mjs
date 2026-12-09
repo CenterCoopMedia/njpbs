@@ -30,7 +30,8 @@ const BROWSER_SAFETY_ERRORS = [
 export async function resolveBrowserTarget(env = process.env) {
   // config-input: CMS_DEBUG_BROWSER_TARGET
   const target = env.CMS_DEBUG_BROWSER_TARGET || "production";
-  if (target === "production") return { target, adminOrigin: PRODUCTION_ADMIN_ORIGIN, accessOrigins: [], access: false };
+  if (target === "production")
+    return { target, adminOrigin: PRODUCTION_ADMIN_ORIGIN, accessOrigins: [], access: false };
   if (target !== "development") throw new Error("invalid_target");
   let adminOrigin;
   let publicOrigin;
@@ -40,12 +41,19 @@ export async function resolveBrowserTarget(env = process.env) {
     ({ CMS_DEV_ADMIN_ORIGIN: adminOrigin } = developmentValues(env, { only: ["CMS_DEV_ADMIN_ORIGIN"] }));
     // Optional: without it, Admin's public status reads go to the Access login, as before #1152.
     // config-input: CMS_DEV_PUBLIC_ORIGIN
-    if (env.CMS_DEV_PUBLIC_ORIGIN) ({ CMS_DEV_PUBLIC_ORIGIN: publicOrigin } = developmentValues(env, { only: ["CMS_DEV_PUBLIC_ORIGIN"] }));
+    if (env.CMS_DEV_PUBLIC_ORIGIN)
+      ({ CMS_DEV_PUBLIC_ORIGIN: publicOrigin } = developmentValues(env, { only: ["CMS_DEV_PUBLIC_ORIGIN"] }));
   } catch {
     throw new Error("invalid_target");
   }
-  if (adminOrigin === PRODUCTION_ADMIN_ORIGIN || PRODUCTION_PUBLIC_ORIGINS.has(publicOrigin)) throw new Error("invalid_target");
-  return { target, adminOrigin, accessOrigins: publicOrigin ? [adminOrigin, publicOrigin] : [adminOrigin], access: true };
+  if (adminOrigin === PRODUCTION_ADMIN_ORIGIN || PRODUCTION_PUBLIC_ORIGINS.has(publicOrigin))
+    throw new Error("invalid_target");
+  return {
+    target,
+    adminOrigin,
+    accessOrigins: publicOrigin ? [adminOrigin, publicOrigin] : [adminOrigin],
+    access: true,
+  };
 }
 
 export const LAUNCH_OPTIONS = {
@@ -75,12 +83,17 @@ export async function verifyBrowserSafety(browser) {
   try {
     cdp = await browser.newBrowserCDPSession();
     const { arguments: args } = await cdp.send("Browser.getBrowserCommandLine");
-    if (args.some((arg) => /^--(?:no-sandbox|disable-setuid-sandbox|disable-namespace-sandbox|disable-seccomp-filter-sandbox)(?:=|$)/.test(arg))) {
+    if (
+      args.some((arg) =>
+        /^--(?:no-sandbox|disable-setuid-sandbox|disable-namespace-sandbox|disable-seccomp-filter-sandbox)(?:=|$)/.test(
+          arg,
+        ),
+      )
+    ) {
       throw new Error("browser_sandbox_required");
     }
   } catch (error) {
-    throw new Error(error?.message === "browser_sandbox_required"
-      ? error.message : "browser_safety_check_failed");
+    throw new Error(error?.message === "browser_sandbox_required" ? error.message : "browser_safety_check_failed");
   } finally {
     await cdp?.detach().catch(() => {});
   }
@@ -101,10 +114,7 @@ export async function launchCmsBrowser(chromium, { tracesDir } = {}) {
 }
 
 export function parseBrowserCredential(input) {
-  if (
-    typeof input !== "string" ||
-    Buffer.byteLength(input) > MAX_CREDENTIAL_BYTES
-  ) {
+  if (typeof input !== "string" || Buffer.byteLength(input) > MAX_CREDENTIAL_BYTES) {
     throw new Error("invalid_credential");
   }
   let credential;
@@ -147,20 +157,14 @@ export function parseAppCheckDebugToken(input) {
   return token;
 }
 
-export async function readBrowserCredential(
-  stream,
-  timeoutMs = CREDENTIAL_TIMEOUT_MS,
-) {
+export async function readBrowserCredential(stream, timeoutMs = CREDENTIAL_TIMEOUT_MS) {
   return parseBrowserCredential(await readPipe(stream, timeoutMs));
 }
 
 async function readPipe(stream, timeoutMs = CREDENTIAL_TIMEOUT_MS) {
   if (!stream || stream.isTTY) throw new Error("invalid_credential");
   stream.setEncoding("utf8");
-  const timeout = setTimeout(
-    () => stream.destroy(new Error("credential_timeout")),
-    timeoutMs,
-  );
+  const timeout = setTimeout(() => stream.destroy(new Error("credential_timeout")), timeoutMs);
   let input = "";
   try {
     for await (const chunk of stream) {
@@ -232,17 +236,20 @@ export async function openAuthenticatedCmsBrowser({
       // The Firebase SDK reads the token when Boardwalk starts App Check. Other origins never get it.
       // initializeAppCheck logs the token with console.log, and MCP returns console messages, so
       // drop any console message that carries it before the page's own scripts run.
-      await context.addInitScript(({ origin, token }) => {
-        if (globalThis.location?.origin !== origin) return;
-        globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
-        for (const method of ["debug", "info", "log", "warn", "error"]) {
-          const original = console[method];
-          console[method] = function (...args) {
-            if (args.some((arg) => typeof arg === "string" && arg.includes(token))) return undefined;
-            return original.apply(this, args);
-          };
-        }
-      }, { origin: adminOrigin, token: appCheckDebugToken });
+      await context.addInitScript(
+        ({ origin, token }) => {
+          if (globalThis.location?.origin !== origin) return;
+          globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
+          for (const method of ["debug", "info", "log", "warn", "error"]) {
+            const original = console[method];
+            console[method] = function (...args) {
+              if (args.some((arg) => typeof arg === "string" && arg.includes(token))) return undefined;
+              return original.apply(this, args);
+            };
+          }
+        },
+        { origin: adminOrigin, token: appCheckDebugToken },
+      );
     }
     const page = await context.newPage();
     page.setDefaultTimeout(SIGN_IN_TIMEOUT_MS);
@@ -253,20 +260,22 @@ export async function openAuthenticatedCmsBrowser({
     if (new URL(page.url()).origin !== adminOrigin) {
       throw new Error("browser_sign_in_failed");
     }
-    await submitCmsSignIn(page, async () => credential, () => page
-      .getByRole("button", { name: /^Account menu for / })
-      .waitFor({ state: "visible", timeout: SIGN_IN_TIMEOUT_MS }));
+    await submitCmsSignIn(
+      page,
+      async () => credential,
+      () =>
+        page
+          .getByRole("button", { name: /^Account menu for / })
+          .waitFor({ state: "visible", timeout: SIGN_IN_TIMEOUT_MS }),
+    );
     if (new URL(page.url()).origin !== adminOrigin) {
       throw new Error("browser_sign_in_failed");
     }
     const loadedBuild = await page.evaluate(() => {
       const build = globalThis.__njpbsAdminPerf?.receipt?.()?.build;
-      return typeof build === "string" && /^[a-f0-9]{7,40}$/.test(build)
-        ? build
-        : null;
+      return typeof build === "string" && /^[a-f0-9]{7,40}$/.test(build) ? build : null;
     });
-    return { browser, context, page, loadedBuild,
-      appCheck: appCheckDebugToken ? "debug_token" : "browser" };
+    return { browser, context, page, loadedBuild, appCheck: appCheckDebugToken ? "debug_token" : "browser" };
   } catch (error) {
     if (browser) await browser.close().catch(() => {});
     if (BROWSER_SAFETY_ERRORS.includes(error?.message)) throw error;
@@ -336,11 +345,19 @@ export async function serveDebugBrowser({
         saveSession: false,
         webmcp: false,
         // A second layer: MCP replaces each value in any tool response that still carries it.
-        ...(appCheckDebugToken || accessHeaders ? { secrets: {
-          ...(appCheckDebugToken ? { APP_CHECK_DEBUG_TOKEN: appCheckDebugToken } : {}),
-          ...(accessHeaders ? { CF_ACCESS_CLIENT_ID: accessHeaders["CF-Access-Client-Id"],
-            CF_ACCESS_CLIENT_SECRET: accessHeaders["CF-Access-Client-Secret"] } : {}),
-        } } : {}),
+        ...(appCheckDebugToken || accessHeaders
+          ? {
+              secrets: {
+                ...(appCheckDebugToken ? { APP_CHECK_DEBUG_TOKEN: appCheckDebugToken } : {}),
+                ...(accessHeaders
+                  ? {
+                      CF_ACCESS_CLIENT_ID: accessHeaders["CF-Access-Client-Id"],
+                      CF_ACCESS_CLIENT_SECRET: accessHeaders["CF-Access-Client-Secret"],
+                    }
+                  : {}),
+              },
+            }
+          : {}),
       },
       async () => session.context,
     );
@@ -378,7 +395,9 @@ export async function serveDebugBrowser({
 async function readAccessHeaders() {
   try {
     const { developmentInstallAccess } = await import("./lib/development-install-credentials.mjs");
-    return developmentInstallAccess(await readPipe(createReadStream("", { fd: ACCESS_CREDENTIAL_FD, autoClose: true })));
+    return developmentInstallAccess(
+      await readPipe(createReadStream("", { fd: ACCESS_CREDENTIAL_FD, autoClose: true })),
+    );
   } catch {
     throw new Error("invalid_access_credential");
   }
@@ -405,9 +424,7 @@ async function main() {
     const require = createRequire(new URL("../admin/package.json", import.meta.url));
     const { chromium } = require("@playwright/test");
     const { createConnection } = await import("@playwright/mcp");
-    const { StdioServerTransport } = await import(
-      "@modelcontextprotocol/sdk/server/stdio.js"
-    );
+    const { StdioServerTransport } = await import("@modelcontextprotocol/sdk/server/stdio.js");
     const serving = serveDebugBrowser({
       chromium,
       credential,
@@ -437,9 +454,7 @@ async function main() {
       "invalid_access_credential",
       ...BROWSER_SAFETY_ERRORS,
     ];
-    const code = allowed.includes(error?.message)
-      ? error.message
-      : "browser_unavailable";
+    const code = allowed.includes(error?.message) ? error.message : "browser_unavailable";
     process.stderr.write(`${JSON.stringify({ ready: false, error: code })}\n`);
     process.exitCode = 1;
   }

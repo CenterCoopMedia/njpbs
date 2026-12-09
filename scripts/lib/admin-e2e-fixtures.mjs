@@ -68,9 +68,7 @@ const SECTIONS = Object.freeze([
 ]);
 
 function postFixtureRecord() {
-  const editor = ADMIN_E2E_IDENTITIES.find(
-    (identity) => identity.id === "sectionEditor",
-  );
+  const editor = ADMIN_E2E_IDENTITIES.find((identity) => identity.id === "sectionEditor");
   return {
     id: ADMIN_E2E_POST_FIXTURE.documentId,
     type: "post",
@@ -90,9 +88,7 @@ function postFixtureRecord() {
             content: [
               {
                 type: "paragraph",
-                content: [
-                  { type: "text", text: "The saved body is ready to publish." },
-                ],
+                content: [{ type: "text", text: "The saved body is ready to publish." }],
               },
             ],
           },
@@ -124,10 +120,7 @@ async function requireDelete(url, fetchFn) {
 }
 
 export function createFixtureClients() {
-  const app = initializeApp(
-    { projectId: ADMIN_E2E_PROJECT_ID },
-    `admin-e2e-${process.pid}`,
-  );
+  const app = initializeApp({ projectId: ADMIN_E2E_PROJECT_ID }, `admin-e2e-${process.pid}`);
   return {
     app,
     auth: getAuth(app),
@@ -145,19 +138,10 @@ export async function resetFixtureProject({
   fetchFn = fetch,
 } = {}) {
   await requireDelete(
-    emulatorUrl(
-      firestoreHost,
-      `/emulator/v1/projects/${ADMIN_E2E_PROJECT_ID}/databases/(default)/documents`,
-    ),
+    emulatorUrl(firestoreHost, `/emulator/v1/projects/${ADMIN_E2E_PROJECT_ID}/databases/(default)/documents`),
     fetchFn,
   );
-  await requireDelete(
-    emulatorUrl(
-      authHost,
-      `/emulator/v1/projects/${ADMIN_E2E_PROJECT_ID}/accounts`,
-    ),
-    fetchFn,
-  );
+  await requireDelete(emulatorUrl(authHost, `/emulator/v1/projects/${ADMIN_E2E_PROJECT_ID}/accounts`), fetchFn);
 }
 
 export async function seedFixtureProject({ auth, firestore, password }) {
@@ -177,17 +161,14 @@ export async function seedFixtureProject({ auth, firestore, password }) {
       emailVerified: true,
     });
     if (identity.profile !== null) {
-      await firestore
-        .collection("users")
-        .doc(identity.uid)
-        .set({
-          active: true,
-          email: identity.email,
-          displayName: identity.displayName,
-          accessTier: identity.profile.accessTier,
-          createdAt: FIXTURE_TIMESTAMP,
-          updatedAt: FIXTURE_TIMESTAMP,
-        });
+      await firestore.collection("users").doc(identity.uid).set({
+        active: true,
+        email: identity.email,
+        displayName: identity.displayName,
+        accessTier: identity.profile.accessTier,
+        createdAt: FIXTURE_TIMESTAMP,
+        updatedAt: FIXTURE_TIMESTAMP,
+      });
     }
   }
 
@@ -206,39 +187,27 @@ export async function seedFixtureProject({ auth, firestore, password }) {
     ),
   );
 
-  const editor = ADMIN_E2E_IDENTITIES.find(
-    (identity) => identity.id === "sectionEditor",
-  );
+  const editor = ADMIN_E2E_IDENTITIES.find((identity) => identity.id === "sectionEditor");
   const post = postFixtureRecord();
   await Promise.all([
-    firestore
-      .collection(ADMIN_E2E_POST_FIXTURE.collection)
-      .doc(ADMIN_E2E_POST_FIXTURE.documentId)
-      .set(post),
+    firestore.collection(ADMIN_E2E_POST_FIXTURE.collection).doc(ADMIN_E2E_POST_FIXTURE.documentId).set(post),
     // The version 1 row keeps the original title restorable after publication.
-    firestore
-      .collection("cmsVersionHistory")
-      .doc(ADMIN_E2E_POST_FIXTURE.revisionId)
-      .set({
-        collection: ADMIN_E2E_POST_FIXTURE.collection,
-        documentId: ADMIN_E2E_POST_FIXTURE.documentId,
-        action: "create",
-        userId: editor.uid,
-        userEmail: editor.email,
-        at: FIXTURE_TIMESTAMP,
-        before: null,
-        after: post,
-      }),
+    firestore.collection("cmsVersionHistory").doc(ADMIN_E2E_POST_FIXTURE.revisionId).set({
+      collection: ADMIN_E2E_POST_FIXTURE.collection,
+      documentId: ADMIN_E2E_POST_FIXTURE.documentId,
+      action: "create",
+      userId: editor.uid,
+      userEmail: editor.email,
+      at: FIXTURE_TIMESTAMP,
+      before: null,
+      after: post,
+    }),
   ]);
 
   return {
     authUsers: ADMIN_E2E_IDENTITIES.length,
-    approvedProfiles: ADMIN_E2E_IDENTITIES.filter(
-      (identity) => identity.profile !== null,
-    ).length,
-    pendingProfiles: ADMIN_E2E_IDENTITIES.filter(
-      (identity) => identity.profile === null,
-    ).length,
+    approvedProfiles: ADMIN_E2E_IDENTITIES.filter((identity) => identity.profile !== null).length,
+    pendingProfiles: ADMIN_E2E_IDENTITIES.filter((identity) => identity.profile === null).length,
     sections: SECTIONS.length,
     contentRecords: 1,
     versionHistoryRecords: 1,
@@ -263,18 +232,13 @@ export function assertPostPublicationReceipts({ post, queue, auditRows }) {
   if (
     queue?.status !== "pending" ||
     queue?.transport !== "serializer" ||
-    !changes.some(
-      (change) =>
-        change?.collection === fixture.collection &&
-        change?.id === fixture.documentId,
-    )
+    !changes.some((change) => change?.collection === fixture.collection && change?.id === fixture.documentId)
   ) {
     throw new Error("Admin E2E publish proof has an invalid queue row.");
   }
-  const publishSnapshotAuditRecords = (Array.isArray(auditRows) ? auditRows : [])
-    .filter(
-      (row) => row?.action === "cms.publish-snapshot" && row?.target === target,
-    ).length;
+  const publishSnapshotAuditRecords = (Array.isArray(auditRows) ? auditRows : []).filter(
+    (row) => row?.action === "cms.publish-snapshot" && row?.target === target,
+  ).length;
   if (publishSnapshotAuditRecords < 1) {
     throw new Error("Admin E2E publish proof has no publish audit row.");
   }
@@ -287,16 +251,11 @@ export function assertPostPublicationReceipts({ post, queue, auditRows }) {
 
 export async function provePostPublication({ firestore }) {
   const fixture = ADMIN_E2E_POST_FIXTURE;
-  const content = await firestore
-    .collection(fixture.collection)
-    .doc(fixture.documentId)
-    .get();
+  const content = await firestore.collection(fixture.collection).doc(fixture.documentId).get();
   const post = content.exists ? content.data() : null;
   const queueId = post?.publishBuildQueueId;
   const queue =
-    typeof queueId === "string" && queueId
-      ? await firestore.collection("cmsPublishQueue").doc(queueId).get()
-      : null;
+    typeof queueId === "string" && queueId ? await firestore.collection("cmsPublishQueue").doc(queueId).get() : null;
   const audit = await firestore.collection("admin_logs").get();
   return assertPostPublicationReceipts({
     post,
@@ -305,12 +264,7 @@ export async function provePostPublication({ firestore }) {
   });
 }
 
-export function assertRevisionRestoreReceipts({
-  post,
-  historyRows,
-  auditRows,
-  publishedVersion,
-}) {
+export function assertRevisionRestoreReceipts({ post, historyRows, auditRows, publishedVersion }) {
   const fixture = ADMIN_E2E_POST_FIXTURE;
   const target = `${fixture.collection}/${fixture.documentId}`;
   if (
@@ -325,21 +279,19 @@ export function assertRevisionRestoreReceipts({
   if (post.published?.metadata?.title !== fixture.editedTitle) {
     throw new Error("Admin E2E restore proof changed the published snapshot.");
   }
-  const restoreHistoryRecords = (Array.isArray(historyRows) ? historyRows : [])
-    .filter(
-      (row) =>
-        row?.collection === fixture.collection &&
-        row?.documentId === fixture.documentId &&
-        row?.action === "restore" &&
-        row?.sourceRevisionId === fixture.revisionId,
-    ).length;
+  const restoreHistoryRecords = (Array.isArray(historyRows) ? historyRows : []).filter(
+    (row) =>
+      row?.collection === fixture.collection &&
+      row?.documentId === fixture.documentId &&
+      row?.action === "restore" &&
+      row?.sourceRevisionId === fixture.revisionId,
+  ).length;
   if (restoreHistoryRecords < 1) {
     throw new Error("Admin E2E restore proof has no restore history row.");
   }
-  const restoreAuditRecords = (Array.isArray(auditRows) ? auditRows : [])
-    .filter(
-      (row) => row?.action === "cms.restore-revision" && row?.target === target,
-    ).length;
+  const restoreAuditRecords = (Array.isArray(auditRows) ? auditRows : []).filter(
+    (row) => row?.action === "cms.restore-revision" && row?.target === target,
+  ).length;
   if (restoreAuditRecords < 1) {
     throw new Error("Admin E2E restore proof has no restore audit row.");
   }
@@ -353,10 +305,7 @@ export function assertRevisionRestoreReceipts({
 
 export async function proveRevisionRestore({ firestore, publishedVersion }) {
   const fixture = ADMIN_E2E_POST_FIXTURE;
-  const content = await firestore
-    .collection(fixture.collection)
-    .doc(fixture.documentId)
-    .get();
+  const content = await firestore.collection(fixture.collection).doc(fixture.documentId).get();
   const history = await firestore
     .collection("cmsVersionHistory")
     .where("collection", "==", fixture.collection)
@@ -377,14 +326,9 @@ export function editorLockReleased(lock) {
   return lock?.releasedAt != null;
 }
 
-export async function waitForEditorLockRelease({
-  firestore,
-  timeoutMs = 30_000,
-}) {
+export async function waitForEditorLockRelease({ firestore, timeoutMs = 30_000 }) {
   const fixture = ADMIN_E2E_POST_FIXTURE;
-  const lock = firestore
-    .collection("cmsEditorLocks")
-    .doc(`${fixture.collection}:${fixture.documentId}`);
+  const lock = firestore.collection("cmsEditorLocks").doc(`${fixture.collection}:${fixture.documentId}`);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const snapshot = await lock.get();

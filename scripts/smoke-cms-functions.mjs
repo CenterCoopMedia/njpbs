@@ -2,7 +2,9 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export class CmsSmokeError extends Error { name = "CmsSmokeError"; }
+export class CmsSmokeError extends Error {
+  name = "CmsSmokeError";
+}
 
 // Scheduler metadata is verified after deployment by assertSchedulesReady in
 // deploy-cms-function-batches.mjs; HTTP existence alone cannot prove a schedule.
@@ -12,10 +14,16 @@ const DEFAULT_CMS_API_BASE_URL = process.env.CMS_PRODUCTION_API_ORIGIN || "https
 // this script against the release tree, so it must not load release-tree
 // modules such as functions/lib/publication-target.js at startup.
 const SMOKE_TARGETS = Object.freeze({
-  production: Object.freeze({ baseUrl: DEFAULT_CMS_API_BASE_URL,
-    functionsOrigin: "https://us-central1-njpbs-site.cloudfunctions.net", adminOrigin: "https://admin.njpbs.org" }),
-  development: Object.freeze({ baseUrl: "https://dev-api.example.org",
-    functionsOrigin: "https://us-central1-njpbs-site-dev.cloudfunctions.net", adminOrigin: "https://dev-admin.example.org" }),
+  production: Object.freeze({
+    baseUrl: DEFAULT_CMS_API_BASE_URL,
+    functionsOrigin: "https://us-central1-njpbs-site.cloudfunctions.net",
+    adminOrigin: "https://admin.njpbs.org",
+  }),
+  development: Object.freeze({
+    baseUrl: "https://dev-api.example.org",
+    functionsOrigin: "https://us-central1-njpbs-site-dev.cloudfunctions.net",
+    adminOrigin: "https://dev-admin.example.org",
+  }),
 });
 
 export function cmsSmokeTarget(environment = "production") {
@@ -26,17 +34,55 @@ export function cmsSmokeTarget(environment = "production") {
 // Dev deploys the production entry, and its API serves every endpoint except DEV_WITHHELD_ENDPOINTS in
 // cms-api/src/dev-endpoints.ts. The development smoke probes this subset of those endpoints.
 export const DEVELOPMENT_SMOKE_FUNCTION_NAMES = Object.freeze([
-  "cmsAssignContent", "cmsCollectBoardwalkUsage", "cmsDatasets", "cmsElectionResultsSources",
-  "cmsGetAuthorProfile", "cmsGetBoardwalkUsage", "cmsGetContent", "cmsGetCoverageLabels",
-  "cmsGetNewsroomBanner", "cmsGetPublicPage", "cmsGetRevision", "cmsGetSettings", "cmsListAudit",
-  "cmsListBylineAuthors", "cmsListContent", "cmsListMedia", "cmsListMediaCategories", "cmsListMediaUsage",
-  "cmsListRevisions", "cmsPluginIntake", "cmsPluginNudge", "cmsPlugins", "cmsPostTemplates", "cmsPreview",
-  "cmsPreviewStatus", "cmsPublish", "cmsPublishSettings", "cmsReaderV1",
-  "cmsReaderV2", "cmsRecheckPublication", "cmsReportClientError", "cmsRestoreRevision", "cmsSaveContent",
-  "cmsSaveSettings", "cmsSubmitBugReport", "cmsTransitionContent", "cmsValidateSiteAccess", "deactivateStaff",
-  "donationHealth", "getStaffAccessStatus", "health", "onDatasetRefresh", "onElectionResultsSourcePoll",
-  "onNoBuildPostConfirmation", "onNoBuildPostConfirmationRecovery", "onPluginFeedSweep", "onScheduledPublish",
-  "registerStaffProfile", "setStaffAccessLevel",
+  "cmsAssignContent",
+  "cmsCollectBoardwalkUsage",
+  "cmsDatasets",
+  "cmsElectionResultsSources",
+  "cmsGetAuthorProfile",
+  "cmsGetBoardwalkUsage",
+  "cmsGetContent",
+  "cmsGetCoverageLabels",
+  "cmsGetNewsroomBanner",
+  "cmsGetPublicPage",
+  "cmsGetRevision",
+  "cmsGetSettings",
+  "cmsListAudit",
+  "cmsListBylineAuthors",
+  "cmsListContent",
+  "cmsListMedia",
+  "cmsListMediaCategories",
+  "cmsListMediaUsage",
+  "cmsListRevisions",
+  "cmsPluginIntake",
+  "cmsPluginNudge",
+  "cmsPlugins",
+  "cmsPostTemplates",
+  "cmsPreview",
+  "cmsPreviewStatus",
+  "cmsPublish",
+  "cmsPublishSettings",
+  "cmsReaderV1",
+  "cmsReaderV2",
+  "cmsRecheckPublication",
+  "cmsReportClientError",
+  "cmsRestoreRevision",
+  "cmsSaveContent",
+  "cmsSaveSettings",
+  "cmsSubmitBugReport",
+  "cmsTransitionContent",
+  "cmsValidateSiteAccess",
+  "deactivateStaff",
+  "donationHealth",
+  "getStaffAccessStatus",
+  "health",
+  "onDatasetRefresh",
+  "onElectionResultsSourcePoll",
+  "onNoBuildPostConfirmation",
+  "onNoBuildPostConfirmationRecovery",
+  "onPluginFeedSweep",
+  "onScheduledPublish",
+  "registerStaffProfile",
+  "setStaffAccessLevel",
 ]);
 
 export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
@@ -180,8 +226,12 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
 
 // Dedicated machine endpoints use their own machine credential, never staff credentials.
 export const WORKER_FUNCTION_NAMES = Object.freeze([
-  "videoTranscriptWorkerClaim", "videoTranscriptWorkerHeartbeat",
-  "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail", "cmsPluginNudge", "cmsPluginIntake",
+  "videoTranscriptWorkerClaim",
+  "videoTranscriptWorkerHeartbeat",
+  "videoTranscriptWorkerComplete",
+  "videoTranscriptWorkerFail",
+  "cmsPluginNudge",
+  "cmsPluginIntake",
 ]);
 
 // Pairing can create state without staff auth; probe method rejection instead.
@@ -228,16 +278,11 @@ const BACKGROUND_FUNCTION_NAMES = Object.freeze([
 
 // Telegram calls this webhook directly. It is not a browser CMS API route and
 // must stay absent from the public api.example.org route table.
-export const WEBHOOK_FUNCTION_NAMES = Object.freeze([
-  "githubBugReportWebhook",
-  "telegramBugReportCallback",
-]);
+export const WEBHOOK_FUNCTION_NAMES = Object.freeze(["githubBugReportWebhook", "telegramBugReportCallback"]);
 
 // These Functions are callable only by a private Cloudflare service-binding
 // entrypoint. The public CMS API route table must not expose them.
-const READER_TRANSITION_FUNCTION_NAMES = Object.freeze([
-  "cmsReaderV1", "cmsReaderV2",
-]);
+const READER_TRANSITION_FUNCTION_NAMES = Object.freeze(["cmsReaderV1", "cmsReaderV2"]);
 export const PRIVATE_RPC_FUNCTION_NAMES = Object.freeze([
   ...READER_TRANSITION_FUNCTION_NAMES,
   "cmsGetPublicPage",
@@ -272,11 +317,14 @@ export function extractProductionExports(indexSource) {
 
 export function assertProductionManifest(indexSource) {
   const actual = extractProductionExports(indexSource);
-  const expected = new Set(DEPLOYED_FUNCTION_NAMES), actualSet = new Set(actual);
-  const missing = [...expected].filter(name => !actualSet.has(name));
-  const unexpected = actual.filter(name => !expected.has(name));
+  const expected = new Set(DEPLOYED_FUNCTION_NAMES),
+    actualSet = new Set(actual);
+  const missing = [...expected].filter((name) => !actualSet.has(name));
+  const unexpected = actual.filter((name) => !expected.has(name));
   if (missing.length || unexpected.length) {
-    throw new CmsSmokeError(`CMS smoke manifest does not match functions/index.js (missing: ${missing.join(", ") || "none"}; unexpected: ${unexpected.join(", ") || "none"})`);
+    throw new CmsSmokeError(
+      `CMS smoke manifest does not match functions/index.js (missing: ${missing.join(", ") || "none"}; unexpected: ${unexpected.join(", ") || "none"})`,
+    );
   }
 }
 
@@ -309,17 +357,23 @@ async function expectStatus({
   label,
   wait,
 }) {
-  const ipRateLimited = answer => allowIpRateLimit && answer.status === 429 &&
+  const ipRateLimited = (answer) =>
+    allowIpRateLimit &&
+    answer.status === 429 &&
     answer.headers?.get("x-rate-limit-scope") === "ip" &&
     /^[1-9]\d*$/.test(answer.headers.get("retry-after") ?? "");
   const { faultCause, httpFault, providerCall } = await import("./lib/provider-call.mjs");
   let response;
   try {
-    response = await providerCall(`smoke ${label}`, async () => {
-      const answer = await request(url, init);
-      if (answer.status === expected || ipRateLimited(answer)) return answer;
-      throw httpFault(answer);
-    }, { wait });
+    response = await providerCall(
+      `smoke ${label}`,
+      async () => {
+        const answer = await request(url, init);
+        if (answer.status === expected || ipRateLimited(answer)) return answer;
+        throw httpFault(answer);
+      },
+      { wait },
+    );
   } catch (error) {
     if (!error.response) throw new CmsSmokeError(`${label} request failed`, faultCause(error));
     response = error.response;
@@ -329,18 +383,14 @@ async function expectStatus({
     const expectedStatus = allowIpRateLimit
       ? `${expected} or an IP rate-limit 429 with positive Retry-After`
       : expected;
-    throw new CmsSmokeError(
-      `${label} returned ${response.status}; expected ${expectedStatus}`,
-    );
+    throw new CmsSmokeError(`${label} returned ${response.status}; expected ${expectedStatus}`);
   }
 
   for (const [name, requiredValues] of Object.entries(expectedHeaders)) {
     const actualValues = commaSeparatedHeaderValues(response.headers, name);
     for (const requiredValue of requiredValues) {
       if (!actualValues.includes(requiredValue.toLowerCase())) {
-        throw new CmsSmokeError(
-          `${label} missing ${name} value ${requiredValue}`,
-        );
+        throw new CmsSmokeError(`${label} missing ${name} value ${requiredValue}`);
       }
     }
   }
@@ -352,15 +402,33 @@ async function expectStatus({
 // the dev Admin shell answers 200 exactly as the public production shell does.
 export async function runCmsFunctionSmoke({ environment = "production", request = fetch, wait, ...tuple } = {}) {
   const target = cmsSmokeTarget(environment);
-  const { baseUrl = target.baseUrl, functionsOrigin = target.functionsOrigin, adminOrigin = target.adminOrigin } = tuple;
+  const {
+    baseUrl = target.baseUrl,
+    functionsOrigin = target.functionsOrigin,
+    adminOrigin = target.adminOrigin,
+  } = tuple;
   if (environment === "production") assertProductionCmsApiBaseUrl(baseUrl);
   if (baseUrl !== target.baseUrl || functionsOrigin !== target.functionsOrigin || adminOrigin !== target.adminOrigin) {
     throw new Error(`CMS smoke requires the exact ${environment} target tuple`);
   }
-  const deployedFunctionNames = environment === "production" ? DEPLOYED_FUNCTION_NAMES : DEVELOPMENT_SMOKE_FUNCTION_NAMES;
-  const result = await runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deployedFunctionNames, request, wait });
-  await expectStatus({ request, wait, url: adminOrigin, init: { redirect: "manual" }, expected: 200,
-    label: "public Admin authentication shell" });
+  const deployedFunctionNames =
+    environment === "production" ? DEPLOYED_FUNCTION_NAMES : DEVELOPMENT_SMOKE_FUNCTION_NAMES;
+  const result = await runFunctionSmoke({
+    baseUrl,
+    functionsOrigin,
+    adminOrigin,
+    deployedFunctionNames,
+    request,
+    wait,
+  });
+  await expectStatus({
+    request,
+    wait,
+    url: adminOrigin,
+    init: { redirect: "manual" },
+    expected: 200,
+    label: "public Admin authentication shell",
+  });
   return { checked: result.checked + 1 };
 }
 
@@ -372,13 +440,19 @@ export async function runTargetDevCmsFunctionSmoke({ baseUrl, target, request = 
   if (target?.environment !== "development" || baseUrl !== target.apiOrigin) {
     throw new CmsSmokeError("Development smoke requires the dev API origin");
   }
-  return runFunctionSmoke({ baseUrl, functionsOrigin: target.functionsOrigin,
-    adminOrigin: target.adminOrigin, deployedFunctionNames: DEVELOPMENT_SMOKE_FUNCTION_NAMES, request, wait });
+  return runFunctionSmoke({
+    baseUrl,
+    functionsOrigin: target.functionsOrigin,
+    adminOrigin: target.adminOrigin,
+    deployedFunctionNames: DEVELOPMENT_SMOKE_FUNCTION_NAMES,
+    request,
+    wait,
+  });
 }
 
 async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deployedFunctionNames, request, wait }) {
   const deployed = new Set(deployedFunctionNames);
-  const authenticatedPostFunctions = AUTHENTICATED_POST_FUNCTION_NAMES.filter(name => deployed.has(name));
+  const authenticatedPostFunctions = AUTHENTICATED_POST_FUNCTION_NAMES.filter((name) => deployed.has(name));
   let checked = 0;
   const check = async (probe) => {
     await expectStatus({ request, wait, ...probe });
@@ -420,25 +494,29 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
   const originBatchSize = 4;
   for (let start = 0; start < authenticatedPostFunctions.length; start += originBatchSize) {
     const endpoints = authenticatedPostFunctions.slice(start, start + originBatchSize);
-    const batch = await Promise.allSettled(endpoints.map(endpoint => check({
-      url: endpointUrl(functionsOrigin, endpoint),
-      init: {
-        method: "POST",
-        redirect: "manual",
-        headers: {
-          "content-type": "application/json",
-          origin: adminOrigin,
-        },
-        body: "{}",
-      },
-      expected: 403,
-      label: `${endpoint} direct-origin refusal`,
-    })));
-    const failure = batch.find(result => result.status === "rejected");
+    const batch = await Promise.allSettled(
+      endpoints.map((endpoint) =>
+        check({
+          url: endpointUrl(functionsOrigin, endpoint),
+          init: {
+            method: "POST",
+            redirect: "manual",
+            headers: {
+              "content-type": "application/json",
+              origin: adminOrigin,
+            },
+            body: "{}",
+          },
+          expected: 403,
+          label: `${endpoint} direct-origin refusal`,
+        }),
+      ),
+    );
+    const failure = batch.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
   }
 
-  for (const endpoint of WORKER_FUNCTION_NAMES.filter(name => deployed.has(name))) {
+  for (const endpoint of WORKER_FUNCTION_NAMES.filter((name) => deployed.has(name))) {
     await check({
       url: endpointUrl(baseUrl, endpoint),
       init: { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: "{}" },
@@ -453,7 +531,7 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
     });
   }
 
-  for (const endpoint of DEVICE_PAIRING_FUNCTION_NAMES.filter(name => deployed.has(name))) {
+  for (const endpoint of DEVICE_PAIRING_FUNCTION_NAMES.filter((name) => deployed.has(name))) {
     await check({
       url: endpointUrl(baseUrl, endpoint),
       init: { method: "GET", redirect: "manual", headers: { origin: adminOrigin } },
@@ -463,15 +541,17 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
     await check({
       url: endpointUrl(functionsOrigin, endpoint),
       init: {
-        method: "POST", redirect: "manual",
-        headers: { "content-type": "application/json", origin: adminOrigin }, body: "{}",
+        method: "POST",
+        redirect: "manual",
+        headers: { "content-type": "application/json", origin: adminOrigin },
+        body: "{}",
       },
       expected: 403,
       label: `${endpoint} direct-origin refusal`,
     });
   }
 
-  for (const endpoint of PRIVATE_RPC_FUNCTION_NAMES.filter(name => deployed.has(name))) {
+  for (const endpoint of PRIVATE_RPC_FUNCTION_NAMES.filter((name) => deployed.has(name))) {
     if (endpoint === "cmsGetPublishedPost") {
       await check({
         url: endpointUrl(functionsOrigin, `${endpoint}/posts/nj-pbs-announces-six-staff-appointments/`),
@@ -526,19 +606,14 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
         method: "OPTIONS",
         redirect: "manual",
         headers: {
-          "access-control-request-headers":
-            "authorization,content-type,x-firebase-appcheck",
+          "access-control-request-headers": "authorization,content-type,x-firebase-appcheck",
           "access-control-request-method": "POST",
           origin: adminOrigin,
         },
       },
       expected: 204,
       expectedHeaders: {
-        "access-control-allow-headers": [
-          "authorization",
-          "content-type",
-          "x-firebase-appcheck",
-        ],
+        "access-control-allow-headers": ["authorization", "content-type", "x-firebase-appcheck"],
         "access-control-allow-methods": ["POST"],
         "access-control-allow-origin": [adminOrigin],
       },
@@ -629,13 +704,16 @@ export async function main(argv = process.argv.slice(2)) {
   const { indexPath, liveOnly, manifestOnly } = parseArguments(argv);
 
   if (!liveOnly || indexPath) {
-    const resolvedIndexPath = indexPath
-      ? resolve(indexPath)
-      : join(repoRoot, "functions/index.js");
+    const resolvedIndexPath = indexPath ? resolve(indexPath) : join(repoRoot, "functions/index.js");
     const indexSource = readFileSync(resolvedIndexPath, "utf8");
     assertProductionManifest(indexSource);
     if (manifestOnly && process.env.GITHUB_OUTPUT) {
-      appendFileSync(process.env.GITHUB_OUTPUT, `function_targets=${extractProductionExports(indexSource).map(name => `functions:${name}`).join(",")}\n`);
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `function_targets=${extractProductionExports(indexSource)
+          .map((name) => `functions:${name}`)
+          .join(",")}\n`,
+      );
     }
     console.log("CMS production export manifest: matched");
   }
@@ -648,8 +726,7 @@ export async function main(argv = process.argv.slice(2)) {
     await runTargetDevCmsFunctionSmoke({ baseUrl: process.env.VITE_FUNCTIONS_BASE_URL, target });
   } else {
     await runCmsFunctionSmoke({
-      baseUrl:
-        process.env.VITE_FUNCTIONS_BASE_URL ?? DEFAULT_CMS_API_BASE_URL,
+      baseUrl: process.env.VITE_FUNCTIONS_BASE_URL ?? DEFAULT_CMS_API_BASE_URL,
     });
   }
 }
@@ -659,6 +736,10 @@ if (invokedPath === fileURLToPath(import.meta.url)) {
   main().catch(async (error) => {
     process.exitCode = 1;
     const { failureText, faultLine } = await import("./lib/provider-call.mjs");
-    console.error(error instanceof CmsSmokeError ? `CMS deployment smoke failed: ${failureText(error)}` : `CMS deployment smoke did not complete: ${faultLine(error)}`);
+    console.error(
+      error instanceof CmsSmokeError
+        ? `CMS deployment smoke failed: ${failureText(error)}`
+        : `CMS deployment smoke did not complete: ${faultLine(error)}`,
+    );
   });
 }

@@ -2,18 +2,21 @@
 // It imports nothing from the browser scripts, so the CMS debug browser can load it while
 // its own entry module is still running.
 export async function routeOriginAccess(context, origin, headers) {
-  await context.route(url => url.origin === origin, async route => {
-    let response;
-    try {
-      // Fetch one hop so Access credentials cannot follow a redirect.
-      response = await route.fetch({ headers: { ...route.request().headers(), ...headers }, maxRedirects: 0 });
-      await route.fulfill({ response });
-    } catch (error) {
-      await route.abort(abortCode(error)).catch(() => {});
-    } finally {
-      await response?.dispose().catch(() => {});
-    }
-  });
+  await context.route(
+    (url) => url.origin === origin,
+    async (route) => {
+      let response;
+      try {
+        // Fetch one hop so Access credentials cannot follow a redirect.
+        response = await route.fetch({ headers: { ...route.request().headers(), ...headers }, maxRedirects: 0 });
+        await route.fulfill({ response });
+      } catch (error) {
+        await route.abort(abortCode(error)).catch(() => {});
+      } finally {
+        await response?.dispose().catch(() => {});
+      }
+    },
+  );
 }
 
 // Keep the upstream failure class so the browser's requestfailed names it.

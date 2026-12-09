@@ -7,9 +7,16 @@ export const MEDIA_PERF_CATEGORY_IDS = Object.freeze(["general", "news", "progra
 const TIMESTAMP_BASE = Date.parse("2026-09-01T12:00:00.000Z");
 const ACTOR = "admin-e2e-super-admin";
 const SUBJECTS = Object.freeze([
-  "Statehouse dome at dusk", "Offshore wind turbines", "Classroom desk", "Hoboken storefronts",
-  "Rowhouse framing", "Election desk map", "Studio camera", "Assembly chamber",
-  "NJ Transit platform", "Budget briefing notes",
+  "Statehouse dome at dusk",
+  "Offshore wind turbines",
+  "Classroom desk",
+  "Hoboken storefronts",
+  "Rowhouse framing",
+  "Election desk map",
+  "Studio camera",
+  "Assembly chamber",
+  "NJ Transit platform",
+  "Budget briefing notes",
 ]);
 
 export function mediaPerfAssets({ count = MEDIA_PERF_ASSET_COUNT } = {}) {

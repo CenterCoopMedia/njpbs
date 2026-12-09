@@ -16,9 +16,7 @@ const SHORT_LENGTH = 7;
 function shortRevision(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
-  return FULL_REVISION.test(trimmed)
-    ? trimmed.slice(0, SHORT_LENGTH).toLowerCase()
-    : null;
+  return FULL_REVISION.test(trimmed) ? trimmed.slice(0, SHORT_LENGTH).toLowerCase() : null;
 }
 
 export function resolveAdminBuildRevision({ manifest, gitRevision } = {}) {

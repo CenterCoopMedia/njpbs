@@ -12,32 +12,28 @@ const members = [
 
 test("plans the private guide video objects from an archive listing", () => {
   const plan = planGuideVideoUpload(members, videos);
-  assert.deepEqual(plan.map((item) => item.key), [
-    "videos/analytics.mp4",
-    "videos/analytics.jpg",
-    "videos/analytics.vtt",
-  ]);
+  assert.deepEqual(
+    plan.map((item) => item.key),
+    ["videos/analytics.mp4", "videos/analytics.jpg", "videos/analytics.vtt"],
+  );
   assert.equal(plan[0].contentType, "video/mp4");
   assert.equal(plan[0].member, "_site/videos/analytics.mp4");
   assert.equal(plan[2].contentType, "text/vtt; charset=utf-8");
 });
 
 test("rejects a partial archive and an unsafe path", () => {
-  assert.throws(
-    () => planGuideVideoUpload(["videos/analytics.mp4"], videos),
-    /missing guide video files/,
-  );
-  assert.throws(
-    () => planGuideVideoUpload(["../videos/analytics.mp4"], videos),
-    /unsafe path/,
-  );
+  assert.throws(() => planGuideVideoUpload(["videos/analytics.mp4"], videos), /missing guide video files/);
+  assert.throws(() => planGuideVideoUpload(["../videos/analytics.mp4"], videos), /unsafe path/);
 });
 
 test("skips an unchanged object and writes a new one", async () => {
   const puts = [];
   const client = {
-    head: async (key) => (key.endsWith(".mp4") ? { size: 4, sha256: "same" } : puts.includes(key) ? { size: 2, sha256: "new" } : null),
-    put: async (file) => { puts.push(file.key); },
+    head: async (key) =>
+      key.endsWith(".mp4") ? { size: 4, sha256: "same" } : puts.includes(key) ? { size: 2, sha256: "new" } : null,
+    put: async (file) => {
+      puts.push(file.key);
+    },
   };
   const files = [
     { key: "videos/analytics.mp4", size: 4, sha256: "same" },

@@ -45,8 +45,11 @@ function invalidFields(id, record, replacement) {
 
 function differences(expected, actual) {
   return [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
-    .filter((key) => Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) ||
-      !isDeepStrictEqual(expected[key], actual[key])).sort();
+    .filter(
+      (key) =>
+        Object.hasOwn(expected, key) !== Object.hasOwn(actual, key) || !isDeepStrictEqual(expected[key], actual[key]),
+    )
+    .sort();
 }
 
 function inspect(privateSnapshot, publicSnapshot, replacementSnapshot) {
@@ -68,11 +71,23 @@ function inspect(privateSnapshot, publicSnapshot, replacementSnapshot) {
 }
 
 /** Replace only an exact legacy public projection missing its new credit key. */
-export async function backfillMediaPublicCredit({ firestore, apply = false,
-  actorUid = "system:media-public-credit-backfill", auditEntry = ownedAuditEntry } = {}) {
+export async function backfillMediaPublicCredit({
+  firestore,
+  apply = false,
+  actorUid = "system:media-public-credit-backfill",
+  auditEntry = ownedAuditEntry,
+} = {}) {
   const result = {
-    dryRun: !apply, scanned: 0, noCredit: 0, current: 0, eligible: 0, updated: 0, blocked: 0, withdrawn: 0,
-    assetIds: { noCredit: [], current: [], eligible: [], updated: [], withdrawn: [] }, differences: [],
+    dryRun: !apply,
+    scanned: 0,
+    noCredit: 0,
+    current: 0,
+    eligible: 0,
+    updated: 0,
+    blocked: 0,
+    withdrawn: 0,
+    assetIds: { noCredit: [], current: [], eligible: [], updated: [], withdrawn: [] },
+    differences: [],
   };
   let cursor = null;
   let minimumContextRevision = 0;
@@ -85,9 +100,13 @@ export async function backfillMediaPublicCredit({ firestore, apply = false,
       const id = privateSnapshot.id;
       // Assets without projected credit need no public read or transaction.
       const expected = mediaProjection(privateSnapshot.data());
-      let outcome = !Object.hasOwn(expected, "credit") ? { status: "noCredit" } :
-        inspect(privateSnapshot, await firestore.collection("media_assets_public").doc(id).get(),
-          await mediaReplacement.mediaReplacementRef(firestore, id).get());
+      let outcome = !Object.hasOwn(expected, "credit")
+        ? { status: "noCredit" }
+        : inspect(
+            privateSnapshot,
+            await firestore.collection("media_assets_public").doc(id).get(),
+            await mediaReplacement.mediaReplacementRef(firestore, id).get(),
+          );
       if (apply && outcome.status === "eligible") {
         const publicRef = firestore.collection("media_assets_public").doc(id);
         outcome = await firestore.runTransaction(async (transaction) => {
@@ -98,10 +117,14 @@ export async function backfillMediaPublicCredit({ firestore, apply = false,
           if (checked.status === "eligible") {
             const revision = await publicContext.readPublicContextRevisionInTransaction(transaction, firestore);
             if (!Number.isSafeInteger(revision + 1)) throw new Error("Public context revision overflow");
-            const entry = await auditEntry({ actorUid, action: "media.public-credit.backfill",
-              target: publicRef.path, before: { credit: null, publicContextRevision: revision },
+            const entry = await auditEntry({
+              actorUid,
+              action: "media.public-credit.backfill",
+              target: publicRef.path,
+              before: { credit: null, publicContextRevision: revision },
               after: { credit: checked.expected.credit, publicContextRevision: revision + 1 },
-              source: "scripts/backfill-media-public-credit.mjs" });
+              source: "scripts/backfill-media-public-credit.mjs",
+            });
             transaction.set(publicRef, checked.expected);
             mediaDiscovery.bumpMediaDiscoveryRevision(transaction, firestore);
             transaction.set(firestore.collection("admin_logs").doc(), entry);
@@ -124,14 +147,19 @@ export async function backfillMediaPublicCredit({ firestore, apply = false,
   }
   if (apply) {
     for (const id of result.assetIds.updated) {
-      const outcome = inspect(await firestore.collection("media_assets").doc(id).get(),
+      const outcome = inspect(
+        await firestore.collection("media_assets").doc(id).get(),
         await firestore.collection("media_assets_public").doc(id).get(),
-        await mediaReplacement.mediaReplacementRef(firestore, id).get());
+        await mediaReplacement.mediaReplacementRef(firestore, id).get(),
+      );
       if (outcome.status !== "current") throw new Error("Repaired media readback failed");
     }
     const context = (await firestore.doc(publicContext.PUBLIC_CONTEXT_PATH).get()).data();
-    if (context?.schemaVersion !== 1 || !Number.isSafeInteger(context.revision) ||
-      context.revision < Math.max(1, minimumContextRevision)) {
+    if (
+      context?.schemaVersion !== 1 ||
+      !Number.isSafeInteger(context.revision) ||
+      context.revision < Math.max(1, minimumContextRevision)
+    ) {
       throw new Error("Public context readback failed");
     }
     result.publicContextRevision = context.revision;
@@ -141,8 +169,13 @@ export async function backfillMediaPublicCredit({ firestore, apply = false,
 }
 
 /** Record the original repair cohort and advance its context exactly once. */
-export async function recordCurrentMediaPublicCredit({ firestore, expectedCount, apply = false,
-  actorUid = "system:media-public-credit-backfill", auditEntry = ownedAuditEntry } = {}) {
+export async function recordCurrentMediaPublicCredit({
+  firestore,
+  expectedCount,
+  apply = false,
+  actorUid = "system:media-public-credit-backfill",
+  auditEntry = ownedAuditEntry,
+} = {}) {
   const repairId = configuredRepairId();
   if (!Number.isSafeInteger(expectedCount) || expectedCount < 1 || expectedCount > 500) {
     throw new Error("An expected cohort count from 1 to 500 is required");
@@ -153,18 +186,22 @@ export async function recordCurrentMediaPublicCredit({ firestore, expectedCount,
   const auditRef = firestore.collection("admin_logs").doc(`media-public-credit-backfill-${repairId}`);
   const inspectCohort = async (transaction) => {
     const existing = await transaction.get(auditRef);
-    const receipts = await transaction.get(firestore.collection("admin_logs")
-      .where("action", "==", "media.public-credit.backfill.record-current").limit(2));
-    if (receipts.docs.some(receipt => receipt.id !== auditRef.id)) {
+    const receipts = await transaction.get(
+      firestore.collection("admin_logs").where("action", "==", "media.public-credit.backfill.record-current").limit(2),
+    );
+    if (receipts.docs.some((receipt) => receipt.id !== auditRef.id)) {
       throw new Error("Credit repair identity conflicts with an existing receipt");
     }
     const priorRevision = await publicContext.readPublicContextRevisionInTransaction(transaction, firestore);
     for (let start = 0; start < ids.length; start += 33) {
       const chunk = ids.slice(start, start + 33);
-      const snapshots = await transaction.getAll(...chunk.flatMap(id => [
-        firestore.collection("media_assets").doc(id), firestore.collection("media_assets_public").doc(id),
-        mediaReplacement.mediaReplacementRef(firestore, id),
-      ]));
+      const snapshots = await transaction.getAll(
+        ...chunk.flatMap((id) => [
+          firestore.collection("media_assets").doc(id),
+          firestore.collection("media_assets_public").doc(id),
+          mediaReplacement.mediaReplacementRef(firestore, id),
+        ]),
+      );
       for (let index = 0; index < chunk.length; index++) {
         if (inspect(...snapshots.slice(index * 3, index * 3 + 3)).status !== "current") {
           throw new Error("Credit repair cohort is unsafe");
@@ -174,29 +211,45 @@ export async function recordCurrentMediaPublicCredit({ firestore, expectedCount,
     const safety = await mediaSafety.assertPublishedMediaSafe({ firestore, transaction });
     if (existing.exists) {
       const entry = existing.data();
-      if (entry.action !== "media.public-credit.backfill.record-current" ||
-        !isDeepStrictEqual(entry.after?.assetIds, ids) || !Number.isSafeInteger(entry.after?.publicContextRevision) ||
-        priorRevision < entry.after.publicContextRevision) throw new Error("Credit repair audit does not match");
-      return { recorded: false, alreadyRecorded: true, safety, publicContextRevision: entry.after.publicContextRevision };
+      if (
+        entry.action !== "media.public-credit.backfill.record-current" ||
+        !isDeepStrictEqual(entry.after?.assetIds, ids) ||
+        !Number.isSafeInteger(entry.after?.publicContextRevision) ||
+        priorRevision < entry.after.publicContextRevision
+      )
+        throw new Error("Credit repair audit does not match");
+      return {
+        recorded: false,
+        alreadyRecorded: true,
+        safety,
+        publicContextRevision: entry.after.publicContextRevision,
+      };
     }
     if (apply) {
       if (!Number.isSafeInteger(priorRevision + 1)) throw new Error("Public context revision overflow");
-      const entry = await auditEntry({ actorUid, action: "media.public-credit.backfill.record-current",
-        target: "media_assets_public", before: { publicContextRevision: priorRevision },
+      const entry = await auditEntry({
+        actorUid,
+        action: "media.public-credit.backfill.record-current",
+        target: "media_assets_public",
+        before: { publicContextRevision: priorRevision },
         after: { assetIds: ids, publicContextRevision: priorRevision + 1 },
-        source: `scripts/backfill-media-public-credit.mjs:${repairId}` });
+        source: `scripts/backfill-media-public-credit.mjs:${repairId}`,
+      });
       mediaDiscovery.bumpMediaDiscoveryRevision(transaction, firestore);
       transaction.set(auditRef, entry);
     }
-    return { recorded: apply, alreadyRecorded: false, safety,
-      publicContextRevision: priorRevision + (apply ? 1 : 0) };
+    return { recorded: apply, alreadyRecorded: false, safety, publicContextRevision: priorRevision + (apply ? 1 : 0) };
   };
   const outcome = await firestore.runTransaction(inspectCohort);
   if (apply) {
     const receipt = (await auditRef.get()).data();
     const context = (await firestore.doc(publicContext.PUBLIC_CONTEXT_PATH).get()).data();
-    if (!isDeepStrictEqual(receipt?.after?.assetIds, ids) || context?.schemaVersion !== 1 ||
-      !Number.isSafeInteger(context.revision) || context.revision < outcome.publicContextRevision) {
+    if (
+      !isDeepStrictEqual(receipt?.after?.assetIds, ids) ||
+      context?.schemaVersion !== 1 ||
+      !Number.isSafeInteger(context.revision) ||
+      context.revision < outcome.publicContextRevision
+    ) {
       throw new Error("Credit repair audit/context readback failed");
     }
     await mediaSafety.assertPublishedMediaSafe({ firestore });
@@ -217,8 +270,10 @@ export function parseMediaPublicCreditArgs(args) {
     else throw new Error("Use --project njpbs-site [--apply]");
   }
   if (project !== PROJECT_ID) throw new Error("--project njpbs-site is required");
-  if (recordCurrent !== (expectedCount !== undefined) || (recordCurrent &&
-    (!Number.isSafeInteger(expectedCount) || expectedCount < 1 || expectedCount > 500))) {
+  if (
+    recordCurrent !== (expectedCount !== undefined) ||
+    (recordCurrent && (!Number.isSafeInteger(expectedCount) || expectedCount < 1 || expectedCount > 500))
+  ) {
     throw new Error("--record-current requires --expected-count from 1 to 500");
   }
   return { apply, project, ...(recordCurrent ? { recordCurrent, expectedCount } : {}) };

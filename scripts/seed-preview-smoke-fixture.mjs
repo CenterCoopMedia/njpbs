@@ -19,27 +19,58 @@ export async function restorePreviewSmokeFixture({ firestore, fixture, now = () 
   const { default: audit } = await import("../functions/lib/audit.js");
   const { MAX_DOCUMENT_BYTES, firestoreDocumentBytes } = (await import("../functions/lib/document-size.js")).default;
   const ref = firestore.collection(fixture.collection).doc(fixture.id);
-  return firestore.runTransaction(async tx => {
+  return firestore.runTransaction(async (tx) => {
     const snapshot = await tx.get(ref);
     if (!snapshot.exists) return "missing";
     const current = snapshot.data();
     if (current.deleted === true) return "deleted";
     if (contentLibrary.isRetiredRecordKind(current.type)) return "retired type";
     if (current.status !== "archived") return current.status;
-    const changed = { ...current, status: "draft", publiclyVisible: false, updatedAt: now(), updatedBy: SYSTEM_ACTOR,
+    const changed = {
+      ...current,
+      status: "draft",
+      publiclyVisible: false,
+      updatedAt: now(),
+      updatedBy: SYSTEM_ACTOR,
       // A restore keeps the editorial version (functions/lib/content-version.js).
-      version: current.version + 1, contentVersion: Number.isSafeInteger(current.contentVersion) && current.contentVersion >= 1 ? current.contentVersion : current.version };
+      version: current.version + 1,
+      contentVersion:
+        Number.isSafeInteger(current.contentVersion) && current.contentVersion >= 1
+          ? current.contentVersion
+          : current.version,
+    };
     tx.set(ref, changed);
     // The full `before` when the row fits; otherwise its receipt form, as lifecycle-transition.js does.
     const historyRef = firestore.collection(audit.AUDIT_COLLECTIONS.versionHistory).doc();
-    const entry = before => audit.versionHistoryEntry({ collection: fixture.collection, documentId: fixture.id, action: "restore",
-      before, after: changed, actorUid: SYSTEM_ACTOR });
+    const entry = (before) =>
+      audit.versionHistoryEntry({
+        collection: fixture.collection,
+        documentId: fixture.id,
+        action: "restore",
+        before,
+        after: changed,
+        actorUid: SYSTEM_ACTOR,
+      });
     const full = entry(current);
-    tx.set(historyRef, firestoreDocumentBytes(full, historyRef.path) <= MAX_DOCUMENT_BYTES ? full
-      : { ...entry({ status: current.status, version: current.version, beforeTruncated: true }), beforeTruncated: true });
-    tx.set(firestore.collection(audit.AUDIT_COLLECTIONS.adminLogs).doc(), audit.adminLogEntry({
-      actorUid: SYSTEM_ACTOR, action: "cms.restore", target: `${fixture.collection}/${fixture.id}`,
-      before: { status: current.status, version: current.version }, after: { status: changed.status, version: changed.version } }));
+    tx.set(
+      historyRef,
+      firestoreDocumentBytes(full, historyRef.path) <= MAX_DOCUMENT_BYTES
+        ? full
+        : {
+            ...entry({ status: current.status, version: current.version, beforeTruncated: true }),
+            beforeTruncated: true,
+          },
+    );
+    tx.set(
+      firestore.collection(audit.AUDIT_COLLECTIONS.adminLogs).doc(),
+      audit.adminLogEntry({
+        actorUid: SYSTEM_ACTOR,
+        action: "cms.restore",
+        target: `${fixture.collection}/${fixture.id}`,
+        before: { status: current.status, version: current.version },
+        after: { status: changed.status, version: changed.version },
+      }),
+    );
     return "restored";
   });
 }
@@ -48,9 +79,7 @@ export async function seedPreviewSmokeFixture({ projectId, fixture, serviceAccou
   if (serviceAccount !== undefined && serviceAccount?.project_id !== projectId) {
     throw new Error("The Firebase deploy account does not match the CMS target");
   }
-  const app = initializeApp(serviceAccount
-    ? { projectId, credential: cert(serviceAccount) }
-    : { projectId });
+  const app = initializeApp(serviceAccount ? { projectId, credential: cert(serviceAccount) } : { projectId });
   try {
     return await restorePreviewSmokeFixture({ firestore: getFirestore(app), fixture });
   } finally {
@@ -65,11 +94,15 @@ async function main() {
   const fixture = fixtureConfig.previewSmokeFixture(target);
   if (!fixture) throw new Error("CMS_PREVIEW_SMOKE_TARGET must hold an editor path");
   const state = await seedPreviewSmokeFixture({ projectId: cmsTarget().projectId, fixture });
-  console.log(state === "restored" ? "Preview smoke fixture restored from archived to draft" : `Preview smoke fixture is ${state}`);
+  console.log(
+    state === "restored"
+      ? "Preview smoke fixture restored from archived to draft"
+      : `Preview smoke fixture is ${state}`,
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(error => {
+  main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
   });

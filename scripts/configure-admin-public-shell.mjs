@@ -10,8 +10,11 @@ const ADMIN_DOMAIN = "admin.njpbs.org";
 const POLICY_NAME = "Public Admin authentication shell";
 
 function cloudflareRequest(fetchFn, apiToken, url, init = {}, options = {}) {
-  return providerCall(`Cloudflare Access ${init.method ?? "GET"}`,
-    () => cloudflareTransport(fetchFn, apiToken, url, init), options);
+  return providerCall(
+    `Cloudflare Access ${init.method ?? "GET"}`,
+    () => cloudflareTransport(fetchFn, apiToken, url, init),
+    options,
+  );
 }
 
 async function cloudflareTransport(fetchFn, apiToken, url, init) {
@@ -26,21 +29,20 @@ async function cloudflareTransport(fetchFn, apiToken, url, init) {
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.success !== true) {
     const detail = Array.isArray(body?.errors)
-      ? body.errors.map((error) => error?.message).filter(Boolean).join("; ")
+      ? body.errors
+          .map((error) => error?.message)
+          .filter(Boolean)
+          .join("; ")
       : "";
-    throw Object.assign(new Error(
-      `Cloudflare Access request failed (${response.status})${detail ? `: ${detail}` : ""}`,
-    ), response.ok ? {} : { response });
+    throw Object.assign(
+      new Error(`Cloudflare Access request failed (${response.status})${detail ? `: ${detail}` : ""}`),
+      response.ok ? {} : { response },
+    );
   }
   return body.result;
 }
 
-export async function configureAdminPublicShell({
-  accountId,
-  apiToken,
-  fetchFn = fetch,
-  wait,
-} = {}) {
+export async function configureAdminPublicShell({ accountId, apiToken, fetchFn = fetch, wait } = {}) {
   if (!/^[a-f0-9]{32}$/.test(accountId ?? "")) {
     throw new Error("CLOUDFLARE_ACCOUNT_ID is invalid");
   }
@@ -62,9 +64,7 @@ export async function configureAdminPublicShell({
           application?.type === "self_hosted" &&
           [
             application?.domain,
-            ...(Array.isArray(application?.self_hosted_domains)
-              ? application.self_hosted_domains
-              : []),
+            ...(Array.isArray(application?.self_hosted_domains) ? application.self_hosted_domains : []),
           ].some((domain) => domain?.toLowerCase() === ADMIN_DOMAIN),
       )
     : [];
@@ -77,16 +77,8 @@ export async function configureAdminPublicShell({
   const application = matches[0];
   const policiesUrl = `${accountUrl}/access/apps/${application.id}/policies`;
   const namedPolicy = async () => {
-    const policies = await cloudflareRequest(
-      fetchFn,
-      apiToken,
-      `${policiesUrl}?per_page=100`,
-      {},
-      { wait },
-    );
-    return Array.isArray(policies)
-      ? policies.find((policy) => policy?.name === POLICY_NAME)
-      : undefined;
+    const policies = await cloudflareRequest(fetchFn, apiToken, `${policiesUrl}?per_page=100`, {}, { wait });
+    return Array.isArray(policies) ? policies.find((policy) => policy?.name === POLICY_NAME) : undefined;
   };
   const existing = await namedPolicy();
   const payload = {
@@ -102,13 +94,20 @@ export async function configureAdminPublicShell({
   // policy. An update is repeated until the policy shows its fields.
   const written = await providerWrite(
     `Cloudflare Access ${method} ${POLICY_NAME}`,
-    () => cloudflareTransport(fetchFn, apiToken, existing?.id ? `${policiesUrl}/${existing.id}` : policiesUrl,
-      { method, body: JSON.stringify(payload) }),
+    () =>
+      cloudflareTransport(fetchFn, apiToken, existing?.id ? `${policiesUrl}/${existing.id}` : policiesUrl, {
+        method,
+        body: JSON.stringify(payload),
+      }),
     async () => {
       const policy = await namedPolicy();
-      return policy?.decision === payload.decision && policy.precedence === payload.precedence &&
-        isDeepStrictEqual(policy.include, payload.include) && !policy.exclude?.length && !policy.require?.length
-        ? policy : undefined;
+      return policy?.decision === payload.decision &&
+        policy.precedence === payload.precedence &&
+        isDeepStrictEqual(policy.include, payload.include) &&
+        !policy.exclude?.length &&
+        !policy.require?.length
+        ? policy
+        : undefined;
     },
     { wait, landed: existing?.id ? undefined : namedPolicy },
   );
@@ -125,9 +124,7 @@ async function main() {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
     apiToken: process.env.CLOUDFLARE_API_TOKEN,
   });
-  console.log(
-    `Cloudflare Access ${result.operation} the public Admin authentication shell policy.`,
-  );
+  console.log(`Cloudflare Access ${result.operation} the public Admin authentication shell policy.`);
 }
 
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";

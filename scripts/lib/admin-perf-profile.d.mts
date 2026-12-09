@@ -53,10 +53,7 @@ export function cpuThrottling(profile?: AdminPerfProfile): { rate: number };
 
 export function scenarioIds(profile?: AdminPerfProfile): string[];
 
-export function scenario(
-  id: string,
-  profile?: AdminPerfProfile,
-): AdminPerfScenario;
+export function scenario(id: string, profile?: AdminPerfProfile): AdminPerfScenario;
 
 export function scenarioPath(
   entry: AdminPerfScenario,

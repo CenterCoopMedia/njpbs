@@ -4,11 +4,19 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 import { assertPrivateGuideBucket, storageClient } from "./upload-guide-videos.mjs";
 import { readFile } from "node:fs/promises";
-import { guideTranscriptFiles, versionedGuideVideoKey, publishGuideVideoRelease, putGuideVideoObjects } from "./lib/guide-video-upload.mjs";
+import {
+  guideTranscriptFiles,
+  versionedGuideVideoKey,
+  publishGuideVideoRelease,
+  putGuideVideoObjects,
+} from "./lib/guide-video-upload.mjs";
 
 test("all 14 transcript objects come from the reviewed private guide", async () => {
   const catalog = JSON.parse(await readFile(new URL("../admin/src/lib/guide-videos.json", import.meta.url), "utf8"));
-  const markdown = await readFile(new URL("../site/src/pages/_admin-docs/video-tutorials/index.md", import.meta.url), "utf8");
+  const markdown = await readFile(
+    new URL("../site/src/pages/_admin-docs/video-tutorials/index.md", import.meta.url),
+    "utf8",
+  );
   const transcripts = guideTranscriptFiles(markdown, catalog);
   assert.equal(transcripts.length, 14);
   for (const [index, file] of transcripts.entries()) {
@@ -44,10 +52,12 @@ test("bucket privacy admission fails closed on public or malformed metadata", as
     [{ enabled: false }, { domains: [] }, true],
   ];
   for (const [managed, custom, allowed] of cases) {
-    fetch.mock.mockImplementation(async (url) => Response.json({
-      success: true,
-      result: url.endsWith("/managed") ? managed : custom,
-    }));
+    fetch.mock.mockImplementation(async (url) =>
+      Response.json({
+        success: true,
+        result: url.endsWith("/managed") ? managed : custom,
+      }),
+    );
     if (allowed) await assert.doesNotReject(assertPrivateGuideBucket(credentials));
     else await assert.rejects(assertPrivateGuideBucket(credentials));
   }
@@ -56,43 +66,54 @@ test("bucket privacy admission fails closed on public or malformed metadata", as
 function integrityFixture({ existing, corruptPut = false, brokenRead = false } = {}) {
   const body = "good";
   const file = {
-    key: "videos/analytics.mp4", body, size: body.length,
-    sha256: createHash("sha256").update(body).digest("hex"), contentType: "video/mp4",
+    key: "videos/analytics.mp4",
+    body,
+    size: body.length,
+    sha256: createHash("sha256").update(body).digest("hex"),
+    contentType: "video/mp4",
   };
   const stored = new Map();
   const puts = [];
-  const client = storageClient({ bucket: "offline-fixture" }, {
-    send: async (command) => {
-      const { Key, Body } = command.input;
-      if (command.constructor.name === "PutObjectCommand") {
-        puts.push(Key);
-        stored.set(Key, corruptPut ? "evil" : Body);
-        return {};
-      }
-      assert.equal(command.constructor.name, "GetObjectCommand");
-      const bytes = stored.get(Key) ?? existing;
-      if (bytes === undefined) throw Object.assign(new Error("absent"), { name: "NoSuchKey" });
-      return {
-        // Deliberately plausible metadata for same-length corrupt bytes.
-        ContentLength: file.size, Metadata: { sha256: file.sha256 },
-        Body: Readable.from((async function* () {
-          yield Buffer.from(bytes.slice(0, 2));
-          if (brokenRead) throw new Error("read interrupted");
-          yield Buffer.from(bytes.slice(2));
-        })()),
-      };
+  const client = storageClient(
+    { bucket: "offline-fixture" },
+    {
+      send: async (command) => {
+        const { Key, Body } = command.input;
+        if (command.constructor.name === "PutObjectCommand") {
+          puts.push(Key);
+          stored.set(Key, corruptPut ? "evil" : Body);
+          return {};
+        }
+        assert.equal(command.constructor.name, "GetObjectCommand");
+        const bytes = stored.get(Key) ?? existing;
+        if (bytes === undefined) throw Object.assign(new Error("absent"), { name: "NoSuchKey" });
+        return {
+          // Deliberately plausible metadata for same-length corrupt bytes.
+          ContentLength: file.size,
+          Metadata: { sha256: file.sha256 },
+          Body: Readable.from(
+            (async function* () {
+              yield Buffer.from(bytes.slice(0, 2));
+              if (brokenRead) throw new Error("read interrupted");
+              yield Buffer.from(bytes.slice(2));
+            })(),
+          ),
+        };
+      },
     },
-  });
+  );
   return { file, client, puts };
 }
 
 test("stored bytes override forged metadata before an existing object is skipped", async () => {
   const { file, client, puts } = integrityFixture({ existing: "evil" });
   assert.deepEqual(await putGuideVideoObjects([file], client), {
-    uploaded: [file.key], skipped: [],
+    uploaded: [file.key],
+    skipped: [],
   });
   assert.deepEqual(await putGuideVideoObjects([file], client), {
-    uploaded: [], skipped: [file.key],
+    uploaded: [],
+    skipped: [file.key],
   });
   assert.deepEqual(puts, [file.key]);
 });

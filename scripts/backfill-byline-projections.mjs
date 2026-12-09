@@ -20,8 +20,7 @@ export async function backfillBylineProjections({ firestore }) {
   let cursor = null;
   let synced = 0;
   while (true) {
-    let query = firestore.collection("cmsAuthorProfiles")
-      .orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
+    let query = firestore.collection("cmsAuthorProfiles").orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
     if (cursor !== null) query = query.startAfter(cursor);
     const page = await query.get();
 
@@ -33,9 +32,10 @@ export async function backfillBylineProjections({ firestore }) {
           return;
         }
         const profile = current.data();
-        const staffSnapshot = typeof profile.uid === "string"
-          ? await transaction.get(firestore.collection("cmsStaffRecords").doc(profile.uid))
-          : null;
+        const staffSnapshot =
+          typeof profile.uid === "string"
+            ? await transaction.get(firestore.collection("cmsStaffRecords").doc(profile.uid))
+            : null;
         syncBylineProjection(
           transaction,
           firestore,
@@ -66,10 +66,7 @@ async function main() {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

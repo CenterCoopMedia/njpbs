@@ -13,9 +13,14 @@ const providerLimit = /Quota exceeded|Resource exhausted|HTTP Error: (?:429|5\d\
  * also runs with the provider quiet, so a fault that a limit hid shows itself.
  */
 export function repeatAfterProviderLimit(log, only) {
-  const error = log.split("\n").find(line => providerLimit.test(line))?.trim() ?? networkFault(log);
+  const error =
+    log
+      .split("\n")
+      .find((line) => providerLimit.test(line))
+      ?.trim() ?? networkFault(log);
   if (!error) return null;
-  const list = log.match(/Functions deploy had errors with the following functions:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/)?.[1] ?? "";
-  const left = [...list.matchAll(/(\S+)\([\w-]+\)/g)].map(match => match[1]);
-  return { error, left, only: left.length ? left.map(name => `functions:${name}`).join(",") : only };
+  const list =
+    log.match(/Functions deploy had errors with the following functions:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/)?.[1] ?? "";
+  const left = [...list.matchAll(/(\S+)\([\w-]+\)/g)].map((match) => match[1]);
+  return { error, left, only: left.length ? left.map((name) => `functions:${name}`).join(",") : only };
 }

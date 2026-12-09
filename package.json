@@ -18,6 +18,8 @@
     "format:cms-api:check": "prettier --check \"cms-api/**/*.ts\" \"!cms-api/**/*.d.ts\"",
     "format:packages": "prettier --write \"packages/**/*.{ts,mts,mjs,css}\" \"!packages/**/*.d.ts\"",
     "format:packages:check": "prettier --check \"packages/**/*.{ts,mts,mjs,css}\" \"!packages/**/*.d.ts\"",
+    "format:scripts": "prettier --write \"scripts/**/*.{js,mjs,cjs,ts,mts,cts,json}\" \".github/scripts/metered-api-scan.{mjs,d.mts}\"",
+    "format:scripts:check": "prettier --check \"scripts/**/*.{js,mjs,cjs,ts,mts,cts,json}\" \".github/scripts/metered-api-scan.{mjs,d.mts}\"",
     "dev": "vite admin --config admin/vite.config.ts",
     "admin:dev": "npm run dev -w njpbs-admin",
     "admin:build": "npm run build -w njpbs-admin",

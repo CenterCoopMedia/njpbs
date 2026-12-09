@@ -58,11 +58,7 @@ function auditEntry(recordId, section, nowIso) {
   };
 }
 
-export async function backfillRecordSections({
-  firestore,
-  mapping,
-  nowIso = new Date().toISOString(),
-} = {}) {
+export async function backfillRecordSections({ firestore, mapping, nowIso = new Date().toISOString() } = {}) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw new Error("A Firestore Admin client is required");
   }
@@ -80,13 +76,9 @@ export async function backfillRecordSections({
     ]);
 
     const registered = new Set(registrySnapshot.docs.map((doc) => doc.id));
-    const unregistered = [...new Set(mapping.values())]
-      .filter((section) => !registered.has(section))
-      .sort();
+    const unregistered = [...new Set(mapping.values())].filter((section) => !registered.has(section)).sort();
     if (unregistered.length > 0) {
-      throw new Error(
-        `The mapping names sections that are not in the registry: ${unregistered.join(", ")}`,
-      );
+      throw new Error(`The mapping names sections that are not in the registry: ${unregistered.join(", ")}`);
     }
 
     // Collect every refusal before throwing so one run reports the complete list of
@@ -118,14 +110,10 @@ export async function backfillRecordSections({
     }
 
     if (unmapped.length > 0) {
-      throw new Error(
-        `The mapping is missing ${unmapped.length} stored record(s): ${unmapped.sort().join(", ")}`,
-      );
+      throw new Error(`The mapping is missing ${unmapped.length} stored record(s): ${unmapped.sort().join(", ")}`);
     }
     if (conflicting.length > 0) {
-      throw new Error(
-        `The mapping disagrees with stored sections: ${conflicting.sort().join(", ")}`,
-      );
+      throw new Error(`The mapping disagrees with stored sections: ${conflicting.sort().join(", ")}`);
     }
 
     for (const entry of pending) {
@@ -134,10 +122,7 @@ export async function backfillRecordSections({
         updatedAt: nowIso,
         updatedBy: SYSTEM_ACTOR,
       });
-      transaction.create(
-        firestore.collection("admin_logs").doc(),
-        auditEntry(entry.id, entry.section, nowIso),
-      );
+      transaction.create(firestore.collection("admin_logs").doc(), auditEntry(entry.id, entry.section, nowIso));
     }
 
     return { stamped: pending.length, verified };
@@ -152,27 +137,20 @@ async function main() {
   if (!mappingPath) {
     throw new Error("A section mapping JSON file path is required");
   }
-  const mapping = parseSectionMapping(
-    JSON.parse(readFileSync(resolve(mappingPath), "utf8")),
-  );
+  const mapping = parseSectionMapping(JSON.parse(readFileSync(resolve(mappingPath), "utf8")));
   const app = getApps()[0] || initializeApp({ projectId: "njpbs-site" });
   try {
     const result = await backfillRecordSections({
       firestore: getFirestore(app),
       mapping,
     });
-    console.log(
-      `Record sections ready: ${result.stamped} stamped, ${result.verified} verified.`,
-    );
+    console.log(`Record sections ready: ${result.stamped} stamped, ${result.verified} verified.`);
   } finally {
     await deleteApp(app);
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

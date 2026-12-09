@@ -1,21 +1,12 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  applicationDefault,
-  deleteApp,
-  initializeApp,
-} from "firebase-admin/app";
+import { applicationDefault, deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 
 export const INVENTORY_PROJECT_ID = "njpbs-site";
 export const INVENTORY_COLLECTION = "cmsPosts";
-export const INVENTORY_PROJECTION = Object.freeze([
-  "title",
-  "status",
-  "version",
-  "deleted",
-]);
+export const INVENTORY_PROJECTION = Object.freeze(["title", "status", "version", "deleted"]);
 export const ARTICLE_FETCH_CAP = 10;
 export const DUPLICATE_POST_FETCH_CAP = 5;
 
@@ -32,11 +23,7 @@ class InventoryRefusal extends Error {
 }
 
 function boundedNonemptyString(value, maxBytes) {
-  return (
-    typeof value === "string" &&
-    value.trim().length > 0 &&
-    Buffer.byteLength(value, "utf8") <= maxBytes
-  );
+  return typeof value === "string" && value.trim().length > 0 && Buffer.byteLength(value, "utf8") <= maxBytes;
 }
 
 function boundedRecord(document) {
@@ -51,9 +38,7 @@ function boundedRecord(document) {
     data.version < 1 ||
     (data.deleted !== undefined && typeof data.deleted !== "boolean")
   ) {
-    throw new InventoryRefusal(
-      "A projected record has invalid bounded inventory fields.",
-    );
+    throw new InventoryRefusal("A projected record has invalid bounded inventory fields.");
   }
   return {
     id: document.id,
@@ -73,9 +58,7 @@ function aggregateCount(snapshot) {
 }
 
 async function exactTypeCount(reader, collection, type) {
-  const snapshot = await reader.get(
-    collection.where("type", "==", type).count(),
-  );
+  const snapshot = await reader.get(collection.where("type", "==", type).count());
   return aggregateCount(snapshot);
 }
 
@@ -91,9 +74,7 @@ async function exactTitlePostDuplicates(reader, collection, article) {
     throw new InventoryRefusal("An exact-title Post query response was invalid.");
   }
   if (snapshot.docs.length > DUPLICATE_POST_FETCH_CAP) {
-    throw new InventoryRefusal(
-      "An exact-title Post duplicate count exceeds the read-only inventory cap.",
-    );
+    throw new InventoryRefusal("An exact-title Post duplicate count exceeds the read-only inventory cap.");
   }
   const duplicates = snapshot.docs.map(boundedRecord);
   if (duplicates.some((duplicate) => duplicate.title !== article.title)) {
@@ -102,15 +83,8 @@ async function exactTitlePostDuplicates(reader, collection, article) {
   return duplicates.sort((left, right) => left.id.localeCompare(right.id));
 }
 
-export async function collectArticlePostInventory({
-  firestore,
-  generatedAt = new Date().toISOString(),
-} = {}) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+export async function collectArticlePostInventory({ firestore, generatedAt = new Date().toISOString() } = {}) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     throw new InventoryRefusal("A Firestore read client is required.");
   }
   if (
@@ -121,69 +95,62 @@ export async function collectArticlePostInventory({
     throw new InventoryRefusal("The inventory timestamp must be a canonical ISO instant.");
   }
 
-  return firestore.runTransaction(async (reader) => {
-    if (!reader || typeof reader.get !== "function") {
-      throw new InventoryRefusal("A Firestore transaction reader is required.");
-    }
+  return firestore.runTransaction(
+    async (reader) => {
+      if (!reader || typeof reader.get !== "function") {
+        throw new InventoryRefusal("A Firestore transaction reader is required.");
+      }
 
-    const collection = firestore.collection(INVENTORY_COLLECTION);
-    const articleCount = await exactTypeCount(reader, collection, "article");
-    const postCount = await exactTypeCount(reader, collection, "post");
-    if (articleCount > ARTICLE_FETCH_CAP) {
-      throw new InventoryRefusal(
-        "The Article count exceeds the read-only inventory cap.",
+      const collection = firestore.collection(INVENTORY_COLLECTION);
+      const articleCount = await exactTypeCount(reader, collection, "article");
+      const postCount = await exactTypeCount(reader, collection, "post");
+      if (articleCount > ARTICLE_FETCH_CAP) {
+        throw new InventoryRefusal("The Article count exceeds the read-only inventory cap.");
+      }
+
+      const articleSnapshot = await reader.get(
+        collection
+          .where("type", "==", "article")
+          .select(...INVENTORY_PROJECTION)
+          .limit(ARTICLE_FETCH_CAP + 1),
       );
-    }
+      if (!Array.isArray(articleSnapshot?.docs)) {
+        throw new InventoryRefusal("The Article projection response was invalid.");
+      }
+      if (articleSnapshot.docs.length > ARTICLE_FETCH_CAP) {
+        throw new InventoryRefusal("The Article projection exceeds the read-only inventory cap.");
+      }
+      if (articleSnapshot.docs.length !== articleCount) {
+        throw new InventoryRefusal(
+          "The Article count and projection disagree. Run the inventory again before planning a migration.",
+        );
+      }
 
-    const articleSnapshot = await reader.get(
-      collection
-        .where("type", "==", "article")
-        .select(...INVENTORY_PROJECTION)
-        .limit(ARTICLE_FETCH_CAP + 1),
-    );
-    if (!Array.isArray(articleSnapshot?.docs)) {
-      throw new InventoryRefusal("The Article projection response was invalid.");
-    }
-    if (articleSnapshot.docs.length > ARTICLE_FETCH_CAP) {
-      throw new InventoryRefusal(
-        "The Article projection exceeds the read-only inventory cap.",
-      );
-    }
-    if (articleSnapshot.docs.length !== articleCount) {
-      throw new InventoryRefusal(
-        "The Article count and projection disagree. Run the inventory again before planning a migration.",
-      );
-    }
+      const articles = articleSnapshot.docs.map(boundedRecord).sort((left, right) => left.id.localeCompare(right.id));
+      const articlesWithDuplicates = [];
+      for (const article of articles) {
+        articlesWithDuplicates.push({
+          ...article,
+          exactTitlePostDuplicates: await exactTitlePostDuplicates(reader, collection, article),
+        });
+      }
 
-    const articles = articleSnapshot.docs
-      .map(boundedRecord)
-      .sort((left, right) => left.id.localeCompare(right.id));
-    const articlesWithDuplicates = [];
-    for (const article of articles) {
-      articlesWithDuplicates.push({
-        ...article,
-        exactTitlePostDuplicates: await exactTitlePostDuplicates(
-          reader,
-          collection,
-          article,
-        ),
-      });
-    }
-
-    return {
-      schemaVersion: 1,
-      readOnly: true,
-      projectId: INVENTORY_PROJECT_ID,
-      collection: INVENTORY_COLLECTION,
-      generatedAt,
-      limits: {
-        articles: ARTICLE_FETCH_CAP,
-        exactTitlePostDuplicatesPerArticle: DUPLICATE_POST_FETCH_CAP,
-      },
-      counts: { article: articleCount, post: postCount },
-      articles: articlesWithDuplicates,
-    };
-  }, { readOnly: true });
+      return {
+        schemaVersion: 1,
+        readOnly: true,
+        projectId: INVENTORY_PROJECT_ID,
+        collection: INVENTORY_COLLECTION,
+        generatedAt,
+        limits: {
+          articles: ARTICLE_FETCH_CAP,
+          exactTitlePostDuplicatesPerArticle: DUPLICATE_POST_FETCH_CAP,
+        },
+        counts: { article: articleCount, post: postCount },
+        articles: articlesWithDuplicates,
+      };
+    },
+    { readOnly: true },
+  );
 }
 
 function credentialShapeIsValid(credential) {
@@ -199,23 +166,13 @@ function credentialShapeIsValid(credential) {
   );
 }
 
-export function validateApprovedAdc({
-  env = process.env,
-  readCredentialFile = readFileSync,
-} = {}) {
+export function validateApprovedAdc({ env = process.env, readCredentialFile = readFileSync } = {}) {
   const credentialPath = env.GOOGLE_APPLICATION_CREDENTIALS;
   if (typeof credentialPath !== "string" || credentialPath.trim() === "") {
-    throw new InventoryRefusal(
-      "GOOGLE_APPLICATION_CREDENTIALS is required for the read-only production inventory.",
-    );
+    throw new InventoryRefusal("GOOGLE_APPLICATION_CREDENTIALS is required for the read-only production inventory.");
   }
-  if (
-    typeof env.FIRESTORE_EMULATOR_HOST === "string" &&
-    env.FIRESTORE_EMULATOR_HOST.trim() !== ""
-  ) {
-    throw new InventoryRefusal(
-      "Firestore emulator routing is not allowed for the production inventory.",
-    );
+  if (typeof env.FIRESTORE_EMULATOR_HOST === "string" && env.FIRESTORE_EMULATOR_HOST.trim() !== "") {
+    throw new InventoryRefusal("Firestore emulator routing is not allowed for the production inventory.");
   }
 
   let credential;
@@ -233,14 +190,8 @@ export function validateApprovedAdc({
   for (const key of ["FIREBASE_PROJECT_ID", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]) {
     // config-input: FIREBASE_PROJECT_ID, GCLOUD_PROJECT, GOOGLE_CLOUD_PROJECT
     const configured = env[key];
-    if (
-      typeof configured === "string" &&
-      configured.trim() !== "" &&
-      configured !== INVENTORY_PROJECT_ID
-    ) {
-      throw new InventoryRefusal(
-        "A configured project does not match the required production project.",
-      );
+    if (typeof configured === "string" && configured.trim() !== "" && configured !== INVENTORY_PROJECT_ID) {
+      throw new InventoryRefusal("A configured project does not match the required production project.");
     }
   }
 }
@@ -297,9 +248,7 @@ export async function runArticlePostInventoryCli({
 
   try {
     if (argv.length !== 0) {
-      throw new InventoryRefusal(
-        "This read-only command accepts only --help. Its project and collection are fixed.",
-      );
+      throw new InventoryRefusal("This read-only command accepts only --help. Its project and collection are fixed.");
     }
     validateApprovedAdc({ env, readCredentialFile });
     const connection = await openFirestore();

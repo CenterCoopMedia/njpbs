@@ -1,11 +1,6 @@
 #!/usr/bin/env node
 
-import {
-  existsSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { dirname, join, resolve } from "node:path";
@@ -23,14 +18,7 @@ import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const sourceConfigPath = join(repoRoot, "firebase.json");
-const firebaseEntry = join(
-  repoRoot,
-  "node_modules",
-  "firebase-tools",
-  "lib",
-  "bin",
-  "firebase.js",
-);
+const firebaseEntry = join(repoRoot, "node_modules", "firebase-tools", "lib", "bin", "firebase.js");
 
 function invocation(argv) {
   const [mode, only, command, ...extra] = argv;
@@ -47,15 +35,22 @@ function invocation(argv) {
 const DOWNLOADED_EMULATORS = new Set(["database", "firestore", "pubsub", "storage", "ui"]);
 /** The emulators this run starts: the requested ones, or every enabled one in the config. */
 export function emulatorsToFetch(requested, config) {
-  return requested.mode === "exec" ? requested.only.split(",")
-    : Object.entries(config.emulators ?? {}).filter(([, value]) => typeof value === "object" && value?.enabled !== false).map(([name]) => name);
+  return requested.mode === "exec"
+    ? requested.only.split(",")
+    : Object.entries(config.emulators ?? {})
+        .filter(([, value]) => typeof value === "object" && value?.enabled !== false)
+        .map(([name]) => name);
 }
 export async function fetchEmulators(names, { download, wait } = {}) {
-  download ??= createRequire(import.meta.url)(join(repoRoot, "node_modules/firebase-tools/lib/emulator/downloadableEmulators.js")).downloadIfNecessary;
-  for (const name of names.filter(item => DOWNLOADED_EMULATORS.has(item))) {
+  download ??= createRequire(import.meta.url)(
+    join(repoRoot, "node_modules/firebase-tools/lib/emulator/downloadableEmulators.js"),
+  ).downloadIfNecessary;
+  for (const name of names.filter((item) => DOWNLOADED_EMULATORS.has(item))) {
     await repeatNetworkFault(`Firebase ${name} emulator download`, () => download(name), {
       // Firebase names a refused download "download failed, status 503"; the rule reads HTTP statuses.
-      text: error => faultText(error).replace(/download failed, status (\d{3})/g, "HTTP $1"), ...(wait ? { wait } : {}) });
+      text: (error) => faultText(error).replace(/download failed, status (\d{3})/g, "HTTP $1"),
+      ...(wait ? { wait } : {}),
+    });
   }
 }
 
@@ -79,29 +74,21 @@ async function run() {
 
   try {
     if (generatedConfigPath) {
-      writeFileSync(
-        generatedConfigPath,
-        `${JSON.stringify(resolvedConfig, null, 2)}\n`,
-        { encoding: "utf8", flag: "wx", mode: 0o600 },
-      );
+      writeFileSync(generatedConfigPath, `${JSON.stringify(resolvedConfig, null, 2)}\n`, {
+        encoding: "utf8",
+        flag: "wx",
+        mode: 0o600,
+      });
     }
 
-    const child = spawn(
-      process.execPath,
-      [firebaseEntry, ...emulatorCliArgs({ ...requested, configPath })],
-      {
-        cwd: repoRoot,
-        env: firebaseEmulatorEnv(),
-        stdio: "inherit",
-      },
-    );
+    const child = spawn(process.execPath, [firebaseEntry, ...emulatorCliArgs({ ...requested, configPath })], {
+      cwd: repoRoot,
+      env: firebaseEmulatorEnv(),
+      stdio: "inherit",
+    });
 
     const forwardSignal = (signal) => {
-      if (
-        shouldForwardEmulatorSignal() &&
-        child.exitCode === null &&
-        child.signalCode === null
-      ) {
+      if (shouldForwardEmulatorSignal() && child.exitCode === null && child.signalCode === null) {
         child.kill(signal);
       }
     };

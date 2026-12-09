@@ -6,28 +6,60 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { addressedPublishChanges, settleBuildQueue } = require("../../functions/lib/publish-build-state");
 const { reserveCmsPublishArtifact, queueIncludesArtifact } = require("../../functions/lib/cms-publish-artifact");
 const { publicationTarget } = require("../../functions/lib/publication-target");
-const { publicationRuntime, assertPublicationOwner, runtimeFields } = require("../../functions/lib/publication-runtime-owner");
-const { assertPublicDeploymentPointer, projectPublicBuildReservation, projectPublicDeploymentLease,
-  assertPublicDeploymentReservedBatch, assertPublicDeploymentLeaseBatch,
-  assertPublicDeploymentTerminalBatchStructure, assertPublicDeploymentCancelledBatch,
-  assertPublicDeploymentFailedPublishRetiredBatch, FAILED_PUBLISH_RETIRED_REASON } = require("../../functions/lib/public-deployment");
-const { publicDeploymentRef, publicBuildBatchRef, publicWorkerCandidateRef, acquirePublicDeploymentLease,
-  claimPublicDeploymentWrite } = require("../../functions/lib/public-deployment-coordinator");
+const {
+  publicationRuntime,
+  assertPublicationOwner,
+  runtimeFields,
+} = require("../../functions/lib/publication-runtime-owner");
+const {
+  assertPublicDeploymentPointer,
+  projectPublicBuildReservation,
+  projectPublicDeploymentLease,
+  assertPublicDeploymentReservedBatch,
+  assertPublicDeploymentLeaseBatch,
+  assertPublicDeploymentTerminalBatchStructure,
+  assertPublicDeploymentCancelledBatch,
+  assertPublicDeploymentFailedPublishRetiredBatch,
+  FAILED_PUBLISH_RETIRED_REASON,
+} = require("../../functions/lib/public-deployment");
+const {
+  publicDeploymentRef,
+  publicBuildBatchRef,
+  publicWorkerCandidateRef,
+  acquirePublicDeploymentLease,
+  claimPublicDeploymentWrite,
+} = require("../../functions/lib/public-deployment-coordinator");
 const { createPublicMediaManifest } = require("../../functions/lib/public-media-manifest");
-const { stagePublicMediaManifest, markPublicMediaManifestReady } = require("../../functions/lib/public-media-manifest-store");
-const { projectPublicWorkerCandidateInput, projectPublicWorkerCandidate, publicWorkerCandidateTag,
-  assertPublicWorkerCandidateDatabase } = require("../../functions/lib/public-worker-candidate");
+const {
+  stagePublicMediaManifest,
+  markPublicMediaManifestReady,
+} = require("../../functions/lib/public-media-manifest-store");
+const {
+  projectPublicWorkerCandidateInput,
+  projectPublicWorkerCandidate,
+  publicWorkerCandidateTag,
+  assertPublicWorkerCandidateDatabase,
+} = require("../../functions/lib/public-worker-candidate");
 const { recordPublicWorkerCandidate } = require("../../functions/lib/public-worker-candidate-store");
 const { settlePublicDeploymentOutcome } = require("../../functions/lib/public-deployment-outcome-store");
-const { recordCmsPublishArtifactInclusion, settleCmsPublishQueueFromPublicDeployment,
-  assertTerminalAlignment, terminalLease } = require("../../functions/lib/cms-public-deployment-writeback");
+const {
+  recordCmsPublishArtifactInclusion,
+  settleCmsPublishQueueFromPublicDeployment,
+  assertTerminalAlignment,
+  terminalLease,
+} = require("../../functions/lib/cms-public-deployment-writeback");
 const { STALE_PUBLISH_ERROR } = require("../../functions/lib/publish-reconcile");
 const preupload = require("../../functions/lib/dev-publication-preupload");
 
 const PUBLICATION_TARGET = publicationTarget("development");
-const TARGET = Object.freeze({ environment: "development", projectId: "njpbs-site-dev",
-  workerName: "template-dev-public", origin: "https://dev-public.example.org", previewBucket: "template-dev-cms-previews" });
-const hash = value => createHash("sha256").update(value).digest("hex");
+const TARGET = Object.freeze({
+  environment: "development",
+  projectId: "njpbs-site-dev",
+  workerName: "template-dev-public",
+  origin: "https://dev-public.example.org",
+  previewBucket: "template-dev-cms-previews",
+});
+const hash = (value) => createHash("sha256").update(value).digest("hex");
 // A refresh run whose build job failed or was cancelled settles its own row (#593).
 const DEV_BUILD_FAILED_ERROR = "Development build failed or was cancelled before upload; dispatch a new run";
 const DEV_UPLOAD_FAILED_ERROR = "Development upload failed before a deployment lease; dispatch a new run";
@@ -43,44 +75,67 @@ function assertDevDatabase(db) {
   assertPublicWorkerCandidateDatabase(db, PUBLICATION_TARGET);
 }
 function assertDevQueue(queue) {
-  if (!queue || queue.transport !== "github" || queue.environment !== TARGET.environment ||
-      queue.projectId !== TARGET.projectId || !Array.isArray(queue.changes) ||
-      addressedPublishChanges(queue.changes).length !== queue.changes.length) {
+  if (
+    !queue ||
+    queue.transport !== "github" ||
+    queue.environment !== TARGET.environment ||
+    queue.projectId !== TARGET.projectId ||
+    !Array.isArray(queue.changes) ||
+    addressedPublishChanges(queue.changes).length !== queue.changes.length
+  ) {
     throw new Error("Invalid development publication queue");
   }
   return queue;
 }
 function assertIdentity(identity) {
-  if (!/^[A-Za-z0-9]{20}$/.test(identity.queueId ?? "") || identity.buildBatchId !== "cms-" + identity.queueId ||
-      !/^[a-f0-9]{40}$/.test(identity.commitSha ?? "")) throw new Error("Invalid development publication identity");
+  if (
+    !/^[A-Za-z0-9]{20}$/.test(identity.queueId ?? "") ||
+    identity.buildBatchId !== "cms-" + identity.queueId ||
+    !/^[a-f0-9]{40}$/.test(identity.commitSha ?? "")
+  )
+    throw new Error("Invalid development publication identity");
 }
 async function selectDevPublicationSource(db, { eventName, eventSha, queueId, retainedIdentity, codeRefresh = false }) {
   assertDevDatabase(db);
-  if (!["push", "repository_dispatch", "workflow_dispatch"].includes(eventName) ||
-      !/^[A-Za-z0-9]{20}$/.test(queueId ?? "")) throw new Error("Invalid dev source selection input");
-  return db.runTransaction(async transaction => {
-    const [legacy, queueRow] = await transaction.getAll(db.doc("system/devPublication"),
-      db.collection("cmsPublishQueue").doc(queueId));
-    if (legacy.exists) throw new Error("The legacy development publication journal requires a drained-state migration after all work is terminal");
-    let commitSha = eventSha;
-    if (eventName !== "push" && !(eventName === "workflow_dispatch" && codeRefresh)) {
-      if (!queueRow.exists) throw new Error("The development publication queue is missing");
-      const queue = assertDevQueue(queueRow.data());
-      if (!queue.runtime) throw new Error("The development queue requires a cloud runtime migration with matching metadata");
-      commitSha = publicationRuntime(queue.runtime).release;
-    }
-    if (typeof commitSha !== "string" || commitSha.length !== 40 || !/^[a-f0-9]{40}$/.test(commitSha)) {
-      throw new Error("Invalid dev publication source SHA");
-    }
-    const identity = { queueId, buildBatchId: "cms-" + queueId, commitSha };
-    if (queueRow.exists) queueRuntime(queueRow.data(), identity);
-    if (retainedIdentity && !isDeepStrictEqual(retainedIdentity, identity)) throw new Error("Retained dev source differs");
-    return commitSha;
-  }, { readOnly: true });
+  if (
+    !["push", "repository_dispatch", "workflow_dispatch"].includes(eventName) ||
+    !/^[A-Za-z0-9]{20}$/.test(queueId ?? "")
+  )
+    throw new Error("Invalid dev source selection input");
+  return db.runTransaction(
+    async (transaction) => {
+      const [legacy, queueRow] = await transaction.getAll(
+        db.doc("system/devPublication"),
+        db.collection("cmsPublishQueue").doc(queueId),
+      );
+      if (legacy.exists)
+        throw new Error(
+          "The legacy development publication journal requires a drained-state migration after all work is terminal",
+        );
+      let commitSha = eventSha;
+      if (eventName !== "push" && !(eventName === "workflow_dispatch" && codeRefresh)) {
+        if (!queueRow.exists) throw new Error("The development publication queue is missing");
+        const queue = assertDevQueue(queueRow.data());
+        if (!queue.runtime)
+          throw new Error("The development queue requires a cloud runtime migration with matching metadata");
+        commitSha = publicationRuntime(queue.runtime).release;
+      }
+      if (typeof commitSha !== "string" || commitSha.length !== 40 || !/^[a-f0-9]{40}$/.test(commitSha)) {
+        throw new Error("Invalid dev publication source SHA");
+      }
+      const identity = { queueId, buildBatchId: "cms-" + queueId, commitSha };
+      if (queueRow.exists) queueRuntime(queueRow.data(), identity);
+      if (retainedIdentity && !isDeepStrictEqual(retainedIdentity, identity))
+        throw new Error("Retained dev source differs");
+      return commitSha;
+    },
+    { readOnly: true },
+  );
 }
 function queueRuntime(queue, identity) {
   assertDevQueue(queue);
-  if (!queue.runtime) throw new Error("The development queue requires a cloud runtime migration with matching metadata");
+  if (!queue.runtime)
+    throw new Error("The development queue requires a cloud runtime migration with matching metadata");
   const runtime = publicationRuntime(queue.runtime);
   if (runtime.owner !== "cloudflare" || runtime.release !== identity.commitSha) {
     throw new Error("The development queue requires a cloud runtime migration with matching metadata");
@@ -88,11 +143,17 @@ function queueRuntime(queue, identity) {
   return runtime;
 }
 function assertFrozenInput(input, identity) {
-  if (!input || input.schemaVersion !== 1 ||
-      Object.keys(input).length !== 6 || Object.keys(input).some(key =>
-        !["schemaVersion", "queueId", "buildBatchId", "commitSha", "inputDigest", "recordedAt"].includes(key)) ||
-      ["queueId", "buildBatchId", "commitSha"].some(key => input[key] !== identity[key]) ||
-      !/^[a-f0-9]{64}$/.test(input.inputDigest ?? "")) throw new Error("Retained dev input conflicts");
+  if (
+    !input ||
+    input.schemaVersion !== 1 ||
+    Object.keys(input).length !== 6 ||
+    Object.keys(input).some(
+      (key) => !["schemaVersion", "queueId", "buildBatchId", "commitSha", "inputDigest", "recordedAt"].includes(key),
+    ) ||
+    ["queueId", "buildBatchId", "commitSha"].some((key) => input[key] !== identity[key]) ||
+    !/^[a-f0-9]{64}$/.test(input.inputDigest ?? "")
+  )
+    throw new Error("Retained dev input conflicts");
 }
 function batchReservation(batch, identity) {
   if (batch.status === "retired") {
@@ -104,7 +165,8 @@ function batchReservation(batch, identity) {
     return projectPublicBuildReservation({ ...original, status: "reserved" }, identity.buildBatchId);
   }
   if (batch.status === "reserved") assertPublicDeploymentReservedBatch(batch, identity.buildBatchId);
-  else if (["deployed", "failed"].includes(batch.status)) assertPublicDeploymentTerminalBatchStructure(batch, identity.buildBatchId);
+  else if (["deployed", "failed"].includes(batch.status))
+    assertPublicDeploymentTerminalBatchStructure(batch, identity.buildBatchId);
   else if (batch.status === "cancelled") assertPublicDeploymentCancelledBatch(batch, identity.buildBatchId);
   else assertPublicDeploymentLeaseBatch(batch, identity.buildBatchId);
   return projectPublicBuildReservation(batch, identity.buildBatchId);
@@ -115,27 +177,44 @@ function batchReservation(batch, identity) {
 async function readDevPublication(db, identity) {
   assertDevDatabase(db);
   assertIdentity(identity);
-  return db.runTransaction(async transaction => {
-    const [legacy, queueRow, batchRow, candidateRow, inputRow, pointerRow] = await transaction.getAll(
-      db.doc("system/devPublication"), db.collection("cmsPublishQueue").doc(identity.queueId),
-      publicBuildBatchRef(db, identity.buildBatchId), publicWorkerCandidateRef(db, identity.buildBatchId),
-      inputRef(db, identity), publicDeploymentRef(db));
-    if (legacy.exists) throw new Error("The legacy development publication journal requires a drained-state migration after all work is terminal");
-    const queue = queueRow.exists ? assertDevQueue(queueRow.data()) : null;
-    const runtime = queue ? queueRuntime(queue, identity) : null;
-    const batch = batchRow.exists ? batchRow.data() : null;
-    if (batch) {
-      assertPublicationOwner(batch, runtime);
-      const reservation = batchReservation(batch, identity);
-      if (reservation.commitSha !== identity.commitSha) throw new Error("Retained dev batch conflicts");
-    }
-    const candidate = candidateRow.exists ? projectPublicWorkerCandidate(candidateRow.data(), identity.buildBatchId,
-      { target: PUBLICATION_TARGET }) : null;
-    const input = inputRow.exists ? inputRow.data() : null;
-    if (input) assertFrozenInput(input, identity);
-    return { queue, runtime, batch, candidate, input,
-      pointer: pointerRow.exists ? assertPublicDeploymentPointer(pointerRow.data()) : null };
-  }, { readOnly: true });
+  return db.runTransaction(
+    async (transaction) => {
+      const [legacy, queueRow, batchRow, candidateRow, inputRow, pointerRow] = await transaction.getAll(
+        db.doc("system/devPublication"),
+        db.collection("cmsPublishQueue").doc(identity.queueId),
+        publicBuildBatchRef(db, identity.buildBatchId),
+        publicWorkerCandidateRef(db, identity.buildBatchId),
+        inputRef(db, identity),
+        publicDeploymentRef(db),
+      );
+      if (legacy.exists)
+        throw new Error(
+          "The legacy development publication journal requires a drained-state migration after all work is terminal",
+        );
+      const queue = queueRow.exists ? assertDevQueue(queueRow.data()) : null;
+      const runtime = queue ? queueRuntime(queue, identity) : null;
+      const batch = batchRow.exists ? batchRow.data() : null;
+      if (batch) {
+        assertPublicationOwner(batch, runtime);
+        const reservation = batchReservation(batch, identity);
+        if (reservation.commitSha !== identity.commitSha) throw new Error("Retained dev batch conflicts");
+      }
+      const candidate = candidateRow.exists
+        ? projectPublicWorkerCandidate(candidateRow.data(), identity.buildBatchId, { target: PUBLICATION_TARGET })
+        : null;
+      const input = inputRow.exists ? inputRow.data() : null;
+      if (input) assertFrozenInput(input, identity);
+      return {
+        queue,
+        runtime,
+        batch,
+        candidate,
+        input,
+        pointer: pointerRow.exists ? assertPublicDeploymentPointer(pointerRow.data()) : null,
+      };
+    },
+    { readOnly: true },
+  );
 }
 
 async function reserveDevPublication(db, identity) {
@@ -143,7 +222,12 @@ async function reserveDevPublication(db, identity) {
   if (!current.queue) throw new Error("The development publication queue is missing");
   if (current.queue.status === "success") return null;
   if (current.input) throw new Error("Use the retained frozen inputs; do not reread CMS on retry");
-  return reserveCmsPublishArtifact({ firestore: db, ...identity, runtime: current.runtime, target: PUBLICATION_TARGET });
+  return reserveCmsPublishArtifact({
+    firestore: db,
+    ...identity,
+    runtime: current.runtime,
+    target: PUBLICATION_TARGET,
+  });
 }
 
 function assertDevPublicationUnreserved(current) {
@@ -158,14 +242,24 @@ async function recordDevInputs(db, identity, inputDigest) {
     throw new Error("Invalid frozen dev inputs");
   }
   const expected = { schemaVersion: 1, ...identity, inputDigest };
-  await db.runTransaction(async transaction => {
-    const [legacy, queueRow, batchRow, inputRow] = await transaction.getAll(db.doc("system/devPublication"),
-      db.collection("cmsPublishQueue").doc(identity.queueId), publicBuildBatchRef(db, identity.buildBatchId), inputRef(db, identity));
-    if (legacy.exists) throw new Error("The legacy development publication journal requires a drained-state migration after all work is terminal");
+  await db.runTransaction(async (transaction) => {
+    const [legacy, queueRow, batchRow, inputRow] = await transaction.getAll(
+      db.doc("system/devPublication"),
+      db.collection("cmsPublishQueue").doc(identity.queueId),
+      publicBuildBatchRef(db, identity.buildBatchId),
+      inputRef(db, identity),
+    );
+    if (legacy.exists)
+      throw new Error(
+        "The legacy development publication journal requires a drained-state migration after all work is terminal",
+      );
     const runtime = queueRuntime(queueRow.data(), identity);
     assertPublicationOwner(batchRow.data(), runtime);
     const reservation = projectPublicBuildReservation(batchRow.data(), identity.buildBatchId);
-    if (reservation.commitSha !== identity.commitSha || queueRow.data().artifactBuild?.generation !== reservation.generation) {
+    if (
+      reservation.commitSha !== identity.commitSha ||
+      queueRow.data().artifactBuild?.generation !== reservation.generation
+    ) {
       throw new Error("Retained dev batch conflicts");
     }
     if (inputRow.exists) {
@@ -177,41 +271,90 @@ async function recordDevInputs(db, identity, inputDigest) {
   });
 }
 
-async function recordDevCandidate(db, identity, { inventory, publication, version, wranglerVersion, inputDigest, staticProof }) {
+async function recordDevCandidate(
+  db,
+  identity,
+  { inventory, publication, version, wranglerVersion, inputDigest, staticProof },
+) {
   const current = await readDevPublication(db, identity);
-  if (!current.batch || current.input?.inputDigest !== inputDigest || !queueIncludesArtifact(current.queue, inventory) ||
-      publication.artifactReceiptDigest !== hash(JSON.stringify(inventory)) ||
-      version.noBuildPost?.schemaVersion !== 2 || version.noBuildPost.rendererSha !== identity.commitSha) {
+  if (
+    !current.batch ||
+    current.input?.inputDigest !== inputDigest ||
+    !queueIncludesArtifact(current.queue, inventory) ||
+    publication.artifactReceiptDigest !== hash(JSON.stringify(inventory)) ||
+    version.noBuildPost?.schemaVersion !== 2 ||
+    version.noBuildPost.rendererSha !== identity.commitSha
+  ) {
     throw new Error("Development candidate does not match its frozen artifact");
   }
-  const manifest = createPublicMediaManifest({ reservation: projectPublicBuildReservation(current.batch, identity.buildBatchId),
-    artifactInventory: inventory.families.map(family => ({ collection: family.collection, complete: family.complete,
-      documentIds: family.artifacts.map(artifact => artifact.documentId) })), owners: inventory.owners });
-  if (manifest.mediaManifestDigest !== publication.mediaManifestDigest || manifest.mediaManifestDigest !== inventory.mediaManifestDigest) {
+  const manifest = createPublicMediaManifest({
+    reservation: projectPublicBuildReservation(current.batch, identity.buildBatchId),
+    artifactInventory: inventory.families.map((family) => ({
+      collection: family.collection,
+      complete: family.complete,
+      documentIds: family.artifacts.map((artifact) => artifact.documentId),
+    })),
+    owners: inventory.owners,
+  });
+  if (
+    manifest.mediaManifestDigest !== publication.mediaManifestDigest ||
+    manifest.mediaManifestDigest !== inventory.mediaManifestDigest
+  ) {
     throw new Error("Development media manifest differs");
   }
-  const candidate = projectPublicWorkerCandidateInput({ ...runtimeFields(current.runtime), schemaVersion: 1,
-    buildBatchId: identity.buildBatchId, generation: inventory.generation, commitSha: identity.commitSha,
-    workerName: PUBLICATION_TARGET.workerName, workerVersionId: version.workerVersionId,
-    workerVersionTag: publicWorkerCandidateTag(publication), versionCreatedOn: version.versionCreatedOn,
-    artifactDigest: publication.artifactDigest, artifactReceiptDigest: publication.artifactReceiptDigest,
-    publicationReceiptDigest: publication.publicationReceiptDigest, mediaManifestDigest: publication.mediaManifestDigest,
-    artifactFileCount: publication.artifactFileCount, artifactBytes: publication.artifactBytes,
-    wranglerVersion, noBuildPost: version.noBuildPost,
-    ...(version.noBuildPage ? { noBuildPage: version.noBuildPage } : {}),
-    ...(version.noBuildRecord ? { noBuildRecord: version.noBuildRecord } : {}),
-    ...(staticProof ? { noBuildStatic: staticProof } : {}) }, { target: PUBLICATION_TARGET });
-  await recordCmsPublishArtifactInclusion({ firestore: db, queueId: identity.queueId, artifactReceipt: inventory,
-    runtime: current.runtime, target: PUBLICATION_TARGET });
+  const candidate = projectPublicWorkerCandidateInput(
+    {
+      ...runtimeFields(current.runtime),
+      schemaVersion: 1,
+      buildBatchId: identity.buildBatchId,
+      generation: inventory.generation,
+      commitSha: identity.commitSha,
+      workerName: PUBLICATION_TARGET.workerName,
+      workerVersionId: version.workerVersionId,
+      workerVersionTag: publicWorkerCandidateTag(publication),
+      versionCreatedOn: version.versionCreatedOn,
+      artifactDigest: publication.artifactDigest,
+      artifactReceiptDigest: publication.artifactReceiptDigest,
+      publicationReceiptDigest: publication.publicationReceiptDigest,
+      mediaManifestDigest: publication.mediaManifestDigest,
+      artifactFileCount: publication.artifactFileCount,
+      artifactBytes: publication.artifactBytes,
+      wranglerVersion,
+      noBuildPost: version.noBuildPost,
+      ...(version.noBuildPage ? { noBuildPage: version.noBuildPage } : {}),
+      ...(version.noBuildRecord ? { noBuildRecord: version.noBuildRecord } : {}),
+      ...(staticProof ? { noBuildStatic: staticProof } : {}),
+    },
+    { target: PUBLICATION_TARGET },
+  );
+  await recordCmsPublishArtifactInclusion({
+    firestore: db,
+    queueId: identity.queueId,
+    artifactReceipt: inventory,
+    runtime: current.runtime,
+    target: PUBLICATION_TARGET,
+  });
   await stagePublicMediaManifest({ firestore: db, manifest });
   await markPublicMediaManifestReady({ firestore: db, manifest });
-  return (await recordPublicWorkerCandidate({ firestore: db, candidate, runtime: current.runtime, target: PUBLICATION_TARGET })).candidate;
+  return (
+    await recordPublicWorkerCandidate({
+      firestore: db,
+      candidate,
+      runtime: current.runtime,
+      target: PUBLICATION_TARGET,
+    })
+  ).candidate;
 }
 
 async function acquireDevDeploymentLease(db, identity) {
   const current = await readDevPublication(db, identity);
-  return acquirePublicDeploymentLease({ firestore: db, buildBatchId: identity.buildBatchId, commitSha: identity.commitSha,
-    runtime: current.runtime, target: PUBLICATION_TARGET });
+  return acquirePublicDeploymentLease({
+    firestore: db,
+    buildBatchId: identity.buildBatchId,
+    commitSha: identity.commitSha,
+    runtime: current.runtime,
+    target: PUBLICATION_TARGET,
+  });
 }
 // A lease is recorded unsent when it is taken; the development write marks it sent before the POST, so a retry
 // sends a write that was never sent and no attempt sends it twice (#1055).
@@ -220,12 +363,22 @@ async function claimDevDeploymentWrite(db, lease) {
 }
 async function settleDevDeploymentOutcome(db, identity, lease, evidence) {
   const current = await readDevPublication(db, identity);
-  return settlePublicDeploymentOutcome({ firestore: db, lease, evidence, runtime: current.runtime, target: PUBLICATION_TARGET });
+  return settlePublicDeploymentOutcome({
+    firestore: db,
+    lease,
+    evidence,
+    runtime: current.runtime,
+    target: PUBLICATION_TARGET,
+  });
 }
 
 // Terminal queue writeback consumes the generic outcome. This adapter never
 // promotes a pointer, fabricates batch readiness or owns a second activation.
-async function finishDevPublication(db, identity, { timeoutOutcome = null, buildFailed = false, uploadFailed = false } = {}) {
+async function finishDevPublication(
+  db,
+  identity,
+  { timeoutOutcome = null, buildFailed = false, uploadFailed = false } = {},
+) {
   const current = await readDevPublication(db, identity);
   if (!current.queue || !current.batch) return "unclaimed";
   // The ordinary finalize/fail cleanup cannot undo a failed-queue refusal.
@@ -235,12 +388,23 @@ async function finishDevPublication(db, identity, { timeoutOutcome = null, build
     assertTimedOutDevTerminal({ ...current, outcome: timeoutOutcome });
   }
   if (current.batch.status === "deployed") {
-    return (await settleCmsPublishQueueFromPublicDeployment({ firestore: db, queueId: identity.queueId,
-      runtime: current.runtime, target: PUBLICATION_TARGET, devQueueMode: timeoutOutcome ? "timeout" : "ordinary" })).outcome;
+    return (
+      await settleCmsPublishQueueFromPublicDeployment({
+        firestore: db,
+        queueId: identity.queueId,
+        runtime: current.runtime,
+        target: PUBLICATION_TARGET,
+        devQueueMode: timeoutOutcome ? "timeout" : "ordinary",
+      })
+    ).outcome;
   }
   if (["deploying", "reconciling"].includes(current.batch.status)) {
-    const outcome = await settleDevDeploymentOutcome(db, identity,
-      projectPublicDeploymentLease(current.batch, identity.buildBatchId), { action: "reconcile" });
+    const outcome = await settleDevDeploymentOutcome(
+      db,
+      identity,
+      projectPublicDeploymentLease(current.batch, identity.buildBatchId),
+      { action: "reconcile" },
+    );
     if (outcome.outcome === "deployed") return finishDevPublication(db, identity);
     return outcome.outcome;
   }
@@ -264,7 +428,16 @@ async function finishDevPublication(db, identity, { timeoutOutcome = null, build
   return current.queue.status === "success" ? "success" : "unclaimed";
 }
 
-function assertDevReconcileSource({ identity, generation, workerVersionId, batch, candidate, queue, inventory, input }) {
+function assertDevReconcileSource({
+  identity,
+  generation,
+  workerVersionId,
+  batch,
+  candidate,
+  queue,
+  inventory,
+  input,
+}) {
   assertIdentity(identity);
   const runtime = queueRuntime(queue, identity);
   assertPublicationOwner(batch, runtime);
@@ -275,15 +448,28 @@ function assertDevReconcileSource({ identity, generation, workerVersionId, batch
     candidate = projectPublicWorkerCandidate(candidate, identity.buildBatchId, { target: PUBLICATION_TARGET });
     assertPublicationOwner(candidate, runtime);
   }
-  if (!Number.isSafeInteger(generation) || generation < 1 ||
-      !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(workerVersionId ?? "") ||
-      !(missingCandidate ? ["reserved", "ready"] : ["ready", "deploying", "reconciling", "deployed"]).includes(batch.status) ||
-      !queueIncludesArtifact(queue, inventory) ||
-      (!missingCandidate && (candidate.workerName !== TARGET.workerName || candidate.workerVersionId !== workerVersionId ||
-        candidate.noBuildPost?.schemaVersion !== 2 || candidate.noBuildPost.rendererSha !== identity.commitSha)) ||
-      reservation.generation !== generation || inventory.generation !== generation ||
-      [queue.artifactBuild, inventory, ...(missingCandidate ? [] : [candidate])].some(value => value?.buildBatchId !== identity.buildBatchId ||
-        value.commitSha !== identity.commitSha || value.generation !== generation)) {
+  if (
+    !Number.isSafeInteger(generation) ||
+    generation < 1 ||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(workerVersionId ?? "") ||
+    !(missingCandidate ? ["reserved", "ready"] : ["ready", "deploying", "reconciling", "deployed"]).includes(
+      batch.status,
+    ) ||
+    !queueIncludesArtifact(queue, inventory) ||
+    (!missingCandidate &&
+      (candidate.workerName !== TARGET.workerName ||
+        candidate.workerVersionId !== workerVersionId ||
+        candidate.noBuildPost?.schemaVersion !== 2 ||
+        candidate.noBuildPost.rendererSha !== identity.commitSha)) ||
+    reservation.generation !== generation ||
+    inventory.generation !== generation ||
+    [queue.artifactBuild, inventory, ...(missingCandidate ? [] : [candidate])].some(
+      (value) =>
+        value?.buildBatchId !== identity.buildBatchId ||
+        value.commitSha !== identity.commitSha ||
+        value.generation !== generation,
+    )
+  ) {
     throw new Error("Dev reconciliation requires the exact generic queue, batch and candidate");
   }
   return runtime;
@@ -294,8 +480,10 @@ function assertDevReconcileInputs(input) {
   const { queue, batch } = input;
   if (queue.status === "failed") {
     assertTimedOutDevTerminal(input);
-  } else if (!["pending", "publishing", "success"].includes(queue.status) ||
-      queue.status === "success" && batch.status !== "deployed") {
+  } else if (
+    !["pending", "publishing", "success"].includes(queue.status) ||
+    (queue.status === "success" && batch.status !== "deployed")
+  ) {
     throw new Error("Dev reconciliation requires the exact generic queue, batch and candidate");
   }
 }
@@ -312,8 +500,12 @@ function assertTimedOutDevTerminal({ queue, batch, candidate, outcome }) {
 // A pending row with a reserved batch and no candidate was never leased; the
 // pointer has never named the batch as eligible.
 function neverLeased(current, identity) {
-  return current.queue?.status === "pending" && current.batch?.status === "reserved" && !current.candidate &&
-    current.pointer?.newestEligibleBuildBatchId !== identity.buildBatchId;
+  return (
+    current.queue?.status === "pending" &&
+    current.batch?.status === "reserved" &&
+    !current.candidate &&
+    current.pointer?.newestEligibleBuildBatchId !== identity.buildBatchId
+  );
 }
 
 // The settle transaction reads the queue, batch, candidate and pointer again and
@@ -321,15 +513,26 @@ function neverLeased(current, identity) {
 // that records a candidate or takes a lease after the first read wins.
 async function settleNeverLeased(db, identity, error) {
   const preflight = async ({ transaction, queue }) => {
-    const [batch, candidate, pointer] = await transaction.getAll(publicBuildBatchRef(db, identity.buildBatchId),
-      publicWorkerCandidateRef(db, identity.buildBatchId), publicDeploymentRef(db));
-    if (!neverLeased({ queue, batch: batch.data(), candidate: candidate.exists,
-      pointer: pointer.exists ? pointer.data() : null }, identity)) {
+    const [batch, candidate, pointer] = await transaction.getAll(
+      publicBuildBatchRef(db, identity.buildBatchId),
+      publicWorkerCandidateRef(db, identity.buildBatchId),
+      publicDeploymentRef(db),
+    );
+    if (
+      !neverLeased(
+        { queue, batch: batch.data(), candidate: candidate.exists, pointer: pointer.exists ? pointer.data() : null },
+        identity,
+      )
+    ) {
       throw new Error("The development refresh row is not pending with a never-leased reserved batch");
     }
   };
-  await settleBuildQueue(db, { queueId: identity.queueId, status: "failed", preflight,
-    queueUpdate: { status: "failed", completedAt: FieldValue.serverTimestamp(), error } });
+  await settleBuildQueue(db, {
+    queueId: identity.queueId,
+    status: "failed",
+    preflight,
+    queueUpdate: { status: "failed", completedAt: FieldValue.serverTimestamp(), error },
+  });
   return "failed";
 }
 
@@ -341,9 +544,17 @@ async function settleNeverLeased(db, identity, error) {
 // state refuses: it has a lease or a candidate, and its owner must settle it.
 async function settleKilledDevRefresh(db, identity, { readOnly = false, uploadFailed = false } = {}) {
   const current = await readDevPublication(db, identity);
-  if (current.queue?.status === "failed" && DEV_SETTLED_ERRORS.has(current.queue.error) && current.batch?.status === "retired") return "failed";
-  if (!neverLeased(current, identity)) throw new Error("The development refresh row is not pending with a never-leased reserved batch");
-  return readOnly ? "pending" : settleNeverLeased(db, identity, uploadFailed ? DEV_UPLOAD_FAILED_ERROR : DEV_BUILD_FAILED_ERROR);
+  if (
+    current.queue?.status === "failed" &&
+    DEV_SETTLED_ERRORS.has(current.queue.error) &&
+    current.batch?.status === "retired"
+  )
+    return "failed";
+  if (!neverLeased(current, identity))
+    throw new Error("The development refresh row is not pending with a never-leased reserved batch");
+  return readOnly
+    ? "pending"
+    : settleNeverLeased(db, identity, uploadFailed ? DEV_UPLOAD_FAILED_ERROR : DEV_BUILD_FAILED_ERROR);
 }
 
 // This permits verification of an existing lease only. It cannot admit a failed
@@ -351,21 +562,52 @@ async function settleKilledDevRefresh(db, identity, { readOnly = false, uploadFa
 function prepareTimedOutDevReconciliation(input) {
   assertDevReconcileSource(input);
   const { identity, queue, batch, candidate, inventory, publication } = input;
-  if (queue.status !== "failed" || queue.error !== STALE_PUBLISH_ERROR || !candidate ||
-      !["deploying", "reconciling", "deployed"].includes(batch.status) ||
-      publication?.artifactReceiptDigest !== hash(JSON.stringify(inventory)) ||
-      ["buildBatchId", "generation", "commitSha", "artifactDigest", "artifactReceiptDigest",
-        "publicationReceiptDigest", "mediaManifestDigest", "artifactFileCount", "artifactBytes"]
-        .some(key => candidate[key] !== publication[key])) {
+  if (
+    queue.status !== "failed" ||
+    queue.error !== STALE_PUBLISH_ERROR ||
+    !candidate ||
+    !["deploying", "reconciling", "deployed"].includes(batch.status) ||
+    publication?.artifactReceiptDigest !== hash(JSON.stringify(inventory)) ||
+    [
+      "buildBatchId",
+      "generation",
+      "commitSha",
+      "artifactDigest",
+      "artifactReceiptDigest",
+      "publicationReceiptDigest",
+      "mediaManifestDigest",
+      "artifactFileCount",
+      "artifactBytes",
+    ].some((key) => candidate[key] !== publication[key])
+  ) {
     throw new Error("Dev timeout recovery requires the original retained candidate");
   }
-  return batch.status === "deployed" ? terminalLease(batch) : projectPublicDeploymentLease(batch, identity.buildBatchId);
+  return batch.status === "deployed"
+    ? terminalLease(batch)
+    : projectPublicDeploymentLease(batch, identity.buildBatchId);
 }
 
 module.exports = {
-  DEV_BUILD_FAILED_ERROR, DEV_UPLOAD_FAILED_ERROR, DEV_SETTLED_ERRORS, TARGET, hash, assertDevTarget, assertDevDatabase, assertDevQueue, assertIdentity,
+  DEV_BUILD_FAILED_ERROR,
+  DEV_UPLOAD_FAILED_ERROR,
+  DEV_SETTLED_ERRORS,
+  TARGET,
+  hash,
+  assertDevTarget,
+  assertDevDatabase,
+  assertDevQueue,
+  assertIdentity,
   selectDevPublicationSource,
-  readDevPublication, reserveDevPublication, recordDevInputs, recordDevCandidate,
+  readDevPublication,
+  reserveDevPublication,
+  recordDevInputs,
+  recordDevCandidate,
   assertDevPublicationUnreserved,
-  acquireDevDeploymentLease, claimDevDeploymentWrite, settleDevDeploymentOutcome, finishDevPublication, assertDevReconcileInputs,
-  prepareTimedOutDevReconciliation, settleKilledDevRefresh };
+  acquireDevDeploymentLease,
+  claimDevDeploymentWrite,
+  settleDevDeploymentOutcome,
+  finishDevPublication,
+  assertDevReconcileInputs,
+  prepareTimedOutDevReconciliation,
+  settleKilledDevRefresh,
+};

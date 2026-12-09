@@ -2,13 +2,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { once } from "node:events";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -78,13 +72,7 @@ function childExit(child, label) {
   });
 }
 
-async function runInherited(
-  executable,
-  args,
-  options,
-  label,
-  timeoutMs = null,
-) {
+async function runInherited(executable, args, options, label, timeoutMs = null) {
   const child = spawn(executable, args, { ...options, stdio: "inherit" });
   if (timeoutMs === null) {
     await childExit(child, label);
@@ -119,8 +107,7 @@ async function runGuardedInherited(executable, args, options, label) {
       inspectOutput(stream, chunk);
     } catch (error) {
       guardError = error;
-      if (child.exitCode === null && child.signalCode === null)
-        child.kill("SIGTERM");
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
     }
   };
   child.stdout.on("data", (chunk) => inspect("stdout", chunk, process.stdout));
@@ -185,9 +172,7 @@ async function browserStage(label, action) {
 }
 
 async function browserActivate({ label, snapshot, role, name, env, session }) {
-  const refCommand = await browserStage(`${label} ref parse`, () =>
-    clickNamedCommand(snapshot, role, name),
-  );
+  const refCommand = await browserStage(`${label} ref parse`, () => clickNamedCommand(snapshot, role, name));
   await browserActivateCommand({ label, refCommand, env, session });
 }
 
@@ -209,13 +194,7 @@ async function browserActivateCommand({ label, refCommand, env, session }) {
   );
 }
 
-async function waitForStableBrowserSnapshot({
-  label,
-  text,
-  env,
-  session,
-  selector = null,
-}) {
+async function waitForStableBrowserSnapshot({ label, text, env, session, selector = null }) {
   return browserStage(label, async () => {
     const deadline = Date.now() + 90_000;
     let previousTree = null;
@@ -249,14 +228,7 @@ async function waitForStableBrowserSnapshot({
   });
 }
 
-async function waitForNamedControlSnapshot({
-  label,
-  role,
-  name,
-  env,
-  session,
-  selector = null,
-}) {
+async function waitForNamedControlSnapshot({ label, role, name, env, session, selector = null }) {
   return browserStage(label, async () => {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
@@ -339,27 +311,19 @@ async function signInBrowser({ env, password, session, homeTitle }) {
       session,
     }),
   );
-  const superAdmin = ADMIN_E2E_IDENTITIES.find(
-    (identity) => identity.id === "superAdmin",
-  );
+  const superAdmin = ADMIN_E2E_IDENTITIES.find((identity) => identity.id === "superAdmin");
   const emailCommand = await browserStage("initial form ref parse", () =>
     signInEmailCommand(signInSnapshot, superAdmin.email),
   );
   const passwordCommand = await browserStage("password ref parse", () =>
     signInPasswordCommand(signInSnapshot, password),
   );
-  const submitCommand = await browserStage("submit ref parse", () =>
-    signInSubmitCommand(signInSnapshot),
-  );
+  const submitCommand = await browserStage("submit ref parse", () => signInSubmitCommand(signInSnapshot));
   assertRefOnlyActions([emailCommand, passwordCommand, submitCommand]);
   // Resolve form refs before filling credentials. The password subprocess
   // receives one JSON command on stdin and discards its output.
-  await browserStage("email fill", () =>
-    runAgentBrowserBatch([emailCommand], { env, session }),
-  );
-  await browserStage("password fill", () =>
-    runAgentBrowserBatch([passwordCommand], { env, session }),
-  );
+  await browserStage("email fill", () => runAgentBrowserBatch([emailCommand], { env, session }));
+  await browserStage("password fill", () => runAgentBrowserBatch([passwordCommand], { env, session }));
   // agent-browser does not scroll before a click, and the submit button sits
   // below the fold. Focus plus Enter scrolls it into view and submits the form.
   await browserActivateCommand({
@@ -392,13 +356,9 @@ async function saveEditedTitle({ label, from, to, env, session }) {
     env,
     session,
   });
-  const titleFill = await browserStage(`${label} Headline ref parse`, () =>
-    editorTitleFillCommand(editorSnapshot, to),
-  );
+  const titleFill = await browserStage(`${label} Headline ref parse`, () => editorTitleFillCommand(editorSnapshot, to));
   assertRefOnlyActions([titleFill]);
-  await browserStage(`${label} Headline fill`, () =>
-    runAgentBrowserBatch([titleFill], { env, session }),
-  );
+  await browserStage(`${label} Headline fill`, () => runAgentBrowserBatch([titleFill], { env, session }));
   await waitForPostEditor({
     label: `${label} edited Headline wait`,
     title: to,
@@ -452,9 +412,7 @@ async function runBrowserSmoke({ env, firestore, password }) {
       session,
       homeTitle: fixture.title,
     });
-    console.log(
-      "Browser smoke: signed in through snapshot refs and opened Home.",
-    );
+    console.log("Browser smoke: signed in through snapshot refs and opened Home.");
 
     await browserActivate({
       label: "fixture link activation",
@@ -488,9 +446,7 @@ async function runBrowserSmoke({ env, firestore, password }) {
       session,
     });
     await waitForPublication({ label: "publication receipt wait", env, session });
-    console.log(
-      "Browser publish flow: opened the Post, saved an edited title, and published it.",
-    );
+    console.log("Browser publish flow: opened the Post, saved an edited title, and published it.");
     const publishProof = await provePostPublication({ firestore });
     console.log(
       `Publish receipts: Post version ${publishProof.contentVersion} published ` +
@@ -527,9 +483,7 @@ async function runBrowserSmoke({ env, firestore, password }) {
       env,
       session,
     });
-    console.log(
-      `Browser restore flow: restored version ${fixture.version} and the Headline shows the original title.`,
-    );
+    console.log(`Browser restore flow: restored version ${fixture.version} and the Headline shows the original title.`);
     const restoreProof = await proveRevisionRestore({
       firestore,
       publishedVersion: publishProof.contentVersion,
@@ -551,9 +505,7 @@ async function runBrowserSmoke({ env, firestore, password }) {
       session,
     });
     await waitForEditorLockRelease({ firestore });
-    await browserStage("close browser before cold reload", () =>
-      runAgentBrowserBatch([["close"]], { env, session }),
-    );
+    await browserStage("close browser before cold reload", () => runAgentBrowserBatch([["close"]], { env, session }));
     session = `njpbs-admin-e2e-reload-${process.pid}-${randomUUID()}`;
     await signInBrowser({ env, password, session, homeTitle: fixture.title });
     await browserStage("cold reload editor open", () =>
@@ -571,9 +523,7 @@ async function runBrowserSmoke({ env, firestore, password }) {
       env,
       session,
     });
-    console.log(
-      "Browser cold reload: a new session signed in and the Post editor shows the restored title.",
-    );
+    console.log("Browser cold reload: a new session signed in and the Post editor shows the restored title.");
   } finally {
     await runAgentBrowserBatch([["close"]], { env, session }).catch(() => {});
   }
@@ -600,9 +550,7 @@ async function insideEmulators() {
   let cleanupProof = null;
 
   try {
-    await waitForHttp(
-      `${ADMIN_E2E_ENDPOINTS.functions}/demo-njpbs/us-central1/health`,
-    );
+    await waitForHttp(`${ADMIN_E2E_ENDPOINTS.functions}/demo-njpbs/us-central1/health`);
     await resetFixtureProject();
     console.log("Initial reset: Auth and Firestore emulator data cleared.");
     const seeded = await seedFixtureProject({
@@ -624,31 +572,18 @@ async function insideEmulators() {
       "Admin E2E build",
     );
     assertProductionEndpointsAbsent(adminDist);
-    console.log(
-      "Build scan: no production Admin, API, Firebase, or Functions endpoint.",
-    );
+    console.log("Build scan: no production Admin, API, Firebase, or Functions endpoint.");
 
-    preview = spawn(
-      process.execPath,
-      [
-        viteEntry,
-        "preview",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "4173",
-        "--strictPort",
-      ],
-      { cwd: adminRoot, env: childEnv, stdio: ["ignore", "pipe", "pipe"] },
-    );
+    preview = spawn(process.execPath, [viteEntry, "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], {
+      cwd: adminRoot,
+      env: childEnv,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     preview.stderr.resume();
     await waitForOwnedPreview({
       child: preview,
       origin: ADMIN_E2E_ENDPOINTS.admin,
-      expectedStatusBody: readFileSync(
-        join(adminDist, "admin-status.json"),
-        "utf8",
-      ),
+      expectedStatusBody: readFileSync(join(adminDist, "admin-status.json"), "utf8"),
     });
     await runBrowserSmoke({
       env: childEnv,
@@ -668,10 +603,7 @@ async function insideEmulators() {
       );
     } catch (cleanupError) {
       primaryError = primaryError
-        ? new AggregateError(
-            [primaryError, cleanupError],
-            "Admin E2E run and cleanup failed.",
-          )
+        ? new AggregateError([primaryError, cleanupError], "Admin E2E run and cleanup failed.")
         : cleanupError;
     }
     await closeFixtureClients(clients);
@@ -683,9 +615,7 @@ async function insideEmulators() {
 
 async function insideHealthProbe() {
   assertEmulatorEnvironment(process.env);
-  await waitForHttp(
-    `${ADMIN_E2E_ENDPOINTS.functions}/demo-njpbs/us-central1/health`,
-  );
+  await waitForHttp(`${ADMIN_E2E_ENDPOINTS.functions}/demo-njpbs/us-central1/health`);
   console.log("Functions health probe: loopback response received.");
 }
 
@@ -693,10 +623,7 @@ async function outsideEmulators({ healthProbe = false } = {}) {
   assertSafeHostEnvironment(process.env);
   prepareEmulatorEnv(repoRoot);
   assertFunctionsEmulatorEnvContract(repoRoot);
-  const firestorePort = parsePort(
-    process.env.FIRESTORE_EMULATOR_PORT ?? "8080",
-    "FIRESTORE_EMULATOR_PORT",
-  );
+  const firestorePort = parsePort(process.env.FIRESTORE_EMULATOR_PORT ?? "8080", "FIRESTORE_EMULATOR_PORT");
   const runtimeDirectory = mkdtempSync(join(tmpdir(), "njpbs-admin-e2e-"));
   chmodSync(runtimeDirectory, 0o700);
   mkdirSync(join(runtimeDirectory, "config"), { mode: 0o700 });
@@ -742,21 +669,14 @@ async function outsideEmulators({ healthProbe = false } = {}) {
     }
   }
   if (runError && cleanupError) {
-    throw new AggregateError(
-      [runError, cleanupError],
-      "Admin E2E run and secret cleanup failed.",
-    );
+    throw new AggregateError([runError, cleanupError], "Admin E2E run and secret cleanup failed.");
   }
   if (runError) throw runError;
   if (cleanupError) throw cleanupError;
 }
 
 const args = process.argv.slice(2);
-const supportedFlags = new Set([
-  INSIDE_FLAG,
-  HEALTH_PROBE_FLAG,
-  INSIDE_HEALTH_PROBE_FLAG,
-]);
+const supportedFlags = new Set([INSIDE_FLAG, HEALTH_PROBE_FLAG, INSIDE_HEALTH_PROBE_FLAG]);
 if (args.length > 1 || (args.length === 1 && !supportedFlags.has(args[0]))) {
   console.error("Usage: npm run admin:e2e:local [-- --health-probe]");
   process.exitCode = 1;

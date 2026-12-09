@@ -3,14 +3,9 @@ function serverDurations(header) {
   // Split outside quoted descriptions so their punctuation cannot add metrics.
   const metrics = header.match(/(?:[^,"]|"(?:[^"\\]|\\.)*")+/g) ?? [];
   return metrics.flatMap((metric) => {
-    const [name, ...parameters] =
-      metric.match(/(?:[^;"]|"(?:[^"\\]|\\.)*")+/g) ?? [];
-    const duration = parameters.find((parameter) =>
-      /^\s*dur\s*=/i.test(parameter),
-    );
-    const value = duration?.match(
-      /^\s*dur\s*=\s*"?(\d+(?:\.\d+)?)"?\s*$/i,
-    )?.[1];
+    const [name, ...parameters] = metric.match(/(?:[^;"]|"(?:[^"\\]|\\.)*")+/g) ?? [];
+    const duration = parameters.find((parameter) => /^\s*dur\s*=/i.test(parameter));
+    const value = duration?.match(/^\s*dur\s*=\s*"?(\d+(?:\.\d+)?)"?\s*$/i)?.[1];
     if (!/^[\w-]+$/.test(name?.trim()) || value === undefined) return [];
     return [{ name: name.trim(), durationMs: Number(value) }];
   });
@@ -27,13 +22,11 @@ function createCmsNetworkCapture(page) {
   });
 
   function destination(request) {
-    if (!capture || new URL(request.url()).hostname !== "api.example.org")
-      return;
+    if (!capture || new URL(request.url()).hostname !== "api.example.org") return;
     const requestEpoch = requestEpochs.get(request) ?? 0;
     return {
       capture,
-      calls:
-        requestEpoch === capture.epoch ? capture.calls : capture.carryInCalls,
+      calls: requestEpoch === capture.epoch ? capture.calls : capture.carryInCalls,
       entry: { endpoint: new URL(request.url()).pathname, requestEpoch },
     };
   }

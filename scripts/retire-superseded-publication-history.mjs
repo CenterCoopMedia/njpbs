@@ -2,13 +2,21 @@
 import { pathToFileURL } from "node:url";
 import protocol from "../functions/lib/public-release-pair.js";
 import history from "./lib/superseded-publication-history.cjs";
-import { operatorRefused, parseOperatorArgs, readOperatorPacket, assertOperatorSource,
-  parseOperatorCredentialIdentity, operatorCredentialStream, operatorAccount,
-  openOperatorDatabase } from "./lib/public-release-operator-io.mjs";
+import {
+  operatorRefused,
+  parseOperatorArgs,
+  readOperatorPacket,
+  assertOperatorSource,
+  parseOperatorCredentialIdentity,
+  operatorCredentialStream,
+  operatorAccount,
+  openOperatorDatabase,
+} from "./lib/public-release-operator-io.mjs";
 
-export async function runSupersededHistoryOperator(args, {
-  readServiceAccount = operatorCredentialStream(3), openDatabase = openOperatorDatabase,
-} = {}) {
+export async function runSupersededHistoryOperator(
+  args,
+  { readServiceAccount = operatorCredentialStream(3), openDatabase = openOperatorDatabase } = {},
+) {
   const options = parseOperatorArgs(args, ["--apply"]);
   const packet = await readOperatorPacket(options);
   protocol.exact(packet, ["schemaVersion", "credentialIdentity", "request", "approved"]);
@@ -23,8 +31,12 @@ export async function runSupersededHistoryOperator(args, {
   const { firestore, close } = await openDatabase(account);
   try {
     const input = { firestore, request: packet.request, approved: packet.approved };
-    return apply ? await history.retireSupersededPublicationHistory(input) : await history.listSupersededPublicationHistory(input);
-  } finally { await close(); }
+    return apply
+      ? await history.retireSupersededPublicationHistory(input)
+      : await history.listSupersededPublicationHistory(input);
+  } finally {
+    await close();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

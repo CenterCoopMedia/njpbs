@@ -17,8 +17,16 @@ const QUEUE_ID = /^[a-zA-Z0-9]{20}$/;
 const WORKER_VERSION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export const FIELDS = Object.freeze({
   runtime: ["phase", "rendererSha", "serializerId", "checkedAt", "startupTimingsMs"],
-  deployment: ["state", "activeGeneration", "activeCommitSha", "updatedAt",
-    "candidateBuildBatchId", "candidateGeneration", "candidateCommitSha", "reconcilingAt"],
+  deployment: [
+    "state",
+    "activeGeneration",
+    "activeCommitSha",
+    "updatedAt",
+    "candidateBuildBatchId",
+    "candidateGeneration",
+    "candidateCommitSha",
+    "reconcilingAt",
+  ],
   candidate: ["buildBatchId", "generation", "commitSha", "workerVersionId"],
   queue: ["status", "rendererSha", "requestedAt", "serializerClaim.claimedAt", "completedAt", "timingsMs", "startup"],
 });
@@ -27,13 +35,26 @@ const URLS = {
   publication: "https://njpbs.org/_publication.json",
   api: "https://api.example.org/health",
 };
-function fail(code) { throw new Error(code); }
-function required(value) { if (value === null || value === undefined) fail("invalid_data"); return value; }
-function sha(value) { return typeof value === "string" && SHA.test(value) ? value : null; }
-function choice(value, allowed) { return allowed.includes(value) ? value : null; }
+function fail(code) {
+  throw new Error(code);
+}
+function required(value) {
+  if (value === null || value === undefined) fail("invalid_data");
+  return value;
+}
+function sha(value) {
+  return typeof value === "string" && SHA.test(value) ? value : null;
+}
+function choice(value, allowed) {
+  return allowed.includes(value) ? value : null;
+}
 function timestamp(value) {
-  const millis = typeof value?.toMillis === "function" ? value.toMillis() :
-    typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : NaN;
+  const millis =
+    typeof value?.toMillis === "function"
+      ? value.toMillis()
+      : typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)
+        ? Date.parse(value)
+        : NaN;
   return Number.isFinite(millis) && Math.abs(millis) <= 8.64e15 ? new Date(millis).toISOString() : null;
 }
 function elapsed(start, end) {
@@ -45,7 +66,8 @@ export function parseArguments(args) {
   const options = { firebase: false, queueId: null };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--firebase" && !options.firebase) options.firebase = true;
-    else if (args[i] === "--queue-id" && !options.queueId && QUEUE_ID.test(args[i + 1] ?? "")) options.queueId = args[++i];
+    else if (args[i] === "--queue-id" && !options.queueId && QUEUE_ID.test(args[i + 1] ?? ""))
+      options.queueId = args[++i];
     else fail("invalid_arguments");
   }
   if (options.queueId && !options.firebase) fail("invalid_arguments");
@@ -55,23 +77,41 @@ export function parseCredential(input, env = process.env) {
   if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST) fail("emulator_not_allowed");
   if (Buffer.byteLength(input) > MAX_BYTES) fail("invalid_credential");
   let value;
-  try { value = JSON.parse(input); } catch { fail("invalid_credential"); }
-  if (value?.type !== "service_account" || value.project_id !== "njpbs-site" ||
-      !/^[a-zA-Z0-9-]+@njpbs-site\.iam\.gserviceaccount\.com$/.test(value.client_email ?? "") ||
-      typeof value.private_key !== "string" || !value.private_key.startsWith("-----BEGIN PRIVATE KEY-----")) fail("invalid_credential");
+  try {
+    value = JSON.parse(input);
+  } catch {
+    fail("invalid_credential");
+  }
+  if (
+    value?.type !== "service_account" ||
+    value.project_id !== "njpbs-site" ||
+    !/^[a-zA-Z0-9-]+@njpbs-site\.iam\.gserviceaccount\.com$/.test(value.client_email ?? "") ||
+    typeof value.private_key !== "string" ||
+    !value.private_key.startsWith("-----BEGIN PRIVATE KEY-----")
+  )
+    fail("invalid_credential");
   // Discard caller-supplied endpoints and all unrelated credential fields.
   return { projectId: "njpbs-site", clientEmail: value.client_email, privateKey: value.private_key };
 }
 async function bounded(operation) {
   let timer;
   try {
-    return await Promise.race([operation(), new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS);
-    })]);
-  } finally { clearTimeout(timer); }
+    return await Promise.race([
+      operation(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function fetchJson(url, fetcher) {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error", credentials: "omit" });
+  const response = await fetcher(url, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    redirect: "error",
+    credentials: "omit",
+  });
   if (!response.ok) fail("http_error");
   const reader = response.body.getReader();
   let bytes = 0;
@@ -85,7 +125,9 @@ async function fetchJson(url, fetcher) {
       chunks.push(Buffer.from(value));
     }
     return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } finally { await reader.cancel(); }
+  } finally {
+    await reader.cancel();
+  }
 }
 
 async function candidateProbe(pointer, readCandidate, fetcher) {
@@ -94,8 +136,13 @@ async function candidateProbe(pointer, readCandidate, fetcher) {
     fail("invalid_data");
   }
   const candidate = await readCandidate(batchId);
-  if (candidate?.buildBatchId !== batchId || candidate.generation !== generation || candidate.commitSha !== commit ||
-      typeof candidate.workerVersionId !== "string" || !WORKER_VERSION_ID.test(candidate.workerVersionId)) {
+  if (
+    candidate?.buildBatchId !== batchId ||
+    candidate.generation !== generation ||
+    candidate.commitSha !== commit ||
+    typeof candidate.workerVersionId !== "string" ||
+    !WORKER_VERSION_ID.test(candidate.workerVersionId)
+  ) {
     fail("invalid_data");
   }
   const url = new URL(URLS.publication);
@@ -104,8 +151,12 @@ async function candidateProbe(pointer, readCandidate, fetcher) {
   const started = performance.now();
   let response;
   try {
-    response = await fetcher(url.href, { signal: AbortSignal.timeout(CANDIDATE_PROBE_TIMEOUT_MS),
-      redirect: "error", credentials: "omit", headers: { "cache-control": "no-cache" } });
+    response = await fetcher(url.href, {
+      signal: AbortSignal.timeout(CANDIDATE_PROBE_TIMEOUT_MS),
+      redirect: "error",
+      credentials: "omit",
+      headers: { "cache-control": "no-cache" },
+    });
   } catch {
     return { status: null, durationMs: Math.round(performance.now() - started), refreshOutcome: "unknown" };
   }
@@ -113,7 +164,11 @@ async function candidateProbe(pointer, readCandidate, fetcher) {
   const refresh = response.headers.get("x-njpbs-publication-refresh");
   // This observation needs only the status and the allowlisted header value.
   void response.body?.cancel().catch(() => {});
-  return { status: response.status, durationMs, refreshOutcome: refresh === null ? "none" : refresh === "pending" ? "pending" : "unknown" };
+  return {
+    status: response.status,
+    durationMs,
+    refreshOutcome: refresh === null ? "none" : refresh === "pending" ? "pending" : "unknown",
+  };
 }
 export function queueSummary(id, data, checkedAt) {
   const requestedAt = required(timestamp(data.requestedAt));
@@ -121,10 +176,14 @@ export function queueSummary(id, data, checkedAt) {
   const completedAt = timestamp(data.completedAt);
   const status = required(choice(data.status, ["pending", "building", "ready", "failed", "expired", "cancelled"]));
   return {
-    queueId: required(QUEUE_ID.test(id) ? id : null), status,
+    queueId: required(QUEUE_ID.test(id) ? id : null),
+    status,
     timingsMs: previewTimings(data.timingsMs),
     startup: previewStartup(data.startup),
-    rendererSha: sha(data.rendererSha), requestedAt, claimedAt, completedAt,
+    rendererSha: sha(data.rendererSha),
+    requestedAt,
+    claimedAt,
+    completedAt,
     acceptanceToClaimMs: elapsed(requestedAt, claimedAt),
     claimToCompletionMs: elapsed(claimedAt, completedAt),
     totalMs: elapsed(requestedAt, completedAt),
@@ -144,9 +203,11 @@ export function firestoreReads(db, queueId) {
       if (!row.exists) fail("not_found");
       return row.data();
     },
-    candidate: async batchId => {
+    candidate: async (batchId) => {
       if (!isPublicDeploymentIdentifier(batchId)) fail("invalid_data");
-      const [row] = await db.getAll(db.doc(`system/publicDeployment/buildBatches/${batchId}/candidates/worker`), { fieldMask: FIELDS.candidate });
+      const [row] = await db.getAll(db.doc(`system/publicDeployment/buildBatches/${batchId}/candidates/worker`), {
+        fieldMask: FIELDS.candidate,
+      });
       if (!row.exists) fail("not_found");
       return row.data();
     },
@@ -156,22 +217,50 @@ export function firestoreReads(db, queueId) {
         if (!row.exists) fail("not_found");
         return [{ id: row.id, data: row.data() }];
       }
-      const result = await db.collection("cmsPreviewQueue").orderBy("requestedAt", "desc").limit(20).select(...FIELDS.queue).get();
-      return result.docs.map(row => ({ id: row.id, data: row.data() }));
+      const result = await db
+        .collection("cmsPreviewQueue")
+        .orderBy("requestedAt", "desc")
+        .limit(20)
+        .select(...FIELDS.queue)
+        .get();
+      return result.docs.map((row) => ({ id: row.id, data: row.data() }));
     },
   };
 }
-const SAFE_CODES = new Set(["invalid_arguments", "invalid_credential", "emulator_not_allowed", "invalid_data", "not_found", "http_error", "timeout"]);
-function safeCode(error) { return SAFE_CODES.has(error?.message) ? error.message : "unavailable"; }
+const SAFE_CODES = new Set([
+  "invalid_arguments",
+  "invalid_credential",
+  "emulator_not_allowed",
+  "invalid_data",
+  "not_found",
+  "http_error",
+  "timeout",
+]);
+function safeCode(error) {
+  return SAFE_CODES.has(error?.message) ? error.message : "unavailable";
+}
 async function gitRevision(ref) {
-  const { stdout } = await promisify(execFile)("git", ["rev-parse", "--verify", ref], { timeout: TIMEOUT_MS, maxBuffer: 1024 });
+  const { stdout } = await promisify(execFile)("git", ["rev-parse", "--verify", ref], {
+    timeout: TIMEOUT_MS,
+    maxBuffer: 1024,
+  });
   return required(sha(stdout.trim()));
 }
-export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, firebaseError, checkedAt = new Date().toISOString() } = {}) {
+export async function diagnose({
+  fetcher = fetch,
+  readGit = gitRevision,
+  reads,
+  firebaseError,
+  checkedAt = new Date().toISOString(),
+} = {}) {
   const report = { checkedAt, ok: true, checks: {} };
   async function check(name, operation) {
-    try { report.checks[name] = { ok: true, data: await bounded(operation) }; }
-    catch (error) { report.ok = false; report.checks[name] = { ok: false, error: safeCode(error) }; }
+    try {
+      report.checks[name] = { ok: true, data: await bounded(operation) };
+    } catch (error) {
+      report.ok = false;
+      report.checks[name] = { ok: false, error: safeCode(error) };
+    }
   }
   async function checkDeployment() {
     let pointer;
@@ -181,9 +270,17 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
       // The lease's age is diagnostic. Lease acquisition checks the held write marker.
       const reconcilingAt = state === "reconciling" ? timestamp(pointer.reconcilingAt) : null;
       const reconciling = reconcilingAt ? { reconcilingAt } : {};
-      return { state,
-        activeGeneration: required(Number.isSafeInteger(pointer.activeGeneration) && pointer.activeGeneration >= 0 ? pointer.activeGeneration : null),
-        activeCommitSha: sha(pointer.activeCommitSha), updatedAt: timestamp(pointer.updatedAt), ...reconciling };
+      return {
+        state,
+        activeGeneration: required(
+          Number.isSafeInteger(pointer.activeGeneration) && pointer.activeGeneration >= 0
+            ? pointer.activeGeneration
+            : null,
+        ),
+        activeCommitSha: sha(pointer.activeCommitSha),
+        updatedAt: timestamp(pointer.updatedAt),
+        ...reconciling,
+      };
     });
     if (report.checks.publicDeployment.data?.state === "reconciling") {
       await check("candidateProbe", () => candidateProbe(pointer, reads.candidate, fetcher));
@@ -197,14 +294,19 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
       const status = required(choice(data.status, ["current", "unavailable"]));
       const refreshAfter = required(timestamp(data.refreshAfter));
       const stale = status === "current" && Date.parse(checkedAt) >= Date.parse(refreshAfter);
-      return { status: stale ? "stale" : status,
+      return {
+        status: stale ? "stale" : status,
         refreshAfter,
         revision: status === "unavailable" ? null : required(sha(data.build?.revision)),
-        builtAt: status === "unavailable" ? null : required(timestamp(data.build?.builtAt)) };
+        builtAt: status === "unavailable" ? null : required(timestamp(data.build?.builtAt)),
+      };
     }),
     check("publication", async () => {
       const data = await fetchJson(URLS.publication, fetcher);
-      return { generation: required(Number.isSafeInteger(data.generation) && data.generation >= 1 ? data.generation : null), commitSha: required(sha(data.commitSha)) };
+      return {
+        generation: required(Number.isSafeInteger(data.generation) && data.generation >= 1 ? data.generation : null),
+        commitSha: required(sha(data.commitSha)),
+      };
     }),
     check("api", async () => {
       const data = await fetchJson(URLS.api, fetcher);
@@ -212,24 +314,31 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
       return { ok: true, service: "njpbs-cms-api" };
     }),
   ]);
-  if (firebaseError) await check("firebase", () => { throw firebaseError; });
-  if (reads) await Promise.all([
-    check("previewRuntime", async () => {
-      const data = await reads.runtime();
-      const phase = required(choice(data.phase, ["ready", "starting", "paused"]));
-      const checkedAt = timestamp(data.checkedAt);
-      return { phase, rendererSha: required(sha(data.rendererSha)),
-        serializerId: required(choice(data.serializerId, ["cloudflare-preview"])),
-        checkedAt: phase === "ready" ? required(checkedAt) : checkedAt,
-        startupTimingsMs: previewTimings(data.startupTimingsMs) };
-    }),
-    checkDeployment(),
-    check("previewQueue", async () => {
-      const rows = await reads.queue();
-      if (!Array.isArray(rows) || rows.length > 20) fail("invalid_data");
-      return rows.map(row => queueSummary(row.id, row.data, checkedAt));
-    }),
-  ]);
+  if (firebaseError)
+    await check("firebase", () => {
+      throw firebaseError;
+    });
+  if (reads)
+    await Promise.all([
+      check("previewRuntime", async () => {
+        const data = await reads.runtime();
+        const phase = required(choice(data.phase, ["ready", "starting", "paused"]));
+        const checkedAt = timestamp(data.checkedAt);
+        return {
+          phase,
+          rendererSha: required(sha(data.rendererSha)),
+          serializerId: required(choice(data.serializerId, ["cloudflare-preview"])),
+          checkedAt: phase === "ready" ? required(checkedAt) : checkedAt,
+          startupTimingsMs: previewTimings(data.startupTimingsMs),
+        };
+      }),
+      checkDeployment(),
+      check("previewQueue", async () => {
+        const rows = await reads.queue();
+        if (!Array.isArray(rows) || rows.length > 20) fail("invalid_data");
+        return rows.map((row) => queueSummary(row.id, row.data, checkedAt));
+      }),
+    ]);
   return report;
 }
 async function readStdin() {
@@ -253,13 +362,20 @@ async function main() {
         const { getFirestore } = await import("firebase-admin/firestore");
         app = initializeApp({ credential: cert(credential), projectId: "njpbs-site" }, "cms-diagnostics");
         reads = firestoreReads(getFirestore(app), options.queueId);
-      } catch (error) { firebaseError = error; }
+      } catch (error) {
+        firebaseError = error;
+      }
     }
     const report = await diagnose({ reads, firebaseError });
-    await new Promise(resolve => process.stdout.write(`${JSON.stringify(report, null, 2)}\n`, resolve));
+    await new Promise((resolve) => process.stdout.write(`${JSON.stringify(report, null, 2)}\n`, resolve));
     process.exitCode = report.ok ? 0 : 1;
   } catch (error) {
-    await new Promise(resolve => process.stdout.write(`${JSON.stringify({ checkedAt: new Date().toISOString(), ok: false, checks: { arguments: { ok: false, error: safeCode(error) } } })}\n`, resolve));
+    await new Promise((resolve) =>
+      process.stdout.write(
+        `${JSON.stringify({ checkedAt: new Date().toISOString(), ok: false, checks: { arguments: { ok: false, error: safeCode(error) } } })}\n`,
+        resolve,
+      ),
+    );
     process.exitCode = 1;
   } finally {
     if (app) {

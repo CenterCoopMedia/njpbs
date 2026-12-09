@@ -7,10 +7,13 @@ const { publicationTarget } = require("../functions/lib/publication-target.js");
 const { DEPLOYMENT_PATH } = require("../functions/lib/cloud-publication-wake-deployment.js");
 
 export async function prepareCloudPublicationWake({ environment, enabled, path: output = DEPLOYMENT_PATH }) {
-  if (!["production", "development"].includes(environment)) throw new Error("An explicit cloud wake target is required");
+  if (!["production", "development"].includes(environment))
+    throw new Error("An explicit cloud wake target is required");
   const target = publicationTarget(environment);
   if (typeof enabled !== "boolean") throw new Error("An explicit cloud wake deployment decision is required");
-  await writeFile(output, `${JSON.stringify({ schemaVersion: 1, environment: target.environment, enabled })}\n`, { mode: 0o644 });
+  await writeFile(output, `${JSON.stringify({ schemaVersion: 1, environment: target.environment, enabled })}\n`, {
+    mode: 0o644,
+  });
   // This is public deployment metadata. The packaged runtime may use another
   // UID, and rewrites must also repair a prior owner-only artifact.
   await chmod(output, 0o644);

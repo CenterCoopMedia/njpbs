@@ -26,7 +26,8 @@ export async function currentVersionMatches(name, desired, client) {
     } catch (error) {
       throw new FunctionsConfigurationError(`Could not verify empty secret resource for ${name}`, faultCause(error));
     }
-    if (!new RegExp(`^projects/(?:${project}|[0-9]+)/secrets/${name}$`).test(secret?.name)) throw new FunctionsConfigurationError(`Invalid secret resource for ${name}`);
+    if (!new RegExp(`^projects/(?:${project}|[0-9]+)/secrets/${name}$`).test(secret?.name))
+      throw new FunctionsConfigurationError(`Invalid secret resource for ${name}`);
     return false;
   }
 
@@ -39,15 +40,16 @@ export async function currentVersionMatches(name, desired, client) {
 
   let accessed;
   try {
-    accessed = (await client.request({
-      url: `${baseUrl}/versions/${version.name.split("/").at(-1)}:access`,
-    })).data;
+    accessed = (
+      await client.request({
+        url: `${baseUrl}/versions/${version.name.split("/").at(-1)}:access`,
+      })
+    ).data;
   } catch (error) {
     throw new FunctionsConfigurationError(`Could not compare latest secret value for ${name}`, faultCause(error));
   }
   const encoded = accessed?.payload?.data;
-  if (accessed?.name !== version.name || typeof encoded !== "string" ||
-      !/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded)) {
+  if (accessed?.name !== version.name || typeof encoded !== "string" || !/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded)) {
     throw new FunctionsConfigurationError(`Invalid latest secret payload for ${name}`);
   }
   const current = Buffer.from(encoded, "base64");
@@ -69,12 +71,17 @@ export async function setSecret(name, desired, client) {
       data: { payload: { data: desired.toString("base64") } },
       retry: false,
     });
-    if (version?.state !== "ENABLED" ||
-        !new RegExp(`^projects/(?:${project}|[0-9]+)/secrets/${name}/versions/[0-9]+$`).test(version?.name)) {
+    if (
+      version?.state !== "ENABLED" ||
+      !new RegExp(`^projects/(?:${project}|[0-9]+)/secrets/${name}/versions/[0-9]+$`).test(version?.name)
+    ) {
       throw new FunctionsConfigurationError("Unverified new secret version");
     }
   } catch (error) {
-    throw new FunctionsConfigurationError(`Secret provisioning failed for ${name}; verify latest version before retrying`, faultCause(error));
+    throw new FunctionsConfigurationError(
+      `Secret provisioning failed for ${name}; verify latest version before retrying`,
+      faultCause(error),
+    );
   }
 }
 

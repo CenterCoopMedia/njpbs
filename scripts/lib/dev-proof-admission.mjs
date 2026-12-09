@@ -15,9 +15,7 @@ export function parseDevOperatorCredential(input) {
     account?.type !== "service_account" ||
     account.project_id !== PROJECT ||
     typeof account.client_email !== "string" ||
-    !/^[a-z0-9-]+@njpbs-site-dev\.iam\.gserviceaccount\.com$/.test(
-      account.client_email,
-    ) ||
+    !/^[a-z0-9-]+@njpbs-site-dev\.iam\.gserviceaccount\.com$/.test(account.client_email) ||
     typeof account.private_key !== "string" ||
     !account.private_key.startsWith("-----BEGIN PRIVATE KEY-----\n")
   ) {
@@ -38,15 +36,11 @@ export async function openDevAdmission(stream) {
     throw new Error("dev_operator_credential_required");
   }
   let input = "";
-  const timeout = setTimeout(
-    () => stream.destroy(new Error("credential_timeout")),
-    10_000,
-  );
+  const timeout = setTimeout(() => stream.destroy(new Error("credential_timeout")), 10_000);
   try {
     for await (const chunk of stream) {
       input += chunk.toString();
-      if (Buffer.byteLength(input) > 32_768)
-        throw new Error("dev_operator_credential_required");
+      if (Buffer.byteLength(input) > 32_768) throw new Error("dev_operator_credential_required");
     }
   } finally {
     clearTimeout(timeout);
@@ -54,10 +48,7 @@ export async function openDevAdmission(stream) {
   const account = parseDevOperatorCredential(input);
   const { cert, initializeApp, deleteApp } = require("firebase-admin/app");
   const { getFirestore } = require("firebase-admin/firestore");
-  const app = initializeApp(
-    { projectId: PROJECT, credential: cert(account) },
-    `dev-proof-${process.pid}`,
-  );
+  const app = initializeApp({ projectId: PROJECT, credential: cert(account) }, `dev-proof-${process.pid}`);
   const db = getFirestore(app);
   return {
     read: async () => {
@@ -69,8 +60,7 @@ export async function openDevAdmission(stream) {
       }
     },
     readEditor: async (uid) => {
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid ?? ""))
-        throw new Error("ordinary_editor_required");
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(uid ?? "")) throw new Error("ordinary_editor_required");
       try {
         const snapshot = await db.doc(`users/${uid}`).get();
         const value = snapshot.data();

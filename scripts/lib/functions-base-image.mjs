@@ -20,8 +20,10 @@ export function functionsWithoutOnDeployBaseImage(names, functions) {
 
 export function assertOnDeployBaseImage(names, functions) {
   const automatic = functionsWithoutOnDeployBaseImage(names, functions).map((fn) =>
-    [shortName(fn), ...(fn.stateMessages ?? []).map((note) => note.message).filter(Boolean)].join(": "));
-  if (automatic.length) throw new ComponentReceiptError(`Functions are not on on-deploy base image updates: ${automatic.join(", ")}`);
+    [shortName(fn), ...(fn.stateMessages ?? []).map((note) => note.message).filter(Boolean)].join(": "),
+  );
+  if (automatic.length)
+    throw new ComponentReceiptError(`Functions are not on on-deploy base image updates: ${automatic.join(", ")}`);
 }
 
 /**
@@ -38,8 +40,11 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
     const functions = [];
     let pageToken;
     do {
-      const page = await send("function inventory", { url: `${API}/${parent}/functions`, method: "GET",
-        params: { pageSize: 100, ...(pageToken ? { pageToken } : {}) } });
+      const page = await send("function inventory", {
+        url: `${API}/${parent}/functions`,
+        method: "GET",
+        params: { pageSize: 100, ...(pageToken ? { pageToken } : {}) },
+      });
       functions.push(...(page.functions ?? []));
       pageToken = page.nextPageToken;
     } while (pageToken);
@@ -48,7 +53,10 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
   // A lost answer can hide an accepted change; a function that is rebuilding or
   // already has the policy needs no second request.
   const accepted = (fn) => async () => {
-    const now = await request({ url: `${API}/${fn.name}`, method: "GET", retry: false }).then((res) => res.data, () => undefined);
+    const now = await request({ url: `${API}/${fn.name}`, method: "GET", retry: false }).then(
+      (res) => res.data,
+      () => undefined,
+    );
     return now?.state === "DEPLOYING" || now?.buildConfig?.onDeployUpdatePolicy ? now : undefined;
   };
   // providerCall gives up after about 30 s; the write quota refills each minute, so
@@ -56,8 +64,16 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
   const setPolicy = async (fn) => {
     for (let round = 1; ; round++) {
       try {
-        return await send(`base image policy ${shortName(fn)}`, { url: `${API}/${fn.name}`, method: "PATCH",
-          params: { updateMask: "buildConfig.onDeployUpdatePolicy" }, data: { buildConfig: { onDeployUpdatePolicy: {} } } }, accepted(fn));
+        return await send(
+          `base image policy ${shortName(fn)}`,
+          {
+            url: `${API}/${fn.name}`,
+            method: "PATCH",
+            params: { updateMask: "buildConfig.onDeployUpdatePolicy" },
+            data: { buildConfig: { onDeployUpdatePolicy: {} } },
+          },
+          accepted(fn),
+        );
       } catch (error) {
         if ((error?.response?.status ?? error?.status) !== 429 || round >= 5) throw error;
         await wait(60_000);
@@ -88,7 +104,8 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
       }
       // A rebuild can fail after the policy is saved; the function is then not serving.
       const failed = functions.filter((fn) => names.includes(shortName(fn)) && fn.state !== "ACTIVE");
-      if (failed.length) throw new ComponentReceiptError(`Functions did not rebuild: ${failed.map(shortName).join(", ")}`);
+      if (failed.length)
+        throw new ComponentReceiptError(`Functions did not rebuild: ${failed.map(shortName).join(", ")}`);
     }
     assertOnDeployBaseImage(names, functions);
     return functions;

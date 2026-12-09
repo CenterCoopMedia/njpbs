@@ -12,8 +12,7 @@ import { cmsTarget } from "./lib/cms-target.mjs";
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const SYSTEM_ACTOR = "system:page-seed-backfill";
 const { mediaProjection } = mediaContract;
-const { bumpMediaDiscoveryRevision, deriveMediaDiscovery, withMediaDiscovery } =
-  mediaDiscovery;
+const { bumpMediaDiscoveryRevision, deriveMediaDiscovery, withMediaDiscovery } = mediaDiscovery;
 
 export const PAGE_SEED_MEDIA = Object.freeze([
   {
@@ -120,14 +119,8 @@ function plainObject(value) {
 
 function sameProjection(left, right, { allowLegacyEmptyAlt = false } = {}) {
   const comparableLeft =
-    allowLegacyEmptyAlt && plainObject(left) && left.altText === ""
-      ? { ...left, altText: null }
-      : left;
-  return (
-    plainObject(comparableLeft) &&
-    plainObject(right) &&
-    isDeepStrictEqual(comparableLeft, right)
-  );
+    allowLegacyEmptyAlt && plainObject(left) && left.altText === "" ? { ...left, altText: null } : left;
+  return plainObject(comparableLeft) && plainObject(right) && isDeepStrictEqual(comparableLeft, right);
 }
 
 // Reads display dimensions from a JPEG SOF segment or a WebP VP8, VP8L or VP8X header.
@@ -146,11 +139,7 @@ export function imageDimensions(bytes) {
     }
     return null;
   }
-  if (
-    bytes.length >= 30 &&
-    bytes.toString("ascii", 0, 4) === "RIFF" &&
-    bytes.toString("ascii", 8, 12) === "WEBP"
-  ) {
+  if (bytes.length >= 30 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
     const chunk = bytes.toString("ascii", 12, 16);
     if (chunk === "VP8 ") {
       return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
@@ -223,10 +212,7 @@ const REFRESHABLE_RECORD_FIELDS = Object.freeze(["sizeBytes", "contentHash"]);
 
 function validExistingShape(stored) {
   return (
-    plainObject(stored) &&
-    stored.lifecycle === "active" &&
-    Number.isSafeInteger(stored.version) &&
-    stored.version >= 1
+    plainObject(stored) && stored.lifecycle === "active" && Number.isSafeInteger(stored.version) && stored.version >= 1
   );
 }
 
@@ -236,9 +222,7 @@ function immutableMismatches(stored, expected) {
 
 function assertExistingPrivate(assetId, stored, expected) {
   if (!validExistingShape(stored) || immutableMismatches(stored, expected).length > 0) {
-    throw new Error(
-      `Existing private page seed media ${assetId} does not match the repository asset`,
-    );
+    throw new Error(`Existing private page seed media ${assetId} does not match the repository asset`);
   }
 }
 
@@ -296,10 +280,7 @@ function refreshAuditEntry(stored, record, nowIso) {
   };
 }
 
-export async function backfillPageSeedMedia({
-  firestore,
-  nowIso = new Date().toISOString(),
-} = {}) {
+export async function backfillPageSeedMedia({ firestore, nowIso = new Date().toISOString() } = {}) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw new Error("A Firestore Admin client is required");
   }
@@ -318,10 +299,7 @@ export async function backfillPageSeedMedia({
 
   return firestore.runTransaction(async (transaction) => {
     const snapshots = await Promise.all(
-      planned.flatMap(({ privateRef, publicRef }) => [
-        transaction.get(privateRef),
-        transaction.get(publicRef),
-      ]),
+      planned.flatMap(({ privateRef, publicRef }) => [transaction.get(privateRef), transaction.get(publicRef)]),
     );
     const missing = [];
     const classify = [];
@@ -335,13 +313,8 @@ export async function backfillPageSeedMedia({
         const stored = privateSnapshot.data();
         const refreshable = refreshableMismatches(stored, entry.record);
         if (!refreshable) assertExistingPrivate(entry.record.id, stored, entry.record);
-        if (
-          !publicSnapshot.exists ||
-          !sameProjection(publicSnapshot.data(), mediaProjection(stored))
-        ) {
-          throw new Error(
-            `Existing public page seed media ${entry.record.id} does not match its private record`,
-          );
+        if (!publicSnapshot.exists || !sameProjection(publicSnapshot.data(), mediaProjection(stored))) {
+          throw new Error(`Existing public page seed media ${entry.record.id} does not match its private record`);
         }
         if (refreshable) refresh.push({ ...entry, stored });
         else if (stored.animated !== true && stored.animated !== false) {
@@ -356,9 +329,7 @@ export async function backfillPageSeedMedia({
           allowLegacyEmptyAlt: true,
         })
       ) {
-        throw new Error(
-          `Existing public page seed media ${entry.record.id} does not match the repository asset`,
-        );
+        throw new Error(`Existing public page seed media ${entry.record.id} does not match the repository asset`);
       }
       missing.push(entry);
     }
@@ -366,10 +337,7 @@ export async function backfillPageSeedMedia({
     for (const entry of missing) {
       transaction.create(entry.privateRef, entry.record);
       transaction.set(entry.publicRef, mediaProjection(entry.record));
-      transaction.create(
-        firestore.collection("admin_logs").doc(),
-        auditEntry(entry.record, nowIso),
-      );
+      transaction.create(firestore.collection("admin_logs").doc(), auditEntry(entry.record, nowIso));
     }
 
     for (const entry of classify) {
@@ -393,9 +361,7 @@ export async function backfillPageSeedMedia({
         sizeBytes: entry.record.sizeBytes,
         contentHash: entry.record.contentHash,
         version: nextVersion,
-        ...(entry.stored.animated === true || entry.stored.animated === false
-          ? {}
-          : { animated: false }),
+        ...(entry.stored.animated === true || entry.stored.animated === false ? {} : { animated: false }),
         updatedAt: nowIso,
         updatedBy: SYSTEM_ACTOR,
       };
@@ -430,18 +396,13 @@ async function main() {
     const result = await backfillPageSeedMedia({
       firestore: getFirestore(app),
     });
-    console.log(
-      `Page seed media ready: ${result.created} created, ${result.verified} verified.`,
-    );
+    console.log(`Page seed media ready: ${result.created} created, ${result.verified} verified.`);
   } finally {
     await deleteApp(app);
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

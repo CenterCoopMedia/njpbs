@@ -28,12 +28,7 @@ function escapePattern(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function scopedTreeRef(
-  snapshot,
-  role,
-  name,
-  { requireEnabled = false } = {},
-) {
+export function scopedTreeRef(snapshot, role, name, { requireEnabled = false } = {}) {
   const tree = scopedTree(snapshot);
   const linePattern = new RegExp(
     `^\\s*-\\s*${escapePattern(role)}\\s+${escapePattern(JSON.stringify(name))}` +
@@ -42,9 +37,7 @@ export function scopedTreeRef(
   );
   const matches = [...tree.matchAll(linePattern)];
   if (matches.length === 0) {
-    throw new Error(
-      "The scoped tree must contain exactly one required control.",
-    );
+    throw new Error("The scoped tree must contain exactly one required control.");
   }
 
   // agent-browser serializes state properties before or after ref=eN in one
@@ -58,18 +51,14 @@ export function scopedTreeRef(
       .split(",")
       .map((attribute) => attribute.trim())
       .filter(Boolean);
-    const refTokens = attributes.filter((attribute) =>
-      attribute.startsWith("ref="),
-    );
+    const refTokens = attributes.filter((attribute) => attribute.startsWith("ref="));
     if (refTokens.length !== 1 || !/^ref=e\d+$/.test(refTokens[0])) {
       throw new Error("The required control has an invalid scoped-tree ref.");
     }
     if (
       requireEnabled &&
       attributes.some((attribute) =>
-        ["disabled", "aria-disabled=true", 'aria-disabled="true"'].includes(
-          attribute.toLowerCase(),
-        ),
+        ["disabled", "aria-disabled=true", 'aria-disabled="true"'].includes(attribute.toLowerCase()),
       )
     ) {
       throw new Error("The required control is disabled.");
@@ -77,9 +66,7 @@ export function scopedTreeRef(
     return refTokens[0].slice("ref=".length);
   });
   if (new Set(refs).size !== 1) {
-    throw new Error(
-      "The scoped tree must contain exactly one required control.",
-    );
+    throw new Error("The scoped tree must contain exactly one required control.");
   }
   return `@${refs[0]}`;
 }
@@ -99,10 +86,7 @@ export function signInSubmitCommand(snapshot) {
 }
 
 export function clickNamedCommand(snapshot, role, name) {
-  return [
-    "click",
-    scopedTreeRef(snapshot, role, name, { requireEnabled: true }),
-  ];
+  return ["click", scopedTreeRef(snapshot, role, name, { requireEnabled: true })];
 }
 
 export function signInSnapshotCommands(adminOrigin) {
@@ -124,10 +108,7 @@ export function assertRefOnlyActions(commands) {
   }
 }
 
-export function assertHomeSnapshot(
-  snapshot,
-  expectedTitle = "Loopback newsroom fixture",
-) {
+export function assertHomeSnapshot(snapshot, expectedTitle = "Loopback newsroom fixture") {
   const text = snapshot?.snapshot;
   if (typeof text !== "string") {
     throw new Error("agent-browser returned an invalid Home snapshot.");
@@ -184,12 +165,7 @@ export function editorTitleFillCommand(snapshot, title) {
 }
 
 export function assertEditorTitleValue(value, expected) {
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    value.value !== expected
-  ) {
+  if (typeof value !== "object" || value === null || Array.isArray(value) || value.value !== expected) {
     throw new Error("Admin E2E Post editor has an unexpected title.");
   }
 }
@@ -224,14 +200,7 @@ export function agentBrowserArgs(session, json = false) {
 
 export function runAgentBrowserBatch(
   commands,
-  {
-    env,
-    session,
-    json = false,
-    spawnFn = spawn,
-    timeoutMs = 30_000,
-    terminateGraceMs = 5_000,
-  } = {},
+  { env, session, json = false, spawnFn = spawn, timeoutMs = 30_000, terminateGraceMs = 5_000 } = {},
 ) {
   return new Promise((resolve, reject) => {
     const child = spawnFn("agent-browser", agentBrowserArgs(session, json), {
@@ -265,15 +234,12 @@ export function runAgentBrowserBatch(
       }
       finish(null, { stdout, stderr });
     };
-    child.once("error", () =>
-      finish(new Error("agent-browser could not start.")),
-    );
+    child.once("error", () => finish(new Error("agent-browser could not start.")));
     child.once("exit", onExit);
     const commandTimer = setTimeout(() => {
       if (settled) return;
       child.removeListener("exit", onExit);
-      const rejectAfterExit = () =>
-        finish(new Error("agent-browser command timed out."));
+      const rejectAfterExit = () => finish(new Error("agent-browser command timed out."));
       child.once("exit", rejectAfterExit);
       if (child.exitCode === null && child.signalCode === null) {
         child.kill("SIGTERM");

@@ -20,13 +20,13 @@ export function guideTranscriptFiles(markdown, videos) {
       throw new Error(`Missing or duplicate guide transcript: ${video.id}`);
     }
     const entities = { quot: '"', apos: "'", amp: "&", lt: "<", gt: ">", nbsp: " " };
-    const text = markdown.slice(start + marker.length, end)
+    const text = markdown
+      .slice(start + marker.length, end)
       .replace(/<\/(?:p|li|ul)>/g, "\n")
       .replace(/<[^>]+>/g, "")
       .replace(/&(#\d+|#x[\da-f]+|[a-z][a-z0-9]+);/gi, (_match, entity) => {
         if (entity.startsWith("#")) {
-          const point = entity.toLowerCase().startsWith("#x")
-            ? parseInt(entity.slice(2), 16) : Number(entity.slice(1));
+          const point = entity.toLowerCase().startsWith("#x") ? parseInt(entity.slice(2), 16) : Number(entity.slice(1));
           if (!Number.isInteger(point) || point <= 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) {
             throw new Error(`Invalid numeric entity in the guide transcript: &${entity};`);
           }
@@ -37,11 +37,14 @@ export function guideTranscriptFiles(markdown, videos) {
         }
         return entities[entity.toLowerCase()];
       })
-      .replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim();
+      .replace(/\r/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
     if (!text) throw new Error(`Empty guide transcript: ${video.id}`);
     const body = `${video.title}\n\n${text}\n`;
     return {
-      key: `videos/${video.id}.txt`, body,
+      key: `videos/${video.id}.txt`,
+      body,
       contentType: "text/plain; charset=utf-8",
       size: Buffer.byteLength(body),
       sha256: createHash("sha256").update(body).digest("hex"),
@@ -124,7 +127,12 @@ export function guideVideoObjectMatches(existing, size, sha256) {
 
 export function guideVideoReleaseId(files) {
   return createHash("sha256")
-    .update(files.map((file) => `${file.key} ${file.sha256}`).sort().join("\n"))
+    .update(
+      files
+        .map((file) => `${file.key} ${file.sha256}`)
+        .sort()
+        .join("\n"),
+    )
     .digest("hex")
     .slice(0, 16);
 }

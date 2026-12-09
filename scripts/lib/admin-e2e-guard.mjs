@@ -1,13 +1,5 @@
 import { repositoryMatches } from "./repository-identity.mjs";
-import {
-  chmodSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, lstatSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { relative, resolve } from "node:path";
 
@@ -74,17 +66,11 @@ export const PRODUCTION_BUILD_MARKERS = Object.freeze([
   "us-central1-njpbs-site.cloudfunctions.net",
 ]);
 
-const APPROVED_FUNCTIONS_ENV_LOCAL_SHA256 =
-  "4b5a8e72835d05d9a53511600e49fc21ec31dc49941ce79be5f965ab68d905b6";
-const APPROVED_FUNCTIONS_DOTENV_FILES = Object.freeze([
-  ".env.example",
-  ".env.local",
-]);
+const APPROVED_FUNCTIONS_ENV_LOCAL_SHA256 = "4b5a8e72835d05d9a53511600e49fc21ec31dc49941ce79be5f965ab68d905b6";
+const APPROVED_FUNCTIONS_DOTENV_FILES = Object.freeze([".env.example", ".env.local"]);
 // Firebase loads this file only for project njpbs-site-dev, never for the
 // demo-njpbs emulator project.
-const DEPLOY_ONLY_FUNCTIONS_DOTENV_FILES = Object.freeze([
-  ".env.njpbs-site-dev",
-]);
+const DEPLOY_ONLY_FUNCTIONS_DOTENV_FILES = Object.freeze([".env.njpbs-site-dev"]);
 const CREDENTIAL_SHAPED_ENV_KEY =
   /(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|CLIENT_SECRET|ACCESS_KEY(?:_ID)?|CREDENTIALS?)(?:_|$)/i;
 const CREDENTIAL_SHAPED_ENV_VALUES = Object.freeze([
@@ -147,7 +133,10 @@ const INERT_ADMIN_URLS = Object.freeze([
 ]);
 
 function containsAdminUrl(file, text) {
-  const rest = INERT_ADMIN_URLS.reduce((body, [path, inert]) => path.test(file) ? body.replace(inert, " ") : body, text);
+  const rest = INERT_ADMIN_URLS.reduce(
+    (body, [path, inert]) => (path.test(file) ? body.replace(inert, " ") : body),
+    text,
+  );
   return ADMIN_ORIGIN_URL.test(rest);
 }
 
@@ -165,9 +154,7 @@ function refusePresentKeys(env, keys, category) {
   // config-input: VITE_FIREBASE_PROJECT_ID, VITE_FUNCTIONS_BASE_URL
   const found = keys.filter((key) => present(env[key]));
   if (found.length > 0) {
-    throw new Error(
-      `Admin E2E refused ${category} environment keys: ${found.join(", ")}.`,
-    );
+    throw new Error(`Admin E2E refused ${category} environment keys: ${found.join(", ")}.`);
   }
 }
 
@@ -227,11 +214,7 @@ export function assertSafeHostEnvironment(env = process.env) {
 
   assertLoopbackHttpUrl(ADMIN_E2E_ENDPOINTS.admin, "Admin E2E origin", 4173);
   assertLoopbackHttpUrl(ADMIN_E2E_ENDPOINTS.auth, "Auth emulator origin", 9099);
-  assertLoopbackHttpUrl(
-    ADMIN_E2E_ENDPOINTS.functions,
-    "Functions emulator origin",
-    5001,
-  );
+  assertLoopbackHttpUrl(ADMIN_E2E_ENDPOINTS.functions, "Functions emulator origin", 5001);
 }
 
 function assertHostPort(value, name, expectedPort) {
@@ -261,10 +244,7 @@ export function assertEmulatorEnvironment(env = process.env) {
     // config-input: VITE_FIREBASE_APPCHECK_SITE_KEY, VITE_FIREBASE_APP_ID, VITE_FIREBASE_AUTH_DOMAIN
     // config-input: VITE_FIREBASE_PROJECT_ID, VITE_FUNCTIONS_BASE_URL
     .map((key) => env[key]);
-  if (
-    selectedProjects.length === 0 ||
-    selectedProjects.some((project) => project !== ADMIN_E2E_PROJECT_ID)
-  ) {
+  if (selectedProjects.length === 0 || selectedProjects.some((project) => project !== ADMIN_E2E_PROJECT_ID)) {
     throw new Error(`Admin E2E requires project ${ADMIN_E2E_PROJECT_ID}.`);
   }
   assertHostPort(env.FIREBASE_AUTH_EMULATOR_HOST, "Auth emulator", 9099);
@@ -274,22 +254,12 @@ export function assertEmulatorEnvironment(env = process.env) {
   if (present(env.FUNCTIONS_EMULATOR_HOST)) {
     assertHostPort(env.FUNCTIONS_EMULATOR_HOST, "Functions emulator", 5001);
   }
-  const firestorePort = parsePort(
-    env.FIRESTORE_EMULATOR_PORT ?? "8080",
-    "FIRESTORE_EMULATOR_PORT",
-  );
-  assertHostPort(
-    env.FIRESTORE_EMULATOR_HOST,
-    "Firestore emulator",
-    firestorePort,
-  );
+  const firestorePort = parsePort(env.FIRESTORE_EMULATOR_PORT ?? "8080", "FIRESTORE_EMULATOR_PORT");
+  assertHostPort(env.FIRESTORE_EMULATOR_HOST, "Firestore emulator", firestorePort);
   return { firestorePort };
 }
 
-export function sanitizedSubprocessEnv(
-  env = process.env,
-  { firestorePort, runtimeDirectory } = {},
-) {
+export function sanitizedSubprocessEnv(env = process.env, { firestorePort, runtimeDirectory } = {}) {
   const safe = {};
   for (const key of SAFE_PASSTHROUGH_ENV_KEYS) {
     // config-input: ADMIN_STATUS_MANIFEST_BASE64, CLOUDSDK_AUTH_ACCESS_TOKEN, FIREBASE_AUTH_EMULATOR_HOST, FIREBASE_CLI_TOKEN
@@ -305,9 +275,7 @@ export function sanitizedSubprocessEnv(
     throw new Error("Admin E2E requires PATH for local tools.");
   }
   if (firestorePort !== undefined) {
-    safe.FIRESTORE_EMULATOR_PORT = String(
-      parsePort(firestorePort, "FIRESTORE_EMULATOR_PORT"),
-    );
+    safe.FIRESTORE_EMULATOR_PORT = String(parsePort(firestorePort, "FIRESTORE_EMULATOR_PORT"));
   }
   if (runtimeDirectory !== undefined) {
     safe.ADMIN_E2E_RUNTIME_DIR = resolve(runtimeDirectory);
@@ -335,16 +303,17 @@ function assertSafeDotenvBody(body) {
     }
     keys.add(match[1]);
     const value = match[2].trim();
-    const approvedGithubRepository = match[1] === "CMS_PUBLISH_GITHUB_REPOSITORY" &&
-      repositoryMatches(value, process.env);
+    const approvedGithubRepository =
+      match[1] === "CMS_PUBLISH_GITHUB_REPOSITORY" && repositoryMatches(value, process.env);
     const emptyCredentialVersion = match[1] === "CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION" && value === "";
     if (
       (match[1] === "CMS_PUBLISH_GITHUB_REPOSITORY" && !approvedGithubRepository) ||
       (CREDENTIAL_SHAPED_ENV_KEY.test(match[1]) && !emptyCredentialVersion) ||
       CREDENTIAL_SHAPED_ENV_VALUES.some((pattern) => pattern.test(value)) ||
-      (!approvedGithubRepository && [...PRODUCTION_BUILD_MARKERS, "njpbs-site"].some((marker) =>
-        value.toLowerCase().includes(marker.toLowerCase()),
-      ))
+      (!approvedGithubRepository &&
+        [...PRODUCTION_BUILD_MARKERS, "njpbs-site"].some((marker) =>
+          value.toLowerCase().includes(marker.toLowerCase()),
+        ))
     ) {
       throw new Error("Admin E2E refused unsafe emulator environment content.");
     }
@@ -357,10 +326,7 @@ export function assertFunctionsEmulatorEnvContract(
 ) {
   const functionsDirectory = resolve(repoRoot, "functions");
   const directoryMetadata = lstatSync(functionsDirectory);
-  if (
-    directoryMetadata.isSymbolicLink() ||
-    !directoryMetadata.isDirectory()
-  ) {
+  if (directoryMetadata.isSymbolicLink() || !directoryMetadata.isDirectory()) {
     throw new Error("Admin E2E requires the real Functions source directory.");
   }
 
@@ -370,9 +336,7 @@ export function assertFunctionsEmulatorEnvContract(
     .sort();
   if (
     dotenvNames.length !== APPROVED_FUNCTIONS_DOTENV_FILES.length ||
-    dotenvNames.some(
-      (name, index) => name !== APPROVED_FUNCTIONS_DOTENV_FILES[index],
-    )
+    dotenvNames.some((name, index) => name !== APPROVED_FUNCTIONS_DOTENV_FILES[index])
   ) {
     throw new Error("Admin E2E refused unexpected Functions environment files.");
   }
@@ -482,11 +446,7 @@ export function cleanupFunctionsSecretOverride(receipt) {
 
 export function assertIsolatedEmulatorOutput(output) {
   const normalized = String(output ?? "").toLowerCase();
-  if (
-    FORBIDDEN_EMULATOR_OUTPUT_MARKERS.some((marker) =>
-      normalized.includes(marker.toLowerCase()),
-    )
-  ) {
+  if (FORBIDDEN_EMULATOR_OUTPUT_MARKERS.some((marker) => normalized.includes(marker.toLowerCase()))) {
     throw new Error(
       "Admin E2E refused emulator output that indicates external secret resolution or a production endpoint.",
     );
@@ -524,8 +484,6 @@ export function assertProductionEndpointsAbsent(directory) {
   const findings = productionBuildFindings(directory);
   if (findings.length > 0) {
     const files = [...new Set(findings.map((finding) => finding.file))];
-    throw new Error(
-      `Admin E2E build contains production endpoints in: ${files.join(", ")}.`,
-    );
+    throw new Error(`Admin E2E build contains production endpoints in: ${files.join(", ")}.`);
   }
 }

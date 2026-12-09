@@ -51,7 +51,7 @@ function r2Bindings(config) {
   if (!buckets || typeof buckets !== "object") return [];
   return Object.entries(buckets).map(([name, binding]) => ({
     name,
-    bucket: typeof binding === "string" ? binding : binding?.bucket_name ?? binding?.name,
+    bucket: typeof binding === "string" ? binding : (binding?.bucket_name ?? binding?.name),
   }));
 }
 
@@ -73,25 +73,16 @@ export function adminPagesSecurityErrors(project, { requireBinding = false } = {
     }
     if (!requireBinding) continue;
 
-    const binding = serviceBindings(config).find(
-      (candidate) => candidate.name === EXPECTED_BINDING.name,
-    );
-    if (
-      binding?.service !== EXPECTED_BINDING.service ||
-      binding?.entrypoint !== EXPECTED_BINDING.entrypoint
-    ) {
+    const binding = serviceBindings(config).find((candidate) => candidate.name === EXPECTED_BINDING.name);
+    if (binding?.service !== EXPECTED_BINDING.service || binding?.entrypoint !== EXPECTED_BINDING.entrypoint) {
       errors.push(
         `${environment} ${EXPECTED_BINDING.name} must bind to ` +
           `${EXPECTED_BINDING.service}:${EXPECTED_BINDING.entrypoint}`,
       );
     }
-    const videos = r2Bindings(config).find(
-      (candidate) => candidate.name === EXPECTED_GUIDE_VIDEOS.name,
-    );
+    const videos = r2Bindings(config).find((candidate) => candidate.name === EXPECTED_GUIDE_VIDEOS.name);
     if (videos?.bucket !== EXPECTED_GUIDE_VIDEOS.bucket) {
-      errors.push(
-        `${environment} ${EXPECTED_GUIDE_VIDEOS.name} must bind to ${EXPECTED_GUIDE_VIDEOS.bucket}`,
-      );
+      errors.push(`${environment} ${EXPECTED_GUIDE_VIDEOS.name} must bind to ${EXPECTED_GUIDE_VIDEOS.bucket}`);
     }
   }
   return errors;
@@ -126,13 +117,9 @@ export function guideVideoExposureErrors(managed, customDomains) {
 
 export function guideProbeError(pathname, status, expectedStatus) {
   if (expectedStatus !== undefined) {
-    return status === expectedStatus
-      ? null
-      : `${pathname} returned ${status}; expected ${expectedStatus}`;
+    return status === expectedStatus ? null : `${pathname} returned ${status}; expected ${expectedStatus}`;
   }
-  return status >= 400 && status < 500
-    ? null
-    : `${pathname} returned ${status}; expected a client error`;
+  return status >= 400 && status < 500 ? null : `${pathname} returned ${status}; expected a client error`;
 }
 
 async function cloudflareRequest(token, path, { absent = false } = {}) {
@@ -144,11 +131,15 @@ async function cloudflareRequest(token, path, { absent = false } = {}) {
     const body = await response.json().catch(() => null);
     if (!response.ok || body?.success !== true) {
       const details = Array.isArray(body?.errors)
-        ? body.errors.map((error) => error?.message).filter(Boolean).join("; ")
+        ? body.errors
+            .map((error) => error?.message)
+            .filter(Boolean)
+            .join("; ")
         : "";
-      throw Object.assign(new Error(
-        `Cloudflare Pages check failed (${response.status})${details ? `: ${details}` : ""}`,
-      ), response.ok ? {} : { response });
+      throw Object.assign(
+        new Error(`Cloudflare Pages check failed (${response.status})${details ? `: ${details}` : ""}`),
+        response.ok ? {} : { response },
+      );
     }
     return body.result;
   });
@@ -158,11 +149,9 @@ async function loadAdminProject(token) {
   const accounts = await cloudflareRequest(token, "/accounts?per_page=100");
   const matches = [];
   for (const account of accounts) {
-    const project = await cloudflareRequest(
-      token,
-      `/accounts/${account.id}/pages/projects/${PROJECT_NAME}`,
-      { absent: true },
-    );
+    const project = await cloudflareRequest(token, `/accounts/${account.id}/pages/projects/${PROJECT_NAME}`, {
+      absent: true,
+    });
     if (project) matches.push({ project, accountId: account.id });
   }
   if (matches.length !== 1) {
@@ -173,14 +162,8 @@ async function loadAdminProject(token) {
 
 async function assertGuideVideoBucketPrivate(token, accountId) {
   const bucket = EXPECTED_GUIDE_VIDEOS.bucket;
-  const managed = await cloudflareRequest(
-    token,
-    `/accounts/${accountId}/r2/buckets/${bucket}/domains/managed`,
-  );
-  const custom = await cloudflareRequest(
-    token,
-    `/accounts/${accountId}/r2/buckets/${bucket}/domains/custom`,
-  );
+  const managed = await cloudflareRequest(token, `/accounts/${accountId}/r2/buckets/${bucket}/domains/managed`);
+  const custom = await cloudflareRequest(token, `/accounts/${accountId}/r2/buckets/${bucket}/domains/custom`);
   const errors = guideVideoExposureErrors(managed, custom);
   if (errors.length > 0) throw new Error(errors.join("; "));
 }

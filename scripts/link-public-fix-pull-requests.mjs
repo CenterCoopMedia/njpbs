@@ -47,16 +47,27 @@ export function planLinks(reportsByIssue, fixRepository, fixes = SHIPPED_FIXES) 
   const plan = [];
   for (const [issueNumber, pullNumbers] of Object.entries(fixes)) {
     const reports = reportsByIssue.get(Number(issueNumber)) ?? [];
-    if (!reports.length) plan.push({ issueNumber: Number(issueNumber), reportId: null, skip: "no report links this issue" });
+    if (!reports.length)
+      plan.push({ issueNumber: Number(issueNumber), reportId: null, skip: "no report links this issue" });
     for (const report of reports) {
-      const inFixNamespace = typeof report.fixPullRequestRepository === "string" &&
+      const inFixNamespace =
+        typeof report.fixPullRequestRepository === "string" &&
         report.fixPullRequestRepository.toLowerCase() === fixRepository.toLowerCase();
-      const linked = new Set(inFixNamespace ? report.links?.pullRequestNumbers ?? [] : []);
+      const linked = new Set(inFixNamespace ? (report.links?.pullRequestNumbers ?? []) : []);
       const otherManual = !inFixNamespace && manualPullRequestNumbers(report.links).length > 0;
       for (const pullNumber of pullNumbers) {
-        const skip = otherManual ? "manual link in another namespace" : linked.has(pullNumber) ? "already linked" : null;
-        plan.push({ issueNumber: Number(issueNumber), reportId: report.id, status: report.status, pullNumber,
-          ...(skip ? { skip } : { jobId: jobId(report.id, pullNumber) }) });
+        const skip = otherManual
+          ? "manual link in another namespace"
+          : linked.has(pullNumber)
+            ? "already linked"
+            : null;
+        plan.push({
+          issueNumber: Number(issueNumber),
+          reportId: report.id,
+          status: report.status,
+          pullNumber,
+          ...(skip ? { skip } : { jobId: jobId(report.id, pullNumber) }),
+        });
       }
     }
   }
@@ -64,16 +75,29 @@ export function planLinks(reportsByIssue, fixRepository, fixes = SHIPPED_FIXES) 
 }
 
 export function outboxJob(entry, now) {
-  return { reportId: entry.reportId, operation: "attach_pull_request", targetNumber: entry.pullNumber,
-    requestedBy: SYSTEM_ACTOR, state: "pending", attemptCount: 0, nextAttemptAt: now, leaseUntil: null,
-    lastError: null, createdAt: now, updatedAt: now };
+  return {
+    reportId: entry.reportId,
+    operation: "attach_pull_request",
+    targetNumber: entry.pullNumber,
+    requestedBy: SYSTEM_ACTOR,
+    state: "pending",
+    attemptCount: 0,
+    nextAttemptAt: now,
+    leaseUntil: null,
+    lastError: null,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 async function readReports(firestore) {
   const reportsByIssue = new Map();
   for (const issueNumber of Object.keys(SHIPPED_FIXES).map(Number)) {
-    const query = firestore.collection("bug_reports")
-      .where("links.githubIssueNumbers", "array-contains", issueNumber).orderBy("__name__").limit(100);
+    const query = firestore
+      .collection("bug_reports")
+      .where("links.githubIssueNumbers", "array-contains", issueNumber)
+      .orderBy("__name__")
+      .limit(100);
     const reports = [];
     for (let page = await query.get(); ; page = await query.startAfter(page.docs.at(-1)).get()) {
       reports.push(...page.docs.map((doc) => ({ id: doc.id, ...doc.data() })));
@@ -104,8 +128,14 @@ async function applyPlan(firestore, plan, now) {
     const requeued = await firestore.runTransaction(async (transaction) => {
       const job = (await transaction.get(ref)).data();
       if (job?.requestedBy !== SYSTEM_ACTOR || !FAILED_JOB_STATES.has(job.state)) return false;
-      transaction.update(ref, { state: "pending", attemptCount: 0, nextAttemptAt: now, leaseUntil: null,
-        lastError: null, updatedAt: now });
+      transaction.update(ref, {
+        state: "pending",
+        attemptCount: 0,
+        nextAttemptAt: now,
+        leaseUntil: null,
+        lastError: null,
+        updatedAt: now,
+      });
       return true;
     });
     results.push(`${requeued ? "requeued" : "left unchanged"} ${entry.jobId}`);
@@ -115,10 +145,13 @@ async function applyPlan(firestore, plan, now) {
 
 export function describe(entry) {
   const report = entry.reportId ? `${entry.reportId.slice(0, 11)}… (${entry.status})` : "-";
-  const action = entry.skip ? `skip: ${entry.skip}`
-    : FAILED_JOB_STATES.has(entry.existing) ? `attach PR #${entry.pullNumber} failed earlier (${entry.existing}); requeue`
-    : entry.existing ? `attach PR #${entry.pullNumber} queued earlier, job ${entry.existing}`
-      : `attach PR #${entry.pullNumber}`;
+  const action = entry.skip
+    ? `skip: ${entry.skip}`
+    : FAILED_JOB_STATES.has(entry.existing)
+      ? `attach PR #${entry.pullNumber} failed earlier (${entry.existing}); requeue`
+      : entry.existing
+        ? `attach PR #${entry.pullNumber} queued earlier, job ${entry.existing}`
+        : `attach PR #${entry.pullNumber}`;
   return `issue ${entry.issueNumber}  report ${report}  ${action}`;
 }
 
@@ -134,7 +167,9 @@ async function main(argv) {
     const firestore = getFirestore(app);
     const plan = planLinks(await readReports(firestore), fixRepository);
     await readExistingJobs(firestore, plan);
-    console.log(`${apply ? "Apply" : "Dry run"}: ${plan.filter((row) => row.jobId && (!row.existing || FAILED_JOB_STATES.has(row.existing))).length} attach jobs planned`);
+    console.log(
+      `${apply ? "Apply" : "Dry run"}: ${plan.filter((row) => row.jobId && (!row.existing || FAILED_JOB_STATES.has(row.existing))).length} attach jobs planned`,
+    );
     for (const entry of plan) console.log(describe(entry));
     if (apply) for (const line of await applyPlan(firestore, plan, new Date())) console.log(line);
   } finally {

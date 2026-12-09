@@ -8,10 +8,8 @@ const ZONE_NAME = "njpbs.org";
 const ADMIN_HOST = "admin.njpbs.org";
 const RULE_REF = "disable_rocket_loader_admin_njpbs";
 const RULESET_NAME = "Boardwalk configuration";
-const RULESET_DESCRIPTION =
-  "Zone configuration rules for Boardwalk Admin delivery.";
-const RULE_DESCRIPTION =
-  "Disable Rocket Loader on admin.njpbs.org so Vite module tags stay type=module (issue #1897).";
+const RULESET_DESCRIPTION = "Zone configuration rules for Boardwalk Admin delivery.";
+const RULE_DESCRIPTION = "Disable Rocket Loader on admin.njpbs.org so Vite module tags stay type=module (issue #1897).";
 const RULE_ACTION_PARAMETERS = Object.freeze({ rocket_loader: false });
 
 function adminRocketLoaderRule() {
@@ -39,13 +37,7 @@ function sameOwnedRule(existing, rule) {
   return JSON.stringify(existing.action_parameters ?? null) === JSON.stringify(rule.action_parameters);
 }
 
-async function cloudflareRequest(
-  fetchFn,
-  apiToken,
-  url,
-  init = {},
-  { allowNotFound = false } = {},
-) {
+async function cloudflareRequest(fetchFn, apiToken, url, init = {}, { allowNotFound = false } = {}) {
   const response = await fetchFn(url, {
     ...init,
     headers: {
@@ -58,20 +50,17 @@ async function cloudflareRequest(
   if (allowNotFound && response.status === 404) return null;
   if (!response.ok || body?.success !== true) {
     const detail = Array.isArray(body?.errors)
-      ? body.errors.map((error) => error?.message).filter(Boolean).join("; ")
+      ? body.errors
+          .map((error) => error?.message)
+          .filter(Boolean)
+          .join("; ")
       : "";
-    throw new Error(
-      `Cloudflare request failed (${response.status})${detail ? `: ${detail}` : ""}`,
-    );
+    throw new Error(`Cloudflare request failed (${response.status})${detail ? `: ${detail}` : ""}`);
   }
   return body.result;
 }
 
-export async function configureAdminRocketLoader({
-  apiToken,
-  zoneName = ZONE_NAME,
-  fetchFn = fetch,
-} = {}) {
+export async function configureAdminRocketLoader({ apiToken, zoneName = ZONE_NAME, fetchFn = fetch } = {}) {
   if (typeof apiToken !== "string" || apiToken.trim().length < 20) {
     throw new Error("CLOUDFLARE_API_TOKEN is missing or invalid");
   }
@@ -118,9 +107,7 @@ export async function configureAdminRocketLoader({
     };
   }
 
-  const existing = Array.isArray(entrypoint.rules)
-    ? entrypoint.rules.find((entry) => entry?.ref === RULE_REF)
-    : null;
+  const existing = Array.isArray(entrypoint.rules) ? entrypoint.rules.find((entry) => entry?.ref === RULE_REF) : null;
   if (sameOwnedRule(existing, rule)) {
     return {
       zoneId: zone.id,
@@ -156,9 +143,7 @@ async function main() {
   const result = await configureAdminRocketLoader({
     apiToken: process.env.CLOUDFLARE_API_TOKEN,
   });
-  console.log(
-    `Cloudflare ${result.operation} Rocket Loader off for ${ADMIN_HOST} (zone ${result.zoneId}).`,
-  );
+  console.log(`Cloudflare ${result.operation} Rocket Loader off for ${ADMIN_HOST} (zone ${result.zoneId}).`);
 }
 
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";

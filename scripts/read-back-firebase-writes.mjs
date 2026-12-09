@@ -15,10 +15,13 @@ const USAGE = "Usage: read-back-firebase-writes.mjs rules <project> <config> <pa
 export async function readBack([kind, project, config, parts], { client, wait, say = console.log } = {}) {
   if (kind === "rules" && project && config && parts) {
     const list = parts.split(",");
-    const unknown = list.filter(part => !rulesTargets(false).includes(part));
+    const unknown = list.filter((part) => !rulesTargets(false).includes(part));
     if (unknown.length) throw new Error(`Unknown rules part: ${unknown.join(", ")}`);
-    await readBackWrite(`Firebase ${list.join(", ")}`,
-      async () => (await changedRules({ client, project, config, parts: list })).length ? undefined : true, { wait });
+    await readBackWrite(
+      `Firebase ${list.join(", ")}`,
+      async () => ((await changedRules({ client, project, config, parts: list })).length ? undefined : true),
+      { wait },
+    );
     say(`Read back the live ${list.join(", ")}: each equals its file`);
   } else if (kind === "cleanup-policy" && project && !config) {
     await readBackWrite("Functions artifact cleanup policy", () => cleanupPolicySet(client, project), { wait });
