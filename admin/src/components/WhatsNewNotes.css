@@ -1,4 +1,7 @@
-.whats-new-notes { display: grid; gap: var(--space-6); }
+.whats-new-notes {
+  display: grid;
+  gap: var(--space-6);
+}
 
 .whats-new-month {
   margin: 0 0 var(--space-2);
@@ -16,7 +19,10 @@
   list-style: none;
 }
 
-.whats-new-notes li { display: grid; gap: var(--space-1); }
+.whats-new-notes li {
+  display: grid;
+  gap: var(--space-1);
+}
 
 .whats-new-month-links ul {
   display: flex;
@@ -61,6 +67,15 @@
   font-weight: 700;
 }
 
-.whats-new-kind-new { background: var(--cms-brand-soft); color: var(--cms-brand-ink); }
-.whats-new-kind-improved { background: var(--cms-scheduled-soft); color: var(--cms-scheduled); }
-.whats-new-kind-fixed { background: var(--cms-positive-soft); color: var(--cms-positive); }
+.whats-new-kind-new {
+  background: var(--cms-brand-soft);
+  color: var(--cms-brand-ink);
+}
+.whats-new-kind-improved {
+  background: var(--cms-scheduled-soft);
+  color: var(--cms-scheduled);
+}
+.whats-new-kind-fixed {
+  background: var(--cms-positive-soft);
+  color: var(--cms-positive);
+}

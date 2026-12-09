@@ -9,11 +9,23 @@
   border-radius: var(--cms-radius-control);
   background: var(--cms-surface-muted);
 }
-.ui-segmented[data-control-size="standard"] { --segmented-target: var(--cms-control-standard-target); }
-.ui-segmented[data-control-size="compact"] { --segmented-target: var(--cms-control-compact-target); }
-.ui-segmented[data-control-size="comfortable"] { --segmented-target: var(--cms-control-comfortable-target); }
-.ui-segmented:not([data-control-size="legacy"]) { padding: 0; gap: 3px; background: transparent; }
-.ui-segmented:not([data-control-size="legacy"]) .ui-segmented-face { min-height: var(--segmented-target); }
+.ui-segmented[data-control-size="standard"] {
+  --segmented-target: var(--cms-control-standard-target);
+}
+.ui-segmented[data-control-size="compact"] {
+  --segmented-target: var(--cms-control-compact-target);
+}
+.ui-segmented[data-control-size="comfortable"] {
+  --segmented-target: var(--cms-control-comfortable-target);
+}
+.ui-segmented:not([data-control-size="legacy"]) {
+  padding: 0;
+  gap: 3px;
+  background: transparent;
+}
+.ui-segmented:not([data-control-size="legacy"]) .ui-segmented-face {
+  min-height: var(--segmented-target);
+}
 .ui-segmented:not([data-control-size="legacy"]) .ui-segmented-input:checked + .ui-segmented-face {
   background: var(--cms-surface-selected);
   color: var(--cms-brand);

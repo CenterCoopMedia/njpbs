@@ -672,7 +672,9 @@
 }
 
 @media (max-width: 720px) {
-  .home-shortcuts { justify-items: stretch; }
+  .home-shortcuts {
+    justify-items: stretch;
+  }
 }
 
 .home-drafts-list {

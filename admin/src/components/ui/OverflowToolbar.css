@@ -9,9 +9,15 @@
   min-height: calc(var(--overflow-control-target) + (2 * var(--cms-space-2)));
 }
 
-.ui-overflow-toolbar[data-control-size="standard"] { --overflow-control-target: var(--cms-control-standard-target); }
-.ui-overflow-toolbar[data-control-size="compact"] { --overflow-control-target: var(--cms-control-compact-target); }
-.ui-overflow-toolbar[data-control-size="comfortable"] { --overflow-control-target: var(--cms-control-comfortable-target); }
+.ui-overflow-toolbar[data-control-size="standard"] {
+  --overflow-control-target: var(--cms-control-standard-target);
+}
+.ui-overflow-toolbar[data-control-size="compact"] {
+  --overflow-control-target: var(--cms-control-compact-target);
+}
+.ui-overflow-toolbar[data-control-size="comfortable"] {
+  --overflow-control-target: var(--cms-control-comfortable-target);
+}
 
 .ui-overflow-toolbar-leading,
 .ui-overflow-toolbar-trailing {
@@ -76,4 +82,6 @@
 }
 
 /* With no center actions or More menu, trailing controls use the whole toolbar. */
-.ui-overflow-toolbar-center:empty { display: none; }
+.ui-overflow-toolbar-center:empty {
+  display: none;
+}

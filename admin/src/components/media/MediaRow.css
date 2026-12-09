@@ -314,10 +314,19 @@
 .media-row-actions :is(.media-row-favorite, .media-row-unavailable-favorite)[aria-pressed="true"] {
   color: var(--cms-brand);
 }
-.media-row-favorite:not([aria-pressed="true"]) { opacity: 0; pointer-events: none; }
-.media-row:focus-within .media-row-favorite { opacity: 1; pointer-events: auto; }
+.media-row-favorite:not([aria-pressed="true"]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.media-row:focus-within .media-row-favorite {
+  opacity: 1;
+  pointer-events: auto;
+}
 @media (hover: hover) {
-  .media-row:hover .media-row-favorite { opacity: 1; pointer-events: auto; }
+  .media-row:hover .media-row-favorite {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 :is(.media-row-favorite, .media-row-unavailable-favorite)[aria-pressed="true"] .icon {

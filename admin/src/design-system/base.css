@@ -38,7 +38,6 @@
   src: url("/brand/fonts/PBSSans-Black.woff2") format("woff2");
 }
 
-
 * {
   box-sizing: border-box;
 }
@@ -77,32 +76,16 @@ summary {
   cursor: pointer;
 }
 
-:where(
-  a[href],
-  button,
-  input,
-  select,
-  textarea,
-  summary,
-  [contenteditable="true"],
-  [tabindex]
-):focus-visible {
+:where(a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]):focus-visible {
   outline: var(--focus-outline);
   outline-offset: var(--focus-offset);
 }
 
 /* Pointer focus must not borrow the keyboard focus ring. Programmatic route destinations are
    not tab stops or controls, so their focus is announced without drawing a box around a heading. */
-:where(
-    a[href],
-    button,
-    input,
-    select,
-    textarea,
-    summary,
-    [contenteditable="true"],
-    [tabindex]
-  ):focus:not(:focus-visible),
+:where(a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]):focus:not(
+    :focus-visible
+  ),
 .programmatic-focus-target:focus {
   outline: none;
 }

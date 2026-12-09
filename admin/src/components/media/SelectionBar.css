@@ -17,7 +17,10 @@
   align-items: center;
   gap: var(--cms-space-1);
   max-width: 100%;
-  max-height: max(var(--cms-control-standard-target), calc(100dvh - var(--workspace-header-height, 0px) - var(--media-chrome-height, 0px) - 2 * var(--cms-space-4)));
+  max-height: max(
+    var(--cms-control-standard-target),
+    calc(100dvh - var(--workspace-header-height, 0px) - var(--media-chrome-height, 0px) - 2 * var(--cms-space-4))
+  );
   overflow-y: auto;
   overscroll-behavior: contain;
   border: var(--cms-border-width) solid var(--cms-line);
@@ -138,14 +141,39 @@
     margin-inline: 2px;
   }
 
-  .media-selection-bar[data-presentation="text"] { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .media-selection-bar[data-presentation="text"] .media-selection-bar-summary { grid-column: 1; grid-row: 1; }
-  .media-selection-bar[data-presentation="text"] .media-selection-bar-page { grid-column: 2; grid-row: 1; margin: 0; }
-  .media-selection-bar[data-presentation="text"] > :is(.media-selection-bar-action, .action-control-disabled-trigger) { grid-column: 1 / -1; width: 100%; }
-  .media-selection-bar[data-presentation="text"] .media-selection-bar-action { justify-content: flex-start; width: 100%; min-width: 0; white-space: normal; }
-  .media-selection-bar[data-presentation="text"] .media-selection-bar-label { text-align: start; overflow-wrap: anywhere; }
-  .media-selection-bar[data-presentation="text"] .media-selection-bar-divider { display: none; }
-  .media-selection-bar[data-presentation="text"] .media-selection-bar-error { grid-column: 1 / -1; }
+  .media-selection-bar[data-presentation="text"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .media-selection-bar[data-presentation="text"] .media-selection-bar-summary {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .media-selection-bar[data-presentation="text"] .media-selection-bar-page {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+  .media-selection-bar[data-presentation="text"] > :is(.media-selection-bar-action, .action-control-disabled-trigger) {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .media-selection-bar[data-presentation="text"] .media-selection-bar-action {
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .media-selection-bar[data-presentation="text"] .media-selection-bar-label {
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .media-selection-bar[data-presentation="text"] .media-selection-bar-divider {
+    display: none;
+  }
+  .media-selection-bar[data-presentation="text"] .media-selection-bar-error {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Phones drop cap words while retaining the count, reasons and pointer-specific targets. */

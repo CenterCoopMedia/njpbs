@@ -58,8 +58,12 @@ button.ui-menu-trigger[aria-expanded="true"] {
   visibility: hidden;
 }
 
-.ui-menu[data-fit-below] { scrollbar-gutter: stable; }
-.ui-menu[data-fit-below] .ui-menu-item { padding-block: var(--cms-space-1); }
+.ui-menu[data-fit-below] {
+  scrollbar-gutter: stable;
+}
+.ui-menu[data-fit-below] .ui-menu-item {
+  padding-block: var(--cms-space-1);
+}
 
 .ui-menu-title {
   padding: var(--cms-space-2) var(--cms-space-3) var(--cms-space-1);
@@ -129,21 +133,44 @@ button.ui-menu-trigger[aria-expanded="true"] {
   display: contents;
 }
 
-.ui-menu-button { white-space: nowrap; }
-.ui-menu-item-description { display: block; color: var(--cms-ink-muted); font-size: var(--cms-font-xs); }
+.ui-menu-button {
+  white-space: nowrap;
+}
+.ui-menu-item-description {
+  display: block;
+  color: var(--cms-ink-muted);
+  font-size: var(--cms-font-xs);
+}
 
 /* Header disclosures and contextual menus share this row, including async icon slots. */
-.ui-menu-item .async-action-label { justify-content: flex-start; gap: var(--cms-space-3); }
-.ui-menu-item .async-action-icon-slot { width: 1.125rem; height: 1.125rem; flex-basis: 1.125rem; }
-.ui-menu-item .async-action-icon-slot > .button-compact-icon { width: 100%; height: 100%; }
+.ui-menu-item .async-action-label {
+  justify-content: flex-start;
+  gap: var(--cms-space-3);
+}
+.ui-menu-item .async-action-icon-slot {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-basis: 1.125rem;
+}
+.ui-menu-item .async-action-icon-slot > .button-compact-icon {
+  width: 100%;
+  height: 100%;
+}
 .ui-menu-item:disabled,
-.ui-menu-item[aria-disabled="true"] { color: var(--cms-ink-muted); cursor: not-allowed; }
+.ui-menu-item[aria-disabled="true"] {
+  color: var(--cms-ink-muted);
+  cursor: not-allowed;
+}
 .ui-menu-item:disabled:is(:hover, :focus),
-.ui-menu-item[aria-disabled="true"]:is(:hover, :focus) { background: none; }
+.ui-menu-item[aria-disabled="true"]:is(:hover, :focus) {
+  background: none;
+}
 .ui-menu-unavailable-reason {
   padding: 0 var(--cms-space-3) var(--cms-space-2) calc(1.125rem + 2 * var(--cms-space-3));
   color: var(--cms-ink-secondary);
 }
 @media (max-width: 48rem) {
-  .ui-menu-item { min-height: max(44px, var(--cms-control-height)); }
+  .ui-menu-item {
+    min-height: max(44px, var(--cms-control-height));
+  }
 }

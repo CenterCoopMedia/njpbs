@@ -227,16 +227,20 @@
   font-size: 0;
   list-style: none;
 }
-.activity-event-details > summary::-webkit-details-marker { display: none; }
+.activity-event-details > summary::-webkit-details-marker {
+  display: none;
+}
 .activity-event-details > summary::after {
   content: "";
-  width: .5rem;
-  height: .5rem;
+  width: 0.5rem;
+  height: 0.5rem;
   border-right: 2px solid currentColor;
   border-bottom: 2px solid currentColor;
   transform: translateY(-2px) rotate(45deg);
 }
-.activity-event-details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.activity-event-details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
 
 .activity-event-details > summary:focus-visible,
 .publication-details-toggle:focus-visible {
@@ -641,4 +645,6 @@
   }
 }
 
-.publication-table-frame .queue-table .publication-details-row[hidden] { display: none; }
+.publication-table-frame .queue-table .publication-details-row[hidden] {
+  display: none;
+}

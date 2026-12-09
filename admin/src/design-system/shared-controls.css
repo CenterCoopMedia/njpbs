@@ -23,9 +23,15 @@
 }
 
 /* Opt-in sizes; unconverted Button/link consumers keep the legacy 44px minimum. */
-.button-size-compact { --control-target-size: var(--cms-control-compact-target); }
-.button-size-standard { --control-target-size: var(--cms-control-standard-target); }
-.button-size-comfortable { --control-target-size: var(--cms-control-comfortable-target); }
+.button-size-compact {
+  --control-target-size: var(--cms-control-compact-target);
+}
+.button-size-standard {
+  --control-target-size: var(--cms-control-standard-target);
+}
+.button-size-comfortable {
+  --control-target-size: var(--cms-control-comfortable-target);
+}
 .button:is(.button-size-compact, .button-size-standard, .button-size-comfortable) {
   --studio-control-height: var(--control-target-size);
   --studio-icon-control: var(--control-target-size);
@@ -56,17 +62,40 @@
   vertical-align: middle;
   border-bottom-color: var(--cms-browse-table-line);
 }
-.data-table.browse-table > tbody > tr:has(.content-row-thumbnail) > td { padding-block: var(--cms-browse-asset-padding-block); }
-.data-table.browse-table th:has(.ui-checkbox) { padding-block: 4px; }
+.data-table.browse-table > tbody > tr:has(.content-row-thumbnail) > td {
+  padding-block: var(--cms-browse-asset-padding-block);
+}
+.data-table.browse-table th:has(.ui-checkbox) {
+  padding-block: 4px;
+}
 /* Resting stripes stay below hover and focus states. */
-.data-table.browse-table > tbody > tr:where(:nth-child(even of :not([hidden], .content-index-detail-row, .publication-details-row))):not([data-selected="true"], [data-expanded="true"]) {
+.data-table.browse-table
+  > tbody
+  > tr:where(:nth-child(even of :not([hidden], .content-index-detail-row, .publication-details-row))):not(
+    [data-selected="true"],
+    [data-expanded="true"]
+  ) {
   background: var(--cms-browse-table-stripe);
 }
-.data-table.browse-table > tbody > tr:not([data-selected="true"], [data-expanded="true"], .content-index-detail-row, .publication-details-row):focus-within {
+.data-table.browse-table
+  > tbody
+  > tr:not(
+    [data-selected="true"],
+    [data-expanded="true"],
+    .content-index-detail-row,
+    .publication-details-row
+  ):focus-within {
   background: var(--cms-surface-chrome);
 }
 @media (hover: hover) {
-  .data-table.browse-table > tbody > tr:not([data-selected="true"], [data-expanded="true"], .content-index-detail-row, .publication-details-row):hover {
+  .data-table.browse-table
+    > tbody
+    > tr:not(
+      [data-selected="true"],
+      [data-expanded="true"],
+      .content-index-detail-row,
+      .publication-details-row
+    ):hover {
     background: var(--cms-surface-chrome);
   }
 }
@@ -229,7 +258,9 @@
   border-color: var(--cms-action-secondary-border);
   color: var(--cms-action-secondary-text);
 }
-.action-control[data-action="media-favorite"][aria-pressed="true"] .icon { fill: currentColor; }
+.action-control[data-action="media-favorite"][aria-pressed="true"] .icon {
+  fill: currentColor;
+}
 
 .action-control-text.button {
   width: auto;
@@ -245,7 +276,10 @@
   pointer-events: none;
 }
 
-.action-control .icon { width: var(--cms-icon-control-size); height: var(--cms-icon-control-size); }
+.action-control .icon {
+  width: var(--cms-icon-control-size);
+  height: var(--cms-icon-control-size);
+}
 
 .action-control-glyph {
   min-width: 1.25rem;
@@ -309,13 +343,22 @@
 
 /* A button with no icon shows the slot only for the busy indicator. While idle, half the
    slot and gap pads each side, so the label is centered and the width does not change. */
-.async-action-button-plain:not([aria-busy="true"]) .async-action-icon-slot { display: none; }
+.async-action-button-plain:not([aria-busy="true"]) .async-action-icon-slot {
+  display: none;
+}
 .async-action-button-plain:not([aria-busy="true"]) .async-action-label {
   padding-inline: calc((var(--cms-icon-control-size) + var(--cms-control-label-gap)) / 2);
 }
 
-.async-action-icon-slot > .button-compact-icon { display: block; width: var(--cms-icon-control-size); height: var(--cms-icon-control-size); }
-.async-action-icon-slot > .activity-indicator { max-width: 100%; max-height: 100%; }
+.async-action-icon-slot > .button-compact-icon {
+  display: block;
+  width: var(--cms-icon-control-size);
+  height: var(--cms-icon-control-size);
+}
+.async-action-icon-slot > .activity-indicator {
+  max-width: 100%;
+  max-height: 100%;
+}
 
 .async-action-copy {
   display: inline-grid;
@@ -330,7 +373,9 @@
   white-space: nowrap;
 }
 
-.async-action-idle-reserve { visibility: hidden; }
+.async-action-idle-reserve {
+  visibility: hidden;
+}
 
 .activity-indicator,
 .activity-indicator-space {
@@ -365,9 +410,15 @@
     box-shadow var(--motion-fast) var(--ease-standard);
 }
 
-.field-size-standard { --field-target-size: var(--cms-field-standard-height); }
-.field-size-compact { --field-target-size: var(--cms-field-compact-height); }
-.field-size-comfortable { --field-target-size: var(--cms-field-comfortable-height); }
+.field-size-standard {
+  --field-target-size: var(--cms-field-standard-height);
+}
+.field-size-compact {
+  --field-target-size: var(--cms-field-compact-height);
+}
+.field-size-comfortable {
+  --field-target-size: var(--cms-field-comfortable-height);
+}
 .field-control:is(.field-size-standard, .field-size-compact, .field-size-comfortable) {
   min-height: var(--field-target-size);
   padding: 8px 10px;
@@ -394,7 +445,9 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
 /* Preserve readable touch entry without Safari's sub-16px field-focus zoom.
    Explicitly sized fine-pointer controls retain the study's compact type. */
 @media (any-pointer: coarse) {
-  input, select, textarea,
+  input,
+  select,
+  textarea,
   .field-control:is(.field-size-standard, .field-size-compact, .field-size-comfortable) {
     font-size: max(16px, 1rem);
   }
@@ -518,14 +571,18 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
   color: var(--cms-warning);
 }
 
-.status-badge-unknown { border-color: var(--cms-warning-line); }
+.status-badge-unknown {
+  border-color: var(--cms-warning-line);
+}
 
 .status-badge-success {
   background: var(--cms-positive-soft);
   color: var(--cms-positive);
 }
 
-.status-badge-cancelled { color: var(--cms-ink-muted); }
+.status-badge-cancelled {
+  color: var(--cms-ink-muted);
+}
 
 /* Compact factual labels from the editor studies; legacy badges retain their geometry. */
 .status-presentation-inline {
@@ -537,7 +594,11 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
   font-weight: 400;
   line-height: 1.45;
 }
-.status-presentation-inline > .icon { width: 13px; height: 13px; flex-basis: 13px; }
+.status-presentation-inline > .icon {
+  width: 13px;
+  height: 13px;
+  flex-basis: 13px;
+}
 .status-presentation-tag {
   padding: 1px 5px;
   gap: 4px;
@@ -548,7 +609,11 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
   line-height: 1.45;
   white-space: nowrap;
 }
-.status-presentation-tag > .icon { width: 11px; height: 11px; flex-basis: 11px; }
+.status-presentation-tag > .icon {
+  width: 11px;
+  height: 11px;
+  flex-basis: 11px;
+}
 .status-presentation-tag:is(.status-badge-pending, .status-badge-draft, .status-badge-unknown) {
   background: var(--cms-tag-warning-background);
   border-color: var(--cms-tag-warning-border);
@@ -573,8 +638,12 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
   outline-offset: 2px;
 }
 
-.content-recycle-bin > section { padding: 1rem; }
-.content-recycle-bin .data-table { min-width: 0; }
+.content-recycle-bin > section {
+  padding: 1rem;
+}
+.content-recycle-bin .data-table {
+  min-width: 0;
+}
 
 .status-badge-failed,
 .status-badge-deleted {
@@ -583,5 +652,7 @@ select:is(.field-control, .field):not([multiple], [size]:not([size="1"])) {
 }
 
 @media (forced-colors: active) {
-  .status-badge { border-color: CanvasText; }
+  .status-badge {
+    border-color: CanvasText;
+  }
 }

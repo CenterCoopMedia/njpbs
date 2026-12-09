@@ -19,7 +19,9 @@
   gap: var(--cms-space-3);
 }
 
-.ugc-queue-header p { margin: 0; }
+.ugc-queue-header p {
+  margin: 0;
+}
 
 .ugc-queue-toolbar {
   display: flex;
@@ -127,6 +129,10 @@
 }
 
 @media (max-width: 47.99rem) {
-  .ugc-queue { padding: var(--cms-space-4); }
-  .ugc-queue-layout { grid-template-columns: 1fr; }
+  .ugc-queue {
+    padding: var(--cms-space-4);
+  }
+  .ugc-queue-layout {
+    grid-template-columns: 1fr;
+  }
 }

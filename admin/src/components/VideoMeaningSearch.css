@@ -88,4 +88,6 @@
   border-bottom: 0;
 }
 
-.video-search-heading .media-row-cell { display: block; }
+.video-search-heading .media-row-cell {
+  display: block;
+}

@@ -8,7 +8,9 @@
   background: var(--color-surface);
   color: var(--color-text-on-surface);
 }
-.record-picker-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.record-picker-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
 .record-picker-dialog__head,
 .record-picker-dialog__results button {
   display: flex;
@@ -16,8 +18,23 @@
   justify-content: space-between;
   gap: 1rem;
 }
-.record-picker-dialog__filters { display: grid; gap: 0.5rem; }
-.record-picker-dialog__results { list-style: none; padding: 0; }
-.record-picker-dialog__results li { margin-block: 0.5rem; }
-.record-picker-dialog__results button { width: 100%; min-height: 3rem; text-align: left; }
-.record-picker-dialog__results img { object-fit: cover; flex: none; }
+.record-picker-dialog__filters {
+  display: grid;
+  gap: 0.5rem;
+}
+.record-picker-dialog__results {
+  list-style: none;
+  padding: 0;
+}
+.record-picker-dialog__results li {
+  margin-block: 0.5rem;
+}
+.record-picker-dialog__results button {
+  width: 100%;
+  min-height: 3rem;
+  text-align: left;
+}
+.record-picker-dialog__results img {
+  object-fit: cover;
+  flex: none;
+}

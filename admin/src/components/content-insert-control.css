@@ -18,9 +18,16 @@
   white-space: normal;
 }
 
-.content-row-add[data-placement="page"] > .content-insert-control { width: auto; }
-.content-insert-control .icon { flex: none; }
-.content-insert-label { min-width: 0; overflow-wrap: anywhere; }
+.content-row-add[data-placement="page"] > .content-insert-control {
+  width: auto;
+}
+.content-insert-control .icon {
+  flex: none;
+}
+.content-insert-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .content-row-add .content-insert-control.action-control[aria-expanded="true"] {
   background: var(--cms-action-secondary-hover);
@@ -32,4 +39,7 @@
 }
 
 /* The outline can be much narrower than a canvas column. */
-.content-outline .content-row-add { min-width: 0; max-width: 100%; }
+.content-outline .content-row-add {
+  min-width: 0;
+  max-width: 100%;
+}
