@@ -5,8 +5,7 @@ import { isKidsPath } from "./analytics-page-policy";
 
 /** The public layout supplies its full child-directed metadata decision. */
 export function readerTextSizeEnabled(pathname: string, childDirected = false): boolean {
-  return pathname.split("/").filter(Boolean).length > 0 &&
-    !childDirected && !isKidsPath(pathname);
+  return pathname.split("/").filter(Boolean).length > 0 && !childDirected && !isKidsPath(pathname);
 }
 
 const readingNodes = new Set(["paragraph", "bulletList", "orderedList", "blockquote"]);
@@ -18,7 +17,7 @@ function hasReadingText(node: RichTextNode): boolean {
 
 /** Reserve the picker before the browser receives the Post's prose markup. */
 export function postHasReadingCopy(blocks: readonly PageBlock[]): boolean {
-  return visibleLayoutBlocks(blocks).some(block => block.type === "prose" && hasReadingText(block.data.content));
+  return visibleLayoutBlocks(blocks).some((block) => block.type === "prose" && hasReadingText(block.data.content));
 }
 
 const readingTags = new Set(["p", "ul", "ol", "blockquote"]);
@@ -31,9 +30,11 @@ function containsText(node: DefaultTreeAdapterTypes.ChildNode): boolean {
 
 function containsReadingElement(node: DefaultTreeAdapterTypes.ChildNode): boolean {
   if (!("tagName" in node)) return false;
-  const classes = node.attrs.find(attr => attr.name === "class")?.value.split(/\s+/) ?? [];
-  return (readingTags.has(node.tagName) && !classes.some(name => linkOnlyClasses.has(name)) && containsText(node))
-    || node.childNodes.some(containsReadingElement);
+  const classes = node.attrs.find((attr) => attr.name === "class")?.value.split(/\s+/) ?? [];
+  return (
+    (readingTags.has(node.tagName) && !classes.some((name) => linkOnlyClasses.has(name)) && containsText(node)) ||
+    node.childNodes.some(containsReadingElement)
+  );
 }
 
 /** Match the public service-page text controls against HTML the renderer already has. */

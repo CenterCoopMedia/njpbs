@@ -6,7 +6,9 @@ import { renderedServiceHasReadingCopy } from "../src/lib/reader-text-size-polic
 it("reserves service-page controls for prose and leaves heading and link-only pages without a gap", () => {
   const links = '<p class="public-page__section-links"><a href="/watch/">Watch</a></p>';
   expect(renderedServiceHasReadingCopy(`<section><h2>Watch</h2>${links}<p>&nbsp;</p></section>`)).toBe(false);
-  expect(renderedServiceHasReadingCopy(`<section>${links}<ul><li><a href="/live/">Live schedule</a></li></ul></section>`)).toBe(true);
+  expect(
+    renderedServiceHasReadingCopy(`<section>${links}<ul><li><a href="/live/">Live schedule</a></li></ul></section>`),
+  ).toBe(true);
 });
 
 function picker() {
@@ -32,19 +34,26 @@ beforeEach(() => {
 
 describe("reader text size", () => {
   const base = readFileSync("src/layouts/Base.astro", "utf8");
-  const bootstrap = base.match(/<script is:inline>\s*(\(function \(\) \{\s*var size = "standard";[\s\S]*?)<\/script>/)![1];
+  const bootstrap = base.match(
+    /<script is:inline>\s*(\(function \(\) \{\s*var size = "standard";[\s\S]*?)<\/script>/,
+  )![1];
 
-  it.each([null, "standard", "large", "largest", "invalid"])("restores %s in the synchronous head bootstrap", saved => {
-    if (saved !== null) window.localStorage.setItem(READER_TEXT_SIZE_KEY, saved);
-    window.eval(bootstrap);
-    expect(document.documentElement.dataset.readerTextSize).toBe(
-      saved === "large" || saved === "largest" ? saved : "standard",
-    );
-    expect(base.indexOf(bootstrap)).toBeLessThan(base.indexOf("<title>"));
-  });
+  it.each([null, "standard", "large", "largest", "invalid"])(
+    "restores %s in the synchronous head bootstrap",
+    (saved) => {
+      if (saved !== null) window.localStorage.setItem(READER_TEXT_SIZE_KEY, saved);
+      window.eval(bootstrap);
+      expect(document.documentElement.dataset.readerTextSize).toBe(
+        saved === "large" || saved === "largest" ? saved : "standard",
+      );
+      expect(base.indexOf(bootstrap)).toBeLessThan(base.indexOf("<title>"));
+    },
+  );
 
   it("sets the early standard size when storage is denied", () => {
-    vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("blocked"); });
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
     window.eval(bootstrap);
     expect(document.documentElement.dataset.readerTextSize).toBe("standard");
   });
@@ -52,7 +61,9 @@ describe("reader text size", () => {
   it("preserves the head preference if storage becomes unavailable before enhancement", () => {
     picker();
     document.documentElement.dataset.readerTextSize = "large";
-    vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("blocked"); });
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
     const cleanup = installReaderTextSize(document, window);
     expect(document.documentElement.dataset.readerTextSize).toBe("large");
     expect(document.querySelector<HTMLInputElement>('input[value="large"]')?.checked).toBe(true);
@@ -95,7 +106,9 @@ describe("reader text size", () => {
 
   it("continues to work when the browser denies storage access", () => {
     picker();
-    vi.spyOn(window, "localStorage", "get").mockImplementation(() => { throw new Error("blocked"); });
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
     const cleanup = installReaderTextSize(document, window);
     choose("large");
     window.dispatchEvent(new Event("pageshow"));
@@ -140,7 +153,8 @@ describe("reader text size", () => {
     control.dataset.readerWithin = "data-hub";
     const hub = document.createElement("div");
     hub.className = "data-hub";
-    hub.innerHTML = '<section class="intro"><div class="intro__inner"><h1>New Jersey by the Numbers</h1></div></section>';
+    hub.innerHTML =
+      '<section class="intro"><div class="intro__inner"><h1>New Jersey by the Numbers</h1></div></section>';
     document.body.append(hub);
     const cleanup = installReaderTextSize(document, window);
     expect(hub.querySelector(".intro__inner")?.contains(control)).toBe(true);
