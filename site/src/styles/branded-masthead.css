@@ -10,7 +10,9 @@
     linear-gradient(148deg, var(--bg-1), var(--bg-0));
 }
 
-.branded-masthead::after {
+/* Emit the artwork after the masthead content so streamed HTML cannot move
+   an already-painted circle as the header gains height. */
+.branded-masthead__art {
   position: absolute;
   right: -12rem;
   bottom: -18rem;
@@ -19,7 +21,6 @@
   aspect-ratio: 1;
   border: 1px solid var(--line);
   border-radius: 50%;
-  content: "";
   opacity: 0.65;
   pointer-events: none;
 }
