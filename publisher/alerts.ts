@@ -28,31 +28,23 @@ function configured(env: AlertsEnv): boolean {
   try {
     const url = new URL(env.ALERT_INTAKE_URL);
     if (url.protocol !== "https:" || url.username || url.password || url.hash) return false;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
   return (
     /^[a-f0-9]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID ?? "") &&
     typeof env.ALERT_WEBHOOK_SECRET === "string" &&
     env.ALERT_WEBHOOK_SECRET.length >= 32 &&
     env.ALERT_WEBHOOK_SECRET.length <= 1_024 &&
     !/[\u0000-\u001f\u007f]/.test(env.ALERT_WEBHOOK_SECRET) &&
-    [
-      env.INTAKE_SECRET,
-      env.CF_ACCESS_CLIENT_ID,
-      env.CF_ACCESS_CLIENT_SECRET,
-    ].every(
+    [env.INTAKE_SECRET, env.CF_ACCESS_CLIENT_ID, env.CF_ACCESS_CLIENT_SECRET].every(
       (value) =>
-        typeof value === "string" &&
-        value.length > 0 &&
-        value.length <= 1_024 &&
-        !/[\u0000-\u0020\u007f]/.test(value),
+        typeof value === "string" && value.length > 0 && value.length <= 1_024 && !/[\u0000-\u0020\u007f]/.test(value),
     )
   );
 }
 
-async function authenticated(
-  provided: string,
-  expected: string,
-): Promise<boolean> {
+async function authenticated(provided: string, expected: string): Promise<boolean> {
   const encoder = new TextEncoder();
   const [providedHash, expectedHash] = await Promise.all([
     crypto.subtle.digest("SHA-256", encoder.encode(provided)),
@@ -67,10 +59,7 @@ async function authenticated(
   return difference === 0;
 }
 
-function declaredLength(
-  headers: Headers,
-  limit: number,
-): "ok" | "invalid" | "large" {
+function declaredLength(headers: Headers, limit: number): "ok" | "invalid" | "large" {
   const value = headers.get("Content-Length");
   if (value === null) return "ok";
   if (!/^(0|[1-9]\d*)$/.test(value)) return "invalid";
@@ -79,10 +68,7 @@ function declaredLength(
   return length > limit ? "large" : "ok";
 }
 
-async function readBounded(
-  body: ReadableStream<Uint8Array> | null,
-  limit: number,
-): Promise<Uint8Array> {
+async function readBounded(body: ReadableStream<Uint8Array> | null, limit: number): Promise<Uint8Array> {
   if (!body) return new Uint8Array();
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -124,9 +110,7 @@ async function readPayload(request: Request): Promise<Record<string, unknown>> {
   const bytes = await readBounded(request.body, MAX_REQUEST_BYTES);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    );
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     throw new Error("invalid JSON");
   }
@@ -136,19 +120,10 @@ async function readPayload(request: Request): Promise<Record<string, unknown>> {
 }
 
 function validatedText(payload: Record<string, unknown>, accountId: string): string | null {
-  if (typeof payload.text !== "string" || payload.text.trim().length === 0)
-    return null;
+  if (typeof payload.text !== "string" || payload.text.trim().length === 0) return null;
   if (Array.from(payload.text).length > MAX_TEXT_CHARACTERS) return null;
-  if (
-    Object.hasOwn(payload, "account_id") &&
-    payload.account_id !== accountId
-  )
-    return null;
-  if (
-    Object.hasOwn(payload, "alert_type") &&
-    payload.alert_type !== HEALTH_CHECK_ALERT_TYPE
-  )
-    return null;
+  if (Object.hasOwn(payload, "account_id") && payload.account_id !== accountId) return null;
+  if (Object.hasOwn(payload, "alert_type") && payload.alert_type !== HEALTH_CHECK_ALERT_TYPE) return null;
   return payload.text;
 }
 
@@ -157,24 +132,15 @@ function validatedText(payload: Record<string, unknown>, accountId: string): str
 function transitionTimestamp(value: unknown, maxFractionalDigits = 9): number | null {
   if (typeof value !== "string") return null;
   const match = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?Z$/.exec(value);
-  if (!match || (match[1]?.length ?? 0) > maxFractionalDigits)
-    return null;
+  if (!match || (match[1]?.length ?? 0) > maxFractionalDigits) return null;
   const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp) ||
-      new Date(timestamp).toISOString().slice(0, 19) !== value.slice(0, 19))
-    return null;
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 19) !== value.slice(0, 19)) return null;
   return timestamp;
 }
 
-async function publisherReport(
-  payload: Record<string, unknown>, text: string, cutover: string | undefined,
-) {
+async function publisherReport(payload: Record<string, unknown>, text: string, cutover: string | undefined) {
   const data = object(payload.data);
-  if (
-    !data &&
-    Object.keys(payload).length === 1 &&
-    text.startsWith("Hello World! This is a test message")
-  ) return null;
+  if (!data && Object.keys(payload).length === 1 && text.startsWith("Hello World! This is a test message")) return null;
 
   // Structured transitions take precedence over legacy status fields.
   if (payload.alert_event === "ALERT_STATE_EVENT_END") return null;
@@ -186,44 +152,30 @@ async function publisherReport(
 
   const rawCheckId = data?.health_check_id;
   const checkId =
-    typeof rawCheckId === "string" &&
-    /^[A-Za-z0-9_-]{1,128}$/.test(rawCheckId)
-      ? rawCheckId
-      : "publisher-health";
+    typeof rawCheckId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(rawCheckId) ? rawCheckId : "publisher-health";
   const correlation = payload.alert_correlation_id;
   let identity: string;
-  if (
-    typeof correlation === "string" &&
-    /^[A-Za-z0-9_-]{1,128}$/.test(correlation)
-  ) {
+  if (typeof correlation === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(correlation)) {
     const transition = transitionTimestamp(data?.status_change_time);
     // Date.parse preserves milliseconds; the cutover must be exact at that precision.
     const boundary = transitionTimestamp(cutover, 3);
     // Correlation can span several outages. After the fixed cutover,
     // incidentId identifies one transition. Older retries retain their persisted key.
-    identity = transition !== null && boundary !== null && transition >= boundary
-      ? JSON.stringify([checkId, correlation, data?.status_change_time])
-      : JSON.stringify([checkId, correlation]);
+    identity =
+      transition !== null && boundary !== null && transition >= boundary
+        ? JSON.stringify([checkId, correlation, data?.status_change_time])
+        : JSON.stringify([checkId, correlation]);
   } else {
     const time = data?.status_change_time;
-    if (
-      typeof time === "string" &&
-      time.length > 0 &&
-      time.length <= 128 &&
-      !/[\u0000-\u001f\u007f]/.test(time)
-    ) {
+    if (typeof time === "string" && time.length > 0 && time.length <= 128 && !/[\u0000-\u001f\u007f]/.test(time)) {
       identity = JSON.stringify([checkId, time]);
     } else {
       // Repeated identical notifications without an identity share a key.
       identity = JSON.stringify([checkId, "failure", text]);
     }
   }
-  const digest = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity)),
-  );
-  const incidentId = Array.from(digest.slice(0, 16), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity)));
+  const incidentId = Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const heading = unclassified
     ? "[publisher] Unclassified health notification — verify publisher health"
     : "[publisher] Publisher health check failed";
@@ -236,10 +188,7 @@ async function publisherReport(
   };
 }
 
-async function intakeReceipt(
-  response: Response,
-  expectedId: string,
-): Promise<boolean> {
+async function intakeReceipt(response: Response, expectedId: string): Promise<boolean> {
   if (!response.ok) {
     await response.body?.cancel();
     return false;
@@ -251,9 +200,7 @@ async function intakeReceipt(
   let decoded: unknown;
   try {
     const bytes = await readBounded(response.body, MAX_INTAKE_RESPONSE_BYTES);
-    decoded = JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    );
+    decoded = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {
     return false;
   }
@@ -283,10 +230,7 @@ async function sendReport(
   } catch {
     return false;
   }
-  return intakeReceipt(
-    response,
-    `publisher-f-${report.incidentId}`,
-  );
+  return intakeReceipt(response, `publisher-f-${report.incidentId}`);
 }
 
 export async function handleAlert(
@@ -295,19 +239,11 @@ export async function handleAlert(
   requestFn: typeof fetch = fetch,
 ): Promise<Response> {
   const url = new URL(request.url);
-  if (
-    request.method !== "POST" ||
-    url.pathname !== "/healthcheck" ||
-    url.search.length > 0
-  )
-    return emptyResponse(404);
+  if (request.method !== "POST" || url.pathname !== "/healthcheck" || url.search.length > 0) return emptyResponse(404);
 
   if (!configured(env)) return emptyResponse(503);
 
-  const authorized = await authenticated(
-    request.headers.get("cf-webhook-auth") ?? "",
-    env.ALERT_WEBHOOK_SECRET,
-  );
+  const authorized = await authenticated(request.headers.get("cf-webhook-auth") ?? "", env.ALERT_WEBHOOK_SECRET);
   if (!authorized) return emptyResponse(403);
 
   let payload: Record<string, unknown>;

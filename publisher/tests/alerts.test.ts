@@ -28,10 +28,7 @@ function environment(overrides: Partial<AlertsEnv> = {}): AlertsEnv {
   };
 }
 
-function alertRequest(
-  body: unknown,
-  init: { auth?: string; headers?: HeadersInit } = {},
-): Request {
+function alertRequest(body: unknown, init: { auth?: string; headers?: HeadersInit } = {}): Request {
   return new Request("https://publisher-alerts.njpbs.org/healthcheck", {
     method: "POST",
     headers: {
@@ -41,11 +38,7 @@ function alertRequest(
     body:
       typeof body === "string"
         ? body
-        : JSON.stringify(
-            body && typeof body === "object" && !Array.isArray(body)
-              ? { ...EVENT, ...body }
-              : body,
-          ),
+        : JSON.stringify(body && typeof body === "object" && !Array.isArray(body) ? { ...EVENT, ...body } : body),
   });
 }
 
@@ -105,10 +98,7 @@ describe("Cloudflare health-check report relay", () => {
   });
 
   it("rejects an invalid webhook secret before reading the body or calling intake", async () => {
-    const request = alertRequest(
-      { text: "must remain unread" },
-      { auth: "wrong" },
-    );
+    const request = alertRequest({ text: "must remain unread" }, { auth: "wrong" });
     let bodyRead = false;
     Object.defineProperty(request, "body", {
       get() {
@@ -157,39 +147,21 @@ describe("Cloudflare health-check report relay", () => {
     expect(body).toMatchObject({
       source: "publisher",
       event: "failure",
-      description:
-        "[publisher] Publisher health check failed\n\nOrigin unhealthy",
+      description: "[publisher] Publisher health check failed\n\nOrigin unhealthy",
       url: "https://publisher-health.njpbs.org/health",
     });
     expect(body.incidentId).toMatch(/^[a-f0-9]{32}$/);
-    expect(Object.keys(body).sort()).toEqual([
-      "description",
-      "event",
-      "incidentId",
-      "source",
-      "url",
-    ]);
+    expect(Object.keys(body).sort()).toEqual(["description", "event", "incidentId", "source", "url"]);
   });
 
   it("deduplicates failure retries by incident identity despite changed text", async () => {
     const requestFn = mockedFetch();
-    for (const body of [
-      { text: "First notification" },
-      { text: "Updated failure notification" },
-    ]) {
-      expect(
-        (await handleAlert(alertRequest(body), environment(), requestFn))
-          .status,
-      ).toBe(204);
+    for (const body of [{ text: "First notification" }, { text: "Updated failure notification" }]) {
+      expect((await handleAlert(alertRequest(body), environment(), requestFn)).status).toBe(204);
     }
-    const bodies = requestFn.mock.calls.map(([, init]) =>
-      JSON.parse(String(init?.body)),
-    );
+    const bodies = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     expect(new Set(bodies.map((b) => b.incidentId)).size).toBe(1);
-    expect(bodies.map((b) => b.event)).toEqual([
-      "failure",
-      "failure",
-    ]);
+    expect(bodies.map((b) => b.event)).toEqual(["failure", "failure"]);
     await handleAlert(
       alertRequest({
         text: "New outage",
@@ -198,9 +170,7 @@ describe("Cloudflare health-check report relay", () => {
       environment(),
       requestFn,
     );
-    expect(
-      JSON.parse(String(requestFn.mock.calls[2][1]?.body)).incidentId,
-    ).not.toBe(bodies[0].incidentId);
+    expect(JSON.parse(String(requestFn.mock.calls[2][1]?.body)).incidentId).not.toBe(bodies[0].incidentId);
   });
 
   it("keeps same-transition retries stable and delivers later recurrence after cutover", async () => {
@@ -213,10 +183,19 @@ describe("Cloudflare health-check report relay", () => {
       ["2026-10-12T12:02:00Z", "Next failure", "START"],
       ["2026-10-12T12:00:00Z", "Delayed first retry", "START"],
     ]) {
-      expect((await handleAlert(alertRequest({ text,
-        alert_event: `ALERT_STATE_EVENT_${event}`,
-        data: { ...EVENT.data, status_change_time: time },
-      }), env, requestFn)).status).toBe(204);
+      expect(
+        (
+          await handleAlert(
+            alertRequest({
+              text,
+              alert_event: `ALERT_STATE_EVENT_${event}`,
+              data: { ...EVENT.data, status_change_time: time },
+            }),
+            env,
+            requestFn,
+          )
+        ).status,
+      ).toBe(204);
     }
     const ids = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).incidentId);
     expect(ids).toHaveLength(4);
@@ -228,18 +207,31 @@ describe("Cloudflare health-check report relay", () => {
   it("preserves pre-cutover keys for late delivery and missing configuration", async () => {
     const requestFn = mockedFetch();
     for (const env of [environment(), environment({ ALERT_TRANSITION_CUTOVER: "2026-10-12T12:00:01Z" })])
-      await handleAlert(alertRequest({text: "Pre-cutover failure"}), env, requestFn);
+      await handleAlert(alertRequest({ text: "Pre-cutover failure" }), env, requestFn);
     const reports = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     expect(reports[0].incidentId).toBe(reports[1].incidentId);
   });
 
   it("retains legacy identities for a cutover finer than milliseconds", async () => {
     const requestFn = mockedFetch();
-    for (const cutover of [undefined, "2026-10-13T19:00:00.000900000Z",
-      "2026-10-13T19:00:00.0009Z", "2026-10-13T19:00:00.000Z"]) {
-      expect((await handleAlert(alertRequest({ text: "Delayed transition",
-        data: { ...EVENT.data, status_change_time: "2026-10-13T19:00:00.000100000Z" },
-      }), environment({ ALERT_TRANSITION_CUTOVER: cutover }), requestFn)).status).toBe(204);
+    for (const cutover of [
+      undefined,
+      "2026-10-13T19:00:00.000900000Z",
+      "2026-10-13T19:00:00.0009Z",
+      "2026-10-13T19:00:00.000Z",
+    ]) {
+      expect(
+        (
+          await handleAlert(
+            alertRequest({
+              text: "Delayed transition",
+              data: { ...EVENT.data, status_change_time: "2026-10-13T19:00:00.000100000Z" },
+            }),
+            environment({ ALERT_TRANSITION_CUTOVER: cutover }),
+            requestFn,
+          )
+        ).status,
+      ).toBe(204);
     }
     const ids = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).incidentId);
     expect(ids[1]).toBe(ids[0]);
@@ -247,43 +239,48 @@ describe("Cloudflare health-check report relay", () => {
     expect(ids[3]).not.toBe(ids[0]);
   });
 
-  it.each([undefined, "", "2026-02-30T12:00:00Z", "2026-10-12T24:00:00Z",
-    "2026-10-12T12:00:60Z", "2026-10-12", "2026-10-12T12:00:00", "not-a-date"])(
-    "keeps the legacy key for invalid transition or cutover %s", async (time) => {
-      const requestFn = mockedFetch();
-      await handleAlert(alertRequest({text: "Legacy"}), environment(), requestFn);
-      await handleAlert(alertRequest({text: "Invalid transition", data: {...EVENT.data, status_change_time: time}}),
-        environment({ALERT_TRANSITION_CUTOVER: "2026-10-12T00:00:00Z"}), requestFn);
-      await handleAlert(alertRequest({text: "Invalid cutover"}),
-        environment({ALERT_TRANSITION_CUTOVER: time}), requestFn);
-      const ids = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).incidentId);
-      expect(new Set(ids).size).toBe(1);
-    });
+  it.each([
+    undefined,
+    "",
+    "2026-02-30T12:00:00Z",
+    "2026-10-12T24:00:00Z",
+    "2026-10-12T12:00:60Z",
+    "2026-10-12",
+    "2026-10-12T12:00:00",
+    "not-a-date",
+  ])("keeps the legacy key for invalid transition or cutover %s", async (time) => {
+    const requestFn = mockedFetch();
+    await handleAlert(alertRequest({ text: "Legacy" }), environment(), requestFn);
+    await handleAlert(
+      alertRequest({ text: "Invalid transition", data: { ...EVENT.data, status_change_time: time } }),
+      environment({ ALERT_TRANSITION_CUTOVER: "2026-10-12T00:00:00Z" }),
+      requestFn,
+    );
+    await handleAlert(
+      alertRequest({ text: "Invalid cutover" }),
+      environment({ ALERT_TRANSITION_CUTOVER: time }),
+      requestFn,
+    );
+    const ids = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).incidentId);
+    expect(new Set(ids).size).toBe(1);
+  });
 
   it("uses a stable transition timestamp for older payloads without a correlation", async () => {
     const requestFn = mockedFetch();
     for (const text of ["First notification", "Repeated notification"]) {
       expect(
-        (
-          await handleAlert(
-            alertRequest({ text, alert_correlation_id: null }),
-            environment(),
-            requestFn,
-          )
-        ).status,
+        (await handleAlert(alertRequest({ text, alert_correlation_id: null }), environment(), requestFn)).status,
       ).toBe(204);
     }
-    expect(
-      JSON.parse(String(requestFn.mock.calls[0][1]?.body)).incidentId,
-    ).toBe(JSON.parse(String(requestFn.mock.calls[1][1]?.body)).incidentId);
+    expect(JSON.parse(String(requestFn.mock.calls[0][1]?.body)).incidentId).toBe(
+      JSON.parse(String(requestFn.mock.calls[1][1]?.body)).incidentId,
+    );
   });
 
   it("acknowledges Cloudflare's text-only webhook test without sending intake", async () => {
     const requestFn = mockedFetch();
     const response = await handleAlert(
-      alertRequest(
-        JSON.stringify({ text: "Hello World! This is a test message." }),
-      ),
+      alertRequest(JSON.stringify({ text: "Hello World! This is a test message." })),
       environment(),
       requestFn,
     );
@@ -299,19 +296,11 @@ describe("Cloudflare health-check report relay", () => {
       data: { health_check_id: "check" },
       alert_correlation_id: null,
     },
-  ])(
-    "retains authenticated legacy notifications for triage: %s",
-    async (body) => {
-      const requestFn = mockedFetch();
-      expect(
-        (await handleAlert(alertRequest(body), environment(), requestFn))
-          .status,
-      ).toBe(204);
-      expect(JSON.parse(String(requestFn.mock.calls[0][1]?.body)).event).toBe(
-        "failure",
-      );
-    },
-  );
+  ])("retains authenticated legacy notifications for triage: %s", async (body) => {
+    const requestFn = mockedFetch();
+    expect((await handleAlert(alertRequest(body), environment(), requestFn)).status).toBe(204);
+    expect(JSON.parse(String(requestFn.mock.calls[0][1]?.body)).event).toBe("failure");
+  });
 
   it.each(["new_health_status", "new_status", "status"])(
     "skips healthy legacy %s and sends unhealthy and unclassified notifications",
@@ -334,16 +323,9 @@ describe("Cloudflare health-check report relay", () => {
         environment(),
         requestFn,
       );
-      const bodies = requestFn.mock.calls.map(([, init]) =>
-        JSON.parse(String(init?.body)),
-      );
-      expect(bodies.map((body) => body.event)).toEqual([
-        "failure",
-        "failure",
-      ]);
-      expect(bodies[0].description).toBe(
-        "[publisher] Publisher health check failed\n\nLegacy status changed",
-      );
+      const bodies = requestFn.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+      expect(bodies.map((body) => body.event)).toEqual(["failure", "failure"]);
+      expect(bodies[0].description).toBe("[publisher] Publisher health check failed\n\nLegacy status changed");
       expect(bodies[1].description).toContain("Unclassified health notification");
     },
   );
@@ -351,11 +333,10 @@ describe("Cloudflare health-check report relay", () => {
   it("deduplicates identical no-identity notifications without inventing a timestamp", async () => {
     const requestFn = mockedFetch();
     const raw = JSON.stringify({ text: "Legacy health notification" });
-    for (let retry = 0; retry < 2; retry++)
-      await handleAlert(alertRequest(raw), environment(), requestFn);
-    expect(
-      JSON.parse(String(requestFn.mock.calls[0][1]?.body)).incidentId,
-    ).toBe(JSON.parse(String(requestFn.mock.calls[1][1]?.body)).incidentId);
+    for (let retry = 0; retry < 2; retry++) await handleAlert(alertRequest(raw), environment(), requestFn);
+    expect(JSON.parse(String(requestFn.mock.calls[0][1]?.body)).incidentId).toBe(
+      JSON.parse(String(requestFn.mock.calls[1][1]?.body)).incidentId,
+    );
   });
 
   it.each([
@@ -366,11 +347,7 @@ describe("Cloudflare health-check report relay", () => {
     [["not", "an", "object"], "array body"],
   ])("rejects %s (%s) without sending", async (body) => {
     const requestFn = mockedFetch();
-    const response = await handleAlert(
-      alertRequest(body),
-      environment(),
-      requestFn,
-    );
+    const response = await handleAlert(alertRequest(body), environment(), requestFn);
 
     expect(response.status).toBe(400);
     expect(requestFn).not.toHaveBeenCalled();
@@ -379,36 +356,21 @@ describe("Cloudflare health-check report relay", () => {
   it("counts Unicode characters and bounds the stored description", async () => {
     const accepted = mockedFetch();
     await expect(
-      handleAlert(
-        alertRequest({ text: "😀".repeat(3_500) }),
-        environment(),
-        accepted,
-      ),
+      handleAlert(alertRequest({ text: "😀".repeat(3_500) }), environment(), accepted),
     ).resolves.toMatchObject({ status: 204 });
     expect(accepted).toHaveBeenCalledOnce();
-    expect(
-      Array.from(
-        JSON.parse(String(accepted.mock.calls[0][1]?.body)).description,
-      ).length,
-    ).toBe(2000);
+    expect(Array.from(JSON.parse(String(accepted.mock.calls[0][1]?.body)).description).length).toBe(2000);
 
     const refused = mockedFetch();
     await expect(
-      handleAlert(
-        alertRequest({ text: "😀".repeat(3_501) }),
-        environment(),
-        refused,
-      ),
+      handleAlert(alertRequest({ text: "😀".repeat(3_501) }), environment(), refused),
     ).resolves.toMatchObject({ status: 400 });
     expect(refused).not.toHaveBeenCalled();
   });
 
   it("enforces the request limit with an absent or false Content-Length", async () => {
     const body = JSON.stringify({ text: "x".repeat(32 * 1_024) });
-    for (const headers of [
-      { "cf-webhook-auth": SECRET },
-      { "cf-webhook-auth": SECRET, "Content-Length": "2" },
-    ]) {
+    for (const headers of [{ "cf-webhook-auth": SECRET }, { "cf-webhook-auth": SECRET, "Content-Length": "2" }]) {
       const requestFn = mockedFetch();
       const response = await handleAlert(
         new Request("https://publisher-alerts.njpbs.org/healthcheck", {
@@ -431,10 +393,7 @@ describe("Cloudflare health-check report relay", () => {
     ] as const) {
       const requestFn = mockedFetch();
       const response = await handleAlert(
-        alertRequest(
-          { text: "valid" },
-          { headers: { "Content-Length": length } },
-        ),
+        alertRequest({ text: "valid" }, { headers: { "Content-Length": length } }),
         environment(),
         requestFn,
       );
@@ -449,15 +408,12 @@ describe("Cloudflare health-check report relay", () => {
         controller.error(new Error("read failed"));
       },
     });
-    const request = new Request(
-      "https://publisher-alerts.njpbs.org/healthcheck",
-      {
-        method: "POST",
-        headers: { "cf-webhook-auth": SECRET },
-        body: stream,
-        duplex: "half",
-      } as RequestInit & { duplex: "half" },
-    );
+    const request = new Request("https://publisher-alerts.njpbs.org/healthcheck", {
+      method: "POST",
+      headers: { "cf-webhook-auth": SECRET },
+      body: stream,
+      duplex: "half",
+    } as RequestInit & { duplex: "half" });
     const requestFn = mockedFetch();
 
     const response = await handleAlert(request, environment(), requestFn);
@@ -468,36 +424,14 @@ describe("Cloudflare health-check report relay", () => {
 
   it.each([
     ["network failure", () => Promise.reject(new Error("network failed"))],
-    [
-      "timeout",
-      () => Promise.reject(new DOMException("timed out", "TimeoutError")),
-    ],
-    [
-      "HTTP refusal",
-      () => Promise.resolve(new Response(null, { status: 429 })),
-    ],
-    [
-      "intake refusal",
-      () => Promise.resolve(new Response(JSON.stringify({ success: false }))),
-    ],
-    [
-      "missing receipt",
-      () =>
-        Promise.resolve(
-          new Response(JSON.stringify({ success: true, id: "another-report" })),
-        ),
-    ],
-    [
-      "oversize receipt",
-      () => Promise.resolve(new Response("x".repeat(32 * 1_024 + 1))),
-    ],
+    ["timeout", () => Promise.reject(new DOMException("timed out", "TimeoutError"))],
+    ["HTTP refusal", () => Promise.resolve(new Response(null, { status: 429 }))],
+    ["intake refusal", () => Promise.resolve(new Response(JSON.stringify({ success: false })))],
+    ["missing receipt", () => Promise.resolve(new Response(JSON.stringify({ success: true, id: "another-report" })))],
+    ["oversize receipt", () => Promise.resolve(new Response("x".repeat(32 * 1_024 + 1)))],
   ])("returns a generic 502 for %s", async (_name, implementation) => {
     const requestFn = vi.fn<typeof fetch>(implementation);
-    const response = await handleAlert(
-      alertRequest({ text: "provider error" }),
-      environment(),
-      requestFn,
-    );
+    const response = await handleAlert(alertRequest({ text: "provider error" }), environment(), requestFn);
 
     expect(response.status).toBe(502);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -508,11 +442,7 @@ describe("Cloudflare health-check report relay", () => {
     const requestFn = mockedFetch();
     vi.stubGlobal("fetch", requestFn);
     try {
-      const response = await worker.fetch(
-        alertRequest({ text: "export path" }),
-        environment(),
-        {} as ExecutionContext,
-      );
+      const response = await worker.fetch(alertRequest({ text: "export path" }), environment(), {} as ExecutionContext);
       expect(response.status).toBe(204);
       expect(requestFn).toHaveBeenCalledOnce();
     } finally {

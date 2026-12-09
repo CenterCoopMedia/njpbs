@@ -5,7 +5,12 @@ import { publishWithdrawalCatalog } from "./withdrawal-catalog";
 import { publishPageWithdrawalCatalog } from "./page-withdrawal-catalog";
 import { publishRecordWithdrawalCatalog } from "./record-withdrawal-catalog";
 
-type PublicationEnvironment = Env & { R2_MEDIA_CREDENTIAL?: string; CMS_DEV_ACCESS_CLIENT_ID?: string; CMS_DEV_ACCESS_CLIENT_SECRET?: string; CMS_DEV_CLOUDFLARE_ACCOUNT_ID?: string };
+type PublicationEnvironment = Env & {
+  R2_MEDIA_CREDENTIAL?: string;
+  CMS_DEV_ACCESS_CLIENT_ID?: string;
+  CMS_DEV_ACCESS_CLIENT_SECRET?: string;
+  CMS_DEV_CLOUDFLARE_ACCOUNT_ID?: string;
+};
 
 export class PublicationRuntime extends Container<PublicationEnvironment> {
   defaultPort = 8080;
@@ -24,9 +29,13 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
     ...(this.env.R2_MEDIA_CREDENTIAL ? { CMS_PUBLICATION_MEDIA_R2_CREDENTIAL: this.env.R2_MEDIA_CREDENTIAL } : {}),
     // Optional dev-only secrets for the Access-protected dev origin; the container refuses them for production.
     ...(this.env.CMS_DEV_ACCESS_CLIENT_ID ? { CMS_DEV_ACCESS_CLIENT_ID: this.env.CMS_DEV_ACCESS_CLIENT_ID } : {}),
-    ...(this.env.CMS_DEV_ACCESS_CLIENT_SECRET ? { CMS_DEV_ACCESS_CLIENT_SECRET: this.env.CMS_DEV_ACCESS_CLIENT_SECRET } : {}),
+    ...(this.env.CMS_DEV_ACCESS_CLIENT_SECRET
+      ? { CMS_DEV_ACCESS_CLIENT_SECRET: this.env.CMS_DEV_ACCESS_CLIENT_SECRET }
+      : {}),
     // The development account pin; the container compares it with CLOUDFLARE_ACCOUNT_ID before any upload.
-    ...(this.env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID ? { CMS_DEV_CLOUDFLARE_ACCOUNT_ID: this.env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID } : {}),
+    ...(this.env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID
+      ? { CMS_DEV_CLOUDFLARE_ACCOUNT_ID: this.env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID }
+      : {}),
     CMS_MEDIA_R2_ENDPOINT: this.env.CMS_MEDIA_R2_ENDPOINT,
     CMS_MEDIA_R2_BUCKET: this.env.CMS_MEDIA_R2_BUCKET,
     PUBLIC_GA4_MEASUREMENT_ID: this.env.PUBLIC_GA4_MEASUREMENT_ID,
@@ -41,12 +50,21 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
   private async publishWithdrawals(): Promise<boolean> {
     try {
       const target = targets.publicationTarget(this.env.CMS_DEPLOYMENT_ENVIRONMENT);
-      const options = { store: this.env.DURABLE_POST_WITHDRAWALS, target,
-        account: this.env.FIREBASE_SERVICE_ACCOUNT, commitSha: this.env.PUBLICATION_COMMIT_SHA };
-      const catalogs = await Promise.allSettled([publishWithdrawalCatalog(options),
-        publishPageWithdrawalCatalog(options), publishRecordWithdrawalCatalog(options)]);
-      if (catalogs.every(result => result.status === "fulfilled")) return true;
-    } catch { /* Reported below without provider details. */ }
+      const options = {
+        store: this.env.DURABLE_POST_WITHDRAWALS,
+        target,
+        account: this.env.FIREBASE_SERVICE_ACCOUNT,
+        commitSha: this.env.PUBLICATION_COMMIT_SHA,
+      };
+      const catalogs = await Promise.allSettled([
+        publishWithdrawalCatalog(options),
+        publishPageWithdrawalCatalog(options),
+        publishRecordWithdrawalCatalog(options),
+      ]);
+      if (catalogs.every((result) => result.status === "fulfilled")) return true;
+    } catch {
+      /* Reported below without provider details. */
+    }
     console.error("Durable withdrawal catalog publication failed");
     return false;
   }
@@ -77,8 +95,7 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
           commitSha: string;
           serializerId: string;
         }>();
-        if (!response.ok)
-          throw new Error("Cloud publication runtime is not ready");
+        if (!response.ok) throw new Error("Cloud publication runtime is not ready");
         if (
           health.status !== "ready" ||
           health.commitSha !== this.env.PUBLICATION_COMMIT_SHA ||
@@ -87,10 +104,12 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
           throw new Error("Cloud publication runtime identity differs");
       }
       healthy = work.healthy;
-      if (!await catalogs) {
+      if (!(await catalogs)) {
         healthy = false;
-        diagnostics = { reasons: [...(diagnostics?.reasons ?? []), "withdrawal_catalog_unavailable"],
-          oldestDueAt: diagnostics?.oldestDueAt ?? null };
+        diagnostics = {
+          reasons: [...(diagnostics?.reasons ?? []), "withdrawal_catalog_unavailable"],
+          oldestDueAt: diagnostics?.oldestDueAt ?? null,
+        };
       }
     } catch {
       // Provider responses and credentials never enter logs or public health.
@@ -110,15 +129,24 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
     // This hook runs for an already active container. Only unfinished bounded
     // work extends its lifetime; idle health observation never starts compute.
     try {
-      if (!["running", "healthy"].includes((await this.getState()).status)) { await this.stop(); return; }
+      if (!["running", "healthy"].includes((await this.getState()).status)) {
+        await this.stop();
+        return;
+      }
       const response = await this.containerFetch("http://container/health");
       const health = await response.json<{ busy?: boolean; commitSha?: string; serializerId?: string }>();
-      if (response.ok && health.busy === true && health.commitSha === this.env.PUBLICATION_COMMIT_SHA &&
-          health.serializerId === this.env.PUBLICATION_SERIALIZER_ID) {
+      if (
+        response.ok &&
+        health.busy === true &&
+        health.commitSha === this.env.PUBLICATION_COMMIT_SHA &&
+        health.serializerId === this.env.PUBLICATION_SERIALIZER_ID
+      ) {
         await this.renewActivityTimeout();
         return;
       }
-    } catch { /* Stop; durable recovery owns any interrupted work. */ }
+    } catch {
+      /* Stop; durable recovery owns any interrupted work. */
+    }
     await this.stop();
   }
 
@@ -132,7 +160,8 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
       this.env.PUBLICATION_ENABLED === "true" &&
       health?.healthy === true &&
       health.commitSha === this.env.PUBLICATION_COMMIT_SHA &&
-      Number.isFinite(health.checkedAt) && health.checkedAt <= Date.now() &&
+      Number.isFinite(health.checkedAt) &&
+      health.checkedAt <= Date.now() &&
       Date.now() - health.checkedAt < 150_000
     );
   }
@@ -142,54 +171,48 @@ export default {
   async fetch(request, env) {
     const wakeUrl = new URL(request.url);
     if (request.method === "POST" && wakeUrl.pathname === "/wake" && !wakeUrl.search) {
-      if (!await authenticatedWake(request, env)) return new Response(null, { status: 403 });
+      if (!(await authenticatedWake(request, env))) return new Response(null, { status: 403 });
       await getContainer(env.PUBLISHER, "publication-serializer").check();
       return new Response(null, { status: 204 });
     }
     const url = new URL(request.url);
-    if (
-      !["GET", "HEAD"].includes(request.method) ||
-      url.pathname !== "/health" ||
-      url.search
-    )
+    if (!["GET", "HEAD"].includes(request.method) || url.pathname !== "/health" || url.search)
       return new Response(null, { status: 404 });
     // A public request reads one aggregate result. It cannot start a container,
     // supply a queue identity, access private storage or request a publication.
-    const healthy = await getContainer(
-      env.PUBLISHER,
-      "publication-serializer",
-    ).health();
-    return new Response(
-      request.method === "HEAD"
-        ? null
-        : JSON.stringify({ status: healthy ? "ok" : "unavailable" }),
-      {
-        status: healthy ? 200 : 503,
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store",
-        },
+    const healthy = await getContainer(env.PUBLISHER, "publication-serializer").health();
+    return new Response(request.method === "HEAD" ? null : JSON.stringify({ status: healthy ? "ok" : "unavailable" }), {
+      status: healthy ? 200 : 503,
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
       },
-    );
+    });
   },
   async scheduled(_event, env) {
     await getContainer(env.PUBLISHER, "publication-serializer").check();
   },
 } satisfies ExportedHandler<Env>;
 
-
 async function authenticatedWake(request: Request, env: Env): Promise<boolean> {
   let environment: string;
-  try { environment = targets.publicationTarget(env.CMS_DEPLOYMENT_ENVIRONMENT).environment; }
-  catch { return false; }
-  if (!/^[A-Za-z0-9_-]{32,128}$/.test(env.PUBLICATION_WAKE_TOKEN ?? "") ||
-      request.headers.get("x-publication-target") !== environment ||
-      request.headers.get("x-publication-release") !== env.PUBLICATION_COMMIT_SHA) return false;
+  try {
+    environment = targets.publicationTarget(env.CMS_DEPLOYMENT_ENVIRONMENT).environment;
+  } catch {
+    return false;
+  }
+  if (
+    !/^[A-Za-z0-9_-]{32,128}$/.test(env.PUBLICATION_WAKE_TOKEN ?? "") ||
+    request.headers.get("x-publication-target") !== environment ||
+    request.headers.get("x-publication-release") !== env.PUBLICATION_COMMIT_SHA
+  )
+    return false;
   const authorization = request.headers.get("authorization") ?? "";
   if (authorization.length > 160) return false;
   const bytes = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   const [actual, expected] = await Promise.all([bytes(authorization), bytes(`Bearer ${env.PUBLICATION_WAKE_TOKEN}`)]);
-  const left = new Uint8Array(actual), right = new Uint8Array(expected);
+  const left = new Uint8Array(actual),
+    right = new Uint8Array(expected);
   let difference = 0;
   for (let i = 0; i < left.length; i++) difference |= left[i] ^ right[i];
   return difference === 0;

@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@cloudflare/containers", () => ({
   Container: class {
     env: unknown;
-    constructor(_ctx?: unknown, env = { PUBLIC_SHARE_INTAKE_ENDPOINT: "" }) { this.env = env; }
+    constructor(_ctx?: unknown, env = { PUBLIC_SHARE_INTAKE_ENDPOINT: "" }) {
+      this.env = env;
+    }
   },
   getContainer: mocks.getContainer,
 }));
@@ -23,7 +25,9 @@ vi.mock("./pending-work", () => ({
 }));
 vi.mock("./withdrawal-catalog", () => ({ publishWithdrawalCatalog: mocks.publishWithdrawalCatalog }));
 vi.mock("./page-withdrawal-catalog", () => ({ publishPageWithdrawalCatalog: mocks.publishPageWithdrawalCatalog }));
-vi.mock("./record-withdrawal-catalog", () => ({ publishRecordWithdrawalCatalog: mocks.publishRecordWithdrawalCatalog }));
+vi.mock("./record-withdrawal-catalog", () => ({
+  publishRecordWithdrawalCatalog: mocks.publishRecordWithdrawalCatalog,
+}));
 
 import worker, { PublicationRuntime } from "./worker";
 import { publicationTarget } from "../functions/lib/publication-target.js";
@@ -92,20 +96,34 @@ describe("cloud publisher runtime health", () => {
     mocks.readPublicationWork.mockResolvedValue({ needsRuntime: false, healthy: true });
     await fixture.runtime.check();
     expect(mocks.publishWithdrawalCatalog).toHaveBeenCalledOnce();
-    expect(mocks.publishPageWithdrawalCatalog).toHaveBeenCalledWith({ store: undefined,
-      target: publicationTarget("development"), account: fixture.env.FIREBASE_SERVICE_ACCOUNT, commitSha: COMMIT_SHA });
+    expect(mocks.publishPageWithdrawalCatalog).toHaveBeenCalledWith({
+      store: undefined,
+      target: publicationTarget("development"),
+      account: fixture.env.FIREBASE_SERVICE_ACCOUNT,
+      commitSha: COMMIT_SHA,
+    });
     expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: true }));
   });
-  it.each(["Page", "record"] as const)("retains recovery but marks dev health unhealthy when the %s catalog cannot persist", async family => {
-    const fixture = runtimeFixture();
-    fixture.env.CMS_DEPLOYMENT_ENVIRONMENT = "development";
-    mocks.readPublicationWork.mockResolvedValue({ needsRuntime: false, healthy: true });
-    (family === "Page" ? mocks.publishPageWithdrawalCatalog : mocks.publishRecordWithdrawalCatalog).mockRejectedValue(new Error("Fixture failure"));
-    await fixture.runtime.check();
-    expect(mocks.readPublicationWork).toHaveBeenCalledOnce();
-    expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: false,
-      diagnostics: { reasons: ["withdrawal_catalog_unavailable"], oldestDueAt: null } }));
-  });
+  it.each(["Page", "record"] as const)(
+    "retains recovery but marks dev health unhealthy when the %s catalog cannot persist",
+    async (family) => {
+      const fixture = runtimeFixture();
+      fixture.env.CMS_DEPLOYMENT_ENVIRONMENT = "development";
+      mocks.readPublicationWork.mockResolvedValue({ needsRuntime: false, healthy: true });
+      (family === "Page" ? mocks.publishPageWithdrawalCatalog : mocks.publishRecordWithdrawalCatalog).mockRejectedValue(
+        new Error("Fixture failure"),
+      );
+      await fixture.runtime.check();
+      expect(mocks.readPublicationWork).toHaveBeenCalledOnce();
+      expect(fixture.storage.put).toHaveBeenCalledWith(
+        "health",
+        expect.objectContaining({
+          healthy: false,
+          diagnostics: { reasons: ["withdrawal_catalog_unavailable"], oldestDueAt: null },
+        }),
+      );
+    },
+  );
   it("still publishes Page markers when the independent Post catalog refuses", async () => {
     const fixture = runtimeFixture();
     fixture.env.CMS_DEPLOYMENT_ENVIRONMENT = "development";
@@ -115,7 +133,7 @@ describe("cloud publisher runtime health", () => {
     expect(mocks.publishPageWithdrawalCatalog).toHaveBeenCalledOnce();
     expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: false }));
   });
-  it.each(["work", "container"])("publishes the durable catalogs when the %s read fails", async failed => {
+  it.each(["work", "container"])("publishes the durable catalogs when the %s read fails", async (failed) => {
     const fixture = runtimeFixture();
     if (failed === "work") mocks.readPublicationWork.mockRejectedValue(new Error("Fixture failure"));
     else mocks.readPublicationWork.mockResolvedValue({ needsRuntime: true, healthy: true });
@@ -127,29 +145,51 @@ describe("cloud publisher runtime health", () => {
   it("defaults an empty share endpoint for the container", () => {
     expect(new PublicationRuntime().envVars.PUBLIC_SHARE_INTAKE_ENDPOINT).toBe("https://intake.njpbs.org");
   });
-  it.each(["production", "development"])("forwards %s account and upload settings into a real container process", target => {
-    const account = "b".repeat(32);
-    const workerTag = "d".repeat(32);
-    const origin = "https://uploads.example.test";
-    const bindings = { ...environment(), CMS_DEPLOYMENT_ENVIRONMENT: target, CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_PUBLIC_WORKER_TAG: workerTag,
-      PUBLIC_SHARE_PAGE: "1", PUBLIC_SHARE_UPLOAD_ORIGIN: origin };
-    const runtime = new PublicationRuntime({} as DurableObjectState, bindings as unknown as Env);
-    bindings.CLOUDFLARE_ACCOUNT_ID = "c".repeat(32);
-    bindings.CLOUDFLARE_PUBLIC_WORKER_TAG = "e".repeat(32);
-    bindings.PUBLIC_SHARE_UPLOAD_ORIGIN = "https://changed.example.test";
-    const result = spawnSync(process.execPath, [
-      fileURLToPath(new URL("../site/node_modules/tsx/dist/cli.mjs", import.meta.url)), "--eval",
-      'import { cloudflareR2Endpoint, cloudflarePublicWorkerTag } from "./site/scripts/cloudflare-account.mjs"; ' +
-      'import { SHARE_UPLOAD_ORIGIN, resolveShareUploadOrigin } from "./packages/content-core/src/share-upload-origin.ts"; ' +
-      'process.stdout.write(JSON.stringify({ endpoint: cloudflareR2Endpoint(), workerTag: cloudflarePublicWorkerTag(), origin: SHARE_UPLOAD_ORIGIN, ' +
-      'enabledOrigin: resolveShareUploadOrigin(process.env.PUBLIC_SHARE_UPLOAD_ORIGIN, process.env.PUBLIC_SHARE_PAGE === "1") }));',
-    ], { cwd: fileURLToPath(new URL("..", import.meta.url)), encoding: "utf8", timeout: 5_000,
-      env: { PATH: process.env.PATH, ...runtime.envVars } });
-    expect(result.error).toBeUndefined();
-    expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({ endpoint: `https://${account}.r2.cloudflarestorage.com`,
-      workerTag, origin, enabledOrigin: origin });
-  });
+  it.each(["production", "development"])(
+    "forwards %s account and upload settings into a real container process",
+    (target) => {
+      const account = "b".repeat(32);
+      const workerTag = "d".repeat(32);
+      const origin = "https://uploads.example.test";
+      const bindings = {
+        ...environment(),
+        CMS_DEPLOYMENT_ENVIRONMENT: target,
+        CLOUDFLARE_ACCOUNT_ID: account,
+        CLOUDFLARE_PUBLIC_WORKER_TAG: workerTag,
+        PUBLIC_SHARE_PAGE: "1",
+        PUBLIC_SHARE_UPLOAD_ORIGIN: origin,
+      };
+      const runtime = new PublicationRuntime({} as DurableObjectState, bindings as unknown as Env);
+      bindings.CLOUDFLARE_ACCOUNT_ID = "c".repeat(32);
+      bindings.CLOUDFLARE_PUBLIC_WORKER_TAG = "e".repeat(32);
+      bindings.PUBLIC_SHARE_UPLOAD_ORIGIN = "https://changed.example.test";
+      const result = spawnSync(
+        process.execPath,
+        [
+          fileURLToPath(new URL("../site/node_modules/tsx/dist/cli.mjs", import.meta.url)),
+          "--eval",
+          'import { cloudflareR2Endpoint, cloudflarePublicWorkerTag } from "./site/scripts/cloudflare-account.mjs"; ' +
+            'import { SHARE_UPLOAD_ORIGIN, resolveShareUploadOrigin } from "./packages/content-core/src/share-upload-origin.ts"; ' +
+            "process.stdout.write(JSON.stringify({ endpoint: cloudflareR2Endpoint(), workerTag: cloudflarePublicWorkerTag(), origin: SHARE_UPLOAD_ORIGIN, " +
+            'enabledOrigin: resolveShareUploadOrigin(process.env.PUBLIC_SHARE_UPLOAD_ORIGIN, process.env.PUBLIC_SHARE_PAGE === "1") }));',
+        ],
+        {
+          cwd: fileURLToPath(new URL("..", import.meta.url)),
+          encoding: "utf8",
+          timeout: 5_000,
+          env: { PATH: process.env.PATH, ...runtime.envVars },
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        endpoint: `https://${account}.r2.cloudflarestorage.com`,
+        workerTag,
+        origin,
+        enabledOrigin: origin,
+      });
+    },
+  );
   it("does not start the container when the ready publisher is idle", async () => {
     const fixture = runtimeFixture();
     mocks.readPublicationWork.mockResolvedValue({
@@ -208,13 +248,8 @@ describe("cloud publisher runtime health", () => {
 
     await fixture.runtime.check();
 
-    expect(fixture.containerFetch).toHaveBeenCalledWith(
-      "http://container/wake", { method: "POST" },
-    );
-    expect(fixture.storage.put).toHaveBeenCalledWith(
-      "health",
-      expect.objectContaining({ healthy: true }),
-    );
+    expect(fixture.containerFetch).toHaveBeenCalledWith("http://container/wake", { method: "POST" });
+    expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: true }));
   });
 
   it.each([
@@ -224,21 +259,28 @@ describe("cloud publisher runtime health", () => {
     const fixture = runtimeFixture();
     mocks.readPublicationWork.mockResolvedValue({ needsRuntime: true, healthy: true });
     let released = false;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(new TextEncoder().encode(payload));
-        controller.close();
-        released = true;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.enqueue(new TextEncoder().encode(payload));
+          controller.close();
+          released = true;
+        },
+        cancel() {
+          released = true;
+        },
       },
-      cancel() { released = true; },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     fixture.containerFetch.mockResolvedValue(new Response(body, { status }));
 
     await fixture.runtime.check();
 
     expect(released).toBe(true);
     expect(fixture.storage.put).toHaveBeenCalledWith("health", {
-      healthy: false, checkedAt: NOW, commitSha: COMMIT_SHA,
+      healthy: false,
+      checkedAt: NOW,
+      commitSha: COMMIT_SHA,
     });
   });
 
@@ -254,16 +296,27 @@ describe("cloud publisher runtime health", () => {
   });
   it("reports durable catalog refusal after recovering accepted work without exposing its error", async () => {
     const fixture = runtimeFixture();
-    mocks.readPublicationWork.mockResolvedValue({ needsRuntime: true, healthy: true,
-      diagnostics: { reasons: [], oldestDueAt: 1234 } });
-    fixture.containerFetch.mockResolvedValue(new Response(JSON.stringify({
-      status: "ready", commitSha: COMMIT_SHA, serializerId: fixture.env.PUBLICATION_SERIALIZER_ID,
-    })));
+    mocks.readPublicationWork.mockResolvedValue({
+      needsRuntime: true,
+      healthy: true,
+      diagnostics: { reasons: [], oldestDueAt: 1234 },
+    });
+    fixture.containerFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "ready",
+          commitSha: COMMIT_SHA,
+          serializerId: fixture.env.PUBLICATION_SERIALIZER_ID,
+        }),
+      ),
+    );
     mocks.publishWithdrawalCatalog.mockRejectedValue(new Error("private-provider-detail"));
     await fixture.runtime.check();
     expect(fixture.containerFetch).toHaveBeenCalledOnce();
     expect(fixture.storage.put).toHaveBeenCalledWith("health", {
-      healthy: false, checkedAt: NOW, commitSha: COMMIT_SHA,
+      healthy: false,
+      checkedAt: NOW,
+      commitSha: COMMIT_SHA,
       diagnostics: { reasons: ["withdrawal_catalog_unavailable"], oldestDueAt: 1234 },
     });
     expect(console.error).toHaveBeenCalledWith("Durable withdrawal catalog publication failed");
@@ -277,12 +330,20 @@ describe("cloud publisher runtime health", () => {
   it("keeps a successful process response unhealthy while durable recovery is overdue", async () => {
     const fixture = runtimeFixture();
     mocks.readPublicationWork.mockResolvedValue({ needsRuntime: true, healthy: false });
-    fixture.containerFetch.mockResolvedValue(new Response(JSON.stringify({
-      status: "ready", commitSha: COMMIT_SHA, serializerId: fixture.env.PUBLICATION_SERIALIZER_ID,
-    })));
+    fixture.containerFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: "ready",
+          commitSha: COMMIT_SHA,
+          serializerId: fixture.env.PUBLICATION_SERIALIZER_ID,
+        }),
+      ),
+    );
     await fixture.runtime.check();
     expect(fixture.storage.put).toHaveBeenCalledWith("health", {
-      healthy: false, checkedAt: NOW, commitSha: COMMIT_SHA,
+      healthy: false,
+      checkedAt: NOW,
+      commitSha: COMMIT_SHA,
     });
   });
 });
@@ -295,19 +356,13 @@ describe("cloud publisher public health endpoint", () => {
     mocks.getContainer.mockReturnValue({ health, check, containerFetch });
     const env = environment();
 
-    const get = await fetchWorker(
-      new Request("https://publisher.example/health"),
-      env,
-    );
+    const get = await fetchWorker(new Request("https://publisher.example/health"), env);
     expect(get.status).toBe(200);
     expect(get.headers.get("Cache-Control")).toBe("no-store");
     const getBody = await get.text();
     expect(JSON.parse(getBody)).toEqual({ status: "ok" });
 
-    const head = await fetchWorker(
-      new Request("https://publisher.example/health", { method: "HEAD" }),
-      env,
-    );
+    const head = await fetchWorker(new Request("https://publisher.example/health", { method: "HEAD" }), env);
     expect(head.status).toBe(200);
     const headBody = await head.text();
     expect(headBody).toBe("");
@@ -340,9 +395,7 @@ describe("cloud publisher public health endpoint", () => {
     const health = vi.fn(async () => false);
     mocks.getContainer.mockReturnValue({ health });
 
-    const response = await fetchWorker(
-      new Request("https://publisher.example/health"),
-    );
+    const response = await fetchWorker(new Request("https://publisher.example/health"));
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "unavailable" });
@@ -354,9 +407,11 @@ it("accepts only the authenticated current-release wake without exposing it thro
   const check = vi.fn(async () => undefined);
   mocks.getContainer.mockReturnValue({ check });
   const env = { ...environment(), PUBLICATION_WAKE_TOKEN: "x".repeat(32) };
-  const wake = (token: string, release = COMMIT_SHA, target = "production") => new Request("https://publisher-health.njpbs.org/wake", {
-    method: "POST", headers: { authorization: `Bearer ${token}`, "x-publication-release": release, "x-publication-target": target },
-  });
+  const wake = (token: string, release = COMMIT_SHA, target = "production") =>
+    new Request("https://publisher-health.njpbs.org/wake", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "x-publication-release": release, "x-publication-target": target },
+    });
   expect((await fetchWorker(wake("wrong"), env)).status).toBe(403);
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, "b".repeat(40)), env)).status).toBe(403);
   expect((await fetchWorker(wake(env.PUBLICATION_WAKE_TOKEN, COMMIT_SHA, "development"), env)).status).toBe(403);
@@ -366,7 +421,7 @@ it("accepts only the authenticated current-release wake without exposing it thro
   expect(check).toHaveBeenCalledTimes(2);
 });
 
-it.each(["running", "healthy"])("extends an already-active busy operation in the SDK's %s state", async status => {
+it.each(["running", "healthy"])("extends an already-active busy operation in the SDK's %s state", async (status) => {
   const fixture = runtimeFixture();
   const renew = vi.fn(async () => undefined);
   const getState = vi.fn(async () => ({ status: "stopped" }));
@@ -376,12 +431,14 @@ it.each(["running", "healthy"])("extends an already-active busy operation in the
   expect(fixture.containerFetch).not.toHaveBeenCalled();
   expect(fixture.stop).toHaveBeenCalledOnce();
   getState.mockResolvedValue({ status });
-  fixture.containerFetch.mockResolvedValue(new Response(JSON.stringify({ commitSha: COMMIT_SHA,
-    serializerId: "cloudflare-publisher", busy: true })));
+  fixture.containerFetch.mockResolvedValue(
+    new Response(JSON.stringify({ commitSha: COMMIT_SHA, serializerId: "cloudflare-publisher", busy: true })),
+  );
   await expire();
   expect(renew).toHaveBeenCalledOnce();
-  fixture.containerFetch.mockResolvedValue(new Response(JSON.stringify({ commitSha: COMMIT_SHA,
-    serializerId: "cloudflare-publisher", busy: false })));
+  fixture.containerFetch.mockResolvedValue(
+    new Response(JSON.stringify({ commitSha: COMMIT_SHA, serializerId: "cloudflare-publisher", busy: false })),
+  );
   await expire();
   expect(fixture.stop).toHaveBeenCalledTimes(2);
 });

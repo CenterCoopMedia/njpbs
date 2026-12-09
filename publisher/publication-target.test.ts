@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { publicationTarget, assertPublicationTarget, assertPublicationDatabase } from "../functions/lib/publication-target.js";
+import {
+  publicationTarget,
+  assertPublicationTarget,
+  assertPublicationDatabase,
+} from "../functions/lib/publication-target.js";
 
 describe("publication target isolation", () => {
-  it.each(["production", "development"])("accepts only the complete %s bundle", environment => {
+  it.each(["production", "development"])("accepts only the complete %s bundle", (environment) => {
     const target = publicationTarget(environment);
     expect(assertPublicationTarget({ ...target })).toEqual(target);
     expect(() => assertPublicationDatabase({ projectId: target.projectId }, target)).not.toThrow();
@@ -14,7 +18,7 @@ describe("publication target isolation", () => {
     expect(() => assertPublicationDatabase({}, target)).toThrow();
     expect(() => assertPublicationTarget({ ...target, endpoint: target.origin })).toThrow();
   });
-  it.each(["dev", "staging", "emulator", "", "__proto__"])("refuses unknown environment %s", environment => {
+  it.each(["dev", "staging", "emulator", "", "__proto__"])("refuses unknown environment %s", (environment) => {
     expect(() => publicationTarget(environment)).toThrow();
   });
 });

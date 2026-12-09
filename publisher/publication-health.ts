@@ -13,16 +13,32 @@ export type PublicationHealth = {
   reasons: string[];
   oldestDueAt: number | null;
 };
-export const publicationAttemptsExhausted = (record: Record<string, any> | null, now = Date.now()) => Boolean(record &&
-  record.status !== "verified" && Number.isSafeInteger(record.attempts) && record.attempts >= 4 &&
-  (record.nextAttemptAt === null || (Number.isFinite(record.nextAttemptAt) && record.nextAttemptAt <= now)));
+export const publicationAttemptsExhausted = (record: Record<string, any> | null, now = Date.now()) =>
+  Boolean(
+    record &&
+    record.status !== "verified" &&
+    Number.isSafeInteger(record.attempts) &&
+    record.attempts >= 4 &&
+    (record.nextAttemptAt === null || (Number.isFinite(record.nextAttemptAt) && record.nextAttemptAt <= now)),
+  );
 
 /** Observe durable progress only. Neither a process HTTP 200 nor readable
  * last-good output proves that the replacement owner is making progress. */
 export type DuePreparation = { queueId: string; preparation: Record<string, unknown> };
-export async function readPublicationHealth({ read, listDuePreparations, listOwnersForOperations, runtime, now, clock = Date.now }: {
-  read: Read; listDuePreparations?: (contextDigest: string) => Promise<DuePreparation[]>;
-  listOwnersForOperations?: (operationIds: string[]) => Promise<Record<string, unknown>[]>; runtime: Runtime; now?: number; clock?: () => number;
+export async function readPublicationHealth({
+  read,
+  listDuePreparations,
+  listOwnersForOperations,
+  runtime,
+  now,
+  clock = Date.now,
+}: {
+  read: Read;
+  listDuePreparations?: (contextDigest: string) => Promise<DuePreparation[]>;
+  listOwnersForOperations?: (operationIds: string[]) => Promise<Record<string, unknown>[]>;
+  runtime: Runtime;
+  now?: number;
+  clock?: () => number;
 }): Promise<PublicationHealth> {
   ownership.publicationRuntime(runtime);
   const reasons = new Set<string>();
@@ -55,8 +71,11 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
   if (context?.schemaVersion !== 1 || !Number.isSafeInteger(context.revision) || context.revision < 1) {
     throw new Error("Invalid publication health context");
   }
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`njpbs-public-context-v1:${context.revision}`));
-  const digest = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`njpbs-public-context-v1:${context.revision}`),
+  );
+  const digest = Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
   const refresh = await read(externalRefresh.EXTERNAL_REFRESH_PATH);
   if (refresh) {
     externalRefresh.externalRefreshDue(refresh, runtime, observedAt());
@@ -64,46 +83,78 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
       due(refresh.status === "verified" ? refresh.nextAttemptAt : refresh.periodStartedAt);
     }
   } else if (pointer.activeCommitSha === runtime.release) {
-    if (!Number.isFinite(context.changedAt) || context.changedAt < 0 || context.changedAt > observedAt()) reasons.add("state_unreadable");
+    if (!Number.isFinite(context.changedAt) || context.changedAt < 0 || context.changedAt > observedAt())
+      reasons.add("state_unreadable");
     else due(context.changedAt);
   }
   const aggregate = await read("system/publicDeployment/aggregateContexts/current");
   let aggregateProgressAt: number | null = null;
   if (aggregate) {
-    if (aggregate.schemaVersion !== 1 || !/^[A-Za-z0-9]{20}$/.test(aggregate.operationId ?? "") ||
-        !ownership.samePublicationOwner(aggregate, runtime)) throw new Error("Invalid aggregate health owner");
+    if (
+      aggregate.schemaVersion !== 1 ||
+      !/^[A-Za-z0-9]{20}$/.test(aggregate.operationId ?? "") ||
+      !ownership.samePublicationOwner(aggregate, runtime)
+    )
+      throw new Error("Invalid aggregate health owner");
     const queue = await read(`cmsPublishQueue/${aggregate.operationId}`);
     if (!queue || queue.transport !== "public-context-no-build-v1" || !ownership.samePublicationOwner(queue, runtime)) {
       reasons.add("state_unreadable");
     } else {
-      const preparation = await read(`cmsPublishQueue/${aggregate.preparationOperationId ?? aggregate.operationId}/backgroundPreparation/${aggregate.contextDigest}`);
-      aggregateProgressAt = cloudWork.publicContextProgressAt({ aggregate, queue, preparation, runtime, now: observedAt() });
-      if (queue.status !== "success" || aggregate.contextDigest !== digest || !ownership.ownsPublication(aggregate, runtime)) {
-        due(aggregate.pendingSince ?? (aggregate.contextDigest !== digest ? aggregate.followUp?.pendingSince ?? context.changedAt : aggregate.acceptedAt), aggregateProgressAt);
+      const preparation = await read(
+        `cmsPublishQueue/${aggregate.preparationOperationId ?? aggregate.operationId}/backgroundPreparation/${aggregate.contextDigest}`,
+      );
+      aggregateProgressAt = cloudWork.publicContextProgressAt({
+        aggregate,
+        queue,
+        preparation,
+        runtime,
+        now: observedAt(),
+      });
+      if (
+        queue.status !== "success" ||
+        aggregate.contextDigest !== digest ||
+        !ownership.ownsPublication(aggregate, runtime)
+      ) {
+        due(
+          aggregate.pendingSince ??
+            (aggregate.contextDigest !== digest
+              ? (aggregate.followUp?.pendingSince ?? context.changedAt)
+              : aggregate.acceptedAt),
+          aggregateProgressAt,
+        );
         if (preparation && ownership.samePublicationOwner(preparation, runtime) && preparation.status !== "verified") {
           if (exhausted(preparation)) reasons.add("preparation_exhausted");
           due(preparation.nextAttemptAt, aggregateProgressAt);
         }
       }
-      const previewPreparation = ["pending", "failed"].includes(queue.status) &&
-        /^[A-Za-z0-9]{20}$/.test(aggregate.preparationOperationId ?? "")
-        ? await read(`cmsPublishQueue/${aggregate.preparationOperationId}/backgroundPreparation/${digest}`) : null;
-      const previewEligible = aggregate.contextDigest === digest && ownership.ownsPublication(aggregate, runtime) &&
-        (queue.status === "success" || projection.verifiedPreviewProjection(previewPreparation, runtime, digest) || previewPreparation?.status === "verified" &&
-          ownership.ownsPublication(previewPreparation, runtime) && previewPreparation.contextDigest === digest &&
-          /^[a-f0-9]{64}$/.test(previewPreparation.preparedDigest ?? ""));
+      const previewPreparation =
+        ["pending", "failed"].includes(queue.status) && /^[A-Za-z0-9]{20}$/.test(aggregate.preparationOperationId ?? "")
+          ? await read(`cmsPublishQueue/${aggregate.preparationOperationId}/backgroundPreparation/${digest}`)
+          : null;
+      const previewEligible =
+        aggregate.contextDigest === digest &&
+        ownership.ownsPublication(aggregate, runtime) &&
+        (queue.status === "success" ||
+          projection.verifiedPreviewProjection(previewPreparation, runtime, digest) ||
+          (previewPreparation?.status === "verified" &&
+            ownership.ownsPublication(previewPreparation, runtime) &&
+            previewPreparation.contextDigest === digest &&
+            /^[a-f0-9]{64}$/.test(previewPreparation.preparedDigest ?? "")));
       if (previewEligible) {
         const preview = queue.previewContext;
         let previewDue = false;
-        try { previewDue = cloudWork.previewContextDue(queue, pointer, observedAt(), true, previewPreparation); }
-        catch { reasons.add("state_unreadable"); }
+        try {
+          previewDue = cloudWork.previewContextDue(queue, pointer, observedAt(), true, previewPreparation);
+        } catch {
+          reasons.add("state_unreadable");
+        }
         if (previewDue || preview?.status !== "verified") {
           const sameGeneration = preview?.publicationGeneration === pointer.activeGeneration;
           if (preview && !sameGeneration) {
             const updatedAt = pointer.updatedAt?.toMillis?.() ?? pointer.updatedAt;
             const acceptedAt = aggregate.acceptedAt;
             const current = observedAt();
-            if (![updatedAt, acceptedAt].every(at => Number.isFinite(at) && at >= 0 && at <= current)) {
+            if (![updatedAt, acceptedAt].every((at) => Number.isFinite(at) && at >= 0 && at <= current)) {
               reasons.add("state_unreadable");
             } else due(Math.max(updatedAt, acceptedAt), aggregateProgressAt);
           } else due(preview?.startedAt ?? aggregate.acceptedAt, aggregateProgressAt);
@@ -119,17 +170,21 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
   if (legacy) {
     // The legacy document and a per-Post owner must not claim the same Post.
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(legacy.postId)) throw new Error("Ambiguous publication health ownership");
-    try { await cloudWork.readCloudPostOwner(read, legacy.postId); }
-    catch { throw new Error("Ambiguous publication health ownership"); }
+    try {
+      await cloudWork.readCloudPostOwner(read, legacy.postId);
+    } catch {
+      throw new Error("Ambiguous publication health ownership");
+    }
   }
   const preparations = listDuePreparations ? await listDuePreparations(digest) : [];
   if (!Array.isArray(preparations)) throw new Error("Invalid publication health preparations");
   if (!aggregate && pointer.activeCommitSha === runtime.release) {
-    if (!Number.isFinite(context.changedAt) || context.changedAt < 0 || context.changedAt > observedAt()) reasons.add("state_unreadable");
+    if (!Number.isFinite(context.changedAt) || context.changedAt < 0 || context.changedAt > observedAt())
+      reasons.add("state_unreadable");
     else due(context.changedAt);
   }
   const operationIds = [...new Set(preparations.map(({ queueId }) => queueId))];
-  if (operationIds.some(id => !/^[A-Za-z0-9]{20}$/.test(id))) throw new Error("Invalid publication health operation");
+  if (operationIds.some((id) => !/^[A-Za-z0-9]{20}$/.test(id))) throw new Error("Invalid publication health operation");
   // An owner is found by its current operation, so a missing or changed queue cannot hide it.
   const owners = operationIds.length && listOwnersForOperations ? await listOwnersForOperations(operationIds) : [];
   const byOperation = new Map<string, Record<string, unknown>>();
@@ -151,27 +206,53 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
     if (!output) continue;
     if (family === "home" && output.owner === "page-no-build-v1") {
       const home = await read("system/publicDeployment/noBuildPageOwners/home");
-      if (output.schemaVersion !== 1 || output.pageId !== "home" || output.ownerPath !== "system/publicDeployment/noBuildPageOwners/home" ||
-          home?.pageId !== "home" || !Array.isArray(home.ownedPaths) || home.ownedPaths.length !== 2 ||
-          !home.ownedPaths.includes("/") || !home.ownedPaths.includes("/_home-sources.json")) reasons.add("state_unreadable");
+      if (
+        output.schemaVersion !== 1 ||
+        output.pageId !== "home" ||
+        output.ownerPath !== "system/publicDeployment/noBuildPageOwners/home" ||
+        home?.pageId !== "home" ||
+        !Array.isArray(home.ownedPaths) ||
+        home.ownedPaths.length !== 2 ||
+        !home.ownedPaths.includes("/") ||
+        !home.ownedPaths.includes("/_home-sources.json")
+      )
+        reasons.add("state_unreadable");
       continue;
     }
     if (!ownership.samePublicationOwner(output, runtime)) continue;
-    const current = output.status === "verified" && output.contextDigest === digest &&
+    const current =
+      output.status === "verified" &&
+      output.contextDigest === digest &&
       output.receipt?.rendererSha === runtime.release;
     if (current) continue;
     const pendingSince = output.pendingSince ?? context.changedAt;
-    if (!Number.isFinite(pendingSince) || pendingSince < 0 || pendingSince > observedAt()) reasons.add("state_unreadable");
-    else due(pendingSince, output.contextOnly === true && output.taskPath ===
-      `cmsPublishQueue/${aggregate?.namespaceOperationId}/backgroundOutputs/${family}` ? aggregateProgressAt : null);
-    const good = output.status === "verified" && output.receipt ? { receipt: output.receipt, after: output.after } : output.lastGood;
-    const withdrawal = good && (listedWithdrawals.outputWithdrawalPending(context, good.receipt, family) ||
-      (!output.contextOnly && output.after?.visible === false && good.after?.visible === true));
+    if (!Number.isFinite(pendingSince) || pendingSince < 0 || pendingSince > observedAt())
+      reasons.add("state_unreadable");
+    else
+      due(
+        pendingSince,
+        output.contextOnly === true &&
+          output.taskPath === `cmsPublishQueue/${aggregate?.namespaceOperationId}/backgroundOutputs/${family}`
+          ? aggregateProgressAt
+          : null,
+      );
+    const good =
+      output.status === "verified" && output.receipt
+        ? { receipt: output.receipt, after: output.after }
+        : output.lastGood;
+    const withdrawal =
+      good &&
+      (listedWithdrawals.outputWithdrawalPending(context, good.receipt, family) ||
+        (!output.contextOnly && output.after?.visible === false && good.after?.visible === true));
     if (withdrawal && !listedWithdrawals.postWithdrawalsCover(context, good.receipt, family)) {
       reasons.add("withdrawal_unverified");
     }
-    if (typeof output.taskPath !== "string" ||
-        !new RegExp(`^cmsPublishQueue/[A-Za-z0-9_-]{1,200}/backgroundOutputs/${family}(?:-[0-9]+)?$`).test(output.taskPath)) {
+    if (
+      typeof output.taskPath !== "string" ||
+      !new RegExp(`^cmsPublishQueue/[A-Za-z0-9_-]{1,200}/backgroundOutputs/${family}(?:-[0-9]+)?$`).test(
+        output.taskPath,
+      )
+    ) {
       throw new Error("Invalid publication health task");
     }
     const task = await read(output.taskPath);
