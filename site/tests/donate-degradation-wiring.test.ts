@@ -461,7 +461,7 @@ const expectedLiteralDonationReferences: Readonly<Record<string, number>> = {
 const expectedDonationCarrierReferences: Readonly<Record<string, number>> = {
   "components/CinematicHomePage.astro": 3,
   "components/HomeHero.astro": 3,
-  "components/PublicSubpage.astro": 55,
+  "components/PublicSubpage.astro": 57,
   "shared/launch-fallback.ts": 4,
   "layouts/PublicSiteLayout.astro": 4,
   "shared/cms-service-page.ts": 5,
