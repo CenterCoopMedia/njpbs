@@ -121,8 +121,11 @@ jobs:
 
   build-development:
     if: inputs.target == 'development'
+    # The owner-only job verifies the source against the canonical branch refs.
     needs: image
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     outputs:
       archive: ${{ steps.archive.outputs.artifact-id }}
     env:
@@ -142,6 +145,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
+          # Keep the branch build out of shared Actions caches.
           package-manager-cache: false
       - name: Install locked dependencies
         working-directory: source
