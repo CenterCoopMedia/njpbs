@@ -188,6 +188,19 @@ html[data-theme="light"] .schedule-now-line span {
 html[data-theme="light"] .schedule-kids__live {
   background: var(--color-brand);
 }
+
+/* Ghost buttons draw a white-alpha edge and fill, which vanish on paper. On the
+   light page they take a link-blue outline; inside the navy areas they keep
+   their usual look. */
+html[data-theme="light"]
+  .btn--ghost:not(:is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .data-hub) .btn--ghost) {
+  border-color: var(--color-link);
+  background: transparent;
+}
+html[data-theme="light"]
+  .btn--ghost:not(:is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .data-hub) .btn--ghost):hover {
+  background: var(--color-surface-elevated);
+}
 html[data-theme="light"] .site-head {
   background: var(--color-theme-navy);
   backdrop-filter: none;
