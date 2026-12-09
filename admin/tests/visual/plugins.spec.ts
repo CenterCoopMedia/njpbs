@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, shownText, test } from "./fixtures";
 import type { Page } from "@playwright/test";
 import { answerPlugins, COMMIT, OLDER_COMMIT, RELEASES, REPOSITORY, UPDATE_COMMIT, wait } from "./plugin-fixtures";
 
@@ -6,10 +6,9 @@ import { answerPlugins, COMMIT, OLDER_COMMIT, RELEASES, REPOSITORY, UPDATE_COMMI
 // icon or a monogram tile, and a detail view with branding, version and data connections.
 
 // Every layout shift counts, those right after a click included: the target is none at all.
-const RECORD_SHIFTS = `window.__cls = 0; window.__unexpectedCls = 0; new PerformanceObserver((list) => {
+const RECORD_SHIFTS = `window.__cls = 0; new PerformanceObserver((list) => {
   for (const entry of list.getEntries()) {
     window.__cls += entry.value;
-    if (!entry.hadRecentInput) window.__unexpectedCls += entry.value;
   }
 }).observe({ type: "layout-shift", buffered: true });`;
 const takeShift = async (page: Page) => page.evaluate(() => {
@@ -315,8 +314,17 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
 
   test(`no layout shift when a publisher chooses a page for a plugin figure at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await page.addInitScript(RECORD_SHIFTS);
     await answerPlugins(page, 650);
+    let releasePublicStatus!: () => void;
+    const publicStatus = new Promise<void>(resolve => { releasePublicStatus = resolve; });
+    await page.route(/^https:\/\/njpbs\.org\/_(publication|content-status)\.json\?cms-status=/, async route => {
+      await publicStatus;
+      await route.fulfill({ status: 503, json: {} });
+    });
     await page.goto("/gallery.html?embed=shell-plugins-publisher");
     await page.getByRole("link", { name: /NJ electricity/ }).click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
@@ -328,7 +336,6 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     // measured from the document top, so scrolling to the link does not change it.
     const main = page.getByRole("main");
     const mainTop = await main.evaluate(node => node.getBoundingClientRect().top + window.scrollY);
-    await page.evaluate(() => { (window as unknown as { __unexpectedCls: number }).__unexpectedCls = 0; });
     await placement.click();
     const hint = page.getByRole("region", { name: "Place a data figure" });
     await expect(hint).toBeInViewport();
@@ -337,7 +344,11 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
       .toHaveAttribute("href", "/content/pages/data-hub/edit?figure=nj-electricity");
     await expect(page.getByRole("link", { name: "Edit page draft: Home" })).toHaveCount(0);
     const navigation = await measureShift(page);
-    const pages = await page.evaluate(() => Math.round((window as unknown as { __unexpectedCls: number }).__unexpectedCls * 1000) / 1000);
+    const unavailable = shownText(page, "Public-site status is unavailable", { exact: true });
+    await expect(unavailable).toHaveCount(0);
+    releasePublicStatus();
+    await expect(unavailable).toBeVisible();
+    const pages = await measureShift(page);
     await page.screenshot({ path: testInfo.outputPath(`plugin-figure-page-choice-${width}.png`) });
     const pickerMainTop = await main.evaluate(node => node.getBoundingClientRect().top + window.scrollY);
     console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ offer, navigation, pages, mainTop, pickerMainTop })}`);

@@ -601,16 +601,6 @@ function PagesDirectoryContent({
           ))}
         </div>
       </div>
-      {publicStatusUnavailable ? (
-        <InlineMessage className="pages-directory-public-notice" tone="warning">
-          <Icon name="info" />
-          <div>
-            <strong>Public-site status is unavailable</strong>
-            <p>Open a live page to check what’s currently visible.</p>
-          </div>
-        </InlineMessage>
-      ) : null}
-
       {loading ? (
         <span className="sr-only" role="status">
           Loading saved pages
@@ -880,6 +870,16 @@ function PagesDirectoryContent({
         persistentEditorDirty={persistentEditorDirty}
         disabled={loading}
       />
+      {/* A late public-status response must leave the directory controls and rows in place. */}
+      {publicStatusUnavailable ? (
+        <InlineMessage className="pages-directory-public-notice" tone="warning">
+          <Icon name="info" />
+          <div>
+            <strong>Public-site status is unavailable</strong>
+            <p>Open a live page to check what’s currently visible.</p>
+          </div>
+        </InlineMessage>
+      ) : null}
     </div>
   );
 }
