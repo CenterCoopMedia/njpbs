@@ -27,7 +27,10 @@ function withHeaderLinks(html, total) {
   const nav = html.indexOf('id="primary-nav"');
   const util = html.indexOf("primary__util", nav);
   assert(nav > 0 && util > nav, "The page has the primary navigation.");
-  const insertAt = html.lastIndexOf("<li", util);
+  // Reader controls (text size, theme) follow the links, so added links go
+  // before the first of them.
+  const control = html.slice(nav, util).search(/<li class="reader-/);
+  const insertAt = control >= 0 ? nav + control : html.lastIndexOf("<li", util);
   const current = (html.slice(nav, insertAt).match(/<li\b/g) ?? []).length;
   assert(total >= current, `The page already has ${current} header links.`);
   const first = html.indexOf("<li", nav);
