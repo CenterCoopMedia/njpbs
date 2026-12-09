@@ -36,3 +36,6 @@ worker-subdomain-redirects/njpbs-subdomain-redirects.js
 
 # The design token generator owns this stylesheet.
 src/styles/design-tokens.css
+
+# Reformat after the content change in #1368 lands.
+src/lib/reader-text-size-policy.ts

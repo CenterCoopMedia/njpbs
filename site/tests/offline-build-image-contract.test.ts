@@ -34,7 +34,7 @@ it("requires the shared offline signal on every sandbox builder entry point", ()
   for (const invocation of parityBuilds) expect(invocation).toContain('CMS_OFFLINE_BUILD: "1"');
   const config = readFileSync(path.join(site, "astro.config.mjs"), "utf8");
   expect(config).toContain('process.env.CMS_OFFLINE_BUILD === "1"');
-  expect(config).toContain('offlineBuild && !retainedImagesReady ? []');
+  expect(config).toMatch(/offlineBuild\s*&&\s*!retainedImagesReady\s*\?\s*\[\]/);
   const build = readFileSync(path.join(site, "scripts/build-with-production-sync.mjs"), "utf8");
   const install = build.indexOf('await installRetainedPublicImages(');
   const ready = build.indexOf('environment.set("CMS_RETAINED_IMAGES_READY", "1")');
