@@ -3,6 +3,7 @@ import designTokens from "../../../site/src/styles/design-tokens.css?inline";
 import publicSiteStyles from "../../../site/src/styles/public-site.css?inline";
 import postBrandingStyles from "../../../packages/content-core/src/post-branding.css?inline";
 import homeEditorialStyles from "../../../site/src/styles/home-editorial.css?inline";
+import homeSpotlightPanelStyles from "../../../site/src/styles/home-spotlight-panel.css?inline";
 import { publicSiteOrigin } from "../lib/dev-origins";
 import { CMS_MEDIA_ORIGIN } from "../../../packages/content-core/src/media-origin";
 import "./home-preview-frame.css";
@@ -116,7 +117,7 @@ const FRAME_DOCUMENT = `<!doctype html>
     <meta http-equiv="Content-Security-Policy" content="${FRAME_CONTENT_POLICY}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <base href="${publicSiteOrigin}/">
-    <style>${designTokens}\n${publicSiteStyles}\n${withAdminFontOrigin(PUBLIC_DOCUMENT_STYLES)}\n${postBrandingStyles}\n${homeEditorialStyles}</style>
+    <style>${designTokens}\n${publicSiteStyles}\n${withAdminFontOrigin(PUBLIC_DOCUMENT_STYLES)}\n${postBrandingStyles}\n${homeEditorialStyles}\n${homeSpotlightPanelStyles}</style>
   </head>
   <body><main id="${FRAME_ROOT_ID}"></main></body>
 </html>`;

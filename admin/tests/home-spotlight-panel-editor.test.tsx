@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { useState } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -44,4 +46,11 @@ describe("Home NJ Spotlight News panel layout", () => {
     const layout = await screen.findByRole("combobox", { name: "Layout" });
     expect(within(layout).queryByRole("option", { name: "News panel" })).toBeNull();
   });
+});
+
+it("loads the News panel styles in the Boardwalk Home preview frame", () => {
+  // Vitest stubs CSS imports, so check that the frame document includes the stylesheet.
+  const source = readFileSync(resolve(process.cwd(), "src/components/HomePreviewFrame.tsx"), "utf8");
+  expect(source).toContain('from "../../../site/src/styles/home-spotlight-panel.css?inline"');
+  expect(source).toMatch(/\$\{homeSpotlightPanelStyles\}<\/style>/);
 });
