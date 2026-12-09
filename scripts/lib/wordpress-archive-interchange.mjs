@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 // The extractor permits 2 MiB of XML per record. JSON escapes can take six
 // bytes per source byte, with additional space needed for the envelope.
 const MAX_LINE_BYTES = 13 * 1024 * 1024;
-const COUNTS = { story: 0, attachment: 0, author: 0, unmappable: 0 };
+const COUNTS = { story: 0, attachment: 0, author: 0, guestAuthor: 0, unmappable: 0 };
+const STORY_TYPES = ["post", "njt_video", "special-report"];
 const STATUSES = {
   story: ["publish", "future", "draft", "pending", "private"],
   attachment: ["inherit", "private", "publish"],
@@ -11,7 +12,7 @@ const STATUSES = {
 const REASONS = new Set([
   "invalid-scalar-field", "invalid-source-id", "invalid-date", "invalid-taxonomy",
   "ambiguous-featured-attachment", "unsupported-post-type", "password-protected-item",
-  "unsupported-status", "invalid-permalink", "invalid-attachment-url", "missing-author-login", "record-limit",
+  "unsupported-status", "invalid-permalink", "invalid-attachment-url", "missing-author-login", "ambiguous-guest-author", "record-limit",
 ]);
 
 export class ArchiveInputError extends Error {}
@@ -59,11 +60,17 @@ function validRecord(row) {
   if (kind === "author") {
     if (!keys(source, "authorId", "login", "displayName") || !id(source.authorId) ||
         !string(source.login) || !source.login.trim() || !string(source.displayName) || revision.modifiedAt !== null) return false;
+  } else if (kind === "guestAuthor") {
+    if (!keys(source, "postId", "login", "displayName", "linkedLogin") || !id(source.postId) ||
+        !string(source.login) || !source.login.trim() || !string(source.displayName) ||
+        !optional(source.linkedLogin, value => string(value) && !!value.trim()) ||
+        !optional(revision.modifiedAt, value => date(value, true))) return false;
   } else {
     const attachment = kind === "attachment";
     if (!keys(source, "postId", "sourceStatus", "lifecycle", "title", "slug", "permalink", "postDate", "postDateUtc",
-      "authorLogin", "taxonomy", "parentPostId", "html", "excerpt", attachment ? "attachmentUrl" : "featuredAttachmentId") ||
-        !id(source.postId) || !STATUSES[kind].includes(source.sourceStatus) || source.lifecycle !== "staged" ||
+      "authorLogin", "taxonomy", "parentPostId", "html", "excerpt",
+      ...(attachment ? ["attachmentUrl"] : ["featuredAttachmentId", "postType"])) ||
+        !(attachment || STORY_TYPES.includes(source.postType)) || !id(source.postId) || !STATUSES[kind].includes(source.sourceStatus) || source.lifecycle !== "staged" ||
         ![source.title, source.slug, source.html, source.excerpt].every(string) || !webUrl(source.permalink) ||
         !optional(source.postDate, value => date(value, false)) || !optional(source.postDateUtc, value => date(value, true)) ||
         !optional(source.authorLogin, value => string(value) && !!value.trim()) || !optional(source.parentPostId, id) ||
@@ -136,7 +143,7 @@ export async function* readWordPressArchive(input) {
       reasons[row.reason] = (reasons[row.reason] ?? 0) + 1;
       yield { source, number, row };
     } else {
-      if (!["story", "attachment", "author"].includes(row.kind) || !validRecord(row)) {
+      if (!["story", "attachment", "author", "guestAuthor"].includes(row.kind) || !validRecord(row)) {
         throw new ArchiveInputError(`Invalid archive record or revision on line ${number}.`);
       }
       counts[row.kind]++;

@@ -40,7 +40,7 @@ async function tempFile() {
 
 async function writeArchive(file, ...rows) {
   const [header] = (await readFile(fixture, "utf8")).trimEnd().split("\n");
-  const counts = { story: 0, author: 0, attachment: 0, unmappable: 0 };
+  const counts = { story: 0, author: 0, guestAuthor: 0, attachment: 0, unmappable: 0 };
   for (const row of rows) counts[row.kind]++;
   const summary = { kind: "summary", counts, reasons: {} };
   await writeFile(file, `${[header, ...[...rows, summary].map(row => JSON.stringify(row))].join("\n")}\n`);
@@ -113,7 +113,7 @@ it("checks one approved archive batch and rejects stale, incomplete, or private 
 it("previews the complete export and keeps a resumed import isolated from publication", async () => {
   const plan = [];
   await expect(stageWordPressArchive({ firestore, file: fixture, report: row => plan.push(row) }))
-    .resolves.toEqual({ create: 4, skip: 0, review: 2 });
+    .resolves.toEqual({ create: 6, skip: 0, review: 2 });
   expect(plan.at(-1)).toMatchObject({ phase: "plan-complete" });
   expect(await firestore.listCollections()).toHaveLength(0);
 
@@ -130,8 +130,8 @@ it("previews the complete export and keeps a resumed import isolated from public
   expect(story.data()).toMatchObject({ version: 1, formatVersion: 1, record: { sourceStatus: "publish", lifecycle: "staged" },
     conversion: { report: { status: "complete" }, blocks: [{ type: "prose" }] } });
 
-  await expect(apply()).resolves.toEqual({ create: 2, skip: 2, review: 2 });
-  await expect(apply()).resolves.toEqual({ create: 0, skip: 4, review: 2 });
+  await expect(apply()).resolves.toEqual({ create: 4, skip: 2, review: 2 });
+  await expect(apply()).resolves.toEqual({ create: 0, skip: 6, review: 2 });
   expect((await receipt.get()).data()).toEqual(before);
   const schedule = scheduled.createScheduledPublishRunner({ firestore, now: () => "2026-07-15T12:00:00.000Z" });
   await expect(schedule()).resolves.toMatchObject({ publishedCount: 0, changes: [] });

@@ -66,5 +66,28 @@
       <wp:post_password>example-only</wp:post_password>
       <content:encoded><![CDATA[Restricted body.]]></content:encoded>
     </item>
+    <item>
+      <title>Evening report</title>
+      <link>https://example.org/video/evening-report/</link>
+      <dc:creator><![CDATA[reporter]]></dc:creator>
+      <content:encoded><![CDATA[Line oneline two.]]></content:encoded>
+      <wp:post_id>67</wp:post_id>
+      <wp:post_type>njt_video</wp:post_type>
+      <wp:post_name>evening-report</wp:post_name>
+      <wp:status>publish</wp:status>
+      <category domain="author" nicename="cap-guest-anchor"><![CDATA[guest-anchor]]></category>
+    </item>
+    <item>
+      <title>Guest Anchor</title>
+      <link>https://example.org/?guest-author=cap-guest-anchor</link>
+      <wp:post_id>68</wp:post_id>
+      <wp:post_type>guest-author</wp:post_type>
+      <wp:post_name>cap-guest-anchor</wp:post_name>
+      <wp:status>publish</wp:status>
+      <wp:post_modified_gmt>2021-03-04 05:06:07</wp:post_modified_gmt>
+      <wp:postmeta><wp:meta_key>cap-user_login</wp:meta_key><wp:meta_value>guest-anchor</wp:meta_value></wp:postmeta>
+      <wp:postmeta><wp:meta_key>cap-display_name</wp:meta_key><wp:meta_value>Guest Anchor</wp:meta_value></wp:postmeta>
+      <wp:postmeta><wp:meta_key>cap-user_email</wp:meta_key><wp:meta_value>anchor@example.org</wp:meta_value></wp:postmeta>
+    </item>
   </channel>
 </rss>
