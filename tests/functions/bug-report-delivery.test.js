@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import adminPkg from "../helpers/firebase-admin.js";
 import delivery from "../../functions/bug-report-delivery.js";
 import contract from "../../functions/lib/bug-report-contract.js";
+import github from "../../functions/bug-report-github.js";
 
 const admin = adminPkg;
 const PROJECT = process.env.GCLOUD_PROJECT || "demo-njpbs";
@@ -1213,5 +1214,108 @@ describe("Telegram callback boundary", () => {
     }, result);
     expect(result.statusCode).toBe(401);
     expect(client.answerCallbackQuery).not.toHaveBeenCalled();
+  });
+});
+
+// Stored panel incidents keep their delivery rules until they are purged (#1390).
+describe("stored automatic panel incidents", () => {
+  const base = report();
+  const incidentId = contract.mintBugReportId("c".repeat(32));
+  const telegramDeps = (telegramClient, at = NOW) => ({
+    firestore: db, now: () => new Date(at), telegramClient, chatId: "-1001", adminOrigin: "https://admin.njpbs.org",
+  });
+
+  function incident(repeatCount) {
+    return {
+      ...base,
+      id: incidentId,
+      route: null,
+      environment: {
+        buildRevision: base.environment.buildRevision,
+        deploymentEnvironment: base.environment.deploymentEnvironment,
+        native: {
+          source: "premiere", mode: "automatic", pluginVersion: "0.1.0", premiereVersion: "26.5.2.5",
+          uxpVersion: "9.3.0", platform: "win32", view: "library",
+        },
+      },
+      automatic: {
+        fingerprint: "f".repeat(64), repeatCount, firstSeenAt: NOW.toISOString(), lastSeenAt: NOW.toISOString(),
+        windowExpiresAt: new Date(NOW.getTime() + 15 * 60000).toISOString(),
+      },
+    };
+  }
+
+  async function seed(repeatCount) {
+    await db.collection("bug_reports").doc(incidentId).set(incident(repeatCount));
+    for (const [id, eventType] of [[`${incidentId}--telegram`, "report_created"], [`${incidentId}--telegram--repeat-0`, "report_repeated"]]) {
+      await db.collection("bugReportDeliveryOutbox").doc(id).set({
+        reportId: incidentId, eventType, channel: "telegram", state: "pending", attemptCount: 0,
+        nextAttemptAt: NOW, leaseUntil: null, createdAt: NOW, updatedAt: NOW,
+      });
+    }
+  }
+
+  const stored = async () => (await db.collection("bug_reports").doc(incidentId).get()).data();
+  const outbox = async (id) => (await db.collection("bugReportDeliveryOutbox").doc(id).get()).data();
+
+  it("edits the one Telegram card when a stored count exceeds the delivered count", async () => {
+    await seed(1);
+    const telegramClient = {
+      sendMessage: vi.fn(async () => ({ chat: { id: "-1001" }, message_id: 42 })),
+      editMessage: vi.fn(async () => null),
+    };
+    expect(await delivery.deliverOutboxRow(`${incidentId}--telegram`, telegramDeps(telegramClient)))
+      .toEqual({ state: "delivered" });
+    expect(telegramClient.sendMessage.mock.calls[0][1]).toContain("Premiere native panel");
+    // Repeats counted before the panel's retirement can still wait in stored records.
+    await db.collection("bug_reports").doc(incidentId).update({ "automatic.repeatCount": 3 });
+    const repeat = `${incidentId}--telegram--repeat-0`;
+    const early = new Date(NOW.getTime() + 30000);
+    expect(await delivery.deliverOutboxRow(repeat, telegramDeps(telegramClient, early))).toEqual({ state: "skipped" });
+    expect(telegramClient.editMessage).not.toHaveBeenCalled();
+    // The early pass moved the row to 60 seconds after that attempt.
+    const due = new Date(early.getTime() + 60000);
+    expect(await delivery.deliverOutboxRow(repeat, telegramDeps(telegramClient, due))).toEqual({ state: "delivered" });
+    expect(telegramClient.sendMessage).toHaveBeenCalledTimes(1);
+    expect(telegramClient.editMessage).toHaveBeenCalledTimes(1);
+    expect(telegramClient.editMessage.mock.calls[0][2]).toContain("<b>Occurrences</b> 3");
+    expect((await stored()).delivery.telegramRepeatCount).toBe(3);
+    expect((await outbox(repeat)).state).toBe("delivered");
+  });
+
+  it.each([
+    ["ambiguous", "blocked_unknown", "unknown"],
+    ["terminal", "terminal_failed", "terminal_failed"],
+  ])("stops repeat edits after a %s initial send", async (kind, rowState, deliveryStatus) => {
+    await seed(2);
+    await delivery.deliverOutboxRow(`${incidentId}--telegram`, telegramDeps({
+      async sendMessage() { throw new delivery.DeliveryError("Send failed", { kind }); },
+    }));
+    const repeat = `${incidentId}--telegram--repeat-0`;
+    expect(await delivery.claimOutboxRow(db, repeat, new Date(NOW.getTime() + 60000))).toBeNull();
+    expect(await outbox(repeat)).toMatchObject({ state: rowState, nextAttemptAt: null });
+    expect((await stored()).deliveryStatus).toBe(deliveryStatus);
+  });
+
+  it("renders the stored panel source in a GitHub issue", () => {
+    const rendered = JSON.stringify(github.renderGithubIssue(incident(2)));
+    expect(rendered).toContain("Source: Premiere native panel");
+    expect(rendered).toContain("Occurrences: 2 in the 15-minute incident window");
+    expect(rendered).not.toContain("Admin route");
+  });
+
+  it("suppresses queued email rows without calling the provider", async () => {
+    await db.collection("bug_reports").doc(incidentId).set(incident(1));
+    const ref = db.collection("bugReportDeliveryOutbox").doc(`${incidentId}--email--retry`);
+    await ref.set({
+      reportId: incidentId, eventType: "report_status_changed", eventStatus: "resolved", channel: "email",
+      state: "pending", attemptCount: 1, nextAttemptAt: NOW, leaseUntil: null,
+    });
+    const sendEmail = vi.fn(async () => { throw new Error("An automatic report must not invoke the email provider"); });
+    expect(await delivery.deliverOutboxRow(ref.id, { firestore: db, now: () => new Date(NOW), sendEmail }))
+      .toEqual({ state: "skipped" });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect((await ref.get()).data().state).toBe("suppressed");
+    expect(contract.shouldEmailBugReport(incident(1))).toBe(false);
   });
 });

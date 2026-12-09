@@ -872,7 +872,7 @@ describe("custom navigation preferences", () => {
 
   it.each([
     "/", "/?tab=staff", "/#top", "/content/pages/home", "/media/images?search=NJ#results",
-    "/admin/settings", "/account/profile", "/premiere/connect",
+    "/admin/settings", "/account/profile", "/live-production",
     "https://example.test", "https://example.test:8443/news?q=NJ#top",
   ])("arranges a server-stored link with safe URL %s", async (url) => {
     await assertSucceeds(writeStored(navigation([link({ destination: { kind: "url", url } })])));
@@ -1044,7 +1044,7 @@ describe("shared navigation items", () => {
 
   it.each([
     "/", "/?tab=staff", "/#top", "/content/pages/home", "/media/images?search=NJ#results",
-    "/admin/settings", "/account/profile", "/premiere/connect",
+    "/admin/settings", "/account/profile", "/live-production",
     "https://example.test", "https://example.test:8443/news?q=NJ#top",
   ])("denies a client share create for safe URL %s", async (url) => {
     await assertFails(setDoc(shareRef("regular"), body(item({ destination: { kind: "url", url } }))));
