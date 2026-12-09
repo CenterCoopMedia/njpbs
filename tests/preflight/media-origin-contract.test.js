@@ -49,7 +49,7 @@ it("selects the repository's dev media origin in the frozen publisher build", as
     .toBe("${{ vars.CMS_DEV_MEDIA_ORIGIN }}");
   expect(publication.env.CMS_DEPLOYMENT_ENVIRONMENT).toBe("development");
   const runner = readFileSync("site/scripts/cms-dev-publication.mjs", "utf8");
-  expect(runner).toContain('CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_DEV_FROZEN_BUILD: "1"');
+  expect(runner).toMatch(/\bCMS_DEPLOYMENT_ENVIRONMENT:\s*"development",\s*CMS_DEV_FROZEN_BUILD:\s*"1"/);
   vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", publication.env.CMS_DEPLOYMENT_ENVIRONMENT);
   vi.resetModules();
   const { CMS_MEDIA_ORIGIN } = await import("../../packages/content-core/src/media-origin.ts");
