@@ -23,7 +23,9 @@ export function renderContentLinks(
     contentLink(entry, entry.path);
     const aliases = entry.previousSlugs ?? [];
     const slug = postSlugForPath(entry.path);
-    const paths = slug ? [slug, ...aliases.filter(isPostRouteSlug)].flatMap(postRoutePaths) : aliases.map(slug => `/${slug}/`);
+    const paths = slug
+      ? [slug, ...aliases.filter(isPostRouteSlug)].flatMap(postRoutePaths)
+      : aliases.map((slug) => `/${slug}/`);
     for (const path of [entry.path, ...paths]) links.set(path, entry);
   }
   if (publicOwnPath && links.has(publicOwnPath)) return contentLinkFallbackHtml(links.get(publicOwnPath)!);

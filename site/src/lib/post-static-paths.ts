@@ -38,7 +38,7 @@ export async function postStaticPaths(locale: "en" | "es", section: "posts" | "n
     const alternate = post.editionOf ? originalById.get(post.editionOf) : editionsByOriginal.get(post.postId);
     const alternatePath = alternate && !contentLink(alternate, alternate.path).external ? alternate.path : undefined;
     const credits = resolvePublicCreditLinks(post.credits, publicAuthors);
-    const param = (slug: string) => spanish ? slug.slice(3) : slug;
+    const param = (slug: string) => (spanish ? slug.slice(3) : slug);
     const home = isSpotlightPostRoute(post) ? "njspotlight" : "posts";
     if (home !== section) {
       // The /posts/ addresses of a Spotlight Post, current and previous, keep redirect pages.

@@ -60,10 +60,7 @@ import { assertEventRouteUniqueness, projectCmsEvent, type CmsEventBuildData } f
 import { assertAuthorRouteUniqueness, projectAuthorSnapshot, type CmsAuthorBuildData } from "./cms-authors-loader.ts";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles.ts";
 import { eventPublicPath, isSpotlightPostRoute, postPublicPath, programPublicPath } from "./public-content-routes.ts";
-import {
-  readPublicArtifactBundle,
-  resolvePublicArtifactBundlePath,
-} from "./public-artifact-bundle.ts";
+import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle.ts";
 import {
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   projectPublicHomepageBannerArtifact,

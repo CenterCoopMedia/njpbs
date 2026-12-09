@@ -599,19 +599,29 @@ export async function assertReleaseRendererSeals(
   const seal = await read("renderer/renderer-release.json");
   const publicSeal = await read("dist/posts/_no-build-assets/renderer-release.json");
   // The production upload accepts exactly this public seal.
-  if (seal?.schemaVersion !== 1 || seal.rendererSha !== commitSha || Object.hasOwn(seal, "environment") ||
-      publicSeal?.dataHubCompositionVersion !== undefined && publicSeal?.dataHubReportingVersion !== 1 ||
-      publicSeal?.electionResultsVersion !== undefined && ![1, 2].includes(publicSeal?.electionResultsVersion) ||
-      publicSeal?.liveBlogVersion !== undefined && publicSeal?.liveBlogVersion !== 1 ||
-      publicSeal?.pageReaderVersion !== undefined && !pageReaderContract.isPageReaderVersion(publicSeal.pageReaderVersion) ||
-      !isDeepStrictEqual(publicSeal, { schemaVersion: 1, rendererSha: commitSha,
-        ...(publicSeal?.dataHubReportingVersion === 1 ? {dataHubReportingVersion:1} : {}),
-        ...(publicSeal?.dataHubCompositionVersion === 1 ? {dataHubCompositionVersion:1} : {}),
-        ...(publicSeal?.liveBlogVersion === 1 ? {liveBlogVersion:1} : {}),
-        ...(publicSeal?.spanishPostVersion === 1 ? {spanishPostVersion:1} : {}),
-        ...(publicSeal?.spotlightRouteVersion === 1 ? {spotlightRouteVersion:1} : {}),
-        ...(publicSeal?.pageReaderVersion !== undefined ? {pageReaderVersion:publicSeal.pageReaderVersion} : {}),
-        ...([1, 2].includes(publicSeal?.electionResultsVersion) ? {electionResultsVersion:publicSeal.electionResultsVersion} : {}) })) {
+  if (
+    seal?.schemaVersion !== 1 ||
+    seal.rendererSha !== commitSha ||
+    Object.hasOwn(seal, "environment") ||
+    (publicSeal?.dataHubCompositionVersion !== undefined && publicSeal?.dataHubReportingVersion !== 1) ||
+    (publicSeal?.electionResultsVersion !== undefined && ![1, 2].includes(publicSeal?.electionResultsVersion)) ||
+    (publicSeal?.liveBlogVersion !== undefined && publicSeal?.liveBlogVersion !== 1) ||
+    (publicSeal?.pageReaderVersion !== undefined &&
+      !pageReaderContract.isPageReaderVersion(publicSeal.pageReaderVersion)) ||
+    !isDeepStrictEqual(publicSeal, {
+      schemaVersion: 1,
+      rendererSha: commitSha,
+      ...(publicSeal?.dataHubReportingVersion === 1 ? { dataHubReportingVersion: 1 } : {}),
+      ...(publicSeal?.dataHubCompositionVersion === 1 ? { dataHubCompositionVersion: 1 } : {}),
+      ...(publicSeal?.liveBlogVersion === 1 ? { liveBlogVersion: 1 } : {}),
+      ...(publicSeal?.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {}),
+      ...(publicSeal?.spotlightRouteVersion === 1 ? { spotlightRouteVersion: 1 } : {}),
+      ...(publicSeal?.pageReaderVersion !== undefined ? { pageReaderVersion: publicSeal.pageReaderVersion } : {}),
+      ...([1, 2].includes(publicSeal?.electionResultsVersion)
+        ? { electionResultsVersion: publicSeal.electionResultsVersion }
+        : {}),
+    })
+  ) {
     operatorError("The built renderer is not a production release of this commit");
   }
 }

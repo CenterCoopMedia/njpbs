@@ -552,9 +552,7 @@ export function projectCmsPost(
     postId: doc.id,
     slug: metadata.slug,
     previousSlugs: routableRedirects,
-    locale: typeof metadata.locale === "string" && metadata.locale !== ""
-      ? metadata.locale
-      : "en",
+    locale: typeof metadata.locale === "string" && metadata.locale !== "" ? metadata.locale : "en",
     path: postPathForMetadata(metadata),
     ...(spanish ? { editionOf: metadata.editionOf as string } : {}),
     ...contentLinkMetadata(metadata as unknown as Record<string, unknown>),

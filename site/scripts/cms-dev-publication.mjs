@@ -22,7 +22,12 @@ import { writeDevelopmentPublicWorkerConfig } from "./development-public-worker-
 import { publicWorkerCandidateRendererContract } from "./public-post-renderer-release.ts";
 import { findExactRecentWorkerVersion } from "../src/lib/public-worker-version-recovery.ts";
 import { publicRouteBaseForRecordKind } from "../../packages/content-core/src/public-record-kinds.ts";
-import { isPostRouteSlug, isServerMintableSlugShape, postRoutePaths, postSlugForPath } from "../../packages/content-core/src/post-slugs.ts";
+import {
+  isPostRouteSlug,
+  isServerMintableSlugShape,
+  postRoutePaths,
+  postSlugForPath,
+} from "../../packages/content-core/src/post-slugs.ts";
 
 const { initializeApp, applicationDefault, getFirestore, FieldValue } = firebaseAdminRuntime;
 const require = createRequire(import.meta.url);
@@ -628,24 +633,15 @@ export async function freezeDevPostRoutes(db, id, reservation, inventory) {
           ) {
             throw new Error("Development Post withdrawal input differs");
           }
-          routes = [...new Set([metadata.slug, ...metadata.previousSlugs])].map(
-            post ? postRoutePath : (slug) => `${base}${slug}/`,
+          routes = [...new Set([metadata.slug, ...metadata.previousSlugs])].flatMap(
+            post ? postRoutePaths : (slug) => [`${base}${slug}/`],
           );
         } else {
           if (artifact?.sourceVersion !== change.sourceVersion)
             throw new Error("Development Post publication input differs");
           routes = artifact.canonicalPath ? [artifact.canonicalPath, ...artifact.aliases] : [];
         }
-        if (["sponsor", "newsletter"].includes(metadata?.type)) continue;
-        const post = metadata?.type === "post";
-        if (!base || !Array.isArray(metadata.previousSlugs) ||
-            ![metadata.slug, ...metadata.previousSlugs].every(post ? isPostRouteSlug : isServerMintableSlugShape)) {
-          throw new Error("Development Post withdrawal input differs");
-        }
-        routes = [...new Set([metadata.slug, ...metadata.previousSlugs])].flatMap(post ? postRoutePaths : slug => [`${base}${slug}/`]);
-      } else {
-        if (artifact?.sourceVersion !== change.sourceVersion) throw new Error("Development Post publication input differs");
-        routes = artifact.canonicalPath ? [artifact.canonicalPath, ...artifact.aliases] : [];
+        checks.push(...routes.map((route) => ({ route, removed })));
       }
       return checks;
     },

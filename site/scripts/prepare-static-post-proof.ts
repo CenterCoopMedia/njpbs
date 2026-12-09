@@ -33,17 +33,26 @@ export async function prepareStaticPostProof({
   distDirectory: string;
 }): Promise<StaticPostProof> {
   const input = staticReturn.projectStaticInput(rawInput);
-  const family = artifact.families.find(family => family.collection === "cmsPosts" && family.complete);
-  const identity = family?.artifacts.find(post => post.documentId === input.postId);
-  if (!family || (input.visible
-    ? identity?.sourceVersion !== input.sourceVersion || !postRoutePaths(input.slug).includes(identity.canonicalPath ?? "") ||
-      identity.aliases.some(alias => !ownedPaths(input.ownedSlugs).has(alias))
-    : identity !== undefined)) throw new Error("The static artifact does not contain the admitted Post version");
+  const family = artifact.families.find((family) => family.collection === "cmsPosts" && family.complete);
+  const identity = family?.artifacts.find((post) => post.documentId === input.postId);
+  if (
+    !family ||
+    (input.visible
+      ? identity?.sourceVersion !== input.sourceVersion ||
+        !postRoutePaths(input.slug).includes(identity.canonicalPath ?? "") ||
+        identity.aliases.some((alias) => !ownedPaths(input.ownedSlugs).has(alias))
+      : identity !== undefined)
+  )
+    throw new Error("The static artifact does not contain the admitted Post version");
   await verifyPreparedPublicWorkerArtifact({ preparedArtifact: prepared, distDirectory });
-  const files = (await artifactFiles(distDirectory)).map(file => ({ ...file,
-    path: `/${file.path.replace(/(^|\/)index\.html$/, "$1")}`,
-  })).filter(file => (outputForPath(file.path) && outputForPath(file.path) !== "home") || ownedPaths(input.ownedSlugs).has(file.path) ||
-    file.path === "/_content-status.json");
+  const files = (await artifactFiles(distDirectory))
+    .map((file) => ({ ...file, path: `/${file.path.replace(/(^|\/)index\.html$/, "$1")}` }))
+    .filter(
+      (file) =>
+        (outputForPath(file.path) && outputForPath(file.path) !== "home") ||
+        ownedPaths(input.ownedSlugs).has(file.path) ||
+        file.path === "/_content-status.json",
+    );
   // _publication.json is excluded from the artifact hash by its existing
   // primitive; its independently sealed publication receipt binds it instead.
   const publication = await readFile(path.join(distDirectory, "_publication.json"));
@@ -71,10 +80,18 @@ export async function prepareStaticPostProof({
   ) {
     throw new Error("The static content inventory has no matching publication identity");
   }
-  const routes = inventory.routes.filter((route: { contentKey?: string; path?: string }) =>
-    route.contentKey === contentKey || ownedPaths(input.ownedSlugs).has(route.path ?? ""));
-  if (input.visible ? routes.length !== 1 || routes[0].path !== identity?.canonicalPath ||
-      routes[0].contentKey !== contentKey || routes[0].sourceVersion !== input.sourceVersion : routes.length !== 0) {
+  const routes = inventory.routes.filter(
+    (route: { contentKey?: string; path?: string }) =>
+      route.contentKey === contentKey || ownedPaths(input.ownedSlugs).has(route.path ?? ""),
+  );
+  if (
+    input.visible
+      ? routes.length !== 1 ||
+        routes[0].path !== identity?.canonicalPath ||
+        routes[0].contentKey !== contentKey ||
+        routes[0].sourceVersion !== input.sourceVersion
+      : routes.length !== 0
+  ) {
     throw new Error("The static content inventory does not prove the current Post visibility");
   }
   return proof;

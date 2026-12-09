@@ -12,7 +12,11 @@ import {
   isAvailablePageSlug,
   type PublicPageDefinition,
 } from "../../../packages/content-core/src/public-pages.ts";
-import { isSpotlightPostRoute, postSlugForPath, SPOTLIGHT_POST_ROUTE_BASE } from "../../../packages/content-core/src/post-slugs.ts";
+import {
+  isSpotlightPostRoute,
+  postSlugForPath,
+  SPOTLIGHT_POST_ROUTE_BASE,
+} from "../../../packages/content-core/src/post-slugs.ts";
 import {
   publicRouteBaseForRecordKind,
   type PubliclyRoutedRecordKind,
@@ -711,11 +715,15 @@ export function createPublicArtifactInventoryReceipt({
       if (collection === "cmsPosts") {
         const content = input as PublicArtifactContentInput;
         const snapshot = content.publishedSnapshot as Record<string, unknown>;
-        const base = content.kind === "post" && plainObject(snapshot.metadata) &&
-          typeof snapshot.metadata.slug === "string" && snapshot.metadata.slug.startsWith("es/")
-          ? "/es/posts/"
-          : content.kind === "post" && isSpotlightPostRoute(snapshot.metadata as Record<string, unknown>)
-            ? SPOTLIGHT_POST_ROUTE_BASE : publicRouteBaseForRecordKind(content.kind);
+        const base =
+          content.kind === "post" &&
+          plainObject(snapshot.metadata) &&
+          typeof snapshot.metadata.slug === "string" &&
+          snapshot.metadata.slug.startsWith("es/")
+            ? "/es/posts/"
+            : content.kind === "post" && isSpotlightPostRoute(snapshot.metadata as Record<string, unknown>)
+              ? SPOTLIGHT_POST_ROUTE_BASE
+              : publicRouteBaseForRecordKind(content.kind);
         if (
           base === null ||
           !plainObject(snapshot.metadata) ||
@@ -1162,9 +1170,17 @@ export async function finalizePublicArtifactInventoryReceipt({
   if (!Array.isArray(recordContextPostPaths)) invalid("Invalid joined-card Post route catalog");
   // A hint overflow must retain static serving, never stop an unrelated build.
   const contextPaths = recordContextPostPaths.length <= 10_000 ? recordContextPostPaths : [];
-  if (new Set(contextPaths).size !== contextPaths.length || contextPaths.some(path =>
-        typeof path !== "string" || path.length > 512 || !postSlugForPath(path) ||
-        !routes.some(route => route.source === "cms" && route.path === path))) invalid("Invalid joined-card Post route catalog");
+  if (
+    new Set(contextPaths).size !== contextPaths.length ||
+    contextPaths.some(
+      (path) =>
+        typeof path !== "string" ||
+        path.length > 512 ||
+        !postSlugForPath(path) ||
+        !routes.some((route) => route.source === "cms" && route.path === path),
+    )
+  )
+    invalid("Invalid joined-card Post route catalog");
   for (const route of routes) if (contextPaths.includes(route.path)) route.recordContext = true;
   await atomicWriteJson(resolvedOutput, canonical);
   await atomicWriteJson(path.join(distRoot, "_content-status.json"), {

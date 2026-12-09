@@ -542,7 +542,9 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     ...value.posts.map((entry) => ({
       id: entry.postId,
       sourceVersion: entry.sourceVersion,
-      canonicalPath: projectedCanonicalPath(entry.path, entry.slug, (slug) => postPublicPath(slug, isSpotlightPostRoute(entry))),
+      canonicalPath: projectedCanonicalPath(entry.path, entry.slug, (slug) =>
+        postPublicPath(slug, isSpotlightPostRoute(entry)),
+      ),
       aliases: projectedAliases(entry.previousSlugs, (slug) => postPublicPath(slug, isSpotlightPostRoute(entry))),
     })),
     ...(value.events ?? []).map((entry) => ({

@@ -150,11 +150,33 @@ interface PublicMediaManifest {
 
 interface PublicWorkerCandidateInput {
   noBuildStatic?: StaticPostProof;
-  noBuildRecord?: { schemaVersion: 1; rendererSha: string; enabled: boolean; authoritative: true; families: ("programs" | "events")[] };
-  noBuildPage?: { schemaVersion: 1; rendererSha: string; enabled: boolean; authoritative: true; dataFigureVersion?: 1; electionResultsVersion?: 1 | 2; dataHubReportingVersion?: 1; dataHubCompositionVersion?: 1 };
-  noBuildPost?: { rendererSha: string; enabled: boolean; authoritative: true; dataFigureVersion?: 1; electionResultsVersion?: 1 | 2; liveBlogVersion?: 1; spanishPostVersion?: 1; spotlightRouteVersion?: 1 } & (
-    { schemaVersion: 1; postId: string } | { schemaVersion: 2; families: ["posts"] }
-  );
+  noBuildRecord?: {
+    schemaVersion: 1;
+    rendererSha: string;
+    enabled: boolean;
+    authoritative: true;
+    families: ("programs" | "events")[];
+  };
+  noBuildPage?: {
+    schemaVersion: 1;
+    rendererSha: string;
+    enabled: boolean;
+    authoritative: true;
+    dataFigureVersion?: 1;
+    electionResultsVersion?: 1 | 2;
+    dataHubReportingVersion?: 1;
+    dataHubCompositionVersion?: 1;
+  };
+  noBuildPost?: {
+    rendererSha: string;
+    enabled: boolean;
+    authoritative: true;
+    dataFigureVersion?: 1;
+    electionResultsVersion?: 1 | 2;
+    liveBlogVersion?: 1;
+    spanishPostVersion?: 1;
+    spotlightRouteVersion?: 1;
+  } & ({ schemaVersion: 1; postId: string } | { schemaVersion: 2; families: ["posts"] });
   schemaVersion: 1;
   buildBatchId: string;
   generation: number;
