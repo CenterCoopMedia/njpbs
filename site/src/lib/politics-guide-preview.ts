@@ -11,13 +11,15 @@ export function politicsGuidePreviewEnabled(env: Env = {}, frozenPreview = false
     internalSurfaceRoutesEnabled(env) &&
     !frozenPreview &&
     !["1", "true", "yes", "on"].includes((env.WORKERS_CI ?? "").trim().toLowerCase()) &&
-    // config-input: CMS_PREVIEW_INPUT_PATH, CMS_PREVIEW_INPUT_SHA256, PUBLIC_ARTIFACT_BUNDLE_PATH, PUBLIC_BUILD_BATCH_ID
     ![
       "PUBLIC_BUILD_BATCH_ID",
       "PUBLIC_ARTIFACT_BUNDLE_PATH",
       "CMS_PREVIEW_INPUT_PATH",
       "CMS_PREVIEW_INPUT_SHA256",
-    ].some((key) => (env[key] ?? "").trim())
+    ].some(
+      // config-input: CMS_PREVIEW_INPUT_PATH, CMS_PREVIEW_INPUT_SHA256, PUBLIC_ARTIFACT_BUNDLE_PATH, PUBLIC_BUILD_BATCH_ID
+      (key) => (env[key] ?? "").trim(),
+    )
   );
 }
 
