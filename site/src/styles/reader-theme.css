@@ -128,13 +128,15 @@ html[data-theme="light"] body {
   background: var(--color-paper);
 }
 
-/* The site header and footer, mastheads drawn over artwork, and the Data Hub
-   keep the navy frame in light mode. Each one sets the dark base tokens again
-   and re-declares the roles, because a role inherits as the value it resolved
-   to on :root. */
+/* The site header and footer, mastheads and story cards drawn over artwork,
+   and the Data Hub keep the navy frame in light mode. Each one sets the dark
+   base tokens again and re-declares the roles, because a role inherits as the
+   value it resolved to on :root. */
 html[data-theme="light"] .site-head,
 html[data-theme="light"] .site-foot,
 html[data-theme="light"] .home-hero,
+html[data-theme="light"] .home-editorial__lead-link,
+html[data-theme="light"] .home-editorial__headline--image,
 html[data-theme="light"] .cms-hero-surface,
 html[data-theme="light"] .data-hub {
   color-scheme: dark;
@@ -163,6 +165,28 @@ html[data-theme="light"] .data-hub {
   --color-border-strong: var(--line-strong);
   --color-control-edge-on-glass: var(--text);
   --color-icon-button: var(--text-dim);
+  --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
+}
+
+/* These cards inherit their text color from the light editorial section, so
+   they set it again from the navy tokens. */
+html[data-theme="light"] .home-editorial__lead-link,
+html[data-theme="light"] .home-editorial__headline--image {
+  color: var(--color-text-on-surface);
+}
+
+/* Schedule controls drawn on PBS blue keep white text, because PBS blue stays
+   dark in light mode while the schedule's text turns to ink. The now badge
+   sits on the focus color, which turns dark blue, so its text turns white.
+   The Kids live link tinted PBS blue over the page, so it takes solid blue. */
+html[data-theme="light"] .schedule-view-toggle button[aria-pressed="true"],
+html[data-theme="light"] .schedule-day-select-wrap select,
+html[data-theme="light"] .schedule-grid__channel,
+html[data-theme="light"] .schedule-now-line span {
+  color: var(--color-text-on-brand);
+}
+html[data-theme="light"] .schedule-kids__live {
+  background: var(--color-brand);
 }
 html[data-theme="light"] .site-head {
   background: var(--color-theme-navy);
