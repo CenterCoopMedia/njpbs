@@ -162,7 +162,7 @@ it("confirms a Spotlight code Post at its canonical section", async () => {
   const coverage = await db.runTransaction(transaction => postSettingsConfirmation.postSettingsCoverage({ firestore: db, transaction,
     identity: { recordId: "newsletter-one", rendererSha, contextRevision: 4, contextDigest: context.publicContextDigest(4) },
     target: publicationTarget("development"), codeCapture: capture }), { readOnly: true });
-  expect(coverage.entries.map((entry: any) => [entry.postId, entry.receipt.path])).toEqual([["shadow-fixture", "/njspotlight/shadow-fixture/"]]);
+  expect((coverage.entries as { postId: string; receipt: { path: string } }[]).map(entry => [entry.postId, entry.receipt.path])).toEqual([["shadow-fixture", "/njspotlight/shadow-fixture/"]]);
   expect(coverage.missingPosts).toEqual([]);
 });
 
