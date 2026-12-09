@@ -7,7 +7,9 @@
     "node": ">=22.23.5 <23"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "format": "prettier --write \"**/*.{ts,mts,mjs}\"",
+    "format:check": "prettier --check \"**/*.{ts,mts,mjs}\""
   },
   "dependencies": {
     "fast-xml-parser": "5.12.1",
