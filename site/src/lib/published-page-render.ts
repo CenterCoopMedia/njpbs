@@ -10,7 +10,7 @@ import { readHomeSourceSnapshot } from "../../../packages/content-core/src/home-
 import { parseHomeHero } from "../../../packages/content-core/src/home-hero";
 import { boundHomeNewsletterCatalog, homeCatalogJson } from "../../../packages/content-core/src/home-source-catalog";
 import { adaptHomeStationPosts } from "../../../packages/content-core/src/home-station-posts-source";
-import { homeSelectedPostIds } from "../../../packages/content-core/src/home-source-catalog";
+import { homePostPoolIds, homeSelectedPostIds } from "../../../packages/content-core/src/home-source-catalog";
 import type { HomeSourceSnapshot } from "./home-sources";
 import type { PublicSettingBuildData } from "./public-artifact-bundle";
 import { assertAuthorRouteUniqueness, projectAuthorSnapshot } from "./cms-authors-projection";
@@ -75,7 +75,7 @@ export async function refreshPublishedPageHomeSources(sources: HomeSourceSnapsho
   const selected = new Set(page ? homeSelectedPostIds(page) : []);
   const sorted = posts.filter(post => !post.spotlightArchive)
     .sort((a, b) => (b.sortInstant ?? 0) - (a.sortInstant ?? 0) || a.postId.localeCompare(b.postId));
-  const chosen = new Set([...sorted.filter(post => selected.has(post.postId)), ...sorted].slice(0, 200).map(post => post.postId));
+  const chosen = homePostPoolIds(sorted, selected);
   const cards = sorted.filter(post => chosen.has(post.postId)).flatMap(post => adaptHomeStationPosts({
     status: "ready", checkedAt: cutoffAt, posts: [post],
   }, { cutoffAt }).cards);

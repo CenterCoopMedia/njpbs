@@ -13,7 +13,7 @@ export { homeCatalogJson, isHomeSelectedIds, isHomeSelectionReceipt } from "./ho
 
 import { readHomeServiceSources, type HomeServiceSources } from "./home-service-sources.ts";
 import { adaptHomeNewsletter } from "./home-newsletter-source.ts";
-import { isPostRouteSlug, postRoutePaths } from "./post-slugs.ts";
+import { isPostRouteSlug, isSpotlightPostRoute, postRoutePaths, SPOTLIGHT_POST_ROUTE_BASE } from "./post-slugs.ts";
 
 export interface HomeEditorialCatalog {
   services?: HomeServiceSources;
@@ -125,13 +125,40 @@ export function readHomeEditorialSourceReceipt(value: unknown): HomeEditorialSou
 }
 
 /** Same saved selection, same current published catalog, same output on every reader. */
+/** The bounded Home Post pool (#1411): saved picks first, then station posts,
+ * then NJ Spotlight News section posts for the picker. Spotlight posts never
+ * take room that the automatic station shelf needs. */
+export function homePostPoolIds<
+  T extends { postId: string; slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown },
+>(sortedPosts: readonly T[], selectedPostIds: Iterable<string>, limit = 200): Set<string> {
+  const required = new Set(selectedPostIds);
+  const spotlight = (post: T) => isSpotlightPostRoute(post);
+  return new Set(
+    [
+      ...sortedPosts.filter((post) => required.has(post.postId)),
+      ...sortedPosts.filter((post) => !spotlight(post)),
+      ...sortedPosts.filter(spotlight),
+    ]
+      .map((post) => post.postId)
+      .filter((id, index, ids) => ids.indexOf(id) === index)
+      .slice(0, limit),
+  );
+}
+
 export function resolveHomeShelf(block: ContentShelfBlock, catalog: HomeEditorialCatalog): HomeCuratedSource {
   const section = block.section as HomeSourceSection;
   const lock = Object.hasOwn(HOME_SOURCE_LOCKS, section) ? HOME_SOURCE_LOCKS[section] : undefined;
   if (!lock || block.data.source !== lock.source || block.data.moreHref !== lock.browseHref) {
     throw new Error("Keep the Home shelf's assigned source and approved destination.");
   }
-  return curateHomeSource(section, catalog.sources[section], {
+  // Daily news lives in the NJ Spotlight News section. The automatic station
+  // shelf leaves out posts served there; staff picks still resolve them.
+  const snapshot = catalog.sources[section];
+  const source =
+    section === "home-posts" && block.data.selectedIds === undefined && snapshot.status === "ready"
+      ? { ...snapshot, cards: snapshot.cards.filter((card) => !card.href.startsWith(SPOTLIGHT_POST_ROUTE_BASE)) }
+      : snapshot;
+  return curateHomeSource(section, source, {
     cutoffAt: catalog.cutoffAt,
     limit: block.data.itemLimit,
     ...(block.data.selectedIds === undefined ? {} : { selectedIds: block.data.selectedIds }),

@@ -1,7 +1,6 @@
 import { postCardImage } from "./post-card-image.ts";
 import { contentLink, contentLinkMetadata } from "./content-link.ts";
 import { postCoverageLabelId } from "./coverage-label-id.ts";
-import { SPOTLIGHT_POST_ROUTE_BASE } from "./post-slugs.ts";
 import { isCalendarDay } from "./editorial-dates.ts";
 import { storyCreditsByline, STORY_CREDITS_MAX, STORY_CREDIT_NAME_MAX } from "./story-credits.ts";
 import {
@@ -26,13 +25,9 @@ export function adaptHomeStationPosts(
   if (snapshot.status !== "ready" || !Array.isArray(snapshot.posts)) throw new Error("Station Post source is invalid.");
   const cutoff = homeSourceInstant(selection.cutoffAt);
   if (cutoff === null) throw new Error("Station Post cutoff is invalid.");
-  // Daily news lives in the NJ Spotlight News section (#1411). The automatic
-  // station list leaves out posts served there; staff picks still admit them.
-  const automatic = selection.selectedIds === undefined;
   const entries = snapshot.posts.flatMap((value) => {
     if (
       !homeSourceObject(value) ||
-      (automatic && typeof value.path === "string" && value.path.startsWith(SPOTLIGHT_POST_ROUTE_BASE)) ||
       value.noindex !== false ||
       value.spotlightArchive === true ||
       !homeSourceText(value.postId, 128) ||
