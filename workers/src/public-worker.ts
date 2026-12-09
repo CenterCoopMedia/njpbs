@@ -7,10 +7,7 @@ import { servePublicRssRoutes } from "./public-rss-routes";
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS } from "../../packages/content-core/src/spotlight-archive-paths";
 export { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { hasVideoPlayer } from "../../packages/content-core/src/video-page";
-import {
-  generatedHeadingLevelAt,
-  renderBlock,
-} from "../../packages/content-core/src/content-render";
+import { generatedHeadingLevelAt, renderBlock } from "../../packages/content-core/src/content-render";
 import { contentBlockHtml, renderContentGroups } from "../../packages/content-core/src/content-row-render";
 import { createReadingSections } from "../../packages/content-core/src/reading-sections";
 import { contactPageFallback } from "../../packages/content-core/src/contact-page-fallback";
@@ -25,8 +22,7 @@ const CONTACT_PAGE_ID = "contact";
 const CMS_CONTENT_SOURCE = "cms-runtime";
 const FALLBACK_CONTENT_SOURCE = "committed-fallback";
 const ADMIN_ORIGIN = "https://admin.njpbs.org";
-const RECEIPT_RESPONSE_HEADERS =
-  "x-njpbs-content-source, x-njpbs-source-version";
+const RECEIPT_RESPONSE_HEADERS = "x-njpbs-content-source, x-njpbs-source-version";
 const DEFAULT_SOCIAL_IMAGE = "https://njpbs.org/og-default.png";
 const PUBLIC_PAGE_LOOKUP_TIMEOUT_MS = 1_500;
 const PUBLIC_PAGE_CACHE_LOOKUP_TIMEOUT_MS = 250;
@@ -71,19 +67,24 @@ type PublicWorkerEnv = Omit<Env, "CMS_API"> & {
 type LiveContactPage = Extract<PublicPageProjection, { state: "live" }>["page"];
 type ContactRenderPage = Pick<
   LiveContactPage,
-  "title" | "description" | "childDirected" | "noindex" | "seo" | "social" | "blocks" | "assets" | "heroBackgroundImage" | "heroBackgroundPosition" | "publishedLayout"
+  | "title"
+  | "description"
+  | "childDirected"
+  | "noindex"
+  | "seo"
+  | "social"
+  | "blocks"
+  | "assets"
+  | "heroBackgroundImage"
+  | "heroBackgroundPosition"
+  | "publishedLayout"
 >;
-type ContactRenderSource =
-  | { kind: "cms"; sourceVersion: number }
-  | { kind: "fallback" };
+type ContactRenderSource = { kind: "cms"; sourceVersion: number } | { kind: "fallback" };
 
 let projectionLookup: Promise<PublicPageProjection> | undefined;
 let refreshBackoffUntil = 0;
 
-function cachedProjectionResponse(
-  projection: PublicPageProjection,
-  cachedAt: number,
-): Response {
+function cachedProjectionResponse(projection: PublicPageProjection, cachedAt: number): Response {
   return new Response(JSON.stringify(projection), {
     headers: {
       "cache-control": `max-age=${PUBLIC_PAGE_CACHE_STALE_MS / 1_000}`,
@@ -102,7 +103,7 @@ async function readCachedProjection(
     const cachedAt = Number(response.headers.get(PUBLIC_PAGE_CACHED_AT_HEADER));
     if (!Number.isFinite(cachedAt)) return undefined;
     return {
-      projection: await response.json() as PublicPageProjection,
+      projection: (await response.json()) as PublicPageProjection,
       cachedAt,
     };
   } catch {
@@ -116,10 +117,9 @@ function storeProjection(
   projection: PublicPageProjection,
   now: number,
 ): void {
-  const write = cache.put(
-    new Request(PUBLIC_PAGE_CACHE_URL),
-    cachedProjectionResponse(projection, now),
-  ).catch(() => undefined);
+  const write = cache
+    .put(new Request(PUBLIC_PAGE_CACHE_URL), cachedProjectionResponse(projection, now))
+    .catch(() => undefined);
   if (deps.waitUntil) deps.waitUntil(write);
 }
 
@@ -130,18 +130,19 @@ function refreshProjection(
 ): Promise<PublicPageProjection> {
   if (!cache) return deps.getPublishedPage(CONTACT_PAGE_ID);
   if (projectionLookup) return projectionLookup;
-  projectionLookup = deps.getPublishedPage(CONTACT_PAGE_ID).then((projection) => {
-    storeProjection(deps, cache, projection, now);
-    return projection;
-  }).finally(() => {
-    projectionLookup = undefined;
-  });
+  projectionLookup = deps
+    .getPublishedPage(CONTACT_PAGE_ID)
+    .then((projection) => {
+      storeProjection(deps, cache, projection, now);
+      return projection;
+    })
+    .finally(() => {
+      projectionLookup = undefined;
+    });
   return projectionLookup;
 }
 
-async function getContactProjection(
-  deps: PublicWorkerDependencies,
-): Promise<PublicPageProjection> {
+async function getContactProjection(deps: PublicWorkerDependencies): Promise<PublicPageProjection> {
   const timeoutMs = deps.lookupTimeoutMs ?? PUBLIC_PAGE_LOOKUP_TIMEOUT_MS;
   const now = deps.now?.() ?? Date.now();
   let waitedForInFlight = false;
@@ -154,28 +155,21 @@ async function getContactProjection(
   }
   const cached = deps.projectionCache
     ? await withTimeout(
-      readCachedProjection(deps.projectionCache),
-      Math.min(timeoutMs, PUBLIC_PAGE_CACHE_LOOKUP_TIMEOUT_MS),
-    ).catch(() => undefined)
+        readCachedProjection(deps.projectionCache),
+        Math.min(timeoutMs, PUBLIC_PAGE_CACHE_LOOKUP_TIMEOUT_MS),
+      ).catch(() => undefined)
     : undefined;
   if (cached && now - cached.cachedAt <= PUBLIC_PAGE_CACHE_FRESH_MS) {
     return cached.projection;
   }
-  if (
-    cached &&
-    now - cached.cachedAt <= PUBLIC_PAGE_CACHE_STALE_MS &&
-    now < refreshBackoffUntil
-  ) {
+  if (cached && now - cached.cachedAt <= PUBLIC_PAGE_CACHE_STALE_MS && now < refreshBackoffUntil) {
     return cached.projection;
   }
   try {
     if (waitedForInFlight) {
       throw new Error("Public content lookup timed out");
     }
-    return await withTimeout(
-      refreshProjection(deps, deps.projectionCache, now),
-      timeoutMs,
-    );
+    return await withTimeout(refreshProjection(deps, deps.projectionCache, now), timeoutMs);
   } catch (error) {
     if (cached && now - cached.cachedAt <= PUBLIC_PAGE_CACHE_STALE_MS) {
       refreshBackoffUntil = now + PUBLIC_PAGE_REFRESH_BACKOFF_MS;
@@ -199,23 +193,16 @@ function isContactAstroAsset(pathname: string): boolean {
 
 function contactAstroAssetRequest(request: Request): Request {
   const url = new URL(request.url);
-  url.pathname = `${ASTRO_ASSET_PREFIX}${url.pathname.slice(
-    CONTACT_ASTRO_ASSET_PREFIX.length,
-  )}`;
+  url.pathname = `${ASTRO_ASSET_PREFIX}${url.pathname.slice(CONTACT_ASTRO_ASSET_PREFIX.length)}`;
   return new Request(url, request);
 }
 
 function contactAssetPath(value: string): string {
-  return value.startsWith(ASTRO_ASSET_PREFIX)
-    ? `/contact${value}`
-    : value;
+  return value.startsWith(ASTRO_ASSET_PREFIX) ? `/contact${value}` : value;
 }
 
 function contactAssetSrcset(value: string): string {
-  return value.replace(
-    /(^|,\s*)\/_astro\//g,
-    "$1/contact/_astro/",
-  );
+  return value.replace(/(^|,\s*)\/_astro\//g, "$1/contact/_astro/");
 }
 
 function withSecurityHeaderBaseline(response: Response): Response {
@@ -265,20 +252,19 @@ function publicationProbeResponse(response: Response, publicationOrigin: string)
   headers.set(PUBLICATION_ORIGIN_HEADER, publicationOrigin);
   headers.delete("etag");
   headers.delete("last-modified");
-  return withSecurityHeaderBaseline(new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  }));
+  return withSecurityHeaderBaseline(
+    new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    }),
+  );
 }
 
 async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
-    timeoutId = setTimeout(
-      () => reject(new Error("Public content lookup timed out")),
-      timeoutMs,
-    );
+    timeoutId = setTimeout(() => reject(new Error("Public content lookup timed out")), timeoutMs);
   });
   try {
     return await Promise.race([operation, timeout]);
@@ -287,9 +273,7 @@ async function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise
   }
 }
 
-function renderedBlocks(
-  page: ContactRenderPage,
-): string {
+function renderedBlocks(page: ContactRenderPage): string {
   // The runtime Contact page reuses a built shell that may load analytics, so it
   // never plays a video (VPPA, #2751). A video block on Contact renders nothing.
   const blocks = page.blocks.filter((block) => block.type !== "video");
@@ -306,9 +290,8 @@ function renderedBlocks(
     };
   });
   const body = groupLinkCardDirectories(groups).map((item) =>
-    item.kind === "link-card-directory"
-      ? renderLinkCardDirectory(item.groups)
-      : contentBlockHtml(item.group));
+    item.kind === "link-card-directory" ? renderLinkCardDirectory(item.groups) : contentBlockHtml(item.group),
+  );
   return `<div class="cms-page__blocks cms-page__blocks--within-frame${readingSections ? " reading-body" : ""}">${readingSections?.renderIndex() ?? ""}${body.join("")}</div>`;
 }
 
@@ -331,11 +314,7 @@ function committedContactPage(): ContactRenderPage {
   };
 }
 
-function transformedContact(
-  response: Response,
-  page: ContactRenderPage,
-  source: ContactRenderSource,
-): Response {
+function transformedContact(response: Response, page: ContactRenderPage, source: ContactRenderSource): Response {
   const body = renderedBlocks(page);
   const videoPage = hasVideoPlayer(body);
   const documentTitle = `${page.seo?.title ?? page.title} — NJ PBS`;
@@ -343,11 +322,9 @@ function transformedContact(
   const socialTitle = page.social?.title ?? documentTitle;
   const socialDescription = page.social?.description ?? description;
   const socialImage =
-    (page.social?.imageAssetId
-      ? page.assets[page.social.imageAssetId]?.url
-      : undefined) ?? DEFAULT_SOCIAL_IMAGE;
+    (page.social?.imageAssetId ? page.assets[page.social.imageAssetId]?.url : undefined) ?? DEFAULT_SOCIAL_IMAGE;
   const rewriter = new HTMLRewriter()
-    .on('#mcjs, #wisepopsjs, #analytics-consent-default, [data-analytics-consent], [data-activecampaign-enabled]', {
+    .on("#mcjs, #wisepopsjs, #analytics-consent-default, [data-analytics-consent], [data-activecampaign-enabled]", {
       element(element) {
         if (videoPage || page.childDirected === true) element.remove();
         else if (page.noindex) {
@@ -456,10 +433,7 @@ function transformedContact(
   const transformed = rewriter.transform(response);
   const headers = new Headers(transformed.headers);
   headers.set("cache-control", "no-cache");
-  headers.set(
-    "x-njpbs-content-source",
-    source.kind === "cms" ? CMS_CONTENT_SOURCE : FALLBACK_CONTENT_SOURCE,
-  );
+  headers.set("x-njpbs-content-source", source.kind === "cms" ? CMS_CONTENT_SOURCE : FALLBACK_CONTENT_SOURCE);
   if (source.kind === "cms") {
     headers.set("x-njpbs-source-version", String(source.sourceVersion));
   } else {
@@ -474,17 +448,11 @@ function transformedContact(
   });
 }
 
-export function servePublicRequest(
-  request: Request,
-  deps: PublicWorkerDependencies,
-): Promise<Response> {
-  return servePublicRssRoutes(request, routed => servePublicPageRequest(routed, deps));
+export function servePublicRequest(request: Request, deps: PublicWorkerDependencies): Promise<Response> {
+  return servePublicRssRoutes(request, (routed) => servePublicPageRequest(routed, deps));
 }
 
-async function servePublicPageRequest(
-  request: Request,
-  deps: PublicWorkerDependencies,
-): Promise<Response> {
+async function servePublicPageRequest(request: Request, deps: PublicWorkerDependencies): Promise<Response> {
   const url = new URL(request.url);
   const figure = serveDataHubEmbed(request, deps.fetchAsset, deps.hubPage);
   if (figure) return figure;
@@ -492,8 +460,10 @@ async function servePublicPageRequest(
   let compiledPath = url.pathname;
   // Decode valid bytes only for this ASCII-prefix check. A literal percent or
   // malformed public escape must still reach ordinary routing and its headers.
-  for (let pass = 0; pass < 3; pass++) compiledPath = compiledPath.replace(/%([a-f0-9]{2})/gi,
-    (_match, byte) => String.fromCharCode(Number.parseInt(byte, 16)));
+  for (let pass = 0; pass < 3; pass++)
+    compiledPath = compiledPath.replace(/%([a-f0-9]{2})/gi, (_match, byte) =>
+      String.fromCharCode(Number.parseInt(byte, 16)),
+    );
   const assetPath = compiledPath.replaceAll("\\", "/").replace(/\/{2,}/g, "/");
   if (assetPath.split("/").includes("_pair-compiled") || assetPath.startsWith(SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS)) {
     return withSecurityHeaderBaseline(new Response(null, { status: 404 }));
@@ -501,14 +471,10 @@ async function servePublicPageRequest(
   const post = await deps.noBuildPosts?.fetch(request);
   if (post) return post;
   if (isContactAstroAsset(url.pathname)) {
-    return withSecurityHeaderBaseline(
-      await deps.fetchAsset(contactAstroAssetRequest(request)),
-    );
+    return withSecurityHeaderBaseline(await deps.fetchAsset(contactAstroAssetRequest(request)));
   }
   if (url.pathname === PUBLICATION_PROBE_PATH) {
-    const asset = await deps.fetchAsset(
-      request.method === "GET" ? publicationReceiptRequest(request) : request,
-    );
+    const asset = await deps.fetchAsset(request.method === "GET" ? publicationReceiptRequest(request) : request);
     return request.method === "GET"
       ? publicationProbeResponse(asset, deps.publicationOrigin ?? "njpbs-production")
       : withSecurityHeaderBaseline(asset);
@@ -516,18 +482,16 @@ async function servePublicPageRequest(
   const isContact = isContactPage(url.pathname);
   const isContactPath = isContactWorkerPath(url.pathname);
   const canTransform = request.method === "GET" && isContact;
-  let asset = await deps.fetchAsset(
-    canTransform ? unconditionalAssetRequest(request) : request,
-  );
+  let asset = await deps.fetchAsset(canTransform ? unconditionalAssetRequest(request) : request);
   if (asset.status === 404) {
-    asset = await serveSpotlightArchiveRedirect(request, asset, deps.fetchAsset,
-      async canonical => await deps.noBuildPosts?.fetch(canonical) ?? deps.fetchAsset(canonical));
+    asset = await serveSpotlightArchiveRedirect(
+      request,
+      asset,
+      deps.fetchAsset,
+      async (canonical) => (await deps.noBuildPosts?.fetch(canonical)) ?? deps.fetchAsset(canonical),
+    );
   }
-  if (
-    !canTransform ||
-    asset.status !== 200 ||
-    !asset.headers.get("content-type")?.startsWith("text/html")
-  ) {
+  if (!canTransform || asset.status !== 200 || !asset.headers.get("content-type")?.startsWith("text/html")) {
     const response = isContactPath ? withSecurityHeaderBaseline(asset) : asset;
     return isContact ? withContactReceiptCors(response) : response;
   }
@@ -537,28 +501,23 @@ async function servePublicPageRequest(
     if (projection.state === "live" && projection.page.path !== "/contact/") {
       return withContactReceiptCors(withSecurityHeaderBaseline(asset));
     }
-    const response = projection.state === "live"
-      ? transformedContact(asset, projection.page, {
-          kind: "cms",
-          sourceVersion: projection.page.sourceVersion,
-        })
-      : transformedContact(asset, committedContactPage(), { kind: "fallback" });
+    const response =
+      projection.state === "live"
+        ? transformedContact(asset, projection.page, {
+            kind: "cms",
+            sourceVersion: projection.page.sourceVersion,
+          })
+        : transformedContact(asset, committedContactPage(), { kind: "fallback" });
     return withContactReceiptCors(withSecurityHeaderBaseline(response));
   } catch {
     return withContactReceiptCors(
-      withSecurityHeaderBaseline(
-        transformedContact(asset, committedContactPage(), { kind: "fallback" }),
-      ),
+      withSecurityHeaderBaseline(transformedContact(asset, committedContactPage(), { kind: "fallback" })),
     );
   }
 }
 
 export default {
-  fetch(
-    request: Request,
-    env: PublicWorkerEnv,
-    ctx: ExecutionContext,
-  ): Promise<Response> {
+  fetch(request: Request, env: PublicWorkerEnv, ctx: ExecutionContext): Promise<Response> {
     return servePublicRequest(request, {
       fetchAsset: (assetRequest) => env.ASSETS.fetch(assetRequest),
       getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),

@@ -19,7 +19,7 @@ type HealthContext = Pick<ExecutionContext, "waitUntil">;
 type ReadDonationHealth = (ctx: HealthContext) => DonatePortalSignal | null;
 
 function donationDocumentRequest(request: Request): Request {
-  if (!DOCUMENT_VALIDATORS.some(name => request.headers.has(name))) return request;
+  if (!DOCUMENT_VALIDATORS.some((name) => request.headers.has(name))) return request;
   // A retained asset's 304 would let the browser keep the old donation state.
   const documentRequest = new Request(request);
   for (const name of DOCUMENT_VALIDATORS) documentRequest.headers.delete(name);
@@ -39,7 +39,7 @@ export function createDonationHealthReader(projectId: string): ReadDonationHealt
         redirect: "manual",
         signal: AbortSignal.timeout(2_000),
       });
-      const status = response.ok ? (await response.json() as { status?: unknown })?.status : undefined;
+      const status = response.ok ? ((await response.json()) as { status?: unknown })?.status : undefined;
       if (status === "reachable") signal = { kind: "reachable" };
       if (status === "timeout" || status === "forbidden" || status === "rateLimited" || status === "error") {
         signal = { kind: "outage", status };
@@ -50,16 +50,18 @@ export function createDonationHealthReader(projectId: string): ReadDonationHealt
     cached = { signal, observedAt: Date.now() };
   }
 
-  return ctx => {
+  return (ctx) => {
     const age = cached ? Date.now() - cached.observedAt : Infinity;
     const ttl = cached?.signal?.kind === "reachable" ? SUCCESS_MS : FAILURE_MS;
     if (age >= ttl && !pending) {
-      pending = refresh().finally(() => { pending = undefined; });
+      pending = refresh().finally(() => {
+        pending = undefined;
+      });
       ctx.waitUntil(pending);
     }
     // Refresh in the request that owns the fetch. Other requests use only its
     // completed observation, so a cold Functions instance never holds page HTML.
-    return age < MAX_OBSERVATION_AGE_MS ? cached?.signal ?? null : null;
+    return age < MAX_OBSERVATION_AGE_MS ? (cached?.signal ?? null) : null;
   };
 }
 
@@ -68,9 +70,12 @@ function isDonationForm(href: string | null): boolean {
   try {
     const url = new URL(href, "https://njpbs.org");
     const station = url.searchParams.get("station_id");
-    return ["pbs.org", "www.pbs.org"].includes(url.hostname) &&
-      ["http:", "https:"].includes(url.protocol) && /^\/donation\/?$/i.test(url.pathname) &&
-      (!station || station === DONATION_STATION);
+    return (
+      ["pbs.org", "www.pbs.org"].includes(url.hostname) &&
+      ["http:", "https:"].includes(url.protocol) &&
+      /^\/donation\/?$/i.test(url.pathname) &&
+      (!station || station === DONATION_STATION)
+    );
   } catch {
     return false;
   }
@@ -91,8 +96,8 @@ export async function serveDonationDocument(
 
 async function applyDonationFallback(response: Response, signal: DonatePortalSignal): Promise<Response> {
   const render = resolveDonateCta(signal).render;
-  if (render.mode !== "unavailable" || !response.body ||
-      !response.headers.get("content-type")?.startsWith("text/html")) return response;
+  if (render.mode !== "unavailable" || !response.body || !response.headers.get("content-type")?.startsWith("text/html"))
+    return response;
   const { notice } = render;
 
   // Rewrite the final document so generated and stored links share the same
@@ -132,10 +137,16 @@ async function applyDonationFallback(response: Response, signal: DonatePortalSig
       },
     })
     .on("main#main", {
-      element(main) { main.before(noticeHtml(), { html: true }); },
+      element(main) {
+        main.before(noticeHtml(), { html: true });
+      },
     })
     .on("body", {
-      element(body) { body.onEndTag(end => { end.before(noticeHtml(), { html: true }); }); },
+      element(body) {
+        body.onEndTag((end) => {
+          end.before(noticeHtml(), { html: true });
+        });
+      },
     })
     .transform(response);
 

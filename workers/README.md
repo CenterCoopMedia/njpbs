@@ -5,6 +5,14 @@ Their implementation and binding declarations live in `src/`. Deploy configs
 and Worker typecheck configs live beside this file. The API, publisher, preview
 renderer and crawler keep their own package directories.
 
+Run the formatter from the repository root after installing dependencies:
+
+```sh
+npx --no-install prettier --write "workers/**/*.{ts,mts}" "!workers/**/*.d.ts"
+```
+
+Firebase CI checks the same paths. The formatter skips declaration files.
+
 Run commands from the repository root:
 
 ```sh

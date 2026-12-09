@@ -49,9 +49,7 @@ export function previewObjectRequest(pathname: string): PreviewObjectRequest | n
   const pathSegments = hasTrailingSlash ? segments.slice(0, -1) : segments;
   if (pathSegments.some((segment) => !SAFE_SEGMENT.test(segment))) return null;
 
-  const relativePath = hasTrailingSlash
-    ? [...pathSegments, "index.html"].join("/")
-    : pathSegments.join("/");
+  const relativePath = hasTrailingSlash ? [...pathSegments, "index.html"].join("/") : pathSegments.join("/");
   const contentType = contentTypeFor(relativePath);
   if (!contentType) return null;
   return {
@@ -61,4 +59,3 @@ export function previewObjectRequest(pathname: string): PreviewObjectRequest | n
     contentType,
   };
 }
-

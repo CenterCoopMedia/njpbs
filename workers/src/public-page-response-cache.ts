@@ -18,31 +18,52 @@ export function pageDecisionIdentity(reply: NoBuildPageReply): string {
   return JSON.stringify(decision);
 }
 async function digest(text: string): Promise<string> {
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))),
-    byte => byte.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
 }
 export function cacheablePageRequest(request: Request, path: string): boolean {
   const url = new URL(request.url);
-  return request.method === "GET" && !url.search && !request.headers.has("authorization") &&
-    !request.headers.has("cookie") && !request.headers.has("range") && (path === "/" || /^\/[a-z0-9-]+\/$/.test(path)) &&
-    !["/schedule/", "/live/"].includes(path);
+  return (
+    request.method === "GET" &&
+    !url.search &&
+    !request.headers.has("authorization") &&
+    !request.headers.has("cookie") &&
+    !request.headers.has("range") &&
+    (path === "/" || /^\/[a-z0-9-]+\/$/.test(path)) &&
+    !["/schedule/", "/live/"].includes(path)
+  );
 }
 export function cacheablePageDecision(reply: NoBuildPageReply, now: number): boolean {
-  return ["page", "context-page"].includes(reply.kind) &&
-    !["schedule", "live"].includes(reply.receipt?.pageId ?? (reply.renderContext as { pageId?: string })?.pageId ?? "") &&
-    Number.isSafeInteger(reply.decisionCacheUntil) && reply.decisionCacheUntil! > now && reply.decisionCacheUntil! <= now + TTL_MS;
+  return (
+    ["page", "context-page"].includes(reply.kind) &&
+    !["schedule", "live"].includes(
+      reply.receipt?.pageId ?? (reply.renderContext as { pageId?: string })?.pageId ?? "",
+    ) &&
+    Number.isSafeInteger(reply.decisionCacheUntil) &&
+    reply.decisionCacheUntil! > now &&
+    reply.decisionCacheUntil! <= now + TTL_MS
+  );
 }
 
 /** Stores completed, validated HTML under the original origin lease. Home can
  * qualify a shorter witnessed lease after recheck; other hits need fresh authority. */
-export function createPublicPageResponseCache({ cache, target, rendererSha, now }: {
-  cache: Pick<Cache, "match" | "put">; target: PublicationTarget; rendererSha: string; now: () => number;
+export function createPublicPageResponseCache({
+  cache,
+  target,
+  rendererSha,
+  now,
+}: {
+  cache: Pick<Cache, "match" | "put">;
+  target: PublicationTarget;
+  rendererSha: string;
+  now: () => number;
 }) {
   // Cache API bytes survive isolate eviction in the same data center. Keep
   // their discovery key there too, rather than in an isolate-local Map. The
   // stored identity and original lease remain candidates for fresh authority.
-  const keyFor = (path: string) => new Request(`${target.origin}/__public-page-response/v3?${
-    new URLSearchParams({ renderer: rendererSha, path })}`);
+  const keyFor = (path: string) =>
+    new Request(`${target.origin}/__public-page-response/v3?${new URLSearchParams({ renderer: rendererSha, path })}`);
   const tag = publicationPostCacheTag(target, "background");
   const fenceKey = (id: string) => new Request(`${target.origin}/__public-home-response-fence/${rendererSha}/${id}`);
   async function fencePresent(id: string): Promise<boolean> {
@@ -54,21 +75,34 @@ export function createPublicPageResponseCache({ cache, target, rendererSha, now 
       const fence = { id: crypto.randomUUID(), startedAt: now() };
       // The same global tag purge used by Posts removes this witness even if
       // an older RPC or HTML write completes after the purge.
-      await cache.put(fenceKey(fence.id), new Response("1", { headers: {
-        "Cache-Tag": tag, "cache-control": "public, max-age=20",
-      } }));
+      await cache.put(
+        fenceKey(fence.id),
+        new Response("1", {
+          headers: {
+            "Cache-Tag": tag,
+            "cache-control": "public, max-age=20",
+          },
+        }),
+      );
       return fence;
     },
     async freshHome(candidate: { homeFence: string; homeFreshUntil: number; expiresAt: number }): Promise<boolean> {
-      if (!candidate.homeFence || candidate.homeFreshUntil <= now() || candidate.homeFreshUntil > now() + HOME_FRESH_MS ||
-          candidate.expiresAt <= now()) return false;
-      return await fencePresent(candidate.homeFence) && candidate.homeFreshUntil > now() && candidate.expiresAt > now();
+      if (
+        !candidate.homeFence ||
+        candidate.homeFreshUntil <= now() ||
+        candidate.homeFreshUntil > now() + HOME_FRESH_MS ||
+        candidate.expiresAt <= now()
+      )
+        return false;
+      return (
+        (await fencePresent(candidate.homeFence)) && candidate.homeFreshUntil > now() && candidate.expiresAt > now()
+      );
     },
     async qualifyHome(reply: NoBuildPageReply, fence: HomeFence): Promise<void> {
       const freshUntil = Math.min(fence.startedAt + HOME_FRESH_MS, reply.decisionCacheUntil ?? 0);
-      if (freshUntil <= now() || !await fencePresent(fence.id)) return;
+      if (freshUntil <= now() || !(await fencePresent(fence.id))) return;
       const response = await cache.match(keyFor("/"));
-      if (!response || response.headers.get(REVISION_HEADER) !== await digest(pageDecisionIdentity(reply))) return;
+      if (!response || response.headers.get(REVISION_HEADER) !== (await digest(pageDecisionIdentity(reply)))) return;
       const headers = new Headers(response.headers);
       headers.set(HOME_FENCE_HEADER, fence.id);
       headers.set(HOME_FRESH_HEADER, String(freshUntil));
@@ -81,15 +115,29 @@ export function createPublicPageResponseCache({ cache, target, rendererSha, now 
       try {
         if (target.environment !== "production") return;
         const response = await cache.match(keyFor(path));
-        if (response?.status !== 200 || !response.headers.get("content-type")?.startsWith("text/html") ||
-            !["cms-page-no-build", "cms-page-context"].includes(response.headers.get("x-njpbs-content-source") ?? "")) return;
+        if (
+          response?.status !== 200 ||
+          !response.headers.get("content-type")?.startsWith("text/html") ||
+          !["cms-page-no-build", "cms-page-context"].includes(response.headers.get("x-njpbs-content-source") ?? "")
+        )
+          return;
         const revision = response.headers.get(REVISION_HEADER) ?? "";
         const expiresAt = Number(response.headers.get(EXPIRY_HEADER));
-        if (!/^[a-f0-9]{64}$/.test(revision) || !Number.isSafeInteger(expiresAt) ||
-            expiresAt <= now() || expiresAt > now() + TTL_MS) return;
+        if (
+          !/^[a-f0-9]{64}$/.test(revision) ||
+          !Number.isSafeInteger(expiresAt) ||
+          expiresAt <= now() ||
+          expiresAt > now() + TTL_MS
+        )
+          return;
         const body = await response.text();
-        if (new TextEncoder().encode(body).length > MAX_BYTES || !/^\s*<!doctype html>/i.test(body) || !/<\/html>/i.test(body) ||
-            await digest(body) !== response.headers.get("x-njpbs-html-sha256")) return;
+        if (
+          new TextEncoder().encode(body).length > MAX_BYTES ||
+          !/^\s*<!doctype html>/i.test(body) ||
+          !/<\/html>/i.test(body) ||
+          (await digest(body)) !== response.headers.get("x-njpbs-html-sha256")
+        )
+          return;
         const headers = new Headers(response.headers);
         const homeFence = headers.get(HOME_FENCE_HEADER) ?? "";
         const homeFreshUntil = Number(headers.get(HOME_FRESH_HEADER));
@@ -100,18 +148,30 @@ export function createPublicPageResponseCache({ cache, target, rendererSha, now 
         headers.delete("Cache-Tag");
         headers.set("cache-control", "no-store");
         headers.set("x-njpbs-page-cache", "hit");
-        return { revision, expiresAt, homeFence, homeFreshUntil,
-          response: new Response(body, { status: 200, headers }) };
-      } catch { return; }
+        return {
+          revision,
+          expiresAt,
+          homeFence,
+          homeFreshUntil,
+          response: new Response(body, { status: 200, headers }),
+        };
+      } catch {
+        return;
+      }
     },
     async matches(candidate: { revision: string; expiresAt: number }, reply: NoBuildPageReply) {
       if (candidate.expiresAt <= now() || !cacheablePageDecision(reply, now())) return false;
-      const same = candidate.revision === await digest(pageDecisionIdentity(reply));
+      const same = candidate.revision === (await digest(pageDecisionIdentity(reply)));
       return same && candidate.expiresAt > now() && cacheablePageDecision(reply, now());
     },
     async store(path: string, reply: NoBuildPageReply, response: Response): Promise<Response> {
-      if (target.environment !== "production" || !cacheablePageDecision(reply, now()) || response.status !== 200 ||
-          !response.headers.get("content-type")?.startsWith("text/html")) return response;
+      if (
+        target.environment !== "production" ||
+        !cacheablePageDecision(reply, now()) ||
+        response.status !== 200 ||
+        !response.headers.get("content-type")?.startsWith("text/html")
+      )
+        return response;
       const headers = new Headers(response.headers);
       headers.set("x-njpbs-page-cache", "miss");
       const result = new Response(response.body, { status: response.status, headers });
@@ -126,7 +186,9 @@ export function createPublicPageResponseCache({ cache, target, rendererSha, now 
         cacheHeaders.set(EXPIRY_HEADER, String(reply.decisionCacheUntil));
         cacheHeaders.set("cache-control", "public, max-age=60");
         await cache.put(keyFor(path), new Response(stored.body, { headers: cacheHeaders }));
-      } catch { /* A failed cache write cannot change a validated public reply. */ }
+      } catch {
+        /* A failed cache write cannot change a validated public reply. */
+      }
       return result;
     },
   };

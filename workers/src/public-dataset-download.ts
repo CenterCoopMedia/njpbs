@@ -3,7 +3,11 @@
  * malformed paths and cache hits must remain local. Requiring the caller's admission here keeps every reader fail-closed.
  */
 import {
-  datasetDownloadCsv, datasetDownloadJson, isDatasetDownloadPath, parseDatasetDownloadUrl, type DatasetDownloadReply,
+  datasetDownloadCsv,
+  datasetDownloadJson,
+  isDatasetDownloadPath,
+  parseDatasetDownloadUrl,
+  type DatasetDownloadReply,
 } from "../../packages/content-core/src/dataset-downloads";
 import type { DatasetDownloadRequest } from "../../packages/content-core/src/datasets";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
@@ -23,7 +27,13 @@ export const DATASET_DOWNLOAD_CURRENT = "public, max-age=60";
  * cache miss is admitted before it can read the approved projection through the CMS API; malformed paths and cache hits
  * do not spend admission or CMS capacity. The answer, including a 404 or 410, is cached after an admitted read.
  */
-export function createDatasetDownloadReader({ origin, cache, admit, read, waitUntil }: {
+export function createDatasetDownloadReader({
+  origin,
+  cache,
+  admit,
+  read,
+  waitUntil,
+}: {
   origin: string;
   cache: Pick<Cache, "match" | "put">;
   admit(request: Request): Promise<void>;
@@ -37,9 +47,10 @@ export function createDatasetDownloadReader({ origin, cache, admit, read, waitUn
     if (!["GET", "HEAD"].includes(request.method)) {
       return new Response(null, { status: 405, headers: { ...base, Allow: "GET, HEAD", "Cache-Control": "no-store" } });
     }
-    const head = (response: Response) => request.method === "HEAD" ? new Response(null, response) : response;
+    const head = (response: Response) => (request.method === "HEAD" ? new Response(null, response) : response);
     const wanted = parseDatasetDownloadUrl(url);
-    if (!wanted) return head(new Response(null, { status: 404, headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT } }));
+    if (!wanted)
+      return head(new Response(null, { status: 404, headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT } }));
     const key = new Request(`${origin}/__dataset-download/v1${url.pathname}${url.search}`);
     const cached = await cache.match(key).catch(() => undefined);
     if (cached) return head(cached);
@@ -54,19 +65,33 @@ export function createDatasetDownloadReader({ origin, cache, admit, read, waitUn
     try {
       reply = await read(wanted);
     } catch {
-      return withUnavailableReason(new Response(null, { status: 503, headers: { ...base, "Cache-Control": "no-store" } }), "dataset-download-failed");
+      return withUnavailableReason(
+        new Response(null, { status: 503, headers: { ...base, "Cache-Control": "no-store" } }),
+        "dataset-download-failed",
+      );
     }
     const control = wanted.revision === null ? DATASET_DOWNLOAD_CURRENT : DATASET_DOWNLOAD_IMMUTABLE;
     let response: Response;
     if (reply.kind === "download") {
       const { projection } = reply;
       const name = `${projection.datasetId}-${projection.releaseId}-revision-${projection.revision}.${wanted.format}`;
-      response = new Response(wanted.format === "json" ? datasetDownloadJson(projection) : datasetDownloadCsv(projection), { headers: { ...base,
-        "Content-Type": wanted.format === "json" ? "application/json; charset=utf-8" : "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": control } });
+      response = new Response(
+        wanted.format === "json" ? datasetDownloadJson(projection) : datasetDownloadCsv(projection),
+        {
+          headers: {
+            ...base,
+            "Content-Type": wanted.format === "json" ? "application/json; charset=utf-8" : "text/csv; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${name}"`,
+            "Cache-Control": control,
+          },
+        },
+      );
     } else {
       // A missing or withdrawn file can appear or return with the next approval, so it is never immutable.
-      response = new Response(null, { status: reply.kind === "gone" ? 410 : 404, headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT } });
+      response = new Response(null, {
+        status: reply.kind === "gone" ? 410 : 404,
+        headers: { ...base, "Cache-Control": DATASET_DOWNLOAD_CURRENT },
+      });
     }
     waitUntil(cache.put(key, response.clone()).catch(() => undefined));
     return head(response);

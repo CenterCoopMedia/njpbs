@@ -6,7 +6,8 @@ export const rollbackCacheControl = "no-cache, no-store";
 export function rollbackRead(url: URL, method: string): "code" | "schedule" | "edge" | null {
   if (method === "HEAD" && url.pathname === "/_publication.json" && url.search === "?cms-context=code") return "code";
   if (url.search) return null;
-  if (method === "GET" && ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"].includes(url.pathname)) return "schedule";
+  if (method === "GET" && ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"].includes(url.pathname))
+    return "schedule";
   if (method === "HEAD" && ["/", "/schedule/"].includes(url.pathname)) return "edge";
   return null;
 }

@@ -9,17 +9,24 @@ import type { WithdrawnSlugs } from "./durable-post-withdrawals";
 type Format = { address: RegExp; entries: RegExp[] };
 const ADDRESS = String.raw`((?:https://[^/"<]+)?/[^"<?#\s]+)`;
 /** A card links to its own Post by path. A custom link is always a full address. */
-const HTML: Format = { address: /href="(\/[^"?#\s]+)/g,
-  entries: [/<li(?: [^>]*)?>\s*<article[\s\S]*?<\/article>\s*<\/li>|<article class="featured-post"[\s\S]*?<\/article>/g] };
+const HTML: Format = {
+  address: /href="(\/[^"?#\s]+)/g,
+  entries: [
+    /<li(?: [^>]*)?>\s*<article[\s\S]*?<\/article>\s*<\/li>|<article class="featured-post"[\s\S]*?<\/article>/g,
+  ],
+};
 const FEED: Format = { address: new RegExp(`<link>${ADDRESS}`, "g"), entries: [/<item>[\s\S]*?<\/item>/g] };
-const SITEMAP: Format = { address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g"),
-  entries: [/<xhtml:link [^>]*>/g, /<url>[\s\S]*?<\/url>/g] };
+const SITEMAP: Format = {
+  address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g"),
+  entries: [/<xhtml:link [^>]*>/g, /<url>[\s\S]*?<\/url>/g],
+};
 /** The content API, the meaning index and Pagefind fragments. */
 const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
 /** A single HTML page, such as a Program: it lists no entries, so it can only prove that it names no withdrawal. */
 const PAGE: Format = { address: new RegExp(`(?:href="|"url":\\s*")${ADDRESS}`, "g"), entries: [] };
 
-const POST_BROWSE = /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
+const POST_BROWSE =
+  /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
 const POST_GUID = /^urn:njpbs:content:post:([A-Za-z0-9_-]{1,128})$/;
 const RSS_GUID = /<guid(?: [^>]*)?>([^<]+)<\/guid>/;
 const NON_POST_GUID = /^urn:njpbs:(?:content:program|video):.+$/;
@@ -38,26 +45,39 @@ function localPostSlug(address: string): string | undefined {
 }
 /** A build writes the public address in each environment, so development copies have it too. */
 function namedSlugs(text: string, { address }: Format): string[] {
-  return [...text.matchAll(address)].flatMap(match => localPostSlug(match[1]) ?? []);
+  return [...text.matchAll(address)].flatMap((match) => localPostSlug(match[1]) ?? []);
 }
 function namesPage(text: string, { address }: Format, pages: ReadonlySet<string>): boolean {
-  return pages.size > 0 && [...text.matchAll(address)].some(match => {
-    const path = localPath(match[1]).replace(/\/index\.html$/, "/");
-    return pages.has(path) || pages.has(`${path}/`);
-  });
+  return (
+    pages.size > 0 &&
+    [...text.matchAll(address)].some((match) => {
+      const path = localPath(match[1]).replace(/\/index\.html$/, "/");
+      return pages.has(path) || pages.has(`${path}/`);
+    })
+  );
 }
 /** Drops each item of a top-level JSON list that belongs to a withdrawal. */
 function withoutJsonEntries(text: string, withdrawn: (item: unknown) => boolean): string | null {
   let value: unknown;
-  try { value = JSON.parse(text); } catch { return null; }
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return JSON.stringify(Object.fromEntries(Object.entries(value).map(([key, field]) =>
-    [key, Array.isArray(field) ? field.filter(item => !withdrawn(item)) : field])));
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(value).map(([key, field]) => [
+        key,
+        Array.isArray(field) ? field.filter((item) => !withdrawn(item)) : field,
+      ]),
+    ),
+  );
 }
 function feedItemId(entry: unknown): string {
   const item = entry && typeof entry === "object" && "item" in entry ? entry.item : entry;
   const id = item && typeof item === "object" && "id" in item ? item.id : undefined;
-  return typeof id === "string" ? POST_GUID.exec(id)?.[1] ?? "" : "";
+  return typeof id === "string" ? (POST_GUID.exec(id)?.[1] ?? "") : "";
 }
 
 function contentFeedPath(path: string): boolean {
@@ -68,7 +88,7 @@ function contentFeedPostIds(path: string, text: string): string[] | null {
   type Entry = Pick<PublicFeedItem, "type" | "id">;
   const feed = JSON.parse(text) as { items?: Entry[]; entries?: { item: Entry }[]; pages?: unknown[] };
   if (path === "/api/v1/content.json") return Array.isArray(feed.pages) ? [] : null;
-  const items = path === "/feeds/_catalog.json" ? feed.entries?.map(entry => entry.item) : feed.items;
+  const items = path === "/feeds/_catalog.json" ? feed.entries?.map((entry) => entry.item) : feed.items;
   if (!Array.isArray(items)) return null;
   const ids = [];
   for (const item of items) {
@@ -81,16 +101,24 @@ function contentFeedPostIds(path: string, text: string): string[] | null {
 }
 
 function ownerAbsent(slug: string, readAbsence?: ReadAbsence): Promise<boolean> {
-  return readAbsence ? Promise.resolve().then(() => readAbsence(postPublicPath(slug))).catch(() => true) : Promise.resolve(true);
+  return readAbsence
+    ? Promise.resolve()
+        .then(() => readAbsence(postPublicPath(slug)))
+        .catch(() => true)
+    : Promise.resolve(true);
 }
 
-async function currentlyWithdrawnIds(ids: string[], catalog: WithdrawnSlugs, readAbsence?: ReadAbsence): Promise<Set<string>> {
-  const candidates = [...new Set(ids)].flatMap(id => {
+async function currentlyWithdrawnIds(
+  ids: string[],
+  catalog: WithdrawnSlugs,
+  readAbsence?: ReadAbsence,
+): Promise<Set<string>> {
+  const candidates = [...new Set(ids)].flatMap((id) => {
     const slug = catalog.postSlugsById.get(id);
     return slug ? [{ id, slug }] : [];
   });
   const absent = await Promise.all(candidates.map(({ slug }) => ownerAbsent(slug, readAbsence)));
-  return new Set(candidates.flatMap(({ id }, index) => absent[index] ? [id] : []));
+  return new Set(candidates.flatMap(({ id }, index) => (absent[index] ? [id] : [])));
 }
 
 async function filterRss(text: string, catalog: WithdrawnSlugs, readAbsence?: ReadAbsence): Promise<string | null> {
@@ -105,14 +133,14 @@ async function filterRss(text: string, catalog: WithdrawnSlugs, readAbsence?: Re
     ids.push(id);
   }
   const withdrawn = await currentlyWithdrawnIds(ids, catalog, readAbsence);
-  return text.replace(items, item => withdrawn.has(POST_GUID.exec(guid(item))?.[1] ?? "") ? "" : item);
+  return text.replace(items, (item) => (withdrawn.has(POST_GUID.exec(guid(item))?.[1] ?? "") ? "" : item));
 }
 
 async function textOf(bytes: ArrayBuffer): Promise<string> {
   const [first, second] = new Uint8Array(bytes);
   // Pagefind fragments are gzip files.
-  const body = first === 0x1f && second === 0x8b
-    ? new Response(bytes).body!.pipeThrough(new DecompressionStream("gzip")) : bytes;
+  const body =
+    first === 0x1f && second === 0x8b ? new Response(bytes).body!.pipeThrough(new DecompressionStream("gzip")) : bytes;
   return new Response(body).text();
 }
 
@@ -121,8 +149,12 @@ function normalizedPath(value: unknown): string | null {
   return value.split(/[?#]/, 1)[0].replace(/(?:\/index\.html|\/)$/, "") + "/";
 }
 
-async function withoutWithdrawnMeaningPassages(text: string, catalog: WithdrawnSlugs, pages: readonly string[],
-  readAbsence?: ReadAbsence): Promise<string | null> {
+async function withoutWithdrawnMeaningPassages(
+  text: string,
+  catalog: WithdrawnSlugs,
+  pages: readonly string[],
+  readAbsence?: ReadAbsence,
+): Promise<string | null> {
   const index = JSON.parse(text);
   if (index?.version !== 1 || index.withdrawalSources !== 1 || !Array.isArray(index.passages)) return null;
   const passages = index.passages as ({ sourcePath?: string; url?: string } | null)[];
@@ -137,12 +169,14 @@ async function withoutWithdrawnMeaningPassages(text: string, catalog: WithdrawnS
     }
   }
   const withdrawn = new Set(pages.map(normalizedPath));
-  await Promise.all([...candidates].map(async slug => {
-    if (await ownerAbsent(slug, readAbsence)) withdrawn.add(postPublicPath(slug));
-  }));
+  await Promise.all(
+    [...candidates].map(async (slug) => {
+      if (await ownerAbsent(slug, readAbsence)) withdrawn.add(postPublicPath(slug));
+    }),
+  );
   // Omit unproven passages, including Home and listing excerpts whose
   // containing URL gives no proof about the source of their text.
-  index.passages = passages.filter(passage => {
+  index.passages = passages.filter((passage) => {
     const source = normalizedPath(passage?.sourcePath);
     const url = normalizedPath(passage?.url);
     return source && url && !withdrawn.has(source) && !withdrawn.has(url);
@@ -159,14 +193,22 @@ function withFilteredBody(response: Response, body: string): Response {
 /** A list copy without its withdrawn Posts and Pages. Null when the catalog cannot
  * prove coverage or a withdrawal cannot be removed from this format. A current
  * owner can show that a Post was republished after the catalog entry. */
-export async function withoutWithdrawnPosts(path: string, response: Response,
-  readWithdrawnSlugs: () => Promise<WithdrawnSlugs>, readAbsence?: ReadAbsence, requiredRevision = 0,
-  withdrawnPages: readonly string[] = []): Promise<Response | null> {
+export async function withoutWithdrawnPosts(
+  path: string,
+  response: Response,
+  readWithdrawnSlugs: () => Promise<WithdrawnSlugs>,
+  readAbsence?: ReadAbsence,
+  requiredRevision = 0,
+  withdrawnPages: readonly string[] = [],
+): Promise<Response | null> {
   if (response.status !== 200 || !response.body) return response;
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
-  if (path === "/search/meaning-index.json" && (requiredRevision > 0 || catalog.slugs.size > 0 || withdrawnPages.length > 0)) {
+  if (
+    path === "/search/meaning-index.json" &&
+    (requiredRevision > 0 || catalog.slugs.size > 0 || withdrawnPages.length > 0)
+  ) {
     const filtered = await withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages, readAbsence);
     if (filtered !== null) return withFilteredBody(response, filtered);
     if (requiredRevision > 0 || withdrawnPages.length > 0) return null;
@@ -183,7 +225,7 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
       const ids = contentFeedPostIds(path, text);
       if (!ids) return null;
       const withdrawn = await currentlyWithdrawnIds(ids, catalog, readAbsence);
-      const filtered = withdrawn.size ? withoutJsonEntries(text, entry => withdrawn.has(feedItemId(entry))) : text;
+      const filtered = withdrawn.size ? withoutJsonEntries(text, (entry) => withdrawn.has(feedItemId(entry))) : text;
       if (filtered === null) return null;
       identifiedText = filtered;
     }
@@ -192,23 +234,33 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (requiredRevision && format === HTML) identifiedText = text.replace(POST_BROWSE, "");
   // Some generated entries use a custom destination instead of their Post
   // address. A slug catalog cannot prove that such an entry survived a withdrawal.
-  if (requiredRevision && format === HTML && format.entries.some(pattern =>
-    [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length))) return null;
+  if (
+    requiredRevision &&
+    format === HTML &&
+    format.entries.some((pattern) =>
+      [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length),
+    )
+  )
+    return null;
   const identities = useIds ? [] : namedSlugs(identifiedText, format);
-  const named = [...new Set(identities)].filter(slug => catalog.slugs.has(slug));
-  const absent = await Promise.all(named.map(slug => ownerAbsent(slug, readAbsence)));
+  const named = [...new Set(identities)].filter((slug) => catalog.slugs.has(slug));
+  const absent = await Promise.all(named.map((slug) => ownerAbsent(slug, readAbsence)));
   const withdrawn = new Set(named.filter((_, index) => absent[index]));
   const pages = new Set(withdrawnPages);
-  const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug)) || namesPage(part, format, pages);
+  const names = (part: string) =>
+    namedSlugs(part, format).some((slug) => withdrawn.has(slug)) || namesPage(part, format, pages);
   if (identifiedText === text && !names(text)) return new Response(bytes, response);
   // A search passage or fragment can hold another item's text under its own
   // address, so a JSON copy that names a withdrawal is never served.
   if (format === JSON_LIST && names(identifiedText)) {
     if (!contentFeedPath(path)) return null;
-    const filtered = withoutJsonEntries(identifiedText, item => names(JSON.stringify(item)));
+    const filtered = withoutJsonEntries(identifiedText, (item) => names(JSON.stringify(item)));
     return filtered === null || names(filtered) ? null : withFilteredBody(response, filtered);
   }
-  const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
+  const rest = format.entries.reduce(
+    (current, entry) => current.replace(entry, (item) => (names(item) ? "" : item)),
+    identifiedText,
+  );
   if (names(rest)) return null;
   return withFilteredBody(response, rest);
 }

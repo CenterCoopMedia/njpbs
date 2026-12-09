@@ -12,7 +12,9 @@ export function accessTeamKeys(origin: string | undefined, timeoutDuration: numb
   let keys = keySets.get(cacheKey);
   if (!keys) {
     keys = createRemoteJWKSet(new URL("/cdn-cgi/access/certs", url), {
-      cacheMaxAge: 5 * 60_000, cooldownDuration: 30_000, timeoutDuration,
+      cacheMaxAge: 5 * 60_000,
+      cooldownDuration: 30_000,
+      timeoutDuration,
     });
     keySets.set(cacheKey, keys);
   }

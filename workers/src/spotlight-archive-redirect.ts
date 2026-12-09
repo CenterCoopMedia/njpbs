@@ -1,14 +1,21 @@
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { withUnavailableReason } from "./public-unavailable-reason";
-import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS, spotlightArchivePath, spotlightArchiveRedirectShard } from "../../packages/content-core/src/spotlight-archive-paths";
+import {
+  SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS,
+  spotlightArchivePath,
+  spotlightArchiveRedirectShard,
+} from "../../packages/content-core/src/spotlight-archive-paths";
 
 export function spotlightArchiveRedirectAssetPath(path: string): string {
   return `${SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS}${spotlightArchiveRedirectShard(path)}.json`;
 }
 
-export async function serveSpotlightArchiveRedirect(request: Request, original: Response,
-  fetchAsset: (request: Request) => Promise<Response>, readCanonical: (request: Request) => Promise<Response>,
+export async function serveSpotlightArchiveRedirect(
+  request: Request,
+  original: Response,
+  fetchAsset: (request: Request) => Promise<Response>,
+  readCanonical: (request: Request) => Promise<Response>,
 ): Promise<Response> {
   if (original.status !== 404 || !["GET", "HEAD"].includes(request.method)) return original;
   const url = new URL(request.url);
@@ -22,7 +29,7 @@ export async function serveSpotlightArchiveRedirect(request: Request, original: 
       void shard.body?.cancel().catch(() => {});
       return original;
     }
-    const redirects = await shard.json() as Record<string, unknown> | null;
+    const redirects = (await shard.json()) as Record<string, unknown> | null;
     const target = redirects && Object.hasOwn(redirects, path) ? redirects[path] : null;
     if (typeof target !== "string" || !postSlugForPath(target)) return original;
     location = target;
@@ -31,7 +38,8 @@ export async function serveSpotlightArchiveRedirect(request: Request, original: 
   }
 
   const headers = new Headers({ ...SECURITY_HEADER_BASELINE, "cache-control": "no-store" });
-  const probe = (path: string) => readCanonical(new Request(new URL(path, url.origin), { method: "HEAD", redirect: "manual" }));
+  const probe = (path: string) =>
+    readCanonical(new Request(new URL(path, url.origin), { method: "HEAD", redirect: "manual" }));
   try {
     // Confirm the canonical route is live in the same serving path a reader will use.
     let canonical = await probe(location);

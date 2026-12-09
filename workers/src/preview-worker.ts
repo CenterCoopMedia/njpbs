@@ -6,11 +6,9 @@ export const PREVIEW_ARTIFACT_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const PREVIEW_SECURITY_HEADERS = Object.freeze({
   "cache-control": "private, no-store, max-age=0",
-  "content-security-policy-report-only":
-    `default-src 'self'; script-src 'self' https://jaws-prod.cdn.pbs.org https://public.flourish.studio https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://public.flourish.studio https://image.pbs.org https://media.njpbs.org https://njpbs.org; media-src 'self' https://media.njpbs.org; font-src 'self' https://media.njpbs.org; frame-src https://flo.uri.sh https://interactives.apelections.org https://player.pbs.org https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://report.njpbs.org https://intake.njpbs.org ${SHARE_UPLOAD_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`,
+  "content-security-policy-report-only": `default-src 'self'; script-src 'self' https://jaws-prod.cdn.pbs.org https://public.flourish.studio https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://public.flourish.studio https://image.pbs.org https://media.njpbs.org https://njpbs.org; media-src 'self' https://media.njpbs.org; font-src 'self' https://media.njpbs.org; frame-src https://flo.uri.sh https://interactives.apelections.org https://player.pbs.org https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://www.tiktok.com https://www.instagram.com https://www.facebook.com https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://report.njpbs.org https://intake.njpbs.org ${SHARE_UPLOAD_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`,
   "cross-origin-resource-policy": "same-origin",
-  "permissions-policy":
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "referrer-policy": "no-referrer",
   "strict-transport-security": "max-age=31536000",
   "x-content-type-options": "nosniff",
@@ -18,13 +16,9 @@ export const PREVIEW_SECURITY_HEADERS = Object.freeze({
   "x-robots-tag": "noindex, nofollow, noarchive",
 });
 
-export type PreviewArtifactMetadata = Pick<
-  R2Object,
-  "httpEtag" | "customMetadata" | "uploaded"
->;
+export type PreviewArtifactMetadata = Pick<R2Object, "httpEtag" | "customMetadata" | "uploaded">;
 
-export type PreviewArtifactBody = PreviewArtifactMetadata &
-  Pick<R2ObjectBody, "body">;
+export type PreviewArtifactBody = PreviewArtifactMetadata & Pick<R2ObjectBody, "body">;
 
 export interface PreviewBucketReader {
   get(key: string): Promise<PreviewArtifactBody | null>;
@@ -70,10 +64,7 @@ function artifactState(
   now: number,
 ): "active" | "expired" | "invalid" {
   const metadata = object.customMetadata;
-  if (
-    metadata?.schema !== PREVIEW_SCHEMA ||
-    metadata.queueid !== queueId
-  ) {
+  if (metadata?.schema !== PREVIEW_SCHEMA || metadata.queueid !== queueId) {
     return "invalid";
   }
   const expiresAt = validExpiry(metadata.expiresatms);
@@ -83,11 +74,7 @@ function artifactState(
   return Math.min(expiresAt, uploadedAt + PREVIEW_ARTIFACT_TTL_MS) <= now ? "expired" : "active";
 }
 
-function artifactResponse(
-  object: PreviewArtifactMetadata,
-  contentType: string,
-  body: ReadableStream | null,
-): Response {
+function artifactResponse(object: PreviewArtifactMetadata, contentType: string, body: ReadableStream | null): Response {
   const headers = privateHeaders({
     "content-type": contentType,
     etag: object.httpEtag,
@@ -95,11 +82,7 @@ function artifactResponse(
   return new Response(body, { status: 200, headers });
 }
 
-function rejectedArtifactResponse(
-  object: PreviewArtifactMetadata,
-  queueId: string,
-  now: number,
-): Response | null {
+function rejectedArtifactResponse(object: PreviewArtifactMetadata, queueId: string, now: number): Response | null {
   const state = artifactState(object, queueId, now);
   if (state === "invalid") return privateText("Preview not found", 404);
   return state === "expired" ? privateText("Preview expired", 410) : null;
@@ -122,23 +105,13 @@ export async function servePreviewRequest(
   if (request.method === "HEAD") {
     const object = await dependencies.bucket.head(target.key);
     if (!object) return withoutBody(privateText("Preview not found", 404));
-    const rejection = rejectedArtifactResponse(
-      object,
-      target.queueId,
-      dependencies.now(),
-    );
-    return rejection
-      ? withoutBody(rejection)
-      : artifactResponse(object, target.contentType, null);
+    const rejection = rejectedArtifactResponse(object, target.queueId, dependencies.now());
+    return rejection ? withoutBody(rejection) : artifactResponse(object, target.contentType, null);
   }
 
   const object = await dependencies.bucket.get(target.key);
   if (!object) return privateText("Preview not found", 404);
-  const rejection = rejectedArtifactResponse(
-    object,
-    target.queueId,
-    dependencies.now(),
-  );
+  const rejection = rejectedArtifactResponse(object, target.queueId, dependencies.now());
   if (rejection) {
     await object.body.cancel();
     return rejection;
@@ -154,10 +127,12 @@ export async function servePreviewWorkerRequest(
   try {
     return await servePreviewRequest(request, dependencies);
   } catch (error) {
-    logError(JSON.stringify({
-      message: "CMS preview object lookup failed",
-      error: error instanceof Error ? error.message : String(error),
-    }));
+    logError(
+      JSON.stringify({
+        message: "CMS preview object lookup failed",
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
     return privateText("Preview unavailable", 503);
   }
 }

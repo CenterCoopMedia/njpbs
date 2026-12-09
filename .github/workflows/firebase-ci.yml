@@ -106,7 +106,9 @@ jobs:
           npm run cms-api:test
           npx --no-install wrangler deploy --cwd cms-api --dry-run
       - name: Public Worker tests
-        run: npm run test:public-worker
+        run: |
+          npx --no-install prettier --check "workers/**/*.{ts,mts}" "!workers/**/*.d.ts"
+          npm run test:public-worker
       - name: Private preview Worker checks
         run: |
           npm run check:preview-worker

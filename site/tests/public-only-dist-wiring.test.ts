@@ -195,8 +195,10 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ]) {
       expect(classifyPath(path)?.firebase, path).toBe(true);
     }
-    expect(firebaseCi).toContain("- name: Public Worker tests");
-    expect(firebaseCi).toContain("run: npm run test:public-worker");
+    const step = parse(firebaseCi).jobs.firebase.steps.find(
+      (candidate: { name?: string }) => candidate.name === "Public Worker tests",
+    );
+    expect(step?.run?.split("\n").map((command: string) => command.trim())).toContain("npm run test:public-worker");
   });
 
   it("runs the private preview Worker checks in Firebase CI", () => {
