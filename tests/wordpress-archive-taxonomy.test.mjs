@@ -50,6 +50,16 @@ test("gives each story its mapped terms in source order without repeats", () => 
   assert.deepEqual(terms(stories[1]), { categories: [], tags: ["NJ governor's race", "Las Vegas", "Newark"] });
 });
 
+test("drops every spelling of the default category, whichever one leads", () => {
+  const map = mapArchiveTaxonomy([
+    story(["category", "uncategorized-2", "uncategorized"]),
+    story(["category", "uncategorized-2", "uncategorized"], ["category", "uncategorized", "Uncategorized"]),
+  ]);
+  assert.deepEqual(map.categories.map(row => [row.slug, row.boardwalk, row.action]),
+    [["uncategorized-2", null, "drop"], ["uncategorized", null, "drop"]]);
+  assert.deepEqual(storyTermMapper(map)(story(["category", "uncategorized", "Uncategorized"])), { categories: [], tags: [] });
+});
+
 test("reports taxonomies the mapping does not know", () => {
   const map = mapArchiveTaxonomy([story(["district", "d-1", "District 1"], ["district", "d-2", "District 2"],
     ["constructor", "c-1", "Inherited name"])]);

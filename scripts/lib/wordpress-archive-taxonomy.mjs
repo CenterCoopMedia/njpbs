@@ -17,7 +17,8 @@ const textOf = node => node.nodeName === "#text" ? node.value : (node.childNodes
 // Bylines (author) are mapped by the post importer. Post formats are WordPress layout
 // flags (for example "Full Width"), not topics.
 const DROPPED_TAXONOMIES = new Set(["author", "post_format"]);
-const DROPPED_CATEGORY_SLUGS = new Set(["uncategorized"]);
+// Keys, not slugs, so every spelling of the WordPress default category drops together.
+const DROPPED_CATEGORY_KEYS = new Set(["uncategorized"]);
 
 /** The reader-facing label: decoded entities, no control characters, single spaces. */
 export function termLabel(label) {
@@ -44,7 +45,7 @@ function njpbsSpellings(counts = {}) {
   return spellings;
 }
 
-function mapKind(terms, njpbs, dropSlugs = new Set()) {
+function mapKind(terms, njpbs, dropKeys = new Set()) {
   const groups = new Map();
   for (const term of terms.values()) {
     const key = termKey(term.label);
@@ -59,7 +60,7 @@ function mapKind(terms, njpbs, dropSlugs = new Set()) {
     const boardwalk = termLabel(lead.label);
     for (const term of group) {
       const row = { slug: term.slug, label: term.label, posts: term.posts, boardwalk, action: "keep" };
-      if (!key || dropSlugs.has(term.slug)) Object.assign(row, { boardwalk: null, action: "drop" });
+      if (!key || dropKeys.has(key)) Object.assign(row, { boardwalk: null, action: "drop" });
       else if (term !== lead) Object.assign(row, { action: "merge", mergeTarget: lead.slug });
       if (shared) row.njpbs = shared;
       rows.push(row);
@@ -92,7 +93,7 @@ export function mapArchiveTaxonomy(rows, { njpbs = {} } = {}) {
       terms.set(slug, term);
     }
   }
-  const categories = mapKind(found.get("category"), njpbsSpellings(njpbs.categories), DROPPED_CATEGORY_SLUGS);
+  const categories = mapKind(found.get("category"), njpbsSpellings(njpbs.categories), DROPPED_CATEGORY_KEYS);
   const tags = mapKind(found.get("post_tag"), njpbsSpellings(njpbs.tags));
   const count = (list, test) => list.filter(test).length;
   const summary = Object.fromEntries(Object.entries({ categories, tags }).map(([kind, list]) => [kind, {
