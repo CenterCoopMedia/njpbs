@@ -213,6 +213,42 @@ describe("approved November and December lineups", () => {
     }
   });
 
+  it("shows Think Tank #828 without the feed's old episode details on December 26 and 27", () => {
+    const description = "Steve Adubato holds four-person round table discussions that explore issues facing society.";
+    const slots = [["2026-12-26", "05:30"], ["2026-12-26", "08:30"],
+      ["2026-12-27", "05:30"], ["2026-12-27", "08:30"], ["2026-12-27", "11:30"]];
+    const feedDay = (date: string, times: readonly string[]) => ({
+      date, callsign: "wnjt", kind: "broadcast" as const, feedCid: "4211290e-ce30-49e5-9be1-2c412c5b3278",
+      timeZone: "America/New_York" as const, entries: times.map((time) => ({
+        title: "Think Tank With Steve Adubato", description, episodeTitle: "Episode 826",
+        episodeDescription: "The replaced episode.", seasonNumber: null, episodeNumber: 826,
+        nolaRoot: null, programId: 25242, programExternalId: "SH032014760000", cid: `feed-${date}-${time}`,
+        startsAt: `${date}T${time}:00-05:00`, endsAt: `${date}T${String(Number(time.slice(0, 2)) + 1).padStart(2, "0")}:00:00-05:00`,
+        isKids: false, feedKind: "broadcast" as const,
+      })),
+    });
+    const output = applyScheduleCorrections({ ...windowAt("2026-12-26"), days: { kids: [], broadcast: [
+      feedDay("2026-12-20", ["05:30"]),
+      feedDay("2026-12-26", ["05:30", "08:30"]),
+      feedDay("2026-12-27", ["05:30", "08:30", "11:30"]),
+    ] } });
+    for (const [date, time] of slots) {
+      expect(december.days.find((day) => day.date === date)?.entries
+        .find((entry) => entry.startTime === time), `${date} ${time}`)
+        .toMatchObject({ title: "Think Tank With Steve Adubato", episodeCode: "828" });
+      const day = output.days.broadcast.find((item) => item.date === date)!;
+      const airing = day.entries.find((entry) => entry.startsAt === `${date}T${time}:00-05:00`)!;
+      expect(day.sourceRevision).toBe("2026-12-09");
+      expect(airing).toMatchObject({ title: "Think Tank With Steve Adubato", description,
+        programId: 25242, episodeNumber: null, cid: null });
+      expect(airing).not.toHaveProperty("episodeTitle");
+      expect(airing).not.toHaveProperty("episodeDescription");
+    }
+    expect(output.days.broadcast.find((day) => day.date === "2026-12-20")!.entries
+      .find((entry) => entry.startsAt === "2026-12-20T05:30:00-05:00"))
+      .toMatchObject({ episodeTitle: "Episode 826", episodeNumber: 826 });
+  });
+
   it.each(["2026-11-15", "2026-12-18"])("keeps the workbook lineup in a later bake for %s", async (date) => {
     const rawFeed = `cb(${JSON.stringify({ headends: [{ name: "Broadcast", feeds: [{
       cid: "4211290e-ce30-49e5-9be1-2c412c5b3278", listings: [{

@@ -13,6 +13,10 @@
     "revision": "2026-11-20",
     "sheet": "Sheet1"
   },
+  "stationEpisodeChange": {
+    "source": "NJ PBS December schedule change: Think Tank With Steve Adubato #828 replaces #826",
+    "revision": "2026-12-09"
+  },
   "verifiedPbsBoundaries": {},
   "programmingChanges": {
     "source": "NJ PBS Programming lineup amendment",
@@ -7789,6 +7793,7 @@
     },
     {
       "date": "2026-12-26",
+      "sourceRevision": "2026-12-09",
       "entries": [
         {
           "cells": "AI4:AI9",
@@ -7852,7 +7857,8 @@
           "cells": "AI37:AI39",
           "startTime": "05:30",
           "title": "Think Tank With Steve Adubato",
-          "episodeCode": "826",
+          "episodeCode": "828",
+          "replacesFeedEpisode": true,
           "isKids": false,
           "endTime": "06:00"
         },
@@ -7900,7 +7906,8 @@
           "cells": "AI55:AI57",
           "startTime": "08:30",
           "title": "Think Tank With Steve Adubato",
-          "episodeCode": "826",
+          "episodeCode": "828",
+          "replacesFeedEpisode": true,
           "isKids": false,
           "endTime": "09:00"
         },
@@ -8073,6 +8080,7 @@
     },
     {
       "date": "2026-12-27",
+      "sourceRevision": "2026-12-09",
       "entries": [
         {
           "cells": "AL4:AL6",
@@ -8143,7 +8151,8 @@
           "cells": "AL37:AL39",
           "startTime": "05:30",
           "title": "Think Tank With Steve Adubato",
-          "episodeCode": "826",
+          "episodeCode": "828",
+          "replacesFeedEpisode": true,
           "isKids": false,
           "endTime": "06:00"
         },
@@ -8191,7 +8200,8 @@
           "cells": "AL55:AL57",
           "startTime": "08:30",
           "title": "Think Tank With Steve Adubato",
-          "episodeCode": "826",
+          "episodeCode": "828",
+          "replacesFeedEpisode": true,
           "isKids": false,
           "endTime": "09:00"
         },
@@ -8239,7 +8249,8 @@
           "cells": "AL73:AL75",
           "startTime": "11:30",
           "title": "Think Tank With Steve Adubato",
-          "episodeCode": "826",
+          "episodeCode": "828",
+          "replacesFeedEpisode": true,
           "isKids": false,
           "endTime": "12:00"
         },
