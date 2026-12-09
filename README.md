@@ -112,7 +112,9 @@ the new findings. Lint errors match by file, rule and message. A TypeScript
 diagnostic on an unchanged line matches the same code at the same base line and
 column. A diagnostic in changed code matches the same code and flagged expression
 in the file. The expression comparison ignores formatting, and repeated
-diagnostics each use one baseline entry. Both comparisons track detected renames.
+diagnostics each use one baseline entry. Replacing a diagnostic with the same
+code and expression elsewhere in the file can preserve its count. Both
+comparisons track detected renames.
 Test files are linted and excluded from size counts. Main pushes record the
 current baseline in the **Code health** workflow.
 

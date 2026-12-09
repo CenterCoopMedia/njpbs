@@ -156,7 +156,8 @@ function flaggedExpression(text) {
     if (ts.isParenthesizedExpression(node)) return shape(node.expression);
     const children = [];
     ts.forEachChild(node, (child) => { children.push(shape(child)); });
-    return [node.kind, children.length ? children : (node.text ?? node.getText(file))];
+    // The compiler stores some operators on their node as numeric kinds.
+    return [node.kind, node.operator ?? null, children.length ? children : (node.text ?? node.getText(file))];
   }
   return shape(file);
 }

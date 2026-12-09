@@ -86,6 +86,19 @@ test("changed type diagnostics follow the flagged expression through reflow and 
   assert.deepEqual(report([wrapped, { ...wrapped, line: 18 }]), [{ ...wrapped, line: 18 }]);
 });
 
+test("a changed operator makes an edited type diagnostic a different expression", () => {
+  const file = "functions/f.js";
+  const changes = new Map([[file, { from: file, hunks: [
+    { oldStart: 3, oldCount: 1, newStart: 3, newCount: 1 },
+  ] }]]);
+  for (const [previous, current] of [["+1", "!1"], ["counter++", "counter--"]]) {
+    const existing = { file, line: 3, column: 6, rule: "TS2345", message: "Argument mismatch.", text: previous };
+    const replacement = { ...existing, text: current };
+    assert.deepEqual(compare({ lint: [], types: { findings: [existing] } },
+      { lint: [], types: { findings: [replacement] } }, changes).types, [replacement]);
+  }
+});
+
 test("a finding that moves to another file with its surrounding code is not new; a copy of it is", () => {
   const lint = { file: "cms-api/src/index.ts", line: 900, rule: "no-unused-vars", severity: 2,
     message: "'exhaustive' is assigned a value but never used.", source: "const exhaustive: never = block;",
