@@ -325,6 +325,10 @@ describe("authoritative Post edge cache", () => {
     h.setReply({ kind: "alias", receipt: { ...spotlight, slug: "renamed", ownedSlugs: ["shadow-fixture", "renamed"] },
       location: "/posts/renamed/" });
     expect((await h.request())!.status).toBe(503);
+    // A static Post answers its other section address with the alias its owner names.
+    h.setReply({ kind: "alias", receipt: { ...h.receipt, mode: "static" }, location: "/posts/shadow-fixture/" });
+    const statics = (await h.request(section))!;
+    expect([statics.status, statics.headers.get("location")]).toEqual([301, "/posts/shadow-fixture/"]);
     // Turning the label off moves the Post back with the same single redirect.
     h.setReply({ kind: "post", receipt: h.receipt, published: structuredClone(fixture) });
     const back = (await h.request(section))!;

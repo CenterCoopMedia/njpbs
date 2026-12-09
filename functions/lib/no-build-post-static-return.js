@@ -127,7 +127,8 @@ async function readStaticDecision({ firestore, transaction, state, pointer, rend
     const expected = staticProofInput(proof);
     if (!isDeepStrictEqual(input, expected)) refuse();
   }
-  if (owned && slug !== input.slug) return { kind: "alias", location: canonical, receipt };
+  // An old slug, or the other section address of the slug, moves to the one address it serves.
+  if (owned && path !== canonical) return { kind: "alias", location: canonical, receipt };
   const lookup = !path.endsWith("/") && !/\.[^/]+$/.test(path) ? `${path}/` : path;
   const file = proof.files.find((file) => file.path === lookup);
   return { kind: "static", receipt, staticFile: file ?? null };

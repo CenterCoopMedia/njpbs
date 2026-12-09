@@ -187,21 +187,24 @@ it("filters reported paths, resets pagination, and sorts numeric views", async (
   const many = structuredClone(report());
   many.ga4.data!.pages = Array.from({ length: 10 }, (_, index) => ({
     ...analyticsFixture.ga4.data!.pages[0],
-    name: index % 2 ? `/service-${index}/` : `/posts/story-${index}/`,
+    name: index % 2 ? `/service-${index}/` : index === 8 ? "/njspotlight/story-8/" : `/posts/story-${index}/`,
     views: index + 1,
   }));
   render(<AnalyticsSurface load={vi.fn().mockResolvedValue(many)} initialDays={30} />);
   await screen.findByRole("heading", { name: "Your audience at a glance" });
   fireEvent.click(screen.getByRole("tab", { name: "Content performance" }));
   expect(screen.getByText("1 / 2")).toBeInTheDocument();
-  expect(screen.getByText("10 matching rows. Showing rows 1 through 8. Page 1 of 2. Post filter uses /posts/<slug> paths.")).toBeInTheDocument();
+  expect(screen.getByText("10 matching rows. Showing rows 1 through 8. Page 1 of 2. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByText("2 / 2")).toBeInTheDocument();
-  expect(screen.getByText("10 matching rows. Showing rows 9 through 10. Page 2 of 2. Post filter uses /posts/<slug> paths.")).toBeInTheDocument();
+  expect(screen.getByText("10 matching rows. Showing rows 9 through 10. Page 2 of 2. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.")).toBeInTheDocument();
   fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "posts" } });
   expect(screen.getByText("1 / 1")).toBeInTheDocument();
+  // A Spotlight Post path counts as a Post path.
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "story-8" } });
+  expect(screen.getByRole("button", { name: "/njspotlight/story-8/" })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "story-4" } });
-  expect(screen.getByText("1 matching rows. Showing rows 1 through 1. Page 1 of 1. Post filter uses /posts/<slug> paths.")).toBeInTheDocument();
+  expect(screen.getByText("1 matching rows. Showing rows 1 through 1. Page 1 of 1. Post filter uses /posts/<slug> and /njspotlight/<slug> paths.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Export filtered rows" })).toBeEnabled();
   fireEvent.change(screen.getByRole("searchbox", { name: "Search reported pages" }), { target: { value: "missing" } });
   expect(screen.getByRole("button", { name: "Export filtered rows" })).toBeDisabled();
