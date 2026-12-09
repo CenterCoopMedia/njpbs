@@ -9,30 +9,23 @@ function textSize(value) {
 }
 
 /** A local reading preference; storage denial must never disable the controls.
+ * The header renders one picker as a disclosure on every eligible page, so a
+ * reader can set the size before opening a story.
  * @param {Document} doc
  * @param {Window} win
  * @returns {() => void}
  */
 export function installReaderTextSize(doc, win) {
-  const controls = /** @type {HTMLElement[]} */ ([...doc.querySelectorAll("[data-reader-text-size-picker]")]);
-  if (controls.length === 0) return () => {};
-  const copy = doc.querySelectorAll(
-    ".cms-block--prose :is(p, ul, ol, blockquote), .public-article__body > :is(p, ul, ol, blockquote), " +
-      ".public-page__copy :is(p, ul, ol, blockquote):not(.public-page__summary, .public-page__section-links), " +
-      ".public-page__cms-note :is(p, ul, ol, blockquote), .live-blog__body, " +
-      ".live-blog__correction, .data-hub .featured-finding__lead, .data-hub .notes__body p",
-  );
-  if (![...copy].some((node) => node.textContent?.trim())) return () => {};
+  const control = /** @type {HTMLDetailsElement | null} */ (doc.querySelector("[data-reader-text-size-picker]"));
+  if (!control) return () => {};
 
   /** @param {unknown} value */
   const apply = (value) => {
     const size = textSize(value);
     doc.documentElement.dataset.readerTextSize = size;
-    controls.forEach((control) => {
-      control.querySelectorAll("input[type=radio]").forEach((node) => {
-        const input = /** @type {HTMLInputElement} */ (node);
-        input.checked = input.value === size;
-      });
+    control.querySelectorAll("input[type=radio]").forEach((node) => {
+      const input = /** @type {HTMLInputElement} */ (node);
+      input.checked = input.value === size;
     });
   };
   const restore = () => {
@@ -57,24 +50,35 @@ export function installReaderTextSize(doc, win) {
       /* The choice still works for this visit. */
     }
   };
-  controls.forEach((control) => {
-    // Data Hub owns its introduction as compiled HTML and may move that whole
-    // section during composition. Keep its picker with the introduction.
-    if (control.dataset.readerWithin === "data-hub") {
-      const intro = doc.querySelector(".data-hub .intro__inner") ?? doc.querySelector(".data-hub .intro");
-      intro?.append(control);
-    }
-    control.addEventListener("change", change);
-    control.hidden = false;
-  });
+  /** @param {KeyboardEvent} event */
+  const escape = (event) => {
+    if (event.key !== "Escape" || !control.open) return;
+    // Close only this panel; a second Escape still closes the header menu.
+    event.stopPropagation();
+    control.open = false;
+    control.querySelector("summary")?.focus();
+  };
+  /** @param {Event} event */
+  const outside = (event) => {
+    if (control.open && !control.contains(/** @type {Node} */ (event.target))) control.open = false;
+  };
   /** @param {StorageEvent} event */
   const storage = (event) => {
     if (event.key === READER_TEXT_SIZE_KEY || event.key === null) restore();
   };
+  control.addEventListener("change", change);
+  control.addEventListener("keydown", escape);
+  doc.addEventListener("click", outside);
   win.addEventListener("storage", storage);
   win.addEventListener("pageshow", restore);
+  // The head bootstrap shows the picker before this module loads; its panel
+  // opens only from here on, so no choice is made before it can be applied.
+  doc.documentElement.dataset.readerTextSizeReady = "";
   return () => {
-    controls.forEach((control) => control.removeEventListener("change", change));
+    delete doc.documentElement.dataset.readerTextSizeReady;
+    control.removeEventListener("change", change);
+    control.removeEventListener("keydown", escape);
+    doc.removeEventListener("click", outside);
     win.removeEventListener("storage", storage);
     win.removeEventListener("pageshow", restore);
   };

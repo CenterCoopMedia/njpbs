@@ -9,7 +9,10 @@ export const scenarios = [
   { path: "/", steps: [["main a[href='/about/']", "/about/"]], baseline: [0, 0] },
   { path: "/api/", steps: [["main a[href='#addresses']", null, "#addresses"]], baseline: [0, 0] },
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
-  { path: "/posts/registered-fixture/", steps: [["label[title='Large text size']"]], baseline: [0, 0] },
+  // The text size picker is a header disclosure, inside the menu on phones.
+  { path: "/posts/registered-fixture/", steps: [
+    [".nav-toggle", null, null, true], [".reader-text-size__toggle"], ["label[title='Large text size']"],
+  ], baseline: [0, 0] },
   { path: "/programs/program-one/", steps: [[".program__actions a[href='/watch/']", "/watch/"]], baseline: [0, 0] },
   { path: section, booking: true, steps: [["[data-post-index-clear]", "/posts/"]], baseline: [0, 0] },
   { path: "/data-hub/", steps: [["#featured-finding [data-focus-metric]", null, "#v7-focus-dialog[open]"]], baseline: [0, 0] },

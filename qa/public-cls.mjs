@@ -88,8 +88,10 @@ async function measure(browser, viewport, scenario) {
     const scroll = previous.slice(load.length);
     const click = [];
     let clickBoxes;
-    for (const [selector, destination, ready] of scenario.steps) {
+    for (const [selector, destination, ready, ifVisible] of scenario.steps) {
       const target = page.locator(selector).first();
+      // Some controls exist at one width only, such as the phone menu button.
+      if (ifVisible && !(await target.isVisible())) continue;
       const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
       if (destination) {
         const [navigation] = await Promise.all([
