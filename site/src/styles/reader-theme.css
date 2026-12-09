@@ -211,6 +211,10 @@ html[data-theme="light"] .schedule-intro.cms-hero-surface {
   --schedule-secondary: var(--color-text-muted);
 }
 
+html[data-theme="light"] .card__art {
+  color: var(--color-text-on-brand);
+}
+
 /* Schedule controls drawn on PBS blue keep white text, because PBS blue stays
    dark in light mode while the schedule's text turns to ink. The channel's
    callsign sets its own color, so it is named too. The now badge
