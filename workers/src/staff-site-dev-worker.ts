@@ -12,9 +12,12 @@ async function fetchDevPublic(request: Request, env: DevStaffSiteBindings): Prom
   // The service binding reaches only the private dev Worker. Keep the dev URL
   // so asset redirects stay on the admitted host, without any origin identity.
   const url = new URL(request.url);
-  const upstream = await env.DEV_PUBLIC.fetch(new Request(request, {
-    redirect: "manual", signal: AbortSignal.timeout(30_000),
-  }));
+  const upstream = await env.DEV_PUBLIC.fetch(
+    new Request(request, {
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    }),
+  );
   if (upstream.status === 401 || upstream.status === 403) {
     await upstream.body?.cancel();
     throw new Error("Dev origin refused");
@@ -26,8 +29,12 @@ async function fetchDevPublic(request: Request, env: DevStaffSiteBindings): Prom
     // Release readers compare Location exactly, so it passes as sent. An
     // off-site target passes only as a rendered content link; anything else
     // (an Access challenge) stays refused.
-    if (!target || target.username || target.password ||
-        (target.origin !== siteOrigin && !upstream.headers.has("x-njpbs-content-source"))) {
+    if (
+      !target ||
+      target.username ||
+      target.password ||
+      (target.origin !== siteOrigin && !upstream.headers.has("x-njpbs-content-source"))
+    ) {
       throw new Error("Dev origin redirect refused");
     }
     const redirectedHeaders = new Headers(upstream.headers);
@@ -41,7 +48,12 @@ async function fetchDevPublic(request: Request, env: DevStaffSiteBindings): Prom
 // This deployment has no production bindings or production admission mode.
 export default {
   fetch(request: Request, env: DevStaffSiteBindings) {
-    return serveDevStaffSite(request, env, cleanRequest => fetchDevPublic(cleanRequest, env),
-      siteOrigin, publicationTarget("development").workerName);
+    return serveDevStaffSite(
+      request,
+      env,
+      (cleanRequest) => fetchDevPublic(cleanRequest, env),
+      siteOrigin,
+      publicationTarget("development").workerName,
+    );
   },
 } satisfies ExportedHandler<DevStaffSiteBindings>;

@@ -1,6 +1,16 @@
-import { NEWS_RSS_PATH, RSS_CONTENT_TYPE, RSS_DIRECTORY_PATH, newsRssAlias } from "../../packages/content-core/src/rss-feed-paths";
 import {
-  PUBLIC_FEED_LIST_PATH, RSS_CATALOG_PATH, renderJsonFeed, renderPublicFeedList, renderRssChannel, rssPathForJsonFeed,
+  NEWS_RSS_PATH,
+  RSS_CONTENT_TYPE,
+  RSS_DIRECTORY_PATH,
+  newsRssAlias,
+} from "../../packages/content-core/src/rss-feed-paths";
+import {
+  PUBLIC_FEED_LIST_PATH,
+  RSS_CATALOG_PATH,
+  renderJsonFeed,
+  renderPublicFeedList,
+  renderRssChannel,
+  rssPathForJsonFeed,
   type RssCatalog,
 } from "../../packages/content-core/src/rss-feed-packet";
 import { renderRssDirectory } from "../../packages/content-core/src/rss-feed-directory";
@@ -36,9 +46,9 @@ async function serveDerivedFeed(request: Request, url: URL, read: ReadPublic): P
   let catalogAvailable = false;
   try {
     const catalog = await readCatalog(url, read);
-    const feed = catalog?.feeds.find(value => value.path === url.pathname);
+    const feed = catalog?.feeds.find((value) => value.path === url.pathname);
     if (catalog && feed) {
-      const entries = feed.entries.flatMap(index => catalog.entries[index] ?? []);
+      const entries = feed.entries.flatMap((index) => catalog.entries[index] ?? []);
       const xml = request.method === "HEAD" ? null : renderRssChannel(feed, catalog.origin, entries);
       return new Response(xml, { headers: { "content-type": contentType, "cache-control": "no-cache" } });
     }
@@ -57,10 +67,14 @@ async function serveJsonFeed(request: Request, url: URL, rssPath: string | null,
   const catalog = await readCatalog(url, read).catch(() => null);
   if (!catalog) return catalogUnavailable();
   const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" };
-  const feed = rssPath ? catalog.feeds.find(value => value.path === rssPath) : null;
+  const feed = rssPath ? catalog.feeds.find((value) => value.path === rssPath) : null;
   if (rssPath && !feed) return new Response(null, { status: 404, headers });
   const value = feed
-    ? renderJsonFeed(feed, catalog.origin, feed.entries.flatMap(index => catalog.entries[index] ?? []))
+    ? renderJsonFeed(
+        feed,
+        catalog.origin,
+        feed.entries.flatMap((index) => catalog.entries[index] ?? []),
+      )
     : renderPublicFeedList(catalog);
   return new Response(request.method === "HEAD" ? null : `${JSON.stringify(value)}\n`, { headers });
 }
@@ -93,18 +107,20 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
     const rewriter = new HTMLRewriter();
     if (directory) {
       rewriter.on("[data-rss-directory]", {
-        element: element => {
+        element: (element) => {
           element.setInnerContent(renderRssDirectory(catalog.feeds), { html: true });
         },
       });
     } else {
-      const feed = catalog.feeds.find(value =>
-        (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
-        (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)));
+      const feed = catalog.feeds.find(
+        (value) =>
+          (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
+          (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)),
+      );
       if (!feed) return response;
       const alternate = `<link rel="alternate" type="${RSS_CONTENT_TYPE}" title="${escapeHtml(feed.title)}" href="${escapeHtml(feed.path)}">`;
       rewriter.on("head", {
-        element: element => {
+        element: (element) => {
           element.append(alternate, { html: true });
         },
       });

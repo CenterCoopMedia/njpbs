@@ -70,5 +70,6 @@ export function withUnavailableReason(response: Response, reason: UnavailableRea
 /** The shared public exit: a 503 without a named reason says so. */
 export function attributeUnavailable(response: Response): Response {
   return response.status === 503 && !response.headers.has(UNAVAILABLE_REASON_HEADER)
-    ? withHeader(response, "unattributed") : response;
+    ? withHeader(response, "unattributed")
+    : response;
 }
