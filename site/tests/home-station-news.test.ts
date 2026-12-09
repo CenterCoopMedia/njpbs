@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { homePostPoolIds, resolveHomeShelf } from "../../packages/content-core/src/home-source-catalog";
+import { homePostPool, resolveHomeShelf } from "../../packages/content-core/src/home-source-catalog";
 import { createHomeEditorialCatalog } from "../src/lib/home-editorial-catalog";
 import { createHomeSourceSnapshot } from "../src/lib/home-sources";
 import media from "../src/data/launch-media-manager.json";
@@ -33,18 +33,41 @@ const shelf = (data: Record<string, unknown>) => ({
 
 describe("Home station news", () => {
   it("reserves the station shelf in the bounded Post pool and fills the rest by date", () => {
-    const sorted = [spotlight(2), spotlight(1), station(3), station(2), station(1)];
-    expect([...homePostPoolIds(sorted, [], 3, 2)]).toEqual(["post-3", "post-2", "spot-2"]);
-    expect([...homePostPoolIds(sorted, ["spot-1"], 3, 2)]).toEqual(["spot-1", "post-3", "post-2"]);
-    expect([...homePostPoolIds(sorted, [], 5, 2)]).toEqual(["post-3", "post-2", "spot-2", "spot-1", "post-1"]);
+    const card = (id: string) => ({ id, href: id.startsWith("spot") ? `/njspotlight/${id}/` : `/posts/${id}/` });
+    const cards = ["spot-2", "spot-1", "post-3", "post-2", "post-1"].map(card);
+    const ids = (pool: { id: string }[]) => pool.map((value) => value.id);
+    expect(ids(homePostPool(cards, [], 3, 2))).toEqual(["spot-2", "post-3", "post-2"]);
+    expect(ids(homePostPool(cards, ["spot-1"], 3, 2))).toEqual(["spot-1", "post-3", "post-2"]);
+    expect(ids(homePostPool(cards, [], 5, 2))).toEqual(["spot-2", "spot-1", "post-3", "post-2", "post-1"]);
   });
 
   it("keeps a new Spotlight post available to pick when station posts fill the pool", () => {
-    const sorted = [spotlight(1), ...Array.from({ length: 250 }, (_, index) => station(250 - index))];
-    const pool = homePostPoolIds(sorted, []);
-    expect(pool.size).toBe(200);
-    expect(pool.has("spot-1")).toBe(true);
-    expect(pool.has("post-250")).toBe(true);
+    const source = createHomeSourceSnapshot(media, spotlightFeed, fixture.editorial.receipt);
+    const many = [spotlight(1), ...Array.from({ length: 250 }, (_, index) => station(250 - index))];
+    const pool = createHomeEditorialCatalog(
+      source,
+      spotlightFeed,
+      many as never,
+      fixture.editorial.catalog.cutoffAt,
+      [],
+    ).catalog.sources["home-posts"];
+    if (pool.status !== "ready") throw new Error("fixture");
+    expect(pool.cards).toHaveLength(200);
+    expect(pool.cards[0].id).toBe("spot-1");
+  });
+
+  it("reserves only eligible station posts, so hidden posts cannot empty the automatic shelf", () => {
+    const source = createHomeSourceSnapshot(media, spotlightFeed, fixture.editorial.receipt);
+    const hidden = Array.from({ length: 24 }, (_, index) => ({ ...station(900 + index), noindex: true }));
+    const many = [...Array.from({ length: 205 }, (_, index) => spotlight(index)), ...hidden, station(1)];
+    const { catalog } = createHomeEditorialCatalog(
+      source,
+      spotlightFeed,
+      many as never,
+      fixture.editorial.catalog.cutoffAt,
+      [],
+    );
+    expect(resolveHomeShelf(shelf({}) as never, catalog).cards.map((card) => card.id)).toEqual(["post-1"]);
   });
 
   it("leaves Spotlight posts out of automatic station news but keeps a staff pick", () => {
