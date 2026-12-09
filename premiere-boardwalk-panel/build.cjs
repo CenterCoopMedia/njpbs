@@ -15,14 +15,22 @@ async function main() {
   const destination = path.join(__dirname, directory);
   let revision = "";
   try {
-    const git = args => execFileSync("git", args, { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (args) =>
+      execFileSync("git", args, { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const { assertDevelopmentSource } = await import("../scripts/render-development-config.mjs");
     if (!testOnly && assertDevelopmentSource(path.resolve(__dirname, ".."))) revision = git(["rev-parse", "HEAD"]);
-  } catch { /* Source archives and edited checkouts cannot claim a release revision. */ }
+  } catch {
+    /* Source archives and edited checkouts cannot claim a release revision. */
+  }
   await mkdir(destination, { recursive: true });
   await build({
-    absWorkingDir: __dirname, entryPoints: ["index.js"], outfile: `${directory}/index.js`,
-    bundle: true, format: "cjs", platform: "browser", target: "es2020",
+    absWorkingDir: __dirname,
+    entryPoints: ["index.js"],
+    outfile: `${directory}/index.js`,
+    bundle: true,
+    format: "cjs",
+    platform: "browser",
+    target: "es2020",
     external: ["uxp", "premierepro", "fs", "os"],
     define: { __BOARDWALK_LOCAL__: String(local), __BOARDWALK_REVISION__: JSON.stringify(revision) },
   });
@@ -44,13 +52,36 @@ async function main() {
     manifest.requiredPermissions.launchProcess.schemes = ["http"];
   }
   await writeFile(path.join(destination, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  await writeFile(path.join(destination, "build-receipt.json"), JSON.stringify({
-    pluginId: manifest.id, pluginVersion: manifest.version, sourceRevision: revision || null, local, testOnly,
-  }, null, 2) + "\n");
+  await writeFile(
+    path.join(destination, "build-receipt.json"),
+    JSON.stringify(
+      {
+        pluginId: manifest.id,
+        pluginVersion: manifest.version,
+        sourceRevision: revision || null,
+        local,
+        testOnly,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
   await cp(path.join(__dirname, "icons"), path.join(destination, "icons"), { recursive: true });
   await mkdir(path.join(destination, "brand"), { recursive: true });
-  await copyFile(path.join(__dirname, "../site/src/styles/design-tokens.css"), path.join(destination, "brand/tokens.css"));
-  await copyFile(path.join(__dirname, "../admin/public/brand/njpbs-horizontal-white.svg"), path.join(destination, "brand/njpbs-horizontal-white.svg"));
-  await copyFile(path.join(__dirname, "node_modules/js-sha256/LICENSE.txt"), path.join(destination, "sha256-license.txt"));
+  await copyFile(
+    path.join(__dirname, "../site/src/styles/design-tokens.css"),
+    path.join(destination, "brand/tokens.css"),
+  );
+  await copyFile(
+    path.join(__dirname, "../admin/public/brand/njpbs-horizontal-white.svg"),
+    path.join(destination, "brand/njpbs-horizontal-white.svg"),
+  );
+  await copyFile(
+    path.join(__dirname, "node_modules/js-sha256/LICENSE.txt"),
+    path.join(destination, "sha256-license.txt"),
+  );
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

@@ -18,20 +18,24 @@ function prepareButton(control) {
   control.setAttribute("role", "button");
   setDisabled(control, isDisabled(control));
   let spacePressed = false;
-  control.addEventListener("click", event => {
-    if (isDisabled(control)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    } else control.focus();
-  }, true);
-  control.addEventListener("keydown", event => {
+  control.addEventListener(
+    "click",
+    (event) => {
+      if (isDisabled(control)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else control.focus();
+    },
+    true,
+  );
+  control.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
     if (isDisabled(control) || event.repeat) return;
     if (event.key === "Enter") control.click();
     else spacePressed = true;
   });
-  control.addEventListener("keyup", event => {
+  control.addEventListener("keyup", (event) => {
     if (event.key !== " ") return;
     event.preventDefault();
     // Premiere can consume Space for playback and deliver only its keyup.
@@ -40,7 +44,9 @@ function prepareButton(control) {
     spacePressed = false;
     if (activate) control.click();
   });
-  control.addEventListener("blur", () => { spacePressed = false; });
+  control.addEventListener("blur", () => {
+    spacePressed = false;
+  });
   return control;
 }
 

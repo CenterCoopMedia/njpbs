@@ -18,10 +18,15 @@ class BoardwalkClient {
     } catch {
       this.session = null;
     }
-    if (this.session && (!/^pds_[A-Za-z0-9_-]{43}$/.test(this.session.sessionToken) ||
-        typeof this.session.user?.uid !== "string" || !this.session.user.uid ||
+    if (
+      this.session &&
+      (!/^pds_[A-Za-z0-9_-]{43}$/.test(this.session.sessionToken) ||
+        typeof this.session.user?.uid !== "string" ||
+        !this.session.user.uid ||
         typeof this.session.user?.displayName !== "string" ||
-        !Number.isFinite(Date.parse(this.session.expiresAt)) || Date.parse(this.session.expiresAt) <= Date.now())) {
+        !Number.isFinite(Date.parse(this.session.expiresAt)) ||
+        Date.parse(this.session.expiresAt) <= Date.now())
+    ) {
       await this.forget();
     }
     return this.session;
@@ -29,8 +34,10 @@ class BoardwalkClient {
 
   async remember(session) {
     // Encode only ASCII JSON: UXP does not supply TextDecoder.
-    const text = JSON.stringify(session).replace(/[\u007f-\uffff]/g,
-      character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+    const text = JSON.stringify(session).replace(
+      /[\u007f-\uffff]/g,
+      (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    );
     await this.storage.setItem("boardwalk-session", text);
     this.session = session;
   }
@@ -56,18 +63,24 @@ class BoardwalkClient {
     let failure;
     try {
       response = await this.fetcher(`${this.origin}/${endpoint}`, {
-        method: "POST", headers, body: JSON.stringify(body), ...(signal ? { signal } : {}),
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
       });
       let result;
       try {
         result = await response.json();
         if (!result || typeof result !== "object" || Array.isArray(result)) throw new Error("Invalid response");
       } catch {
-        throw Object.assign(new Error(`Boardwalk returned an unreadable response (${response.status}). Try again.`),
-          { status: response.status, diagnosticCode: "invalid_response" });
+        throw Object.assign(new Error(`Boardwalk returned an unreadable response (${response.status}). Try again.`), {
+          status: response.status,
+          diagnosticCode: "invalid_response",
+        });
       }
       if (!response.ok) {
-        if (response.status === 401 && authenticated && this.session?.sessionToken === sessionToken) await this.forget();
+        if (response.status === 401 && authenticated && this.session?.sessionToken === sessionToken)
+          await this.forget();
         const error = new Error(result.error || `Boardwalk request failed (${response.status}).`);
         error.status = response.status;
         error.diagnosticCode = "http";
@@ -75,16 +88,26 @@ class BoardwalkClient {
         throw error;
       }
       return result;
-    } catch (error) { failure = error; throw error; }
-    finally {
+    } catch (error) {
+      failure = error;
+      throw error;
+    } finally {
       try {
-        this.onResult?.({ endpoint, operation: body.operation, uid, error: failure,
+        this.onResult?.({
+          endpoint,
+          operation: body.operation,
+          uid,
+          error: failure,
           posterRead: body.operation === "cmsCreateSourceMediaRead" && body.payload?.action === "poster",
           outcome: signal?.aborted || failure?.name === "AbortError" ? "canceled" : failure ? "failure" : "success",
-          status: response?.status || 0, durationMs: Math.min(86400000, Date.now() - start),
+          status: response?.status || 0,
+          durationMs: Math.min(86400000, Date.now() - start),
           requestId: response?.headers?.get("x-njpbs-request-id") || headers["X-NJPBS-Request-ID"],
-          code: failure?.diagnosticCode || "network" });
-      } catch { /* Diagnostics cannot change a media request's result. */ }
+          code: failure?.diagnosticCode || "network",
+        });
+      } catch {
+        /* Diagnostics cannot change a media request's result. */
+      }
     }
   }
 

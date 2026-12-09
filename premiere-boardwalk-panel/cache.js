@@ -15,13 +15,15 @@ async function clearTracked({ entries, mappings, key, save }) {
   for (const entry of entries) {
     const path = key(entry.nativePath);
     if (!entry.isFile || !Object.hasOwn(mappings, path)) continue;
-    try { await entry.delete(); }
-    catch (error) {
+    try {
+      await entry.delete();
+    } catch (error) {
       if (!inUse(error)) throw error;
       kept.push(entry.name);
       continue;
     }
-    delete mappings[path]; removed++;
+    delete mappings[path];
+    removed++;
     save(mappings);
   }
   return { removed, kept };
@@ -32,8 +34,10 @@ function clearMessage({ removed, kept }) {
   const text = [`Removed ${plural(removed, "downloaded file")}.`];
   if (kept.length) {
     const it = kept.length === 1 ? "it" : "them";
-    text.push(`Premiere is still using ${plural(kept.length, "file")}, so the panel kept ${it}: ${kept.join(", ")}.`,
-      `Close the projects that use ${it}, or restart Premiere. Then clear again.`);
+    text.push(
+      `Premiere is still using ${plural(kept.length, "file")}, so the panel kept ${it}: ${kept.join(", ")}.`,
+      `Close the projects that use ${it}, or restart Premiere. Then clear again.`,
+    );
   }
   text.push("Other cache files were kept.");
   return text.join(" ");

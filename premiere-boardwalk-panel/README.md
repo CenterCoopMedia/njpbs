@@ -8,6 +8,10 @@ Verify native host behavior before distributing a release.
 
 ## Build and load
 
+With the root dependencies installed, run `npm --prefix premiere-boardwalk-panel run format`
+from the repository root. Firebase CI checks the same JavaScript and CSS paths.
+The formatter skips the native HTML template, whose build relies on its source layout.
+
 1. Use Node 22 and run `npm ci --prefix premiere-boardwalk-panel --ignore-scripts`.
 2. For a release, supply `CMS_PRODUCTION_API_ORIGIN` and run `node scripts/render-development-config.mjs --production --root <disposable-checkout>` from the source tools. Run the following build inside that rendered checkout: `npm --prefix premiere-boardwalk-panel run build`. An unrendered release build refuses before emitting output.
    CI fixture builds use `npm --prefix premiere-boardwalk-panel run build -- --test`; they have a separate test identity and no source-revision evidence.
