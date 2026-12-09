@@ -14,6 +14,8 @@ interface WorkbookEntry {
   title: string;
   episodeCode: string | null;
   episodeTitle?: string;
+  /** The station replaced this airing's episode, so feed episode details describe the old one. */
+  replacesFeedEpisode?: boolean;
   isKids: boolean;
   startTime: string | null;
   endTime: string | null;
@@ -170,7 +172,8 @@ function listing(
   const resolvedDescription = description ??
     matching?.description ??
     seriesDescriptions.get(identity(entry.title));
-  const episodeDiffers = !date.startsWith("2026-10") && matching && scheduleEpisodeDiffers(matching, entry.episodeTitle);
+  const episodeDiffers = !date.startsWith("2026-10") && matching &&
+    (entry.replacesFeedEpisode || scheduleEpisodeDiffers(matching, entry.episodeTitle));
   const retained = matching ? { ...matching } : undefined;
   if (retained && episodeDiffers) {
     delete retained.episodeTitle;
