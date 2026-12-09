@@ -1075,7 +1075,8 @@ export const CONTENT_SHELF_SOURCES = ["pbs_featured", "pbs_more", "spotlight_new
 export type ContentShelfSource = (typeof CONTENT_SHELF_SOURCES)[number];
 export const CONTENT_SHELF_ITEM_LIMITS = [3, 4, 6, 8, 12, 16, 24] as const;
 export type ContentShelfItemLimit = (typeof CONTENT_SHELF_ITEM_LIMITS)[number];
-export const CONTENT_SHELF_PRESENTATIONS = ["rail", "grid", "two_features", "list"] as const;
+/** `panel` is the NJ Spotlight News panel; other Home shelves draw it as a rail. */
+export const CONTENT_SHELF_PRESENTATIONS = ["rail", "grid", "two_features", "list", "panel"] as const;
 export type ContentShelfPresentation = (typeof CONTENT_SHELF_PRESENTATIONS)[number];
 export interface ContentShelfData {
   title: string;

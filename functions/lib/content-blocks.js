@@ -80,7 +80,7 @@ const AP_MAP_MOBILE_HEIGHT_LIMITS = Object.freeze({ min: 320, max: 4096 });
 const EMBED_ASPECT_RATIO_LIMITS = Object.freeze({ min: 9 / 16, max: 21 / 9 });
 const CONTENT_SHELF_SOURCE_SET = new Set(["pbs_featured", "pbs_more", "spotlight_news", "station_posts"]);
 const CONTENT_SHELF_ITEM_LIMIT_SET = new Set([3, 4, 6, 8, 12, 16, 24]);
-const CONTENT_SHELF_PRESENTATION_SET = new Set(["rail", "grid", "two_features", "list"]);
+const CONTENT_SHELF_PRESENTATION_SET = new Set(["rail", "grid", "two_features", "list", "panel"]);
 const CONTENT_SHELF_COLUMN_SET = new Set([2, 3, 4]);
 const PROMOTION_PLAYLIST_PLACEMENT_SET = new Set([
   "before_start",

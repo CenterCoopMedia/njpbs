@@ -1,0 +1,81 @@
+/* NJ Spotlight News panel on Home: a brand side with the section button and four headline rows. */
+.home-curated__panel-frame {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) 3fr;
+  border: 1px solid var(--color-border);
+  border-radius: var(--home-art-radius);
+  overflow: hidden;
+}
+.home-curated__panel-brand {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--color-surface-panel);
+}
+.home-curated__panel-brand p {
+  margin: 0;
+}
+.home-curated__panel-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.home-curated__panel-name {
+  font-size: var(--home-headline-size, 1.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+}
+.home-curated__panel-brand .home-curated__panel-text {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+}
+.home-curated__panel-brand .btn {
+  align-self: flex-start;
+}
+.home-curated__panel {
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  list-style: none;
+  min-width: 0;
+}
+.home-curated__panel li + li {
+  border-top: 1px solid var(--color-border);
+}
+.home-curated__panel .home-shelf__card {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-content: center;
+  padding-block: var(--space-3);
+}
+.home-curated__panel .home-shelf__media {
+  grid-row: 1 / span 4;
+  align-self: start;
+}
+.home-curated__panel .home-shelf__card > :not(.home-shelf__media) {
+  grid-column: 2;
+}
+.home-curated__panel .home-curated__metadata {
+  margin-top: var(--space-1);
+}
+.home-curated__panel .home-shelf__title {
+  margin-top: 0;
+}
+.home-curated__panel .home-curated__summary {
+  display: none;
+}
+@media (max-width: 760px) {
+  .home-curated__panel-frame {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-curated__panel {
+    padding-inline: var(--space-4);
+  }
+  .home-curated__panel-brand {
+    padding: var(--space-4);
+  }
+}
