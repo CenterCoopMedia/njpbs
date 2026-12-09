@@ -1,5 +1,6 @@
-/* Home live band (packages/content-core/src/home-live-band.ts). Every text row
-   has a fixed height so filling the schedule after load moves nothing. */
+/* Home live band (packages/content-core/src/home-live-band.ts). Text rows
+   reserve their usual height before the schedule arrives and still wrap, so long
+   program names stay readable at narrow widths and large text sizes. */
 .home-live {
   background: var(--color-surface-panel);
   border-bottom: 1px solid var(--color-border);
@@ -79,29 +80,18 @@
   line-height: 1.25;
   text-transform: uppercase;
 }
-.home-live__title,
-.home-live__detail,
-.home-live__row {
-  overflow: hidden;
-}
 .home-live__title {
-  display: -webkit-box;
-  height: 2.3em;
+  min-height: 2.3em;
   margin: 0 0 var(--space-2);
   font-size: clamp(1.6rem, 2.6vw, 2.2rem);
   font-weight: 700;
   line-height: 1.15;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 .home-live__detail {
-  height: 1.5em;
+  min-height: 1.5em;
   margin: 0 0 var(--space-4);
   color: var(--color-text-muted);
   line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .home-live__next {
   margin: 0 0 var(--space-6);
@@ -112,10 +102,10 @@
 .home-live__row {
   display: flex;
   gap: var(--space-4);
-  height: 3rem;
+  min-height: 3rem;
   align-items: center;
+  padding-block: var(--space-2);
   border-bottom: 1px solid var(--color-border);
-  white-space: nowrap;
 }
 .home-live__row[data-empty] {
   visibility: hidden;
@@ -127,8 +117,6 @@
 }
 .home-live__row-title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .home-live__actions {
   display: flex;
