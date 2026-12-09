@@ -23,7 +23,7 @@ const DROPPED_CATEGORY_KEYS = new Set(["uncategorized"]);
 /** The reader-facing label: decoded entities, no control characters, single spaces. */
 export function termLabel(label) {
   return textOf(parseFragment(label))
-    .replace(/[\u0000-\u001f\u007f-\u009f]/gu, " ")
+    .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
 }
@@ -38,7 +38,7 @@ const byUse = ([labelA, countA], [labelB, countB]) => countB - countA || (labelA
 
 function njpbsSpellings(counts = {}) {
   const spellings = new Map();
-  for (const [label, count] of Object.entries(counts).sort(byUse)) {
+  for (const [label] of Object.entries(counts).sort(byUse)) {
     const key = termKey(label);
     if (key && !spellings.has(key)) spellings.set(key, termLabel(label));
   }
