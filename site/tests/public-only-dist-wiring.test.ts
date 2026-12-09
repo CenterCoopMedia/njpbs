@@ -3,14 +3,10 @@ import { parse } from "yaml";
 import { readFileSync } from "node:fs";
 import { readCmsDeployWorkflow } from "../../tests/helpers/cms-deploy-workflow.mjs";
 import { describe, expect, it } from "vitest";
-import {
-  classifyChangedPaths,
-  classifyPath,
-} from "../../.github/scripts/ci-classifier.mjs";
+import { classifyChangedPaths, classifyPath } from "../../.github/scripts/ci-classifier.mjs";
 
 const read = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8")
-    .replace(/\r\n/g, "\n");
+  readFileSync(new URL(relativePath, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 function workflowJob(source: string, name: string): string {
   const jobs = source.split("\njobs:\n", 2)[1] ?? "";
@@ -36,24 +32,18 @@ function expectOrdered(source: string, first: string, second: string | RegExp): 
   const secondIndex = typeof second === "string" ? source.indexOf(second) : source.search(second);
   expect(firstIndex, `${first} missing`).toBeGreaterThanOrEqual(0);
   expect(secondIndex, `${second} missing`).toBeGreaterThanOrEqual(0);
-  expect(firstIndex, `${first} must come before ${second}`).toBeLessThan(
-    secondIndex,
-  );
+  expect(firstIndex, `${first} must come before ${second}`).toBeLessThan(secondIndex);
 }
 
 describe("Workers Builds public endpoint contract", () => {
   const wrangler = read("../../workers/wrangler.jsonc");
 
   it("keeps the production workers.dev endpoint disabled", () => {
-    expect(
-      /^\s*"workers_dev":\s*(true|false),?$/m.exec(wrangler)?.[1],
-    ).toBe("false");
+    expect(/^\s*"workers_dev":\s*(true|false),?$/m.exec(wrangler)?.[1]).toBe("false");
   });
 
   it("keeps version and branch preview URLs disabled", () => {
-    expect(
-      /^\s*"preview_urls":\s*(true|false),?$/m.exec(wrangler)?.[1],
-    ).toBe("false");
+    expect(/^\s*"preview_urls":\s*(true|false),?$/m.exec(wrangler)?.[1]).toBe("false");
   });
 });
 
@@ -89,9 +79,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   const ci = read("../../.github/workflows/ci.yml");
   const devPublish = read("../../.github/workflows/cms-dev-publish.yml");
   const preview = read("../../.github/workflows/preview.yml");
-  const probeMediaManager = read(
-    "../../.github/workflows/probe-media-manager.yml",
-  );
+  const probeMediaManager = read("../../.github/workflows/probe-media-manager.yml");
   const adminCi = read("../../.github/workflows/admin-ci.yml");
   const firebaseCi = read("../../.github/workflows/firebase-ci.yml");
   const cmsStaging = readCmsDeployWorkflow();
@@ -114,19 +102,12 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ["probe-media-manager.yml", probeMediaManager],
   ] as const;
 
-  it.each(protectedWorkflows)(
-    "disables lifecycle scripts before the source scan in %s",
-    (_name, workflow) => {
-      const scan = workflow.indexOf(
-        "- name: Metered-API source scan (before any scanned code runs)",
-      );
-      expect(scan).toBeGreaterThanOrEqual(0);
-      expect(
-        workflow.lastIndexOf("run: npm ci --ignore-scripts", scan),
-      ).toBeGreaterThanOrEqual(0);
-      expect(workflow.slice(0, scan)).not.toContain("run: npm ci\n");
-    },
-  );
+  it.each(protectedWorkflows)("disables lifecycle scripts before the source scan in %s", (_name, workflow) => {
+    const scan = workflow.indexOf("- name: Metered-API source scan (before any scanned code runs)");
+    expect(scan).toBeGreaterThanOrEqual(0);
+    expect(workflow.lastIndexOf("run: npm ci --ignore-scripts", scan)).toBeGreaterThanOrEqual(0);
+    expect(workflow.slice(0, scan)).not.toContain("run: npm ci\n");
+  });
 
   it("scans the code health candidate before installing or running the report", () => {
     const workflow = read("../../.github/workflows/code-health.yml");
@@ -152,9 +133,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
 
   it("runs source-policy guards before either package consumer", () => {
     const policy = workflowJob(ci, "policy");
-    const scan = policy.indexOf(
-      "name: Metered-API source scan (before any scanned code runs)",
-    );
+    const scan = policy.indexOf("name: Metered-API source scan (before any scanned code runs)");
     const identity = policy.indexOf("name: Identity boundary guard");
     const setup = policy.indexOf("uses: actions/setup-node@");
     expect(scan).toBeGreaterThanOrEqual(0);
@@ -177,9 +156,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     ["firebase-ci.yml", firebaseCi],
   ])("keeps install hooks disabled in %s", (_name, workflow) => {
     expect(workflow).not.toMatch(/^\s*run: npm ci\s*$/m);
-    expect(workflow.match(/run: npm ci --ignore-scripts/g)?.length).toBe(
-      workflow.match(/run: npm ci/g)?.length,
-    );
+    expect(workflow.match(/run: npm ci --ignore-scripts/g)?.length).toBe(workflow.match(/run: npm ci/g)?.length);
   });
 
   it("runs the root public Worker suite in Firebase CI", () => {
@@ -218,24 +195,15 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expect(firebaseCi).toContain("- name: Private preview Worker checks");
     expect(firebaseCi).toContain("npm run check:preview-worker");
     expect(firebaseCi).toContain("npm run test:preview-worker");
-    expect(firebaseCi).toContain(
-      "wrangler deploy --config workers/wrangler.preview.jsonc --dry-run",
-    );
+    expect(firebaseCi).toContain("wrangler deploy --config workers/wrangler.preview.jsonc --dry-run");
   });
 
   it("retains the approved HTTPS apex route and protects owned paths before Assets", () => {
-    const routePatterns = Array.from(
-      wrangler.matchAll(/"pattern":\s*"([^"]+)"/g),
-      (match) => match[1],
-    );
+    const routePatterns = Array.from(wrangler.matchAll(/"pattern":\s*"([^"]+)"/g), (match) => match[1]);
 
     expect(routePatterns).toEqual(["https://njpbs.org/*"]);
-    expect(wrangler).toContain(
-      '"run_worker_first": true',
-    );
-    expect(wrangler).toContain(
-      "Verify the current HTTPS route before changing public traffic.",
-    );
+    expect(wrangler).toContain('"run_worker_first": true');
+    expect(wrangler).toContain("Verify the current HTTPS route before changing public traffic.");
   });
 
   it("scans every selected staging tree with the current trusted scanner", () => {
@@ -250,11 +218,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       ["cms-api", ".release-gate", "run: npm ci --ignore-scripts"],
       ["firebase", ".release-gate", "run: npm ci --ignore-scripts"],
       ["preview-renderer", ".release-gate", "npm ci --ignore-scripts --no-audit --no-fund"],
-      [
-        "live-smoke",
-        ".cms-smoke-gate",
-        "node scripts/component-runner.mjs functions smoke",
-      ],
+      ["live-smoke", ".cms-smoke-gate", "node scripts/component-runner.mjs functions smoke"],
       [
         "admin-deploy",
         ".metered-api-gate",
@@ -264,19 +228,12 @@ describe("metered-API source scan runs before any scanned code executes", () => 
 
     for (const [name, gateDirectory, execution] of stagingJobs) {
       const job = workflowJob(cmsStaging, name);
-      const scan = workflowStep(
-        job,
-        "Metered-API source scan (before any scanned code runs)",
-      );
+      const scan = workflowStep(job, "Metered-API source scan (before any scanned code runs)");
       const trustedCommand = `run: node "$RUNNER_TEMP/${gateDirectory.slice(1)}"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"`;
       expect(job, `${name} job missing`).not.toBe("");
       expect(job).toContain(`ref: \${{ github.sha }}`);
       expectOrdered(job, `path: ${gateDirectory}`, trustedCommand);
-      expectOrdered(
-        job,
-        "name: Metered-API source scan (before any scanned code runs)",
-        execution,
-      );
+      expectOrdered(job, "name: Metered-API source scan (before any scanned code runs)", execution);
       expect(scan).toContain(trustedCommand);
       expect(scan).not.toContain("run: node .github/scripts/metered-api-scan.mjs");
     }
@@ -284,14 +241,22 @@ describe("metered-API source scan runs before any scanned code executes", () => 
 
   it("checks the CMS deploy's owner and commit, then scans, before code or secrets can run", () => {
     const job = workflowJob(read("../../.github/workflows/cms-deploy.yml"), "deploy");
-    for (const check of ["github.repository_id == vars.CANONICAL_GITHUB_REPOSITORY_ID",
-      "github.triggering_actor == vars.CMS_DEPLOY_OWNER", "github.ref == 'refs/heads/main'"]) expect(job).toContain(check);
+    for (const check of [
+      "github.repository_id == vars.CANONICAL_GITHUB_REPOSITORY_ID",
+      "github.triggering_actor == vars.CMS_DEPLOY_OWNER",
+      "github.ref == 'refs/heads/main'",
+    ])
+      expect(job).toContain(check);
     expect(job).toContain('git merge-base --is-ancestor "$DEPLOY_SHA" "$GITHUB_SHA"');
     expect(job).toContain("environment: ${{ inputs.target == 'development' && 'development' || 'production' }}");
     const scan = "run: node .github/scripts/metered-api-scan.mjs";
     expectOrdered(job, "- name: Require a full commit SHA", "uses: actions/checkout@");
     expectOrdered(job, "- name: Require a commit on main", "run: node .github/scripts/require-main-ci.mjs");
-    expectOrdered(job, "CANONICAL_GITHUB_REPOSITORY_ID: ${{ vars.CANONICAL_GITHUB_REPOSITORY_ID }}", "run: node .github/scripts/require-main-ci.mjs");
+    expectOrdered(
+      job,
+      "CANONICAL_GITHUB_REPOSITORY_ID: ${{ vars.CANONICAL_GITHUB_REPOSITORY_ID }}",
+      "run: node .github/scripts/require-main-ci.mjs",
+    );
     // The CI check runs main's copy, before the selected commit is checked out.
     expectOrdered(job, "run: node .github/scripts/require-main-ci.mjs", 'git checkout --quiet --detach "$DEPLOY_SHA"');
     expectOrdered(job, 'git checkout --quiet --detach "$DEPLOY_SHA"', scan);
@@ -302,14 +267,10 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   it("checks the selected CMS rollback floor before code or secrets can run", () => {
     const adminBuild = workflowJob(cmsStaging, "admin-build");
     const compatibilityCommand =
-      "run: node \"$RUNNER_TEMP/admin-status-gate\"/.github/scripts/cms-deploy-compatibility.mjs --target-root \"$GITHUB_WORKSPACE\"";
+      'run: node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/cms-deploy-compatibility.mjs --target-root "$GITHUB_WORKSPACE"';
     expect(adminBuild).toContain(`ref: \${{ github.sha }}`);
     expectOrdered(adminBuild, "path: .admin-status-gate", compatibilityCommand);
-    expectOrdered(
-      adminBuild,
-      "name: Require reviewed deploy ref",
-      "name: Require CMS deploy compatibility floor",
-    );
+    expectOrdered(adminBuild, "name: Require reviewed deploy ref", "name: Require CMS deploy compatibility floor");
     expectOrdered(
       adminBuild,
       "name: Metered-API source scan (before any scanned code runs)",
@@ -320,34 +281,40 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       "name: Metered-API source scan for current Admin status gate",
       "name: Require CMS deploy compatibility floor",
     );
-    expectOrdered(
-      adminBuild,
-      "name: Require CMS deploy compatibility floor",
-      "uses: actions/setup-node@",
-    );
-    expectOrdered(
-      adminBuild,
-      "name: Require CMS deploy compatibility floor",
-      "name: Preflight admin env",
-    );
+    expectOrdered(adminBuild, "name: Require CMS deploy compatibility floor", "uses: actions/setup-node@");
+    expectOrdered(adminBuild, "name: Require CMS deploy compatibility floor", "name: Preflight admin env");
   });
 
-  it.each([["cms-api", ".release-gate"], ["firebase", ".release-gate"], ["preview-renderer", ".release-gate"], ["admin-deploy", ".metered-api-gate"]])(
-    "keeps trusted scripts separate from release operators in the gate checkout for %s",
-    (name, directory) => {
-      const job = workflowJob(cmsStaging, name);
-      const checkout = parse(cmsStaging).jobs[name].steps.find((step: { with?: { path?: string } }) => step.with?.path === directory);
-      expect(checkout.with.ref).toBe("${{ github.sha }}");
-      expect(checkout.with["persist-credentials"]).toBe(false);
-      const paths = checkout.with["sparse-checkout"].trim().split("\n");
-      const releaseGate = [".github/scripts", "scripts/render-development-config.mjs", "config/development-inputs.json"];
-      // The Firebase job also runs the rules and cleanup policy readback from the trusted commit.
-      const firebaseReadback = ["scripts/read-back-firebase-writes.mjs", "scripts/lib/cms-firebase-deploy.mjs",
-        "scripts/lib/firebase-provider-limit.mjs", "scripts/lib/network-fault.mjs", "scripts/lib/provider-call.mjs"];
-      expect(paths).toEqual(directory === ".metered-api-gate" ? [".github/scripts"]
-        : name === "firebase" ? [...releaseGate, ...firebaseReadback] : releaseGate);
-    },
-  );
+  it.each([
+    ["cms-api", ".release-gate"],
+    ["firebase", ".release-gate"],
+    ["preview-renderer", ".release-gate"],
+    ["admin-deploy", ".metered-api-gate"],
+  ])("keeps trusted scripts separate from release operators in the gate checkout for %s", (name, directory) => {
+    const job = workflowJob(cmsStaging, name);
+    const checkout = parse(cmsStaging).jobs[name].steps.find(
+      (step: { with?: { path?: string } }) => step.with?.path === directory,
+    );
+    expect(checkout.with.ref).toBe("${{ github.sha }}");
+    expect(checkout.with["persist-credentials"]).toBe(false);
+    const paths = checkout.with["sparse-checkout"].trim().split("\n");
+    const releaseGate = [".github/scripts", "scripts/render-development-config.mjs", "config/development-inputs.json"];
+    // The Firebase job also runs the rules and cleanup policy readback from the trusted commit.
+    const firebaseReadback = [
+      "scripts/read-back-firebase-writes.mjs",
+      "scripts/lib/cms-firebase-deploy.mjs",
+      "scripts/lib/firebase-provider-limit.mjs",
+      "scripts/lib/network-fault.mjs",
+      "scripts/lib/provider-call.mjs",
+    ];
+    expect(paths).toEqual(
+      directory === ".metered-api-gate"
+        ? [".github/scripts"]
+        : name === "firebase"
+          ? [...releaseGate, ...firebaseReadback]
+          : releaseGate,
+    );
+  });
 
   it.each(["verify", "admin-build", "firebase-preflight", "cms-api", "firebase"])(
     "validates the selected staging ref before its scanner runs in %s",
@@ -365,33 +332,17 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     [
       "admin-build",
       ".admin-status-gate",
-      "node \"$RUNNER_TEMP/admin-status-gate\"/.github/scripts/cms-deploy-compatibility.mjs",
+      'node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/cms-deploy-compatibility.mjs',
     ],
-    [
-      "verify",
-      ".release-gate",
-      "node scripts/component-runner.mjs functions manifest",
-    ],
-    [
-      "firebase-preflight",
-      ".cms-smoke-gate",
-      "node scripts/component-runner.mjs functions verify-config",
-    ],
-    [
-      "live-smoke",
-      ".cms-smoke-gate",
-      "node scripts/component-runner.mjs functions smoke",
-    ],
-  ])(
-    "scans the nested current gate checkout before it runs in %s",
-    (jobName, gateDirectory, execution) => {
-      const job = workflowJob(cmsStaging, jobName);
-      const nestedScan = `working-directory: \${{ runner.temp }}/${gateDirectory.slice(1)}\n        run: node .github/scripts/metered-api-scan.mjs`;
-      expectOrdered(job, `path: ${gateDirectory}`, nestedScan);
-      expectOrdered(job, nestedScan, execution);
-    },
-  );
-
+    ["verify", ".release-gate", "node scripts/component-runner.mjs functions manifest"],
+    ["firebase-preflight", ".cms-smoke-gate", "node scripts/component-runner.mjs functions verify-config"],
+    ["live-smoke", ".cms-smoke-gate", "node scripts/component-runner.mjs functions smoke"],
+  ])("scans the nested current gate checkout before it runs in %s", (jobName, gateDirectory, execution) => {
+    const job = workflowJob(cmsStaging, jobName);
+    const nestedScan = `working-directory: \${{ runner.temp }}/${gateDirectory.slice(1)}\n        run: node .github/scripts/metered-api-scan.mjs`;
+    expectOrdered(job, `path: ${gateDirectory}`, nestedScan);
+    expectOrdered(job, nestedScan, execution);
+  });
 
   it("keeps only isolated Admin changes out of the Astro consumer gate", () => {
     expect(classifyPath("admin/src/App.tsx")).toEqual({ docs: false, site: false, admin: true, firebase: false });
@@ -400,10 +351,30 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expect(classifyPath("functions/README.md")).toEqual({ docs: true, site: false, admin: false, firebase: false });
     expect(classifyPath("admin/package.json")).toEqual({ docs: false, site: false, admin: true, firebase: false });
     expect(classifyPath("admin/README.md")).toEqual({ docs: true, site: false, admin: false, firebase: false });
-    expect(classifyPath("packages/content-core/content-model.ts")).toEqual({ docs: false, site: true, admin: true, firebase: true });
-    expect(classifyPath("site/src/pages/index.astro")).toEqual({ docs: false, site: true, admin: false, firebase: false });
-    expect(classifyPath(".github/workflows/admin-ci.yml")).toEqual({ docs: false, site: false, admin: true, firebase: false });
-    expect(classifyPath("admin/content/.markdownlint-cli2.cjs")).toEqual({ docs: true, site: false, admin: true, firebase: false });
+    expect(classifyPath("packages/content-core/content-model.ts")).toEqual({
+      docs: false,
+      site: true,
+      admin: true,
+      firebase: true,
+    });
+    expect(classifyPath("site/src/pages/index.astro")).toEqual({
+      docs: false,
+      site: true,
+      admin: false,
+      firebase: false,
+    });
+    expect(classifyPath(".github/workflows/admin-ci.yml")).toEqual({
+      docs: false,
+      site: false,
+      admin: true,
+      firebase: false,
+    });
+    expect(classifyPath("admin/content/.markdownlint-cli2.cjs")).toEqual({
+      docs: true,
+      site: false,
+      admin: true,
+      firebase: false,
+    });
     expect(classifyChangedPaths(["LICENSE"])).toMatchObject({
       gates: { docs: true, site: true, admin: true, firebase: true },
       classification: "fallback",
@@ -420,13 +391,8 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   it.each(protectedWorkflows)(
     "runs the dependency-free bootstrap without re-enabling hooks in %s",
     (_name, workflow) => {
-      const scan = workflow.indexOf(
-        "- name: Metered-API source scan (before any scanned code runs)",
-      );
-      const directBootstrap = workflow.indexOf(
-        "run: node ../.github/scripts/metered-api-scan.mjs",
-        scan,
-      );
+      const scan = workflow.indexOf("- name: Metered-API source scan (before any scanned code runs)");
+      const directBootstrap = workflow.indexOf("run: node ../.github/scripts/metered-api-scan.mjs", scan);
       expect(directBootstrap).toBeGreaterThan(scan);
       expect(workflow).not.toMatch(/run: npm rebuild(?:\s|$)/);
     },
@@ -442,27 +408,25 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       admin: false,
       firebase: false,
     });
-    expect(workflowJob(ci, "policy")).toContain(
-      "name: Metered-API source scan (before any scanned code runs)",
-    );
+    expect(workflowJob(ci, "policy")).toContain("name: Metered-API source scan (before any scanned code runs)");
   });
 
   it("classifies scanner, manifest, source, and nested lint-config changes", () => {
     expect(classifyPath("nested/.markdownlint-cli2.cjs")?.docs).toBe(true);
     expect(classifyPath("package.json")).toEqual({ docs: true, site: true, admin: true, firebase: true });
-    expect(classifyPath(".github/scripts/metered-api-scan.mjs")).toEqual({ docs: false, site: true, admin: false, firebase: false });
-    for (const path of [
-      ".github/cms-deploy-compatibility.json",
-      ".github/scripts/cms-deploy-compatibility.mjs",
-    ]) {
+    expect(classifyPath(".github/scripts/metered-api-scan.mjs")).toEqual({
+      docs: false,
+      site: true,
+      admin: false,
+      firebase: false,
+    });
+    for (const path of [".github/cms-deploy-compatibility.json", ".github/scripts/cms-deploy-compatibility.mjs"]) {
       expect(classifyPath(path)).toEqual({ docs: false, site: true, admin: true, firebase: true });
     }
   });
 
   it("runs the source scan before Markdown lint can load a local custom rule", () => {
-    const scan = ci.indexOf(
-      "- name: Metered-API source scan (before any scanned code runs)",
-    );
+    const scan = ci.indexOf("- name: Metered-API source scan (before any scanned code runs)");
     expect(scan).toBeGreaterThanOrEqual(0);
     expect(ci.indexOf("- name: Markdown lint")).toBeGreaterThan(scan);
   });
@@ -474,39 +438,28 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expect(install).toBeGreaterThan(linkCheck);
   });
 
-  it.each([
-    [
-      "QA harness unit tests",
-      "python3 -m unittest discover -s qa -p 'test_*.py'",
-    ],
-  ])("runs the source scan before the CI %s", (name, command) => {
-    expect(workflowStep(ci, name)).toContain(command);
-    expectOrdered(
-      ci,
-      "- name: Metered-API source scan (before any scanned code runs)",
-      `- name: ${name}\n`,
-    );
-  });
+  it.each([["QA harness unit tests", "python3 -m unittest discover -s qa -p 'test_*.py'"]])(
+    "runs the source scan before the CI %s",
+    (name, command) => {
+      expect(workflowStep(ci, name)).toContain(command);
+      expectOrdered(ci, "- name: Metered-API source scan (before any scanned code runs)", `- name: ${name}\n`);
+    },
+  );
 
   it("keeps the local scan shortcut dependency-free", () => {
     // Workflows invoke Node directly so npm cannot run a PR-added pre-script
     // before the scan. This package shortcut is for local checks after install.
-    expect(packageJson.scripts?.["guardrails:source"]).toBe(
-      "node ../.github/scripts/metered-api-scan.mjs",
-    );
+    expect(packageJson.scripts?.["guardrails:source"]).toBe("node ../.github/scripts/metered-api-scan.mjs");
   });
 
   it("keeps the trusted bootstrap outside scan scope and built-in-only", () => {
-    const imports = [...bootstrap.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map(
-      (match) => match[1],
-    );
+    const imports = [...bootstrap.matchAll(/\bfrom\s+["']([^"']+)["']/g)].map((match) => match[1]);
     expect(imports).toEqual(["node:fs", "node:path", "node:url"]);
     expect(bootstrap).not.toContain("site/src/lib/metered-api-guardrail");
     expect(bootstrap).not.toMatch(/\bfetch\s*\(/);
     expect(bootstrap).not.toMatch(/\bimport\s*\(/);
     expect(bootstrap).not.toMatch(/\b(?:eval|Function)\s*\(/);
   });
-
 
   it("runs the source scan before the build in the local deploy verifier", () => {
     // The normal build uses the programmatic Astro path and creates Pagefind
