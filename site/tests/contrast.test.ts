@@ -423,6 +423,7 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     ["color-print-ink", "color-light-surface-blue-strong"],
     ["color-map-text-accent-light", "color-paper"],
     ["color-map-text-accent-light", "color-light-surface-soft"],
+    ["color-map-label-quiet", "color-map-water"],
   );
 
   it.each(pairs)("%s on %s", (fg, bg) => {

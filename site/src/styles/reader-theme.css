@@ -135,6 +135,8 @@ html[data-theme="light"] {
   --color-schedule-program-hover-surface: var(--color-light-line);
   --color-map-text-accent: var(--color-map-text-accent-light);
   --color-map-control-active: var(--color-light-surface-blue-strong);
+  --color-map-network-text: var(--text);
+  --color-map-caption: var(--color-map-label-quiet);
 }
 /* The schedule draws its lines in white alpha, which vanishes on paper. */
 html[data-theme="light"] [data-native-schedule] {
@@ -255,15 +257,16 @@ html[data-theme="light"] .data-hub {
 }
 html[data-theme="light"] .data-hub :is(#data-hub-content, .cms-page__blocks, .figure-dialog, .back-to-top) {
   color-scheme: light;
-  background: var(--page);
   color: var(--text);
   --page: var(--color-paper);
   --panel: var(--color-light-surface-soft);
   --bg-0: var(--page);
   --bg-1: var(--panel);
   --text: var(--color-print-ink);
+  --text-quiet: var(--color-light-text-muted);
   --muted: var(--color-light-copy);
   --link: var(--color-light-link);
+  --focus: var(--link);
   --soft-line: var(--color-light-line);
   --color-border: var(--color-light-line);
   --color-border-strong: var(--color-light-line-strong);

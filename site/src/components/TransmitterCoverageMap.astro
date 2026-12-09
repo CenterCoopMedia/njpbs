@@ -797,7 +797,7 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
     margin: 0;
     padding: 0.8rem 1rem;
     border-top: 1px solid var(--color-border);
-    color: var(--color-text-quiet);
+    color: var(--color-map-caption, var(--color-text-quiet));
     font-size: 0.82rem;
     line-height: 1.5;
   }
@@ -832,7 +832,7 @@ const tableRows = coverageSites.flatMap((site, siteIndex) =>
   .coverage__selected[data-selected-tone="neighbor-lehigh"] { --site-color: var(--color-map-lehigh); }
   .coverage__selected h2 { margin: 0; font-size: clamp(1.45rem, 2.4vw, 2rem); }
   .coverage__selected > p { margin: 0.35rem 0 0; color: var(--color-text-muted); }
-  .coverage__selected .coverage__network { color: var(--site-color); font-weight: 800; }
+  .coverage__selected .coverage__network { color: var(--color-map-network-text, var(--site-color)); font-weight: 800; }
   .coverage__selected dl { margin: 1.2rem 0; }
   .coverage__selected dl div {
     display: flex;
