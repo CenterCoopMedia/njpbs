@@ -7,8 +7,8 @@ import {
   HOME_LIVE_SCHEDULE_PATH,
   homeLiveListings,
   parseHomeLiveSchedule,
-  renderHomeLiveBand,
 } from "../../packages/content-core/src/home-live-band";
+import { renderHomeLiveBand } from "../src/lib/home-live-band-render";
 import { installHomeLiveBand, renderHomeLiveBandListings } from "../../packages/content-core/src/home-live-band-dom";
 import type { ScheduleDay } from "../../packages/content-core/src/schedule-now-next";
 
@@ -116,7 +116,7 @@ describe("Home live band", () => {
   it("reads the public export once and keeps the static band when the read fails", async () => {
     document.body.innerHTML = renderHomeLiveBand("NJ PBS");
     const root = document.querySelector<HTMLElement>("[data-home-live]")!;
-    const fetcher = vi.fn(async (_path: string) => new Response(JSON.stringify({ days }), { status: 200 }));
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ days }), { status: 200 }));
     const search = "?mock-time=2026-12-09T11%3A45%3A00-05%3A00";
     await installHomeLiveBand(root, { fetcher: fetcher as typeof fetch, search });
     await installHomeLiveBand(root, { fetcher: fetcher as typeof fetch, search });
