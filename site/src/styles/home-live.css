@@ -1,5 +1,5 @@
 /* Home live band (packages/content-core/src/home-live-band.ts). Text rows
-   reserve their usual height before the schedule arrives and still wrap, so long
+   reserve two lines before the schedule arrives and still wrap past that, so long
    program names stay readable at narrow widths and large text sizes. */
 .home-live {
   background: var(--color-surface-panel);
@@ -88,7 +88,7 @@
   line-height: 1.15;
 }
 .home-live__detail {
-  min-height: 1.5em;
+  min-height: 3em;
   margin: 0 0 var(--space-4);
   color: var(--color-text-muted);
   line-height: 1.5;
@@ -134,6 +134,11 @@
   .home-live__play {
     width: 3.5rem;
     height: 3.5rem;
+  }
+  /* Phone rows usually wrap a series and episode title to two lines. */
+  .home-live__row {
+    min-height: 4rem;
+    line-height: 1.4;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
