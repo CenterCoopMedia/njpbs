@@ -32,11 +32,19 @@ const shelf = (data: Record<string, unknown>) => ({
 });
 
 describe("Home station news", () => {
-  it("fills the bounded Post pool with station posts before newer NJ Spotlight News posts", () => {
+  it("reserves the station shelf in the bounded Post pool and fills the rest by date", () => {
     const sorted = [spotlight(2), spotlight(1), station(3), station(2), station(1)];
-    expect([...homePostPoolIds(sorted, [], 3)]).toEqual(["post-3", "post-2", "post-1"]);
-    expect([...homePostPoolIds(sorted, ["spot-1"], 3)]).toEqual(["spot-1", "post-3", "post-2"]);
-    expect([...homePostPoolIds(sorted, [], 5)]).toEqual(["post-3", "post-2", "post-1", "spot-2", "spot-1"]);
+    expect([...homePostPoolIds(sorted, [], 3, 2)]).toEqual(["post-3", "post-2", "spot-2"]);
+    expect([...homePostPoolIds(sorted, ["spot-1"], 3, 2)]).toEqual(["spot-1", "post-3", "post-2"]);
+    expect([...homePostPoolIds(sorted, [], 5, 2)]).toEqual(["post-3", "post-2", "spot-2", "spot-1", "post-1"]);
+  });
+
+  it("keeps a new Spotlight post available to pick when station posts fill the pool", () => {
+    const sorted = [spotlight(1), ...Array.from({ length: 250 }, (_, index) => station(250 - index))];
+    const pool = homePostPoolIds(sorted, []);
+    expect(pool.size).toBe(200);
+    expect(pool.has("spot-1")).toBe(true);
+    expect(pool.has("post-250")).toBe(true);
   });
 
   it("leaves Spotlight posts out of automatic station news but keeps a staff pick", () => {

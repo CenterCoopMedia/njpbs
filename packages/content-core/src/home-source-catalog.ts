@@ -125,19 +125,24 @@ export function readHomeEditorialSourceReceipt(value: unknown): HomeEditorialSou
 }
 
 /** Same saved selection, same current published catalog, same output on every reader. */
-/** The bounded Home Post pool (#1411): saved picks first, then station posts,
- * then NJ Spotlight News section posts for the picker. Spotlight posts never
- * take room that the automatic station shelf needs. */
+/** The bounded Home Post pool (#1411): saved picks, then enough station posts
+ * to fill the automatic station shelf, then the newest Posts of either kind for
+ * the picker. Newer NJ Spotlight News section posts cannot crowd out the
+ * station shelf, and recent Spotlight posts stay available to hand-pick. */
 export function homePostPoolIds<
   T extends { postId: string; slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown },
->(sortedPosts: readonly T[], selectedPostIds: Iterable<string>, limit = 200): Set<string> {
+>(
+  sortedPosts: readonly T[],
+  selectedPostIds: Iterable<string>,
+  limit = 200,
+  stationReserve = HOME_SOURCE_LOCKS["home-posts"].cap,
+): Set<string> {
   const required = new Set(selectedPostIds);
-  const spotlight = (post: T) => isSpotlightPostRoute(post);
   return new Set(
     [
       ...sortedPosts.filter((post) => required.has(post.postId)),
-      ...sortedPosts.filter((post) => !spotlight(post)),
-      ...sortedPosts.filter(spotlight),
+      ...sortedPosts.filter((post) => !isSpotlightPostRoute(post)).slice(0, stationReserve),
+      ...sortedPosts,
     ]
       .map((post) => post.postId)
       .filter((id, index, ids) => ids.indexOf(id) === index)
