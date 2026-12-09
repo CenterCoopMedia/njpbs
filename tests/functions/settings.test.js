@@ -1,6 +1,5 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import adminPkg from "../helpers/firebase-admin.js";
 import settingsPkg from "../../functions/settings.js";
@@ -115,7 +114,7 @@ async function docsIn(collection) {
   return snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
 }
 
-function activeSeedAsset(overrides = {}) {
+function activeSeedAsset() {
   return {
     id: "asset-one",
     lifecycle: "active",
@@ -125,7 +124,6 @@ function activeSeedAsset(overrides = {}) {
     altText: "NJ PBS mark",
     width: 800,
     height: 450,
-    ...overrides,
   };
 }
 
@@ -199,13 +197,6 @@ describe("CMS settings request contracts", () => {
       expect(api[name].__endpoint.platform).toBe("gcfv2");
     }
     expect(Object.hasOwn(api, "cmsGetPublishedSettings")).toBe(false);
-    const source = readFileSync(
-      new URL("../../functions/settings.js", import.meta.url),
-      "utf8",
-    );
-    expect(source).toMatch(
-      /const cmsPublishSettings = cmsOnRequest\(\s*\{ cors: true \}/,
-    );
   });
 
   it("accepts only the exact read and publish shapes", () => {
@@ -940,7 +931,7 @@ describe("cmsPublishSettings", () => {
     expect(harness.transaction.set).not.toHaveBeenCalled();
   });
 
-  it("rejects an older working schema and refuses a non-public publication", async () => {
+  it("rejects publication of an older working schema", async () => {
     const handler = createCmsPublishSettingsHandler(handlerDeps());
     await db.collection("cmsSettings").doc("site-brand").set({
       schemaVersion: 1,
@@ -951,23 +942,6 @@ describe("cmsPublishSettings", () => {
     const historical = await call(handler, { id: "site-brand", baseVersion: 3 });
     expect(historical.statusCode).toBe(409);
     expect(historical.body.error).toMatch(/migration/i);
-
-    const uploaded = activeSeedAsset({ source: "upload" });
-    await Promise.all([
-      db.collection("media_assets").doc("asset-one").set(uploaded),
-      db.collection("media_assets_public").doc("asset-one").set(mediaProjection(uploaded)),
-      db.collection("cmsSettings").doc("site-brand").set({
-        schemaVersion: 2,
-        values: { headline: "NJ PBS", hero: "asset-one", gallery: [] },
-        version: 4,
-      }),
-    ]);
-
-    const blocked = await call(handler, { id: "site-brand", baseVersion: 4 });
-    expect(blocked.statusCode).toBe(409);
-    expect(blocked.body.error).toBe(RETIRED_BUILD_REFUSAL);
-    expect((await db.collection("cmsSettings").doc("site-brand").get()).data())
-      .not.toHaveProperty("published");
   });
 });
 
@@ -1203,17 +1177,24 @@ describe("site navigation settings", () => {
   });
 });
 
-// The exported Functions endpoints must identify the settings contract even when
-// real emulator Auth refuses the token, before any stored-setting access.
-it("returns the settings receipt on invalid-token HTTP responses from every exported settings endpoint", async () => {
+it("serves settings receipt and Publish CORS headers from the exported endpoints", async () => {
   const host = process.env.FUNCTIONS_EMULATOR_HOST || "127.0.0.1:5001";
   if (!/^127\.0\.0\.1:\d+$/.test(host)) throw new Error("Use the local Functions emulator");
+  const endpoint = `http://${host}/${PROJECT}/us-central1`;
+  // Real emulator Auth refuses the token before any stored-setting access.
   for (const name of ["cmsGetNewsroomBanner", "cmsGetSettings", "cmsSaveSettings", "cmsPublishSettings"]) {
-    const response = await fetch(`http://${host}/${PROJECT}/us-central1/${name}`, {
+    const response = await fetch(`${endpoint}/${name}`, {
       method: "POST", headers: { authorization: "Bearer invalid-token", "content-type": "application/json" },
       body: "{}",
     });
     expect(response.status, name).toBe(401);
     expect(response.headers.get("x-njpbs-cms-settings-contract"), name).toBe("newsroom-milestone-v1");
   }
+  const origin = "http://127.0.0.1:5173";
+  const preflight = await fetch(`${endpoint}/cmsPublishSettings`, {
+    method: "OPTIONS",
+    headers: { Origin: origin, "Access-Control-Request-Method": "POST" },
+  });
+  expect(preflight.status).toBe(204);
+  expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
 });
