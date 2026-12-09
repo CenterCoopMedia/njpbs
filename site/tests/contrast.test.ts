@@ -399,6 +399,27 @@ describe("the donate button keeps a 3:1 boundary on the translucent header", () 
   });
 });
 
+describe("the light theme meets AA on its surfaces and keeps the navy frame readable", () => {
+  // Mirrors the overrides in reader-theme.css: body, muted, quiet and link text
+  // on the page and its panels, the live label, and the dark-token text kept
+  // inside the navy header, footer and artwork mastheads.
+  const pairs: Array<[string, string]> = [];
+  for (const text of ["color-print-ink", "color-light-copy", "color-light-text-muted", "color-light-link"]) {
+    for (const surface of ["color-paper", "color-light-surface-soft", "color-light-surface-blue"]) {
+      pairs.push([text, surface]);
+    }
+  }
+  pairs.push(["color-white", "color-live-on-light"], ["color-white", "pbs-blue"]);
+  for (const text of ["text", "text-dim", "text-quiet", "focus", "color-nav-spotlight"]) {
+    pairs.push([text, "color-theme-navy"]);
+  }
+
+  it.each(pairs)("%s on %s", (fg, bg) => {
+    const ratio = contrastRatio(token(fg), token(bg));
+    expect(meetsAA(ratio), `${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBe(true);
+  });
+});
+
 // Boardwalk's role colors remain independent of the public-site theme.
 const cmsTokens: Record<string, string> = JSON.parse(readSource("../../admin/src/design-system/tokens.json")).tokens;
 function cmsToken(name: string): string {
