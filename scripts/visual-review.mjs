@@ -46,8 +46,14 @@ const {
 } = JSON.parse(output);
 if (!complete || !pr || !/^[a-f\d]{40}$/.test(pr.head_sha))
   throw new Error("Could not read the exact pull request head");
+const headRef = `refs/heads/${pr.head_ref}`;
+const advertised = git(["ls-remote", "--refs", origin.href, headRef]);
+if (!advertised.split("\n").includes(`${pr.head_sha}\t${headRef}`)) {
+  throw new Error("The exact pull request head must be on a branch of the origin repository");
+}
 const declaredPages = /^Visual review pages?:[ \t]*(.+)$/im.exec(pr.body ?? "")?.[1];
-const pages = [...new Set(selectedPages.length ? selectedPages : (declaredPages?.split(/[\s,]+/) ?? ["/"]))];
+const requestedPages = selectedPages.length ? selectedPages : (declaredPages?.split(/[\s,]+/).filter(Boolean) ?? []);
+const pages = [...new Set(requestedPages.length ? requestedPages : ["/"])];
 if (pages.some((page) => !/^\/(?:[\w-][\w.-]*\/)*$/.test(page))) {
   throw new Error("Review pages must be site paths such as / or /about/");
 }
@@ -134,7 +140,7 @@ let server;
 try {
   if (!checkout) {
     run("git", ["init", "-q"]);
-    run("git", ["fetch", "-q", "--depth=1", origin.href, `refs/pull/${number}/head`]);
+    run("git", ["fetch", "-q", "--depth=1", origin.href, headRef]);
     run("git", ["checkout", "-q", "--detach", "FETCH_HEAD"]);
   }
   if (git(["rev-parse", "HEAD"], work) !== pr.head_sha || git(["status", "--porcelain"], work)) {

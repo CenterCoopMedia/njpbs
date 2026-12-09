@@ -74,6 +74,16 @@
   "inputs": [
     {
       "suppliers": ["process-environment"],
+      "names": [
+        "NJPBS_VISUAL_REVIEW_CDP",
+        "NJPBS_VISUAL_REVIEW_CHECKOUT",
+        "NJPBS_VISUAL_REVIEW_DIST",
+        "NJPBS_VISUAL_REVIEW_NOTE",
+        "NJPBS_VISUAL_REVIEW_OUTPUT"
+      ]
+    },
+    {
+      "suppliers": ["process-environment"],
       "names": ["PUBLIC_CLS_URL", "PW_TEST_CONNECT_WS_ENDPOINT"]
     },
     {
