@@ -1018,7 +1018,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       new URL(request.url).pathname === new URL(codeRequest.url).pathname
     ) {
       const context = await codeContext(codeRequest);
-      if (context && [200, 302, 308, 410].includes(context.status)) return context;
+      if (context && [200, 301, 302, 308, 410].includes(context.status)) return context;
       // Unknown withdrawal state never authorizes the Assets copy.
       if (context?.status === 503 && context.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown") return context;
       if (context) pending = true;
@@ -1030,6 +1030,25 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     return owned && ["GET", "HEAD"].includes(request.method)
       ? unlessWithdrawn(path, dependencies.readAbsence, readCopy)
       : readCopy();
+  }
+
+  // A build-only Post serves one section. The build writes a /posts/ redirect
+  // page for a labeled Post; an unlabeled Post has no /njspotlight/ copy, so
+  // that address answers 301 to the Post's /posts/ copy.
+  async function otherSectionCopy(request: Request, response: Response): Promise<Response | null> {
+    if (response.status !== 404 || !["GET", "HEAD"].includes(request.method)) return null;
+    const url = new URL(request.url);
+    const match = /^\/njspotlight\/([^/]+)\/$/.exec(publicPath(url.pathname) ?? "");
+    if (!match) return null;
+    const location = `/posts/${match[1]}/`;
+    const probe = await dependencies.fetchAsset(new Request(new URL(location, url), { method: "HEAD" }));
+    void probe.body?.cancel().catch(() => {});
+    if (probe.status !== 200) return null;
+    void response.body?.cancel().catch(() => {});
+    return new Response(null, {
+      status: 301,
+      headers: { location: `${location}${url.search}`, "cache-control": "no-store" },
+    });
   }
 
   async function staticCopy(
@@ -1046,6 +1065,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     const list = dependencies.readWithdrawnSlugs && listPath(request);
     let response = staticMiss ?? (await dependencies.fetchAsset(list ? new Request(request.url) : request));
+    if (!list) {
+      const moved = await otherSectionCopy(request, response);
+      if (moved) return moved;
+    }
     if (list) {
       // This copy predates later removals, and a removal wins over the copy.
       let current: Response | null;
@@ -1352,7 +1375,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       if (response?.status === 200 && response.headers.get("x-njpbs-content-source") === "cms-static-return") {
         const context = await codeContext(workerRequest);
-        if (context && [200, 302, 308, 410].includes(context.status)) response = context;
+        if (context && [200, 301, 302, 308, 410].includes(context.status)) response = context;
         else if (context?.status === 503 && context.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown")
           return context;
         else if (context) {
