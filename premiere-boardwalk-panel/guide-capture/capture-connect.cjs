@@ -22,53 +22,76 @@ async function main() {
   const browser = await chromium.launch({ channel: "chrome", headless: true, chromiumSandbox: true });
   const shots = [];
   try {
-    const context = await browser.newContext({ viewport: VIEWPORT, reducedMotion: "reduce", locale: "en-US",
-      timezoneId: "America/New_York" });
-    await context.route("**/*", route => {
+    const context = await browser.newContext({
+      viewport: VIEWPORT,
+      reducedMotion: "reduce",
+      locale: "en-US",
+      timezoneId: "America/New_York",
+    });
+    await context.route("**/*", (route) => {
       const url = new URL(route.request().url());
       return ["localhost", "127.0.0.1"].includes(url.hostname) || url.protocol === "data:"
-        ? route.continue() : route.abort("blockedbyclient");
+        ? route.continue()
+        : route.abort("blockedbyclient");
     });
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    await page.addInitScript(now => {
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript((now) => {
       const RealDate = Date;
       class FrozenDate extends RealDate {
-        constructor(...args) { if (args.length === 0) super(now); else super(...args); }
-        static now() { return now; }
+        constructor(...args) {
+          if (args.length === 0) super(now);
+          else super(...args);
+        }
+        static now() {
+          return now;
+        }
       }
       globalThis.Date = FrozenDate;
     }, FROZEN_NOW);
     await page.goto(`${origin}/gallery.html?embed=premiere-connect&presentation=text&guide=1&code=KXQR-7M2P`);
-    const panel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Connect Premiere to Boardwalk" }) }).first();
+    const panel = page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "Connect Premiere to Boardwalk" }) })
+      .first();
 
     async function shot(file, state) {
       await page.getByRole("heading", { name: "Connect Premiere to Boardwalk" }).hover();
       await page.evaluate(() => document.activeElement?.blur());
       await page.evaluate(() => document.fonts.ready);
       const png = await panel.screenshot({ animations: "disabled", caret: "hide" });
-      const encoded = await page.evaluate(async source => {
-        const image = new Image();
-        image.src = source;
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
-        canvas.getContext("2d").drawImage(image, 0, 0);
-        return canvas.toDataURL("image/webp", 0.88);
-      }, `data:image/png;base64,${png.toString("base64")}`);
+      const encoded = await page.evaluate(
+        async (source) => {
+          const image = new Image();
+          image.src = source;
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          canvas.getContext("2d").drawImage(image, 0, 0);
+          return canvas.toDataURL("image/webp", 0.88);
+        },
+        `data:image/png;base64,${png.toString("base64")}`,
+      );
       const body = Buffer.from(encoded.split(",")[1], "base64");
       await writeFile(path.join(output, file), body);
       shots.push({ file, state, bytes: body.length });
     }
 
     const code = page.getByLabel("Connection code");
-    if (await code.inputValue() !== "KXQR-7M2P") throw new Error("The query code was not prefilled");
+    if ((await code.inputValue()) !== "KXQR-7M2P") throw new Error("The query code was not prefilled");
     if (new URL(page.url()).searchParams.has("code")) throw new Error("The query code was not stripped");
-    await shot("premiere-connect-code.webp", "Connection code prefilled and removed from the URL; Review connection enabled.");
+    await shot(
+      "premiere-connect-code.webp",
+      "Connection code prefilled and removed from the URL; Review connection enabled.",
+    );
     await page.getByRole("button", { name: "Review connection" }).click();
     await page.getByRole("button", { name: "Approve this computer" }).waitFor();
-    await shot("premiere-connect-review.webp", "Request review: Premiere Pro 26.5.2, the code, access and diagnostics notes, Approve, Deny and Use a different code.");
+    await shot(
+      "premiere-connect-review.webp",
+      "Request review: Premiere Pro 26.5.2, the code, access and diagnostics notes, Approve, Deny and Use a different code.",
+    );
     await page.getByRole("button", { name: "Approve this computer" }).click();
     await page.getByText("Connection approved. Return to Premiere to open your library.").waitFor();
     await shot("premiere-connect-approved.webp", "Approval confirmation with the empty code field.");
@@ -80,7 +103,12 @@ async function main() {
   } finally {
     await browser.close();
   }
-  process.stdout.write(`${JSON.stringify({ viewport: VIEWPORT, output: path.relative(root, output), shots }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ viewport: VIEWPORT, output: path.relative(root, output), shots }, null, 2)}\n`,
+  );
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

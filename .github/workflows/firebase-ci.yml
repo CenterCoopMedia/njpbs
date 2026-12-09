@@ -83,6 +83,7 @@ jobs:
         run: npm --prefix agents/vmix run format:check
       - name: Premiere panel contracts and build
         run: |
+          npm --prefix premiere-boardwalk-panel run format:check
           npm --prefix premiere-boardwalk-panel test
           npm --prefix premiere-boardwalk-panel run build -- --test
       - name: Ensure supported sandboxed Chrome for the panel

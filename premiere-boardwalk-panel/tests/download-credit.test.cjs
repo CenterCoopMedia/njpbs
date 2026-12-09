@@ -12,10 +12,21 @@ const panel = resolve(__dirname, "..");
 let dom;
 let screen;
 let originalGlobals;
-const session = { sessionToken: `pds_${"A".repeat(43)}`, user: { uid: "fixture-editor", displayName: "Test editor" },
-  expiresAt: new Date(Date.now() + 86_400_000).toISOString() };
-const asset = (id) => ({ id, name: `Camera ${id}`, originalName: `${id}.mp4`, sizeBytes: 4,
-  credit: null, viewingCopy: { durationSeconds: 90 }, version: 1, markers: [] });
+const session = {
+  sessionToken: `pds_${"A".repeat(43)}`,
+  user: { uid: "fixture-editor", displayName: "Test editor" },
+  expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+};
+const asset = (id) => ({
+  id,
+  name: `Camera ${id}`,
+  originalName: `${id}.mp4`,
+  sizeBytes: 4,
+  credit: null,
+  viewingCopy: { durationSeconds: 90 },
+  version: 1,
+  markers: [],
+});
 let downloaded;
 let imported;
 let reads;
@@ -26,18 +37,29 @@ let clockSkew;
 
 beforeEach(async () => {
   dom = new JSDOM(readFileSync(resolve(panel, "index.html"), "utf8"), { url: "https://panel.example.test/" });
-  originalGlobals = new Map(["window", "document", "localStorage", "navigator"].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  for (const name of originalGlobals.keys()) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+  originalGlobals = new Map(
+    ["window", "document", "localStorage", "navigator"].map((name) => [
+      name,
+      Object.getOwnPropertyDescriptor(globalThis, name),
+    ]),
+  );
+  for (const name of originalGlobals.keys())
+    Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
   screen = getQueriesForElement(document.body);
-  downloaded = []; imported = []; reads = []; intervals = [];
-  creditFor = id => `Current credit for ${id}`;
+  downloaded = [];
+  imported = [];
+  reads = [];
+  intervals = [];
+  creditFor = (id) => `Current credit for ${id}`;
   authorizedUntil = 0;
   clockSkew = 0;
   localStorage.clear();
   localStorage.setItem("boardwalk-cache-folder", "fixture-cache-token");
   const nativeInterval = globalThis.setInterval;
   mock.method(globalThis, "setInterval", (...args) => {
-    const timer = nativeInterval(...args); intervals.push(timer); return timer;
+    const timer = nativeInterval(...args);
+    intervals.push(timer);
+    return timer;
   });
   mock.method(globalThis, "fetch", async (input, init) => {
     const url = String(input);
@@ -49,48 +71,85 @@ beforeEach(async () => {
     const { operation, payload } = JSON.parse(String(init?.body));
     if (operation === "session") return Response.json(session);
     if (operation === "cmsSubmitPremiereReport") return Response.json({ success: true, accepted: true });
-    if (operation === "cmsListSourceMedia") return Response.json({
-      records: payload.assetId ? [asset(payload.assetId)] : [asset("first"), asset("second")],
-      hasMore: false, nextCursor: null, posters: ["first", "second"].map(assetId => ({ assetId,
-        url: `https://fixture.s3.us-east-2.amazonaws.com/${assetId}.png` })),
-    });
+    if (operation === "cmsListSourceMedia")
+      return Response.json({
+        records: payload.assetId ? [asset(payload.assetId)] : [asset("first"), asset("second")],
+        hasMore: false,
+        nextCursor: null,
+        posters: ["first", "second"].map((assetId) => ({
+          assetId,
+          url: `https://fixture.s3.us-east-2.amazonaws.com/${assetId}.png`,
+        })),
+      });
     if (operation === "cmsCreateSourceMediaRead" && payload.action === "download") {
       reads.push(payload.assetId);
       authorizedUntil = Date.now() - clockSkew + 300_000;
-      return Response.json({ access: { credit: creditFor(payload.assetId),
-        expiresAt: new Date(authorizedUntil).toISOString(),
-        url: `https://fixture.s3.us-east-2.amazonaws.com/${payload.assetId}.mp4` } });
+      return Response.json({
+        access: {
+          credit: creditFor(payload.assetId),
+          expiresAt: new Date(authorizedUntil).toISOString(),
+          url: `https://fixture.s3.us-east-2.amazonaws.com/${payload.assetId}.mp4`,
+        },
+      });
     }
     throw new Error(`Unexpected request: ${operation}`);
   });
   // Load the real panel and its modules. Substitute only UXP, Premiere, disk and HTTP.
   const entry = (name) => ({ name, nativePath: `C:/fixture-cache/${name}`, delete: async () => {} });
-  const folder = { nativePath: "C:/fixture-cache", getEntries: async () => [],
-    createFile: async (name) => entry(name), getEntry: async (name) => entry(name), renameEntry: async () => {} };
-  const project = { name: "Fixture project", guid: "fixture-project", getInsertionBin: async () => ({}),
-    importFiles: async (paths) => { imported.push(...paths); return true; } };
+  const folder = {
+    nativePath: "C:/fixture-cache",
+    getEntries: async () => [],
+    createFile: async (name) => entry(name),
+    getEntry: async (name) => entry(name),
+    renameEntry: async () => {},
+  };
+  const project = {
+    name: "Fixture project",
+    guid: "fixture-project",
+    getInsertionBin: async () => ({}),
+    importFiles: async (paths) => {
+      imported.push(...paths);
+      return true;
+    },
+  };
   const boundaries = {
-    uxp: { entrypoints: { setup() {} }, storage: {
-      secureStorage: { getItem: async () => new TextEncoder().encode(JSON.stringify(session)) },
-      localFileSystem: { getEntryForPersistentToken: async () => folder, getFsUrl: (file) => `file:/${file.nativePath}`,
-        getDataFolder: async () => ({ getEntries: async () => [] }) },
-    } },
+    uxp: {
+      entrypoints: { setup() {} },
+      storage: {
+        secureStorage: { getItem: async () => new TextEncoder().encode(JSON.stringify(session)) },
+        localFileSystem: {
+          getEntryForPersistentToken: async () => folder,
+          getFsUrl: (file) => `file:/${file.nativePath}`,
+          getDataFolder: async () => ({ getEntries: async () => [] }),
+        },
+      },
+    },
     premierepro: { Project: { getActiveProject: async () => project } },
-    fs: { open: async () => 1, write: async (_fd, _buffer, _offset, length) => ({ bytesWritten: length }), close: async () => {} },
+    fs: {
+      open: async () => 1,
+      write: async (_fd, _buffer, _offset, length) => ({ bytesWritten: length }),
+      close: async () => {},
+    },
   };
   const modules = new Map();
   function load(filename) {
     if (modules.has(filename)) return modules.get(filename).exports;
     const module = { exports: {} };
     modules.set(filename, module);
-    const require = (name) => name in boundaries ? boundaries[name]
-      : name.startsWith(".") && name.endsWith(".js") ? load(resolve(dirname(filename), name)) : createRequire(filename)(name);
+    const require = (name) =>
+      name in boundaries
+        ? boundaries[name]
+        : name.startsWith(".") && name.endsWith(".js")
+          ? load(resolve(dirname(filename), name))
+          : createRequire(filename)(name);
     new Function("require", "module", "exports", readFileSync(filename, "utf8"))(require, module, module.exports);
     return module.exports;
   }
   load(resolve(panel, "index.js"));
   await screen.findByText("2 videos loaded");
-  await waitFor(() => assert.notEqual(screen.getByRole("button", { name: /Camera first/ }).getAttribute("aria-disabled"), "true"));
+  await waitFor(() =>
+    assert.notEqual(screen.getByRole("button", { name: /Camera first/ }).getAttribute("aria-disabled"), "true"),
+  );
 });
 afterEach(() => {
   for (const timer of intervals) clearInterval(timer);

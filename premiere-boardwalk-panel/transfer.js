@@ -6,7 +6,9 @@ function checkCancelled(signal) {
 }
 
 function safeFilename(value) {
-  const cleaned = String(value).replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").replace(/[. ]+$/g, "");
+  const cleaned = String(value)
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+    .replace(/[. ]+$/g, "");
   const extension = cleaned.match(/\.[a-z0-9]{1,10}$/i)?.[0] || "";
   const name = cleaned.length <= 120 ? cleaned : cleaned.slice(0, 120 - extension.length) + extension;
   return !name || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ? `media-${name || "video"}` : name;
@@ -14,8 +16,13 @@ function safeFilename(value) {
 
 function requireSignedTransferUrl(value) {
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.port ||
-      !/^[a-z0-9][a-z0-9.-]*\.s3\.us-east-2\.amazonaws\.com$/.test(url.hostname)) {
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !/^[a-z0-9][a-z0-9.-]*\.s3\.us-east-2\.amazonaws\.com$/.test(url.hostname)
+  ) {
     throw new Error("Boardwalk returned an unexpected transfer address.");
   }
   return url.href;
@@ -25,7 +32,13 @@ async function writeAll(fs, fd, data, position) {
   const view = data instanceof Uint8Array ? data : new Uint8Array(data);
   let offset = 0;
   while (offset < view.byteLength) {
-    const { bytesWritten } = await fs.write(fd, view.buffer, view.byteOffset + offset, view.byteLength - offset, position + offset);
+    const { bytesWritten } = await fs.write(
+      fd,
+      view.buffer,
+      view.byteOffset + offset,
+      view.byteLength - offset,
+      position + offset,
+    );
     if (!Number.isInteger(bytesWritten) || bytesWritten < 1 || bytesWritten > view.byteLength - offset) {
       throw new Error("The cache disk stopped accepting data. Check free space and try again.");
     }
@@ -37,8 +50,13 @@ async function download({ fs, fetcher = fetch, url, path, expectedBytes, signal,
   try {
     checkCancelled(signal);
     const response = await fetcher(requireSignedTransferUrl(url), { signal, redirect: "error" });
-    if (!response.ok) throw Object.assign(new Error(`Download failed (${response.status}). Retry to get a fresh link.`), { status: response.status, diagnosticCode: "http" });
-    if (!response.body?.getReader) throw new Error("This Premiere build cannot stream the download. Update Premiere and try again.");
+    if (!response.ok)
+      throw Object.assign(new Error(`Download failed (${response.status}). Retry to get a fresh link.`), {
+        status: response.status,
+        diagnosticCode: "http",
+      });
+    if (!response.body?.getReader)
+      throw new Error("This Premiere build cannot stream the download. Update Premiere and try again.");
     const reader = response.body.getReader();
     let fd;
     let bytes = 0;
@@ -62,7 +80,11 @@ async function download({ fs, fetcher = fetch, url, path, expectedBytes, signal,
       }
       return bytes;
     } finally {
-      try { await reader.cancel(); } finally { if (fd !== undefined) await fs.close(fd); }
+      try {
+        await reader.cancel();
+      } finally {
+        if (fd !== undefined) await fs.close(fd);
+      }
     }
   } catch (error) {
     // Premiere can reject a canceled fetch with plain Error("aborted").
@@ -89,23 +111,40 @@ async function upload({ fs, fetcher = fetch, client, file, path, session, digest
   if (resumed.asset) return resumed.asset;
   session = resumed.upload;
   const metadata = await file.getMetadata();
-  if (session.originalName !== file.name || session.sizeBytes !== metadata.size ||
-      session.lastModified !== new Date(metadata.dateModified).getTime()) {
+  if (
+    session.originalName !== file.name ||
+    session.sizeBytes !== metadata.size ||
+    session.lastModified !== new Date(metadata.dateModified).getTime()
+  ) {
     throw expectedError("Select the same, unchanged file to resume this upload.");
   }
-  if (!Number.isSafeInteger(session.partSize) || session.partSize < 1 || session.partSize > 64 * 1024 * 1024 ||
-      session.totalParts !== Math.ceil(metadata.size / session.partSize)) {
+  if (
+    !Number.isSafeInteger(session.partSize) ||
+    session.partSize < 1 ||
+    session.partSize > 64 * 1024 * 1024 ||
+    session.totalParts !== Math.ceil(metadata.size / session.partSize)
+  ) {
     throw new Error("Boardwalk returned an unsupported upload size. Cancel this upload and start again.");
   }
   await onSession(session);
-  if (!Array.isArray(session.completedParts) || session.completedParts.some(part =>
-    !Number.isInteger(part.partNumber) || part.partNumber < 1 || part.partNumber > session.totalParts ||
-    typeof part.checksumSha256 !== "string") ||
-    new Set(session.completedParts.map(part => part.partNumber)).size !== session.completedParts.length) {
+  if (
+    !Array.isArray(session.completedParts) ||
+    session.completedParts.some(
+      (part) =>
+        !Number.isInteger(part.partNumber) ||
+        part.partNumber < 1 ||
+        part.partNumber > session.totalParts ||
+        typeof part.checksumSha256 !== "string",
+    ) ||
+    new Set(session.completedParts.map((part) => part.partNumber)).size !== session.completedParts.length
+  ) {
     throw new Error("Boardwalk returned invalid completed parts. Resume again before uploading bytes.");
   }
-  const completed = new Set(session.completedParts.map(part => part.partNumber));
-  let bytes = [...completed].reduce((total, part) => total + Math.min(session.partSize, metadata.size - (part - 1) * session.partSize), 0);
+  const completed = new Set(session.completedParts.map((part) => part.partNumber));
+  let bytes = [...completed].reduce(
+    (total, part) => total + Math.min(session.partSize, metadata.size - (part - 1) * session.partSize),
+    0,
+  );
   onProgress(bytes, metadata.size);
   const fd = await fs.open(path, "r");
   try {
@@ -114,7 +153,7 @@ async function upload({ fs, fetcher = fetch, client, file, path, session, digest
       checkCancelled(signal);
       const start = (part.partNumber - 1) * session.partSize;
       const data = await readPart(fs, fd, start, Math.min(session.partSize, metadata.size - start));
-      if (await digest(data) !== part.checksumSha256) {
+      if ((await digest(data)) !== part.checksumSha256) {
         throw new Error("This file differs from the uploaded parts. Select the original file or cancel this upload.");
       }
     }
@@ -124,27 +163,47 @@ async function upload({ fs, fetcher = fetch, client, file, path, session, digest
       const start = (partNumber - 1) * session.partSize;
       const data = await readPart(fs, fd, start, Math.min(session.partSize, metadata.size - start));
       const checksumSha256 = await digest(data);
-      const signed = await client.request("cmsSignSourceMediaUploadParts", {
-        sessionId: session.sessionId, version: session.version,
-        parts: [{ partNumber, sizeBytes: data.byteLength, checksumSha256 }],
-      }, signal);
+      const signed = await client.request(
+        "cmsSignSourceMediaUploadParts",
+        {
+          sessionId: session.sessionId,
+          version: session.version,
+          parts: [{ partNumber, sizeBytes: data.byteLength, checksumSha256 }],
+        },
+        signal,
+      );
       session = { ...session, version: signed.version };
       await onSession(session);
-      const part = signed.parts.find(item => item.partNumber === partNumber);
+      const part = signed.parts.find((item) => item.partNumber === partNumber);
       if (!part) throw new Error("Boardwalk did not authorize this part. Resume to try again.");
       const response = await fetcher(requireSignedTransferUrl(part.url), {
-        method: "PUT", headers: part.requiredHeaders, body: data, signal, redirect: "error",
+        method: "PUT",
+        headers: part.requiredHeaders,
+        body: data,
+        signal,
+        redirect: "error",
       });
-      if (!response.ok) throw Object.assign(new Error(`Upload paused (${response.status}). Resume to try again.`), { status: response.status, diagnosticCode: "http" });
+      if (!response.ok)
+        throw Object.assign(new Error(`Upload paused (${response.status}). Resume to try again.`), {
+          status: response.status,
+          diagnosticCode: "http",
+        });
       bytes += data.byteLength;
       onProgress(bytes, metadata.size);
     }
     checkCancelled(signal);
-    const result = await client.request("cmsCompleteSourceMediaUpload", {
-      sessionId: session.sessionId, version: session.version,
-    }, signal);
+    const result = await client.request(
+      "cmsCompleteSourceMediaUpload",
+      {
+        sessionId: session.sessionId,
+        version: session.version,
+      },
+      signal,
+    );
     return result.asset;
-  } finally { await fs.close(fd); }
+  } finally {
+    await fs.close(fd);
+  }
 }
 
 module.exports = { safeFilename, requireSignedTransferUrl, writeAll, readPart, download, upload };
