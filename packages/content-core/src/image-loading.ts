@@ -18,16 +18,22 @@ export type PageImageLoading = (
 ) => ImageLoadingAttributes;
 
 export const lazyImageLoading: Readonly<ImageLoadingAttributes> = {
-  loading: "lazy", decoding: "async",
+  loading: "lazy",
+  decoding: "async",
 };
 
 /** Create once per page/request. Invalid candidates do not consume the slot. */
 export function createPageImageLoading(): PageImageLoading {
   let priorityUsed = false;
   return (image, placement) => {
-    if (placement !== "lcp" || priorityUsed
-      || !Number.isSafeInteger(image?.width) || (image?.width ?? 0) <= 0
-      || !Number.isSafeInteger(image?.height) || (image?.height ?? 0) <= 0) {
+    if (
+      placement !== "lcp" ||
+      priorityUsed ||
+      !Number.isSafeInteger(image?.width) ||
+      (image?.width ?? 0) <= 0 ||
+      !Number.isSafeInteger(image?.height) ||
+      (image?.height ?? 0) <= 0
+    ) {
       return lazyImageLoading;
     }
     priorityUsed = true;

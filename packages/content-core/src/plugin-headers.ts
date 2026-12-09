@@ -7,8 +7,15 @@
 export type PluginFrameKind = "screen" | "embed" | "scripted-embed";
 
 const SHARED = [
-  "default-src 'none'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
-  "connect-src 'none'", "form-action 'none'", "base-uri 'none'", "frame-src 'none'", "object-src 'none'",
+  "default-src 'none'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  "frame-src 'none'",
+  "object-src 'none'",
 ];
 
 /** The content policy for one kind of plugin frame. `adminOrigin` is the Boardwalk origin that frames screens. */

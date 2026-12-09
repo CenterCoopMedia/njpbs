@@ -120,11 +120,7 @@ export function normalizeCustomCreditName(value: unknown): string {
 
 // -- normalization ------------------------------------------------------------
 
-function normalizeOne(
-  raw: unknown,
-  index: number,
-  errors: string[],
-): StoryCredit | null {
+function normalizeOne(raw: unknown, index: number, errors: string[]): StoryCredit | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     errors.push(`Credit ${index + 1} is not a credit`);
     return null;
@@ -219,9 +215,7 @@ export function creditsFromLegacyAuthor(author: unknown): StoryCredit[] {
  * record holding an EMPTY `credits` array has been edited under this contract and
  * deliberately has no byline, so its legacy `author` is not resurrected.
  */
-export function resolveStoryCredits(
-  record: { credits?: unknown; author?: unknown } | null | undefined,
-): StoryCredit[] {
+export function resolveStoryCredits(record: { credits?: unknown; author?: unknown } | null | undefined): StoryCredit[] {
   if (!record) return [];
   if (Array.isArray(record.credits)) {
     return normalizeStoryCredits(record.credits).credits;
@@ -239,9 +233,7 @@ export function resolveStoryCredits(
  * than a guess — an empty byline an editor must fill is a visible gap, while a
  * wrong one looks finished and ships.
  */
-export function defaultStoryCredits(
-  identity: AuthorIdentitySummary | null | undefined,
-): StoryCredit[] {
+export function defaultStoryCredits(identity: AuthorIdentitySummary | null | undefined): StoryCredit[] {
   if (!identity || !identity.active || !isAuthorId(identity.authorId)) return [];
   return [{ kind: "registered", authorId: identity.authorId }];
 }
@@ -250,9 +242,7 @@ export function defaultStoryCredits(
 
 /** A stable credit key for React rows and reorder assertions. */
 export function storyCreditKey(credit: StoryCredit): string {
-  return credit.kind === "registered"
-    ? `registered:${credit.authorId}`
-    : `custom:${credit.name}`;
+  return credit.kind === "registered" ? `registered:${credit.authorId}` : `custom:${credit.name}`;
 }
 
 /**
@@ -260,19 +250,9 @@ export function storyCreditKey(credit: StoryCredit): string {
  * return the list unchanged rather than clamping, so a reorder control's disabled
  * end state and its behaviour cannot disagree.
  */
-export function moveStoryCredit(
-  credits: readonly StoryCredit[],
-  index: number,
-  offset: number,
-): StoryCredit[] {
+export function moveStoryCredit(credits: readonly StoryCredit[], index: number, offset: number): StoryCredit[] {
   const target = index + offset;
-  if (
-    !Number.isInteger(index) ||
-    index < 0 ||
-    index >= credits.length ||
-    target < 0 ||
-    target >= credits.length
-  ) {
+  if (!Number.isInteger(index) || index < 0 || index >= credits.length || target < 0 || target >= credits.length) {
     return [...credits];
   }
   const next = [...credits];
@@ -312,14 +292,9 @@ export function freezeStoryCredits(
       continue;
     }
     const identity = resolve(credit.authorId);
-    const displayName = normalizeCustomCreditName(
-      identity?.displayName ?? credit.displayName ?? "",
-    );
+    const displayName = normalizeCustomCreditName(identity?.displayName ?? credit.displayName ?? "");
     if (displayName.length === 0) continue;
-    const slug =
-      identity && typeof identity.slug === "string" && identity.slug.length > 0
-        ? identity.slug
-        : undefined;
+    const slug = identity && typeof identity.slug === "string" && identity.slug.length > 0 ? identity.slug : undefined;
     frozen.push({
       kind: "registered",
       authorId: credit.authorId,
@@ -339,9 +314,7 @@ export function freezeStoryCredits(
  */
 export function storyCreditNames(credits: readonly StoryCredit[]): string[] {
   return credits
-    .map((credit) =>
-      credit.kind === "custom" ? credit.name : (credit.displayName ?? ""),
-    )
+    .map((credit) => (credit.kind === "custom" ? credit.name : (credit.displayName ?? "")))
     .filter((name) => name.length > 0);
 }
 

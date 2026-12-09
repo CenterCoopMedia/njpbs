@@ -9,8 +9,8 @@ export function extractPartnerPlayerSrc(playerCode: string | null | undefined): 
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || url.hostname !== "player.pbs.org"
-    || url.username || url.password || url.port) return null;
+  if (url.protocol !== "https:" || url.hostname !== "player.pbs.org" || url.username || url.password || url.port)
+    return null;
   const match = /^\/(?:partnerplayer|portalplayer|viralplayer)\/([A-Za-z0-9_+-]{1,128}={0,2})\/?$/.exec(url.pathname);
   if (!match) return null;
   const parameters = new URLSearchParams();

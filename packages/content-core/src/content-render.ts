@@ -61,11 +61,7 @@ import {
   resolveVideoPlaylist,
   type ResolvedShelf,
 } from "./dynamic-shelf-resolve";
-import type {
-  ShelfSnapshot,
-  StoryShelfItem,
-  VideoShelfItem,
-} from "./dynamic-shelves";
+import type { ShelfSnapshot, StoryShelfItem, VideoShelfItem } from "./dynamic-shelves";
 import { APPROVED_VIDEO_LIBRARY, RELATED_STORY_INDEX } from "./shelf-catalog";
 import type { NewsletterCardData } from "./newsletter-card-data";
 
@@ -105,26 +101,17 @@ interface EmbedPlayerDimensions {
   maxWidth?: number;
 }
 
-function validEmbedDimension(
-  value: unknown,
-  limits: { readonly min: number; readonly max: number },
-): value is number {
-  return Number.isInteger(value)
-    && Number(value) >= limits.min
-    && Number(value) <= limits.max;
+function validEmbedDimension(value: unknown, limits: { readonly min: number; readonly max: number }): value is number {
+  return Number.isInteger(value) && Number(value) >= limits.min && Number(value) <= limits.max;
 }
 
 function validEmbedAspectRatio(width: number, height: number): boolean {
   const ratio = width / height;
-  return ratio >= EMBED_ASPECT_RATIO_LIMITS.min
-    && ratio <= EMBED_ASPECT_RATIO_LIMITS.max;
+  return ratio >= EMBED_ASPECT_RATIO_LIMITS.min && ratio <= EMBED_ASPECT_RATIO_LIMITS.max;
 }
 
 function iframeIntegerAttribute(attributes: string, name: "width" | "height"): number {
-  const match = new RegExp(
-    `(?:^|\\s)${name}\\s*=\\s*(?:"(\\d+)"|'(\\d+)'|(\\d+)(?=\\s|$))`,
-    "i",
-  ).exec(attributes);
+  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"(\\d+)"|'(\\d+)'|(\\d+)(?=\\s|$))`, "i").exec(attributes);
   return Number(match?.[1] ?? match?.[2] ?? match?.[3]);
 }
 
@@ -133,9 +120,9 @@ function pastedPlayerDimensions(value: string): { width: number; height: number 
   if (!attributes) return null;
   const width = iframeIntegerAttribute(attributes, "width");
   const height = iframeIntegerAttribute(attributes, "height");
-  return validEmbedDimension(width, EMBED_WIDTH_LIMITS)
-    && validEmbedDimension(height, EMBED_HEIGHT_LIMITS)
-    && validEmbedAspectRatio(width, height)
+  return validEmbedDimension(width, EMBED_WIDTH_LIMITS) &&
+    validEmbedDimension(height, EMBED_HEIGHT_LIMITS) &&
+    validEmbedAspectRatio(width, height)
     ? { width, height }
     : null;
 }
@@ -148,23 +135,16 @@ function embedPlayerDimensions(data: EmbedData, vertical: boolean): EmbedPlayerD
     return vertical ? { width: 360, height: 640, aspectRatio: "9 / 16", maxWidth: 360 } : null;
   }
 
-  const manualRatioIsValid = manualWidth !== undefined && manualHeight !== undefined
-    && validEmbedAspectRatio(manualWidth, manualHeight);
-  const effectiveHeight = manualWidth !== undefined && manualHeight !== undefined && !manualRatioIsValid
-    ? undefined
-    : manualHeight;
-  const ratioWidth = manualRatioIsValid
-    ? manualWidth
-    : pasted?.width ?? (vertical ? 9 : 16);
-  const ratioHeight = manualRatioIsValid
-    ? manualHeight
-    : pasted?.height ?? (vertical ? 16 : 9);
-  const requestedWidth = manualWidth ?? (effectiveHeight === undefined
-    ? ratioWidth
-    : effectiveHeight * ratioWidth / ratioHeight);
-  const requestedHeight = effectiveHeight ?? (manualWidth === undefined
-    ? ratioHeight
-    : manualWidth * ratioHeight / ratioWidth);
+  const manualRatioIsValid =
+    manualWidth !== undefined && manualHeight !== undefined && validEmbedAspectRatio(manualWidth, manualHeight);
+  const effectiveHeight =
+    manualWidth !== undefined && manualHeight !== undefined && !manualRatioIsValid ? undefined : manualHeight;
+  const ratioWidth = manualRatioIsValid ? manualWidth : (pasted?.width ?? (vertical ? 9 : 16));
+  const ratioHeight = manualRatioIsValid ? manualHeight : (pasted?.height ?? (vertical ? 16 : 9));
+  const requestedWidth =
+    manualWidth ?? (effectiveHeight === undefined ? ratioWidth : (effectiveHeight * ratioWidth) / ratioHeight);
+  const requestedHeight =
+    effectiveHeight ?? (manualWidth === undefined ? ratioHeight : (manualWidth * ratioHeight) / ratioWidth);
   const width = Math.round(requestedWidth);
   const height = Math.round(requestedHeight);
   return {
@@ -212,10 +192,7 @@ export interface RenderBlockOptions {
   allowBios?: boolean;
   sponsors?: readonly SponsorRenderData[];
   resolveNewsletter?: (id: string) => NewsletterCardData | null;
-  resolveAsset?: (
-    assetId: string,
-    placement: RenderAssetPlacement,
-  ) => ResolvedRenderAsset | null;
+  resolveAsset?: (assetId: string, placement: RenderAssetPlacement) => ResolvedRenderAsset | null;
   /**
    * Rank for card titles and FAQ questions after the page assembler considers
    * preceding authored headings. Defaults to h2 for isolated block previews.
@@ -265,37 +242,24 @@ export function renderResolvedImage(
   assetId: string,
   alt: string,
   resolved: ResolvedRenderAsset,
-  options: { className?: string; draggable?: boolean; imageLoading?: PageImageLoading; placement?: ImageLoadingPlacement } = {},
+  options: {
+    className?: string;
+    draggable?: boolean;
+    imageLoading?: PageImageLoading;
+    placement?: ImageLoadingPlacement;
+  } = {},
 ): string {
-  const width =
-    Number.isInteger(resolved.width) && (resolved.width ?? 0) > 0
-      ? ` width="${resolved.width}"`
-      : "";
-  const height =
-    Number.isInteger(resolved.height) && (resolved.height ?? 0) > 0
-      ? ` height="${resolved.height}"`
-      : "";
-  const srcset = resolved.srcset?.trim()
-    ? ` srcset="${escapeHtml(resolved.srcset)}"`
-    : "";
-  const sizes = resolved.sizes?.trim()
-    ? ` sizes="${escapeHtml(resolved.sizes)}"`
-    : "";
-  const className = options.className?.trim()
-    ? ` class="${escapeHtml(options.className)}"`
-    : "";
+  const width = Number.isInteger(resolved.width) && (resolved.width ?? 0) > 0 ? ` width="${resolved.width}"` : "";
+  const height = Number.isInteger(resolved.height) && (resolved.height ?? 0) > 0 ? ` height="${resolved.height}"` : "";
+  const srcset = resolved.srcset?.trim() ? ` srcset="${escapeHtml(resolved.srcset)}"` : "";
+  const sizes = resolved.sizes?.trim() ? ` sizes="${escapeHtml(resolved.sizes)}"` : "";
+  const className = options.className?.trim() ? ` class="${escapeHtml(options.className)}"` : "";
   const loading = options.imageLoading?.(resolved, options.placement ?? "content") ?? lazyImageLoading;
   const priority = loading.fetchpriority === "high" ? ' fetchpriority="high"' : "";
   const image = `<img${className}${options.draggable === false ? ' draggable="false"' : ""} data-asset-id="${escapeHtml(assetId)}" src="${escapeHtml(resolved.url)}"${srcset}${sizes}${width}${height} loading="${loading.loading}"${priority} decoding="async" alt="${escapeHtml(alt)}">`;
   const sources = (resolved.sources ?? [])
-    .filter(
-      (source) =>
-        source.type.trim() !== "" && source.srcset.trim() !== "",
-    )
-    .map(
-      (source) =>
-        `<source type="${escapeHtml(source.type)}" srcset="${escapeHtml(source.srcset)}"${sizes}>`,
-    )
+    .filter((source) => source.type.trim() !== "" && source.srcset.trim() !== "")
+    .map((source) => `<source type="${escapeHtml(source.type)}" srcset="${escapeHtml(source.srcset)}"${sizes}>`)
     .join("");
   return sources ? `<picture>${sources}${image}</picture>` : image;
 }
@@ -316,9 +280,10 @@ function renderImageFigure(
   // behind a Boolean() so the narrowing survives and escapeHtml cannot be handed undefined.
   const captionText = image.caption && image.caption.trim() ? image.caption : "";
   const credit = options.showImageCredits && resolved?.credit?.trim() ? resolved.credit : "";
-  const caption = captionText || credit
-    ? `<figcaption>${escapeHtml(captionText)}${credit ? `<span class="cms-image-credit">${escapeHtml(credit)}</span>` : ""}</figcaption>`
-    : "";
+  const caption =
+    captionText || credit
+      ? `<figcaption>${escapeHtml(captionText)}${credit ? `<span class="cms-image-credit">${escapeHtml(credit)}</span>` : ""}</figcaption>`
+      : "";
   // A decorative image carries no information, so an empty alt silences the img and hiding
   // the wrapper stops assistive tech announcing an unnamed figure around it. A caption is
   // the exception: it is text the reader is meant to get, so a captioned figure stays
@@ -349,23 +314,34 @@ function opensExternalInNewTab(href: string | null, options: RenderBlockOptions)
 export function renderCustomShelf(block: PromotionPlaylistBlock, options: RenderBlockOptions = {}): string {
   if (!block.visible || block.data.cards.length === 0) return "";
   const headingLevel = clampHeadingLevel(options.generatedHeadingLevel ?? 2);
-  const presentation = block.data.presentation === "grid" || block.data.presentation === "list"
-    ? block.data.presentation : "rail";
+  const presentation =
+    block.data.presentation === "grid" || block.data.presentation === "list" ? block.data.presentation : "rail";
   const columns = block.data.columns === 2 || block.data.columns === 4 ? block.data.columns : 3;
   const headingId = `shelf-heading-${encodeURIComponent(block.id)}`;
   const trackId = `shelf-track-${encodeURIComponent(block.id)}`;
   const title = escapeHtml(block.data.title);
-  const cards = block.data.cards.map(card => {
-    const asset = options.resolveAsset?.(card.imageAssetId, "grid");
-    const image = asset ? renderResolvedImage(card.imageAssetId, card.altDecorative ? "" : card.alt, asset, { className: "custom-shelf__image", draggable: false }) : "";
-    const content = `${image}<span class="custom-shelf__copy"><span class="custom-shelf__title">${escapeHtml(card.title)}</span><span class="custom-shelf__summary">${escapeHtml(card.summary)}</span></span>`;
-    const href = safeHref(card.href);
-    const link = href === null ? content : `<a class="custom-shelf__card" draggable="false" href="${escapeHtml(href)}">${content}</a>`;
-    return `<li class="custom-shelf__item">${link}</li>`;
-  }).join("");
-  const controls = presentation === "rail"
-    ? `<div class="custom-shelf__controls" hidden><button type="button" data-shelf-direction="-1" aria-controls="${trackId}" aria-label="Scroll ${title} left"><span aria-hidden="true">${renderRailArrowIcon("prev")}</span></button><button type="button" data-shelf-direction="1" aria-controls="${trackId}" aria-label="Scroll ${title} right"><span aria-hidden="true">${renderRailArrowIcon("next")}</span></button></div>`
-    : "";
+  const cards = block.data.cards
+    .map((card) => {
+      const asset = options.resolveAsset?.(card.imageAssetId, "grid");
+      const image = asset
+        ? renderResolvedImage(card.imageAssetId, card.altDecorative ? "" : card.alt, asset, {
+            className: "custom-shelf__image",
+            draggable: false,
+          })
+        : "";
+      const content = `${image}<span class="custom-shelf__copy"><span class="custom-shelf__title">${escapeHtml(card.title)}</span><span class="custom-shelf__summary">${escapeHtml(card.summary)}</span></span>`;
+      const href = safeHref(card.href);
+      const link =
+        href === null
+          ? content
+          : `<a class="custom-shelf__card" draggable="false" href="${escapeHtml(href)}">${content}</a>`;
+      return `<li class="custom-shelf__item">${link}</li>`;
+    })
+    .join("");
+  const controls =
+    presentation === "rail"
+      ? `<div class="custom-shelf__controls" hidden><button type="button" data-shelf-direction="-1" aria-controls="${trackId}" aria-label="Scroll ${title} left"><span aria-hidden="true">${renderRailArrowIcon("prev")}</span></button><button type="button" data-shelf-direction="1" aria-controls="${trackId}" aria-label="Scroll ${title} right"><span aria-hidden="true">${renderRailArrowIcon("next")}</span></button></div>`
+      : "";
   return `<section class="custom-shelf custom-shelf--${presentation} custom-shelf--columns-${columns}" aria-labelledby="${headingId}"><header class="custom-shelf__head"><h${headingLevel} id="${headingId}">${title}</h${headingLevel}>${controls}</header><ul class="custom-shelf__track" id="${trackId}"${presentation === "rail" ? ` tabindex="0" aria-label="${title} items"` : ""}>${cards}</ul></section>`;
 }
 
@@ -398,16 +374,10 @@ function renderShelfEmptyState(kind: string, message: string): string {
   return `<p class="shelf-empty ${kind}__empty">${escapeHtml(message)}</p>`;
 }
 
-function renderTopicShelf(
-  data: TopicShelfData,
-  headingLevel: number,
-  options: RenderBlockOptions,
-): string {
-  const resolved = resolveTopicShelf(
-    data,
-    options.storyShelfSnapshot ?? RELATED_STORY_INDEX,
-    { now: options.shelfNow },
-  );
+function renderTopicShelf(data: TopicShelfData, headingLevel: number, options: RenderBlockOptions): string {
+  const resolved = resolveTopicShelf(data, options.storyShelfSnapshot ?? RELATED_STORY_INDEX, {
+    now: options.shelfNow,
+  });
   if (resolved.empty) {
     // Reader-facing wording. The editor is told WHY a shelf came back empty, on the
     // block's own surface; a visitor is told only what is true for them, because the
@@ -448,16 +418,10 @@ function renderTopicShelf(
   );
 }
 
-function renderVideoPlaylist(
-  data: VideoPlaylistData,
-  headingLevel: number,
-  options: RenderBlockOptions,
-): string {
-  const resolved = resolveVideoPlaylist(
-    data,
-    options.videoLibrarySnapshot ?? APPROVED_VIDEO_LIBRARY,
-    { now: options.shelfNow },
-  );
+function renderVideoPlaylist(data: VideoPlaylistData, headingLevel: number, options: RenderBlockOptions): string {
+  const resolved = resolveVideoPlaylist(data, options.videoLibrarySnapshot ?? APPROVED_VIDEO_LIBRARY, {
+    now: options.shelfNow,
+  });
   if (resolved.empty) {
     const message = "There are no videos to show right now.";
     return renderShelfFrame(
@@ -512,13 +476,8 @@ function renderVideoPlaylist(
  * page includes it. A caller that assembles a public page filters on `visible`; the
  * editor renders every block so a hidden one still shows with its visibility control.
  */
-export function renderBlock(
-  block: PageBlock,
-  options: RenderBlockOptions = {},
-): string {
-  const generatedHeadingLevel = clampHeadingLevel(
-    options.generatedHeadingLevel ?? 2,
-  );
+export function renderBlock(block: PageBlock, options: RenderBlockOptions = {}): string {
+  const generatedHeadingLevel = clampHeadingLevel(options.generatedHeadingLevel ?? 2);
   const nestedRichTextOptions = {
     externalLinksNewTab: options.externalLinksNewTab,
     headingLevelOffset: generatedHeadingLevel - 1,
@@ -533,15 +492,18 @@ export function renderBlock(
       return `<section data-data-hub-section="${escapeHtml(block.data.sectionId)}"><h${generatedHeadingLevel}>${escapeHtml(heading)}</h${generatedHeadingLevel}>${introduction ? `<p>${escapeHtml(introduction)}</p>` : ""}</section>`;
     }
     case "document_list": {
-      const rows = newestNoticeDocuments(block.data.documents).flatMap(item => {
+      const rows = newestNoticeDocuments(block.data.documents).flatMap((item) => {
         const asset = options.resolveAsset?.(item.assetId, "content");
         const href = asset?.mimeType === "application/pdf" ? safeHref(asset.url) : null;
         if (!href || !/^https:\/\//i.test(href) || !item.title.trim() || !isNoticeAddedAt(item.addedAt)) return [];
         const publisher = item.publisher ? DOCUMENT_PUBLISHERS[item.publisher] : "";
         const metadata = `${publisher ? `${escapeHtml(publisher)} · ` : ""}Added <time datetime="${escapeHtml(item.addedAt)}">${noticeAddedDate(item.addedAt)}</time>`;
-        return [`<li class="document-list__item"><a class="document-list__link" href="${escapeHtml(href)}"><span class="document-list__copy"><span class="document-list__title">${escapeHtml(item.title)}</span><span class="document-list__meta">${metadata}</span></span><span class="document-list__format">PDF</span></a></li>`];
+        return [
+          `<li class="document-list__item"><a class="document-list__link" href="${escapeHtml(href)}"><span class="document-list__copy"><span class="document-list__title">${escapeHtml(item.title)}</span><span class="document-list__meta">${metadata}</span></span><span class="document-list__format">PDF</span></a></li>`,
+        ];
       });
-      return rows.length ? `<ul class="document-list" role="list" aria-label="Meeting notices, newest first">${rows.join("")}</ul>`
+      return rows.length
+        ? `<ul class="document-list" role="list" aria-label="Meeting notices, newest first">${rows.join("")}</ul>`
         : '<p class="document-list__empty">No meeting notices have been posted here yet.</p>';
     }
     case "row":
@@ -568,16 +530,19 @@ export function renderBlock(
       if (!options.allowBios) return "";
       const image = block.data.image;
       const resolved = image?.assetId ? options.resolveAsset?.(image.assetId, "grid") : null;
-      return renderBioCard(block.data, image && resolved
-        ? renderResolvedImage(image.assetId, image.altDecorative ? "" : image.alt, resolved)
-        : "");
+      return renderBioCard(
+        block.data,
+        image && resolved ? renderResolvedImage(image.assetId, image.altDecorative ? "" : image.alt, resolved) : "",
+      );
     }
     case "image":
       return renderImageFigure(block.data, options, "content", block.data);
     case "scroll_story": {
       const items = block.data.steps.flatMap((step, index) => {
         if (!step.text.trim()) return [];
-        const text = scrollStoryParagraphs(step.text).map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join("");
+        const text = scrollStoryParagraphs(step.text)
+          .map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`)
+          .join("");
         let media = "";
         let fallback: string[] = [];
         if (step.video?.assetId) {
@@ -585,12 +550,20 @@ export function renderBlock(
           if (!media) fallback = ["Video unavailable", step.video.title, step.video.caption ?? ""];
         } else if (step.figure) {
           const id = scrollStoryFigureId(block.id, index);
-          media = renderDataFigure(id, step.figure, options.resolveDataFigure?.(id, step.figure), generatedHeadingLevel);
+          media = renderDataFigure(
+            id,
+            step.figure,
+            options.resolveDataFigure?.(id, step.figure),
+            generatedHeadingLevel,
+          );
         } else if (step.assetId) {
           if (options.resolveAsset?.(step.assetId, "grid")) media = renderImageFigure(step, options, "grid");
           else fallback = [step.alt, step.caption];
         }
-        const description = fallback.filter(value => value.trim()).map(value => `<p>${escapeHtml(value)}</p>`).join("");
+        const description = fallback
+          .filter((value) => value.trim())
+          .map((value) => `<p>${escapeHtml(value)}</p>`)
+          .join("");
         const panel = media ? `<div class="scroll-story__media">${media}</div>` : "";
         return `<li><div class="scroll-story__step"><div class="scroll-story__copy">${text}${description}</div>${panel}</div></li>`;
       });
@@ -606,8 +579,14 @@ export function renderBlock(
       const headingId = `support-${block.id}-heading`;
       const newTab = opensExternalInNewTab(href, options);
       const image = backgroundImageAssetId ? options.resolveAsset?.(backgroundImageAssetId, "grid") : null;
-      const art = image ? `<div class="support-appeal__image" aria-hidden="true">${renderResolvedImage(backgroundImageAssetId!, "", image)}</div>` : "";
-      const paragraphs = copy.trim().split(/\n\s*\n/).map(text => `<p class="support-appeal__copy">${escapeHtml(text)}</p>`).join("");
+      const art = image
+        ? `<div class="support-appeal__image" aria-hidden="true">${renderResolvedImage(backgroundImageAssetId!, "", image)}</div>`
+        : "";
+      const paragraphs = copy
+        .trim()
+        .split(/\n\s*\n/)
+        .map((text) => `<p class="support-appeal__copy">${escapeHtml(text)}</p>`)
+        .join("");
       return `<section class="support-appeal support-appeal--${style === "light" ? "light" : style === "dark" ? "dark" : "blue"}${image ? " support-appeal--with-image" : ""}" aria-labelledby="${escapeHtml(headingId)}">${art}<h${level} class="support-appeal__heading" id="${escapeHtml(headingId)}">${escapeHtml(heading)}</h${level}>${paragraphs}<a class="btn support-appeal__button" href="${escapeHtml(href)}"${newTab ? EXTERNAL_LINK_ATTRIBUTES : ""}>${escapeHtml(buttonLabel)}${newTab ? EXTERNAL_LINK_NOTICE : ""}</a></section>`;
     }
     case "cta_row": {
@@ -621,17 +600,14 @@ export function renderBlock(
       return `<div class="cta-row">${ctas.join("")}</div>`;
     }
     case "image_gallery": {
-      const figures = block.data.images
-        .map((image) => renderImageFigure(image, options, "grid"))
-        .join("");
+      const figures = block.data.images.map((image) => renderImageFigure(image, options, "grid")).join("");
       // The carousel is a scroll container, so it has to be operable by keyboard: a person who
       // cannot use a pointer must still be able to reach the images past the first. That is what
       // the tabindex is for, and it is the same treatment the home page rails already carry --
       // without it this mode would be an accessibility regression rather than a layout choice.
       // The group is named because a bare focusable div announces nothing on arrival.
       if (galleryPresentation(block.data) === "carousel") {
-        const hint =
-          '<p class="image-gallery__hint">Scroll horizontally to see all images</p>';
+        const hint = '<p class="image-gallery__hint">Scroll horizontally to see all images</p>';
         return `<div class="image-gallery-shell image-gallery-shell--carousel">${hint}<div class="image-gallery image-gallery--carousel" role="group" aria-label="Image gallery, scroll horizontally to view all images" tabindex="0">${figures}</div></div>`;
       }
       return `<div class="image-gallery">${figures}</div>`;
@@ -644,32 +620,24 @@ export function renderBlock(
         // Blank-text rule again: an asset id of spaces resolves to nothing, so it would
         // build a figure around an img with no source rather than no figure at all.
         const assetId = card.imageAssetId?.trim() ? card.imageAssetId : "";
-        const image = assetId
-          ? renderImageFigure(
-              { assetId, alt: "", altDecorative: true },
-              options,
-              "grid",
-            )
-          : "";
+        const image = assetId ? renderImageFigure({ assetId, alt: "", altDecorative: true }, options, "grid") : "";
         const href = safeHref(card.href);
         const title = escapeHtml(card.title);
         const newTab = opensExternalInNewTab(href, options);
-        const label = card.label?.trim()
-          ? `<span class="card-grid__label">${escapeHtml(card.label)}</span>`
-          : "";
+        const label = card.label?.trim() ? `<span class="card-grid__label">${escapeHtml(card.label)}</span>` : "";
         // The page assembler derives this rank from preceding authored headings. A
         // first card stays directly beneath the page h1, while one inside an authored
         // section nests a level deeper without storing layout context in the block.
-        const heading = href === null
-          ? `<h${generatedHeadingLevel} class="card-grid__title">${title}</h${generatedHeadingLevel}>`
-          : `<h${generatedHeadingLevel} class="card-grid__title"><a href="${escapeHtml(href)}"${newTab ? EXTERNAL_LINK_ATTRIBUTES : ""}>${title}${newTab ? EXTERNAL_LINK_NOTICE : ""}</a></h${generatedHeadingLevel}>`;
+        const heading =
+          href === null
+            ? `<h${generatedHeadingLevel} class="card-grid__title">${title}</h${generatedHeadingLevel}>`
+            : `<h${generatedHeadingLevel} class="card-grid__title"><a href="${escapeHtml(href)}"${newTab ? EXTERNAL_LINK_ATTRIBUTES : ""}>${title}${newTab ? EXTERNAL_LINK_NOTICE : ""}</a></h${generatedHeadingLevel}>`;
         // The editor seeds every optional body with an empty paragraph (emptyRichTextDoc),
         // which is truthy, so a title-only card would bake an empty `<p></p>` and its
         // spacing. Omit a body that renders to nothing visible -- but keep one that carries
         // a rule or break (richTextRendersEmpty, not the text-only richTextIsEmpty).
-        const body = card.body && !richTextRendersEmpty(card.body)
-          ? renderRichText(card.body, nestedRichTextOptions)
-          : "";
+        const body =
+          card.body && !richTextRendersEmpty(card.body) ? renderRichText(card.body, nestedRichTextOptions) : "";
         return `<article class="card-grid__card">${image}${label}${heading}${body}</article>`;
       });
       return `<div class="card-grid">${cards.join("")}</div>`;
@@ -688,43 +656,50 @@ export function renderBlock(
       // persisting a stale copy of today's programs or headlines in the page.
       const href = safeHref(block.data.moreHref);
       const hrefAttr = href === null ? "" : ` href="${escapeHtml(href)}"`;
-      const presentation = block.data.presentation === undefined ? "" : ` data-presentation="${escapeHtml(block.data.presentation)}"`;
+      const presentation =
+        block.data.presentation === undefined ? "" : ` data-presentation="${escapeHtml(block.data.presentation)}"`;
       const columns = block.data.columns === undefined ? "" : ` data-columns="${block.data.columns}"`;
       return `<section class="content-shelf" data-content-source="${escapeHtml(block.data.source)}" data-item-limit="${block.data.itemLimit}"${presentation}${columns}><header class="content-shelf__head"><h${generatedHeadingLevel}>${escapeHtml(block.data.title)}</h${generatedHeadingLevel}><a${hrefAttr}>${escapeHtml(block.data.moreLabel)}</a></header><div class="content-shelf__items" data-derived-items></div></section>`;
     }
     case "promotion_playlist":
       return renderCustomShelf(block, options);
     case "sponsor_strip": {
-      const sponsors = new Map((options.sponsors ?? []).map(sponsor => [sponsor.sponsorId, sponsor]));
-      const items = block.data.sponsorIds.flatMap(id => {
+      const sponsors = new Map((options.sponsors ?? []).map((sponsor) => [sponsor.sponsorId, sponsor]));
+      const items = block.data.sponsorIds.flatMap((id) => {
         const sponsor = sponsors.get(id);
         if (!sponsor) return [];
         const href = safeHref(sponsor.href);
         const logo = sponsor.logoUrl
           ? `<img src="${escapeHtml(sponsor.logoUrl)}" alt="${escapeHtml(sponsor.logoDecorative ? "" : sponsor.logoAlt)}" loading="lazy" decoding="async">`
           : "";
-        const name = sponsor.logoDecorative || !logo || !sponsor.logoAlt.trim() ? `<span>${escapeHtml(sponsor.name)}</span>` : "";
+        const name =
+          sponsor.logoDecorative || !logo || !sponsor.logoAlt.trim() ? `<span>${escapeHtml(sponsor.name)}</span>` : "";
         const content = `${logo}${name}`;
         return [`<li>${href ? `<a href="${escapeHtml(href)}" rel="sponsored noopener">${content}</a>` : content}</li>`];
       });
       if (items.length === 0) return "";
       const heading = block.data.heading?.trim()
-        ? `<h${generatedHeadingLevel}>${escapeHtml(block.data.heading)}</h${generatedHeadingLevel}>` : "";
+        ? `<h${generatedHeadingLevel}>${escapeHtml(block.data.heading)}</h${generatedHeadingLevel}>`
+        : "";
       return `<section class="sponsor-strip sponsor-strip--${block.data.layout}" aria-label="${escapeHtml(block.data.heading?.trim() || "Sponsors")}">${heading}<ul>${items.join("")}</ul></section>`;
     }
     case "home_newscast":
       throw new Error("Newscast requires the sealed Home renderer.");
     case "newsletter_signup": {
-      const cards = block.data.newsletterIds.flatMap(id => {
+      const cards = block.data.newsletterIds.flatMap((id) => {
         const record = options.resolveNewsletter?.(id);
         if (!record?.signupUrl) return [];
-        const image = record.imageAssetId && options.resolveAsset
-          ? options.resolveAsset(record.imageAssetId, "grid")
-          : null;
-        const imageHtml = image && record.imageAssetId
-          ? renderResolvedImage(record.imageAssetId, record.imageAlt ?? "", image, { className: "newsletter-signup__image" })
-          : "";
-        return [`<article class="newsletter-signup__card">${imageHtml}<div class="newsletter-signup__copy"><h${Math.min(6, generatedHeadingLevel + (block.data.heading?.trim() ? 1 : 0))}>${escapeHtml(record.title)}</h${Math.min(6, generatedHeadingLevel + (block.data.heading?.trim() ? 1 : 0))}>${record.frequency ? `<p class="newsletter-signup__frequency">${escapeHtml(record.frequency)}</p>` : ""}${record.summary ? `<p>${escapeHtml(record.summary)}</p>` : ""}<a class="btn btn--primary" href="${escapeHtml(record.signupUrl)}" rel="noopener noreferrer">Sign up for ${escapeHtml(record.title)}</a></div></article>`];
+        const image =
+          record.imageAssetId && options.resolveAsset ? options.resolveAsset(record.imageAssetId, "grid") : null;
+        const imageHtml =
+          image && record.imageAssetId
+            ? renderResolvedImage(record.imageAssetId, record.imageAlt ?? "", image, {
+                className: "newsletter-signup__image",
+              })
+            : "";
+        return [
+          `<article class="newsletter-signup__card">${imageHtml}<div class="newsletter-signup__copy"><h${Math.min(6, generatedHeadingLevel + (block.data.heading?.trim() ? 1 : 0))}>${escapeHtml(record.title)}</h${Math.min(6, generatedHeadingLevel + (block.data.heading?.trim() ? 1 : 0))}>${record.frequency ? `<p class="newsletter-signup__frequency">${escapeHtml(record.frequency)}</p>` : ""}${record.summary ? `<p>${escapeHtml(record.summary)}</p>` : ""}<a class="btn btn--primary" href="${escapeHtml(record.signupUrl)}" rel="noopener noreferrer">Sign up for ${escapeHtml(record.title)}</a></div></article>`,
+        ];
       });
       if (!cards.length) return "";
       return `<section class="newsletter-signup">${block.data.heading?.trim() ? `<h${generatedHeadingLevel}>${escapeHtml(block.data.heading.trim())}</h${generatedHeadingLevel}>` : ""}${block.data.intro?.trim() ? `<p>${escapeHtml(block.data.intro.trim())}</p>` : ""}<div class="newsletter-signup__grid">${cards.join("")}</div></section>`;
@@ -738,26 +713,40 @@ export function renderBlock(
     case "data_table":
       return renderDataTable(block.data);
     case "data_figure":
-      return renderDataFigure(block.id, block.data, options.resolveDataFigure?.(block.id, block.data), generatedHeadingLevel);
+      return renderDataFigure(
+        block.id,
+        block.data,
+        options.resolveDataFigure?.(block.id, block.data),
+        generatedHeadingLevel,
+      );
     case "county_comparison":
       return renderCountyComparison(block.id, block.data, generatedHeadingLevel);
     case "election_results":
-      return renderElectionResults(block.id, block.data, generatedHeadingLevel, candidate => {
-        const photo = candidate.photo;
-        const asset = photo ? options.resolveAsset?.(photo.assetId, "grid") : null;
-        return photo && asset ? renderResolvedImage(photo.assetId, photo.alt, asset) : "";
-      }, options.publicElectionResults === true);
+      return renderElectionResults(
+        block.id,
+        block.data,
+        generatedHeadingLevel,
+        (candidate) => {
+          const photo = candidate.photo;
+          const asset = photo ? options.resolveAsset?.(photo.assetId, "grid") : null;
+          return photo && asset ? renderResolvedImage(photo.assetId, photo.alt, asset) : "";
+        },
+        options.publicElectionResults === true,
+      );
     case "html":
       return renderHtmlBlock(block.data);
     case "embed_anchor":
       return isEmbedAnchorData(block.data as unknown as Record<string, unknown>)
-        ? `<div class="newsletter-signup-embed"><div data-signup-prompt><p>The Wisepops sign-up form uses session cookies.</p><button class="btn btn--primary" type="button" data-signup-show>Show sign-up form</button></div><p data-signup-status role="status" tabindex="-1"></p><div id="${escapeHtml(block.data.anchorId)}" data-signup-target role="region" aria-label="Newsletter sign-up form" tabindex="-1"></div></div>` : "";
+        ? `<div class="newsletter-signup-embed"><div data-signup-prompt><p>The Wisepops sign-up form uses session cookies.</p><button class="btn btn--primary" type="button" data-signup-show>Show sign-up form</button></div><p data-signup-status role="status" tabindex="-1"></p><div id="${escapeHtml(block.data.anchorId)}" data-signup-target role="region" aria-label="Newsletter sign-up form" tabindex="-1"></div></div>`
+        : "";
     case "embed": {
       const apLayout = apResultsLayoutSrc(block.data.url);
       if (apLayout) {
         const title = block.data.heading?.trim() || "New Jersey election results";
         const height = AP_MAP_HEIGHTS[block.data.mapSize ?? "medium"] ?? AP_MAP_HEIGHTS.medium;
-        const mobileHeight = validEmbedDimension(block.data.mobileHeight, AP_MAP_MOBILE_HEIGHT_LIMITS) ? block.data.mobileHeight : height;
+        const mobileHeight = validEmbedDimension(block.data.mobileHeight, AP_MAP_MOBILE_HEIGHT_LIMITS)
+          ? block.data.mobileHeight
+          : height;
         const width = block.data.mapWidth === "wide" ? "wide" : "content";
         const caption = block.data.caption?.trim() ? `<p>${escapeHtml(block.data.caption.trim())}</p>` : "";
         return `<section class="election-results election-map election-map--${width}" aria-label="${escapeHtml(title)}"><h${generatedHeadingLevel} class="election-results__title">${escapeHtml(title)}</h${generatedHeadingLevel}><div class="election-map__viewport"><iframe class="election-map__frame" src="${escapeHtml(apLayout)}" title="${escapeHtml(title)}" width="100%" height="${height}" style="--ap-map-mobile-height:${mobileHeight}px" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe></div><footer class="election-results__footer">${caption}<p>Source: AP</p></footer></section>`;
@@ -767,9 +756,7 @@ export function renderBlock(
         const dimensions = embedPlayerDimensions(block.data, player.vertical === true);
         // A caption becomes the player's heading. A caption of "LIVE" adds the red live light.
         const caption = block.data.caption?.trim() ?? "";
-        const live = /^live$/i.test(caption)
-          ? '<span class="embed__live-light" aria-hidden="true"></span>'
-          : "";
+        const live = /^live$/i.test(caption) ? '<span class="embed__live-light" aria-hidden="true"></span>' : "";
         const heading = caption
           ? `<h${generatedHeadingLevel} class="embed__heading">${live}${escapeHtml(caption)}</h${generatedHeadingLevel}>`
           : "";
@@ -777,14 +764,16 @@ export function renderBlock(
         const frameStyle = dimensions
           ? ` style="--embed-aspect-ratio:${dimensions.aspectRatio}${dimensions.maxWidth === undefined ? "" : `;--embed-max-width:${dimensions.maxWidth}px`}"`
           : "";
-        const sizeAttributes = dimensions
-          ? ` width="${dimensions.width}" height="${dimensions.height}"`
-          : "";
+        const sizeAttributes = dimensions ? ` width="${dimensions.width}" height="${dimensions.height}"` : "";
         return `<div class="embed embed--video">${heading}<div class="embed__frame"${frameStyle}><iframe src="${escapeHtml(player.src)}" title="${escapeHtml(title)}"${sizeAttributes} allow="${player.allow}" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe></div></div>`;
       }
       // X's official widgets require page scripts, which draft previews prohibit.
       const xLink = xVideoLink(block.data.url);
-      if (xLink) return renderLinkCard({ url: xLink, title: block.data.caption?.trim() || "Watch video on X", source: "X / Twitter" }, generatedHeadingLevel);
+      if (xLink)
+        return renderLinkCard(
+          { url: xLink, title: block.data.caption?.trim() || "Watch video on X", source: "X / Twitter" },
+          generatedHeadingLevel,
+        );
       const href = safeHref(block.data.url);
       // A whitespace-only caption is not a usable link label: it would give the link no
       // accessible name. Use only a safe url as the automatic label.

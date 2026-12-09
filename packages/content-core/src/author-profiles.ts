@@ -71,9 +71,7 @@ export const AUTHOR_PUBLIC_ROUTE_BASE = "/authors/";
  */
 export const AUTHOR_ID_PREFIX = "au_";
 const AUTHOR_ID_ENTROPY_CHARS = 32;
-const AUTHOR_ID_PATTERN = new RegExp(
-  `^${AUTHOR_ID_PREFIX}[0-9a-f]{${AUTHOR_ID_ENTROPY_CHARS}}$`,
-);
+const AUTHOR_ID_PATTERN = new RegExp(`^${AUTHOR_ID_PREFIX}[0-9a-f]{${AUTHOR_ID_ENTROPY_CHARS}}$`);
 
 export function isAuthorId(value: unknown): value is string {
   return typeof value === "string" && AUTHOR_ID_PATTERN.test(value);
@@ -133,23 +131,14 @@ export const AUTHOR_PHOTO_CREDIT_MAX = 300;
  * Still-image types only. GIF and PDF are absent deliberately: an animated
  * avatar is not a portrait, and a document is not an image.
  */
-export const AUTHOR_PHOTO_MIME_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-] as const;
+export const AUTHOR_PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"] as const;
 
 /**
  * What the person attaching the photograph asserts about the right to publish
  * it. One of these is required -- there is no "unspecified" -- because the
  * attestation is the rights record for a photograph of a real person.
  */
-export const AUTHOR_PHOTO_RIGHTS_BASES = [
-  "own-photo",
-  "station-photo",
-  "licensed-photo",
-] as const;
+export const AUTHOR_PHOTO_RIGHTS_BASES = ["own-photo", "station-photo", "licensed-photo"] as const;
 
 export type AuthorPhotoRightsBasis = (typeof AUTHOR_PHOTO_RIGHTS_BASES)[number];
 
@@ -166,17 +155,10 @@ export const AUTHOR_PHOTO_LICENSE_BY_BASIS: Record<AuthorPhotoRightsBasis, strin
 };
 
 /** Bases that cannot be published without a credit line. */
-export const AUTHOR_PHOTO_CREDIT_REQUIRED_BASES: readonly AuthorPhotoRightsBasis[] = [
-  "licensed-photo",
-];
+export const AUTHOR_PHOTO_CREDIT_REQUIRED_BASES: readonly AuthorPhotoRightsBasis[] = ["licensed-photo"];
 
-export function isAuthorPhotoRightsBasis(
-  value: unknown,
-): value is AuthorPhotoRightsBasis {
-  return (
-    typeof value === "string" &&
-    (AUTHOR_PHOTO_RIGHTS_BASES as readonly string[]).includes(value)
-  );
+export function isAuthorPhotoRightsBasis(value: unknown): value is AuthorPhotoRightsBasis {
+  return typeof value === "string" && (AUTHOR_PHOTO_RIGHTS_BASES as readonly string[]).includes(value);
 }
 
 export function authorPhotoCreditRequired(basis: AuthorPhotoRightsBasis): boolean {
@@ -291,9 +273,7 @@ function isHttpsUrl(value: unknown): value is string {
   } catch {
     return false;
   }
-  return (
-    parsed.protocol === "https:" && parsed.username === "" && parsed.password === ""
-  );
+  return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "";
 }
 
 export interface AuthorPhotoRequestValidation {
@@ -308,9 +288,7 @@ export interface AuthorPhotoRequestValidation {
  * lives in the profile category is decided against the stored record by
  * `checkAuthorPhotoAsset`, because those are facts the client does not own.
  */
-export function normalizeAuthorPhotoRequest(
-  input: unknown,
-): AuthorPhotoRequestValidation {
+export function normalizeAuthorPhotoRequest(input: unknown): AuthorPhotoRequestValidation {
   const errors: string[] = [];
   if (input === null || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, errors: ["A profile photo must be an object"] };
@@ -323,11 +301,7 @@ export function normalizeAuthorPhotoRequest(
     errors.push("A profile photo requires a Media Manager asset id");
   } else {
     const trimmed = rawAssetId.trim();
-    if (
-      trimmed.length === 0 ||
-      trimmed.length > AUTHOR_PHOTO_ASSET_ID_MAX ||
-      !/^[A-Za-z0-9_-]+$/.test(trimmed)
-    ) {
+    if (trimmed.length === 0 || trimmed.length > AUTHOR_PHOTO_ASSET_ID_MAX || !/^[A-Za-z0-9_-]+$/.test(trimmed)) {
       errors.push("Photo asset id is not a valid Media Manager asset id");
     } else {
       assetId = trimmed;
@@ -353,19 +327,13 @@ export function normalizeAuthorPhotoRequest(
     } else {
       const value = collapseWhitespace(stripControlCharacters(rawCredit));
       if (value.length > AUTHOR_PHOTO_CREDIT_MAX) {
-        errors.push(
-          `Photo credit must be at most ${AUTHOR_PHOTO_CREDIT_MAX} characters`,
-        );
+        errors.push(`Photo credit must be at most ${AUTHOR_PHOTO_CREDIT_MAX} characters`);
       } else if (value.length > 0) {
         credit = value;
       }
     }
   }
-  if (
-    isAuthorPhotoRightsBasis(rightsBasis) &&
-    authorPhotoCreditRequired(rightsBasis) &&
-    credit === null
-  ) {
+  if (isAuthorPhotoRightsBasis(rightsBasis) && authorPhotoCreditRequired(rightsBasis) && credit === null) {
     errors.push("A licensed photo requires a credit line");
   }
 
@@ -404,18 +372,15 @@ export function checkAuthorPhotoAsset(
   if (!(AUTHOR_PHOTO_MIME_TYPES as readonly string[]).includes(asset.mimeType)) {
     errors.push("A profile photo must be a JPEG, PNG, WebP or AVIF image");
   }
-  if (asset.animated === true || (
-    requireFrameClassification &&
-    (["image/png", "image/webp", "image/avif"] as readonly string[]).includes(asset.mimeType) &&
-    asset.animated !== false
-  )) {
+  if (
+    asset.animated === true ||
+    (requireFrameClassification &&
+      (["image/png", "image/webp", "image/avif"] as readonly string[]).includes(asset.mimeType) &&
+      asset.animated !== false)
+  ) {
     errors.push("A profile photo must be a still image");
   }
-  if (
-    !Number.isSafeInteger(asset.sizeBytes) ||
-    asset.sizeBytes < 1 ||
-    asset.sizeBytes > AUTHOR_PHOTO_MAX_BYTES
-  ) {
+  if (!Number.isSafeInteger(asset.sizeBytes) || asset.sizeBytes < 1 || asset.sizeBytes > AUTHOR_PHOTO_MAX_BYTES) {
     errors.push("A profile photo must be 5 MB or smaller");
   }
   if (
@@ -450,17 +415,12 @@ export function checkAuthorPhotoAsset(
  * needs the request as well as the record; the stored-photo revalidation path
  * has no library record to compare against and must not run it.
  */
-export function checkAuthorPhotoRights(
-  asset: AuthorPhotoAssetFacts | null | undefined,
-  rightsBasis: string,
-): string[] {
+export function checkAuthorPhotoRights(asset: AuthorPhotoAssetFacts | null | undefined, rightsBasis: string): string[] {
   if (!asset) return [];
   if (!isAuthorPhotoRightsBasis(rightsBasis)) return [];
   const expected = AUTHOR_PHOTO_LICENSE_BY_BASIS[rightsBasis];
   if (asset.license === expected) return [];
-  return [
-    "The rights you chose do not match how this photo is recorded in the media library",
-  ];
+  return ["The rights you chose do not match how this photo is recorded in the media library"];
 }
 
 function admittedAuthorPhotoThumbnails(value: unknown): AuthorPhotoThumbnail[] {
@@ -475,7 +435,8 @@ function admittedAuthorPhotoThumbnails(value: unknown): AuthorPhotoThumbnail[] {
       !Number.isSafeInteger(thumbnail.height) ||
       Number(thumbnail.height) < 1 ||
       typeof thumbnail.url !== "string"
-    ) continue;
+    )
+      continue;
     let url: URL;
     try {
       url = new URL(thumbnail.url);
@@ -512,9 +473,7 @@ export function composeAuthorPhoto({
   actor: string;
 }): AuthorPhoto {
   const carriedOver =
-    existing !== null &&
-    existing.assetId === request.assetId &&
-    existing.rightsBasis === request.rightsBasis;
+    existing !== null && existing.assetId === request.assetId && existing.rightsBasis === request.rightsBasis;
   const thumbnails = admittedAuthorPhotoThumbnails(asset.thumbnails);
   return {
     assetId: request.assetId,
@@ -529,10 +488,7 @@ export function composeAuthorPhoto({
     rightsBasis: request.rightsBasis,
     attestedAt: carriedOver ? existing.attestedAt : nowIso,
     attestedBy: carriedOver ? existing.attestedBy : actor,
-    attachedAt:
-      existing !== null && existing.assetId === request.assetId
-        ? existing.attachedAt
-        : nowIso,
+    attachedAt: existing !== null && existing.assetId === request.assetId ? existing.attachedAt : nowIso,
     ...(thumbnails.length ? { thumbnails } : {}),
   };
 }
@@ -651,8 +607,7 @@ const PLATFORM_RULES: Record<SocialPlatform, PlatformRule> = {
     pathPrefix: "/profile/",
     // Bluesky handles are domain names: at least one dot, no leading/trailing
     // hyphen in any label.
-    handlePattern:
-      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/,
+    handlePattern: /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/,
     handleMax: 253,
     lowercaseHandle: true,
   },
@@ -667,10 +622,7 @@ const PLATFORM_RULES: Record<SocialPlatform, PlatformRule> = {
 };
 
 export function isSocialPlatform(value: unknown): value is SocialPlatform {
-  return (
-    typeof value === "string" &&
-    (SOCIAL_PLATFORMS as readonly string[]).includes(value)
-  );
+  return typeof value === "string" && (SOCIAL_PLATFORMS as readonly string[]).includes(value);
 }
 
 function stripLeadingAt(value: string): string {
@@ -698,9 +650,8 @@ function handleFromUrl(platform: SocialPlatform, rawUrl: string): string | null 
 
   // One optional trailing slash is tolerated; anything deeper is a different
   // resource (a post, a status, a company page) and is refused.
-  const path = parsed.pathname.endsWith("/") && parsed.pathname !== "/"
-    ? parsed.pathname.slice(0, -1)
-    : parsed.pathname;
+  const path =
+    parsed.pathname.endsWith("/") && parsed.pathname !== "/" ? parsed.pathname.slice(0, -1) : parsed.pathname;
   if (!path.startsWith(rule.pathPrefix)) return null;
   const handle = path.slice(rule.pathPrefix.length);
   if (handle === "" || handle.includes("/")) return null;
@@ -722,10 +673,7 @@ export interface SocialLinkResult {
  * Older callers can still supply a handle; when they do, it must name the same
  * profile as the URL.
  */
-export function normalizeSocialLink(
-  platform: SocialPlatform,
-  input: unknown,
-): SocialLinkResult {
+export function normalizeSocialLink(platform: SocialPlatform, input: unknown): SocialLinkResult {
   const rule = PLATFORM_RULES[platform];
   if (input === null || typeof input !== "object" || Array.isArray(input)) {
     return { ok: false, error: `${platform} link must be an object` };
@@ -749,8 +697,7 @@ export function normalizeSocialLink(
   if (rawHandle !== undefined && typeof rawHandle !== "string") {
     return { ok: false, error: `${platform} handle must be text when supplied` };
   }
-  const handle =
-    rawHandle === undefined ? urlHandle : stripLeadingAt(rawHandle.trim());
+  const handle = rawHandle === undefined ? urlHandle : stripLeadingAt(rawHandle.trim());
   if (handle.length === 0) {
     return { ok: false, error: `${platform} handle must not be empty when supplied` };
   }
@@ -877,11 +824,7 @@ export function isPostReference(value: unknown): value is string {
  * retired slug is never reissued to a different author and its redirect keeps
  * pointing at one person.
  */
-export function resolveAuthorSlug(
-  base: string,
-  taken: ReadonlySet<string>,
-  fallback: string,
-): string {
+export function resolveAuthorSlug(base: string, taken: ReadonlySet<string>, fallback: string): string {
   const seed = isValidAuthorSlug(base) ? base : slugifyAuthorName(fallback);
   const root = isValidAuthorSlug(seed) ? seed : AUTHOR_SLUG_FALLBACK_ROOT;
   if (!taken.has(root) && isValidAuthorSlug(root)) return root;
@@ -1090,9 +1033,7 @@ function normalizeBio(value: string): string {
  * ratified publication authority has no human approval queue, so this function
  * is the entire gate between an author's typing and a public page.
  */
-export function validateAuthorProfileDraft(
-  input: AuthorProfileDraftInput,
-): AuthorProfileValidation {
+export function validateAuthorProfileDraft(input: AuthorProfileDraftInput): AuthorProfileValidation {
   const errors: string[] = [];
 
   const rawName = input.displayName;
@@ -1204,9 +1145,7 @@ export function validateAuthorProfileDraft(
   } else if (!Array.isArray(input.hiddenPostIds)) {
     errors.push("Hidden posts must be a list");
   } else if (input.hiddenPostIds.length > AUTHOR_HIDDEN_POSTS_MAX) {
-    errors.push(
-      `At most ${AUTHOR_HIDDEN_POSTS_MAX} posts can be hidden from an author page`,
-    );
+    errors.push(`At most ${AUTHOR_HIDDEN_POSTS_MAX} posts can be hidden from an author page`);
   } else if (input.hiddenPostIds.some((entry) => !isPostReference(entry))) {
     errors.push("Each hidden post must be named by a valid post id");
   } else {
@@ -1218,11 +1157,7 @@ export function validateAuthorProfileDraft(
 
   // A pin and a hide on the same post contradict each other, and silently
   // preferring one would hide a choice the author made. Refuse and say so.
-  if (
-    typeof pinnedPostId === "string" &&
-    Array.isArray(hiddenPostIds) &&
-    hiddenPostIds.includes(pinnedPostId)
-  ) {
+  if (typeof pinnedPostId === "string" && Array.isArray(hiddenPostIds) && hiddenPostIds.includes(pinnedPostId)) {
     errors.push("A pinned post cannot also be hidden from the author page");
   }
 
@@ -1287,10 +1222,7 @@ export function applyAuthorProfileEdit(
   fields: AuthorProfileDraftFields,
   { nowIso, actor }: { nowIso: string; actor: string },
 ): AuthorWorkingProfile {
-  const pinnedPostId =
-    fields.pinnedPostId === undefined
-      ? (profile.pinnedPostId ?? null)
-      : fields.pinnedPostId;
+  const pinnedPostId = fields.pinnedPostId === undefined ? (profile.pinnedPostId ?? null) : fields.pinnedPostId;
   const carried = fields.hiddenPostIds ?? profile.hiddenPostIds ?? [];
   // The merged state has to satisfy the same invariant a single submission
   // does. Pinning is an explicit "show this at the top", so it wins over a hide
@@ -1385,11 +1317,7 @@ export function publishAuthorProfile(
  */
 export function withdrawAuthorProfile(
   profile: AuthorWorkingProfile,
-  {
-    nowIso,
-    actor,
-    reason,
-  }: { nowIso: string; actor: string; reason: WithdrawalReason },
+  { nowIso, actor, reason }: { nowIso: string; actor: string; reason: WithdrawalReason },
 ): AuthorWorkingProfile {
   return {
     ...profile,
@@ -1427,10 +1355,7 @@ export function renameAuthorSlug(
   // here would drop the oldest slug from the redirect set while leaving it
   // permanently reserved -- an author URL that neither resolves nor can be
   // reused. Renames are rare and a slug is at most 80 characters.
-  const retained = [
-    profile.slug,
-    ...profile.previousSlugs.filter((entry) => entry !== profile.slug && entry !== slug),
-  ];
+  const retained = [profile.slug, ...profile.previousSlugs.filter((entry) => entry !== profile.slug && entry !== slug)];
   return {
     ...profile,
     slug,
@@ -1469,38 +1394,30 @@ function publicLinks(links: unknown): AuthorSocialLinks {
  * no valid public route or byline, and silently emitting a degraded one would
  * put a broken page on njpbs.org.
  */
-export function toPublicAuthorSnapshot(
-  profile: AuthorWorkingProfile,
-): AuthorPublicSnapshot {
+export function toPublicAuthorSnapshot(profile: AuthorWorkingProfile): AuthorPublicSnapshot {
   if (!isAuthorId(profile.authorId)) {
     throw new Error("A public author snapshot requires a minted authorId");
   }
   if (!isValidAuthorSlug(profile.slug)) {
     throw new Error("A public author snapshot requires a minted slug");
   }
-  const displayName = collapseWhitespace(
-    stripControlCharacters(String(profile.displayName ?? "")),
-  );
+  const displayName = collapseWhitespace(stripControlCharacters(String(profile.displayName ?? "")));
   if (displayName.length === 0 || displayName.length > AUTHOR_NAME_MAX) {
     throw new Error("A public author snapshot requires a bounded display name");
   }
 
   const jobTitle =
     typeof profile.jobTitle === "string" && profile.jobTitle.trim().length > 0
-      ? collapseWhitespace(stripControlCharacters(profile.jobTitle)).slice(
-          0,
-          AUTHOR_JOB_TITLE_MAX,
-        )
+      ? collapseWhitespace(stripControlCharacters(profile.jobTitle)).slice(0, AUTHOR_JOB_TITLE_MAX)
       : null;
   const bio =
     typeof profile.bio === "string" && profile.bio.trim().length > 0
       ? normalizeBio(profile.bio).slice(0, AUTHOR_BIO_MAX)
       : null;
   const photo = toPublicAuthorPhoto(profile.photo);
-  const previousSlugs = (
-    Array.isArray(profile.previousSlugs) ? profile.previousSlugs : []
-  )
-    .filter((entry): entry is string => isValidAuthorSlug(entry));
+  const previousSlugs = (Array.isArray(profile.previousSlugs) ? profile.previousSlugs : []).filter(
+    (entry): entry is string => isValidAuthorSlug(entry),
+  );
 
   return {
     authorId: profile.authorId,
@@ -1518,17 +1435,12 @@ export function toPublicAuthorSnapshot(
     hiddenPostIds: [
       ...new Set(
         (Array.isArray(profile.hiddenPostIds) ? profile.hiddenPostIds : []).filter(
-          (entry): entry is string =>
-            isPostReference(entry) && entry !== profile.pinnedPostId,
+          (entry): entry is string => isPostReference(entry) && entry !== profile.pinnedPostId,
         ),
       ),
     ].slice(0, AUTHOR_HIDDEN_POSTS_MAX),
-    publishedAt:
-      typeof profile.publishedAt === "string" ? profile.publishedAt : null,
-    snapshotVersion:
-      Number.isSafeInteger(profile.version) && profile.version > 0
-        ? profile.version
-        : 1,
+    publishedAt: typeof profile.publishedAt === "string" ? profile.publishedAt : null,
+    snapshotVersion: Number.isSafeInteger(profile.version) && profile.version > 0 ? profile.version : 1,
   };
 }
 
@@ -1539,4 +1451,3 @@ export function authorPublicPath(slug: string): string {
   }
   return `${AUTHOR_PUBLIC_ROUTE_BASE}${slug}/`;
 }
-

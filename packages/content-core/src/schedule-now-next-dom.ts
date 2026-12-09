@@ -1,9 +1,5 @@
 import type { ScheduleDay, ScheduleEntry } from "./schedule-now-next.ts";
-import {
-  getScheduleClockState,
-  resolveScheduleClock,
-  SCHEDULE_TIME_ZONE,
-} from "./schedule-clock.ts";
+import { getScheduleClockState, resolveScheduleClock, SCHEDULE_TIME_ZONE } from "./schedule-clock.ts";
 
 const MINUTE_MS = 60_000;
 const clockFormatter = new Intl.DateTimeFormat("en-US", {
@@ -31,14 +27,9 @@ export interface ResolvedNowNextClock {
   readonly fixed: boolean;
 }
 
-export function readNowNextDays(
-  root: HTMLElement,
-): readonly ScheduleDay[] | null {
+export function readNowNextDays(root: HTMLElement): readonly ScheduleDay[] | null {
   const node = root.nextElementSibling;
-  if (
-    !(node instanceof HTMLScriptElement) ||
-    !node.matches('script[type="application/json"][data-now-next-data]')
-  ) {
+  if (!(node instanceof HTMLScriptElement) || !node.matches('script[type="application/json"][data-now-next-data]')) {
     return null;
   }
 
@@ -50,10 +41,7 @@ export function readNowNextDays(
   }
 }
 
-export function resolveNowNextClock(
-  search: string,
-  realNow: Date,
-): ResolvedNowNextClock {
+export function resolveNowNextClock(search: string, realNow: Date): ResolvedNowNextClock {
   const mockTime = new URLSearchParams(search).get("mock-time");
   const validityProbe = resolveScheduleClock(new Date(Number.NaN), mockTime);
   const fixed = !Number.isNaN(validityProbe.getTime());
@@ -63,11 +51,7 @@ export function resolveNowNextClock(
   };
 }
 
-export function renderScheduleNowNext(
-  root: HTMLElement,
-  days: readonly ScheduleDay[],
-  at: Date,
-): boolean {
+export function renderScheduleNowNext(root: HTMLElement, days: readonly ScheduleDay[], at: Date): boolean {
   const hooks = readHooks(root);
   if (!hooks) return false;
 
@@ -80,20 +64,11 @@ export function renderScheduleNowNext(
   if (state.onNow) {
     const durationMinutes = Math.max(
       1,
-      Math.round(
-        (Date.parse(state.onNow.endsAt) - Date.parse(state.onNow.startsAt)) /
-          MINUTE_MS,
-      ),
+      Math.round((Date.parse(state.onNow.endsAt) - Date.parse(state.onNow.startsAt)) / MINUTE_MS),
     );
-    const elapsedMinutes = Math.min(
-      durationMinutes,
-      Math.max(0, Math.floor(state.elapsedMinutes)),
-    );
+    const elapsedMinutes = Math.min(durationMinutes, Math.max(0, Math.floor(state.elapsedMinutes)));
     const remainingMinutes = Math.max(0, Math.ceil(state.remainingMinutes));
-    const progressPercent = Math.min(
-      100,
-      Math.max(0, state.progressPercent),
-    );
+    const progressPercent = Math.min(100, Math.max(0, state.progressPercent));
 
     hooks.currentProgram.textContent = formatProgram(state.onNow);
     hooks.currentTime.textContent = formatRange(state.onNow);
@@ -106,10 +81,7 @@ export function renderScheduleNowNext(
       "aria-valuetext",
       `${elapsedMinutes} minutes elapsed; ${remainingMinutes} minutes remaining`,
     );
-    hooks.progress.style.setProperty(
-      "--now-next-progress",
-      `${progressPercent}%`,
-    );
+    hooks.progress.style.setProperty("--now-next-progress", `${progressPercent}%`);
   } else {
     hooks.currentProgram.textContent = "Current listing unavailable";
     hooks.currentTime.textContent = "No program is listed at this time.";
@@ -118,10 +90,7 @@ export function renderScheduleNowNext(
     hooks.remaining.textContent = "0 min remaining";
     hooks.progress.setAttribute("aria-valuemax", "100");
     hooks.progress.setAttribute("aria-valuenow", "0");
-    hooks.progress.setAttribute(
-      "aria-valuetext",
-      "No current program is listed",
-    );
+    hooks.progress.setAttribute("aria-valuetext", "No current program is listed");
     hooks.progress.style.setProperty("--now-next-progress", "0%");
   }
 
@@ -145,26 +114,14 @@ export function millisecondsToNextMinute(nowMs: number): number {
 
 function readHooks(root: HTMLElement): NowNextHooks | null {
   const fallback = root.querySelector<HTMLElement>("[data-now-next-fallback]");
-  const fallbackMessage = root.querySelector<HTMLElement>(
-    "[data-now-next-fallback-message]",
-  );
+  const fallbackMessage = root.querySelector<HTMLElement>("[data-now-next-fallback-message]");
   const ready = root.querySelector<HTMLElement>("[data-now-next-ready]");
-  const currentProgram = root.querySelector<HTMLElement>(
-    "[data-now-next-current-program]",
-  );
-  const currentTime = root.querySelector<HTMLElement>(
-    "[data-now-next-current-time]",
-  );
-  const upNextProgram = root.querySelector<HTMLElement>(
-    "[data-now-next-up-next-program]",
-  );
-  const upNextTime = root.querySelector<HTMLElement>(
-    "[data-now-next-up-next-time]",
-  );
+  const currentProgram = root.querySelector<HTMLElement>("[data-now-next-current-program]");
+  const currentTime = root.querySelector<HTMLElement>("[data-now-next-current-time]");
+  const upNextProgram = root.querySelector<HTMLElement>("[data-now-next-up-next-program]");
+  const upNextTime = root.querySelector<HTMLElement>("[data-now-next-up-next-time]");
   const elapsed = root.querySelector<HTMLElement>("[data-now-next-elapsed]");
-  const remaining = root.querySelector<HTMLElement>(
-    "[data-now-next-remaining]",
-  );
+  const remaining = root.querySelector<HTMLElement>("[data-now-next-remaining]");
   const progress = root.querySelector<HTMLElement>("[data-now-next-progress]");
 
   if (
@@ -198,17 +155,13 @@ function readHooks(root: HTMLElement): NowNextHooks | null {
 }
 
 function showFallback(hooks: NowNextHooks): void {
-  hooks.fallbackMessage.textContent =
-    "Current live program details are unavailable.";
+  hooks.fallbackMessage.textContent = "Current live program details are unavailable.";
   hooks.fallback.hidden = false;
   hooks.ready.hidden = true;
 }
 
 function formatClock(value: string): string {
-  return clockFormatter
-    .format(new Date(value))
-    .replace(" AM", " a.m.")
-    .replace(" PM", " p.m.");
+  return clockFormatter.format(new Date(value)).replace(" AM", " a.m.").replace(" PM", " p.m.");
 }
 
 function formatRange(listing: ScheduleEntry): string {
@@ -216,7 +169,5 @@ function formatRange(listing: ScheduleEntry): string {
 }
 
 function formatProgram(listing: ScheduleEntry): string {
-  return listing.episodeTitle
-    ? `${listing.title} — ${listing.episodeTitle}`
-    : listing.title;
+  return listing.episodeTitle ? `${listing.title} — ${listing.episodeTitle}` : listing.title;
 }

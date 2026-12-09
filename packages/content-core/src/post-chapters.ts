@@ -1,8 +1,5 @@
 import { visibleLayoutBlocks } from "./content-layout";
-import type {
-  PageBlock,
-  RichTextNode,
-} from "./content-model";
+import type { PageBlock, RichTextNode } from "./content-model";
 
 export interface PostChapter {
   id: string;
@@ -12,16 +9,10 @@ export interface PostChapter {
 }
 
 function readableText(node: RichTextNode): string {
-  return [node.text ?? "", ...(node.content ?? []).map(readableText)]
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
+  return [node.text ?? "", ...(node.content ?? []).map(readableText)].join("").replace(/\s+/g, " ").trim();
 }
 
-function visitNodes(
-  nodes: readonly RichTextNode[],
-  visit: (node: RichTextNode) => void,
-): void {
+function visitNodes(nodes: readonly RichTextNode[], visit: (node: RichTextNode) => void): void {
   for (const node of nodes) {
     visit(node);
     if (node.content) visitNodes(node.content, visit);
@@ -89,11 +80,7 @@ export function chapterHeadingIdResolver(
 
   return (text, level) => {
     const next = queue[cursor];
-    if (
-      !next ||
-      next.level !== level ||
-      next.label !== normalizedHeadingText(text)
-    ) {
+    if (!next || next.level !== level || next.label !== normalizedHeadingText(text)) {
       return undefined;
     }
     cursor += 1;

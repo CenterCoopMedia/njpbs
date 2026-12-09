@@ -90,10 +90,7 @@ export function deriveNowNext(day: ScheduleDay, at: Date): NowNext {
       start: Date.parse(entry.startsAt),
       end: Date.parse(entry.endsAt),
     }))
-    .filter(
-      ({ start, end }) =>
-        !Number.isNaN(start) && !Number.isNaN(end) && end > start,
-    );
+    .filter(({ start, end }) => !Number.isNaN(start) && !Number.isNaN(end) && end > start);
 
   const current = timed.find(({ start, end }) => t >= start && t < end) ?? null;
 

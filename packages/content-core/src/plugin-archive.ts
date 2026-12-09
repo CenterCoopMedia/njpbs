@@ -1,6 +1,12 @@
 /** Host checks on a built plugin archive: checks 2, 3, 4 and 6 in docs/cms/plugins.md. Pure; the caller unzips. */
 import { parse } from "parse5";
-import { PluginError, pluginAccessIncrease, readPluginFeed, readPluginManifest, type PluginManifest } from "./plugins.ts";
+import {
+  PluginError,
+  pluginAccessIncrease,
+  readPluginFeed,
+  readPluginManifest,
+  type PluginManifest,
+} from "./plugins.ts";
 // Functions compiles each contract file into its own bundle, so callers catch the class this file throws.
 export { PluginError };
 
@@ -10,7 +16,11 @@ export const MAX_PLUGIN_ARCHIVE_BYTES = 5 * 1024 * 1024;
 export const MAX_PLUGIN_UNPACKED_BYTES = 25 * 1024 * 1024;
 
 export type PluginArchiveCheckName = "manifest" | "static" | "data";
-export interface PluginArchiveProblem { check: PluginArchiveCheckName; path: string; message: string }
+export interface PluginArchiveProblem {
+  check: PluginArchiveCheckName;
+  path: string;
+  message: string;
+}
 export interface PluginArchiveResult {
   manifest: PluginManifest | null;
   problems: PluginArchiveProblem[];
@@ -35,7 +45,7 @@ export function readPluginTar(bytes: Uint8Array): Map<string, Uint8Array> {
   let unpacked = 0;
   while (offset + BLOCK <= bytes.length) {
     const header = bytes.subarray(offset, offset + BLOCK);
-    if (header.every(byte => byte === 0)) return files;
+    if (header.every((byte) => byte === 0)) return files;
     if (field(header, 257, 5) !== "ustar") throw new PluginError("archive: Use a ustar archive.");
     const size = Number.parseInt(field(header, 124, 12).trim() || "0", 8);
     if (!Number.isSafeInteger(size) || size < 0) throw new PluginError("archive: A file size is not valid.");
@@ -46,7 +56,7 @@ export function readPluginTar(bytes: Uint8Array): Map<string, Uint8Array> {
     offset += BLOCK;
     if (type === "5") continue;
     if (type !== "0") throw new PluginError(`archive: ${name} is not a regular file.`);
-    if (!path || path.startsWith("/") || path.split("/").some(part => part === ".." || part === "." || part === "")) {
+    if (!path || path.startsWith("/") || path.split("/").some((part) => part === ".." || part === "." || part === "")) {
       throw new PluginError(`archive: ${name} leaves the archive root.`);
     }
     unpacked += size;
@@ -61,7 +71,7 @@ export function readPluginTar(bytes: Uint8Array): Map<string, Uint8Array> {
 
 /** Removes control characters and spaces, as browsers ignore them inside a URL scheme. */
 function compact(value: string): string {
-  return [...value].filter(char => char.charCodeAt(0) > 0x20).join("");
+  return [...value].filter((char) => char.charCodeAt(0) > 0x20).join("");
 }
 /** True when an address leaves the build: a scheme (data: included) or a host. Escapes count as remote. */
 function remote(address: string): boolean {
@@ -71,7 +81,10 @@ function remote(address: string): boolean {
 }
 /** Decode CSS escapes so `\68 ttps:` reads as `https:`. */
 function cssText(text: string): string {
-  return text.replace(/\\([0-9a-f]{1,6})[ \t\n]?/gi, (_, hex: string) => String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff)))
+  return text
+    .replace(/\\([0-9a-f]{1,6})[ \t\n]?/gi, (_, hex: string) =>
+      String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff)),
+    )
     .replace(/\\(.)/g, "$1");
 }
 /** Each url() and @import address in a stylesheet. Linear: no overlapping repetition. */
@@ -79,16 +92,24 @@ function cssAddresses(text: string): string[] {
   const css = cssText(text);
   const out: string[] = [];
   for (const match of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))|@import\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-    out.push(match.slice(1).find(part => part !== undefined) ?? "");
+    out.push(match.slice(1).find((part) => part !== undefined) ?? "");
   }
   return out;
 }
 const LOAD_ATTRIBUTES = new Set(["src", "href", "srcset", "data", "poster", "background"]);
 const NAVIGATION_TAGS = new Set(["a", "area", "form", "base"]);
-const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const CREDENTIAL =
+  /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const DYNAMIC_CODE = /\beval\s*\(|\bnew\s+Function\s*\(/;
 
-interface HtmlNode { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: HtmlNode[]; content?: HtmlNode; value?: string }
+interface HtmlNode {
+  nodeName: string;
+  tagName?: string;
+  attrs?: { name: string; value: string }[];
+  childNodes?: HtmlNode[];
+  content?: HtmlNode;
+  value?: string;
+}
 // parse5 types each node kind apart; the walk reads every kind through HtmlNode. The untyped
 // parameter also keeps the compiled Functions copy from taking parse5's Document type.
 const htmlStack = (root: unknown): HtmlNode[] => [root as HtmlNode];
@@ -99,7 +120,9 @@ const REMOTE_STYLE = "Load styles, fonts and images only from the build.";
 /** An address that runs code: javascript: or vbscript:, or a data: address other than an image. */
 function codeAddress(value: string): boolean {
   const address = compact(value).toLowerCase();
-  return /^(?:javascript|vbscript):/.test(address) || (address.startsWith("data:") && !address.startsWith("data:image/"));
+  return (
+    /^(?:javascript|vbscript):/.test(address) || (address.startsWith("data:") && !address.startsWith("data:image/"))
+  );
 }
 
 function attributeProblem(tag: string, name: string, value: string): string | null {
@@ -110,13 +133,13 @@ function attributeProblem(tag: string, name: string, value: string): string | nu
     if (name === "style") return null;
   }
   if (!LOAD_ATTRIBUTES.has(name) || NAVIGATION_TAGS.has(tag)) return null;
-  const addresses = name === "srcset" ? value.split(",").map(part => part.trim().split(/\s+/)[0] ?? "") : [value];
+  const addresses = name === "srcset" ? value.split(",").map((part) => part.trim().split(/\s+/)[0] ?? "") : [value];
   return addresses.some(remote) ? REMOTE_LOAD : null;
 }
 
 function elementProblem(node: HtmlNode): string | null {
-  const attr = (name: string) => node.attrs?.find(item => item.name === name)?.value;
-  const inner = (node.childNodes ?? []).map(child => child.value ?? "").join("");
+  const attr = (name: string) => node.attrs?.find((item) => item.name === name)?.value;
+  const inner = (node.childNodes ?? []).map((child) => child.value ?? "").join("");
   if (node.tagName === "style") return cssAddresses(inner).some(remote) ? REMOTE_STYLE : null;
   if (node.tagName !== "script" || attr("src") !== undefined) return null;
   const dataElement = attr("id") === "boardwalk-data" && attr("type") === "application/json" && !inner.trim();
@@ -126,7 +149,9 @@ function elementProblem(node: HtmlNode): string | null {
 /** Problems in parsed HTML, with attribute values decoded the way the browser reads them. */
 function htmlProblems(text: string): Set<string> {
   const problems = new Set<string>();
-  const add = (problem: string | null) => { if (problem) problems.add(problem); };
+  const add = (problem: string | null) => {
+    if (problem) problems.add(problem);
+  };
   // An explicit stack: plugin HTML can nest deeper than the call stack allows.
   const stack = htmlStack(parse(text));
   for (let node = stack.pop(); node; node = stack.pop()) {
@@ -143,7 +168,8 @@ function staticProblems(path: string, text: string): string[] {
   const problems = new Set<string>();
   if (CREDENTIAL.test(text)) problems.add("Remove the text that looks like a credential.");
   if ([".html", ".htm", ".svg"].includes(extension)) for (const problem of htmlProblems(text)) problems.add(problem);
-  if (extension === ".css" && cssAddresses(text).some(remote)) problems.add("Load styles, fonts and images only from the build.");
+  if (extension === ".css" && cssAddresses(text).some(remote))
+    problems.add("Load styles, fonts and images only from the build.");
   // Remote script imports are not scanned: the frame content policy in plugin-headers.ts refuses them.
   if ([".js", ".mjs"].includes(extension) && DYNAMIC_CODE.test(text)) problems.add("Remove eval and new Function.");
   return [...problems];
@@ -152,12 +178,17 @@ function staticProblems(path: string, text: string): string[] {
 function tokenProblems(html: string, embedDatasets: string[], samples: Map<string, unknown>): string[] {
   const problems: string[] = [];
   for (const [token, key, path] of html.matchAll(/\{\{([a-z0-9-]+):([^}]+)\}\}/g)) {
-    if (!embedDatasets.includes(key)) { problems.push(`${token} names a dataset the embed does not list.`); continue; }
+    if (!embedDatasets.includes(key)) {
+      problems.push(`${token} names a dataset the embed does not list.`);
+      continue;
+    }
     if (path === "$approvedOn" || path === "$revision") continue;
     if (!samples.has(key)) continue; // The sample problem is already reported.
     let value: unknown = samples.get(key);
-    for (const part of path.split(".")) value = value && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined;
-    if (typeof value !== "string" && typeof value !== "number") problems.push(`${token} does not match a text or number in the sample feed.`);
+    for (const part of path.split("."))
+      value = value && typeof value === "object" ? (value as Record<string, unknown>)[part] : undefined;
+    if (typeof value !== "string" && typeof value !== "number")
+      problems.push(`${token} does not match a text or number in the sample feed.`);
   }
   return problems;
 }
@@ -167,13 +198,20 @@ function tokenProblems(html: string, embedDatasets: string[], samples: Map<strin
  * installed id comes from the install record. A manifest failure stops the other checks.
  */
 /** Check 6: each dataset's sample feed, against the manifest, the host rules and its own schema. */
-function sampleChecks(files: Map<string, Uint8Array>, manifest: PluginManifest, validateSchema: PluginSchemaValidator,
-  add: (check: PluginArchiveCheckName, path: string, message: string) => void): Map<string, unknown> {
+function sampleChecks(
+  files: Map<string, Uint8Array>,
+  manifest: PluginManifest,
+  validateSchema: PluginSchemaValidator,
+  add: (check: PluginArchiveCheckName, path: string, message: string) => void,
+): Map<string, unknown> {
   const samples = new Map<string, unknown>();
   for (const dataset of manifest.datasets) {
     const path = `samples/${dataset.key}.json`;
     const bytes = files.get(path);
-    if (!bytes) { add("data", path, "Each dataset needs a sample feed."); continue; }
+    if (!bytes) {
+      add("data", path, "Each dataset needs a sample feed.");
+      continue;
+    }
     let data: unknown;
     try {
       const feed = readPluginFeed(bytes, manifest);
@@ -187,7 +225,9 @@ function sampleChecks(files: Map<string, Uint8Array>, manifest: PluginManifest, 
     const schemaBytes = files.get(dataset.schema);
     if (!schemaBytes) continue; // The missing schema is reported with the other entries.
     let schema: unknown;
-    try { schema = JSON.parse(decoder.decode(schemaBytes)); } catch {
+    try {
+      schema = JSON.parse(decoder.decode(schemaBytes));
+    } catch {
       add("data", dataset.schema, "Use a valid JSON Schema file.");
       continue;
     }
@@ -204,8 +244,12 @@ function sampleChecks(files: Map<string, Uint8Array>, manifest: PluginManifest, 
  */
 export type PluginSchemaValidator = (schema: unknown, data: unknown) => string[];
 
-export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: string, active: PluginManifest | null,
-  validateSchema: PluginSchemaValidator): PluginArchiveResult {
+export function checkPluginArchive(
+  files: Map<string, Uint8Array>,
+  installedId: string,
+  active: PluginManifest | null,
+  validateSchema: PluginSchemaValidator,
+): PluginArchiveResult {
   const problems: PluginArchiveProblem[] = [];
   const add = (check: PluginArchiveCheckName, path: string, message: string) => problems.push({ check, path, message });
   const manifestBytes = files.get("boardwalk-plugin.json");
@@ -223,9 +267,14 @@ export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: 
   }
   if (manifest.id !== installedId) add("manifest", "boardwalk-plugin.json", `id: Use the installed id ${installedId}.`);
 
-  const entries = [...manifest.screens.map(screen => screen.entry), ...manifest.embeds.map(embed => embed.entry),
-    ...manifest.datasets.map(dataset => dataset.schema), ...(manifest.icon ? [manifest.icon] : [])];
-  for (const entry of entries) if (!files.has(entry)) add("static", entry, "The file named in the manifest is not in the build.");
+  const entries = [
+    ...manifest.screens.map((screen) => screen.entry),
+    ...manifest.embeds.map((embed) => embed.entry),
+    ...manifest.datasets.map((dataset) => dataset.schema),
+    ...(manifest.icon ? [manifest.icon] : []),
+  ];
+  for (const entry of entries)
+    if (!files.has(entry)) add("static", entry, "The file named in the manifest is not in the build.");
   // Every file gets the credential check, source maps included; the other checks follow the file type.
   for (const [path, bytes] of files) {
     for (const message of staticProblems(path, decoder.decode(bytes))) add("static", path, message);
@@ -235,7 +284,8 @@ export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: 
   for (const embed of manifest.embeds) {
     const bytes = files.get(embed.entry);
     if (!bytes || embed.scripted) continue;
-    for (const message of tokenProblems(decoder.decode(bytes), embed.datasets, samples)) add("static", embed.entry, message);
+    for (const message of tokenProblems(decoder.decode(bytes), embed.datasets, samples))
+      add("static", embed.entry, message);
   }
   return { manifest, problems, accessIncrease: active ? pluginAccessIncrease(active, manifest) : [] };
 }

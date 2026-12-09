@@ -16,21 +16,28 @@ export function installCountyComparisonControls(root: ParentNode): () => void {
           const column = Number(button.dataset.countySort);
           const heading = button.closest("th")!;
           const ascending = heading.getAttribute("aria-sort") !== "ascending";
-          table.querySelectorAll("thead th").forEach(th => th.removeAttribute("aria-sort"));
+          table.querySelectorAll("thead th").forEach((th) => th.removeAttribute("aria-sort"));
           heading.setAttribute("aria-sort", ascending ? "ascending" : "descending");
           const value = (row: HTMLTableRowElement) => row.cells[column].dataset.countySortValue;
-          body.append(...[...rows].sort((a, b) => {
-            const comparison = column === 0
-              ? a.cells[0].textContent!.localeCompare(b.cells[0].textContent!, "en")
-              : Number(value(a)) - Number(value(b));
-            return (ascending ? comparison : -comparison) || a.cells[0].textContent!.localeCompare(b.cells[0].textContent!, "en");
-          }));
-          if (status) status.textContent = `${table.caption?.textContent}: sorted by ${button.textContent?.replace("↕", "").trim()}, ${ascending ? "ascending" : "descending"}. Statewide totals remain last.`;
+          body.append(
+            ...[...rows].sort((a, b) => {
+              const comparison =
+                column === 0
+                  ? a.cells[0].textContent!.localeCompare(b.cells[0].textContent!, "en")
+                  : Number(value(a)) - Number(value(b));
+              return (
+                (ascending ? comparison : -comparison) ||
+                a.cells[0].textContent!.localeCompare(b.cells[0].textContent!, "en")
+              );
+            }),
+          );
+          if (status)
+            status.textContent = `${table.caption?.textContent}: sorted by ${button.textContent?.replace("↕", "").trim()}, ${ascending ? "ascending" : "descending"}. Statewide totals remain last.`;
         };
         button.addEventListener("click", sort);
         disposers.push(() => button.removeEventListener("click", sort));
       }
     }
   }
-  return () => disposers.forEach(dispose => dispose());
+  return () => disposers.forEach((dispose) => dispose());
 }

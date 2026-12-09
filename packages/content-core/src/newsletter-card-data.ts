@@ -28,8 +28,17 @@ export function newsletterCardData(record: NewsletterRecord): NewsletterCardData
   if (raw) {
     try {
       const url = new URL(raw);
-      if (url.protocol === "https:" && url.hostname && !url.username && !url.password && !/[\u0000-\u001F\u007F]/.test(raw)) signupUrl = url.href;
-    } catch { /* An invalid provider address leaves the library card without a link. */ }
+      if (
+        url.protocol === "https:" &&
+        url.hostname &&
+        !url.username &&
+        !url.password &&
+        !/[\u0000-\u001F\u007F]/.test(raw)
+      )
+        signupUrl = url.href;
+    } catch {
+      /* An invalid provider address leaves the library card without a link. */
+    }
   }
   if (!signupUrl) return null;
   const summary = record.summary?.trim() || bodySummary(record);
@@ -38,10 +47,12 @@ export function newsletterCardData(record: NewsletterRecord): NewsletterCardData
     signupUrl,
     ...(record.frequency?.trim() ? { frequency: record.frequency.trim() } : {}),
     ...(summary ? { summary } : {}),
-    ...(record.imageAssetId?.trim() ? {
-      imageAssetId: record.imageAssetId.trim(),
-      imageAlt: record.imageDecorative === true ? "" : (record.imageAlt ?? ""),
-      imageDecorative: record.imageDecorative === true,
-    } : {}),
+    ...(record.imageAssetId?.trim()
+      ? {
+          imageAssetId: record.imageAssetId.trim(),
+          imageAlt: record.imageDecorative === true ? "" : (record.imageAlt ?? ""),
+          imageDecorative: record.imageDecorative === true,
+        }
+      : {}),
   };
 }

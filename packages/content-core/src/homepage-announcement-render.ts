@@ -1,4 +1,8 @@
-import { DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS, validateStandardHomepageBannerPresentation, type StandardHomepageBannerColors } from "./cms-settings";
+import {
+  DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS,
+  validateStandardHomepageBannerPresentation,
+  type StandardHomepageBannerColors,
+} from "./cms-settings";
 import { escapeHtml, safeHref } from "./safe-href";
 
 interface AnnouncementLink {
@@ -24,8 +28,11 @@ export function renderHomepageAnnouncement({ message, link, secondLink, colors }
   const primary = renderLink(link);
   const secondary = primary ? renderLink(secondLink) : "";
   let style = "";
-  if (colors && (colors.backgroundColor || colors.textColor || colors.linkColor) &&
-      !validateStandardHomepageBannerPresentation(colors)) {
+  if (
+    colors &&
+    (colors.backgroundColor || colors.textColor || colors.linkColor) &&
+    !validateStandardHomepageBannerPresentation(colors)
+  ) {
     const defaults = DEFAULT_STANDARD_HOMEPAGE_BANNER_COLORS;
     const background = colors.backgroundColor?.toLowerCase() ?? defaults.backgroundColor;
     const text = colors.textColor?.toLowerCase() ?? defaults.textColor;

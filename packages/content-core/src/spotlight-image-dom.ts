@@ -4,7 +4,7 @@ const mounted = new WeakSet<HTMLImageElement>();
 
 /** Works in public documents and script-free preview iframes from their parent. */
 export function mountSpotlightImages(root: ParentNode = document): void {
-  root.querySelectorAll<HTMLImageElement>("img[data-spotlight-fallback]").forEach(image => {
+  root.querySelectorAll<HTMLImageElement>("img[data-spotlight-fallback]").forEach((image) => {
     if (mounted.has(image)) return;
     mounted.add(image);
     const fallback = spotlightFallbackImage(image.dataset.spotlightFallback);

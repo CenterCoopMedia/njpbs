@@ -18,22 +18,20 @@ import { donateUrl, passportLearnMoreUrl, pbsVideoUrl } from "./launch-fallback.
 import { isCustomPageId, publicPage } from "./public-pages.ts";
 import { safeHref } from "./safe-href.ts";
 
-export const SITE_NAVIGATION_LAUNCH_URLS: Readonly<Record<SiteNavigationLaunchKey, string>> =
-  Object.freeze({
-    pbsVideo: pbsVideoUrl,
-    donate: donateUrl,
-    passportLearnMore: passportLearnMoreUrl,
-  });
+export const SITE_NAVIGATION_LAUNCH_URLS: Readonly<Record<SiteNavigationLaunchKey, string>> = Object.freeze({
+  pbsVideo: pbsVideoUrl,
+  donate: donateUrl,
+  passportLearnMore: passportLearnMoreUrl,
+});
 
 export const SITE_NAVIGATION_POSTS_INDEX_PATH = "/posts/";
 
 // Routes the build emits only in some states. Posts follows the routed-content
 // gate; In the news is a staff-created CMS page, linked only when published.
-export const SITE_NAVIGATION_ROUTE_PATHS: Readonly<Record<SiteNavigationRouteKey, string>> =
-  Object.freeze({
-    postsIndex: SITE_NAVIGATION_POSTS_INDEX_PATH,
-    inTheNews: "/in-the-news/",
-  });
+export const SITE_NAVIGATION_ROUTE_PATHS: Readonly<Record<SiteNavigationRouteKey, string>> = Object.freeze({
+  postsIndex: SITE_NAVIGATION_POSTS_INDEX_PATH,
+  inTheNews: "/in-the-news/",
+});
 
 export interface ResolvedNavigationLink {
   id: string;
@@ -87,9 +85,7 @@ export function resolveNavigationTarget(
     case "page": {
       const publishedPath = options.pagePath?.(target.pageId);
       const builtin = isCustomPageId(target.pageId) ? undefined : publicPage(target.pageId);
-      const path = isCustomPageId(target.pageId)
-        ? publishedPath
-        : builtin && (publishedPath ?? builtin.path);
+      const path = isCustomPageId(target.pageId) ? publishedPath : builtin && (publishedPath ?? builtin.path);
       href = path && target.hash ? `${path}#${target.hash}` : path;
       break;
     }
@@ -119,10 +115,7 @@ export function navigationLinkOpensInNewTab(external: boolean, href: string): bo
   return external && /^https?:\/\//i.test(href);
 }
 
-function resolveLink(
-  link: SiteNavigationLink,
-  options: SiteNavigationResolveOptions,
-): ResolvedNavigationLink | null {
+function resolveLink(link: SiteNavigationLink, options: SiteNavigationResolveOptions): ResolvedNavigationLink | null {
   const href = resolveNavigationTarget(link.target, options);
   if (href === null) return null;
   return {
@@ -158,10 +151,7 @@ function resolveValues(
  * seed. A header or footer that resolves to nothing also renders the seed's
  * version of that area, so no build ships without navigation.
  */
-export function resolveSiteNavigation(
-  value: unknown,
-  options: SiteNavigationResolveOptions,
-): ResolvedSiteNavigation {
+export function resolveSiteNavigation(value: unknown, options: SiteNavigationResolveOptions): ResolvedSiteNavigation {
   const values = validSiteNavigationValues(value) ?? DEFAULT_SITE_NAVIGATION;
   const resolved = resolveValues(values, options);
   if (resolved.header.length > 0 && resolved.footer.length > 0) return resolved;

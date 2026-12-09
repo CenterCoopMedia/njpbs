@@ -38,11 +38,7 @@
 // test holds the two together.
 
 import { parsePublishInstant } from "./publish-instant.ts";
-import {
-  STATION_TIME_ZONE,
-  instantToStationLocal,
-  stationLocalToInstant,
-} from "./station-time.ts";
+import { STATION_TIME_ZONE, instantToStationLocal, stationLocalToInstant } from "./station-time.ts";
 
 /**
  * Where a record's editorial display date came from. Stored, not inferred at read
@@ -126,10 +122,7 @@ export function isCalendarDay(value: unknown): value is string {
  * Slicing the UTC string dates it Aug. 14 — a day the newsroom never published on,
  * and a day that reads as tomorrow to every reader in the state.
  */
-export function stationCalendarDay(
-  value: unknown,
-  timeZone: string = STATION_TIME_ZONE,
-): string | null {
+export function stationCalendarDay(value: unknown, timeZone: string = STATION_TIME_ZONE): string | null {
   const local = instantToStationLocal(value, timeZone);
   return local === "" ? null : local.slice(0, 10);
 }
@@ -149,14 +142,9 @@ function hasBeenPublic(record: EditorialDateRecord | null | undefined): boolean 
  * editorial date anyone has for it — and a record with no date at all is a new one
  * whose date will be derived at first publish.
  */
-export function resolveEditorialDateSource(
-  record: EditorialDateRecord | null | undefined,
-): EditorialDateSource {
+export function resolveEditorialDateSource(record: EditorialDateRecord | null | undefined): EditorialDateSource {
   const stored = record?.editorialDateSource;
-  if (
-    typeof stored === "string" &&
-    (EDITORIAL_DATE_SOURCES as readonly string[]).includes(stored)
-  ) {
+  if (typeof stored === "string" && (EDITORIAL_DATE_SOURCES as readonly string[]).includes(stored)) {
     return stored as EditorialDateSource;
   }
   return nonEmptyString(record?.date) ? "legacy" : "firstPublish";
@@ -194,10 +182,7 @@ export function resolveDisplayDate(
  * calendar does not have. Used when a story has no first-publish instant on its
  * display day.
  */
-export function stationDayStartInstant(
-  day: string,
-  timeZone: string = STATION_TIME_ZONE,
-): number | null {
+export function stationDayStartInstant(day: string, timeZone: string = STATION_TIME_ZONE): number | null {
   if (!isCalendarDay(day)) return null;
   const midnight = stationLocalToInstant(`${day}T00:00`, timeZone);
   return midnight === null ? null : parsePublishInstant(midnight);

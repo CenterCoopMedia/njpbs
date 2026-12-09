@@ -5,17 +5,9 @@ import { contentLinkError } from "./content-link.ts";
 // record forms and the block editor share it and it is unit-tested without React.
 
 import type { EditorField } from "./editor-admin";
-import {
-  isRichTextDoc,
-  isSafeHref,
-  type RichTextDoc,
-  type RichTextNode,
-} from "./content-model";
+import { isRichTextDoc, isSafeHref, type RichTextDoc, type RichTextNode } from "./content-model";
 import { isCalendarDay } from "./editorial-dates";
-import {
-  instantToStationLocal,
-  stationLocalToInstant,
-} from "./station-time";
+import { instantToStationLocal, stationLocalToInstant } from "./station-time";
 import { richTextIsEmpty } from "./content-model";
 import { readFieldValue } from "./field-path";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
@@ -70,10 +62,7 @@ function fieldHasAnyValue(field: EditorField, value: unknown): boolean {
 // `requiredWhen` field applies only once the sibling it names holds a value. A
 // `requiredUnless` field is released while the sibling toggle it names is on, which is how
 // an image marked decorative keeps the empty alt text WCAG 1.1.1 asks for.
-export function fieldIsRequired(
-  field: EditorField,
-  siblings: Record<string, unknown>,
-): boolean {
+export function fieldIsRequired(field: EditorField, siblings: Record<string, unknown>): boolean {
   if (!field.required) return false;
   return conditionApplies(field, siblings);
 }
@@ -81,22 +70,13 @@ export function fieldIsRequired(
 // Whether a `recommended` field applies given the rest of the record. It shares the
 // required gates, so a lead image's alt text is asked for only once an image is chosen
 // and never while the image is marked decorative.
-export function fieldIsRecommended(
-  field: EditorField,
-  siblings: Record<string, unknown>,
-): boolean {
+export function fieldIsRecommended(field: EditorField, siblings: Record<string, unknown>): boolean {
   if (!field.recommended) return false;
   return conditionApplies(field, siblings);
 }
 
-function conditionApplies(
-  field: EditorField,
-  siblings: Record<string, unknown>,
-): boolean {
-  if (
-    field.requiredWhen &&
-    isBlank(readFieldValue(siblings, { ...field, key: field.requiredWhen }))
-  ) {
+function conditionApplies(field: EditorField, siblings: Record<string, unknown>): boolean {
+  if (field.requiredWhen && isBlank(readFieldValue(siblings, { ...field, key: field.requiredWhen }))) {
     return false;
   }
   return !releaseIsOn(field, siblings);
@@ -133,10 +113,7 @@ export function releasedFieldContradiction(
 
 // The required fields an editor has left empty, in descriptor order, so a form can mark
 // each one and refuse the save. An optional or released field is never reported.
-export function missingRequiredFields(
-  fields: readonly EditorField[],
-  values: Record<string, unknown>,
-): EditorField[] {
+export function missingRequiredFields(fields: readonly EditorField[], values: Record<string, unknown>): EditorField[] {
   return fields.filter(
     (field) => fieldIsRequired(field, values) && !isFieldFilled(field, readFieldValue(values, field)),
   );
@@ -152,9 +129,7 @@ export function richTextHasUnsafeLink(value: unknown): boolean {
   if (!isRichTextDoc(value)) return false;
   const nodeHasUnsafeLink = (node: RichTextNode): boolean =>
     Boolean(
-      node.marks?.some(
-        (mark) => mark.type === "link" && !isSafeHref(mark.attrs?.href),
-      ) ||
+      node.marks?.some((mark) => mark.type === "link" && !isSafeHref(mark.attrs?.href)) ||
       node.content?.some(nodeHasUnsafeLink),
     );
   return nodeHasUnsafeLink(value);
@@ -176,11 +151,7 @@ export interface FieldValidationContext {
 // absent value as a deliberate skip, and the datetime check below has to tell "not set" apart
 // from "set to something unreadable", so all three read blankness the same way.
 function isBlank(value: unknown): boolean {
-  return (
-    value === undefined ||
-    value === null ||
-    (typeof value === "string" && value.trim().length === 0)
-  );
+  return value === undefined || value === null || (typeof value === "string" && value.trim().length === 0);
 }
 
 // How much of an unreadable stored value is worth quoting back. A legacy bare day is ten
@@ -200,10 +171,7 @@ const STORED_VALUE_QUOTE_LIMIT = 40;
  *
  * Null for a blank field, a readable instant, and any field that is not a datetime.
  */
-export function unreadableDatetimeMessage(
-  field: EditorField,
-  value: unknown,
-): string | null {
+export function unreadableDatetimeMessage(field: EditorField, value: unknown): string | null {
   if (field.kind !== "datetime") return null;
   if (isBlank(value) || instantToStationLocal(value) !== "") return null;
   const tail = "which is not a date and time this control can show. Clear it or set a new one.";
@@ -212,10 +180,7 @@ export function unreadableDatetimeMessage(
     // to quote. Printing it would give the editor "[object Object]" to puzzle over.
     return `${field.label} holds a value that is not a date and time this control can show. Clear it or set a new one.`;
   }
-  const stored =
-    value.length > STORED_VALUE_QUOTE_LIMIT
-      ? `${value.slice(0, STORED_VALUE_QUOTE_LIMIT)}…`
-      : value;
+  const stored = value.length > STORED_VALUE_QUOTE_LIMIT ? `${value.slice(0, STORED_VALUE_QUOTE_LIMIT)}…` : value;
   return `${field.label} holds "${stored}", ${tail}`;
 }
 
@@ -230,10 +195,7 @@ export function unreadableDatetimeMessage(
  *
  * Null for an empty draft (clearing is a real intent) and for one that converts.
  */
-export function unfinishedDatetimeDraftMessage(
-  field: EditorField,
-  draft: string,
-): string | null {
+export function unfinishedDatetimeDraftMessage(field: EditorField, draft: string): string | null {
   if (draft === "" || stationLocalToInstant(draft) !== null) return null;
   return `${field.label} is not a complete date and time yet. Finish it or clear it before saving.`;
 }
@@ -298,25 +260,19 @@ export function editorFieldValidationMessage(
     if (typeof field.max === "number" && value > field.max) {
       return `${field.label} can be at most ${field.max}.`;
     }
-    const pairedValue = field.aspectRatioWith
-      ? siblings[field.aspectRatioWith]
-      : undefined;
+    const pairedValue = field.aspectRatioWith ? siblings[field.aspectRatioWith] : undefined;
     if (
-      typeof pairedValue === "number"
-      && typeof field.minAspectRatio === "number"
-      && typeof field.maxAspectRatio === "number"
-      && (value / pairedValue < field.minAspectRatio || value / pairedValue > field.maxAspectRatio)
+      typeof pairedValue === "number" &&
+      typeof field.minAspectRatio === "number" &&
+      typeof field.maxAspectRatio === "number" &&
+      (value / pairedValue < field.minAspectRatio || value / pairedValue > field.maxAspectRatio)
     ) {
-      const pairedLabel = context.fields?.find(candidate => candidate.key === field.aspectRatioWith)?.label
-        ?? field.aspectRatioWith;
+      const pairedLabel =
+        context.fields?.find((candidate) => candidate.key === field.aspectRatioWith)?.label ?? field.aspectRatioWith;
       return `${field.label} and ${pairedLabel} must use a video ratio from 9:16 through 21:9.`;
     }
   }
-  if (
-    !context.allowIncomplete &&
-    fieldIsRequired(field, siblings) &&
-    !isFieldFilled(field, value)
-  ) {
+  if (!context.allowIncomplete && fieldIsRequired(field, siblings) && !isFieldFilled(field, value)) {
     return `${field.label} is required.`;
   }
   if (field.kind === "richText" && richTextHasUnsafeLink(value)) {
@@ -325,11 +281,7 @@ export function editorFieldValidationMessage(
   if (field.kind === "date" && !isBlank(value) && !isCalendarDay(value)) {
     return `${field.label} must be a real calendar day.`;
   }
-  if (
-    typeof field.maxLength === "number" &&
-    typeof value === "string" &&
-    value.length > field.maxLength
-  ) {
+  if (typeof field.maxLength === "number" && typeof value === "string" && value.length > field.maxLength) {
     return `${field.label} can be at most ${field.maxLength} characters. Shorten it to save.`;
   }
   if (field.kind !== "url") return null;
@@ -341,10 +293,18 @@ export function editorFieldValidationMessage(
   if (field.key === "signupUrl" && !isBlank(value)) {
     try {
       const url = new URL(String(value));
-      if (url.protocol !== "https:" || !url.hostname || url.username || url.password || /[\u0000-\u001F\u007F]/.test(String(value))) {
+      if (
+        url.protocol !== "https:" ||
+        !url.hostname ||
+        url.username ||
+        url.password ||
+        /[\u0000-\u001F\u007F]/.test(String(value))
+      ) {
         return `${field.label} must be a secure HTTPS link.`;
       }
-    } catch { return `${field.label} must be a secure HTTPS link.`; }
+    } catch {
+      return `${field.label} must be a secure HTTPS link.`;
+    }
   }
 
   if (!isBlank(value) && !isSafeHref(value)) {
@@ -419,28 +379,18 @@ export function recommendedFieldWarning(
   return `${field.label} is empty. You can save and publish, but describe the image or mark it decorative when you can.`;
 }
 
-export function missingRecommendedContent(
-  fields: readonly EditorField[],
-  data: Record<string, unknown>,
-): string[] {
+export function missingRecommendedContent(fields: readonly EditorField[], data: Record<string, unknown>): string[] {
   return walkBlockFields(fields, data, recommendedFieldWarning);
 }
 
-export function contradictedBlockContent(
-  fields: readonly EditorField[],
-  data: Record<string, unknown>,
-): string[] {
+export function contradictedBlockContent(fields: readonly EditorField[], data: Record<string, unknown>): string[] {
   return walkBlockFields(fields, data, releasedFieldContradiction);
 }
 
 function walkBlockFields(
   fields: readonly EditorField[],
   data: Record<string, unknown>,
-  messageFor: (
-    field: EditorField,
-    value: unknown,
-    context: FieldValidationContext,
-  ) => string | null,
+  messageFor: (field: EditorField, value: unknown, context: FieldValidationContext) => string | null,
   context: FieldValidationContext = {},
 ): string[] {
   const messages: string[] = [];

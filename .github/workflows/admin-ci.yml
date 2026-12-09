@@ -51,6 +51,10 @@ jobs:
             echo '::error::Run npm run format:admin to fix Admin formatting.'
             exit 1
           fi
+          if ! npm run format:packages:check; then
+            echo '::error::Run npm run format:packages to fix shared package formatting.'
+            exit 1
+          fi
       - name: Admin build
         if: matrix.shard == 1
         env:

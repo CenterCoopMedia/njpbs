@@ -1,4 +1,4 @@
-import { CHUNK_CHARS, CHUNK_OVERLAP, DIMENSIONS, MAX_CHUNKS, MAX_DOCUMENT_CHARS, type MeaningMatch } from './contracts';
+import { CHUNK_CHARS, CHUNK_OVERLAP, DIMENSIONS, MAX_CHUNKS, MAX_DOCUMENT_CHARS, type MeaningMatch } from "./contracts";
 
 /** Caller supplies separate timestamped documents for transcript passages. */
 export function chunkText(text: string): string[] {
@@ -12,16 +12,16 @@ export function chunkText(text: string): string[] {
 }
 
 export function normalize(vector: ArrayLike<number>): Float32Array {
-  if (vector.length !== DIMENSIONS) throw new Error('invalid_vector');
+  if (vector.length !== DIMENSIONS) throw new Error("invalid_vector");
   const out = Float32Array.from(vector);
   let sum = 0;
   for (const value of out) {
-    if (!Number.isFinite(value)) throw new Error('invalid_vector');
+    if (!Number.isFinite(value)) throw new Error("invalid_vector");
     sum += value * value;
   }
-  if (sum === 0) throw new Error('invalid_vector');
+  if (sum === 0) throw new Error("invalid_vector");
   const length = Math.sqrt(sum);
-  return out.map(value => value / length);
+  return out.map((value) => value / length);
 }
 
 export function meanVector(vectors: Float32Array[]): Float32Array {
@@ -30,9 +30,21 @@ export function meanVector(vectors: Float32Array[]): Float32Array {
   return normalize(out);
 }
 
-export function rankVectors(rows: Map<string, { vector: Float32Array }>, query: Float32Array, limit = 25, minScore = 0.5): MeaningMatch[] {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isFinite(minScore) || minScore < -1 || minScore > 1) {
-    throw new Error('invalid_search_options');
+export function rankVectors(
+  rows: Map<string, { vector: Float32Array }>,
+  query: Float32Array,
+  limit = 25,
+  minScore = 0.5,
+): MeaningMatch[] {
+  if (
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
+    !Number.isFinite(minScore) ||
+    minScore < -1 ||
+    minScore > 1
+  ) {
+    throw new Error("invalid_search_options");
   }
   const normalized = normalize(query);
   const matches: MeaningMatch[] = [];
@@ -50,5 +62,8 @@ export function fuseRanks(keywordIds: string[], meaningIds: string[], limit = 25
   for (const ids of [keywordIds, meaningIds]) {
     [...new Set(ids)].forEach((id, index) => scores.set(id, (scores.get(id) ?? 0) + 1 / (60 + index + 1)));
   }
-  return [...scores].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, limit).map(([id]) => id);
+  return [...scores]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([id]) => id);
 }

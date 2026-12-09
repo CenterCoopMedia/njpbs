@@ -68,9 +68,7 @@ export const SEEDED_CONTENT_SECTIONS: readonly ContentSectionDefinition[] = Obje
   }),
 ]);
 
-const SEEDED_SECTION_IDS: ReadonlySet<string> = new Set(
-  SEEDED_CONTENT_SECTIONS.map((section) => section.id),
-);
+const SEEDED_SECTION_IDS: ReadonlySet<string> = new Set(SEEDED_CONTENT_SECTIONS.map((section) => section.id));
 
 /**
  * Whether an id is one of the seeded desks. This is a seed check, not an authorization
@@ -97,9 +95,7 @@ export function contentSectionForPublicPage(pageId: unknown): ContentSectionId |
  * A malformed row is dropped rather than rendered, so a bad write can never put an
  * unselectable or unlabelled option in front of staff.
  */
-export function parseContentSectionDefinition(
-  value: unknown,
-): ContentSectionDefinition | null {
+export function parseContentSectionDefinition(value: unknown): ContentSectionDefinition | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const candidate = value as Record<string, unknown>;
   const { id, label, description, order } = candidate;
@@ -111,13 +107,9 @@ export function parseContentSectionDefinition(
 }
 
 /** Registry display order: explicit `order` first, then label, then id. */
-export function sortContentSections(
-  sections: readonly ContentSectionDefinition[],
-): ContentSectionDefinition[] {
+export function sortContentSections(sections: readonly ContentSectionDefinition[]): ContentSectionDefinition[] {
   return [...sections].sort(
     (left, right) =>
-      left.order - right.order ||
-      left.label.localeCompare(right.label) ||
-      left.id.localeCompare(right.id),
+      left.order - right.order || left.label.localeCompare(right.label) || left.id.localeCompare(right.id),
   );
 }

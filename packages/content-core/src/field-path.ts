@@ -24,10 +24,7 @@ export function hasFieldValue(values: Record<string, unknown>, field: EditorFiel
   return Object.prototype.hasOwnProperty.call(cursor, path[path.length - 1]!);
 }
 
-export function readFieldValue(
-  values: Record<string, unknown>,
-  field: EditorField,
-): unknown {
+export function readFieldValue(values: Record<string, unknown>, field: EditorField): unknown {
   const path = segments(field);
   let cursor: unknown = values;
   for (const key of path) {

@@ -14,10 +14,19 @@ export const CONTENT_LIST_MAX_PAGES = 5;
 export const CONTENT_READ_CALLS_PER_MINUTE = 30;
 
 export interface PluginContentItem {
-  id: string; type: "post" | "program"; url: string; title: string; summary: string;
-  publishedAt: string; modifiedAt: string; categories: string[]; tags: string[];
+  id: string;
+  type: "post" | "program";
+  url: string;
+  title: string;
+  summary: string;
+  publishedAt: string;
+  modifiedAt: string;
+  categories: string[];
+  tags: string[];
 }
-export interface ContentListResult { items: PluginContentItem[] }
+export interface ContentListResult {
+  items: PluginContentItem[];
+}
 export type PluginErrorCode = "forbidden" | "invalid" | "rate-limited" | "unavailable";
 export type PluginReply<T> = { ok: true; result: T } | { ok: false; error: { code: PluginErrorCode; message: string } };
 /**
@@ -28,7 +37,10 @@ export type PluginReply<T> = { ok: true; result: T } | { ok: false; error: { cod
  */
 export type PublicContentReader = (path: string) => Promise<unknown>;
 
-const refuse = (code: PluginErrorCode, message: string): PluginReply<never> => ({ ok: false, error: { code, message } });
+const refuse = (code: PluginErrorCode, message: string): PluginReply<never> => ({
+  ok: false,
+  error: { code, message },
+});
 
 /** Calls per plugin per minute, kept in the Boardwalk tab that hosts the screen. */
 export function createContentReadBudget(now: () => number = Date.now) {
@@ -49,7 +61,11 @@ export function createContentReadBudget(now: () => number = Date.now) {
 }
 export type ContentReadBudget = ReturnType<typeof createContentReadBudget>;
 
-interface ContentListParams { type?: "post" | "program"; category?: string; limit: number }
+interface ContentListParams {
+  type?: "post" | "program";
+  category?: string;
+  limit: number;
+}
 
 function readParams(value: unknown): ContentListParams | string {
   const params = value ?? {};
@@ -66,23 +82,30 @@ function readParams(value: unknown): ContentListParams | string {
   return { type, category: category as string | undefined, limit: limit as number };
 }
 
-const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
+const strings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
 
 /** Copies only the public fields; anything else in the page, known or not, never reaches the plugin. */
 function publicItem(value: unknown, now: number): PluginContentItem | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
   const text = ["id", "url", "title", "summary", "publishedAt", "modifiedAt"] as const;
-  if (!text.every(key => typeof item[key] === "string")) return null;
+  if (!text.every((key) => typeof item[key] === "string")) return null;
   if (item.type !== "post" && item.type !== "program") return null;
   if (!strings(item.categories) || !strings(item.tags)) return null;
   if (item.memberOnly === true) return null;
   const published = Date.parse(item.publishedAt as string);
   if (!Number.isFinite(published) || published > now) return null;
   return {
-    id: item.id as string, type: item.type, url: item.url as string, title: item.title as string,
-    summary: item.summary as string, publishedAt: item.publishedAt as string, modifiedAt: item.modifiedAt as string,
-    categories: [...item.categories], tags: [...item.tags],
+    id: item.id as string,
+    type: item.type,
+    url: item.url as string,
+    title: item.title as string,
+    summary: item.summary as string,
+    publishedAt: item.publishedAt as string,
+    modifiedAt: item.modifiedAt as string,
+    categories: [...item.categories],
+    tags: [...item.tags],
   };
 }
 
@@ -91,13 +114,21 @@ function publicItem(value: unknown, now: number): PluginContentItem | null {
  * Without `content:read` in the active manifest the plugin gets `forbidden` and no data is read.
  */
 export async function pluginContentList(input: {
-  manifest: Pick<PluginManifest, "id" | "permissions">; params: unknown;
-  read: PublicContentReader; budget: ContentReadBudget; now?: () => number;
+  manifest: Pick<PluginManifest, "id" | "permissions">;
+  params: unknown;
+  read: PublicContentReader;
+  budget: ContentReadBudget;
+  now?: () => number;
 }): Promise<PluginReply<ContentListResult>> {
-  if (!input.manifest.permissions.includes("content:read")) return refuse("forbidden", "This plugin does not ask to read public content.");
+  if (!input.manifest.permissions.includes("content:read"))
+    return refuse("forbidden", "This plugin does not ask to read public content.");
   const params = readParams(input.params);
   if (typeof params === "string") return refuse("invalid", params);
-  if (!input.budget.take(input.manifest.id)) return refuse("rate-limited", `Wait a minute: a plugin can read public content ${CONTENT_READ_CALLS_PER_MINUTE} times a minute.`);
+  if (!input.budget.take(input.manifest.id))
+    return refuse(
+      "rate-limited",
+      `Wait a minute: a plugin can read public content ${CONTENT_READ_CALLS_PER_MINUTE} times a minute.`,
+    );
   const now = (input.now ?? Date.now)();
   const unavailable = refuse("unavailable", "Public content could not be read. Try again later.");
   const readItems = async (path: string, key: "pages" | "items") => {
@@ -118,7 +149,12 @@ export async function pluginContentList(input: {
     if (!pageItems) return unavailable;
     for (const raw of pageItems) {
       const item = publicItem(raw, now);
-      if (!item || (params.type && item.type !== params.type) || (params.category && !item.categories.includes(params.category))) continue;
+      if (
+        !item ||
+        (params.type && item.type !== params.type) ||
+        (params.category && !item.categories.includes(params.category))
+      )
+        continue;
       // A publish between page reads can move an item to the next page.
       if (seenIds.has(item.id)) continue;
       seenIds.add(item.id);

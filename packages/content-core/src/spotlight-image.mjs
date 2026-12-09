@@ -56,22 +56,37 @@ export function spotlightImageUrl(value) {
   if (typeof value !== "string" || value.length > 2048 || /[\\\u0000-\u0020\u007f]/.test(value)) return undefined;
   try {
     const url = new URL(value);
-    return url.origin === "https://www.njspotlightnews.org" && !url.username && !url.password && !url.search && !url.hash &&
-      url.pathname.startsWith("/wp-content/uploads/") && /\.(?:jpe?g|png|webp|avif|gif)$/i.test(url.pathname) &&
-      !/%(?:2e|2f|5c)/i.test(url.pathname) ? value : undefined;
-  } catch { return undefined; }
+    return url.origin === "https://www.njspotlightnews.org" &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.pathname.startsWith("/wp-content/uploads/") &&
+      /\.(?:jpe?g|png|webp|avif|gif)$/i.test(url.pathname) &&
+      !/%(?:2e|2f|5c)/i.test(url.pathname)
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function spotlightFallbackImage(value) {
   if (typeof value !== "string") return undefined;
-  return [...TOPIC_IMAGE_SLUGS].some(topic => TOPIC_IMAGE_SUFFIXES.some(suffix => value === `/brand/spotlight/${topic}${suffix}.jpg`))
-    ? value : undefined;
+  return [...TOPIC_IMAGE_SLUGS].some((topic) =>
+    TOPIC_IMAGE_SUFFIXES.some((suffix) => value === `/brand/spotlight/${topic}${suffix}.jpg`),
+  )
+    ? value
+    : undefined;
 }
 
 /** Story cards load only immutable NJ PBS copies, never the Spotlight origin. */
 export function spotlightStoryImage(story) {
-  const fallback = spotlightFallbackImage(story.fallbackImage) ?? spotlightFallbackImage(story.image) ??
-    spotlightTopicImage(story.topicSlug, story.publishedAt, typeof story.href === "string" ? story.href : "") ?? "/brand/spotlight/more-issues.jpg";
+  const fallback =
+    spotlightFallbackImage(story.fallbackImage) ??
+    spotlightFallbackImage(story.image) ??
+    spotlightTopicImage(story.topicSlug, story.publishedAt, typeof story.href === "string" ? story.href : "") ??
+    "/brand/spotlight/more-issues.jpg";
   const image = spotlightCopyImageUrl(story.image);
   return image ? { url: image, alt: "", fallbackUrl: fallback } : { url: fallback, alt: "" };
 }
@@ -80,21 +95,43 @@ export function spotlightCopyImageUrl(value) {
   if (typeof value !== "string" || /[\\\u0000-\u0020\u007f]/.test(value)) return undefined;
   try {
     const url = new URL(value);
-    return url.origin === "https://media.njpbs.org" && !url.username && !url.password && !url.search && !url.hash &&
-      /^\/cms-media\/spotlight\/[a-f0-9]{64}\/[a-f0-9]{64}\.(?:jpg|png|webp|avif|gif)$/.test(url.pathname) ? value : undefined;
-  } catch { return undefined; }
+    return url.origin === "https://media.njpbs.org" &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      /^\/cms-media\/spotlight\/[a-f0-9]{64}\/[a-f0-9]{64}\.(?:jpg|png|webp|avif|gif)$/.test(url.pathname)
+      ? value
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function spotlightCardThumbnailUrl(original) {
-  return spotlightCopyImageUrl(original)?.replace(/\/([a-f0-9]{64})\.[a-z]+$/, `/thumbs/$1-w${SPOTLIGHT_CARD_IMAGE_WIDTH}.webp`);
+  return spotlightCopyImageUrl(original)?.replace(
+    /\/([a-f0-9]{64})\.[a-z]+$/,
+    `/thumbs/$1-w${SPOTLIGHT_CARD_IMAGE_WIDTH}.webp`,
+  );
 }
 
 export function spotlightCardThumbnail(original, width, height, value) {
   const url = spotlightCardThumbnailUrl(original);
-  if (!url || !value || value.url !== url || value.width !== SPOTLIGHT_CARD_IMAGE_WIDTH ||
-      !Number.isSafeInteger(width) || width <= value.width || !Number.isSafeInteger(height) || height < 1 ||
-      width * height > 12_000_000 || !Number.isSafeInteger(value.height) || value.height < 1 ||
-      Math.abs(value.height - height * value.width / width) > 1) return undefined;
+  if (
+    !url ||
+    !value ||
+    value.url !== url ||
+    value.width !== SPOTLIGHT_CARD_IMAGE_WIDTH ||
+    !Number.isSafeInteger(width) ||
+    width <= value.width ||
+    !Number.isSafeInteger(height) ||
+    height < 1 ||
+    width * height > 12_000_000 ||
+    !Number.isSafeInteger(value.height) ||
+    value.height < 1 ||
+    Math.abs(value.height - (height * value.width) / width) > 1
+  )
+    return undefined;
   return { url, width: value.width, height: value.height };
 }
 
@@ -102,7 +139,12 @@ export function spotlightCardThumbnail(original, width, height, value) {
 export function spotlightCardImage(story) {
   const image = spotlightStoryImage(story);
   const { width, height, thumbnails } = story;
-  const thumbnail = spotlightCardThumbnail(image.url, width, height, Array.isArray(thumbnails) ? thumbnails[0] : undefined);
+  const thumbnail = spotlightCardThumbnail(
+    image.url,
+    width,
+    height,
+    Array.isArray(thumbnails) ? thumbnails[0] : undefined,
+  );
   return thumbnail ? { ...image, width, height, thumbnails: [thumbnail] } : image;
 }
 

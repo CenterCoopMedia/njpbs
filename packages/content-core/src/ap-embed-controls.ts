@@ -5,13 +5,14 @@ const MAX_HEIGHT = 20_000;
 
 /** Use AP's resizeClient message protocol without loading a third-party script. */
 export function installApEmbedControls(view: Window): () => void {
-  const frames = Array.from(view.document.querySelectorAll<HTMLIFrameElement>("iframe.election-map__frame"))
-    .filter(frame => apResultsLayoutSrc(frame.src) !== null);
+  const frames = Array.from(view.document.querySelectorAll<HTMLIFrameElement>("iframe.election-map__frame")).filter(
+    (frame) => apResultsLayoutSrc(frame.src) !== null,
+  );
   if (!frames.length) return () => {};
   const query = (frame: HTMLIFrameElement) => frame.contentWindow?.postMessage({ type: "embed-size-query" }, AP_ORIGIN);
   const receive = (event: MessageEvent) => {
     if (event.origin !== AP_ORIGIN || !event.source || !event.data || typeof event.data !== "object") return;
-    const frame = frames.find(frame => frame.contentWindow === event.source);
+    const frame = frames.find((frame) => frame.contentWindow === event.source);
     if (!frame || apResultsLayoutSrc(frame.src) === null) return;
     if (event.data.type === "domain-request") {
       frame.contentWindow?.postMessage({ type: "domain-request" }, AP_ORIGIN);
@@ -25,7 +26,7 @@ export function installApEmbedControls(view: Window): () => void {
     }
   };
   view.addEventListener("message", receive);
-  const listeners = frames.map(frame => {
+  const listeners = frames.map((frame) => {
     const load = () => query(frame);
     frame.addEventListener("load", load);
     query(frame);
@@ -33,6 +34,6 @@ export function installApEmbedControls(view: Window): () => void {
   });
   return () => {
     view.removeEventListener("message", receive);
-    listeners.forEach(dispose => dispose());
+    listeners.forEach((dispose) => dispose());
   };
 }

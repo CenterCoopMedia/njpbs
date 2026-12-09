@@ -13,11 +13,7 @@ import {
   type DatasetSource,
   type DatasetUnit,
 } from "./datasets.ts";
-import {
-  isDataFigureData,
-  type DataFigureData,
-  type DatasetPublicProjection,
-} from "./data-figure.ts";
+import { isDataFigureData, type DataFigureData, type DatasetPublicProjection } from "./data-figure.ts";
 import { datasetDownloadHref } from "./dataset-downloads.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
 import { escapeHtml } from "./safe-href.ts";
@@ -66,20 +62,35 @@ function fitsReleaseLimit(value: unknown): boolean {
 }
 
 function isBoundedNumber(value: unknown, unit: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e15 &&
-    (unit !== "percent" || (value >= 0 && value <= 100));
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    Math.abs(value) <= 1e15 &&
+    (unit !== "percent" || (value >= 0 && value <= 100))
+  );
 }
 
 function isPeriod(value: unknown): value is DatasetPeriod {
-  return isObject(value) && hasOnlyFields(value, ["start", "end", "label"]) &&
-    isDate(value.start) && isDate(value.end) && value.start <= value.end &&
-    isText(value.label, 120);
+  return (
+    isObject(value) &&
+    hasOnlyFields(value, ["start", "end", "label"]) &&
+    isDate(value.start) &&
+    isDate(value.end) &&
+    value.start <= value.end &&
+    isText(value.label, 120)
+  );
 }
 
 function isGeography(value: unknown): value is DatasetGeography {
-  if (!isObject(value) || !hasOnlyFields(value, ["level", "code", "label"]) ||
-    typeof value.level !== "string" || !DATASET_GEOGRAPHIES.includes(value.level as DatasetGeography["level"]) ||
-    !isText(value.code, 32) || !isText(value.label, 240)) return false;
+  if (
+    !isObject(value) ||
+    !hasOnlyFields(value, ["level", "code", "label"]) ||
+    typeof value.level !== "string" ||
+    !DATASET_GEOGRAPHIES.includes(value.level as DatasetGeography["level"]) ||
+    !isText(value.code, 32) ||
+    !isText(value.label, 240)
+  )
+    return false;
   const patterns: Record<DatasetGeography["level"], RegExp> = {
     nation: /^[A-Z]{2}$/,
     state: /^[A-Z]{2}$/,
@@ -91,51 +102,115 @@ function isGeography(value: unknown): value is DatasetGeography {
 }
 
 function isSource(value: unknown): value is DatasetSource {
-  return isObject(value) && hasOnlyFields(value, ["publisher", "title", "url", "seriesId"]) &&
-    isText(value.publisher, 300) && isText(value.title, 300) &&
+  return (
+    isObject(value) &&
+    hasOnlyFields(value, ["publisher", "title", "url", "seriesId"]) &&
+    isText(value.publisher, 300) &&
+    isText(value.title, 300) &&
     isExactHttpsUrl(value.url, 2_000) &&
-    (value.seriesId === undefined || isText(value.seriesId, 120, false));
+    (value.seriesId === undefined || isText(value.seriesId, 120, false))
+  );
 }
 
 function isComparator(value: unknown, release: Record<string, unknown>): value is DatasetComparator {
-  if (!isObject(value) || !hasOnlyFields(value, ["label", "unit", "value", "period", "geography", "adjustment", "source", "comparisonNote"]) ||
-    !isText(value.label, 300) || value.unit !== release.unit ||
-    !isBoundedNumber(value.value, value.unit) || !isPeriod(value.period) ||
-    !isGeography(value.geography) || !isSource(value.source) ||
-    typeof value.adjustment !== "string" || !DATASET_ADJUSTMENTS.includes(value.adjustment as DatasetComparator["adjustment"]) ||
-    !isText(value.comparisonNote, 2_000, false)) return false;
+  if (
+    !isObject(value) ||
+    !hasOnlyFields(value, [
+      "label",
+      "unit",
+      "value",
+      "period",
+      "geography",
+      "adjustment",
+      "source",
+      "comparisonNote",
+    ]) ||
+    !isText(value.label, 300) ||
+    value.unit !== release.unit ||
+    !isBoundedNumber(value.value, value.unit) ||
+    !isPeriod(value.period) ||
+    !isGeography(value.geography) ||
+    !isSource(value.source) ||
+    typeof value.adjustment !== "string" ||
+    !DATASET_ADJUSTMENTS.includes(value.adjustment as DatasetComparator["adjustment"]) ||
+    !isText(value.comparisonNote, 2_000, false)
+  )
+    return false;
   const primaryPeriod = release.period as DatasetPeriod;
   const primaryGeography = release.geography as DatasetGeography;
-  const mismatch = value.adjustment !== release.adjustment ||
-    value.geography.code !== primaryGeography.code || value.geography.level !== primaryGeography.level ||
-    value.period.start !== primaryPeriod.start || value.period.end !== primaryPeriod.end;
+  const mismatch =
+    value.adjustment !== release.adjustment ||
+    value.geography.code !== primaryGeography.code ||
+    value.geography.level !== primaryGeography.level ||
+    value.period.start !== primaryPeriod.start ||
+    value.period.end !== primaryPeriod.end;
   return !mismatch || Boolean(value.comparisonNote.trim());
 }
 
 function isPoint(value: unknown, unit: unknown, previousPeriod: string): value is DatasetPoint {
-  if (!isObject(value) || !hasOnlyFields(value, ["period", "value", "missingReason"]) ||
-    !isDate(value.period) || value.period <= previousPeriod) return false;
+  if (
+    !isObject(value) ||
+    !hasOnlyFields(value, ["period", "value", "missingReason"]) ||
+    !isDate(value.period) ||
+    value.period <= previousPeriod
+  )
+    return false;
   if (value.value === null) return isText(value.missingReason, 500);
   return isBoundedNumber(value.value, unit) && value.missingReason === undefined;
 }
 
 function isPublicRelease(value: unknown): value is PublicDatasetRelease {
-  if (!isObject(value) || !hasOnlyFields(value, ["label", "unit", "value", "period", "geography", "adjustment", "points", "chartText", "methodNote", "comparators", "source", "releasedOn", "verifiedOn", "changeKind", "changeNote", "reuse"]) ||
+  if (
+    !isObject(value) ||
+    !hasOnlyFields(value, [
+      "label",
+      "unit",
+      "value",
+      "period",
+      "geography",
+      "adjustment",
+      "points",
+      "chartText",
+      "methodNote",
+      "comparators",
+      "source",
+      "releasedOn",
+      "verifiedOn",
+      "changeKind",
+      "changeNote",
+      "reuse",
+    ]) ||
     !fitsReleaseLimit(value) ||
-    !isText(value.label, 300) || typeof value.unit !== "string" ||
-    !DATASET_UNITS.includes(value.unit as DatasetUnit) || !isBoundedNumber(value.value, value.unit) ||
-    !isPeriod(value.period) || !isGeography(value.geography) ||
-    typeof value.adjustment !== "string" || !DATASET_ADJUSTMENTS.includes(value.adjustment as DatasetRelease["adjustment"]) ||
-    !isSource(value.source) || !isText(value.chartText, 2_000) || !isText(value.methodNote, 4_000) ||
-    !isDate(value.releasedOn) || !isDate(value.verifiedOn) || value.verifiedOn < value.releasedOn ||
+    !isText(value.label, 300) ||
+    typeof value.unit !== "string" ||
+    !DATASET_UNITS.includes(value.unit as DatasetUnit) ||
+    !isBoundedNumber(value.value, value.unit) ||
+    !isPeriod(value.period) ||
+    !isGeography(value.geography) ||
+    typeof value.adjustment !== "string" ||
+    !DATASET_ADJUSTMENTS.includes(value.adjustment as DatasetRelease["adjustment"]) ||
+    !isSource(value.source) ||
+    !isText(value.chartText, 2_000) ||
+    !isText(value.methodNote, 4_000) ||
+    !isDate(value.releasedOn) ||
+    !isDate(value.verifiedOn) ||
+    value.verifiedOn < value.releasedOn ||
     (value.changeKind !== "new_release" && value.changeKind !== "correction") ||
     !isText(value.changeNote, 2_000, value.changeKind === "correction") ||
-    !Array.isArray(value.points) || value.points.length < 1 || value.points.length > 240 ||
-    !Array.isArray(value.comparators) || value.comparators.length > 3 ||
-    !isObject(value.reuse) || !hasOnlyFields(value.reuse, ["display", "exports", "note", "license"]) ||
-    value.reuse.display !== "allowed" || typeof value.reuse.exports !== "string" ||
+    !Array.isArray(value.points) ||
+    value.points.length < 1 ||
+    value.points.length > 240 ||
+    !Array.isArray(value.comparators) ||
+    value.comparators.length > 3 ||
+    !isObject(value.reuse) ||
+    !hasOnlyFields(value.reuse, ["display", "exports", "note", "license"]) ||
+    value.reuse.display !== "allowed" ||
+    typeof value.reuse.exports !== "string" ||
     !["unknown", "allowed", "denied"].includes(value.reuse.exports) ||
-    !isText(value.reuse.note, 2_000, false) || (value.reuse.license !== undefined && !isText(value.reuse.license, 300, false))) return false;
+    !isText(value.reuse.note, 2_000, false) ||
+    (value.reuse.license !== undefined && !isText(value.reuse.license, 300, false))
+  )
+    return false;
 
   let previousPeriod = "";
   for (const point of value.points) {
@@ -146,39 +221,63 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
 }
 
 export function isDatasetPublicProjection(value: unknown): value is DatasetPublicProjection {
-  return isObject(value) && hasOnlyFields(value, ["datasetId", "releaseId", "revision", "digest", "approvedAt", "release"]) &&
-    validDatasetId(value.datasetId) && validDatasetId(value.releaseId) &&
-    Number.isSafeInteger(value.revision) && (value.revision as number) >= 1 &&
-    typeof value.digest === "string" && /^[a-f0-9]{64}$/.test(value.digest) &&
-    isTimestamp(value.approvedAt) && isPublicRelease(value.release);
+  return (
+    isObject(value) &&
+    hasOnlyFields(value, ["datasetId", "releaseId", "revision", "digest", "approvedAt", "release"]) &&
+    validDatasetId(value.datasetId) &&
+    validDatasetId(value.releaseId) &&
+    Number.isSafeInteger(value.revision) &&
+    (value.revision as number) >= 1 &&
+    typeof value.digest === "string" &&
+    /^[a-f0-9]{64}$/.test(value.digest) &&
+    isTimestamp(value.approvedAt) &&
+    isPublicRelease(value.release)
+  );
 }
 
 function matchesBlock(data: DataFigureData, projection: DatasetPublicProjection): boolean {
-  return data.datasetId === projection.datasetId &&
-    (data.version.mode === "latestApproved" || data.version.releaseId === projection.releaseId);
+  return (
+    data.datasetId === projection.datasetId &&
+    (data.version.mode === "latestApproved" || data.version.releaseId === projection.releaseId)
+  );
 }
 
 function formatNumber(value: number): string {
-  return new Intl.NumberFormat("en-US", { maximumSignificantDigits: 21,
-    notation: value !== 0 && Math.abs(value) < 0.000001 ? "scientific" : "standard" }).format(value);
+  return new Intl.NumberFormat("en-US", {
+    maximumSignificantDigits: 21,
+    notation: value !== 0 && Math.abs(value) < 0.000001 ? "scientific" : "standard",
+  }).format(value);
 }
 
 export function formatDatasetValue(value: number, unit: DatasetUnit): string {
   const number = formatNumber(value);
   switch (unit) {
-    case "percent": return `${number}%`;
-    case "percent_change": return `${number}% change`;
-    case "percentage_points": return `${number} percentage points`;
-    case "jobs": return `${number} jobs`;
-    case "people": return `${number} people`;
-    case "usd": return `$${number}`;
-    case "usd_month": return `$${number} per month`;
-    case "usd_hour": return `$${number} per hour`;
-    case "usd_billion": return `$${number} billion`;
-    case "cents_kwh": return `${number} cents per kWh`;
-    case "inches": return `${number} inches`;
-    case "fahrenheit": return `${number}°F`;
-    default: return number;
+    case "percent":
+      return `${number}%`;
+    case "percent_change":
+      return `${number}% change`;
+    case "percentage_points":
+      return `${number} percentage points`;
+    case "jobs":
+      return `${number} jobs`;
+    case "people":
+      return `${number} people`;
+    case "usd":
+      return `$${number}`;
+    case "usd_month":
+      return `$${number} per month`;
+    case "usd_hour":
+      return `$${number} per hour`;
+    case "usd_billion":
+      return `$${number} billion`;
+    case "cents_kwh":
+      return `${number} cents per kWh`;
+    case "inches":
+      return `${number} inches`;
+    case "fahrenheit":
+      return `${number}°F`;
+    default:
+      return number;
   }
 }
 
@@ -190,7 +289,10 @@ function adjustmentLabel(value: DatasetRelease["adjustment"]): string {
 
 export function formatDatasetDate(value: string): string {
   return new Intl.DateTimeFormat("en-US", {
-    year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
   }).format(new Date(value.length === 10 ? `${value}T00:00:00Z` : value));
 }
 
@@ -206,33 +308,50 @@ function hasAnnualChartPeriods(release: PublicDatasetRelease): boolean {
   annualEnd.setUTCFullYear(annualEnd.getUTCFullYear() + 1);
   annualEnd.setUTCDate(annualEnd.getUTCDate() - 1);
   if (annualEnd.toISOString().slice(0, 10) !== release.period.end) return false;
-  const dates = release.points.map(point => point.period);
-  return dates.every(date => date.slice(5) === dates[0].slice(5)) &&
-    new Set(dates.map(date => date.slice(0, 4))).size === dates.length;
+  const dates = release.points.map((point) => point.period);
+  return (
+    dates.every((date) => date.slice(5) === dates[0].slice(5)) &&
+    new Set(dates.map((date) => date.slice(0, 4))).size === dates.length
+  );
 }
 
 function formatChartPeriod(value: string, annual: boolean): string {
   if (annual) return value.slice(0, 4);
   return new Intl.DateTimeFormat("en-US", {
-    year: "numeric", month: "short", timeZone: "UTC",
+    year: "numeric",
+    month: "short",
+    timeZone: "UTC",
   }).format(new Date(`${value}T00:00:00Z`));
 }
 
 function chartUnitLabel(unit: DatasetUnit): string {
   switch (unit) {
-    case "percent": return "Percent";
-    case "percent_change": return "Percent change";
-    case "percentage_points": return "Percentage points";
-    case "jobs": return "Jobs";
-    case "people": return "People";
-    case "usd": return "U.S. dollars";
-    case "usd_month": return "U.S. dollars per month";
-    case "usd_hour": return "U.S. dollars per hour";
-    case "usd_billion": return "Billions of U.S. dollars";
-    case "cents_kwh": return "Cents per kWh";
-    case "inches": return "Inches";
-    case "fahrenheit": return "Degrees Fahrenheit";
-    default: return "Value";
+    case "percent":
+      return "Percent";
+    case "percent_change":
+      return "Percent change";
+    case "percentage_points":
+      return "Percentage points";
+    case "jobs":
+      return "Jobs";
+    case "people":
+      return "People";
+    case "usd":
+      return "U.S. dollars";
+    case "usd_month":
+      return "U.S. dollars per month";
+    case "usd_hour":
+      return "U.S. dollars per hour";
+    case "usd_billion":
+      return "Billions of U.S. dollars";
+    case "cents_kwh":
+      return "Cents per kWh";
+    case "inches":
+      return "Inches";
+    case "fahrenheit":
+      return "Degrees Fahrenheit";
+    default:
+      return "Value";
   }
 }
 
@@ -242,12 +361,22 @@ function chartCoordinate(value: number, min: number, max: number, low: number, h
   return Number.isFinite(coordinate) ? Math.round(coordinate * 100) / 100 : (low + high) / 2;
 }
 
-function renderValueAxis(ids: FigureIds, min: number, max: number, hasValues: boolean, unit: DatasetUnit, baselineOnly = false): string {
+function renderValueAxis(
+  ids: FigureIds,
+  min: number,
+  max: number,
+  hasValues: boolean,
+  unit: DatasetUnit,
+  baselineOnly = false,
+): string {
   let labels: string;
   if (!hasValues) labels = '<span class="cms-data-figure__point-label">Missing</span>';
-  else if (baselineOnly) labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Scale baseline: </span>${escapeHtml(formatDatasetValue(0, unit))}</span>`;
-  else if (min === max) labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Value: </span>${escapeHtml(formatDatasetValue(min, unit))}</span>`;
-  else labels = `<span><span class="cms-data-figure__sr-only">Scale top: </span>${escapeHtml(formatDatasetValue(max, unit))}</span> <span><span class="cms-data-figure__sr-only">Scale bottom: </span>${escapeHtml(formatDatasetValue(min, unit))}</span>`;
+  else if (baselineOnly)
+    labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Scale baseline: </span>${escapeHtml(formatDatasetValue(0, unit))}</span>`;
+  else if (min === max)
+    labels = `<span class="cms-data-figure__point-label"><span class="cms-data-figure__sr-only">Value: </span>${escapeHtml(formatDatasetValue(min, unit))}</span>`;
+  else
+    labels = `<span><span class="cms-data-figure__sr-only">Scale top: </span>${escapeHtml(formatDatasetValue(max, unit))}</span> <span><span class="cms-data-figure__sr-only">Scale bottom: </span>${escapeHtml(formatDatasetValue(min, unit))}</span>`;
   return `<p class="cms-data-figure__value-axis${baselineOnly ? " cms-data-figure__value-axis--baseline" : min === max ? " cms-data-figure__value-axis--single" : ""}" id="${ids.chartRange}">${labels}</p>`;
 }
 
@@ -258,7 +387,9 @@ function renderChart(ids: FigureIds, release: PublicDatasetRelease): string {
   const minTime = Math.min(...times);
   const maxTime = Math.max(...times);
   // Absolute amounts use a zero-inclusive domain; signed observations still fit.
-  const absolute = ["number", "jobs", "people", "usd", "usd_month", "usd_hour", "usd_billion", "cents_kwh"].includes(release.unit);
+  const absolute = ["number", "jobs", "people", "usd", "usd_month", "usd_hour", "usd_billion", "cents_kwh"].includes(
+    release.unit,
+  );
   const domainValues = absolute ? [0, ...values] : values;
   const minValue = domainValues.length ? Math.min(...domainValues) : 0;
   const observedMax = domainValues.length ? Math.max(...domainValues) : 0;
@@ -286,9 +417,9 @@ function renderChart(ids: FigureIds, release: PublicDatasetRelease): string {
   }
   closeSegment();
 
-  const points = coordinates.flatMap(({ x, y }) => y === null ? [] : [
-    `<path class="cms-data-figure__point" d="M ${x} ${y} h 0" />`,
-  ]).join("");
+  const points = coordinates
+    .flatMap(({ x, y }) => (y === null ? [] : [`<path class="cms-data-figure__point" d="M ${x} ${y} h 0" />`]))
+    .join("");
   const valueAxis = renderValueAxis(ids, minValue, maxValue, values.length > 0, release.unit, baselineOnly);
   const firstPeriod = release.points[0].period;
   const lastPeriod = release.points[release.points.length - 1].period;
@@ -300,21 +431,25 @@ function renderChart(ids: FigureIds, release: PublicDatasetRelease): string {
 }
 
 function renderTable(release: PublicDatasetRelease): string {
-  const hasNotes = release.points.some(point => point.value === null);
-  const rows = release.points.map((point) => {
-    const value = point.value === null ? "Missing" : formatDatasetValue(point.value, release.unit);
-    const note = hasNotes ? `<td>${escapeHtml(point.missingReason ?? "")}</td>` : "";
-    return `<tr><th scope="row">${escapeHtml(formatDatasetDate(point.period))}</th><td>${escapeHtml(value)}</td>${note}</tr>`;
-  }).join("");
+  const hasNotes = release.points.some((point) => point.value === null);
+  const rows = release.points
+    .map((point) => {
+      const value = point.value === null ? "Missing" : formatDatasetValue(point.value, release.unit);
+      const note = hasNotes ? `<td>${escapeHtml(point.missingReason ?? "")}</td>` : "";
+      return `<tr><th scope="row">${escapeHtml(formatDatasetDate(point.period))}</th><td>${escapeHtml(value)}</td>${note}</tr>`;
+    })
+    .join("");
   const scrollCue = hasNotes ? '<p class="cms-data-figure__scroll-cue">Scroll sideways to see all columns.</p>' : "";
   const noteHeader = hasNotes ? '<th scope="col">Note</th>' : "";
   const label = escapeHtml(release.label);
   const notesClass = hasNotes ? " cms-data-figure__values--with-notes" : "";
-  return `<div class="cms-data-figure__values${notesClass}">${scrollCue}` +
+  return (
+    `<div class="cms-data-figure__values${notesClass}">${scrollCue}` +
     `<div class="cms-data-figure__table-scroll" tabindex="0" role="region" aria-label="${label} source values">` +
     `<table><caption>Source values for ${label}</caption>` +
     `<thead><tr><th scope="col">Period</th><th scope="col">Value</th>${noteHeader}</tr></thead>` +
-    `<tbody>${rows}</tbody></table></div></div>`;
+    `<tbody>${rows}</tbody></table></div></div>`
+  );
 }
 
 function renderSource(source: DatasetSource): string {
@@ -323,9 +458,12 @@ function renderSource(source: DatasetSource): string {
 
 function renderComparators(release: PublicDatasetRelease): string {
   if (!release.comparators.length) return "";
-  const comparators = release.comparators.map((comparator) =>
-    `<section class="cms-data-figure__comparison"><p class="cms-data-figure__subheading">${escapeHtml(comparator.label)}</p><dl><div><dt>Value</dt><dd>${escapeHtml(formatDatasetValue(comparator.value, comparator.unit))}</dd></div><div><dt>Period</dt><dd>${escapeHtml(comparator.period.label)}</dd></div><div><dt>Geography</dt><dd>${escapeHtml(comparator.geography.label)}</dd></div><div><dt>Adjustment</dt><dd>${escapeHtml(adjustmentLabel(comparator.adjustment))}</dd></div></dl><p>${escapeHtml(comparator.comparisonNote)}</p><p><strong>Comparison source:</strong> ${renderSource(comparator.source)}</p></section>`
-  ).join("");
+  const comparators = release.comparators
+    .map(
+      (comparator) =>
+        `<section class="cms-data-figure__comparison"><p class="cms-data-figure__subheading">${escapeHtml(comparator.label)}</p><dl><div><dt>Value</dt><dd>${escapeHtml(formatDatasetValue(comparator.value, comparator.unit))}</dd></div><div><dt>Period</dt><dd>${escapeHtml(comparator.period.label)}</dd></div><div><dt>Geography</dt><dd>${escapeHtml(comparator.geography.label)}</dd></div><div><dt>Adjustment</dt><dd>${escapeHtml(adjustmentLabel(comparator.adjustment))}</dd></div></dl><p>${escapeHtml(comparator.comparisonNote)}</p><p><strong>Comparison source:</strong> ${renderSource(comparator.source)}</p></section>`,
+    )
+    .join("");
   return `<section class="cms-data-figure__comparisons" aria-label="Reviewed comparison context"><p class="cms-data-figure__subheading">Comparison context</p>${comparators}</section>`;
 }
 
@@ -358,8 +496,10 @@ function renderDisclosure(ids: FigureIds, release: PublicDatasetRelease, chart: 
   if (compact) {
     return `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View chart, source values and method</summary>${chart}${table}${method}</details>`;
   }
-  return `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View source values</summary>${table}</details>` +
-    `<details class="cms-data-figure__details"><summary>View method and source notes</summary>${method}</details>`;
+  return (
+    `<details class="cms-data-figure__details" id="${ids.disclosure}"><summary>View source values</summary>${table}</details>` +
+    `<details class="cms-data-figure__details"><summary>View method and source notes</summary>${method}</details>`
+  );
 }
 
 /** Render one admitted public projection. Invalid or mismatched input emits no dataset fields. */
@@ -371,22 +511,26 @@ export function renderDataFigure(
   /** The public site origin, for HTML shown on another origin such as the Boardwalk preview. */
   downloadOrigin = "",
 ): string {
-  if (!validDatasetId(blockId) || !isDataFigureData(data, true) ||
-    !isDatasetPublicProjection(projection) || !matchesBlock(data, projection)) return FAILURE_MARKUP;
+  if (
+    !validDatasetId(blockId) ||
+    !isDataFigureData(data, true) ||
+    !isDatasetPublicProjection(projection) ||
+    !matchesBlock(data, projection)
+  )
+    return FAILURE_MARKUP;
 
   const release = projection.release;
   const ids = figureIds(blockId);
   const heading = Number.isInteger(headingLevel) && headingLevel >= 2 && headingLevel <= 6 ? headingLevel : 2;
   const chart = renderChart(ids, release);
   const compact = data.display === "compact";
-  const correction = release.changeKind === "correction"
-    ? `<span>Corrected ${escapeHtml(formatDatasetDate(projection.approvedAt))}: ${escapeHtml(release.changeNote)}</span>`
-    : "";
+  const correction =
+    release.changeKind === "correction"
+      ? `<span>Corrected ${escapeHtml(formatDatasetDate(projection.approvedAt))}: ${escapeHtml(release.changeNote)}</span>`
+      : "";
   const creditNote = release.reuse.note.trim();
   const creditLabel = /^credits?\b/i.test(creditNote) ? "" : "<strong>Credit:</strong> ";
-  const credit = creditNote
-    ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>`
-    : "";
+  const credit = creditNote ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>` : "";
   // The files of the revision this figure shows, so the download matches it byte for byte.
   const downloads = datasetReleaseDownloadable(release.reuse)
     ? `<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ` +
@@ -395,7 +539,8 @@ export function renderDataFigure(
       `<span>License: ${escapeHtml(release.reuse.license?.trim() ?? "")}</span></p>`
     : "";
 
-  return `<figure class="cms-data-figure cms-data-figure--${data.display}" data-dataset-id="${escapeHtml(projection.datasetId)}" data-release-id="${escapeHtml(projection.releaseId)}">` +
+  return (
+    `<figure class="cms-data-figure cms-data-figure--${data.display}" data-dataset-id="${escapeHtml(projection.datasetId)}" data-release-id="${escapeHtml(projection.releaseId)}">` +
     `<h${heading}>${escapeHtml(release.label)}</h${heading}>` +
     `<p class="cms-data-figure__value">${escapeHtml(formatDatasetValue(release.value, release.unit))}</p>` +
     `<p class="cms-data-figure__context"><span>${escapeHtml(release.period.label)}</span><span>${escapeHtml(release.geography.label)}</span><span>${escapeHtml(adjustmentLabel(release.adjustment))}</span></p>` +
@@ -403,5 +548,6 @@ export function renderDataFigure(
     `<figcaption><p class="cms-data-figure__source"><strong>Source:</strong> ${renderSource(release.source)}</p>` +
     `<p><strong>Headline coverage:</strong> ${escapeHtml(formatDatasetCoverage(release.period))}</p>` +
     `<p class="cms-data-figure__dates"><span>Released ${escapeHtml(formatDatasetDate(release.releasedOn))}</span>` +
-    `<span>Verified ${escapeHtml(formatDatasetDate(release.verifiedOn))}</span><span>Revision ${projection.revision}</span>${correction}</p>${credit}${downloads}</figcaption></figure>`;
+    `<span>Verified ${escapeHtml(formatDatasetDate(release.verifiedOn))}</span><span>Revision ${projection.revision}</span>${correction}</p>${credit}${downloads}</figcaption></figure>`
+  );
 }

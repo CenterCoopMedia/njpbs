@@ -14,21 +14,22 @@ interface ResultsBlock {
  * Reuse that route; do not fetch CMS data or introduce a second results feed. */
 export function installElectionResults(view: Window): () => void {
   const doc = view.document;
-  const blocks: ResultsBlock[] = Array.from(doc.querySelectorAll<HTMLElement>("[data-election-results]"))
-    .flatMap(element => {
+  const blocks: ResultsBlock[] = Array.from(doc.querySelectorAll<HTMLElement>("[data-election-results]")).flatMap(
+    (element) => {
       const content = element.querySelector<HTMLElement>(CONTENT);
       return content ? [{ element, content, html: content.innerHTML, state: "checking" as const, updated: "" }] : [];
-    });
+    },
+  );
   if (!blocks.length) return () => {};
-  const stopFilters = blocks.map(block => installFilters(block.element, view));
-  const stopDownloads = blocks.map(block => installDownload(block.element, view));
+  const stopFilters = blocks.map((block) => installFilters(block.element, view));
+  const stopDownloads = blocks.map((block) => installDownload(block.element, view));
   let delay = INTERVAL;
   let nextCheck = Date.now() + delay;
   let timer = 0;
   let request: AbortController | undefined;
   let stopped = false;
   let paused = false;
-  const liveControls = blocks.map(block => ({
+  const liveControls = blocks.map((block) => ({
     block,
     control: block.element.querySelector<HTMLElement>("[data-election-live]"),
     button: block.element.querySelector<HTMLButtonElement>("[data-election-live] button"),
@@ -38,10 +39,21 @@ export function installElectionResults(view: Window): () => void {
   function paint() {
     for (const { block, control, button } of liveControls) {
       if (!control || !button) continue;
-      const state = doc.hidden ? "background" : paused ? "paused"
-        : view.navigator.onLine === false ? "disconnected" : block.state;
-      const text = { checking: "Checking for updates", active: "Live updates", stale: "Updates delayed",
-        background: "Updates paused in background tab", paused: "Updates paused", disconnected: "Offline; updates paused" }[state];
+      const state = doc.hidden
+        ? "background"
+        : paused
+          ? "paused"
+          : view.navigator.onLine === false
+            ? "disconnected"
+            : block.state;
+      const text = {
+        checking: "Checking for updates",
+        active: "Live updates",
+        stale: "Updates delayed",
+        background: "Updates paused in background tab",
+        paused: "Updates paused",
+        disconnected: "Offline; updates paused",
+      }[state];
       control.dataset.state = state;
       const label = control.querySelector<HTMLElement>("[data-election-live-text]")!;
       const time = control.querySelector<HTMLElement>("[data-election-update-time]")!;
@@ -58,11 +70,17 @@ export function installElectionResults(view: Window): () => void {
   function environment(reason: string) {
     view.clearTimeout(timer);
     if (!canRead()) request?.abort(reason);
-    else blocks.forEach(block => { if (block.state === "active") block.state = "checking"; });
+    else
+      blocks.forEach((block) => {
+        if (block.state === "active") block.state = "checking";
+      });
     paint();
     schedule();
   }
-  const togglePause = () => { paused = !paused; environment("paused"); };
+  const togglePause = () => {
+    paused = !paused;
+    environment("paused");
+  };
   for (const { control, button } of liveControls) {
     if (!control || !button) continue;
     button.addEventListener("click", togglePause);
@@ -85,11 +103,21 @@ export function installElectionResults(view: Window): () => void {
       // Omit query/hash and cookies so the existing shared published-page cache
       // can serve readers. Redirects must never turn this into a cross-origin GET.
       const url = new URL(view.location.pathname, view.location.origin);
-      const response = await view.fetch(url.href, { cache: "no-cache", credentials: "omit",
-        mode: "same-origin", redirect: "error", signal: controller.signal, headers: { Accept: "text/html" } });
-      if (!response.ok || !response.headers.get("content-type")?.includes("text/html") ||
-          response.headers.get("x-njpbs-publication-refresh") === "pending" ||
-          response.headers.get("publication-refresh") === "pending") throw new Error("Results unavailable");
+      const response = await view.fetch(url.href, {
+        cache: "no-cache",
+        credentials: "omit",
+        mode: "same-origin",
+        redirect: "error",
+        signal: controller.signal,
+        headers: { Accept: "text/html" },
+      });
+      if (
+        !response.ok ||
+        !response.headers.get("content-type")?.includes("text/html") ||
+        response.headers.get("x-njpbs-publication-refresh") === "pending" ||
+        response.headers.get("publication-refresh") === "pending"
+      )
+        throw new Error("Results unavailable");
       const html = await response.text();
       if (!canRead() || controller.signal.aborted) return;
       // Template contents cannot load the page shell's images or embeds while
@@ -97,17 +125,26 @@ export function installElectionResults(view: Window): () => void {
       const published = doc.createElement("template");
       published.innerHTML = html;
       for (const block of blocks) {
-        const current = Array.from(published.content.querySelectorAll<HTMLElement>("[data-election-results]"))
-          .find(element => element.dataset.electionResults === block.element.dataset.electionResults);
+        const current = Array.from(published.content.querySelectorAll<HTMLElement>("[data-election-results]")).find(
+          (element) => element.dataset.electionResults === block.element.dataset.electionResults,
+        );
         const content = current?.querySelector<HTMLElement>(CONTENT);
         if (!content?.querySelector("[data-election-race]")) throw new Error("Results block unavailable");
         const nextHtml = content.innerHTML;
-        if (nextHtml === block.html) { block.state = "active"; continue; }
-        if (!replaceResults(view, block.content, content)) { block.state = "stale"; continue; }
+        if (nextHtml === block.html) {
+          block.state = "active";
+          continue;
+        }
+        if (!replaceResults(view, block.content, content)) {
+          block.state = "stale";
+          continue;
+        }
         block.html = nextHtml;
         block.state = "active";
         const time = new Intl.DateTimeFormat("en-US", {
-          timeZone: "America/New_York", hour: "numeric", minute: "2-digit",
+          timeZone: "America/New_York",
+          hour: "numeric",
+          minute: "2-digit",
         }).format(new Date());
         block.updated = `Results updated ${time} ET`;
         if (!block.element.querySelector("[data-election-live]")) {
@@ -118,7 +155,9 @@ export function installElectionResults(view: Window): () => void {
       delay = INTERVAL;
     } catch {
       if (canRead() && (!controller.signal.aborted || controller.signal.reason === "timeout")) {
-        blocks.forEach(block => { block.state = "stale"; });
+        blocks.forEach((block) => {
+          block.state = "stale";
+        });
         delay = Math.min(delay * 2, MAX_DELAY);
       }
     } finally {
@@ -148,8 +187,8 @@ export function installElectionResults(view: Window): () => void {
       button?.removeEventListener("click", togglePause);
       if (control) control.hidden = true;
     }
-    stopFilters.forEach(stop => stop());
-    stopDownloads.forEach(stop => stop());
+    stopFilters.forEach((stop) => stop());
+    stopDownloads.forEach((stop) => stop());
   };
 }
 
@@ -166,8 +205,9 @@ function installDownload(element: HTMLElement, view: Window): () => void {
     link.href = url;
     link.download = "nj-decides-results.csv";
     element.ownerDocument.body.appendChild(link);
-    try { link.click(); }
-    finally {
+    try {
+      link.click();
+    } finally {
       link.remove();
       view.setTimeout(() => URL.revokeObjectURL(url), 0);
     }
@@ -190,8 +230,9 @@ function replaceResults(view: Window, content: HTMLElement, published: HTMLEleme
     for (const attribute of ["id", "data-election-focus", "data-election-jump"]) {
       const key = active.getAttribute(attribute);
       if (!key) continue;
-      focus = Array.from(published.querySelectorAll<HTMLElement>(`[${attribute}]`))
-        .find(element => element.getAttribute(attribute) === key);
+      focus = Array.from(published.querySelectorAll<HTMLElement>(`[${attribute}]`)).find(
+        (element) => element.getAttribute(attribute) === key,
+      );
       break;
     }
     if (!focus) return false;
@@ -202,21 +243,27 @@ function replaceResults(view: Window, content: HTMLElement, published: HTMLEleme
   if (jumps && nextJumps) scrollers.push({ element: nextJumps, left: jumps.scrollLeft, top: jumps.scrollTop });
   for (const race of content.querySelectorAll<HTMLElement>("[data-election-race]")) {
     const details = race.querySelector("details");
-    const replacement = newRaces.find(element => element.dataset.electionRace === race.dataset.electionRace);
+    const replacement = newRaces.find((element) => element.dataset.electionRace === race.dataset.electionRace);
     if (details?.open) replacement?.querySelector("details")?.setAttribute("open", "");
     const scroller = race.querySelector<HTMLElement>(".election-results__table-scroll");
     const nextScroller = replacement?.querySelector<HTMLElement>(".election-results__table-scroll");
-    if (scroller && nextScroller) scrollers.push({ element: nextScroller, left: scroller.scrollLeft, top: scroller.scrollTop });
+    if (scroller && nextScroller)
+      scrollers.push({ element: nextScroller, left: scroller.scrollLeft, top: scroller.scrollTop });
   }
-  const visible = Array.from(content.querySelectorAll<HTMLElement>("[data-election-race]"))
-    .find(race => !race.hidden && race.getBoundingClientRect().bottom > 0 && race.getBoundingClientRect().top < view.innerHeight);
+  const visible = Array.from(content.querySelectorAll<HTMLElement>("[data-election-race]")).find(
+    (race) =>
+      !race.hidden && race.getBoundingClientRect().bottom > 0 && race.getBoundingClientRect().top < view.innerHeight,
+  );
   const top = visible?.getBoundingClientRect().top;
   const scrollX = view.scrollX;
   content.replaceChildren(...Array.from(published.childNodes));
-  scrollers.forEach(({ element, left, top }) => { element.scrollLeft = left; element.scrollTop = top; });
+  scrollers.forEach(({ element, left, top }) => {
+    element.scrollLeft = left;
+    element.scrollTop = top;
+  });
   focus?.focus({ preventScroll: true });
   content.parentElement?.dispatchEvent(new Event("election-results-updated"));
-  const anchor = visible && newRaces.find(race => race.dataset.electionRace === visible.dataset.electionRace);
+  const anchor = visible && newRaces.find((race) => race.dataset.electionRace === visible.dataset.electionRace);
   // Outside the results, keep the browser's own anchor on the reader's text.
   if (anchor && !anchor.hidden && top !== undefined) {
     view.scrollTo({ left: scrollX, top: view.scrollY + anchor.getBoundingClientRect().top - top, behavior: "instant" });
@@ -237,16 +284,19 @@ function installFilters(element: HTMLElement, view: Window): () => void {
     const races = Array.from(element.querySelectorAll<HTMLElement>("[data-election-race]"));
     const active = element.ownerDocument.activeElement;
     for (const race of races) {
-      const matches = (race.dataset.electionSearch ?? "").toLocaleLowerCase("en-US").includes(query) &&
+      const matches =
+        (race.dataset.electionSearch ?? "").toLocaleLowerCase("en-US").includes(query) &&
         (status!.value === "all" || race.dataset.electionStatus === status!.value);
       // A race and its jump link are one focus group during automatic updates.
-      const hasFocus = race.contains(active) || active?.getAttribute("data-election-jump") === race.dataset.electionRace;
+      const hasFocus =
+        race.contains(active) || active?.getAttribute("data-election-jump") === race.dataset.electionRace;
       race.hidden = !matches && !hasFocus;
-      const link = Array.from(element.querySelectorAll<HTMLElement>("[data-election-jump]"))
-        .find(link => link.dataset.electionJump === race.dataset.electionRace);
+      const link = Array.from(element.querySelectorAll<HTMLElement>("[data-election-jump]")).find(
+        (link) => link.dataset.electionJump === race.dataset.electionRace,
+      );
       if (link?.parentElement) link.parentElement.hidden = race.hidden;
     }
-    const visible = races.filter(race => !race.hidden).length;
+    const visible = races.filter((race) => !race.hidden).length;
     count!.textContent = `${visible} of ${races.length} races`;
     empty!.hidden = visible !== 0;
     const jumps = element.querySelector<HTMLElement>(".election-results__jumps");

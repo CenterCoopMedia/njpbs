@@ -31,10 +31,7 @@ export function scheduleDateKey(at: Date): string {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-export function resolveScheduleClock(
-  realNow: Date,
-  mockTime?: string | null,
-): Date {
+export function resolveScheduleClock(realNow: Date, mockTime?: string | null): Date {
   if (mockTime) {
     const match = mockTime.match(ABSOLUTE_ISO_TIMESTAMP);
     if (match) {
@@ -59,19 +56,14 @@ export function resolveScheduleClock(
   return new Date(realNow.getTime());
 }
 
-export function getScheduleClockState(
-  days: readonly ScheduleDay[],
-  at: Date,
-): ScheduleClockState | null {
+export function getScheduleClockState(days: readonly ScheduleDay[], at: Date): ScheduleClockState | null {
   const date = scheduleDateKey(at);
   const day = days.find((candidate) => candidate.date === date);
   if (!day) return null;
 
   const nowNext = deriveNowNext(day, at);
-  const onNow =
-    day.entries.find((entry) => entry === nowNext.onNow) ?? null;
-  const upNext =
-    day.entries.find((entry) => entry === nowNext.upNext) ?? null;
+  const onNow = day.entries.find((entry) => entry === nowNext.onNow) ?? null;
+  const upNext = day.entries.find((entry) => entry === nowNext.upNext) ?? null;
 
   if (!onNow) {
     return {
