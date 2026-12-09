@@ -10,10 +10,9 @@
 // reaching an administrator as "Unrecognized action".
 
 import { expect, it } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 import activityDirectory from "../../functions/lib/activity-directory.js";
 import lifecycleTransition from "../../functions/lifecycle-transition.js";
@@ -70,75 +69,39 @@ function sourceFiles() {
   return files;
 }
 
-// The object literal that encloses one `action:` key, found by walking out to a
-// balanced brace pair. Crude on purpose: it needs no parser and it fails loudly
-// (the anchor assertions below) if the writers stop looking like this.
-function enclosingObject(source, actionIndex) {
-  let depth = 0;
-  let start = -1;
-  for (let index = actionIndex; index >= 0; index -= 1) {
-    const character = source[index];
-    if (character === "}") depth += 1;
-    else if (character === "{") {
-      if (depth === 0) {
-        start = index;
-        break;
-      }
-      depth -= 1;
-    }
-  }
-  if (start === -1) return null;
-  depth = 0;
-  for (let index = start; index < source.length; index += 1) {
-    const character = source[index];
-    if (character === "{") depth += 1;
-    else if (character === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(start, index + 1);
-    }
+// Every branch must be a literal. A computed branch needs the writer's vocabulary.
+function literalActions(expression) {
+  if (ts.isStringLiteral(expression)) return [expression.text];
+  if (ts.isParenthesizedExpression(expression)) return literalActions(expression.expression);
+  if (ts.isConditionalExpression(expression)) {
+    const whenTrue = literalActions(expression.whenTrue);
+    const whenFalse = literalActions(expression.whenFalse);
+    if (whenTrue && whenFalse) return [...whenTrue, ...whenFalse];
   }
   return null;
 }
 
-// An admin_logs row, not a version-history row: both name an actor, only the
-// history entry names the collection and document it belongs to.
-function isAdminLogEntry(objectText) {
-  return (
-    objectText.includes("actorUid") &&
-    objectText.includes("target:") &&
-    !objectText.includes("collection:") &&
-    !objectText.includes("documentId:")
-  );
-}
-
-function actionExpression(objectText) {
-  const start = objectText.indexOf("action:");
-  // A shorthand `action,` names a value the writer composed above the call.
-  if (start === -1) {
-    return /(^|[\s{,])action\s*[,}]/.test(objectText)
-      ? "action"
-      : "";
-  }
-  let depth = 0;
-  for (let index = start; index < objectText.length; index += 1) {
-    const character = objectText[index];
-    if ("{[(".includes(character)) depth += 1;
-    else if ("}])".includes(character)) {
-      if (depth === 0) {
-        return objectText.slice(
-          start + "action:".length,
-          index,
-        );
+function scanWrittenActions(name, source, literal, composedFiles) {
+  if (!source.includes("actorUid")) return;
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  function visit(node) {
+    if (ts.isObjectLiteralExpression(node)) {
+      const fields = new Map(node.properties.map(property => [property.name?.text, property]));
+      const action = fields.get("action");
+      const target = fields.get("target");
+      // This inventory covers explicitly assigned string targets. Media comments
+      // have a separate vocabulary check for their structured target.
+      if (action && target && ts.isPropertyAssignment(target) &&
+          !ts.isObjectLiteralExpression(target.initializer) &&
+          fields.has("actorUid") && !fields.has("collection") && !fields.has("documentId")) {
+        const codes = ts.isPropertyAssignment(action) && literalActions(action.initializer);
+        if (codes) codes.forEach(code => literal.add(code));
+        else composedFiles.add(name);
       }
-      depth -= 1;
-    } else if (character === "," && depth === 0) {
-      return objectText.slice(
-        start + "action:".length,
-        index,
-      );
     }
+    ts.forEachChild(node, visit);
   }
-  return objectText.slice(start + "action:".length);
+  visit(file);
 }
 
 // Codes a writer composes at run time, each derived from the vocabulary module
@@ -194,33 +157,11 @@ const COMPOSED_CODES = {
   ],
 };
 
-function collectWrittenActions(files = sourceFiles()) {
+function collectWrittenActions() {
   const literal = new Set();
   const composedFiles = new Set();
-  for (const file of files) {
-    const source = readFileSync(file.path, "utf8");
-    // Anchor on the actor field: every admin_logs row names one, whether the
-    // action beside it is a literal, a template, or a shorthand value.
-    let index = source.indexOf("actorUid");
-    while (index !== -1) {
-      const objectText = enclosingObject(source, index);
-      if (objectText && isAdminLogEntry(objectText)) {
-        const expression = actionExpression(objectText).trim();
-        // A value, or each branch of a conditional choice, must be a whole
-        // quoted string. Concatenation and templates still need a vocabulary.
-        const literalChoice = /^(?:[^?:'"`]+\?\s*(?:'[^']+'|"[^"]+")\s*:\s*)+(?:'[^']+'|"[^"]+")$/;
-        const literals = /^(?:'[^']+'|"[^"]+")$/.test(expression) || literalChoice.test(expression)
-          ? (expression.match(/'[^']+'|"[^"]+"/g) ?? [])
-          : [];
-        for (const value of literals) {
-          literal.add(value.slice(1, -1));
-        }
-        if (expression && literals.length === 0) {
-          composedFiles.add(file.name);
-        }
-      }
-      index = source.indexOf("actorUid", index + 1);
-    }
+  for (const { path, name } of sourceFiles()) {
+    scanWrittenActions(name, readFileSync(path, "utf8"), literal, composedFiles);
   }
   return { literal, composedFiles };
 }
@@ -239,17 +180,12 @@ it.each([
   ['`cms.${action}`', []],
   ['`cms.save`', []],
 ])("classifies the whole audit action expression: %s", (expression, codes) => {
-  const directory = mkdtempSync(join(tmpdir(), "audit-action-coverage-"));
   const name = "new-audit-writer.js";
-  const file = join(directory, name);
-  try {
-    writeFileSync(file, `log({ actorUid, action: ${expression}, target: "cmsPosts/example" });`);
-    const { literal, composedFiles } = collectWrittenActions([{ path: file, name }]);
-    expect([...literal]).toEqual(codes);
-    expect([...composedFiles]).toEqual(codes.length ? [] : [name]);
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const literal = new Set();
+  const composedFiles = new Set();
+  scanWrittenActions(name, `log({ actorUid, action: ${expression}, target: "cmsPosts/example" });`, literal, composedFiles);
+  expect([...literal]).toEqual(codes);
+  expect([...composedFiles]).toEqual(codes.length ? [] : [name]);
 });
 
 it("labels every recorded literal and composed action code", () => {
