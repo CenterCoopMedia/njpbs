@@ -157,7 +157,6 @@ export function normalizeRepoPath(value) {
 }
 
 function isDocsOnlyPath(path) {
-  if (path.startsWith("premiere-boardwalk-panel/") && DOC_EXTENSIONS.test(path)) return true;
   const isSiteRuntimeInput = [
     "site/public/",
     "site/src/content/",
@@ -248,11 +247,7 @@ export function classifyPath(value) {
   if (path.startsWith("crawl-worker/")) {
     return DOC_EXTENSIONS.test(path) ? selected("docs") : selected("firebase");
   }
-  if (path.startsWith("premiere-boardwalk-panel/")) {
-    return DOC_EXTENSIONS.test(path) ? selected("docs") : selected("firebase");
-  }
-  if (path === "site/src/styles/design-tokens.css") return selected("site", "admin", "firebase");
-  if (path === "admin/public/brand/njpbs-horizontal-white.svg") return selected("admin", "firebase");
+  if (path === "site/src/styles/design-tokens.css") return selected("site", "admin");
   if (SITE_TESTED_DOCUMENTATION_PATHS.has(path)) {
     return selected("docs", "site");
   }

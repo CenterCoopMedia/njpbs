@@ -96,25 +96,16 @@ describe("source poster request budget", () => {
     expect(api.upstreamBodies).toHaveLength(5);
   });
 
-  it("shares the IP poster budget across browser accounts and Premiere sessions", async () => {
+  it("shares the IP poster budget across browser accounts", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const api = fixture();
     const body = { sourceId: "video-library", limit: 100, posters: true };
-    const desktopBody = { operation: "cmsListSourceMedia", payload: { limit: 100, posters: true } };
-    const forwarded = [];
     for (let account = 0; account < 12; account += 1) {
-      if (account % 2) {
-        const session = `pds_${crypto.randomUUID()}abcdefg`;
-        expect((await api.send(desktopBody, session, "cmsPremiereRequest")).status).toBe(200);
-        forwarded.push(desktopBody);
-      } else {
-        expect((await api.send(body, crypto.randomUUID())).status).toBe(200);
-        forwarded.push(body);
-      }
+      expect((await api.send(body, crypto.randomUUID())).status).toBe(200);
     }
     const denied = await api.send(body, crypto.randomUUID());
     expect(denied.status).toBe(200);
-    expect(api.upstreamBodies).toEqual([...forwarded, { sourceId: "video-library", limit: 100 }]);
+    expect(api.upstreamBodies).toEqual([...Array(12).fill(body), { sourceId: "video-library", limit: 100 }]);
   });
 
   it("admits opening the 48-item picker, searching and loading more", async () => {
@@ -127,21 +118,6 @@ describe("source poster request budget", () => {
     ];
     for (const body of pages) expect((await api.send(body)).status).toBe(200);
     expect(api.upstreamBodies).toEqual(pages);
-  });
-
-  it("charges nested Premiere poster lists to the desktop session", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const api = fixture();
-    const session = `pds_${crypto.randomUUID()}abcdefg`;
-    const body = { operation: "cmsListSourceMedia", payload: { limit: 100, posters: true } };
-    for (let page = 0; page < 3; page += 1) {
-      expect((await api.send(body, session, "cmsPremiereRequest")).status).toBe(200);
-    }
-    const denied = await api.send(body, session, "cmsPremiereRequest");
-    const plain = { operation: "cmsListSourceMedia", payload: { limit: 100 } };
-    expect(denied.status).toBe(200);
-    expect(api.upstreamBodies).toEqual([...Array(3).fill(body), plain]);
-    expect((await api.send(plain, session, "cmsPremiereRequest")).status).toBe(200);
   });
 
   it("keeps an exhausted actor from spending the newsroom IP poster budget", async () => {
@@ -163,29 +139,22 @@ describe("source poster request budget", () => {
     );
   });
 
-  it.each(["cmsListSourceMedia", "cmsPremiereRequest"])(
-    "preserves list filters and cursors on poster fallback through %s",
-    async (endpoint) => {
-      vi.spyOn(console, "log").mockImplementation(() => undefined);
-      const api = fixture();
-      const actor = endpoint === "cmsPremiereRequest" ? `pds_${crypto.randomUUID()}abcdefg` : crypto.randomUUID();
-      const wrap = (payload: Record<string, unknown>) =>
-        endpoint === "cmsPremiereRequest" ? { operation: "cmsListSourceMedia", payload } : payload;
-      for (let page = 0; page < 3; page += 1) {
-        expect(
-          (await api.send(wrap({ sourceId: "video-library", limit: 100, posters: true }), actor, endpoint)).status,
-        ).toBe(200);
-      }
-      const filters = {
-        sourceId: "video-library",
-        limit: 48,
-        q: "county",
-        tag: "Local",
-        sort: "name_asc",
-        cursor: "next-page",
-      };
-      expect((await api.send(wrap({ ...filters, posters: true }), actor, endpoint)).status).toBe(200);
-      expect(api.upstreamBodies.at(-1)).toEqual(wrap(filters));
-    },
-  );
+  it("preserves list filters and cursors on poster fallback", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const api = fixture();
+    const actor = crypto.randomUUID();
+    for (let page = 0; page < 3; page += 1) {
+      expect((await api.send({ sourceId: "video-library", limit: 100, posters: true }, actor)).status).toBe(200);
+    }
+    const filters = {
+      sourceId: "video-library",
+      limit: 48,
+      q: "county",
+      tag: "Local",
+      sort: "name_asc",
+      cursor: "next-page",
+    };
+    expect((await api.send({ ...filters, posters: true }, actor)).status).toBe(200);
+    expect(api.upstreamBodies.at(-1)).toEqual(filters);
+  });
 });

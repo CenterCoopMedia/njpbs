@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import {
   adminDestinationStorage,
@@ -27,16 +27,7 @@ import {
 export function useDestinationMemory(principal: Principal, uid: string): void {
   const location = useLocation();
   const navigate = useNavigate();
-  let search = location.search;
-  if (matchPath("/premiere/connect", location.pathname)) {
-    const params = new URLSearchParams(search);
-    if (params.has("code")) {
-      // The shell's first recording effect can run before the route's replace settles.
-      params.delete("code");
-      search = params.size ? `?${params}` : "";
-    }
-  }
-  const here = `${location.pathname}${search}${location.hash}`;
+  const here = `${location.pathname}${location.search}${location.hash}`;
 
   const [rememberedAtBoot] = useState(() => readRememberedDestination(adminDestinationStorage(), uid));
   const restored = useRef(false);

@@ -619,3 +619,23 @@ describe("staff report details", () => {
     }
   });
 });
+
+// Stored panel incidents stay readable until they are purged (#1390).
+describe("stored panel report projection", () => {
+  it("keeps the panel source and occurrence count for administrators", () => {
+    const composed = composeBugReport(submission(), trustedContext());
+    const native = {
+      source: "premiere", mode: "automatic", pluginVersion: "0.1.0", premiereVersion: "26.5.2.5",
+      uxpVersion: "9.3.0", platform: "win32", view: "library",
+    };
+    const automatic = {
+      fingerprint: "f".repeat(64), repeatCount: 4, firstSeenAt: NOW, lastSeenAt: NOW, windowExpiresAt: NOW,
+    };
+    const stored = { ...composed, route: null, environment: { ...composed.environment, native }, automatic };
+    const projected = reportForAdmin(stored);
+    expect(projected.environment.native).toEqual(native);
+    expect(projected.automatic).toEqual(automatic);
+    expect(projected.automatic).not.toBe(automatic);
+    expect(reportForAdmin(composed)).not.toHaveProperty("automatic");
+  });
+});

@@ -75,7 +75,6 @@ export const ROUTE_CATEGORIES = [
   "resources",
   "live-production",
   "account-settings",
-  "premiere-connect",
   "account-profile",
   "author-profiles",
   "admin-settings",

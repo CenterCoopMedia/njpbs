@@ -94,8 +94,8 @@ const pairs = [
   {
     name: "Workspace and component installs",
     first: "npm ci --ignore-scripts",
-    second: "npm ci --prefix premiere-boardwalk-panel --ignore-scripts",
-    secondNext: "npm ci --prefix preview-renderer --ignore-scripts",
+    second: "npm ci --prefix preview-renderer --ignore-scripts",
+    secondNext: "npm ci --prefix publisher --ignore-scripts",
     secondLast: "npm ci --prefix site --ignore-scripts",
   },
   {

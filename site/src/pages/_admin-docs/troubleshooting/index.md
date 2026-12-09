@@ -177,10 +177,6 @@ been reviewed.
 When a document fails, check the source file locally and confirm that it does
 not contain private or inaccessible material before uploading a replacement.
 
-For problems in the Boardwalk panel in Adobe Premiere Pro, see
-[Fix common problems](/guide/premiere-panel#fix-common-problems) and use
-**Settings → Report a problem** in the panel.
-
 ## Preview and publication problems
 
 Record:

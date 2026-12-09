@@ -28,9 +28,6 @@
 /account*
   Cache-Control: private, no-store
 
-/premiere/connect*
-  Cache-Control: private, no-store
-
 /admin/settings*
   Cache-Control: private, no-store
 

@@ -841,13 +841,9 @@ async function consume(
 }
 
 function sourcePosterCost(endpoint: string, body: ArrayBuffer): number {
-  if (endpoint !== "cmsListSourceMedia" && endpoint !== "cmsPremiereRequest") return 0;
+  if (endpoint !== "cmsListSourceMedia") return 0;
   try {
-    let value = JSON.parse(new TextDecoder().decode(body));
-    if (endpoint === "cmsPremiereRequest") {
-      if (value?.operation !== "cmsListSourceMedia") return 0;
-      value = value.payload;
-    }
+    const value = JSON.parse(new TextDecoder().decode(body));
     if (value?.posters !== true) return 0;
     if (value.assetId !== undefined) return 1;
     // Match the Function's default and ceiling. Invalid limits are charged at
@@ -1204,7 +1200,6 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       const anonymous = route.policy.auth === "anonymous";
       const worker = route.policy.auth === "worker";
       const desktopPairing = route.policy.auth === "desktop-pairing";
-      const desktop = route.policy.auth === "desktop";
       const githubOidc = route.policy.auth === "github-oidc";
       const token = bearerToken(request);
       let uid: string | null = null;
@@ -1218,12 +1213,6 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
         // The Function checks the signature and claims against the install record; the edge bounds the shape.
         if (!token || token.length > 4096 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
           return respond(jsonResponse(401, { error: "GitHub Actions token required" }), route.endpoint);
-        }
-      } else if (desktop) {
-        // Session authenticity and fresh staff permissions are checked in the
-        // dedicated Function. No desktop principal is trusted from HTTP headers.
-        if (!token || !/^pds_[A-Za-z0-9_-]{43}$/.test(token)) {
-          return respond(jsonResponse(401, { error: "Premiere sign-in required" }), route.endpoint);
         }
       } else if (!anonymous && !desktopPairing) {
         if (!token) {
@@ -1443,18 +1432,16 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
 
       const posterCost = sourcePosterCost(route.endpoint, body);
       if (posterCost > 0) {
-        // Refused actors do not spend the shared IP poster budget. Desktop
-        // sessions use their opaque token's hash; the Function verifies admission.
+        // Refused actors do not spend the shared IP poster budget.
         for (const scope of ["actor", "ip"] as const) {
-          const value = scope === "ip" ? (ip ?? "missing") : (uid ?? token ?? "missing");
+          const value = scope === "ip" ? (ip ?? "missing") : (uid ?? "missing");
           const limit = await checkLimit(scope, value, "sourcePosters", posterCost);
           if (limit instanceof Response) return limit;
           if (!limit.allowed) {
             // Keep the list available through the existing tile fallback.
             // A positive cost already proved this is a parsed poster request.
             const plainList = JSON.parse(new TextDecoder().decode(body));
-            const payload = route.endpoint === "cmsPremiereRequest" ? plainList.payload : plainList;
-            delete payload.posters;
+            delete plainList.posters;
             body = new TextEncoder().encode(JSON.stringify(plainList)).buffer;
             break;
           }

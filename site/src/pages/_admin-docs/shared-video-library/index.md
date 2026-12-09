@@ -32,10 +32,6 @@ Boardwalk prepares posters for ready videos with the page. A poster appears when
 its card or row comes into view. A poster that was not ready, or that did not
 arrive with the page, is requested then.
 
-When the Boardwalk panel for Adobe Premiere Pro is turned on, video editors can
-also browse this library, import video and return finished videos from
-Premiere. See [Premiere Pro panel](/guide/premiere-panel).
-
 The **Videos** tab is separate from **Images**. Available video sources depend
 on the configured integrations.
 

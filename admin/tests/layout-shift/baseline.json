@@ -12,7 +12,6 @@
   "editor-structure-page": {"390":{"load":0,"click":0},"1280":{"load":0.01,"click":0}},
   "editor-structure-validation": {"390":{"load":0.14,"click":0},"1280":{"load":0.11,"click":0}},
   "editor-structure-readonly": {"390":{"load":0,"click":0},"1280":{"load":0.01,"click":0}},
-  "premiere-connect": {"390":{"load":0,"click":null},"1280":{"load":0,"click":null}},
   "analytics": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "analytics-partial": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "analytics-unavailable": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},

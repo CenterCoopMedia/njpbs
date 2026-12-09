@@ -28,13 +28,13 @@
     "author-profiles": "Staff profiles",
     "costs": "Costs",
     "admin-settings": "Admin settings",
-    "staff-access": "Staff access",
-    "premiere-connect": "Connect Premiere"
+    "staff-access": "Staff access"
   },
   "earlierScreens": {
     "pages": "Pages, list and editor (before the split)",
     "posts": "Posts, list and editor (before the split)",
-    "media": "Other media, landing and subpages (before the split)"
+    "media": "Other media, landing and subpages (before the split)",
+    "premiere-connect": "Connect Premiere"
   },
   "actions": {
     "content.publish.request": "Content publish attempts",

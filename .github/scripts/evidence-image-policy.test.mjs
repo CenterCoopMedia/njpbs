@@ -26,7 +26,6 @@ test("keeps application assets, guide images, and golden/test fixtures", (t) => 
     "admin/src/dev/fixtures/photo.webp", "site/public/favicon.png",
     "site/src/internal/admin-guide/library.webp", "site/tests/fixtures/photo.jpg",
     "branding/logo.png", "functions/assets/logo.png",
-    "premiere-boardwalk-panel/icons/icon.png",
     "docs/njpbs-digital-content-playbook/assets/logo.png",
   ]);
   assert.equal(result.status, 0, result.stderr);

@@ -11,7 +11,6 @@ const allowedRoots = [
   "site/tests/fixtures/",
   "branding/",
   "functions/assets/",
-  "premiere-boardwalk-panel/icons/",
   "docs/njpbs-digital-content-playbook/assets/",
 ];
 const imageExtensions = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);

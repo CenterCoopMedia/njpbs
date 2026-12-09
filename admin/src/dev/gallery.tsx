@@ -173,7 +173,6 @@ import { HomeHeroEditor } from "../components/HomeHeroEditor";
 import type { HomeHeroConfig } from "../../../packages/content-core/src/home-hero";
 import { FocalPointControl } from "../components/FocalPointControl";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
-import { PremiereConnectPanel } from "../routes/PremiereConnectRoute";
 import guideLandscape from "../../../site/public/brand/spotlight/energy-environment.jpg";
 import { ContentShelfSources } from "../components/ContentShelfPicker";
 import "./gallery-crypto";
@@ -209,7 +208,7 @@ import {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router";
 import { EditorWorkspace, type LoadedRecord, type PageContent, type Surface } from "../components/EditorWorkspace";
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
@@ -292,7 +291,6 @@ import {
   GALLERY_COLLECTION_ID,
   GALLERY_COLLECTION_IMAGE,
   GALLERY_COLLECTION_VIDEO,
-  galleryJsonResponse,
   useGalleryMediaTransport,
 } from "./gallery-media-transport";
 import { parseMediaWorkspacePath } from "../lib/routes";
@@ -3008,71 +3006,6 @@ function MediaCollectionsGalleryRoute({ getIdToken }: { getIdToken: () => Promis
   );
 }
 
-// Staff guide fixture for the Premiere connection page. Only the approval endpoint is
-// answered, in the browser; every other request keeps the normal fetch. The code WXYZ-2345
-// returns the expired-code response so the guide can show that recovery state.
-const PREMIERE_EXPIRED_CODE = "WXYZ2345";
-
-function PremiereConnectGallery() {
-  const [transport] = useState(() => {
-    const originalFetch = window.fetch;
-    let installed = false;
-    const fixtureFetch: typeof window.fetch = async (input, init) => {
-      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const url = new URL(rawUrl, window.location.href);
-      // Answer only the local Functions approval endpoint that PremiereConnectPanel calls in dev.
-      if (
-        url.hostname !== "127.0.0.1" ||
-        url.port !== "5001" ||
-        url.pathname.split("/").pop() !== "cmsApprovePremierePairing"
-      ) {
-        return originalFetch(input, init);
-      }
-      const request = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
-        action?: string;
-        userCode?: string;
-      };
-      if (String(request.userCode).replaceAll("-", "") === PREMIERE_EXPIRED_CODE) {
-        return galleryJsonResponse(
-          { error: "This sign-in code expired. Start again in Premiere.", code: "expired_token" },
-          410,
-        );
-      }
-      const status = request.action === "approve" ? "approved" : request.action === "deny" ? "denied" : "pending";
-      return galleryJsonResponse({
-        success: true,
-        pairing: {
-          deviceName: "Premiere Pro",
-          hostVersion: "26.5.2",
-          expiresAt: "2026-08-20T19:10:00.000Z",
-          status,
-        },
-      });
-    };
-    return {
-      getIdToken: async () => {
-        if (!installed) {
-          window.fetch = fixtureFetch;
-          installed = true;
-        }
-        return "local-gallery-fixture";
-      },
-      restore: () => {
-        if (window.fetch === fixtureFetch) window.fetch = originalFetch;
-        installed = false;
-      },
-    };
-  });
-  useEffect(() => transport.restore, [transport]);
-  return (
-    <section style={{ maxWidth: "44rem", margin: "2rem auto", padding: "1.5rem" }}>
-      <BrowserRouter>
-        <PremiereConnectPanel getIdToken={transport.getIdToken} localTestMode={false} />
-      </BrowserRouter>
-    </section>
-  );
-}
-
 function GuideFocalPoint() {
   const [position, setPosition] = useState({ x: 0.5, y: 0.5 });
   return (
@@ -3345,12 +3278,6 @@ export const SHOTS: Shot[] = [
     note: "The same spans and controls under the existing read-only boundary.",
     isolateDocument: true,
     render: () => <EditorStructureSpecimen kind="page" state="readonly" />,
-  },
-  {
-    id: "premiere-connect",
-    title: "Connect Premiere",
-    note: "The real Premiere connection panel with a browser-local approval fixture. Enter any valid code to review the Premiere Pro 26.5.2 request, then approve or deny it. WXYZ-2345 shows the expired-code error. No CMS request leaves the page.",
-    render: () => <PremiereConnectGallery />,
   },
   {
     id: "analytics",

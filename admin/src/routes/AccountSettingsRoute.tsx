@@ -23,9 +23,6 @@ import type { CustomNavItem } from "../lib/custom-navigation";
 import { useShell } from "./ShellContext";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 
-// Account connections share this lazy entry.
-export { PremiereConnectRoute } from "./PremiereConnectRoute";
-
 const OPTIONS: Array<{
   value: ControlPresentation;
   label: string;

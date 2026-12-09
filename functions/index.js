@@ -244,11 +244,6 @@ lazyExport("cmsListVideoTranscripts", "./video-transcript-byok");
 lazyExport("onVideoTranscriptByokTick", "./video-transcript-byok-runner");
 lazyExport("cmsCostLedger", "./cost-ledger");
 lazyExport("onCostLedgerRefresh", "./cost-ledger-refresh");
-lazyExport("cmsStartPremierePairing", "./premiere-desktop");
-lazyExport("cmsApprovePremierePairing", "./premiere-desktop");
-lazyExport("cmsPollPremierePairing", "./premiere-desktop");
-lazyExport("cmsPremiereRequest", "./premiere-desktop");
-lazyExport("cmsRevokePremiereSession", "./premiere-desktop");
 
 // Source-only until the coordinator provisions the authenticated wake boundary.
 // This export switch is deployment configuration, never publication admission.

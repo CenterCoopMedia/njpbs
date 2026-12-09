@@ -54,7 +54,6 @@ jobs:
           npm ci --ignore-scripts &
           workspace_pid=$!
           (
-            npm ci --prefix premiere-boardwalk-panel --ignore-scripts
             npm ci --prefix preview-renderer --ignore-scripts
             npm ci --prefix publisher --ignore-scripts
             npm ci --prefix site --ignore-scripts
@@ -83,17 +82,10 @@ jobs:
           npm run lint -w njpbs-functions
       - name: Studio connector formatting
         run: npm --prefix agents/vmix run format:check
-      - name: Premiere panel contracts and build
-        run: |
-          npm --prefix premiere-boardwalk-panel run format:check
-          npm --prefix premiere-boardwalk-panel test
-          npm --prefix premiere-boardwalk-panel run build -- --test
-      - name: Ensure supported sandboxed Chrome for the panel
+      - name: Ensure supported sandboxed Chrome for the CMS debug browser check
         run: node .github/scripts/ensure-panel-browser-deps.mjs
       - name: CMS debug browser network output contract
         run: node --test tests/scripts/cms-debug-browser-network.test.mjs
-      - name: Premiere panel browser flows
-        run: npm --prefix premiere-boardwalk-panel run test:browser
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"

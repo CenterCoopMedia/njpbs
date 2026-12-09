@@ -59,10 +59,6 @@
           "module": "functions/author-profiles.js"
         },
         {
-          "name": "cmsApprovePremierePairing",
-          "module": "functions/premiere-desktop.js"
-        },
-        {
           "name": "cmsAssignContent",
           "module": "functions/assign-content.js"
         },
@@ -391,16 +387,8 @@
           "module": "functions/live-production-enrollment.js"
         },
         {
-          "name": "cmsPollPremierePairing",
-          "module": "functions/premiere-desktop.js"
-        },
-        {
           "name": "cmsPostTemplates",
           "module": "functions/post-templates.js"
-        },
-        {
-          "name": "cmsPremiereRequest",
-          "module": "functions/premiere-desktop.js"
         },
         {
           "name": "cmsPreview",
@@ -487,10 +475,6 @@
           "module": "functions/source-media-uploads.js"
         },
         {
-          "name": "cmsRevokePremiereSession",
-          "module": "functions/premiere-desktop.js"
-        },
-        {
           "name": "cmsRollbackSourceVideoReplacement",
           "module": "functions/source-video-replacement.js"
         },
@@ -569,10 +553,6 @@
         {
           "name": "cmsSourceVideoBin",
           "module": "functions/source-video-bin.js"
-        },
-        {
-          "name": "cmsStartPremierePairing",
-          "module": "functions/premiere-desktop.js"
         },
         {
           "name": "cmsStartSourceMediaUpload",
@@ -960,8 +940,6 @@
     {"id":"ema-server-session","kind":"app","sources":["functions/lib/auth.js"],"states":["unverified","verified_cached","refused"]},
     {"id":"ema-auth-ui","kind":"ui","sources":["admin/src/context/AuthContext.tsx","admin/src/context/authReducer.ts"],"states":["loading","signed-out","email-unverified","access-denied","signed-in","error"]},
     {"id":"ema-browser-session","kind":"ui","sources":["admin/src/lib/session-ended.ts"],"states":["none","bound","ended","deliberate"]},
-    {"id":"ema-premiere-pairing","kind":"media","sources":["functions/lib/premiere-desktop-session.js"],"states":["pending","approved","denied","consumed","expired"]},
-    {"id":"ema-premiere-session","kind":"media","sources":["functions/lib/premiere-desktop-session.js"],"states":["active","revoked","expired"]},
     {"id":"ema-studio-journal","kind":"media","sources":["agents/vmix/src/executor.ts","agents/vmix/src/journal.ts","agents/vmix/src/service.ts"],"states":["started","succeeded","failed","expired","superseded","outcome_unknown","acknowledged"]},
     {"id":"ema-studio-execution","kind":"media","sources":["agents/vmix/src/executor.ts"],"states":["before_native","field_write","overlay_write","verified","uncertain","refused"]},
     {"id":"ema-native-visibility","kind":"media","sources":["agents/vmix/src/executor.ts","agents/vmix/src/vmix-client.ts"],"states":["safe_clear","safe_on_air","unsafe","unknown"]},
@@ -973,7 +951,6 @@
     {"id":"ema-rundown-review","kind":"media","sources":["functions/lib/rundown-review-store.js"],"states":["pending","ignored","accepted","removal_acknowledged"]},
     {"id":"ema-media-thread","kind":"media","sources":["functions/media-feedback.js"],"states":["open","resolved","deleted"]},
     {"id":"ema-voiceover-review","kind":"media","sources":["functions/voiceover-review.js"],"states":["absent","saved"]},
-    {"id":"ema-premiere-transfer","kind":"media","sources":["premiere-boardwalk-panel/transfer.js"],"states":["checking","uploading","completing","complete","stopped"]},
     {"id":"ema-aws-preview-workflow","kind":"deploy","sources":["infrastructure/boardwalk-video-previews/template-v1.json"],"states":["Validate original","Choose original copy or encode","Start staging copy","Copy exact original parts","Complete staging copy","Inspect video","Create viewing copy","Verify output versions","Delete verified staging copy","Return verified outputs","Copy original range","Verify original range","original_copy_complete","execution_failed"]},
     {"id":"ema-aws-copy-part","kind":"deploy","sources":["infrastructure/boardwalk-video-previews/template-v1.json"],"states":["Copy part","Check copied version","Retain part","Wrong original version"]},
     {"id":"ema-source-lifecycle","kind":"media","sources":["functions/source-media-uploads.js"],"states":["active","deleted"]},

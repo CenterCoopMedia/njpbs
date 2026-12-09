@@ -11,7 +11,6 @@ const page =
     loadPageFile(load);
 
 const loadAccountSettingsRoute = page(() => import("./AccountSettingsRoute"));
-const loadPremiereConnectRoute = loadAccountSettingsRoute;
 const loadProfileRoutes = page(() => import("./profile-chunk"));
 const loadAuthorProfileRoute = loadProfileRoutes;
 const loadAuthorProfilesRoute = loadProfileRoutes;
@@ -35,7 +34,6 @@ const loadStaffRoute = page(() => import("./StaffRoute"));
 
 export const adminRouteModules = {
   accountSettings: loadAccountSettingsRoute,
-  premiereConnect: loadPremiereConnectRoute,
   accountProfile: loadAuthorProfileRoute,
   authorProfiles: loadAuthorProfilesRoute,
   adminSettings: loadAdminSettingsRoute,
@@ -64,7 +62,6 @@ export const adminRouteModules = {
 
 export interface InitialRoutePreloaders {
   accountSettings: () => Promise<unknown>;
-  premiereConnect: () => Promise<unknown>;
   accountProfile: () => Promise<unknown>;
   authorProfiles: () => Promise<unknown>;
   adminSettings: () => Promise<unknown>;
@@ -122,7 +119,6 @@ const MODULE_KEY_FOR_ROUTE_CATEGORY: Record<RouteCategory, RouteModuleKey> = {
   resources: "resources",
   "live-production": "liveProduction",
   "account-settings": "accountSettings",
-  "premiere-connect": "premiereConnect",
   "account-profile": "accountProfile",
   "author-profiles": "authorProfiles",
   "admin-settings": "adminSettings",
