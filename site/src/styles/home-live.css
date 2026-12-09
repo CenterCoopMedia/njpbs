@@ -10,7 +10,9 @@
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: var(--space-8);
-  align-items: center;
+  /* Top alignment: copy that streams in on a slow connection grows downward
+     instead of re-centering what is already painted. */
+  align-items: start;
 }
 .home-live__poster {
   position: relative;
