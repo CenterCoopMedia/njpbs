@@ -237,7 +237,7 @@ async function main(mode, env = process.env) {
     const tag = `${imageName}:${sha}`;
     const { directory } = json(metadataPath);
     mkdirSync(archive);
-    command("docker", ["build", "--platform", "linux/amd64", "--tag", tag, directory]);
+    command("docker", ["buildx", "build", "--load", "--provenance=false", "--platform", "linux/amd64", "--tag", tag, directory]);
     command("docker", ["save", "--output", path.join(archive, "image.tar"), tag]);
   } else if (mode === "push-development" && target.environment === "development") {
     // The credentialed runner only loads image data and runs Wrangler from

@@ -123,7 +123,6 @@ jobs:
     if: inputs.target == 'development'
     needs: image
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
     outputs:
       archive: ${{ steps.archive.outputs.artifact-id }}
     env:
@@ -184,7 +183,6 @@ jobs:
     if: inputs.target == 'development'
     needs: [image, build-development]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
     environment: publisher-image
     env:
       SOURCE_SHA: ${{ inputs.sha }}
