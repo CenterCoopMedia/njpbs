@@ -9,7 +9,7 @@ import registry from "../../functions/lib/no-build-post-ownership.js";
 import publicContent from "../../functions/public-content.js";
 import { createNoBuildPostWorker } from "../../workers/src/no-build-post-worker";
 import { resolvePublicCreditLinks } from "../../site/src/lib/public-author-links";
-import { postPublicPath } from "../../site/src/lib/public-content-routes";
+import { postPathForMetadata } from "../../site/src/lib/public-content-routes";
 const db = isolatedFirestore("no-build-author-post-integration.test.js");
 
 // Ada's identity and story come from posts-authors.e2e.test.ts. Jules's Q2
@@ -95,7 +95,7 @@ async function publishPost() {
   });
   // Address the server-owned published route. The response supplies the request
   // identity; byline and rendering expectations remain independent fixture values.
-  return { ...result, path: postPublicPath(result.document.published.metadata.slug) };
+  return { ...result, path: postPathForMetadata(result.document.published.metadata) };
 }
 
 async function decision(requestPath, method = "GET") {

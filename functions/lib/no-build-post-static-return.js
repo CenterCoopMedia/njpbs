@@ -4,6 +4,7 @@ const { operatorRefusal } = require("./operator-refusal");
 const { isDeepStrictEqual } = require("node:util");
 const { contentLink } = require("./content-link");
 const { postRoutePath, postSlugForPath } = require("./post-slug-contract");
+const { spotlightRouteFor } = require("./no-build-post-state");
 const { dependency } = require("./post-background-outputs");
 const {
   readPublicContextInTransaction,
@@ -98,25 +99,20 @@ async function assertStaticCandidateInTransaction({ firestore, transaction, stat
 }
 async function readStaticDecision({ firestore, transaction, state, pointer, rendererSha, path, candidate }) {
   const { input, metadata } = await currentStaticPublication({ firestore, transaction, state });
-  // A retained static Post keeps the /posts/ files its proof names; the
-  // Spotlight section applies to Posts the renderer serves.
-  const link = input.visible ? contentLink(metadata, postRoutePath(input.slug, false)) : null;
+  // A static Post answers under the section of the renderer whose files it serves.
+  const ownership = require("./no-build-post-ownership");
+  const contract = candidate?.noBuildPost ? ownership.candidateNoBuildContract(candidate.noBuildPost)
+    : await ownership.readNoBuildPostCapability({ firestore, transaction });
+  const spotlight = input.visible && spotlightRouteFor(contract, metadata);
+  const canonical = postRoutePath(input.slug, spotlight);
+  const link = input.visible ? contentLink(metadata, canonical) : null;
   const slug = postSlugForPath(path);
   const owned = slug && input.ownedSlugs.includes(slug);
-  const receipt = {
-    schemaVersion: 1,
-    postId: input.postId,
-    operationId: input.operationId,
-    generation: state.generation,
-    sourceVersion: input.sourceVersion,
-    visible: input.visible,
-    slug: input.slug,
-    ownedSlugs: input.ownedSlugs,
-    rendererSha,
-    mode: "static",
-    contextDigest: input.contextDigest,
-    ...(link?.external ? { contentRedirectUrl: link.href } : {}),
-  };
+  const receipt = { schemaVersion: 1, postId: input.postId, operationId: input.operationId, generation: state.generation,
+    sourceVersion: input.sourceVersion, visible: input.visible, slug: input.slug, ownedSlugs: input.ownedSlugs,
+    rendererSha, mode: "static", contextDigest: input.contextDigest,
+    ...(spotlight ? { spotlight: true } : {}),
+    ...(link?.external ? { contentRedirectUrl: link.href } : {}) };
   // A withdrawal always removes owned detail routes, even if it invalidates the
   // promoted-but-unsettled artifact. Aggregates remain fenced until replacement.
   if (owned && !input.visible) return { kind: "gone", receipt };
@@ -131,7 +127,7 @@ async function readStaticDecision({ firestore, transaction, state, pointer, rend
     const expected = staticProofInput(proof);
     if (!isDeepStrictEqual(input, expected)) refuse();
   }
-  if (owned && slug !== input.slug) return { kind: "alias", location: postRoutePath(input.slug, false), receipt };
+  if (owned && slug !== input.slug) return { kind: "alias", location: canonical, receipt };
   const lookup = !path.endsWith("/") && !/\.[^/]+$/.test(path) ? `${path}/` : path;
   const file = proof.files.find((file) => file.path === lookup);
   return { kind: "static", receipt, staticFile: file ?? null };

@@ -929,7 +929,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         response.headers.set("x-njpbs-durable-withdrawal-operation", latest.operationId);
         response.headers.set("x-njpbs-withdrawal-revision", String(latest.revision));
       }
-      if (response && (visible ? [200, 302, 308].includes(response.status) : response.status === 410)) return response;
+      if (response && (visible ? [200, 301, 302, 308].includes(response.status) : response.status === 410))
+        return response;
     } catch {
       /* An accepted visible revision never falls back to an older 410. */
     }
