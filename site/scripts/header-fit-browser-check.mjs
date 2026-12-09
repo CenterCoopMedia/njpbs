@@ -48,7 +48,9 @@ function withHeaderLinks(html, total) {
 }
 
 async function open(total, { width, javaScriptEnabled = true, longLabel = false }) {
-  const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled });
+  // Dark theme: its header turns from frosted to opaque on scroll. The light
+  // theme's navy header is opaque from the start.
+  const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled, colorScheme: "dark" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));

@@ -873,8 +873,8 @@ const legalLinks: LayoutLink[] = [
       flex: 1 1 auto;
     }
     .primary ul {
-      /* Tightened from 1.6rem so the reader controls fit beside the links. */
-      --nav-gap: 1.25rem;
+      /* Tight enough that the text size and theme buttons fit beside the links. */
+      --nav-gap: 1.1rem;
       display: flex;
       flex-direction: row;
       flex-wrap: nowrap;
@@ -1210,7 +1210,7 @@ const legalLinks: LayoutLink[] = [
        breakpoints also move the disclosure wider when a reader enlarges text. */
     @media (80em <= width <= 86.1875em) {
       .head-inner {
-        gap: 1.25rem;
+        gap: 0.9rem;
       }
       .primary ul {
         --nav-gap: 0.6rem;
