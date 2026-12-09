@@ -40,13 +40,17 @@ describe("Home build source snapshot", () => {
     const snapshot = createHomeSourceSnapshot({ cards: pool, localShows: [pool[3], station] }, { cards: [] }, publication);
     const cutoffAt = "2026-12-09T12:00:00.000Z";
     const { catalog } = createHomeEditorialCatalog(snapshot, { cards: [] }, [], cutoffAt);
-    for (const [section, automatic] of [["home-featured", pool.slice(0, 8)], ["home-more", pool.slice(8, 24)]] as const) {
+    for (const [section, automatic, other] of [["home-featured", pool.slice(0, 8), pool.slice(8, 24)], ["home-more", pool.slice(8, 24), pool.slice(0, 8)]] as const) {
       const source = catalog.sources[section];
       expect(source.status === "ready" && source.cards.map(card => card.href))
-        .toEqual([...automatic, station].map(card => card.href));
+        .toEqual([...automatic, ...other, station].map(card => card.href));
       expect(curateHomeSource(section, source, { cutoffAt }).cards.map(card => card.href)).toEqual(automatic.map(card => card.href));
-      expect(curateHomeSource(section, source, { cutoffAt, selectedIds: [station.href] }).cards.map(card => card.title)).toEqual([station.title]);
+      expect(curateHomeSource(section, source, { cutoffAt, selectedIds: [station.href, other[0].href] }).cards.map(card => card.title))
+        .toEqual([station.title, other[0].title]);
     }
+    const small = createHomeSourceSnapshot({ cards: pool.slice(0, 12), localShows: [station] }, { cards: [] }, publication);
+    const more = createHomeEditorialCatalog(small, { cards: [] }, [], cutoffAt).catalog.sources["home-more"];
+    expect(curateHomeSource("home-more", more, { cutoffAt }).cards.map(card => card.href)).toEqual(pool.slice(8, 12).map(card => card.href));
   });
 
   it("projects only public fields and three validated-bundle identity fields", () => {

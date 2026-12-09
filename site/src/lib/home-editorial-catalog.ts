@@ -1,7 +1,7 @@
 import { resolveHomeNewscastPacket } from "../../../packages/content-core/src/home-newscast-published.ts";
 import { forwardHomeServiceSources, createHomeNewsletterSnapshot } from "../../../packages/content-core/src/home-service-sources.ts";
 import { createHash } from "node:crypto";
-import { curateHomeSource, type HomeCardSnapshot, type HomeSourceCard, type HomeSourceSection } from "../../../packages/content-core/src/home-source-curation.ts";
+import { curateHomeSource, HOME_SOURCE_LOCKS, type HomeCardSnapshot, type HomeSourceCard, type HomeSourceSection } from "../../../packages/content-core/src/home-source-curation.ts";
 import { adaptHomeSpotlight } from "../../../packages/content-core/src/home-spotlight-source.ts";
 import { adaptHomeStationPosts } from "../../../packages/content-core/src/home-station-posts-source.ts";
 import { boundHomeNewsletterCatalog, readHomeEditorialCatalog, readHomeEditorialSourceReceipt, homeCatalogJson,
@@ -14,14 +14,16 @@ export function createHomeEditorialCatalog(snapshot: HomeSourceSnapshot,
   spotlight: { checkedAt?: string; cards?: unknown[] }, posts: readonly CmsPostBuildData[], cutoffAt: string, selectedPostIds: readonly string[] = [], recordCards?: readonly unknown[], selectedNewsletterIds: readonly string[] = []): HomeEditorialSourceReceipt {
   if (!snapshot.publication) throw new Error("Home selection catalogs require a published generation.");
   // Hand-picked PBS shelves may choose any Media Manager program the build kept
-  // (the hero catalog's station programs). They follow the automatic pool and
-  // skip its cards, so automatic shelves, which take the first cards, are unchanged.
-  const poolHrefs = new Set([...snapshot.pbs.featured, ...snapshot.pbs.more].map(card => card.href));
-  const programs = (snapshot.heroCatalog ?? []).filter(card => card.source === "media_manager" && !poolHrefs.has(card.href))
+  // (the hero catalog's programs). They follow the shelf's own automatic pool and
+  // skip its cards. Automatic shelves take the first cards, so they stay unchanged;
+  // a pool below its cap already holds every usable show and gets no additions.
+  const programs = (snapshot.heroCatalog ?? []).filter(card => card.source === "media_manager")
     .map(card => ({ title: card.title, href: card.href, description: card.summary, ...(card.image ? { image: card.image.url } : {}) }));
   const pbs = (section: "home-featured" | "home-more", pool: HomeSourceSnapshot["pbs"]["featured"]): HomeCardSnapshot => {
     const checkedAt = snapshot.pbs.checkedAt ?? cutoffAt;
-    const cards: HomeSourceCard[] = [...pool, ...programs].map(card => ({ id: card.href,
+    const own = new Set(pool.map(card => card.href));
+    const added = pool.length < HOME_SOURCE_LOCKS[section].cap ? [] : programs.filter(card => !own.has(card.href));
+    const cards: HomeSourceCard[] = [...pool, ...added].map(card => ({ id: card.href,
       source: section === "home-featured" ? "pbs_featured" : "pbs_more", title: card.title, href: card.href,
       ...(card.description.trim() ? { summary: card.description } : {}), sourceLabel: "PBS · NJ PBS",
       ...(card.image ? { image: { url: card.image, alt: "" } } : {}) }));

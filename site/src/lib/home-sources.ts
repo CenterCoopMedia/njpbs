@@ -79,8 +79,12 @@ export function createHomeSourceSnapshot(
   const feedStories = (spotlight.cards ?? []).map(sourceCard);
   const heroCatalog: HomeHeroCatalogItem[] = [
     // Station programs follow the automatic pool so hero and shelf pickers can
-    // reach every NJ PBS program, not only the recently updated ones.
-    ...[...mediaCards, ...(media.localShows ?? [])].slice(0, 100).flatMap(value => {
+    // reach every NJ PBS program, not only the recently updated ones. The 100-card
+    // bound keeps both PBS shelf catalogs within the Home catalog limits (200 cards
+    // per source, 400 KB in all); the station had 39 programs in December 2026.
+    ...[...mediaCards, ...(media.localShows ?? [])].filter((value, index, values) =>
+      values.findIndex(other => (other as { href?: unknown })?.href === (value as { href?: unknown })?.href) === index)
+      .slice(0, 100).flatMap(value => {
       try {
         const card = programCard(value);
         return readHomeHeroCatalog([{ id: card.href, source: "media_manager",
