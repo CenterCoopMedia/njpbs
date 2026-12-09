@@ -71,7 +71,11 @@ export function installReaderTextSize(doc, win) {
   doc.addEventListener("click", outside);
   win.addEventListener("storage", storage);
   win.addEventListener("pageshow", restore);
+  // The head bootstrap shows the picker before this module loads; its panel
+  // opens only from here on, so no choice is made before it can be applied.
+  doc.documentElement.dataset.readerTextSizeReady = "";
   return () => {
+    delete doc.documentElement.dataset.readerTextSizeReady;
     control.removeEventListener("change", change);
     control.removeEventListener("keydown", escape);
     doc.removeEventListener("click", outside);

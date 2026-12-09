@@ -138,6 +138,17 @@ describe("reader text size", () => {
     cleanup();
   });
 
+  it("opens the panel only after the module can apply a choice", () => {
+    picker();
+    const css = readFileSync("src/styles/reader-text-size.css", "utf8");
+    expect(css).toMatch(/html:not\(\[data-reader-text-size-ready\]\) \.reader-text-size__panel \{\s*display: none;/);
+    expect(document.documentElement.dataset.readerTextSizeReady).toBeUndefined();
+    const cleanup = installReaderTextSize(document, window);
+    expect(document.documentElement.dataset.readerTextSizeReady).toBe("");
+    cleanup();
+    expect(document.documentElement.dataset.readerTextSizeReady).toBeUndefined();
+  });
+
   it("closes the header panel with Escape or an outside click", () => {
     const root = picker();
     const cleanup = installReaderTextSize(document, window);

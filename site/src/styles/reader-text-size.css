@@ -17,6 +17,11 @@ html[data-reader-text-size="largest"] {
 html:not([data-reader-text-size]) .site-head .reader-text-size {
   display: none;
 }
+/* Until the preference module is installed, the panel stays shut, so a
+   choice cannot be lost to a slow or failed module load. */
+html:not([data-reader-text-size-ready]) .reader-text-size__panel {
+  display: none;
+}
 .reader-text-size__disclosure {
   position: relative;
 }
