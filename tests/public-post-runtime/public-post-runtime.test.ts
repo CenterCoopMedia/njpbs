@@ -152,6 +152,21 @@ it.each([["prose", prose], ["video", video], ["registered author", registeredAut
   },
 );
 
+it("renders a Spotlight-labeled Post at /njspotlight/ in the compiled renderer", async () => {
+  const projector = await build({ entryPoints: [fileURLToPath(new URL("../../site/src/lib/published-post-shadow.ts", import.meta.url))],
+    bundle: true, write: false, platform: "node", format: "esm" });
+  const { projectPublishedPostRead } = await import(`data:text/javascript;base64,${Buffer.from(projector.outputFiles[0].text).toString("base64")}`);
+  const compiled = await import(new URL("../../site/.public-post-renderer/server/entry.mjs", import.meta.url).href);
+  const published = structuredClone(prose);
+  Object.assign(published.document.published.metadata, { spotlightNews: true });
+  const slug = published.document.published.metadata.slug;
+  const content = projectPublishedPostRead(published, slug, compiled.rendererSha, new Date("2026-10-10T12:00:00Z"))!;
+  expect(content.target.pagePath).toBe(`/njspotlight/${slug}/`);
+  const html = await compiled.renderPublishedPost(content);
+  expect(html).toMatch(/<!doctype html>/i);
+  expect(html).toMatch(new RegExp(`<link rel="canonical" href="[^"]*/njspotlight/${slug}/"`));
+});
+
 it("defers public YouTube frames only when their loader is emitted", async () => {
   const { publishedPageRead, now } = await import(
     new URL("../../site/tests/fixtures/published-pages/fixtures.ts", import.meta.url).href);
