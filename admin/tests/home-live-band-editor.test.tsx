@@ -10,7 +10,7 @@ describe("Home hero live layout", () => {
   it("switches to the live band without discarding saved stories", () => {
     const saved: HomeHeroConfig = {
       mode: "manual",
-      items: [{ itemId: "one", title: "Saved story", href: "/posts/saved/" }],
+      items: [{ itemId: "one", title: "Saved story", summary: "", href: "/posts/saved/" }],
     };
     const changes: unknown[] = [];
     function Harness() {

@@ -116,7 +116,7 @@ describe("Home live band", () => {
   it("reads the public export once and keeps the static band when the read fails", async () => {
     document.body.innerHTML = renderHomeLiveBand("NJ PBS");
     const root = document.querySelector<HTMLElement>("[data-home-live]")!;
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({ days }), { status: 200 }));
+    const fetcher = vi.fn(async (_path: string) => new Response(JSON.stringify({ days }), { status: 200 }));
     const search = "?mock-time=2026-12-09T11%3A45%3A00-05%3A00";
     await installHomeLiveBand(root, { fetcher: fetcher as typeof fetch, search });
     await installHomeLiveBand(root, { fetcher: fetcher as typeof fetch, search });
@@ -141,8 +141,15 @@ describe("Home live band", () => {
       vi.setSystemTime(at("2026-12-09T11:45:30-05:00"));
       document.body.innerHTML = renderHomeLiveBand("NJ PBS");
       const root = document.querySelector<HTMLElement>("[data-home-live]")!;
-      const corrected = structuredClone(days);
-      corrected[0].entries[1] = entry("Corrected program", "2026-12-09T12:00:00-05:00", "2026-12-09T23:30:00-05:00");
+      const corrected: ScheduleDay[] = [
+        {
+          ...days[0],
+          entries: days[0].entries.map((item, index) =>
+            index === 1 ? entry("Corrected program", item.startsAt, item.endsAt) : item,
+          ),
+        },
+        days[1],
+      ];
       const responses = [{ days }, null, { days: corrected }];
       const fetcher = vi.fn(async () => {
         const body = responses.shift();

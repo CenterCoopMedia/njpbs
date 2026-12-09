@@ -2,11 +2,10 @@
 import { renderHomeLiveBand } from "../../../packages/content-core/src/home-live-band";
 import "../styles/home-live.css";
 
-interface Props {
-  title: string;
-  image?: { url: string; width: number; height: number } | null;
-}
-const { title, image } = Astro.props as Props;
+// Props: title (the Home hero title, used as the page h1) and image (the hero
+// background, or null for the default art). Plain JavaScript keeps the
+// frontmatter readable by the repository lint parser.
+const { title, image } = Astro.props;
 ---
 
 <Fragment set:html={renderHomeLiveBand(title, image ?? undefined)} />
