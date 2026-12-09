@@ -1,16 +1,13 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const readSource = (relative: string) =>
-  readFileSync(new URL(relative, import.meta.url), "utf8");
+const readSource = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8");
 
 describe("the public Post presentation", () => {
   it("keeps sharing off retired-slug redirect stubs", () => {
     const route = readSource("../src/components/PublicPost.astro");
 
-    expect(route).toMatch(
-      /redirectFrom \? \([\s\S]*?<PermanentRedirect[\s\S]*?\) : \([\s\S]*?<PostPresentation/,
-    );
+    expect(route).toMatch(/redirectFrom \? \([\s\S]*?<PermanentRedirect[\s\S]*?\) : \([\s\S]*?<PostPresentation/);
   });
 
   it("treats blank Post metadata titles as Header inheritance", () => {

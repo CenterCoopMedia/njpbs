@@ -72,14 +72,12 @@ describe("editorial date source", () => {
   });
 
   it("prefers the stored source and refuses an unknown one", () => {
-    expect(
-      resolveEditorialDateSource(draft({ date: "2024-01-05", editorialDateSource: "backdated" })),
-    ).toBe("backdated");
-    expect(
-      resolveEditorialDateSource(
-        draft({ date: "2024-01-05", editorialDateSource: "whenever" as never }),
-      ),
-    ).toBe("legacy");
+    expect(resolveEditorialDateSource(draft({ date: "2024-01-05", editorialDateSource: "backdated" }))).toBe(
+      "backdated",
+    );
+    expect(resolveEditorialDateSource(draft({ date: "2024-01-05", editorialDateSource: "whenever" as never }))).toBe(
+      "legacy",
+    );
   });
 });
 
@@ -184,20 +182,32 @@ describe("update display", () => {
 });
 
 describe("sort instant", () => {
-  it.each(["backdated", "legacy"] as const)("sorts same-day %s Posts by their real first-publish time", (editorialDateSource) => {
-    // Brent's October 19 Posts: ACA first, congestion tolls later.
-    const earlier = editorialSortInstant({ editorialDateSource, date: "2026-10-19",
-      firstPublishedAt: "2026-10-19T14:01:26.827Z" });
-    const later = editorialSortInstant({ editorialDateSource, date: "2026-10-19",
-      firstPublishedAt: "2026-10-19T16:20:52.363Z" });
-    expect(earlier).toBe(Date.parse("2026-10-19T14:01:26.827Z"));
-    expect(later).toBe(Date.parse("2026-10-19T16:20:52.363Z"));
-    expect(later).toBeGreaterThan(earlier!);
-  });
+  it.each(["backdated", "legacy"] as const)(
+    "sorts same-day %s Posts by their real first-publish time",
+    (editorialDateSource) => {
+      // Brent's October 19 Posts: ACA first, congestion tolls later.
+      const earlier = editorialSortInstant({
+        editorialDateSource,
+        date: "2026-10-19",
+        firstPublishedAt: "2026-10-19T14:01:26.827Z",
+      });
+      const later = editorialSortInstant({
+        editorialDateSource,
+        date: "2026-10-19",
+        firstPublishedAt: "2026-10-19T16:20:52.363Z",
+      });
+      expect(earlier).toBe(Date.parse("2026-10-19T14:01:26.827Z"));
+      expect(later).toBe(Date.parse("2026-10-19T16:20:52.363Z"));
+      expect(later).toBeGreaterThan(earlier!);
+    },
+  );
 
   it("uses the station day when the first-publish instant falls on the next UTC day", () => {
-    const record = { editorialDateSource: "backdated" as const, date: "2026-08-13",
-      firstPublishedAt: AUG_13_1130PM_EDT };
+    const record = {
+      editorialDateSource: "backdated" as const,
+      date: "2026-08-13",
+      firstPublishedAt: AUG_13_1130PM_EDT,
+    };
     expect(editorialSortInstant(record)).toBe(Date.parse(AUG_13_1130PM_EDT));
     expect(editorialSortInstant(record, "UTC")).toBe(Date.parse("2026-08-13T00:00:00.000Z"));
   });
@@ -212,8 +222,9 @@ describe("sort instant", () => {
   });
 
   it("keeps station midnight when a backdated first-publish value is invalid", () => {
-    expect(editorialSortInstant({ editorialDateSource: "backdated", date: "2026-10-19",
-      firstPublishedAt: "2026-10-19" })).toBe(Date.parse("2026-10-19T04:00:00.000Z"));
+    expect(
+      editorialSortInstant({ editorialDateSource: "backdated", date: "2026-10-19", firstPublishedAt: "2026-10-19" }),
+    ).toBe(Date.parse("2026-10-19T04:00:00.000Z"));
   });
 
   it("sorts a derived record by the exact publication instant", () => {
@@ -240,9 +251,7 @@ describe("sort instant", () => {
   });
 
   it("orders a backdated story before a same-day derived one", () => {
-    const backdated = editorialSortInstant(
-      draft({ editorialDateSource: "backdated", date: "2026-08-13" }),
-    );
+    const backdated = editorialSortInstant(draft({ editorialDateSource: "backdated", date: "2026-08-13" }));
     const derived = editorialSortInstant(
       draft({ editorialDateSource: "firstPublish", firstPublishedAt: AUG_13_1130PM_EDT }),
     );
@@ -318,9 +327,7 @@ describe("first publish", () => {
 
 describe("meaningful update", () => {
   it("records the update only when it is asked for", () => {
-    expect(
-      applyMeaningfulUpdate({ requested: true, at: AUG_14_MORNING_EDT, by: "uid-editor" }),
-    ).toEqual({
+    expect(applyMeaningfulUpdate({ requested: true, at: AUG_14_MORNING_EDT, by: "uid-editor" })).toEqual({
       meaningfulUpdatedAt: AUG_14_MORNING_EDT,
       meaningfulUpdatedBy: "uid-editor",
       recordMeaningfulUpdate: false,
@@ -328,12 +335,12 @@ describe("meaningful update", () => {
   });
 
   it("leaves a typo-only save alone", () => {
-    expect(
-      applyMeaningfulUpdate({ requested: false, at: AUG_14_MORNING_EDT, by: "uid-editor" }),
-    ).toEqual({ recordMeaningfulUpdate: false });
-    expect(
-      applyMeaningfulUpdate({ requested: undefined, at: AUG_14_MORNING_EDT, by: "uid-editor" }),
-    ).toEqual({ recordMeaningfulUpdate: false });
+    expect(applyMeaningfulUpdate({ requested: false, at: AUG_14_MORNING_EDT, by: "uid-editor" })).toEqual({
+      recordMeaningfulUpdate: false,
+    });
+    expect(applyMeaningfulUpdate({ requested: undefined, at: AUG_14_MORNING_EDT, by: "uid-editor" })).toEqual({
+      recordMeaningfulUpdate: false,
+    });
   });
 
   it("does not carry the request into the next save", () => {
@@ -352,9 +359,9 @@ describe("meaningful update", () => {
   });
 
   it("refuses a truthy value that is not the explicit decision", () => {
-    expect(
-      applyMeaningfulUpdate({ requested: "yes", at: AUG_14_MORNING_EDT, by: "uid" }),
-    ).toEqual({ recordMeaningfulUpdate: false });
+    expect(applyMeaningfulUpdate({ requested: "yes", at: AUG_14_MORNING_EDT, by: "uid" })).toEqual({
+      recordMeaningfulUpdate: false,
+    });
   });
 });
 
@@ -441,9 +448,7 @@ describe("editorial date write", () => {
   // A draft has not published yet, so its first publish still mints the receipt the
   // cleared date will be derived from. Nothing is lost by handing the date back.
   it("still clears a backdate on a draft that has never been public", () => {
-    expect(
-      resolveEditorialDateWrite({ date: "2019-04-02", editorialDateSource: "backdated" }, ""),
-    ).toEqual({
+    expect(resolveEditorialDateWrite({ date: "2019-04-02", editorialDateSource: "backdated" }, "")).toEqual({
       backdates: true,
       requiresPublishAuthority: false,
       fields: { date: "", editorialDateSource: "firstPublish" },

@@ -12,17 +12,44 @@ describe("live-blog preview through the actual Astro Post schema", () => {
   it("loads unfinished private reporting through the real projection and collection schema", async () => {
     const value = input("cmsPosts");
     const published = value.snapshot.published!;
-    Object.assign(published.metadata, { liveBlog: { schemaVersion: 1, coverageState: "ongoing", updatedAt: now.toISOString(),
-      updates: [{ id: "saved-entry", headline: "", body: { type: "doc", content: [] }, credits: [], keyUpdate: false,
-        publishedAt: now.toISOString(), updatedAt: now.toISOString() }] } });
+    Object.assign(published.metadata, {
+      liveBlog: {
+        schemaVersion: 1,
+        coverageState: "ongoing",
+        updatedAt: now.toISOString(),
+        updates: [
+          {
+            id: "saved-entry",
+            headline: "",
+            body: { type: "doc", content: [] },
+            credits: [],
+            keyUpdate: false,
+            publishedAt: now.toISOString(),
+            updatedAt: now.toISOString(),
+          },
+        ],
+      },
+    });
     const f = fixture(value);
     const source = createCmsPreviewContentSource(f.request, { read: async () => f.bytes, now: () => now })!;
     const stored: unknown[] = [];
-    await cmsPostsLoader(source).load({ store: { clear() {}, set(entry: unknown) { stored.push(entry); return true; } },
-      logger: { info() {} }, parseData: async ({ data }: { data: unknown }) => schema.parse(data) } as never);
-    expect(stored).toMatchObject([{ id: "post-one", data: { liveBlog: { updates: [{ headline: "", credits: [] }] } } }]);
+    await cmsPostsLoader(source).load({
+      store: {
+        clear() {},
+        set(entry: unknown) {
+          stored.push(entry);
+          return true;
+        },
+      },
+      logger: { info() {} },
+      parseData: async ({ data }: { data: unknown }) => schema.parse(data),
+    } as never);
+    expect(stored).toMatchObject([
+      { id: "post-one", data: { liveBlog: { updates: [{ headline: "", credits: [] }] } } },
+    ]);
     // Public admission still uses the complete frozen contract before its schema.
-    expect(() => projectCmsPost({ id: "post-one", status: "published", published,
-      publishAt: published.publishedAt }, { now })).toThrow();
+    expect(() =>
+      projectCmsPost({ id: "post-one", status: "published", published, publishAt: published.publishedAt }, { now }),
+    ).toThrow();
   });
 });

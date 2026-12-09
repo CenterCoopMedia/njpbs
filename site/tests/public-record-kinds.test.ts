@@ -35,17 +35,11 @@ describe("the publicly routed record kinds", () => {
   });
 
   it("keeps every other record kind library-only", () => {
-    expect([...LIBRARY_ONLY_RECORD_KINDS].sort()).toEqual([
-      "newsletter",
-      "sponsor",
-      "staff",
-    ]);
+    expect([...LIBRARY_ONLY_RECORD_KINDS].sort()).toEqual(["newsletter", "sponsor", "staff"]);
   });
 
   it("partitions the record kinds exactly, with no kind in both halves", () => {
-    expect(
-      [...PUBLICLY_ROUTED_RECORD_KINDS, ...LIBRARY_ONLY_RECORD_KINDS].sort(),
-    ).toEqual([...EDITORIAL_TYPES].sort());
+    expect([...PUBLICLY_ROUTED_RECORD_KINDS, ...LIBRARY_ONLY_RECORD_KINDS].sort()).toEqual([...EDITORIAL_TYPES].sort());
   });
 
   it("answers the routed question for a real kind", () => {
@@ -58,15 +52,7 @@ describe("the publicly routed record kinds", () => {
   it("fails closed for a kind it does not know", () => {
     // A retired kind, a page, an empty string, and the prototype-pollution
     // names a plain object lookup would answer truthfully.
-    for (const value of [
-      "article",
-      "page",
-      "",
-      "Post",
-      "constructor",
-      "__proto__",
-      "toString",
-    ]) {
+    for (const value of ["article", "page", "", "Post", "constructor", "__proto__", "toString"]) {
       expect(recordKindHasPublicRoute(value), value).toBe(false);
       expect(publicRouteBaseForRecordKind(value), value).toBeNull();
     }
@@ -76,9 +62,7 @@ describe("the publicly routed record kinds", () => {
     expect(publicRouteBaseForRecordKind("post")).toBe("/posts/");
     expect(publicRouteBaseForRecordKind("program")).toBe("/programs/");
     expect(publicRouteBaseForRecordKind("event")).toBe("/events/");
-    const bases = PUBLICLY_ROUTED_RECORD_KINDS.map((kind) =>
-      publicRouteBaseForRecordKind(kind),
-    );
+    const bases = PUBLICLY_ROUTED_RECORD_KINDS.map((kind) => publicRouteBaseForRecordKind(kind));
     expect(new Set(bases).size).toBe(bases.length);
     for (const base of bases) {
       expect(base?.startsWith("/")).toBe(true);
@@ -104,32 +88,18 @@ describe("the publicly routed record kinds", () => {
 
 describe("the Functions CommonJS mirror", () => {
   it("carries exactly the canonical routed kinds", () => {
-    expect([...mirror.PUBLICLY_ROUTED_RECORD_KINDS].sort()).toEqual(
-      [...PUBLICLY_ROUTED_RECORD_KINDS].sort(),
-    );
+    expect([...mirror.PUBLICLY_ROUTED_RECORD_KINDS].sort()).toEqual([...PUBLICLY_ROUTED_RECORD_KINDS].sort());
   });
 
   it("answers the routed question identically for every kind and non-kind", () => {
-    for (const value of [
-      ...EDITORIAL_TYPES,
-      "article",
-      "page",
-      "",
-      "Post",
-      "constructor",
-      "__proto__",
-    ]) {
-      expect(mirror.recordKindHasPublicRoute(value), value).toBe(
-        recordKindHasPublicRoute(value),
-      );
+    for (const value of [...EDITORIAL_TYPES, "article", "page", "", "Post", "constructor", "__proto__"]) {
+      expect(mirror.recordKindHasPublicRoute(value), value).toBe(recordKindHasPublicRoute(value));
     }
   });
 
   it("agrees on every route base", () => {
     for (const value of [...EDITORIAL_TYPES, "article", "__proto__"]) {
-      expect(mirror.publicRouteBaseForRecordKind(value), value).toBe(
-        publicRouteBaseForRecordKind(value),
-      );
+      expect(mirror.publicRouteBaseForRecordKind(value), value).toBe(publicRouteBaseForRecordKind(value));
     }
   });
 });

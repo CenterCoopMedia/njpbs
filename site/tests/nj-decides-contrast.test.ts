@@ -22,6 +22,8 @@ describe("NJ Decides text and focus pairings", () => {
     ["color-nj-decides-ink", "color-nj-decides-field", 4.5],
     ["color-nj-decides-action", "color-nj-decides-field", 4.5],
   ])("%s on %s meets AA", (foreground, background, minimum) => {
-    expect(contrastRatio(color(foreground as string), color(background as string))).toBeGreaterThanOrEqual(minimum as number);
+    expect(contrastRatio(color(foreground as string), color(background as string))).toBeGreaterThanOrEqual(
+      minimum as number,
+    );
   });
 });

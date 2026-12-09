@@ -5,10 +5,13 @@ import type { CollectionReference } from "firebase-admin/firestore";
 import { afterEach, expect, it, vi } from "vitest";
 import { boundedFetch, cleanAbandonedExternalInputs } from "../scripts/cloud-external-refresh";
 
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 function simulatedDeadlines() {
   vi.useFakeTimers();
-  vi.spyOn(AbortSignal, "timeout").mockImplementation(milliseconds => {
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((milliseconds) => {
     const controller = new AbortController();
     setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), milliseconds);
     return controller.signal;
@@ -16,22 +19,27 @@ function simulatedDeadlines() {
 }
 it("preserves the feed's documented 60-second budget through a slow cache-busting rebuild", async () => {
   simulatedDeadlines();
-  const provider = (async (_url, options) => new Promise<Response>((resolve, reject) => {
-    options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
-    setTimeout(() => resolve(new Response("public feed")), 25_000);
-  })) as typeof fetch;
-  const result = boundedFetch(provider)("https://www.njspotlightnews.org/feed/?_njpbs_refresh=fixture",
-    { signal: AbortSignal.timeout(60_000) });
-  const assertion = expect(result.then(response => response.text())).resolves.toBe("public feed");
+  const provider = (async (_url, options) =>
+    new Promise<Response>((resolve, reject) => {
+      options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+      setTimeout(() => resolve(new Response("public feed")), 25_000);
+    })) as typeof fetch;
+  const result = boundedFetch(provider)("https://www.njspotlightnews.org/feed/?_njpbs_refresh=fixture", {
+    signal: AbortSignal.timeout(60_000),
+  });
+  const assertion = expect(result.then((response) => response.text())).resolves.toBe("public feed");
   await vi.advanceTimersByTimeAsync(25_000);
   await assertion;
 });
 it("still bounds a provider that never responds to at most the largest provider deadline", async () => {
   simulatedDeadlines();
-  const provider = (async (_url, options) => new Promise<Response>((_resolve, reject) => {
-    options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
-  })) as typeof fetch;
-  const assertion = expect(boundedFetch(provider)("https://www.njspotlightnews.org/feed/")).rejects.toThrow("External provider request failed");
+  const provider = (async (_url, options) =>
+    new Promise<Response>((_resolve, reject) => {
+      options?.signal?.addEventListener("abort", () => reject(options.signal?.reason), { once: true });
+    })) as typeof fetch;
+  const assertion = expect(boundedFetch(provider)("https://www.njspotlightnews.org/feed/")).rejects.toThrow(
+    "External provider request failed",
+  );
   await vi.advanceTimersByTimeAsync(60_000);
   await assertion;
 });
@@ -41,11 +49,15 @@ it("bounds an abandoned input sweep and leaves a late deletion pending for retry
   const slowEntry = { id: "A".repeat(20), ref: { delete: vi.fn(), update: vi.fn() } };
   const nextEntry = { id: "B".repeat(20), ref: { delete: vi.fn(), update: vi.fn() } };
   const query = {
-    where: () => query, orderBy: () => query, limit: () => query,
+    where: () => query,
+    orderBy: () => query,
+    limit: () => query,
     get: async () => ({ docs: [slowEntry, nextEntry] }),
   };
   let finishSlowDelete!: () => void;
-  const pending = new Promise<void>(resolve => { finishSlowDelete = resolve; });
+  const pending = new Promise<void>((resolve) => {
+    finishSlowDelete = resolve;
+  });
   const deleteExternalInputs = vi.fn(async (operationId: string) => {
     if (operationId === slowEntry.id) await pending;
   });
@@ -81,7 +93,7 @@ it("accepts the measured Media Manager response size while keeping other provide
     await expect(boundedFetch(fetch)(url)).rejects.toThrow("External provider response exceeds its bound");
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }
 });
 it("rejects and cancels a Media Manager stream above 4 MiB", async () => {
@@ -95,11 +107,12 @@ it("rejects and cancels a Media Manager stream above 4 MiB", async () => {
   await once(server, "listening");
   const address = server.address() as { port: number };
   try {
-    await expect(boundedFetch(fetch, "media-manager")(`http://127.0.0.1:${address.port}/shows/`))
-      .rejects.toThrow("External provider response exceeds its bound");
+    await expect(boundedFetch(fetch, "media-manager")(`http://127.0.0.1:${address.port}/shows/`)).rejects.toThrow(
+      "External provider response exceeds its bound",
+    );
     await closed!;
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }
 });

@@ -27,12 +27,8 @@ describe("hreflang scaffolding (#224, #241)", () => {
       { hreflang: "es", href: "https://njpbs.org/es/about/" },
       { hreflang: "x-default", href: "https://njpbs.org/about/" },
     ]);
-    expect(hreflangAlternates("/es/about/", SITE, ["en", "es"])).toEqual(
-      fromDefault,
-    );
-    expect(hreflangAlternates("/es/", SITE, ["en", "es"])).toEqual(
-      hreflangAlternates("/", SITE, ["en", "es"]),
-    );
+    expect(hreflangAlternates("/es/about/", SITE, ["en", "es"])).toEqual(fromDefault);
+    expect(hreflangAlternates("/es/", SITE, ["en", "es"])).toEqual(hreflangAlternates("/", SITE, ["en", "es"]));
   });
 
   it("keeps every alternate on the njpbs.org origin", () => {
@@ -42,18 +38,11 @@ describe("hreflang scaffolding (#224, #241)", () => {
     }
     // Exactly one x-default, pointing at the default-locale URL.
     const xDefault = cluster.filter((a) => a.hreflang === "x-default");
-    expect(xDefault).toEqual([
-      { hreflang: "x-default", href: "https://njpbs.org/give/" },
-    ]);
+    expect(xDefault).toEqual([{ hreflang: "x-default", href: "https://njpbs.org/give/" }]);
   });
   it("is wired into the shared head next to the canonical", () => {
-    const base = readFileSync(
-      new URL("../src/layouts/Base.astro", import.meta.url),
-      "utf8",
-    );
-    expect(base).toContain(
-      'import { DEFAULT_LOCALE, hreflangAlternates } from "../lib/hreflang"',
-    );
+    const base = readFileSync(new URL("../src/layouts/Base.astro", import.meta.url), "utf8");
+    expect(base).toContain('import { DEFAULT_LOCALE, hreflangAlternates } from "../lib/hreflang"');
     expect(base).toContain('rel="alternate"');
     expect(base).toContain("hreflang={alt.hreflang}");
     // Base must build the cluster from the page's own translations, never from
@@ -68,13 +57,9 @@ describe("hreflang scaffolding (#224, #241)", () => {
     // Every public page, including the four priority:true pages #241 targets
     // first, renders through PublicSiteLayout. Without the forward, the prop is
     // unreachable and the feature is one layer short of working.
-    const layout = readFileSync(
-      new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url),
-      "utf8",
-    );
+    const layout = readFileSync(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url), "utf8");
     expect(layout).toMatch(/translations\?:\s*readonly string\[\]/);
     expect(layout).toMatch(/translations\s*=\s*\[\]/);
     expect(layout).toMatch(/translations=\{translations\}/);
   });
-
 });

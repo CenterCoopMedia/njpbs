@@ -1,11 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  SCHEDULE_WIDGETS,
-  SCHEDULE_WIDGET_API_KEY,
-  buildScheduleWidgetConfig,
-} from "../src/lib/schedule-widget";
+import { SCHEDULE_WIDGETS, SCHEDULE_WIDGET_API_KEY, buildScheduleWidgetConfig } from "../src/lib/schedule-widget";
 
 // Root cause this pins: the schedule page embedded three PBS JAWS widgets
 // (whatson, whatsonkids, tvschedules) in one PBS_CHROME_CONFIG. gc.js loads a
@@ -31,9 +27,7 @@ describe("schedule widget config", () => {
   it("builds a PBS_CHROME_CONFIG that declares only the full-grid widget", () => {
     const config = buildScheduleWidgetConfig();
     expect(config).toContain(`api_key: '${SCHEDULE_WIDGET_API_KEY}'`);
-    expect(config).toContain(
-      `tvschedules: { placeholder: '#${SCHEDULE_WIDGETS[0]?.placeholderId}' }`,
-    );
+    expect(config).toContain(`tvschedules: { placeholder: '#${SCHEDULE_WIDGETS[0]?.placeholderId}' }`);
     // The partial widgets that collided with the grid must not come back.
     // ("whatson" is also a prefix of "whatsonkids", so this covers both.)
     expect(config).not.toContain("whatson");
@@ -47,18 +41,13 @@ describe("schedule widget config", () => {
       { name: "tvschedules", placeholderId: "tvschedule" },
       { name: "whatson", placeholderId: "jaws_whatson" },
     ]);
-    expect(config).toContain(
-      `tvschedules: { placeholder: '#${SCHEDULE_WIDGETS[0]?.placeholderId}' }`,
-    );
+    expect(config).toContain(`tvschedules: { placeholder: '#${SCHEDULE_WIDGETS[0]?.placeholderId}' }`);
     expect(config).toContain("whatson: { placeholder: '#jaws_whatson' }");
   });
 });
 
 describe("schedule page embed", () => {
-  const source = readFileSync(
-    join(process.cwd(), "src", "components", "PublicSubpage.astro"),
-    "utf8",
-  );
+  const source = readFileSync(join(process.cwd(), "src", "components", "PublicSubpage.astro"), "utf8");
 
   it("builds its embed config from the shared, tested module", () => {
     expect(source).toContain('from "../lib/schedule-widget"');

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  GALLERY_PRESENTATIONS,
-  parseBlocks,
-  type RichTextDoc,
-} from "../../packages/content-core/src/content-model";
+import { GALLERY_PRESENTATIONS, parseBlocks, type RichTextDoc } from "../../packages/content-core/src/content-model";
 import {
   generatedHeadingLevelAt,
   renderBlock,
@@ -21,11 +17,7 @@ const para = (text: string, marks?: { type: string; attrs?: Record<string, unkno
 
 // Build one validated PageBlock the way the site does (through parseBlocks), so a
 // fixture that is not a real block fails loudly here instead of rendering garbage.
-function block(
-  type: string,
-  data: Record<string, unknown>,
-  options: RenderBlockOptions = {},
-): string | null {
+function block(type: string, data: Record<string, unknown>, options: RenderBlockOptions = {}): string | null {
   const result = parseBlocks([{ id: "b1", type, order: 0, visible: true, data }]);
   if (!result.ok) throw new Error(`invalid fixture: ${result.error}`);
   return renderBlock(result.blocks[0], options);
@@ -44,7 +36,7 @@ describe("renderBlock", () => {
           para("link", [{ type: "link", attrs: { href: "javascript:alert(1)" } }]),
         ]),
       });
-      expect(html).toBe('<p>&lt;b&gt;x&lt;/b&gt; &amp; &quot;q&quot;</p><p>link</p>');
+      expect(html).toBe("<p>&lt;b&gt;x&lt;/b&gt; &amp; &quot;q&quot;</p><p>link</p>");
     });
 
     it("opens external links in a new tab when the page frame requests it", () => {
@@ -79,15 +71,11 @@ describe("renderBlock", () => {
           ]),
         },
         {
-          richTextHeadingId: (text) =>
-            text.trim() === "Your privacy choices" ? "your-privacy-choices" : undefined,
+          richTextHeadingId: (text) => (text.trim() === "Your privacy choices" ? "your-privacy-choices" : undefined),
         },
       );
 
-      expect(html).toBe(
-        '<h2 id="your-privacy-choices">Your privacy choices</h2>' +
-          "<p>Choose what to request.</p>",
-      );
+      expect(html).toBe('<h2 id="your-privacy-choices">Your privacy choices</h2>' + "<p>Choose what to request.</p>");
     });
   });
 
@@ -149,16 +137,18 @@ describe("renderBlock", () => {
           moreLabel: "More & news",
           moreHref: "javascript:alert(1)",
         }),
-      ).toContain(
-        '<h2>&lt;Featured&gt;</h2><a>More &amp; news</a>',
-      );
+      ).toContain("<h2>&lt;Featured&gt;</h2><a>More &amp; news</a>");
     });
 
     it("carries an authored grid presentation on the source-owned preview mount", () => {
       const markup = block("content_shelf", {
-        title: "Featured", source: "pbs_featured", itemLimit: 6,
-        moreLabel: "Browse all", moreHref: "https://watch.njpbs.org/",
-        presentation: "grid", columns: 3,
+        title: "Featured",
+        source: "pbs_featured",
+        itemLimit: 6,
+        moreLabel: "Browse all",
+        moreHref: "https://watch.njpbs.org/",
+        presentation: "grid",
+        columns: 3,
       });
       expect(markup).toContain('data-presentation="grid" data-columns="3"');
       expect(markup).toContain('data-item-limit="6"');
@@ -222,21 +212,21 @@ describe("renderBlock", () => {
 
     it("bakes one escaped responsive picture contract without changing contextual text", () => {
       expect(
-        renderResolvedImage('a"1', '<Mural & river>', {
+        renderResolvedImage('a"1', "<Mural & river>", {
           url: '/_astro/fallback-640.jpg?x="&',
           mimeType: "image/jpeg",
           width: 1600,
           height: 900,
-          srcset: '/_astro/fallback-320.jpg 320w, /_astro/fallback-640.jpg 640w',
-          sizes: '(max-width: 40rem) 100vw, 40rem',
+          srcset: "/_astro/fallback-320.jpg 320w, /_astro/fallback-640.jpg 640w",
+          sizes: "(max-width: 40rem) 100vw, 40rem",
           sources: [
             {
               type: "image/avif",
-              srcset: '/_astro/mural-320.avif 320w, /_astro/mural-640.avif 640w',
+              srcset: "/_astro/mural-320.avif 320w, /_astro/mural-640.avif 640w",
             },
             {
               type: "image/webp",
-              srcset: '/_astro/mural-320.webp 320w, /_astro/mural-640.webp 640w',
+              srcset: "/_astro/mural-320.webp 320w, /_astro/mural-640.webp 640w",
             },
           ],
         }),
@@ -247,10 +237,7 @@ describe("renderBlock", () => {
 
     it("tells the resolver whether an image is full content or a grid item", () => {
       const placements: Array<[string, string | undefined]> = [];
-      const resolveAsset: RenderBlockOptions["resolveAsset"] = (
-        assetId,
-        placement,
-      ) => {
+      const resolveAsset: RenderBlockOptions["resolveAsset"] = (assetId, placement) => {
         placements.push([assetId, placement]);
         return {
           url: `https://media.njpbs.org/cms-media/${assetId}.webp`,
@@ -260,12 +247,20 @@ describe("renderBlock", () => {
       };
 
       block("image", { assetId: "hero", alt: "Hero" }, { resolveAsset });
-      block("image_gallery", {
-        images: [{ assetId: "gallery", alt: "Gallery" }],
-      }, { resolveAsset });
-      block("card_grid", {
-        cards: [{ title: "Card", imageAssetId: "card" }],
-      }, { resolveAsset });
+      block(
+        "image_gallery",
+        {
+          images: [{ assetId: "gallery", alt: "Gallery" }],
+        },
+        { resolveAsset },
+      );
+      block(
+        "card_grid",
+        {
+          cards: [{ title: "Card", imageAssetId: "card" }],
+        },
+        { resolveAsset },
+      );
 
       expect(placements).toEqual([
         ["hero", "content"],
@@ -287,9 +282,7 @@ describe("renderBlock", () => {
         block("cta_row", {
           ctas: [{ label: "Learn more", href: "/passport", variant: "secondary" }],
         }),
-      ).toBe(
-        '<div class="cta-row"><a class="btn btn--ghost" href="/passport">Learn more</a></div>',
-      );
+      ).toBe('<div class="cta-row"><a class="btn btn--ghost" href="/passport">Learn more</a></div>');
     });
 
     it("renders multiple buttons in their stored order", () => {
@@ -323,7 +316,10 @@ describe("renderBlock", () => {
     });
 
     it("opens only external buttons in a new tab when the page frame asks for it", () => {
-      const ctas = [{ label: "Donate", href: "https://donate.example.org/give" }, { label: "Passport", href: "/passport" }];
+      const ctas = [
+        { label: "Donate", href: "https://donate.example.org/give" },
+        { label: "Passport", href: "/passport" },
+      ];
       expect(block("cta_row", { ctas }, { externalLinksNewTab: true })).toBe(
         '<div class="cta-row"><a class="btn btn--primary" href="https://donate.example.org/give" target="_blank" rel="noopener">Donate<span class="sr-only"> (opens in new tab)</span></a>' +
           '<a class="btn btn--primary" href="/passport">Passport</a></div>',
@@ -357,9 +353,7 @@ describe("renderBlock", () => {
     // The mode a gallery stores is the mode the page publishes (#1034).
     it("renders a stored grid exactly as a gallery with no stored mode does", () => {
       const images = [{ assetId: "a1", alt: "First" }];
-      expect(block("image_gallery", { images, presentation: "grid" })).toBe(
-        block("image_gallery", { images }),
-      );
+      expect(block("image_gallery", { images, presentation: "grid" })).toBe(block("image_gallery", { images }));
     });
 
     it("renders the carousel mode as one keyboard-reachable scrolling row", () => {
@@ -393,9 +387,7 @@ describe("renderBlock", () => {
     });
 
     it("escapes image fields the same way the single image block does", () => {
-      expect(
-        block("image_gallery", { images: [{ assetId: 'a"1', alt: "<b>art</b>" }] }),
-      ).toBe(
+      expect(block("image_gallery", { images: [{ assetId: 'a"1', alt: "<b>art</b>" }] })).toBe(
         '<div class="image-gallery">' +
           '<figure><img data-asset-id="a&quot;1" alt="&lt;b&gt;art&lt;/b&gt;"></figure>' +
           "</div>",
@@ -405,7 +397,10 @@ describe("renderBlock", () => {
 
   describe("card_grid", () => {
     it("opens only an external card title in a new tab when the page frame asks for it", () => {
-      const cards = [{ title: "Shop", href: "https://shop.example.org" }, { title: "Programs", href: "/programs" }];
+      const cards = [
+        { title: "Shop", href: "https://shop.example.org" },
+        { title: "Programs", href: "/programs" },
+      ];
       const html = block("card_grid", { cards }, { externalLinksNewTab: true });
       expect(html).toContain(
         '<a href="https://shop.example.org" target="_blank" rel="noopener">Shop<span class="sr-only"> (opens in new tab)</span></a>',
@@ -419,9 +414,7 @@ describe("renderBlock", () => {
         block("card_grid", {
           cards: [{ label: "Watch & listen", title: "Programs" }],
         }),
-      ).toContain(
-        '<span class="card-grid__label">Watch &amp; listen</span><h2 class="card-grid__title">Programs</h2>',
-      );
+      ).toContain('<span class="card-grid__label">Watch &amp; listen</span><h2 class="card-grid__title">Programs</h2>');
     });
 
     it("nests authored rich-text headings below the generated card title", () => {
@@ -457,9 +450,7 @@ describe("renderBlock", () => {
           if (!parsed.ok) throw new Error(parsed.error);
           return renderBlock(parsed.blocks[0], { generatedHeadingLevel: 3 });
         })(),
-      ).toContain(
-        '<h3 class="card-grid__title">Story</h3><h4>Details</h4><h5>More details</h5>',
-      );
+      ).toContain('<h3 class="card-grid__title">Story</h3><h4>Details</h4><h5>More details</h5>');
     });
 
     it("renders a full card with image, linked title, and rich body in order", () => {
@@ -528,9 +519,7 @@ describe("renderBlock", () => {
     });
 
     it("drops an unsafe card link, leaving the title as plain text", () => {
-      expect(
-        block("card_grid", { cards: [{ title: "Story", href: "javascript:alert(1)" }] }),
-      ).toBe(
+      expect(block("card_grid", { cards: [{ title: "Story", href: "javascript:alert(1)" }] })).toBe(
         '<div class="card-grid"><article class="card-grid__card"><h2 class="card-grid__title">Story</h2></article></div>',
       );
     });
@@ -584,9 +573,7 @@ describe("renderBlock", () => {
           if (!parsed.ok) throw new Error(parsed.error);
           return renderBlock(parsed.blocks[0], { generatedHeadingLevel: 2 });
         })(),
-      ).toContain(
-        '<h2 class="faq-item__question">What is NJ PBS?</h2><h3>More information</h3>',
-      );
+      ).toContain('<h2 class="faq-item__question">What is NJ PBS?</h2><h3>More information</h3>');
     });
 
     it("renders the question as a heading above the rich-text answer", () => {
@@ -601,9 +588,7 @@ describe("renderBlock", () => {
     });
 
     it("escapes the question", () => {
-      expect(
-        block("faq_item", { question: "<b>Q</b>?", answer: doc([para("A.")]) }),
-      ).toBe(
+      expect(block("faq_item", { question: "<b>Q</b>?", answer: doc([para("A.")]) })).toBe(
         '<div class="faq-item"><h2 class="faq-item__question">&lt;b&gt;Q&lt;/b&gt;?</h2><p>A.</p></div>',
       );
     });
@@ -628,12 +613,15 @@ describe("renderBlock", () => {
     });
 
     it("escapes content and drops an unsafe destination", () => {
-      const html = renderLinkCard({
-        title: "<b>Story</b>",
-        url: "javascript:alert(1)",
-      }, 2);
+      const html = renderLinkCard(
+        {
+          title: "<b>Story</b>",
+          url: "javascript:alert(1)",
+        },
+        2,
+      );
       expect(html).toContain('<div class="link-card__link">');
-      expect(html).toContain('&lt;b&gt;Story&lt;/b&gt;');
+      expect(html).toContain("&lt;b&gt;Story&lt;/b&gt;");
       expect(html).not.toContain("javascript:");
     });
   });
@@ -641,19 +629,27 @@ describe("renderBlock", () => {
   describe("coverage_list", () => {
     it("renders a linked title, outlet, and AP date under a year heading", () => {
       const html = block("coverage_list", {
-        entries: [{
-          title: "Maplewood’s Rob Nelson Named Anchor of New NJ PBS Daily Newscast",
-          outlet: "The Village Green",
-          date: "2026-09-17",
-          url: "https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/",
-        }],
+        entries: [
+          {
+            title: "Maplewood’s Rob Nelson Named Anchor of New NJ PBS Daily Newscast",
+            outlet: "The Village Green",
+            date: "2026-09-17",
+            url: "https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/",
+          },
+        ],
       });
 
       expect(html).toContain('<section class="coverage-list" data-coverage-list data-coverage-entry-count="1">');
-      expect(html).toContain('<div class="coverage-list__group" data-coverage-group data-coverage-year="2026"><h2>2026</h2>');
-      expect(html).toContain('<a class="link-card__link" href="https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/">');
+      expect(html).toContain(
+        '<div class="coverage-list__group" data-coverage-group data-coverage-year="2026"><h2>2026</h2>',
+      );
+      expect(html).toContain(
+        '<a class="link-card__link" href="https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/">',
+      );
       expect(html).toContain('<span class="link-card__source">The Village Green</span>');
-      expect(html).toContain('<h3 class="link-card__title">Maplewood’s Rob Nelson Named Anchor of New NJ PBS Daily Newscast</h3>');
+      expect(html).toContain(
+        '<h3 class="link-card__title">Maplewood’s Rob Nelson Named Anchor of New NJ PBS Daily Newscast</h3>',
+      );
       expect(html).toContain('<time class="link-card__date" datetime="2026-09-17">Sept. 17, 2026</time>');
     });
 
@@ -729,26 +725,90 @@ describe("renderBlock", () => {
       ["Vimeo", "https://player.vimeo.com/video/76979871?autoplay=1", "https://player.vimeo.com/video/76979871?dnt=1"],
       ["Vimeo", "https://vimeo.com/channels/staffpicks/76979871", "https://player.vimeo.com/video/76979871?dnt=1"],
       // Privacy hash example from Vimeo's Player SDK basics documentation.
-      ["Vimeo", "https://player.vimeo.com/video/76979871?h=8272103f6e&autoplay=1", "https://player.vimeo.com/video/76979871?h=8272103f6e&dnt=1"],
+      [
+        "Vimeo",
+        "https://player.vimeo.com/video/76979871?h=8272103f6e&autoplay=1",
+        "https://player.vimeo.com/video/76979871?h=8272103f6e&dnt=1",
+      ],
       ["Vimeo", "https://vimeo.com/76979871/8272103f6e", "https://player.vimeo.com/video/76979871?h=8272103f6e&dnt=1"],
-      ["Vimeo", "https://vimeo.com/76979871?h=8272103f6e", "https://player.vimeo.com/video/76979871?h=8272103f6e&dnt=1"],
-      ["TikTok", "https://www.tiktok.com/@scout2015/video/6718335390845095173", "https://www.tiktok.com/embed/v2/6718335390845095173"],
-      ["TikTok", "https://www.tiktok.com/embed/v2/6718335390845095173?autoplay=1", "https://www.tiktok.com/embed/v2/6718335390845095173"],
+      [
+        "Vimeo",
+        "https://vimeo.com/76979871?h=8272103f6e",
+        "https://player.vimeo.com/video/76979871?h=8272103f6e&dnt=1",
+      ],
+      [
+        "TikTok",
+        "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+        "https://www.tiktok.com/embed/v2/6718335390845095173",
+      ],
+      [
+        "TikTok",
+        "https://www.tiktok.com/embed/v2/6718335390845095173?autoplay=1",
+        "https://www.tiktok.com/embed/v2/6718335390845095173",
+      ],
       // Current player URL and post ID from TikTok's Embed Player documentation.
-      ["TikTok", "https://www.tiktok.com/player/v1/6718335390845095173?music_info=1&description=1", "https://www.tiktok.com/embed/v2/6718335390845095173"],
-      ["TikTok", "https://www.tiktok.com/player/v1/6718335390845095173/", "https://www.tiktok.com/embed/v2/6718335390845095173"],
+      [
+        "TikTok",
+        "https://www.tiktok.com/player/v1/6718335390845095173?music_info=1&description=1",
+        "https://www.tiktok.com/embed/v2/6718335390845095173",
+      ],
+      [
+        "TikTok",
+        "https://www.tiktok.com/player/v1/6718335390845095173/",
+        "https://www.tiktok.com/embed/v2/6718335390845095173",
+      ],
       ["Instagram", "https://www.instagram.com/p/CxYz_123Ab-/", "https://www.instagram.com/p/CxYz_123Ab-/embed"],
-      ["Instagram", "https://instagram.com/reel/CxYz_123Ab-/?utm_source=share", "https://www.instagram.com/reel/CxYz_123Ab-/embed"],
-      ["Instagram", "https://www.instagram.com/reel/CxYz_123Ab-/embed", "https://www.instagram.com/reel/CxYz_123Ab-/embed"],
-      ["Facebook", "https://www.facebook.com/facebook/videos/10153231379946729/?tracking=discard", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F"],
-      ["Facebook", "https://m.facebook.com/watch/?v=10153231379946729", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D10153231379946729"],
-      ["Facebook", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F&autoplay=1", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F"],
+      [
+        "Instagram",
+        "https://instagram.com/reel/CxYz_123Ab-/?utm_source=share",
+        "https://www.instagram.com/reel/CxYz_123Ab-/embed",
+      ],
+      [
+        "Instagram",
+        "https://www.instagram.com/reel/CxYz_123Ab-/embed",
+        "https://www.instagram.com/reel/CxYz_123Ab-/embed",
+      ],
+      [
+        "Facebook",
+        "https://www.facebook.com/facebook/videos/10153231379946729/?tracking=discard",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F",
+      ],
+      [
+        "Facebook",
+        "https://m.facebook.com/watch/?v=10153231379946729",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Fwatch%2F%3Fv%3D10153231379946729",
+      ],
+      [
+        "Facebook",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F&autoplay=1",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F",
+      ],
       // Facebook Reels use the same validated video plugin as other Facebook videos.
-      ["Facebook", "https://www.facebook.com/reel/2038437459890192/?tracking=discard", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F"],
-      ["Facebook", "https://m.facebook.com/reel/2038437459890192", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F"],
-      ["Facebook", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F&autoplay=1", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F"],
-      ["PBS", "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=0&end=0", "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=0&end=0"],
-      ["PBS", "https://player.pbs.org/portalplayer/3000000000/?tracking=discard", "https://player.pbs.org/partnerplayer/3000000000/"],
+      [
+        "Facebook",
+        "https://www.facebook.com/reel/2038437459890192/?tracking=discard",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F",
+      ],
+      [
+        "Facebook",
+        "https://m.facebook.com/reel/2038437459890192",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F",
+      ],
+      [
+        "Facebook",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F&autoplay=1",
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F",
+      ],
+      [
+        "PBS",
+        "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=0&end=0",
+        "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=0&end=0",
+      ],
+      [
+        "PBS",
+        "https://player.pbs.org/portalplayer/3000000000/?tracking=discard",
+        "https://player.pbs.org/partnerplayer/3000000000/",
+      ],
     ])("rebuilds a lazy %s player from %s", (provider, url, src) => {
       for (const input of [url, `<iframe src="${url}" onload="alert(1)"></iframe>`]) {
         const html = block("embed", { url: input, host: "ignored.example" });
@@ -761,29 +821,39 @@ describe("renderBlock", () => {
     });
 
     it.each([
-      "https://www.youtube.com.evil.test/watch?v=od8NMua_mEw", "https://www.youtube-nocookie.com.evil.test/embed/od8NMua_mEw",
-      "https://vimeo.com.evil.test/76979871", "https://player.vimeo.com.evil.test/video/76979871",
+      "https://www.youtube.com.evil.test/watch?v=od8NMua_mEw",
+      "https://www.youtube-nocookie.com.evil.test/embed/od8NMua_mEw",
+      "https://vimeo.com.evil.test/76979871",
+      "https://player.vimeo.com.evil.test/video/76979871",
       "https://www.tiktok.com.evil.test/@scout2015/video/6718335390845095173",
       "https://www.tiktok.com.evil.test/player/v1/6718335390845095173",
-      "https://www.tiktok.com/player/v1/not-an-id", "https://www.tiktok.com/player/v1/123",
-      "https://www.tiktok.com/player/v1/6718335390845095173/extra", "https://www.tiktok.com/player/v2/6718335390845095173",
+      "https://www.tiktok.com/player/v1/not-an-id",
+      "https://www.tiktok.com/player/v1/123",
+      "https://www.tiktok.com/player/v1/6718335390845095173/extra",
+      "https://www.tiktok.com/player/v2/6718335390845095173",
       "https://www.instagram.com.evil.test/reel/CxYz_123Ab-/",
       "https://www.facebook.com.evil.test/facebook/videos/10153231379946729/",
       "https://www.facebook.com.evil.test/reel/2038437459890192/",
-      "https://www.facebook.com/reel/not-an-id/", "https://www.facebook.com/reel/2038437459890192/extra",
+      "https://www.facebook.com/reel/not-an-id/",
+      "https://www.facebook.com/reel/2038437459890192/extra",
       "https://www.facebook.com/reel/12345678901234567890123456/",
       "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com.evil.test%2Freel%2F2038437459890192%2F",
       "https://player.pbs.org.evil.test/partnerplayer/3000000000/",
       "https://x.com.evil.test/NJPBS/status/1234567890123456789",
-      "http://vimeo.com/76979871", "https://vimeo.com:444/76979871",
-      "https://vimeo.com/not-a-video", "https://www.tiktok.com/@scout2015/video/not-an-id",
+      "http://vimeo.com/76979871",
+      "https://vimeo.com:444/76979871",
+      "https://vimeo.com/not-a-video",
+      "https://www.tiktok.com/@scout2015/video/not-an-id",
       "https://player.vimeo.com/video/76979871?h=bad%22hash",
-      "https://vimeo.com/76979871/bad%22hash", "https://player.vimeo.com/video/76979871?h=",
-      "https://www.instagram.com/reel/bad%22id/", "https://www.facebook.com/watch/?v=not-a-video",
+      "https://vimeo.com/76979871/bad%22hash",
+      "https://player.vimeo.com/video/76979871?h=",
+      "https://www.instagram.com/reel/bad%22id/",
+      "https://www.facebook.com/watch/?v=not-a-video",
       "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fevil.test%2Fvideos%2F10153231379946729",
       "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Ffacebook.com.evil.test%2Fvideos%2F10153231379946729",
-      "https://player.pbs.org/partnerplayer/bad%22id/", "https://x.com/NJPBS/status/not-a-video",
-    ])("keeps rejected player URL %s as a link", url => {
+      "https://player.pbs.org/partnerplayer/bad%22id/",
+      "https://x.com/NJPBS/status/not-a-video",
+    ])("keeps rejected player URL %s as a link", (url) => {
       expect(block("embed", { url })).not.toContain("<iframe");
       expect(block("embed", { url })).toContain("<a href=");
     });
@@ -793,51 +863,73 @@ describe("renderBlock", () => {
       "https://user%40name:private%20password@vimeo.com/76979871",
       "https://user:password@example.test/video",
       "https:\\user:password@vimeo.com/76979871",
-    ])("does not reflect sign-in details from a rejected embed address: %s", url => {
+    ])("does not reflect sign-in details from a rejected embed address: %s", (url) => {
       expect(block("embed", { url })).toBe('<div class="embed"></div>');
-      expect(block("embed", { url, caption: "Watch the segment" }))
-        .toBe('<div class="embed">Watch the segment</div>');
+      expect(block("embed", { url, caption: "Watch the segment" })).toBe('<div class="embed">Watch the segment</div>');
       expect(block("embed", { url, caption: "   " })).toBe('<div class="embed"></div>');
     });
 
     it("keeps only validated PBS player parameters", () => {
-      const html = block("embed", { url: "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=30&topbar=false&redirect=https://evil.test&autoplay=bad" });
-      expect(html).toContain('src="https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=30&amp;topbar=false"');
+      const html = block("embed", {
+        url: "https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=30&topbar=false&redirect=https://evil.test&autoplay=bad",
+      });
+      expect(html).toContain(
+        'src="https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=30&amp;topbar=false"',
+      );
       expect(html).not.toContain("evil.test");
       expect(html).not.toContain("autoplay=bad");
     });
 
     it("uses vertical defaults for TikTok and Instagram Reels and keeps manual sizing", () => {
-      for (const url of ["https://www.tiktok.com/@scout2015/video/6718335390845095173", "https://www.instagram.com/reel/CxYz_123Ab-/"]) {
-        expect(block("embed", { url })).toContain('--embed-aspect-ratio:9 / 16');
+      for (const url of [
+        "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+        "https://www.instagram.com/reel/CxYz_123Ab-/",
+      ]) {
+        expect(block("embed", { url })).toContain("--embed-aspect-ratio:9 / 16");
         expect(block("embed", { url, width: 360 })).toContain('width="360" height="640"');
-        expect(block("embed", { url, width: 640, height: 480 })).toContain('--embed-aspect-ratio:640 / 480');
+        expect(block("embed", { url, width: 640, height: 480 })).toContain("--embed-aspect-ratio:640 / 480");
       }
-      expect(block("embed", { url: "https://www.instagram.com/p/CxYz_123Ab-/" })).not.toContain('--embed-aspect-ratio:9 / 16');
+      expect(block("embed", { url: "https://www.instagram.com/p/CxYz_123Ab-/" })).not.toContain(
+        "--embed-aspect-ratio:9 / 16",
+      );
     });
 
     it("uses provider permissions and native lazy loading, including existing YouTube players", () => {
       expect(block("embed", { url: "https://youtu.be/od8NMua_mEw" })).toContain('loading="lazy"');
-      expect(block("embed", { url: "https://vimeo.com/76979871" })).toContain('allow="autoplay; fullscreen; picture-in-picture; encrypted-media"');
-      expect(block("embed", { url: "https://www.tiktok.com/@scout2015/video/6718335390845095173" })).not.toContain("encrypted-media");
-      expect(block("embed", { url: "https://player.pbs.org/partnerplayer/3000000000/" })).toContain('allow="encrypted-media"');
+      expect(block("embed", { url: "https://vimeo.com/76979871" })).toContain(
+        'allow="autoplay; fullscreen; picture-in-picture; encrypted-media"',
+      );
+      expect(block("embed", { url: "https://www.tiktok.com/@scout2015/video/6718335390845095173" })).not.toContain(
+        "encrypted-media",
+      );
+      expect(block("embed", { url: "https://player.pbs.org/partnerplayer/3000000000/" })).toContain(
+        'allow="encrypted-media"',
+      );
     });
 
     it("uses vertical Facebook Reel defaults and retains manual and pasted sizing", () => {
       const url = "https://www.facebook.com/reel/2038437459890192/";
-      const plugin = "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F";
+      const plugin =
+        "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F2038437459890192%2F";
       for (const input of [url, plugin]) {
-        expect(block("embed", { url: input })).toContain('--embed-aspect-ratio:9 / 16');
+        expect(block("embed", { url: input })).toContain("--embed-aspect-ratio:9 / 16");
         expect(block("embed", { url: input, width: 360 })).toContain('width="360" height="640"');
-        expect(block("embed", { url: input, width: 640, height: 480 })).toContain('--embed-aspect-ratio:640 / 480');
-        expect(block("embed", { url: `<iframe src="${input}" width="640" height="480"></iframe>` })).toContain('--embed-aspect-ratio:640 / 480');
+        expect(block("embed", { url: input, width: 640, height: 480 })).toContain("--embed-aspect-ratio:640 / 480");
+        expect(block("embed", { url: `<iframe src="${input}" width="640" height="480"></iframe>` })).toContain(
+          "--embed-aspect-ratio:640 / 480",
+        );
       }
-      expect(block("embed", { url: "https://www.facebook.com/watch/?v=10153231379946729" })).not.toContain('--embed-aspect-ratio:9 / 16');
+      expect(block("embed", { url: "https://www.facebook.com/watch/?v=10153231379946729" })).not.toContain(
+        "--embed-aspect-ratio:9 / 16",
+      );
     });
 
     it("renders X and Twitter video links as safe link cards without widget scripts", () => {
       for (const host of ["x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"]) {
-        const html = block("embed", { url: `https://${host}/NJPBS/status/1234567890123456789/video/1?tracking=discard`, caption: "Watch the interview" });
+        const html = block("embed", {
+          url: `https://${host}/NJPBS/status/1234567890123456789/video/1?tracking=discard`,
+          caption: "Watch the interview",
+        });
         expect(html).toContain('class="link-card"');
         expect(html).toContain('href="https://x.com/NJPBS/status/1234567890123456789"');
         expect(html).toContain("Watch the interview");
@@ -847,9 +939,7 @@ describe("renderBlock", () => {
     });
 
     it("renders a labeled link-out card, using the caption as the label", () => {
-      expect(
-        block("embed", { url: "https://watch.njpbs.org/video/x", caption: "Watch the segment" }),
-      ).toBe(
+      expect(block("embed", { url: "https://watch.njpbs.org/video/x", caption: "Watch the segment" })).toBe(
         '<div class="embed"><a href="https://watch.njpbs.org/video/x">Watch the segment</a></div>',
       );
     });
@@ -861,31 +951,32 @@ describe("renderBlock", () => {
     });
 
     it("falls back to the url when the caption is only whitespace, so the link keeps an accessible name", () => {
-      expect(
-        block("embed", { url: "https://watch.njpbs.org/video/x", caption: "   " }),
-      ).toBe(
+      expect(block("embed", { url: "https://watch.njpbs.org/video/x", caption: "   " })).toBe(
         '<div class="embed"><a href="https://watch.njpbs.org/video/x">https://watch.njpbs.org/video/x</a></div>',
       );
     });
 
     it("drops the link for an unsafe url, keeping the label as plain text", () => {
-      expect(
-        block("embed", { url: "javascript:alert(1)", caption: "Watch the segment" }),
-      ).toBe('<div class="embed">Watch the segment</div>');
+      expect(block("embed", { url: "javascript:alert(1)", caption: "Watch the segment" })).toBe(
+        '<div class="embed">Watch the segment</div>',
+      );
     });
 
     it("escapes the caption label", () => {
-      expect(
-        block("embed", { url: "https://watch.njpbs.org/video/x", caption: "<b>x</b>" }),
-      ).toBe(
+      expect(block("embed", { url: "https://watch.njpbs.org/video/x", caption: "<b>x</b>" })).toBe(
         '<div class="embed"><a href="https://watch.njpbs.org/video/x">&lt;b&gt;x&lt;/b&gt;</a></div>',
       );
     });
 
     it("renders a YouTube link as a privacy-mode player with the caption as its title", () => {
-      const html = block("embed", { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5", caption: "Tonight's show" });
+      const html = block("embed", {
+        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5",
+        caption: "Tonight's show",
+      });
       expect(html).toContain('<h2 class="embed__heading">Tonight&#39;s show</h2>');
-      expect(html).toContain('<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=5" title="Tonight&#39;s show - YouTube video player"');
+      expect(html).toContain(
+        '<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=5" title="Tonight&#39;s show - YouTube video player"',
+      );
       expect(html).toContain("allowfullscreen");
       for (const url of ["https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/live/dQw4w9WgXcQ?si=x"]) {
         expect(youtubePlayerSrc(url)).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
@@ -893,11 +984,17 @@ describe("renderBlock", () => {
     });
 
     it("reads the src from pasted YouTube iframe code, with or without a scheme", () => {
-      for (const src of ["youtube.com/embed/od8NMua_mEw?si=abc", "https://www.youtube.com/embed/od8NMua_mEw?si=abc", "//www.youtube.com/embed/od8NMua_mEw"]) {
+      for (const src of [
+        "youtube.com/embed/od8NMua_mEw?si=abc",
+        "https://www.youtube.com/embed/od8NMua_mEw?si=abc",
+        "//www.youtube.com/embed/od8NMua_mEw",
+      ]) {
         const pasted = `<iframe width="560" height="315" src="${src}" title="YouTube video player" frameborder="0" allowfullscreen></iframe>`;
         expect(youtubePlayerSrc(pasted)).toBe("https://www.youtube-nocookie.com/embed/od8NMua_mEw");
       }
-      expect(block("embed", { url: '<iframe src="youtube.com/embed/od8NMua_mEw"></iframe>' })).toContain('title="YouTube video player"');
+      expect(block("embed", { url: '<iframe src="youtube.com/embed/od8NMua_mEw"></iframe>' })).toContain(
+        'title="YouTube video player"',
+      );
     });
 
     it("keeps a pasted player ratio and derives a missing manual dimension", () => {
@@ -921,7 +1018,8 @@ describe("renderBlock", () => {
 
     it("preserves a supplied player dimension while deriving its companion", () => {
       const wideSource = '<iframe width="2100" height="900" src="https://www.youtube.com/embed/od8NMua_mEw"></iframe>';
-      const narrowSource = '<iframe width="900" height="1600" src="https://www.youtube.com/embed/od8NMua_mEw"></iframe>';
+      const narrowSource =
+        '<iframe width="900" height="1600" src="https://www.youtube.com/embed/od8NMua_mEw"></iframe>';
 
       const widthOnly = block("embed", { url: wideSource, width: 160 });
       expect(widthOnly).toContain('style="--embed-aspect-ratio:2100 / 900;--embed-max-width:160px"');
@@ -965,19 +1063,23 @@ describe("renderBlock", () => {
       expect(prefixedAttributes).toContain('style="--embed-aspect-ratio:640 / 360"');
       expect(prefixedAttributes).toContain('width="640" height="360"');
 
-      expect(block("embed", {
-        url: "https://example.com/interview",
-        caption: "Interview",
-        width: 640,
-        height: 360,
-      })).toBe('<div class="embed"><a href="https://example.com/interview">Interview</a></div>');
+      expect(
+        block("embed", {
+          url: "https://example.com/interview",
+          caption: "Interview",
+          width: 640,
+          height: 360,
+        }),
+      ).toBe('<div class="embed"><a href="https://example.com/interview">Interview</a></div>');
     });
 
     it("adds the live light to a LIVE caption heading", () => {
       expect(block("embed", { url: "https://youtu.be/dQw4w9WgXcQ", caption: " live " })).toContain(
         '<h2 class="embed__heading"><span class="embed__live-light" aria-hidden="true"></span>live</h2>',
       );
-      expect(block("embed", { url: "https://youtu.be/dQw4w9WgXcQ", caption: "Live tonight" })).not.toContain("embed__live-light");
+      expect(block("embed", { url: "https://youtu.be/dQw4w9WgXcQ", caption: "Live tonight" })).not.toContain(
+        "embed__live-light",
+      );
     });
 
     it("keeps a validated start time from a link or pasted embed code", () => {
@@ -997,8 +1099,13 @@ describe("renderBlock", () => {
     });
 
     it("renders custom HTML only inside an opaque-origin sandboxed frame", () => {
-      const html = block("html", { html: '<p onclick="x()">Hi "there"</p><script>alert(1)</script>', title: "Results" });
-      expect(html).toMatch(/^<div class="html-frame"><iframe class="html-frame__frame" data-html-frame title="Results" sandbox="allow-scripts allow-forms allow-popups" srcdoc="/);
+      const html = block("html", {
+        html: '<p onclick="x()">Hi "there"</p><script>alert(1)</script>',
+        title: "Results",
+      });
+      expect(html).toMatch(
+        /^<div class="html-frame"><iframe class="html-frame__frame" data-html-frame title="Results" sandbox="allow-scripts allow-forms allow-popups" srcdoc="/,
+      );
       expect(html).not.toContain("allow-same-origin");
       expect(html).not.toContain("<script>alert");
       expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
@@ -1007,7 +1114,8 @@ describe("renderBlock", () => {
     });
 
     it("keeps custom HTML popups subject to the frame's sandbox", () => {
-      const payload = '<a href="https://example.test/results" target="_blank">Results</a><script>window.open("https://example.test/results")</script>';
+      const payload =
+        '<a href="https://example.test/results" target="_blank">Results</a><script>window.open("https://example.test/results")</script>';
       const output = new DOMParser().parseFromString(block("html", { html: payload })!, "text/html");
       const frame = output.querySelector("iframe")!;
       expect(frame).not.toBeNull();
@@ -1034,7 +1142,13 @@ describe("renderBlock", () => {
     });
 
     it("keeps the link for non-YouTube, malformed, or look-alike hosts", () => {
-      for (const url of ["https://watch.njpbs.org/video/x", "https://www.youtube.com/watch?v=bad\"id", "https://evil.com/watch?v=dQw4w9WgXcQ", "http://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/@NJPBS/live"]) {
+      for (const url of [
+        "https://watch.njpbs.org/video/x",
+        'https://www.youtube.com/watch?v=bad"id',
+        "https://evil.com/watch?v=dQw4w9WgXcQ",
+        "http://youtu.be/dQw4w9WgXcQ",
+        "https://www.youtube.com/@NJPBS/live",
+      ]) {
         expect(youtubePlayerSrc(url)).toBeNull();
       }
     });
@@ -1059,13 +1173,18 @@ describe("a linked image", () => {
     expect(image({ href: "  ", newTab: true })).toBe(plain);
     expect(image({ href: "javascript:alert(1)" })).toBe(plain);
     // The parser refuses this pair; the renderer still drops a link that reaches it.
-    expect(renderBlock({
-      id: "b1",
-      type: "image",
-      order: 0,
-      visible: true,
-      data: { assetId: "asset-1", alt: "", altDecorative: true, href: "/live/" },
-    }, {})).not.toContain("<a ");
+    expect(
+      renderBlock(
+        {
+          id: "b1",
+          type: "image",
+          order: 0,
+          visible: true,
+          data: { assetId: "asset-1", alt: "", altDecorative: true, href: "/live/" },
+        },
+        {},
+      ),
+    ).not.toContain("<a ");
   });
 });
 
@@ -1074,25 +1193,31 @@ describe("a decorative image", () => {
   // unnamed figure around it.
   it("hides the whole figure when it carries no caption", () => {
     expect(
-      renderBlock({
-        id: "b1",
-        type: "image",
-        order: 0,
-        visible: true,
-        data: { assetId: "asset-1", alt: "", altDecorative: true },
-      }, {}),
+      renderBlock(
+        {
+          id: "b1",
+          type: "image",
+          order: 0,
+          visible: true,
+          data: { assetId: "asset-1", alt: "", altDecorative: true },
+        },
+        {},
+      ),
     ).toBe('<figure aria-hidden="true"><img data-asset-id="asset-1" alt=""></figure>');
   });
 
   // A caption is text the reader is meant to get, so the figure stays exposed.
   it("stays exposed when it carries a caption", () => {
-    const html = renderBlock({
-      id: "b1",
-      type: "image",
-      order: 0,
-      visible: true,
-      data: { assetId: "asset-1", alt: "", altDecorative: true, caption: "Camden, 1974" },
-    }, {});
+    const html = renderBlock(
+      {
+        id: "b1",
+        type: "image",
+        order: 0,
+        visible: true,
+        data: { assetId: "asset-1", alt: "", altDecorative: true, caption: "Camden, 1974" },
+      },
+      {},
+    );
     expect(html).not.toContain("aria-hidden");
     expect(html).toContain("<figcaption>Camden, 1974</figcaption>");
   });
@@ -1101,26 +1226,32 @@ describe("a decorative image", () => {
   // optional and nothing trims it, so the figure would otherwise stay exposed around a
   // figcaption holding nothing a reader can hear.
   it("treats a caption of only whitespace as no caption", () => {
-    const html = renderBlock({
-      id: "b1",
-      type: "image",
-      order: 0,
-      visible: true,
-      data: { assetId: "asset-1", alt: "", altDecorative: true, caption: "   " },
-    }, {});
+    const html = renderBlock(
+      {
+        id: "b1",
+        type: "image",
+        order: 0,
+        visible: true,
+        data: { assetId: "asset-1", alt: "", altDecorative: true, caption: "   " },
+      },
+      {},
+    );
     expect(html).toContain('aria-hidden="true"');
     expect(html).not.toContain("<figcaption>");
   });
 
   it("leaves a described image exposed", () => {
     expect(
-      renderBlock({
-        id: "b1",
-        type: "image",
-        order: 0,
-        visible: true,
-        data: { assetId: "asset-1", alt: "A reporter at a desk" },
-      }, {}),
+      renderBlock(
+        {
+          id: "b1",
+          type: "image",
+          order: 0,
+          visible: true,
+          data: { assetId: "asset-1", alt: "A reporter at a desk" },
+        },
+        {},
+      ),
     ).not.toContain("aria-hidden");
   });
 
@@ -1128,13 +1259,16 @@ describe("a decorative image", () => {
   // caption and stays whole; this is the line between absent and present.
   it("keeps a padded caption as written", () => {
     expect(
-      renderBlock({
-        id: "b1",
-        type: "image",
-        order: 0,
-        visible: true,
-        data: { assetId: "asset-1", alt: "", altDecorative: true, caption: "  Camden, 1974  " },
-      }, {}),
+      renderBlock(
+        {
+          id: "b1",
+          type: "image",
+          order: 0,
+          visible: true,
+          data: { assetId: "asset-1", alt: "", altDecorative: true, caption: "  Camden, 1974  " },
+        },
+        {},
+      ),
     ).toContain("<figcaption>  Camden, 1974  </figcaption>");
   });
 
@@ -1142,13 +1276,16 @@ describe("a decorative image", () => {
   // image must not emit an empty figcaption either.
   it("emits no figcaption for a blank caption on a described image", () => {
     expect(
-      renderBlock({
-        id: "b1",
-        type: "image",
-        order: 0,
-        visible: true,
-        data: { assetId: "asset-1", alt: "A reporter at a desk", caption: " \t " },
-      }, {}),
+      renderBlock(
+        {
+          id: "b1",
+          type: "image",
+          order: 0,
+          visible: true,
+          data: { assetId: "asset-1", alt: "A reporter at a desk", caption: " \t " },
+        },
+        {},
+      ),
     ).not.toContain("<figcaption>");
   });
 });

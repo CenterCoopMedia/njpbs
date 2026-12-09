@@ -39,12 +39,14 @@ describe("public-site chrome settings", () => {
 
   it("reports an absent or unpublished document without a bundle entry", () => {
     expect(projectPublicSiteChromeArtifact(undefined)).toEqual({ status: "missing" });
-    expect(projectPublicSiteChromeArtifact({
-      id: PUBLIC_SITE_CHROME_SETTINGS_ID,
-      schemaVersion: 1,
-      version: 1,
-      values: newsletter,
-    })).toEqual({ status: "unpublished" });
+    expect(
+      projectPublicSiteChromeArtifact({
+        id: PUBLIC_SITE_CHROME_SETTINGS_ID,
+        schemaVersion: 1,
+        version: 1,
+        values: newsletter,
+      }),
+    ).toEqual({ status: "unpublished" });
   });
 
   it("projects only the detached published snapshot", () => {
@@ -60,30 +62,37 @@ describe("public-site chrome settings", () => {
 
   it("falls back with the exact version for unsafe or page-relative links", () => {
     for (const newsletterHref of ["javascript:alert(1)", "newsletter", "//evil.example/"]) {
-      expect(projectPublicSiteChromeArtifact(document({
-        values: { ...newsletter, newsletterHref },
-      }))).toMatchObject({ status: "invalid", sourceVersion: 3 });
-      expect(resolvePublicSiteChromeNewsletter({ ...newsletter, newsletterHref }))
-        .toEqual(defaultNewsletter);
+      expect(
+        projectPublicSiteChromeArtifact(
+          document({
+            values: { ...newsletter, newsletterHref },
+          }),
+        ),
+      ).toMatchObject({ status: "invalid", sourceVersion: 3 });
+      expect(resolvePublicSiteChromeNewsletter({ ...newsletter, newsletterHref })).toEqual(defaultNewsletter);
     }
   });
 
   it("resolves a valid saved action and limits new tabs to web addresses", () => {
-    expect(resolvePublicSiteChromeNewsletter({
-      ...newsletter,
-      newsletterEnabled: false,
-      newsletterHref: "https://example.org/newsletter",
-      newsletterOpensInNewTab: true,
-    })).toEqual({
+    expect(
+      resolvePublicSiteChromeNewsletter({
+        ...newsletter,
+        newsletterEnabled: false,
+        newsletterHref: "https://example.org/newsletter",
+        newsletterOpensInNewTab: true,
+      }),
+    ).toEqual({
       enabled: false,
       label: "Newsletter",
       href: "https://example.org/newsletter",
       opensInNewTab: true,
     });
-    expect(resolvePublicSiteChromeNewsletter({
-      ...newsletter,
-      newsletterHref: "mailto:news@example.org",
-      newsletterOpensInNewTab: true,
-    }).opensInNewTab).toBe(false);
+    expect(
+      resolvePublicSiteChromeNewsletter({
+        ...newsletter,
+        newsletterHref: "mailto:news@example.org",
+        newsletterOpensInNewTab: true,
+      }).opensInNewTab,
+    ).toBe(false);
   });
 });

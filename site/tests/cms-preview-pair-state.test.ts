@@ -15,5 +15,7 @@ it("creates each pair's private state directory before jobs use it and preserves
     await symlink(first, path.join(root, "preview-link"));
     await expect(preparePreviewPairStateDirectory(root, "preview-link")).rejects.toThrow("owner-only");
     await expect(preparePreviewPairStateDirectory(root, "../source")).rejects.toThrow("Invalid");
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

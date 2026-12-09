@@ -3,14 +3,8 @@
 // way the browser runs it against the real ones. Keeping the test on the emitted
 // string (not a separate copy of the logic) means it fails if the snippet drifts.
 import { describe, expect, it } from "vitest";
-import {
-  EARLY_CONSOLE_CAPTURE_SNIPPET,
-} from "../src/lib/console-capture-early";
-import {
-  EARLY_CAPTURE_GLOBAL_KEY,
-  MAX_ENTRIES,
-  MAX_MESSAGE_LENGTH,
-} from "../src/lib/console-capture";
+import { EARLY_CONSOLE_CAPTURE_SNIPPET } from "../src/lib/console-capture-early";
+import { EARLY_CAPTURE_GLOBAL_KEY, MAX_ENTRIES, MAX_MESSAGE_LENGTH } from "../src/lib/console-capture";
 
 interface Slot {
   buffer: { level: string; message: string; timestamp: string }[];

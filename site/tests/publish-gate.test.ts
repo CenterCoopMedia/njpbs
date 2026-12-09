@@ -24,19 +24,29 @@ describe("isPublishable", () => {
   });
 
   it("keeps the prior snapshot public while a visible working revision is approved", () => {
-    expect(isPublishable({
-      ...base({ status: "approved", publishAt: FUTURE }),
-      publiclyVisible: true,
-      published: { publishedAt: PAST },
-    }, NOW)).toBe(true);
+    expect(
+      isPublishable(
+        {
+          ...base({ status: "approved", publishAt: FUTURE }),
+          publiclyVisible: true,
+          published: { publishedAt: PAST },
+        },
+        NOW,
+      ),
+    ).toBe(true);
   });
 
   it("fails closed when a visible working revision has a non-string snapshot time", () => {
-    expect(isPublishable({
-      ...base({ status: "draft" }),
-      publiclyVisible: true,
-      published: { publishedAt: 42 },
-    }, NOW)).toBe(false);
+    expect(
+      isPublishable(
+        {
+          ...base({ status: "draft" }),
+          publiclyVisible: true,
+          published: { publishedAt: 42 },
+        },
+        NOW,
+      ),
+    ).toBe(false);
   });
 
   it.each<ContentStatus>(["draft", "scheduled", "archived"])(

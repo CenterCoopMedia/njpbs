@@ -33,9 +33,7 @@ function identity(
   return { authorId, displayName, active: true, slug: null, ...overrides };
 }
 
-function directory(
-  ...people: AuthorIdentitySummary[]
-): (authorId: string) => AuthorIdentitySummary | null {
+function directory(...people: AuthorIdentitySummary[]): (authorId: string) => AuthorIdentitySummary | null {
   const byId = new Map(people.map((person) => [person.authorId, person]));
   return (authorId) => byId.get(authorId) ?? null;
 }
@@ -70,9 +68,7 @@ describe("normalizeStoryCredits", () => {
   });
 
   it("refuses a credit whose author id is not a minted id", () => {
-    const result = normalizeStoryCredits([
-      { kind: "registered", authorId: "uid-from-firebase-auth" },
-    ]);
+    const result = normalizeStoryCredits([{ kind: "registered", authorId: "uid-from-firebase-auth" }]);
     expect(result.ok).toBe(false);
     expect(result.errors).toHaveLength(1);
   });
@@ -135,9 +131,7 @@ describe("normalizeCustomCreditName", () => {
   });
 
   it("bounds the stored length", () => {
-    expect(normalizeCustomCreditName("x".repeat(400))).toHaveLength(
-      STORY_CREDIT_NAME_MAX,
-    );
+    expect(normalizeCustomCreditName("x".repeat(400))).toHaveLength(STORY_CREDIT_NAME_MAX);
   });
 
   it("never treats text as an identity", () => {
@@ -150,9 +144,7 @@ describe("normalizeCustomCreditName", () => {
 
 describe("legacy conversion", () => {
   it("converts one free-text author into exactly one custom credit", () => {
-    expect(creditsFromLegacyAuthor("Ada Reporter")).toEqual([
-      { kind: "custom", name: "Ada Reporter" },
-    ]);
+    expect(creditsFromLegacyAuthor("Ada Reporter")).toEqual([{ kind: "custom", name: "Ada Reporter" }]);
   });
 
   it("never guesses a registered identity from matching text", () => {
@@ -166,9 +158,7 @@ describe("legacy conversion", () => {
   });
 
   it("reads a legacy record through resolveStoryCredits", () => {
-    expect(resolveStoryCredits({ author: "Ada Reporter" })).toEqual([
-      { kind: "custom", name: "Ada Reporter" },
-    ]);
+    expect(resolveStoryCredits({ author: "Ada Reporter" })).toEqual([{ kind: "custom", name: "Ada Reporter" }]);
   });
 
   it("prefers stored credits over a stale legacy author", () => {
@@ -187,9 +177,7 @@ describe("legacy conversion", () => {
 
 describe("defaultStoryCredits", () => {
   it("credits the signed-in author when their identity is active", () => {
-    expect(defaultStoryCredits(identity(ADA, "Ada Reporter"))).toEqual([
-      { kind: "registered", authorId: ADA },
-    ]);
+    expect(defaultStoryCredits(identity(ADA, "Ada Reporter"))).toEqual([{ kind: "registered", authorId: ADA }]);
   });
 
   it("defaults to no byline for an account with no linked identity", () => {
@@ -197,9 +185,7 @@ describe("defaultStoryCredits", () => {
   });
 
   it("defaults to no byline for a deactivated identity", () => {
-    expect(
-      defaultStoryCredits(identity(ADA, "Ada Reporter", { active: false })),
-    ).toEqual([]);
+    expect(defaultStoryCredits(identity(ADA, "Ada Reporter", { active: false }))).toEqual([]);
   });
 });
 
@@ -286,9 +272,7 @@ describe("freezeStoryCredits", () => {
       [{ kind: "registered", authorId: ADA, displayName: "Ada Reporter" }],
       directory(),
     );
-    expect(frozen).toEqual([
-      { kind: "registered", authorId: ADA, displayName: "Ada Reporter" },
-    ]);
+    expect(frozen).toEqual([{ kind: "registered", authorId: ADA, displayName: "Ada Reporter" }]);
   });
 
   it("drops a credit that has no readable name rather than publishing an id", () => {
@@ -310,10 +294,7 @@ describe("freezeStoryCredits", () => {
       ],
       directory(identity(BEN, "Ben Producer", { slug: "ben-producer" })),
     );
-    expect(frozen.map(storyCreditKey)).toEqual([
-      "custom:NJ PBS staff",
-      `registered:${BEN}`,
-    ]);
+    expect(frozen.map(storyCreditKey)).toEqual(["custom:NJ PBS staff", `registered:${BEN}`]);
   });
 
   it("keeps a published byline stable after a later rename", () => {
@@ -323,9 +304,7 @@ describe("freezeStoryCredits", () => {
       [{ kind: "registered", authorId: ADA }],
       directory(identity(ADA, "Ada Reporter", { slug: "ada-reporter" })),
     );
-    const afterRename = directory(
-      identity(ADA, "Ada Newname", { slug: "ada-newname" }),
-    );
+    const afterRename = directory(identity(ADA, "Ada Newname", { slug: "ada-newname" }));
     expect(afterRename(ADA)?.displayName).toBe("Ada Newname");
     expect(storyCreditNames(published)).toEqual(["Ada Reporter"]);
   });
@@ -341,11 +320,7 @@ describe("reading a byline", () => {
       ],
       directory(identity(ADA, "Ada Reporter"), identity(CAM, "Cam Editor")),
     );
-    expect(storyCreditNames(credits)).toEqual([
-      "Ada Reporter",
-      "NJ PBS staff",
-      "Cam Editor",
-    ]);
+    expect(storyCreditNames(credits)).toEqual(["Ada Reporter", "NJ PBS staff", "Cam Editor"]);
   });
 
   it("joins one, two, and three credits in AP style", () => {

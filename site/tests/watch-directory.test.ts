@@ -21,10 +21,11 @@ describe("watch directory inventory", () => {
       "free-streaming",
       "svod",
     ]);
-    expect(Object.fromEntries(watchDeliveryTypes.map(({ id }) => [
-      id,
-      watchOptions.filter((option) => option.delivery === id).length,
-    ]))).toEqual({
+    expect(
+      Object.fromEntries(
+        watchDeliveryTypes.map(({ id }) => [id, watchOptions.filter((option) => option.delivery === id).length]),
+      ),
+    ).toEqual({
       ota: 7,
       cable: 8,
       "fiber-iptv": 3,
@@ -45,8 +46,9 @@ describe("watch directory inventory", () => {
       expect(option.verification.checkedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       if (option.url) expect(new URL(option.url).protocol).toBe("https:");
     }
-    expect(watchOptions.find(({ id }) => id === "streaming-njpbs-live")?.verification.sourceUrl)
-      .toBe("https://njpbs.org/live/");
+    expect(watchOptions.find(({ id }) => id === "streaming-njpbs-live")?.verification.sourceUrl).toBe(
+      "https://njpbs.org/live/",
+    );
   });
 });
 
@@ -56,63 +58,70 @@ describe("watch directory filtering", () => {
 
     expect(filterWatchOptions(watchOptions, { ...state, query: "Comcast" })).toHaveLength(2);
     expect(filterWatchOptions(watchOptions, { ...state, query: "Westchester" })).toHaveLength(2);
-    expect(filterWatchOptions(watchOptions, { ...state, query: "8113" }).map(({ id }) => id))
-      .toEqual(["satellite-dish-new-york"]);
-    expect(filterWatchOptions(watchOptions, { ...state, query: "direct broadcast satellite" }))
-      .toHaveLength(4);
-    expect(filterWatchOptions(watchOptions, { ...state, query: "Verizon New Jersey" }).map(({ id }) => id))
-      .toEqual(["iptv-verizon-new-jersey"]);
+    expect(filterWatchOptions(watchOptions, { ...state, query: "8113" }).map(({ id }) => id)).toEqual([
+      "satellite-dish-new-york",
+    ]);
+    expect(filterWatchOptions(watchOptions, { ...state, query: "direct broadcast satellite" })).toHaveLength(4);
+    expect(filterWatchOptions(watchOptions, { ...state, query: "Verizon New Jersey" }).map(({ id }) => id)).toEqual([
+      "iptv-verizon-new-jersey",
+    ]);
     expect(filterWatchOptions(watchOptions, { ...state, query: "Xfinity 23" })).toHaveLength(2);
-    expect(filterWatchOptions(watchOptions, { ...state, query: "Sparta" }).map(({ provider }) => provider))
-      .toEqual(["Optimum"]);
-    expect(filterWatchOptions(watchOptions, { ...state, query: "Frontier WNJN" })
-      .map(({ area, channel }) => ({ area, channel })))
-      .toEqual([{ area: "Southern New York (Monroe)", channel: "50" }]);
+    expect(filterWatchOptions(watchOptions, { ...state, query: "Sparta" }).map(({ provider }) => provider)).toEqual([
+      "Optimum",
+    ]);
+    expect(
+      filterWatchOptions(watchOptions, { ...state, query: "Frontier WNJN" }).map(({ area, channel }) => ({
+        area,
+        channel,
+      })),
+    ).toEqual([{ area: "Southern New York (Monroe)", channel: "50" }]);
   });
 
   it("combines delivery, provider, area, and search filters", () => {
-    expect(filterWatchOptions(watchOptions, {
-      query: "HD",
-      delivery: "fiber-iptv",
-      provider: "Verizon Fios",
-      area: "New Jersey",
-    }).map(({ id }) => id)).toEqual(["iptv-verizon-new-jersey"]);
+    expect(
+      filterWatchOptions(watchOptions, {
+        query: "HD",
+        delivery: "fiber-iptv",
+        provider: "Verizon Fios",
+        area: "New Jersey",
+      }).map(({ id }) => id),
+    ).toEqual(["iptv-verizon-new-jersey"]);
   });
 
   it("returns sorted unique values for select controls", () => {
     expect(uniqueWatchValues(watchOptions, "provider")).toContain("NJ PBS Passport");
     expect(uniqueWatchValues(watchOptions, "area")).toContain("Brass Castle");
-    expect(uniqueWatchValues(watchOptions, "provider"))
-      .toEqual([...uniqueWatchValues(watchOptions, "provider")].sort((a, b) =>
-        a.localeCompare(b, "en-US", { numeric: true, sensitivity: "base" })
-      ));
+    expect(uniqueWatchValues(watchOptions, "provider")).toEqual(
+      [...uniqueWatchValues(watchOptions, "provider")].sort((a, b) =>
+        a.localeCompare(b, "en-US", { numeric: true, sensitivity: "base" }),
+      ),
+    );
   });
 });
 
 describe("watch directory sorting and URL state", () => {
   it("sorts channel labels numerically in either direction", () => {
-    const sample = watchOptions.filter(({ id }) => [
-      "ota-camden-wnjs",
-      "ota-trenton-wnjt",
-      "cable-optimum-new-jersey",
-    ].includes(id));
+    const sample = watchOptions.filter(({ id }) =>
+      ["ota-camden-wnjs", "ota-trenton-wnjt", "cable-optimum-new-jersey"].includes(id),
+    );
 
-    expect(sortWatchOptions(sample, "channel", "asc").map(({ channel }) => channel))
-      .toEqual(["8", "23", "52"]);
-    expect(sortWatchOptions(sample, "channel", "desc").map(({ channel }) => channel))
-      .toEqual(["52", "23", "8"]);
+    expect(sortWatchOptions(sample, "channel", "asc").map(({ channel }) => channel)).toEqual(["8", "23", "52"]);
+    expect(sortWatchOptions(sample, "channel", "desc").map(({ channel }) => channel)).toEqual(["52", "23", "8"]);
   });
 
   it("round-trips supported state while preserving unrelated query parameters", () => {
-    const params = serializeWatchDirectoryState({
-      query: "Verizon",
-      delivery: "fiber-iptv",
-      provider: "Verizon Fios",
-      area: "New Jersey",
-      sort: "channel",
-      direction: "desc",
-      selectedId: "iptv-verizon-new-jersey",
-    }, new URLSearchParams("campaign=fall"));
+    const params = serializeWatchDirectoryState(
+      {
+        query: "Verizon",
+        delivery: "fiber-iptv",
+        provider: "Verizon Fios",
+        area: "New Jersey",
+        sort: "channel",
+        direction: "desc",
+        selectedId: "iptv-verizon-new-jersey",
+      },
+      new URLSearchParams("campaign=fall"),
+    );
 
     expect(params.get("campaign")).toBe("fall");
     expect(parseWatchDirectoryState(params, watchOptions)).toEqual({
@@ -127,9 +136,11 @@ describe("watch directory sorting and URL state", () => {
   });
 
   it("fails closed to defaults for unknown filter values", () => {
-    expect(parseWatchDirectoryState(
-      "watch_delivery=unknown&watch_provider=Missing&watch_sort=rank&watch_dir=sideways&watch_item=nope",
-      watchOptions,
-    )).toEqual(defaultWatchDirectoryState);
+    expect(
+      parseWatchDirectoryState(
+        "watch_delivery=unknown&watch_provider=Missing&watch_sort=rank&watch_dir=sideways&watch_item=nope",
+        watchOptions,
+      ),
+    ).toEqual(defaultWatchDirectoryState);
   });
 });

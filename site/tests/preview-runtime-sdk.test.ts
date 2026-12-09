@@ -10,16 +10,23 @@ import { buildPreviewRuntime } from "../scripts/build-preview-runtime.mjs";
 import { copyImportClosure } from "../../tests/helpers/isolated-checkout.mjs";
 
 const directories: string[] = [];
-afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+});
 
 it("loads one Functions Firestore SDK in the actual compiled preview runtime without starting an app", async () => {
   const repository = fileURLToPath(new URL("../..", import.meta.url));
   const root = await mkdtemp(path.join(tmpdir(), "preview-runtime-sdk-"));
   directories.push(root);
   // The compiled runtime uses createRequire for the bootstrap and Functions.
-  await copyImportClosure(repository, root, ["site/scripts/cms-preview-cloud-runtime.ts", "scripts/bootstrap-public-deployment.cjs"], {
-    assets: ["package.json", "site/package.json", "functions/package.json"],
-  });
+  await copyImportClosure(
+    repository,
+    root,
+    ["site/scripts/cms-preview-cloud-runtime.ts", "scripts/bootstrap-public-deployment.cjs"],
+    {
+      assets: ["package.json", "site/package.json", "functions/package.json"],
+    },
+  );
   await cp(path.join(repository, "functions/lib"), path.join(root, "functions/lib"), { recursive: true });
   // Site CI installs only site dependencies. Give Functions its own real SDK
   // copy while sharing its transitive packages from that declared install.
@@ -30,11 +37,22 @@ it("loads one Functions Firestore SDK in the actual compiled preview runtime wit
   await mkdir(functionsDependencies);
   for (const entry of await readdir(siteDependencies, { withFileTypes: true })) {
     if (entry.name === "firebase-admin") continue;
-    await symlink(path.join(siteDependencies, entry.name), path.join(functionsDependencies, entry.name), entry.isDirectory() ? "dir" : "file");
+    await symlink(
+      path.join(siteDependencies, entry.name),
+      path.join(functionsDependencies, entry.name),
+      entry.isDirectory() ? "dir" : "file",
+    );
   }
-  await cp(path.join(siteDependencies, "firebase-admin"), path.join(functionsDependencies, "firebase-admin"), { recursive: true });
+  await cp(path.join(siteDependencies, "firebase-admin"), path.join(functionsDependencies, "firebase-admin"), {
+    recursive: true,
+  });
   await buildPreviewRuntime(root);
-  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "--eval", `
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
     import { createRequire } from "node:module";
     const require = createRequire(new URL("./functions/package.json", "file://" + process.cwd() + "/"));
     globalThis.fetch = () => { throw Error("Import must not make network requests"); };
@@ -42,7 +60,10 @@ it("loads one Functions Firestore SDK in the actual compiled preview runtime wit
     const loaded = Object.keys(require.cache).filter(file => file.replaceAll("\\\\", "/").endsWith("/firebase-admin/lib/firestore/index.js"));
     console.log(JSON.stringify({ entry: typeof runtime.serveCmsPreviewCloud, loaded,
       expected: require.resolve("firebase-admin/firestore"), apps: require("firebase-admin/app").getApps().length }));
-  `], { cwd: root, env: { PATH: "/usr/bin:/bin" }, timeout: 10_000 });
+  `,
+    ],
+    { cwd: root, env: { PATH: "/usr/bin:/bin" }, timeout: 10_000 },
+  );
   const result = JSON.parse(stdout);
   expect(result.entry).toBe("function");
   expect(result.loaded).toEqual([result.expected]);

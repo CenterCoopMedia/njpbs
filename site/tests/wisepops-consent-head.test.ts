@@ -1,10 +1,7 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  WISEPOPS_CONSENT_SNIPPET,
-  WISEPOPS_SCRIPT_URL,
-} from "../src/lib/analytics-consent-head";
+import { WISEPOPS_CONSENT_SNIPPET, WISEPOPS_SCRIPT_URL } from "../src/lib/analytics-consent-head";
 import { ANALYTICS_CONSENT_DENIED, ANALYTICS_CONSENT_GRANTED } from "../src/lib/analytics-consent";
 
 type ScriptRecord = {
@@ -29,7 +26,9 @@ function execute(cookie: string | Error = "", globalPrivacyControl = false) {
       if (cookie instanceof Error) throw cookie;
       return cookie;
     },
-    set cookie(value: string) { writeCookie(value); },
+    set cookie(value: string) {
+      writeCookie(value);
+    },
     currentScript: { nonce: "test-nonce" },
     createElement: () => {
       const script: ScriptRecord = {
@@ -91,7 +90,8 @@ describe("Wisepops consent bootstrap", () => {
     const { inserted, windowRef } = execute(consentCookie(ANALYTICS_CONSENT_GRANTED));
     expect(inserted).toHaveLength(1);
     expect(commands(windowRef)).toEqual([
-      ["options", { defaultConsent: "denied" }], ["consent", "granted"],
+      ["options", { defaultConsent: "denied" }],
+      ["consent", "granted"],
     ]);
   });
 
@@ -121,7 +121,8 @@ describe("Wisepops consent bootstrap", () => {
     (windowRef.njpbsLoadWisepops as () => void)();
     expect(inserted).toHaveLength(1);
     expect(commands(windowRef)).toEqual([
-      ["options", { defaultConsent: "denied" }], ["consent", "granted"],
+      ["options", { defaultConsent: "denied" }],
+      ["consent", "granted"],
     ]);
     (windowRef.njpbsStopWisepops as () => void)();
     expect(reload).toHaveBeenCalledOnce();

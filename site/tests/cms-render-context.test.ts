@@ -2,8 +2,14 @@ import { buildSync } from "esbuild";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
-const code = buildSync({ entryPoints: ["src/lib/cms-render-context.ts"], bundle: true,
-  write: false, platform: "browser", format: "iife", globalName: "renderContext" }).outputFiles[0].text;
+const code = buildSync({
+  entryPoints: ["src/lib/cms-render-context.ts"],
+  bundle: true,
+  write: false,
+  platform: "browser",
+  format: "iife",
+  globalName: "renderContext",
+}).outputFiles[0].text;
 
 function evaluate(kind?: string, mode?: string) {
   const globals = mode === undefined ? {} : { process: { env: { CMS_CONTENT_MODE: mode } } };
@@ -13,8 +19,8 @@ function evaluate(kind?: string, mode?: string) {
 
 describe("render context without Node globals", () => {
   it("uses exact projected Page cards, including an empty projection, without stale baked cards", () => {
-    const execute = (context: unknown, collected: unknown[]) => runInNewContext(
-      `${code}; renderContext.renderRecordCards(context, collected)`, { context, collected });
+    const execute = (context: unknown, collected: unknown[]) =>
+      runInNewContext(`${code}; renderContext.renderRecordCards(context, collected)`, { context, collected });
     const current = [{ id: "program", title: "Current published title" }];
     const baked = [{ id: "program", title: "Earlier baked title" }];
     expect(execute({ content: { kind: "private-preview", recordCards: current } }, baked)).toBe(current);

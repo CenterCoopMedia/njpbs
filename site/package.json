@@ -8,6 +8,8 @@
     "format:templates:check": "prettier --plugin prettier-plugin-astro --parser astro --check \"{src,tests/fixtures}/**/*.astro\"",
     "format:code": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --write \"{src,scripts,share-intake,worker*}/**/*.{ts,mts,js,mjs,cjs,css}\" \"*.{ts,mts,js,mjs,cjs}\"",
     "format:code:check": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --check \"{src,scripts,share-intake,worker*}/**/*.{ts,mts,js,mjs,cjs,css}\" \"*.{ts,mts,js,mjs,cjs}\"",
+    "format:tests": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --write \"{tests,tests-e2e,render-tests}/**/*.{ts,mts,js,mjs,cjs,css}\"",
+    "format:tests:check": "prettier --ignore-path ../.gitignore --ignore-path .prettierignore --check \"{tests,tests-e2e,render-tests}/**/*.{ts,mts,js,mjs,cjs,css}\"",
     "dev": "astro dev",
     "build": "tsx scripts/build-with-production-sync.mjs",
     "preview": "astro preview",

@@ -1,10 +1,4 @@
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -49,15 +43,18 @@ function reservation(millis = CUTOFF_MILLIS) {
 function pages() {
   return PUBLIC_PAGES.map((definition, index) => {
     const sourceVersion = index + 1;
-    const blocks = definition.id === "home"
-      ? [{
-          id: "hero-image",
-          type: "image",
-          order: 0,
-          visible: true,
-          data: { assetId: "launch-home", alt: "NJ PBS" },
-        }]
-      : [];
+    const blocks =
+      definition.id === "home"
+        ? [
+            {
+              id: "hero-image",
+              type: "image",
+              order: 0,
+              visible: true,
+              data: { assetId: "launch-home", alt: "NJ PBS" },
+            },
+          ]
+        : [];
     return {
       documentId: definition.id,
       sourceVersion,
@@ -89,17 +86,12 @@ function mutableReceipt() {
   return structuredClone(receipt()) as unknown as Record<string, unknown>;
 }
 
-function family(
-  value: Record<string, unknown>,
-  collection: "cmsPages" | "cmsPosts" | "cmsSettings",
-) {
-  return (value.families as Array<Record<string, unknown>>)
-    .find((candidate) => candidate.collection === collection)!;
+function family(value: Record<string, unknown>, collection: "cmsPages" | "cmsPosts" | "cmsSettings") {
+  return (value.families as Array<Record<string, unknown>>).find((candidate) => candidate.collection === collection)!;
 }
 
 function owner(value: Record<string, unknown>, documentId: string) {
-  return (value.owners as Array<Record<string, unknown>>)
-    .find((candidate) => candidate.documentId === documentId)!;
+  return (value.owners as Array<Record<string, unknown>>).find((candidate) => candidate.documentId === documentId)!;
 }
 
 async function temporaryDirectory() {
@@ -108,10 +100,7 @@ async function temporaryDirectory() {
   return directory;
 }
 
-async function emitBuiltPaths(
-  distDirectory: string,
-  value: PublicArtifactInventoryReceipt,
-) {
+async function emitBuiltPaths(distDirectory: string, value: PublicArtifactInventoryReceipt) {
   for (const page of PUBLIC_PAGES) {
     for (const route of [page.path, ...("aliases" in page ? page.aliases : [])]) {
       const target = path.join(distDirectory, route.slice(1), "index.html");
@@ -123,9 +112,7 @@ async function emitBuiltPaths(
     for (const artifact of familyEntry.artifacts) {
       for (const route of [artifact.canonicalPath, ...artifact.aliases]) {
         if (route === null) continue;
-        const relative = route === "/"
-          ? "index.html"
-          : `${route.slice(1)}index.html`;
+        const relative = route === "/" ? "index.html" : `${route.slice(1)}index.html`;
         const target = path.join(distDirectory, relative);
         await mkdir(path.dirname(target), { recursive: true });
         await writeFile(target, "<!doctype html>\n", "utf8");
@@ -140,8 +127,7 @@ async function emitBuiltPaths(
 }
 
 afterEach(async () => {
-  await Promise.all(temporaryDirectories.splice(0).map((directory) =>
-    rm(directory, { recursive: true, force: true })));
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe("the routed families are stated, not assumed", () => {
@@ -189,37 +175,39 @@ describe("public artifact inventory receipt", () => {
       posts: [],
       programs: [],
       authors: [],
-      settings: [{
-        documentId: "public-homepage-banner",
-        sourceVersion: 9,
-        publishedSnapshot: {
-          schemaVersion: 1,
-          values: { enabled: true, message: "A public update" },
+      settings: [
+        {
+          documentId: "public-homepage-banner",
           sourceVersion: 9,
-          publishedAt: "2026-08-31T14:00:00.000Z",
+          publishedSnapshot: {
+            schemaVersion: 1,
+            values: { enabled: true, message: "A public update" },
+            sourceVersion: 9,
+            publishedAt: "2026-08-31T14:00:00.000Z",
+          },
         },
-      }],
+      ],
     });
 
-    expect(value.families.find(({ collection }) => collection === "cmsSettings"))
-      .toEqual({
-        collection: "cmsSettings",
-        complete: true,
-        artifacts: [{
+    expect(value.families.find(({ collection }) => collection === "cmsSettings")).toEqual({
+      collection: "cmsSettings",
+      complete: true,
+      artifacts: [
+        {
           documentId: "public-homepage-banner",
           sourceVersion: 9,
           canonicalPath: "/",
           aliases: [],
-        }],
-      });
-    expect(value.owners.find(({ collection }) => collection === "cmsSettings"))
-      .toEqual({
-        collection: "cmsSettings",
-        documentId: "public-homepage-banner",
-        sourceVersion: 9,
-        assetIds: [],
-        occurrenceCount: 0,
-      });
+        },
+      ],
+    });
+    expect(value.owners.find(({ collection }) => collection === "cmsSettings")).toEqual({
+      collection: "cmsSettings",
+      documentId: "public-homepage-banner",
+      sourceVersion: 9,
+      assetIds: [],
+      occurrenceCount: 0,
+    });
     expect(assertPublicArtifactInventoryReceipt(value, reservation())).toEqual(value);
   });
 
@@ -233,8 +221,9 @@ describe("public artifact inventory receipt", () => {
       settings: [],
       settingsFallbacks: [{ documentId: "site-navigation", sourceVersion: 3 }],
     });
-    expect(value.families.find(({ collection }) => collection === "cmsSettings")?.artifacts)
-      .toEqual([{ documentId: "site-navigation", sourceVersion: 3, canonicalPath: "/", aliases: [] }]);
+    expect(value.families.find(({ collection }) => collection === "cmsSettings")?.artifacts).toEqual([
+      { documentId: "site-navigation", sourceVersion: 3, canonicalPath: "/", aliases: [] },
+    ]);
     expect(value.settingsFallbacks).toEqual([{ documentId: "site-navigation", sourceVersion: 3 }]);
     expect(assertPublicArtifactInventoryReceipt(value, reservation())).toEqual(value);
 
@@ -244,10 +233,7 @@ describe("public artifact inventory receipt", () => {
       [{ documentId: "public-homepage-banner", sourceVersion: 3 }],
       [{ documentId: "site-navigation", sourceVersion: 3, reason: "invalid" }],
     ]) {
-      expect(() => assertPublicArtifactInventoryReceipt(
-        { ...value, settingsFallbacks },
-        reservation(),
-      )).toThrow();
+      expect(() => assertPublicArtifactInventoryReceipt({ ...value, settingsFallbacks }, reservation())).toThrow();
     }
     // A receipt without the optional field keeps its exact prior shape.
     const plain = createPublicArtifactInventoryReceipt({
@@ -302,35 +288,40 @@ describe("public artifact inventory receipt", () => {
       settings: [],
     });
 
-    expect(value.families.find(({ collection }) => collection === "cmsPosts")?.artifacts)
-      .toMatchObject([
-        { documentId: "post-one", canonicalPath: "/posts/current-post/" },
-        { documentId: "program-one", canonicalPath: "/programs/current-show/" },
-      ]);
-    expect(() => createPublicArtifactInventoryReceipt({
-      reservation: reservation(),
-      pages: [],
-      posts: [{ ...post, sourceVersion: 7 }],
-      programs: [program],
-      authors: [author],
-      settings: [],
-    })).toThrow(/invalid/i);
-    expect(() => createPublicArtifactInventoryReceipt({
-      reservation: reservation(),
-      pages: [],
-      posts: [post],
-      programs: [program],
-      authors: [{ ...author, sourceVersion: 7 }],
-      settings: [],
-    })).toThrow(/invalid/i);
-    expect(() => createPublicArtifactInventoryReceipt({
-      reservation: reservation(),
-      pages: [],
-      posts: [{ ...post, canonicalPath: "/programs/current-post/" }],
-      programs: [program],
-      authors: [author],
-      settings: [],
-    })).toThrow(/invalid/i);
+    expect(value.families.find(({ collection }) => collection === "cmsPosts")?.artifacts).toMatchObject([
+      { documentId: "post-one", canonicalPath: "/posts/current-post/" },
+      { documentId: "program-one", canonicalPath: "/programs/current-show/" },
+    ]);
+    expect(() =>
+      createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [{ ...post, sourceVersion: 7 }],
+        programs: [program],
+        authors: [author],
+        settings: [],
+      }),
+    ).toThrow(/invalid/i);
+    expect(() =>
+      createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [post],
+        programs: [program],
+        authors: [{ ...author, sourceVersion: 7 }],
+        settings: [],
+      }),
+    ).toThrow(/invalid/i);
+    expect(() =>
+      createPublicArtifactInventoryReceipt({
+        reservation: reservation(),
+        pages: [],
+        posts: [{ ...post, canonicalPath: "/programs/current-post/" }],
+        programs: [program],
+        authors: [author],
+        settings: [],
+      }),
+    ).toThrow(/invalid/i);
   });
 
   it("binds all canonical page artifacts and media owners to one reservation", () => {
@@ -351,36 +342,38 @@ describe("public artifact inventory receipt", () => {
       },
       ownerCount: PUBLIC_PAGES.length,
     });
-    expect(value.families.map(({ collection, complete, artifacts }) => ({
-      collection,
-      complete,
-      count: artifacts.length,
-    }))).toEqual([
+    expect(
+      value.families.map(({ collection, complete, artifacts }) => ({
+        collection,
+        complete,
+        count: artifacts.length,
+      })),
+    ).toEqual([
       { collection: "cmsPages", complete: true, count: 19 },
       { collection: "cmsPosts", complete: true, count: 0 },
       { collection: "cmsSettings", complete: true, count: 0 },
       { collection: "cmsAuthorProfilesPublic", complete: true, count: 0 },
     ]);
-    expect(pageFamily.artifacts.map(({ documentId }) => documentId))
-      .toEqual([...PUBLIC_PAGES.map(({ id }) => id)].sort());
-    expect(pageFamily.artifacts.find(({ documentId }) => documentId === "give"))
-      .toMatchObject({
-        canonicalPath: "/give/",
-        aliases: ["/donate/"],
-      });
+    expect(pageFamily.artifacts.map(({ documentId }) => documentId)).toEqual(
+      [...PUBLIC_PAGES.map(({ id }) => id)].sort(),
+    );
+    expect(pageFamily.artifacts.find(({ documentId }) => documentId === "give")).toMatchObject({
+      canonicalPath: "/give/",
+      aliases: ["/donate/"],
+    });
     expect(value.owners).toHaveLength(19);
-    expect(value.owners.find(({ documentId }) => documentId === "home"))
-      .toMatchObject({
-        collection: "cmsPages",
-        sourceVersion: 1,
-        assetIds: ["launch-home"],
-        occurrenceCount: 1,
-      });
-    expect(value.owners.find(({ documentId }) => documentId === "watch"))
-      .toMatchObject({ assetIds: [], occurrenceCount: 0 });
+    expect(value.owners.find(({ documentId }) => documentId === "home")).toMatchObject({
+      collection: "cmsPages",
+      sourceVersion: 1,
+      assetIds: ["launch-home"],
+      occurrenceCount: 1,
+    });
+    expect(value.owners.find(({ documentId }) => documentId === "watch")).toMatchObject({
+      assetIds: [],
+      occurrenceCount: 0,
+    });
     expect(value.mediaManifestDigest).toMatch(/^[a-f0-9]{64}$/);
-    expect(assertPublicArtifactInventoryReceipt(value, reservation()))
-      .toEqual(value);
+    expect(assertPublicArtifactInventoryReceipt(value, reservation())).toEqual(value);
   });
 
   it("accepts a complete read with only the CMS pages admitted at the cutoff", () => {
@@ -394,9 +387,7 @@ describe("public artifact inventory receipt", () => {
       settings: [],
     });
 
-    expect(value.families[0].artifacts).toEqual([
-      expect.objectContaining({ documentId: "watch" }),
-    ]);
+    expect(value.families[0].artifacts).toEqual([expect.objectContaining({ documentId: "watch" })]);
     expect(value.owners).toEqual([
       expect.objectContaining({
         collection: "cmsPages",
@@ -407,97 +398,130 @@ describe("public artifact inventory receipt", () => {
   });
 
   it.each([
-    ["top-level", (value: Record<string, unknown>) => {
-      value.futureField = true;
-    }],
-    ["family", (value: Record<string, unknown>) => {
-      family(value, "cmsPages").futureField = true;
-    }],
-    ["artifact", (value: Record<string, unknown>) => {
-      const artifacts = family(value, "cmsPages").artifacts as Array<Record<string, unknown>>;
-      artifacts[0].futureField = true;
-    }],
-    ["owner", (value: Record<string, unknown>) => {
-      owner(value, "home").futureField = true;
-    }],
+    [
+      "top-level",
+      (value: Record<string, unknown>) => {
+        value.futureField = true;
+      },
+    ],
+    [
+      "family",
+      (value: Record<string, unknown>) => {
+        family(value, "cmsPages").futureField = true;
+      },
+    ],
+    [
+      "artifact",
+      (value: Record<string, unknown>) => {
+        const artifacts = family(value, "cmsPages").artifacts as Array<Record<string, unknown>>;
+        artifacts[0].futureField = true;
+      },
+    ],
+    [
+      "owner",
+      (value: Record<string, unknown>) => {
+        owner(value, "home").futureField = true;
+      },
+    ],
   ])("rejects an unknown %s field", (_label, mutate) => {
     const value = mutableReceipt();
     mutate(value);
 
-    expect(() => assertPublicArtifactInventoryReceipt(value, reservation()))
-      .toThrow(/artifact inventory receipt is invalid/i);
+    expect(() => assertPublicArtifactInventoryReceipt(value, reservation())).toThrow(
+      /artifact inventory receipt is invalid/i,
+    );
   });
 
   it.each([
-    ["duplicate artifact", (value: Record<string, unknown>) => {
-      const artifacts = family(value, "cmsPages").artifacts as unknown[];
-      artifacts.push(structuredClone(artifacts[0]));
-    }],
-    ["duplicate owner", (value: Record<string, unknown>) => {
-      const owners = value.owners as unknown[];
-      owners.push(structuredClone(owners[0]));
-      value.ownerCount = owners.length;
-    }],
-    ["missing artifact", (value: Record<string, unknown>) => {
-      const artifacts = family(value, "cmsPages").artifacts as unknown[];
-      artifacts.pop();
-    }],
-    ["artifact without owner", (value: Record<string, unknown>) => {
-      value.owners = (value.owners as Array<Record<string, unknown>>)
-        .filter((candidate) => candidate.documentId !== "watch");
-      value.ownerCount = (value.owners as unknown[]).length;
-    }],
-    ["owner without artifact", (value: Record<string, unknown>) => {
-      const pageFamily = family(value, "cmsPages");
-      pageFamily.artifacts = (pageFamily.artifacts as Array<Record<string, unknown>>)
-        .filter((candidate) => candidate.documentId !== "watch");
-    }],
-    ["partial families", (value: Record<string, unknown>) => {
-      value.families = (value.families as unknown[]).slice(0, 2);
-    }],
-    ["incomplete family", (value: Record<string, unknown>) => {
-      family(value, "cmsPosts").complete = false;
-    }],
+    [
+      "duplicate artifact",
+      (value: Record<string, unknown>) => {
+        const artifacts = family(value, "cmsPages").artifacts as unknown[];
+        artifacts.push(structuredClone(artifacts[0]));
+      },
+    ],
+    [
+      "duplicate owner",
+      (value: Record<string, unknown>) => {
+        const owners = value.owners as unknown[];
+        owners.push(structuredClone(owners[0]));
+        value.ownerCount = owners.length;
+      },
+    ],
+    [
+      "missing artifact",
+      (value: Record<string, unknown>) => {
+        const artifacts = family(value, "cmsPages").artifacts as unknown[];
+        artifacts.pop();
+      },
+    ],
+    [
+      "artifact without owner",
+      (value: Record<string, unknown>) => {
+        value.owners = (value.owners as Array<Record<string, unknown>>).filter(
+          (candidate) => candidate.documentId !== "watch",
+        );
+        value.ownerCount = (value.owners as unknown[]).length;
+      },
+    ],
+    [
+      "owner without artifact",
+      (value: Record<string, unknown>) => {
+        const pageFamily = family(value, "cmsPages");
+        pageFamily.artifacts = (pageFamily.artifacts as Array<Record<string, unknown>>).filter(
+          (candidate) => candidate.documentId !== "watch",
+        );
+      },
+    ],
+    [
+      "partial families",
+      (value: Record<string, unknown>) => {
+        value.families = (value.families as unknown[]).slice(0, 2);
+      },
+    ],
+    [
+      "incomplete family",
+      (value: Record<string, unknown>) => {
+        family(value, "cmsPosts").complete = false;
+      },
+    ],
   ])("rejects %s", (_label, mutate) => {
     const value = mutableReceipt();
     mutate(value);
 
-    expect(() => assertPublicArtifactInventoryReceipt(value, reservation()))
-      .toThrow(/artifact inventory receipt is invalid/i);
+    expect(() => assertPublicArtifactInventoryReceipt(value, reservation())).toThrow(
+      /artifact inventory receipt is invalid/i,
+    );
   });
 
   it("rejects missing and mismatched source versions", () => {
     const missing = mutableReceipt();
     delete owner(missing, "watch").sourceVersion;
-    expect(() => assertPublicArtifactInventoryReceipt(missing, reservation()))
-      .toThrow(/artifact inventory receipt is invalid/i);
+    expect(() => assertPublicArtifactInventoryReceipt(missing, reservation())).toThrow(
+      /artifact inventory receipt is invalid/i,
+    );
 
     const mismatch = mutableReceipt();
     owner(mismatch, "watch").sourceVersion = 99;
-    expect(() => assertPublicArtifactInventoryReceipt(mismatch, reservation()))
-      .toThrow(/artifact inventory receipt is invalid/i);
+    expect(() => assertPublicArtifactInventoryReceipt(mismatch, reservation())).toThrow(
+      /artifact inventory receipt is invalid/i,
+    );
 
     const artifactMissing = mutableReceipt();
-    const artifacts = family(artifactMissing, "cmsPages").artifacts as Array<
-      Record<string, unknown>
-    >;
+    const artifacts = family(artifactMissing, "cmsPages").artifacts as Array<Record<string, unknown>>;
     delete artifacts[0].sourceVersion;
-    expect(() => assertPublicArtifactInventoryReceipt(
-      artifactMissing,
-      reservation(),
-    )).toThrow(/artifact inventory receipt is invalid/i);
+    expect(() => assertPublicArtifactInventoryReceipt(artifactMissing, reservation())).toThrow(
+      /artifact inventory receipt is invalid/i,
+    );
 
     const artifactMismatch = mutableReceipt();
-    const watchArtifact = (family(
-      artifactMismatch,
-      "cmsPages",
-    ).artifacts as Array<Record<string, unknown>>)
-      .find((artifact) => artifact.documentId === "watch")!;
+    const watchArtifact = (family(artifactMismatch, "cmsPages").artifacts as Array<Record<string, unknown>>).find(
+      (artifact) => artifact.documentId === "watch",
+    )!;
     watchArtifact.sourceVersion = 99;
-    expect(() => assertPublicArtifactInventoryReceipt(
-      artifactMismatch,
-      reservation(),
-    )).toThrow(/artifact inventory receipt is invalid/i);
+    expect(() => assertPublicArtifactInventoryReceipt(artifactMismatch, reservation())).toThrow(
+      /artifact inventory receipt is invalid/i,
+    );
   });
 
   it.each(["../outside/", "/../outside/", "/safe/%2e%2e/outside/"])(
@@ -507,25 +531,21 @@ describe("public artifact inventory receipt", () => {
       const artifacts = family(value, "cmsPages").artifacts as Array<Record<string, unknown>>;
       artifacts[0].canonicalPath = unsafePath;
 
-      expect(() => assertPublicArtifactInventoryReceipt(value, reservation()))
-        .toThrow(/artifact inventory receipt is invalid/i);
+      expect(() => assertPublicArtifactInventoryReceipt(value, reservation())).toThrow(
+        /artifact inventory receipt is invalid/i,
+      );
     },
   );
 
   it("rejects a cutoff older than Firestore's 60-second read window", () => {
-    expect(() => assertFreshPublicArtifactCutoff(
-      reservation(),
-      new Date(CUTOFF_MILLIS + 60_001),
-    )).toThrow(/cutoff is stale/i);
+    expect(() => assertFreshPublicArtifactCutoff(reservation(), new Date(CUTOFF_MILLIS + 60_001))).toThrow(
+      /cutoff is stale/i,
+    );
     const exactBoundary = reservation();
-    expect(assertFreshPublicArtifactCutoff(
-      exactBoundary,
-      new Date(CUTOFF_MILLIS + 60_000),
-    )).toBe(exactBoundary);
-    expect(() => assertFreshPublicArtifactCutoff(
-      reservation(),
-      new Date(CUTOFF_MILLIS - 1),
-    )).toThrow(/cutoff is in the future/i);
+    expect(assertFreshPublicArtifactCutoff(exactBoundary, new Date(CUTOFF_MILLIS + 60_000))).toBe(exactBoundary);
+    expect(() => assertFreshPublicArtifactCutoff(reservation(), new Date(CUTOFF_MILLIS - 1))).toThrow(
+      /cutoff is in the future/i,
+    );
   });
 
   it("writes no receipt until every canonical and alias output exists", async () => {
@@ -536,21 +556,19 @@ describe("public artifact inventory receipt", () => {
     await emitBuiltPaths(distDirectory, value);
     await rm(path.join(distDirectory, "donate", "index.html"));
 
-    await expect(finalizePublicArtifactInventoryReceipt({
-      receipt: value,
-      distDirectory,
-      outputPath,
-    })).rejects.toThrow(/built path.*donate/i);
+    await expect(
+      finalizePublicArtifactInventoryReceipt({
+        receipt: value,
+        distDirectory,
+        outputPath,
+      }),
+    ).rejects.toThrow(/built path.*donate/i);
     await expect(readFile(outputPath, "utf8")).rejects.toMatchObject({
       code: "ENOENT",
     });
 
     await mkdir(path.join(distDirectory, "donate"), { recursive: true });
-    await writeFile(
-      path.join(distDirectory, "donate", "index.html"),
-      "<!doctype html>\n",
-      "utf8",
-    );
+    await writeFile(path.join(distDirectory, "donate", "index.html"), "<!doctype html>\n", "utf8");
     await finalizePublicArtifactInventoryReceipt({
       receipt: value,
       distDirectory,
@@ -568,11 +586,13 @@ describe("public artifact inventory receipt", () => {
     await emitBuiltPaths(distDirectory, value);
     await rm(path.join(distDirectory, "staff", "index.html"));
 
-    await expect(finalizePublicArtifactInventoryReceipt({
-      receipt: value,
-      distDirectory,
-      outputPath,
-    })).rejects.toThrow(/built path.*staff/i);
+    await expect(
+      finalizePublicArtifactInventoryReceipt({
+        receipt: value,
+        distDirectory,
+        outputPath,
+      }),
+    ).rejects.toThrow(/built path.*staff/i);
   });
 
   it("publishes only the emitted version projection, including built-in pages", async () => {
@@ -581,54 +601,85 @@ describe("public artifact inventory receipt", () => {
     const value = createPublicArtifactInventoryReceipt({
       reservation: reservation(),
       pages: pages().filter((page) => page.documentId === "home"),
-      posts: [], programs: [], authors: [], settings: [],
+      posts: [],
+      programs: [],
+      authors: [],
+      settings: [],
     });
     await emitBuiltPaths(distDirectory, value);
     await finalizePublicArtifactInventoryReceipt({
-      receipt: value, distDirectory, outputPath: path.join(directory, "private.json"),
+      receipt: value,
+      distDirectory,
+      outputPath: path.join(directory, "private.json"),
     });
     const bytes = await readFile(path.join(distDirectory, "_content-status.json"), "utf8");
     const status = JSON.parse(bytes);
     expect(status).toEqual({
-      schemaVersion: 1, buildBatchId: value.buildBatchId,
+      schemaVersion: 1,
+      buildBatchId: value.buildBatchId,
       collections: ["cmsPages", "cmsPosts"],
-      generation: value.generation, commitSha: value.commitSha,
+      generation: value.generation,
+      commitSha: value.commitSha,
       routes: expect.any(Array),
     });
     expect(status.routes).toHaveLength(PUBLIC_PAGES.length);
     expect(status.routes).toContainEqual({
-      path: "/", source: "cms", sourceVersion: 1,
+      path: "/",
+      source: "cms",
+      sourceVersion: 1,
       contentKey: createHash("sha256").update("cmsPages/home").digest("hex"),
     });
     expect(status.routes).toContainEqual({ path: "/contact/", source: "site" });
     expect(bytes).not.toMatch(/documentId|publishedBy|assetIds|cutoffAt|owners/);
 
     await rm(path.join(distDirectory, "donate", "index.html"));
-    await expect(finalizePublicArtifactInventoryReceipt({
-      receipt: value, distDirectory, outputPath: path.join(directory, "private.json"),
-    })).rejects.toThrow(/built path.*donate/i);
+    await expect(
+      finalizePublicArtifactInventoryReceipt({
+        receipt: value,
+        distDirectory,
+        outputPath: path.join(directory, "private.json"),
+      }),
+    ).rejects.toThrow(/built path.*donate/i);
     await writeFile(path.join(distDirectory, "donate", "index.html"), "<!doctype html>\n");
     await rm(path.join(distDirectory, "contact", "index.html"));
-    await expect(finalizePublicArtifactInventoryReceipt({
-      receipt: value, distDirectory, outputPath: path.join(directory, "private.json"),
-    })).rejects.toThrow(/built path.*contact/i);
+    await expect(
+      finalizePublicArtifactInventoryReceipt({
+        receipt: value,
+        distDirectory,
+        outputPath: path.join(directory, "private.json"),
+      }),
+    ).rejects.toThrow(/built path.*contact/i);
   });
 
   it("keeps library card art in the private media manifest without claiming a route", async () => {
     const directory = await temporaryDirectory();
     const distDirectory = path.join(directory, "dist");
     const value = createPublicArtifactInventoryReceipt({
-      reservation: reservation(), pages: pages(), posts: [], programs: [], authors: [], settings: [],
-      libraryCards: [{ documentId: "newsletter-one", kind: "newsletter", sourceVersion: 3, assetIds: ["newsletter-art"] }],
+      reservation: reservation(),
+      pages: pages(),
+      posts: [],
+      programs: [],
+      authors: [],
+      settings: [],
+      libraryCards: [
+        { documentId: "newsletter-one", kind: "newsletter", sourceVersion: 3, assetIds: ["newsletter-art"] },
+      ],
     });
-    expect(value.owners).toContainEqual(expect.objectContaining({
-      collection: "cmsPosts", documentId: "newsletter-one", sourceVersion: 3,
-      assetIds: ["newsletter-art"], occurrenceCount: 1,
-    }));
+    expect(value.owners).toContainEqual(
+      expect.objectContaining({
+        collection: "cmsPosts",
+        documentId: "newsletter-one",
+        sourceVersion: 3,
+        assetIds: ["newsletter-art"],
+        occurrenceCount: 1,
+      }),
+    );
     expect(assertPublicArtifactInventoryReceipt(value)).toEqual(value);
     await emitBuiltPaths(distDirectory, value);
     await finalizePublicArtifactInventoryReceipt({
-      receipt: value, distDirectory, outputPath: path.join(directory, "private.json"),
+      receipt: value,
+      distDirectory,
+      outputPath: path.join(directory, "private.json"),
     });
     const status = JSON.parse(await readFile(path.join(distDirectory, "_content-status.json"), "utf8"));
     expect(status.routes).not.toContainEqual(expect.objectContaining({ path: null }));
@@ -641,56 +692,111 @@ describe("public artifact inventory receipt", () => {
     const value = receipt();
     await emitBuiltPaths(distDirectory, value);
 
-    await expect(finalizePublicArtifactInventoryReceipt({
-      receipt: value,
-      distDirectory,
-      outputPath: path.join(distDirectory, "public-artifact-inventory.json"),
-    })).rejects.toThrow(/outside site\/dist/i);
+    await expect(
+      finalizePublicArtifactInventoryReceipt({
+        receipt: value,
+        distDirectory,
+        outputPath: path.join(distDirectory, "public-artifact-inventory.json"),
+      }),
+    ).rejects.toThrow(/outside site\/dist/i);
   });
 });
 
 it("marks only released canonical Posts selected for joined-card context", async () => {
   const directory = await temporaryDirectory();
   const distDirectory = path.join(directory, "dist");
-  const post = (id: string) => ({ kind: "post" as const, documentId: id, sourceVersion: 4,
-    canonicalPath: `/posts/${id}/`, aliases: [`/posts/old-${id}/`],
-    publishedSnapshot: { metadata: { type: "post" }, blocks: [], sourceVersion: 4 } });
-  const value = createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [],
-    posts: [post("with-joins"), post("without-joins")], programs: [], authors: [], settings: [] });
+  const post = (id: string) => ({
+    kind: "post" as const,
+    documentId: id,
+    sourceVersion: 4,
+    canonicalPath: `/posts/${id}/`,
+    aliases: [`/posts/old-${id}/`],
+    publishedSnapshot: { metadata: { type: "post" }, blocks: [], sourceVersion: 4 },
+  });
+  const value = createPublicArtifactInventoryReceipt({
+    reservation: reservation(),
+    pages: [],
+    posts: [post("with-joins"), post("without-joins")],
+    programs: [],
+    authors: [],
+    settings: [],
+  });
   await emitBuiltPaths(distDirectory, value);
   const outputPath = path.join(directory, "inventory.json");
-  await finalizePublicArtifactInventoryReceipt({ receipt: value, distDirectory, outputPath,
-    recordContextPostPaths: ["/posts/with-joins/"] });
+  await finalizePublicArtifactInventoryReceipt({
+    receipt: value,
+    distDirectory,
+    outputPath,
+    recordContextPostPaths: ["/posts/with-joins/"],
+  });
   const status = JSON.parse(await readFile(path.join(distDirectory, "_content-status.json"), "utf8"));
-  expect(status.routes.filter((route: { recordContext?: boolean }) => route.recordContext).map((route: { path: string }) => route.path))
-    .toEqual(["/posts/with-joins/"]);
+  expect(
+    status.routes
+      .filter((route: { recordContext?: boolean }) => route.recordContext)
+      .map((route: { path: string }) => route.path),
+  ).toEqual(["/posts/with-joins/"]);
   // A build marks every story before the first global CTA is published. The
   // existing context flag must also survive for stories without authored joins.
-  await finalizePublicArtifactInventoryReceipt({ receipt: value, distDirectory, outputPath,
-    recordContextPostPaths: ["/posts/with-joins/", "/posts/without-joins/"] });
+  await finalizePublicArtifactInventoryReceipt({
+    receipt: value,
+    distDirectory,
+    outputPath,
+    recordContextPostPaths: ["/posts/with-joins/", "/posts/without-joins/"],
+  });
   const allStories = JSON.parse(await readFile(path.join(distDirectory, "_content-status.json"), "utf8"));
-  expect(allStories.routes.filter((route: { recordContext?: boolean }) => route.recordContext).map((route: { path: string }) => route.path))
-    .toEqual(["/posts/with-joins/", "/posts/without-joins/"]);
-  for (const recordContextPostPaths of [["/posts/unknown/"], ["/posts/old-with-joins/"], ["/programs/with-joins/"],
-    ["/posts/with-joins/", "/posts/with-joins/"]]) {
-    await expect(finalizePublicArtifactInventoryReceipt({ receipt: value, distDirectory, outputPath, recordContextPostPaths })).rejects.toThrow("catalog");
+  expect(
+    allStories.routes
+      .filter((route: { recordContext?: boolean }) => route.recordContext)
+      .map((route: { path: string }) => route.path),
+  ).toEqual(["/posts/with-joins/", "/posts/without-joins/"]);
+  for (const recordContextPostPaths of [
+    ["/posts/unknown/"],
+    ["/posts/old-with-joins/"],
+    ["/programs/with-joins/"],
+    ["/posts/with-joins/", "/posts/with-joins/"],
+  ]) {
+    await expect(
+      finalizePublicArtifactInventoryReceipt({ receipt: value, distDirectory, outputPath, recordContextPostPaths }),
+    ).rejects.toThrow("catalog");
   }
 });
 
 it("admits 1,001 joined-card hints and drops an overflowing hint catalog", async () => {
   const directory = await temporaryDirectory();
   const distDirectory = path.join(directory, "dist");
-  const posts = Array.from({ length: 1001 }, (_, index) => ({ kind: "post" as const, documentId: `post-${index}`,
-    sourceVersion: 4, canonicalPath: `/posts/post-${index}/`, aliases: [],
-    publishedSnapshot: { metadata: { type: "post" }, blocks: [], sourceVersion: 4 } }));
-  const value = createPublicArtifactInventoryReceipt({ reservation: reservation(), pages: [], posts, programs: [], authors: [], settings: [] });
+  const posts = Array.from({ length: 1001 }, (_, index) => ({
+    kind: "post" as const,
+    documentId: `post-${index}`,
+    sourceVersion: 4,
+    canonicalPath: `/posts/post-${index}/`,
+    aliases: [],
+    publishedSnapshot: { metadata: { type: "post" }, blocks: [], sourceVersion: 4 },
+  }));
+  const value = createPublicArtifactInventoryReceipt({
+    reservation: reservation(),
+    pages: [],
+    posts,
+    programs: [],
+    authors: [],
+    settings: [],
+  });
   await emitBuiltPaths(distDirectory, value);
   const outputPath = path.join(directory, "inventory.json");
-  await finalizePublicArtifactInventoryReceipt({ receipt: value, distDirectory, outputPath,
-    recordContextPostPaths: posts.map(post => post.canonicalPath) });
+  await finalizePublicArtifactInventoryReceipt({
+    receipt: value,
+    distDirectory,
+    outputPath,
+    recordContextPostPaths: posts.map((post) => post.canonicalPath),
+  });
   const status = () => readFile(path.join(distDirectory, "_content-status.json"), "utf8").then(JSON.parse);
-  expect((await status()).routes.filter((route: { recordContext?: boolean }) => route.recordContext)).toHaveLength(1001);
-  await finalizePublicArtifactInventoryReceipt({ receipt: value, distDirectory, outputPath,
-    recordContextPostPaths: Array(10_001).fill("/posts/post-0/") });
+  expect((await status()).routes.filter((route: { recordContext?: boolean }) => route.recordContext)).toHaveLength(
+    1001,
+  );
+  await finalizePublicArtifactInventoryReceipt({
+    receipt: value,
+    distDirectory,
+    outputPath,
+    recordContextPostPaths: Array(10_001).fill("/posts/post-0/"),
+  });
   expect((await status()).routes.some((route: { recordContext?: boolean }) => route.recordContext)).toBe(false);
 });

@@ -1,11 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
-import {
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -26,22 +21,17 @@ import {
 // that runs it over site/src, site/scripts, site/tests, and site/worker lives at
 // scripts/metered-api-guardrail-source.test.ts and runs under npm run guardrails.
 
-const scannerPath = join(
-  process.cwd(),
-  "../.github/scripts/metered-api-scan.mjs",
-);
+const scannerPath = join(process.cwd(), "../.github/scripts/metered-api-scan.mjs");
 
 describe("findMeteredApiViolations", () => {
   it("flags the paid transcription host and SDK", () => {
+    expect(findMeteredApiViolations('fetch("https://api.elevenlabs.io/v1/speech-to-text")').map((x) => x.rule)).toEqual(
+      ["metered-api-host"],
+    );
     expect(
-      findMeteredApiViolations(
-        'fetch("https://api.elevenlabs.io/v1/speech-to-text")',
-      ).map((x) => x.rule),
-    ).toEqual(["metered-api-host"]);
-    expect(
-      findMeteredApiViolations(
-        'const { TranscribeClient } = require("@aws-sdk/client-transcribe");',
-      ).map((x) => x.rule),
+      findMeteredApiViolations('const { TranscribeClient } = require("@aws-sdk/client-transcribe");').map(
+        (x) => x.rule,
+      ),
     ).toEqual(["metered-api-sdk"]);
   });
 
@@ -50,37 +40,27 @@ describe("findMeteredApiViolations", () => {
   });
 
   it("flags a fetch to the Anthropic API host", () => {
-    const v = findMeteredApiViolations(
-      'await fetch("https://api.anthropic.com/v1/messages")',
-    );
+    const v = findMeteredApiViolations('await fetch("https://api.anthropic.com/v1/messages")');
     expect(v.map((x) => x.rule)).toContain("metered-api-host");
   });
 
   it("flags the OpenAI API host", () => {
-    const v = findMeteredApiViolations(
-      'fetch("https://api.openai.com/v1/chat")',
-    );
+    const v = findMeteredApiViolations('fetch("https://api.openai.com/v1/chat")');
     expect(v.map((x) => x.rule)).toContain("metered-api-host");
   });
 
   it("flags the Google generative-language host", () => {
-    const v = findMeteredApiViolations(
-      "url = 'https://generativelanguage.googleapis.com/v1beta/models'",
-    );
+    const v = findMeteredApiViolations("url = 'https://generativelanguage.googleapis.com/v1beta/models'");
     expect(v.map((x) => x.rule)).toContain("metered-api-host");
   });
 
   it("flags an Azure OpenAI resource endpoint", () => {
-    const v = findMeteredApiViolations(
-      'fetch("https://my-resource.openai.azure.com/openai/deployments/gpt-4/chat")',
-    );
+    const v = findMeteredApiViolations('fetch("https://my-resource.openai.azure.com/openai/deployments/gpt-4/chat")');
     expect(v.map((x) => x.rule)).toContain("metered-api-host");
   });
 
   it("flags an @anthropic-ai/sdk import", () => {
-    const v = findMeteredApiViolations(
-      'import Anthropic from "@anthropic-ai/sdk";',
-    );
+    const v = findMeteredApiViolations('import Anthropic from "@anthropic-ai/sdk";');
     expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
@@ -95,16 +75,12 @@ describe("findMeteredApiViolations", () => {
   });
 
   it("flags a dynamic import of a provider SDK", () => {
-    const v = findMeteredApiViolations(
-      'const m = await import("@google/generative-ai");',
-    );
+    const v = findMeteredApiViolations('const m = await import("@google/generative-ai");');
     expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
   it("flags an openai subpath import", () => {
-    const v = findMeteredApiViolations(
-      'import { toFile } from "openai/uploads";',
-    );
+    const v = findMeteredApiViolations('import { toFile } from "openai/uploads";');
     expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
@@ -114,9 +90,7 @@ describe("findMeteredApiViolations", () => {
   });
 
   it("flags a template-literal specifier in a require", () => {
-    const v = findMeteredApiViolations(
-      "const a = require(`@anthropic-ai/sdk`);",
-    );
+    const v = findMeteredApiViolations("const a = require(`@anthropic-ai/sdk`);");
     expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
@@ -150,16 +124,12 @@ describe("findMeteredApiViolations", () => {
       "langchain/prompts",
       "langchain/text_splitter",
     ]) {
-      expect(findMeteredApiViolations(`import { x } from "${spec}";`)).toEqual(
-        [],
-      );
+      expect(findMeteredApiViolations(`import { x } from "${spec}";`)).toEqual([]);
     }
   });
 
   it("flags a python anthropic import", () => {
-    const v = findMeteredApiViolations(
-      "import anthropic\nclient = anthropic.Anthropic()",
-    );
+    const v = findMeteredApiViolations("import anthropic\nclient = anthropic.Anthropic()");
     expect(v.map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
@@ -170,20 +140,12 @@ describe("findMeteredApiViolations", () => {
 
   it("flags the google-genai SDK's canonical from-import", () => {
     // `from google import genai; client = genai.Client()` is the documented form.
-    expect(
-      findMeteredApiViolations("from google import genai").map((x) => x.rule),
-    ).toContain("metered-api-sdk");
-    expect(
-      findMeteredApiViolations("from google import generativeai").map(
-        (x) => x.rule,
-      ),
-    ).toContain("metered-api-sdk");
+    expect(findMeteredApiViolations("from google import genai").map((x) => x.rule)).toContain("metered-api-sdk");
+    expect(findMeteredApiViolations("from google import generativeai").map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
   it("does NOT flag an unrelated google.cloud import", () => {
-    expect(
-      findMeteredApiViolations("from google.cloud import storage"),
-    ).toEqual([]);
+    expect(findMeteredApiViolations("from google.cloud import storage")).toEqual([]);
     expect(findMeteredApiViolations("import google.auth")).toEqual([]);
   });
 
@@ -193,65 +155,35 @@ describe("findMeteredApiViolations", () => {
   });
 
   it("flags a comma-separated python import list", () => {
-    expect(
-      findMeteredApiViolations("import os, openai").map((x) => x.rule),
-    ).toContain("metered-api-sdk");
-    expect(
-      findMeteredApiViolations("import json, sys, anthropic").map(
-        (x) => x.rule,
-      ),
-    ).toContain("metered-api-sdk");
+    expect(findMeteredApiViolations("import os, openai").map((x) => x.rule)).toContain("metered-api-sdk");
+    expect(findMeteredApiViolations("import json, sys, anthropic").map((x) => x.rule)).toContain("metered-api-sdk");
   });
 
   it("does NOT flag a python module whose name merely contains a provider", () => {
     expect(findMeteredApiViolations("import openai_helper")).toEqual([]);
-    expect(findMeteredApiViolations("import os  # call openai later")).toEqual(
-      [],
-    );
+    expect(findMeteredApiViolations("import os  # call openai later")).toEqual([]);
   });
 
   it("does NOT flag the subscription CLIs run as child processes", () => {
-    expect(
-      findMeteredApiViolations('spawnSync("claude", ["-p", prompt])'),
-    ).toEqual([]);
-    expect(
-      findMeteredApiViolations('execFileSync("gemini", ["-p", prompt])'),
-    ).toEqual([]);
+    expect(findMeteredApiViolations('spawnSync("claude", ["-p", prompt])')).toEqual([]);
+    expect(findMeteredApiViolations('execFileSync("gemini", ["-p", prompt])')).toEqual([]);
     expect(findMeteredApiViolations('run("codex exec review")')).toEqual([]);
   });
 
   it("does NOT flag a bare provider name in prose or a comment", () => {
-    expect(
-      findMeteredApiViolations(
-        "// drafting runs through the anthropic claude CLI, not the API",
-      ),
-    ).toEqual([]);
-    expect(
-      findMeteredApiViolations(
-        "<p>Caption drafts use OpenAI Whisper offline.</p>",
-      ),
-    ).toEqual([]);
+    expect(findMeteredApiViolations("// drafting runs through the anthropic claude CLI, not the API")).toEqual([]);
+    expect(findMeteredApiViolations("<p>Caption drafts use OpenAI Whisper offline.</p>")).toEqual([]);
   });
 
   it("does NOT flag PBS or embed hosts", () => {
-    expect(
-      findMeteredApiViolations('src="https://player.pbs.org/ga-livestream/"'),
-    ).toEqual([]);
-    expect(
-      findMeteredApiViolations("https://media.services.pbs.org/api/v1/shows/"),
-    ).toEqual([]);
-    expect(
-      findMeteredApiViolations("https://jaws-prod.cdn.pbs.org/js/gc.js"),
-    ).toEqual([]);
-    expect(
-      findMeteredApiViolations("https://image.pbs.org/contentchannels/x.jpg"),
-    ).toEqual([]);
+    expect(findMeteredApiViolations('src="https://player.pbs.org/ga-livestream/"')).toEqual([]);
+    expect(findMeteredApiViolations("https://media.services.pbs.org/api/v1/shows/")).toEqual([]);
+    expect(findMeteredApiViolations("https://jaws-prod.cdn.pbs.org/js/gc.js")).toEqual([]);
+    expect(findMeteredApiViolations("https://image.pbs.org/contentchannels/x.jpg")).toEqual([]);
   });
 
   it("reports the matched text so a failure is actionable", () => {
-    const v = findMeteredApiViolations(
-      'fetch("https://api.openai.com/v1/chat")',
-    );
+    const v = findMeteredApiViolations('fetch("https://api.openai.com/v1/chat")');
     expect(v[0]).toHaveProperty("match");
     expect(v[0].match.length).toBeGreaterThan(0);
   });
@@ -265,9 +197,7 @@ describe("findPackageScriptViolations", () => {
       },
     });
 
-    expect(
-      findPackageScriptViolations(source).map((violation) => violation.rule),
-    ).toContain("metered-api-sdk");
+    expect(findPackageScriptViolations(source).map((violation) => violation.rule)).toContain("metered-api-sdk");
   });
 
   it("checks every package script conservatively, beyond rebuild lifecycle hooks", () => {
@@ -278,15 +208,9 @@ describe("findPackageScriptViolations", () => {
       },
     });
 
-    const matches = findPackageScriptViolations(source).map(
-      (violation) => violation.match,
-    );
-    expect(matches.some((match) => match.startsWith("scripts.prepare:"))).toBe(
-      true,
-    );
-    expect(matches.some((match) => match.startsWith("scripts.verify:"))).toBe(
-      true,
-    );
+    const matches = findPackageScriptViolations(source).map((violation) => violation.match);
+    expect(matches.some((match) => match.startsWith("scripts.prepare:"))).toBe(true);
+    expect(matches.some((match) => match.startsWith("scripts.verify:"))).toBe(true);
   });
 
   it("does not mistake a declared package for an executed import", () => {
@@ -297,14 +221,11 @@ describe("findPackageScriptViolations", () => {
   it("flags a Python SDK import embedded in an inline lifecycle command", () => {
     const source = JSON.stringify({
       scripts: {
-        postinstall:
-          "pip install openai && python3 -c 'import openai; openai.OpenAI().models.list()'",
+        postinstall: "pip install openai && python3 -c 'import openai; openai.OpenAI().models.list()'",
       },
     });
 
-    expect(
-      findPackageScriptViolations(source).map((violation) => violation.rule),
-    ).toContain("metered-api-sdk");
+    expect(findPackageScriptViolations(source).map((violation) => violation.rule)).toContain("metered-api-sdk");
   });
 
   it.each([
@@ -320,9 +241,7 @@ describe("findPackageScriptViolations", () => {
     "/usr/bin/python3.12 -X utf8 -c 'import openai'",
   ])("flags the Python SDK command form: %s", (command) => {
     const source = JSON.stringify({ scripts: { postinstall: command } });
-    expect(
-      findPackageScriptViolations(source).map((violation) => violation.rule),
-    ).toContain("metered-api-sdk");
+    expect(findPackageScriptViolations(source).map((violation) => violation.rule)).toContain("metered-api-sdk");
   });
 
   it("does not treat another tool's --import flag as Python source", () => {
@@ -338,9 +257,9 @@ describe("findPackageScriptViolations", () => {
       const source = JSON.stringify({
         "markdownlint-cli2": { [hook]: ["./outside-scan.mjs"] },
       });
-      expect(
-        findPackageScriptViolations(source).map((violation) => violation.rule),
-      ).toContain("markdownlint-module-hook");
+      expect(findPackageScriptViolations(source).map((violation) => violation.rule)).toContain(
+        "markdownlint-module-hook",
+      );
     },
   );
 });
@@ -350,32 +269,24 @@ describe("findMarkdownlintConfigViolations", () => {
     "forbids the repository-loaded %s module hook",
     (hook) => {
       expect(
-        findMarkdownlintConfigViolations(
-          `${hook}:\n  - "./outside-scan.mjs"\n`,
-        ).map((violation) => violation.rule),
+        findMarkdownlintConfigViolations(`${hook}:\n  - "./outside-scan.mjs"\n`).map((violation) => violation.rule),
       ).toContain("markdownlint-module-hook");
       expect(
-        findMarkdownlintConfigViolations(
-          `{ "${hook}": ["./outside-scan.mjs"] }`,
-        ).map((violation) => violation.rule),
+        findMarkdownlintConfigViolations(`{ "${hook}": ["./outside-scan.mjs"] }`).map((violation) => violation.rule),
       ).toContain("markdownlint-module-hook");
     },
   );
 
   it("scans executable config bodies for direct metered calls", () => {
     expect(
-      findMarkdownlintConfigViolations(
-        'await fetch("https://api.openai.com/v1/chat");',
-      ).map((violation) => violation.rule),
+      findMarkdownlintConfigViolations('await fetch("https://api.openai.com/v1/chat");').map(
+        (violation) => violation.rule,
+      ),
     ).toContain("metered-api-host");
   });
 
   it("allows the repository's declarative rule configuration", () => {
-    expect(
-      findMarkdownlintConfigViolations(
-        'config:\n  default: true\nglobs:\n  - "**/*.md"\n',
-      ),
-    ).toEqual([]);
+    expect(findMarkdownlintConfigViolations('config:\n  default: true\nglobs:\n  - "**/*.md"\n')).toEqual([]);
   });
 });
 
@@ -383,15 +294,11 @@ describe("isMarkdownlintConfigPath", () => {
   it("recognizes root and nested supported config names", () => {
     expect(isMarkdownlintConfigPath(".markdownlint-cli2.yaml")).toBe(true);
     expect(isMarkdownlintConfigPath("docs/.markdownlint.cjs")).toBe(true);
-    expect(isMarkdownlintConfigPath("wiki/guides/.markdownlint-cli2.mjs")).toBe(
-      true,
-    );
+    expect(isMarkdownlintConfigPath("wiki/guides/.markdownlint-cli2.mjs")).toBe(true);
   });
 
   it("does not treat unrelated config names as Markdown lint inputs", () => {
-    expect(isMarkdownlintConfigPath("docs/markdownlint.config.mjs")).toBe(
-      false,
-    );
+    expect(isMarkdownlintConfigPath("docs/markdownlint.config.mjs")).toBe(false);
   });
 
   it("discovers supported configs below the repository root", () => {
@@ -403,26 +310,11 @@ describe("isMarkdownlintConfigPath", () => {
       mkdirSync(join(root, "dist"), { recursive: true });
       mkdirSync(join(root, "node_modules", "ignored"), { recursive: true });
       writeFileSync(join(root, ".markdownlint-cli2.yaml"), "config: {}\n");
-      writeFileSync(
-        join(root, "docs", "nested", ".markdownlint.cjs"),
-        "module.exports = {};\n",
-      );
-      writeFileSync(
-        join(root, "coverage", ".markdownlint.cjs"),
-        "module.exports = {};\n",
-      );
-      writeFileSync(
-        join(root, ".astro", ".markdownlint-cli2.mjs"),
-        "export default {};\n",
-      );
-      writeFileSync(
-        join(root, "dist", ".markdownlint-cli2.cjs"),
-        "module.exports = {};\n",
-      );
-      writeFileSync(
-        join(root, "node_modules", "ignored", ".markdownlint.cjs"),
-        "module.exports = {};\n",
-      );
+      writeFileSync(join(root, "docs", "nested", ".markdownlint.cjs"), "module.exports = {};\n");
+      writeFileSync(join(root, "coverage", ".markdownlint.cjs"), "module.exports = {};\n");
+      writeFileSync(join(root, ".astro", ".markdownlint-cli2.mjs"), "export default {};\n");
+      writeFileSync(join(root, "dist", ".markdownlint-cli2.cjs"), "module.exports = {};\n");
+      writeFileSync(join(root, "node_modules", "ignored", ".markdownlint.cjs"), "module.exports = {};\n");
 
       expect(scanMarkdownlintConfigFiles(root)).toEqual([
         ".astro/.markdownlint-cli2.mjs",
@@ -445,15 +337,9 @@ describe("scanPackageManifestFiles", () => {
       mkdirSync(join(root, "node_modules", "ignored"), { recursive: true });
       writeFileSync(join(root, "package.json"), "{}\n");
       writeFileSync(join(root, "packages", "future", "package.json"), "{}\n");
-      writeFileSync(
-        join(root, "node_modules", "ignored", "package.json"),
-        "{}\n",
-      );
+      writeFileSync(join(root, "node_modules", "ignored", "package.json"), "{}\n");
 
-      expect(scanPackageManifestFiles(root)).toEqual([
-        "package.json",
-        "packages/future/package.json",
-      ]);
+      expect(scanPackageManifestFiles(root)).toEqual(["package.json", "packages/future/package.json"]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -468,11 +354,7 @@ describe("historical target-root scan mode", () => {
       writeFileSync(join(root, "package.json"), '{"scripts":{"test":"node legacy/app.js"}}\n');
       writeFileSync(join(root, "legacy", "app.js"), "console.log('safe');\n");
 
-      const result = spawnSync(
-        process.execPath,
-        [scannerPath, "--target-root", root],
-        { encoding: "utf8" },
-      );
+      const result = spawnSync(process.execPath, [scannerPath, "--target-root", root], { encoding: "utf8" });
 
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toMatch(/metered-api scan: \d+ files clean/);
@@ -488,24 +370,14 @@ describe("historical target-root scan mode", () => {
       mkdirSync(join(root, "packages", "old"), { recursive: true });
       mkdirSync(join(root, "docs"), { recursive: true });
       writeFileSync(join(root, "package.json"), "{}\n");
-      writeFileSync(
-        join(root, "legacy", "bad.js"),
-        'fetch("https://api.openai.com/v1/chat");\n',
-      );
+      writeFileSync(join(root, "legacy", "bad.js"), 'fetch("https://api.openai.com/v1/chat");\n');
       writeFileSync(
         join(root, "packages", "old", "package.json"),
         `${JSON.stringify({ scripts: { test: "node -e 'require(\"openai\")'" } })}\n`,
       );
-      writeFileSync(
-        join(root, "docs", ".markdownlint.cjs"),
-        'module.exports = { customRules: ["./rule.cjs"] };\n',
-      );
+      writeFileSync(join(root, "docs", ".markdownlint.cjs"), 'module.exports = { customRules: ["./rule.cjs"] };\n');
 
-      const result = spawnSync(
-        process.execPath,
-        [scannerPath, "--target-root", root],
-        { encoding: "utf8" },
-      );
+      const result = spawnSync(process.execPath, [scannerPath, "--target-root", root], { encoding: "utf8" });
 
       expect(result.status).toBe(1);
       expect(result.stderr).toContain("legacy/bad.js");
@@ -519,27 +391,19 @@ describe("historical target-root scan mode", () => {
   it("excludes the nested trusted bootstrap checkout from the selected tree", async () => {
     const root = mkdtempSync(join(tmpdir(), "metered-api-nested-gate-"));
     try {
-      const nestedScanner = join(
-        root,
-        ".trusted-gate",
-        ".github",
-        "scripts",
-        "metered-api-scan.mjs",
-      );
+      const nestedScanner = join(root, ".trusted-gate", ".github", "scripts", "metered-api-scan.mjs");
       mkdirSync(join(root, "legacy"), { recursive: true });
       writeFileSync(join(root, "package.json"), "{}\n");
       writeFileSync(join(root, "legacy", "app.js"), "console.log('safe');\n");
       const scanner = ".github/scripts/metered-api-scan.mjs";
-      await copyImportClosure(join(process.cwd(), ".."), join(root, ".trusted-gate"), [scanner], { boundary: {
-        rule: "the trusted scanner's independence from the tree it scans",
-        files: [scanner],
-      } });
+      await copyImportClosure(join(process.cwd(), ".."), join(root, ".trusted-gate"), [scanner], {
+        boundary: {
+          rule: "the trusted scanner's independence from the tree it scans",
+          files: [scanner],
+        },
+      });
 
-      const result = spawnSync(
-        process.execPath,
-        [nestedScanner, "--target-root", root],
-        { encoding: "utf8" },
-      );
+      const result = spawnSync(process.execPath, [nestedScanner, "--target-root", root], { encoding: "utf8" });
 
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).toMatch(/metered-api scan: \d+ files clean/);
@@ -558,9 +422,7 @@ describe("historical target-root scan mode", () => {
       writeFileSync(join(root, "legacy", "app.js"), "console.log('safe');\n");
 
       expect(runSourceScan(root)).toBe(1);
-      expect(error.mock.calls.flat().join("\n")).toContain(
-        "admin/package.json is a required scan target",
-      );
+      expect(error.mock.calls.flat().join("\n")).toContain("admin/package.json is a required scan target");
     } finally {
       error.mockRestore();
       log.mockRestore();
@@ -572,56 +434,30 @@ describe("historical target-root scan mode", () => {
 describe("isMeteredApiScanTarget", () => {
   it("scans hand-written source across the code extensions", () => {
     expect(isMeteredApiScanTarget("site/src/lib/report-form.ts")).toBe(true);
-    expect(isMeteredApiScanTarget("site/scripts/sync-launch-content.mjs")).toBe(
-      true,
-    );
+    expect(isMeteredApiScanTarget("site/scripts/sync-launch-content.mjs")).toBe(true);
     expect(isMeteredApiScanTarget("site/worker/index.ts")).toBe(true);
-    expect(isMeteredApiScanTarget("site/scripts/resample-nj-edge.py")).toBe(
-      true,
-    );
-    expect(isMeteredApiScanTarget("site/src/islands/ReportProblem.astro")).toBe(
-      true,
-    );
+    expect(isMeteredApiScanTarget("site/scripts/resample-nj-edge.py")).toBe(true);
+    expect(isMeteredApiScanTarget("site/src/islands/ReportProblem.astro")).toBe(true);
   });
 
   it("scans ordinary test files so a test can not sneak in a metered call", () => {
-    expect(isMeteredApiScanTarget("site/scripts/guardrails-dist.test.ts")).toBe(
-      true,
-    );
-    expect(
-      isMeteredApiScanTarget(
-        "site/scripts/metered-api-guardrail-source.test.ts",
-      ),
-    ).toBe(true);
+    expect(isMeteredApiScanTarget("site/scripts/guardrails-dist.test.ts")).toBe(true);
+    expect(isMeteredApiScanTarget("site/scripts/metered-api-guardrail-source.test.ts")).toBe(true);
   });
 
   it("exempts only the in-graph ban-list fixture", () => {
-    expect(
-      isMeteredApiScanTarget("site/src/lib/metered-api-guardrail.ts"),
-    ).toBe(true);
-    expect(
-      isMeteredApiScanTarget("site/tests/metered-api-guardrail.test.ts"),
-    ).toBe(false);
-    expect(isMeteredApiScanTarget("tests/metered-api-guardrail.test.ts")).toBe(
-      true,
-    );
+    expect(isMeteredApiScanTarget("site/src/lib/metered-api-guardrail.ts")).toBe(true);
+    expect(isMeteredApiScanTarget("site/tests/metered-api-guardrail.test.ts")).toBe(false);
+    expect(isMeteredApiScanTarget("tests/metered-api-guardrail.test.ts")).toBe(true);
   });
 
   it("exempts by exact path, not basename, so a same-named file elsewhere is scanned", () => {
-    expect(isMeteredApiScanTarget("site/worker/metered-api-guardrail.ts")).toBe(
-      true,
-    );
-    expect(
-      isMeteredApiScanTarget(
-        "site/src/lib/nested/metered-api-guardrail.test.ts",
-      ),
-    ).toBe(true);
+    expect(isMeteredApiScanTarget("site/worker/metered-api-guardrail.ts")).toBe(true);
+    expect(isMeteredApiScanTarget("site/src/lib/nested/metered-api-guardrail.test.ts")).toBe(true);
   });
 
   it("ignores non-source files", () => {
-    expect(
-      isMeteredApiScanTarget("site/src/data/launch-media-manager.json"),
-    ).toBe(false);
+    expect(isMeteredApiScanTarget("site/src/data/launch-media-manager.json")).toBe(false);
     expect(isMeteredApiScanTarget("site/public/CNAME")).toBe(false);
   });
 });
@@ -644,9 +480,7 @@ describe("allowed metered callers", () => {
         mkdirSync(join(root, file, ".."), { recursive: true });
         writeFileSync(join(root, file), source);
       }
-      expect(
-        meteredOffenders(root, Object.keys(files)).map((x) => x.file),
-      ).toEqual([
+      expect(meteredOffenders(root, Object.keys(files)).map((x) => x.file)).toEqual([
         "functions/lib/new-caller.js",
         "functions/lib/video-transcript-processor-copy.js",
       ]);
@@ -660,15 +494,10 @@ describe("allowed metered callers", () => {
     try {
       const file = "functions/lib/video-transcript-elevenlabs.js";
       mkdirSync(join(root, "functions/lib"), { recursive: true });
-      writeFileSync(
-        join(root, file),
-        elevenLabs + 'fetch("https://api.openai.com/v1/audio");\n',
-      );
-      expect(
-        meteredOffenders(root, [file]).flatMap((x) =>
-          x.violations.map((v) => v.match),
-        ),
-      ).toEqual(["api.openai.com"]);
+      writeFileSync(join(root, file), elevenLabs + 'fetch("https://api.openai.com/v1/audio");\n');
+      expect(meteredOffenders(root, [file]).flatMap((x) => x.violations.map((v) => v.match))).toEqual([
+        "api.openai.com",
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -28,11 +28,7 @@ function idlePointer() {
   };
 }
 
-function activePointer(
-  buildBatchId = "build-one",
-  generation = 1,
-  state: "deploying" | "reconciling" = "deploying",
-) {
+function activePointer(buildBatchId = "build-one", generation = 1, state: "deploying" | "reconciling" = "deploying") {
   const pointer = {
     schemaVersion: 1,
     mediaLifecycleReady: false,
@@ -65,10 +61,7 @@ function listenerHarness() {
   let next: ((snapshot: unknown) => void) | undefined;
   let fail: ((error: unknown) => void) | undefined;
   const unsubscribe = vi.fn();
-  const onSnapshot = vi.fn((
-    nextHandler: (snapshot: unknown) => void,
-    errorHandler: (error: unknown) => void,
-  ) => {
+  const onSnapshot = vi.fn((nextHandler: (snapshot: unknown) => void, errorHandler: (error: unknown) => void) => {
     next = nextHandler;
     fail = errorHandler;
     return unsubscribe;
@@ -102,11 +95,9 @@ interface ScheduledRetry {
   cancelled: boolean;
 }
 
-type ReconcileFunction = NonNullable<NonNullable<
-  Parameters<typeof startPublicWorkerDeploymentReconciliationOwner>[0][
-    "dependencies"
-  ]
->["reconcile"]>;
+type ReconcileFunction = NonNullable<
+  NonNullable<Parameters<typeof startPublicWorkerDeploymentReconciliationOwner>[0]["dependencies"]>["reconcile"]
+>;
 type ReconciliationResult = Awaited<ReturnType<ReconcileFunction>>;
 type Reconcile = ReturnType<typeof vi.fn<ReconcileFunction>>;
 
@@ -124,12 +115,10 @@ function timerHarness() {
 }
 
 function startFixture({
-  reconcile = vi.fn<ReconcileFunction>(
-    async () => ({
-      outcome: "reconciling",
-      idempotent: true,
-    }),
-  ),
+  reconcile = vi.fn<ReconcileFunction>(async () => ({
+    outcome: "reconciling",
+    idempotent: true,
+  })),
 }: { reconcile?: Reconcile } = {}) {
   const listener = listenerHarness();
   const timers = timerHarness();
@@ -178,32 +167,23 @@ describe("public Worker deployment reconciliation owner", () => {
     await fixture.owner.closed;
   });
 
-  it.each([-1, 0.5, Number.NaN, 1])(
-    "rejects invalid or future checkpoint %s",
-    async (checkpoint) => {
-      const fixture = startFixture();
+  it.each([-1, 0.5, Number.NaN, 1])("rejects invalid or future checkpoint %s", async (checkpoint) => {
+    const fixture = startFixture();
 
-      await expect(fixture.owner.waitForIdleAfter(checkpoint))
-        .rejects.toThrow(/checkpoint is invalid/i);
-      fixture.owner.stop();
-      await fixture.owner.closed;
-    },
-  );
+    await expect(fixture.owner.waitForIdleAfter(checkpoint)).rejects.toThrow(/checkpoint is invalid/i);
+    fixture.owner.stop();
+    await fixture.owner.closed;
+  });
 
   it("rejects an idle waiter when the owner stops", async () => {
     const fixture = startFixture();
-    const idleError = fixture.owner.waitForIdleAfter(0).catch(
-      (error: unknown) => error,
-    );
+    const idleError = fixture.owner.waitForIdleAfter(0).catch((error: unknown) => error);
 
     fixture.owner.stop();
 
     const error = await idleError;
     expect(error).toBeInstanceOf(PublicDeploymentReconciliationOwnerStoppedError);
-    expect(error).toHaveProperty(
-      "message",
-      expect.stringMatching(/stopped before deployment became idle/i),
-    );
+    expect(error).toHaveProperty("message", expect.stringMatching(/stopped before deployment became idle/i));
     await fixture.owner.closed;
   });
 
@@ -246,15 +226,9 @@ describe("public Worker deployment reconciliation owner", () => {
     await Promise.resolve();
     expect(fixture.reconcile).toHaveBeenCalledTimes(1);
 
-    for (
-      let index = 0;
-      index < PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS.length;
-      index += 1
-    ) {
+    for (let index = 0; index < PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS.length; index += 1) {
       const retry = fixture.timers.scheduled[index];
-      expect(retry.delayMs).toBe(
-        PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS[index],
-      );
+      expect(retry.delayMs).toBe(PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS[index]);
       retry.callback();
       await vi.waitFor(() => {
         expect(fixture.reconcile).toHaveBeenCalledTimes(index + 2);
@@ -262,20 +236,10 @@ describe("public Worker deployment reconciliation owner", () => {
       });
     }
     expect(PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS).toEqual([
-      1_000,
-      2_000,
-      4_000,
-      8_000,
-      15_000,
-      25_000,
-      60_000,
-      120_000,
-      300_000,
+      1_000, 2_000, 4_000, 8_000, 15_000, 25_000, 60_000, 120_000, 300_000,
     ]);
     expect(
-      PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS
-        .slice(0, 6)
-        .reduce((total, delay) => total + delay, 0),
+      PUBLIC_DEPLOYMENT_RECONCILIATION_RETRY_DELAYS_MS.slice(0, 6).reduce((total, delay) => total + delay, 0),
     ).toBe(55_000);
     expect(fixture.timers.scheduled.at(-1)?.delayMs).toBe(300_000);
 
@@ -283,12 +247,16 @@ describe("public Worker deployment reconciliation owner", () => {
     await fixture.owner.closed;
   });
 
-  it.each(["idle", "failed"] as const)("runs the queued lease after a probe returns %s", async outcome => {
+  it.each(["idle", "failed"] as const)("runs the queued lease after a probe returns %s", async (outcome) => {
     let releaseFirst: ((value: ReconciliationResult) => void) | undefined;
-    const reconcile = vi.fn<ReconcileFunction>()
-      .mockImplementationOnce(() => new Promise((resolve) => {
-        releaseFirst = resolve;
-      }))
+    const reconcile = vi
+      .fn<ReconcileFunction>()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseFirst = resolve;
+          }),
+      )
       .mockResolvedValueOnce({ outcome: "deployed", idempotent: false });
     const fixture = startFixture({ reconcile });
 
@@ -394,10 +362,13 @@ describe("public Worker deployment reconciliation owner", () => {
 
   it("fails closed on an invalid reconciliation result", async () => {
     const fixture = startFixture({
-      reconcile: vi.fn<ReconcileFunction>(async () => ({
-        outcome: "idle",
-        idempotent: false,
-      } as unknown as ReconciliationResult)),
+      reconcile: vi.fn<ReconcileFunction>(
+        async () =>
+          ({
+            outcome: "idle",
+            idempotent: false,
+          }) as unknown as ReconciliationResult,
+      ),
     });
     fixture.listener.emit(activePointer());
 
@@ -409,9 +380,10 @@ describe("public Worker deployment reconciliation owner", () => {
     let release: ((value: ReconciliationResult) => void) | undefined;
     const fixture = startFixture({
       reconcile: vi.fn<ReconcileFunction>(
-        () => new Promise((resolve) => {
-          release = resolve;
-        }),
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          }),
       ),
     });
     fixture.listener.emit(activePointer());
@@ -433,9 +405,10 @@ describe("public Worker deployment reconciliation owner", () => {
     let failReconciliation: ((error: Error) => void) | undefined;
     const fixture = startFixture({
       reconcile: vi.fn<ReconcileFunction>(
-        () => new Promise((_resolve, reject) => {
-          failReconciliation = reject;
-        }),
+        () =>
+          new Promise((_resolve, reject) => {
+            failReconciliation = reject;
+          }),
       ),
     });
     fixture.listener.emit(activePointer());
@@ -444,9 +417,7 @@ describe("public Worker deployment reconciliation owner", () => {
     fixture.owner.stop();
     failReconciliation?.(new Error("active reconciliation failed"));
 
-    await expect(fixture.owner.closed).rejects.toThrow(
-      /active reconciliation failed/i,
-    );
+    await expect(fixture.owner.closed).rejects.toThrow(/active reconciliation failed/i);
     expect(fixture.listener.unsubscribe).toHaveBeenCalledTimes(1);
   });
 

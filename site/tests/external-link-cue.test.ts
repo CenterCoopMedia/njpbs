@@ -25,10 +25,7 @@ describe("content pages cue every new-tab link for screen readers", () => {
   it.each(pages)("%s cues its new-tab links", (file) => {
     const text = readFileSync(`${pagesDir}/${file}`, "utf8");
     for (const match of text.matchAll(NEW_TAB_ANCHOR)) {
-      expect(
-        match[1],
-        `${file}: new-tab link is missing the sr-only cue -> ${match[0]}`,
-      ).toContain(CUE);
+      expect(match[1], `${file}: new-tab link is missing the sr-only cue -> ${match[0]}`).toContain(CUE);
     }
   });
 });

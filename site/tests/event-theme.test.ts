@@ -10,10 +10,7 @@ import { resolveTokenColor } from "./color-token-test-utils";
 // reached only ~3.9:1 here and failed axe color-contrast).
 describe("Events date-label contrast", () => {
   it("clears AA for normal text on the date-plate surface", () => {
-    const ratio = contrastRatio(
-      resolveTokenColor(EVENT_DATE_ACCENT),
-      resolveTokenColor(EVENT_DATE_SURFACE),
-    );
+    const ratio = contrastRatio(resolveTokenColor(EVENT_DATE_ACCENT), resolveTokenColor(EVENT_DATE_SURFACE));
     expect(ratio).toBeGreaterThanOrEqual(4.5);
     expect(meetsAA(ratio)).toBe(true);
   });

@@ -33,9 +33,7 @@ function artifact() {
     body,
     prepared: {
       ...publication,
-      publicationReceiptDigest: createHash("sha256")
-        .update(body)
-        .digest("hex"),
+      publicationReceiptDigest: createHash("sha256").update(body).digest("hex"),
       artifactFileCount: 2,
       artifactBytes: 1_000,
     },
@@ -52,21 +50,20 @@ function workerList() {
 function trigger() {
   return {
     success: true,
-    result: [{
-      trigger_uuid: "11111111-1111-4111-8111-111111111111",
-      external_script_id: WORKER_TAG,
-      deploy_command: "npx wrangler versions upload --config workers/wrangler.jsonc",
-      root_directory: "/",
-      branch_includes: ["production"],
-      branch_excludes: [],
-    }],
+    result: [
+      {
+        trigger_uuid: "11111111-1111-4111-8111-111111111111",
+        external_script_id: WORKER_TAG,
+        deploy_command: "npx wrangler versions upload --config workers/wrangler.jsonc",
+        root_directory: "/",
+        branch_includes: ["production"],
+        branch_excludes: [],
+      },
+    ],
   };
 }
 
-function routes(
-  script = "njpbs-production",
-  additionalRoutes: Array<Record<string, unknown>> = [],
-) {
+function routes(script = "njpbs-production", additionalRoutes: Array<Record<string, unknown>> = []) {
   return {
     success: true,
     result: [
@@ -80,21 +77,20 @@ function routes(
   };
 }
 
-function deployments(
-  deploymentId = DEPLOYMENT_ID,
-  versionId = VERSION_ID,
-) {
+function deployments(deploymentId = DEPLOYMENT_ID, versionId = VERSION_ID) {
   return {
     success: true,
     result: {
-      deployments: [{
-        id: deploymentId,
-        source: "api",
-        strategy: "percentage",
-        annotations: { "workers/triggered_by": "deployment" },
-        versions: [{ version_id: versionId, percentage: 100 }],
-        created_on: "2026-09-02T20:01:00.000Z",
-      }],
+      deployments: [
+        {
+          id: deploymentId,
+          source: "api",
+          strategy: "percentage",
+          annotations: { "workers/triggered_by": "deployment" },
+          versions: [{ version_id: versionId, percentage: 100 }],
+          created_on: "2026-09-02T20:01:00.000Z",
+        },
+      ],
     },
   };
 }
@@ -118,18 +114,26 @@ function exactRequestJson(deploymentResponses = [deployments(), deployments()]) 
 }
 
 describe("public media lifecycle activation operator", () => {
-  it.each(["", "REPLACE_ME", "b".repeat(31), `${"b".repeat(32)}\n`])("refuses an unconfigured zone before provider access (%#)", async zone => {
-    vi.stubEnv("CLOUDFLARE_PUBLIC_ZONE_ID", zone);
-    const requestJson = vi.fn();
-    const activateFn = vi.fn();
-    await expect(runPublicMediaLifecycleActivationOperator({
-      firestore: {} as Firestore, cloudflareWorkerApiToken: WORKER_TOKEN,
-      cloudflareRouteApiToken: ROUTE_TOKEN, preparedArtifact: artifact().prepared,
-      requestJson, activateFn,
-    })).rejects.toThrow("CLOUDFLARE_PUBLIC_ZONE_ID must be configured");
-    expect(requestJson).not.toHaveBeenCalled();
-    expect(activateFn).not.toHaveBeenCalled();
-  });
+  it.each(["", "REPLACE_ME", "b".repeat(31), `${"b".repeat(32)}\n`])(
+    "refuses an unconfigured zone before provider access (%#)",
+    async (zone) => {
+      vi.stubEnv("CLOUDFLARE_PUBLIC_ZONE_ID", zone);
+      const requestJson = vi.fn();
+      const activateFn = vi.fn();
+      await expect(
+        runPublicMediaLifecycleActivationOperator({
+          firestore: {} as Firestore,
+          cloudflareWorkerApiToken: WORKER_TOKEN,
+          cloudflareRouteApiToken: ROUTE_TOKEN,
+          preparedArtifact: artifact().prepared,
+          requestJson,
+          activateFn,
+        }),
+      ).rejects.toThrow("CLOUDFLARE_PUBLIC_ZONE_ID must be configured");
+      expect(requestJson).not.toHaveBeenCalled();
+      expect(activateFn).not.toHaveBeenCalled();
+    },
+  );
   it("binds two exact provider and root observations to the activation proof", async () => {
     const { body, prepared } = artifact();
     const activateFn = vi.fn(async ({ proof }) => ({
@@ -166,10 +170,8 @@ describe("public media lifecycle activation operator", () => {
     expect(requestPublication).toHaveBeenCalledTimes(2);
     for (const [url] of requestPublication.mock.calls) {
       const probe = new URL(url);
-      expect(probe.origin + probe.pathname)
-        .toBe("https://njpbs.org/_publication.json");
-      expect(probe.searchParams.get("candidate"))
-        .toBe(prepared.buildBatchId);
+      expect(probe.origin + probe.pathname).toBe("https://njpbs.org/_publication.json");
+      expect(probe.searchParams.get("candidate")).toBe(prepared.buildBatchId);
       expect(probe.searchParams.get("version")).toBe(VERSION_ID);
     }
   });
@@ -178,19 +180,20 @@ describe("public media lifecycle activation operator", () => {
     const { prepared } = artifact();
     const requestJson = vi.fn();
 
-    await expect(runPublicMediaLifecycleActivationOperator({
-      firestore: {} as Firestore,
-      cloudflareWorkerApiToken: WORKER_TOKEN,
-      cloudflareRouteApiToken: "invalid",
-      preparedArtifact: prepared,
-      requestJson,
-    })).rejects.toThrow(/Cloudflare credential input is invalid/i);
+    await expect(
+      runPublicMediaLifecycleActivationOperator({
+        firestore: {} as Firestore,
+        cloudflareWorkerApiToken: WORKER_TOKEN,
+        cloudflareRouteApiToken: "invalid",
+        preparedArtifact: prepared,
+        requestJson,
+      }),
+    ).rejects.toThrow(/Cloudflare credential input is invalid/i);
     expect(requestJson).not.toHaveBeenCalled();
   });
 
   it("refuses a missing full-apex route", () => {
-    expect(() => assertFullApexWorkerRoute(routes("another-worker")))
-      .toThrow(/full apex Worker route is not active/i);
+    expect(() => assertFullApexWorkerRoute(routes("another-worker"))).toThrow(/full apex Worker route is not active/i);
   });
 
   it("refuses every additional route that can override the apex artifact", () => {
@@ -216,46 +219,58 @@ describe("public media lifecycle activation operator", () => {
         script: "legacy-worker",
       },
     ]) {
-      expect(() => assertFullApexWorkerRoute(routes(
-        "njpbs-production",
-        [conflict],
-      ))).toThrow(/another apex Worker route overlaps/i);
+      expect(() => assertFullApexWorkerRoute(routes("njpbs-production", [conflict]))).toThrow(
+        /another apex Worker route overlaps/i,
+      );
     }
 
-    expect(assertFullApexWorkerRoute(routes("njpbs-production", [{
-      id: "f".repeat(32),
-      pattern: "https://www.njpbs.org/*",
-      script: "www-redirect",
-    }]))).toBe(ROUTE_ID);
-    expect(assertFullApexWorkerRoute(routes("njpbs-production", [{
-      id: "1".repeat(32),
-      pattern: "*.njpbs.org/*",
-      script: "subdomain-worker",
-    }]))).toBe(ROUTE_ID);
+    expect(
+      assertFullApexWorkerRoute(
+        routes("njpbs-production", [
+          {
+            id: "f".repeat(32),
+            pattern: "https://www.njpbs.org/*",
+            script: "www-redirect",
+          },
+        ]),
+      ),
+    ).toBe(ROUTE_ID);
+    expect(
+      assertFullApexWorkerRoute(
+        routes("njpbs-production", [
+          {
+            id: "1".repeat(32),
+            pattern: "*.njpbs.org/*",
+            script: "subdomain-worker",
+          },
+        ]),
+      ),
+    ).toBe(ROUTE_ID);
   });
 
   it("refuses when the active deployment changes between observations", async () => {
     const { body, prepared } = artifact();
     const activateFn = vi.fn();
 
-    await expect(runPublicMediaLifecycleActivationOperator({
-      firestore: {} as Firestore,
-      cloudflareWorkerApiToken: WORKER_TOKEN,
-      cloudflareRouteApiToken: ROUTE_TOKEN,
-      preparedArtifact: prepared,
-      requestJson: exactRequestJson([
-        deployments(),
-        deployments("44444444-4444-4444-8444-444444444444"),
-      ]),
-      requestPublication: vi.fn(async (_url: string) => body),
-      activateFn,
-    })).rejects.toThrow(/changed during activation proof/i);
+    await expect(
+      runPublicMediaLifecycleActivationOperator({
+        firestore: {} as Firestore,
+        cloudflareWorkerApiToken: WORKER_TOKEN,
+        cloudflareRouteApiToken: ROUTE_TOKEN,
+        preparedArtifact: prepared,
+        requestJson: exactRequestJson([deployments(), deployments("44444444-4444-4444-8444-444444444444")]),
+        requestPublication: vi.fn(async (_url: string) => body),
+        activateFn,
+      }),
+    ).rejects.toThrow(/changed during activation proof/i);
     expect(activateFn).not.toHaveBeenCalled();
   });
 
   it("rejects any Firestore emulator environment key", () => {
-    expect(() => assertProductionFirestoreRouting({
-      FIRESTORE_EMULATOR_HOST: "",
-    })).toThrow(/emulator route is not allowed/i);
+    expect(() =>
+      assertProductionFirestoreRouting({
+        FIRESTORE_EMULATOR_HOST: "",
+      }),
+    ).toThrow(/emulator route is not allowed/i);
   });
 });

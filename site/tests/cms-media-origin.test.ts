@@ -25,37 +25,66 @@ async function readers(environment: string | undefined) {
 
 function pageWith(block: { type: string; data: Record<string, unknown> }) {
   return {
-    id: "public-meetings", status: "published", publishAt: "2026-10-01T11:00:00Z",
+    id: "public-meetings",
+    status: "published",
+    publishAt: "2026-10-01T11:00:00Z",
     published: {
       blocks: [{ id: "block", order: 0, visible: true, ...block }],
       metadata: { title: "Media fixture", description: "Media origin contract" },
-      publishedAt: "2026-10-01T11:00:00Z", publishedBy: "fixture", sourceVersion: 1,
+      publishedAt: "2026-10-01T11:00:00Z",
+      publishedBy: "fixture",
+      sourceVersion: 1,
     },
   };
 }
 
 describe.each([undefined, "production", "development"])("CMS media in %s builds", (environment) => {
   it.each([production, development, "https://example.com", "https://dev-media.example.org.example.com"])(
-    "applies the same boundary to images, portraits and videos from %s", async (origin) => {
+    "applies the same boundary to images, portraits and videos from %s",
+    async (origin) => {
       const api = await readers(environment);
-      const allowed = origin === production || environment === "development" && origin === development;
+      const allowed = origin === production || (environment === "development" && origin === development);
       const url = origin + imagePath;
       const asset = { id: "image", url, mimeType: "image/webp", width: 800, height: 800 };
       const assets = new Map([[asset.id, asset]]);
-      const page = () => api.projectCmsPage(pageWith({ type: "image", data: { assetId: "image", alt: "Fixture" } }),
-        { mode: "published", now, assets });
+      const page = () =>
+        api.projectCmsPage(pageWith({ type: "image", data: { assetId: "image", alt: "Fixture" } }), {
+          mode: "published",
+          now,
+          assets,
+        });
       const pdfUrl = origin + "/cms-media/notice.pdf";
-      const pdf = () => api.projectCmsPage(pageWith({ type: "document_list", data: {
-        documents: [{ itemId: "notice", assetId: "pdf", title: "Notice", publisher: "njpbs", addedAt: now.toISOString() }],
-      } }), { mode: "published", now, assets: new Map([["pdf", { id: "pdf", url: pdfUrl, mimeType: "application/pdf" }]]) });
+      const pdf = () =>
+        api.projectCmsPage(
+          pageWith({
+            type: "document_list",
+            data: {
+              documents: [
+                { itemId: "notice", assetId: "pdf", title: "Notice", publisher: "njpbs", addedAt: now.toISOString() },
+              ],
+            },
+          }),
+          {
+            mode: "published",
+            now,
+            assets: new Map([["pdf", { id: "pdf", url: pdfUrl, mimeType: "application/pdf" }]]),
+          },
+        );
       const image = () => api.resolveImage("image", assets);
-      const photo = api.projectAuthorPhoto({ ...asset, thumbnails: [{ url: origin + "/cms-media/portrait.webp", width: 700, height: 700 }] });
+      const photo = api.projectAuthorPhoto({
+        ...asset,
+        thumbnails: [{ url: origin + "/cms-media/portrait.webp", width: 700, height: 700 }],
+      });
       const video = {
-        sourceId: "video-library" as const, assetId: "fixture", title: "Video fixture",
+        sourceId: "video-library" as const,
+        assetId: "fixture",
+        title: "Video fixture",
         public: {
           url: `${origin}/cms-media/video/fixture/${"a".repeat(64)}.mp4`,
           posterUrl: `${origin}/cms-media/video/fixture/${"b".repeat(64)}.jpg`,
-          mimeType: "video/mp4" as const, width: 1920, height: 1080,
+          mimeType: "video/mp4" as const,
+          width: 1920,
+          height: 1080,
         },
       };
       const videoPage = () => api.projectCmsPage(pageWith({ type: "video", data: video }), { mode: "published", now });
@@ -86,8 +115,13 @@ it.each(["production", "development"])("keeps the existing brand-image exception
   const asset = { id: "brand", url, mimeType: "image/png", width: 800, height: 800 };
   const assets = new Map([[asset.id, asset]]);
   expect(api.resolveImage("brand", assets).url).toBe(url);
-  expect(api.projectCmsPage(pageWith({ type: "image", data: { assetId: "brand", alt: "Brand" } }),
-    { mode: "published", now, assets })?.assets.brand.url).toBe(url);
+  expect(
+    api.projectCmsPage(pageWith({ type: "image", data: { assetId: "brand", alt: "Brand" } }), {
+      mode: "published",
+      now,
+      assets,
+    })?.assets.brand.url,
+  ).toBe(url);
   expect(api.projectAuthorPhoto(asset)).toBeNull();
 });
 
@@ -107,7 +141,12 @@ it.each(["production", "development"])("rejects malformed media addresses in %s"
     const assets = new Map([[asset.id, asset]]);
     expect(() => api.resolveImage("image", assets)).toThrow(/approved origin/);
     expect(api.projectAuthorPhoto(asset)).toBeNull();
-    expect(() => api.projectCmsPage(pageWith({ type: "image", data: { assetId: "image", alt: "Fixture" } }),
-      { mode: "published", now, assets })).toThrow(/approved origin/);
+    expect(() =>
+      api.projectCmsPage(pageWith({ type: "image", data: { assetId: "image", alt: "Fixture" } }), {
+        mode: "published",
+        now,
+        assets,
+      }),
+    ).toThrow(/approved origin/);
   }
 });

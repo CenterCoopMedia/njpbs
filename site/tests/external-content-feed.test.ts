@@ -52,9 +52,7 @@ const post: CmsPostBuildData = {
           content: [
             {
               type: "paragraph",
-              content: [
-                { type: "text", text: "Body <script>alert(1)</script>" },
-              ],
+              content: [{ type: "text", text: "Body <script>alert(1)</script>" }],
             },
           ],
         },
@@ -99,12 +97,24 @@ const publicAuthors = [{ authorId: "au_pat", displayName: "Pat Reporter Current"
 
 describe("external released-content feeds", () => {
   it("exports a post containing only a resolved record card", () => {
-    const cardPost: CmsPostBuildData = { ...post, heroImage: null, blocks: [{
-      id: "card-1", type: "record_card", order: 0, visible: true,
-      data: { recordKind: "program", recordId: "program-1" },
-    }] };
+    const cardPost: CmsPostBuildData = {
+      ...post,
+      heroImage: null,
+      blocks: [
+        {
+          id: "card-1",
+          type: "record_card",
+          order: 0,
+          visible: true,
+          data: { recordKind: "program", recordId: "program-1" },
+        },
+      ],
+    };
     const manifest = createExternalContentManifest({
-      site: "https://njpbs.org/", posts: [cardPost], programs: [], authors: [],
+      site: "https://njpbs.org/",
+      posts: [cardPost],
+      programs: [],
+      authors: [],
       recordCards: [{ kind: "program", id: "program-1", title: "Garden & State", href: "/programs/garden-state/" }],
     });
     expect(manifest.items[0]?.contentHtml).toBe(
@@ -146,9 +156,7 @@ describe("external released-content feeds", () => {
         },
       ],
     });
-    expect(manifest.items[0]?.contentHtml).toContain(
-      "Body &lt;script&gt;alert(1)&lt;/script&gt;",
-    );
+    expect(manifest.items[0]?.contentHtml).toContain("Body &lt;script&gt;alert(1)&lt;/script&gt;");
     expect(JSON.stringify(manifest)).not.toContain("private-staff-uid");
     expect(JSON.stringify(manifest)).not.toContain("private@example.org");
     expect(JSON.stringify(manifest)).not.toContain('"workflow"');
@@ -180,18 +188,13 @@ describe("external released-content feeds", () => {
   });
 
   it("emits bounded linked JSON pages and a bounded recent RSS feed", () => {
-    const posts = Array.from(
-      { length: EXTERNAL_NEWS_FEED_ITEM_LIMIT + 1 },
-      (_, index) => ({
-        ...post,
-        postId: `post-${index + 1}`,
-        slug: `story-${index + 1}`,
-        path: `/posts/story-${index + 1}/`,
-        firstPublishedAt: new Date(
-          Date.parse("2026-09-01T14:00:00.000Z") - index * 60_000,
-        ).toISOString(),
-      }),
-    );
+    const posts = Array.from({ length: EXTERNAL_NEWS_FEED_ITEM_LIMIT + 1 }, (_, index) => ({
+      ...post,
+      postId: `post-${index + 1}`,
+      slug: `story-${index + 1}`,
+      path: `/posts/story-${index + 1}/`,
+      firstPublishedAt: new Date(Date.parse("2026-09-01T14:00:00.000Z") - index * 60_000).toISOString(),
+    }));
     const manifest = createExternalContentManifest({
       site: "https://njpbs.org/",
       posts,
@@ -315,21 +318,11 @@ describe("external released-content feeds", () => {
     });
     const rss = renderExternalContentRss(manifest);
 
-    expect(manifest.items[0]?.contentHtml).toContain(
-      'href="https://njpbs.org/posts/related/?a=1$&amp;b=2"',
-    );
-    expect(manifest.items[0]?.contentHtml).toContain(
-      'href="https://example.org/story?a=1&amp;b=2"',
-    );
-    expect(manifest.items[0]?.contentHtml).toContain(
-      'href="mailto:user-a367188106@example.org"',
-    );
-    expect(rss).toContain(
-      'href="https://njpbs.org/posts/related/?a=1$&amp;b=2"',
-    );
-    expect(rss).toContain(
-      'href="https://example.org/story?a=1&amp;b=2"',
-    );
+    expect(manifest.items[0]?.contentHtml).toContain('href="https://njpbs.org/posts/related/?a=1$&amp;b=2"');
+    expect(manifest.items[0]?.contentHtml).toContain('href="https://example.org/story?a=1&amp;b=2"');
+    expect(manifest.items[0]?.contentHtml).toContain('href="mailto:user-a367188106@example.org"');
+    expect(rss).toContain('href="https://njpbs.org/posts/related/?a=1$&amp;b=2"');
+    expect(rss).toContain('href="https://example.org/story?a=1&amp;b=2"');
     expect(rss).toContain('href="mailto:user-a367188106@example.org"');
   });
 
@@ -343,23 +336,27 @@ describe("external released-content feeds", () => {
     const rss = renderExternalContentRss(manifest);
 
     expect(rss).toContain("<title>Safe &amp; useful &lt;story&gt;</title>");
-    expect(rss).toContain(
-      '<guid isPermaLink="false">urn:njpbs:content:post:post-1</guid>',
-    );
+    expect(rss).toContain('<guid isPermaLink="false">urn:njpbs:content:post:post-1</guid>');
     expect(rss).toContain("<category>Station news</category><category>News &amp; public affairs</category>");
     expect(rss).toContain("<p>Body &lt;script&gt;alert(1)&lt;/script&gt;</p>]]>");
   });
 
   it("renders a golden RSS item from a published Post with a private working copy", () => {
     const projected = projectCmsPost(publishedPost.document, {
-      now: new Date("2026-12-03T22:30:00Z"), assets: new Map(),
+      now: new Date("2026-12-03T22:30:00Z"),
+      assets: new Map(),
     });
     expect(projected).toBeTruthy();
     const manifest = createExternalContentManifest({
-      site: "https://njpbs.org/", posts: [projected!], programs: [], authors: [],
+      site: "https://njpbs.org/",
+      posts: [projected!],
+      programs: [],
+      authors: [],
     });
     const rss = renderExternalContentRss(manifest);
-    expect(rss.match(/<item>.*?<\/item>/)?.[0]).toMatchInlineSnapshot(`"<item><title>A published fixture</title><link>https://njpbs.org/posts/shadow-fixture/</link><guid isPermaLink="false">urn:njpbs:content:post:shadow-fixture</guid><description>Published fixture summary.</description><content:encoded><![CDATA[<p>Published body with <a href="https://njpbs.org/about/">a link</a>.</p>]]></content:encoded><pubDate>Wed, 07 Oct 2026 12:00:00 GMT</pubDate></item>"`);
+    expect(rss.match(/<item>.*?<\/item>/)?.[0]).toMatchInlineSnapshot(
+      `"<item><title>A published fixture</title><link>https://njpbs.org/posts/shadow-fixture/</link><guid isPermaLink="false">urn:njpbs:content:post:shadow-fixture</guid><description>Published fixture summary.</description><content:encoded><![CDATA[<p>Published body with <a href="https://njpbs.org/about/">a link</a>.</p>]]></content:encoded><pubDate>Wed, 07 Oct 2026 12:00:00 GMT</pubDate></item>"`,
+    );
     expect(rss).not.toContain("Private working title");
   });
 
@@ -372,22 +369,45 @@ describe("external released-content feeds", () => {
       tags: [" Programming ", "Local news", "local news", "format:multimedia"],
       heroImageCaption: "Inside the NJ PBS studio",
       blocks: [
-        { id: "video", type: "embed", order: 0, visible: true, data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM&t=4m18s", caption: "Evening newscast" } },
-        { id: "summary", type: "prose", order: 1, visible: true, data: { content: { type: "doc", content: [
-          { type: "paragraph", content: [{ type: "text", text: "A roundup of tonight's news." }] },
-          { type: "paragraph", content: [{ type: "text", text: "The rest of the published story." }] },
-        ] } } },
+        {
+          id: "video",
+          type: "embed",
+          order: 0,
+          visible: true,
+          data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM&t=4m18s", caption: "Evening newscast" },
+        },
+        {
+          id: "summary",
+          type: "prose",
+          order: 1,
+          visible: true,
+          data: {
+            content: {
+              type: "doc",
+              content: [
+                { type: "paragraph", content: [{ type: "text", text: "A roundup of tonight's news." }] },
+                { type: "paragraph", content: [{ type: "text", text: "The rest of the published story." }] },
+              ],
+            },
+          },
+        },
       ],
     };
-    const rss = renderExternalContentRss(createExternalContentManifest({
-      site: "https://njpbs.org/", posts: [episode], programs: [], authors: [],
-    }));
+    const rss = renderExternalContentRss(
+      createExternalContentManifest({
+        site: "https://njpbs.org/",
+        posts: [episode],
+        programs: [],
+        authors: [],
+      }),
+    );
     expect(rss).toContain("<title>Evening newscast</title>");
     expect(rss).toContain("<description>A roundup of tonight&apos;s news.</description>");
     expect(rss).toContain("The rest of the published story.");
     expect(rss).toContain("Inside the NJ PBS studio</figcaption>");
     expect(rss.match(/<category>[^<]*<\/category>/g)).toEqual([
-      "<category>programming</category>", "<category>Local news</category>",
+      "<category>programming</category>",
+      "<category>Local news</category>",
     ]);
     expect(rss).toContain('<media:player url="https://www.youtube.com/watch?v=R1y3n7rpgSM&amp;t=258s"/>');
     expect(rss).toContain('<a href="https://www.youtube.com/watch?v=R1y3n7rpgSM&amp;t=258s">');
@@ -396,43 +416,88 @@ describe("external released-content feeds", () => {
   });
 
   it("derives subscription feeds only from released Posts and the admitted program roster", () => {
-    const catalog = (posts: CmsPostBuildData[]) => createExternalRssCatalog(createExternalContentManifest({
-      site: "https://njpbs.org/", posts, programs: [program], authors: [],
-      rssProvider: {
-        newscast: null,
-        videoCatalog: { checkedAt: "2026-09-02T12:00:00.000Z", programs: [{
-          slug: program.slug, title: program.title, description: "A public program.", genre: null,
-          episodes: [{
-            slug: "fall-episode", title: "Fall episode", description: "A public episode.", kind: "episode",
-            seasonTitle: null, seasonNumber: null, episodeNumber: null,
-            premieredOn: "2026-09-01", playerSrc: "https://player.pbs.org/partnerplayer/example/",
-            image: "https://image.pbs.org/video-assets/example.jpg", durationSeconds: 1800,
-            hasCaptions: false, captionLanguages: [], window: { start: null, end: null },
-          }],
-        }] },
-      },
-    }));
+    const catalog = (posts: CmsPostBuildData[]) =>
+      createExternalRssCatalog(
+        createExternalContentManifest({
+          site: "https://njpbs.org/",
+          posts,
+          programs: [program],
+          authors: [],
+          rssProvider: {
+            newscast: null,
+            videoCatalog: {
+              checkedAt: "2026-09-02T12:00:00.000Z",
+              programs: [
+                {
+                  slug: program.slug,
+                  title: program.title,
+                  description: "A public program.",
+                  genre: null,
+                  episodes: [
+                    {
+                      slug: "fall-episode",
+                      title: "Fall episode",
+                      description: "A public episode.",
+                      kind: "episode",
+                      seasonTitle: null,
+                      seasonNumber: null,
+                      episodeNumber: null,
+                      premieredOn: "2026-09-01",
+                      playerSrc: "https://player.pbs.org/partnerplayer/example/",
+                      image: "https://image.pbs.org/video-assets/example.jpg",
+                      durationSeconds: 1800,
+                      hasCaptions: false,
+                      captionLanguages: [],
+                      window: { start: null, end: null },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        }),
+      );
     const active = catalog([{ ...post, tags: [program.title, program.title.toLowerCase()] }]);
-    expect(active.feeds.map(feed => feed.path)).toEqual([
+    expect(active.feeds.map((feed) => feed.path)).toEqual([
       "/feeds/programs/garden-state-weekly.xml",
       "/feeds/topics/garden-state-weekly.xml",
       "/feeds/station-news.xml",
     ]);
-    const show = active.feeds.find(feed => feed.kind === "program")!;
-    const rss = renderRssChannel(show, active.origin, show.entries.map(index => active.entries[index]));
+    const show = active.feeds.find((feed) => feed.kind === "program")!;
+    const rss = renderRssChannel(
+      show,
+      active.origin,
+      show.entries.map((index) => active.entries[index]),
+    );
     expect(rss).toContain('href="https://njpbs.org/feeds/programs/garden-state-weekly.xml" rel="self"');
     expect(rss).toContain('<media:content medium="video" duration="1800">');
     expect(rss).toContain("https://njpbs.org/watch/programs/garden-state-weekly/fall-episode/");
-    const json = renderJsonFeed(show, active.origin, show.entries.map(index => active.entries[index]));
+    const json = renderJsonFeed(
+      show,
+      active.origin,
+      show.entries.map((index) => active.entries[index]),
+    );
     expect(json.selfUrl).toBe("https://njpbs.org/api/v1/feeds/programs/garden-state-weekly.json");
-    expect(json.items.map(item => item.id)).toEqual([...rss.matchAll(/<guid isPermaLink="false">([^<]+)<\/guid>/g)].map(match => match[1]));
-    expect(json.items.map(item => item.type)).toEqual(["post", "video", "program"]);
-    const story = active.entries.find(entry => entry.url.endsWith("/safe-story/"))!;
-    expect(Object.keys(story.item).sort()).toEqual(["categories", "id", "modifiedAt", "publishedAt", "summary", "tags", "title", "type", "url"]);
+    expect(json.items.map((item) => item.id)).toEqual(
+      [...rss.matchAll(/<guid isPermaLink="false">([^<]+)<\/guid>/g)].map((match) => match[1]),
+    );
+    expect(json.items.map((item) => item.type)).toEqual(["post", "video", "program"]);
+    const story = active.entries.find((entry) => entry.url.endsWith("/safe-story/"))!;
+    expect(Object.keys(story.item).sort()).toEqual([
+      "categories",
+      "id",
+      "modifiedAt",
+      "publishedAt",
+      "summary",
+      "tags",
+      "title",
+      "type",
+      "url",
+    ]);
     expect(story.item).toMatchObject({ type: "post", url: story.url, modifiedAt: story.modifiedAt });
     const withdrawn = catalog([{ ...post, noindex: true }]);
-    expect(withdrawn.feeds.map(feed => feed.kind)).toEqual(["program"]);
-    expect(withdrawn.entries.some(entry => entry.url.endsWith("/safe-story/"))).toBe(false);
+    expect(withdrawn.feeds.map((feed) => feed.kind)).toEqual(["program"]);
+    expect(withdrawn.entries.some((entry) => entry.url.endsWith("/safe-story/"))).toBe(false);
   });
 
   it("refuses an unsafe site origin or invalid publication instant", () => {

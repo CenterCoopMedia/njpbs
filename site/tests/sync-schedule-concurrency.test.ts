@@ -1,20 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-  buildScheduleConfig,
-  mapWithConcurrency,
-} from "../scripts/sync-schedule.mjs";
+import { buildScheduleConfig, mapWithConcurrency } from "../scripts/sync-schedule.mjs";
 
 describe("schedule request concurrency", () => {
   it("uses a conservative default and rejects an upstream-hostile override", () => {
     expect(buildScheduleConfig({}).requestConcurrency).toBe(4);
-    expect(
-      buildScheduleConfig({ SCHEDULE_REQUEST_CONCURRENCY: "6" })
-        .requestConcurrency,
-    ).toBe(6);
-    expect(() =>
-      buildScheduleConfig({ SCHEDULE_REQUEST_CONCURRENCY: "9" }),
-    ).toThrow("SCHEDULE_REQUEST_CONCURRENCY must not exceed 8");
+    expect(buildScheduleConfig({ SCHEDULE_REQUEST_CONCURRENCY: "6" }).requestConcurrency).toBe(6);
+    expect(() => buildScheduleConfig({ SCHEDULE_REQUEST_CONCURRENCY: "9" })).toThrow(
+      "SCHEDULE_REQUEST_CONCURRENCY must not exceed 8",
+    );
   });
 
   it("runs several requests at once without exceeding the limit or reordering output", async () => {

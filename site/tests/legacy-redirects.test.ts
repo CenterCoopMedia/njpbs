@@ -22,10 +22,12 @@ describe("classify", () => {
       expect(classify(path)).toEqual({ action: "redirect", location: "/meeting-notices/" });
     }
     expect(classify("/public-meetings/njpba-audit-committee-2026-10-16.pdf")).toEqual({
-      action: "redirect", location: "/meeting-notices/njpba-audit-committee-2026-10-16.pdf",
+      action: "redirect",
+      location: "/meeting-notices/njpba-audit-committee-2026-10-16.pdf",
     });
     expect(classify("/public-meetings/Board-Notice.pdf")).toEqual({
-      action: "redirect", location: "/meeting-notices/Board-Notice.pdf",
+      action: "redirect",
+      location: "/meeting-notices/Board-Notice.pdf",
     });
     expect(classify("/meeting-notices/")).toBeNull();
     expect(classify("/meeting-notices/njpba-audit-committee-2026-10-16.pdf")).toBeNull();
@@ -136,10 +138,9 @@ describe("classify", () => {
 
   it("keeps redirects and retired singletons clear of every current route", () => {
     const currentRoutes = new Set(
-      PUBLIC_PAGES.flatMap((page) => [
-        page.path,
-        ...("aliases" in page ? page.aliases : []),
-      ]).map((path) => (path === "/" ? path : path.replace(/\/$/, ""))),
+      PUBLIC_PAGES.flatMap((page) => [page.path, ...("aliases" in page ? page.aliases : [])]).map((path) =>
+        path === "/" ? path : path.replace(/\/$/, ""),
+      ),
     );
 
     for (const route of currentRoutes) {
@@ -148,7 +149,10 @@ describe("classify", () => {
       );
     }
     for (const [source, destination] of Object.entries(REDIRECTS_301)) {
-      expect(PUBLIC_PAGES.some(page => page.path.replace(/\/$/, "") === source), `${source} is not canonical`).toBe(false);
+      expect(
+        PUBLIC_PAGES.some((page) => page.path.replace(/\/$/, "") === source),
+        `${source} is not canonical`,
+      ).toBe(false);
       expect(
         currentRoutes.has(destination === "/" ? destination : destination.replace(/\/$/, "")),
         `${destination} is current`,
@@ -287,14 +291,12 @@ describe("classify", () => {
     expect(classify("/programs/a-program")).toBeNull();
   });
 
-  it.each([
-    "/posts/embed",
-    "/authors/embed",
-    "/programs/embed",
-    "/wiki/embed",
-  ])("passes a valid current route whose slug is embed: %s", (path) => {
-    expect(classify(path)).toBeNull();
-  });
+  it.each(["/posts/embed", "/authors/embed", "/programs/embed", "/wiki/embed"])(
+    "passes a valid current route whose slug is embed: %s",
+    (path) => {
+      expect(classify(path)).toBeNull();
+    },
+  );
 
   it("returns Gone for oEmbed endpoints and pagination stubs", () => {
     expect(classify("/programs/x/embed")).toBeNull();

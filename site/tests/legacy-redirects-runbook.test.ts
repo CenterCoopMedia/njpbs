@@ -1,11 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,9 +18,7 @@ function makeTemporaryDirectory(): string {
 }
 
 function extractDelimitedBlock(readme: string, delimiter: "DEPLOY" | "ROLLBACK"): string {
-  const match = readme.match(
-    new RegExp(`bash <<'${delimiter}'\\n([\\s\\S]*?)\\n${delimiter}(?:\\n|$)`),
-  );
+  const match = readme.match(new RegExp(`bash <<'${delimiter}'\\n([\\s\\S]*?)\\n${delimiter}(?:\\n|$)`));
   if (!match) throw new Error(`Missing ${delimiter} Bash block`);
   return match[1];
 }
@@ -44,13 +36,16 @@ function runConfigurationGuard(delimiter: "DEPLOY" | "ROLLBACK", zoneId?: string
   const operations = join(directory, "operations");
   const startup = join(directory, "startup.sh");
   writeFileSync(operations, "");
-  writeFileSync(startup, String.raw`
+  writeFileSync(
+    startup,
+    String.raw`
 git() { printf 'git\n' >> "$GUARD_OPERATIONS"; return 97; }
 mktemp() { printf 'mktemp\n' >> "$GUARD_OPERATIONS"; return 97; }
 curl() { printf 'curl\n' >> "$GUARD_OPERATIONS"; return 97; }
 npx() { printf 'npx\n' >> "$GUARD_OPERATIONS"; return 97; }
 node() { printf 'node\n' >> "$GUARD_OPERATIONS"; return 97; }
-`);
+`,
+  );
   const env: Record<string, string | undefined> = {
     ...process.env,
     BASH_ENV: startup,
@@ -77,11 +72,7 @@ function runSnippetAbsenceFilter(filter: string, payload: unknown) {
   });
 }
 
-function runRulesRead(options: {
-  body: string;
-  curlExit: number;
-  httpStatus: string;
-}) {
+function runRulesRead(options: { body: string; curlExit: number; httpStatus: string }) {
   const receiptDirectory = makeTemporaryDirectory();
   const harness = String.raw`
 set -euo pipefail
@@ -141,17 +132,10 @@ function writeRulesReceipt(
   writeFileSync(join(directory, `${prefix}.json`), state === "absent" ? absentBody : presentBody);
   writeFileSync(join(directory, `${prefix}.http-status`), state === "absent" ? "404\n" : "200\n");
   writeFileSync(join(directory, `${prefix}.state`), `${state}\n`);
-  writeFileSync(
-    join(directory, `${prefix}.payload.json`),
-    canonicalJson(state === "absent" ? [] : rules),
-  );
+  writeFileSync(join(directory, `${prefix}.payload.json`), canonicalJson(state === "absent" ? [] : rules));
   writeFileSync(
     join(directory, `${prefix}.canonical.json`),
-    canonicalJson(
-      state === "absent"
-        ? []
-        : rules.map(({ id: _id, last_updated: _lastUpdated, ...rule }) => rule),
-    ),
+    canonicalJson(state === "absent" ? [] : rules.map(({ id: _id, last_updated: _lastUpdated, ...rule }) => rule)),
   );
 }
 
@@ -207,18 +191,12 @@ describe("legacy redirect Snippet runbook", () => {
 
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(join(receiptDirectory, "rules.before.json"), "utf8")).toBe(body);
-    expect(readFileSync(join(receiptDirectory, "rules.before.http-status"), "utf8")).toBe(
-      "200\n",
-    );
-    expect(readFileSync(join(receiptDirectory, "rules.before.state"), "utf8")).toBe(
-      "present\n",
-    );
-    expect(
-      JSON.parse(readFileSync(join(receiptDirectory, "rules.before.payload.json"), "utf8")),
-    ).toEqual([rule]);
-    expect(
-      JSON.parse(readFileSync(join(receiptDirectory, "rules.before.canonical.json"), "utf8")),
-    ).toEqual([{ enabled: true, snippet_name: "existing" }]);
+    expect(readFileSync(join(receiptDirectory, "rules.before.http-status"), "utf8")).toBe("200\n");
+    expect(readFileSync(join(receiptDirectory, "rules.before.state"), "utf8")).toBe("present\n");
+    expect(JSON.parse(readFileSync(join(receiptDirectory, "rules.before.payload.json"), "utf8"))).toEqual([rule]);
+    expect(JSON.parse(readFileSync(join(receiptDirectory, "rules.before.canonical.json"), "utf8"))).toEqual([
+      { enabled: true, snippet_name: "existing" },
+    ]);
   });
 
   it("accepts only the authorized 404 and code 10003 absence", () => {
@@ -234,25 +212,14 @@ describe("legacy redirect Snippet runbook", () => {
 
     expect(result.status, result.stderr).toBe(0);
     expect(readFileSync(join(receiptDirectory, "rules.before.json"), "utf8")).toBe(body);
-    expect(readFileSync(join(receiptDirectory, "rules.before.http-status"), "utf8")).toBe(
-      "404\n",
-    );
-    expect(readFileSync(join(receiptDirectory, "rules.before.state"), "utf8")).toBe(
-      "absent\n",
-    );
-    expect(readFileSync(join(receiptDirectory, "rules.before.canonical.json"), "utf8")).toBe(
-      "[]\n",
-    );
+    expect(readFileSync(join(receiptDirectory, "rules.before.http-status"), "utf8")).toBe("404\n");
+    expect(readFileSync(join(receiptDirectory, "rules.before.state"), "utf8")).toBe("absent\n");
+    expect(readFileSync(join(receiptDirectory, "rules.before.canonical.json"), "utf8")).toBe("[]\n");
   });
 
   it.each([
     ["the wrong Cloudflare code", "404", 22, { success: false, errors: [{ code: 10000 }] }],
-    [
-      "more than the one absence error",
-      "404",
-      22,
-      { success: false, errors: [{ code: 10003 }, { code: 10000 }] },
-    ],
+    ["more than the one absence error", "404", 22, { success: false, errors: [{ code: 10003 }, { code: 10000 }] }],
     ["the right code with the wrong status", "403", 22, { success: false, errors: [{ code: 10003 }] }],
     ["a transport failure", "000", 7, ""],
     ["an unsuccessful HTTP 200 body", "200", 0, { success: false, errors: [{ code: 10003 }] }],
@@ -262,9 +229,7 @@ describe("legacy redirect Snippet runbook", () => {
 
     expect(result.status).not.toBe(0);
     expect(readFileSync(join(receiptDirectory, "rules.before.json"), "utf8")).toBe(body);
-    expect(readFileSync(join(receiptDirectory, "rules.before.http-status"), "utf8")).toBe(
-      `${httpStatus}\n`,
-    );
+    expect(readFileSync(join(receiptDirectory, "rules.before.http-status"), "utf8")).toBe(`${httpStatus}\n`);
     expect(existsSync(join(receiptDirectory, "rules.before.state"))).toBe(false);
     expect(existsSync(join(receiptDirectory, "rules.before.payload.json"))).toBe(false);
     expect(existsSync(join(receiptDirectory, "rules.before.canonical.json"))).toBe(false);
@@ -342,7 +307,7 @@ compare_saved_rules rules.before rules.current
     const semanticRule = {
       description: "Existing rule",
       enabled: true,
-      expression: "http.host eq \"example.com\"",
+      expression: 'http.host eq "example.com"',
       snippet_name: "existing",
     };
     writeRulesReceipt(receiptDirectory, "rules.before", "present", [
@@ -374,12 +339,12 @@ compare_saved_rules rules.before rules.current
     const semanticRule = {
       description: "Existing rule",
       enabled: true,
-      expression: "http.host eq \"example.com\"",
+      expression: 'http.host eq "example.com"',
       snippet_name: "existing",
     };
     writeRulesReceipt(receiptDirectory, "rules.before", "present", [semanticRule]);
     writeRulesReceipt(receiptDirectory, "rules.current", "present", [
-      { ...semanticRule, expression: "http.host eq \"changed.example.com\"" },
+      { ...semanticRule, expression: 'http.host eq "changed.example.com"' },
     ]);
     const harness = String.raw`
 set -euo pipefail
@@ -401,12 +366,8 @@ compare_saved_rules rules.before rules.current
 
   it("rejects a payload receipt that differs from the raw response", () => {
     const receiptDirectory = makeTemporaryDirectory();
-    writeRulesReceipt(receiptDirectory, "rules.before", "present", [
-      { enabled: true, snippet_name: "existing" },
-    ]);
-    writeRulesReceipt(receiptDirectory, "rules.current", "present", [
-      { enabled: true, snippet_name: "existing" },
-    ]);
+    writeRulesReceipt(receiptDirectory, "rules.before", "present", [{ enabled: true, snippet_name: "existing" }]);
+    writeRulesReceipt(receiptDirectory, "rules.current", "present", [{ enabled: true, snippet_name: "existing" }]);
     writeFileSync(join(receiptDirectory, "rules.before.payload.json"), "[]\n");
     const harness = String.raw`
 set -euo pipefail
@@ -466,7 +427,7 @@ exit 42
             {
               description: "Existing rule",
               enabled: true,
-              expression: "http.host eq \"example.com\"",
+              expression: 'http.host eq "example.com"',
               id: "rule-id",
               last_updated: "2026-08-24T00:00:00Z",
               snippet_name: "existing",
@@ -501,13 +462,11 @@ restore_snippet_rules rules.before rules.rollback
     expect(readFileSync(join(receiptDirectory, "mock-api-call"), "utf8")).toBe(
       `${expectedMethod} https://api.cloudflare.test/zones/example/snippets/snippet_rules rules.rollback\n`,
     );
-    expect(existsSync(join(receiptDirectory, "rules.rollback.body.json"))).toBe(
-      state === "present",
-    );
+    expect(existsSync(join(receiptDirectory, "rules.rollback.body.json"))).toBe(state === "present");
     if (state === "present") {
-      expect(
-        JSON.parse(readFileSync(join(receiptDirectory, "rules.rollback.body.json"), "utf8")),
-      ).toEqual({ rules: savedRules });
+      expect(JSON.parse(readFileSync(join(receiptDirectory, "rules.rollback.body.json"), "utf8"))).toEqual({
+        rules: savedRules,
+      });
     }
   });
 
@@ -542,7 +501,7 @@ restore_snippet_rules rules.before rules.rollback
     const existingRule = {
       description: "Keep this rule",
       enabled: false,
-      expression: "http.host eq \"example.com\"",
+      expression: 'http.host eq "example.com"',
       id: "existing-id",
       last_updated: "2026-08-24T00:00:00Z",
       snippet_name: "existing",
@@ -575,15 +534,13 @@ prepare_snippet_rules rules.before rules.after rules.expected \
     });
 
     expect(result.status, result.stderr).toBe(0);
-    expect(
-      JSON.parse(readFileSync(join(receiptDirectory, "rules.after.body.json"), "utf8")),
-    ).toEqual({
+    expect(JSON.parse(readFileSync(join(receiptDirectory, "rules.after.body.json"), "utf8"))).toEqual({
       rules: [
         existingRule,
         {
           description: "NJ PBS legacy URL map (#260)",
           enabled: true,
-          expression: "http.host eq \"njpbs.org\"",
+          expression: 'http.host eq "njpbs.org"',
           snippet_name: "legacy_redirects_260_new",
         },
       ],

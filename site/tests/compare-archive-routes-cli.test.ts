@@ -45,9 +45,12 @@ async function fixtureOrigin(after: boolean) {
 it("reports canonical metadata, a one-hop alias and unavailable routes before and after", async () => {
   const before = await fixtureOrigin(false);
   const after = await fixtureOrigin(true);
-  const compare = (...paths: string[]) => run(process.execPath, [
-    "--import", "tsx", "scripts/compare-archive-routes.ts", before.origin, after.origin, ...paths,
-  ], { cwd: new URL("../", import.meta.url), timeout: 8_000 });
+  const compare = (...paths: string[]) =>
+    run(
+      process.execPath,
+      ["--import", "tsx", "scripts/compare-archive-routes.ts", before.origin, after.origin, ...paths],
+      { cwd: new URL("../", import.meta.url), timeout: 8_000 },
+    );
 
   try {
     const { stdout } = await compare(path);
@@ -76,7 +79,10 @@ it("reports canonical metadata, a one-hop alias and unavailable routes before an
     if (!(changed instanceof Error) || !("stdout" in changed) || typeof changed.stdout !== "string") {
       throw new Error("Expected a route difference report");
     }
-    const [aliasRow, canonicalRow, ...unavailableRows] = changed.stdout.trim().split("\n").map(line => JSON.parse(line));
+    const [aliasRow, canonicalRow, ...unavailableRows] = changed.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
     expect(aliasRow).toMatchObject({
       path: alias,
       before: { status: 410, location: null, metadata: null },
@@ -84,10 +90,18 @@ it("reports canonical metadata, a one-hop alias and unavailable routes before an
       differences: ["status", "location", "robotsHeader"],
     });
     expect(canonicalRow).toMatchObject({ path, after: { status: 200, location: null }, differences: [] });
-    expect(unavailableRows).toEqual(unavailable.map((route, index) => {
-      const observation = { status: index < 2 ? 404 : 410, location: null, robotsHeader: "noindex", metadata: null, error: null };
-      return { path: route, before: observation, after: observation, differences: [] };
-    }));
+    expect(unavailableRows).toEqual(
+      unavailable.map((route, index) => {
+        const observation = {
+          status: index < 2 ? 404 : 410,
+          location: null,
+          robotsHeader: "noindex",
+          metadata: null,
+          error: null,
+        };
+        return { path: route, before: observation, after: observation, differences: [] };
+      }),
+    );
   } finally {
     await Promise.all([before.server[Symbol.asyncDispose](), after.server[Symbol.asyncDispose]()]);
   }

@@ -18,7 +18,13 @@ describe("registered media scopes", () => {
   it("denies unresolved scoped media until a registered area is resolved", () => {
     const stored: Principal = { grants: [{ role: "editor", sections: ["news"] }] };
     const resolved = withRegisteredMediaSections(stored, new Set(["news"]));
-    for (const capability of ["media.audio.read", "media.video.read", "media.video.manage", "media.upload", "media.manage"] as const) {
+    for (const capability of [
+      "media.audio.read",
+      "media.video.read",
+      "media.video.manage",
+      "media.upload",
+      "media.manage",
+    ] as const) {
       expect(hasCapability(stored, capability)).toBe(false);
       expect(can(stored, capability, { section: "general" })).toBe(false);
       expect(hasCapability(resolved, capability)).toBe(true);
@@ -33,7 +39,13 @@ describe("registered media scopes", () => {
   ] as const)("resolves %s grants before granting site-wide media", (_name, sections, allowed) => {
     const stored: Principal = { id: "editor-1", grants: [{ role: "editor", sections }] };
     const actor = withRegisteredMediaSections(stored, new Set(["current-area"]));
-    for (const capability of ["media.audio.read", "media.video.read", "media.video.manage", "media.upload", "media.manage"] as const) {
+    for (const capability of [
+      "media.audio.read",
+      "media.video.read",
+      "media.video.manage",
+      "media.upload",
+      "media.manage",
+    ] as const) {
       expect(hasCapability(actor, capability)).toBe(allowed);
       expect(can(actor, capability, { section: "general" })).toBe(allowed);
     }
@@ -131,7 +143,13 @@ describe("role intents", () => {
     expect(hasCapability(as("staff"), "media.audio.read")).toBe(true);
     expect(hasCapability(as("staff"), "reports.view")).toBe(true);
     for (const capability of ALL_CAPABILITIES) {
-      if (capability === "guide.view" || capability === "media.audio.read" || capability === "media.video.read" || capability === "reports.view") continue;
+      if (
+        capability === "guide.view" ||
+        capability === "media.audio.read" ||
+        capability === "media.video.read" ||
+        capability === "reports.view"
+      )
+        continue;
       expect(hasCapability(as("staff"), capability)).toBe(false);
     }
   });
@@ -184,10 +202,13 @@ describe("capability scope classification (no silent drift)", () => {
     // Assert it through the public API: a section-scoped super_admin holds every role
     // capability, so which capabilities it exercises partitions area, media and administrative
     // powers. No internal list is referenced.
-    const scopedSuper = withRegisteredMediaSections({
-      id: "s1",
-      grants: [{ role: "super_admin", sections: ["news"] }],
-    }, new Set(["news"]));
+    const scopedSuper = withRegisteredMediaSections(
+      {
+        id: "s1",
+        grants: [{ role: "super_admin", sections: ["news"] }],
+      },
+      new Set(["news"]),
+    );
     const section: Capability[] = [
       "guide.view",
       "content.create",
@@ -269,7 +290,8 @@ describe("section scope", () => {
 
   it("keeps read-only audio site-wide for a valid area grant", () => {
     const newsStaff = withRegisteredMediaSections(
-      { id: "s1", grants: [{ role: "staff", sections: ["news"] }] }, new Set(["news"]),
+      { id: "s1", grants: [{ role: "staff", sections: ["news"] }] },
+      new Set(["news"]),
     );
     expect(can(newsStaff, "media.audio.read", { section: "news" })).toBe(true);
     expect(can(newsStaff, "media.audio.read", { section: "arts" })).toBe(true);
@@ -419,7 +441,8 @@ describe("role-template capability prerequisites (#2748)", () => {
 
 describe("site-wide media with area-limited content (#2749)", () => {
   const watchEditor = withRegisteredMediaSections(
-    { grants: [{ role: "editor", sections: ["watch"] }] }, new Set(["watch"]),
+    { grants: [{ role: "editor", sections: ["watch"] }] },
+    new Set(["watch"]),
   );
   it.each(["general", "staff-profile"])("permits upload and management in %s", (category) => {
     expect(can(watchEditor, "media.upload", { section: category })).toBe(true);
@@ -440,6 +463,10 @@ describe("site-wide media with area-limited content (#2749)", () => {
     expect(can(newsroom, "content.publish", { section: "news" })).toBe(true);
     expect(can(newsroom, "content.publish", {})).toBe(false);
     expect(can(watchEditor, "content.publish", { section: "news" })).toBe(false);
-    expect(can({ id: "writer", grants: [{ role: "contributor", sections: ["news"] }] }, "content.publish", { section: "news" })).toBe(false);
+    expect(
+      can({ id: "writer", grants: [{ role: "contributor", sections: ["news"] }] }, "content.publish", {
+        section: "news",
+      }),
+    ).toBe(false);
   });
 });

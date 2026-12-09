@@ -23,9 +23,7 @@ import { describe, expect, it } from "vitest";
 import { CONTENT_STATUSES } from "../../packages/content-core/src/content-model";
 
 const require = createRequire(import.meta.url);
-const { CONTENT_STATUSES: cjsContentStatuses } = require(
-  "../../functions/lib/content-statuses.js",
-);
+const { CONTENT_STATUSES: cjsContentStatuses } = require("../../functions/lib/content-statuses.js");
 
 describe("content status parity", () => {
   it("carries exactly the canonical statuses, no more and no fewer", () => {

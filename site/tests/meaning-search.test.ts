@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  MODEL_ID,
-  MODEL_REVISION,
-} from "../../packages/browser-search/contracts";
+import { MODEL_ID, MODEL_REVISION } from "../../packages/browser-search/contracts";
 const engine = vi.hoisted(() => ({
   start: vi.fn(),
   prepare: vi.fn(),
@@ -59,40 +56,37 @@ describe("automatic local page search", () => {
     expect(search.ready).toBe(true);
     search.dispose();
   });
-  it.each(["network", "http", "incompatible"])("disposes the concurrent model load after a terminal %s index failure", async (failure) => {
-    engine.start.mockReturnValue(new Promise<void>(() => {}));
-    const fetch = failure === "network"
-      ? vi.fn().mockRejectedValue(new Error("Connection failed"))
-      : vi.fn().mockResolvedValue({
-        ok: failure !== "http",
-        json: async () => ({ ...index(["/admin/docs/media/"]), version: 999 }),
-      });
-    vi.stubGlobal("fetch", fetch);
-    const search = createPageMeaningSearch("guide", vi.fn(), vi.fn());
-    await settle();
-    expect(engine.start).toHaveBeenCalledOnce();
-    expect(engine.dispose).toHaveBeenCalledOnce();
-    expect(engine.prepare).not.toHaveBeenCalled();
-    expect(search.ready).toBe(false);
-    expect(search.unavailable).toBe(true);
-    expect(search.passages).toEqual([]);
-    search.dispose();
-  });
+  it.each(["network", "http", "incompatible"])(
+    "disposes the concurrent model load after a terminal %s index failure",
+    async (failure) => {
+      engine.start.mockReturnValue(new Promise<void>(() => {}));
+      const fetch =
+        failure === "network"
+          ? vi.fn().mockRejectedValue(new Error("Connection failed"))
+          : vi.fn().mockResolvedValue({
+              ok: failure !== "http",
+              json: async () => ({ ...index(["/admin/docs/media/"]), version: 999 }),
+            });
+      vi.stubGlobal("fetch", fetch);
+      const search = createPageMeaningSearch("guide", vi.fn(), vi.fn());
+      await settle();
+      expect(engine.start).toHaveBeenCalledOnce();
+      expect(engine.dispose).toHaveBeenCalledOnce();
+      expect(engine.prepare).not.toHaveBeenCalled();
+      expect(search.ready).toBe(false);
+      expect(search.unavailable).toBe(true);
+      expect(search.passages).toEqual([]);
+      search.dispose();
+    },
+  );
   it("does not report ready when model download fails despite valid vectors", async () => {
     engine.start.mockRejectedValue(new Error("Blocked download"));
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue({ ok: true, json: async () => index(["/admin/docs/media/"]) }),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => index(["/admin/docs/media/"]) }));
     const status = vi.fn();
     const search = createPageMeaningSearch("guide", status, vi.fn());
     await settle();
     expect(search.ready).toBe(false);
-    expect(status).toHaveBeenLastCalledWith(
-      "Meaning search is unavailable. Keyword search still works.",
-    );
+    expect(status).toHaveBeenLastCalledWith("Meaning search is unavailable. Keyword search still works.");
     expect(await search.search("station history")).toEqual([]);
     expect(search.passages).toHaveLength(1);
     expect(engine.dispose).toHaveBeenCalledOnce();
@@ -101,12 +95,10 @@ describe("automatic local page search", () => {
   it("switches to keyword fallback after a worker timeout", async () => {
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue({
-          ok: true,
-          json: async () => index(["/admin/docs/media/"]),
-        }),
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => index(["/admin/docs/media/"]),
+      }),
     );
     const status = vi.fn();
     const search = createPageMeaningSearch("guide", status, vi.fn());
@@ -117,9 +109,7 @@ describe("automatic local page search", () => {
     expect(search.ready).toBe(false);
     expect(search.unavailable).toBe(true);
     expect(search.passages).toHaveLength(1);
-    expect(status).toHaveBeenLastCalledWith(
-      "Meaning search is unavailable. Keyword search still works.",
-    );
+    expect(status).toHaveBeenLastCalledWith("Meaning search is unavailable. Keyword search still works.");
     search.dispose();
   });
   it("keeps guide/private and foreign URLs out of public results", async () => {
@@ -128,13 +118,7 @@ describe("automatic local page search", () => {
       vi.fn().mockResolvedValue({
         ok: true,
         json: async () =>
-          index([
-            "/about/",
-            "/admin/docs/",
-            "/about/../admin/docs/",
-            "//other.test/",
-            "/\\other.test/",
-          ]),
+          index(["/about/", "/admin/docs/", "/about/../admin/docs/", "//other.test/", "/\\other.test/"]),
       }),
     );
     const search = createPageMeaningSearch("public", vi.fn(), vi.fn());

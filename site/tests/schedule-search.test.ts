@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  matchesScheduleSearch,
-  normalizeScheduleSearchText,
-} from "../src/lib/schedule-search.ts";
+import { matchesScheduleSearch, normalizeScheduleSearchText } from "../src/lib/schedule-search.ts";
 
 describe("schedule search", () => {
   it("normalizes case, accents, and repeated whitespace", () => {

@@ -12,8 +12,9 @@ const rendered = renderNameAtlasReader(snapshot, bridge);
 
 describe("approved atlas snapshot and hosting adapters", () => {
   it("pins the approved reader with site-hosted font references", () => {
-    expect(createHash("sha256").update(snapshot).digest("hex"))
-      .toBe("4cd0254670dbaf5d7221c77bbe3e30d2e163146bfea7d1c6f59b31084e8216fb");
+    expect(createHash("sha256").update(snapshot).digest("hex")).toBe(
+      "4cd0254670dbaf5d7221c77bbe3e30d2e163146bfea7d1c6f59b31084e8216fb",
+    );
   });
   it("preserves the research payload, font references and all styles while adding hosting context", () => {
     const payload = (text: string) => text.match(/const encoded='([^']*)';/)?.[1];
@@ -27,7 +28,9 @@ describe("approved atlas snapshot and hosting adapters", () => {
   });
   it("keeps the approved encoded research bytes and valid inline scripts", () => {
     const encoded = snapshot.match(/const encoded='([^']*)';/)?.[1];
-    expect(createHash("sha256").update(encoded!).digest("hex")).toBe("cd13deae1fe78ee27dc9f395e12c2f583df03f0c5a3bbbadce2af0338504301d");
+    expect(createHash("sha256").update(encoded!).digest("hex")).toBe(
+      "cd13deae1fe78ee27dc9f395e12c2f583df03f0c5a3bbbadce2af0338504301d",
+    );
     for (const script of snapshot.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)) {
       expect(() => new Script(script[1])).not.toThrow();
     }
@@ -39,22 +42,26 @@ describe("approved atlas snapshot and hosting adapters", () => {
     expect(rendered).toContain("atlas-share-fallback");
   });
   it("requires adapter review when a replacement snapshot changes the copy hook", () => {
-    expect(() => renderNameAtlasReader(snapshot.replace("url.hash=routeHash(code);", ""), bridge)).toThrow("review its hosting adapters");
+    expect(() => renderNameAtlasReader(snapshot.replace("url.hash=routeHash(code);", ""), bridge)).toThrow(
+      "review its hosting adapters",
+    );
   });
   it("announces new tabs for both fixed map credits and dynamically rendered references", () => {
     const anchors = rendered.match(/<a\b[^>]*\btarget=["']_blank["'][^>]*>[\s\S]*?<\/a>/g) ?? [];
     expect(anchors).toHaveLength(3);
-    for (const anchor of anchors) expect(anchor).toContain('(opens in new tab)');
+    for (const anchor of anchors) expect(anchor).toContain("(opens in new tab)");
     expect(rendered).toContain("a.append(el('span',' (opens in new tab)','sr-only'));return a;");
   });
   it("injects both routes only after the frozen-preview exclusion and omits the sitemap", () => {
     const config = read("../astro.config.mjs");
-    expect(config).toMatch(/if \(previewInput\) return;\s+if \(nameAtlasRoutesEnabled\(process.env, Boolean\(previewInput\)\)\) \{[\s\S]*?pattern: "\/atlas\/"[\s\S]*?pattern: "\/atlas\/reader\/index.html"/);
+    expect(config).toMatch(
+      /if \(previewInput\) return;\s+if \(nameAtlasRoutesEnabled\(process.env, Boolean\(previewInput\)\)\) \{[\s\S]*?pattern: "\/atlas\/"[\s\S]*?pattern: "\/atlas\/reader\/index.html"/,
+    );
     expect(config).toContain('!page.includes("/atlas/")');
   });
   it("reuses the site shell with analytics and search participation disabled", () => {
     const page = read("../src/pages/_name-atlas.astro");
-    expect(page).toContain('<PublicSiteLayout');
+    expect(page).toContain("<PublicSiteLayout");
     expect(page).toContain("preview={true}");
     expect(page).toContain("noindex={true}");
     expect(page).toContain("searchable={false}");

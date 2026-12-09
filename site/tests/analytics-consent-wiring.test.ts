@@ -6,10 +6,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 function read(relativePath: string): string {
-  return readFileSync(
-    fileURLToPath(new URL(relativePath, import.meta.url)),
-    "utf8",
-  );
+  return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
 }
 
 describe("analytics consent deployment wiring", () => {
@@ -20,7 +17,7 @@ describe("analytics consent deployment wiring", () => {
     expect(publisher).toContain('PUBLIC_GA4_REQUIRED: "0"');
     expect(publisher).not.toContain("PUBLIC_GA4_MEASUREMENT_ID:");
     expect(read("../src/layouts/PublicSiteLayout.astro")).toContain(
-      'const ga4MeasurementId = isDevelopment ? undefined : process.env.PUBLIC_GA4_MEASUREMENT_ID?.trim()',
+      "const ga4MeasurementId = isDevelopment ? undefined : process.env.PUBLIC_GA4_MEASUREMENT_ID?.trim()",
     );
   });
 

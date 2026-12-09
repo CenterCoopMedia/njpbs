@@ -8,8 +8,12 @@ beforeEach(() => {
   reduced = false;
   preferenceChange = undefined;
   vi.stubGlobal("matchMedia", () => ({
-    get matches() { return reduced; },
-    addEventListener(_type: string, listener: () => void) { preferenceChange = listener; },
+    get matches() {
+      return reduced;
+    },
+    addEventListener(_type: string, listener: () => void) {
+      preferenceChange = listener;
+    },
     removeEventListener() {},
   }));
   Object.defineProperty(document, "hidden", { value: false, configurable: true });

@@ -61,9 +61,7 @@ const cases: Array<{
   {
     name: "whole-page cap",
     section: "genericPage",
-    blocks: Array.from({ length: 41 }, (_, index) =>
-      block(`divider-${index}`, "divider", index),
-    ),
+    blocks: Array.from({ length: 41 }, (_, index) => block(`divider-${index}`, "divider", index)),
   },
 ];
 
@@ -75,27 +73,23 @@ describe("the Functions section contract mirrors the canonical admin editor", ()
   });
 
   it.each(cases)("agrees on $name", ({ section, blocks }) => {
-    expect(validateSectionCjs(section, blocks)).toEqual(
-      validateSectionTs(section, blocks),
-    );
+    expect(validateSectionCjs(section, blocks)).toEqual(validateSectionTs(section, blocks));
   });
 
   it.each([45, 200])("accepts a %i-block Post in both readers", (count) => {
-    const blocks = Array.from({ length: count }, (_, index) =>
-      block(`prose-${index}`, "prose", index),
-    );
+    const blocks = Array.from({ length: count }, (_, index) => block(`prose-${index}`, "prose", index));
     expect(validateSectionTs("post", blocks)).toBeNull();
     expect(validateSectionCjs("post", blocks)).toBeNull();
   });
 
   it("projects all 200 blocks through the public Post reader", () => {
     const blocks = Array.from({ length: 200 }, (_, index) => ({
-      ...post.document.published.blocks[0], id: `prose-${index}`, order: index,
+      ...post.document.published.blocks[0],
+      id: `prose-${index}`,
+      order: index,
     }));
-    const input = { ...post, document: { ...post.document,
-      published: { ...post.document.published, blocks } } };
-    const content = projectPublishedPostRead(input, "shadow-fixture", "a".repeat(40),
-      new Date("2026-11-05T12:00:00Z"));
+    const input = { ...post, document: { ...post.document, published: { ...post.document.published, blocks } } };
+    const content = projectPublishedPostRead(input, "shadow-fixture", "a".repeat(40), new Date("2026-11-05T12:00:00Z"));
     expect(content?.posts[0].blocks).toHaveLength(200);
     expect(content?.posts[0].blocks.at(-1)?.id).toBe("prose-199");
   });
@@ -106,9 +100,7 @@ describe("the Functions section contract mirrors the canonical admin editor", ()
     ["programLanding", 41],
     ["genericPage", 41],
   ] as const)("refuses %s at %i blocks in both readers", (section, count) => {
-    const blocks = Array.from({ length: count }, (_, index) =>
-      block(`prose-${index}`, "prose", index),
-    );
+    const blocks = Array.from({ length: count }, (_, index) => block(`prose-${index}`, "prose", index));
     expect(validateSectionTs(section, blocks)?.reason).toContain("too many blocks");
     expect(validateSectionCjs(section, blocks)).toEqual(validateSectionTs(section, blocks));
   });

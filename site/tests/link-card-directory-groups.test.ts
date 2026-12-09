@@ -7,15 +7,19 @@ import {
   renderLinkCardDirectory,
 } from "../../packages/content-core/src/link-card-directory-groups";
 
-const block = (id: string, type: PageBlock["type"]): PageBlock => ({
-  id,
-  type,
-  order: 0,
-  visible: true,
-  data: type === "link_card"
-    ? { title: id, url: `https://example.com/${id}` }
-    : type === "divider" ? {} : { columns: [12] },
-} as PageBlock);
+const block = (id: string, type: PageBlock["type"]): PageBlock =>
+  ({
+    id,
+    type,
+    order: 0,
+    visible: true,
+    data:
+      type === "link_card"
+        ? { title: id, url: `https://example.com/${id}` }
+        : type === "divider"
+          ? {}
+          : { columns: [12] },
+  }) as PageBlock;
 const group = (id: string, type: PageBlock["type"]): RenderedContentGroup => ({
   block: block(id, type),
   html: id,
@@ -29,20 +33,20 @@ describe("link card directory grouping", () => {
       group("break", "divider"),
       group("single", "link_card"),
     ]);
-    expect(result.map((item) => item.kind)).toEqual([
-      "link-card-directory",
-      "block",
-      "block",
+    expect(result.map((item) => item.kind)).toEqual(["link-card-directory", "block", "block"]);
+    expect(result[0].kind === "link-card-directory" && result[0].groups.map(({ block }) => block.id)).toEqual([
+      "one",
+      "two",
     ]);
-    expect(result[0].kind === "link-card-directory" && result[0].groups.map(({ block }) => block.id))
-      .toEqual(["one", "two"]);
   });
 
   it("leaves a row group independent even when it contains link cards", () => {
-    expect(groupLinkCardDirectories([group("row", "row")])).toEqual([{
-      kind: "block",
-      group: group("row", "row"),
-    }]);
+    expect(groupLinkCardDirectories([group("row", "row")])).toEqual([
+      {
+        kind: "block",
+        group: group("row", "row"),
+      },
+    ]);
   });
 
   it("preserves separate nonconsecutive runs of the same year", () => {
@@ -55,10 +59,12 @@ describe("link card directory grouping", () => {
     (cards[1].block as Extract<PageBlock, { type: "link_card" }>).data.date = "2025-09-23";
     (cards[2].block as Extract<PageBlock, { type: "link_card" }>).data.date = "2026-06-01";
 
-    expect(groupLinkCardsByConsecutiveYear(cards).map(({ year, groups }) => ({
-      year,
-      ids: groups.map(({ block }) => block.id),
-    }))).toEqual([
+    expect(
+      groupLinkCardsByConsecutiveYear(cards).map(({ year, groups }) => ({
+        year,
+        ids: groups.map(({ block }) => block.id),
+      })),
+    ).toEqual([
       { year: "2026", ids: ["first-2026"] },
       { year: "2025", ids: ["only-2025"] },
       { year: "2026", ids: ["second-2026"] },

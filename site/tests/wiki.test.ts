@@ -43,12 +43,8 @@ describe("dirOf", () => {
 describe("normalizePath", () => {
   it("resolves . and .. against a base directory", () => {
     expect(normalizePath("wiki/web", "../org/nj-pbs.md")).toBe("wiki/org/nj-pbs.md");
-    expect(normalizePath("wiki/donations", "private-concept.md")).toBe(
-      "wiki/donations/private-concept.md",
-    );
-    expect(normalizePath("wiki/web", "../../docs/research/x.md")).toBe(
-      "docs/research/x.md",
-    );
+    expect(normalizePath("wiki/donations", "private-concept.md")).toBe("wiki/donations/private-concept.md");
+    expect(normalizePath("wiki/web", "../../docs/research/x.md")).toBe("docs/research/x.md");
   });
 });
 
@@ -72,11 +68,7 @@ describe("resolveWikiHref", () => {
   });
 
   it("redacts an out-of-bundle docs link", () => {
-    const r = resolveWikiHref(
-      "../../docs/research/membership-passport-mvault.md",
-      "systems/passport",
-      publics,
-    );
+    const r = resolveWikiHref("../../docs/research/membership-passport-mvault.md", "systems/passport", publics);
     expect(r.kind).toBe("redact");
   });
 
@@ -95,9 +87,7 @@ describe("resolveWikiHref", () => {
       href: "https://docs.pbs.org/x",
       kind: "external",
     });
-    expect(resolveWikiHref("mailto:a@b.org", "systems/passport", publics).kind).toBe(
-      "external",
-    );
+    expect(resolveWikiHref("mailto:a@b.org", "systems/passport", publics).kind).toBe("external");
   });
 
   it("leaves a same-page anchor alone", () => {
@@ -118,9 +108,27 @@ describe("resolveWikiHref", () => {
 describe("groupPublicPages", () => {
   const pages: WikiPageMeta[] = [
     { id: "org/nj-pbs", slug: "org/nj-pbs", path: "/wiki/org/nj-pbs/", title: "NJ PBS", description: "" },
-    { id: "org/selection-2026", slug: "org/selection-2026", path: "/wiki/org/selection-2026/", title: "2026 selection", description: "" },
-    { id: "people/ashlee-smith", slug: "people/ashlee-smith", path: "/wiki/people/ashlee-smith/", title: "Ashlee Smith", description: "" },
-    { id: "timeline/key-dates", slug: "timeline/key-dates", path: "/wiki/timeline/key-dates/", title: "NJ PBS key dates", description: "" },
+    {
+      id: "org/selection-2026",
+      slug: "org/selection-2026",
+      path: "/wiki/org/selection-2026/",
+      title: "2026 selection",
+      description: "",
+    },
+    {
+      id: "people/ashlee-smith",
+      slug: "people/ashlee-smith",
+      path: "/wiki/people/ashlee-smith/",
+      title: "Ashlee Smith",
+      description: "",
+    },
+    {
+      id: "timeline/key-dates",
+      slug: "timeline/key-dates",
+      path: "/wiki/timeline/key-dates/",
+      title: "NJ PBS key dates",
+      description: "",
+    },
     { id: "org/index", slug: "org", path: "/wiki/org/", title: "Organization", description: "" },
   ];
 

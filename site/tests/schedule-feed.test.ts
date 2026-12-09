@@ -9,10 +9,7 @@ import {
   type ScheduleFeedKind,
 } from "../src/lib/schedule-feed.ts";
 
-const fixtureText = readFileSync(
-  new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url),
-  "utf8",
-);
+const fixtureText = readFileSync(new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url), "utf8");
 
 const fixturePayload = () => unwrapTvssJsonp(fixtureText);
 
@@ -24,9 +21,7 @@ describe("unwrapTvssJsonp", () => {
   });
 
   it("rejects a different callback instead of evaluating arbitrary script", () => {
-    expect(() => unwrapTvssJsonp('other({"headends":[]})')).toThrow(
-      /callback/i,
-    );
+    expect(() => unwrapTvssJsonp('other({"headends":[]})')).toThrow(/callback/i);
   });
 
   it("rejects malformed JSON inside the callback", () => {
@@ -53,8 +48,7 @@ describe("shapeTvssScheduleDay", () => {
       endsAt: "2026-07-10T02:00:00-04:00",
       title: "Gods of Tennis",
       episodeTitle: "Billie Jean King and Arthur Ashe",
-      description:
-        "How the golden age of tennis in the 70s and 80s changed the game forever.",
+      description: "How the golden age of tennis in the 70s and 80s changed the game forever.",
       hd: true,
       closedCaptions: true,
       seasonNumber: 1,
@@ -105,8 +99,7 @@ describe("shapeTvssScheduleDay", () => {
   }
 
   const contaminatedOnStoryFields = {
-    episode_title:
-      "Gun and Powder'' at Paper Mill Playhouse, Architect Edward T. Bowser, Jr. &",
+    episode_title: "Gun and Powder'' at Paper Mill Playhouse, Architect Edward T. Bowser, Jr. &",
     program_external_id: "SH014081970000",
     cid: "86e58e7f-f313-42cd-a105-274eb900b8df",
   } as const;
@@ -122,32 +115,17 @@ describe("shapeTvssScheduleDay", () => {
   });
 
   it.each([
-    [
-      "listing cid",
-      { cid: "different-listing" },
-      contaminatedOnStoryFields.episode_title,
-    ],
-    [
-      "program identifier",
-      { program_external_id: "SH000000000000" },
-      contaminatedOnStoryFields.episode_title,
-    ],
-    [
-      "source title",
-      { episode_title: "A corrected On Story title" },
-      "A corrected On Story title",
-    ],
-  ])(
-    "keeps an On Story title when the %s differs",
-    (_field, override, expected) => {
-      const entry = shapeFirstBroadcastListing({
-        ...contaminatedOnStoryFields,
-        ...override,
-      });
+    ["listing cid", { cid: "different-listing" }, contaminatedOnStoryFields.episode_title],
+    ["program identifier", { program_external_id: "SH000000000000" }, contaminatedOnStoryFields.episode_title],
+    ["source title", { episode_title: "A corrected On Story title" }, "A corrected On Story title"],
+  ])("keeps an On Story title when the %s differs", (_field, override, expected) => {
+    const entry = shapeFirstBroadcastListing({
+      ...contaminatedOnStoryFields,
+      ...override,
+    });
 
-      expect(entry.episodeTitle).toBe(expected);
-    },
-  );
+    expect(entry.episodeTitle).toBe(expected);
+  });
 
   // The viewer complaint this exists for (2026-08-03, forwarded via Stefanie): the
   // grid names the series and nothing else, so there is no way to tell which Nature
@@ -166,8 +144,7 @@ describe("shapeTvssScheduleDay", () => {
       };
       const target = payload.headends
         .find(({ name }) => name === "Broadcast")
-        ?.feeds.find(({ short_name }) => short_name === "WNJTDT")
-        ?.listings[0];
+        ?.feeds.find(({ short_name }) => short_name === "WNJTDT")?.listings[0];
       if (!target) throw new Error("Fixture is missing the first WNJTDT listing");
       Object.assign(target, fields);
       return shapeTvssScheduleDay(payload, {
@@ -180,8 +157,7 @@ describe("shapeTvssScheduleDay", () => {
       expect(
         withListing({
           description: "Documentaries about animals and ecosystems.",
-          episode_description:
-            "Seven animal songs, from the largest lemur to the humpback whale.",
+          episode_description: "Seven animal songs, from the largest lemur to the humpback whale.",
         }).episodeDescription,
       ).toBe("Seven animal songs, from the largest lemur to the humpback whale.");
     });
@@ -193,8 +169,7 @@ describe("shapeTvssScheduleDay", () => {
       expect(
         withListing({
           description: "Christiane Amanpour leads discussions about world issues.",
-          episode_description:
-            "Christiane Amanpour leads discussions about world issues.",
+          episode_description: "Christiane Amanpour leads discussions about world issues.",
         }).episodeDescription,
       ).toBeUndefined();
     });
@@ -212,9 +187,7 @@ describe("shapeTvssScheduleDay", () => {
     // render surface can test the field's presence instead of its emptiness.
     it("omits the field when the feed carries nothing or only whitespace", () => {
       for (const value of ["", "   "]) {
-        expect("episodeDescription" in withListing({ episode_description: value })).toBe(
-          false,
-        );
+        expect("episodeDescription" in withListing({ episode_description: value })).toBe(false);
       }
       expect("episodeDescription" in withListing({})).toBe(false);
     });
@@ -228,9 +201,7 @@ describe("shapeTvssScheduleDay", () => {
       });
 
       expect(entry.description).toBeUndefined();
-      expect(entry.episodeDescription).toBe(
-        "A one-off documentary about the Pine Barrens.",
-      );
+      expect(entry.episodeDescription).toBe("A one-off documentary about the Pine Barrens.");
     });
   });
 
@@ -246,8 +217,7 @@ describe("shapeTvssScheduleDay", () => {
     };
     const target = payload.headends
       .find(({ name }) => name === "Broadcast")
-      ?.feeds.find(({ short_name }) => short_name === "WNJTDT")
-      ?.listings[0];
+      ?.feeds.find(({ short_name }) => short_name === "WNJTDT")?.listings[0];
     if (!target) throw new Error("Fixture is missing the first WNJTDT listing");
     Reflect.deleteProperty(target, "program_id");
     Reflect.deleteProperty(target, "program_external_id");
@@ -281,8 +251,7 @@ describe("shapeTvssScheduleDay", () => {
     };
     const target = payload.headends
       .find(({ name }) => name === "Broadcast")
-      ?.feeds.find(({ short_name }) => short_name === "WNJTDT")
-      ?.listings[0];
+      ?.feeds.find(({ short_name }) => short_name === "WNJTDT")?.listings[0];
     if (!target) throw new Error("Fixture is missing the first WNJTDT listing");
     target[field] = value;
 
@@ -372,9 +341,7 @@ describe("shapeTvssScheduleDay", () => {
             {
               cid: TVSS_WNJT_FEED_CID,
               short_name: "WNJTDT",
-              listings: [
-                { start_time: "0200", duration: 30, title: "Missing hour" },
-              ],
+              listings: [{ start_time: "0200", duration: 30, title: "Missing hour" }],
             },
           ],
         },
@@ -435,16 +402,8 @@ describe("shapeTvssScheduleDay", () => {
     });
 
     expect(day.kind).toBe("kids");
-    expect(day.entries.map(({ kids }) => kids)).toEqual([
-      false,
-      true,
-      false,
-      true,
-      false,
-    ]);
-    expect(day.entries.every(({ feedKind }) => feedKind === "kids")).toBe(
-      true,
-    );
+    expect(day.entries.map(({ kids }) => kids)).toEqual([false, true, false, true, false]);
+    expect(day.entries.every(({ feedKind }) => feedKind === "kids")).toBe(true);
   });
 
   it("marks a listing as kids when the feed boolean is true", () => {
@@ -501,9 +460,7 @@ describe("shapeTvssScheduleDay", () => {
       date: "2026-07-10",
       kind: "kids",
     });
-    const listing = day.entries.find(
-      ({ title }) => title === "Weather Hunters",
-    );
+    const listing = day.entries.find(({ title }) => title === "Weather Hunters");
 
     expect(PBS_KIDS_NOLA_ROOTS.has("WEHU")).toBe(true);
     expect(listing).toMatchObject({
@@ -550,9 +507,7 @@ describe("shapeTvssScheduleDay", () => {
       date: "2026-07-10",
       kind: "broadcast",
     });
-    const listing = day.entries.find(
-      ({ title }) => title === "The Day You Begin",
-    );
+    const listing = day.entries.find(({ title }) => title === "The Day You Begin");
 
     expect(PBS_KIDS_NOLA_ROOTS.has("TDYB")).toBe(true);
     expect(listing).toMatchObject({
@@ -589,9 +544,7 @@ describe("shapeTvssScheduleDay", () => {
       date: "2026-08-06",
       kind: "kids",
     });
-    const listing = day.entries.find(
-      ({ title }) => title === "Storm on Sesame Street",
-    );
+    const listing = day.entries.find(({ title }) => title === "Storm on Sesame Street");
 
     expect(PBS_KIDS_NOLA_ROOTS.has("BGSS")).toBe(true);
     expect(listing).toMatchObject({

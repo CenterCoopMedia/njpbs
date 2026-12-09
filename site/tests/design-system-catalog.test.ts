@@ -2,13 +2,16 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { DESIGN_ASSET_GROUPS, DESIGN_ASSETS, DESIGN_FONT_ASSETS, DESIGN_SYSTEM_VERSION } from "../src/lib/design-system-catalog";
+import {
+  DESIGN_ASSET_GROUPS,
+  DESIGN_ASSETS,
+  DESIGN_FONT_ASSETS,
+  DESIGN_SYSTEM_VERSION,
+} from "../src/lib/design-system-catalog";
 
 // Vitest stubs CSS imports by default; supply the actual raw token source.
 vi.mock("../src/styles/design-tokens.css?raw", async () => ({
-  default: (await import("node:fs")).readFileSync(
-    new URL("../src/styles/design-tokens.css", import.meta.url), "utf8",
-  ),
+  default: (await import("node:fs")).readFileSync(new URL("../src/styles/design-tokens.css", import.meta.url), "utf8"),
 }));
 import { GET } from "../src/pages/_design-system-tokens.json";
 
@@ -37,21 +40,14 @@ describe("design-system catalog", () => {
       expect(asset.version).not.toBe("");
       expect(asset.width).toBeGreaterThan(0);
       expect(asset.height).toBeGreaterThan(0);
-      expect(
-        existsSync(fileURLToPath(new URL(`../public${asset.path}`, import.meta.url))),
-        asset.path,
-      ).toBe(true);
+      expect(existsSync(fileURLToPath(new URL(`../public${asset.path}`, import.meta.url))), asset.path).toBe(true);
     }
   });
 
   it("registers the hosted PBS Sans family with content-addressed URLs", () => {
     expect(DESIGN_FONT_ASSETS).toHaveLength(5);
-    expect(new Set(DESIGN_FONT_ASSETS.map((font) => font.id)).size).toBe(
-      DESIGN_FONT_ASSETS.length,
-    );
-    expect(new Set(DESIGN_FONT_ASSETS.map((font) => font.path)).size).toBe(
-      DESIGN_FONT_ASSETS.length,
-    );
+    expect(new Set(DESIGN_FONT_ASSETS.map((font) => font.id)).size).toBe(DESIGN_FONT_ASSETS.length);
+    expect(new Set(DESIGN_FONT_ASSETS.map((font) => font.path)).size).toBe(DESIGN_FONT_ASSETS.length);
 
     for (const font of DESIGN_FONT_ASSETS) {
       expect(font.path).toMatch(/^\/brand\/fonts\/PBSSans(?:-[A-Za-z]+)?\.woff2$/);

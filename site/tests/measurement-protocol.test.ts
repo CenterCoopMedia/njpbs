@@ -17,14 +17,11 @@ describe("parseGaClientId", () => {
     expect(parseGaClientId(GA_COOKIE)).toBe(CLIENT_ID);
   });
 
-  it.each(["GA1.1", "GA1.2", "GA1.3"])(
-    "reads it whatever domain-component count GA wrote (%s)",
-    (prefix) => {
-      // The digit after GA1 is how many domain components the tag scoped the cookie
-      // to; it varies with the host and is not part of the client id.
-      expect(parseGaClientId(`_ga=${prefix}.${CLIENT_ID}`)).toBe(CLIENT_ID);
-    },
-  );
+  it.each(["GA1.1", "GA1.2", "GA1.3"])("reads it whatever domain-component count GA wrote (%s)", (prefix) => {
+    // The digit after GA1 is how many domain components the tag scoped the cookie
+    // to; it varies with the host and is not part of the client id.
+    expect(parseGaClientId(`_ga=${prefix}.${CLIENT_ID}`)).toBe(CLIENT_ID);
+  });
 
   it("finds _ga among other cookies, in any position", () => {
     expect(parseGaClientId(`foo=bar; ${GA_COOKIE}; baz=qux`)).toBe(CLIENT_ID);
@@ -118,7 +115,10 @@ describe("parseConsentCookie", () => {
     ["njpbs-consent=v4:ads=granted", "no analytics key"],
     ["njpbs-consent=v1:analytics=granted", "an expired consent version"],
     ["njpbs-consent=v2:analytics=granted,mailchimp=granted,ads=denied", "a grant before ActiveCampaign was disclosed"],
-    ["njpbs-consent=v3:analytics=granted,mailchimp=granted,activecampaign=granted,ads=denied", "a grant before Wisepops was disclosed"],
+    [
+      "njpbs-consent=v3:analytics=granted,mailchimp=granted,activecampaign=granted,ads=denied",
+      "a grant before Wisepops was disclosed",
+    ],
     ["njpbs-consent=granted", "unversioned legacy value"],
   ])("reports no legible decision for %j (%s)", (cookie) => {
     // Nobody has recorded a yes here, and nobody has recorded a no either. This is
@@ -197,7 +197,7 @@ describe("decideServerEvent", () => {
   });
 
   it.each(["0", "", "true", "yes"])(
-    "does not treat Sec-GPC: %j as an opt-out, since only \"1\" carries the signal",
+    'does not treat Sec-GPC: %j as an opt-out, since only "1" carries the signal',
     (gpcHeader) => {
       expect(decideServerEvent({ cookieHeader: `${GA_COOKIE}; ${GRANTED}`, gpcHeader }).send).toBe(true);
     },
@@ -291,18 +291,9 @@ describe("buildEventPayload", () => {
 
   it.each([
     [{ ...SESSION_PARAMS, transaction_id: "pi_123", currency: "USD", recurring: true }, "value"],
-    [
-      { ...SESSION_PARAMS, transaction_id: "pi_123", value: 0, currency: "USD", recurring: true },
-      "value",
-    ],
-    [
-      { ...SESSION_PARAMS, transaction_id: "pi_123", value: 25, currency: "usd", recurring: true },
-      "currency",
-    ],
-    [
-      { ...SESSION_PARAMS, transaction_id: "pi_123", value: 25, currency: "USD" },
-      "recurring",
-    ],
+    [{ ...SESSION_PARAMS, transaction_id: "pi_123", value: 0, currency: "USD", recurring: true }, "value"],
+    [{ ...SESSION_PARAMS, transaction_id: "pi_123", value: 25, currency: "usd", recurring: true }, "currency"],
+    [{ ...SESSION_PARAMS, transaction_id: "pi_123", value: 25, currency: "USD" }, "recurring"],
   ])("rejects an incomplete donation purchase (%j: %s)", (params, field) => {
     expect(() => buildEventPayload(CLIENT_ID, "purchase", params)).toThrow(field);
   });
@@ -312,9 +303,7 @@ describe("buildEventPayload", () => {
   });
 
   it("rejects a client id that did not come from the validated GA cookie path", () => {
-    expect(() => buildEventPayload("donor@example.org", "member_login", SESSION_PARAMS)).toThrow(
-      "clientId",
-    );
+    expect(() => buildEventPayload("donor@example.org", "member_login", SESSION_PARAMS)).toThrow("clientId");
   });
 
   it("drops a top-level api_secret or measurement_id param", () => {

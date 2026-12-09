@@ -23,12 +23,7 @@ const STATION_MAILBOXES = [
   "editor-b@example.org",
   "editor-c@example.org",
 ];
-const INFO_MAILBOXES = [
-  "editor-a@example.org",
-  "njpbs@montclair.edu",
-  "editor-b@example.org",
-  "editor-d@example.org",
-];
+const INFO_MAILBOXES = ["editor-a@example.org", "njpbs@montclair.edu", "editor-b@example.org", "editor-d@example.org"];
 const GENERIC_STATION_LOCALS = STATION_LOCALS.filter((local) => local !== "info");
 const ENGINEERS = ["engineer-a@example.org", "engineer-b@example.org"];
 const PROGRAMMING_MAILBOXES = [
@@ -42,27 +37,27 @@ const PROGRAMMING_MAILBOXES = [
   "producer-d@example.org",
   "producer-e@example.org",
 ];
-const DESK_MAILBOXES = [
-  "njpbs@montclair.edu",
-  "editor-c@example.org",
-  "desk-a@example.org",
-];
+const DESK_MAILBOXES = ["njpbs@montclair.edu", "editor-c@example.org", "desk-a@example.org"];
 const ADMIN_MAILBOXES = ["admin-a@example.org", ...STATION_MAILBOXES];
 
 const worker: typeof deployedWorker = {
   email(message, env) {
-    return deployedWorker.email(message, { FANOUT_DESTINATIONS_JSON: JSON.stringify({
-      default: STATION_MAILBOXES, info: INFO_MAILBOXES, engineering: ENGINEERS,
-      programming: PROGRAMMING_MAILBOXES, desk: DESK_MAILBOXES, admin: ADMIN_MAILBOXES,
-    }), ...env });
+    return deployedWorker.email(message, {
+      FANOUT_DESTINATIONS_JSON: JSON.stringify({
+        default: STATION_MAILBOXES,
+        info: INFO_MAILBOXES,
+        engineering: ENGINEERS,
+        programming: PROGRAMMING_MAILBOXES,
+        desk: DESK_MAILBOXES,
+        admin: ADMIN_MAILBOXES,
+      }),
+      ...env,
+    });
   },
 };
 
 /** A message that records each attempt and successful forward, in order. */
-function fakeMessage(
-  to: string,
-  onForward?: (rcpt: string) => void | Promise<void>,
-) {
+function fakeMessage(to: string, onForward?: (rcpt: string) => void | Promise<void>) {
   const attempted: string[] = [];
   const forwarded: string[] = [];
   return {
@@ -113,14 +108,9 @@ describe("destinationsFor", () => {
     expect(destinationsFor(`engineering@${ZONE}`)).toEqual(ENGINEERS);
   });
 
-  it(
-    "uses the configured programming group",
-    () => {
-      expect(destinationsFor(`programming@${ZONE}`)).toEqual(
-        PROGRAMMING_MAILBOXES,
-      );
-    },
-  );
+  it("uses the configured programming group", () => {
+    expect(destinationsFor(`programming@${ZONE}`)).toEqual(PROGRAMMING_MAILBOXES);
+  });
 
   it(`routes desk@${ZONE} to the configured desk group`, () => {
     // Preserve the desk group's own recipient order.
@@ -286,56 +276,37 @@ describe("the email handler", () => {
     try {
       await worker.email(message);
       expect(forwarded).toEqual(STATION_MAILBOXES);
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining("alias=unknown"),
-      );
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("alias=unknown"));
     } finally {
       warn.mockRestore();
     }
   });
 
   it("attempts later destinations after a failed leg", async () => {
-    const providerError = new Error(
-      "550 rejected sensitive-person@example.com",
-    );
-    const { attempted, forwarded, message } = fakeMessage(
-      `press@${ZONE}`,
-      async (rcpt) => {
-        if (rcpt === STATION_MAILBOXES[0]) throw providerError;
-      },
-    );
+    const providerError = new Error("550 rejected sensitive-person@example.com");
+    const { attempted, forwarded, message } = fakeMessage(`press@${ZONE}`, async (rcpt) => {
+      if (rcpt === STATION_MAILBOXES[0]) throw providerError;
+    });
 
     const error = await worker.email(message).catch((reason: unknown) => reason);
 
     expect(attempted).toEqual(STATION_MAILBOXES);
     expect(forwarded).toEqual(STATION_MAILBOXES.slice(1));
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toBe(
-      "njpbs-fanout: forwarding failed for 1 destination(s).",
-    );
-    expect((error as Error).message).not.toContain(
-      "sensitive-person@example.com",
-    );
+    expect((error as Error).message).toBe("njpbs-fanout: forwarding failed for 1 destination(s).");
+    expect((error as Error).message).not.toContain("sensitive-person@example.com");
   });
 
-  it(
-    "reports the number of failures only after every leg is attempted",
-    async () => {
-      const { attempted, forwarded, message } = fakeMessage(
-        `press@${ZONE}`,
-        async (rcpt) => {
-          if (rcpt === STATION_MAILBOXES[1]) throw new Error("mailbox full");
-          if (rcpt === STATION_MAILBOXES[3]) throw new Error("rate limited");
-        },
-      );
+  it("reports the number of failures only after every leg is attempted", async () => {
+    const { attempted, forwarded, message } = fakeMessage(`press@${ZONE}`, async (rcpt) => {
+      if (rcpt === STATION_MAILBOXES[1]) throw new Error("mailbox full");
+      if (rcpt === STATION_MAILBOXES[3]) throw new Error("rate limited");
+    });
 
-      await expect(worker.email(message)).rejects.toThrow(
-        "njpbs-fanout: forwarding failed for 2 destination(s).",
-      );
-      expect(attempted).toEqual(STATION_MAILBOXES);
-      expect(forwarded).toEqual([STATION_MAILBOXES[0], STATION_MAILBOXES[2]]);
-    },
-  );
+    await expect(worker.email(message)).rejects.toThrow("njpbs-fanout: forwarding failed for 2 destination(s).");
+    expect(attempted).toEqual(STATION_MAILBOXES);
+    expect(forwarded).toEqual([STATION_MAILBOXES[0], STATION_MAILBOXES[2]]);
+  });
 
   it("does not log provider errors during a partial failure", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -347,13 +318,9 @@ describe("the email handler", () => {
     });
 
     try {
-      await expect(worker.email(message)).rejects.toThrow(
-        "njpbs-fanout: forwarding failed for 1 destination(s).",
-      );
+      await expect(worker.email(message)).rejects.toThrow("njpbs-fanout: forwarding failed for 1 destination(s).");
       expect(warn).not.toHaveBeenCalled();
-      expect(error.mock.calls).toEqual([
-        [`njpbs-fanout: alias=press@${ZONE} destination=1/4 category=forward-error`],
-      ]);
+      expect(error.mock.calls).toEqual([[`njpbs-fanout: alias=press@${ZONE} destination=1/4 category=forward-error`]]);
     } finally {
       warn.mockRestore();
       error.mockRestore();
@@ -405,14 +372,27 @@ describe("the email handler", () => {
 });
 
 describe("configured recipient groups", () => {
-  const groups = { default: ["station@example.org"], info: ["info-recipient@example.org"], engineering: ["engineer@example.org"],
-    programming: ["producer@example.org"], desk: ["desk@example.org"], admin: ["admin-recipient@example.org", "station@example.org"] };
+  const groups = {
+    default: ["station@example.org"],
+    info: ["info-recipient@example.org"],
+    engineering: ["engineer@example.org"],
+    programming: ["producer@example.org"],
+    desk: ["desk@example.org"],
+    admin: ["admin-recipient@example.org", "station@example.org"],
+  };
 
   it("uses Worker bindings for department recipients and keeps off-zone mail on the default group", async () => {
-    for (const [recipient, expected] of [[`info@${ZONE}`, groups.info], [`Info+question@${ZONE}`, groups.info],
-      ["info@other.example.org", groups.default], [`engineering@${ZONE}`, groups.engineering],
-      ["desk@other.example.org", groups.default], [`support@${ZONE}`, groups.admin], [`Admin+billing@${ZONE}`, groups.admin],
-      ["support@other.example.org", groups.default], [`press@${ZONE}`, groups.default]] as const) {
+    for (const [recipient, expected] of [
+      [`info@${ZONE}`, groups.info],
+      [`Info+question@${ZONE}`, groups.info],
+      ["info@other.example.org", groups.default],
+      [`engineering@${ZONE}`, groups.engineering],
+      ["desk@other.example.org", groups.default],
+      [`support@${ZONE}`, groups.admin],
+      [`Admin+billing@${ZONE}`, groups.admin],
+      ["support@other.example.org", groups.default],
+      [`press@${ZONE}`, groups.default],
+    ] as const) {
       const message = fakeMessage(recipient);
       await worker.email(message.message, { FANOUT_DESTINATIONS_JSON: JSON.stringify(groups) });
       expect(message.forwarded).toEqual(expected);
@@ -420,19 +400,29 @@ describe("configured recipient groups", () => {
   });
 
   it("fails before forwarding when a configured group is empty or malformed", async () => {
-    for (const invalid of [{ ...groups, info: undefined }, { ...groups, info: [] },
-      { ...groups, info: ["invalid"] }, { ...groups, desk: [] }, { ...groups, engineering: ["invalid"] },
-      { ...groups, admin: undefined }, { ...groups, admin: [] }, null]) {
+    for (const invalid of [
+      { ...groups, info: undefined },
+      { ...groups, info: [] },
+      { ...groups, info: ["invalid"] },
+      { ...groups, desk: [] },
+      { ...groups, engineering: ["invalid"] },
+      { ...groups, admin: undefined },
+      { ...groups, admin: [] },
+      null,
+    ]) {
       const message = fakeMessage(`desk@${ZONE}`);
-      await expect(worker.email(message.message, { FANOUT_DESTINATIONS_JSON: JSON.stringify(invalid) })).rejects.toThrow();
+      await expect(
+        worker.email(message.message, { FANOUT_DESTINATIONS_JSON: JSON.stringify(invalid) }),
+      ).rejects.toThrow();
       expect(message.attempted).toEqual([]);
     }
   });
 });
 
-it.each([undefined, "", " "])("rejects a missing destination binding before forwarding (%s)", async raw => {
+it.each([undefined, "", " "])("rejects a missing destination binding before forwarding (%s)", async (raw) => {
   const message = fakeMessage(`desk@${ZONE}`);
-  await expect(deployedWorker.email(message.message, { FANOUT_DESTINATIONS_JSON: raw }))
-    .rejects.toThrow("FANOUT_DESTINATIONS_JSON is required");
+  await expect(deployedWorker.email(message.message, { FANOUT_DESTINATIONS_JSON: raw })).rejects.toThrow(
+    "FANOUT_DESTINATIONS_JSON is required",
+  );
   expect(message.attempted).toEqual([]);
 });

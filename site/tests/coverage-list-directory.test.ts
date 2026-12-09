@@ -5,28 +5,32 @@ import { renderCoverageList } from "../../packages/content-core/src/coverage-lis
 import { renderLinkCardDirectory } from "../../packages/content-core/src/link-card-directory-groups";
 import { setupCoverageListDirectory } from "../src/lib/coverage-list-directory";
 
-const coverageHtml = () => renderCoverageList({
-  entries: [
+const coverageHtml = () =>
+  renderCoverageList(
     {
-      title: "Newest station story",
-      outlet: "The Village Green",
-      date: "2026-09-17",
-      url: "https://example.com/newest",
+      entries: [
+        {
+          title: "Newest station story",
+          outlet: "The Village Green",
+          date: "2026-09-17",
+          url: "https://example.com/newest",
+        },
+        {
+          title: "Earlier station story",
+          outlet: "Current",
+          date: "2026-07-02",
+          url: "https://example.com/earlier",
+        },
+        {
+          title: "Transition story",
+          outlet: "New Jersey Monitor",
+          date: "2025-09-23",
+          url: "https://example.com/transition",
+        },
+      ],
     },
-    {
-      title: "Earlier station story",
-      outlet: "Current",
-      date: "2026-07-02",
-      url: "https://example.com/earlier",
-    },
-    {
-      title: "Transition story",
-      outlet: "New Jersey Monitor",
-      date: "2025-09-23",
-      url: "https://example.com/transition",
-    },
-  ],
-}, 2);
+    2,
+  );
 
 function root(): HTMLElement {
   const element = document.querySelector<HTMLElement>("[data-coverage-list]");
@@ -53,8 +57,20 @@ describe("coverage list directory", () => {
 
   it("keeps search active when undated link cards have no sort control", () => {
     document.body.innerHTML = renderLinkCardDirectory([
-      { block: { id: "one", type: "link_card", order: 0, visible: true, data: { title: "First link", url: "/first" } }, html: "" },
-      { block: { id: "two", type: "link_card", order: 1, visible: true, data: { title: "Second link", url: "/second" } }, html: "" },
+      {
+        block: { id: "one", type: "link_card", order: 0, visible: true, data: { title: "First link", url: "/first" } },
+        html: "",
+      },
+      {
+        block: {
+          id: "two",
+          type: "link_card",
+          order: 1,
+          visible: true,
+          data: { title: "Second link", url: "/second" },
+        },
+        html: "",
+      },
     ]);
     const element = root();
     expect(element.querySelector("[data-coverage-sort]")).toBeNull();
@@ -95,55 +111,35 @@ describe("coverage list directory", () => {
     const sort = element.querySelector<HTMLSelectElement>("[data-coverage-sort]");
     if (!sort) throw new Error("Coverage sort did not render.");
 
-    expect(visibleTitles(element)).toEqual([
-      "Newest station story",
-      "Earlier station story",
-      "Transition story",
-    ]);
+    expect(visibleTitles(element)).toEqual(["Newest station story", "Earlier station story", "Transition story"]);
 
     sort.value = "oldest";
     sort.dispatchEvent(new Event("change"));
-    expect(visibleTitles(element)).toEqual([
-      "Transition story",
-      "Earlier station story",
-      "Newest station story",
-    ]);
+    expect(visibleTitles(element)).toEqual(["Transition story", "Earlier station story", "Newest station story"]);
   });
 
   it("sorts repeated year runs without changing the no-JavaScript order", () => {
-    document.body.innerHTML = renderCoverageList({
-      entries: [
-        { title: "September 2026", outlet: "A", date: "2026-09-17", url: "/a" },
-        { title: "September 2025", outlet: "B", date: "2025-09-23", url: "/b" },
-        { title: "June 2026", outlet: "C", date: "2026-06-01", url: "/c" },
-        { title: "December 2026", outlet: "D", date: "2026-12-01", url: "/d" },
-      ],
-    }, 2);
+    document.body.innerHTML = renderCoverageList(
+      {
+        entries: [
+          { title: "September 2026", outlet: "A", date: "2026-09-17", url: "/a" },
+          { title: "September 2025", outlet: "B", date: "2025-09-23", url: "/b" },
+          { title: "June 2026", outlet: "C", date: "2026-06-01", url: "/c" },
+          { title: "December 2026", outlet: "D", date: "2026-12-01", url: "/d" },
+        ],
+      },
+      2,
+    );
     const element = root();
-    expect(visibleTitles(element)).toEqual([
-      "September 2026",
-      "September 2025",
-      "June 2026",
-      "December 2026",
-    ]);
+    expect(visibleTitles(element)).toEqual(["September 2026", "September 2025", "June 2026", "December 2026"]);
 
     setupCoverageListDirectory(element);
-    expect(visibleTitles(element)).toEqual([
-      "December 2026",
-      "September 2026",
-      "June 2026",
-      "September 2025",
-    ]);
+    expect(visibleTitles(element)).toEqual(["December 2026", "September 2026", "June 2026", "September 2025"]);
 
     const sort = element.querySelector<HTMLSelectElement>("[data-coverage-sort]");
     if (!sort) throw new Error("Coverage sort did not render.");
     sort.value = "oldest";
     sort.dispatchEvent(new Event("change"));
-    expect(visibleTitles(element)).toEqual([
-      "September 2025",
-      "June 2026",
-      "September 2026",
-      "December 2026",
-    ]);
+    expect(visibleTitles(element)).toEqual(["September 2025", "June 2026", "September 2026", "December 2026"]);
   });
 });

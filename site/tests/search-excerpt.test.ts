@@ -13,38 +13,21 @@ describe("search excerpts", () => {
   });
   it("does not infer a selected occurrence from repeated text", () => {
     const excerpt = "<mark>news</mark> bulletin";
-    expect(
-      pagefindExcerpt(excerpt, "news bulletin followed by news bulletin")
-        .textContent,
-    ).toBe("news bulletin");
-    expect(
-      pagefindExcerpt(excerpt, "Intro news bulletin followed by news bulletin")
-        .textContent,
-    ).toBe("… news bulletin");
-    expect(
-      pagefindExcerpt(excerpt, "news bulletin followed by news bulletin end")
-        .textContent,
-    ).toBe("news bulletin …");
-    expect(
-      pagefindExcerpt(
-        excerpt,
-        "Intro news bulletin followed by news bulletin end",
-      ).textContent,
-    ).toBe("… news bulletin …");
+    expect(pagefindExcerpt(excerpt, "news bulletin followed by news bulletin").textContent).toBe("news bulletin");
+    expect(pagefindExcerpt(excerpt, "Intro news bulletin followed by news bulletin").textContent).toBe(
+      "… news bulletin",
+    );
+    expect(pagefindExcerpt(excerpt, "news bulletin followed by news bulletin end").textContent).toBe("news bulletin …");
+    expect(pagefindExcerpt(excerpt, "Intro news bulletin followed by news bulletin end").textContent).toBe(
+      "… news bulletin …",
+    );
   });
   it("normalizes whitespace across highlights without inventing omissions", () => {
-    const result = pagefindExcerpt(
-      "  the\n <mark>school</mark>\t budget  ",
-      " the school budget ",
-    );
+    const result = pagefindExcerpt("  the\n <mark>school</mark>\t budget  ", " the school budget ");
     expect(result.textContent).toBe("the school budget");
-    expect(pagefindExcerpt("budget", "the budget").textContent).toBe(
-      "… budget",
-    );
+    expect(pagefindExcerpt("budget", "the budget").textContent).toBe("… budget");
     expect(pagefindExcerpt("the", "the budget").textContent).toBe("the …");
-    expect(pagefindExcerpt("unknown", "different content").textContent).toBe(
-      "unknown",
-    );
+    expect(pagefindExcerpt("unknown", "different content").textContent).toBe("unknown");
   });
   it("compares decoded excerpt entities with literal Pagefind content", () => {
     const result = pagefindExcerpt(
@@ -60,9 +43,7 @@ describe("search excerpts", () => {
       '<script>alert(1)</script><img src=x onerror=alert(1)><a href="javascript:alert(1)">safe</a> <mark onclick="alert(1)">text</mark>',
     );
     expect(result.textContent).toBe("safe text");
-    expect(
-      [...result.querySelectorAll("*")].map((node) => node.tagName),
-    ).toEqual(["MARK"]);
+    expect([...result.querySelectorAll("*")].map((node) => node.tagName)).toEqual(["MARK"]);
     expect(result.querySelector("mark")?.attributes.length).toBe(0);
   });
   it("truncates plain text at whole words and marks only actual cuts", () => {

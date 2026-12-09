@@ -22,11 +22,15 @@ const data: SupportAppealData = {
   style: "blue",
 };
 const appeal = (patch: Record<string, unknown> = {}) => ({
-  id: "appeal", type: "support_appeal" as const, order: 1, visible: true, data: { ...data, ...patch },
+  id: "appeal",
+  type: "support_appeal" as const,
+  order: 1,
+  visible: true,
+  data: { ...data, ...patch },
 });
 
 describe("Post support appeal contract", () => {
-  it.each(["blue", "light", "dark"])("round-trips %s through stored JSON and renders one real Donate link", style => {
+  it.each(["blue", "light", "dark"])("round-trips %s through stored JSON and renders one real Donate link", (style) => {
     const parsed = parseBlocks(JSON.parse(JSON.stringify([appeal({ style })])));
     expect(parsed.ok).toBe(true);
     expect(parseStoredBlocks([appeal({ style })])).toEqual(parsed);
@@ -41,28 +45,48 @@ describe("Post support appeal contract", () => {
     expect(root.querySelectorAll("a")).toHaveLength(1);
     expect(root.querySelector("a")?.getAttribute("href")).toBe("/support/");
     expect(root.querySelector("a")?.textContent).toBe("Donate");
-    expect(renderContentGroups(visibleLayoutBlocks([{ ...parsed.blocks[0], visible: false }]), block => ({ html: renderBlock(block)! }))).toEqual([]);
+    expect(
+      renderContentGroups(visibleLayoutBlocks([{ ...parsed.blocks[0], visible: false }]), (block) => ({
+        html: renderBlock(block)!,
+      })),
+    ).toEqual([]);
   });
 
   it.each([
-    { style: "#ff00aa" }, { style: "green" }, { backgroundImageAssetId: "../private" },
-    { heading: " " }, { copy: "" }, { buttonLabel: "" },
-    { heading: "x".repeat(121) }, { copy: "x".repeat(2001) }, { buttonLabel: "x".repeat(61) },
-    { href: "javascript:alert(1)" }, { href: "//example.org" }, { href: "" },
-  ])("refuses invalid published appeal data: %o", patch => {
+    { style: "#ff00aa" },
+    { style: "green" },
+    { backgroundImageAssetId: "../private" },
+    { heading: " " },
+    { copy: "" },
+    { buttonLabel: "" },
+    { heading: "x".repeat(121) },
+    { copy: "x".repeat(2001) },
+    { buttonLabel: "x".repeat(61) },
+    { href: "javascript:alert(1)" },
+    { href: "//example.org" },
+    { href: "" },
+  ])("refuses invalid published appeal data: %o", (patch) => {
     expect(parseBlocks([appeal(patch)]).ok).toBe(false);
     expect(parseStoredBlocks([appeal(patch)])).toEqual(parseBlocks([appeal(patch)]));
   });
 
   it("allows unfinished draft text while retaining link and palette safety", () => {
-    expect(parseBlocks([appeal({ heading: "", copy: "", buttonLabel: "", href: "" })], { complete: false }).ok).toBe(true);
+    expect(parseBlocks([appeal({ heading: "", copy: "", buttonLabel: "", href: "" })], { complete: false }).ok).toBe(
+      true,
+    );
     expect(parseBlocks([appeal({ href: "javascript:alert(1)" })], { complete: false }).ok).toBe(false);
     expect(parseBlocks([appeal({ style: "pink" })], { complete: false }).ok).toBe(false);
   });
 
   it("escapes staff text and follows the Post's external-link behavior", () => {
-    const parsed = parseBlocks([appeal({ heading: '<img src=x onerror="alert(1)">', copy: "<b>Help</b>",
-      buttonLabel: "Give & support", href: "https://example.org/donate?a=1&b=2" })]);
+    const parsed = parseBlocks([
+      appeal({
+        heading: '<img src=x onerror="alert(1)">',
+        copy: "<b>Help</b>",
+        buttonLabel: "Give & support",
+        href: "https://example.org/donate?a=1&b=2",
+      }),
+    ]);
     if (!parsed.ok) throw new Error(parsed.error);
     const root = document.createElement("div");
     root.innerHTML = renderBlock(parsed.blocks[0], { externalLinksNewTab: true })!;
@@ -96,14 +120,22 @@ describe("Post support appeal contract", () => {
     if (!parsed.ok) throw new Error(parsed.error);
     expect(parseStoredBlocks(parsed.blocks)).toEqual(parsed);
     expect(postAssetIds({}, parsed.blocks)).toEqual(["appeal-photo"]);
-    expect(collectWorkingMediaUsage({ collection: "cmsPosts", document: { type: "post", blocks: parsed.blocks } }).assetIds).toEqual(["appeal-photo"]);
+    expect(
+      collectWorkingMediaUsage({ collection: "cmsPosts", document: { type: "post", blocks: parsed.blocks } }).assetIds,
+    ).toEqual(["appeal-photo"]);
     expect(cmsResponsiveImageRequests(parsed.blocks)).toEqual([{ assetId: "appeal-photo", placement: "grid" }]);
     const root = document.createElement("div");
-    root.innerHTML = renderBlock(parsed.blocks[0], { resolveAsset: () => ({ url: "https://media.njpbs.org/cms-media/photo.jpg", width: 1024, height: 576 }) });
+    root.innerHTML = renderBlock(parsed.blocks[0], {
+      resolveAsset: () => ({ url: "https://media.njpbs.org/cms-media/photo.jpg", width: 1024, height: 576 }),
+    });
     expect(root.querySelector(".support-appeal__image")?.getAttribute("aria-hidden")).toBe("true");
     expect(root.querySelector("img")?.getAttribute("alt")).toBe("");
     expect(root.querySelector("img")?.getAttribute("src")).toBe("https://media.njpbs.org/cms-media/photo.jpg");
-    expect(capturePost({ type: "post", tags: [], blocks: parsed.blocks }, "content").blocks[0].data.backgroundImageAssetId).toBe("appeal-photo");
-    expect(capturePost({ type: "post", tags: [], blocks: parsed.blocks }, "layout").blocks[0].data).not.toHaveProperty("backgroundImageAssetId");
+    expect(
+      capturePost({ type: "post", tags: [], blocks: parsed.blocks }, "content").blocks[0].data.backgroundImageAssetId,
+    ).toBe("appeal-photo");
+    expect(capturePost({ type: "post", tags: [], blocks: parsed.blocks }, "layout").blocks[0].data).not.toHaveProperty(
+      "backgroundImageAssetId",
+    );
   });
 });

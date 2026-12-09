@@ -21,7 +21,10 @@ function replaceCatalogEntry(source: string, name: string, entry: string, ...rep
   if (!match) throw new Error(`Missing fixture catalog ${name}`);
 
   const [, open, body, close] = match;
-  const entries = body.split(",").map(value => value.trim()).filter(Boolean);
+  const entries = body
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
   const index = entries.indexOf(JSON.stringify(entry));
   if (index === -1) throw new Error(`Missing fixture entry ${name}.${entry}`);
 
@@ -29,7 +32,8 @@ function replaceCatalogEntry(source: string, name: string, entry: string, ...rep
   return source.replace(declaration, () => `${open}${entries.join(", ")}${close}`);
 }
 
-const replaceVideo = (...replacement: string[]) => replaceCatalogEntry(currentModel, "BLOCK_TYPES", "video", ...replacement);
+const replaceVideo = (...replacement: string[]) =>
+  replaceCatalogEntry(currentModel, "BLOCK_TYPES", "video", ...replacement);
 const workflow = parse(read(".github/workflows/cms-staging-deploy.yml"));
 const gate = workflow.jobs["admin-build"].steps.find(
   (step: { name?: string }) => step.name === "Require CMS deploy compatibility floor",
@@ -62,8 +66,17 @@ function commitCatalog(model = currentModel, routes = currentRoutes): string {
   writeFileSync(join(root, modelPath), model);
   writeFileSync(join(root, routesPath), routes);
   git("add", modelPath, routesPath, ".github/cms-deploy-compatibility.json", "firestore.rules");
-  git("-c", "user.name=Fixture Author", "-c", "user.email=fixture-author@example.org",
-    "commit", "--quiet", "--allow-empty", "-m", "Catalog fixture");
+  git(
+    "-c",
+    "user.name=Fixture Author",
+    "-c",
+    "user.email=fixture-author@example.org",
+    "commit",
+    "--quiet",
+    "--allow-empty",
+    "-m",
+    "Catalog fixture",
+  );
   return git("rev-parse", "HEAD");
 }
 
@@ -75,8 +88,16 @@ function commitOnto(parentSha: string, files: Record<string, string>): string {
     writeFileSync(join(root, path), content);
   }
   git("add", "--", ...Object.keys(files));
-  git("-c", "user.name=Fixture Author", "-c", "user.email=fixture-author@example.org",
-    "commit", "--quiet", "-m", "Deploy fixture");
+  git(
+    "-c",
+    "user.name=Fixture Author",
+    "-c",
+    "user.email=fixture-author@example.org",
+    "commit",
+    "--quiet",
+    "-m",
+    "Deploy fixture",
+  );
   return git("rev-parse", "HEAD");
 }
 
@@ -87,19 +108,28 @@ function commitOnto(parentSha: string, files: Record<string, string>): string {
 function importCommits(commits: readonly { parent?: number; files: Record<string, string> }[]): string[] {
   const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
   const now = Math.floor(Date.now() / 1000);
-  const stream = commits.map(({ parent, files }, index) => [
-    `commit refs/fixtures/${index + 1}\nmark :${index + 1}\n`,
-    `committer Fixture Author <fixture-author@example.org> ${now} +0000\n`,
-    data("Fixture"),
-    parent === undefined ? "" : `from :${parent + 1}\n`,
-    ...Object.entries(files).map(([path, content]) => `M 100644 inline ${path}\n${data(content)}`),
-  ].join("")).join("");
+  const stream = commits
+    .map(({ parent, files }, index) =>
+      [
+        `commit refs/fixtures/${index + 1}\nmark :${index + 1}\n`,
+        `committer Fixture Author <fixture-author@example.org> ${now} +0000\n`,
+        data("Fixture"),
+        parent === undefined ? "" : `from :${parent + 1}\n`,
+        ...Object.entries(files).map(([path, content]) => `M 100644 inline ${path}\n${data(content)}`),
+      ].join(""),
+    )
+    .join("");
   const marks = join(root, ".git", "fixture-marks");
   execFileSync("git", ["fast-import", "--quiet", `--export-marks=${marks}`], { cwd: root, input: stream });
-  const shas = new Map(readFileSync(marks, "utf8").trim().split("\n").map((line) => {
-    const [mark, sha] = line.split(" ");
-    return [Number(mark.slice(1)), sha] as const;
-  }));
+  const shas = new Map(
+    readFileSync(marks, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const [mark, sha] = line.split(" ");
+        return [Number(mark.slice(1)), sha] as const;
+      }),
+  );
   return commits.map((_, index) => shas.get(index + 1)!);
 }
 
@@ -129,9 +159,13 @@ async function workflowGate(deploySha = currentSha): Promise<{ code: number; out
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
-  child.stdout.on("data", chunk => { output += chunk; });
-  child.stderr.on("data", chunk => { output += chunk; });
-  const running = { child, closed: new Promise<void>(resolve => child.once("close", () => resolve())) };
+  child.stdout.on("data", (chunk) => {
+    output += chunk;
+  });
+  child.stderr.on("data", (chunk) => {
+    output += chunk;
+  });
+  const running = { child, closed: new Promise<void>((resolve) => child.once("close", () => resolve())) };
   activeGate = running;
   try {
     const code = await new Promise<number | null>((resolve, reject) => {
@@ -150,8 +184,11 @@ afterEach(async () => {
   if (!running) return;
   // The shell can exit before a descendant closes its inherited output pipes.
   if (running.child.pid) {
-    try { process.kill(-running.child.pid, "SIGKILL"); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+    try {
+      process.kill(-running.child.pid, "SIGKILL");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
   }
   await running.closed;
 });
@@ -169,33 +206,55 @@ beforeAll(async () => {
   // test worker. This setup spawns git four times and took 75-88 ms on the same worker, with the same trees,
   // parents and index.
   const catalog = (model = currentModel, routes = currentRoutes) => ({ [modelPath]: model, [routesPath]: routes });
-  [withoutVideoSha, libraryEventSha, currentSha, sameCatalogSha, futureBlockSha, podcastSha, invalidCatalogSha,
-    rendererAndCmsSha, mixedSha] = importCommits([
-    { files: {
-      ...catalog(replaceVideo()),
-      ".github/cms-deploy-compatibility.json": read(".github/cms-deploy-compatibility.json"),
-      "firestore.rules": read("firestore.rules"),
-    } },
-    { parent: 0, files: catalog(currentModel,
-      replaceCatalogEntry(currentRoutes, "PUBLICLY_ROUTED_RECORD_KINDS", "event")) },
+  [
+    withoutVideoSha,
+    libraryEventSha,
+    currentSha,
+    sameCatalogSha,
+    futureBlockSha,
+    podcastSha,
+    invalidCatalogSha,
+    rendererAndCmsSha,
+    mixedSha,
+  ] = importCommits([
+    {
+      files: {
+        ...catalog(replaceVideo()),
+        ".github/cms-deploy-compatibility.json": read(".github/cms-deploy-compatibility.json"),
+        "firestore.rules": read("firestore.rules"),
+      },
+    },
+    {
+      parent: 0,
+      files: catalog(currentModel, replaceCatalogEntry(currentRoutes, "PUBLICLY_ROUTED_RECORD_KINDS", "event")),
+    },
     { parent: 1, files: catalog() },
     // Same catalog, one chrome change ahead of the renderer.
     { parent: 2, files: { "site/src/lib/public-chrome.ts": "export const chrome = 1;\n" } },
     { parent: 3, files: catalog(replaceVideo('"future_block"', '"video"')) },
-    { parent: 4, files: catalog(replaceCatalogEntry(currentModel, "EDITORIAL_TYPES", "program", '"podcast"', '"program"')) },
+    {
+      parent: 4,
+      files: catalog(replaceCatalogEntry(currentModel, "EDITORIAL_TYPES", "program", '"podcast"', '"program"')),
+    },
     { parent: 5, files: catalog(replaceVideo("...additionalBlocks")) },
     // A mixed CMS/renderer change still requires the paired public release.
-    { parent: 2, files: {
-      ".github/scripts/cms-deploy-compatibility.mjs": "// guard\n",
-      "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
-      "site/src/data/schedule.json": "{}\n",
-      "site/tests/cms-publisher-compatibility.test.ts": "// guard test\n",
-      "tests/functions/public-worker-candidate.test.js": "// owner test\n",
-    } },
-    { parent: 2, files: {
-      "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
-      "site/src/lib/public-chrome.ts": "export const chrome = 2;\n",
-    } },
+    {
+      parent: 2,
+      files: {
+        ".github/scripts/cms-deploy-compatibility.mjs": "// guard\n",
+        "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
+        "site/src/data/schedule.json": "{}\n",
+        "site/tests/cms-publisher-compatibility.test.ts": "// guard test\n",
+        "tests/functions/public-worker-candidate.test.js": "// owner test\n",
+      },
+    },
+    {
+      parent: 2,
+      files: {
+        "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
+        "site/src/lib/public-chrome.ts": "export const chrome = 2;\n",
+      },
+    },
   ]);
   // Later cases commit on HEAD and its index, which the last fixture leaves.
   git("update-ref", "HEAD", mixedSha);
@@ -211,8 +270,11 @@ beforeAll(async () => {
     }
     // Each receipt request owns its socket. Synchronous Git work can outlive
     // a pooled socket's idle timeout; a later case must not inherit that race.
-    response.writeHead(receiptStatus, { "content-type": "application/json", connection: "close",
-      ...(rendererHeader === undefined ? {} : { "x-njpbs-renderer-sha": rendererHeader }) });
+    response.writeHead(receiptStatus, {
+      "content-type": "application/json",
+      connection: "close",
+      ...(rendererHeader === undefined ? {} : { "x-njpbs-renderer-sha": rendererHeader }),
+    });
     response.end(receiptBody ?? JSON.stringify(receipt));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -228,7 +290,7 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   rmSync(root, { recursive: true, force: true });
   rmSync(runtime, { recursive: true, force: true });
 });
@@ -281,7 +343,9 @@ describe("CMS deploy versus the live publisher catalog", () => {
   it("refuses a CMS ahead of the live renderer that changes chrome even with an identical catalog", async () => {
     const result = await deployGate(sameCatalogSha);
     expect(result.code).toBe(1);
-    expect(result.output).toContain(`changes paths outside the CMS-only allow list for live public renderer ${currentSha}`);
+    expect(result.output).toContain(
+      `changes paths outside the CMS-only allow list for live public renderer ${currentSha}`,
+    );
   });
 
   it("passes a newer publisher with a superset of the deploy catalog", async () => {
@@ -314,7 +378,8 @@ describe("CMS deploy versus the live publisher catalog", () => {
   });
 
   it.each([{}, { commitSha: "main" }, { commitSha: "5e5ad5e7" }, { commitSha: null }])(
-    "refuses an unverified publisher identity: %j", async (invalidReceipt) => {
+    "refuses an unverified publisher identity: %j",
+    async (invalidReceipt) => {
       receipt = invalidReceipt;
       const result = await deployGate();
       expect(result.code).toBe(1);
@@ -343,10 +408,13 @@ describe("CMS deploy versus the live publisher catalog", () => {
     expect(result.output).toContain("BLOCK_TYPES");
   });
 
-  it.each(["main", "0263e509", "f".repeat(40)])("refuses a malformed or mismatched renderer header %s", async header => {
-    rendererHeader = header;
-    expect((await deployGate()).code).toBe(1);
-  });
+  it.each(["main", "0263e509", "f".repeat(40)])(
+    "refuses a malformed or mismatched renderer header %s",
+    async (header) => {
+      rendererHeader = header;
+      expect((await deployGate()).code).toBe(1);
+    },
+  );
 
   it("refuses disagreement between the renderer header and publication body", async () => {
     receipt = { commitSha: futureBlockSha };
@@ -366,7 +434,9 @@ describe("CMS deploy versus the live publisher catalog", () => {
     rendererHeader = undefined;
     const result = await workflowGate(sameCatalogSha);
     expect(result.code).toBe(1);
-    expect(result.output).toContain(`changes paths outside the CMS-only allow list for live public renderer ${currentSha}`);
+    expect(result.output).toContain(
+      `changes paths outside the CMS-only allow list for live public renderer ${currentSha}`,
+    );
   });
 
   it("refuses a diverged deploy commit with the same content catalog", async () => {
@@ -408,7 +478,7 @@ describe("CMS deploy one commit past the live renderer", () => {
     "docs/cms/functions-deploy.md",
     "tests/preflight/admin-status-manifest.test.js",
     "site/tests/cms-publisher-compatibility.test.ts",
-  ])("allows a CMS-ahead change confined to %s", async path => {
+  ])("allows a CMS-ahead change confined to %s", async (path) => {
     const cmsAheadSha = commitOnto(currentSha, { [path]: "// CMS-only change\n" });
     expect(await deployGate(cmsAheadSha)).toEqual({ code: 0, output: currentSha });
   });
@@ -453,7 +523,7 @@ describe("CMS deploy one commit past the live renderer", () => {
     "wiki/web/public.md",
     ".github/scripts/metered-api-scan.mjs",
     "site/tests/public-chrome.test.ts",
-  ])("refuses a CMS-ahead change to protected input %s", async path => {
+  ])("refuses a CMS-ahead change to protected input %s", async (path) => {
     const cmsAheadSha = commitOnto(currentSha, { [path]: "// renderer input change\n" });
     const result = await deployGate(cmsAheadSha);
     expect(result.code).toBe(1);
@@ -465,7 +535,7 @@ describe("CMS deploy one commit past the live renderer", () => {
     "functions/lib/new-public-reader.js",
     "admin/src/lib/new-shared-reader.ts",
     "docs/cms/new-build-input.json",
-  ])("refuses an allowed-only change mixed with unknown input %s", async path => {
+  ])("refuses an allowed-only change mixed with unknown input %s", async (path) => {
     const cmsAheadSha = commitOnto(currentSha, {
       "admin/src/routes/Usage.tsx": "// allowed CMS screen\n",
       [path]: "// unknown input\n",
@@ -481,8 +551,16 @@ describe("CMS deploy one commit past the live renderer", () => {
     receipt = { commitSha: liveSha };
     rendererHeader = liveSha;
     git("mv", "site/renderer.ts", "renderer.ts");
-    git("-c", "user.name=Fixture Author", "-c", "user.email=fixture-author@example.org",
-      "commit", "--quiet", "-m", "Move renderer fixture");
+    git(
+      "-c",
+      "user.name=Fixture Author",
+      "-c",
+      "user.email=fixture-author@example.org",
+      "commit",
+      "--quiet",
+      "-m",
+      "Move renderer fixture",
+    );
     const result = await deployGate(git("rev-parse", "HEAD"));
     expect(result.code).toBe(1);
     expect(result.output).toContain("site/renderer.ts");
@@ -490,13 +568,20 @@ describe("CMS deploy one commit past the live renderer", () => {
 
   it("keeps protected-input refusal when a local file claims singleton proof", async () => {
     const proof = join(root, "cms-public-contract-summary.json");
-    writeFileSync(proof, JSON.stringify({ schemaVersion: 1, candidateSha: sameCatalogSha, result: "proved", proofDigest: "a".repeat(64) }));
+    writeFileSync(
+      proof,
+      JSON.stringify({ schemaVersion: 1, candidateSha: sameCatalogSha, result: "proved", proofDigest: "a".repeat(64) }),
+    );
     try {
       const result = await workflowGate(sameCatalogSha);
       expect(result.code).toBe(1);
-      expect(result.output).toContain(`changes paths outside the CMS-only allow list for live public renderer ${currentSha}`);
+      expect(result.output).toContain(
+        `changes paths outside the CMS-only allow list for live public renderer ${currentSha}`,
+      );
       expect(result.output).toContain("site/src/lib/public-chrome.ts");
-    } finally { rmSync(proof); }
+    } finally {
+      rmSync(proof);
+    }
   });
   it("passes a deploy at or behind the renderer", async () => {
     expect((await deployGate(currentSha)).code).toBe(0);
@@ -508,13 +593,17 @@ describe("CMS deploy one commit past the live renderer", () => {
   it("refuses a descendant with renderer and CMS changes", async () => {
     const result = await workflowGate(rendererAndCmsSha);
     expect(result.code).toBe(1);
-    expect(result.output).toContain(`changes paths outside the CMS-only allow list for live public renderer ${currentSha}`);
+    expect(result.output).toContain(
+      `changes paths outside the CMS-only allow list for live public renderer ${currentSha}`,
+    );
   });
 
   it("refuses a descendant mixing a public chrome change with a Functions change", async () => {
     const result = await workflowGate(mixedSha);
     expect(result.code).toBe(1);
-    expect(result.output).toContain(`changes paths outside the CMS-only allow list for live public renderer ${currentSha}`);
+    expect(result.output).toContain(
+      `changes paths outside the CMS-only allow list for live public renderer ${currentSha}`,
+    );
     expect((await deployGate(mixedSha)).code).toBe(1);
   });
 });

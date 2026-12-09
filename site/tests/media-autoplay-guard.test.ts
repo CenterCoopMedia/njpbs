@@ -46,16 +46,10 @@ const AUDIO_TAG = /<audio\b[^>]*>/gis;
 // `dynamic` carries the source text of the condition. Two attributes can be proven
 // to render together only when they reuse the same stable local; repeated calls or
 // property reads may return different values when Astro evaluates them separately.
-type AttrRead =
-  | { state: "absent" }
-  | { state: "present" }
-  | { state: "dynamic"; expr: string };
+type AttrRead = { state: "absent" } | { state: "present" } | { state: "dynamic"; expr: string };
 
 function readAttr(tag: string, attr: string): AttrRead {
-  const re = new RegExp(
-    `(?:^|\\s)${attr}(?=[\\s=>/])(?:=(\\{[^}]*\\}|"[^"]*"|'[^']*'|[^\\s>]+))?`,
-    "i",
-  );
+  const re = new RegExp(`(?:^|\\s)${attr}(?=[\\s=>/])(?:=(\\{[^}]*\\}|"[^"]*"|'[^']*'|[^\\s>]+))?`, "i");
   const m = tag.match(re);
   if (!m) return { state: "absent" };
   const raw = m[1];
@@ -105,12 +99,8 @@ const isUnmutedAutoplayVideo = (tag: string): boolean => {
   // Both conditional: safe only when the same stable local drives both attributes.
   // A call runs twice and a dotted path can invoke a getter, so repeated source text
   // alone is not a coupling guarantee.
-  const autoplayCondition =
-    autoplay.state === "dynamic" ? stableConditionName(autoplay.expr) : null;
-  return !(
-    autoplayCondition !== null &&
-    autoplayCondition === stableConditionName(muted.expr)
-  );
+  const autoplayCondition = autoplay.state === "dynamic" ? stableConditionName(autoplay.expr) : null;
+  return !(autoplayCondition !== null && autoplayCondition === stableConditionName(muted.expr));
 };
 
 // <audio> has no muted escape hatch in this rule: the site does not autoplay audio at
@@ -178,37 +168,37 @@ describe("site-authored media does not autoplay with sound (WCAG 1.4.2, 2.2.2)",
     const bad = (html: string) => matches(html, VIDEO_TAG, isUnmutedAutoplayVideo);
 
     // A condition that can leave an autoplaying video unmuted.
-    expect(bad('<video autoplay muted={wantsSound ? false : true}></video>')).toBe(true);
-    expect(bad('<video autoplay muted={isMuted}></video>')).toBe(true);
+    expect(bad("<video autoplay muted={wantsSound ? false : true}></video>")).toBe(true);
+    expect(bad("<video autoplay muted={isMuted}></video>")).toBe(true);
     // Two independent conditions: nothing ties them, so this is not provable.
-    expect(bad('<video autoplay={shouldPlay} muted={isMuted}></video>')).toBe(true);
+    expect(bad("<video autoplay={shouldPlay} muted={isMuted}></video>")).toBe(true);
     // Autoplay conditional, muted missing entirely.
-    expect(bad('<video autoplay={shouldPlay}></video>')).toBe(true);
+    expect(bad("<video autoplay={shouldPlay}></video>")).toBe(true);
 
     // One condition driving both attributes: they render together or not at all, so
     // the implication holds whatever the condition evaluates to.
-    expect(bad('<video autoplay={shouldPlay} muted={shouldPlay}></video>')).toBe(false);
+    expect(bad("<video autoplay={shouldPlay} muted={shouldPlay}></video>")).toBe(false);
     // and formatting inside the braces does not change that
-    expect(bad('<video autoplay={ shouldPlay } muted={shouldPlay}></video>')).toBe(false);
+    expect(bad("<video autoplay={ shouldPlay } muted={shouldPlay}></video>")).toBe(false);
     // Parentheses do not make reading the local less stable.
-    expect(bad('<video autoplay={(shouldPlay)} muted={((shouldPlay))}></video>')).toBe(false);
+    expect(bad("<video autoplay={(shouldPlay)} muted={((shouldPlay))}></video>")).toBe(false);
     // but case does, because JavaScript identifiers are case-sensitive
-    expect(bad('<video autoplay={shouldPlay} muted={shouldplay}></video>')).toBe(true);
+    expect(bad("<video autoplay={shouldPlay} muted={shouldplay}></video>")).toBe(true);
 
     // Repeating source text is not enough when evaluating it twice can produce two
     // values. Calls run twice, and a dotted path can be backed by a getter. Authors
     // must assign either shape to one local before reusing it for both attributes.
-    expect(bad('<video autoplay={nextFlag()} muted={nextFlag()}></video>')).toBe(true);
-    expect(bad('<video autoplay={player.auto} muted={player.auto}></video>')).toBe(true);
+    expect(bad("<video autoplay={nextFlag()} muted={nextFlag()}></video>")).toBe(true);
+    expect(bad("<video autoplay={player.auto} muted={player.auto}></video>")).toBe(true);
 
     // Literals resolve without any of the above.
-    expect(bad('<video autoplay muted={true}></video>')).toBe(false);
+    expect(bad("<video autoplay muted={true}></video>")).toBe(false);
     expect(bad('<video autoplay muted="false"></video>')).toBe(false); // HTML ignores the value
-    expect(bad('<video autoplay={false} muted={isMuted}></video>')).toBe(false);
+    expect(bad("<video autoplay={false} muted={isMuted}></video>")).toBe(false);
   });
 
   it("counts a conditional autoplay on <audio> as autoplay", () => {
-    expect(matches('<audio autoplay={shouldPlay}></audio>', AUDIO_TAG, isAutoplayAudio)).toBe(true);
-    expect(matches('<audio autoplay={false}></audio>', AUDIO_TAG, isAutoplayAudio)).toBe(false);
+    expect(matches("<audio autoplay={shouldPlay}></audio>", AUDIO_TAG, isAutoplayAudio)).toBe(true);
+    expect(matches("<audio autoplay={false}></audio>", AUDIO_TAG, isAutoplayAudio)).toBe(false);
   });
 });

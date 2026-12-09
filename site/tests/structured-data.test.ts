@@ -53,10 +53,7 @@ describe("breadcrumb JSON-LD (#222)", () => {
 });
 
 describe("news article JSON-LD (#1044)", () => {
-  const credits = [
-    { name: "Ada Reporter", slug: "ada-reporter" },
-    { name: "NJ PBS staff" },
-  ];
+  const credits = [{ name: "Ada Reporter", slug: "ada-reporter" }, { name: "NJ PBS staff" }];
 
   it("states the ordered credits, linking only a public profile", () => {
     const data = newsArticleJsonLd({
@@ -208,25 +205,18 @@ describe("jsonLdHtml serializer", () => {
 });
 
 describe("public layout wiring", () => {
-  const layout = readFileSync(
-    new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url),
-    "utf8",
-  );
+  const layout = readFileSync(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url), "utf8");
 
   it("gates structured data on indexed pages and splits home from subpages", () => {
     expect(layout).toContain("const structuredData = noindex");
     expect(layout).toContain("organizationJsonLd(Astro.site!)");
     // canonicalPath first: an alias route's breadcrumb must advertise the same
     // URL as its canonical tag, never the alias it happens to render under.
-    expect(layout).toContain(
-      "breadcrumbJsonLd(title, canonicalPath ?? path, Astro.site!)",
-    );
+    expect(layout).toContain("breadcrumbJsonLd(title, canonicalPath ?? path, Astro.site!)");
   });
 
   it("emits through the escaping serializer, inline", () => {
-    expect(layout).toContain(
-      'script is:inline type="application/ld+json" set:html={jsonLdHtml(structuredData)}',
-    );
+    expect(layout).toContain('script is:inline type="application/ld+json" set:html={jsonLdHtml(structuredData)}');
     // Never raw-stringified into the tag.
     expect(layout).not.toContain("JSON.stringify(structuredData)");
   });

@@ -60,7 +60,10 @@ const RESOURCES: Array<{ name: string; resource?: Resource }> = [
   { name: "empty resource", resource: {} },
   { name: "own unassigned draft", resource: { ownerId: "user-1", unassignedDraft: true } },
   { name: "another owner's unassigned draft", resource: { ownerId: "user-2", unassignedDraft: true } },
-  { name: "assigned record with draft marker", resource: { ownerId: "user-1", section: "arts", unassignedDraft: true } },
+  {
+    name: "assigned record with draft marker",
+    resource: { ownerId: "user-1", section: "arts", unassignedDraft: true },
+  },
 ];
 
 const PRINCIPAL_IDS: Array<string | undefined> = ["user-1", undefined];
@@ -78,22 +81,16 @@ describe("capability tables", () => {
   });
 
   it("mirrors every role's capability set", () => {
-    expect(Object.keys(cjsRoleCapabilities).sort()).toEqual(
-      Object.keys(ROLE_CAPABILITIES).sort(),
-    );
+    expect(Object.keys(cjsRoleCapabilities).sort()).toEqual(Object.keys(ROLE_CAPABILITIES).sort());
     for (const role of ROLES) {
       expect(cjsRoleCapabilities[role]).toEqual([...ROLE_CAPABILITIES[role]]);
-      expect(capabilitiesForRoleCjs(role)).toEqual([
-        ...capabilitiesForRoleTs(role),
-      ]);
+      expect(capabilitiesForRoleCjs(role)).toEqual([...capabilitiesForRoleTs(role)]);
     }
   });
 
   it("denies an unknown or prototype-shadowing role in both", () => {
     for (const role of ["", "editor ", "constructor", "toString", "__proto__"]) {
-      expect(capabilitiesForRoleCjs(role)).toEqual([
-        ...capabilitiesForRoleTs(role as Role),
-      ]);
+      expect(capabilitiesForRoleCjs(role)).toEqual([...capabilitiesForRoleTs(role as Role)]);
       expect(capabilitiesForRoleCjs(role)).toEqual([]);
     }
   });
@@ -116,7 +113,14 @@ describe("decision parity", () => {
 
   it("agrees after resolving registered, retired, mixed and malformed scopes", () => {
     for (const role of ROLES) {
-      for (const sections of [["current-area"], ["retired-area"], ["retired-area", "current-area"], [], null, "current-area"]) {
+      for (const sections of [
+        ["current-area"],
+        ["retired-area"],
+        ["retired-area", "current-area"],
+        [],
+        null,
+        "current-area",
+      ]) {
         const stored = principal(role, sections, "user-1");
         for (const registered of [new Set<string>(), new Set(["current-area"])]) {
           const server = restrictCjs(stored, registered);
@@ -140,16 +144,13 @@ describe("decision parity", () => {
         for (const id of PRINCIPAL_IDS) {
           const actor = principal(role, shape.sections, id);
           for (const capability of ALL_CAPABILITIES as readonly Capability[]) {
-            expect(
-              hasCapabilityCjs(actor, capability),
-              `hasCapability ${role} ${shape.name} ${capability}`,
-            ).toBe(hasCapabilityTs(actor, capability));
+            expect(hasCapabilityCjs(actor, capability), `hasCapability ${role} ${shape.name} ${capability}`).toBe(
+              hasCapabilityTs(actor, capability),
+            );
 
             for (const target of RESOURCES) {
               const label = `${role} / ${shape.name} / id=${id ?? "none"} / ${capability} / ${target.name}`;
-              expect(canCjs(actor, capability, target.resource), label).toBe(
-                canTs(actor, capability, target.resource),
-              );
+              expect(canCjs(actor, capability, target.resource), label).toBe(canTs(actor, capability, target.resource));
               cases += 1;
             }
           }
@@ -159,11 +160,7 @@ describe("decision parity", () => {
     // Guards the loop itself: a bad generator that produced no cases would
     // otherwise report a passing parity test.
     expect(cases).toBe(
-      ROLES.length *
-        GRANT_SHAPES.length *
-        PRINCIPAL_IDS.length *
-        ALL_CAPABILITIES.length *
-        RESOURCES.length,
+      ROLES.length * GRANT_SHAPES.length * PRINCIPAL_IDS.length * ALL_CAPABILITIES.length * RESOURCES.length,
     );
   });
 
@@ -194,10 +191,9 @@ describe("decision parity", () => {
     };
     for (const capability of ALL_CAPABILITIES as readonly Capability[]) {
       for (const target of RESOURCES) {
-        expect(
-          canCjs(multi, capability, target.resource),
-          `${capability} / ${target.name}`,
-        ).toBe(canTs(multi, capability, target.resource));
+        expect(canCjs(multi, capability, target.resource), `${capability} / ${target.name}`).toBe(
+          canTs(multi, capability, target.resource),
+        );
       }
     }
   });

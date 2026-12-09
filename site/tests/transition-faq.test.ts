@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { donateUrl, passportLookupUrl } from "../src/data/launch-fallback";
 
-const readPage = (slug: string) =>
-  readFileSync(new URL(`../src/content/pages/${slug}.md`, import.meta.url), "utf8");
+const readPage = (slug: string) => readFileSync(new URL(`../src/content/pages/${slug}.md`, import.meta.url), "utf8");
 
 describe("accepted transition FAQ and contact help pages", () => {
   it("publishes the accepted public FAQ content", () => {
@@ -20,7 +19,9 @@ describe("accepted transition FAQ and contact help pages", () => {
     expect(text).not.toContain("through July 31, 2026");
     expect(text).not.toContain("before July 31, 2026");
     expect(text).toContain(donateUrl);
-    expect(text).toContain("Email [njpbs@montclair.edu](mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question) or call [800-882-6622](tel:+18008826622).");
+    expect(text).toContain(
+      "Email [njpbs@montclair.edu](mailto:njpbs@montclair.edu?subject=NJ%20PBS%20question) or call [800-882-6622](tel:+18008826622).",
+    );
     expect(text).not.toContain("Who processes donations now?");
     expect(text).not.toContain("The Montclair State University Foundation will process donations this summer.");
     expect(text).not.toContain("Member email draft");
@@ -43,12 +44,8 @@ describe("accepted transition FAQ and contact help pages", () => {
     // not diverge: both route to the donation portal with no login. Pin each
     // answer's routing by a contiguous phrase unique to it, so benign copy edits
     // do not break the test while a reverted sign-in step would.
-    expect(normalized).toContain(
-      "set up a new monthly recurring gift through the new donation portal",
-    );
-    expect(normalized).toContain(
-      "make a one-time donation through the new donation portal",
-    );
+    expect(normalized).toContain("set up a new monthly recurring gift through the new donation portal");
+    expect(normalized).toContain("make a one-time donation through the new donation portal");
   });
 
   it("publishes contact information on a local page instead of relying on mailto navigation", () => {

@@ -71,10 +71,7 @@ describe("wiki collection ids", () => {
   });
 
   it("uses slug frontmatter before the path-derived id", () => {
-    const frontmatterId = globLoaderId(
-      path.join(wikiRoot, "example/source.md"),
-      "---\nslug: example/target\n---\n",
-    );
+    const frontmatterId = globLoaderId(path.join(wikiRoot, "example/source.md"), "---\nslug: example/target\n---\n");
     const pathId = globLoaderId(path.join(wikiRoot, "example/target.md"), "");
     expect(frontmatterId).toBe(pathId);
   });

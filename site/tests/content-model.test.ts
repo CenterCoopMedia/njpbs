@@ -27,8 +27,10 @@ import {
 } from "../../packages/content-core/src/content-model";
 
 const doc = (content: RichTextDoc["content"]): RichTextDoc => ({ type: "doc", content });
-const para = (text: string, marks?: { type: string; attrs?: Record<string, unknown> }[]) =>
-  ({ type: "paragraph", content: [{ type: "text", text, marks }] });
+const para = (text: string, marks?: { type: string; attrs?: Record<string, unknown> }[]) => ({
+  type: "paragraph",
+  content: [{ type: "text", text, marks }],
+});
 const block = (id: string, type: string, data: Record<string, unknown> = {}, order = 0) => ({
   id,
   type,
@@ -70,10 +72,13 @@ describe("renderRichText", () => {
       { type: "paragraph", content: [] },
     ]);
     const html = renderRichText(content, { standaloneLinkClass: "section-links" });
-    expect(html).toBe('<p class="section-links"><a href="/about/">Read more</a></p><p>Before <a href="/about/">Read more</a> after.</p><p>Unsafe</p><p></p>');
+    expect(html).toBe(
+      '<p class="section-links"><a href="/about/">Read more</a></p><p>Before <a href="/about/">Read more</a> after.</p><p>Unsafe</p><p></p>',
+    );
     expect(renderRichText(content)).not.toContain('class="section-links"');
-    expect(renderRichText(doc([{ type: "paragraph", content: [linked] }]), { standaloneLinkClass: 'x" onclick="bad' }))
-      .toContain('class="x&quot; onclick=&quot;bad"');
+    expect(
+      renderRichText(doc([{ type: "paragraph", content: [linked] }]), { standaloneLinkClass: 'x" onclick="bad' }),
+    ).toContain('class="x&quot; onclick=&quot;bad"');
   });
 
   it("opens external links safely only when the page frame asks for that behavior", () => {
@@ -86,7 +91,7 @@ describe("renderRichText", () => {
     expect(html).toContain('href="https://example.org/?a=1&amp;b=2" target="_blank" rel="noopener"');
     expect(html).toContain('External<span class="sr-only"> (opens in new tab)</span>');
     expect(html).toContain('<a href="/about/">Local</a>');
-    expect(html).toContain('<p>Unsafe</p>');
+    expect(html).toContain("<p>Unsafe</p>");
     expect(renderRichText(content)).not.toContain('target="_blank"');
   });
 
@@ -111,9 +116,7 @@ describe("renderRichText", () => {
         },
       ]),
     );
-    expect(html).toBe(
-      "<h2>Title</h2><p>Body.</p><ul><li><p>one</p></li><li><p>two</p></li></ul>",
-    );
+    expect(html).toBe("<h2>Title</h2><p>Body.</p><ul><li><p>one</p></li><li><p>two</p></li></ul>");
   });
 
   it("escapes text so stored content cannot inject markup", () => {
@@ -122,9 +125,7 @@ describe("renderRichText", () => {
   });
 
   it("wraps marks and escapes the link href", () => {
-    const html = renderRichText(
-      doc([para("hi", [{ type: "bold" }, { type: "link", attrs: { href: "/a?b=1&c=2" } }])]),
-    );
+    const html = renderRichText(doc([para("hi", [{ type: "bold" }, { type: "link", attrs: { href: "/a?b=1&c=2" } }])]));
     expect(html).toBe('<p><a href="/a?b=1&amp;c=2"><strong>hi</strong></a></p>');
   });
 
@@ -153,39 +154,27 @@ describe("renderRichText", () => {
       ]),
     );
 
-    expect(marked).toBe(
-      '<p><a href="https://www.wnet.org/" data-allow-legacy-host="true">WNET</a></p>',
-    );
-    expect(unmarked).toBe(
-      '<p><a href="https://www.wnet.org/">WNET</a></p>',
-    );
+    expect(marked).toBe('<p><a href="https://www.wnet.org/" data-allow-legacy-host="true">WNET</a></p>');
+    expect(unmarked).toBe('<p><a href="https://www.wnet.org/">WNET</a></p>');
   });
 
   it("drops an unsafe link scheme to plain text", () => {
-    const html = renderRichText(
-      doc([para("click", [{ type: "link", attrs: { href: "javascript:alert(1)" } }])]),
-    );
+    const html = renderRichText(doc([para("click", [{ type: "link", attrs: { href: "javascript:alert(1)" } }])]));
     expect(html).toBe("<p>click</p>");
   });
 
   it("keeps a bare relative link (no scheme)", () => {
-    const html = renderRichText(
-      doc([para("home", [{ type: "link", attrs: { href: "../donate" } }])]),
-    );
+    const html = renderRichText(doc([para("home", [{ type: "link", attrs: { href: "../donate" } }])]));
     expect(html).toBe('<p><a href="../donate">home</a></p>');
   });
 
   it("drops a protocol-relative link so external URLs must be explicit", () => {
-    const html = renderRichText(
-      doc([para("x", [{ type: "link", attrs: { href: "//evil.example.com" } }])]),
-    );
+    const html = renderRichText(doc([para("x", [{ type: "link", attrs: { href: "//evil.example.com" } }])]));
     expect(html).toBe("<p>x</p>");
   });
 
   it("drops a control-char-obfuscated javascript link", () => {
-    const html = renderRichText(
-      doc([para("x", [{ type: "link", attrs: { href: "java\nscript:alert(1)" } }])]),
-    );
+    const html = renderRichText(doc([para("x", [{ type: "link", attrs: { href: "java\nscript:alert(1)" } }])]));
     expect(html).toBe("<p>x</p>");
   });
 
@@ -204,9 +193,7 @@ describe("renderRichText", () => {
   });
 
   it("renders the children of an unknown node so text survives", () => {
-    const html = renderRichText(
-      doc([{ type: "callout", content: [para("kept")] }]),
-    );
+    const html = renderRichText(doc([{ type: "callout", content: [para("kept")] }]));
     expect(html).toBe("<p>kept</p>");
   });
 });
@@ -228,10 +215,12 @@ describe("isRichTextDoc", () => {
   it("rejects non-object node and mark attrs", () => {
     expect(isRichTextDoc({ type: "doc", attrs: 42, content: [] })).toBe(false);
     expect(isRichTextDoc({ type: "doc", content: [{ type: "paragraph", attrs: 42 }] })).toBe(false);
-    expect(isRichTextDoc({
-      type: "doc",
-      content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: "bad" }] }],
-    })).toBe(false);
+    expect(
+      isRichTextDoc({
+        type: "doc",
+        content: [{ type: "text", text: "x", marks: [{ type: "link", attrs: "bad" }] }],
+      }),
+    ).toBe(false);
   });
 });
 
@@ -304,12 +293,10 @@ describe("parseBlocks", () => {
   });
 
   it("accepts an optional card label and rejects a non-string label", () => {
-    expect(parseBlocks([
-      block("cards", "card_grid", { cards: [{ label: "Watch", title: "Programs" }] }),
-    ]).ok).toBe(true);
-    expect(parseBlocks([
-      block("cards", "card_grid", { cards: [{ label: 42, title: "Programs" }] }),
-    ])).toEqual({
+    expect(parseBlocks([block("cards", "card_grid", { cards: [{ label: "Watch", title: "Programs" }] })]).ok).toBe(
+      true,
+    );
+    expect(parseBlocks([block("cards", "card_grid", { cards: [{ label: 42, title: "Programs" }] })])).toEqual({
       ok: false,
       error: "blocks[0] has invalid data for card_grid",
     });
@@ -327,27 +314,30 @@ describe("parseBlocks", () => {
       imageAssetId: `asset-${index}`,
     }));
 
-    expect(parseBlocks([
-      block("gallery", "image_gallery", { images: images.slice(0, 12) }),
-      block("cards", "card_grid", { cards: cards.slice(0, 12) }, 1),
-    ]).ok).toBe(true);
+    expect(
+      parseBlocks([
+        block("gallery", "image_gallery", { images: images.slice(0, 12) }),
+        block("cards", "card_grid", { cards: cards.slice(0, 12) }, 1),
+      ]).ok,
+    ).toBe(true);
 
-    for (const candidate of [
-      block("gallery", "image_gallery", { images }),
-      block("cards", "card_grid", { cards }),
-    ]) {
+    for (const candidate of [block("gallery", "image_gallery", { images }), block("cards", "card_grid", { cards })]) {
       expect(parseBlocks([candidate]).ok).toBe(true);
     }
   });
 
   it("rejects a non-plain data object", () => {
-    expect(parseBlocks([{
-      id: "b1",
-      type: "divider",
-      order: 0,
-      visible: true,
-      data: new Date(0),
-    }])).toEqual({
+    expect(
+      parseBlocks([
+        {
+          id: "b1",
+          type: "divider",
+          order: 0,
+          visible: true,
+          data: new Date(0),
+        },
+      ]),
+    ).toEqual({
       ok: false,
       error: "blocks[0] is missing a data object",
     });
@@ -362,9 +352,13 @@ describe("parseBlocks", () => {
   });
 
   it("rejects a prose block whose rich-text attrs violate the declared type", () => {
-    expect(parseBlocks([block("b1", "prose", {
-      content: { type: "doc", content: [{ type: "paragraph", attrs: 42 }] },
-    })])).toEqual({
+    expect(
+      parseBlocks([
+        block("b1", "prose", {
+          content: { type: "doc", content: [{ type: "paragraph", attrs: 42 }] },
+        }),
+      ]),
+    ).toEqual({
       ok: false,
       error: "blocks[0] has invalid data for prose",
     });
@@ -389,7 +383,13 @@ describe("parseBlocks", () => {
       image_gallery: { images: [{ assetId: "asset-1" }] },
       scroll_story: { steps: [{ text: "The first scene.", assetId: "image" }] },
       cta_row: { ctas: [{ label: "Watch" }] },
-      support_appeal: { heading: "Support NJ PBS", copy: "Help local stories.", buttonLabel: "Donate", href: "/support/", style: "pink" },
+      support_appeal: {
+        heading: "Support NJ PBS",
+        copy: "Help local stories.",
+        buttonLabel: "Donate",
+        href: "/support/",
+        style: "pink",
+      },
       card_grid: { cards: [{}] },
       link_card: { title: "Missing link" },
       faq_item: { question: "Question?" },
@@ -430,7 +430,9 @@ describe("parseBlocks", () => {
     };
     for (const type of BLOCK_TYPES) {
       const candidate = block(`b-${type}`, type, invalidData[type]);
-      expect(parseBlocks([{ ...candidate, ...(type === "home_newscast" ? { section: "home-newscast" } : {}) }])).toEqual({
+      expect(
+        parseBlocks([{ ...candidate, ...(type === "home_newscast" ? { section: "home-newscast" } : {}) }]),
+      ).toEqual({
         ok: false,
         error: `blocks[0] has invalid data for ${type}`,
       });
@@ -445,12 +447,26 @@ describe("parseBlocks", () => {
       election_results: { races: [electionRace()] },
       data_hub_section: { sectionId: "unemployment", heading: "", introduction: "" },
       data_figure: { datasetId: "dataset-1", version: { mode: "pinned", releaseId: "release-1" }, display: "expanded" },
-      home_newscast: { showId: "ad1f378e-9779-4ef1-a629-40a8a6f8f8d5", heading: "Latest newscast", summary: "", layout: "feature",
-        watchLabel: "Watch the latest", pastLabel: "Past newscasts", liveLabel: "Watch live" },
+      home_newscast: {
+        showId: "ad1f378e-9779-4ef1-a629-40a8a6f8f8d5",
+        heading: "Latest newscast",
+        summary: "",
+        layout: "feature",
+        watchLabel: "Watch the latest",
+        pastLabel: "Past newscasts",
+        liveLabel: "Watch live",
+      },
       document_list: { documents: [] },
-      bio_card: { profileId: "example-person", kind: "person", name: "Example Person", role: "State senator",
-        summary: "Previously served on the local council.", sourceUrl: "https://example.org/biography",
-        sourceLabel: "Official biography", asOf: "2026-10-03" },
+      bio_card: {
+        profileId: "example-person",
+        kind: "person",
+        name: "Example Person",
+        role: "State senator",
+        summary: "Previously served on the local council.",
+        sourceUrl: "https://example.org/biography",
+        sourceLabel: "Official biography",
+        asOf: "2026-10-03",
+      },
       record_card: { recordKind: "program", recordId: "program_123", variant: "card" },
       data_table: {
         title: "County population",
@@ -465,7 +481,13 @@ describe("parseBlocks", () => {
       image_gallery: { images: [{ assetId: "asset-1", alt: "Description" }] },
       scroll_story: { steps: [{ text: "The first scene.", assetId: "", alt: "", caption: "" }] },
       cta_row: { ctas: [{ label: "Watch", href: "/watch/" }] },
-      support_appeal: { heading: "Support NJ PBS", copy: "Help local stories.", buttonLabel: "Donate", href: "/support/", style: "blue" },
+      support_appeal: {
+        heading: "Support NJ PBS",
+        copy: "Help local stories.",
+        buttonLabel: "Donate",
+        href: "/support/",
+        style: "blue",
+      },
       card_grid: { cards: [{ title: "Program" }] },
       link_card: {
         title: "NJ PBS coverage",
@@ -476,12 +498,14 @@ describe("parseBlocks", () => {
       },
       faq_item: { question: "Question?", answer: doc([para("Answer.")]) },
       coverage_list: {
-        entries: [{
-          title: "Maplewood’s Rob Nelson Named Anchor of New NJ PBS Daily Newscast",
-          outlet: "The Village Green",
-          date: "2026-09-17",
-          url: "https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/",
-        }],
+        entries: [
+          {
+            title: "Maplewood’s Rob Nelson Named Anchor of New NJ PBS Daily Newscast",
+            outlet: "The Village Green",
+            date: "2026-09-17",
+            url: "https://villagegreennj.com/towns/maplewood/maplewoods-rob-nelson-named-anchor-of-new-nj-pbs-daily-newscast/",
+          },
+        ],
       },
       embed: { url: "https://player.pbs.org/example" },
       content_shelf: {
@@ -543,7 +567,9 @@ describe("parseBlocks", () => {
     };
     for (const type of BLOCK_TYPES) {
       const candidate = block(`b-${type}`, type, validData[type]);
-      expect(parseBlocks([{ ...candidate, ...(type === "home_newscast" ? { section: "home-newscast" } : {}) }]).ok).toBe(true);
+      expect(
+        parseBlocks([{ ...candidate, ...(type === "home_newscast" ? { section: "home-newscast" } : {}) }]).ok,
+      ).toBe(true);
     }
   });
 
@@ -556,18 +582,21 @@ describe("parseBlocks", () => {
       alt: "Dolly Parton performs onstage",
       href: "https://www.pbs.org/video/program/",
     });
-    const promotion = (cards: unknown[]) => block("promo", "promotion_playlist", {
-      title: "Remembering Dolly Parton",
-      placement: "before_featured",
-      cards,
-    });
+    const promotion = (cards: unknown[]) =>
+      block("promo", "promotion_playlist", {
+        title: "Remembering Dolly Parton",
+        placement: "before_featured",
+        cards,
+      });
 
     expect(parseBlocks([promotion([])]).ok).toBe(false);
     expect(parseBlocks([promotion([card("1")])]).ok).toBe(true);
     expect(parseBlocks([promotion(Array.from({ length: 13 }, (_, index) => card(String(index))))]).ok).toBe(false);
     expect(parseBlocks([promotion([card("1"), card("1"), card("3")])]).ok).toBe(false);
     expect(parseBlocks([promotion([card("1"), card("2"), { ...card("3"), summary: "" }])]).ok).toBe(false);
-    expect(parseBlocks([promotion([card("1"), card("2"), { ...card("3"), alt: "", altDecorative: true }])]).ok).toBe(true);
+    expect(parseBlocks([promotion([card("1"), card("2"), { ...card("3"), alt: "", altDecorative: true }])]).ok).toBe(
+      true,
+    );
     // Empty alt text warns in the editor and never blocks publication (#242).
     expect(parseBlocks([promotion([card("1"), { ...card("2"), alt: "" }])]).ok).toBe(true);
   });
@@ -576,14 +605,16 @@ describe("parseBlocks", () => {
     const hiddenDraft = block("promo", "promotion_playlist", {
       title: "",
       placement: "before_featured",
-      cards: [{
-        itemId: "draft-card",
-        title: "",
-        summary: "",
-        imageAssetId: "",
-        alt: "",
-        href: "",
-      }],
+      cards: [
+        {
+          itemId: "draft-card",
+          title: "",
+          summary: "",
+          imageAssetId: "",
+          alt: "",
+          href: "",
+        },
+      ],
     });
 
     expect(parseBlocks([{ ...hiddenDraft, visible: false }]).ok).toBe(true);
@@ -707,7 +738,14 @@ describe("editorial record contract", () => {
 
 describe("keyOf", () => {
   it("keys a record on its immutable id, never the slug", () => {
-    const record = { id: "art_01", slug: "old-slug", previousSlugs: [], locale: "en", status: "published" as const, publishAt: "2026-07-07T00:00:00Z" };
+    const record = {
+      id: "art_01",
+      slug: "old-slug",
+      previousSlugs: [],
+      locale: "en",
+      status: "published" as const,
+      publishAt: "2026-07-07T00:00:00Z",
+    };
     expect(keyOf(record)).toBe("art_01");
     expect(keyOf({ ...record, slug: "new-slug" })).toBe("art_01");
   });
@@ -818,9 +856,7 @@ describe("isSafeHref (the shared editor/renderer link predicate)", () => {
 // travels with the block through the same parse boundary as the images themselves.
 describe("the gallery presentation mode", () => {
   it("still parses a gallery stored before the mode existed", () => {
-    const parsed = parseBlocks([
-      block("b1", "image_gallery", { images: [{ assetId: "a1", alt: "A reporter" }] }),
-    ]);
+    const parsed = parseBlocks([block("b1", "image_gallery", { images: [{ assetId: "a1", alt: "A reporter" }] })]);
     expect(parsed.ok).toBe(true);
     // Absent stays absent: nothing rewrites stored content on the way in, and the resolver
     // below is what supplies today's behavior.
@@ -846,22 +882,17 @@ describe("the gallery presentation mode", () => {
   // this cannot take published content offline. Accepting one would hand the renderer a class
   // no stylesheet defines and publish an unstyled row.
   it("refuses a mode the public renderer does not have", () => {
-    expect(
-      parseBlocks([
-        block("b1", "image_gallery", { images: [], presentation: "masonry" }),
-      ]),
-    ).toEqual({ ok: false, error: "blocks[0] has invalid data for image_gallery" });
-    expect(
-      parseBlocks([block("b1", "image_gallery", { images: [], presentation: 2 })]).ok,
-    ).toBe(false);
+    expect(parseBlocks([block("b1", "image_gallery", { images: [], presentation: "masonry" })])).toEqual({
+      ok: false,
+      error: "blocks[0] has invalid data for image_gallery",
+    });
+    expect(parseBlocks([block("b1", "image_gallery", { images: [], presentation: 2 })]).ok).toBe(false);
   });
 
   // The editor's explanation of what a mode does publicly is read from here, so the two
   // cannot drift into a UI that promises a lightbox the renderer never emits.
   it("describes every mode it offers, and offers every mode it describes", () => {
-    expect(GALLERY_PRESENTATION_SPECS.map((spec) => spec.value)).toEqual([
-      ...GALLERY_PRESENTATIONS,
-    ]);
+    expect(GALLERY_PRESENTATION_SPECS.map((spec) => spec.value)).toEqual([...GALLERY_PRESENTATIONS]);
     for (const spec of GALLERY_PRESENTATION_SPECS) {
       expect(spec.label.length, spec.value).toBeGreaterThan(0);
       expect(spec.layout.length, spec.value).toBeGreaterThan(0);
@@ -924,27 +955,18 @@ describe("the decorative image flag", () => {
 
   // The parser refuses what no stored page can already hold.
   it("refuses a stored image that is both decorative and described", () => {
-    expect(
-      parseBlocks([
-        block("b1", "image", { assetId: "asset-1", alt: "A reporter", altDecorative: true }),
-      ]),
-    ).toEqual({ ok: false, error: "blocks[0] has invalid data for image" });
+    expect(parseBlocks([block("b1", "image", { assetId: "asset-1", alt: "A reporter", altDecorative: true })])).toEqual(
+      { ok: false, error: "blocks[0] has invalid data for image" },
+    );
   });
 
   it("refuses a non-boolean decorative flag", () => {
-    expect(
-      parseBlocks([
-        block("b1", "image", { assetId: "asset-1", alt: "", altDecorative: "yes" }),
-      ]).ok,
-    ).toBe(false);
+    expect(parseBlocks([block("b1", "image", { assetId: "asset-1", alt: "", altDecorative: "yes" })]).ok).toBe(false);
   });
 
   it("keeps the decorative flag through a parse round trip", () => {
-    const parsed = parseBlocks([
-      block("b1", "image", { assetId: "asset-1", alt: "", altDecorative: true }),
-    ]);
+    const parsed = parseBlocks([block("b1", "image", { assetId: "asset-1", alt: "", altDecorative: true })]);
     expect(parsed.ok).toBe(true);
     expect(parsed.ok && parsed.blocks[0].data).toMatchObject({ altDecorative: true });
   });
 });
-

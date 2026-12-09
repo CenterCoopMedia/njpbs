@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  findWorkflowSecretViolations,
-  workflowTriggers,
-  REMEDIATION,
-} from "../src/lib/workflow-secret-guardrail";
+import { findWorkflowSecretViolations, workflowTriggers, REMEDIATION } from "../src/lib/workflow-secret-guardrail";
 
 // Unit spec for the #312 guardrail's logic. The scan that walks .github/workflows
 // lives in scripts/workflow-secret-guardrail.test.ts and runs under npm run
@@ -12,69 +8,49 @@ import {
 
 describe("workflowTriggers", () => {
   it("reads the block mapping form", () => {
-    expect(
-      workflowTriggers("name: x\non:\n  pull_request:\n    types: [closed]\njobs: {}\n"),
-    ).toEqual(["pull_request"]);
+    expect(workflowTriggers("name: x\non:\n  pull_request:\n    types: [closed]\njobs: {}\n")).toEqual([
+      "pull_request",
+    ]);
   });
 
   it("reads block mapping triggers with inline configuration", () => {
-    expect(
-      workflowTriggers(
-        "name: x\non:\n  push:\n  pull_request: { paths: [site/**] }\njobs: {}\n",
-      ),
-    ).toEqual(["push", "pull_request"]);
+    expect(workflowTriggers("name: x\non:\n  push:\n  pull_request: { paths: [site/**] }\njobs: {}\n")).toEqual([
+      "push",
+      "pull_request",
+    ]);
   });
 
   it("reads anchored block and flow trigger forms", () => {
+    expect(workflowTriggers("on: &events\n  pull_request:\n    paths: [site/**]\njobs: {}\n")).toEqual([
+      "pull_request",
+    ]);
+    expect(workflowTriggers("on: &events [push, pull_request]\njobs: {}\n")).toEqual(["push", "pull_request"]);
     expect(
-      workflowTriggers("on: &events\n  pull_request:\n    paths: [site/**]\njobs: {}\n"),
-    ).toEqual(["pull_request"]);
-    expect(
-      workflowTriggers("on: &events [push, pull_request]\njobs: {}\n"),
-    ).toEqual(["push", "pull_request"]);
-    expect(
-      workflowTriggers(
-        "on: &events { pull_request: { paths: [site/**] }, workflow_dispatch: {} }\njobs: {}\n",
-      ),
+      workflowTriggers("on: &events { pull_request: { paths: [site/**] }, workflow_dispatch: {} }\njobs: {}\n"),
     ).toEqual(["pull_request", "workflow_dispatch"]);
   });
 
   it("fails closed on an unresolved trigger alias", () => {
     expect(workflowTriggers("on: *events\njobs: {}\n")).toEqual([]);
-    expect(
-      workflowTriggers("events: &events [push, pull_request]\non: [push, *events]\n"),
-    ).toEqual([]);
+    expect(workflowTriggers("events: &events [push, pull_request]\non: [push, *events]\n")).toEqual([]);
     expect(workflowTriggers("events: &events pull_request\non: [*events]\n")).toEqual([]);
     expect(workflowTriggers("on: [&event pull_request]\n")).toEqual([]);
-    expect(
-      workflowTriggers("events: &events pull_request\non:\n  - push\n  - *events\n"),
-    ).toEqual([]);
-    expect(
-      workflowTriggers("events: &events pull_request\non: { push: {}, *events: {} }\n"),
-    ).toEqual([]);
-    expect(
-      workflowTriggers("events: &events pull_request\non: { push: {}, *events }\n"),
-    ).toEqual([]);
-    expect(
-      workflowTriggers("events: &events pull_request\non: { *events, push: {} }\n"),
-    ).toEqual([]);
+    expect(workflowTriggers("events: &events pull_request\non:\n  - push\n  - *events\n")).toEqual([]);
+    expect(workflowTriggers("events: &events pull_request\non: { push: {}, *events: {} }\n")).toEqual([]);
+    expect(workflowTriggers("events: &events pull_request\non: { push: {}, *events }\n")).toEqual([]);
+    expect(workflowTriggers("events: &events pull_request\non: { *events, push: {} }\n")).toEqual([]);
   });
 
   it("reads valid implicit-null mapping keys", () => {
-    expect(workflowTriggers("on: { push: {}, pull_request }\n")).toEqual([
-      "push",
-      "pull_request",
-    ]);
+    expect(workflowTriggers("on: { push: {}, pull_request }\n")).toEqual(["push", "pull_request"]);
   });
 
   it("reads multiline flow collections without dropping triggers", () => {
-    expect(workflowTriggers("on: [push,\n  pull_request]\n")).toEqual([
-      "push",
+    expect(workflowTriggers("on: [push,\n  pull_request]\n")).toEqual(["push", "pull_request"]);
+    expect(workflowTriggers("on: { workflow_dispatch: {},\n  pull_request: {} }\n")).toEqual([
+      "workflow_dispatch",
       "pull_request",
     ]);
-    expect(
-      workflowTriggers("on: { workflow_dispatch: {},\n  pull_request: {} }\n"),
-    ).toEqual(["workflow_dispatch", "pull_request"]);
   });
 
   it("reads the scalar and flow-sequence forms", () => {
@@ -83,16 +59,11 @@ describe("workflowTriggers", () => {
   });
 
   it("reads the block sequence form", () => {
-    expect(workflowTriggers("on:\n  - push\n  - pull_request_target\n")).toEqual([
-      "push",
-      "pull_request_target",
-    ]);
+    expect(workflowTriggers("on:\n  - push\n  - pull_request_target\n")).toEqual(["push", "pull_request_target"]);
   });
 
   it("fails closed on configured sequence items", () => {
-    expect(
-      workflowTriggers("on:\n  - push\n  - pull_request_target: { types: [closed] }\njobs: {}\n"),
-    ).toEqual([]);
+    expect(workflowTriggers("on:\n  - push\n  - pull_request_target: { types: [closed] }\njobs: {}\n")).toEqual([]);
   });
 
   it("accepts the YAML 1.1 `true` spelling of the `on` key", () => {
@@ -115,9 +86,9 @@ describe("workflowTriggers", () => {
     // The retired preview cleanup header explained why it used
     // pull_request_target rather than pull_request. Reading prose as a trigger
     // would flag it under the stricter rule and make the guardrail cry wolf.
-    expect(
-      workflowTriggers("# Runs on pull_request_target, not pull_request, because...\non:\n  push:\n"),
-    ).toEqual(["push"]);
+    expect(workflowTriggers("# Runs on pull_request_target, not pull_request, because...\non:\n  push:\n")).toEqual([
+      "push",
+    ]);
   });
 
   it("reads the flow mapping form", () => {
@@ -131,9 +102,9 @@ describe("workflowTriggers", () => {
   });
 
   it("skips nested keys inside a flow mapping's values", () => {
-    expect(
-      workflowTriggers("on: { pull_request_target: { types: [closed], branches: [main] } }\n"),
-    ).toEqual(["pull_request_target"]);
+    expect(workflowTriggers("on: { pull_request_target: { types: [closed], branches: [main] } }\n")).toEqual([
+      "pull_request_target",
+    ]);
   });
 
   it("returns nothing when there is no `on:` block at all", () => {
@@ -151,38 +122,32 @@ describe("findWorkflowSecretViolations", () => {
   });
 
   it("exempts GITHUB_TOKEN, which Actions mints per run and `permissions:` bounds", () => {
-    expect(
-      findWorkflowSecretViolations(["pull_request"], "token: ${{ secrets.GITHUB_TOKEN }}"),
-    ).toEqual([]);
+    expect(findWorkflowSecretViolations(["pull_request"], "token: ${{ secrets.GITHUB_TOKEN }}")).toEqual([]);
   });
 
   it("flags bracket-index secret syntax, which is as valid as the dotted form", () => {
     // Actions expressions accept secrets['NAME'] and secrets["NAME"]. A rule that
     // read only dots would call an exposed tree clean.
-    expect(
-      findWorkflowSecretViolations(["pull_request"], "${{ secrets['CLOUDFLARE_API_TOKEN'] }}"),
-    ).toEqual([{ rule: "pr-trigger-secret", match: "secrets.CLOUDFLARE_API_TOKEN" }]);
-    expect(
-      findWorkflowSecretViolations(["pull_request"], '${{ secrets["TEST_DEPLOY_TOKEN"] }}'),
-    ).toEqual([{ rule: "pr-trigger-secret", match: "secrets.TEST_DEPLOY_TOKEN" }]);
+    expect(findWorkflowSecretViolations(["pull_request"], "${{ secrets['CLOUDFLARE_API_TOKEN'] }}")).toEqual([
+      { rule: "pr-trigger-secret", match: "secrets.CLOUDFLARE_API_TOKEN" },
+    ]);
+    expect(findWorkflowSecretViolations(["pull_request"], '${{ secrets["TEST_DEPLOY_TOKEN"] }}')).toEqual([
+      { rule: "pr-trigger-secret", match: "secrets.TEST_DEPLOY_TOKEN" },
+    ]);
   });
 
   it("flags toJSON(secrets), which dumps every secret at once and names none", () => {
-    expect(
-      findWorkflowSecretViolations(["pull_request"], "        run: echo '${{ toJSON(secrets) }}'"),
-    ).toEqual([{ rule: "pr-trigger-secret", match: "toJSON(secrets)" }]);
+    expect(findWorkflowSecretViolations(["pull_request"], "        run: echo '${{ toJSON(secrets) }}'")).toEqual([
+      { rule: "pr-trigger-secret", match: "toJSON(secrets)" },
+    ]);
   });
 
   it("keeps exempting GITHUB_TOKEN when it is written in bracket syntax", () => {
-    expect(
-      findWorkflowSecretViolations(["pull_request"], "${{ secrets['GITHUB_TOKEN'] }}"),
-    ).toEqual([]);
+    expect(findWorkflowSecretViolations(["pull_request"], "${{ secrets['GITHUB_TOKEN'] }}")).toEqual([]);
   });
 
   it("allows the same secret on a push trigger, which runs trusted base-branch code", () => {
-    expect(
-      findWorkflowSecretViolations(["push", "workflow_dispatch"], "${{ secrets.TEST_DEPLOY_TOKEN }}"),
-    ).toEqual([]);
+    expect(findWorkflowSecretViolations(["push", "workflow_dispatch"], "${{ secrets.TEST_DEPLOY_TOKEN }}")).toEqual([]);
   });
 
   it("allows secrets on pull_request_target while no PR head code is checked out", () => {
@@ -235,9 +200,7 @@ describe("findWorkflowSecretViolations", () => {
       ["pull_request_target"],
       "      - uses: actions/checkout@v7\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n",
     );
-    expect(found).toEqual([
-      { rule: "pr-target-head-checkout", match: "github.event.pull_request.head.sha" },
-    ]);
+    expect(found).toEqual([{ rule: "pr-target-head-checkout", match: "github.event.pull_request.head.sha" }]);
   });
 
   it("flags a PR head checkout written in bracket-index syntax", () => {
@@ -246,9 +209,7 @@ describe("findWorkflowSecretViolations", () => {
         ["pull_request_target"],
         "          ref: ${{ github.event['pull_request'].head.sha }}\n",
       ),
-    ).toEqual([
-      { rule: "pr-target-head-checkout", match: "github.event.pull_request.head.sha" },
-    ]);
+    ).toEqual([{ rule: "pr-target-head-checkout", match: "github.event.pull_request.head.sha" }]);
   });
 
   it("flags a PR head checkout that mixes dot and bracket accessors", () => {
@@ -259,9 +220,7 @@ describe("findWorkflowSecretViolations", () => {
         ["pull_request_target"],
         "          ref: ${{ github['event'].pull_request['head'].ref }}\n",
       ),
-    ).toEqual([
-      { rule: "pr-target-head-checkout", match: "github.event.pull_request.head.ref" },
-    ]);
+    ).toEqual([{ rule: "pr-target-head-checkout", match: "github.event.pull_request.head.ref" }]);
   });
 
   it("leaves a quoted glob alone when normalising index syntax", () => {
@@ -294,32 +253,27 @@ describe("findWorkflowSecretViolations", () => {
         ["pull_request_target"],
         "        run: git clone ${{ github.event.pull_request.head.repo.clone_url }}\n",
       ),
-    ).toEqual([
-      { rule: "pr-target-head-checkout", match: "github.event.pull_request.head.repo.clone_url" },
-    ]);
+    ).toEqual([{ rule: "pr-target-head-checkout", match: "github.event.pull_request.head.repo.clone_url" }]);
   });
 
   it("flags github.head_ref, the short spelling the pwn-request pattern usually uses", () => {
     // The likeliest way the forbidden edit actually gets typed: shorter than the
     // event-payload form and what the well-known writeups lead with.
-    expect(
-      findWorkflowSecretViolations(["pull_request_target"], "          ref: ${{ github.head_ref }}\n"),
-    ).toEqual([{ rule: "pr-target-head-checkout", match: "github.head_ref" }]);
+    expect(findWorkflowSecretViolations(["pull_request_target"], "          ref: ${{ github.head_ref }}\n")).toEqual([
+      { rule: "pr-target-head-checkout", match: "github.head_ref" },
+    ]);
   });
 
   it("flags GITHUB_HEAD_REF, the same value read from the environment", () => {
     expect(
-      findWorkflowSecretViolations(
-        ["pull_request_target"],
-        '        run: git fetch origin "$GITHUB_HEAD_REF"\n',
-      ),
+      findWorkflowSecretViolations(["pull_request_target"], '        run: git fetch origin "$GITHUB_HEAD_REF"\n'),
     ).toEqual([{ rule: "pr-target-head-checkout", match: "GITHUB_HEAD_REF" }]);
   });
 
   it("flags the raw refs/pull ref, which reaches PR code without naming the payload", () => {
-    expect(
-      findWorkflowSecretViolations(["pull_request_target"], "          ref: refs/pull/12/merge\n"),
-    ).toEqual([{ rule: "pr-target-head-checkout", match: "refs/pull/12/merge" }]);
+    expect(findWorkflowSecretViolations(["pull_request_target"], "          ref: refs/pull/12/merge\n")).toEqual([
+      { rule: "pr-target-head-checkout", match: "refs/pull/12/merge" },
+    ]);
   });
 
   it("reports every violation in a file, not just the first", () => {
@@ -327,10 +281,7 @@ describe("findWorkflowSecretViolations", () => {
       ["pull_request"],
       "${{ secrets.MEDIA_MANAGER_API_KEY }} ${{ secrets.MEDIA_MANAGER_API_SECRET }}",
     );
-    expect(found.map((v) => v.match)).toEqual([
-      "secrets.MEDIA_MANAGER_API_KEY",
-      "secrets.MEDIA_MANAGER_API_SECRET",
-    ]);
+    expect(found.map((v) => v.match)).toEqual(["secrets.MEDIA_MANAGER_API_KEY", "secrets.MEDIA_MANAGER_API_SECRET"]);
   });
 
   it("carries remediation text for every rule it can emit", () => {

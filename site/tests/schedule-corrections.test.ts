@@ -17,12 +17,23 @@ const publication = { schemaVersion: 1, generation: 190, buildBatchId: "cms-octo
 function rawWindow(now: string): BakedScheduleData {
   const dates = getEtBroadcastDates(new Date(now));
   const days = dates.map((date: string) => ({
-    ...data.days.broadcast[0], date,
-    entries: [{ ...data.days.broadcast[0].entries[0], title: "PBS program",
-      startsAt: `${date}T00:00:00-04:00`, endsAt: `${date}T01:00:00-04:00` }],
+    ...data.days.broadcast[0],
+    date,
+    entries: [
+      {
+        ...data.days.broadcast[0].entries[0],
+        title: "PBS program",
+        startsAt: `${date}T00:00:00-04:00`,
+        endsAt: `${date}T01:00:00-04:00`,
+      },
+    ],
   }));
-  return { ...data, source: "pbs-tvss", request: { station: "WNJT", dates },
-    days: { broadcast: days, kids: days.map((day: ScheduleFeedDay) => ({ ...day, kind: "kids" })) } };
+  return {
+    ...data,
+    source: "pbs-tvss",
+    request: { station: "WNJT", dates },
+    days: { broadcast: days, kids: days.map((day: ScheduleFeedDay) => ({ ...day, kind: "kids" })) },
+  };
 }
 
 describe("approved October schedule", () => {
@@ -52,8 +63,12 @@ describe("approved October schedule", () => {
     const oct29 = corrected.days.broadcast.find((day) => day.date === "2026-10-29")!;
     expect(oct29.entries.find((entry) => entry.title.includes("Timing to be confirmed"))).toMatchObject({
       title: "Downton Abbey on Masterpiece / Miss Scarlet and the Duke on Masterpiece: Timing to be confirmed",
-      startsAt: "2026-10-29T13:30:00-04:00", endsAt: "2026-10-29T16:00:00-04:00",
-      cid: null, programId: null, episodeNumber: null, isKids: false,
+      startsAt: "2026-10-29T13:30:00-04:00",
+      endsAt: "2026-10-29T16:00:00-04:00",
+      cid: null,
+      programId: null,
+      episodeNumber: null,
+      isKids: false,
       description: expect.stringContaining("exact changeover time is awaiting confirmation"),
     });
   });
@@ -80,12 +95,17 @@ describe("approved October schedule", () => {
     const corrected = applyScheduleCorrections(data);
     const day = corrected.days.broadcast.find((day) => day.date === "2026-10-02")!;
     expect(day.entries.find((entry) => entry.startsAt.includes("T20:00:"))).toMatchObject({
-      title: "Steve Adubato's Media Matters", endsAt: "2026-10-02T20:30:00-04:00",
-      cid: null, programId: null, nolaRoot: null, episodeNumber: null,
+      title: "Steve Adubato's Media Matters",
+      endsAt: "2026-10-02T20:30:00-04:00",
+      cid: null,
+      programId: null,
+      nolaRoot: null,
+      episodeNumber: null,
     });
     expect(day.entries.find((entry) => entry.startsAt.includes("T20:00:"))).not.toHaveProperty("description");
-    expect(getScheduleClockState(corrected.days.broadcast, new Date("2026-10-02T20:10:00-04:00"))?.onNow?.title)
-      .toBe("Steve Adubato's Media Matters");
+    expect(getScheduleClockState(corrected.days.broadcast, new Date("2026-10-02T20:10:00-04:00"))?.onNow?.title).toBe(
+      "Steve Adubato's Media Matters",
+    );
   });
 
   it("keeps matching episode metadata and rejects details for a different episode", () => {
@@ -102,28 +122,30 @@ describe("approved October schedule", () => {
       episodeDescription: "Wrong episode metadata",
     };
     const replaced = { ...input, days: { ...input.days, broadcast: [{ ...day, entries: [wrong] }] } };
-    const replacement = applyScheduleCorrections(replaced).days.broadcast
-      .find((item) => item.date === day.date)?.entries
-      .find((entry) => entry.title === matching.title);
+    const replacement = applyScheduleCorrections(replaced)
+      .days.broadcast.find((item) => item.date === day.date)
+      ?.entries.find((entry) => entry.title === matching.title);
     expect(replacement?.description).toBe(expectedDescription);
     expect(replacement).not.toHaveProperty("episodeDescription");
     expect(replacement?.programId).toBeNull();
   });
 
   it("keeps one consistent series description across corrected airings", () => {
-    const source = data.days.broadcast[0].entries.find((entry) =>
-      entry.title === "Finding Your Roots With Henry Louis Gates, Jr."
+    const source = data.days.broadcast[0].entries.find(
+      (entry) => entry.title === "Finding Your Roots With Henry Louis Gates, Jr.",
     )!;
     const futureDay = {
       ...data.days.broadcast[0],
       date: "2026-11-02",
-      entries: [{
-        ...source,
-        episodeTitle: "A different episode",
-        episodeDescription: "This belongs only to the different episode.",
-        startsAt: "2026-11-02T00:00:00-05:00",
-        endsAt: "2026-11-02T01:00:00-05:00",
-      }],
+      entries: [
+        {
+          ...source,
+          episodeTitle: "A different episode",
+          episodeDescription: "This belongs only to the different episode.",
+          startsAt: "2026-11-02T00:00:00-05:00",
+          endsAt: "2026-11-02T01:00:00-05:00",
+        },
+      ],
     };
     const input = {
       ...data,
@@ -132,7 +154,8 @@ describe("approved October schedule", () => {
     };
 
     const corrected = applyScheduleCorrections(input);
-    const airing = corrected.days.broadcast.find((day) => day.date === "2026-10-23")!
+    const airing = corrected.days.broadcast
+      .find((day) => day.date === "2026-10-23")!
       .entries.find((entry) => entry.title === source.title)!;
     expect(airing.description).toBe(source.description);
     expect(airing).not.toHaveProperty("episodeDescription");
@@ -141,20 +164,25 @@ describe("approved October schedule", () => {
     const conflictDay = {
       ...futureDay,
       date: "2026-11-03",
-      entries: [{
-        ...futureDay.entries[0],
-        description: "A conflicting series description.",
-        startsAt: "2026-11-03T00:00:00-05:00",
-        endsAt: "2026-11-03T01:00:00-05:00",
-      }],
+      entries: [
+        {
+          ...futureDay.entries[0],
+          description: "A conflicting series description.",
+          startsAt: "2026-11-03T00:00:00-05:00",
+          endsAt: "2026-11-03T01:00:00-05:00",
+        },
+      ],
     };
     const conflicting = applyScheduleCorrections({
       ...input,
       request: { ...input.request, dates: [...input.request.dates, conflictDay.date] },
       days: { ...input.days, broadcast: [...input.days.broadcast, conflictDay] },
     });
-    expect(conflicting.days.broadcast.find((day) => day.date === "2026-10-23")!
-      .entries.find((entry) => entry.title === source.title)).not.toHaveProperty("description");
+    expect(
+      conflicting.days.broadcast
+        .find((day) => day.date === "2026-10-23")!
+        .entries.find((entry) => entry.title === source.title),
+    ).not.toHaveProperty("description");
   });
 
   it("keeps the kids view on the same corrected channel timeline", () => {
@@ -163,8 +191,13 @@ describe("approved October schedule", () => {
       expect(corrected.days.kids[index].entries).toEqual(day.entries.map((entry) => ({ ...entry, feedKind: "kids" })));
     }
     const oct20 = corrected.days.kids.find((day) => day.date === "2026-10-20")!;
-    expect(oct20.entries.find((entry) => entry.startsAt.includes("T09:00:"))).toMatchObject({ title: "Nature", isKids: true });
-    expect(oct20.entries.filter((entry) => entry.title.includes("Timing to be confirmed")).every((entry) => !entry.isKids)).toBe(true);
+    expect(oct20.entries.find((entry) => entry.startsAt.includes("T09:00:"))).toMatchObject({
+      title: "Nature",
+      isKids: true,
+    });
+    expect(
+      oct20.entries.filter((entry) => entry.title.includes("Timing to be confirmed")).every((entry) => !entry.isKids),
+    ).toBe(true);
   });
 
   it("is idempotent and keeps a bounded window across the monthly workbooks", () => {
@@ -186,18 +219,34 @@ describe("approved October schedule", () => {
     const snapshot = createScheduleSourceSnapshot(corrected, publication);
     expect(readScheduleSourceSnapshot(snapshot, publication)).toEqual(snapshot);
     expect(snapshot.source).toBe("pbs-tvss-with-njpbs-corrections");
-    expect(readScheduleSourceSnapshot({ ...snapshot,
-      days: [...snapshot.days, { date: "2026-11-14", callsign: "wnjt", entries: [] }],
-    }, publication).days).toHaveLength(45);
-    const tooMany = { ...snapshot, days: [...snapshot.days, { ...snapshot.days[0], date: "2026-11-14" }, { ...snapshot.days[0], date: "2026-11-15" }] };
+    expect(
+      readScheduleSourceSnapshot(
+        { ...snapshot, days: [...snapshot.days, { date: "2026-11-14", callsign: "wnjt", entries: [] }] },
+        publication,
+      ).days,
+    ).toHaveLength(45);
+    const tooMany = {
+      ...snapshot,
+      days: [
+        ...snapshot.days,
+        { ...snapshot.days[0], date: "2026-11-14" },
+        { ...snapshot.days[0], date: "2026-11-15" },
+      ],
+    };
     expect(() => readScheduleSourceSnapshot(tooMany, publication)).toThrow("list is invalid");
   });
 
   it("applies the correction in the publisher sync without PBS calls for October", async () => {
-    const fetchImpl = vi.fn(() => { throw new Error("October must use the approved source"); });
+    const fetchImpl = vi.fn(() => {
+      throw new Error("October must use the approved source");
+    });
     const write = vi.fn();
-    const output = await main({ SCHEDULE_OUTPUT: "/tmp/nonexistent-october-test-output" }, fetchImpl,
-      new Date("2026-10-02T16:00:00Z"), write);
+    const output = await main(
+      { SCHEDULE_OUTPUT: "/tmp/nonexistent-october-test-output" },
+      fetchImpl,
+      new Date("2026-10-02T16:00:00Z"),
+      write,
+    );
     if (!("days" in output)) throw new Error("Expected a fresh October schedule.");
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(write).toHaveBeenCalledOnce();
@@ -209,13 +258,22 @@ describe("approved October schedule", () => {
     const fixture = await readFile(new URL("./fixtures/tvss-wnjt-20260710.jsonp", import.meta.url), "utf8");
     const fetchFeed = vi.fn(async () => new Response(fixture));
     const october31 = new Date("2026-10-31T16:00:00Z");
-    const output = await main({ SCHEDULE_OUTPUT: "/tmp/nonexistent-october-test-output" }, fetchFeed, october31, vi.fn());
+    const output = await main(
+      { SCHEDULE_OUTPUT: "/tmp/nonexistent-october-test-output" },
+      fetchFeed,
+      october31,
+      vi.fn(),
+    );
     if (!("days" in output)) throw new Error("Expected a fresh October and November schedule.");
     expect(fetchFeed).toHaveBeenCalledTimes(26);
     expect(output.days.broadcast).toHaveLength(44);
     fetchFeed.mockClear();
-    const november = await main({ SCHEDULE_OUTPUT: "/tmp/nonexistent-october-test-output" }, fetchFeed,
-      new Date("2026-11-01T16:00:00Z"), vi.fn());
+    const november = await main(
+      { SCHEDULE_OUTPUT: "/tmp/nonexistent-october-test-output" },
+      fetchFeed,
+      new Date("2026-11-01T16:00:00Z"),
+      vi.fn(),
+    );
     if (!("days" in november)) throw new Error("Expected a fresh November schedule.");
     expect(fetchFeed).toHaveBeenCalledTimes(28);
     expect(november.source).toBe("pbs-tvss-with-njpbs-corrections");

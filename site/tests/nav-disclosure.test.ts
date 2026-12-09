@@ -18,19 +18,12 @@ import { fileURLToPath } from "node:url";
 // into the test would let the copy drift from what ships, so instead this reads
 // the shipped script straight from source and executes it against a real DOM. If
 // someone drops the Escape branch or the focus return, this goes red.
-const LAYOUT = readFileSync(
-  fileURLToPath(
-    new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url),
-  ),
-  "utf8",
-);
+const LAYOUT = readFileSync(fileURLToPath(new URL("../src/layouts/PublicSiteLayout.astro", import.meta.url)), "utf8");
 
 // The shell has several inline scripts; the disclosure is the one that wires the
 // nav-toggle. Pin that there is exactly one so a second nav script cannot silently
 // shadow this test's target.
-const DISCLOSURE_SCRIPTS = [
-  ...LAYOUT.matchAll(/<script is:inline>([\s\S]*?)<\/script>/g),
-]
+const DISCLOSURE_SCRIPTS = [...LAYOUT.matchAll(/<script is:inline>([\s\S]*?)<\/script>/g)]
   .map((m) => m[1])
   .filter((s) => s.includes("nav-toggle"));
 
@@ -55,11 +48,8 @@ function mountShell() {
   const outside = doc.getElementById("outside")!;
   const run = () => new Function("document", DISCLOSURE_SCRIPTS[0])(doc);
   const click = (el: unknown) =>
-    (el as { dispatchEvent: (e: unknown) => void }).dispatchEvent(
-      new win.MouseEvent("click", { bubbles: true }),
-    );
-  const escape = () =>
-    doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape" }));
+    (el as { dispatchEvent: (e: unknown) => void }).dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+  const escape = () => doc.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Escape" }));
   return { win, doc, toggle, nav, inside, outside, run, click, escape };
 }
 

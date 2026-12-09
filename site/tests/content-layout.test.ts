@@ -12,8 +12,22 @@ function composition(): LayoutBlock[] {
   return [
     { id: "intro", type: "prose", order: 0, visible: true, data: { content: "intro" } },
     { id: "row", type: "row", order: 1, visible: true, data: { columns: [4, 8] } },
-    { id: "image", type: "image", order: 2, visible: true, layout: { rowId: "row", column: 0 }, data: { assetId: "asset" } },
-    { id: "text", type: "prose", order: 3, visible: true, layout: { rowId: "row", column: 1 }, data: { content: "text" } },
+    {
+      id: "image",
+      type: "image",
+      order: 2,
+      visible: true,
+      layout: { rowId: "row", column: 0 },
+      data: { assetId: "asset" },
+    },
+    {
+      id: "text",
+      type: "prose",
+      order: 3,
+      visible: true,
+      layout: { rowId: "row", column: 1 },
+      data: { content: "text" },
+    },
     { id: "button", type: "cta_row", order: 4, visible: true, layout: { rowId: "row", column: 1 }, data: { ctas: [] } },
   ];
 }
@@ -23,7 +37,7 @@ describe("content row contract", () => {
     const blocks = [composition()[0], { ...composition()[0], id: "tail", order: 20 }];
     expect(contentLayoutError(blocks)).toBeNull();
     const groups = groupContentRows(blocks);
-    expect(groups.map(group => group.row)).toEqual([null, null]);
+    expect(groups.map((group) => group.row)).toEqual([null, null]);
     expect(groups[1].columns[0][0]).toBe(blocks[1]);
     expect(visibleLayoutBlocks(blocks)[1]).toBe(blocks[1]);
   });
@@ -32,7 +46,7 @@ describe("content row contract", () => {
     const blocks = composition();
     const groups = groupContentRows(blocks);
     expect(groups[1].row).toBe(blocks[1]);
-    expect(groups[1].columns.map(column => column.map(block => block.id))).toEqual([["image"], ["text", "button"]]);
+    expect(groups[1].columns.map((column) => column.map((block) => block.id))).toEqual([["image"], ["text", "button"]]);
     expect(groups[1].columns[1][0].data).toBe(blocks[3].data);
   });
 
@@ -52,10 +66,17 @@ describe("content row contract", () => {
   });
 
   it.each([
-    null, [[]], {}, { columns: [] }, { columns: [6, 5] }, { columns: [0, 12] },
-    { columns: [2.5, 9.5] }, { columns: ["6", 6] }, { columns: [1, 1, 1, 1, 8] },
+    null,
+    [[]],
+    {},
+    { columns: [] },
+    { columns: [6, 5] },
+    { columns: [0, 12] },
+    { columns: [2.5, 9.5] },
+    { columns: ["6", 6] },
+    { columns: [1, 1, 1, 1, 8] },
     { columns: [12], style: "position:fixed" },
-  ])("rejects invalid row data %j", data => {
+  ])("rejects invalid row data %j", (data) => {
     expect(isRowData(data)).toBe(false);
   });
 
@@ -82,13 +103,13 @@ describe("content row contract", () => {
     const blocks = composition();
     blocks[1].visible = false;
     blocks[3].visible = false;
-    expect(visibleLayoutBlocks(blocks).map(block => block.id)).toEqual(["intro"]);
+    expect(visibleLayoutBlocks(blocks).map((block) => block.id)).toEqual(["intro"]);
     expect(blocks[2].visible).toBe(true);
     blocks[1].visible = true;
     const shown = visibleLayoutBlocks(blocks);
-    expect(shown.map(block => block.id)).toEqual(["intro", "row", "image", "button"]);
+    expect(shown.map((block) => block.id)).toEqual(["intro", "row", "image", "button"]);
     expect(contentLayoutError(shown)).toBeNull();
-    expect(groupContentRows(shown)[1].columns[1].map(block => block.id)).toEqual(["button"]);
+    expect(groupContentRows(shown)[1].columns[1].map((block) => block.id)).toEqual(["button"]);
   });
 
   it("uses the save receipt to remap membership without touching content or unrelated blocks", () => {

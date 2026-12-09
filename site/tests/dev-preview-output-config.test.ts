@@ -9,21 +9,30 @@ const config = async (name: string) => JSON.parse((await source(name)).replace(/
 
 it("keeps distinct production and dev renderer and gateway targets", async () => {
   const [productionRenderer, devRenderer, productionGateway, devGateway] = await Promise.all([
-    config("preview-renderer/wrangler.jsonc"), config("preview-renderer/wrangler.dev.jsonc"),
-    config("workers/wrangler.preview.jsonc"), config("workers/wrangler.preview.dev.jsonc"),
+    config("preview-renderer/wrangler.jsonc"),
+    config("preview-renderer/wrangler.dev.jsonc"),
+    config("workers/wrangler.preview.jsonc"),
+    config("workers/wrangler.preview.dev.jsonc"),
   ]);
   expect(productionRenderer.name).toBe("njpbs-cms-preview-renderer");
   expect(productionRenderer.containers[0].name).toBe("njpbs-cms-preview-renderer");
   expect(devRenderer.name).toBe("template-dev-cms-preview-renderer");
   expect(devRenderer.containers[0].name).toBe("template-dev-cms-preview-renderer");
-  expect(devRenderer.vars).toMatchObject({ PREVIEW_RENDERER_ENABLED: "false",
-    CMS_DEPLOYMENT_ENVIRONMENT: "development", FIREBASE_PROJECT_ID: "njpbs-site-dev" });
-  expect(devRenderer.secrets.required).toEqual(expect.arrayContaining([
-    "CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET",
-  ]));
+  expect(devRenderer.vars).toMatchObject({
+    PREVIEW_RENDERER_ENABLED: "false",
+    CMS_DEPLOYMENT_ENVIRONMENT: "development",
+    FIREBASE_PROJECT_ID: "njpbs-site-dev",
+  });
+  expect(devRenderer.secrets.required).toEqual(
+    expect.arrayContaining(["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET"]),
+  );
   expect(productionGateway.r2_buckets[0].bucket_name).toBe("njpbs-cms-previews");
-  expect(devGateway).toMatchObject({ name: "template-dev-cms-preview", workers_dev: false, preview_urls: false,
-    r2_buckets: [{ binding: "PREVIEWS", bucket_name: "template-dev-cms-previews" }] });
+  expect(devGateway).toMatchObject({
+    name: "template-dev-cms-preview",
+    workers_dev: false,
+    preview_urls: false,
+    r2_buckets: [{ binding: "PREVIEWS", bucket_name: "template-dev-cms-previews" }],
+  });
   expect(devGateway.routes).toBeUndefined();
 });
 
@@ -37,6 +46,11 @@ it("sends the renderer's publication receipt read through the public Worker, not
 
 it("keeps checked-in dev admission paused and enables preview in the deployed dev Admin", async () => {
   // Static Functions inputs fail closed.
-  expect(devFunctionsEnvironment({ CMS_MEDIA_BUCKET: "fixture-dev-media", CMS_MEDIA_ORIGIN: "https://media.fixture.test" }, pathToFileURL(path.resolve(process.cwd(), "..") + path.sep))).toMatch(/^CMS_PREVIEW_SERIALIZER_READY=false$/m);
+  expect(
+    devFunctionsEnvironment(
+      { CMS_MEDIA_BUCKET: "fixture-dev-media", CMS_MEDIA_ORIGIN: "https://media.fixture.test" },
+      pathToFileURL(path.resolve(process.cwd(), "..") + path.sep),
+    ),
+  ).toMatch(/^CMS_PREVIEW_SERIALIZER_READY=false$/m);
   expect(await source("scripts/deploy-cms.mjs")).toMatch(/VITE_CMS_PREVIEW_ENABLED: "true"/);
 });

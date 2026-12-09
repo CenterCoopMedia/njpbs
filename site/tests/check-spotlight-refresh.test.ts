@@ -19,29 +19,43 @@ describe("Spotlight refresh check", () => {
   });
 
   it("skips when the latest feed item is already on the live shelf", () => {
-    expect(shouldRefreshSpotlight(feed, {
-      ...live,
-      spotlight: { cards: [{ href: feed[0].href }, { href: feed[1].href }] },
-    }, receipt)).toBe(false);
+    expect(
+      shouldRefreshSpotlight(
+        feed,
+        {
+          ...live,
+          spotlight: { cards: [{ href: feed[0].href }, { href: feed[1].href }] },
+        },
+        receipt,
+      ),
+    ).toBe(false);
   });
 
   it("queues when the feed has replaced all live shelf links", () => {
-    expect(shouldRefreshSpotlight(feed, {
-      ...live,
-      spotlight: { cards: [{ href: "https://www.njspotlightnews.org/gone" }] },
-    }, receipt)).toBe(true);
+    expect(
+      shouldRefreshSpotlight(
+        feed,
+        {
+          ...live,
+          spotlight: { cards: [{ href: "https://www.njspotlightnews.org/gone" }] },
+        },
+        receipt,
+      ),
+    ).toBe(true);
   });
 
   it("fails closed when the public shelf and receipt disagree", () => {
-    expect(() => shouldRefreshSpotlight(feed, live, {
-      ...receipt,
-      generation: 156,
-    })).toThrow("live shelf receipt is invalid");
+    expect(() =>
+      shouldRefreshSpotlight(feed, live, {
+        ...receipt,
+        generation: 156,
+      }),
+    ).toThrow("live shelf receipt is invalid");
   });
 
   it("fails closed on an item without a usable time", () => {
-    expect(() => shouldRefreshSpotlight([
-      { href: feed[0].href, publishedAt: "bad" },
-    ], live, receipt)).toThrow("invalid item time");
+    expect(() => shouldRefreshSpotlight([{ href: feed[0].href, publishedAt: "bad" }], live, receipt)).toThrow(
+      "invalid item time",
+    );
   });
 });

@@ -140,7 +140,11 @@ const TEXT_PAIRINGS: TokenPairing[] = [
   { name: "schedule primetime text on panel", fg: "color-schedule-primetime-text", bg: "color-surface-panel" },
   { name: "schedule time on panel", fg: "color-schedule-time-text", bg: "color-surface-panel" },
   { name: "schedule time on elevated surface", fg: "color-schedule-time-text", bg: "color-surface-elevated" },
-  { name: "schedule time on program hover", fg: "color-schedule-time-text", bg: "color-schedule-program-hover-surface" },
+  {
+    name: "schedule time on program hover",
+    fg: "color-schedule-time-text",
+    bg: "color-schedule-program-hover-surface",
+  },
   { name: "primary text on program hover", fg: "color-text-on-surface", bg: "color-schedule-program-hover-surface" },
   { name: "muted text on program hover", fg: "color-text-muted", bg: "color-schedule-program-hover-surface" },
   { name: "quiet text on program hover", fg: "color-text-quiet", bg: "color-schedule-program-hover-surface" },
@@ -150,16 +154,13 @@ const TEXT_PAIRINGS: TokenPairing[] = [
 ];
 
 describe("semantic text colors meet WCAG AA", () => {
-  it.each(TEXT_PAIRINGS)(
-    "$name clears the AA threshold",
-    ({ fg: fgName, bg: bgName }) => {
-      const fg = token(fgName);
-      const bg = token(bgName);
-      expect(fg, `--${fgName} must resolve to a hex color`).toMatch(/^#/);
-      expect(bg, `--${bgName} must resolve to a hex color`).toMatch(/^#/);
-      expect(meetsAA(contrastRatio(fg, bg))).toBe(true);
-    },
-  );
+  it.each(TEXT_PAIRINGS)("$name clears the AA threshold", ({ fg: fgName, bg: bgName }) => {
+    const fg = token(fgName);
+    const bg = token(bgName);
+    expect(fg, `--${fgName} must resolve to a hex color`).toMatch(/^#/);
+    expect(bg, `--${bgName} must resolve to a hex color`).toMatch(/^#/);
+    expect(meetsAA(contrastRatio(fg, bg))).toBe(true);
+  });
 });
 
 // WCAG 1.4.11 (non-text contrast) needs 3:1 for the visual information that
@@ -215,31 +216,23 @@ function cssRule(source: string, selector: string): string {
 }
 
 describe("non-text UI colors meet WCAG 1.4.11 (3:1)", () => {
-  it.each(NON_TEXT_PAIRINGS)(
-    "$name clears the 3:1 non-text threshold",
-    ({ fg: fgName, bg: bgName }) => {
-      const fg = token(fgName);
-      const bg = token(bgName);
-      expect(fg, `--${fgName} must resolve to a hex color`).toMatch(/^#/);
-      expect(bg, `--${bgName} must resolve to a hex color`).toMatch(/^#/);
-      expect(meetsAA(contrastRatio(fg, bg), { large: true })).toBe(true);
-    },
-  );
+  it.each(NON_TEXT_PAIRINGS)("$name clears the 3:1 non-text threshold", ({ fg: fgName, bg: bgName }) => {
+    const fg = token(fgName);
+    const bg = token(bgName);
+    expect(fg, `--${fgName} must resolve to a hex color`).toMatch(/^#/);
+    expect(bg, `--${bgName} must resolve to a hex color`).toMatch(/^#/);
+    expect(meetsAA(contrastRatio(fg, bg), { large: true })).toBe(true);
+  });
 });
 
 describe("the footer motion toggle keeps a 3:1 visible boundary", () => {
   it("uses current text color for the switch edge in both states", () => {
-    expect(cssRule(publicSiteLayoutSource, ".motion-toggle__switch")).toContain(
-      "border: 1px solid currentColor;",
-    );
+    expect(cssRule(publicSiteLayoutSource, ".motion-toggle__switch")).toContain("border: 1px solid currentColor;");
 
     const background = token("color-surface-page");
     for (const foreground of ["color-text-muted", "color-text-on-surface"]) {
       const ratio = contrastRatio(token(foreground), background);
-      expect(
-        meetsAA(ratio, { large: true }),
-        `--${foreground} is ${ratio.toFixed(2)}:1 on the footer`,
-      ).toBe(true);
+      expect(meetsAA(ratio, { large: true }), `--${foreground} is ${ratio.toFixed(2)}:1 on the footer`).toBe(true);
     }
   });
 });
@@ -269,14 +262,9 @@ describe("focus ring tokens meet WCAG 1.4.11 on live dark and light surfaces", (
     },
   );
 
-  it.each(LIGHT_SURFACE_FOCUS_ROOTS)(
-    "$name inherits the light-surface focus ring",
-    ({ selector, source }) => {
-      expect(cssRule(source, selector), selector).toContain(
-        "--color-focus-ring: var(--color-focus-ring-on-light);",
-      );
-    },
-  );
+  it.each(LIGHT_SURFACE_FOCUS_ROOTS)("$name inherits the light-surface focus ring", ({ selector, source }) => {
+    expect(cssRule(source, selector), selector).toContain("--color-focus-ring: var(--color-focus-ring-on-light);");
+  });
 });
 
 describe("compositeOver flattens a translucent layer the way a browser paints it", () => {
@@ -312,17 +300,16 @@ interface HeaderLayer {
 function headerGlassLayers(source: string): HeaderLayer[] {
   const toHex = (n: number) => n.toString(16).padStart(2, "0");
   const layers: HeaderLayer[] = [];
-  for (const [, selector, body] of source.matchAll(
-    /([^{}]*\.site-head[^{}]*)\{([^{}]*)\}/g,
-  )) {
-    const rgba = body.match(
-      /background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/,
-    );
+  for (const [, selector, body] of source.matchAll(/([^{}]*\.site-head[^{}]*)\{([^{}]*)\}/g)) {
+    const rgba = body.match(/background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
     if (!rgba) continue;
     layers.push({
       // Drop any comment sitting above the rule, which the selector capture
       // otherwise sweeps in and turns into an unreadable test name.
-      label: selector.replace(/\/\*[\s\S]*?\*\//g, "").trim().replace(/\s+/g, " "),
+      label: selector
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .trim()
+        .replace(/\s+/g, " "),
       hex: `#${toHex(Number(rgba[1]))}${toHex(Number(rgba[2]))}${toHex(Number(rgba[3]))}`,
       alpha: Number(rgba[4]),
     });
@@ -334,13 +321,20 @@ const GLASS_LAYERS = headerGlassLayers(publicSiteLayoutSource);
 
 describe("the static Home lead remains readable over source photography", () => {
   it("keeps all copy roles above 4.5:1 at the weakest scrim stop, even over white", () => {
-    const rgba = tokenSource.match(/--color-home-lead-scrim:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
+    const rgba = tokenSource.match(
+      /--color-home-lead-scrim:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/,
+    );
     expect(rgba).not.toBeNull();
-    const hex = `#${rgba!.slice(1, 4).map(value => Number(value).toString(16).padStart(2, "0")).join("")}`;
+    const hex = `#${rgba!
+      .slice(1, 4)
+      .map((value) => Number(value).toString(16).padStart(2, "0"))
+      .join("")}`;
     for (const background of ["#000000", "#ffffff"]) {
       const painted = compositeOver(hex, Number(rgba![4]), background);
       for (const foreground of ["color-text-on-surface", "color-text-muted", "color-link"]) {
-        expect(contrastRatio(token(foreground), painted), `${foreground} over ${background}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(token(foreground), painted), `${foreground} over ${background}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
       }
     }
     expect(readSource("../src/styles/home-editorial.css")).toContain(
@@ -351,13 +345,20 @@ describe("the static Home lead remains readable over source photography", () => 
 
 describe("Latest stories remain readable over source photography", () => {
   it("keeps every copy role above 4.5:1 over black and white source pixels", () => {
-    const rgba = tokenSource.match(/--color-home-story-scrim:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
+    const rgba = tokenSource.match(
+      /--color-home-story-scrim:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/,
+    );
     expect(rgba).not.toBeNull();
-    const hex = `#${rgba!.slice(1, 4).map(value => Number(value).toString(16).padStart(2, "0")).join("")}`;
+    const hex = `#${rgba!
+      .slice(1, 4)
+      .map((value) => Number(value).toString(16).padStart(2, "0"))
+      .join("")}`;
     for (const background of ["#000000", "#ffffff"]) {
       const painted = compositeOver(hex, Number(rgba![4]), background);
       for (const foreground of ["color-text-on-surface", "color-text-muted", "color-link"]) {
-        expect(contrastRatio(token(foreground), painted), `${foreground} over ${background}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(token(foreground), painted), `${foreground} over ${background}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
       }
     }
     expect(cssRule(readSource("../src/styles/home-editorial.css"), ".home-editorial__headline-media::after")).toContain(
@@ -379,57 +380,74 @@ describe("the donate button keeps a 3:1 boundary on the translucent header", () 
     );
   });
 
-  it.each(GLASS_LAYERS)(
-    "$label keeps the edge above 3:1 against any possible backdrop",
-    ({ hex, alpha }) => {
-      const edge = token("color-control-edge-on-glass");
-      expect(edge, "--color-control-edge-on-glass must resolve to a hex color").toMatch(/^#/);
+  it.each(GLASS_LAYERS)("$label keeps the edge above 3:1 against any possible backdrop", ({ hex, alpha }) => {
+    const edge = token("color-control-edge-on-glass");
+    expect(edge, "--color-control-edge-on-glass must resolve to a hex color").toMatch(/^#/);
 
-      // Compositing is linear per channel in the backdrop and relative luminance
-      // rises monotonically with every channel, so black and white bound each
-      // color that could ever scroll under the header. Sampling the live surface
-      // tokens instead would only prove the edge holds for today's content.
-      for (const under of ["#000000", "#ffffff"]) {
-        const painted = compositeOver(hex, alpha, under);
-        const ratio = contrastRatio(edge, painted);
-        expect(
-          meetsAA(ratio, { large: true }),
-          `edge ${edge} on header painted ${painted} (over ${under}) is ${ratio.toFixed(2)}:1`,
-        ).toBe(true);
-      }
-    },
-  );
+    // Compositing is linear per channel in the backdrop and relative luminance
+    // rises monotonically with every channel, so black and white bound each
+    // color that could ever scroll under the header. Sampling the live surface
+    // tokens instead would only prove the edge holds for today's content.
+    for (const under of ["#000000", "#ffffff"]) {
+      const painted = compositeOver(hex, alpha, under);
+      const ratio = contrastRatio(edge, painted);
+      expect(
+        meetsAA(ratio, { large: true }),
+        `edge ${edge} on header painted ${painted} (over ${under}) is ${ratio.toFixed(2)}:1`,
+      ).toBe(true);
+    }
+  });
 });
 
 // Boardwalk's role colors remain independent of the public-site theme.
-const cmsTokens: Record<string, string> = JSON.parse(
-  readSource("../../admin/src/design-system/tokens.json"),
-).tokens;
+const cmsTokens: Record<string, string> = JSON.parse(readSource("../../admin/src/design-system/tokens.json")).tokens;
 function cmsToken(name: string): string {
   const value = cmsTokens[name];
   const alias = value?.match(/^var\(--cms-([a-z0-9-]+)\)$/);
   return alias ? cmsToken(alias[1]) : value;
 }
-const cmsSurfaces = ["surface-workspace", "surface-context", "surface-chrome", "surface-header", "surface-content", "surface-field", "surface-selected"];
+const cmsSurfaces = [
+  "surface-workspace",
+  "surface-context",
+  "surface-chrome",
+  "surface-header",
+  "surface-content",
+  "surface-field",
+  "surface-selected",
+];
 describe("Boardwalk editorial surface and control contrast", () => {
-  it.each(cmsSurfaces)("keeps text, icons, focus and field edges legible on %s", surface => {
+  it.each(cmsSurfaces)("keeps text, icons, focus and field edges legible on %s", (surface) => {
     const background = cmsToken(surface);
     for (const foreground of ["ink", "ink-secondary", "ink-muted", "brand-ink", "action-quiet-text", "danger"]) {
-      expect(contrastRatio(cmsToken(foreground), background), `${foreground} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cmsToken(foreground), background), `${foreground} on ${surface}`).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
     for (const foreground of ["focus"]) {
       expect(contrastRatio(cmsToken(foreground), background), `${foreground} on ${surface}`).toBeGreaterThanOrEqual(3);
     }
   });
-  it.each(["sidebar", "sidebar-raised", "sidebar-hover", "nav-current"])("keeps inverse quiet icons and focus legible on %s", background => {
-    expect(contrastRatio(cmsToken("sidebar-text"), cmsToken(background))).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(cmsToken("focus-inverse"), cmsToken(background))).toBeGreaterThanOrEqual(3);
-  });
-  it.each([...cmsSurfaces, "surface-muted", "brand-soft"])("keeps field boundaries at 3:1 on %s", surface => {
-    expect(contrastRatio(cmsToken("boundary-field"), cmsToken(surface)), `field edge on ${surface}`).toBeGreaterThanOrEqual(3);
+  it.each(["sidebar", "sidebar-raised", "sidebar-hover", "nav-current"])(
+    "keeps inverse quiet icons and focus legible on %s",
+    (background) => {
+      expect(contrastRatio(cmsToken("sidebar-text"), cmsToken(background))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cmsToken("focus-inverse"), cmsToken(background))).toBeGreaterThanOrEqual(3);
+    },
+  );
+  it.each([...cmsSurfaces, "surface-muted", "brand-soft"])("keeps field boundaries at 3:1 on %s", (surface) => {
+    expect(
+      contrastRatio(cmsToken("boundary-field"), cmsToken(surface)),
+      `field edge on ${surface}`,
+    ).toBeGreaterThanOrEqual(3);
   });
   it("keeps neutral control hover and pressed text above AA", () => {
-    for (const state of ["action-quiet-hover", "action-quiet-pressed", "action-secondary", "action-secondary-hover", "action-secondary-pressed"]) {
+    for (const state of [
+      "action-quiet-hover",
+      "action-quiet-pressed",
+      "action-secondary",
+      "action-secondary-hover",
+      "action-secondary-pressed",
+    ]) {
       expect(contrastRatio(cmsToken("action-quiet-text"), cmsToken(state)), state).toBeGreaterThanOrEqual(4.5);
       if (state.startsWith("action-quiet")) {
         expect(contrastRatio(cmsToken("focus"), cmsToken(state)), `focus on ${state}`).toBeGreaterThanOrEqual(3);
@@ -452,8 +470,17 @@ it("keeps editor navigation and document type labels legible", () => {
 });
 
 it("keeps composition headers, resource advisories and crop choices legible", () => {
-  for (const surface of ["surface-header", "surface-context", "surface-muted", "section-selected-header", "post-selected-header", "row-header", "tag-background"]) {
-    for (const ink of ["ink", "ink-secondary", "ink-muted"]) expect(contrastRatio(cmsToken(ink), cmsToken(surface)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+  for (const surface of [
+    "surface-header",
+    "surface-context",
+    "surface-muted",
+    "section-selected-header",
+    "post-selected-header",
+    "row-header",
+    "tag-background",
+  ]) {
+    for (const ink of ["ink", "ink-secondary", "ink-muted"])
+      expect(contrastRatio(cmsToken(ink), cmsToken(surface)), `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
   }
   expect(contrastRatio(cmsToken("warning"), cmsToken("warning-soft"))).toBeGreaterThanOrEqual(4.5);
   expect(contrastRatio(cmsToken("brand-ink"), cmsToken("brand-soft"))).toBeGreaterThanOrEqual(4.5);
@@ -466,12 +493,30 @@ it("keeps the video symbol and summary placeholder legible", () => {
 });
 
 it("keeps browsing row selection and contextual inspectors above AA", () => {
-  expect(contrastRatio(cmsToken("brand"), cmsToken("surface-muted")), "type glyph on its thumbnail").toBeGreaterThanOrEqual(3);
-  for (const background of ["surface-header", "surface-context", "surface-chrome", "surface-selected", "browse-table-header", "browse-table-stripe", "browse-choice-surface", "browse-choice-hover"]) {
+  expect(
+    contrastRatio(cmsToken("brand"), cmsToken("surface-muted")),
+    "type glyph on its thumbnail",
+  ).toBeGreaterThanOrEqual(3);
+  for (const background of [
+    "surface-header",
+    "surface-context",
+    "surface-chrome",
+    "surface-selected",
+    "browse-table-header",
+    "browse-table-stripe",
+    "browse-choice-surface",
+    "browse-choice-hover",
+  ]) {
     for (const foreground of ["ink", "ink-secondary", "ink-muted", "brand-ink"]) {
-      expect(contrastRatio(cmsToken(foreground), cmsToken(background)), `${foreground} on browsing ${background}`).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(cmsToken(foreground), cmsToken(background)),
+        `${foreground} on browsing ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
     }
-    expect(contrastRatio(cmsToken("brand"), cmsToken(background)), `selection edge on ${background}`).toBeGreaterThanOrEqual(3);
+    expect(
+      contrastRatio(cmsToken("brand"), cmsToken(background)),
+      `selection edge on ${background}`,
+    ).toBeGreaterThanOrEqual(3);
   }
 });
 

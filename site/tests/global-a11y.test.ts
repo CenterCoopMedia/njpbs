@@ -13,10 +13,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const BASE = readFileSync(
-  fileURLToPath(new URL("../src/layouts/Base.astro", import.meta.url)),
-  "utf8",
-);
+const BASE = readFileSync(fileURLToPath(new URL("../src/layouts/Base.astro", import.meta.url)), "utf8");
 
 // The concatenated contents of every <style is:global> block, with CSS comments
 // removed. Matching against this (not the raw file) means a rule that is commented
@@ -58,9 +55,7 @@ function reducedMotionBlocks(css: string): string[] {
 
 function transformNoneSelectors(css: string): string[] {
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, , declarations]) =>
-      /(?:^|;)\s*transform\s*:\s*none\s*(?:!important\s*)?(?:;|$)/.test(declarations),
-    )
+    .filter(([, , declarations]) => /(?:^|;)\s*transform\s*:\s*none\s*(?:!important\s*)?(?:;|$)/.test(declarations))
     .flatMap(([, selectors]) => selectors.split(","))
     .map((selector) => selector.replace(/\s+/g, " ").trim());
 }
@@ -95,9 +90,7 @@ describe("Base.astro ships the site-wide accessibility floor", () => {
   });
 
   it("gives the footer motion toggle a matching site-wide reset", () => {
-    expect(GLOBAL_CSS).toMatch(
-      /html\[data-motion="off"\][\s\S]*?animation-iteration-count:\s*1\s*!important/,
-    );
+    expect(GLOBAL_CSS).toMatch(/html\[data-motion="off"\][\s\S]*?animation-iteration-count:\s*1\s*!important/);
     expect(BASE).toContain('localStorage.getItem("njpbs-motion")');
     expect(BASE).toContain('setAttribute("data-motion", "off")');
   });
@@ -134,10 +127,7 @@ describe("Base.astro ships the site-wide accessibility floor", () => {
         .filter((selector): selector is string => selector !== null);
 
       for (const selector of osSelectors) {
-        expect(
-          toggleSelectors,
-          `${path} must mirror the reduced-motion reset for ${selector}`,
-        ).toContain(selector);
+        expect(toggleSelectors, `${path} must mirror the reduced-motion reset for ${selector}`).toContain(selector);
       }
     }
   });

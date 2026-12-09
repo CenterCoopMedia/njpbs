@@ -41,9 +41,7 @@ function mutableSnapshot(): MutableSnapshot {
   return structuredClone(verifiedSnapshot()) as unknown as MutableSnapshot;
 }
 
-function comparableClockState(
-  state: ReturnType<typeof getScheduleClockState>,
-) {
+function comparableClockState(state: ReturnType<typeof getScheduleClockState>) {
   const program = (entry: NonNullable<typeof state>["onNow"]) =>
     entry && {
       title: entry.title,
@@ -51,14 +49,16 @@ function comparableClockState(
       startsAt: entry.startsAt,
       endsAt: entry.endsAt,
     };
-  return state && {
-    date: state.date,
-    onNow: program(state.onNow),
-    upNext: program(state.upNext),
-    elapsedMinutes: state.elapsedMinutes,
-    remainingMinutes: state.remainingMinutes,
-    progressPercent: state.progressPercent,
-  };
+  return (
+    state && {
+      date: state.date,
+      onNow: program(state.onNow),
+      upNext: program(state.upNext),
+      elapsedMinutes: state.elapsedMinutes,
+      remainingMinutes: state.remainingMinutes,
+      progressPercent: state.progressPercent,
+    }
+  );
 }
 
 describe("schedule source snapshot", () => {
@@ -82,9 +82,7 @@ describe("schedule source snapshot", () => {
           title: entry.title,
           startsAt: entry.startsAt,
           endsAt: entry.endsAt,
-          ...(entry.episodeTitle === undefined
-            ? {}
-            : { episodeTitle: entry.episodeTitle }),
+          ...(entry.episodeTitle === undefined ? {} : { episodeTitle: entry.episodeTitle }),
         })),
       })),
     });
@@ -117,39 +115,48 @@ describe("schedule source snapshot", () => {
     ];
 
     for (const [name, value, receipt] of mismatches) {
-      expect(
-        () => readScheduleSourceSnapshot(value, receipt),
-        name,
-      ).toThrow(/receipts do not match/);
+      expect(() => readScheduleSourceSnapshot(value, receipt), name).toThrow(/receipts do not match/);
     }
   });
 
   it("rejects invalid schedule identity, dates, times and intervals", () => {
     const cases: Array<[string, (value: MutableSnapshot) => void]> = [
-      ["duplicate dates", (value) => {
-        value.days[1].date = value.days[0].date;
-      }],
-      ["wrong station", (value) => {
-        value.days[0].callsign = "other";
-      }],
-      ["wrong time zone", (value) => {
-        value.timeZone = "UTC";
-      }],
-      ["malformed start time", (value) => {
-        value.days[0].entries[0].startsAt = "not-an-instant";
-      }],
-      ["nonpositive interval", (value) => {
-        value.days[0].entries[0].endsAt = value.days[0].entries[0].startsAt;
-      }],
+      [
+        "duplicate dates",
+        (value) => {
+          value.days[1].date = value.days[0].date;
+        },
+      ],
+      [
+        "wrong station",
+        (value) => {
+          value.days[0].callsign = "other";
+        },
+      ],
+      [
+        "wrong time zone",
+        (value) => {
+          value.timeZone = "UTC";
+        },
+      ],
+      [
+        "malformed start time",
+        (value) => {
+          value.days[0].entries[0].startsAt = "not-an-instant";
+        },
+      ],
+      [
+        "nonpositive interval",
+        (value) => {
+          value.days[0].entries[0].endsAt = value.days[0].entries[0].startsAt;
+        },
+      ],
     ];
 
     for (const [name, mutate] of cases) {
       const value = mutableSnapshot();
       mutate(value);
-      expect(
-        () => readScheduleSourceSnapshot(value, publication),
-        name,
-      ).toThrow();
+      expect(() => readScheduleSourceSnapshot(value, publication), name).toThrow();
     }
   });
 
@@ -162,12 +169,7 @@ describe("schedule source snapshot", () => {
     const verified = readScheduleSourceSnapshot(snapshot, publication);
 
     expect(verified.days).toEqual([]);
-    expect(
-      getScheduleClockState(
-        verified.days,
-        new Date(data.days.broadcast[0].entries[0].startsAt),
-      ),
-    ).toBeNull();
+    expect(getScheduleClockState(verified.days, new Date(data.days.broadcast[0].entries[0].startsAt))).toBeNull();
   });
 
   it("keeps now and next output equal across program and day boundaries", () => {
@@ -184,9 +186,7 @@ describe("schedule source snapshot", () => {
     ];
 
     for (const instant of instants) {
-      expect(
-        comparableClockState(getScheduleClockState(snapshot.days, instant)),
-      ).toEqual(
+      expect(comparableClockState(getScheduleClockState(snapshot.days, instant))).toEqual(
         comparableClockState(getScheduleClockState(data.days.broadcast, instant)),
       );
     }

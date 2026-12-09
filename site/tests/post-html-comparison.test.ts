@@ -14,7 +14,17 @@ describe("offline shadow comparison", () => {
     expect(parsed.headTags.join(" ")).toContain("https://njpbs.org/posts/shadow-fixture/");
   });
   it("ignores attribute order and harmless HTML formatting", () => {
-    expect(comparePostHtml(html, html.replace('name="description" content="Published fixture summary."', 'content="Published fixture summary." name="description"').replace("<p>", "\n<p>\n"))).toEqual([]);
+    expect(
+      comparePostHtml(
+        html,
+        html
+          .replace(
+            'name="description" content="Published fixture summary."',
+            'content="Published fixture summary." name="description"',
+          )
+          .replace("<p>", "\n<p>\n"),
+      ),
+    ).toEqual([]);
   });
   it.each([
     ["title", "A published fixture | NJ PBS", "Changed title"],
@@ -23,7 +33,7 @@ describe("offline shadow comparison", () => {
     ["links", 'href="/about/"', 'href="/contact/"'],
     ["headTags", "https://njpbs.org/posts/shadow-fixture/", "https://dev-public.example.org/posts/shadow-fixture/"],
   ])("reports %s changes", (field, old, next) => {
-    expect(comparePostHtml(html, html.replace(old, next)).map(value => value.field)).toContain(field);
+    expect(comparePostHtml(html, html.replace(old, next)).map((value) => value.field)).toContain(field);
   });
   it("rejects an error document instead of reporting parity", () => {
     expect(() => comparePostHtml(html, "<html><head><title>Error</title></head><body>Error</body></html>")).toThrow();

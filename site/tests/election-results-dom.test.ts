@@ -10,16 +10,21 @@ function changed() {
   data.races[0].asOf = "2026-11-04T02:15:00Z";
   return renderElectionResults(hub.id, data, 2, undefined, true);
 }
-const reply = (html: string) => new Response(`<!doctype html><html><body>${html}</body></html>`, {
-  headers: { "content-type": "text/html; charset=utf-8" },
-});
+const reply = (html: string) =>
+  new Response(`<!doctype html><html><body>${html}</body></html>`, {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
 function called() {
   const data = structuredClone(hub.data) as ElectionResultsData;
   const race = data.races[0];
   race.status = "called";
   race.calledCandidateId = race.candidates[0].id;
   race.apCallUrl = "https://apnews.com/hub/election-2026";
-  race.candidates = race.candidates.map((candidate, index) => ({ ...candidate, votes: index === 0 ? 100 : 0, share: index === 0 ? 100 : 0 }));
+  race.candidates = race.candidates.map((candidate, index) => ({
+    ...candidate,
+    votes: index === 0 ? 100 : 0,
+    share: index === 0 ? 100 : 0,
+  }));
   return renderElectionResults(hub.id, data, 2, undefined, true);
 }
 let stop: (() => void) | undefined;
@@ -27,12 +32,16 @@ let fetchPage = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-04T02:16:00Z"));
-  vi.stubGlobal("fetch", fetchPage = vi.fn().mockImplementation(async () => reply(original())));
+  vi.stubGlobal("fetch", (fetchPage = vi.fn().mockImplementation(async () => reply(original()))));
   Object.defineProperty(document, "hidden", { configurable: true, value: false });
   Object.defineProperty(window.navigator, "onLine", { configurable: true, value: true });
   document.body.innerHTML = `<p id="outside">Outside the block</p>${original()}`;
 });
-afterEach(() => { stop?.(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  stop?.();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 const tick = (ms = 60_000) => vi.advanceTimersByTimeAsync(ms);
 function hidden(value: boolean) {
   Object.defineProperty(document, "hidden", { configurable: true, value });
@@ -63,11 +72,17 @@ describe("Truthful public reader status", () => {
     expect(live().querySelector<HTMLElement>("[data-election-live-dot]")?.hidden).toBe(false);
     expect(document.querySelector(".election-results__votes")?.textContent).toBe("100 votes");
     expect(document.querySelector("time")?.dateTime).toBe(hub.data.races[0].asOf);
-    expect(document.querySelector("[data-election-results-update]")?.textContent).toContain("Results updated 9:17 PM ET");
+    expect(document.querySelector("[data-election-results-update]")?.textContent).toContain(
+      "Results updated 9:17 PM ET",
+    );
     const status = document.querySelector("[data-election-results-update]")?.textContent;
     const announce = vi.fn();
     const observer = new MutationObserver(announce);
-    observer.observe(document.querySelector("[data-election-results-update]")!, { childList: true, subtree: true, characterData: true });
+    observer.observe(document.querySelector("[data-election-results-update]")!, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
     await tick();
     expect(fetchPage).toHaveBeenCalledTimes(2);
     expect(document.querySelector("[data-election-results-update]")?.textContent).toBe(status);
@@ -82,7 +97,8 @@ describe("Truthful public reader status", () => {
     hidden(true);
     expect(live().dataset.state).toBe("background");
     hidden(false);
-    online(false); online(true);
+    online(false);
+    online(true);
     expect(text()).toBe("Updates paused");
     await tick(180_000);
     expect(fetchPage).not.toHaveBeenCalled();
@@ -93,28 +109,38 @@ describe("Truthful public reader status", () => {
     expect(text()).toBe("Live updates");
     expect(pause().textContent).toBe("Pause updates");
   });
-  it.each(["failed", "pending", "missing"])("withholds the live claim after a %s check, retaining the last display and backoff", async kind => {
-    stop = installElectionResults(window);
-    await tick();
-    const first = document.querySelector("[data-election-race]");
-    fetchPage.mockImplementationOnce(async () => kind === "failed" ? new Response("Unavailable", { status: 503 })
-      : kind === "pending" ? new Response(changed(), { headers: { "content-type": "text/html", "publication-refresh": "pending" } })
-      : reply("No results"));
-    await tick();
-    expect(live().dataset.state).toBe("stale");
-    expect(text()).toBe("Updates delayed");
-    expect(document.querySelector("[data-election-race]")).toBe(first);
-    expect(live().querySelector<HTMLElement>("[data-election-live-dot]")?.hidden).toBe(true);
-    await tick(119_999);
-    expect(fetchPage).toHaveBeenCalledTimes(2);
-    await tick(1);
-    expect(fetchPage).toHaveBeenCalledTimes(3);
-    expect(text()).toBe("Live updates");
-  });
+  it.each(["failed", "pending", "missing"])(
+    "withholds the live claim after a %s check, retaining the last display and backoff",
+    async (kind) => {
+      stop = installElectionResults(window);
+      await tick();
+      const first = document.querySelector("[data-election-race]");
+      fetchPage.mockImplementationOnce(async () =>
+        kind === "failed"
+          ? new Response("Unavailable", { status: 503 })
+          : kind === "pending"
+            ? new Response(changed(), { headers: { "content-type": "text/html", "publication-refresh": "pending" } })
+            : reply("No results"),
+      );
+      await tick();
+      expect(live().dataset.state).toBe("stale");
+      expect(text()).toBe("Updates delayed");
+      expect(document.querySelector("[data-election-race]")).toBe(first);
+      expect(live().querySelector<HTMLElement>("[data-election-live-dot]")?.hidden).toBe(true);
+      await tick(119_999);
+      expect(fetchPage).toHaveBeenCalledTimes(2);
+      await tick(1);
+      expect(fetchPage).toHaveBeenCalledTimes(3);
+      expect(text()).toBe("Live updates");
+    },
+  );
   it("aborts when offline, performs no hidden work, and checks again once on reconnect", async () => {
-    fetchPage.mockImplementationOnce((_url, options) => new Promise((_resolve, reject) => {
-      options.signal.addEventListener("abort", () => reject(new Error("Aborted")));
-    }));
+    fetchPage.mockImplementationOnce(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new Error("Aborted")));
+        }),
+    );
     stop = installElectionResults(window);
     await tick();
     online(false);
@@ -129,27 +155,41 @@ describe("Truthful public reader status", () => {
     expect(fetchPage).toHaveBeenCalledTimes(2);
     expect(text()).toBe("Live updates");
   });
-  it.each(["background", "offline", "pause"])("retains a delayed warning throughout backoff after %s recovery", async kind => {
-    fetchPage.mockResolvedValueOnce(new Response("Unavailable", { status: 503 }));
-    stop = installElectionResults(window);
-    await tick();
-    expect(text()).toBe("Updates delayed");
-    if (kind === "background") { hidden(true); hidden(false); }
-    else if (kind === "offline") { online(false); online(true); }
-    else { pause().click(); pause().click(); }
-    expect(text()).toBe("Updates delayed");
-    await tick(119_999);
-    expect(fetchPage).toHaveBeenCalledTimes(1);
-    expect(text()).toBe("Updates delayed");
-    await tick(1);
-    expect(fetchPage).toHaveBeenCalledTimes(2);
-    expect(text()).toBe("Live updates");
-  });
+  it.each(["background", "offline", "pause"])(
+    "retains a delayed warning throughout backoff after %s recovery",
+    async (kind) => {
+      fetchPage.mockResolvedValueOnce(new Response("Unavailable", { status: 503 }));
+      stop = installElectionResults(window);
+      await tick();
+      expect(text()).toBe("Updates delayed");
+      if (kind === "background") {
+        hidden(true);
+        hidden(false);
+      } else if (kind === "offline") {
+        online(false);
+        online(true);
+      } else {
+        pause().click();
+        pause().click();
+      }
+      expect(text()).toBe("Updates delayed");
+      await tick(119_999);
+      expect(fetchPage).toHaveBeenCalledTimes(1);
+      expect(text()).toBe("Updates delayed");
+      await tick(1);
+      expect(fetchPage).toHaveBeenCalledTimes(2);
+      expect(text()).toBe("Live updates");
+    },
+  );
   it("removes its controls and environment listeners when stopped", async () => {
     stop = installElectionResults(window);
-    stop(); stop = undefined;
+    stop();
+    stop = undefined;
     expect(live().hidden).toBe(true);
-    online(false); online(true); hidden(true); hidden(false);
+    online(false);
+    online(true);
+    hidden(true);
+    hidden(false);
     await tick(180_000);
     expect(fetchPage).not.toHaveBeenCalled();
   });
@@ -161,22 +201,23 @@ describe("Truthful public reader status", () => {
     await tick();
     expect(fetchPage).toHaveBeenCalledTimes(1);
     const controls = Array.from(document.querySelectorAll<HTMLElement>("[data-election-live]"));
-    expect(controls.map(control => control.dataset.state)).toEqual(["active", "active"]);
+    expect(controls.map((control) => control.dataset.state)).toEqual(["active", "active"]);
     controls[1].querySelector("button")!.click();
-    expect(controls.map(control => control.dataset.state)).toEqual(["paused", "paused"]);
+    expect(controls.map((control) => control.dataset.state)).toEqual(["paused", "paused"]);
     await tick(180_000);
     expect(fetchPage).toHaveBeenCalledTimes(1);
     controls[0].querySelector("button")!.click();
     await tick(1_000);
     expect(fetchPage).toHaveBeenCalledTimes(2);
-    expect(controls.map(control => control.dataset.state)).toEqual(["active", "active"]);
+    expect(controls.map((control) => control.dataset.state)).toEqual(["active", "active"]);
   });
 });
 
 describe("Published election result refresh", () => {
   it("keeps the previous CSV with a focus-deferred snapshot until the next accepted refresh", async () => {
     stop = installElectionResults(window);
-    const payload = () => document.querySelector<HTMLTemplateElement>("template[data-election-csv]")!.content.textContent;
+    const payload = () =>
+      document.querySelector<HTMLTemplateElement>("template[data-election-csv]")!.content.textContent;
     const before = payload();
     document.querySelector<HTMLElement>('[data-election-jump="us-house-12"]')!.focus();
     const next = changed().replace(/<a data-election-jump="us-house-12"[^>]*>[^<]*<\/a>/, "");
@@ -242,10 +283,14 @@ describe("Published election result refresh", () => {
     await tick(180_000);
     expect(fetchPage).not.toHaveBeenCalled();
     hidden(false);
-    for (let i = 0; i < 5; i++) { hidden(true); hidden(false); }
+    for (let i = 0; i < 5; i++) {
+      hidden(true);
+      hidden(false);
+    }
     await tick(1_000);
     expect(fetchPage).toHaveBeenCalledTimes(1);
-    hidden(true); hidden(false);
+    hidden(true);
+    hidden(false);
     await tick(59_000);
     expect(fetchPage).toHaveBeenCalledTimes(1);
     await tick(1_000);
@@ -265,22 +310,35 @@ describe("Published election result refresh", () => {
     expect(fetchPage).toHaveBeenCalledTimes(4);
     expect(document.querySelectorAll("[data-election-race]")).toHaveLength(13);
   });
-  it.each(["x-njpbs-publication-refresh", "publication-refresh"])("rejects fallback responses marked by %s and missing result blocks", async header => {
-    fetchPage.mockResolvedValueOnce(new Response(original(), { headers: {
-      "content-type": "text/html", [header]: "pending",
-    } })).mockResolvedValueOnce(reply("Sign in"));
-    stop = installElectionResults(window);
-    const first = document.querySelector("[data-election-race]");
-    await tick();
-    await tick(120_000);
-    expect(document.querySelector("[data-election-race]")).toBe(first);
-    expect(document.querySelector("[data-election-live-text]")?.textContent).toBe("Updates delayed");
-    expect(document.querySelector("[data-election-update-time]")?.textContent).toBe("");
-  });
+  it.each(["x-njpbs-publication-refresh", "publication-refresh"])(
+    "rejects fallback responses marked by %s and missing result blocks",
+    async (header) => {
+      fetchPage
+        .mockResolvedValueOnce(
+          new Response(original(), {
+            headers: {
+              "content-type": "text/html",
+              [header]: "pending",
+            },
+          }),
+        )
+        .mockResolvedValueOnce(reply("Sign in"));
+      stop = installElectionResults(window);
+      const first = document.querySelector("[data-election-race]");
+      await tick();
+      await tick(120_000);
+      expect(document.querySelector("[data-election-race]")).toBe(first);
+      expect(document.querySelector("[data-election-live-text]")?.textContent).toBe("Updates delayed");
+      expect(document.querySelector("[data-election-update-time]")?.textContent).toBe("");
+    },
+  );
   it("aborts an outstanding request when hidden and never overlaps requests", async () => {
-    fetchPage.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
-      options.signal.addEventListener("abort", () => reject(new Error("Aborted")));
-    }));
+    fetchPage.mockImplementation(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new Error("Aborted")));
+        }),
+    );
     stop = installElectionResults(window);
     await tick();
     hidden(true);
@@ -297,7 +355,11 @@ describe("Published election result refresh", () => {
       search.dispatchEvent(new Event("input"));
       expect(count.textContent).toBe("1 of 13 races");
       expect(document.querySelectorAll("[data-election-jump]").length).toBe(13);
-      expect(Array.from(document.querySelectorAll("[data-election-jump]")).filter(link => !(link.parentElement as HTMLElement).hidden)).toHaveLength(1);
+      expect(
+        Array.from(document.querySelectorAll("[data-election-jump]")).filter(
+          (link) => !(link.parentElement as HTMLElement).hidden,
+        ),
+      ).toHaveLength(1);
     }
     search.value = "No matching candidate";
     search.dispatchEvent(new Event("input"));
@@ -347,7 +409,10 @@ describe("Published election result refresh", () => {
     const scroller = document.querySelector<HTMLElement>(".election-results__table-scroll")!;
     scroller.scrollLeft = 70;
     summary.focus();
-    const html = changed().replace('</p><div class="election-results__labels">', ' <a href="/candidate-profile/">Profile</a></p><div class="election-results__labels">');
+    const html = changed().replace(
+      '</p><div class="election-results__labels">',
+      ' <a href="/candidate-profile/">Profile</a></p><div class="election-results__labels">',
+    );
     fetchPage.mockImplementation(async () => reply(html));
     await tick();
     expect(document.activeElement?.tagName).toBe("SUMMARY");

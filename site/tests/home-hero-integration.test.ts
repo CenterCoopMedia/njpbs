@@ -2,14 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const readSiteFile = (...segments: string[]) =>
-  readFileSync(join(process.cwd(), ...segments), "utf8");
+const readSiteFile = (...segments: string[]) => readFileSync(join(process.cwd(), ...segments), "utf8");
 
-const cinematicHeroSource = readSiteFile(
-  "src",
-  "components",
-  "CinematicHomePage.astro",
-);
+const cinematicHeroSource = readSiteFile("src", "components", "CinematicHomePage.astro");
 const homeHeroSource = readSiteFile("src", "components", "HomeHero.astro");
 describe("Home hero integration", () => {
   it("uses HomeHero with its background and slides", () => {

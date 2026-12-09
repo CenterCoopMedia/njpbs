@@ -9,11 +9,7 @@ import { createModalDialog } from "../src/lib/dialog";
 // Runs in the default happy-dom environment (a real HTMLDialogElement with
 // showModal/close and the close event).
 
-function el(
-  tag: string,
-  attrs: Record<string, string> = {},
-  ...children: Array<Node | string>
-): HTMLElement {
+function el(tag: string, attrs: Record<string, string> = {}, ...children: Array<Node | string>): HTMLElement {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
   for (const child of children) node.append(child);
@@ -150,9 +146,7 @@ describe("createModalDialog", () => {
     const { dialog, trigger } = mount();
     const modal = createModalDialog(dialog);
     modal.open(trigger);
-    dialog.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-    );
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(trigger);
   });
@@ -271,7 +265,14 @@ describe("createModalDialog", () => {
     // happy-dom has no layout, so give the dialog a real box to exercise the
     // bounds check rather than the no-layout fallback.
     vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue({
-      left: 100, top: 100, right: 300, bottom: 300, width: 200, height: 200, x: 100, y: 100,
+      left: 100,
+      top: 100,
+      right: 300,
+      bottom: 300,
+      width: 200,
+      height: 200,
+      x: 100,
+      y: 100,
       toJSON: () => ({}),
     } as DOMRect);
     const modal = createModalDialog(dialog);

@@ -7,27 +7,56 @@ import { tmpdir } from "node:os";
 import { createPublicArtifactInventoryReceipt } from "../src/lib/public-artifact-inventory";
 import { type PublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 import { createRequire } from "node:module";
-import { buildPrivatePreview, privatePreviewBuildEnvironment, processCmsPreview, removePrivatePreviewJob } from "../scripts/process-cms-preview";
+import {
+  buildPrivatePreview,
+  privatePreviewBuildEnvironment,
+  processCmsPreview,
+  removePrivatePreviewJob,
+} from "../scripts/process-cms-preview";
 import { preparePrivatePreview } from "../scripts/prepare-private-preview.mjs";
 
 const directories: string[] = [];
 const { previewContentKey } = createRequire(import.meta.url)("../../functions/lib/preview-target.js");
-const claim = { queueId: "11111111111111111111", rendererSha: "a".repeat(40),
-  serializerId: "preview-owner", claimToken: "22222222-2222-4222-8222-222222222222" };
+const claim = {
+  queueId: "11111111111111111111",
+  rendererSha: "a".repeat(40),
+  serializerId: "preview-owner",
+  claimToken: "22222222-2222-4222-8222-222222222222",
+};
 const now = new Date("2026-09-06T04:00:00Z");
 const cutoffAt = { seconds: now.getTime() / 1000, nanoseconds: 0, toMillis: () => now.getTime() };
-const publicContext: PublicArtifactBundle = { schemaVersion: 3, pages: [], posts: [], programs: [], authors: [], settings: [],
+const publicContext: PublicArtifactBundle = {
+  schemaVersion: 3,
+  pages: [],
+  posts: [],
+  programs: [],
+  authors: [],
+  settings: [],
   receipt: createPublicArtifactInventoryReceipt({
-    reservation: { schemaVersion: 1, buildBatchId: "live-build", generation: 1, status: "reserved",
-      commitSha: "b".repeat(40), reservedAgainstGeneration: 0, reservedAgainstDeploymentId: null,
-      reservedAgainstCommitSha: null, cutoffAt, reservedAt: cutoffAt },
-    pages: [], posts: [], programs: [], authors: [], settings: [],
-  }) };
+    reservation: {
+      schemaVersion: 1,
+      buildBatchId: "live-build",
+      generation: 1,
+      status: "reserved",
+      commitSha: "b".repeat(40),
+      reservedAgainstGeneration: 0,
+      reservedAgainstDeploymentId: null,
+      reservedAgainstCommitSha: null,
+      cutoffAt,
+      reservedAt: cutoffAt,
+    },
+    pages: [],
+    posts: [],
+    programs: [],
+    authors: [],
+    settings: [],
+  }),
+};
 
 afterEach(async () => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
-  await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 async function fixture(persistent = false, inputStorage?: Parameters<typeof processCmsPreview>[0]["inputStorage"]) {
@@ -36,56 +65,140 @@ async function fixture(persistent = false, inputStorage?: Parameters<typeof proc
   const stateDirectory = await mkdtemp(path.join(tmpdir(), "njpbs-preview-processor-"));
   directories.push(stateDirectory);
   const order: string[] = [];
-  const queue = { pageId: "contact", sourceVersion: 7, status: "pending", previewUrl: null as string | null,
+  const queue = {
+    pageId: "contact",
+    sourceVersion: 7,
+    status: "pending",
+    previewUrl: null as string | null,
     expiresAt: { toMillis: () => now.getTime() + 86_400_000 },
-    snapshot: { id: "contact", version: 7, title: "Frozen contact", template: "genericPage", blocks: [] }, assets: [] };
-  const previousQueue: Record<string, unknown> = { persistent: true,
-    contentKey: previewContentKey("cmsPages", "contact"), status: "ready", previewUrl: "old-preview" };
-  const firestore = { collection: vi.fn((name: string) => ({ doc: vi.fn((id: string) => ({
-    name, id, get: vi.fn(async () => ({ data: () => queue })),
-  })) })) };
-  const head = { collection: "cmsPages", pageId: "contact", readyQueueId: "33333333333333333333",
-    readyRequestedAtMs: now.getTime() - 300_000, cleanupQueueId: null as string | null };
-  const retain = vi.fn(async () => { order.push("retain"); return true; });
-  const removeRetained = vi.fn(async (_queueId: string) => { order.push("cleanup"); });
+    snapshot: { id: "contact", version: 7, title: "Frozen contact", template: "genericPage", blocks: [] },
+    assets: [],
+  };
+  const previousQueue: Record<string, unknown> = {
+    persistent: true,
+    contentKey: previewContentKey("cmsPages", "contact"),
+    status: "ready",
+    previewUrl: "old-preview",
+  };
+  const firestore = {
+    collection: vi.fn((name: string) => ({
+      doc: vi.fn((id: string) => ({
+        name,
+        id,
+        get: vi.fn(async () => ({ data: () => queue })),
+      })),
+    })),
+  };
+  const head = {
+    collection: "cmsPages",
+    pageId: "contact",
+    readyQueueId: "33333333333333333333",
+    readyRequestedAtMs: now.getTime() - 300_000,
+    cleanupQueueId: null as string | null,
+  };
+  const retain = vi.fn(async () => {
+    order.push("retain");
+    return true;
+  });
+  const removeRetained = vi.fn(async (_queueId: string) => {
+    order.push("cleanup");
+  });
   if (persistent) {
-    Object.assign(queue, { persistent: true, collection: "cmsPages", rendererSha: claim.rendererSha,
-      contentKey: previewContentKey("cmsPages", "contact"), requestedAt: { toMillis: () => now.getTime() } });
-    Object.assign(firestore, { runTransaction: async (run: (transaction: unknown) => Promise<unknown>) => run({
-      get: async (ref: { name: string; id: string }) => ({ data: () => ref.name === "cmsPreviewHeads"
-        ? head : ref.id === claim.queueId ? queue : previousQueue }),
-      update: (ref: { name: string; id: string }, values: Record<string, unknown>) => {
-        if (ref.name === "cmsPreviewHeads") {
-          order.push(values.readyQueueId ? "head" : "clear-cleanup");
-          Object.assign(head, values);
-        } else {
-          order.push("expire");
-          Object.assign(ref.id === claim.queueId ? queue : previousQueue, values);
-        }
-      },
-    }) });
+    Object.assign(queue, {
+      persistent: true,
+      collection: "cmsPages",
+      rendererSha: claim.rendererSha,
+      contentKey: previewContentKey("cmsPages", "contact"),
+      requestedAt: { toMillis: () => now.getTime() },
+    });
+    Object.assign(firestore, {
+      runTransaction: async (run: (transaction: unknown) => Promise<unknown>) =>
+        run({
+          get: async (ref: { name: string; id: string }) => ({
+            data: () => (ref.name === "cmsPreviewHeads" ? head : ref.id === claim.queueId ? queue : previousQueue),
+          }),
+          update: (ref: { name: string; id: string }, values: Record<string, unknown>) => {
+            if (ref.name === "cmsPreviewHeads") {
+              order.push(values.readyQueueId ? "head" : "clear-cleanup");
+              Object.assign(head, values);
+            } else {
+              order.push("expire");
+              Object.assign(ref.id === claim.queueId ? queue : previousQueue, values);
+            }
+          },
+        }),
+    });
   }
   const artifact = { previewUrl: `https://preview.njpbs.org/p/${claim.queueId}/`, pageUrl: "", files: new Map() };
   const dependencies = {
-    assertSource: vi.fn(async () => { order.push("source"); }),
-    claim: vi.fn(async (): Promise<{ outcome: string; status?: string }> => { order.push("claim"); return { outcome: "claimed" }; }),
-    readPublicContext: vi.fn(async (): Promise<{ publicContext: PublicArtifactBundle; publication: never; verifyBeforeFreeze?: () => Promise<void> }> => {
-      order.push("context"); return { publicContext, publication: {} as never };
+    assertSource: vi.fn(async () => {
+      order.push("source");
     }),
-    build: vi.fn(async (_environment: Record<string, string>, _output: string) => { order.push("build"); }),
-    prepare: vi.fn(async (_input?: unknown) => { order.push("pack"); return artifact; }),
-    finish: vi.fn(async (input: { status: string }) => { order.push(input.status); queue.status = input.status; return { status: input.status }; }),
+    claim: vi.fn(async (): Promise<{ outcome: string; status?: string }> => {
+      order.push("claim");
+      return { outcome: "claimed" };
+    }),
+    readPublicContext: vi.fn(
+      async (): Promise<{
+        publicContext: PublicArtifactBundle;
+        publication: never;
+        verifyBeforeFreeze?: () => Promise<void>;
+      }> => {
+        order.push("context");
+        return { publicContext, publication: {} as never };
+      },
+    ),
+    build: vi.fn(async (_environment: Record<string, string>, _output: string) => {
+      order.push("build");
+    }),
+    prepare: vi.fn(async (_input?: unknown) => {
+      order.push("pack");
+      return artifact;
+    }),
+    finish: vi.fn(async (input: { status: string }) => {
+      order.push(input.status);
+      queue.status = input.status;
+      return { status: input.status };
+    }),
   };
-  const upload = vi.fn(async () => { order.push("upload"); });
-  const run = (startup?: Parameters<typeof processCmsPreview>[0]["startup"]) => processCmsPreview({ firestore: firestore as never, claim, stateDirectory,
-    publisherStateDirectory: "/private/publisher", upload, retain, removeRetained, inputStorage, dependencies, startup });
-  return { run, queue, firestore, dependencies, upload, order, stateDirectory, head, retain, removeRetained, previousQueue };
+  const upload = vi.fn(async () => {
+    order.push("upload");
+  });
+  const run = (startup?: Parameters<typeof processCmsPreview>[0]["startup"]) =>
+    processCmsPreview({
+      firestore: firestore as never,
+      claim,
+      stateDirectory,
+      publisherStateDirectory: "/private/publisher",
+      upload,
+      retain,
+      removeRetained,
+      inputStorage,
+      dependencies,
+      startup,
+    });
+  return {
+    run,
+    queue,
+    firestore,
+    dependencies,
+    upload,
+    order,
+    stateDirectory,
+    head,
+    retain,
+    removeRetained,
+    previousQueue,
+  };
 }
 
 it("keeps the new export ready before cleanup and resumes a lost cleanup without rebuilding", async () => {
   const test = await fixture(true);
   const previous = test.head.readyQueueId;
-  test.removeRetained.mockImplementationOnce(async () => { test.order.push("cleanup"); throw new Error("cleanup interrupted"); });
+  test.removeRetained.mockImplementationOnce(async () => {
+    test.order.push("cleanup");
+    throw new Error("cleanup interrupted");
+  });
   await expect(test.run()).rejects.toThrow("cleanup interrupted");
   expect(test.head).toMatchObject({ readyQueueId: claim.queueId, cleanupQueueId: previous });
   expect(test.previousQueue).toMatchObject({ status: "expired", previewUrl: null });
@@ -127,84 +240,159 @@ it("claims, freezes, builds, checks source, packs and uploads before recording r
   expect(test.order).toEqual(["source", "claim", "context", "build", "source", "pack", "upload", "ready"]);
   const environment = test.dependencies.build.mock.calls[0][0];
   const input = JSON.parse(await readFile(environment.CMS_PREVIEW_INPUT_PATH, "utf8"));
-  expect(input).toMatchObject({ schemaVersion: 2, queueId: claim.queueId, rendererSha: claim.rendererSha,
-    pageId: "contact", sourceVersion: 7, snapshot: test.queue.snapshot, publicContext });
+  expect(input).toMatchObject({
+    schemaVersion: 2,
+    queueId: claim.queueId,
+    rendererSha: claim.rendererSha,
+    pageId: "contact",
+    sourceVersion: 7,
+    snapshot: test.queue.snapshot,
+    publicContext,
+  });
   expect(input).not.toHaveProperty("claimToken");
   expect(input).not.toHaveProperty("serializerId");
 });
 
-it.each([true, false])("freezes a current published Page pin without changing the retained context (visible=%s)", async visible => {
-  const test = await fixture();
-  test.queue.pageId = "home";
-  Object.assign(test.queue.snapshot, { id: "home", template: "home", homeHero: {
-    mode: "tag", source: "cms_posts", value: "home", pins: [{ source: "cms_pages", sourceId: "contact" }],
-  } });
-  const document = { version: 3, title: "PRIVATE later draft", status: "draft", publiclyVisible: visible,
-    published: { sourceVersion: 2, publishedAt: now.toISOString(), publishedBy: "fixture", metadata: { title: "Newly published contact", description: "Public summary" }, blocks: [] } };
-  Object.assign(test.firestore, { doc: (path: string) => ({ path }),
-    runTransaction: async (run: (transaction: unknown) => Promise<unknown>) => run({
-      get: async (ref: { path: string }) => {
-        expect(ref.path).toBe("cmsPages/contact");
-        return { exists: true, data: () => document };
+it.each([true, false])(
+  "freezes a current published Page pin without changing the retained context (visible=%s)",
+  async (visible) => {
+    const test = await fixture();
+    test.queue.pageId = "home";
+    Object.assign(test.queue.snapshot, {
+      id: "home",
+      template: "home",
+      homeHero: {
+        mode: "tag",
+        source: "cms_posts",
+        value: "home",
+        pins: [{ source: "cms_pages", sourceId: "contact" }],
       },
-    }),
-  });
-  expect(await test.run()).toEqual({ status: "ready" });
-  const environment = test.dependencies.build.mock.calls[0][0];
-  const input = JSON.parse(await readFile(environment.CMS_PREVIEW_INPUT_PATH, "utf8"));
-  expect(input.publicContext).toEqual(publicContext);
-  expect(input.homeHeroPages).toHaveLength(visible ? 1 : 0);
-  if (visible) expect(input.homeHeroPages[0]).toMatchObject({ pageId: "contact", title: "Newly published contact", sourceVersion: 2 });
-  expect(JSON.stringify(input)).not.toContain("PRIVATE later draft");
-});
+    });
+    const document = {
+      version: 3,
+      title: "PRIVATE later draft",
+      status: "draft",
+      publiclyVisible: visible,
+      published: {
+        sourceVersion: 2,
+        publishedAt: now.toISOString(),
+        publishedBy: "fixture",
+        metadata: { title: "Newly published contact", description: "Public summary" },
+        blocks: [],
+      },
+    };
+    Object.assign(test.firestore, {
+      doc: (path: string) => ({ path }),
+      runTransaction: async (run: (transaction: unknown) => Promise<unknown>) =>
+        run({
+          get: async (ref: { path: string }) => {
+            expect(ref.path).toBe("cmsPages/contact");
+            return { exists: true, data: () => document };
+          },
+        }),
+    });
+    expect(await test.run()).toEqual({ status: "ready" });
+    const environment = test.dependencies.build.mock.calls[0][0];
+    const input = JSON.parse(await readFile(environment.CMS_PREVIEW_INPUT_PATH, "utf8"));
+    expect(input.publicContext).toEqual(publicContext);
+    expect(input.homeHeroPages).toHaveLength(visible ? 1 : 0);
+    if (visible)
+      expect(input.homeHeroPages[0]).toMatchObject({
+        pageId: "contact",
+        title: "Newly published contact",
+        sourceVersion: 2,
+      });
+    expect(JSON.stringify(input)).not.toContain("PRIVATE later draft");
+  },
+);
 
 it("freezes selected working library cards into private saved preview input", async () => {
   const test = await fixture();
   const records = {
-    sponsor: { type: "sponsor", status: "draft", version: 2, name: "Draft sponsor", href: "https://draft.example.test/" },
-    newsletter: { type: "newsletter", status: "draft", version: 3, title: "Draft newsletter", signupUrl: "https://draft.example.test/join" },
+    sponsor: {
+      type: "sponsor",
+      status: "draft",
+      version: 2,
+      name: "Draft sponsor",
+      href: "https://draft.example.test/",
+    },
+    newsletter: {
+      type: "newsletter",
+      status: "draft",
+      version: 3,
+      title: "Draft newsletter",
+      signupUrl: "https://draft.example.test/join",
+    },
   };
-  Object.assign(test.queue.snapshot, { blocks: [
-    { id: "s", type: "sponsor_strip", order: 0, visible: true, data: { sponsorIds: ["sponsor"], layout: "row" } },
-    { id: "n", type: "newsletter_signup", order: 1, visible: true, data: { newsletterIds: ["newsletter"] } },
-  ] });
-  Object.assign(test.firestore, { getAll: async (...refs: { id: string }[]) => refs.map(ref => ({
-    exists: true, id: ref.id, data: () => records[ref.id as keyof typeof records],
-  })) });
+  Object.assign(test.queue.snapshot, {
+    blocks: [
+      { id: "s", type: "sponsor_strip", order: 0, visible: true, data: { sponsorIds: ["sponsor"], layout: "row" } },
+      { id: "n", type: "newsletter_signup", order: 1, visible: true, data: { newsletterIds: ["newsletter"] } },
+    ],
+  });
+  Object.assign(test.firestore, {
+    getAll: async (...refs: { id: string }[]) =>
+      refs.map((ref) => ({
+        exists: true,
+        id: ref.id,
+        data: () => records[ref.id as keyof typeof records],
+      })),
+  });
   expect(await test.run()).toEqual({ status: "ready" });
   const environment = test.dependencies.build.mock.calls[0][0];
   const input = JSON.parse(await readFile(environment.CMS_PREVIEW_INPUT_PATH, "utf8"));
   expect(input.publicContext).toEqual(publicContext);
   expect(input.draftLibraryCards.recordIds).toEqual(["newsletter", "sponsor"]);
   expect(input.draftLibraryCards.cards).toMatchObject([
-    { kind: "newsletter", id: "newsletter", title: "Draft newsletter", sourceVersion: 3,
-      newsletter: { card: { signupUrl: "https://draft.example.test/join" } } },
+    {
+      kind: "newsletter",
+      id: "newsletter",
+      title: "Draft newsletter",
+      sourceVersion: 3,
+      newsletter: { card: { signupUrl: "https://draft.example.test/join" } },
+    },
     { kind: "sponsor", id: "sponsor", title: "Draft sponsor", sourceVersion: 2, href: "https://draft.example.test/" },
   ]);
 });
 
-it.each(["ready", "failed"])("retains startup attribution on %s with the unchanged completion claim", async status => {
-  const test = await fixture();
-  const startup = { startupId: "11111111-1111-4111-8111-111111111111", processStartedAtMs: now.getTime() - 1000,
-    timingsMs: { "node-startup": 17, "runtime-import": 25 } };
-  if (status === "failed") test.dependencies.build.mockRejectedValueOnce(new Error("private failure"));
-  await test.run(() => startup);
-  expect(test.dependencies.finish).toHaveBeenCalledWith(expect.objectContaining({ ...claim, status, startup }));
-});
+it.each(["ready", "failed"])(
+  "retains startup attribution on %s with the unchanged completion claim",
+  async (status) => {
+    const test = await fixture();
+    const startup = {
+      startupId: "11111111-1111-4111-8111-111111111111",
+      processStartedAtMs: now.getTime() - 1000,
+      timingsMs: { "node-startup": 17, "runtime-import": 25 },
+    };
+    if (status === "failed") test.dependencies.build.mockRejectedValueOnce(new Error("private failure"));
+    await test.run(() => startup);
+    expect(test.dependencies.finish).toHaveBeenCalledWith(expect.objectContaining({ ...claim, status, startup }));
+  },
+);
 
 it("passes accumulated stage totals with the unchanged completion claim", async () => {
   const test = await fixture();
   let time = 0;
   const clock = vi.spyOn(performance, "now").mockImplementation(() => time);
-  test.dependencies.assertSource.mockImplementation(async () => { time += 11; });
-  test.dependencies.build.mockImplementation(async () => { time += 17; });
+  test.dependencies.assertSource.mockImplementation(async () => {
+    time += 11;
+  });
+  test.dependencies.build.mockImplementation(async () => {
+    time += 17;
+  });
   try {
     await test.run();
-    expect(test.dependencies.finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      ...claim, status: "ready", timingsMs: expect.objectContaining({ "source-check": 22, render: 17 }),
-    }));
+    expect(test.dependencies.finish).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        ...claim,
+        status: "ready",
+        timingsMs: expect.objectContaining({ "source-check": 22, render: 17 }),
+      }),
+    );
     expect(test.dependencies.finish.mock.calls[0][0]).not.toHaveProperty("timingsMs.finish");
-  } finally { clock.mockRestore(); }
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it.each([
@@ -220,40 +408,81 @@ it.each([
     await writeFile(path.join(output, route, "index.html"), "<h1>Saved page</h1>");
     await writeFile(path.join(output, "_preview-assets.json"), "{}");
   });
-  test.dependencies.prepare.mockImplementation(async input => preparePrivatePreview(input as never));
+  test.dependencies.prepare.mockImplementation(async (input) => preparePrivatePreview(input as never));
 
   expect(await test.run()).toEqual({ status: "ready" });
-  expect(test.upload).toHaveBeenCalledWith(expect.objectContaining({
-    pageUrl: `https://preview.njpbs.org/p/${claim.queueId}/${route}`,
-  }));
+  expect(test.upload).toHaveBeenCalledWith(
+    expect.objectContaining({
+      pageUrl: `https://preview.njpbs.org/p/${claim.queueId}/${route}`,
+    }),
+  );
 });
 
 it("does not pass ambient secrets or process injection settings into the renderer", () => {
-  for (const name of ["FIREBASE_SERVICE_ACCOUNT", "GOOGLE_APPLICATION_CREDENTIALS", "AWS_SECRET_ACCESS_KEY", "NODE_OPTIONS", "CLOUDFLARE_API_TOKEN"]) {
+  for (const name of [
+    "FIREBASE_SERVICE_ACCOUNT",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "AWS_SECRET_ACCESS_KEY",
+    "NODE_OPTIONS",
+    "CLOUDFLARE_API_TOKEN",
+  ]) {
     vi.stubEnv(name, "must-not-reach-the-build");
   }
   const environment = privatePreviewBuildEnvironment("/private/input.json", "d".repeat(64), claim, "contact");
-  expect(Object.keys(environment).sort()).toEqual(["PATH", "NODE_ENV", "ASTRO_TELEMETRY_DISABLED", "TZ", "CMS_OFFLINE_BUILD", "CMS_CONTENT_MODE", "CMS_PREVIEW_PAGE_ID",
-    "CMS_PREVIEW_QUEUE_ID", "CMS_PREVIEW_RENDERER_SHA", "CMS_PREVIEW_INPUT_PATH", "CMS_PREVIEW_INPUT_SHA256"].sort());
+  expect(Object.keys(environment).sort()).toEqual(
+    [
+      "PATH",
+      "NODE_ENV",
+      "ASTRO_TELEMETRY_DISABLED",
+      "TZ",
+      "CMS_OFFLINE_BUILD",
+      "CMS_CONTENT_MODE",
+      "CMS_PREVIEW_PAGE_ID",
+      "CMS_PREVIEW_QUEUE_ID",
+      "CMS_PREVIEW_RENDERER_SHA",
+      "CMS_PREVIEW_INPUT_PATH",
+      "CMS_PREVIEW_INPUT_SHA256",
+    ].sort(),
+  );
   expect(JSON.stringify(environment)).not.toContain("must-not-reach-the-build");
   expect(JSON.stringify(environment)).not.toContain(claim.claimToken);
 });
 
 it("renders a dev preview with the dev deployment environment and production without it", () => {
-  const dev = privatePreviewBuildEnvironment("/private/input.json", "d".repeat(64), claim, "contact", "cmsPages", false, "development");
+  const dev = privatePreviewBuildEnvironment(
+    "/private/input.json",
+    "d".repeat(64),
+    claim,
+    "contact",
+    "cmsPages",
+    false,
+    "development",
+  );
   expect(dev.CMS_DEPLOYMENT_ENVIRONMENT).toBe("development");
-  const production = privatePreviewBuildEnvironment("/private/input.json", "d".repeat(64), claim, "contact", "cmsPages", false, "production");
+  const production = privatePreviewBuildEnvironment(
+    "/private/input.json",
+    "d".repeat(64),
+    claim,
+    "contact",
+    "cmsPages",
+    false,
+    "production",
+  );
   expect(production).not.toHaveProperty("CMS_DEPLOYMENT_ENVIRONMENT");
   expect(production).toEqual(privatePreviewBuildEnvironment("/private/input.json", "d".repeat(64), claim, "contact"));
 });
 
 it("refuses broad output paths and symlinks before the renderer can empty them", async () => {
   const test = await fixture();
-  await expect(buildPrivatePreview({ CMS_OFFLINE_BUILD: "1" }, test.stateDirectory)).rejects.toThrow("job dist directory");
+  await expect(buildPrivatePreview({ CMS_OFFLINE_BUILD: "1" }, test.stateDirectory)).rejects.toThrow(
+    "job dist directory",
+  );
   const sentinel = path.join(test.stateDirectory, "keep.txt");
   await writeFile(sentinel, "keep");
   await symlink(test.stateDirectory, path.join(test.stateDirectory, "dist"));
-  await expect(buildPrivatePreview({ CMS_OFFLINE_BUILD: "1" }, path.join(test.stateDirectory, "dist"))).rejects.toThrow("owner-only directory");
+  await expect(buildPrivatePreview({ CMS_OFFLINE_BUILD: "1" }, path.join(test.stateDirectory, "dist"))).rejects.toThrow(
+    "owner-only directory",
+  );
   expect(await readFile(sentinel, "utf8")).toBe("keep");
 });
 
@@ -274,7 +503,7 @@ it("cleans only the exact private preview job and refuses a symlinked jobs direc
   await expect(removePrivatePreviewJob(test.stateDirectory, "../outside")).rejects.toThrow("identity");
 });
 
-it.each(["busy", "terminal"])("does not build or finish a %s queue", async outcome => {
+it.each(["busy", "terminal"])("does not build or finish a %s queue", async (outcome) => {
   const test = await fixture();
   test.dependencies.claim.mockResolvedValueOnce({ outcome });
   expect(await test.run()).toEqual({ outcome });
@@ -283,12 +512,14 @@ it.each(["busy", "terminal"])("does not build or finish a %s queue", async outco
   expect(test.dependencies.finish).not.toHaveBeenCalled();
 });
 
-it.each(["build", "prepare"] as const)("records a %s error as failed without uploading", async stage => {
+it.each(["build", "prepare"] as const)("records a %s error as failed without uploading", async (stage) => {
   const test = await fixture();
   test.dependencies[stage].mockRejectedValueOnce(new Error("secret build log"));
   expect(await test.run()).toEqual({ status: "failed" });
   expect(test.upload).not.toHaveBeenCalled();
-  expect(test.dependencies.finish).toHaveBeenCalledWith(expect.objectContaining({ ...claim, status: "failed", pageId: "contact", timingsMs: expect.any(Object) }));
+  expect(test.dependencies.finish).toHaveBeenCalledWith(
+    expect.objectContaining({ ...claim, status: "failed", pageId: "contact", timingsMs: expect.any(Object) }),
+  );
   expect(JSON.stringify(test.dependencies.finish.mock.calls)).not.toContain("secret build log");
 });
 
@@ -296,9 +527,12 @@ it("passes only the bounded readiness reason to failed completion", async () => 
   const test = await fixture();
   test.dependencies.readPublicContext.mockRejectedValueOnce(new EditorialPreviewContextNotReadyError());
   expect(await test.run()).toEqual({ status: "failed" });
-  expect(test.dependencies.finish).toHaveBeenCalledWith(expect.objectContaining({
-    status: "failed", failureReason: "preview_context_refreshing",
-  }));
+  expect(test.dependencies.finish).toHaveBeenCalledWith(
+    expect.objectContaining({
+      status: "failed",
+      failureReason: "preview_context_refreshing",
+    }),
+  );
   expect(test.upload).not.toHaveBeenCalled();
 });
 
@@ -307,7 +541,7 @@ it("never records ready after upload failure or changed build input", async () =
   test.upload.mockRejectedValueOnce(new Error("upload failed"));
   expect(await test.run()).toEqual({ status: "failed" });
   test.upload.mockClear();
-  test.dependencies.build.mockImplementationOnce(async environment => {
+  test.dependencies.build.mockImplementationOnce(async (environment) => {
     await writeFile(environment.CMS_PREVIEW_INPUT_PATH, "changed");
   });
   expect(await test.run()).toEqual({ status: "failed" });
@@ -327,7 +561,6 @@ it("keeps an uncertain ready result out of the failure path and reuses frozen co
   expect(test.dependencies.readPublicContext).toHaveBeenCalledOnce();
   expect(test.dependencies.build.mock.calls[0][0]).toEqual(test.dependencies.build.mock.calls[1][0]);
 });
-
 
 it("recovers frozen cloud input after lost ready writeback and complete local job loss", async () => {
   const frozen = new Map<string, Buffer>();
@@ -368,12 +601,20 @@ it("recovers frozen cloud input after lost ready writeback and complete local jo
 it("refuses a changed fallback authority before freezing or rendering the accepted draft", async () => {
   const inputStorage = { read: vi.fn(async () => null), freeze: vi.fn(async (_id: string, bytes: Buffer) => bytes) };
   const test = await fixture(false, inputStorage);
-  const verifyBeforeFreeze = vi.fn(async () => { throw new EditorialPreviewContextNotReadyError(); });
-  test.dependencies.readPublicContext.mockResolvedValueOnce({ publicContext, publication: {} as never, verifyBeforeFreeze });
+  const verifyBeforeFreeze = vi.fn(async () => {
+    throw new EditorialPreviewContextNotReadyError();
+  });
+  test.dependencies.readPublicContext.mockResolvedValueOnce({
+    publicContext,
+    publication: {} as never,
+    verifyBeforeFreeze,
+  });
   expect(await test.run()).toEqual({ status: "failed" });
   expect(verifyBeforeFreeze).toHaveBeenCalledOnce();
   expect(inputStorage.freeze).not.toHaveBeenCalled();
   expect(test.dependencies.build).not.toHaveBeenCalled();
   expect(test.upload).not.toHaveBeenCalled();
-  expect(test.dependencies.finish).toHaveBeenCalledWith(expect.objectContaining({ failureReason: "preview_context_refreshing" }));
+  expect(test.dependencies.finish).toHaveBeenCalledWith(
+    expect.objectContaining({ failureReason: "preview_context_refreshing" }),
+  );
 });

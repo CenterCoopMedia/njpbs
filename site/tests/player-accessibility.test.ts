@@ -4,14 +4,8 @@ import { describe, expect, it } from "vitest";
 import { renderLivePlayerFrame } from "../src/lib/live-player-render";
 import { pbsAppUrl, pbsLivestreamWatchUrl } from "../src/data/launch-fallback";
 
-const subpage = readFileSync(
-  new URL("../src/components/PublicSubpage.astro", import.meta.url),
-  "utf8",
-);
-const servicePageStyles = readFileSync(
-  new URL("../src/styles/service-page.css", import.meta.url),
-  "utf8",
-);
+const subpage = readFileSync(new URL("../src/components/PublicSubpage.astro", import.meta.url), "utf8");
+const servicePageStyles = readFileSync(new URL("../src/styles/service-page.css", import.meta.url), "utf8");
 
 const playerSection = renderLivePlayerFrame();
 
@@ -19,23 +13,19 @@ describe("PBS Partner Player accessibility surface (issue #180)", () => {
   it("labels the player landmark with its visible heading", () => {
     expect(subpage).toContain("set:html={renderLivePlayerFrame()}");
     expect(playerSection).toContain('aria-labelledby="pbs-player-heading"');
-    expect(playerSection).toMatch(
-      /<h2 id="pbs-player-heading">\s*NJ PBS broadcast stream\s*<\/h2>/,
-    );
-    expect(playerSection).not.toMatch(
-      /public-page__player-section"\s+aria-label=/,
-    );
+    expect(playerSection).toMatch(/<h2 id="pbs-player-heading">\s*NJ PBS broadcast stream\s*<\/h2>/);
+    expect(playerSection).not.toMatch(/public-page__player-section"\s+aria-label=/);
   });
 
   it("gives the iframe a title and useful nearby descriptions", () => {
     const iframe = playerSection.match(/<iframe[\s\S]*?<\/iframe>/)?.[0];
     expect(iframe).toBeDefined();
     expect(iframe).toContain('title="PBS livestream"');
-    expect(iframe).toContain(
-      'aria-describedby="pbs-player-description pbs-player-keyboard-help"',
-    );
+    expect(iframe).toContain('aria-describedby="pbs-player-description pbs-player-keyboard-help"');
     expect(playerSection).toContain('id="pbs-player-description"');
-    expect(playerSection).toContain("The player is hosted by PBS and may use location rules, account services, and device settings managed by PBS.");
+    expect(playerSection).toContain(
+      "The player is hosted by PBS and may use location rules, account services, and device settings managed by PBS.",
+    );
     expect(playerSection).toContain('id="pbs-player-keyboard-help"');
     expect(playerSection).toMatch(
       /press Tab from this link to focus the player frame, then press\s+Tab again to enter it\./,
@@ -56,9 +46,7 @@ describe("PBS Partner Player accessibility surface (issue #180)", () => {
     expect(playerSection).toContain(`id="pbs-player-alternative-app" href="${pbsAppUrl}"`);
     expect(playerSection).toContain(`href="${pbsLivestreamWatchUrl}"`);
 
-    const targetRule = servicePageStyles.match(
-      /#pbs-player-alternative-app\s*\{[^}]*\}/,
-    )?.[0];
+    const targetRule = servicePageStyles.match(/#pbs-player-alternative-app\s*\{[^}]*\}/)?.[0];
     expect(targetRule).toContain("scroll-margin-top: 8rem");
   });
 
@@ -66,12 +54,8 @@ describe("PBS Partner Player accessibility surface (issue #180)", () => {
     expect(playerSection).toMatch(
       /class="public-page__player-frame"[\s\S]*?role="group"[\s\S]*?aria-label="PBS livestream player frame"[\s\S]*?aria-describedby="pbs-player-keyboard-help"[\s\S]*?tabindex="0"/,
     );
-    const frameRule = servicePageStyles.match(
-      /\.public-page__player-frame:focus-visible\s*\{[^}]*\}/,
-    )?.[0];
-    const iframeRule = servicePageStyles.match(
-      /\.public-page__player-frame iframe:focus-visible\s*\{[^}]*\}/,
-    )?.[0];
+    const frameRule = servicePageStyles.match(/\.public-page__player-frame:focus-visible\s*\{[^}]*\}/)?.[0];
+    const iframeRule = servicePageStyles.match(/\.public-page__player-frame iframe:focus-visible\s*\{[^}]*\}/)?.[0];
     for (const rule of [frameRule, iframeRule]) {
       expect(rule).toBeDefined();
       expect(rule).toContain("outline: var(--focus-outline)");

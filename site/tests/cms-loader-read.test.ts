@@ -1,21 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  readCmsContentFromDatabase,
-  type CmsPageDoc,
-  type CmsPublicAsset,
-} from "../src/lib/cms-loader";
+import { readCmsContentFromDatabase, type CmsPageDoc, type CmsPublicAsset } from "../src/lib/cms-loader";
 
 const NOW = new Date("2026-07-15T12:00:00.000Z");
 
-function snapshot<T extends object>(
-  id: string,
-  value: T | undefined,
-) {
+function snapshot<T extends object>(id: string, value: T | undefined) {
   return {
     id,
     exists: value !== undefined,
-    data: () =>
-      (value === undefined ? {} : { ...value }) as Record<string, unknown>,
+    data: () => (value === undefined ? {} : { ...value }) as Record<string, unknown>,
   };
 }
 
@@ -39,9 +31,7 @@ function databaseFixture({
           async get() {
             reads.pageCollection();
             return {
-              docs: Object.entries(pages).map(([id, page]) =>
-                snapshot(id, page),
-              ),
+              docs: Object.entries(pages).map(([id, page]) => snapshot(id, page)),
             };
           },
           doc(id: string) {
@@ -59,9 +49,7 @@ function databaseFixture({
           async get() {
             reads.assetCollection();
             return {
-              docs: Object.entries(assets).map(([id, asset]) =>
-                snapshot(id, asset),
-              ),
+              docs: Object.entries(assets).map(([id, asset]) => snapshot(id, asset)),
             };
           },
           doc(id: string) {
@@ -80,11 +68,7 @@ function databaseFixture({
   return { database, reads };
 }
 
-function page(
-  id: string,
-  assetId: string,
-  overrides: Partial<CmsPageDoc> = {},
-): CmsPageDoc {
+function page(id: string, assetId: string, overrides: Partial<CmsPageDoc> = {}): CmsPageDoc {
   const blocks = [
     {
       id: `image-${id}`,
@@ -140,24 +124,14 @@ describe("CMS loader Firestore reads", () => {
       },
     });
 
-    const result = await readCmsContentFromDatabase(
-      database,
-      { mode: "draft", pageId: "contact" },
-      NOW,
-    );
+    const result = await readCmsContentFromDatabase(database, { mode: "draft", pageId: "contact" }, NOW);
 
     expect(result.pages.map(({ id }) => id)).toEqual(["contact"]);
-    expect(result.assets.map(({ id }) => id).sort()).toEqual([
-      "contact-image",
-      "contact-social",
-    ]);
+    expect(result.assets.map(({ id }) => id).sort()).toEqual(["contact-image", "contact-social"]);
     expect(reads.pageCollection).not.toHaveBeenCalled();
     expect(reads.pageDocuments).toHaveBeenCalledExactlyOnceWith("contact");
     expect(reads.assetCollection).not.toHaveBeenCalled();
-    expect(reads.assetDocuments.mock.calls.flat().sort()).toEqual([
-      "contact-image",
-      "contact-social",
-    ]);
+    expect(reads.assetDocuments.mock.calls.flat().sort()).toEqual(["contact-image", "contact-social"]);
   });
 
   it("reads assets only for pages admitted at the shared build instant", async () => {
@@ -174,20 +148,14 @@ describe("CMS loader Firestore reads", () => {
       },
     });
 
-    const result = await readCmsContentFromDatabase(
-      database,
-      { mode: "published" },
-      NOW,
-    );
+    const result = await readCmsContentFromDatabase(database, { mode: "published" }, NOW);
 
     expect(result.pages.map(({ id }) => id).sort()).toEqual(["contact", "faq"]);
     expect(result.assets.map(({ id }) => id)).toEqual(["current-image"]);
     expect(reads.pageCollection).toHaveBeenCalledOnce();
     expect(reads.pageDocuments).not.toHaveBeenCalled();
     expect(reads.assetCollection).not.toHaveBeenCalled();
-    expect(reads.assetDocuments).toHaveBeenCalledExactlyOnceWith(
-      "current-image",
-    );
+    expect(reads.assetDocuments).toHaveBeenCalledExactlyOnceWith("current-image");
   });
 
   it("keeps the Firestore document path authoritative over stored id data", async () => {
@@ -200,11 +168,7 @@ describe("CMS loader Firestore reads", () => {
       },
     });
 
-    const result = await readCmsContentFromDatabase(
-      database,
-      { mode: "published" },
-      NOW,
-    );
+    const result = await readCmsContentFromDatabase(database, { mode: "published" }, NOW);
 
     expect(result.pages.map(({ id }) => id)).toEqual(["rogue"]);
     expect(result.assets).toEqual([]);

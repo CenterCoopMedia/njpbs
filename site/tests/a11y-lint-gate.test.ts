@@ -11,9 +11,7 @@ import { fileURLToPath } from "node:url";
 const siteRoot = fileURLToPath(new URL("..", import.meta.url));
 // Not written to disk — the path only has to match the config's **/*.astro glob
 // so the Astro parser and a11y rules apply. lintText does not read the file.
-const fixturePath = fileURLToPath(
-  new URL("../src/__a11y_gate_fixture__.astro", import.meta.url),
-);
+const fixturePath = fileURLToPath(new URL("../src/__a11y_gate_fixture__.astro", import.meta.url));
 
 let eslint: ESLint;
 beforeAll(() => {
@@ -24,32 +22,23 @@ async function lint(code: string) {
   const [result] = await eslint.lintText(code, { filePath: fixturePath });
   return result;
 }
-const ruleIds = (result: Awaited<ReturnType<typeof lint>>) =>
-  result.messages.map((m) => m.ruleId);
+const ruleIds = (result: Awaited<ReturnType<typeof lint>>) => result.messages.map((m) => m.ruleId);
 
 describe("the a11y lint gate reports the failures #339 requires (#339)", () => {
   it("flags a positive tabindex", async () => {
-    expect(ruleIds(await lint(`<div tabindex="5">x</div>`))).toContain(
-      "astro/jsx-a11y/tabindex-no-positive",
-    );
+    expect(ruleIds(await lint(`<div tabindex="5">x</div>`))).toContain("astro/jsx-a11y/tabindex-no-positive");
   });
 
   it("flags a redundant ARIA role", async () => {
-    expect(ruleIds(await lint(`<button role="button">Save</button>`))).toContain(
-      "astro/jsx-a11y/no-redundant-roles",
-    );
+    expect(ruleIds(await lint(`<button role="button">Save</button>`))).toContain("astro/jsx-a11y/no-redundant-roles");
   });
 
   it("flags an invalid ARIA role", async () => {
-    expect(ruleIds(await lint(`<div role="not-a-real-role">x</div>`))).toContain(
-      "astro/jsx-a11y/aria-role",
-    );
+    expect(ruleIds(await lint(`<div role="not-a-real-role">x</div>`))).toContain("astro/jsx-a11y/aria-role");
   });
 
   it("flags a missing accessible name on an interactive element (empty anchor)", async () => {
-    expect(ruleIds(await lint(`<a href="/somewhere"></a>`))).toContain(
-      "astro/jsx-a11y/anchor-has-content",
-    );
+    expect(ruleIds(await lint(`<a href="/somewhere"></a>`))).toContain("astro/jsx-a11y/anchor-has-content");
   });
 
   it("stays quiet on accessible markup", async () => {

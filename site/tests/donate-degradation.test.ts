@@ -13,12 +13,7 @@ import {
   type DonatePortalFailure,
 } from "../src/lib/donate-degradation";
 
-const FAILURES: DonatePortalFailure[] = [
-  "timeout",
-  "forbidden",
-  "rateLimited",
-  "error",
-];
+const FAILURES: DonatePortalFailure[] = ["timeout", "forbidden", "rateLimited", "error"];
 const TRANSIENT: DonatePortalFailure[] = ["timeout", "rateLimited", "error"];
 
 // The phrase a notice uses only when it is honest to invite a retry. The 403 lapse
@@ -89,8 +84,7 @@ describe("donate handoff degradation policy (issue #189)", () => {
   it("every unavailable notice keeps a CCM-controlled way to reach the station in front of the donor", () => {
     for (const status of FAILURES) {
       const { render } = resolveDonateCta({ kind: "outage", status });
-      if (render.mode !== "unavailable")
-        throw new Error("expected unavailable");
+      if (render.mode !== "unavailable") throw new Error("expected unavailable");
       // Honest, never a dead end: the copy points at contacting NJ PBS, the PBS-free
       // reach path, not back at the failing PBS form.
       expect(render.notice).toContain("Contact NJ PBS");
@@ -101,12 +95,9 @@ describe("donate handoff degradation policy (issue #189)", () => {
     for (const signal of ALL_SIGNALS) {
       const snapshot = JSON.stringify(signal);
       const result = resolveDonateCta(signal);
-      expect(
-        result.render.mode === "donate" || result.render.mode === "unavailable",
-      ).toBe(true);
+      expect(result.render.mode === "donate" || result.render.mode === "unavailable").toBe(true);
       // retryable is true only for a transient outage.
-      const expectRetry =
-        signal.kind === "outage" && signal.status !== "forbidden";
+      const expectRetry = signal.kind === "outage" && signal.status !== "forbidden";
       expect(result.retryable).toBe(expectRetry);
       expect(JSON.stringify(signal)).toBe(snapshot);
     }

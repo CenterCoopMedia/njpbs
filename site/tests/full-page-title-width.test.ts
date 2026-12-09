@@ -8,9 +8,7 @@ const repositoryRoot = join(siteRoot, "..");
 const rulesForSelectors = (source: string, targetSelectors: Set<string>) =>
   (source.replace(/\/\*[\s\S]*?\*\//g, "").match(/[^{}]+\{[^{}]*\}/g) ?? []).filter((rule) => {
     const selectorList = rule.slice(0, rule.indexOf("{"));
-    return selectorList
-      .split(",")
-      .some((selector) => targetSelectors.has(selector.trim()));
+    return selectorList.split(",").some((selector) => targetSelectors.has(selector.trim()));
   });
 
 function siteStyleSources(directory: string): string[] {
@@ -26,7 +24,9 @@ describe("full page title width", () => {
     const narrowTitles = siteStyleSources(join(siteRoot, "src")).flatMap((path) => {
       const h1Rules = readFileSync(path, "utf8").match(/[^{}]*\bh1\b[^{}]*\{[^{}]*\}/g) ?? [];
       return h1Rules
-        .filter((rule) => /(?:max-width|max-inline-size|width|inline-size)\s*:\s*[^;}]*(?:[\d.]+(?:rem|ch))\b/.test(rule))
+        .filter((rule) =>
+          /(?:max-width|max-inline-size|width|inline-size)\s*:\s*[^;}]*(?:[\d.]+(?:rem|ch))\b/.test(rule),
+        )
         .map((rule) => `${relative(siteRoot, path)}: ${rule.trim()}`);
     });
 
@@ -64,28 +64,19 @@ describe("full page title width", () => {
   });
 
   it("lets the Boardwalk guide title use the article width", () => {
-    const source = readFileSync(
-      join(repositoryRoot, "admin", "src", "routes", "BoardwalkGuideRoute.css"),
-      "utf8",
+    const source = readFileSync(join(repositoryRoot, "admin", "src", "routes", "BoardwalkGuideRoute.css"), "utf8");
+    const titleHeaderRules = rulesForSelectors(
+      source,
+      new Set([".admin-guide-article > header", ".admin-guide-article > header h2"]),
     );
-    const titleHeaderRules = rulesForSelectors(source, new Set([
-      ".admin-guide-article > header",
-      ".admin-guide-article > header h2",
-    ]));
 
     expect(titleHeaderRules.join("\n")).not.toMatch(/(?:max-width|max-inline-size)\s*:/);
   });
 
   it("gives program titles and body the shared page frame", () => {
-    const source = readFileSync(
-      join(siteRoot, "src", "components", "ProgramPage.astro"),
-      "utf8",
-    );
+    const source = readFileSync(join(siteRoot, "src", "components", "ProgramPage.astro"), "utf8");
     const frame = source.match(/\.program\s*\{[^}]+\}/)?.[0] ?? "";
-    const body = rulesForSelectors(source, new Set([
-      ".program__body",
-      ".program__watch",
-    ])).join("\n");
+    const body = rulesForSelectors(source, new Set([".program__body", ".program__watch"])).join("\n");
 
     expect(frame).toMatch(/max-width:\s*var\(--wrap\)/);
     expect(frame).toMatch(/padding:[^;]*var\(--gutter\)/);
@@ -93,16 +84,9 @@ describe("full page title width", () => {
   });
 
   it("gives text Post titles and body the shared frame", () => {
-    const source = readFileSync(
-      join(siteRoot, "src", "components", "PostPage.astro"),
-      "utf8",
-    );
-    const masthead = rulesForSelectors(source, new Set([
-      ".post--text .post-masthead__inner",
-    ])).join("\n");
-    const content = rulesForSelectors(source, new Set([
-      ".post--text .post-content",
-    ])).join("\n");
+    const source = readFileSync(join(siteRoot, "src", "components", "PostPage.astro"), "utf8");
+    const masthead = rulesForSelectors(source, new Set([".post--text .post-masthead__inner"])).join("\n");
+    const content = rulesForSelectors(source, new Set([".post--text .post-content"])).join("\n");
 
     expect(masthead).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
     expect(masthead).toMatch(/justify-content:\s*start/);

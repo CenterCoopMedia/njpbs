@@ -33,13 +33,7 @@ import { describe, expect, it } from "vitest";
 import { PBS_FREE_SURFACES } from "../src/lib/pbs-outage-survivability";
 
 const shell = readFileSync(
-  join(
-    dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "src",
-    "layouts",
-    "PublicSiteLayout.astro",
-  ),
+  join(dirname(fileURLToPath(import.meta.url)), "..", "src", "layouts", "PublicSiteLayout.astro"),
   "utf8",
 );
 const fallbackPages = readFileSync(
@@ -113,10 +107,9 @@ describe("editorial shell binding: the live shell renders the PBS-free surfaces 
   it("reads no PBS runtime state to render any PBS-free surface", () => {
     for (const surface of PBS_FREE_SURFACES) {
       for (const coupling of PBS_RUNTIME_COUPLINGS) {
-        expect(
-          SURFACE_BINDINGS[surface].source,
-          `${surface} couples to PBS runtime via ${coupling}`,
-        ).not.toMatch(coupling);
+        expect(SURFACE_BINDINGS[surface].source, `${surface} couples to PBS runtime via ${coupling}`).not.toMatch(
+          coupling,
+        );
       }
     }
   });

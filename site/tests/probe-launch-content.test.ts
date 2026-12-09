@@ -14,9 +14,7 @@ describe("buildBasicAuthHeader", () => {
 
 describe("buildProbeConfig", () => {
   it("fails closed when Media Manager credentials are missing", () => {
-    expect(() => buildProbeConfig({})).toThrow(
-      "MEDIA_MANAGER_API_KEY and MEDIA_MANAGER_API_SECRET are required",
-    );
+    expect(() => buildProbeConfig({})).toThrow("MEDIA_MANAGER_API_KEY and MEDIA_MANAGER_API_SECRET are required");
   });
 
   it("uses WNJT as the default audience", () => {
@@ -62,8 +60,7 @@ describe("summarizeProbeResult", () => {
 
 describe("fetchMediaManagerShows", () => {
   it("does not include a failed response body in the error", async () => {
-    const fetchImpl = async () =>
-      new Response("sensitive member response", { status: 401 });
+    const fetchImpl = async () => new Response("sensitive member response", { status: 401 });
 
     await expect(
       fetchMediaManagerShows(

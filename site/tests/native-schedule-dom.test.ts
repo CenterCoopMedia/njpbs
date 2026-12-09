@@ -148,21 +148,9 @@ describe("native schedule DOM adapter", () => {
     const dates = ["2026-07-10", "2026-07-11"];
     const realNow = new Date("2026-07-20T12:00:00-04:00");
 
-    expect(
-      resolveInitialScheduleDate(
-        dates,
-        "?mock-time=2026-07-11T20%3A15%3A00-04%3A00",
-        realNow,
-      ),
-    ).toBe("2026-07-11");
+    expect(resolveInitialScheduleDate(dates, "?mock-time=2026-07-11T20%3A15%3A00-04%3A00", realNow)).toBe("2026-07-11");
     expect(resolveInitialScheduleDate(dates, "?mock-time=invalid", realNow)).toBeNull();
-    expect(
-      resolveInitialScheduleDate(
-        dates,
-        "?mock-time=2026-07-12T20%3A15%3A00-04%3A00",
-        realNow,
-      ),
-    ).toBeNull();
+    expect(resolveInitialScheduleDate(dates, "?mock-time=2026-07-12T20%3A15%3A00-04%3A00", realNow)).toBeNull();
     expect(resolveInitialScheduleDate(dates, "", realNow)).toBeNull();
   });
 
@@ -255,9 +243,7 @@ describe("native schedule DOM adapter", () => {
         preserveFocusedDate: false,
       }),
     ).toBe(true);
-    expect(document.activeElement).toBe(
-      root.querySelector("[data-schedule-dates-toggle]"),
-    );
+    expect(document.activeElement).toBe(root.querySelector("[data-schedule-dates-toggle]"));
   });
 
   it("leaves dates expanded and hides the toggle outside the desktop sticky state", () => {
@@ -348,12 +334,8 @@ describe("native schedule DOM adapter", () => {
     const select = root.querySelector<HTMLSelectElement>("[data-schedule-day-select]")!;
 
     expect(root.dataset.scheduleActiveDate).toBe("2026-07-20");
-    expect(root.querySelector("[data-schedule-active-date]")?.textContent).toBe(
-      "Monday, July 20",
-    );
-    expect(root.querySelector("[data-schedule-active-count]")?.textContent).toBe(
-      "0 programs",
-    );
+    expect(root.querySelector("[data-schedule-active-date]")?.textContent).toBe("Monday, July 20");
+    expect(root.querySelector("[data-schedule-active-count]")?.textContent).toBe("0 programs");
     expect(root.querySelector("[data-schedule-announcer]")?.textContent).toContain(
       "Showing Monday, July 20, 0 programs.",
     );
@@ -367,17 +349,11 @@ describe("native schedule DOM adapter", () => {
     expect(root.querySelector("[aria-current='date']")).toBeNull();
     expect(select.selectedIndex).toBe(-1);
     expect(select.disabled).toBe(true);
-    const dayButtons = Array.from(
-      root.querySelectorAll<HTMLButtonElement>("[data-schedule-day]"),
-    );
+    const dayButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-schedule-day]"));
     expect(dayButtons.length).toBeGreaterThan(0);
     expect(dayButtons.every((button) => button.disabled)).toBe(true);
-    expect(root.querySelector<HTMLButtonElement>("[data-schedule-jump-now]")?.disabled).toBe(
-      true,
-    );
-    expect(
-      root.querySelector<HTMLButtonElement>("[data-schedule-jump-prime]")?.disabled,
-    ).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>("[data-schedule-jump-now]")?.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>("[data-schedule-jump-prime]")?.disabled).toBe(true);
   });
 
   it("does not let a stale baked day reactivate after the runtime window expires", () => {
@@ -396,25 +372,13 @@ describe("native schedule DOM adapter", () => {
 
     expect(activateScheduleDay(root, "2026-07-11")).toBe(false);
     expect(root.dataset.scheduleActiveDate).toBe("2026-07-20");
-    expect(root.querySelector("[data-schedule-active-count]")?.textContent).toBe(
-      "0 programs",
-    );
-    expect(root.querySelector("[data-schedule-active-date]")?.textContent).toBe(
-      "Monday, July 20",
-    );
+    expect(root.querySelector("[data-schedule-active-count]")?.textContent).toBe("0 programs");
+    expect(root.querySelector("[data-schedule-active-date]")?.textContent).toBe("Monday, July 20");
     expect(root.querySelector("[aria-current='date']")).toBeNull();
-    expect(root.querySelector("[data-schedule-day-panel]")?.isEqualNode(expiredPanel ?? null)).toBe(
-      true,
-    );
-    expect(root.querySelector<HTMLSelectElement>("[data-schedule-day-select]")?.disabled).toBe(
-      true,
-    );
-    expect(root.querySelector<HTMLButtonElement>("[data-schedule-jump-now]")?.disabled).toBe(
-      true,
-    );
-    expect(
-      root.querySelector<HTMLButtonElement>("[data-schedule-jump-prime]")?.disabled,
-    ).toBe(true);
+    expect(root.querySelector("[data-schedule-day-panel]")?.isEqualNode(expiredPanel ?? null)).toBe(true);
+    expect(root.querySelector<HTMLSelectElement>("[data-schedule-day-select]")?.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>("[data-schedule-jump-now]")?.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>("[data-schedule-jump-prime]")?.disabled).toBe(true);
   });
 
   it("activates only the matching template and updates day context", () => {
@@ -425,31 +389,18 @@ describe("native schedule DOM adapter", () => {
 
     expect(activateScheduleDay(root, "2026-07-11")).toBe(true);
     expect(root.querySelectorAll("[data-schedule-day-panel]")).toHaveLength(1);
-    expect(
-      root.querySelector<HTMLElement>("[data-schedule-day-panel]")?.dataset
-        .scheduleDate,
-    ).toBe("2026-07-11");
-    expect(root.querySelector("[aria-current='date']")?.getAttribute("data-schedule-date")).toBe(
-      "2026-07-11",
-    );
-    expect(root.querySelector<HTMLSelectElement>("[data-schedule-day-select]")?.value).toBe(
-      "2026-07-11",
-    );
-    expect(root.querySelector("[data-schedule-active-date]")?.textContent).toBe(
-      "Saturday, July 11",
-    );
-    expect(root.querySelector("[data-schedule-active-count]")?.textContent).toBe(
-      "40 programs",
-    );
+    expect(root.querySelector<HTMLElement>("[data-schedule-day-panel]")?.dataset.scheduleDate).toBe("2026-07-11");
+    expect(root.querySelector("[aria-current='date']")?.getAttribute("data-schedule-date")).toBe("2026-07-11");
+    expect(root.querySelector<HTMLSelectElement>("[data-schedule-day-select]")?.value).toBe("2026-07-11");
+    expect(root.querySelector("[data-schedule-active-date]")?.textContent).toBe("Saturday, July 11");
+    expect(root.querySelector("[data-schedule-active-count]")?.textContent).toBe("40 programs");
     expect(root.querySelector("[data-schedule-announcer]")?.textContent).toBe(
       "Showing Saturday, July 11, 40 programs.",
     );
 
     const panel = root.querySelector("[data-schedule-day-panel]")?.cloneNode(true);
     expect(activateScheduleDay(root, "2026-07-12")).toBe(false);
-    expect(root.querySelector("[data-schedule-day-panel]")?.isEqualNode(panel ?? null)).toBe(
-      true,
-    );
+    expect(root.querySelector("[data-schedule-day-panel]")?.isEqualNode(panel ?? null)).toBe(true);
   });
 
   it("groups title matches across every baked day and clears back to the active day", () => {
@@ -471,24 +422,16 @@ describe("native schedule DOM adapter", () => {
     expect(results.hidden).toBe(false);
     expect(root.querySelectorAll("[data-schedule-search-group]")).toHaveLength(2);
     expect(root.querySelectorAll("[data-schedule-search-result]")).toHaveLength(2);
-    expect(root.querySelector("[data-schedule-search-status]")?.textContent).toBe(
-      "2 showings across 2 days.",
-    );
-    expect(
-      root.querySelector<HTMLButtonElement>("[data-schedule-search-clear]")?.hidden,
-    ).toBe(false);
-    expect(root.querySelector<HTMLElement>("[data-schedule-search-empty]")?.hidden).toBe(
-      true,
-    );
+    expect(root.querySelector("[data-schedule-search-status]")?.textContent).toBe("2 showings across 2 days.");
+    expect(root.querySelector<HTMLButtonElement>("[data-schedule-search-clear]")?.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>("[data-schedule-search-empty]")?.hidden).toBe(true);
 
     expect(clearScheduleSearch(root)).toBe(true);
     expect(input.value).toBe("");
     expect(host.hidden).toBe(false);
     expect(results.hidden).toBe(true);
     expect(root.querySelectorAll("[data-schedule-search-group]")).toHaveLength(0);
-    expect(root.querySelector("[data-schedule-search-status]")?.textContent).toBe(
-      "Search all 2 days.",
-    );
+    expect(root.querySelector("[data-schedule-search-status]")?.textContent).toBe("Search all 2 days.");
   });
 
   it("matches episode titles and reports an honest empty result", () => {
@@ -500,9 +443,7 @@ describe("native schedule DOM adapter", () => {
       days: 1,
     });
     expect(root.querySelectorAll("[data-schedule-search-result]")).toHaveLength(1);
-    expect(root.querySelector("[data-schedule-search-result]")?.textContent).toContain(
-      "NOVA",
-    );
+    expect(root.querySelector("[data-schedule-search-result]")?.textContent).toContain("NOVA");
 
     expect(updateScheduleSearch(root, "not airing")).toEqual({
       query: "not airing",
@@ -510,14 +451,12 @@ describe("native schedule DOM adapter", () => {
       days: 0,
     });
     expect(root.querySelectorAll("[data-schedule-search-result]")).toHaveLength(0);
-    expect(root.querySelector<HTMLElement>("[data-schedule-search-empty]")?.hidden).toBe(
-      false,
-    );
+    expect(root.querySelector<HTMLElement>("[data-schedule-search-empty]")?.hidden).toBe(false);
     expect(root.querySelector("[data-schedule-search-empty-copy]")?.textContent).toBe(
-      'No showings found for “not airing.” Try another program or episode title.',
+      "No showings found for “not airing.” Try another program or episode title.",
     );
     expect(root.querySelector("[data-schedule-search-status]")?.textContent).toBe(
-      'No showings found for “not airing.”',
+      "No showings found for “not airing.”",
     );
   });
 
@@ -525,39 +464,21 @@ describe("native schedule DOM adapter", () => {
     const root = mount();
     const line = root.querySelector<HTMLElement>("[data-schedule-now-line]")!;
 
-    expect(
-      updateScheduleNowLine(
-        root,
-        "2026-07-10",
-        new Date("2026-07-11T00:17:00Z"),
-      ),
-    ).toBe(true);
+    expect(updateScheduleNowLine(root, "2026-07-10", new Date("2026-07-11T00:17:00Z"))).toBe(true);
     expect(line.hidden).toBe(false);
     expect(line.getAttribute("aria-hidden")).toBe("true");
     expect(line.style.getPropertyValue("--schedule-now-minute")).toBe("");
     expect(line.style.getPropertyValue("--schedule-desktop-top")).toBe("2920.8px");
     expect(line.style.getPropertyValue("--schedule-mobile-top")).toBe("2799.1px");
-    expect(line.querySelector("[data-schedule-now-label]")?.textContent).toBe(
-      "8:17 p.m. · Now",
-    );
+    expect(line.querySelector("[data-schedule-now-label]")?.textContent).toBe("8:17 p.m. · Now");
 
-    expect(
-      updateScheduleNowLine(
-        root,
-        "2026-07-11",
-        new Date("2026-07-11T00:17:00Z"),
-      ),
-    ).toBe(false);
+    expect(updateScheduleNowLine(root, "2026-07-11", new Date("2026-07-11T00:17:00Z"))).toBe(false);
     expect(line.hidden).toBe(true);
   });
 
   it("chooses the current day now target and selected-day primetime target", () => {
     const root = mount();
-    const nowTarget = resolveJumpToNowTarget(
-      root,
-      ["2026-07-10", "2026-07-11"],
-      new Date("2026-07-11T00:17:00Z"),
-    );
+    const nowTarget = resolveJumpToNowTarget(root, ["2026-07-10", "2026-07-11"], new Date("2026-07-11T00:17:00Z"));
     expect(nowTarget?.date).toBe("2026-07-10");
     expect(nowTarget?.element.matches("[data-schedule-now-line]")).toBe(true);
 
@@ -603,30 +524,19 @@ describe("native schedule DOM adapter", () => {
     expect(populateProgramDialog(dialog, button)).toBe(true);
     expect(dialog.querySelector("[data-program-dialog-title]")?.textContent).toBe("Nature");
     expect(dialog.querySelector("[data-program-dialog-episode]")?.textContent).toBe("Wild hope");
-    expect(dialog.querySelector("[data-program-dialog-time]")?.textContent).toBe(
-      "8:00–9:00 p.m. ET",
-    );
-    expect(dialog.querySelector("[data-program-dialog-meta]")?.textContent).toBe(
-      "60 min · HD · CC",
-    );
-    expect(dialog.querySelector("[data-program-dialog-description]")?.textContent).toBe(
-      "A wildlife story.",
-    );
+    expect(dialog.querySelector("[data-program-dialog-time]")?.textContent).toBe("8:00–9:00 p.m. ET");
+    expect(dialog.querySelector("[data-program-dialog-meta]")?.textContent).toBe("60 min · HD · CC");
+    expect(dialog.querySelector("[data-program-dialog-description]")?.textContent).toBe("A wildlife story.");
     // The airing's own synopsis is what a viewer opens the dialog for, so it shows
     // above the series blurb rather than replacing it.
-    const episodeDescription = dialog.querySelector<HTMLElement>(
-      "[data-program-dialog-episode-description]",
+    const episodeDescription = dialog.querySelector<HTMLElement>("[data-program-dialog-episode-description]");
+    expect(episodeDescription?.querySelector("[data-program-dialog-episode-description-text]")?.textContent).toBe(
+      "Whale song, and the lemur that sings back.",
     );
-    expect(
-      episodeDescription?.querySelector("[data-program-dialog-episode-description-text]")
-        ?.textContent,
-    ).toBe("Whale song, and the lemur that sings back.");
     expect(episodeDescription?.hidden).toBe(false);
     // The label naming which paragraph is which is the only thing separating the two
     // synopses for a screen reader, so writing the text must not overwrite it.
-    expect(episodeDescription?.querySelector(".sr-only")?.textContent).toBe(
-      "This episode:",
-    );
+    expect(episodeDescription?.querySelector(".sr-only")?.textContent).toBe("This episode:");
     // Populating does not open. Opening is the caller's, because only the caller
     // knows which button was pressed, and the modal controller needs that element
     // to return focus there on close.
@@ -643,9 +553,7 @@ describe("native schedule DOM adapter", () => {
     // interesting sentence would be.
     delete button.dataset.programEpisodeDescription;
     populateProgramDialog(dialog, button);
-    expect(
-      dialog.querySelector<HTMLElement>("[data-program-dialog-episode-description]")?.hidden,
-    ).toBe(true);
+    expect(dialog.querySelector<HTMLElement>("[data-program-dialog-episode-description]")?.hidden).toBe(true);
   });
 
   // The return value is what stops a half-filled dialog from opening, so it has to

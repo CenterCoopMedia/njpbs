@@ -2,13 +2,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  homepageNewsTopicHref,
-  STAGED_HOMEPAGE_NEWS_TOPICS,
-} from "../src/lib/homepage-news-topics";
+import { homepageNewsTopicHref, STAGED_HOMEPAGE_NEWS_TOPICS } from "../src/lib/homepage-news-topics";
 
-const read = (relativePath: string) =>
-  readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
+const read = (relativePath: string) => readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
 
 const COMPONENT = read("../src/components/HomepageNewsTopicBar.astro");
 const HOMEPAGE = read("../src/components/CinematicHomePage.astro");
@@ -28,23 +24,15 @@ describe("the staged homepage news-topic bar", () => {
   });
 
   it("uses the existing exact Post-category filter without moving Posts", () => {
-    expect(homepageNewsTopicHref(STAGED_HOMEPAGE_NEWS_TOPICS[0])).toBe(
-      "/posts/?category=Politics",
-    );
-    expect(homepageNewsTopicHref(STAGED_HOMEPAGE_NEWS_TOPICS[6])).toBe(
-      "/posts/?category=Elections",
-    );
+    expect(homepageNewsTopicHref(STAGED_HOMEPAGE_NEWS_TOPICS[0])).toBe("/posts/?category=Politics");
+    expect(homepageNewsTopicHref(STAGED_HOMEPAGE_NEWS_TOPICS[6])).toBe("/posts/?category=Elections");
   });
 
   it("renders a labelled navigation landmark before the announcement", () => {
-    expect(COMPONENT).toContain(
-      '<nav class="news-topics" aria-label="News topics"',
-    );
+    expect(COMPONENT).toContain('<nav class="news-topics" aria-label="News topics"');
     expect(COMPONENT).toContain("topics.map");
     expect(HOMEPAGE).toContain("<HomepageNewsTopicBar");
-    expect(HOMEPAGE.indexOf("<HomepageNewsTopicBar")).toBeLessThan(
-      HOMEPAGE.indexOf("<HomepageAnnouncement"),
-    );
+    expect(HOMEPAGE.indexOf("<HomepageNewsTopicBar")).toBeLessThan(HOMEPAGE.indexOf("<HomepageAnnouncement"));
   });
 
   it("keeps the staged row out of ordinary public builds", () => {

@@ -58,9 +58,7 @@ describe("donate CTA routing (report njpbs-20260710-a3669c7e / #452)", () => {
     expect(shell).toMatch(
       /class="donate"[\s\S]*?<svg[\s\S]*?class="donate__heart"[\s\S]*?viewBox="0 0 22 18"[\s\S]*?aria-hidden="true"[\s\S]*?<path[\s\S]*?d="M21\.765 5\.812C21\.765 2\.596/,
     );
-    expect(shell).toMatch(
-      /\.donate\s*{[^}]*box-sizing:\s*border-box;[^}]*min-height:\s*var\(--target-comfortable\);/s,
-    );
+    expect(shell).toMatch(/\.donate\s*{[^}]*box-sizing:\s*border-box;[^}]*min-height:\s*var\(--target-comfortable\);/s);
     expect(shell).toMatch(
       /\.donate__heart\s*{[^}]*flex:\s*none;[^}]*width:\s*1rem;[^}]*height:\s*auto;[^}]*color:\s*var\(--color-action\);/s,
     );
@@ -70,9 +68,7 @@ describe("donate CTA routing (report njpbs-20260710-a3669c7e / #452)", () => {
     expect(shell).toMatch(
       /@media \(max-width: 360px\)\s*{[^}]*\.head-inner\s*{[^}]*padding-inline:\s*0\.75rem;[^}]*gap:\s*0\.5rem;/s,
     );
-    expect(shell).toMatch(
-      /@media \(max-width: 360px\)[\s\S]*?\.brand img\s*{[^}]*height:\s*32px;/,
-    );
+    expect(shell).toMatch(/@media \(max-width: 360px\)[\s\S]*?\.brand img\s*{[^}]*height:\s*32px;/);
   });
 
   it("the public homepage hero Donate CTA links directly to PBS", () => {

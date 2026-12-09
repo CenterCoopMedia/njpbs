@@ -6,15 +6,9 @@ import {
   postPublicPath,
   programPublicPath,
 } from "../src/lib/public-content-routes";
-import {
-  AUTHOR_PUBLIC_ROUTE_BASE,
-  authorPublicPath,
-} from "../../packages/content-core/src/author-profiles";
+import { AUTHOR_PUBLIC_ROUTE_BASE, authorPublicPath } from "../../packages/content-core/src/author-profiles";
 import { formatEditorialDate } from "../src/lib/editorial-date-format";
-import {
-  distFileForPage,
-  pageDeclaresNoindex,
-} from "../src/lib/sitemap-noindex";
+import { distFileForPage, pageDeclaresNoindex } from "../src/lib/sitemap-noindex";
 
 describe("the ratified route bases", () => {
   it("are exactly /posts/{slug}/ and /authors/{slug}/", () => {
@@ -80,9 +74,7 @@ describe("keeping noindex pages out of the sitemap", () => {
   const dist = "/build/dist";
 
   it("maps a route to the file that backs it", () => {
-    expect(distFileForPage("https://njpbs.org/posts/a-story/", dist)).toBe(
-      "/build/dist/posts/a-story/index.html",
-    );
+    expect(distFileForPage("https://njpbs.org/posts/a-story/", dist)).toBe("/build/dist/posts/a-story/index.html");
   });
 
   it("never resolves outside dist, whatever the route says", () => {
@@ -90,9 +82,7 @@ describe("keeping noindex pages out of the sitemap", () => {
     // traversal attempt lands on an ordinary in-dist path rather than escaping.
     // The relative-path guard stays as the second line of defence for any input
     // shape that does not normalize.
-    expect(distFileForPage("https://njpbs.org/../../etc/", dist)).toBe(
-      "/build/dist/etc/index.html",
-    );
+    expect(distFileForPage("https://njpbs.org/../../etc/", dist)).toBe("/build/dist/etc/index.html");
     expect(distFileForPage("not a url", dist)).toBeNull();
     // A non-directory route is not a page this build emits as an index file.
     expect(distFileForPage("https://njpbs.org/posts/a-story", dist)).toBeNull();
@@ -110,15 +100,12 @@ describe("keeping noindex pages out of the sitemap", () => {
 
   it("drops a page that declares robots noindex", () => {
     const read = () => '<meta name="robots" content="noindex, nofollow" />';
-    expect(pageDeclaresNoindex("https://njpbs.org/posts/old-slug/", dist, read)).toBe(
-      true,
-    );
+    expect(pageDeclaresNoindex("https://njpbs.org/posts/old-slug/", dist, read)).toBe(true);
   });
 
   it("keeps a canonical donate page and drops a noindex donate alias", () => {
     const page = "https://njpbs.org/donate/";
-    const canonical = () =>
-      '<link rel="canonical" href="https://njpbs.org/donate/" />';
+    const canonical = () => '<link rel="canonical" href="https://njpbs.org/donate/" />';
     const alias = () =>
       '<link rel="canonical" href="https://njpbs.org/give/" /><meta name="robots" content="noindex, nofollow" />';
 
@@ -127,7 +114,7 @@ describe("keeping noindex pages out of the sitemap", () => {
   });
 
   it("keeps an ordinary indexed page", () => {
-    const read = () => "<link rel=\"canonical\" href=\"https://njpbs.org/posts/a/\" />";
+    const read = () => '<link rel="canonical" href="https://njpbs.org/posts/a/" />';
     expect(pageDeclaresNoindex("https://njpbs.org/posts/a/", dist, read)).toBe(false);
   });
 

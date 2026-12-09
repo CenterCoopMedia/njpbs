@@ -15,8 +15,7 @@ import { describe, expect, it } from "vitest";
 // cwd-independent (matching schedule-print.test.ts, the sibling source test).
 // The URL must be built where it is used, inside the describe callback: under the
 // happy-dom test env a module-top-level import.meta.url is not yet a file: URL.
-const readSource = (relativePath: string) =>
-  readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const readSource = (relativePath: string) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
 
 // Each hook must exist at BOTH ends in the file: its markup definition and the
 // script's query for it. The markup patterns use a negative lookbehind/lookahead
@@ -54,13 +53,10 @@ const hooks: ReadonlyArray<{ name: string; markup: RegExp; query: string }> = [
 describe("schedule island stays wired to the markup it degrades (issue #189)", () => {
   const subpage = readSource("../src/components/PublicSubpage.astro");
 
-  it.each(hooks)(
-    "keeps the $name hook defined in markup and queried by the script",
-    ({ markup, query }) => {
-      expect(subpage).toMatch(markup);
-      expect(subpage).toContain(query);
-    },
-  );
+  it.each(hooks)("keeps the $name hook defined in markup and queried by the script", ({ markup, query }) => {
+    expect(subpage).toMatch(markup);
+    expect(subpage).toContain(query);
+  });
 
   it("keeps the guard that no-ops safely when a hook is missing", () => {
     // The script must not run the degradation logic against a partly-missing set
@@ -71,9 +67,7 @@ describe("schedule island stays wired to the markup it degrades (issue #189)", (
   });
 
   it("observes listing attributes as well as inserted nodes", () => {
-    const observerOptions = subpage.match(
-      /observer\.observe\(mount,\s*(\{[^}]*\})\);/,
-    )?.[1];
+    const observerOptions = subpage.match(/observer\.observe\(mount,\s*(\{[^}]*\})\);/)?.[1];
 
     expect(observerOptions).toContain("childList: true");
     expect(observerOptions).toContain("subtree: true");

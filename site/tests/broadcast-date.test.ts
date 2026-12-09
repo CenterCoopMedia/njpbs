@@ -28,15 +28,7 @@ describe("isBroadcastDate", () => {
   });
 
   it("rejects shapes that look close enough to slip through", () => {
-    for (const value of [
-      "2026-7-10",
-      "07-10-2026",
-      "2026/07/10",
-      "2026-07-10T00:00:00Z",
-      "2026-07-10 ",
-      "today",
-      "",
-    ]) {
+    for (const value of ["2026-7-10", "07-10-2026", "2026/07/10", "2026-07-10T00:00:00Z", "2026-07-10 ", "today", ""]) {
       expect(isBroadcastDate(value)).toBe(false);
     }
   });
@@ -44,14 +36,7 @@ describe("isBroadcastDate", () => {
   it("rejects a day that never happened even though the shape is right", () => {
     // Date.UTC rolls Sep 31 into Oct 1 rather than refusing it, so shape alone
     // would accept every one of these.
-    for (const value of [
-      "2026-09-31",
-      "2026-04-31",
-      "2026-13-01",
-      "2026-00-10",
-      "2026-07-32",
-      "2026-07-00",
-    ]) {
+    for (const value of ["2026-09-31", "2026-04-31", "2026-13-01", "2026-00-10", "2026-07-32", "2026-07-00"]) {
       expect(isBroadcastDate(value)).toBe(false);
     }
   });
@@ -68,8 +53,6 @@ describe("assertBroadcastDate", () => {
   it("names the offending value, so a failed build says which day broke it", () => {
     // The bake path runs over many days; an error without the value would send
     // someone hunting through the whole feed.
-    expect(() => assertBroadcastDate("20260710")).toThrow(
-      /Invalid broadcast date: 20260710/,
-    );
+    expect(() => assertBroadcastDate("20260710")).toThrow(/Invalid broadcast date: 20260710/);
   });
 });

@@ -66,9 +66,7 @@ beforeEach(() => {
   delete (window as TestWindow).njpbsLoadWisepops;
   delete (window as TestWindow).njpbsStopWisepops;
   delete (window as TestWindow).$mcSite;
-  delete (window as unknown as Record<string, unknown>)[
-    "ga-disable-G-TEST123456"
-  ];
+  delete (window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"];
 });
 
 describe("analytics consent", () => {
@@ -87,12 +85,10 @@ describe("analytics consent", () => {
     expect(readAnalyticsConsent(`njpbs-consent=${denied}`)).toBe("denied");
     expect(readAnalyticsConsent("njpbs-consent=v2%3Aanalytics%3Dgranted")).toBeNull();
     expect(readAnalyticsConsent("njpbs-consent=v2:analytics=granted,mailchimp=granted,ads=denied")).toBeNull();
-    expect(readAnalyticsConsent("njpbs-consent=v3:analytics=granted,mailchimp=granted,activecampaign=granted,ads=denied")).toBeNull();
     expect(
-      readAnalyticsConsent(
-        `njpbs-consent=${granted}; njpbs-consent=${denied}`,
-      ),
+      readAnalyticsConsent("njpbs-consent=v3:analytics=granted,mailchimp=granted,activecampaign=granted,ads=denied"),
     ).toBeNull();
+    expect(readAnalyticsConsent(`njpbs-consent=${granted}; njpbs-consent=${denied}`)).toBeNull();
   });
 
   it("keeps automatic tools off when the browser blocks access to cookies", () => {
@@ -134,17 +130,11 @@ describe("analytics consent", () => {
 
     expect(root.hidden).toBe(true);
     expect(readAnalyticsConsent(document.cookie)).toBe("granted");
-    expect(googleTag?.src).toBe(
-      "https://www.googletagmanager.com/gtag/js?id=G-TEST123456",
-    );
+    expect(googleTag?.src).toBe("https://www.googletagmanager.com/gtag/js?id=G-TEST123456");
     expect(loadMailchimp).toHaveBeenCalledOnce();
     expect(loadWisepops).toHaveBeenCalledOnce();
     expect(document.cookie).not.toMatch(/mc_user_optin=(false|true)/);
-    expect((window as TestWindow).dataLayer?.map((entry) => entry[0])).toEqual([
-      "consent",
-      "js",
-      "config",
-    ]);
+    expect((window as TestWindow).dataLayer?.map((entry) => entry[0])).toEqual(["consent", "js", "config"]);
   });
 
   it("honors GPC, stores denial, and never loads Google", () => {
@@ -177,16 +167,11 @@ describe("analytics consent", () => {
     expect(document.cookie).not.toContain("_ga=");
     expect(document.cookie).not.toContain("_ga_TEST=");
     expect(document.querySelector("script[data-njpbs-google-tag]")).toBeNull();
-    expect(
-      (window as unknown as Record<string, unknown>)[
-        "ga-disable-G-TEST123456"
-      ],
-    ).toBe(true);
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
   });
 
   it("keeps stored denial enforced and removes stale GA cookies", () => {
-    document.cookie =
-      `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
+    document.cookie = `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
     document.cookie = "_ga=GA1.1.123.456; Path=/";
 
     const root = banner();
@@ -194,11 +179,7 @@ describe("analytics consent", () => {
 
     expect(root.hidden).toBe(true);
     expect(document.cookie).not.toContain("_ga=");
-    expect(
-      (window as unknown as Record<string, unknown>)[
-        "ga-disable-G-TEST123456"
-      ],
-    ).toBe(true);
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
   });
 
   it("disables Google transport when consent is revoked after a grant", () => {
@@ -216,25 +197,13 @@ describe("analytics consent", () => {
     initAnalyticsConsent(root);
 
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
-    expect(
-      (window as unknown as Record<string, unknown>)[
-        "ga-disable-G-TEST123456"
-      ],
-    ).toBe(false);
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(false);
 
     document.querySelector<HTMLButtonElement>("[data-consent-open]")!.click();
     root.querySelector<HTMLButtonElement>("[data-consent-deny]")!.click();
 
-    expect(
-      (window as unknown as Record<string, unknown>)[
-        "ga-disable-G-TEST123456"
-      ],
-    ).toBe(true);
-    expect(createMailchimpCookie).toHaveBeenCalledWith(
-      "mc_user_optin",
-      false,
-      365,
-    );
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
+    expect(createMailchimpCookie).toHaveBeenCalledWith("mc_user_optin", false, 365);
     expect(stopWisepops).toHaveBeenCalled();
   });
 
@@ -248,7 +217,9 @@ describe("analytics consent", () => {
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
     recordSiteSearch("local news", 0);
     expect(Array.from((window as TestWindow).dataLayer!.at(-1)!)).toEqual([
-      "event", "search", { search_term: "local news", results_count: 0 },
+      "event",
+      "search",
+      { search_term: "local news", results_count: 0 },
     ]);
 
     setGpc(true);
@@ -260,10 +231,13 @@ describe("analytics consent", () => {
     const root = banner();
     vi.spyOn(document.head, "append").mockImplementation(() => undefined);
     initAnalyticsConsent(root);
-    document.body.insertAdjacentHTML("beforeend", `
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `
       <header><a href="${donateUrl}"><span>Donate</span></a></header>
       <main><a href="/give/">Learn about giving</a></main>
-    `);
+    `,
+    );
     const donateLink = document.querySelector<HTMLAnchorElement>("header a")!;
     document.addEventListener("click", recordDonateClick);
 
@@ -273,9 +247,7 @@ describe("analytics consent", () => {
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
     document.querySelector<HTMLAnchorElement>("main a")!.click();
     donateLink.querySelector("span")!.click();
-    const events = (window as TestWindow).dataLayer!
-      .slice(3)
-      .map((entry) => Array.from(entry));
+    const events = (window as TestWindow).dataLayer!.slice(3).map((entry) => Array.from(entry));
     expect(events).toEqual([
       ["event", "donate_cta_click", { placement: "header", currency: "USD" }],
       ["event", "donate_form_redirect", { placement: "header", currency: "USD" }],
@@ -287,29 +259,21 @@ describe("analytics consent", () => {
     document.removeEventListener("click", recordDonateClick);
   });
 
-  it.each(["focus", "pageshow"])(
-    "rechecks shared denial on %s",
-    (eventName) => {
-      const root = banner();
-      vi.spyOn(document.head, "append").mockImplementation(() => undefined);
-      initAnalyticsConsent(root);
-      root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
+  it.each(["focus", "pageshow"])("rechecks shared denial on %s", (eventName) => {
+    const root = banner();
+    vi.spyOn(document.head, "append").mockImplementation(() => undefined);
+    initAnalyticsConsent(root);
+    root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
 
-      document.cookie =
-        `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
-      window.dispatchEvent(new Event(eventName));
+    document.cookie = `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
+    window.dispatchEvent(new Event(eventName));
 
-      expect(
-        (window as unknown as Record<string, unknown>)[
-          "ga-disable-G-TEST123456"
-        ],
-      ).toBe(true);
-      expect((window as TestWindow).dataLayer?.at(-1)?.[0]).toBe("consent");
-      expect((window as TestWindow).dataLayer?.at(-1)?.[2]).toMatchObject({
-        analytics_storage: "denied",
-      });
-    },
-  );
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
+    expect((window as TestWindow).dataLayer?.at(-1)?.[0]).toBe("consent");
+    expect((window as TestWindow).dataLayer?.at(-1)?.[2]).toMatchObject({
+      analytics_storage: "denied",
+    });
+  });
 
   it("stops transport and restores the consent prompt when the cookie disappears", () => {
     const root = banner();
@@ -322,8 +286,7 @@ describe("analytics consent", () => {
 
     expect(readAnalyticsConsent(document.cookie)).toBeNull();
     expect(root.hidden).toBe(false);
-    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"])
-      .toBe(true);
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
   });
 
   it("applies denial broadcasts from another page", () => {
@@ -334,10 +297,7 @@ describe("analytics consent", () => {
         expect(name).toBe("njpbs-analytics-consent");
       }
 
-      addEventListener(
-        type: string,
-        listener: (event: MessageEvent) => void,
-      ): void {
+      addEventListener(type: string, listener: (event: MessageEvent) => void): void {
         if (type === "message") receiveMessage = listener;
       }
 
@@ -350,15 +310,10 @@ describe("analytics consent", () => {
     initAnalyticsConsent(root);
     root.querySelector<HTMLButtonElement>("[data-consent-grant]")!.click();
 
-    document.cookie =
-      `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
+    document.cookie = `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
     receiveMessage?.(new MessageEvent("message", { data: "denied" }));
 
-    expect(
-      (window as unknown as Record<string, unknown>)[
-        "ga-disable-G-TEST123456"
-      ],
-    ).toBe(true);
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
     expect(root.hidden).toBe(true);
 
     document.querySelector<HTMLButtonElement>("[data-consent-open]")!.click();
@@ -387,7 +342,9 @@ describe("analytics consent", () => {
       close = vi.fn();
       addEventListener(): void {}
       postMessage(): void {}
-      constructor() { channels.push(this); }
+      constructor() {
+        channels.push(this);
+      }
     }
     vi.stubGlobal("BroadcastChannel", TestBroadcastChannel);
     initAnalyticsConsent(banner());
@@ -411,16 +368,11 @@ describe("analytics consent", () => {
     expect(readAnalyticsConsent(document.cookie)).toBe("denied");
     expect(root.hidden).toBe(false);
     expect(root.querySelector<HTMLElement>("[data-consent-gpc]")!.hidden).toBe(false);
-    expect(
-      (window as unknown as Record<string, unknown>)[
-        "ga-disable-G-TEST123456"
-      ],
-    ).toBe(true);
+    expect((window as unknown as Record<string, unknown>)["ga-disable-G-TEST123456"]).toBe(true);
   });
 
   it("restores Mailchimp opt-in when a visitor grants after a denial", () => {
-    document.cookie =
-      `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
+    document.cookie = `njpbs-consent=${encodeURIComponent(ANALYTICS_CONSENT_DENIED)}; Path=/`;
     const enableMailchimp = vi.fn(() => {
       document.cookie = "mc_user_optin=true; Path=/";
     });

@@ -17,21 +17,25 @@ describe("the September 8 related-story source receipts", () => {
     // Reproduce from the prior catalog, not the candidate under test: otherwise
     // an accidentally changed candidate id would be accepted as an existing pin.
     const prepared = prepareRelatedStories(inputs, receipts.previousCatalog);
-    const enriched = prepared.snapshot.items.map(story => {
-      const image = images.images.find(image => image.id === story.id);
+    const enriched = prepared.snapshot.items.map((story) => {
+      const image = images.images.find((image) => image.id === story.id);
       if (!image) return story;
       expect(image.articleUrl).toBe(story.href);
       expect(image.thumbnail.url).toBe(image.mediaUrl);
       expect(spotlightCopyImageUrl(image.mediaUrl)).toBe(image.mediaUrl);
-      expect(new URL(image.mediaUrl).pathname.split("/").at(-2))
-        .toBe(createHash("sha256").update(image.sourceUrl).digest("hex"));
+      expect(new URL(image.mediaUrl).pathname.split("/").at(-2)).toBe(
+        createHash("sha256").update(image.sourceUrl).digest("hex"),
+      );
       expect(new URL(image.mediaUrl).pathname.split("/").at(-1)).toBe(`${image.sha256}.jpg`);
       return { ...story, thumbnail: image.thumbnail };
     });
-    expect(new Set(images.images.map(image => image.id)).size).toBe(images.images.length);
-    expect(images.images.every(image => prepared.snapshot.items.some(story => story.id === image.id))).toBe(true);
-    expect({ ...prepared.snapshot, items: enriched,
-      provenance: `${prepared.snapshot.provenance} ${images.provenance}` }).toEqual(RELATED_STORY_INDEX);
+    expect(new Set(images.images.map((image) => image.id)).size).toBe(images.images.length);
+    expect(images.images.every((image) => prepared.snapshot.items.some((story) => story.id === image.id))).toBe(true);
+    expect({
+      ...prepared.snapshot,
+      items: enriched,
+      provenance: `${prepared.snapshot.provenance} ${images.provenance}`,
+    }).toEqual(RELATED_STORY_INDEX);
     expect(prepared.report).toEqual(receipts.report);
   });
 });

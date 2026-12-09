@@ -13,17 +13,39 @@ import { projectCmsPost } from "../src/lib/cms-posts-loader";
 const now = new Date("2026-09-10T12:00:00.000Z");
 const caption = "Residents gather at the station. Photo: NJ PBS";
 const post = {
-  type: "post", title: "At the station", status: "draft", version: 1,
-  slug: "at-the-station", previousSlugs: [], locale: "en", tags: [], blocks: [],
-  publishAt: now.toISOString(), firstPublishedAt: now.toISOString(), heroImage: "photo", heroImageAlt: "Residents on the platform",
+  type: "post",
+  title: "At the station",
+  status: "draft",
+  version: 1,
+  slug: "at-the-station",
+  previousSlugs: [],
+  locale: "en",
+  tags: [],
+  blocks: [],
+  publishAt: now.toISOString(),
+  firstPublishedAt: now.toISOString(),
+  heroImage: "photo",
+  heroImageAlt: "Residents on the platform",
   heroImageCaption: caption,
 };
-const assets = new Map([["photo", {
-  url: "https://media.njpbs.org/cms-media/newsroom/photo/hash.jpg", mimeType: "image/jpeg", width: 1600, height: 900,
-}]]);
-const publish = (document = post) => publishing.createPublishedSnapshot({
-  collection: "cmsPosts", document, publishedAt: now.toISOString(), publishedBy: "editor",
-});
+const assets = new Map([
+  [
+    "photo",
+    {
+      url: "https://media.njpbs.org/cms-media/newsroom/photo/hash.jpg",
+      mimeType: "image/jpeg",
+      width: 1600,
+      height: 900,
+    },
+  ],
+]);
+const publish = (document = post) =>
+  publishing.createPublishedSnapshot({
+    collection: "cmsPosts",
+    document,
+    publishedAt: now.toISOString(),
+    publishedBy: "editor",
+  });
 
 describe("Post lead image captions", () => {
   it("accepts optional plain text at the save boundary and rejects malformed captions", () => {
@@ -36,16 +58,25 @@ describe("Post lead image captions", () => {
     for (const value of [null, 42, {}, [caption]]) {
       const document = { ...post, heroImageCaption: value };
       expect(metadata.validateKnownMetadata(document)).toMatch(/heroImageCaption must be a string/);
-      expect(contract.validateContentFieldValues("cmsPosts", "post", document)).toMatch(/heroImageCaption must be a string/);
+      expect(contract.validateContentFieldValues("cmsPosts", "post", document)).toMatch(
+        /heroImageCaption must be a string/,
+      );
     }
   });
 
   it("freezes the caption and keeps later draft edits out of the public projection", () => {
     const published = publish();
     expect(published.metadata).toHaveProperty("heroImageCaption", caption);
-    const projected = projectCmsPost({
-      id: "post-one", ...post, status: "published", heroImageCaption: "Unpublished replacement credit", published,
-    }, { now, assets });
+    const projected = projectCmsPost(
+      {
+        id: "post-one",
+        ...post,
+        status: "published",
+        heroImageCaption: "Unpublished replacement credit",
+        published,
+      },
+      { now, assets },
+    );
     expect(projected?.heroImageCaption).toBe(caption);
     expect(projected?.heroImageAlt).toBe(post.heroImageAlt);
   });
@@ -59,9 +90,14 @@ describe("Post lead image captions", () => {
     const published = publish();
     const frozenMetadata = published.metadata as Record<string, unknown>;
     delete frozenMetadata.heroImageCaption;
-    expect(projectCmsPost({ id: "post-one", status: "published", publishAt: now.toISOString(), published }, { now, assets })?.heroImageCaption).toBe("");
+    expect(
+      projectCmsPost({ id: "post-one", status: "published", publishAt: now.toISOString(), published }, { now, assets })
+        ?.heroImageCaption,
+    ).toBe("");
     frozenMetadata.heroImageCaption = 42;
-    expect(() => projectCmsPost({ id: "post-one", status: "published", publishAt: now.toISOString(), published }, { now, assets })).toThrow(/heroImageCaption/);
+    expect(() =>
+      projectCmsPost({ id: "post-one", status: "published", publishAt: now.toISOString(), published }, { now, assets }),
+    ).toThrow(/heroImageCaption/);
   });
 
   it("keeps captions with content templates and clears them from layout-only templates", () => {
@@ -71,13 +107,28 @@ describe("Post lead image captions", () => {
   });
 });
 
-
 it("uses current library credit without changing an old Post caption or showing credit on Pages", () => {
-  const image = { ...assets.get("photo")!, altText: "Suggested library alt", description: "Library description", storageKey: "Private key" };
+  const image = {
+    ...assets.get("photo")!,
+    altText: "Suggested library alt",
+    description: "Library description",
+    storageKey: "Private key",
+  };
   const published = publish();
-  const document = { id: "old-post", status: "published", publishAt: now.toISOString(), published, heroImageCaption: "Private draft caption" };
-  const block: any = { id: "image", type: "image", visible: true, order: 0,
-    data: { assetId: "photo", alt: "", altDecorative: true, caption: "" } };
+  const document = {
+    id: "old-post",
+    status: "published",
+    publishAt: now.toISOString(),
+    published,
+    heroImageCaption: "Private draft caption",
+  };
+  const block: any = {
+    id: "image",
+    type: "image",
+    visible: true,
+    order: 0,
+    data: { assetId: "photo", alt: "", altDecorative: true, caption: "" },
+  };
   for (const credit of [undefined, "Current <credit> & photographer", "", null]) {
     const projection = mediaContract.mediaProjection({ ...image, credit });
     expect(projection).not.toHaveProperty("description");

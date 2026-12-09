@@ -7,8 +7,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { givingTransitionNotice, passportLookupUrl, transitionNoticeSlugs } from "../src/data/launch-fallback";
 
-const read = (rel: string) =>
-  readFileSync(new URL(rel, import.meta.url), "utf8");
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
 // Collapse runs of whitespace so assertions survive markdown line wrapping and
 // Astro template indentation.
@@ -26,12 +25,7 @@ const SUBPAGE = read("../src/components/PublicSubpage.astro");
 
 describe("transition callout on the giving-family pages (#284)", () => {
   it("is wired to /give/, /support/, /passport/, and /donate/", () => {
-    expect([...transitionNoticeSlugs].sort()).toEqual([
-      "donate",
-      "give",
-      "passport",
-      "support",
-    ]);
+    expect([...transitionNoticeSlugs].sort()).toEqual(["donate", "give", "passport", "support"]);
   });
 
   it("repeats the FAQ wording verbatim, so it introduces no new claim", () => {
@@ -65,23 +59,17 @@ describe("transition callout on the giving-family pages (#284)", () => {
 describe("captions-help notes on live and closed-captioning (#290)", () => {
   it("adds a 'Watching with captions' section to the live page", () => {
     expect(SUBPAGE).toContain("Watching with captions");
-    expect(collapse(SUBPAGE)).toContain(
-      "use the CC, or closed-caption, control in the PBS player toolbar",
-    );
+    expect(collapse(SUBPAGE)).toContain("use the CC, or closed-caption, control in the PBS player toolbar");
   });
 
   it("leads closed-captioning with how to turn captions on, cross-linking live and accessibility", () => {
-    expect(collapse(CLOSED_CAPTIONING)).toContain(
-      "Captions are available on NJ PBS programming",
-    );
+    expect(collapse(CLOSED_CAPTIONING)).toContain("Captions are available on NJ PBS programming");
     expect(CLOSED_CAPTIONING).toContain("(live.md)");
     expect(CLOSED_CAPTIONING).toContain("(accessibility.md)");
   });
 
   it("keeps the FCC certification and complaint sections intact", () => {
-    expect(CLOSED_CAPTIONING).toContain(
-      "## Closed-captioning quality certification",
-    );
+    expect(CLOSED_CAPTIONING).toContain("## Closed-captioning quality certification");
     expect(CLOSED_CAPTIONING).toContain("## Written complaints");
     expect(CLOSED_CAPTIONING).toContain("fcc.gov/accessibilitycomplaints");
   });
@@ -90,14 +78,10 @@ describe("captions-help notes on live and closed-captioning (#290)", () => {
 describe("press and media contact line (#288)", () => {
   it("adds a labeled press line to the contact page", () => {
     expect(collapse(CONTACT)).toContain("For press and media inquiries, contact");
-    expect(CONTACT).toContain(
-      "[njpbs@montclair.edu](mailto:njpbs@montclair.edu?subject=Press%20inquiry)",
-    );
+    expect(CONTACT).toContain("[njpbs@montclair.edu](mailto:njpbs@montclair.edu?subject=Press%20inquiry)");
   });
 
   it("adds a matching press line to the about page's how-to-reach-us block", () => {
-    expect(SUBPAGE).toContain(
-      "For press and media inquiries, email njpbs@montclair.edu.",
-    );
+    expect(SUBPAGE).toContain("For press and media inquiries, email njpbs@montclair.edu.");
   });
 });

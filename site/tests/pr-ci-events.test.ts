@@ -1,24 +1,13 @@
 // @vitest-environment node
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
 
-const ci = parse(
-  readFileSync(
-    new URL("../../.github/workflows/ci.yml", import.meta.url),
-    "utf8",
-  ),
-);
+const ci = parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8"));
 
 // Replay GitHub's event admission contract from the actual workflow.
 // https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
@@ -50,9 +39,8 @@ function expression(source: string | boolean, github: object, context: object = 
 }
 
 function group(github: object, workflow = ci) {
-  return workflow.concurrency.group.replace(
-    /\$\{\{(.*?)\}\}/g,
-    (_: string, source: string) => expression(source, github),
+  return workflow.concurrency.group.replace(/\$\{\{(.*?)\}\}/g, (_: string, source: string) =>
+    expression(source, github),
   );
 }
 
@@ -86,12 +74,7 @@ describe("Merge queue events at the Actions workflow boundary", () => {
   const workflows = [
     ci,
     ...["admin-ci", "firebase-ci"].map((name) =>
-      parse(
-        readFileSync(
-          new URL(`../../.github/workflows/${name}.yml`, import.meta.url),
-          "utf8",
-        ),
-      ),
+      parse(readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), "utf8")),
     ),
   ];
   const queue = (entry = "2743") => ({
@@ -109,9 +92,7 @@ describe("Merge queue events at the Actions workflow boundary", () => {
     expect(ci.on.pull_request).not.toHaveProperty("paths");
     expect(ci.on.pull_request).not.toHaveProperty("paths-ignore");
     for (const [index, consumer] of ["admin", "firebase"].entries()) {
-      expect(ci.jobs[consumer].uses).toBe(
-        `./.github/workflows/${consumer}-ci.yml`,
-      );
+      expect(ci.jobs[consumer].uses).toBe(`./.github/workflows/${consumer}-ci.yml`);
       expect(Object.keys(workflows[index + 1].on)).toEqual(["workflow_call"]);
     }
   });
@@ -127,9 +108,7 @@ describe("Merge queue events at the Actions workflow boundary", () => {
         ref: "refs/heads/main",
       },
     ];
-    const groups = workflows.flatMap((workflow) =>
-      contexts.map((github) => group(github, workflow)),
-    );
+    const groups = workflows.flatMap((workflow) => contexts.map((github) => group(github, workflow)));
     expect(new Set(groups).size).toBe(groups.length);
     for (const workflow of workflows) {
       expect(group(queue(), workflow)).toContain(queue().ref);
@@ -148,8 +127,7 @@ describe("Merge queue events at the Actions workflow boundary", () => {
   it("requires a successful Code health job on a pull request and in the merge queue", () => {
     const health = ci.jobs["code-health"];
     const aggregate = ci.jobs.ci;
-    const step = aggregate.steps.find((item: { env?: object }) =>
-      Object.hasOwn(item.env ?? {}, "CODE_HEALTH_RESULT"));
+    const step = aggregate.steps.find((item: { env?: object }) => Object.hasOwn(item.env ?? {}, "CODE_HEALTH_RESULT"));
     const policy = { result: "success", outputs: { docs_only: "false" } };
     expect(health.uses).toBe("./.github/workflows/code-health.yml");
     expect(aggregate.needs).toContain("code-health");
@@ -160,8 +138,11 @@ describe("Merge queue events at the Actions workflow boundary", () => {
       for (const status of ["success", "failure", "skipped", "cancelled", ""]) {
         const needs = { policy, "code-health": { result: status } };
         const result = spawnSync("bash", ["-e", "-c", step.run], {
-          env: { ...process.env, CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }),
-            DOCS_ONLY: expression(step.env.DOCS_ONLY, github, { needs }) },
+          env: {
+            ...process.env,
+            CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }),
+            DOCS_ONLY: expression(step.env.DOCS_ONLY, github, { needs }),
+          },
         });
         expect(result.status).toBe(status === "success" ? 0 : 1);
       }
@@ -171,8 +152,11 @@ describe("Merge queue events at the Actions workflow boundary", () => {
       for (const status of ["success", "failure", "skipped", "cancelled", ""]) {
         const needs = { policy: docsOnly, "code-health": { result: status } };
         const result = spawnSync("bash", ["-e", "-c", step.run], {
-          env: { ...process.env, CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }),
-            DOCS_ONLY: expression(step.env.DOCS_ONLY, github, { needs }) },
+          env: {
+            ...process.env,
+            CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }),
+            DOCS_ONLY: expression(step.env.DOCS_ONLY, github, { needs }),
+          },
         });
         expect(result.status).toBe(["success", "skipped"].includes(status) ? 0 : 1);
       }
@@ -185,12 +169,16 @@ describe("Merge queue events at the Actions workflow boundary", () => {
 
   it("selects the consumers of the queue's own exact diff and every consumer without a classification", () => {
     for (const consumer of ["docs", "site", "admin", "firebase"]) {
-      expect(expression(ci.jobs.policy.outputs[consumer], queue(), {
-        steps: { changes: { outputs: { [consumer]: "false" } }, defaults: { outputs: { [consumer]: "true" } } },
-      })).toBe("false");
-      expect(expression(ci.jobs.policy.outputs[consumer], queue(), {
-        steps: { changes: { outputs: {} }, defaults: { outputs: { [consumer]: "true" } } },
-      })).toBe("true");
+      expect(
+        expression(ci.jobs.policy.outputs[consumer], queue(), {
+          steps: { changes: { outputs: { [consumer]: "false" } }, defaults: { outputs: { [consumer]: "true" } } },
+        }),
+      ).toBe("false");
+      expect(
+        expression(ci.jobs.policy.outputs[consumer], queue(), {
+          steps: { changes: { outputs: {} }, defaults: { outputs: { [consumer]: "true" } } },
+        }),
+      ).toBe("true");
     }
     const outputs = Object.fromEntries(
       ["docs", "site", "admin", "firebase"].map((consumer) => {
@@ -220,50 +208,35 @@ describe("Merge queue events at the Actions workflow boundary", () => {
   });
 
   it("pins classifier and aggregate code to the queue event base and tests the queue head", () => {
-    const classifier = ci.jobs.policy.steps.find(
-      (step: { id?: string }) => step.id === "changes",
-    );
+    const classifier = ci.jobs.policy.steps.find((step: { id?: string }) => step.id === "changes");
     expect(expression(classifier.env.BASE_SHA, queue())).toBe("queue-base-sha");
-    expect(expression(classifier.env.TRUSTED_SHA, queue())).toBe(
-      "queue-base-sha",
-    );
+    expect(expression(classifier.env.TRUSTED_SHA, queue())).toBe("queue-base-sha");
     expect(expression(classifier.env.HEAD_REF, queue())).toBe("queue-head-sha");
-    expect(expression(ci.jobs.ci.steps[0].with.ref, queue())).toBe(
-      "queue-base-sha",
-    );
+    expect(expression(ci.jobs.ci.steps[0].with.ref, queue())).toBe("queue-base-sha");
   });
 });
 
 describe("CI on main, manual runs and updated PR bases", () => {
-  it.each(["push", "workflow_dispatch"])(
-    "retains code admission and the ci name for %s",
-    (eventName) => {
-      const github = eventContext("");
-      github.event_name = eventName;
-      github.ref = "refs/heads/main";
-      expect(ci.jobs.policy.if).toBeUndefined();
-      expect(Boolean(expression(ci.jobs.ci.if, github))).toBe(true);
-      expect(ci.jobs.ci.name).toBe("ci");
-      expect(group(github)).toBe(eventName === "workflow_dispatch" ? "ci-run-2743" : "ci-refs/heads/main");
-    },
-  );
+  it.each(["push", "workflow_dispatch"])("retains code admission and the ci name for %s", (eventName) => {
+    const github = eventContext("");
+    github.event_name = eventName;
+    github.ref = "refs/heads/main";
+    expect(ci.jobs.policy.if).toBeUndefined();
+    expect(Boolean(expression(ci.jobs.ci.if, github))).toBe(true);
+    expect(ci.jobs.ci.name).toBe("ci");
+    expect(group(github)).toBe(eventName === "workflow_dispatch" ? "ci-run-2743" : "ci-refs/heads/main");
+  });
 
   it("classifies against the new base after an updated PR head triggers CI", () => {
     const directory = mkdtempSync(join(tmpdir(), "njpbs-ci-base-change-"));
-    const git = (...args: string[]) =>
-      execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
     try {
       git("init", "-q");
       git("config", "user.name", "Fixture Author");
       git("config", "user.email", "fixture-author@example.org");
       mkdirSync(join(directory, ".github/scripts"), { recursive: true });
       const script = join(directory, ".github/scripts/ci-classifier.mjs");
-      writeFileSync(
-        script,
-        readFileSync(
-          new URL("../../.github/scripts/ci-classifier.mjs", import.meta.url),
-        ),
-      );
+      writeFileSync(script, readFileSync(new URL("../../.github/scripts/ci-classifier.mjs", import.meta.url)));
       git("add", ".");
       git("commit", "-qm", "Old base");
       mkdirSync(join(directory, "admin"));
@@ -284,19 +257,11 @@ describe("CI on main, manual runs and updated PR bases", () => {
       github.sha = git("rev-parse", "HEAD");
       expect(ci.on.pull_request.types).toContain(github.event.action);
       // The checkout cannot replace the trusted classifier read from the new base.
-      writeFileSync(
-        script,
-        'throw new Error("Untrusted checkout classifier executed");\n',
-      );
-      const step = ci.jobs.policy.steps.find(
-        (item: { id?: string }) => item.id === "changes",
-      );
+      writeFileSync(script, 'throw new Error("Untrusted checkout classifier executed");\n');
+      const step = ci.jobs.policy.steps.find((item: { id?: string }) => item.id === "changes");
       const outputPath = join(directory, "output.txt");
       const env = Object.fromEntries(
-        Object.entries(step.env).map(([key, value]) => [
-          key,
-          expression(String(value), github),
-        ]),
+        Object.entries(step.env).map(([key, value]) => [key, expression(String(value), github)]),
       );
       expect(env.BASE_SHA).toBe(newBase);
       expect(env.TRUSTED_SHA).toBe(newBase);
@@ -337,24 +302,39 @@ describe("CI on main, manual runs and updated PR bases", () => {
   });
 });
 
-
 describe("Main cancellation and identical-tree admission", () => {
   const main = { ...eventContext(""), event_name: "push", ref: "refs/heads/main" };
-  const needsFor = (reused: string) => ({ policy: { result: "success", outputs: {
-    reused, classifier_result: "success", docs: "true", site: "true", admin: "true", firebase: "true",
-  } } });
+  const needsFor = (reused: string) => ({
+    policy: {
+      result: "success",
+      outputs: {
+        reused,
+        classifier_result: "success",
+        docs: "true",
+        site: "true",
+        admin: "true",
+        firebase: "true",
+      },
+    },
+  });
 
   it("finishes active main proof and cancels superseded PR and queue runs", () => {
     for (const name of ["ci", "admin-ci", "firebase-ci"]) {
       const workflow = parse(readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), "utf8"));
       expect(expression(workflow.concurrency["cancel-in-progress"], main)).toBe(false);
       expect(expression(workflow.concurrency["cancel-in-progress"], eventContext("synchronize"))).toBe(true);
-      expect(expression(workflow.concurrency["cancel-in-progress"], {
-        event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/main/a",
-      })).toBe(true);
-      expect(expression(workflow.concurrency["cancel-in-progress"], {
-        ...main, event_name: "workflow_dispatch",
-      })).toBe(true);
+      expect(
+        expression(workflow.concurrency["cancel-in-progress"], {
+          event_name: "merge_group",
+          ref: "refs/heads/gh-readonly-queue/main/a",
+        }),
+      ).toBe(true);
+      expect(
+        expression(workflow.concurrency["cancel-in-progress"], {
+          ...main,
+          event_name: "workflow_dispatch",
+        }),
+      ).toBe(true);
       expect(workflow.concurrency.queue).toBeUndefined();
     }
   });
@@ -367,7 +347,9 @@ describe("Main cancellation and identical-tree admission", () => {
       }
       expect(Boolean(expression(ci.jobs.ci.if, main, { needs }))).toBe(true);
       expect(ci.jobs.ci.name).toBe("ci");
-      const aggregate = ci.jobs.ci.steps.find((step: { name?: string }) => step.name === "Require every selected CI gate");
+      const aggregate = ci.jobs.ci.steps.find(
+        (step: { name?: string }) => step.name === "Require every selected CI gate",
+      );
       expect(Boolean(expression(aggregate.if, main, { needs }))).toBe(reused !== "true");
     }
   });
@@ -375,11 +357,16 @@ describe("Main cancellation and identical-tree admission", () => {
   it("runs source scans before reuse lookup and gates all expensive policy steps on a miss", () => {
     const steps = ci.jobs.policy.steps;
     const reuseIndex = steps.findIndex((step: { id?: string }) => step.id === "reuse");
-    expect(reuseIndex).toBeGreaterThan(steps.findIndex((step: { name?: string }) => step.name?.startsWith("Metered-API source scan")));
+    expect(reuseIndex).toBeGreaterThan(
+      steps.findIndex((step: { name?: string }) => step.name?.startsWith("Metered-API source scan")),
+    );
     expect(ci.jobs.policy.permissions).toEqual({ contents: "read", actions: "read", "pull-requests": "read" });
-    const context = (reused: string, docsOnly?: string) => ({ steps: {
-      reuse: { outputs: { reused } }, changes: { outputs: docsOnly === undefined ? {} : { docs_only: docsOnly } },
-    } });
+    const context = (reused: string, docsOnly?: string) => ({
+      steps: {
+        reuse: { outputs: { reused } },
+        changes: { outputs: docsOnly === undefined ? {} : { docs_only: docsOnly } },
+      },
+    });
     for (const step of steps.slice(reuseIndex + 1)) {
       expect(Boolean(expression(step.if, main, context("true")))).toBe(false);
       expect(Boolean(expression(step.if, main, context("false")))).toBe(true);
@@ -389,16 +376,34 @@ describe("Main cancellation and identical-tree admission", () => {
   });
 
   it("requires successful policy, a main push and skipped consumers before reused ci passes", () => {
-    const step = ci.jobs.ci.steps.find((item: { name?: string }) => item.name === "Report identical-tree CI success on this main SHA");
-    const env = { ...process.env, EVENT: "push", REF: "refs/heads/main", POLICY: "success", DOCS: "skipped", SITE: "skipped", ADMIN: "skipped", FIREBASE: "skipped", SOURCE_RUN: "123" };
-    const run = (patch: object) => spawnSync("bash", ["-e", "-c", step.run], { env: { ...env, ...patch }, encoding: "utf8" });
+    const step = ci.jobs.ci.steps.find(
+      (item: { name?: string }) => item.name === "Report identical-tree CI success on this main SHA",
+    );
+    const env = {
+      ...process.env,
+      EVENT: "push",
+      REF: "refs/heads/main",
+      POLICY: "success",
+      DOCS: "skipped",
+      SITE: "skipped",
+      ADMIN: "skipped",
+      FIREBASE: "skipped",
+      SOURCE_RUN: "123",
+    };
+    const run = (patch: object) =>
+      spawnSync("bash", ["-e", "-c", step.run], { env: { ...env, ...patch }, encoding: "utf8" });
     expect(run({}).status).toBe(0);
-    for (const patch of [{ EVENT: "pull_request" }, { REF: "refs/heads/develop" }, { POLICY: "failure" }, { SITE: "failure" }, { ADMIN: "cancelled" }]) {
+    for (const patch of [
+      { EVENT: "pull_request" },
+      { REF: "refs/heads/develop" },
+      { POLICY: "failure" },
+      { SITE: "failure" },
+      { ADMIN: "cancelled" },
+    ]) {
       expect(run(patch).status).not.toBe(0);
     }
   });
 });
-
 
 describe("CI variable identity and manual isolation", () => {
   const main = { ...eventContext(""), event_name: "push", ref: "refs/heads/main" };
@@ -416,26 +421,41 @@ describe("CI variable identity and manual isolation", () => {
     const step = ci.jobs.policy.steps.find((item: { id?: string }) => item.id === "inputs");
     expect(step.env).toEqual({ CI_VARIABLES: "${{ toJSON(vars) }}" });
     const index = ci.jobs.policy.steps.indexOf(step);
-    expect(index).toBeLessThan(ci.jobs.policy.steps.findIndex((item: { uses?: string }) => item.uses?.startsWith("actions/checkout@")));
+    expect(index).toBeLessThan(
+      ci.jobs.policy.steps.findIndex((item: { uses?: string }) => item.uses?.startsWith("actions/checkout@")),
+    );
     const directory = mkdtempSync(join(tmpdir(), "ci-input-identity-"));
     try {
-      const hashes = [{ B: "two", A: "one" }, { A: "one", B: "two" }, { A: "changed", B: "two" }, { A: "one" }].map((variables, n) => {
-        const output = join(directory, `out-${n}`);
-        const result = spawnSync("bash", ["-e", "-c", step.run], { env: { ...process.env, CI_VARIABLES: JSON.stringify(variables), GITHUB_OUTPUT: output }, encoding: "utf8" });
-        expect(result.status, result.stderr).toBe(0);
-        expect(result.stdout).toBe("");
-        const line = readFileSync(output, "utf8").trim();
-        expect(line).toMatch(/^hash=[a-f0-9]{64}$/);
-        return line;
-      });
+      const hashes = [{ B: "two", A: "one" }, { A: "one", B: "two" }, { A: "changed", B: "two" }, { A: "one" }].map(
+        (variables, n) => {
+          const output = join(directory, `out-${n}`);
+          const result = spawnSync("bash", ["-e", "-c", step.run], {
+            env: { ...process.env, CI_VARIABLES: JSON.stringify(variables), GITHUB_OUTPUT: output },
+            encoding: "utf8",
+          });
+          expect(result.status, result.stderr).toBe(0);
+          expect(result.stdout).toBe("");
+          const line = readFileSync(output, "utf8").trim();
+          expect(line).toMatch(/^hash=[a-f0-9]{64}$/);
+          return line;
+        },
+      );
       expect(hashes[0]).toBe(hashes[1]);
       expect(hashes[0]).not.toBe(hashes[2]);
       expect(hashes[0]).not.toBe(hashes[3]);
-    } finally { rmSync(directory, { recursive: true, force: true }); }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
     const marker = ci.jobs.ci.steps.find((item: { name?: string }) => item.name?.startsWith("Full CI inputs "));
     expect(marker.name).toBe("Full CI inputs ${{ needs.policy.outputs.inputs_hash }}");
     for (const reused of ["false", "true"]) {
-      const needs = { policy: { outputs: { reused } }, docs: { result: "success" }, site: { result: "success" }, admin: { result: "success" }, firebase: { result: "success" } };
+      const needs = {
+        policy: { outputs: { reused } },
+        docs: { result: "success" },
+        site: { result: "success" },
+        admin: { result: "success" },
+        firebase: { result: "success" },
+      };
       expect(Boolean(expression(marker.if, main, { needs }))).toBe(reused === "false");
       needs.site.result = "skipped";
       expect(Boolean(expression(marker.if, main, { needs }))).toBe(false);
@@ -443,15 +463,15 @@ describe("CI variable identity and manual isolation", () => {
   });
 });
 
-
 describe("Admin boundary admission", () => {
   it("runs the boundary tests once and requires their shard before visual completion", () => {
     const workflow = parse(readFileSync(new URL("../../.github/workflows/admin-ci.yml", import.meta.url), "utf8"));
     const job = workflow.jobs["admin-visual"];
     const boundary = job.steps.find((step: { name?: string }) => step.name === "Admin boundary tests");
     const complete = job.steps.find((step: { id?: string }) => step.id === "complete");
-    const admitted = job.strategy.matrix.shard.filter((shard: number) =>
-      !boundary.if || expression(boundary.if, {}, { matrix: { shard } }));
+    const admitted = job.strategy.matrix.shard.filter(
+      (shard: number) => !boundary.if || expression(boundary.if, {}, { matrix: { shard } }),
+    );
     expect(admitted).toEqual([1]);
     expect(boundary.run).toContain("tests/preflight/admin-env-boundary.test.js");
     expect(boundary.run).toContain("tests/preflight/admin-e2e-local.test.js");
@@ -469,7 +489,14 @@ describe("Admin boundary admission", () => {
     ] as const) {
       const outcome = spawnSync("bash", ["-e", "-c", requireShards.run], {
         encoding: "utf8",
-        env: { ...process.env, RESULT: result, SHARD_1: firstShard, SHARD_2: "success", SHARD_3: "success", SHARD_4: "success" },
+        env: {
+          ...process.env,
+          RESULT: result,
+          SHARD_1: firstShard,
+          SHARD_2: "success",
+          SHARD_3: "success",
+          SHARD_4: "success",
+        },
       });
       expect(outcome.status).toBe(status);
     }
@@ -486,8 +513,7 @@ describe("Firebase preflight admission", () => {
 
   it("runs hosted preflight once on the first emulator shard and keeps the local preflight", () => {
     const preflight = job.steps.find((step: { run?: string }) => step.run === "npm run test:preflight");
-    const admitted = shards.filter(shard =>
-      !preflight.if || expression(preflight.if, {}, { matrix: { shard } }));
+    const admitted = shards.filter((shard) => !preflight.if || expression(preflight.if, {}, { matrix: { shard } }));
     expect(admitted).toEqual([1]);
     expect(job.steps.indexOf(preflight)).toBeLessThan(job.steps.indexOf(emulator));
     expect(job.name).toBe("functions (${{ matrix.shard }})");
@@ -498,22 +524,25 @@ describe("Firebase preflight admission", () => {
   });
 
   it("runs each emulator shard, the unit group and the Functions emulator group once and propagates a failed command", () => {
-    const commands = shards.flatMap(shard => {
+    const commands = shards.flatMap((shard) => {
       const context = { matrix: { shard } };
-      const admitted = [emulator, unit, served].filter(step => !step.if || expression(step.if, {}, context));
+      const admitted = [emulator, unit, served].filter((step) => !step.if || expression(step.if, {}, context));
       expect(admitted).toHaveLength(shard === "unit" ? 2 : 1);
-      return admitted.map(step => {
-        const shardArg = step.env?.VITEST_SHARD_ARGS?.replace(/\$\{\{(.*?)\}\}/g,
-          (_: string, source: string) => String(expression(source, {}, context))) ?? "";
+      return admitted.map((step) => {
+        const shardArg =
+          step.env?.VITEST_SHARD_ARGS?.replace(/\$\{\{(.*?)\}\}/g, (_: string, source: string) =>
+            String(expression(source, {}, context)),
+          ) ?? "";
         const command = `npm() {
           printf '%s %s\\n' "$VITEST_SHARD_ARGS" "$*"
           return "$PROBE_EXIT"
         }
         ${step.run}`;
-        const run = (status: number) => spawnSync("bash", ["-e", "-c", command], {
-          env: { ...process.env, PROBE_EXIT: String(status), VITEST_SHARD_ARGS: shardArg },
-          encoding: "utf8",
-        });
+        const run = (status: number) =>
+          spawnSync("bash", ["-e", "-c", command], {
+            env: { ...process.env, PROBE_EXIT: String(status), VITEST_SHARD_ARGS: shardArg },
+            encoding: "utf8",
+          });
         const result = run(0);
         expect(result.status, result.stderr).toBe(0);
         const failed = run(23);
@@ -523,7 +552,7 @@ describe("Firebase preflight admission", () => {
       });
     });
     expect(commands.sort()).toEqual([
-      ...[1, 2, 3, 4, 5, 6, 7, 8].map(shard => `--shard=${shard}/8 run test:functions:emulator`),
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => `--shard=${shard}/8 run test:functions:emulator`),
       "run test:functions:served",
       "run test:functions:unit",
     ]);

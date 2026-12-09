@@ -6,5 +6,7 @@ globalThis.Date = class extends OriginalDate {
     if (args.length === 0) super(instant);
     else super(...args);
   }
-  static now() { return instant; }
+  static now() {
+    return instant;
+  }
 };

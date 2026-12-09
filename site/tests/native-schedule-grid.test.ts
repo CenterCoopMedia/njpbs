@@ -43,13 +43,18 @@ const escapeAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(
 // region that the script fills.
 function mount(): HTMLElement {
   const rows = buildScheduleRows(fixtureDay.entries);
-  const nowNextData = JSON.stringify([{
-    date: fixtureDay.date,
-    callsign: fixtureDay.callsign,
-    entries: fixtureDay.entries.map(({ title, episodeTitle, startsAt, endsAt }) => ({
-      title, episodeTitle, startsAt, endsAt,
-    })),
-  }]).replace(/</g, "\\u003c");
+  const nowNextData = JSON.stringify([
+    {
+      date: fixtureDay.date,
+      callsign: fixtureDay.callsign,
+      entries: fixtureDay.entries.map(({ title, episodeTitle, startsAt, endsAt }) => ({
+        title,
+        episodeTitle,
+        startsAt,
+        endsAt,
+      })),
+    },
+  ]).replace(/</g, "\\u003c");
   document.body.innerHTML = `
     <div data-native-schedule data-schedule-active-date="2026-11-15">
       <section data-now-next></section>
@@ -61,11 +66,15 @@ function mount(): HTMLElement {
       <div data-schedule-panel-host>
         <section data-schedule-day-panel data-schedule-date="2026-11-15">
           <div data-schedule-timeline>
-            ${rows.map(({ listing }) => `
+            ${rows
+              .map(
+                ({ listing }) => `
               <button type="button" data-program-details
                 data-program-title="${escapeAttribute(listing.title)}"
                 data-program-time="${listing.startsAt}"
-                data-program-description="${escapeAttribute(listing.description ?? "About")}">${listing.title}</button>`).join("")}
+                data-program-description="${escapeAttribute(listing.description ?? "About")}">${listing.title}</button>`,
+              )
+              .join("")}
             <div data-schedule-now-line hidden><span data-schedule-now-label></span></div>
           </div>
           <div data-schedule-grid role="region" aria-label="NJ PBS schedule grid"></div>
@@ -86,8 +95,9 @@ function mount(): HTMLElement {
 }
 
 const pressed = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll<HTMLElement>("[data-schedule-view-option]"))
-    .map((button) => `${button.textContent}:${button.getAttribute("aria-pressed")}`);
+  Array.from(root.querySelectorAll<HTMLElement>("[data-schedule-view-option]")).map(
+    (button) => `${button.textContent}:${button.getAttribute("aria-pressed")}`,
+  );
 
 afterEach(() => {
   window.localStorage.clear();
@@ -157,8 +167,9 @@ describe("schedule view toggle", () => {
     const starts = blocks.map((block) => Number(block.dataset.scheduleGridStart));
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     for (const block of blocks) {
-      expect(dom.resolveProgramDetailsSource(block)!.dataset.programTitle)
-        .toBe(block.querySelector("strong")!.textContent);
+      expect(dom.resolveProgramDetailsSource(block)!.dataset.programTitle).toBe(
+        block.querySelector("strong")!.textContent,
+      );
     }
     // A second toggle or now-line refresh does not build twice.
     root.querySelector<HTMLButtonElement>('[data-schedule-view-option="grid"]')!.click();
@@ -197,9 +208,7 @@ describe("schedule grid now", () => {
     runScheduleScript(DURING_NATURE);
 
     const current = Array.from(root.querySelectorAll('[data-schedule-grid-program][aria-current="time"]'));
-    expect(current.map((block) => block.getAttribute("aria-label"))).toEqual([
-      "Nature, 6:00 p.m. to 7:00 p.m.",
-    ]);
+    expect(current.map((block) => block.getAttribute("aria-label"))).toEqual(["Nature, 6:00 p.m. to 7:00 p.m."]);
     const line = root.querySelector<HTMLElement>("[data-schedule-grid-now-line]")!;
     expect(line.hidden).toBe(false);
     expect(line.style.getPropertyValue("--schedule-grid-start")).toBe(String(18.5 * 60) + ".0");

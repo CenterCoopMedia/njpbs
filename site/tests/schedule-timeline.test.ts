@@ -67,11 +67,7 @@ function scheduleTimelineDuration(date: string): number {
   return scheduleTimelineDurationMinutes?.(date) ?? Number.NaN;
 }
 
-function listing(
-  title: string,
-  startsAt: string,
-  endsAt: string,
-): ScheduleListing {
+function listing(title: string, startsAt: string, endsAt: string): ScheduleListing {
   return {
     title,
     startsAt,
@@ -94,25 +90,12 @@ describe("schedule timeline math", () => {
   });
 
   it("uses epoch math for listing duration", () => {
-    expect(
-      scheduleDurationMinutes(
-        "2026-11-01T01:30:00-04:00",
-        "2026-11-01T01:30:00-05:00",
-      ),
-    ).toBe(60);
+    expect(scheduleDurationMinutes("2026-11-01T01:30:00-04:00", "2026-11-01T01:30:00-05:00")).toBe(60);
   });
 
   it("keeps fall-back listings monotonic through the repeated Eastern hour", () => {
-    const firstOneThirty = listing(
-      "First 1:30",
-      "2026-11-01T01:30:00-04:00",
-      "2026-11-01T01:45:00-04:00",
-    );
-    const secondOneTen = listing(
-      "Second 1:10",
-      "2026-11-01T01:10:00-05:00",
-      "2026-11-01T01:25:00-05:00",
-    );
+    const firstOneThirty = listing("First 1:30", "2026-11-01T01:30:00-04:00", "2026-11-01T01:45:00-04:00");
+    const secondOneTen = listing("Second 1:10", "2026-11-01T01:10:00-05:00", "2026-11-01T01:25:00-05:00");
 
     expect(buildScheduleRows([firstOneThirty, secondOneTen])).toEqual([
       { listing: firstOneThirty, startMinute: 90, durationMinutes: 15 },
@@ -140,16 +123,8 @@ describe("schedule timeline math", () => {
   });
 
   it("keeps rows, marks, and total height on fall-back elapsed minutes", () => {
-    const firstOneThirty = listing(
-      "First 1:30",
-      "2026-11-01T01:30:00-04:00",
-      "2026-11-01T01:45:00-04:00",
-    );
-    const secondOneTen = listing(
-      "Second 1:10",
-      "2026-11-01T01:10:00-05:00",
-      "2026-11-01T01:25:00-05:00",
-    );
+    const firstOneThirty = listing("First 1:30", "2026-11-01T01:30:00-04:00", "2026-11-01T01:45:00-04:00");
+    const secondOneTen = listing("Second 1:10", "2026-11-01T01:10:00-05:00", "2026-11-01T01:25:00-05:00");
 
     const marks = scheduleHourMarks("2026-11-01");
     const rows = buildScheduleRows([firstOneThirty, secondOneTen]);
@@ -166,17 +141,11 @@ describe("schedule timeline math", () => {
       label: "2:00 a.m.",
     });
     expect(rows[1]?.startMinute).toBe(130);
-    expect(rows[1]?.startMinute).toBeLessThan(
-      marks.find((mark) => mark.label === "2:00 a.m.")?.minute ?? 0,
-    );
+    expect(rows[1]?.startMinute).toBeLessThan(marks.find((mark) => mark.label === "2:00 a.m.")?.minute ?? 0);
   });
 
   it("keeps rows, marks, and total height on spring-forward elapsed minutes", () => {
-    const threeTen = listing(
-      "After the skip",
-      "2026-03-08T03:10:00-04:00",
-      "2026-03-08T03:40:00-04:00",
-    );
+    const threeTen = listing("After the skip", "2026-03-08T03:10:00-04:00", "2026-03-08T03:40:00-04:00");
 
     const marks = scheduleHourMarks("2026-03-08");
     const rows = buildScheduleRows([threeTen]);
@@ -190,9 +159,7 @@ describe("schedule timeline math", () => {
       label: "3:00 a.m.",
     });
     expect(rows[0]?.startMinute).toBe(130);
-    expect(rows[0]?.startMinute).toBe(
-      (marks.find((mark) => mark.label === "3:00 a.m.")?.minute ?? 0) + 10,
-    );
+    expect(rows[0]?.startMinute).toBe((marks.find((mark) => mark.label === "3:00 a.m.")?.minute ?? 0) + 10);
   });
 
   it("places fall-back hour marks on elapsed-minute coordinates", () => {
@@ -217,28 +184,16 @@ describe("schedule timeline math", () => {
   });
 
   it("formats 12-hour times and ranges with explicit Eastern time", () => {
-    expect(formatScheduleTime("2026-07-10T00:00:00-04:00")).toBe(
-      "12:00 a.m.",
+    expect(formatScheduleTime("2026-07-10T00:00:00-04:00")).toBe("12:00 a.m.");
+    expect(formatScheduleTime("2026-07-10T20:30:00-04:00")).toBe("8:30 p.m.");
+    expect(formatScheduleRange(listing("Nature", "2026-07-10T20:00:00-04:00", "2026-07-10T21:00:00-04:00"))).toBe(
+      "8:00–9:00 p.m. ET",
     );
-    expect(formatScheduleTime("2026-07-10T20:30:00-04:00")).toBe(
-      "8:30 p.m.",
-    );
-    expect(
-      formatScheduleRange(
-        listing(
-          "Nature",
-          "2026-07-10T20:00:00-04:00",
-          "2026-07-10T21:00:00-04:00",
-        ),
-      ),
-    ).toBe("8:00–9:00 p.m. ET");
   });
 
   it("formats date labels in America/New_York", () => {
     expect(formatScheduleDateLabel("2026-07-10")).toBe("Friday, July 10");
-    expect(formatScheduleDateLabel(new Date("2026-07-11T03:30:00Z"))).toBe(
-      "Friday, July 10",
-    );
+    expect(formatScheduleDateLabel(new Date("2026-07-11T03:30:00Z"))).toBe("Friday, July 10");
   });
 
   it("labels standard-time rail hours in Eastern wall time", () => {
@@ -256,15 +211,9 @@ describe("schedule timeline math", () => {
   });
 
   it("preserves each valid listing in a proportional row model", () => {
-    const nature = listing(
-      "Nature",
-      "2026-07-10T20:00:00-04:00",
-      "2026-07-10T20:30:00-04:00",
-    );
+    const nature = listing("Nature", "2026-07-10T20:00:00-04:00", "2026-07-10T20:30:00-04:00");
 
-    expect(buildScheduleRows([nature])).toEqual([
-      { listing: nature, startMinute: 1200, durationMinutes: 30 },
-    ]);
+    expect(buildScheduleRows([nature])).toEqual([{ listing: nature, startMinute: 1200, durationMinutes: 30 }]);
   });
 
   it("caps a short row height before the next proportional start", () => {
@@ -293,11 +242,7 @@ describe("schedule timeline math", () => {
 
   it("excludes invalid and non-positive intervals", () => {
     const invalid = listing("Invalid", "nope", "still-nope");
-    const reversed = listing(
-      "Reversed",
-      "2026-07-10T21:00:00-04:00",
-      "2026-07-10T20:00:00-04:00",
-    );
+    const reversed = listing("Reversed", "2026-07-10T21:00:00-04:00", "2026-07-10T20:00:00-04:00");
 
     expect(buildScheduleRows([invalid, reversed])).toEqual([]);
   });

@@ -13,15 +13,8 @@ import {
   type SiteNavigationLink,
   type SiteNavigationSettingsValues,
 } from "../../packages/content-core/src/cms-settings";
-import {
-  resolveSiteNavigation,
-  validSiteNavigationValues,
-} from "../../packages/content-core/src/site-navigation";
-import {
-  donateUrl,
-  passportLearnMoreUrl,
-  pbsVideoUrl,
-} from "../src/data/launch-fallback";
+import { resolveSiteNavigation, validSiteNavigationValues } from "../../packages/content-core/src/site-navigation";
+import { donateUrl, passportLearnMoreUrl, pbsVideoUrl } from "../src/data/launch-fallback";
 
 const schema = cmsSettingsSchemaFor(SITE_NAVIGATION_SETTINGS_ID, 1)!;
 
@@ -86,14 +79,20 @@ describe("site navigation settings contract", () => {
     expect(serverContract.validateCmsSettingsValues(storedSchema, values)).toBeNull();
     expect(validate(values)).toMatch(/heading must be unique/);
     expect(validSiteNavigationValues(values)).toBeNull();
-    const document = { version: 4, published: {
-      schemaVersion: 1, values, sourceVersion: 3, publishedAt: "2026-09-25T14:00:00.000Z",
-    } };
+    const document = {
+      version: 4,
+      published: {
+        schemaVersion: 1,
+        values,
+        sourceVersion: 3,
+        publishedAt: "2026-09-25T14:00:00.000Z",
+      },
+    };
     for (const project of [projectPublishedCmsSettings, serverContract.projectPublishedCmsSettings]) {
-      expect(project({ documentId: SITE_NAVIGATION_SETTINGS_ID, document, schemas: CMS_SETTINGS_READ_SCHEMAS }))
-        .toMatchObject({ values });
-      expect(() => project({ documentId: SITE_NAVIGATION_SETTINGS_ID, document }))
-        .toThrow(/heading must be unique/);
+      expect(
+        project({ documentId: SITE_NAVIGATION_SETTINGS_ID, document, schemas: CMS_SETTINGS_READ_SCHEMAS }),
+      ).toMatchObject({ values });
+      expect(() => project({ documentId: SITE_NAVIGATION_SETTINGS_ID, document })).toThrow(/heading must be unique/);
     }
     values.footer[1].links[0] = { ...values.footer[1].links[0], target: { type: "href", href: "javascript:alert(1)" } };
     expect(validateCmsSettingsValues(storedSchema, values)).toMatch(/safe link/);
@@ -255,14 +254,12 @@ describe("site navigation settings contract", () => {
     expect(validate(removed)).toMatch(/footer must keep the contact link/);
 
     const retargeted = clone();
-    const contact = retargeted.footer.find(({ id }) => id === "about")!.links
-      .find(({ id }) => id === "contact")!;
+    const contact = retargeted.footer.find(({ id }) => id === "about")!.links.find(({ id }) => id === "contact")!;
     Object.assign(contact, { target: { type: "href", href: "mailto:njpbs@montclair.edu" } });
     expect(validate(retargeted)).toMatch(/link contact cannot change its target/);
 
     const anchored = clone();
-    const anchoredContact = anchored.footer.find(({ id }) => id === "about")!.links
-      .find(({ id }) => id === "contact")!;
+    const anchoredContact = anchored.footer.find(({ id }) => id === "about")!.links.find(({ id }) => id === "contact")!;
     Object.assign(anchoredContact, { target: { type: "page", pageId: "contact", hash: "form" } });
     expect(validate(anchored)).toMatch(/link contact cannot change its target/);
 
@@ -297,31 +294,45 @@ describe("site navigation seed and resolver", () => {
   });
 
   it("reproduces the layout's committed footer columns", () => {
-    expect(seed.footer.map(({ heading, links }) => [
-      heading,
-      links.map(({ label, href, opensInNewTab }) => [label, href, opensInNewTab]),
-    ])).toEqual([
-      ["Watch", [
-        ["Live", "/live/", false],
-        ["Watch on demand", pbsVideoUrl, true],
-        ["Schedule", "/schedule/", false],
-        ["Kids", "/kids/", false],
-      ]],
-      ["Passport", [
-        ["About Passport", passportLearnMoreUrl, true],
-        ["Passport member benefit", passportLearnMoreUrl, true],
-        ["PBS Passport help", passportLearnMoreUrl, true],
-      ]],
-      ["Support", [
-        ["Donate", donateUrl, true],
-        ["Membership", "/support/", false],
-      ]],
-      ["About", [
-        ["About us", "/about/", false],
-        ["FAQ", "/faq/", false],
-        ["Contact", "/contact/", false],
-        ["Careers", "https://montclair.wd1.myworkdayjobs.com/en-US/JobOpportunities/?q=PBS", true],
-      ]],
+    expect(
+      seed.footer.map(({ heading, links }) => [
+        heading,
+        links.map(({ label, href, opensInNewTab }) => [label, href, opensInNewTab]),
+      ]),
+    ).toEqual([
+      [
+        "Watch",
+        [
+          ["Live", "/live/", false],
+          ["Watch on demand", pbsVideoUrl, true],
+          ["Schedule", "/schedule/", false],
+          ["Kids", "/kids/", false],
+        ],
+      ],
+      [
+        "Passport",
+        [
+          ["About Passport", passportLearnMoreUrl, true],
+          ["Passport member benefit", passportLearnMoreUrl, true],
+          ["PBS Passport help", passportLearnMoreUrl, true],
+        ],
+      ],
+      [
+        "Support",
+        [
+          ["Donate", donateUrl, true],
+          ["Membership", "/support/", false],
+        ],
+      ],
+      [
+        "About",
+        [
+          ["About us", "/about/", false],
+          ["FAQ", "/faq/", false],
+          ["Contact", "/contact/", false],
+          ["Careers", "https://montclair.wd1.myworkdayjobs.com/en-US/JobOpportunities/?q=PBS", true],
+        ],
+      ],
     ]);
   });
 
@@ -331,12 +342,15 @@ describe("site navigation seed and resolver", () => {
         .footer.find(({ id }) => id === "about")
         ?.links.map(({ label, href }) => [label, href]);
     expect(about({ postsIndexEnabled: true })?.map(([label]) => label)).not.toContain("In the news");
-    expect(about({ postsIndexEnabled: true, hasPublishedPath: () => false })?.map(([label]) => label))
-      .not.toContain("In the news");
-    expect(about({
-      postsIndexEnabled: true,
-      hasPublishedPath: (path) => path === "/in-the-news/",
-    })?.slice(0, 3)).toEqual([
+    expect(about({ postsIndexEnabled: true, hasPublishedPath: () => false })?.map(([label]) => label)).not.toContain(
+      "In the news",
+    );
+    expect(
+      about({
+        postsIndexEnabled: true,
+        hasPublishedPath: (path) => path === "/in-the-news/",
+      })?.slice(0, 3),
+    ).toEqual([
       ["About us", "/about/"],
       ["In the news", "/in-the-news/"],
       ["FAQ", "/faq/"],
@@ -357,8 +371,12 @@ describe("site navigation seed and resolver", () => {
       link("c", { external: false, target: { type: "href", href: "https://example.org/" } }),
       link("d", { external: true, target: { type: "href", href: "https://example.org/" } }),
     ];
-    expect(resolveSiteNavigation(values, { postsIndexEnabled: true }).header
-      .map(({ id, opensInNewTab }) => [id, opensInNewTab])).toEqual([
+    expect(
+      resolveSiteNavigation(values, { postsIndexEnabled: true }).header.map(({ id, opensInNewTab }) => [
+        id,
+        opensInNewTab,
+      ]),
+    ).toEqual([
       ["a", false],
       ["b", false],
       ["c", false],
@@ -376,7 +394,10 @@ describe("site navigation seed and resolver", () => {
       link("renamed", { target: { type: "page", pageId: "about", hash: "team" } }),
       link("unknown", { target: { type: "page", pageId: "not-a-page" } }),
     ];
-    const paths = new Map([[custom, "/community/"], ["about", "/about-nj-pbs/"]]);
+    const paths = new Map([
+      [custom, "/community/"],
+      ["about", "/about-nj-pbs/"],
+    ]);
     const header = resolveSiteNavigation(values, {
       postsIndexEnabled: true,
       pagePath: (pageId) => paths.get(pageId),
@@ -402,7 +423,11 @@ describe("site navigation seed and resolver", () => {
     const values = clone() as { header: SiteNavigationLink[]; footer: SiteNavigationColumn[] };
     values.footer = [
       ...values.footer,
-      { id: "posts-only", heading: "Posts", links: [link("posts-link", { target: { type: "route", key: "postsIndex" } })] },
+      {
+        id: "posts-only",
+        heading: "Posts",
+        links: [link("posts-link", { target: { type: "route", key: "postsIndex" } })],
+      },
     ];
     const footer = resolveSiteNavigation(values as SiteNavigationSettingsValues, { postsIndexEnabled: false }).footer;
     expect(footer.map(({ id }) => id)).toEqual(["watch", "passport", "support", "about"]);

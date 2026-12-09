@@ -23,20 +23,15 @@ function database(value: unknown, exists = true) {
   const set = vi.fn();
   const firestore = {
     doc: vi.fn(() => ref),
-    runTransaction: async (
-      run: (transaction: unknown) => Promise<void>,
-    ) => run({ get: async () => ({ exists, data: () => value }), update, set }),
+    runTransaction: async (run: (transaction: unknown) => Promise<void>) =>
+      run({ get: async () => ({ exists, data: () => value }), update, set }),
   } as unknown as Firestore;
   return { firestore, ref, update, set };
 }
 
-it.each(["paused", "starting", "ready"] as const)(
-  "accepts an exact %s runtime control",
-  (phase) => {
-    expect(parsePublicationRuntimeControl({ ...control, phase }))
-      .toEqual({ ...control, phase });
-  },
-);
+it.each(["paused", "starting", "ready"] as const)("accepts an exact %s runtime control", (phase) => {
+  expect(parsePublicationRuntimeControl({ ...control, phase })).toEqual({ ...control, phase });
+});
 
 it.each([
   undefined,
@@ -48,22 +43,20 @@ it.each([
   { ...control, serializerId: "../other" },
   { ...control, extra: true },
 ])("rejects malformed runtime control %#", (value) => {
-  expect(() => parsePublicationRuntimeControl(value)).toThrow(
-    "runtime control is invalid",
-  );
+  expect(() => parsePublicationRuntimeControl(value)).toThrow("runtime control is invalid");
 });
 
 it("requires a present exact startup identity", async () => {
-  await expect(assertPublicationRuntimeIdentity(
-    database(undefined, false).firestore,
-    commitSha,
-    serializerId,
-  )).rejects.toThrow("requires a runtime control");
-  await expect(assertPublicationRuntimeIdentity(
-    database({ ...control, serializerId: "other-owner" }).firestore,
-    commitSha,
-    serializerId,
-  )).rejects.toThrow("requires another serializer");
+  await expect(
+    assertPublicationRuntimeIdentity(database(undefined, false).firestore, commitSha, serializerId),
+  ).rejects.toThrow("requires a runtime control");
+  await expect(
+    assertPublicationRuntimeIdentity(
+      database({ ...control, serializerId: "other-owner" }).firestore,
+      commitSha,
+      serializerId,
+    ),
+  ).rejects.toThrow("requires another serializer");
 });
 
 it("changes only the exact starting control to ready", async () => {
@@ -73,22 +66,17 @@ it("changes only the exact starting control to ready", async () => {
   expect(db.update).toHaveBeenCalledWith(db.ref, { phase: "ready" });
 });
 
-it.each(["paused", "ready"] as const)(
-  "does not reopen or rewrite a %s control",
-  async (phase) => {
-    const db = database({ ...control, phase });
-    await confirmPublicationRuntimeReady(db.firestore, commitSha, serializerId);
-    expect(db.update).not.toHaveBeenCalled();
-  },
-);
+it.each(["paused", "ready"] as const)("does not reopen or rewrite a %s control", async (phase) => {
+  const db = database({ ...control, phase });
+  await confirmPublicationRuntimeReady(db.firestore, commitSha, serializerId);
+  expect(db.update).not.toHaveBeenCalled();
+});
 
 it("refuses a startup identity that changed inside the transaction", async () => {
   const db = database({ ...control, commitSha: "b".repeat(40) });
-  await expect(confirmPublicationRuntimeReady(
-    db.firestore,
-    commitSha,
-    serializerId,
-  )).rejects.toThrow("changed during startup");
+  await expect(confirmPublicationRuntimeReady(db.firestore, commitSha, serializerId)).rejects.toThrow(
+    "changed during startup",
+  );
   expect(db.update).not.toHaveBeenCalled();
   expect(db.set).not.toHaveBeenCalled();
 });
@@ -109,7 +97,7 @@ it.each([
   { phase: "ready", commitSha, serializerId: "unknown" },
   { phase: "ready", commitSha, serializerId: "cloudflare-publisher", extra: true },
   { phase: "ready", commitSha: "bad", serializerId: "cloudflare-publisher" },
-])("refuses malformed or unknown cloud identities %#", cloud => {
+])("refuses malformed or unknown cloud identities %#", (cloud) => {
   expect(() => parsePublicationRuntimeControl({ ...control, cloud })).toThrow();
 });
 
@@ -123,11 +111,14 @@ it("emits a version-three companion at normal publisher startup without modifyin
 
 // Short-pause promotion changes paused OLD pins to paused NEW, then resumes
 // directly to ready. Startup must attest either exact identity without opening it.
-it.each(["paused", "ready"] as const)("attests the exact %s publisher without reopening admission", async phase => {
+it.each(["paused", "ready"] as const)("attests the exact %s publisher without reopening admission", async (phase) => {
   const db = database({ ...control, phase });
   await confirmPublicationRuntimeReady(db.firestore, commitSha, serializerId);
-  expect(db.set).toHaveBeenCalledExactlyOnceWith(db.ref,
-    { schemaVersion: 1, rendererSha: commitSha, liveBlogContractVersion: 3 });
+  expect(db.set).toHaveBeenCalledExactlyOnceWith(db.ref, {
+    schemaVersion: 1,
+    rendererSha: commitSha,
+    liveBlogContractVersion: 3,
+  });
   expect(db.firestore.doc).toHaveBeenCalledWith(`system/publicDeployment/liveBlogContracts/${commitSha}`);
   expect(db.update).not.toHaveBeenCalled();
   expect(db.firestore.doc).not.toHaveBeenCalledWith("system/publicDeployment/noBuildPosts/capability");

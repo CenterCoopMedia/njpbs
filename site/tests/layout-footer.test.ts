@@ -2,10 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const source = readFileSync(
-  join(process.cwd(), "src", "layouts", "PublicSiteLayout.astro"),
-  "utf8",
-);
+const source = readFileSync(join(process.cwd(), "src", "layouts", "PublicSiteLayout.astro"), "utf8");
 
 describe("skip-to-content link", () => {
   it("targets a programmatically focusable main landmark", () => {
@@ -55,7 +52,9 @@ describe("report-a-problem trigger", () => {
 describe("newsletter header link", () => {
   it("renders one resolved setting in the desktop and mobile header", () => {
     expect(source).toContain("const newsletter = await publicSiteNewsletter(cmsRender)");
-    expect(readFileSync(join(process.cwd(), "src", "lib", "public-site-newsletter.ts"), "utf8")).toContain("resolvePublicSiteChromeNewsletter");
+    expect(readFileSync(join(process.cwd(), "src", "lib", "public-site-newsletter.ts"), "utf8")).toContain(
+      "resolvePublicSiteChromeNewsletter",
+    );
     expect(source).toContain("const showNewsletter = !isKidsRoute && newsletter.enabled");
     expect(source.match(/href=\{newsletter\.href\}/g)).toHaveLength(2);
     expect(source.match(/\{newsletter\.label\}/g)).toHaveLength(2);
@@ -71,9 +70,7 @@ describe("reduce-motion footer toggle", () => {
 
     expect(source.match(/data-motion-toggle/g)).toHaveLength(2);
     expect(header).not.toContain("data-motion-toggle");
-    expect(footer).toMatch(
-      /<button[^>]*class="motion-toggle"[^>]*aria-pressed="false"[^>]*data-motion-toggle/,
-    );
+    expect(footer).toMatch(/<button[^>]*class="motion-toggle"[^>]*aria-pressed="false"[^>]*data-motion-toggle/);
     expect(footer).toContain("Reduce motion");
   });
 

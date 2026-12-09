@@ -16,21 +16,44 @@ const sections = require("../../functions/lib/editor-section-contract.js");
 const generated = require("../../functions/lib/block-content-validation.js");
 const { createPublishedSnapshot } = require("../../functions/lib/publish-snapshot.js");
 const { projectPublicPageDocument } = require("../../functions/lib/public-content-projection.js");
-const block = { id: "lookup", type: "town_lookup" as const, order: 0, visible: true, data: { ...TOWN_LOOKUP_DEFAULTS } };
+const block = {
+  id: "lookup",
+  type: "town_lookup" as const,
+  order: 0,
+  visible: true,
+  data: { ...TOWN_LOOKUP_DEFAULTS },
+};
 const html = renderBlock(block);
 
 describe("town lookup save and publish contracts", () => {
   it.each([
-    ["watch", "programLanding"], ["privacy", "genericPage"],
+    ["watch", "programLanding"],
+    ["privacy", "genericPage"],
   ])("projects a published lookup through the real %s Page read boundary", (pageId, template) => {
     const blocks = [block];
-    const document = { id: pageId, template, title: "Town results", description: "Past election results.",
-      status: "published", publiclyVisible: true, publishAt: "2026-11-02T20:00:00.000Z", version: 2, blocks,
+    const document = {
+      id: pageId,
+      template,
+      title: "Town results",
+      description: "Past election results.",
+      status: "published",
+      publiclyVisible: true,
+      publishAt: "2026-11-02T20:00:00.000Z",
+      version: 2,
+      blocks,
     };
-    const published = createPublishedSnapshot({ collection: "cmsPages", document,
-      publishedAt: "2026-11-02T20:00:00.000Z", publishedBy: "fixture-editor" });
-    const projected = projectPublicPageDocument({ pageId, document: { ...document, published },
-      assets: new Map(), now: new Date("2026-11-02T21:00:00.000Z") });
+    const published = createPublishedSnapshot({
+      collection: "cmsPages",
+      document,
+      publishedAt: "2026-11-02T20:00:00.000Z",
+      publishedBy: "fixture-editor",
+    });
+    const projected = projectPublicPageDocument({
+      pageId,
+      document: { ...document, published },
+      assets: new Map(),
+      now: new Date("2026-11-02T21:00:00.000Z"),
+    });
     expect(projected.state).toBe("live");
     const selected = projected.page.blocks.find((item: { id: string }) => item.id === block.id);
     expect(selected.data).toEqual(block.data);
@@ -51,7 +74,7 @@ describe("town lookup save and publish contracts", () => {
     expect(generated.blockContentError([block])).toBe(null);
   });
 
-  it.each(["home", "post"] as const)("refuses town lookups on %s in client and server placement", section => {
+  it.each(["home", "post"] as const)("refuses town lookups on %s in client and server placement", (section) => {
     expect(SECTION_BLOCK_CATALOG[section]).not.toContain("town_lookup");
     for (const visible of [true, false]) {
       const placed = [{ ...block, visible }];
@@ -61,10 +84,13 @@ describe("town lookup save and publish contracts", () => {
   });
 
   it.each([
-    { heading: "" }, { heading: "x".repeat(201) }, { introduction: 42 },
-    { introduction: "x".repeat(4001) }, { sourceLine: "x".repeat(501) },
+    { heading: "" },
+    { heading: "x".repeat(201) },
+    { introduction: 42 },
+    { introduction: "x".repeat(4001) },
+    { sourceLine: "x".repeat(501) },
     { datasetUrl: "https://example.test/unreviewed.json" },
-  ])("rejects invalid or unreviewed payload %#", change => {
+  ])("rejects invalid or unreviewed payload %#", (change) => {
     const input = [{ ...block, data: { ...block.data, ...change } }];
     expect(parseBlocks(input).ok).toBe(false);
     expect(server.parseBlocks(input)).toEqual(parseBlocks(input));
@@ -80,12 +106,12 @@ describe("town lookup save and publish contracts", () => {
 
 describe("reviewed municipal data", () => {
   it("preserves official counts, the Pine Hill merger and real zero turnout across the decade", () => {
-    expect(Object.keys(trends.towns).sort()).toEqual(elections.towns.map(town => town.id).sort());
+    expect(Object.keys(trends.towns).sort()).toEqual(elections.towns.map((town) => town.id).sort());
     let votePeriods = 0;
     let turnoutPeriods = 0;
     for (const periods of Object.values(trends.towns) as TrendCounts[]) {
       expect(periods).toHaveLength(10);
-      const registrations = periods.flatMap(([, turnout]) => turnout ? [turnout[0]] : []).sort((a, b) => a - b);
+      const registrations = periods.flatMap(([, turnout]) => (turnout ? [turnout[0]] : [])).sort((a, b) => a - b);
       const typical = registrations[Math.floor(registrations.length / 2)];
       for (const [index, [race, turnout]] of periods.entries()) {
         if (race) {
@@ -105,9 +131,18 @@ describe("reviewed municipal data", () => {
     }
     expect(votePeriods).toBe(564 * 6 - 8);
     expect(turnoutPeriods).toBe(564 * 10 - 17);
-    expect(trends.towns["0101"][0]).toEqual([[1949, 2163, 4240], [6066, 4343]]);
-    expect(trends.towns["0101"][9]).toEqual([[1942, 1961, 3928], [7413, 3994]]);
-    expect(trends.towns["0428"][5]).toEqual([[1589 + 2, 946 + 6, 2553 + 8], [7830 + 14, 2589 + 8]]);
+    expect(trends.towns["0101"][0]).toEqual([
+      [1949, 2163, 4240],
+      [6066, 4343],
+    ]);
+    expect(trends.towns["0101"][9]).toEqual([
+      [1942, 1961, 3928],
+      [7413, 3994],
+    ]);
+    expect(trends.towns["0428"][5]).toEqual([
+      [1589 + 2, 946 + 6, 2553 + 8],
+      [7830 + 14, 2589 + 8],
+    ]);
     expect(trends.towns["0428"][6]).toEqual([null, [7750, 2431]]);
     expect(trends.towns["0433"][3]).toEqual([null, [6, 0]]);
     expect(trends.towns["0112"][5][1]).toEqual([21801, 8255]);
@@ -119,29 +154,36 @@ describe("reviewed municipal data", () => {
 
   it("covers 564 unique codes across 21 counties with complete source provenance", () => {
     expect(elections.towns).toHaveLength(564);
-    expect(new Set(elections.towns.map(t => t.id)).size).toBe(564);
-    expect(new Set(elections.towns.map(t => t.county)).size).toBe(21);
-    expect(new Set(boundaries.towns.map(t => t.id))).toEqual(new Set(elections.towns.map(t => t.id)));
+    expect(new Set(elections.towns.map((t) => t.id)).size).toBe(564);
+    expect(new Set(elections.towns.map((t) => t.county)).size).toBe(21);
+    expect(new Set(boundaries.towns.map((t) => t.id))).toEqual(new Set(elections.towns.map((t) => t.id)));
     for (const source of Object.values(elections.sources)) {
       expect(source.rows).toBe(564);
       expect(source.sha256).toMatch(/^[a-f0-9]{64}$/);
       expect(source.url).toMatch(/^https:\/\/datawrapper.dwcdn.net\/.+\/dataset.csv$/);
     }
     for (const town of elections.towns) {
-      for (const pair of [town.president2016, town.president2020, town.president2024, town.senate2024, town.house2024.shares]) {
-        expect(pair.every(v => Number.isFinite(v) && v >= 0 && v <= 100)).toBe(true);
+      for (const pair of [
+        town.president2016,
+        town.president2020,
+        town.president2024,
+        town.senate2024,
+        town.house2024.shares,
+      ]) {
+        expect(pair.every((v) => Number.isFinite(v) && v >= 0 && v <= 100)).toBe(true);
         expect(pair[0] + pair[1]).toBeLessThanOrEqual(100.1);
       }
       const turnout = town.turnout2024;
-      expect(Math.abs(turnout.percent - 100 * turnout.ballots / turnout.registered)).toBeLessThanOrEqual(.11);
+      expect(Math.abs(turnout.percent - (100 * turnout.ballots) / turnout.registered)).toBeLessThanOrEqual(0.11);
     }
   });
 
   it("matches Absecon shares and turnout against official DOE totals", () => {
     // DOE 2024 Atlantic president, Senate, House CD2 and ballots-cast PDFs.
     // Links and denominator checks: docs/cms/town-election-lookup.md.
-    const town = elections.towns.find(t => t.id === "0101")!;
-    const shares = (counts: number[]) => counts.slice(0, 2).map(v => Number((100 * v / counts.reduce((a, b) => a + b, 0)).toFixed(1)));
+    const town = elections.towns.find((t) => t.id === "0101")!;
+    const shares = (counts: number[]) =>
+      counts.slice(0, 2).map((v) => Number(((100 * v) / counts.reduce((a, b) => a + b, 0)).toFixed(1)));
     expect(town.president2024).toEqual(shares([2248, 2753, 28, 35, 10, 5, 8, 2, 2]));
     expect(town.senate2024).toEqual(shares([2247, 2575, 14, 15, 36, 14]));
     expect(town.house2024.shares).toEqual(shares([2139, 2796, 24]));
@@ -150,20 +192,32 @@ describe("reviewed municipal data", () => {
 });
 
 describe("HTML fallback and progressive selection", () => {
-  beforeEach(() => { document.body.innerHTML = html; });
+  beforeEach(() => {
+    document.body.innerHTML = html;
+  });
 
   it("ships every figure in real tables with dated source links before scripts run", () => {
     expect(document.querySelectorAll("tbody tr")).toHaveLength(564);
     expect(document.querySelector(".town-lookup__search")?.hasAttribute("hidden")).toBe(true);
     const headers = Array.from(document.querySelectorAll("thead th a"));
     expect(headers).toHaveLength(6);
-    expect(headers.map(h => h.textContent)).toEqual(["2016 president", "2020 president", "2024 president", "2024 U.S. Senate", "2024 U.S. House", "2024 turnout"]);
+    expect(headers.map((h) => h.textContent)).toEqual([
+      "2016 president",
+      "2020 president",
+      "2024 president",
+      "2024 U.S. Senate",
+      "2024 U.S. House",
+      "2024 turnout",
+    ]);
     const absecon = document.querySelector('tr[data-town-id="0101"]')!;
     expect(absecon.textContent).toContain("5,154 ballots / 7,462 registered voters");
     expect(absecon.querySelector("td:nth-last-child(2)")?.textContent).toContain("2025: D 49.4% / R 49.9%");
     expect(absecon.querySelector("td:last-child")?.textContent).toContain("2025: 53.9%");
     expect(html).not.toMatch(/<script|<iframe/i);
-    const escaped = renderBlock({ ...block, data: { ...block.data, heading: '<img src=x onerror="alert(1)">', sourceLine: "<script>bad</script>" } });
+    const escaped = renderBlock({
+      ...block,
+      data: { ...block.data, heading: '<img src=x onerror="alert(1)">', sourceLine: "<script>bad</script>" },
+    });
     expect(escaped).toContain("&lt;img");
     expect(escaped).not.toContain("<script>");
   });
@@ -197,17 +251,24 @@ describe("HTML fallback and progressive selection", () => {
     const input = document.querySelector<HTMLInputElement>(".town-lookup input")!;
     const status = document.querySelector(".town-lookup__status")!;
     const submit = () => document.querySelector<HTMLButtonElement>(".town-lookup button")!.click();
-    const set = (value: string) => { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); };
+    const set = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
     set("Washington Township");
     submit();
     expect(status.textContent).toContain("No exact match");
     set("Washington Township, Bergen County");
     expect(document.querySelector(".town-lookup__results caption")).toBe(null);
     submit();
-    expect(document.querySelector(".town-lookup__results caption")?.textContent).toBe("Washington Township, Bergen County");
+    expect(document.querySelector(".town-lookup__results caption")?.textContent).toBe(
+      "Washington Township, Bergen County",
+    );
     expect(document.querySelectorAll(".town-lookup__results tbody tr")).toHaveLength(6);
-    const id = elections.towns.find(t => t.name === "Washington Township" && t.county === "Bergen")!.id;
-    expect(document.querySelector(".town-lookup__highlight")?.getAttribute("d")).toBe(boundaries.towns.find(t => t.id === id)!.path);
+    const id = elections.towns.find((t) => t.name === "Washington Township" && t.county === "Bergen")!.id;
+    expect(document.querySelector(".town-lookup__highlight")?.getAttribute("d")).toBe(
+      boundaries.towns.find((t) => t.id === id)!.path,
+    );
     set("Washington Township, Warren County");
     submit();
     expect(document.querySelector(".town-lookup__results caption")?.textContent).toContain("Warren County");
@@ -231,7 +292,9 @@ describe("HTML fallback and progressive selection", () => {
     const rows = trend.querySelectorAll("tbody tr");
     expect(rows).toHaveLength(10);
     expect(rows[3].querySelectorAll("td")[1].textContent).toBe("0.0%");
-    expect(rows[9].querySelector("a")?.getAttribute("href")).toMatch(/2025-official-general-results-governor-camden\.pdf$/);
+    expect(rows[9].querySelector("a")?.getAttribute("href")).toMatch(
+      /2025-official-general-results-governor-camden\.pdf$/,
+    );
     input.value = "Hamilton Township, Atlantic County";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     expect(trend.querySelector("table")).toBeNull();
@@ -239,11 +302,17 @@ describe("HTML fallback and progressive selection", () => {
     expect(trend.querySelector("caption")?.textContent).toContain("Hamilton Township");
     const corrected = trend.querySelectorAll("tbody tr")[5];
     expect(corrected.querySelectorAll("td")[2].textContent).toBe("37.9%");
-    expect(corrected.querySelector('a[aria-label="2021 turnout (PDF)"]')?.getAttribute("href")).toContain("atlanticcountyclerk.org");
+    expect(corrected.querySelector('a[aria-label="2021 turnout (PDF)"]')?.getAttribute("href")).toContain(
+      "atlanticcountyclerk.org",
+    );
     input.value = "Neptune Township, Monmouth County";
     submit.click();
     const gap = trend.querySelectorAll("tbody tr")[1];
-    expect(Array.from(gap.querySelectorAll("td")).slice(0, 2).map(cell => cell.textContent)).toEqual(["Unavailable", "Unavailable"]);
+    expect(
+      Array.from(gap.querySelectorAll("td"))
+        .slice(0, 2)
+        .map((cell) => cell.textContent),
+    ).toEqual(["Unavailable", "Unavailable"]);
     expect(gap.querySelector('a[aria-label="2017 results (PDF)"]')).toBeNull();
     expect(document.querySelector(".town-lookup__results tbody tr")?.textContent).toContain("Clinton (D): 66.8%");
   });

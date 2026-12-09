@@ -1,14 +1,6 @@
 import { describe, it, expect } from "vitest";
-import {
-  findGuardrailViolations,
-  isScannableAsset,
-  isGuardrailExemptPath,
-} from "../src/lib/guardrails";
-import {
-  passportLearnMoreUrl,
-  pbsLivestreamWatchUrl,
-  pbsVideoUrl,
-} from "../src/data/launch-fallback";
+import { findGuardrailViolations, isScannableAsset, isGuardrailExemptPath } from "../src/lib/guardrails";
+import { passportLearnMoreUrl, pbsLivestreamWatchUrl, pbsVideoUrl } from "../src/data/launch-fallback";
 
 // The binding deploy guardrail for this client site: no accidental use of old
 // P-head/logo/wordmark filenames. Approved NJ PBS brand assets live under
@@ -21,29 +13,21 @@ describe("findGuardrailViolations", () => {
   });
 
   it("flags a reproduced PBS logo image reference", () => {
-    const v = findGuardrailViolations(
-      '<img src="/assets/pbs-phead-logo.svg" alt="" />',
-    );
+    const v = findGuardrailViolations('<img src="/assets/pbs-phead-logo.svg" alt="" />');
     expect(v.map((x) => x.rule)).toContain("logo-image");
   });
 
   it("flags an NJ PBS wordmark image in a CSS url()", () => {
-    const v = findGuardrailViolations(
-      ".brand{background:url('/img/njpbs-wordmark.png')}",
-    );
+    const v = findGuardrailViolations(".brand{background:url('/img/njpbs-wordmark.png')}");
     expect(v.map((x) => x.rule)).toContain("logo-image");
   });
 
   it("does NOT flag the text-set wordmark", () => {
-    expect(
-      findGuardrailViolations('<span class="gs-brand__mark">New NJ PBS</span>'),
-    ).toEqual([]);
+    expect(findGuardrailViolations('<span class="gs-brand__mark">New NJ PBS</span>')).toEqual([]);
   });
 
   it("does NOT flag a generic favicon reference", () => {
-    expect(
-      findGuardrailViolations('<link rel="icon" href="/favicon.png" />'),
-    ).toEqual([]);
+    expect(findGuardrailViolations('<link rel="icon" href="/favicon.png" />')).toEqual([]);
   });
 
   it("does NOT flag the approved NJ PBS header logo and favicon paths", () => {
@@ -56,31 +40,23 @@ describe("findGuardrailViolations", () => {
 
   it("allows sourced post-cutover operator language", () => {
     expect(
-      findGuardrailViolations(
-        "<p>As of July 1, 2026, Montclair State University is the new operator of NJ PBS.</p>",
-      ),
+      findGuardrailViolations("<p>As of July 1, 2026, Montclair State University is the new operator of NJ PBS.</p>"),
     ).toEqual([]);
   });
 
   it("flags false Montclair ownership language", () => {
-    const v = findGuardrailViolations(
-      "<p>Montclair State University owns NJ PBS.</p>",
-    );
+    const v = findGuardrailViolations("<p>Montclair State University owns NJ PBS.</p>");
     expect(v.map((x) => x.rule)).toContain("operator-ownership");
   });
 
   it("flags false CCM licensee language", () => {
-    const v = findGuardrailViolations(
-      "<p>The NJ PBS licenses are owned by CCM.</p>",
-    );
+    const v = findGuardrailViolations("<p>The NJ PBS licenses are owned by CCM.</p>");
     expect(v.map((x) => x.rule)).toContain("operator-ownership");
   });
 
   it("allows the State/NJPBA licensee split", () => {
     expect(
-      findGuardrailViolations(
-        "<p>The State owns the licenses; Montclair State University operates NJ PBS.</p>",
-      ),
+      findGuardrailViolations("<p>The State owns the licenses; Montclair State University operates NJ PBS.</p>"),
     ).toEqual([]);
   });
 
@@ -102,9 +78,7 @@ describe("findGuardrailViolations", () => {
       ".hero{background:url('https://thirteen.org/img/hero.jpg')}",
       '@import "https://thirteen.org/legacy.css";',
     ]) {
-      expect(findGuardrailViolations(html).map((x) => x.rule)).toContain(
-        "legacy-host",
-      );
+      expect(findGuardrailViolations(html).map((x) => x.rule)).toContain("legacy-host");
     }
   });
 
@@ -125,9 +99,7 @@ describe("findGuardrailViolations", () => {
       '<a data-allow-legacy-host="true" href="https://example.org">Example</a><a href="https://www.wnet.org">WNET</a>',
       '<img src="https://www.wnet.org/logo.png" data-allow-legacy-host="true" />',
     ]) {
-      expect(findGuardrailViolations(html).map((x) => x.rule)).toContain(
-        "legacy-host",
-      );
+      expect(findGuardrailViolations(html).map((x) => x.rule)).toContain("legacy-host");
     }
   });
 
@@ -136,15 +108,13 @@ describe("findGuardrailViolations", () => {
       '<a href="https://njpbs.org/shows/" data-allow-legacy-host="true">Programs</a>',
     );
 
-    expect(violations.map((violation) => violation.rule)).toContain(
-      "legacy-path",
-    );
+    expect(violations.map((violation) => violation.rule)).toContain("legacy-path");
   });
 
   it("tells an editor how to repair or approve a WNET-era host link", () => {
-    const violation = findGuardrailViolations(
-      '<a href="https://www.wnet.org/about/">WNET</a>',
-    ).find((candidate) => candidate.rule === "legacy-host");
+    const violation = findGuardrailViolations('<a href="https://www.wnet.org/about/">WNET</a>').find(
+      (candidate) => candidate.rule === "legacy-host",
+    );
 
     expect(violation?.message).toBe(
       'Replace this link with a current destination. To keep an intentional WNET-era link, open its CMS link settings and select "Allow this WNET-era host link." Source authors can add data-allow-legacy-host="true" to that <a>.',
@@ -152,13 +122,8 @@ describe("findGuardrailViolations", () => {
   });
 
   it("flags an unquoted CSS url() whose legacy host has no path", () => {
-    for (const css of [
-      ".hero{background:url(https://wnet.org)}",
-      ".hero{background:url(https://wnet.org )}",
-    ]) {
-      expect(findGuardrailViolations(css).map((x) => x.rule)).toContain(
-        "legacy-host",
-      );
+    for (const css of [".hero{background:url(https://wnet.org)}", ".hero{background:url(https://wnet.org )}"]) {
+      expect(findGuardrailViolations(css).map((x) => x.rule)).toContain("legacy-host");
     }
   });
 
@@ -199,12 +164,8 @@ describe("findGuardrailViolations", () => {
       '<a href="https://thirteen.org/serving-new-jersey-into-the-future/"' +
       ' rel="noopener noreferrer" target="_blank">Serving New Jersey</a>';
 
-    expect(findGuardrailViolations(citation).map((x) => x.rule)).toContain(
-      "legacy-host",
-    );
-    expect(
-      isGuardrailExemptPath("wiki/org/wnet-transition-statement/index.html"),
-    ).toBe(true);
+    expect(findGuardrailViolations(citation).map((x) => x.rule)).toContain("legacy-host");
+    expect(isGuardrailExemptPath("wiki/org/wnet-transition-statement/index.html")).toBe(true);
     expect(isGuardrailExemptPath("about/index.html")).toBe(false);
   });
 
@@ -212,11 +173,7 @@ describe("findGuardrailViolations", () => {
     // Read from launch-fallback rather than retyping the hosts, so this stays
     // true if the approved portal moves. watch.njpbs.org is the live target for
     // the watch/live/passport CTAs and only looks legacy from a distance.
-    for (const url of [
-      pbsVideoUrl,
-      pbsLivestreamWatchUrl,
-      passportLearnMoreUrl,
-    ]) {
+    for (const url of [pbsVideoUrl, pbsLivestreamWatchUrl, passportLearnMoreUrl]) {
       expect(findGuardrailViolations(`<a href="${url}">Watch</a>`)).toEqual([]);
     }
   });
@@ -228,9 +185,7 @@ describe("findGuardrailViolations", () => {
       "//njpbs.org/page/2",
     ]) {
       expect(
-        findGuardrailViolations(`<a href="${href}">Legacy page</a>`).map(
-          (violation) => violation.rule,
-        ),
+        findGuardrailViolations(`<a href="${href}">Legacy page</a>`).map((violation) => violation.rule),
         href,
       ).toContain("legacy-path");
     }
@@ -245,10 +200,7 @@ describe("findGuardrailViolations", () => {
       "https://njpbs.org/programs/a-current-show/",
       "https://njpbs.org/wiki/org/nj-pbs/",
     ]) {
-      expect(
-        findGuardrailViolations(`<a href="${href}">Current page</a>`),
-        href,
-      ).toEqual([]);
+      expect(findGuardrailViolations(`<a href="${href}">Current page</a>`), href).toEqual([]);
     }
   });
 
@@ -267,10 +219,7 @@ describe("findGuardrailViolations", () => {
       "https://njpbs.org.example.com/programs/",
       "https://notnjpbs.org/programs/",
     ]) {
-      expect(
-        findGuardrailViolations(`<a href="${href}">Elsewhere</a>`),
-        href,
-      ).toEqual([]);
+      expect(findGuardrailViolations(`<a href="${href}">Elsewhere</a>`), href).toEqual([]);
     }
   });
 

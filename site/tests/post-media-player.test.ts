@@ -10,12 +10,18 @@ const external = [
   { kind: "linked-video", url: "https://watch.njpbs.org/video/county-meeting/", action: "Watch" },
   { kind: "embed", url: "https://x.com/njpbs/status/123456789", action: "Watch" },
 ] as const;
-afterEach(() => { document.body.innerHTML = ""; });
+afterEach(() => {
+  document.body.innerHTML = "";
+});
 
 describe("external Post lead and entry captions", () => {
-  it.each(external.flatMap(value => [false, true].map(preview => ({ ...value, preview }))))(
-    "keeps one visible annotation for $kind $url (preview=$preview)", ({ kind, url, action, preview }) => {
-      document.body.innerHTML = renderPostMediaPlayer({ kind, data: { url, title: " ", caption: ` ${caption} ` } }, { preview });
+  it.each(external.flatMap((value) => [false, true].map((preview) => ({ ...value, preview }))))(
+    "keeps one visible annotation for $kind $url (preview=$preview)",
+    ({ kind, url, action, preview }) => {
+      document.body.innerHTML = renderPostMediaPlayer(
+        { kind, data: { url, title: " ", caption: ` ${caption} ` } },
+        { preview },
+      );
       const section = document.querySelector("[data-post-lead-player]")!;
       const control = section.querySelector<HTMLButtonElement | HTMLAnchorElement>(".post-lead-player__play")!;
       expect(section.getAttribute("aria-label")).toBe(caption);
@@ -25,12 +31,21 @@ describe("external Post lead and entry captions", () => {
       expect(section.querySelector("iframe")).toBeNull();
       if (action === "Play") expect(control.getAttribute("aria-label")).toBe(`Play ${caption}`);
       else expect(control.getAttribute("href")).toBe(url);
-    });
+    },
+  );
 
-  it.each([2, 4] as const)("retains the named frame and level-%s heading after explicit Play", headingLevel => {
-    document.body.innerHTML = renderPostMediaPlayer({ kind: "embed", data: {
-      url: external[0].url, title: "", caption,
-    } }, { headingLevel });
+  it.each([2, 4] as const)("retains the named frame and level-%s heading after explicit Play", (headingLevel) => {
+    document.body.innerHTML = renderPostMediaPlayer(
+      {
+        kind: "embed",
+        data: {
+          url: external[0].url,
+          title: "",
+          caption,
+        },
+      },
+      { headingLevel },
+    );
     installPostMediaPlayers(document);
     document.querySelector<HTMLButtonElement>("[data-lead-play]")!.click();
     expect(document.querySelector("[data-lead-play]")).toBeNull();
@@ -49,10 +64,15 @@ describe("external Post lead and entry captions", () => {
     expect(document.querySelector("[data-post-lead-player]")?.getAttribute("aria-label")).toBe("County meeting");
   });
 
-  it.each([caption, "  "])("omits an equal or blank caption paragraph: %s", captionValue => {
-    document.body.innerHTML = renderPostMediaPlayer({ kind: "embed", data: {
-      url: external[0].url, title: caption, caption: captionValue,
-    } });
+  it.each([caption, "  "])("omits an equal or blank caption paragraph: %s", (captionValue) => {
+    document.body.innerHTML = renderPostMediaPlayer({
+      kind: "embed",
+      data: {
+        url: external[0].url,
+        title: caption,
+        caption: captionValue,
+      },
+    });
     expect(document.querySelector(".post-lead-player__caption")).toBeNull();
   });
 });

@@ -16,18 +16,14 @@ import {
 // live API, since the build-time key does not exist yet. They exercise the
 // transform's contract, not real catalog data.
 
-function asset(
-  id: string,
-  attributes: AssetAttributes,
-): MediaManagerRecord<AssetAttributes> {
+function asset(id: string, attributes: AssetAttributes): MediaManagerRecord<AssetAttributes> {
   return { id, type: "asset", attributes };
 }
 
 const PUBLIC_FULL_LENGTH = asset("a1", {
   object_type: "full_length",
   availabilities: { public: { start: null, end: null } },
-  player_code:
-    '<iframe src="https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=0&end=0"></iframe>',
+  player_code: '<iframe src="https://player.pbs.org/partnerplayer/ix6DN99Ppzn3ntnxghoZbw==/?start=0&end=0"></iframe>',
   captions: [{ url: "https://captions.example/a1-en.vtt", language: "en" }],
   transcripts: [{ url: "https://transcripts.example/a1.txt" }],
 });
@@ -35,8 +31,7 @@ const PUBLIC_FULL_LENGTH = asset("a1", {
 const MEMBER_ONLY_FULL_LENGTH = asset("a2", {
   object_type: "full_length",
   availabilities: { all_members: { start: null, end: null } },
-  player_code:
-    '<iframe src="https://player.pbs.org/partnerplayer/MEMBERONLYTOKEN==/?start=0&end=0"></iframe>',
+  player_code: '<iframe src="https://player.pbs.org/partnerplayer/MEMBERONLYTOKEN==/?start=0&end=0"></iframe>',
 });
 
 const PUBLIC_CLIP = asset("a3", {
@@ -123,9 +118,7 @@ describe("public availability gating", () => {
   });
 
   it("treats an explicitly null public window as not public", () => {
-    expect(
-      isPubliclyAvailable(asset("a0", { availabilities: { public: null } })),
-    ).toBe(false);
+    expect(isPubliclyAvailable(asset("a0", { availabilities: { public: null } }))).toBe(false);
   });
 
   it("selects the public full-length asset and skips clips and member-only assets", () => {
@@ -139,9 +132,7 @@ describe("episodePlayback", () => {
   it("verifies caption presence from the actual files rather than assuming it", () => {
     const playback = episodePlayback(PUBLIC_FULL_LENGTH);
     expect(playback.hasCaptions).toBe(true);
-    expect(playback.captions).toEqual([
-      { url: "https://captions.example/a1-en.vtt", language: "en" },
-    ]);
+    expect(playback.captions).toEqual([{ url: "https://captions.example/a1-en.vtt", language: "en" }]);
     expect(playback.transcripts).toEqual([{ url: "https://transcripts.example/a1.txt" }]);
   });
 
@@ -163,18 +154,17 @@ describe("episodePlayback", () => {
       availabilities: { public: { start: null, end: null } },
       captions: [{ url: "https://captions.example/a6.vtt" }],
     });
-    expect(episodePlayback(unlabeled).captions).toEqual([
-      { url: "https://captions.example/a6.vtt", language: null },
-    ]);
+    expect(episodePlayback(unlabeled).captions).toEqual([{ url: "https://captions.example/a6.vtt", language: null }]);
   });
 
   it("reads the caption flag from an asset list row that carries no tracks", () => {
     // Shape of a live Media Manager asset list row, Dec. 1, 2026 (#724).
-    const listed = (hasCaptions: boolean) => asset("a7", {
-      object_type: "full_length",
-      availabilities: { public: { start: null, end: null } },
-      has_captions: hasCaptions,
-    });
+    const listed = (hasCaptions: boolean) =>
+      asset("a7", {
+        object_type: "full_length",
+        availabilities: { public: { start: null, end: null } },
+        has_captions: hasCaptions,
+      });
     expect(episodePlayback(listed(true))).toMatchObject({ hasCaptions: true, captions: [] });
     expect(episodePlayback(listed(false)).hasCaptions).toBe(false);
   });
@@ -218,9 +208,7 @@ describe("caption and transcript schema tolerance", () => {
       availabilities: { public: { start: null, end: null } },
       transcript: { url: "https://transcripts.example/single.txt" },
     });
-    expect(episodePlayback(singular).transcripts).toEqual([
-      { url: "https://transcripts.example/single.txt" },
-    ]);
+    expect(episodePlayback(singular).transcripts).toEqual([{ url: "https://transcripts.example/single.txt" }]);
   });
 
   it("tolerates a single caption object instead of an array without throwing", () => {
@@ -231,9 +219,7 @@ describe("caption and transcript schema tolerance", () => {
       transcript: "https://transcripts.example/bare.txt",
     });
     const playback = episodePlayback(objectShaped);
-    expect(playback.captions).toEqual([
-      { url: "https://captions.example/one.vtt", language: "en" },
-    ]);
+    expect(playback.captions).toEqual([{ url: "https://captions.example/one.vtt", language: "en" }]);
     expect(playback.transcripts).toEqual([{ url: "https://transcripts.example/bare.txt" }]);
   });
 });

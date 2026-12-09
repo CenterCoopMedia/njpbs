@@ -9,7 +9,7 @@ import { loadScheduleData } from "../src/lib/build/schedule-data";
 import scheduleFixture from "../src/data/schedule-fixture.json";
 import octoberFeed from "./fixtures/schedule-corrections-2026-10-source.json";
 
-vi.mock("node:fs/promises", async importOriginal => {
+vi.mock("node:fs/promises", async (importOriginal) => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
   return { ...original, readFile: vi.fn(original.readFile) };
 });
@@ -32,11 +32,7 @@ async function fixturePath(name: string, value: unknown): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true })
-    ),
-  );
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
 describe("private public-build source data", () => {
@@ -70,10 +66,9 @@ describe("private public-build source data", () => {
     const launchPath = await fixturePath("launch.json", launch);
     const schedulePath = await fixturePath("schedule.json", schedule);
 
-    await expect(loadLaunchContentData(
-      { source: "manual-fallback", cards: [] },
-      { LAUNCH_CONTENT_DATA_PATH: launchPath },
-    )).resolves.toEqual(launch);
+    await expect(
+      loadLaunchContentData({ source: "manual-fallback", cards: [] }, { LAUNCH_CONTENT_DATA_PATH: launchPath }),
+    ).resolves.toEqual(launch);
     await expect(loadScheduleData({ SCHEDULE_DATA_PATH: schedulePath })).resolves.toEqual(schedule);
   });
 
@@ -96,7 +91,10 @@ describe("private public-build source data", () => {
     return [
       ["fixture marker", { ...data, fixture: true }],
       ["missing day fields", { ...data, days: { ...data.days, broadcast: [{}] } }],
-      ["duplicate request dates", { ...data, request: { ...data.request, dates: [...data.request.dates, data.request.dates[0]] } }],
+      [
+        "duplicate request dates",
+        { ...data, request: { ...data.request, dates: [...data.request.dates, data.request.dates[0]] } },
+      ],
       ["empty listing day", emptyDay],
       ["reversed program interval", reversedInterval],
     ] as const;
@@ -104,21 +102,39 @@ describe("private public-build source data", () => {
 
   it.each(invalidScheduleFiles())("refuses a generated schedule with %s", async (_reason, value) => {
     const inputPath = await fixturePath("invalid-schedule.json", value);
-    await expect(loadScheduleData({ SCHEDULE_DATA_PATH: inputPath }))
-      .rejects.toThrow("Generated PBS schedule data is invalid");
+    await expect(loadScheduleData({ SCHEDULE_DATA_PATH: inputPath })).rejects.toThrow(
+      "Generated PBS schedule data is invalid",
+    );
   });
 
   it.each([
-    ["Media Manager", "LAUNCH_CONTENT_DATA_PATH", { source: "manual-fallback", checkedAt: "2026-09-21T21:00:00Z", cards: [{}] }],
+    [
+      "Media Manager",
+      "LAUNCH_CONTENT_DATA_PATH",
+      { source: "manual-fallback", checkedAt: "2026-09-21T21:00:00Z", cards: [{}] },
+    ],
     ["Media Manager", "LAUNCH_CONTENT_DATA_PATH", { source: "media-manager", checkedAt: "invalid", cards: [{}] }],
-    ["Media Manager", "LAUNCH_CONTENT_DATA_PATH", { source: "media-manager", checkedAt: "2026-09-21T21:00:00Z", cards: [] }],
-    ["PBS schedule", "SCHEDULE_DATA_PATH", { source: "pbs-tvss", generatedAt: "invalid", timeZone: "America/New_York", request: { station: "WNJT", dates: [] }, days: { broadcast: [], kids: [] } }],
+    [
+      "Media Manager",
+      "LAUNCH_CONTENT_DATA_PATH",
+      { source: "media-manager", checkedAt: "2026-09-21T21:00:00Z", cards: [] },
+    ],
+    [
+      "PBS schedule",
+      "SCHEDULE_DATA_PATH",
+      {
+        source: "pbs-tvss",
+        generatedAt: "invalid",
+        timeZone: "America/New_York",
+        request: { station: "WNJT", dates: [] },
+        days: { broadcast: [], kids: [] },
+      },
+    ],
   ])("refuses invalid generated %s data", async (label, field, value) => {
     const inputPath = await fixturePath("invalid.json", value);
     const environment = { [field]: inputPath };
-    const read = label === "Media Manager"
-      ? loadLaunchContentData({ cards: [] }, environment)
-      : loadScheduleData(environment);
+    const read =
+      label === "Media Manager" ? loadLaunchContentData({ cards: [] }, environment) : loadScheduleData(environment);
     await expect(read).rejects.toThrow(`Generated ${label}`);
   });
 });

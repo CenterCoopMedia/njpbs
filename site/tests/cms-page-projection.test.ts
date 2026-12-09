@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  projectCmsPage,
-  resolveCmsContentMode,
-  type CmsPageDoc,
-} from "../src/lib/cms-loader";
+import { projectCmsPage, resolveCmsContentMode, type CmsPageDoc } from "../src/lib/cms-loader";
 
 const NOW = new Date("2026-07-15T12:00:00.000Z");
 const RENDERER_SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -28,11 +24,7 @@ function publishedPage(overrides: Partial<CmsPageDoc> = {}): CmsPageDoc {
     publishAt: "2026-07-15T11:00:00.000Z",
     blocks: [divider("working", 0)],
     published: {
-      blocks: [
-        divider("second", 2),
-        divider("hidden", 1, false),
-        divider("first", 0),
-      ],
+      blocks: [divider("second", 2), divider("hidden", 1, false), divider("first", 0)],
       metadata: {
         title: "Frozen public title",
         description: "Frozen public description",
@@ -64,9 +56,7 @@ describe("CMS content mode", () => {
   });
 
   it("requires one canonical page id for a draft build", () => {
-    expect(() => resolveCmsContentMode({ CMS_CONTENT_MODE: "draft" })).toThrow(
-      /CMS_PREVIEW_PAGE_ID/,
-    );
+    expect(() => resolveCmsContentMode({ CMS_CONTENT_MODE: "draft" })).toThrow(/CMS_PREVIEW_PAGE_ID/);
     expect(
       resolveCmsContentMode({
         CMS_CONTENT_MODE: "draft",
@@ -110,9 +100,7 @@ describe("CMS content mode", () => {
   });
 
   it("rejects an unknown mode instead of silently reading the wrong dataset", () => {
-    expect(() => resolveCmsContentMode({ CMS_CONTENT_MODE: "live-ish" })).toThrow(
-      /CMS_CONTENT_MODE/,
-    );
+    expect(() => resolveCmsContentMode({ CMS_CONTENT_MODE: "live-ish" })).toThrow(/CMS_CONTENT_MODE/);
     expect(() =>
       resolveCmsContentMode({
         CMS_CONTENT_MODE: "published",
@@ -128,7 +116,9 @@ describe("projectCmsPage", () => {
     expect(projectCmsPage(doc, { mode: "published", now: NOW })?.publishedLayout).toBeUndefined();
     expect(projectCmsPage(doc, { mode: "draft", pageId: "contact", now: NOW })?.publishedLayout).toBe("reading");
     (doc.published as { metadata: Record<string, unknown> }).metadata.publishedLayout = "reading";
-    expect(projectCmsPage({ ...doc, publishedLayout: "standard" }, { mode: "published", now: NOW })?.publishedLayout).toBe("reading");
+    expect(
+      projectCmsPage({ ...doc, publishedLayout: "standard" }, { mode: "published", now: NOW })?.publishedLayout,
+    ).toBe("reading");
   });
 
   it("builds a public page only from its immutable snapshot", () => {
@@ -222,11 +212,7 @@ describe("projectCmsPage", () => {
         homeHeroTitle: "Review hero title",
         homeHeroSubtitle: "Review hero subtitle",
         seo: { noindex: false },
-        blocks: [
-          divider("later", 4),
-          divider("hidden", 2, false),
-          divider("earlier", 1),
-        ],
+        blocks: [divider("later", 4), divider("hidden", 2, false), divider("earlier", 1)],
       }),
       { mode: "draft", pageId: "contact", now: NOW },
     );
@@ -259,53 +245,55 @@ describe("projectCmsPage", () => {
         data: {
           title: "",
           placement: "before_featured",
-          cards: [{
-            itemId: "draft-card",
-            title: "",
-            summary: "",
-            imageAssetId: "",
-            alt: "",
-            href: "",
-          }],
+          cards: [
+            {
+              itemId: "draft-card",
+              title: "",
+              summary: "",
+              imageAssetId: "",
+              alt: "",
+              href: "",
+            },
+          ],
         },
       },
     ];
     const draft = publishedPage({ status: "draft", blocks });
 
-    expect(projectCmsPage(draft, {
-      mode: "draft",
-      pageId: "contact",
-      now: NOW,
-    })?.blocks).toEqual(blocks);
-    expect(() => projectCmsPage(publishedPage({
-      published: {
-        ...publishedPage().published!,
-        blocks,
-      },
-    }), { mode: "published", now: NOW })).toThrow(/invalid data for promotion_playlist/);
-  });
-
-  it.each([
-    { status: "draft" },
-    { status: "scheduled" },
-    { publishAt: "2026-07-16T12:00:00.000Z" },
-    { deleted: true },
-  ])("excludes a public document outside the publish gate (%o)", (override) => {
     expect(
-      projectCmsPage(publishedPage(override), {
-        mode: "published",
+      projectCmsPage(draft, {
+        mode: "draft",
+        pageId: "contact",
         now: NOW,
-      }),
-    ).toBeNull();
-  });
-
-  it("ignores legacy template singleton ids that are not public routes", () => {
-    expect(
+      })?.blocks,
+    ).toEqual(blocks);
+    expect(() =>
       projectCmsPage(
-        publishedPage({ id: "genericPage" }),
+        publishedPage({
+          published: {
+            ...publishedPage().published!,
+            blocks,
+          },
+        }),
         { mode: "published", now: NOW },
       ),
-    ).toBeNull();
+    ).toThrow(/invalid data for promotion_playlist/);
+  });
+
+  it.each([{ status: "draft" }, { status: "scheduled" }, { publishAt: "2026-07-16T12:00:00.000Z" }, { deleted: true }])(
+    "excludes a public document outside the publish gate (%o)",
+    (override) => {
+      expect(
+        projectCmsPage(publishedPage(override), {
+          mode: "published",
+          now: NOW,
+        }),
+      ).toBeNull();
+    },
+  );
+
+  it("ignores legacy template singleton ids that are not public routes", () => {
+    expect(projectCmsPage(publishedPage({ id: "genericPage" }), { mode: "published", now: NOW })).toBeNull();
   });
 
   it("fails a publish build when its admitted snapshot is absent or malformed", () => {
@@ -617,19 +605,13 @@ describe("projectCmsPage", () => {
         {
           mode: "published",
           now: NOW,
-          assets: new Map([
-            ["asset-1", { id: "asset-1", ...asset }],
-          ]),
+          assets: new Map([["asset-1", { id: "asset-1", ...asset }]]),
         },
       ),
     ).toThrow(error);
   });
 
-  it.each([
-    { status: "scheduled" as const },
-    { status: "draft" as const },
-    { deleted: true },
-  ])(
+  it.each([{ status: "scheduled" as const }, { status: "draft" as const }, { deleted: true }])(
     "skips an unpublished page carrying a drifted template instead of aborting the build (%o)",
     (override) => {
       // A published build validates the stored template, but that check throws.
@@ -656,10 +638,11 @@ describe("projectCmsPage", () => {
 
   it("still rejects a drifted template when previewing that page as a draft", () => {
     expect(() =>
-      projectCmsPage(
-        publishedPage({ status: "draft", template: "eventPage" }),
-        { mode: "draft", pageId: "contact", now: NOW },
-      ),
+      projectCmsPage(publishedPage({ status: "draft", template: "eventPage" }), {
+        mode: "draft",
+        pageId: "contact",
+        now: NOW,
+      }),
     ).toThrow(/editor template/);
   });
 });

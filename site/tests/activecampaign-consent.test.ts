@@ -12,11 +12,19 @@ function context(pathname = "/about/") {
 beforeEach(() => {
   mockScriptRequests();
   document.head.innerHTML = "";
-  document.body.innerHTML = '<aside data-activecampaign-enabled></aside>';
+  document.body.innerHTML = "<aside data-activecampaign-enabled></aside>";
 });
 
 describe("child-directed exclusions", () => {
-  it.each(["/kids", "/kids/", "/kids/games/", "/kids/games/deep/", "/KIDS/games/", "/%6bids/games/", "/fr/kids/games/"])("blocks %s before loading", path => {
+  it.each([
+    "/kids",
+    "/kids/",
+    "/kids/games/",
+    "/kids/games/deep/",
+    "/KIDS/games/",
+    "/%6bids/games/",
+    "/fr/kids/games/",
+  ])("blocks %s before loading", (path) => {
     expect(isKidsPath(path)).toBe(true);
     loadActiveCampaign(context(path), () => true);
     expect(document.querySelector(selector)).toBeNull();
@@ -37,7 +45,7 @@ describe("ActiveCampaign consent loader (DOM only; no vendor code)", () => {
     loadActiveCampaign(win, () => false);
     expect(win.vgo).toBeUndefined();
     expect(document.querySelector(selector)).toBeNull();
-    document.body.innerHTML = '<meta data-child-directed><aside data-activecampaign-enabled></aside>';
+    document.body.innerHTML = "<meta data-child-directed><aside data-activecampaign-enabled></aside>";
     loadActiveCampaign(win, () => true);
     expect(document.querySelector(selector)).toBeNull();
     document.body.innerHTML = "";
@@ -52,18 +60,22 @@ describe("ActiveCampaign consent loader (DOM only; no vendor code)", () => {
     expect(scripts).toHaveLength(1);
     expect(scripts[0].src).toBe("https://diffuser-cdn.app-us1.com/diffuser/diffuser.js");
     expect(scripts[0].referrerPolicy).toBe("no-referrer");
-    expect(win.vgo?.q).toEqual([["setAccount", "255654599"], ["setTrackByDefault", false]]);
+    expect(win.vgo?.q).toEqual([
+      ["setAccount", "255654599"],
+      ["setTrackByDefault", false],
+    ]);
     const vendor = vi.fn();
     win.vgo = vendor;
     scripts[0].dispatchEvent(new Event("load"));
     expect(vendor.mock.calls).toEqual([["process", "allowTracking"]]);
   });
-  it.each(["denied", "gpc", "cookie lost", "Kids navigation"])("does not process a late load after %s", reason => {
+  it.each(["denied", "gpc", "cookie lost", "Kids navigation"])("does not process a late load after %s", (reason) => {
     const win = context();
     let allowed = true;
     loadActiveCampaign(win, () => allowed);
     const script = document.querySelector<HTMLScriptElement>(selector)!;
-    const vendor = vi.fn(); win.vgo = vendor;
+    const vendor = vi.fn();
+    win.vgo = vendor;
     if (reason === "Kids navigation") win.location.pathname = "/kids/games/";
     else allowed = false;
     script.dispatchEvent(new Event("load"));

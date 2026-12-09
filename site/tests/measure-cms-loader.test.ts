@@ -6,14 +6,8 @@ import { measureCmsLoader } from "../scripts/measure-cms-loader";
 import { PUBLIC_PAGE_IDS } from "../../packages/content-core/src/public-pages";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const harnessSource = readFileSync(
-  path.join(here, "..", "scripts", "measure-cms-loader.ts"),
-  "utf8",
-);
-const contentConfigSource = readFileSync(
-  path.join(here, "..", "src", "content.config.ts"),
-  "utf8",
-);
+const harnessSource = readFileSync(path.join(here, "..", "scripts", "measure-cms-loader.ts"), "utf8");
+const contentConfigSource = readFileSync(path.join(here, "..", "src", "content.config.ts"), "utf8");
 
 // The harness cannot import src/content.config.ts: that file depends on the
 // `astro:content` virtual module, which only exists inside a build. It therefore
@@ -63,16 +57,12 @@ function cmsPagesSchemaBody(source: string): string {
 
 describe("CMS loader measurement harness", () => {
   it("mirrors the cmsPages schema the real build validates against", () => {
-    expect(schemaBody(harnessSource, "const cmsPagesSchema =")).toBe(
-      cmsPagesSchemaBody(contentConfigSource),
-    );
+    expect(schemaBody(harnessSource, "const cmsPagesSchema =")).toBe(cmsPagesSchemaBody(contentConfigSource));
   });
 
   it("mirrors the search and social metadata schemas", () => {
     for (const marker of ["const searchMetadata =", "const socialMetadata ="]) {
-      expect(schemaBody(harnessSource, marker)).toBe(
-        schemaBody(contentConfigSource, marker),
-      );
+      expect(schemaBody(harnessSource, marker)).toBe(schemaBody(contentConfigSource, marker));
     }
   });
 
@@ -96,10 +86,8 @@ describe("CMS loader measurement harness", () => {
   });
 
   it("keeps chained schema modifiers inside the compared initializer", () => {
-    const sample = 'const socialMetadata = z\n  .object({ a: z.string() })\n  .loose();\n';
-    expect(schemaBody(sample, "const socialMetadata =")).toBe(
-      "z.object({a:z.string()}).loose()",
-    );
+    const sample = "const socialMetadata = z\n  .object({ a: z.string() })\n  .loose();\n";
+    expect(schemaBody(sample, "const socialMetadata =")).toBe("z.object({a:z.string()}).loose()");
   });
 
   it("reports every canonical page as projectable, so no page is silently unmeasured", async () => {

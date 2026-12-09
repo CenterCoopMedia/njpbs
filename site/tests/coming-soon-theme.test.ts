@@ -6,8 +6,7 @@ import { contrastRatio, meetsAA } from "../src/lib/contrast";
 
 import { SIGNAL, COMING_SOON_TEXT, COMING_SOON_LINKS } from "../src/lib/coming-soon-theme";
 
-const readSource = (rel: string): string =>
-  readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const readSource = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
 const INDEX = readSource("../src/pages/index.astro");
 const TOKENS = readSource("../src/styles/design-tokens.css");
@@ -32,9 +31,7 @@ function cssRule(source: string, selector: string): string {
 }
 
 function declaration(rule: string, property: string): string {
-  return (
-    rule.match(new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`))?.[1].trim() ?? ""
-  );
+  return rule.match(new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`))?.[1].trim() ?? "";
 }
 
 function token(name: string, seen = new Set<string>()): string {
@@ -52,9 +49,7 @@ function resolveColor(value: string, seen = new Set<string>()): string {
 
   const variable = trimmed.match(/^var\(--([a-zA-Z0-9-]+)\)$/)?.[1];
   if (!variable) return "";
-  return variable in COMING_SOON_CSS_VARS
-    ? resolveColor(COMING_SOON_CSS_VARS[variable], seen)
-    : token(variable, seen);
+  return variable in COMING_SOON_CSS_VARS ? resolveColor(COMING_SOON_CSS_VARS[variable], seen) : token(variable, seen);
 }
 
 // "Computed, not eyeballed": every text/surface pairing on the public coming-soon
@@ -79,12 +74,8 @@ describe("coming-soon Signal text contrast", () => {
 
       const renderedColor = declaration(cssRule(INDEX, selector), "color");
       expect(renderedColor, selector).toBeTruthy();
-      expect(resolveColor(pair.fg), `${pair.name} foreground`).toBe(
-        resolveColor(renderedColor),
-      );
-      expect(resolveColor(pair.bg), `${pair.name} background`).toBe(
-        resolveColor(renderedBackground),
-      );
+      expect(resolveColor(pair.fg), `${pair.name} foreground`).toBe(resolveColor(renderedColor));
+      expect(resolveColor(pair.bg), `${pair.name} background`).toBe(resolveColor(renderedBackground));
     }
   });
 });

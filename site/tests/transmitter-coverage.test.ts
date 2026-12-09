@@ -32,9 +32,7 @@ describe("transmitter coverage data", () => {
 
   it("counts nine proposed transmitter sites because Princeton and Yardville are co-located", () => {
     const transmitterSites = new Set(
-      coverageSites
-        .filter((site) => site.category === "nj-coming")
-        .map((site) => `${site.lat},${site.lon}`),
+      coverageSites.filter((site) => site.category === "nj-coming").map((site) => `${site.lat},${site.lon}`),
     );
 
     expect(transmitterSites.size).toBe(9);
@@ -54,14 +52,9 @@ describe("transmitter coverage data", () => {
   });
 
   it("keeps each co-located signal label selectable", () => {
-    const coverageMapSource = readFileSync(
-      "src/components/TransmitterCoverageMap.astro",
-      "utf8",
-    );
+    const coverageMapSource = readFileSync("src/components/TransmitterCoverageMap.astro", "utf8");
 
-    expect(coverageMapSource).toMatch(
-      /\.coverage-site text \{[\s\S]*?pointer-events:\s*auto;/,
-    );
+    expect(coverageMapSource).toMatch(/\.coverage-site text \{[\s\S]*?pointer-events:\s*auto;/);
   });
 
   it("records the FCC-confirmed shared RF channels explicitly", () => {

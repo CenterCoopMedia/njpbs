@@ -2,11 +2,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-const sourceUrl = (relativePath: string) =>
-  new URL(relativePath, import.meta.url);
+const sourceUrl = (relativePath: string) => new URL(relativePath, import.meta.url);
 
-const readSource = (relativePath: string) =>
-  readFileSync(sourceUrl(relativePath), "utf8");
+const readSource = (relativePath: string) => readFileSync(sourceUrl(relativePath), "utf8");
 
 const readOptionalSource = (relativePath: string) => {
   const url = sourceUrl(relativePath);
@@ -23,24 +21,14 @@ describe("native schedule source wiring", () => {
   const combined = `${page}\n${schedule}\n${panel}\n${client}`;
 
   it("uses qualified schedule data or validated build input on the dedicated public route", () => {
-    expect(page).toContain(
-      'import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro"',
-    );
-    expect(page).toContain(
-      'import SchedulePageContent from "../../components/SchedulePageContent.astro"',
-    );
-    expect(page).toContain(
-      'import { loadScheduleData } from "../../lib/build/schedule-data"',
-    );
+    expect(page).toContain('import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro"');
+    expect(page).toContain('import SchedulePageContent from "../../components/SchedulePageContent.astro"');
+    expect(page).toContain('import { loadScheduleData } from "../../lib/build/schedule-data"');
     expect(page).toMatch(/sealedSchedule\?\.data\s*\?\?\s*\(?\s*await loadScheduleData\(\)\s*\)?/);
     expect(page).toContain('cmsSchedule?.data.title ?? "TV schedule"');
     expect(page).toContain("cmsSchedule?.data.description");
-    expect(page).toContain(
-      'preview={cmsSchedule?.data.contentMode === "draft"}',
-    );
-    expect(page).toContain(
-      'canonicalPath={cmsSchedule?.data.path ?? "/schedule/"}',
-    );
+    expect(page).toContain('preview={cmsSchedule?.data.contentMode === "draft"}');
+    expect(page).toContain('canonicalPath={cmsSchedule?.data.path ?? "/schedule/"}');
     expect(page).toContain(
       'metaRefreshTo={cmsSchedule && cmsSchedule.data.path !== "/schedule/" ? cmsSchedule.data.path : undefined}',
     );
@@ -53,24 +41,20 @@ describe("native schedule source wiring", () => {
   });
 
   it("gates the native schedule route out of PUBLIC_ONLY builds", () => {
-    expect(page).toContain(
-      'import { publicRootRoutesEnabled } from "../../lib/build-target"',
-    );
+    expect(page).toContain('import { publicRootRoutesEnabled } from "../../lib/build-target"');
     expect(page).toContain("export function getStaticPaths()");
-    expect(page).toMatch(
-      /if\s*\(!publicRootRoutesEnabled\(process\.env\)\)\s*return\s*\[\]/,
-    );
+    expect(page).toMatch(/if\s*\(!publicRootRoutesEnabled\(process\.env\)\)\s*return\s*\[\]/);
     expect(page).toContain("params: { schedule: undefined }");
   });
 
   it("keeps the dedicated schedule route as the only full-build owner for /schedule/", () => {
     expect(catchAllPage).toContain("launchFallbackRoutePages");
     expect(catchAllPage).not.toContain("Object.values(launchFallbackPages)");
-    expect(catchAllPage).toContain(
-      '(definition.family === "schedule" && path === "/schedule/")',
-    );
+    expect(catchAllPage).toContain('(definition.family === "schedule" && path === "/schedule/")');
     expect(catchAllPage).toContain('cmsEntry?.data.family === "schedule"');
-    expect(catchAllPage).toMatch(/<SchedulePageContent entry=\{cmsEntry\}[^>]*heroBackgroundImage=\{heroBackgroundImage\}/);
+    expect(catchAllPage).toMatch(
+      /<SchedulePageContent entry=\{cmsEntry\}[^>]*heroBackgroundImage=\{heroBackgroundImage\}/,
+    );
     expect(pageContent).toContain("copy={entry?.data.scheduleCopy}");
     expect(page).toContain("params: { schedule: undefined }");
   });
@@ -95,18 +79,14 @@ describe("native schedule source wiring", () => {
     expect(schedule).toContain("Full broadcast day");
     expect(schedule).toContain("Eastern time");
     expect(schedule).toContain("resolveInitialScheduleDay");
-    expect(schedule).toContain(
-      "resolveInitialScheduleDay(broadcastDays, new Date())",
-    );
+    expect(schedule).toContain("resolveInitialScheduleDay(broadcastDays, new Date())");
     expect(schedule).toContain(
       'aria-current={!initialScheduleExpired && day.date === initialDay.date ? "date" : undefined}',
     );
   });
 
   it("keeps prose boundaries explicit across Astro-rendered inline elements", () => {
-    expect(schedule).toMatch(
-      /<strong>NJ PBS broadcast<\/strong>\s*\{" "\}\s*WNJTDT/,
-    );
+    expect(schedule).toMatch(/<strong>NJ PBS broadcast<\/strong>\s*\{" "\}\s*WNJTDT/);
     expect(schedule).toMatch(
       /<span class="sr-only">This episode:<\/span>\s*\{" "\}\s*<span data-program-dialog-episode-description-text>/,
     );
@@ -118,9 +98,7 @@ describe("native schedule source wiring", () => {
   it("keeps search absent without JavaScript and preserves the server-rendered day", () => {
     expect(schedule).toMatch(/data-schedule-search[^>]*hidden/s);
     expect(schedule).toMatch(/data-schedule-search-results[^>]*hidden/s);
-    expect(schedule).toMatch(
-      /<ScheduleDayPanel[\s\S]*broadcastDay=\{initialDay\}/,
-    );
+    expect(schedule).toMatch(/<ScheduleDayPanel[\s\S]*broadcastDay=\{initialDay\}/);
     expect(schedule).toContain('root.dataset.scheduleWindowExpired !== "true"');
   });
 
@@ -131,40 +109,20 @@ describe("native schedule source wiring", () => {
   });
 
   it("renders disabled day controls for a build-time expired schedule window", () => {
-    expect(schedule).toContain(
-      "const initialScheduleExpired = !broadcastDays.some",
-    );
-    expect(schedule).toContain(
-      'data-schedule-window-expired={initialScheduleExpired ? "true" : undefined}',
-    );
-    expect(schedule).toMatch(
-      /data-schedule-jump-now[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/,
-    );
-    expect(schedule).toMatch(
-      /data-schedule-jump-prime[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/,
-    );
-    expect(schedule).toMatch(
-      /data-schedule-day[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/,
-    );
-    expect(schedule).toMatch(
-      /data-schedule-day-select[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/,
-    );
-    expect(schedule).toContain(
-      '<option value="" selected={initialScheduleExpired}>',
-    );
+    expect(schedule).toContain("const initialScheduleExpired = !broadcastDays.some");
+    expect(schedule).toContain('data-schedule-window-expired={initialScheduleExpired ? "true" : undefined}');
+    expect(schedule).toMatch(/data-schedule-jump-now[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/);
+    expect(schedule).toMatch(/data-schedule-jump-prime[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/);
+    expect(schedule).toMatch(/data-schedule-day[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/);
+    expect(schedule).toMatch(/data-schedule-day-select[\s\S]*disabled=\{initialScheduleExpired \? true : undefined\}/);
+    expect(schedule).toContain('<option value="" selected={initialScheduleExpired}>');
     expect(schedule).toContain("Listings unavailable");
   });
 
   it("marks the build-time initial day in the mobile day select", () => {
-    expect(schedule).toContain(
-      "selected={!initialScheduleExpired && day.date === initialDay.date}",
-    );
-    expect(schedule).not.toContain(
-      "<option value={day.date}>{formatScheduleDateLabel(day.date)}</option>",
-    );
-    expect(schedule).toContain(
-      '<option value="" selected={initialScheduleExpired}>',
-    );
+    expect(schedule).toContain("selected={!initialScheduleExpired && day.date === initialDay.date}");
+    expect(schedule).not.toContain("<option value={day.date}>{formatScheduleDateLabel(day.date)}</option>");
+    expect(schedule).toContain('<option value="" selected={initialScheduleExpired}>');
   });
 
   it("renders stable timeline, kids, fallback, and details hooks", () => {
@@ -178,9 +136,7 @@ describe("native schedule source wiring", () => {
     expect(panel).toContain("CC");
     expect(panel).toContain("PBS Kids 24/7");
     expect(panel).toContain("Listings temporarily unavailable");
-    expect(panel).toContain(
-      "Watch NJ PBS live or browse programs on demand while the schedule catches up.",
-    );
+    expect(panel).toContain("Watch NJ PBS live or browse programs on demand while the schedule catches up.");
     expect(panel).toContain('href="/live/"');
     expect(panel).toContain('href="https://watch.njpbs.org/"');
     expect(panel).toContain("No kids block airs on NJ PBS this day.");
@@ -206,28 +162,16 @@ describe("native schedule source wiring", () => {
     expect(schedule).toContain("broadcastDays.map");
     expect(schedule).toContain("<template");
     expect(schedule).toContain("data-schedule-day-template");
-    expect(schedule).toMatch(
-      /<ScheduleDayPanel[\s\S]*broadcastDay=\{initialDay\}/,
-    );
-    expect(schedule.indexOf("data-schedule-panel-host")).toBeLessThan(
-      schedule.indexOf("<template"),
-    );
+    expect(schedule).toMatch(/<ScheduleDayPanel[\s\S]*broadcastDay=\{initialDay\}/);
+    expect(schedule.indexOf("data-schedule-panel-host")).toBeLessThan(schedule.indexOf("<template"));
   });
 
   it("prints a readable static listing and hides schedule controls", () => {
     expect(schedule).toContain("@media print");
-    expect(schedule).toMatch(
-      /@media print[\s\S]*schedule-toolbar[\s\S]*display:\s*none/,
-    );
-    expect(schedule).toMatch(
-      /@media print[\s\S]*data-schedule-panel-host[\s\S]*display:\s*block\s*!important/,
-    );
-    expect(schedule).toMatch(
-      /@media print[\s\S]*program-slot[\s\S]*position:\s*static/,
-    );
-    expect(schedule).toMatch(
-      /@media print[\s\S]*color:\s*var\(--color-print-ink\)/,
-    );
+    expect(schedule).toMatch(/@media print[\s\S]*schedule-toolbar[\s\S]*display:\s*none/);
+    expect(schedule).toMatch(/@media print[\s\S]*data-schedule-panel-host[\s\S]*display:\s*block\s*!important/);
+    expect(schedule).toMatch(/@media print[\s\S]*program-slot[\s\S]*position:\s*static/);
+    expect(schedule).toMatch(/@media print[\s\S]*color:\s*var\(--color-print-ink\)/);
   });
 
   it("bakes supported desktop and mobile pixel positions", () => {
@@ -248,9 +192,7 @@ describe("native schedule source wiring", () => {
     expect(schedule).toContain("top: var(--schedule-mobile-top)");
     expect(schedule).toContain("height: var(--schedule-mobile-height)");
     expect(schedule).not.toContain("--schedule-unit");
-    expect(schedule).not.toMatch(
-      /--schedule-(?:hour-minute|prime-start|prime-duration|start|duration|now-minute)/,
-    );
+    expect(schedule).not.toMatch(/--schedule-(?:hour-minute|prime-start|prime-duration|start|duration|now-minute)/);
     expect(panel).toContain("scheduleRowHeightPx");
     expect(panel).not.toContain("Math.max(68");
     expect(panel).not.toContain("Math.max(65");
@@ -266,9 +208,7 @@ describe("native schedule source wiring", () => {
     expect(schedule).toContain("--schedule-header-offset: 74px");
     expect(schedule).toContain("top: var(--schedule-header-offset)");
     expect(schedule).toContain("ResizeObserver");
-    expect(schedule).toContain(
-      'root.style.setProperty("--schedule-header-offset"',
-    );
+    expect(schedule).toContain('root.style.setProperty("--schedule-header-offset"');
     expect(schedule).not.toContain("top: 71.2px");
     expect(schedule).not.toContain("top: 61.6px");
   });
@@ -293,12 +233,8 @@ describe("native schedule source wiring", () => {
     // Collapsing the date grid changes the sticky toolbar's height. Disabling
     // anchoring on its shell prevents the browser from moving the scroll
     // position across the sticky threshold and repeatedly toggling the grid.
-    expect(schedule).toMatch(
-      /\.schedule-shell\s*\{[^}]*overflow-anchor:\s*none/s,
-    );
-    expect(schedule).toMatch(
-      /data-schedule-dates-collapsed="true"[^}]*schedule-day-tabs[^{]*\{[^}]*display:\s*none/s,
-    );
+    expect(schedule).toMatch(/\.schedule-shell\s*\{[^}]*overflow-anchor:\s*none/s);
+    expect(schedule).toMatch(/data-schedule-dates-collapsed="true"[^}]*schedule-day-tabs[^{]*\{[^}]*display:\s*none/s);
   });
 
   it("does not load the retired external schedule widget on this route", () => {

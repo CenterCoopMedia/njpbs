@@ -12,8 +12,7 @@ describe("post share links", () => {
       title: "Water & power: New Jersey's next chapter",
       email:
         "mailto:?subject=Water%20%26%20power%3A%20New%20Jersey's%20next%20chapter&body=https%3A%2F%2Fnjpbs.org%2Fposts%2Fwater-and-power%2F",
-      facebook:
-        "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fnjpbs.org%2Fposts%2Fwater-and-power%2F",
+      facebook: "https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fnjpbs.org%2Fposts%2Fwater-and-power%2F",
       x: "https://x.com/intent/tweet?text=Water%20%26%20power%3A%20New%20Jersey's%20next%20chapter&url=https%3A%2F%2Fnjpbs.org%2Fposts%2Fwater-and-power%2F",
       linkedin:
         "https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fnjpbs.org%2Fposts%2Fwater-and-power%2F",
@@ -45,9 +44,7 @@ describe("post share links", () => {
     "https://njpbs.org/posts/story/?ref=share",
     "https://njpbs.org/posts/story/#section",
   ])("rejects a noncanonical public URL: %s", (url) => {
-    expect(() => buildPostShareLinks({ title: "Story", url })).toThrow(
-      /canonical nj pbs post url/i,
-    );
+    expect(() => buildPostShareLinks({ title: "Story", url })).toThrow(/canonical nj pbs post url/i);
   });
 
   it("requires the published title used by the native and service actions", () => {

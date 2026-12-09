@@ -4,13 +4,19 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tileBadges, BADGE_COLORS, BADGE_ICONS, TILE_MIN_TARGET_PX, type BadgeTone, type ContentTileData } from "../src/lib/content-tile";
+import {
+  tileBadges,
+  BADGE_COLORS,
+  BADGE_ICONS,
+  TILE_MIN_TARGET_PX,
+  type BadgeTone,
+  type ContentTileData,
+} from "../src/lib/content-tile";
 import { contrastRatio, meetsAA } from "../src/lib/contrast";
 
 import { resolveTokenColor } from "./color-token-test-utils";
 
-const read = (rel: string) =>
-  readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 const COMPONENT = read("../src/components/ContentTile.astro");
 
 const freeEpisode: ContentTileData = {
@@ -75,18 +81,12 @@ describe("content tile status badges", () => {
   });
 
   it("shows each viewer the availability date that affects their access", () => {
-    const publicLeaving = tileBadges(windowedEpisode, "free").find(
-      (b) => b.id === "leaving",
-    );
+    const publicLeaving = tileBadges(windowedEpisode, "free").find((b) => b.id === "leaving");
     expect(publicLeaving?.label).toBe("Free until Jul 10");
     expect(publicLeaving?.srText).toBe("Free until July 10, 2026");
-    expect(tileBadges(windowedEpisode).find((b) => b.id === "leaving")).toEqual(
-      publicLeaving,
-    );
+    expect(tileBadges(windowedEpisode).find((b) => b.id === "leaving")).toEqual(publicLeaving);
 
-    const passportLeaving = tileBadges(windowedEpisode, "passport").find(
-      (b) => b.id === "leaving",
-    );
+    const passportLeaving = tileBadges(windowedEpisode, "passport").find((b) => b.id === "leaving");
     expect(passportLeaving?.label).toBe("Leaving Aug 31");
     expect(passportLeaving?.srText).toBe("Leaving August 31, 2026");
   });
@@ -97,9 +97,7 @@ describe("content tile status badges", () => {
       leavingPassportOn: undefined,
     };
 
-    expect(
-      tileBadges(publicOnlyWindow, "passport").some((b) => b.id === "leaving"),
-    ).toBe(false);
+    expect(tileBadges(publicOnlyWindow, "passport").some((b) => b.id === "leaving")).toBe(false);
   });
 
   it("uses a known catalogue exit for both viewers", () => {
@@ -109,9 +107,7 @@ describe("content tile status badges", () => {
     };
 
     for (const viewerAccess of ["free", "passport"] as const) {
-      expect(
-        tileBadges(catalogueExit, viewerAccess).find((b) => b.id === "leaving"),
-      ).toMatchObject({
+      expect(tileBadges(catalogueExit, viewerAccess).find((b) => b.id === "leaving")).toMatchObject({
         label: "Leaving Aug 31",
         srText: "Leaving August 31, 2026",
       });
@@ -120,9 +116,7 @@ describe("content tile status badges", () => {
 
   it("keeps the legacy leavingOn contract for both viewers", () => {
     for (const viewerAccess of ["free", "passport"] as const) {
-      expect(
-        tileBadges(passportClipLeaving, viewerAccess).find((b) => b.id === "leaving"),
-      ).toMatchObject({
+      expect(tileBadges(passportClipLeaving, viewerAccess).find((b) => b.id === "leaving")).toMatchObject({
         label: "Leaving Jul 10",
         srText: "Leaving July 10, 2026",
       });
@@ -130,11 +124,7 @@ describe("content tile status badges", () => {
   });
 
   it("orders the badges access, leaving, then media", () => {
-    expect(tileBadges(passportClipLeaving).map((b) => b.id)).toEqual([
-      "access",
-      "leaving",
-      "media",
-    ]);
+    expect(tileBadges(passportClipLeaving).map((b) => b.id)).toEqual(["access", "leaving", "media"]);
   });
 });
 
@@ -150,7 +140,7 @@ describe("badge contrast", () => {
 
 describe("ContentTile.astro presentation", () => {
   it("marks each badge icon decorative and exposes the media kind programmatically", () => {
-    expect(COMPONENT).toContain('set:html={BADGE_ICONS[b.icon]}');
+    expect(COMPONENT).toContain("set:html={BADGE_ICONS[b.icon]}");
     expect(COMPONENT).toContain('aria-hidden="true"');
     expect(COMPONENT).toContain("data-media-kind={tile.mediaKind}");
   });
