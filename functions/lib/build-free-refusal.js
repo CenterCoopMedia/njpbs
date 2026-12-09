@@ -17,9 +17,12 @@ const DISABLED_MESSAGE = `${RETIRED} This change has no build-free publication p
 // for the validator to report; the refusal itself must never throw.
 function unsupportedBlockTypes(document) {
   const source = Array.isArray(document?.blocks) ? document.blocks : document?.published?.blocks;
-  const blocks = (Array.isArray(source) ? source : [])
-    .filter(block => block !== null && typeof block === "object" && typeof block.type === "string");
-  const types = visibleLayoutBlocks(blocks).map(block => block.type).filter(type => !instantBlockAllowed(type));
+  const blocks = (Array.isArray(source) ? source : []).filter(
+    (block) => block !== null && typeof block === "object" && typeof block.type === "string",
+  );
+  const types = visibleLayoutBlocks(blocks)
+    .map((block) => block.type)
+    .filter((type) => !instantBlockAllowed(type));
   return [...new Set(types)];
 }
 
@@ -41,8 +44,9 @@ function buildFreeRefusalMessage({ collection, document, fallbackReason, withdra
 
 /** The operator refusal for any request that only the full-site build could serve. */
 function fullBuildRetiredRefusal(message = DISABLED_MESSAGE) {
-  return operatorRefusal(Object.assign(new Error(message), { status: 409, code: "serializer_publication_unavailable" }));
+  return operatorRefusal(
+    Object.assign(new Error(message), { status: 409, code: "serializer_publication_unavailable" }),
+  );
 }
 
-module.exports = { DISABLED_MESSAGE, buildFreeRefusalMessage, fullBuildRetiredRefusal,
-  unsupportedBlockTypes };
+module.exports = { DISABLED_MESSAGE, buildFreeRefusalMessage, fullBuildRetiredRefusal, unsupportedBlockTypes };

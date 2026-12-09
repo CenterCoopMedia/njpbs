@@ -17,10 +17,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 1_500;
 // The publication boundary is shared by Pages, Posts, and public Settings;
 // Contact is the first route whose complete runtime is active at the apex.
 const ACTIVE_RUNTIME_SURFACES = new Map([
-  [
-    "cmsPages/contact",
-    { label: "Contact", url: "https://njpbs.org/contact/" },
-  ],
+  ["cmsPages/contact", { label: "Contact", url: "https://njpbs.org/contact/" }],
 ]);
 
 function sleep(milliseconds) {
@@ -34,9 +31,7 @@ function runtimeCandidate(changes) {
   if (raw.length !== 1 || addressed.length !== 1) return null;
   const change = addressed[0];
   if (change.operation === "withdraw") return null;
-  const surface = ACTIVE_RUNTIME_SURFACES.get(
-    `${change.collection}/${change.id}`,
-  );
+  const surface = ACTIVE_RUNTIME_SURFACES.get(`${change.collection}/${change.id}`);
   return surface ? { change, surface } : null;
 }
 
@@ -71,8 +66,7 @@ async function waitForExactRuntimeReceipt(candidate, deps = {}) {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const maxWaitMs = deps.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
   const pollIntervalMs = deps.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-  const requestTimeoutMs =
-    deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const requestTimeoutMs = deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const delay = deps.sleep ?? sleep;
   const now = deps.now ?? Date.now;
   const startedAt = now();
@@ -84,16 +78,11 @@ async function waitForExactRuntimeReceipt(candidate, deps = {}) {
     const url = new URL(candidate.surface.url);
     url.searchParams.set("cms-receipt", `${nonce}-${attempt}`);
     attempt += 1;
-    const response = await boundedFetch(
-      fetchImpl,
-      url,
-      Math.max(1, Math.min(requestTimeoutMs, deadline - now())),
-    );
+    const response = await boundedFetch(fetchImpl, url, Math.max(1, Math.min(requestTimeoutMs, deadline - now())));
     if (
       response?.ok &&
       response.headers.get("x-njpbs-content-source") === CONTENT_SOURCE &&
-      response.headers.get("x-njpbs-source-version") ===
-        String(candidate.change.sourceVersion)
+      response.headers.get("x-njpbs-source-version") === String(candidate.change.sourceVersion)
     ) {
       return true;
     }
@@ -120,8 +109,7 @@ async function settleRuntimePublication(
     if (!snapshot.exists) return { status: "mismatch" };
     const document = snapshot.data();
     const exactVersion =
-      document?.status === "published" &&
-      document?.published?.sourceVersion === change.sourceVersion;
+      document?.status === "published" && document?.published?.sourceVersion === change.sourceVersion;
     if (!exactVersion) return { status: "mismatch" };
 
     const existingQueueId = document?.[PUBLISH_BUILD_QUEUE_FIELD];
@@ -177,10 +165,7 @@ async function tryRuntimePublication(fields, deps = {}) {
   if (!(await waitForExactRuntimeReceipt(candidate, deps))) {
     return { confirmed: false, publicReceipt };
   }
-  const settlement = await settleRuntimePublication(
-    { ...fields, ...candidate },
-    deps,
-  );
+  const settlement = await settleRuntimePublication({ ...fields, ...candidate }, deps);
   if (settlement.status === "settled") {
     return {
       confirmed: true,

@@ -24,15 +24,8 @@ const {
   sourceMediaAssetSummary,
   sourceMediaAssetDetail,
 } = require("./lib/source-media-contract");
-const {
-  SourceObjectError,
-  createS3MediaSourceReader,
-} = require("./lib/s3-media-source");
-const {
-  AWS_REGION,
-  runtimeAwsConfig,
-  runtimeRegistry,
-} = require("./lib/media-source-runtime");
+const { SourceObjectError, createS3MediaSourceReader } = require("./lib/s3-media-source");
+const { AWS_REGION, runtimeAwsConfig, runtimeRegistry } = require("./lib/media-source-runtime");
 const { isApprovedActiveAccount } = require("./lib/active-account");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
@@ -72,23 +65,30 @@ function expectEmptyRequest(value) {
 
 // The source list takes {} or, for tab counts, exactly {counts: true}.
 function parseSourcesRequest(value) {
-  if (value && typeof value === "object" && !Array.isArray(value) &&
-      Object.keys(value).length === 1 && value.counts === true) {
+  if (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 1 &&
+    value.counts === true
+  ) {
     return { counts: true };
   }
   if (value && typeof value === "object" && Object.hasOwn(value, "counts")) {
-    throw new SourceMediaValidationError("Request must be {} or {\"counts\": true}");
+    throw new SourceMediaValidationError('Request must be {} or {"counts": true}');
   }
   expectEmptyRequest(value);
   return { counts: false };
 }
 
 function expectedError(error) {
-  return error instanceof JsonRequestError ||
+  return (
+    error instanceof JsonRequestError ||
     error instanceof MediaSourceAccessError ||
     error instanceof SourceMediaValidationError ||
     error instanceof SourceObjectError ||
-    Number.isInteger(error?.status);
+    Number.isInteger(error?.status)
+  );
 }
 
 function respondWithError(res, log, operation, error) {
@@ -99,7 +99,8 @@ function respondWithError(res, log, operation, error) {
   res.status(status).json({
     error: known ? error.message : `Failed to ${operation}`,
     ...(error?.code === "original_archived" || error?.code === "original_restoring"
-      ? { code: error.code, original: error.original } : {}),
+      ? { code: error.code, original: error.original }
+      : {}),
   });
 }
 
@@ -119,9 +120,10 @@ function createCmsListMediaSourcesHandler(deps = {}) {
         : await requirePrincipalFn(req);
       // With counts, the principal read already answered account status; reuse it for every
       // source check instead of reading the user document again.
-      const statusOption = countsRequested && typeof actor?.approvedActive === "boolean"
-        ? { isApprovedActiveAccountFn: async () => actor.approvedActive }
-        : {};
+      const statusOption =
+        countsRequested && typeof actor?.approvedActive === "boolean"
+          ? { isApprovedActiveAccountFn: async () => actor.approvedActive }
+          : {};
       const registry = registryFn();
       const sources = [];
       for (const source of registry.values()) {
@@ -143,8 +145,12 @@ function createCmsListMediaSourcesHandler(deps = {}) {
             }
           }
           if (source.id === "video-library") {
-            summary.canReplace = summary.canEditMetadata &&
-              (deps.replacementEnabledFn ?? (() => require("./lib/media-source-runtime").videoReplacementRuntimeConfig().enabled))();
+            summary.canReplace =
+              summary.canEditMetadata &&
+              (
+                deps.replacementEnabledFn ??
+                (() => require("./lib/media-source-runtime").videoReplacementRuntimeConfig().enabled)
+              )();
             try {
               await authorizeFn({ firestore, actor, source, operation: "transcript", ...statusOption });
               summary.canRequestProduction = true;
@@ -173,9 +179,10 @@ function createCmsListMediaSourcesHandler(deps = {}) {
           firestore,
           actor,
           registry,
-          approvedActive: typeof actor?.approvedActive === "boolean"
-            ? actor.approvedActive
-            : await isApprovedActiveAccount(firestore, actor?.uid),
+          approvedActive:
+            typeof actor?.approvedActive === "boolean"
+              ? actor.approvedActive
+              : await isApprovedActiveAccount(firestore, actor?.uid),
           browseSourceIds: sources.map((summary) => summary.id),
           log,
         });
@@ -203,14 +210,31 @@ function matchesAssetMetadata(request, asset) {
 // (source-media-search.js). Its cursor is a continuation token bound to the search.
 async function readRankedSourceMediaPage(firestore, source, request, documentIdField) {
   const binding = discoveryDigest({
-    scope: "source-video-list-search", sourceId: source.id, prefix: source.prefix, q: request.q,
-    filters: [request.tag, request.createdBy, request.rightsStatus, request.metadataUpdateRequested,
-      ...METADATA_BOUND_FIELDS.map((field) => request[field])],
+    scope: "source-video-list-search",
+    sourceId: source.id,
+    prefix: source.prefix,
+    q: request.q,
+    filters: [
+      request.tag,
+      request.createdBy,
+      request.rightsStatus,
+      request.metadataUpdateRequested,
+      ...METADATA_BOUND_FIELDS.map((field) => request[field]),
+    ],
   });
   const { assets, nextCursor } = await rankedVideoPage(firestore, {
-    token: request.cursor, binding, limit: request.limit, sources: [source],
-    rank: () => rankedSourceAssets(firestore, source, request, documentIdField,
-      (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset)),
+    token: request.cursor,
+    binding,
+    limit: request.limit,
+    sources: [source],
+    rank: () =>
+      rankedSourceAssets(
+        firestore,
+        source,
+        request,
+        documentIdField,
+        (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset),
+      ),
   });
   return { records: assets.map(sourceMediaAssetSummary), assets, hasMore: nextCursor !== null, nextCursor };
 }
@@ -219,8 +243,8 @@ async function readSourceMediaPage(firestore, source, request, documentIdField) 
   if (request.assetId) {
     const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
     const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
-    const assets = asset && asset.sourceId === source.id && objectKeyWithinSource(source, asset.objectKey)
-      ? [asset] : [];
+    const assets =
+      asset && asset.sourceId === source.id && objectKeyWithinSource(source, asset.objectKey) ? [asset] : [];
     return { records: assets.map(sourceMediaAssetDetail), assets, nextCursor: null, hasMore: false };
   }
   if (request.q) return readRankedSourceMediaPage(firestore, source, request, documentIdField);
@@ -231,12 +255,17 @@ async function readSourceMediaPage(firestore, source, request, documentIdField) 
   try {
     snapshot = await query.limit(candidateLimit + (request.tagsOnly ? 0 : 1)).get();
   } catch (error) {
-    const indexUnavailable = [9, "FAILED_PRECONDITION", "failed-precondition"].includes(error?.code) &&
-      /index/i.test(error?.message ?? "");
+    const indexUnavailable =
+      [9, "FAILED_PRECONDITION", "failed-precondition"].includes(error?.code) && /index/i.test(error?.message ?? "");
     if (sortField !== "sizeBytes" || !indexUnavailable) throw error;
     // Never reuse a numeric size cursor in update order. Return page 1 and tell Admin
     // to adopt the fallback sort before it follows the returned update-order cursor.
-    const page = await readSourceMediaPage(firestore, source, { ...request, sort: "updated_desc", cursor: null }, documentIdField);
+    const page = await readSourceMediaPage(
+      firestore,
+      source,
+      { ...request, sort: "updated_desc", cursor: null },
+      documentIdField,
+    );
     return { ...page, sortFallback: "updated_desc" };
   }
   const assets = [];
@@ -255,9 +284,8 @@ async function readSourceMediaPage(firestore, source, request, documentIdField) 
   const last = hasMore ? snapshot.docs[consumed - 1] : null;
   const lastData = last?.data();
   const sortValue = lastData?.[sortField];
-  const validSortValue = sortField === "sizeBytes"
-    ? Number.isSafeInteger(sortValue) && sortValue >= 0
-    : typeof sortValue === "string";
+  const validSortValue =
+    sortField === "sizeBytes" ? Number.isSafeInteger(sortValue) && sortValue >= 0 : typeof sortValue === "string";
   if (last && !validSortValue) {
     throw new Error(`Indexed media asset ${last.id} has no valid ${sortField}`);
   }
@@ -300,7 +328,9 @@ async function signListedPosters(createReadFn, source, assets, log, budgetMs = P
   let timer;
   await Promise.race([
     Promise.all(Array.from({ length: Math.min(POSTER_SIGNING_WORKERS, ready.length) }, worker)),
-    new Promise((resolve) => { timer = setTimeout(resolve, budgetMs); }),
+    new Promise((resolve) => {
+      timer = setTimeout(resolve, budgetMs);
+    }),
   ]);
   clearTimeout(timer);
   open = false;
@@ -310,8 +340,10 @@ async function signListedPosters(createReadFn, source, assets, log, budgetMs = P
 async function readExactSourceTotal(firestore, sourceId) {
   const snapshot = await firestore.collection("mediaSourceStats").doc(sourceId).get();
   const data = snapshot.exists ? snapshot.data() : null;
-  return data?.exact === true && data.sourceId === sourceId &&
-    Number.isSafeInteger(data.activeCount) && data.activeCount >= 0
+  return data?.exact === true &&
+    data.sourceId === sourceId &&
+    Number.isSafeInteger(data.activeCount) &&
+    data.activeCount >= 0
     ? data.activeCount
     : null;
 }
@@ -327,12 +359,14 @@ function createCmsListSourceMediaHandler(deps = {}) {
   const posterBudgetMs = deps.posterBudgetMs ?? POSTER_SIGNING_BUDGET_MS;
   let defaultOriginalStorage;
   let defaultReadFn;
-  const createReadFn = deps.createReadFn ?? ((...args) => {
-    defaultReadFn ??= createS3MediaSourceReader(runtimeAwsConfig(), {
-      privateReadFn: createPrivateVideoReader({ firestore, storage: privateVideoStorage }),
+  const createReadFn =
+    deps.createReadFn ??
+    ((...args) => {
+      defaultReadFn ??= createS3MediaSourceReader(runtimeAwsConfig(), {
+        privateReadFn: createPrivateVideoReader({ firestore, storage: privateVideoStorage }),
+      });
+      return defaultReadFn(...args);
     });
-    return defaultReadFn(...args);
-  });
   const log = deps.log ?? logger;
   return async (req, res) => {
     try {
@@ -342,14 +376,20 @@ function createCmsListSourceMediaHandler(deps = {}) {
       const source = registryFn().get(request.sourceId);
       await authorizeFn({ firestore, actor, source, operation: "browse" });
       if (request.tagsOnly) {
-        const { records } = await readPageFn(firestore, source, { ...request, limit: MEDIA_TAG_SAMPLE_SIZE }, documentIdField);
+        const { records } = await readPageFn(
+          firestore,
+          source,
+          { ...request, limit: MEDIA_TAG_SAMPLE_SIZE },
+          documentIdField,
+        );
         res.status(200).json({ success: true, tags: savedMediaTagSample(records) });
         return;
       }
       if (request.pendingIds) {
-        const snapshots = await firestore.getAll(...request.pendingIds.map(id =>
-          firestore.collection("mediaSourceAssets").doc(id)));
-        const records = snapshots.flatMap(snapshot => {
+        const snapshots = await firestore.getAll(
+          ...request.pendingIds.map((id) => firestore.collection("mediaSourceAssets").doc(id)),
+        );
+        const records = snapshots.flatMap((snapshot) => {
           const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
           if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) return [];
           const { id, viewingCopy, fileVersion } = sourceMediaAssetSummary(asset);
@@ -365,15 +405,25 @@ function createCmsListSourceMediaHandler(deps = {}) {
       }
       const [{ assets = [], ...page }, total] = await Promise.all([
         readPageFn(firestore, source, request, documentIdField),
-        request.assetId || request.q || request.tag || request.createdBy || request.rightsStatus ||
-          request.metadataUpdateRequested || hasMetadataBounds(request)
+        request.assetId ||
+        request.q ||
+        request.tag ||
+        request.createdBy ||
+        request.rightsStatus ||
+        request.metadataUpdateRequested ||
+        hasMetadataBounds(request)
           ? Promise.resolve(null)
           : readTotalFn(firestore, source.id),
       ]);
       const [records, posters] = await Promise.all([
-        refreshListedOriginals({ firestore, source, assets, records: page.records, log,
-          storage: deps.originalStorage ?? (defaultOriginalStorage ??= createOriginalStorage(runtimeAwsConfig())) })
-          .then(records => enrichSourceMediaUploaders(firestore, records, canViewUsers)),
+        refreshListedOriginals({
+          firestore,
+          source,
+          assets,
+          records: page.records,
+          log,
+          storage: deps.originalStorage ?? (defaultOriginalStorage ??= createOriginalStorage(runtimeAwsConfig())),
+        }).then((records) => enrichSourceMediaUploaders(firestore, records, canViewUsers)),
         request.posters ? signListedPosters(createReadFn, source, assets, log, posterBudgetMs) : null,
       ]);
       page.records = records;
@@ -385,10 +435,15 @@ function createCmsListSourceMediaHandler(deps = {}) {
 }
 
 function sourceMediaReadIdentity(asset, action) {
-  return JSON.stringify([asset.sourceId, asset.objectKey, asset.objectVersionId,
-    asset.sizeBytes, asset.mimeType, asset.preview,
-    action !== "download" && asset.rendition?.state === "ready"
-      ? [asset.rendition.web, asset.rendition.poster] : null]);
+  return JSON.stringify([
+    asset.sourceId,
+    asset.objectKey,
+    asset.objectVersionId,
+    asset.sizeBytes,
+    asset.mimeType,
+    asset.preview,
+    action !== "download" && asset.rendition?.state === "ready" ? [asset.rendition.web, asset.rendition.poster] : null,
+  ]);
 }
 
 function createCmsCreateSourceMediaReadHandler(deps = {}) {
@@ -397,12 +452,14 @@ function createCmsCreateSourceMediaReadHandler(deps = {}) {
   const registryFn = deps.registryFn ?? runtimeRegistry;
   const authorizeFn = deps.authorizeFn ?? authorizeMediaSource;
   let defaultReadFn;
-  const createReadFn = deps.createReadFn ?? ((...args) => {
-    defaultReadFn ??= createS3MediaSourceReader(runtimeAwsConfig(), {
-      privateReadFn: createPrivateVideoReader({ firestore, storage: privateVideoStorage }),
+  const createReadFn =
+    deps.createReadFn ??
+    ((...args) => {
+      defaultReadFn ??= createS3MediaSourceReader(runtimeAwsConfig(), {
+        privateReadFn: createPrivateVideoReader({ firestore, storage: privateVideoStorage }),
+      });
+      return defaultReadFn(...args);
     });
-    return defaultReadFn(...args);
-  });
   const log = deps.log ?? logger;
   return async (req, res) => {
     try {
@@ -412,31 +469,27 @@ function createCmsCreateSourceMediaReadHandler(deps = {}) {
       const source = registryFn().get(request.sourceId);
       await authorizeFn({ firestore, actor, source, operation: "read" });
       const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
-      const asset = snapshot.exists
-        ? parseSourceMediaAsset(snapshot.id, snapshot.data())
-        : null;
-      if (
-        !asset || asset.sourceId !== source.id ||
-        !objectKeyWithinSource(source, asset.objectKey)
-      ) {
+      const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
+      if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) {
         throw new SourceObjectError(404, "Media asset not found");
       }
       const access = await createReadFn(source, asset, request.action);
       // Storage verification and signing await external services. A promotion or
       // deletion during that work must not release the earlier file's URL.
       const freshSnapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
-      const fresh = freshSnapshot.exists
-        ? parseSourceMediaAsset(freshSnapshot.id, freshSnapshot.data()) : null;
+      const fresh = freshSnapshot.exists ? parseSourceMediaAsset(freshSnapshot.id, freshSnapshot.data()) : null;
       if (!fresh || fresh.sourceId !== source.id || !objectKeyWithinSource(source, fresh.objectKey)) {
         throw new SourceObjectError(404, "Media asset not found");
       }
       if (sourceMediaReadIdentity(fresh, request.action) !== sourceMediaReadIdentity(asset, request.action)) {
         throw new SourceObjectError(409, "The video changed. Refresh it and try again.");
       }
-      const downloadCredit = request.action === "download" || request.action === "download_web"
-        ? { credit: fresh.credit } : {};
+      const downloadCredit =
+        request.action === "download" || request.action === "download_web" ? { credit: fresh.credit } : {};
       const fileVersion = sourceMediaAssetSummary(fresh).fileVersion;
-      res.status(200).json({ success: true, access: { ...access, ...downloadCredit, ...(fileVersion ? { fileVersion } : {}) } });
+      res
+        .status(200)
+        .json({ success: true, access: { ...access, ...downloadCredit, ...(fileVersion ? { fileVersion } : {}) } });
     } catch (error) {
       respondWithError(res, log, "create source media read", error);
     }
@@ -453,10 +506,7 @@ const functionOptions = {
   cpu: 1,
   concurrency: 80,
 };
-const cmsListMediaSources = cmsOnRequest(
-  functionOptions,
-  createCmsListMediaSourcesHandler(),
-);
+const cmsListMediaSources = cmsOnRequest(functionOptions, createCmsListMediaSourcesHandler());
 const cmsListSourceMedia = cmsOnRequest(
   { ...functionOptions, minInstances: 1, secrets: READ_SECRETS },
   createCmsListSourceMediaHandler(),

@@ -11,11 +11,7 @@ const { can } = require("./lib/rbac");
 const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { hasPreviewAccess } = require("./lib/preview-access");
 const { waitForPreviewStatus } = require("./lib/preview-status-wait");
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  isHistoryBeforeTruncated,
-} = require("./lib/audit");
+const { AUDIT_COLLECTIONS, adminLogEntry, isHistoryBeforeTruncated } = require("./lib/audit");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const previewPairs = require("./lib/cms-preview-pair");
 const {
@@ -36,25 +32,30 @@ const {
   previewContentKey,
   previewTargetPath,
 } = require("./lib/preview-target");
-const {
-  PREVIEW_BUILD_TIMEOUT_MS,
-  PREVIEW_BUILD_TIMEOUT_ERROR,
-} = require("./lib/preview-build-policy");
+const { PREVIEW_BUILD_TIMEOUT_MS, PREVIEW_BUILD_TIMEOUT_ERROR } = require("./lib/preview-build-policy");
 
 const PREVIEW_ASSET_READ_BATCH_SIZE = 20;
 async function withFrozenDatasetFigures({ firestore, transaction, snapshot, collection }) {
   const owner = collection === "cmsPosts" ? snapshot.published : snapshot;
   const frozen = await require("./lib/dataset-dependencies").resolveDatasetFiguresInTransaction({
-    firestore, transaction, snapshot: owner, complete: false,
+    firestore,
+    transaction,
+    snapshot: owner,
+    complete: false,
   });
   return collection === "cmsPosts" ? { ...snapshot, published: frozen } : frozen;
 }
 async function previewDatasetFiguresCurrent({ firestore, transaction, snapshot, collection }) {
   try {
     const current = await withFrozenDatasetFigures({ firestore, transaction, snapshot, collection });
-    const field = value => (collection === "cmsPosts" ? value.published : value)?.datasetFigures ?? null;
-    return require("./lib/dataset-dependencies").digest(field(current)) === require("./lib/dataset-dependencies").digest(field(snapshot));
-  } catch { return false; }
+    const field = (value) => (collection === "cmsPosts" ? value.published : value)?.datasetFigures ?? null;
+    return (
+      require("./lib/dataset-dependencies").digest(field(current)) ===
+      require("./lib/dataset-dependencies").digest(field(snapshot))
+    );
+  } catch {
+    return false;
+  }
 }
 
 const PREVIEW_RENDERER_SHA = defineString("CMS_PREVIEW_RENDERER_SHA", {
@@ -63,35 +64,19 @@ const PREVIEW_RENDERER_SHA = defineString("CMS_PREVIEW_RENDERER_SHA", {
 const PREVIEW_TRANSPORT = defineString("CMS_PREVIEW_TRANSPORT", {
   default: "serializer",
 });
-const PREVIEW_SERIALIZER_READY = defineString(
-  "CMS_PREVIEW_SERIALIZER_READY",
-  { default: "false" },
-);
+const PREVIEW_SERIALIZER_READY = defineString("CMS_PREVIEW_SERIALIZER_READY", { default: "false" });
 const SERIALIZER_TRANSPORT = "serializer";
 const QUEUE_COLLECTION = "cmsPreviewQueue";
 const QUEUE_ID_PATTERN = /^[A-Za-z0-9]{1,128}$/;
 const NON_TERMINAL_STATUSES = new Set(["pending", "building"]);
-const CLIENT_PREVIEW_ERROR_CODES = new Set([
-  "preview-renderer-updating",
-  "preview-version-unavailable",
-]);
-const RENDERER_NOT_CONFIGURED_ERROR =
-  "Preview pipeline is not configured: reviewed renderer revision not confirmed";
-const SERIALIZER_NOT_READY_ERROR =
-  "Preview pipeline is not configured: serializer service not confirmed ready";
-const INVALID_PREVIEW_TRANSPORT_ERROR =
-  "Preview pipeline is not configured: preview transport is invalid";
+const CLIENT_PREVIEW_ERROR_CODES = new Set(["preview-renderer-updating", "preview-version-unavailable"]);
+const RENDERER_NOT_CONFIGURED_ERROR = "Preview pipeline is not configured: reviewed renderer revision not confirmed";
+const SERIALIZER_NOT_READY_ERROR = "Preview pipeline is not configured: serializer service not confirmed ready";
+const INVALID_PREVIEW_TRANSPORT_ERROR = "Preview pipeline is not configured: preview transport is invalid";
 const SHA_PATTERN = /^[0-9a-f]{40}$/i;
 const EMULATOR_RENDERER_SHA = "0000000000000000000000000000000000000000";
-const PUBLIC_STATUSES = new Set([
-  "pending",
-  "building",
-  "ready",
-  "failed",
-  "expired",
-]);
-const PREVIEW_FORBIDDEN_MESSAGE =
-  "You do not have permission to preview this record";
+const PUBLIC_STATUSES = new Set(["pending", "building", "ready", "failed", "expired"]);
+const PREVIEW_FORBIDDEN_MESSAGE = "You do not have permission to preview this record";
 
 class PreviewRequestError extends Error {
   constructor(message, status = 400, fields = {}) {
@@ -108,11 +93,7 @@ function assertPreviewReadCapability(principal) {
   }
 }
 
-async function assertStoredPreviewAccess(
-  firestore,
-  collection,
-  pageId,
-) {
+async function assertStoredPreviewAccess(firestore, collection, pageId) {
   const snapshot = await firestore.collection(collection).doc(pageId).get();
   const stored = snapshot.exists ? snapshot.data() : null;
   if (!stored || stored.deleted || stored.status === "archived") {
@@ -141,9 +122,7 @@ async function assertPreviewJobAccess(firestore, snapshot) {
 
 function defaultPreviewTransport() {
   const value = PREVIEW_TRANSPORT.value();
-  return value === undefined || value === null || value === ""
-    ? SERIALIZER_TRANSPORT
-    : value;
+  return value === undefined || value === null || value === "" ? SERIALIZER_TRANSPORT : value;
 }
 
 function resolvePreviewTransport(value) {
@@ -198,25 +177,18 @@ function timestampToIso(value) {
 function previewBuildTimedOut(data, now = Date.now()) {
   if (!NON_TERMINAL_STATUSES.has(data.status)) return false;
   const requestedAt = timestampToMillis(data.requestedAt);
-  return (
-    requestedAt === null ||
-    requestedAt + PREVIEW_BUILD_TIMEOUT_MS <= Number(now)
-  );
+  return requestedAt === null || requestedAt + PREVIEW_BUILD_TIMEOUT_MS <= Number(now);
 }
 
 function publicPreviewStatus(queueId, data, now = Date.now(), retained = false) {
   const expiry = previewExpiryMillis(data);
   const expiresAt = expiry === null ? null : new Date(expiry).toISOString();
-  const expired =
-    expiresAt !== null && new Date(expiresAt).getTime() <= Number(now);
+  const expired = expiresAt !== null && new Date(expiresAt).getTime() <= Number(now);
   const timedOut = previewBuildTimedOut(data, now);
-  const observedStatus = PUBLIC_STATUSES.has(data.status)
-    ? data.status
-    : "failed";
+  const observedStatus = PUBLIC_STATUSES.has(data.status) ? data.status : "failed";
   const storedStatus = timedOut ? "failed" : observedStatus;
   const status =
-    (storedStatus === "ready" && expiresAt === null) ||
-    (expired && storedStatus !== "failed")
+    (storedStatus === "ready" && expiresAt === null) || (expired && storedStatus !== "failed")
       ? "expired"
       : storedStatus;
   return {
@@ -225,22 +197,19 @@ function publicPreviewStatus(queueId, data, now = Date.now(), retained = false) 
     status,
     ...(status === "building" && data.contextRefreshing === true ? { contextRefreshing: true } : {}),
     ...(status === "failed" && data.failureReason === "preview_context_refreshing"
-      ? { failureReason: "preview_context_refreshing" } : {}),
+      ? { failureReason: "preview_context_refreshing" }
+      : {}),
     pageId: data.pageId,
     ...(data.collection ? { collection: data.collection, pagePath: data.pagePath } : {}),
     sourceVersion: data.sourceVersion,
     ...(typeof data.rendererSha === "string" ? { rendererSha: data.rendererSha } : {}),
-    ...(/^preview-[a-z0-9][a-z0-9-]{0,31}$/.test(data.previewPairId ?? "") ? { previewPairId: data.previewPairId } : {}),
+    ...(/^preview-[a-z0-9][a-z0-9-]{0,31}$/.test(data.previewPairId ?? "")
+      ? { previewPairId: data.previewPairId }
+      : {}),
     ...(data.transport === SERIALIZER_TRANSPORT ? { transport: SERIALIZER_TRANSPORT } : {}),
-    previewUrl:
-      status === "ready" && expiresAt !== null
-        ? data.previewUrl ?? null
-        : null,
+    previewUrl: status === "ready" && expiresAt !== null ? (data.previewUrl ?? null) : null,
     error:
-      status === "failed"
-        ? data.error ??
-          (timedOut ? PREVIEW_BUILD_TIMEOUT_ERROR : "Preview build failed")
-        : null,
+      status === "failed" ? (data.error ?? (timedOut ? PREVIEW_BUILD_TIMEOUT_ERROR : "Preview build failed")) : null,
     requestedAt: timestampToIso(data.requestedAt),
     completedAt: timestampToIso(data.completedAt),
     expiresAt,
@@ -251,9 +220,8 @@ function publicPreviewStatus(queueId, data, now = Date.now(), retained = false) 
 // The head keeps the last ready file separate from the job replacing it. Reads
 // use document identities, so no history scan grows with the number of edits.
 async function readPreviewHead(firestore, collection, pageId, transaction = null, readRetainedOutputs = true) {
-  const ref = firestore.collection(PREVIEW_HEADS_COLLECTION)
-    .doc(previewContentKey(collection, pageId));
-  const read = (target) => transaction ? transaction.get(target) : target.get();
+  const ref = firestore.collection(PREVIEW_HEADS_COLLECTION).doc(previewContentKey(collection, pageId));
+  const read = (target) => (transaction ? transaction.get(target) : target.get());
   const head = (await read(ref)).data() ?? {};
   // Exact expiring requests lock this head but resolve reuse by exactTargetKey.
   if (!readRetainedOutputs) return { ref, head };
@@ -270,24 +238,31 @@ async function readPreviewHead(firestore, collection, pageId, transaction = null
 }
 
 function previewHeadResponse(current, now) {
-  const status = (row) => row ? publicPreviewStatus(
-    row.queueId, row.data, now,
-    row.queueId === current.head.readyQueueId && row.data.persistent === true,
-  ) : null;
+  const status = (row) =>
+    row
+      ? publicPreviewStatus(
+          row.queueId,
+          row.data,
+          now,
+          row.queueId === current.head.readyQueueId && row.data.persistent === true,
+        )
+      : null;
   return { success: true, latest: status(current.latest), ready: status(current.ready) };
 }
 
 // Failure audits can contain bounded receipts rather than document snapshots.
 // A later history entry can still preserve the exact version as its full before.
 async function readSavedPreviewVersion(firestore, transaction, collection, pageId, version) {
-  const fullSnapshot = (document) => Array.isArray(document?.blocks) ||
-    (collection === "cmsPosts" && ["program", "event"].includes(document?.type));
-  const unavailable = () => new PreviewRequestError(
-    "The requested saved preview version is unavailable", 409,
-    { code: "preview-version-unavailable" },
-  );
-  const history = firestore.collection(AUDIT_COLLECTIONS.versionHistory)
-    .where("collection", "==", collection).where("documentId", "==", pageId);
+  const fullSnapshot = (document) =>
+    Array.isArray(document?.blocks) || (collection === "cmsPosts" && ["program", "event"].includes(document?.type));
+  const unavailable = () =>
+    new PreviewRequestError("The requested saved preview version is unavailable", 409, {
+      code: "preview-version-unavailable",
+    });
+  const history = firestore
+    .collection(AUDIT_COLLECTIONS.versionHistory)
+    .where("collection", "==", collection)
+    .where("documentId", "==", pageId);
   const after = await transaction.get(history.where("after.version", "==", version).limit(2));
   if (after.size > 1) throw unavailable();
   const entry = after.docs[0]?.data();
@@ -309,8 +284,15 @@ async function enqueuePreview(fields, deps = {}) {
     assertBillingEnabledFn = assertBillingEnabled,
     adminLogEntryFn = adminLogEntry,
   } = deps;
-  const { actor, pageId, source = null, collection = "cmsPages", persistent = false, automatic = false,
-    sourceVersion: expectedSourceVersion } = fields;
+  const {
+    actor,
+    pageId,
+    source = null,
+    collection = "cmsPages",
+    persistent = false,
+    automatic = false,
+    sourceVersion: expectedSourceVersion,
+  } = fields;
   if (!actor?.uid) throw new Error("enqueuePreview requires an actor");
   if (!validPreviewTarget(collection, pageId)) {
     throw new PreviewRequestError(`Unknown preview page ${pageId}`);
@@ -320,25 +302,23 @@ async function enqueuePreview(fields, deps = {}) {
   }
   // Optional only while the old staff callers are being migrated. An explicit
   // version is an exact snapshot address, never permission to use the latest.
-  if (expectedSourceVersion !== undefined &&
-      (!Number.isSafeInteger(expectedSourceVersion) || expectedSourceVersion < 1)) {
+  if (
+    expectedSourceVersion !== undefined &&
+    (!Number.isSafeInteger(expectedSourceVersion) || expectedSourceVersion < 1)
+  ) {
     throw new PreviewRequestError("Invalid saved preview version");
   }
-  const { transport, rendererSha: configuredRendererSha } =
-    resolvePreviewRequestConfiguration({
-      getTransport,
-      serializerReady,
-      getRendererSha,
-    });
+  const { transport, rendererSha: configuredRendererSha } = resolvePreviewRequestConfiguration({
+    getTransport,
+    serializerReady,
+    getRendererSha,
+  });
 
   try {
     await assertBillingEnabledFn(firestore);
   } catch (error) {
     if (error?.code === "failed-precondition") {
-      throw new PreviewRequestError(
-        error?.message || "Preview builds are disabled by the billing kill switch",
-        503,
-      );
+      throw new PreviewRequestError(error?.message || "Preview builds are disabled by the billing kill switch", 503);
     }
     throw error;
   }
@@ -359,8 +339,7 @@ async function enqueuePreview(fields, deps = {}) {
     let pageSnapshot;
     let current = null;
     if (exactExpiring) {
-      const ref = firestore.collection(PREVIEW_HEADS_COLLECTION)
-        .doc(previewContentKey(collection, pageId));
+      const ref = firestore.collection(PREVIEW_HEADS_COLLECTION).doc(previewContentKey(collection, pageId));
       // Both known document addresses remain locked by this transaction.
       // Exact reuse still comes from the target index, not retained outputs.
       const [page, head] = await transaction.getAll(pageRef, ref);
@@ -380,20 +359,30 @@ async function enqueuePreview(fields, deps = {}) {
     let selectedPair = null;
     previewPairId = undefined;
     // The live renderer names itself; a site-only change then needs no Functions deploy.
-    rendererSha = runtime?.schemaVersion === 1 && SHA_PATTERN.test(runtime.rendererSha) ? runtime.rendererSha : configuredRendererSha;
+    rendererSha =
+      runtime?.schemaVersion === 1 && SHA_PATTERN.test(runtime.rendererSha)
+        ? runtime.rendererSha
+        : configuredRendererSha;
     if (runtime?.schemaVersion === 2) {
-      const updating = () => new PreviewRequestError("Preview renderer is updating; try again shortly", 503, {
-        code: "preview-renderer-updating",
-      });
+      const updating = () =>
+        new PreviewRequestError("Preview renderer is updating; try again shortly", 503, {
+          code: "preview-renderer-updating",
+        });
       let selected;
-      try { selected = previewPairs.parseSelector(runtime); } catch { throw updating(); }
+      try {
+        selected = previewPairs.parseSelector(runtime);
+      } catch {
+        throw updating();
+      }
       // Keep the SDK read outside the parser catch so contention can retry.
       const pairSnapshot = await transaction.get(firestore.collection(previewPairs.PAIRS).doc(selected.selectedPairId));
       try {
         selectedPair = previewPairs.parsePair(pairSnapshot.data());
         previewPairs.assertProjection(selected, selectedPair);
         if (selectedPair.requirements.previewRequest !== 1) throw updating();
-      } catch { throw updating(); }
+      } catch {
+        throw updating();
+      }
       rendererSha = selectedPair.rendererSha;
       previewPairId = selectedPair.pairId;
       runtime = { ...runtime, ...selectedPair.capabilities };
@@ -401,11 +390,14 @@ async function enqueuePreview(fields, deps = {}) {
     const pairedPersistent = persistent && selectedPair;
     exactTargetKey = exactExpiring
       ? `${previewContentKey(collection, pageId)}:${expectedSourceVersion}:${selectedPair ? "paired-v2" : rendererSha}`
-      : pairedPersistent ? `${previewContentKey(collection, pageId)}:${expectedSourceVersion ?? document.version}:retained-paired-v2` : null;
+      : pairedPersistent
+        ? `${previewContentKey(collection, pageId)}:${expectedSourceVersion ?? document.version}:retained-paired-v2`
+        : null;
     // A ready preview froze the public video copies current at its build. Reuse it only
     // while a new build would show the same ones.
     const videosCurrent = (row) => previewVideosCurrent({ tx: transaction, firestore, state: row.previewVideos });
-    const figuresCurrent = (row) => previewDatasetFiguresCurrent({ firestore, transaction, snapshot: row.snapshot, collection });
+    const figuresCurrent = (row) =>
+      previewDatasetFiguresCurrent({ firestore, transaction, snapshot: row.snapshot, collection });
     if (document.deleted || document.status === "archived") {
       throw new PreviewRequestError("Archived content cannot be previewed", 409);
     }
@@ -416,33 +408,54 @@ async function enqueuePreview(fields, deps = {}) {
       // The mutable latest/ready head cannot locate an older accepted version
       // once newer work overlaps it. Keep every paired retained attempt in the
       // existing exact-target index, including requests with no version field.
-      const attempts = await transaction.get(firestore.collection(QUEUE_COLLECTION)
-        .where("exactTargetKey", "==", exactTargetKey).orderBy("exactAttempt", "desc").limit(1));
+      const attempts = await transaction.get(
+        firestore
+          .collection(QUEUE_COLLECTION)
+          .where("exactTargetKey", "==", exactTargetKey)
+          .orderBy("exactAttempt", "desc")
+          .limit(1),
+      );
       const accepted = attempts.docs[0];
       exactAttempt = (accepted?.data().exactAttempt ?? 0) + 1;
       const row = accepted?.data();
-      if (row?.persistent === true && row.collection === collection && row.pageId === pageId &&
-          row.sourceVersion === (expectedSourceVersion ?? document.version) &&
-          [runtime.selectedPairId, runtime.recoveryPairId].includes(row.previewPairId)) {
+      if (
+        row?.persistent === true &&
+        row.collection === collection &&
+        row.pageId === pageId &&
+        row.sourceVersion === (expectedSourceVersion ?? document.version) &&
+        [runtime.selectedPairId, runtime.recoveryPairId].includes(row.previewPairId)
+      ) {
         const status = publicPreviewStatus(accepted.id, row, requestedAt);
-        if (NON_TERMINAL_STATUSES.has(status.status)) return { ...status, dispatched: false, reused: true, retryAfterMs: 0 };
+        if (NON_TERMINAL_STATUSES.has(status.status))
+          return { ...status, dispatched: false, reused: true, retryAfterMs: 0 };
       }
     }
     if (exactExpiring) {
       // The content head still serializes acceptance, but target identity lives
       // on the queue so interleaved versions cannot displace one another.
-      const attempts = await transaction.get(firestore.collection(QUEUE_COLLECTION)
-        .where("exactTargetKey", "==", exactTargetKey).orderBy("exactAttempt", "desc").limit(1));
+      const attempts = await transaction.get(
+        firestore
+          .collection(QUEUE_COLLECTION)
+          .where("exactTargetKey", "==", exactTargetKey)
+          .orderBy("exactAttempt", "desc")
+          .limit(1),
+      );
       const last = attempts.docs[0];
       const accepted = last ? { queueId: last.id, data: last.data() } : null;
       exactAttempt = (accepted?.data.exactAttempt ?? 0) + 1;
-      if (accepted && accepted.data.collection === collection && accepted.data.pageId === pageId &&
-          accepted.data.persistent !== true && accepted.data.sourceVersion === expectedSourceVersion &&
-          (!selectedPair ? accepted.data.rendererSha === rendererSha :
-            [runtime.selectedPairId, runtime.recoveryPairId].includes(accepted.data.previewPairId)) &&
-          (previewExpiryMillis(accepted.data) ?? 0) > requestedAt + 5 * 60_000 &&
-          await videosCurrent(accepted.data) &&
-          (accepted.data.status !== "ready" || await figuresCurrent(accepted.data))) {
+      if (
+        accepted &&
+        accepted.data.collection === collection &&
+        accepted.data.pageId === pageId &&
+        accepted.data.persistent !== true &&
+        accepted.data.sourceVersion === expectedSourceVersion &&
+        (!selectedPair
+          ? accepted.data.rendererSha === rendererSha
+          : [runtime.selectedPairId, runtime.recoveryPairId].includes(accepted.data.previewPairId)) &&
+        (previewExpiryMillis(accepted.data) ?? 0) > requestedAt + 5 * 60_000 &&
+        (await videosCurrent(accepted.data)) &&
+        (accepted.data.status !== "ready" || (await figuresCurrent(accepted.data)))
+      ) {
         const status = publicPreviewStatus(accepted.queueId, accepted.data, requestedAt);
         if (NON_TERMINAL_STATUSES.has(status.status) || status.status === "ready") {
           return { ...status, dispatched: false, reused: true, retryAfterMs: 0 };
@@ -450,24 +463,42 @@ async function enqueuePreview(fields, deps = {}) {
       }
       if (document.version !== expectedSourceVersion) {
         snapshotDocument = await readSavedPreviewVersion(
-          firestore, transaction, collection, pageId, expectedSourceVersion,
+          firestore,
+          transaction,
+          collection,
+          pageId,
+          expectedSourceVersion,
         );
       }
     } else if (expectedSourceVersion !== undefined) {
       // Retry an already accepted exact snapshot without rereading its content
       // from a newer mutable document. This reuses the existing two-row index.
       for (const row of [current?.latest, current?.ready]) {
-        if (!row || row.data.sourceVersion !== expectedSourceVersion || (!selectedPair ? row.data.rendererSha !== rendererSha :
-          ![runtime.selectedPairId, runtime.recoveryPairId].includes(row.data.previewPairId))) continue;
-        const status = publicPreviewStatus(row.queueId, row.data, requestedAt,
-          row.queueId === current.head.readyQueueId && row.data.persistent === true);
+        if (
+          !row ||
+          row.data.sourceVersion !== expectedSourceVersion ||
+          (!selectedPair
+            ? row.data.rendererSha !== rendererSha
+            : ![runtime.selectedPairId, runtime.recoveryPairId].includes(row.data.previewPairId))
+        )
+          continue;
+        const status = publicPreviewStatus(
+          row.queueId,
+          row.data,
+          requestedAt,
+          row.queueId === current.head.readyQueueId && row.data.persistent === true,
+        );
         // Ready is written before the replacement advances the retained head.
         // Until settlement, it can still retire the older ready artifact.
-        const replacementInFlight = status.status === "ready" &&
+        const replacementInFlight =
+          status.status === "ready" &&
           current.latest?.queueId !== row.queueId &&
           (NON_TERMINAL_STATUSES.has(current.latest?.data.status) || current.latest?.data.status === "ready");
-        if (!replacementInFlight && (NON_TERMINAL_STATUSES.has(status.status) ||
-          (status.status === "ready" && await videosCurrent(row.data) && await figuresCurrent(row.data)))) {
+        if (
+          !replacementInFlight &&
+          (NON_TERMINAL_STATUSES.has(status.status) ||
+            (status.status === "ready" && (await videosCurrent(row.data)) && (await figuresCurrent(row.data))))
+        ) {
           return { ...status, dispatched: false, reused: true, retryAfterMs: 0 };
         }
       }
@@ -479,27 +510,48 @@ async function enqueuePreview(fields, deps = {}) {
     }
     if (!exactExpiring && current?.latest) {
       const latest = current.latest;
-      const status = publicPreviewStatus(latest.queueId, latest.data, requestedAt,
-        latest.queueId === current.head.readyQueueId);
+      const status = publicPreviewStatus(
+        latest.queueId,
+        latest.data,
+        requestedAt,
+        latest.queueId === current.head.readyQueueId,
+      );
       const inFlight = NON_TERMINAL_STATUSES.has(status.status);
-      if (selectedPair && inFlight && ![runtime.selectedPairId, runtime.recoveryPairId].includes(latest.data.previewPairId)) {
-        throw new PreviewRequestError("Preview queue requires its retained pair", 503, { code: "preview-renderer-updating" });
+      if (
+        selectedPair &&
+        inFlight &&
+        ![runtime.selectedPairId, runtime.recoveryPairId].includes(latest.data.previewPairId)
+      ) {
+        throw new PreviewRequestError("Preview queue requires its retained pair", 503, {
+          code: "preview-renderer-updating",
+        });
       }
-      if (!selectedPair && expectedSourceVersion !== undefined && inFlight &&
-          (latest.data.rendererSha !== rendererSha || !Number.isSafeInteger(latest.data.sourceVersion) ||
-            latest.data.sourceVersion > expectedSourceVersion)) {
+      if (
+        !selectedPair &&
+        expectedSourceVersion !== undefined &&
+        inFlight &&
+        (latest.data.rendererSha !== rendererSha ||
+          !Number.isSafeInteger(latest.data.sourceVersion) ||
+          latest.data.sourceVersion > expectedSourceVersion)
+      ) {
         throw new PreviewRequestError("Preview renderer is updating; try again shortly", 503, {
           code: "preview-renderer-updating",
         });
       }
-      const unchanged = (!selectedPair || [runtime.selectedPairId, runtime.recoveryPairId].includes(latest.data.previewPairId)) &&
-        status.status === "ready" && latest.data.sourceVersion === document.version &&
-        latest.data.rendererSha === rendererSha && await videosCurrent(latest.data) &&
-        await figuresCurrent(latest.data);
-      const retryAfterMs = Math.max(0,
-        (timestampToMillis(latest.data.requestedAt) ?? 0) + PREVIEW_REFRESH_MS - requestedAt);
-      const reuseInFlight = inFlight && (!selectedPair || expectedSourceVersion === undefined ||
-        latest.data.sourceVersion === expectedSourceVersion);
+      const unchanged =
+        (!selectedPair || [runtime.selectedPairId, runtime.recoveryPairId].includes(latest.data.previewPairId)) &&
+        status.status === "ready" &&
+        latest.data.sourceVersion === document.version &&
+        latest.data.rendererSha === rendererSha &&
+        (await videosCurrent(latest.data)) &&
+        (await figuresCurrent(latest.data));
+      const retryAfterMs = Math.max(
+        0,
+        (timestampToMillis(latest.data.requestedAt) ?? 0) + PREVIEW_REFRESH_MS - requestedAt,
+      );
+      const reuseInFlight =
+        inFlight &&
+        (!selectedPair || expectedSourceVersion === undefined || latest.data.sourceVersion === expectedSourceVersion);
       if (reuseInFlight || unchanged || (expectedSourceVersion === undefined && automatic && retryAfterMs > 0)) {
         return { ...status, dispatched: false, reused: true, retryAfterMs };
       }
@@ -507,16 +559,29 @@ async function enqueuePreview(fields, deps = {}) {
     if (collection === "cmsPages") {
       try {
         await require("./lib/page-reader-compatibility").assertPreviewPageReader({
-          firestore, transaction, pageId, blocks: snapshotDocument.blocks, scheduleCopy: snapshotDocument.scheduleCopy, rendererSha });
+          firestore,
+          transaction,
+          pageId,
+          blocks: snapshotDocument.blocks,
+          scheduleCopy: snapshotDocument.scheduleCopy,
+          rendererSha,
+        });
       } catch (error) {
-        if (error.code === "page_reader_contract_unavailable") throw new PreviewRequestError(
-          "Preview is updating; try again shortly", 503, { code: "preview-renderer-updating" });
+        if (error.code === "page_reader_contract_unavailable")
+          throw new PreviewRequestError("Preview is updating; try again shortly", 503, {
+            code: "preview-renderer-updating",
+          });
         throw error;
       }
     }
     if (runtimeSnapshot.exists) {
-      if ((!selectedPair && runtime.schemaVersion !== 1) || runtime.phase !== "ready" || runtime.rendererSha !== rendererSha ||
-        typeof runtime.serializerId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(runtime.serializerId)) {
+      if (
+        (!selectedPair && runtime.schemaVersion !== 1) ||
+        runtime.phase !== "ready" ||
+        runtime.rendererSha !== rendererSha ||
+        typeof runtime.serializerId !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(runtime.serializerId)
+      ) {
         throw new PreviewRequestError("Preview renderer is updating; try again shortly", 503, {
           code: "preview-renderer-updating",
         });
@@ -524,22 +589,41 @@ async function enqueuePreview(fields, deps = {}) {
     }
     // Reuse above keeps already admitted immutable work available during a pause.
     // Only a new composed snapshot needs the current private runtime's marker.
-    if (require("./lib/election-results-compatibility").containsVisibleElectionResults(snapshotDocument) &&
-        (!require("./lib/election-results-compatibility").supportsElectionResults(snapshotDocument, runtime, false) || runtime?.rendererSha !== rendererSha)) {
+    if (
+      require("./lib/election-results-compatibility").containsVisibleElectionResults(snapshotDocument) &&
+      (!require("./lib/election-results-compatibility").supportsElectionResults(snapshotDocument, runtime, false) ||
+        runtime?.rendererSha !== rendererSha)
+    ) {
       throw new PreviewRequestError("The election results preview renderer is updating; try again shortly", 503, {
         code: "preview-renderer-updating",
       });
     }
-    if (collection === "cmsPages" && pageId === "data-hub" && snapshotDocument.dataHubCompositionVersion === 1 &&
-        runtime?.dataHubCompositionVersion !== 1) {
+    if (
+      collection === "cmsPages" &&
+      pageId === "data-hub" &&
+      snapshotDocument.dataHubCompositionVersion === 1 &&
+      runtime?.dataHubCompositionVersion !== 1
+    ) {
       throw new PreviewRequestError("The Data Hub preview renderer is updating; try again shortly", 503, {
         code: "preview-renderer-updating",
       });
     }
-    const requiredLiveBlogContract = require("./lib/live-blog-compatibility").requiredLiveBlogContractVersion(snapshotDocument.liveBlog);
-    if (collection === "cmsPosts" && snapshotDocument.type === "post" && snapshotDocument.liveBlog !== undefined &&
-        (runtime?.liveBlogVersion !== 1 || runtime?.rendererSha !== rendererSha ||
-          requiredLiveBlogContract > 1 && await require("./lib/live-blog-compatibility").readLiveBlogContractForRenderer({ firestore, transaction, rendererSha }) < requiredLiveBlogContract)) {
+    const requiredLiveBlogContract = require("./lib/live-blog-compatibility").requiredLiveBlogContractVersion(
+      snapshotDocument.liveBlog,
+    );
+    if (
+      collection === "cmsPosts" &&
+      snapshotDocument.type === "post" &&
+      snapshotDocument.liveBlog !== undefined &&
+      (runtime?.liveBlogVersion !== 1 ||
+        runtime?.rendererSha !== rendererSha ||
+        (requiredLiveBlogContract > 1 &&
+          (await require("./lib/live-blog-compatibility").readLiveBlogContractForRenderer({
+            firestore,
+            transaction,
+            rendererSha,
+          })) < requiredLiveBlogContract))
+    ) {
       throw new PreviewRequestError("The live blog preview renderer is updating; try again shortly", 503, {
         code: "preview-renderer-updating",
       });
@@ -547,17 +631,25 @@ async function enqueuePreview(fields, deps = {}) {
     // A draft never carries server-owned video data. Use the current public copy
     // when one exists; otherwise the draft renderer shows a placeholder.
     try {
-      if (collection === "cmsPosts") snapshotDocument = await withFrozenCredits({
-        firestore, tx: transaction, document: snapshotDocument, at: new Date(requestedAt).toISOString(), preview: true,
-      });
-    } catch (error) { throw new PreviewRequestError(error.message, 409); }
+      if (collection === "cmsPosts")
+        snapshotDocument = await withFrozenCredits({
+          firestore,
+          tx: transaction,
+          document: snapshotDocument,
+          at: new Date(requestedAt).toISOString(),
+          preview: true,
+        });
+    } catch (error) {
+      throw new PreviewRequestError(error.message, 409);
+    }
     snapshotDocument = await withPreviewVideos({ tx: transaction, firestore, document: snapshotDocument });
     const previewVideos = previewVideoState(snapshotDocument);
     let snapshot;
     try {
-      snapshot = collection === "cmsPosts"
-        ? createPostPreviewSnapshot(pageId, snapshotDocument, requestedAt)
-        : createSnapshot(pageId, snapshotDocument);
+      snapshot =
+        collection === "cmsPosts"
+          ? createPostPreviewSnapshot(pageId, snapshotDocument, requestedAt)
+          : createSnapshot(pageId, snapshotDocument);
       snapshot = await withFrozenDatasetFigures({ firestore, transaction, snapshot, collection });
     } catch (error) {
       throw new PreviewRequestError(error.message, 409);
@@ -565,12 +657,16 @@ async function enqueuePreview(fields, deps = {}) {
     const assets = [];
     try {
       const assetIds = referencedPreviewAssetIds(snapshot);
-      const pdfAssetIds = new Set(snapshot.blocks.filter(block => block.type === "document_list")
-        .flatMap(block => block.data.documents.map(item => item.assetId)));
+      const pdfAssetIds = new Set(
+        snapshot.blocks
+          .filter((block) => block.type === "document_list")
+          .flatMap((block) => block.data.documents.map((item) => item.assetId)),
+      );
       for (let offset = 0; offset < assetIds.length; offset += PREVIEW_ASSET_READ_BATCH_SIZE) {
         const batch = assetIds.slice(offset, offset + PREVIEW_ASSET_READ_BATCH_SIZE);
-        const snapshots = await transaction.getAll(...batch.map(assetId =>
-          firestore.collection("media_assets_public").doc(assetId)));
+        const snapshots = await transaction.getAll(
+          ...batch.map((assetId) => firestore.collection("media_assets_public").doc(assetId)),
+        );
         for (const [index, assetSnapshot] of snapshots.entries()) {
           const assetId = batch[index];
           if (!assetSnapshot.exists) {
@@ -588,15 +684,23 @@ async function enqueuePreview(fields, deps = {}) {
       status: "pending",
       transport,
       pageId,
-      ...(persistent || exactExpiring || collection === "cmsPosts" ? {
-        collection,
-        pagePath,
-      } : {}),
+      ...(persistent || exactExpiring || collection === "cmsPosts"
+        ? {
+            collection,
+            pagePath,
+          }
+        : {}),
       ...(persistent ? { persistent: true, contentKey: previewContentKey(collection, pageId) } : {}),
       sourceVersion,
       rendererSha,
-      ...(selectedPair ? { previewPairId: selectedPair.pairId, serializerId: selectedPair.serializerId,
-        previewRequestContract: 1, previewEpoch: runtime.epoch } : {}),
+      ...(selectedPair
+        ? {
+            previewPairId: selectedPair.pairId,
+            serializerId: selectedPair.serializerId,
+            previewRequestContract: 1,
+            previewEpoch: runtime.epoch,
+          }
+        : {}),
       ...(exactTargetKey ? { exactTargetKey, exactAttempt } : {}),
       ...(previewVideos ? { previewVideos } : {}),
       snapshot,
@@ -613,10 +717,13 @@ async function enqueuePreview(fields, deps = {}) {
       error: null,
     };
     transaction.create(queueRef, queue);
-    if (current) transaction.set(current.ref, {
-      ...current.head, collection, pageId,
-      ...(exactExpiring ? { exactQueueId: queueRef.id } : { latestQueueId: queueRef.id }),
-    });
+    if (current)
+      transaction.set(current.ref, {
+        ...current.head,
+        collection,
+        pageId,
+        ...(exactExpiring ? { exactQueueId: queueRef.id } : { latestQueueId: queueRef.id }),
+      });
     transaction.create(
       auditRef,
       adminLogEntryFn({
@@ -662,27 +769,31 @@ function createCmsPreviewHandler(deps = {}) {
       const actor = await requirePrincipalFn(req, { previewStaff: true });
       // These modes change shared retention state and keep the former admin
       // boundary. Ordinary previews are available to every active staff account.
-      if ((req.body?.persistent === true || req.body?.automatic === true) &&
-          !can(actor.principal, "settings.manage")) {
-        throw new PreviewRequestError(
-          `${ADMIN_ACCESS_REQUIRED} for retained or automatic previews`, 403,
-        );
+      if ((req.body?.persistent === true || req.body?.automatic === true) && !can(actor.principal, "settings.manage")) {
+        throw new PreviewRequestError(`${ADMIN_ACCESS_REQUIRED} for retained or automatic previews`, 403);
       }
-      const pageId =
-        typeof req.body?.pageId === "string" ? req.body.pageId.trim() : "";
+      const pageId = typeof req.body?.pageId === "string" ? req.body.pageId.trim() : "";
       const result = await enqueuePreview(
-        { actor, pageId, source: getClientIp(req),
+        {
+          actor,
+          pageId,
+          source: getClientIp(req),
           collection: req.body?.collection ?? "cmsPages",
           persistent: req.body?.persistent === true,
           automatic: req.body?.automatic === true,
-          sourceVersion: req.body?.sourceVersion },
+          sourceVersion: req.body?.sourceVersion,
+        },
         deps,
       );
       // Only the committed queue result can request an edge wake. Reused
       // unfinished jobs need the same signal if their first wake was lost.
-      if (result.success === true && result.transport === SERIALIZER_TRANSPORT &&
-          NON_TERMINAL_STATUSES.has(result.status) && validQueueId(result.queueId) &&
-          /^[a-f0-9]{40}$/.test(result.rendererSha)) {
+      if (
+        result.success === true &&
+        result.transport === SERIALIZER_TRANSPORT &&
+        NON_TERMINAL_STATUSES.has(result.status) &&
+        validQueueId(result.queueId) &&
+        /^[a-f0-9]{40}$/.test(result.rendererSha)
+      ) {
         res.set("x-njpbs-preview-wake", result.rendererSha);
         if (/^preview-[a-z0-9][a-z0-9-]{0,31}$/.test(result.previewPairId ?? "")) {
           res.set("x-njpbs-preview-pair", result.previewPairId);
@@ -692,19 +803,24 @@ function createCmsPreviewHandler(deps = {}) {
         const requestId = req.headers?.["x-njpbs-request-id"];
         try {
           log.info("cms_preview_accepted", {
-            queueId: result.queueId, rendererSha: result.rendererSha, status: result.status,
+            queueId: result.queueId,
+            rendererSha: result.rendererSha,
+            status: result.status,
             ...(typeof requestId === "string" &&
-              /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)
-              ? { requestId } : {}),
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)
+              ? { requestId }
+              : {}),
           });
-        } catch { /* Logging cannot invalidate a committed acceptance. */ }
+        } catch {
+          /* Logging cannot invalidate a committed acceptance. */
+        }
       }
       res.status(202).json(result);
     } catch (error) {
       if (res.headersSent) return;
       log.error("cmsPreview failed", error);
-      const clientCode = error instanceof PreviewRequestError && CLIENT_PREVIEW_ERROR_CODES.has(error.code)
-        ? error.code : null;
+      const clientCode =
+        error instanceof PreviewRequestError && CLIENT_PREVIEW_ERROR_CODES.has(error.code) ? error.code : null;
       res.status(error?.status || 500).json({
         error: error?.message || "Failed to request preview",
         ...(error?.queueId ? { queueId: error.queueId } : {}),
@@ -715,12 +831,7 @@ function createCmsPreviewHandler(deps = {}) {
 }
 
 function createCmsPreviewStatusHandler(deps = {}) {
-  const {
-    requirePrincipalFn = requirePrincipal,
-    firestore = db,
-    now = () => Date.now(),
-    log = logger,
-  } = deps;
+  const { requirePrincipalFn = requirePrincipal, firestore = db, now = () => Date.now(), log = logger } = deps;
   return async (req, res) => {
     if (req.method !== "POST") {
       res.status(405).json({ error: "Method not allowed" });
@@ -731,24 +842,25 @@ function createCmsPreviewStatusHandler(deps = {}) {
       assertPreviewReadCapability(actor.principal);
       if (req.body?.retained !== undefined) {
         if (deps.retainedReplies !== true) throw new PreviewRequestError("Retained replies are disabled", 400);
-        return res.status(200).json(await require("./lib/cms-reader-retained-request").retainedReaderReply({
-          firestore, body: req.body, feature: "previewRequest", now }));
+        return res.status(200).json(
+          await require("./lib/cms-reader-retained-request").retainedReaderReply({
+            firestore,
+            body: req.body,
+            feature: "previewRequest",
+            now,
+          }),
+        );
       }
       if (req.body?.pageId !== undefined) {
         const collection = req.body.collection ?? "cmsPages";
         const pageId = req.body.pageId;
         if (!validPreviewTarget(collection, pageId)) throw new PreviewRequestError("Invalid preview target");
-        await assertStoredPreviewAccess(
-          firestore,
-          collection,
-          pageId,
-        );
+        await assertStoredPreviewAccess(firestore, collection, pageId);
         const current = await readPreviewHead(firestore, collection, pageId);
         res.status(200).json(previewHeadResponse(current, Number(now())));
         return;
       }
-      const queueId =
-        typeof req.body?.queueId === "string" ? req.body.queueId.trim() : "";
+      const queueId = typeof req.body?.queueId === "string" ? req.body.queueId.trim() : "";
       if (!validQueueId(queueId)) {
         throw new PreviewRequestError("Invalid preview queue id");
       }
@@ -757,22 +869,29 @@ function createCmsPreviewStatusHandler(deps = {}) {
       let snapshot;
       if (waitMs !== undefined) {
         const observedStatus = req.body?.observedStatus;
-        if (!Number.isInteger(waitMs) || waitMs < 1 || waitMs > 5000 ||
-            !NON_TERMINAL_STATUSES.has(observedStatus)) {
+        if (!Number.isInteger(waitMs) || waitMs < 1 || waitMs > 5000 || !NON_TERMINAL_STATUSES.has(observedStatus)) {
           throw new PreviewRequestError("Invalid preview status wait");
         }
         // Admit only readers of the stored target before allocating a listener.
         await assertPreviewJobAccess(firestore, await queueRef.get());
-        const waited = await waitForPreviewStatus({ queueRef, req, res, waitMs, now,
+        const waited = await waitForPreviewStatus({
+          queueRef,
+          req,
+          res,
+          waitMs,
+          now,
           inspect(current) {
             if (!current.exists) return null;
             const data = current.data();
-            if (data.persistent === true || data.transport !== SERIALIZER_TRANSPORT ||
-                publicPreviewStatus(queueId, data, Number(now())).status !== observedStatus) return null;
+            if (
+              data.persistent === true ||
+              data.transport !== SERIALIZER_TRANSPORT ||
+              publicPreviewStatus(queueId, data, Number(now())).status !== observedStatus
+            )
+              return null;
             const expiry = timestampToMillis(data.expiresAt);
             const requested = timestampToMillis(data.requestedAt);
-            return Math.min(expiry ?? Infinity,
-              requested === null ? Infinity : requested + PREVIEW_BUILD_TIMEOUT_MS);
+            return Math.min(expiry ?? Infinity, requested === null ? Infinity : requested + PREVIEW_BUILD_TIMEOUT_MS);
           },
         });
         snapshot = waited.snapshot;
@@ -835,14 +954,8 @@ function createCmsPreviewStatusHandler(deps = {}) {
   };
 }
 
-const cmsPreview = cmsOnRequest(
-  { cors: true },
-  createCmsPreviewHandler(),
-);
-const cmsPreviewStatus = cmsOnRequest(
-  { cors: true },
-  createCmsPreviewStatusHandler(),
-);
+const cmsPreview = cmsOnRequest({ cors: true }, createCmsPreviewHandler());
+const cmsPreviewStatus = cmsOnRequest({ cors: true }, createCmsPreviewStatusHandler());
 
 module.exports = {
   cmsPreview,

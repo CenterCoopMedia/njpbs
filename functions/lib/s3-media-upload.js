@@ -25,10 +25,12 @@ function compositeSha256(parts) {
 
 function createS3MediaUploader(config, deps = {}) {
   const S3ClientCtor = deps.S3ClientCtor ?? S3Client;
-  const credentialProviderFn = deps.createAwsRoleCredentialProviderFn ??
-    ((value) => deps.createAwsRoleCredentialsFn
-      ? () => deps.createAwsRoleCredentialsFn(value)
-      : createAwsRoleCredentialProvider(value));
+  const credentialProviderFn =
+    deps.createAwsRoleCredentialProviderFn ??
+    ((value) =>
+      deps.createAwsRoleCredentialsFn
+        ? () => deps.createAwsRoleCredentialsFn(value)
+        : createAwsRoleCredentialProvider(value));
   const signUrlFn = deps.getSignedUrlFn ?? getSignedUrl;
   const nowFn = deps.nowFn ?? (() => Date.now());
 
@@ -55,15 +57,17 @@ function createS3MediaUploader(config, deps = {}) {
 
   async function start(source, session) {
     const client = clientFor(source);
-    const result = await client.send(new CreateMultipartUploadCommand({
-      ...address(source, session),
-      ContentType: session.mimeType,
-      ChecksumAlgorithm: "SHA256",
-      Metadata: {
-        "boardwalk-session": session.id,
-        "boardwalk-asset": session.assetId,
-      },
-    }));
+    const result = await client.send(
+      new CreateMultipartUploadCommand({
+        ...address(source, session),
+        ContentType: session.mimeType,
+        ChecksumAlgorithm: "SHA256",
+        Metadata: {
+          "boardwalk-session": session.id,
+          "boardwalk-asset": session.assetId,
+        },
+      }),
+    );
     if (typeof result.UploadId !== "string" || !result.UploadId) {
       throw new Error("S3 did not return a multipart upload id");
     }
@@ -72,25 +76,27 @@ function createS3MediaUploader(config, deps = {}) {
 
   async function signParts(source, session, parts) {
     const client = clientFor(source);
-    return Promise.all(parts.map(async (part) => {
-      const command = new UploadPartCommand({
-        ...address(source, session),
-        UploadId: session.s3UploadId,
-        PartNumber: part.partNumber,
-        ContentLength: part.sizeBytes,
-        ChecksumSHA256: part.checksumSha256,
-      });
-      const url = await signUrlFn(client, command, {
-        expiresIn: PART_URL_TTL_SECONDS,
-        unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
-      });
-      return {
-        partNumber: part.partNumber,
-        url,
-        expiresAt: new Date(nowFn() + PART_URL_TTL_SECONDS * 1000).toISOString(),
-        requiredHeaders: { "x-amz-checksum-sha256": part.checksumSha256 },
-      };
-    }));
+    return Promise.all(
+      parts.map(async (part) => {
+        const command = new UploadPartCommand({
+          ...address(source, session),
+          UploadId: session.s3UploadId,
+          PartNumber: part.partNumber,
+          ContentLength: part.sizeBytes,
+          ChecksumSHA256: part.checksumSha256,
+        });
+        const url = await signUrlFn(client, command, {
+          expiresIn: PART_URL_TTL_SECONDS,
+          unhoistableHeaders: new Set(["x-amz-checksum-sha256"]),
+        });
+        return {
+          partNumber: part.partNumber,
+          url,
+          expiresAt: new Date(nowFn() + PART_URL_TTL_SECONDS * 1000).toISOString(),
+          requiredHeaders: { "x-amz-checksum-sha256": part.checksumSha256 },
+        };
+      }),
+    );
   }
 
   // A worker-rendered file arrives in one PUT bound to its exact size and
@@ -104,8 +110,12 @@ function createS3MediaUploader(config, deps = {}) {
       ChecksumSHA256: session.checksumSha256,
       Metadata: { "boardwalk-session": session.id, "boardwalk-asset": session.assetId },
     });
-    const headers = new Set(["x-amz-checksum-sha256", "x-amz-meta-boardwalk-session",
-      "x-amz-meta-boardwalk-asset", "content-type"]);
+    const headers = new Set([
+      "x-amz-checksum-sha256",
+      "x-amz-meta-boardwalk-session",
+      "x-amz-meta-boardwalk-asset",
+      "content-type",
+    ]);
     const url = await signUrlFn(client, command, { expiresIn, unhoistableHeaders: headers, signableHeaders: headers });
     return {
       url,
@@ -124,12 +134,14 @@ function createS3MediaUploader(config, deps = {}) {
     const parts = [];
     let marker;
     do {
-      const result = await client.send(new ListPartsCommand({
-        ...address(source, session),
-        UploadId: session.s3UploadId,
-        PartNumberMarker: marker,
-        MaxParts: 1000,
-      }));
+      const result = await client.send(
+        new ListPartsCommand({
+          ...address(source, session),
+          UploadId: session.s3UploadId,
+          PartNumberMarker: marker,
+          MaxParts: 1000,
+        }),
+      );
       for (const part of result.Parts ?? []) {
         parts.push({
           partNumber: part.PartNumber,
@@ -141,8 +153,10 @@ function createS3MediaUploader(config, deps = {}) {
       if (result.IsTruncated) {
         const nextMarker = result.NextPartNumberMarker;
         if (
-          typeof nextMarker !== "string" || !/^\d{1,5}$/.test(nextMarker) ||
-          Number(nextMarker) < 1 || Number(nextMarker) > 10_000 ||
+          typeof nextMarker !== "string" ||
+          !/^\d{1,5}$/.test(nextMarker) ||
+          Number(nextMarker) < 1 ||
+          Number(nextMarker) > 10_000 ||
           (marker !== undefined && Number(nextMarker) <= Number(marker))
         ) {
           throw new Error("S3 multipart pagination did not advance");
@@ -157,34 +171,40 @@ function createS3MediaUploader(config, deps = {}) {
 
   async function complete(source, session, parts) {
     const client = clientFor(source);
-    return client.send(new CompleteMultipartUploadCommand({
-      ...address(source, session),
-      UploadId: session.s3UploadId,
-      MultipartUpload: {
-        Parts: parts.map((part) => ({
-          PartNumber: part.partNumber,
-          ETag: part.etag,
-          ChecksumSHA256: part.checksumSha256,
-        })),
-      },
-    }));
+    return client.send(
+      new CompleteMultipartUploadCommand({
+        ...address(source, session),
+        UploadId: session.s3UploadId,
+        MultipartUpload: {
+          Parts: parts.map((part) => ({
+            PartNumber: part.partNumber,
+            ETag: part.etag,
+            ChecksumSHA256: part.checksumSha256,
+          })),
+        },
+      }),
+    );
   }
 
   async function head(source, session, versionId) {
     const client = clientFor(source);
-    return client.send(new HeadObjectCommand({
-      ...address(source, session),
-      ...(versionId ? { VersionId: versionId } : {}),
-      ChecksumMode: "ENABLED",
-    }));
+    return client.send(
+      new HeadObjectCommand({
+        ...address(source, session),
+        ...(versionId ? { VersionId: versionId } : {}),
+        ChecksumMode: "ENABLED",
+      }),
+    );
   }
 
   async function cancel(source, session) {
     const client = clientFor(source);
-    await client.send(new AbortMultipartUploadCommand({
-      ...address(source, session),
-      UploadId: session.s3UploadId,
-    }));
+    await client.send(
+      new AbortMultipartUploadCommand({
+        ...address(source, session),
+        UploadId: session.s3UploadId,
+      }),
+    );
   }
 
   async function copyClip(source, session, output, registration) {
@@ -205,14 +225,20 @@ function createS3MediaUploader(config, deps = {}) {
     const existing = await existingCopy();
     if (existing) return existing;
 
-    const abortCopy = UploadId => client.send(new AbortMultipartUploadCommand({ ...target, UploadId }),
-      { abortSignal: AbortSignal.timeout(5000) }).catch(() => {});
+    const abortCopy = (UploadId) =>
+      client
+        .send(new AbortMultipartUploadCommand({ ...target, UploadId }), { abortSignal: AbortSignal.timeout(5000) })
+        .catch(() => {});
     let UploadId = registration.uploadId;
     if (!UploadId) {
-      const started = await client.send(new CreateMultipartUploadCommand({ ...target,
-        ContentType: session.mimeType,
-        Metadata: { "boardwalk-session": session.id, "boardwalk-asset": session.assetId },
-      }), options);
+      const started = await client.send(
+        new CreateMultipartUploadCommand({
+          ...target,
+          ContentType: session.mimeType,
+          Metadata: { "boardwalk-session": session.id, "boardwalk-asset": session.assetId },
+        }),
+        options,
+      );
       if (!started.UploadId) throw new Error("Clip copy did not return an upload id");
       try {
         UploadId = await registration.claimUpload(started.UploadId);
@@ -227,23 +253,41 @@ function createS3MediaUploader(config, deps = {}) {
     try {
       // One batch fits the HTTP window. The upload and its finished parts survive a retry.
       const listed = await client.send(new ListPartsCommand({ ...upload, MaxParts: 1000 }), options);
-      const parts = new Map((listed.Parts ?? []).map(part => [part.PartNumber, part.ETag]));
+      const parts = new Map((listed.Parts ?? []).map((part) => [part.PartNumber, part.ETag]));
       const numbers = Array.from({ length: count }, (_, index) => index + 1);
-      const missing = numbers.filter(number => !parts.get(number));
-      const batch = await Promise.allSettled(missing.slice(0, 4).map(async PartNumber => {
-        const result = await client.send(new UploadPartCopyCommand({ ...upload, PartNumber,
-          CopySource: copySource, ExpectedSourceBucketOwner: from.expectedBucketOwner,
-          ...(count > 1 ? { CopySourceRange: `bytes=${(PartNumber - 1) * partBytes}-${Math.min(PartNumber * partBytes, output.sizeBytes) - 1}` } : {}),
-        }), options);
-        if (!result.CopyPartResult?.ETag || result.CopySourceVersionId !== from.objectVersionId) {
-          throw new SourceObjectError(409, "The clip output is no longer available");
-        }
-        parts.set(PartNumber, result.CopyPartResult.ETag);
-      }));
+      const missing = numbers.filter((number) => !parts.get(number));
+      const batch = await Promise.allSettled(
+        missing.slice(0, 4).map(async (PartNumber) => {
+          const result = await client.send(
+            new UploadPartCopyCommand({
+              ...upload,
+              PartNumber,
+              CopySource: copySource,
+              ExpectedSourceBucketOwner: from.expectedBucketOwner,
+              ...(count > 1
+                ? {
+                    CopySourceRange: `bytes=${(PartNumber - 1) * partBytes}-${Math.min(PartNumber * partBytes, output.sizeBytes) - 1}`,
+                  }
+                : {}),
+            }),
+            options,
+          );
+          if (!result.CopyPartResult?.ETag || result.CopySourceVersionId !== from.objectVersionId) {
+            throw new SourceObjectError(409, "The clip output is no longer available");
+          }
+          parts.set(PartNumber, result.CopyPartResult.ETag);
+        }),
+      );
       for (const part of batch) if (part.status === "rejected") throw part.reason;
       if (missing.length > 4) return null;
-      await client.send(new CompleteMultipartUploadCommand({ ...upload, IfNoneMatch: "*",
-        MultipartUpload: { Parts: numbers.map(PartNumber => ({ PartNumber, ETag: parts.get(PartNumber) })) } }), options);
+      await client.send(
+        new CompleteMultipartUploadCommand({
+          ...upload,
+          IfNoneMatch: "*",
+          MultipartUpload: { Parts: numbers.map((PartNumber) => ({ PartNumber, ETag: parts.get(PartNumber) })) },
+        }),
+        options,
+      );
     } catch (error) {
       if (error?.name !== "NoSuchUpload" && ![409, 412].includes(error?.$metadata?.httpStatusCode)) throw error;
       const winner = await existingCopy();
@@ -271,13 +315,17 @@ function createS3MediaUploader(config, deps = {}) {
     async function sendPart(bytes) {
       const partNumber = parts.length + 1;
       const checksumSha256 = createHash("sha256").update(bytes).digest("base64");
-      const result = await client.send(new UploadPartCommand({
-        ...address(source, session), UploadId: uploadId,
-        PartNumber: partNumber, Body: bytes, ContentLength: bytes.length,
-        ChecksumSHA256: checksumSha256,
-      }));
-      parts.push({ PartNumber: partNumber, ETag: result.ETag,
-        ChecksumSHA256: checksumSha256 });
+      const result = await client.send(
+        new UploadPartCommand({
+          ...address(source, session),
+          UploadId: uploadId,
+          PartNumber: partNumber,
+          Body: bytes,
+          ContentLength: bytes.length,
+          ChecksumSHA256: checksumSha256,
+        }),
+      );
+      parts.push({ PartNumber: partNumber, ETag: result.ETag, ChecksumSHA256: checksumSha256 });
     }
     try {
       for await (const chunk of body) {
@@ -298,10 +346,13 @@ function createS3MediaUploader(config, deps = {}) {
         throw new Error("Import hash changed");
       }
       if (buffered) await sendPart(Buffer.concat(chunks));
-      await client.send(new CompleteMultipartUploadCommand({
-        ...address(source, session), UploadId: uploadId,
-        MultipartUpload: { Parts: parts },
-      }));
+      await client.send(
+        new CompleteMultipartUploadCommand({
+          ...address(source, session),
+          UploadId: uploadId,
+          MultipartUpload: { Parts: parts },
+        }),
+      );
       return head(source, session);
     } catch (error) {
       await cancel(source, { ...session, s3UploadId: uploadId }).catch(() => {});

@@ -8,10 +8,13 @@ function hasPreviewAccess(principal) {
 }
 
 function isApprovedPreviewStaff(user, profile, principal) {
-  return user.emailVerified === true && typeof user.email === "string" &&
+  return (
+    user.emailVerified === true &&
+    typeof user.email === "string" &&
     typeof profile?.email === "string" &&
     profile.email.trim().toLowerCase() === user.email.trim().toLowerCase() &&
-    hasPreviewAccess(principal);
+    hasPreviewAccess(principal)
+  );
 }
 
 module.exports = { hasPreviewAccess, isApprovedPreviewStaff };

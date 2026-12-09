@@ -18,7 +18,10 @@ const { mediaReplacementRef } = require("./lib/media-replacement");
 const { digest, runMetadataBatch } = require("./lib/metadata-batch");
 const { setPrivateNoStore } = require("./list-media");
 const {
-  NOT_FOUND_MESSAGE, UpdateMediaRejection, prepareMediaMetadataUpdate, validateMediaMetadataPatch,
+  NOT_FOUND_MESSAGE,
+  UpdateMediaRejection,
+  prepareMediaMetadataUpdate,
+  validateMediaMetadataPatch,
 } = require("./update-media");
 
 const COLLECTION = "mediaMetadataBatches";
@@ -33,7 +36,7 @@ function reject(message) {
 
 function exactFields(value, fields, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw reject(`${label} must be an object`);
-  const unknown = Object.keys(value).find(field => !fields.has(field));
+  const unknown = Object.keys(value).find((field) => !fields.has(field));
   if (unknown) throw reject(`Unknown ${label.toLowerCase()} field ${unknown}`);
 }
 
@@ -63,11 +66,17 @@ function parseMediaMetadataBatchRequest(value) {
   const action = value?.action;
   const fields = new Set(["action"]);
   switch (action) {
-    case "start": fields.add("entries"); break;
-    case "advance": fields.add("assetId"); break;
+    case "start":
+      fields.add("entries");
+      break;
+    case "advance":
+      fields.add("assetId");
+      break;
     case "inspect":
-    case "cancel": break;
-    default: throw reject("Batch action is invalid");
+    case "cancel":
+      break;
+    default:
+      throw reject("Batch action is invalid");
   }
   if (action !== "inspect") fields.add("operationKey");
   exactFields(value, fields, "Request");
@@ -79,7 +88,7 @@ function parseMediaMetadataBatchRequest(value) {
     throw reject(`A batch must contain from 1 through ${MAX_BATCH_ITEMS} items`);
   }
   const entries = value.entries.map(parseEntry);
-  if (new Set(entries.map(entry => entry.assetId)).size !== entries.length) {
+  if (new Set(entries.map((entry) => entry.assetId)).size !== entries.length) {
     throw reject("A media item is listed more than once");
   }
   return { ...request, entries };
@@ -87,27 +96,38 @@ function parseMediaMetadataBatchRequest(value) {
 
 function editable(snapshot) {
   const stored = snapshot.exists ? snapshot.data() : null;
-  return stored?.lifecycle === "active" && typeof stored.category === "string" &&
-    Number.isSafeInteger(stored.version) && stored.version >= 1 ? stored : null;
+  return stored?.lifecycle === "active" &&
+    typeof stored.category === "string" &&
+    Number.isSafeInteger(stored.version) &&
+    stored.version >= 1
+    ? stored
+    : null;
 }
 
 function mediaStore({ firestore, user, adminLogEntryFn, now, source }) {
   const assets = firestore.collection("media_assets");
   return {
-    changed: () => new UpdateMediaRejection(409, "The media batch changed. Inspect the latest batch before continuing."),
+    changed: () =>
+      new UpdateMediaRejection(409, "The media batch changed. Inspect the latest batch before continuing."),
     notInBatch: () => new UpdateMediaRejection(404, "This media item is not in the batch."),
     async readAssets(transaction, ids) {
-      const snapshots = await transaction.getAll(...ids.map(id => assets.doc(id)));
-      return new Map(snapshots.map(snapshot => {
-        const stored = editable(snapshot);
-        return [snapshot.id, stored && { version: stored.version, name: stored.name, originalName: stored.originalName }];
-      }));
+      const snapshots = await transaction.getAll(...ids.map((id) => assets.doc(id)));
+      return new Map(
+        snapshots.map((snapshot) => {
+          const stored = editable(snapshot);
+          return [
+            snapshot.id,
+            stored && { version: stored.version, name: stored.name, originalName: stored.originalName },
+          ];
+        }),
+      );
     },
     async prepareItem(transaction, item, metadata) {
       const assetId = item.assetId;
       const assetRef = assets.doc(assetId);
       const [snapshot, replacement] = await Promise.all([
-        transaction.get(assetRef), transaction.get(mediaReplacementRef(firestore, assetId)),
+        transaction.get(assetRef),
+        transaction.get(mediaReplacementRef(firestore, assetId)),
       ]);
       const stored = editable(snapshot);
       if (!stored) return { status: "unavailable" };
@@ -123,7 +143,16 @@ function mediaStore({ firestore, user, adminLogEntryFn, now, source }) {
       let update;
       try {
         update = await prepareMediaMetadataUpdate({
-          transaction, firestore, assetId, assetRef, stored, metadata, user, adminLogEntryFn, now, source,
+          transaction,
+          firestore,
+          assetId,
+          assetRef,
+          stored,
+          metadata,
+          user,
+          adminLogEntryFn,
+          now,
+          source,
         });
       } catch (error) {
         // The stored record cannot take this patch; record it rather than block the batch.
@@ -167,8 +196,11 @@ function createCmsMediaMetadataBatchHandler(deps = {}) {
       res.status(200).json(await runMetadataBatch({ firestore, ref, request, store, nowFn: now }));
     } catch (error) {
       if (res.headersSent) return;
-      const expected = error instanceof UpdateMediaRejection || error instanceof MediaValidationError ||
-        error instanceof MediaLibraryValidationError || error instanceof JsonRequestError ||
+      const expected =
+        error instanceof UpdateMediaRejection ||
+        error instanceof MediaValidationError ||
+        error instanceof MediaLibraryValidationError ||
+        error instanceof JsonRequestError ||
         Number.isInteger(error?.status);
       const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (!expected || status >= 500) log.error("cmsMediaMetadataBatch failed", error);

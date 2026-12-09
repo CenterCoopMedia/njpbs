@@ -7,11 +7,20 @@ const MEDIA_CACHE_PURGE_TOKEN = defineSecret("CMS_MEDIA_CACHE_PURGE_TOKEN");
 const MEDIA_ZONE = defineString("CMS_MEDIA_CLOUDFLARE_ZONE_ID", { default: "" });
 const MEDIA_ORIGIN = defineString("CMS_MEDIA_PUBLIC_ORIGIN", { default: "https://media.njpbs.org" });
 
-function createMediaCacheRetirement({ origin = MEDIA_ORIGIN.value(), zoneId = MEDIA_ZONE.value(),
-  token = MEDIA_CACHE_PURGE_TOKEN.value(), fetchImpl = fetch, clock = Date.now } = {}) {
+function createMediaCacheRetirement({
+  origin = MEDIA_ORIGIN.value(),
+  zoneId = MEDIA_ZONE.value(),
+  token = MEDIA_CACHE_PURGE_TOKEN.value(),
+  fetchImpl = fetch,
+  clock = Date.now,
+} = {}) {
   const expectedOrigin = new URL(origin);
-  if (expectedOrigin.protocol !== "https:" || origin.replace(/\/$/, "") !== expectedOrigin.origin ||
-      !/^[a-f0-9]{32}$/.test(zoneId) || !token?.trim()) {
+  if (
+    expectedOrigin.protocol !== "https:" ||
+    origin.replace(/\/$/, "") !== expectedOrigin.origin ||
+    !/^[a-f0-9]{32}$/.test(zoneId) ||
+    !token?.trim()
+  ) {
     throw new Error("Public media cache retirement is not configured");
   }
   return {

@@ -39,7 +39,9 @@ const PAGE_METADATA_FIELDS = [
   "homeHero",
   "dataHubCompositionVersion",
   "dataHubReporting",
-  "contentLinkMode", "contentLinkUrl", "contentLinkNewTab",
+  "contentLinkMode",
+  "contentLinkUrl",
+  "contentLinkNewTab",
   "seo",
   "social",
   "homeCompositionVersion",
@@ -65,10 +67,24 @@ const PROGRAM_METADATA_FIELDS = [
   "locale",
 ];
 const EVENT_METADATA_FIELDS = [
-  "type", "title", "slug", "previousSlugs", "locale", "startsAt", "endsAt",
-  "location", "venueAddress", "onlineUrl", "description", "imageAssetId",
-  "imageAlt", "imageDecorative", "registrationUrl", "registrationLabel",
-  "isFree", "priceText",
+  "type",
+  "title",
+  "slug",
+  "previousSlugs",
+  "locale",
+  "startsAt",
+  "endsAt",
+  "location",
+  "venueAddress",
+  "onlineUrl",
+  "description",
+  "imageAssetId",
+  "imageAlt",
+  "imageDecorative",
+  "registrationUrl",
+  "registrationLabel",
+  "isFree",
+  "priceText",
 ];
 const POST_METADATA_FIELDS = [
   "publishedLayout",
@@ -109,7 +125,9 @@ const POST_METADATA_FIELDS = [
   "heroImageAlt",
   "heroImageDecorative",
   "heroImageCaption",
-  "contentLinkMode", "contentLinkUrl", "contentLinkNewTab",
+  "contentLinkMode",
+  "contentLinkUrl",
+  "contentLinkNewTab",
   "seo",
   "social",
   "slug",
@@ -186,12 +204,19 @@ function createPublishedSnapshot({
   // and this is the boundary that holds when something calls the function anyway.
   const kind = collection === "cmsPages" ? "page" : document?.type;
   if (collection === "cmsPages") {
-    const hubError = require("./data-hub-composition").dataHubPageError(document.id, document.dataHubCompositionVersion, document.blocks);
+    const hubError = require("./data-hub-composition").dataHubPageError(
+      document.id,
+      document.dataHubCompositionVersion,
+      document.blocks,
+    );
     if (hubError) throw new PublishSnapshotError(hubError);
     const error = serviceCompositionError(document.id, document.serviceCompositionVersion);
     if (error) throw new PublishSnapshotError(error);
-    try { parseScheduleCopy(document.id, document.scheduleCopy); }
-    catch (error) { throw new PublishSnapshotError(error.message); }
+    try {
+      parseScheduleCopy(document.id, document.scheduleCopy);
+    } catch (error) {
+      throw new PublishSnapshotError(error.message);
+    }
   }
   if (collection === "cmsPages" && document?.homeCompositionVersion !== undefined) {
     const parsed = parseBlocks(document.blocks, { pageId: document.id });
@@ -200,9 +225,7 @@ function createPublishedSnapshot({
     if (error) throw new PublishSnapshotError(error);
   }
   if (collection === "cmsPosts" && !recordKindHasPublicRoute(kind)) {
-    throw new PublishSnapshotError(
-      `${String(kind)} records cannot be published: they have no public route`,
-    );
+    throw new PublishSnapshotError(`${String(kind)} records cannot be published: they have no public route`);
   }
   const linkError = require("./content-link").contentLinkError(document);
   if (linkError) throw new PublishSnapshotError(linkError);
@@ -226,18 +249,19 @@ function createPublishedSnapshot({
     }
     const themeError = pageThemeError(document.pageTheme);
     if (themeError) throw new PublishSnapshotError(themeError);
-    try { require("./data-hub-reporting").parseDataHubReporting(document.dataHubReporting); }
-    catch (error) { throw new PublishSnapshotError(error.message); }
-    try { parseHomeHero(document.homeHero); }
-    catch (error) { throw new PublishSnapshotError(error.message); }
+    try {
+      require("./data-hub-reporting").parseDataHubReporting(document.dataHubReporting);
+    } catch (error) {
+      throw new PublishSnapshotError(error.message);
+    }
+    try {
+      parseHomeHero(document.homeHero);
+    } catch (error) {
+      throw new PublishSnapshotError(error.message);
+    }
     for (const field of PAGE_HERO_FIELDS) {
-      if (
-        document[field] !== undefined &&
-        (typeof document[field] !== "string" || document[field].trim() === "")
-      ) {
-        throw new PublishSnapshotError(
-          `Published content requires a non-blank ${field}`,
-        );
+      if (document[field] !== undefined && (typeof document[field] !== "string" || document[field].trim() === "")) {
+        throw new PublishSnapshotError(`Published content requires a non-blank ${field}`);
       }
     }
   }
@@ -251,30 +275,42 @@ function createPublishedSnapshot({
     if (document.watchUrl) {
       try {
         const url = new URL(document.watchUrl);
-        if (url.protocol !== "https:" || url.hostname !== "watch.njpbs.org" || url.username || url.password || url.port) throw new Error("invalid");
-      } catch { throw new PublishSnapshotError("Program watch URL must use watch.njpbs.org over HTTPS"); }
+        if (url.protocol !== "https:" || url.hostname !== "watch.njpbs.org" || url.username || url.password || url.port)
+          throw new Error("invalid");
+      } catch {
+        throw new PublishSnapshotError("Program watch URL must use watch.njpbs.org over HTTPS");
+      }
     }
     if (!hasCanonicalRouting(document)) {
-      throw new PublishSnapshotError(
-        "Published programs require canonical routing metadata",
-      );
+      throw new PublishSnapshotError("Published programs require canonical routing metadata");
     }
   }
   if (kind === "event") {
-    if (!allowIncompletePresentation && (!isRichTextDoc(document.description) || richTextIsEmpty(document.description))) throw new PublishSnapshotError("Published events require details");
-    if (!allowIncompletePresentation && !hasCanonicalRouting(document)) throw new PublishSnapshotError("Published events require canonical routing metadata");
+    if (!allowIncompletePresentation && (!isRichTextDoc(document.description) || richTextIsEmpty(document.description)))
+      throw new PublishSnapshotError("Published events require details");
+    if (!allowIncompletePresentation && !hasCanonicalRouting(document))
+      throw new PublishSnapshotError("Published events require canonical routing metadata");
     const eventStart = parsePublishInstant(document.startsAt);
     const eventEnd = document.endsAt ? parsePublishInstant(document.endsAt) : null;
-    if (!allowIncompletePresentation && eventStart === null) throw new PublishSnapshotError("Published events require a start time");
-    if (document.startsAt && eventStart === null) throw new PublishSnapshotError("Event start must be a valid stored instant");
-    if (document.endsAt && (eventEnd === null || (eventStart !== null && eventEnd <= eventStart))) throw new PublishSnapshotError("Event end must be after the start");
+    if (!allowIncompletePresentation && eventStart === null)
+      throw new PublishSnapshotError("Published events require a start time");
+    if (document.startsAt && eventStart === null)
+      throw new PublishSnapshotError("Event start must be a valid stored instant");
+    if (document.endsAt && (eventEnd === null || (eventStart !== null && eventEnd <= eventStart)))
+      throw new PublishSnapshotError("Event end must be after the start");
     for (const field of ["registrationUrl", "onlineUrl"]) {
       if (!document[field]) continue;
-      try { const url = new URL(document[field]); if (url.protocol !== "https:" || url.username || url.password) throw new Error(); }
-      catch { throw new PublishSnapshotError(`${field} must use HTTPS`); }
+      try {
+        const url = new URL(document[field]);
+        if (url.protocol !== "https:" || url.username || url.password) throw new Error();
+      } catch {
+        throw new PublishSnapshotError(`${field} must use HTTPS`);
+      }
     }
-    if (document.imageAssetId && document.imageDecorative === true && document.imageAlt !== "") throw new PublishSnapshotError("Decorative event images require empty alt text");
-    if (document.isFree === true && typeof document.priceText === "string" && document.priceText.trim()) throw new PublishSnapshotError("Free events cannot have a price");
+    if (document.imageAssetId && document.imageDecorative === true && document.imageAlt !== "")
+      throw new PublishSnapshotError("Decorative event images require empty alt text");
+    if (document.isFree === true && typeof document.priceText === "string" && document.priceText.trim())
+      throw new PublishSnapshotError("Free events cannot have a price");
   }
   if (kind === "post") {
     if (document.disableStoryCtas !== undefined && typeof document.disableStoryCtas !== "boolean") {
@@ -285,10 +321,13 @@ function createPublishedSnapshot({
     }
     if (document.liveBlog !== undefined) {
       try {
-        const project = allowIncompletePresentation ? require("./live-blog").previewLiveBlogData : require("./live-blog").publicLiveBlogData;
+        const project = allowIncompletePresentation
+          ? require("./live-blog").previewLiveBlogData
+          : require("./live-blog").publicLiveBlogData;
         project(document.liveBlog, publishedAt);
+      } catch (error) {
+        throw new PublishSnapshotError(error.message);
       }
-      catch (error) { throw new PublishSnapshotError(error.message); }
     }
     if (document.leadMedia != null && !isPostLeadMedia(document.leadMedia, !allowIncompletePresentation)) {
       throw new PublishSnapshotError("Lead media needs a valid selection and alt text, a title or a caption.");
@@ -296,7 +335,11 @@ function createPublishedSnapshot({
     if (document.showInHomeHero !== undefined && typeof document.showInHomeHero !== "boolean") {
       throw new PublishSnapshotError("showInHomeHero must be a boolean");
     }
-    if (document.coverageLabelId !== undefined && !require("./cms-settings-contract").isCoverageLabelId(document.coverageLabelId)) throw new PublishSnapshotError("coverageLabelId must be a valid coverage label id");
+    if (
+      document.coverageLabelId !== undefined &&
+      !require("./cms-settings-contract").isCoverageLabelId(document.coverageLabelId)
+    )
+      throw new PublishSnapshotError("coverageLabelId must be a valid coverage label id");
     if (document.spotlightNews !== undefined && typeof document.spotlightNews !== "boolean") {
       throw new PublishSnapshotError("spotlightNews must be a boolean");
     }
@@ -309,15 +352,11 @@ function createPublishedSnapshot({
     }
     if (
       document.categories !== undefined &&
-      (!Array.isArray(document.categories) ||
-        document.categories.some((category) => typeof category !== "string"))
+      (!Array.isArray(document.categories) || document.categories.some((category) => typeof category !== "string"))
     ) {
       throw new PublishSnapshotError("Published posts require string categories");
     }
-    if (
-      !Array.isArray(document.tags) ||
-      document.tags.some((tag) => typeof tag !== "string")
-    ) {
+    if (!Array.isArray(document.tags) || document.tags.some((tag) => typeof tag !== "string")) {
       throw new PublishSnapshotError("Published posts require string tags");
     }
     const presentationError = postPresentationError({
@@ -366,7 +405,8 @@ function createPublishedSnapshot({
       metadata.date = prior.date;
       metadata.editorialDateSource = "backdated";
       if (prior.archiveLegacyPaths !== undefined) {
-        if (!isSpotlightArchivePaths(prior.archiveLegacyPaths)) throw new PublishSnapshotError("Archive Post needs valid original URL paths");
+        if (!isSpotlightArchivePaths(prior.archiveLegacyPaths))
+          throw new PublishSnapshotError("Archive Post needs valid original URL paths");
         metadata.archiveLegacyPaths = [...prior.archiveLegacyPaths];
       }
       if (prior.archivePublishedAt !== undefined) {
@@ -380,16 +420,27 @@ function createPublishedSnapshot({
 
   // The confirmation write delivers withdrawal intent for the superseded
   // history. Carry that history forward only while its publication can still serve.
-  const settled = document.publicSourceVersion === document.published?.sourceVersion && !pendingPublicRevision(document);
-  const previousCopies = [...new Map([
-    ...(settled ? [] : previousVideoCopies(document.published)),
-    ...videoCopies([...(document.published?.blocks ?? []), ...leadVideoBlocks(document.published?.metadata?.leadMedia),
-      ...liveBlogVideoBlocks(document.published?.metadata?.type === "post" ? document.published.metadata.liveBlog : undefined)]),
-  ].map(copy => [copy.url, copy])).values()];
+  const settled =
+    document.publicSourceVersion === document.published?.sourceVersion && !pendingPublicRevision(document);
+  const previousCopies = [
+    ...new Map(
+      [
+        ...(settled ? [] : previousVideoCopies(document.published)),
+        ...videoCopies([
+          ...(document.published?.blocks ?? []),
+          ...leadVideoBlocks(document.published?.metadata?.leadMedia),
+          ...liveBlogVideoBlocks(
+            document.published?.metadata?.type === "post" ? document.published.metadata.liveBlog : undefined,
+          ),
+        ]),
+      ].map((copy) => [copy.url, copy]),
+    ).values(),
+  ];
   let blocks = [];
   if (isBlockDocument) {
-    try { blocks = clone(approvedElectionBlocks(document, { preview: allowIncompletePresentation })); }
-    catch (error) {
+    try {
+      blocks = clone(approvedElectionBlocks(document, { preview: allowIncompletePresentation }));
+    } catch (error) {
       if (error.status === 400) throw new PublishSnapshotError(error.message);
       throw error;
     }
@@ -403,9 +454,7 @@ function createPublishedSnapshot({
     // still serve these earlier URLs, even if the new body has no video block.
     ...(previousCopies.length ? { previousVideoCopies: previousCopies } : {}),
     metadata,
-    ...(kind === "post"
-      ? { authorIds: registeredAuthorIds(resolveStoryCredits(document)) }
-      : {}),
+    ...(kind === "post" ? { authorIds: registeredAuthorIds(resolveStoryCredits(document)) } : {}),
     publishedAt,
     publishedBy,
     sourceVersion: document.version,

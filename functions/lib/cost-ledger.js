@@ -58,7 +58,8 @@ const SEED_COMPARISONS = Object.freeze([
     priceLabel: "$750, $1,500, or $2,500 per month",
     monthlyCents: null,
     annualCents: null,
-    rangeNote: "Published tiers follow publisher annual revenue: under $300,000; $300,000 to $600,000; $600,000 to $1 million. Over $1 million, or more than one site, the page says contact us. Hosting and 200 GB are included. This row does not assign NJ PBS to a tier.",
+    rangeNote:
+      "Published tiers follow publisher annual revenue: under $300,000; $300,000 to $600,000; $600,000 to $1 million. Over $1 million, or more than one site, the page says contact us. Hosting and 200 GB are included. This row does not assign NJ PBS to a tier.",
     sourceUrl: "https://newspack.com/pricing/",
   }),
   comparisonSeed({
@@ -69,7 +70,8 @@ const SEED_COMPARISONS = Object.freeze([
     priceLabel: "$18 per month, billed yearly",
     monthlyCents: 1800,
     annualCents: 21600,
-    rangeNote: "Card price on the initial audience shown on the pricing page, which lists 1,000 members. A larger audience changes the price and was not copied.",
+    rangeNote:
+      "Card price on the initial audience shown on the pricing page, which lists 1,000 members. A larger audience changes the price and was not copied.",
     sourceUrl: "https://ghost.org/pricing/",
   }),
   comparisonSeed({
@@ -80,7 +82,8 @@ const SEED_COMPARISONS = Object.freeze([
     priceLabel: "$29 per month, billed yearly",
     monthlyCents: 2900,
     annualCents: 34800,
-    rangeNote: "Card price on the initial audience shown on the pricing page, which lists 1,000 members. A larger audience changes the price and was not copied.",
+    rangeNote:
+      "Card price on the initial audience shown on the pricing page, which lists 1,000 members. A larger audience changes the price and was not copied.",
     sourceUrl: "https://ghost.org/pricing/",
   }),
   comparisonSeed({
@@ -91,7 +94,8 @@ const SEED_COMPARISONS = Object.freeze([
     priceLabel: "$199 per month, billed yearly",
     monthlyCents: 19900,
     annualCents: 238800,
-    rangeNote: "Card price on the initial audience shown on the pricing page, which lists 1,000 members. A larger audience changes the price and was not copied.",
+    rangeNote:
+      "Card price on the initial audience shown on the pricing page, which lists 1,000 members. A larger audience changes the price and was not copied.",
     sourceUrl: "https://ghost.org/pricing/",
   }),
   comparisonSeed({
@@ -113,7 +117,8 @@ const SEED_COMPARISONS = Object.freeze([
     priceLabel: "Quote required",
     monthlyCents: null,
     annualCents: null,
-    rangeNote: "The vendor pricing page publishes Standard, Enhanced, and Signature with no dollar amount. A 24 July 2026 Multidots article reports about $25,000 a year for Standard and about $60,000 to $500,000 or more above that (https://www.multidots.com/blog/wordpress-vip-pricing/). That article is not a vendor price.",
+    rangeNote:
+      "The vendor pricing page publishes Standard, Enhanced, and Signature with no dollar amount. A 24 July 2026 Multidots article reports about $25,000 a year for Standard and about $60,000 to $500,000 or more above that (https://www.multidots.com/blog/wordpress-vip-pricing/). That article is not a vendor price.",
     sourceUrl: "https://wpvip.com/pricing/",
   }),
   comparisonSeed({
@@ -124,7 +129,8 @@ const SEED_COMPARISONS = Object.freeze([
     priceLabel: "Quote required",
     monthlyCents: null,
     annualCents: null,
-    rangeNote: "Arc XP publishes no platform price. Subscription examples in Arc docs are prices a publisher charges readers.",
+    rangeNote:
+      "Arc XP publishes no platform price. Subscription examples in Arc docs are prices a publisher charges readers.",
     sourceUrl: "https://www.arcxp.com/",
   }),
   comparisonSeed({
@@ -152,15 +158,16 @@ const SEED_COMPARISONS = Object.freeze([
 ]);
 
 function lineSeed(id, label, category, project, source, vendor) {
-  const notes = source === "auto"
-    ? "Amount stays blank until the weekly pull for this source is enabled."
-    : category === "hardware"
-      ? "Amount stays blank until purchase, power, and internet assumptions are entered."
-      : id === "analytics"
-        ? "Enter a cost only if a paid analytics product is billed. GA4 alone is not a guessed amount."
-        : id === "elevenlabs"
-          ? "Tagged cms because the station uses ElevenLabs for transcription. Split the line if agent use should be separate."
-          : "Amount stays blank until a super admin enters it.";
+  const notes =
+    source === "auto"
+      ? "Amount stays blank until the weekly pull for this source is enabled."
+      : category === "hardware"
+        ? "Amount stays blank until purchase, power, and internet assumptions are entered."
+        : id === "analytics"
+          ? "Enter a cost only if a paid analytics product is billed. GA4 alone is not a guessed amount."
+          : id === "elevenlabs"
+            ? "Tagged cms because the station uses ElevenLabs for transcription. Split the line if agent use should be separate."
+            : "Amount stays blank until a super admin enters it.";
   return Object.freeze({
     id,
     label,
@@ -200,9 +207,7 @@ function validDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year
-    && date.getUTCMonth() === month - 1
-    && date.getUTCDate() === day;
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function centsOrNull(value) {
@@ -516,8 +521,11 @@ function isPeriodLineEligible(line) {
 }
 
 function hasValidManualOverride(entry) {
-  return entry?.source === "manual" && Number.isSafeInteger(entry.amountCents)
-    && centsOrNull(entry.amountCents) !== undefined;
+  return (
+    entry?.source === "manual" &&
+    Number.isSafeInteger(entry.amountCents) &&
+    centsOrNull(entry.amountCents) !== undefined
+  );
 }
 
 function freezePeriod(lines, periodDoc, period, actorUid, nowIso) {
@@ -527,9 +535,8 @@ function freezePeriod(lines, periodDoc, period, actorUid, nowIso) {
   for (const line of lines) {
     if (!isPeriodLineEligible(line)) continue;
     const current = prior[line.id];
-    const amountCents = current && current.amountCents !== undefined
-      ? current.amountCents
-      : monthlyCentsFromStanding(line);
+    const amountCents =
+      current && current.amountCents !== undefined ? current.amountCents : monthlyCentsFromStanding(line);
     entries[line.id] = {
       amountCents,
       source: current?.source || line.source,
@@ -588,33 +595,110 @@ function csvCell(value, numeric = false) {
 
 function buildCsv(view) {
   const header = [
-    "type", "id", "label", "category", "project", "source", "cadence", "period",
-    "status", "amount_usd", "freshness", "vendor", "source_url", "source_read_on", "notes",
+    "type",
+    "id",
+    "label",
+    "category",
+    "project",
+    "source",
+    "cadence",
+    "period",
+    "status",
+    "amount_usd",
+    "freshness",
+    "vendor",
+    "source_url",
+    "source_read_on",
+    "notes",
   ];
   const rows = [header];
   for (const line of view.lines) {
     rows.push([
-      "line", line.id, line.label, line.category, line.project, line.source, line.cadence,
-      view.period, line.state, formatUsdPlain(line.monthlyCents), line.freshnessStatus,
-      line.vendor, "", "", line.notes,
+      "line",
+      line.id,
+      line.label,
+      line.category,
+      line.project,
+      line.source,
+      line.cadence,
+      view.period,
+      line.state,
+      formatUsdPlain(line.monthlyCents),
+      line.freshnessStatus,
+      line.vendor,
+      "",
+      "",
+      line.notes,
     ]);
   }
   rows.push([
-    "total", "monthly", "Known monthly total", "", "", "", "", view.period, "",
-    formatUsdPlain(view.monthlyCents), "", "", "", "", `${view.blankLineCount} lines have no amount`,
+    "total",
+    "monthly",
+    "Known monthly total",
+    "",
+    "",
+    "",
+    "",
+    view.period,
+    "",
+    formatUsdPlain(view.monthlyCents),
+    "",
+    "",
+    "",
+    "",
+    `${view.blankLineCount} lines have no amount`,
   ]);
   rows.push([
-    "total", "annual-run-rate", "Known annual run rate", "", "", "", "", view.period, "",
-    formatUsdPlain(view.annualRunRateCents), "", "", "", "", "Selected month times 12",
+    "total",
+    "annual-run-rate",
+    "Known annual run rate",
+    "",
+    "",
+    "",
+    "",
+    view.period,
+    "",
+    formatUsdPlain(view.annualRunRateCents),
+    "",
+    "",
+    "",
+    "",
+    "Selected month times 12",
   ]);
   rows.push([
-    "total", "year-to-date", "Known year to date", "", "", "", "", view.period.slice(0, 4), "",
-    formatUsdPlain(view.yearToDateCents), "", "", "", "", `${view.yearToDateMonths} months`,
+    "total",
+    "year-to-date",
+    "Known year to date",
+    "",
+    "",
+    "",
+    "",
+    view.period.slice(0, 4),
+    "",
+    formatUsdPlain(view.yearToDateCents),
+    "",
+    "",
+    "",
+    "",
+    `${view.yearToDateMonths} months`,
   ]);
   for (const row of view.comparisons) {
     rows.push([
-      "comparison", row.id, row.product, "", "", "", "", "", row.status,
-      formatUsdPlain(row.monthlyCents), "", row.vendor, row.sourceUrl, row.sourceReadOn, row.rangeNote,
+      "comparison",
+      row.id,
+      row.product,
+      "",
+      "",
+      "",
+      "",
+      "",
+      row.status,
+      formatUsdPlain(row.monthlyCents),
+      "",
+      row.vendor,
+      row.sourceUrl,
+      row.sourceReadOn,
+      row.rangeNote,
     ]);
   }
   return rows.map((row) => row.map((value, index) => csvCell(value, index === 9)).join(",")).join("\n");
@@ -622,21 +706,22 @@ function buildCsv(view) {
 
 function buildView({ lines, periods, snapshots, comparisons, period }) {
   const periodDoc = periods.find((item) => item.id === period) || null;
-  const selected = rollupLines(lines, periodDoc && periodDoc.status === "closed"
-    ? periodDoc
-    : { ...(periodDoc || {}), status: periodDoc?.status || "open", period });
+  const selected = rollupLines(
+    lines,
+    periodDoc && periodDoc.status === "closed"
+      ? periodDoc
+      : { ...(periodDoc || {}), status: periodDoc?.status || "open", period },
+  );
   let yearToDateCents = 0;
   let yearToDateMonths = 0;
   for (const month of monthsThrough(period)) {
     const doc = periods.find((item) => item.id === month) || null;
     if (month !== period && !doc) continue;
-    const rollup = month === period
-      ? selected
-      : rollupLines(lines, doc);
+    const rollup = month === period ? selected : rollupLines(lines, doc);
     yearToDateCents += rollup.monthlyCents;
     yearToDateMonths += 1;
   }
-  const orderedSnapshots = [...snapshots].sort((left, right) => left.id < right.id ? 1 : -1).slice(0, 16);
+  const orderedSnapshots = [...snapshots].sort((left, right) => (left.id < right.id ? 1 : -1)).slice(0, 16);
   return {
     currency: "USD",
     period,
@@ -672,7 +757,9 @@ function buildView({ lines, periods, snapshots, comparisons, period }) {
       annualRunRateCents: row.annualRunRateCents,
       blankLineCount: row.blankLineCount,
     })),
-    periods: periods.map((item) => ({ id: item.id, status: item.status })).sort((left, right) => left.id < right.id ? -1 : 1),
+    periods: periods
+      .map((item) => ({ id: item.id, status: item.status }))
+      .sort((left, right) => (left.id < right.id ? -1 : 1)),
   };
 }
 

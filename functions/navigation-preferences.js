@@ -5,7 +5,12 @@ const { admin, db } = require("./lib/firebase");
 const { verifyAuthToken, verifyAppCheckToken, AuthError, ForbiddenError } = require("./lib/auth");
 const { SESSION_EXPIRED_CODE } = require("./lib/session-refusal");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
-const { hasExactKeys, parseNavigationPreferences, parseOwnedShareIds, readStoredNavigationPreferences } = require("./lib/navigation-preferences");
+const {
+  hasExactKeys,
+  parseNavigationPreferences,
+  parseOwnedShareIds,
+  readStoredNavigationPreferences,
+} = require("./lib/navigation-preferences");
 const logger = require("firebase-functions/logger");
 
 const MAX_NAVIGATION_REQUEST_BYTES = 32 * 1024;
@@ -16,9 +21,13 @@ const STAFF_NAME = "Staff member";
 
 function parseRequest(body) {
   if (hasExactKeys(body, ["action"]) && body.action === "reset") return { action: "reset" };
-  if (hasExactKeys(body, ["action", "itemId", "shared"]) && body.action === "share" &&
-      typeof body.itemId === "string" && SHARE_ID.test(body.itemId) &&
-      (body.shared === true || body.shared === false)) {
+  if (
+    hasExactKeys(body, ["action", "itemId", "shared"]) &&
+    body.action === "share" &&
+    typeof body.itemId === "string" &&
+    SHARE_ID.test(body.itemId) &&
+    (body.shared === true || body.shared === false)
+  ) {
     return { action: "share", itemId: body.itemId, shared: body.shared };
   }
   if (hasExactKeys(body, ["action", "navigation"], ["sharedItemIds"]) && body.action === "save") {
@@ -35,7 +44,12 @@ function requireCurrentSession(snapshot, caller) {
   const active = Object.hasOwn(profile, "active") ? profile.active : true;
   const validAfter = Object.hasOwn(profile, "tokensValidAfter") ? profile.tokensValidAfter : 0;
   if (active !== true) throw new ForbiddenError("The staff account is inactive.");
-  if (!Number.isFinite(validAfter) || !Number.isFinite(caller.authTime) || caller.authTime <= 0 || caller.authTime <= validAfter) {
+  if (
+    !Number.isFinite(validAfter) ||
+    !Number.isFinite(caller.authTime) ||
+    caller.authTime <= 0 ||
+    caller.authTime <= validAfter
+  ) {
     throw new ForbiddenError("The staff session has expired. Sign in again.");
   }
 }
@@ -71,7 +85,8 @@ function shareDocument(ownerUid, ownerName, item, status, removedReason) {
 }
 
 function sameShare(existing, ownerUid, ownerName, item, status, removedReason) {
-  if (!existing || existing.ownerUid !== ownerUid || existing.ownerName !== ownerName || existing.status !== status) return false;
+  if (!existing || existing.ownerUid !== ownerUid || existing.ownerName !== ownerName || existing.status !== status)
+    return false;
   if ((existing.removedReason ?? null) !== (status === "removed" ? removedReason : null)) return false;
   return JSON.stringify(existing.item) === JSON.stringify(item);
 }
@@ -165,9 +180,15 @@ function createCmsSetNavigationPreferencesHandler(deps = {}) {
           const willWrite = request.shared || existing?.status === "active";
           const ownerName = willWrite ? await resolveOwnerName(caller.uid, userSnap.data(), getAuthUser) : null;
           const writes = planOneShareWrite({
-            owned, item, itemId: request.itemId, shared: request.shared, ownerUid: caller.uid, ownerName,
+            owned,
+            item,
+            itemId: request.itemId,
+            shared: request.shared,
+            ownerUid: caller.uid,
+            ownerName,
           });
-          for (const write of writes) transaction.set(firestore.collection("navigationShares").doc(write.id), write.data);
+          for (const write of writes)
+            transaction.set(firestore.collection("navigationShares").doc(write.id), write.data);
           return;
         }
         const custom = request.action === "reset" ? [] : request.navigation.custom;
@@ -186,21 +207,35 @@ function createCmsSetNavigationPreferencesHandler(deps = {}) {
         const needsName = owned.size > 0 || (intent !== undefined && intent.length > 0);
         const ownerName = needsName ? await resolveOwnerName(caller.uid, userSnap.data(), getAuthUser) : null;
         const writes = planShareWrites({
-          owned, customById, intent, ownerUid: caller.uid, ownerName, reset: request.action === "reset",
+          owned,
+          customById,
+          intent,
+          ownerUid: caller.uid,
+          ownerName,
+          reset: request.action === "reset",
         });
-        transaction.set(userRef, {
-          preferences: { navigation: request.action === "reset" ? admin.firestore.FieldValue.delete() : request.navigation },
-        }, { mergeFields: ["preferences.navigation"] });
+        transaction.set(
+          userRef,
+          {
+            preferences: {
+              navigation: request.action === "reset" ? admin.firestore.FieldValue.delete() : request.navigation,
+            },
+          },
+          { mergeFields: ["preferences.navigation"] },
+        );
         for (const write of writes) transaction.set(firestore.collection("navigationShares").doc(write.id), write.data);
       });
-      return res.status(200).json({ success: true, ...(request.action === "save" ? { navigation: request.navigation } : {}) });
+      return res
+        .status(200)
+        .json({ success: true, ...(request.action === "save" ? { navigation: request.navigation } : {}) });
     } catch (error) {
       const status = error.status || 500;
       if (status >= 500) log.error("cmsSetNavigationPreferences failed", error);
       return res.status(status).json({
         error: status < 500 ? error.message : "Navigation could not be saved.",
-        ...(error instanceof AuthError && error.code === SESSION_EXPIRED_CODE ? { code: SESSION_EXPIRED_CODE,
-          ...(error.reason === "token_expired" ? { reason: error.reason } : {}) } : {}),
+        ...(error instanceof AuthError && error.code === SESSION_EXPIRED_CODE
+          ? { code: SESSION_EXPIRED_CODE, ...(error.reason === "token_expired" ? { reason: error.reason } : {}) }
+          : {}),
       });
     }
   };

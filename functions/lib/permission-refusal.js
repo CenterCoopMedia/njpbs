@@ -7,7 +7,7 @@ const records = new AsyncLocalStorage();
 
 // The caller's stored access level for the log; "none" when it has none. rbac.js records refused
 // capabilities through this module, so it is read at call time to avoid a require cycle.
-const accessTierOf = profile => require("./rbac").isAccessTier(profile?.accessTier) ? profile.accessTier : "none";
+const accessTierOf = (profile) => (require("./rbac").isAccessTier(profile?.accessTier) ? profile.accessTier : "none");
 
 // The outermost CMS edge wrapper opens one record per request; a nested wrapper gets null and
 // reuses the outer record, so a refusal is logged once.
@@ -51,4 +51,11 @@ function permissionRefusal(record, functionName, requestId) {
   };
 }
 
-module.exports = { accessTierOf, markCaller, markMaskedRefusal, openRefusalRecord, permissionRefusal, runWithRefusalRecord };
+module.exports = {
+  accessTierOf,
+  markCaller,
+  markMaskedRefusal,
+  openRefusalRecord,
+  permissionRefusal,
+  runWithRefusalRecord,
+};

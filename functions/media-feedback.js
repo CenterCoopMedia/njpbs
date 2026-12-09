@@ -8,19 +8,12 @@ const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 const { isApprovedActiveAccount } = require("./lib/active-account");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
-const {
-  canonicalMediaAssetRef,
-  mediaAssetRefDocumentId,
-} = require("./lib/media-asset-ref");
+const { canonicalMediaAssetRef, mediaAssetRefDocumentId } = require("./lib/media-asset-ref");
 const { resolveMediaAssets } = require("./lib/media-asset-resolver");
 const { isAudioReadAdmitted, mayUseMedia } = require("./lib/media-access");
 const { readMediaApprovals, recordMediaApproval } = require("./lib/media-approvals");
 const { mediaAssetSummary } = require("./lib/media-library");
-const {
-  ARCHIVE_CATEGORY_ID,
-  objectKeyWithinSource,
-  authorizeMediaSource,
-} = require("./lib/media-sources");
+const { ARCHIVE_CATEGORY_ID, objectKeyWithinSource, authorizeMediaSource } = require("./lib/media-sources");
 const { can } = require("./lib/rbac");
 const { parseSourceMediaAsset } = require("./lib/source-media-contract");
 const { requesterName } = require("./lib/video-processing-status");
@@ -93,9 +86,8 @@ function defaultRegistry() {
 
 async function requireFeedbackActor(firestore, req, requirePrincipalFn, isActiveFn) {
   const actor = await requirePrincipalFn(req, { includeAccountStatus: true });
-  const approvedActive = typeof actor.approvedActive === "boolean"
-    ? actor.approvedActive
-    : await isActiveFn(firestore, actor.uid);
+  const approvedActive =
+    typeof actor.approvedActive === "boolean" ? actor.approvedActive : await isActiveFn(firestore, actor.uid);
   if (!approvedActive) {
     throw new MediaFeedbackRejection(403, ACCESS_DENIED_MESSAGE);
   }
@@ -107,12 +99,13 @@ function unavailable() {
 }
 
 function r2TargetGuard(firestore, actor, ref, summary) {
-  const legacy = summary.source === "voiceover"
-    ? {
-        takeId: summary.voiceoverTakeId,
-        manifestVersion: summary.voiceover.manifestVersion,
-      }
-    : null;
+  const legacy =
+    summary.source === "voiceover"
+      ? {
+          takeId: summary.voiceoverTakeId,
+          manifestVersion: summary.voiceover.manifestVersion,
+        }
+      : null;
   return {
     ref,
     canonicalRef: canonicalMediaAssetRef(ref),
@@ -120,29 +113,20 @@ function r2TargetGuard(firestore, actor, ref, summary) {
     legacy,
     reference: firestore.collection("media_assets").doc(ref.id),
     assertSnapshot(snapshot) {
-      const current = snapshot.exists
-        ? mediaAssetSummary(snapshot.id, snapshot.data())
-        : null;
-      if (!current || !mayUseMedia(
-        actor.principal,
-        current.category,
-        current.kind,
-        isAudioReadAdmitted(actor),
-      )) {
+      const current = snapshot.exists ? mediaAssetSummary(snapshot.id, snapshot.data()) : null;
+      if (!current || !mayUseMedia(actor.principal, current.category, current.kind, isAudioReadAdmitted(actor))) {
         unavailable();
       }
-      const currentLegacy = current.source === "voiceover"
-        ? {
-            takeId: current.voiceoverTakeId,
-            manifestVersion: current.voiceover.manifestVersion,
-          }
-        : null;
+      const currentLegacy =
+        current.source === "voiceover"
+          ? {
+              takeId: current.voiceoverTakeId,
+              manifestVersion: current.voiceover.manifestVersion,
+            }
+          : null;
       if (
         Boolean(legacy) !== Boolean(currentLegacy) ||
-        legacy && (
-          legacy.takeId !== currentLegacy.takeId ||
-          legacy.manifestVersion !== currentLegacy.manifestVersion
-        )
+        (legacy && (legacy.takeId !== currentLegacy.takeId || legacy.manifestVersion !== currentLegacy.manifestVersion))
       ) {
         unavailable();
       }
@@ -151,8 +135,7 @@ function r2TargetGuard(firestore, actor, ref, summary) {
     // The uploader and accounts that manage media in the item category may resolve threads.
     moderates(snapshot) {
       const current = mediaAssetSummary(snapshot.id, snapshot.data());
-      return current.createdBy === actor.uid ||
-        can(actor.principal, "media.manage");
+      return current.createdBy === actor.uid || can(actor.principal, "media.manage");
     },
   };
 }
@@ -165,15 +148,8 @@ function s3TargetGuard(firestore, actor, ref, source) {
     legacy: null,
     reference: firestore.collection("mediaSourceAssets").doc(ref.id),
     assertSnapshot(snapshot) {
-      const current = snapshot.exists
-        ? parseSourceMediaAsset(snapshot.id, snapshot.data())
-        : null;
-      if (
-        !source ||
-        !current ||
-        current.sourceId !== source.id ||
-        !objectKeyWithinSource(source, current.objectKey)
-      ) {
+      const current = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
+      if (!source || !current || current.sourceId !== source.id || !objectKeyWithinSource(source, current.objectKey)) {
         unavailable();
       }
       return current;
@@ -182,19 +158,15 @@ function s3TargetGuard(firestore, actor, ref, source) {
     moderates(snapshot) {
       const current = parseSourceMediaAsset(snapshot.id, snapshot.data());
       const resource = source.access === "archive" ? { section: ARCHIVE_CATEGORY_ID } : {};
-      return (Boolean(current.createdBy) && current.createdBy === actor.uid) ||
-        can(actor.principal, "media.video.manage", resource);
+      return (
+        (Boolean(current.createdBy) && current.createdBy === actor.uid) ||
+        can(actor.principal, "media.video.manage", resource)
+      );
     },
   };
 }
 
-async function resolveFeedbackTarget({
-  firestore,
-  actor,
-  ref,
-  registryFn,
-  authorizeFn,
-}) {
+async function resolveFeedbackTarget({ firestore, actor, ref, registryFn, authorizeFn }) {
   const registry = ref.backend === "s3" ? registryFn() : new Map();
   const [resolved] = await resolveMediaAssets({
     firestore,
@@ -210,11 +182,7 @@ async function resolveFeedbackTarget({
 }
 
 function voiceoverReviewReference(firestore, uid, takeId) {
-  return firestore
-    .collection(VOICEOVER_REVIEWS_COLLECTION)
-    .doc(uid)
-    .collection("takes")
-    .doc(takeId);
+  return firestore.collection(VOICEOVER_REVIEWS_COLLECTION).doc(uid).collection("takes").doc(takeId);
 }
 
 function reviewReference(firestore, uid, target) {
@@ -224,11 +192,7 @@ function reviewReference(firestore, uid, target) {
 }
 
 function commonVoiceoverReview(target, value) {
-  const review = voiceoverReviewProjection(
-    target.legacy.takeId,
-    value,
-    target.legacy.manifestVersion,
-  );
+  const review = voiceoverReviewProjection(target.legacy.takeId, value, target.legacy.manifestVersion);
   return {
     moreLikeThis: review.moreLikeThis,
     notes: review.notes,
@@ -250,11 +214,7 @@ async function getMediaReview({ firestore, actor, target }) {
 }
 
 function reviewConflict() {
-  throw new MediaFeedbackRejection(
-    409,
-    REVIEW_CONFLICT_MESSAGE,
-    "media_review_conflict",
-  );
+  throw new MediaFeedbackRejection(409, REVIEW_CONFLICT_MESSAGE, "media_review_conflict");
 }
 
 function normalReviewRecord(target, request, currentVersion, currentData, timestamp) {
@@ -317,9 +277,7 @@ async function saveMediaReview({ firestore, actor, target, request, nowFn }) {
           timestamp,
         );
     transaction.set(reference, stored);
-    return target.legacy
-      ? commonVoiceoverReview(target, stored)
-      : reviewProjection(stored);
+    return target.legacy ? commonVoiceoverReview(target, stored) : reviewProjection(stored);
   });
 }
 
@@ -328,9 +286,7 @@ async function saveMediaReview({ firestore, actor, target, request, nowFn }) {
 async function activeStaffNames(firestore, uids) {
   const unique = [...new Set(uids)];
   if (unique.length === 0) return new Map();
-  const snapshots = await firestore.getAll(
-    ...unique.map((uid) => firestore.collection("users").doc(uid)),
-  );
+  const snapshots = await firestore.getAll(...unique.map((uid) => firestore.collection("users").doc(uid)));
   const names = new Map();
   snapshots.forEach((snapshot, index) => {
     if (!snapshot.exists || snapshot.data()?.active === false) return;
@@ -340,10 +296,7 @@ async function activeStaffNames(firestore, uids) {
 }
 
 function namedIds(comments) {
-  return comments.flatMap((comment) => [
-    ...comment.mentions,
-    ...(comment.resolvedBy ? [comment.resolvedBy] : []),
-  ]);
+  return comments.flatMap((comment) => [...comment.mentions, ...(comment.resolvedBy ? [comment.resolvedBy] : [])]);
 }
 
 // The staff that can be mentioned: approved active accounts with a usable name. This is the
@@ -354,99 +307,92 @@ async function listMentionStaff(firestore) {
     .flatMap((document) => {
       const data = document.data();
       const name = requesterName(data?.displayName);
-      return data?.active !== false && name && STAFF_UID_PATTERN.test(document.id)
-        ? [{ uid: document.id, name }]
-        : [];
+      return data?.active !== false && name && STAFF_UID_PATTERN.test(document.id) ? [{ uid: document.id, name }] : [];
     })
     .sort((left, right) => left.name.localeCompare(right.name) || left.uid.localeCompare(right.uid));
 }
 
-async function readCommentPage({
-  firestore,
-  actor,
-  target,
-  request,
-  documentIdField,
-  timestampFn,
-}) {
+async function readCommentPage({ firestore, actor, target, request, documentIdField, timestampFn }) {
   const targetSnapshot = await target.reference.get();
   const asset = target.assertSnapshot(targetSnapshot);
   const moderates = target.moderates(targetSnapshot);
-  let query = mediaComments(firestore, request.ref)
-    .orderBy("createdAt", "asc")
-    .orderBy(documentIdField, "asc");
+  let query = mediaComments(firestore, request.ref).orderBy("createdAt", "asc").orderBy(documentIdField, "asc");
   if (request.cursor) {
-    query = query.startAfter(
-      timestampFn(request.cursor.seconds, request.cursor.nanoseconds),
-      request.cursor.id,
-    );
+    query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
   }
   const snapshot = await query.limit(request.limit + 1).get();
   const hasMore = snapshot.docs.length > request.limit;
   const documents = snapshot.docs.slice(0, request.limit);
-  const stored = documents.map((document) =>
-    storedMediaComment(document.id, request.ref, document.data()));
+  const stored = documents.map((document) => storedMediaComment(document.id, request.ref, document.data()));
   const names = await activeStaffNames(firestore, namedIds(stored));
-  const comments = documents.map((document, index) => commentProjection(
-    document.id,
-    stored[index],
-    actor.uid,
-    asset?.objectVersionId ?? null,
-    { names, moderates },
-  ));
+  const comments = documents.map((document, index) =>
+    commentProjection(document.id, stored[index], actor.uid, asset?.objectVersionId ?? null, { names, moderates }),
+  );
   return {
     comments,
-    nextCursor: hasMore && documents.length > 0
-      ? encodeCommentCursor(request.ref, documents.at(-1))
-      : null,
+    nextCursor: hasMore && documents.length > 0 ? encodeCommentCursor(request.ref, documents.at(-1)) : null,
   };
 }
 
 function commentConflict() {
-  throw new MediaFeedbackRejection(
-    409,
-    COMMENT_CONFLICT_MESSAGE,
-    "media_comment_conflict",
-  );
+  throw new MediaFeedbackRejection(409, COMMENT_CONFLICT_MESSAGE, "media_comment_conflict");
 }
 
 function exportFilteredComments(comments, filter) {
-  const tops = new Map(comments.filter(comment => !comment.parentId).map(comment => [comment.id, comment]));
-  const threadId = comment => tops.has(comment.parentId) ? comment.parentId : comment.id;
+  const tops = new Map(comments.filter((comment) => !comment.parentId).map((comment) => [comment.id, comment]));
+  const threadId = (comment) => (tops.has(comment.parentId) ? comment.parentId : comment.id);
   const matches = new Set();
   for (const comment of comments) {
     const first = tops.get(threadId(comment)) ?? comment;
-    const match = filter === "all" ||
-      filter === "open" && !first.resolvedAt ||
-      filter === "resolved" && Boolean(first.resolvedAt) ||
-      filter === "mine" && comment.canEdit ||
-      filter === "mentions" && comment.mentionsYou;
+    const match =
+      filter === "all" ||
+      (filter === "open" && !first.resolvedAt) ||
+      (filter === "resolved" && Boolean(first.resolvedAt)) ||
+      (filter === "mine" && comment.canEdit) ||
+      (filter === "mentions" && comment.mentionsYou);
     if (match) matches.add(threadId(comment));
   }
-  return comments.filter(comment => matches.has(threadId(comment)));
+  return comments.filter((comment) => matches.has(threadId(comment)));
 }
 
 async function exportMediaComments({ firestore, actor, target, request, documentIdField, auditFn }) {
-  return firestore.runTransaction(async transaction => {
+  return firestore.runTransaction(async (transaction) => {
     const targetSnapshot = await transaction.get(target.reference);
     const asset = target.assertSnapshot(targetSnapshot);
-    const snapshot = await transaction.get(mediaComments(firestore, target.ref)
-      .orderBy("createdAt", "asc").orderBy(documentIdField, "asc").limit(MAX_COMMENT_EXPORT + 1));
+    const snapshot = await transaction.get(
+      mediaComments(firestore, target.ref)
+        .orderBy("createdAt", "asc")
+        .orderBy(documentIdField, "asc")
+        .limit(MAX_COMMENT_EXPORT + 1),
+    );
     if (snapshot.size > MAX_COMMENT_EXPORT) {
-      throw new MediaFeedbackRejection(413,
-        "This asset has more than 1,000 comments. CSV export is not available for this many comments");
+      throw new MediaFeedbackRejection(
+        413,
+        "This asset has more than 1,000 comments. CSV export is not available for this many comments",
+      );
     }
-    const comments = exportFilteredComments(snapshot.docs.map(document => commentProjection(
-      document.id, storedMediaComment(document.id, target.ref, document.data()),
-      actor.uid, asset?.objectVersionId ?? null,
-    )), request.export);
-    auditEntry(firestore, transaction, auditFn({
-      actorUid: actor.uid,
-      actorEmail: actor.email ?? null,
-      action: "media_comment_export",
-      target: { collection: MEDIA_COMMENTS_COLLECTION, documentId: target.documentId },
-      after: { filter: request.export, count: comments.length, format: "csv" },
-    }));
+    const comments = exportFilteredComments(
+      snapshot.docs.map((document) =>
+        commentProjection(
+          document.id,
+          storedMediaComment(document.id, target.ref, document.data()),
+          actor.uid,
+          asset?.objectVersionId ?? null,
+        ),
+      ),
+      request.export,
+    );
+    auditEntry(
+      firestore,
+      transaction,
+      auditFn({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: "media_comment_export",
+        target: { collection: MEDIA_COMMENTS_COLLECTION, documentId: target.documentId },
+        after: { filter: request.export, count: comments.length, format: "csv" },
+      }),
+    );
     return comments;
   });
 }
@@ -457,15 +403,16 @@ function commentNotFound() {
 
 function commentAudit({ auditFn, actor, target, commentId, action, before, after }) {
   // Audit entries keep IDs and state, never comment text.
-  const auditShape = (comment) => comment
-    ? {
-        authorUid: comment.authorUid,
-        version: comment.version,
-        parentId: comment.parentId ?? null,
-        mentions: comment.mentions ?? [],
-        resolved: Boolean(comment.resolvedAt),
-      }
-    : null;
+  const auditShape = (comment) =>
+    comment
+      ? {
+          authorUid: comment.authorUid,
+          version: comment.version,
+          parentId: comment.parentId ?? null,
+          mentions: comment.mentions ?? [],
+          resolved: Boolean(comment.resolvedAt),
+        }
+      : null;
   return auditFn({
     actorUid: actor.uid,
     actorEmail: actor.email ?? null,
@@ -482,18 +429,11 @@ function commentAudit({ auditFn, actor, target, commentId, action, before, after
 
 async function verifiedStaffName(firestore, uid) {
   const snapshot = await firestore.collection("users").doc(uid).get();
-  return requesterName(snapshot.exists ? snapshot.data()?.displayName : null) ??
-    DEFAULT_STAFF_NAME;
+  return requesterName(snapshot.exists ? snapshot.data()?.displayName : null) ?? DEFAULT_STAFF_NAME;
 }
 
 function createFingerprint(target, request) {
-  return commentCreateFingerprint(
-    target.ref,
-    request.text,
-    request.time,
-    request.parentId,
-    request.mentions,
-  );
+  return commentCreateFingerprint(target.ref, request.text, request.time, request.parentId, request.mentions);
 }
 
 function newComment(target, actor, authorName, request, timestamp, time) {
@@ -529,10 +469,7 @@ function createReceipt(target, actor, request, commentId, timestamp) {
 }
 
 function requestIdReused() {
-  throw new MediaFeedbackRejection(
-    409,
-    "Request id was already used for a different media comment",
-  );
+  throw new MediaFeedbackRejection(409, "Request id was already used for a different media comment");
 }
 
 function assertCreateReceipt(receipt, target, actor, request, commentId) {
@@ -597,9 +534,7 @@ function assertCommentMutation(current, actor, request) {
 function assertThreadStateChange(current, actor, moderates, request) {
   if (!current) commentNotFound();
   if (current.parentId !== null) {
-    throw new MediaFeedbackValidationError(
-      "Only the first comment in a thread can be resolved or reopened",
-    );
+    throw new MediaFeedbackValidationError("Only the first comment in a thread can be resolved or reopened");
   }
   if (current.authorUid !== actor.uid && !moderates) {
     throw new MediaFeedbackRejection(
@@ -614,8 +549,7 @@ function assertThreadStateChange(current, actor, moderates, request) {
 
 // Every mentioned ID must name an approved active account. Unknown IDs are refused, not dropped.
 function assertMentionedStaff(uids, snapshots) {
-  const unknown = uids.filter((_, index) =>
-    !snapshots[index].exists || snapshots[index].data()?.active === false);
+  const unknown = uids.filter((_, index) => !snapshots[index].exists || snapshots[index].data()?.active === false);
   if (unknown.length > 0) {
     throw new MediaFeedbackRejection(
       400,
@@ -635,15 +569,7 @@ function auditEntry(firestore, transaction, entry) {
  * One comment change in one transaction with its audit entry. Returns the changed comment in
  * stored form (or null) so the caller can project it with current staff names.
  */
-async function commitCommentChange({
-  firestore,
-  actor,
-  target,
-  request,
-  authorName,
-  nowFn,
-  auditFn,
-}) {
+async function commitCommentChange({ firestore, actor, target, request, authorName, nowFn, auditFn }) {
   const action = request.action;
   const receiptId = mediaCommentDocumentId(actor.uid, request.requestId);
   const commentId = action === "create" ? receiptId : request.commentId;
@@ -652,19 +578,16 @@ async function commitCommentChange({
   const receiptReference = ["create", "resolve", "reopen"].includes(action)
     ? mediaCommentRequests(firestore, target.ref).doc(receiptId)
     : null;
-  const parentReference = action === "create" && request.parentId
-    ? comments.doc(request.parentId)
-    : null;
-  const mentions = action === "create" || action === "edit" ? request.mentions ?? [] : [];
+  const parentReference = action === "create" && request.parentId ? comments.doc(request.parentId) : null;
+  const mentions = action === "create" || action === "edit" ? (request.mentions ?? []) : [];
   return firestore.runTransaction(async (transaction) => {
-    const [targetSnapshot, commentSnapshot, receiptSnapshot, parentSnapshot, ...mentionSnapshots] =
-      await Promise.all([
-        transaction.get(target.reference),
-        transaction.get(reference),
-        receiptReference ? transaction.get(receiptReference) : null,
-        parentReference ? transaction.get(parentReference) : null,
-        ...mentions.map((uid) => transaction.get(firestore.collection("users").doc(uid))),
-      ]);
+    const [targetSnapshot, commentSnapshot, receiptSnapshot, parentSnapshot, ...mentionSnapshots] = await Promise.all([
+      transaction.get(target.reference),
+      transaction.get(reference),
+      receiptReference ? transaction.get(receiptReference) : null,
+      parentReference ? transaction.get(parentReference) : null,
+      ...mentions.map((uid) => transaction.get(firestore.collection("users").doc(uid))),
+    ]);
     const asset = target.assertSnapshot(targetSnapshot);
     const result = (comment) => ({
       commentId,
@@ -672,12 +595,21 @@ async function commitCommentChange({
       sourceVersion: asset?.objectVersionId ?? null,
       moderates: target.moderates(targetSnapshot),
     });
-    const current = commentSnapshot.exists
-      ? storedMediaComment(commentId, target.ref, commentSnapshot.data())
-      : null;
-    const audit = (before, after) => auditEntry(firestore, transaction, commentAudit({
-      auditFn, actor, target, commentId, action, before, after,
-    }));
+    const current = commentSnapshot.exists ? storedMediaComment(commentId, target.ref, commentSnapshot.data()) : null;
+    const audit = (before, after) =>
+      auditEntry(
+        firestore,
+        transaction,
+        commentAudit({
+          auditFn,
+          actor,
+          target,
+          commentId,
+          action,
+          before,
+          after,
+        }),
+      );
 
     if (action === "create") {
       if (receiptSnapshot.exists) {
@@ -691,15 +623,10 @@ async function commitCommentChange({
         ? storedMediaComment(request.parentId, target.ref, parentSnapshot.data())
         : null;
       if (request.parentId && !parent) {
-        throw new MediaFeedbackRejection(
-          404,
-          "The comment you replied to is no longer available. Reload the comments",
-        );
+        throw new MediaFeedbackRejection(404, "The comment you replied to is no longer available. Reload the comments");
       }
       if (parent && parent.parentId !== null) {
-        throw new MediaFeedbackValidationError(
-          "Reply to the first comment in the thread, not to a reply",
-        );
+        throw new MediaFeedbackValidationError("Reply to the first comment in the thread, not to a reply");
       }
       assertMentionedStaff(mentions, mentionSnapshots);
       const timestamp = nowFn();
@@ -713,10 +640,7 @@ async function commitCommentChange({
         timedCommentFields(target.ref.backend === "s3" ? asset : null, request.time),
       );
       transaction.create(reference, created);
-      transaction.create(
-        receiptReference,
-        createReceipt(target, actor, request, commentId, timestamp),
-      );
+      transaction.create(receiptReference, createReceipt(target, actor, request, commentId, timestamp));
       // The parent keeps a private reply count, so a reply and a delete of its parent conflict.
       if (parent) transaction.update(parentReference, { replyCount: parent.replyCount + 1 });
       audit(null, created);
@@ -757,9 +681,7 @@ async function commitCommentChange({
           COMMENT_HAS_REPLIES_CODE,
         );
       }
-      const parentOfReply = current.parentId === null
-        ? null
-        : comments.doc(current.parentId);
+      const parentOfReply = current.parentId === null ? null : comments.doc(current.parentId);
       const parentOfReplySnapshot = parentOfReply ? await transaction.get(parentOfReply) : null;
       transaction.delete(reference);
       if (parentOfReplySnapshot?.exists) {
@@ -808,11 +730,13 @@ async function mutateMediaComment(options) {
 }
 
 function expectedError(error) {
-  return error instanceof JsonRequestError ||
+  return (
+    error instanceof JsonRequestError ||
     error instanceof MediaFeedbackValidationError ||
     error instanceof MediaFeedbackRejection ||
     error instanceof VoiceoverError ||
-    Number.isInteger(error?.status);
+    Number.isInteger(error?.status)
+  );
 }
 
 function respondWithError(res, log, operation, error) {
@@ -835,20 +759,14 @@ function feedbackDependencies(deps) {
     authorizeFn: deps.authorizeFn ?? authorizeMediaSource,
     nowFn: deps.nowFn ?? (() => Timestamp.now()),
     documentIdField: deps.documentIdField ?? FieldPath.documentId(),
-    timestampFn: deps.timestampFn ?? ((seconds, nanoseconds) =>
-      new Timestamp(seconds, nanoseconds)),
+    timestampFn: deps.timestampFn ?? ((seconds, nanoseconds) => new Timestamp(seconds, nanoseconds)),
     auditFn: deps.auditFn ?? adminLogEntry,
     log: deps.log ?? logger,
   };
 }
 
 async function actorAndTarget(runtime, req, ref) {
-  const actor = await requireFeedbackActor(
-    runtime.firestore,
-    req,
-    runtime.requirePrincipalFn,
-    runtime.isActiveFn,
-  );
+  const actor = await requireFeedbackActor(runtime.firestore, req, runtime.requirePrincipalFn, runtime.isActiveFn);
   const target = await resolveFeedbackTarget({
     ...runtime,
     actor,
@@ -884,8 +802,15 @@ function createCmsSaveMediaReviewHandler(deps = {}) {
       await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
       const { actor, target } = await actorAndTarget(runtime, req, request.ref);
       const result = request.approval
-        ? { approval: await recordMediaApproval({ ...runtime, target, actor, approval: request.approval,
-            authorName: await verifiedStaffName(runtime.firestore, actor.uid) }) }
+        ? {
+            approval: await recordMediaApproval({
+              ...runtime,
+              target,
+              actor,
+              approval: request.approval,
+              authorName: await verifiedStaffName(runtime.firestore, actor.uid),
+            }),
+          }
         : { review: await saveMediaReview({ ...runtime, actor, target, request }) };
       res.status(200).json({ success: true, ...result });
     } catch (error) {
@@ -930,9 +855,7 @@ function createCmsMutateMediaCommentHandler(deps = {}) {
       const request = parseMutateMediaCommentRequest(req.body);
       await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
       const { actor, target } = await actorAndTarget(runtime, req, request.ref);
-      const authorName = request.action === "create"
-        ? await verifiedStaffName(runtime.firestore, actor.uid)
-        : null;
+      const authorName = request.action === "create" ? await verifiedStaffName(runtime.firestore, actor.uid) : null;
       const comment = await mutateMediaComment({
         ...runtime,
         actor,
@@ -956,22 +879,10 @@ const readOptions = {
 };
 const writeOptions = { cors: true, maxInstances: 10, timeoutSeconds: 30 };
 
-const cmsGetMediaReview = cmsOnRequest(
-  readOptions,
-  createCmsGetMediaReviewHandler(),
-);
-const cmsSaveMediaReview = cmsOnRequest(
-  writeOptions,
-  createCmsSaveMediaReviewHandler(),
-);
-const cmsListMediaComments = cmsOnRequest(
-  readOptions,
-  createCmsListMediaCommentsHandler(),
-);
-const cmsMutateMediaComment = cmsOnRequest(
-  writeOptions,
-  createCmsMutateMediaCommentHandler(),
-);
+const cmsGetMediaReview = cmsOnRequest(readOptions, createCmsGetMediaReviewHandler());
+const cmsSaveMediaReview = cmsOnRequest(writeOptions, createCmsSaveMediaReviewHandler());
+const cmsListMediaComments = cmsOnRequest(readOptions, createCmsListMediaCommentsHandler());
+const cmsMutateMediaComment = cmsOnRequest(writeOptions, createCmsMutateMediaCommentHandler());
 
 module.exports = {
   ACCESS_DENIED_MESSAGE,

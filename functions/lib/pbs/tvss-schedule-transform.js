@@ -27,21 +27,15 @@ function transformTvssScheduleDay(payload, { callsign, date }) {
     throw new Error('TVSS payload has no "Broadcast" headend.');
   }
 
-  const feeds = asArray(broadcast.feeds, "Broadcast feeds").map((value) =>
-    asRecord(value, "TVSS feed"),
-  );
+  const feeds = asArray(broadcast.feeds, "Broadcast feeds").map((value) => asRecord(value, "TVSS feed"));
   const feed =
     feeds.find(({ cid }) => cid === TVSS_WNJT_FEED_CID) ??
-    feeds.find(({ short_name: shortName }) =>
-      shortName === TVSS_WNJT_FEED_SHORT_NAME
-    );
+    feeds.find(({ short_name: shortName }) => shortName === TVSS_WNJT_FEED_SHORT_NAME);
   if (!feed) {
     throw new Error("Broadcast headend has no WNJTDT feed.");
   }
 
-  const listings = asArray(feed.listings, "WNJTDT listings").map((value) =>
-    asRecord(value, "TVSS listing"),
-  );
+  const listings = asArray(feed.listings, "WNJTDT listings").map((value) => asRecord(value, "TVSS listing"));
   if (listings.length === 0) {
     throw new Error("TVSS broadcast day has no listings.");
   }
@@ -67,23 +61,13 @@ function mapListing(listing, broadcastDate, earliestInstant) {
     throw new Error(`TVSS listing has an invalid start_time: ${startTime}`);
   }
 
-  const candidates = zonedLocalInstants(
-    broadcastDate,
-    startTime,
-    TVSS_TIME_ZONE,
-  );
+  const candidates = zonedLocalInstants(broadcastDate, startTime, TVSS_TIME_ZONE);
   if (candidates.length === 0) {
-    throw new Error(
-      `TVSS listing start ${broadcastDate} ${startTime} does not exist in ${TVSS_TIME_ZONE}.`,
-    );
+    throw new Error(`TVSS listing start ${broadcastDate} ${startTime} does not exist in ${TVSS_TIME_ZONE}.`);
   }
-  const startInstant = candidates.find(
-    (candidate) => candidate >= earliestInstant,
-  );
+  const startInstant = candidates.find((candidate) => candidate >= earliestInstant);
   if (startInstant === undefined) {
-    throw new Error(
-      `TVSS listing start ${broadcastDate} ${startTime} overlaps or precedes the prior listing.`,
-    );
+    throw new Error(`TVSS listing start ${broadcastDate} ${startTime} overlaps or precedes the prior listing.`);
   }
 
   const endInstant = startInstant + parseTvssDuration(listing.duration) * 60_000;
@@ -92,9 +76,7 @@ function mapListing(listing, broadcastDate, earliestInstant) {
     listing.cid === CONTAMINATED_ON_STORY_CID &&
     listing.program_external_id === CONTAMINATED_ON_STORY_PROGRAM_EXTERNAL_ID &&
     sourceEpisodeTitle === CONTAMINATED_ON_STORY_EPISODE_TITLE;
-  const episodeTitle = contaminatedEpisodeTitle
-    ? undefined
-    : sourceEpisodeTitle;
+  const episodeTitle = contaminatedEpisodeTitle ? undefined : sourceEpisodeTitle;
 
   return {
     startsAt: formatZonedIso(startInstant, TVSS_TIME_ZONE),
@@ -105,9 +87,7 @@ function mapListing(listing, broadcastDate, earliestInstant) {
 }
 
 function compactBroadcastDate(value) {
-  const match = typeof value === "string"
-    ? value.match(/^(\d{4})(\d{2})(\d{2})$/)
-    : null;
+  const match = typeof value === "string" ? value.match(/^(\d{4})(\d{2})(\d{2})$/) : null;
   if (!match) {
     throw new Error("TVSS date must use YYYYMMDD.");
   }
@@ -141,11 +121,7 @@ function zonedLocalInstants(date, time, timeZone) {
   const hour = Number(time.slice(0, 2));
   const minute = Number(time.slice(2));
   const localAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-  const offsets = new Set(
-    [-12, 0, 12].map((hours) =>
-      timeZoneOffsetMinutes(localAsUtc + hours * 3_600_000, timeZone),
-    ),
-  );
+  const offsets = new Set([-12, 0, 12].map((hours) => timeZoneOffsetMinutes(localAsUtc + hours * 3_600_000, timeZone)));
   const expected = `${date}T${time.slice(0, 2)}:${time.slice(2)}:00`;
   return Array.from(offsets)
     .map((offsetMinutes) => localAsUtc - offsetMinutes * 60_000)

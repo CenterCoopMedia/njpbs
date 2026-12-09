@@ -12,7 +12,13 @@ export interface PublicBuildSettings {
   values: PublicBuildValues | Record<string, never>;
   overridesAbsent: boolean;
 }
-export function createPublicBuildSettings(commitSha: string, compilerEnvironment: Record<string, string | undefined>,
-  requestedEnvironment: Record<string, string | undefined>): PublicBuildSettings;
-export function assertPreparedPublicBuildSettings(value: unknown, commitSha: string,
-  expectedValues?: PublicBuildSettings["values"]): PublicBuildSettings;
+export function createPublicBuildSettings(
+  commitSha: string,
+  compilerEnvironment: Record<string, string | undefined>,
+  requestedEnvironment: Record<string, string | undefined>,
+): PublicBuildSettings;
+export function assertPreparedPublicBuildSettings(
+  value: unknown,
+  commitSha: string,
+  expectedValues?: PublicBuildSettings["values"],
+): PublicBuildSettings;

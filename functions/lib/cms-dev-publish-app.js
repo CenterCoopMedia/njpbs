@@ -17,8 +17,9 @@ function createInstallationTokenProvider({ fetchImpl = fetch, now = Date.now, in
 
   return async function installationToken({ appId, privateKey }) {
     const repository = publishGithubRepository();
-    const configuredId = String(installationId ??
-      process.env.CMS_PUBLISH_GITHUB_INSTALLATION_ID ?? INSTALLATION_ID.value()).trim();
+    const configuredId = String(
+      installationId ?? process.env.CMS_PUBLISH_GITHUB_INSTALLATION_ID ?? INSTALLATION_ID.value(),
+    ).trim();
     if (!/^[0-9]+$/.test(configuredId) || !/^[0-9]+$/.test(appId ?? "") || !privateKey) {
       throw new Error("Development publication App credentials are not configured");
     }
@@ -34,7 +35,9 @@ function createInstallationTokenProvider({ fetchImpl = fetch, now = Date.now, in
       try {
         const issuedAt = Math.floor(now() / 1000);
         const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
-        const claims = Buffer.from(JSON.stringify({ iat: issuedAt - 60, exp: issuedAt + 9 * 60, iss: appId })).toString("base64url");
+        const claims = Buffer.from(JSON.stringify({ iat: issuedAt - 60, exp: issuedAt + 9 * 60, iss: appId })).toString(
+          "base64url",
+        );
         const unsigned = `${header}.${claims}`;
         const signer = createSign("RSA-SHA256");
         signer.update(unsigned);
@@ -50,12 +53,18 @@ function createInstallationTokenProvider({ fetchImpl = fetch, now = Date.now, in
           body: JSON.stringify({ repositories: [repository.split("/")[1]], permissions: { contents: "write" } }),
         });
         if (!response.ok) {
-          throw new AppTokenError(`Development publication App token exchange failed with HTTP ${Number(response.status) || "unknown"}`);
+          throw new AppTokenError(
+            `Development publication App token exchange failed with HTTP ${Number(response.status) || "unknown"}`,
+          );
         }
         const body = await response.json();
         const expiresAt = Date.parse(body?.expires_at);
-        if (typeof body?.token !== "string" || !body.token ||
-            !Number.isFinite(expiresAt) || expiresAt <= now() + REFRESH_SKEW_MS) {
+        if (
+          typeof body?.token !== "string" ||
+          !body.token ||
+          !Number.isFinite(expiresAt) ||
+          expiresAt <= now() + REFRESH_SKEW_MS
+        ) {
           throw new AppTokenError("Development publication App token response is invalid");
         }
         state.cached = { token: body.token, expiresAt };

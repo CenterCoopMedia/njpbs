@@ -79,10 +79,7 @@ function validateCursorValue(value) {
 }
 
 function encodeRevisionCursor(value) {
-  return Buffer.from(
-    JSON.stringify(validateCursorValue(value)),
-    "utf8",
-  ).toString("base64url");
+  return Buffer.from(JSON.stringify(validateCursorValue(value)), "utf8").toString("base64url");
 }
 
 function decodeRevisionCursor(cursor) {
@@ -95,9 +92,7 @@ function decodeRevisionCursor(cursor) {
     throw new RevisionReadRejection(400, "cursor is invalid");
   }
   try {
-    return validateCursorValue(
-      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")),
-    );
+    return validateCursorValue(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
   } catch (error) {
     if (error instanceof RevisionReadRejection) throw error;
     throw new RevisionReadRejection(400, "cursor is invalid");
@@ -109,19 +104,13 @@ function validateTarget(body, { requireRevisionId = false } = {}) {
     throw new RevisionReadRejection(400, "Request body must be an object");
   }
   if (!CONTENT_COLLECTIONS.has(body.collection)) {
-    throw new RevisionReadRejection(
-      400,
-      `collection must be one of ${[...CONTENT_COLLECTIONS].join(", ")}`,
-    );
+    throw new RevisionReadRejection(400, `collection must be one of ${[...CONTENT_COLLECTIONS].join(", ")}`);
   }
   if (!isBoundedDocumentId(body.id)) {
     throw new RevisionReadRejection(400, "id must be a bounded Firestore document id");
   }
   if (requireRevisionId && !isBoundedDocumentId(body.revisionId)) {
-    throw new RevisionReadRejection(
-      400,
-      "revisionId must be a bounded Firestore document id",
-    );
+    throw new RevisionReadRejection(400, "revisionId must be a bounded Firestore document id");
   }
 }
 
@@ -133,9 +122,7 @@ function validateListRequest(body) {
 function boundedString(value, maximumBytes, fallback = null) {
   if (typeof value !== "string") return fallback;
   const normalized = value.trim();
-  return normalized && Buffer.byteLength(normalized, "utf8") <= maximumBytes
-    ? normalized
-    : fallback;
+  return normalized && Buffer.byteLength(normalized, "utf8") <= maximumBytes ? normalized : fallback;
 }
 
 function positiveVersion(value) {
@@ -156,11 +143,7 @@ function referencedMediaIds(value) {
 
   function visit(candidate, key, depth) {
     if (ids.size >= MAX_MEDIA_REFERENCES || depth > 12) return;
-    if (
-      typeof candidate === "string" &&
-      (key === "assetId" || key?.endsWith("AssetId")) &&
-      candidate.length > 0
-    ) {
+    if (typeof candidate === "string" && (key === "assetId" || key?.endsWith("AssetId")) && candidate.length > 0) {
       ids.add(candidate);
       return;
     }
@@ -181,10 +164,8 @@ function referencedMediaIds(value) {
 }
 
 function changedFieldSummary(before, after) {
-  const beforeRecord =
-    before && typeof before === "object" && !Array.isArray(before) ? before : {};
-  const afterRecord =
-    after && typeof after === "object" && !Array.isArray(after) ? after : {};
+  const beforeRecord = before && typeof before === "object" && !Array.isArray(before) ? before : {};
+  const afterRecord = after && typeof after === "object" && !Array.isArray(after) ? after : {};
   const keys = [...new Set([...Object.keys(beforeRecord), ...Object.keys(afterRecord)])]
     .filter((key) => !isDeepStrictEqual(beforeRecord[key], afterRecord[key]))
     .sort();
@@ -206,21 +187,14 @@ function jsonSafe(value, depth = 0, seen = new Set()) {
   if (value instanceof Date) return value.toISOString();
   if (value && typeof value.toDate === "function") {
     const date = value.toDate();
-    return date instanceof Date && !Number.isNaN(date.getTime())
-      ? date.toISOString()
-      : "[Invalid timestamp]";
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : "[Invalid timestamp]";
   }
   if (typeof value !== "object") return String(value);
   if (seen.has(value)) return "[Circular value]";
   seen.add(value);
   const output = Array.isArray(value)
     ? value.map((item) => jsonSafe(item, depth + 1, seen))
-    : Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [
-          key,
-          jsonSafe(item, depth + 1, seen),
-        ]),
-      );
+    : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, jsonSafe(item, depth + 1, seen)]));
   seen.delete(value);
   return output;
 }
@@ -333,10 +307,7 @@ async function authorizeRevisionTarget({ firestore, user, collection, id, log })
 }
 
 function revisionTargetQuery(firestore, collection, id) {
-  return firestore
-    .collection(REVISION_COLLECTION)
-    .where("collection", "==", collection)
-    .where("documentId", "==", id);
+  return firestore.collection(REVISION_COLLECTION).where("collection", "==", collection).where("documentId", "==", id);
 }
 
 async function revisionTimestampCoverage(firestore, collection, id) {
@@ -377,11 +348,7 @@ function createCmsListRevisionsHandler(deps = {}) {
       const { collection, id } = body;
       await authorizeRevisionTarget({ firestore, user, collection, id, log });
 
-      const coverage = await verifyRevisionTimestampCoverageFn(
-        firestore,
-        collection,
-        id,
-      );
+      const coverage = await verifyRevisionTimestampCoverageFn(firestore, collection, id);
       if (
         !Number.isSafeInteger(coverage?.total) ||
         coverage.total < 0 ||
@@ -398,35 +365,25 @@ function createCmsListRevisionsHandler(deps = {}) {
         throw new RevisionReadRejection(503, INCOMPLETE_MESSAGE);
       }
 
-      let query = revisionTargetQuery(firestore, collection, id)
-        .orderBy("at", "desc")
-        .orderBy(documentIdField, "desc");
+      let query = revisionTargetQuery(firestore, collection, id).orderBy("at", "desc").orderBy(documentIdField, "desc");
       if (cursor) query = query.startAfter(cursor.at, cursor.id);
       const snapshot = await query.limit(REVISION_PAGE_SIZE + 1).get();
       const pageDocs = snapshot.docs.slice(0, REVISION_PAGE_SIZE);
-      const invalidTimestampDoc = pageDocs.find(
-        (doc) => !isCanonicalInstant(doc.data()?.at),
-      );
+      const invalidTimestampDoc = pageDocs.find((doc) => !isCanonicalInstant(doc.data()?.at));
       if (invalidTimestampDoc) {
         log.error("cmsListRevisions found a row with an invalid timestamp", {
           id: invalidTimestampDoc.id,
           collection,
           documentId: id,
         });
-        throw new RevisionReadRejection(
-          503,
-          "Revision history contains an invalid timestamp.",
-        );
+        throw new RevisionReadRejection(503, "Revision history contains an invalid timestamp.");
       }
       const hasMore = snapshot.docs.length > REVISION_PAGE_SIZE;
       const lastDoc = pageDocs.at(-1);
       res.status(200).json({
         success: true,
         entries: pageDocs.map(revisionSummaryFromDoc),
-        nextCursor:
-          hasMore && lastDoc
-            ? encodeRevisionCursor({ at: lastDoc.data().at, id: lastDoc.id })
-            : null,
+        nextCursor: hasMore && lastDoc ? encodeRevisionCursor({ at: lastDoc.data().at, id: lastDoc.id }) : null,
       });
     } catch (error) {
       if (res.headersSent) return;
@@ -442,11 +399,7 @@ function createCmsListRevisionsHandler(deps = {}) {
 }
 
 function createCmsGetRevisionHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -461,23 +414,13 @@ function createCmsGetRevisionHandler(deps = {}) {
       const { collection, id, revisionId } = body;
       await authorizeRevisionTarget({ firestore, user, collection, id, log });
 
-      const snapshot = await firestore
-        .collection(REVISION_COLLECTION)
-        .doc(revisionId)
-        .get();
+      const snapshot = await firestore.collection(REVISION_COLLECTION).doc(revisionId).get();
       const data = snapshot.exists ? snapshot.data() : null;
-      if (
-        !snapshot.exists ||
-        data?.collection !== collection ||
-        data?.documentId !== id
-      ) {
+      if (!snapshot.exists || data?.collection !== collection || data?.documentId !== id) {
         throw new RevisionReadRejection(404, REVISION_NOT_FOUND_MESSAGE);
       }
       if (!isCanonicalInstant(data.at)) {
-        throw new RevisionReadRejection(
-          503,
-          "That revision has an invalid timestamp.",
-        );
+        throw new RevisionReadRejection(503, "That revision has an invalid timestamp.");
       }
       res.status(200).json({
         success: true,
@@ -496,14 +439,8 @@ function createCmsGetRevisionHandler(deps = {}) {
   };
 }
 
-const cmsListRevisions = cmsOnRequest(
-  { cors: true, invoker: "public" },
-  createCmsListRevisionsHandler(),
-);
-const cmsGetRevision = cmsOnRequest(
-  { cors: true, invoker: "public" },
-  createCmsGetRevisionHandler(),
-);
+const cmsListRevisions = cmsOnRequest({ cors: true, invoker: "public" }, createCmsListRevisionsHandler());
+const cmsGetRevision = cmsOnRequest({ cors: true, invoker: "public" }, createCmsGetRevisionHandler());
 
 module.exports = {
   FORBIDDEN_MESSAGE,

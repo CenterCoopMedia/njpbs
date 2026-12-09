@@ -1,12 +1,20 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { assertNoBuildPageCandidateInTransaction, writeNoBuildPageCandidateActivation } = require("./no-build-page-candidate");
+const {
+  assertNoBuildPageCandidateInTransaction,
+  writeNoBuildPageCandidateActivation,
+} = require("./no-build-page-candidate");
 
 const { assertNoBuildCandidateInTransaction, writeNoBuildCandidateActivation } = require("./no-build-post-publication");
 const { bumpPublicContextRevision } = require("./public-context-revision");
 const { candidateNoBuildContract } = require("./no-build-post-publication");
-const { readNoBuildPostOwner, readNoBuildPostCapability, effectiveNoBuildPostState, candidateSupportsPost } = require("./no-build-post-ownership");
+const {
+  readNoBuildPostOwner,
+  readNoBuildPostCapability,
+  effectiveNoBuildPostState,
+  candidateSupportsPost,
+} = require("./no-build-post-ownership");
 const { currentStaticInput, projectStaticProof, staticProofInput } = require("./no-build-post-static-return");
 
 // Inert Firestore settlement for already-collected Cloudflare evidence. This
@@ -45,10 +53,7 @@ const {
   assertPublicWorkerCandidateMatchesBatch,
   assertPublicWorkerCandidateDatabase,
 } = require("./public-worker-candidate");
-const {
-  publicMediaManifestRef,
-  publicMediaManifestVerificationRef,
-} = require("./public-media-manifest-store");
+const { publicMediaManifestRef, publicMediaManifestVerificationRef } = require("./public-media-manifest-store");
 const {
   MAX_PUBLIC_MEDIA_MANIFEST_CHUNKS,
   MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES,
@@ -78,12 +83,7 @@ const HEADER_FIELDS = new Set([
   "chunkCount",
   "mediaManifestDigest",
 ]);
-const COVERAGE_FIELDS = new Set([
-  "collection",
-  "complete",
-  "ownerCount",
-  "ownerIdsDigest",
-]);
+const COVERAGE_FIELDS = new Set(["collection", "complete", "ownerCount", "ownerIdsDigest"]);
 const VERIFICATION_FIELDS = new Set([
   "schemaVersion",
   "buildBatchId",
@@ -124,9 +124,11 @@ function plainObject(value) {
 }
 
 function hasExactFields(value, fields) {
-  return plainObject(value) &&
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function sameTimestamp(left, right) {
@@ -134,14 +136,7 @@ function sameTimestamp(left, right) {
   return leftMillis !== null && leftMillis === timestampMillis(right);
 }
 
-function publicDeploymentAdminLogEntry({
-  actorUid,
-  action,
-  target,
-  before,
-  after,
-  source,
-}) {
+function publicDeploymentAdminLogEntry({ actorUid, action, target, before, after, source }) {
   return {
     actorUid,
     actorEmail: null,
@@ -156,20 +151,13 @@ function publicDeploymentAdminLogEntry({
 }
 
 function assertFirestore(firestore) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     stateError("firestore is required");
   }
 }
 
 function assertManifestCompletion({ batch, header, verification }) {
-  const reservation = projectPublicBuildReservation(
-    batch,
-    batch.buildBatchId,
-  );
+  const reservation = projectPublicBuildReservation(batch, batch.buildBatchId);
   if (
     !hasExactFields(header, HEADER_FIELDS) ||
     header.schemaVersion !== PUBLIC_MEDIA_MANIFEST_SCHEMA_VERSION ||
@@ -177,19 +165,14 @@ function assertManifestCompletion({ batch, header, verification }) {
     header.buildBatchId !== reservation.buildBatchId ||
     header.generation !== reservation.generation ||
     header.commitSha !== reservation.commitSha ||
-    !isDeepStrictEqual(
-      timestampParts(header.cutoffAt),
-      timestampParts(reservation.cutoffAt),
-    ) ||
+    !isDeepStrictEqual(timestampParts(header.cutoffAt), timestampParts(reservation.cutoffAt)) ||
     !DIGEST.test(header.mediaManifestDigest) ||
     !Number.isSafeInteger(header.ownerCount) ||
     header.ownerCount < 0 ||
     header.ownerCount > MAX_PUBLIC_MEDIA_MANIFEST_OWNERS ||
-    header.maxOwnerWritesPerChunk !==
-      MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK ||
+    header.maxOwnerWritesPerChunk !== MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK ||
     header.maxChunkBytes !== MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES ||
-    header.maxVerificationBytes !==
-      MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_BYTES ||
+    header.maxVerificationBytes !== MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_BYTES ||
     !Number.isSafeInteger(header.chunkCount) ||
     header.chunkCount < 0 ||
     header.chunkCount > MAX_PUBLIC_MEDIA_MANIFEST_CHUNKS ||
@@ -238,12 +221,8 @@ function assertManifestCompletion({ batch, header, verification }) {
 
 function assertLeaseAlignment({ pointer, batch, lease }) {
   const projectedLease = assertPublicDeploymentLeaseReceipt(lease);
-  const storedLease = projectPublicDeploymentLease(
-    batch,
-    projectedLease.buildBatchId,
-  );
-  const pointerHasLease =
-    pointer.state === "deploying" || pointer.state === "reconciling";
+  const storedLease = projectPublicDeploymentLease(batch, projectedLease.buildBatchId);
+  const pointerHasLease = pointer.state === "deploying" || pointer.state === "reconciling";
   const matchingReconciliation =
     batch.status !== "reconciling" ||
     (sameTimestamp(pointer.reconcilingAt, batch.reconcilingAt) &&
@@ -259,13 +238,9 @@ function assertLeaseAlignment({ pointer, batch, lease }) {
     pointer.leaseToken !== projectedLease.leaseToken ||
     !sameTimestamp(pointer.leaseAcquiredAt, projectedLease.leaseAcquiredAt) ||
     pointer.predecessorGeneration !== projectedLease.predecessorGeneration ||
-    pointer.predecessorDeploymentId !==
-      projectedLease.predecessorDeploymentId ||
+    pointer.predecessorDeploymentId !== projectedLease.predecessorDeploymentId ||
     pointer.predecessorCommitSha !== projectedLease.predecessorCommitSha ||
-    !isDeepStrictEqual(
-      { ...storedLease, leaseAcquiredAt: null },
-      { ...projectedLease, leaseAcquiredAt: null },
-    ) ||
+    !isDeepStrictEqual({ ...storedLease, leaseAcquiredAt: null }, { ...projectedLease, leaseAcquiredAt: null }) ||
     !sameTimestamp(storedLease.leaseAcquiredAt, projectedLease.leaseAcquiredAt)
   ) {
     stateError("The public deployment lease receipt is invalid");
@@ -287,10 +262,7 @@ function assertStoredLeaseMatches(batch, lease) {
     predecessorCommitSha: batch.predecessorCommitSha,
   });
   if (
-    !isDeepStrictEqual(
-      { ...storedLease, leaseAcquiredAt: null },
-      { ...lease, leaseAcquiredAt: null },
-    ) ||
+    !isDeepStrictEqual({ ...storedLease, leaseAcquiredAt: null }, { ...lease, leaseAcquiredAt: null }) ||
     !sameTimestamp(storedLease.leaseAcquiredAt, lease.leaseAcquiredAt)
   ) {
     stateError("The public deployment lease receipt is invalid");
@@ -309,12 +281,7 @@ function pointerAuditReceipt(pointer, extra = {}) {
   };
 }
 
-function idlePointer(
-  pointer,
-  active,
-  timestamp,
-  mediaLifecycleReady,
-) {
+function idlePointer(pointer, active, timestamp, mediaLifecycleReady) {
   return {
     schemaVersion: PUBLIC_DEPLOYMENT_SCHEMA_VERSION,
     mediaLifecycleReady,
@@ -330,7 +297,9 @@ function idlePointer(
 }
 
 function leaseBatchProjection(batch) {
-  return { ...runtimeFields(batch.runtime), ...Object.fromEntries(LEASE_BATCH_FIELDS.map((field) => [field, batch[field]])),
+  return {
+    ...runtimeFields(batch.runtime),
+    ...Object.fromEntries(LEASE_BATCH_FIELDS.map((field) => [field, batch[field]])),
     ...(batch.noBuildStaticInput === undefined ? {} : { noBuildStaticInput: batch.noBuildStaticInput }),
   };
 }
@@ -361,19 +330,10 @@ function terminalReceipt(batch) {
   };
 }
 
-function assertTerminalBatch({
-  batch,
-  lease,
-  evidence,
-  evidenceDigest,
-  manifest,
-}) {
+function assertTerminalBatch({ batch, lease, evidence, evidenceDigest, manifest }) {
   assertPublicDeploymentTerminalBatchStructure(batch, batch?.buildBatchId);
   assertStoredLeaseMatches(batch, lease);
-  if (
-    batch.mediaManifestDigest !== manifest.mediaManifestDigest ||
-    batch.cloudflareEvidenceDigest !== evidenceDigest
-  ) {
+  if (batch.mediaManifestDigest !== manifest.mediaManifestDigest || batch.cloudflareEvidenceDigest !== evidenceDigest) {
     throw new PublicDeploymentTerminalEvidenceError("The public deployment terminal receipt is invalid");
   }
 
@@ -387,46 +347,78 @@ function assertTerminalBatch({
       throw new PublicDeploymentTerminalEvidenceError("The public deployment terminal receipt is invalid");
     }
   } else if (batch.restoredPredecessor) {
-    if (evidence.action !== "restore-predecessor" || !isDeepStrictEqual(batch.restoredPredecessor, evidence.predecessor)) {
-    throw new PublicDeploymentTerminalEvidenceError("The restored predecessor terminal receipt is invalid");
+    if (
+      evidence.action !== "restore-predecessor" ||
+      !isDeepStrictEqual(batch.restoredPredecessor, evidence.predecessor)
+    ) {
+      throw new PublicDeploymentTerminalEvidenceError("The restored predecessor terminal receipt is invalid");
     }
-  } else if (
-    evidence.action !== "terminal-failure" ||
-    batch.terminalOutcome !== evidence.outcome
-  ) {
+  } else if (evidence.action !== "terminal-failure" || batch.terminalOutcome !== evidence.outcome) {
     throw new PublicDeploymentTerminalEvidenceError("The public deployment terminal receipt is invalid");
   }
   return terminalReceipt(batch);
 }
 
-async function assertPredecessorRestoreInTransaction({ firestore, transaction, pointer, batch, candidate, lease,
-  predecessorBuildBatchId, target }) {
+async function assertPredecessorRestoreInTransaction({
+  firestore,
+  transaction,
+  pointer,
+  batch,
+  candidate,
+  lease,
+  predecessorBuildBatchId,
+  target,
+}) {
   assertLeaseAlignment({ pointer, batch, lease });
-  if (pointer.state !== "reconciling" || batch.status !== "reconciling" || !candidate.noBuildStatic ||
-      !isPublicDeploymentIdentifier(predecessorBuildBatchId)) stateError("Only a stale static candidate can restore its predecessor");
+  if (
+    pointer.state !== "reconciling" ||
+    batch.status !== "reconciling" ||
+    !candidate.noBuildStatic ||
+    !isPublicDeploymentIdentifier(predecessorBuildBatchId)
+  )
+    stateError("Only a stale static candidate can restore its predecessor");
   const proofInput = staticProofInput(projectStaticProof(candidate.noBuildStatic));
   const { state: retainedState } = await readNoBuildPostOwner({ firestore, transaction, postId: proofInput.postId });
   const state = effectiveNoBuildPostState(retainedState, await readNoBuildPostCapability({ firestore, transaction }));
-  if (!state?.operationId || state.postId !== proofInput.postId || state.rendererSha !== lease.predecessorCommitSha ||
-      isDeepStrictEqual(await currentStaticInput({ firestore, transaction, state }), proofInput)) {
+  if (
+    !state?.operationId ||
+    state.postId !== proofInput.postId ||
+    state.rendererSha !== lease.predecessorCommitSha ||
+    isDeepStrictEqual(await currentStaticInput({ firestore, transaction, state }), proofInput)
+  ) {
     stateError("The static candidate is not eligible for predecessor restore");
   }
   const [previousBatchRow, previousCandidateRow, manifestRow, verificationRow] = await transaction.getAll(
-    publicBuildBatchRef(firestore, predecessorBuildBatchId), publicWorkerCandidateRef(firestore, predecessorBuildBatchId),
-    publicMediaManifestRef(firestore, predecessorBuildBatchId), publicMediaManifestVerificationRef(firestore, predecessorBuildBatchId));
-  if (![previousBatchRow, previousCandidateRow, manifestRow, verificationRow].every(row => row.exists)) {
+    publicBuildBatchRef(firestore, predecessorBuildBatchId),
+    publicWorkerCandidateRef(firestore, predecessorBuildBatchId),
+    publicMediaManifestRef(firestore, predecessorBuildBatchId),
+    publicMediaManifestVerificationRef(firestore, predecessorBuildBatchId),
+  );
+  if (![previousBatchRow, previousCandidateRow, manifestRow, verificationRow].every((row) => row.exists)) {
     stateError("The retained predecessor artifact is incomplete");
   }
   const previousBatch = previousBatchRow.data();
   assertPublicDeploymentTerminalBatchStructure(previousBatch, predecessorBuildBatchId);
-  const previousCandidate = assertPublicWorkerCandidateMatchesBatch(previousCandidateRow.data(), previousBatch, { target });
-  const manifest = assertManifestCompletion({ batch: previousBatch, header: manifestRow.data(), verification: verificationRow.data() });
+  const previousCandidate = assertPublicWorkerCandidateMatchesBatch(previousCandidateRow.data(), previousBatch, {
+    target,
+  });
+  const manifest = assertManifestCompletion({
+    batch: previousBatch,
+    header: manifestRow.data(),
+    verification: verificationRow.data(),
+  });
   const contract = candidateNoBuildContract(previousCandidate.noBuildPost);
-  if (previousBatch.status !== "deployed" || previousBatch.generation !== lease.predecessorGeneration ||
-      previousBatch.commitSha !== lease.predecessorCommitSha || previousBatch.deploymentVersionId !== previousCandidate.workerVersionId ||
-      previousBatch.mediaManifestDigest !== previousCandidate.mediaManifestDigest || manifest.mediaManifestDigest !== previousCandidate.mediaManifestDigest ||
-      !candidateSupportsPost(contract, state.postId) || contract.rendererSha !== state.rendererSha ||
-      (state.mode === "static" && !previousCandidate.noBuildStatic)) {
+  if (
+    previousBatch.status !== "deployed" ||
+    previousBatch.generation !== lease.predecessorGeneration ||
+    previousBatch.commitSha !== lease.predecessorCommitSha ||
+    previousBatch.deploymentVersionId !== previousCandidate.workerVersionId ||
+    previousBatch.mediaManifestDigest !== previousCandidate.mediaManifestDigest ||
+    manifest.mediaManifestDigest !== previousCandidate.mediaManifestDigest ||
+    !candidateSupportsPost(contract, state.postId) ||
+    contract.rendererSha !== state.rendererSha ||
+    (state.mode === "static" && !previousCandidate.noBuildStatic)
+  ) {
     stateError("The retained predecessor does not preserve the current route owner");
   }
   await assertNoBuildCandidateInTransaction({ firestore, transaction, candidate: previousCandidate });
@@ -434,35 +426,71 @@ async function assertPredecessorRestoreInTransaction({ firestore, transaction, p
   return previousCandidate;
 }
 
-async function readPublicDeploymentPredecessorRestore({ firestore, buildBatchId, predecessorBuildBatchId, runtime, target }) {
+async function readPublicDeploymentPredecessorRestore({
+  firestore,
+  buildBatchId,
+  predecessorBuildBatchId,
+  runtime,
+  target,
+}) {
   assertFirestore(firestore);
   assertPublicWorkerCandidateDatabase(firestore, target);
   if (!isPublicDeploymentIdentifier(buildBatchId) || !isPublicDeploymentIdentifier(predecessorBuildBatchId)) {
     stateError("The predecessor restore identity is invalid");
   }
-  return firestore.runTransaction(async transaction => {
-    const [pointerRow, batchRow, candidateRow] = await transaction.getAll(publicDeploymentRef(firestore),
-      publicBuildBatchRef(firestore, buildBatchId), publicWorkerCandidateRef(firestore, buildBatchId));
-    if (![pointerRow, batchRow, candidateRow].every(row => row.exists)) stateError("The restore lease is missing");
-    const pointer = assertPublicDeploymentPointer(pointerRow.data());
-    const batch = batchRow.data();
-    assertPublicationOwner(batch, runtime ?? { owner: "node-compute", release: batch.commitSha });
-    if (batch.status === "failed" && batch.restoredPredecessor?.buildBatchId === predecessorBuildBatchId) {
-      assertPublicDeploymentTerminalBatchStructure(batch, buildBatchId);
-      const lease = assertPublicDeploymentLeaseReceipt({ ...runtimeFields(batch.runtime), ...Object.fromEntries([
-        "schemaVersion", "buildBatchId", "generation", "commitSha", "leaseToken", "leaseAcquiredAt",
-        "predecessorGeneration", "predecessorDeploymentId", "predecessorCommitSha",
-      ].map(field => [field, batch[field]])) });
-      return { completed: { lease, evidence: { action: "restore-predecessor", buildBatchId,
-        predecessor: batch.restoredPredecessor } } };
-    }
-    assertPublicDeploymentLeaseBatch(batch, buildBatchId);
-    const lease = projectPublicDeploymentLease(batch, buildBatchId);
-    const candidate = assertPublicWorkerCandidateMatchesBatch(candidateRow.data(), batch, { target });
-    const predecessor = await assertPredecessorRestoreInTransaction({ firestore, transaction, pointer, batch, candidate, lease,
-      predecessorBuildBatchId, target });
-    return { lease, candidate, predecessor };
-  }, { readOnly: true });
+  return firestore.runTransaction(
+    async (transaction) => {
+      const [pointerRow, batchRow, candidateRow] = await transaction.getAll(
+        publicDeploymentRef(firestore),
+        publicBuildBatchRef(firestore, buildBatchId),
+        publicWorkerCandidateRef(firestore, buildBatchId),
+      );
+      if (![pointerRow, batchRow, candidateRow].every((row) => row.exists)) stateError("The restore lease is missing");
+      const pointer = assertPublicDeploymentPointer(pointerRow.data());
+      const batch = batchRow.data();
+      assertPublicationOwner(batch, runtime ?? { owner: "node-compute", release: batch.commitSha });
+      if (batch.status === "failed" && batch.restoredPredecessor?.buildBatchId === predecessorBuildBatchId) {
+        assertPublicDeploymentTerminalBatchStructure(batch, buildBatchId);
+        const lease = assertPublicDeploymentLeaseReceipt({
+          ...runtimeFields(batch.runtime),
+          ...Object.fromEntries(
+            [
+              "schemaVersion",
+              "buildBatchId",
+              "generation",
+              "commitSha",
+              "leaseToken",
+              "leaseAcquiredAt",
+              "predecessorGeneration",
+              "predecessorDeploymentId",
+              "predecessorCommitSha",
+            ].map((field) => [field, batch[field]]),
+          ),
+        });
+        return {
+          completed: {
+            lease,
+            evidence: { action: "restore-predecessor", buildBatchId, predecessor: batch.restoredPredecessor },
+          },
+        };
+      }
+      assertPublicDeploymentLeaseBatch(batch, buildBatchId);
+      const lease = projectPublicDeploymentLease(batch, buildBatchId);
+      const candidate = assertPublicWorkerCandidateMatchesBatch(candidateRow.data(), batch, { target });
+      const predecessor = await assertPredecessorRestoreInTransaction({
+        firestore,
+        transaction,
+        pointer,
+        batch,
+        candidate,
+        lease,
+        predecessorBuildBatchId,
+        target,
+      });
+      return { lease, candidate, predecessor };
+    },
+    { readOnly: true },
+  );
 }
 
 function reconcilingReceipt(batch) {
@@ -524,27 +552,12 @@ async function settlePublicDeploymentOutcome({
   const executor = runtime ?? { owner: "node-compute", release: projectedLease.commitSha };
   if (projectedLease.runtime !== undefined) assertRuntimeSource(executor, projectedLease.commitSha);
   assertPublicationOwner(projectedLease, executor);
-  const requestedEvidence = projectPublicDeploymentCloudflareEvidence(
-    evidence,
-    projectedLease.buildBatchId,
-  );
+  const requestedEvidence = projectPublicDeploymentCloudflareEvidence(evidence, projectedLease.buildBatchId);
   const pointerRef = publicDeploymentRef(firestore);
-  const batchRef = publicBuildBatchRef(
-    firestore,
-    projectedLease.buildBatchId,
-  );
-  const manifestRef = publicMediaManifestRef(
-    firestore,
-    projectedLease.buildBatchId,
-  );
-  const verificationRef = publicMediaManifestVerificationRef(
-    firestore,
-    projectedLease.buildBatchId,
-  );
-  const candidateRef = publicWorkerCandidateRef(
-    firestore,
-    projectedLease.buildBatchId,
-  );
+  const batchRef = publicBuildBatchRef(firestore, projectedLease.buildBatchId);
+  const manifestRef = publicMediaManifestRef(firestore, projectedLease.buildBatchId);
+  const verificationRef = publicMediaManifestVerificationRef(firestore, projectedLease.buildBatchId);
+  const candidateRef = publicWorkerCandidateRef(firestore, projectedLease.buildBatchId);
 
   return firestore.runTransaction(async (transaction) => {
     const snapshots = await transaction.getAll(
@@ -589,11 +602,7 @@ async function settlePublicDeploymentOutcome({
       header: manifestSnapshot.data(),
       verification: verificationSnapshot.data(),
     });
-    const candidate = assertPublicWorkerCandidateMatchesBatch(
-      candidateSnapshot.data(),
-      storedBatch,
-      { target },
-    );
+    const candidate = assertPublicWorkerCandidateMatchesBatch(candidateSnapshot.data(), storedBatch, { target });
     if (candidate.mediaManifestDigest !== manifest.mediaManifestDigest) {
       stateError("The prepared public Worker candidate is invalid");
     }
@@ -603,10 +612,7 @@ async function settlePublicDeploymentOutcome({
         requestedEvidence.versionId !== candidate.workerVersionId)
         ? Object.freeze({ action: "reconcile" })
         : requestedEvidence;
-    const evidenceDigest = publicDeploymentCloudflareEvidenceDigest(
-      projectedEvidence,
-      projectedLease.buildBatchId,
-    );
+    const evidenceDigest = publicDeploymentCloudflareEvidenceDigest(projectedEvidence, projectedLease.buildBatchId);
 
     if (storedBatch.status === "deployed" || storedBatch.status === "failed") {
       // A reconciler can finish its inconclusive probe after the activation
@@ -614,11 +620,16 @@ async function settlePublicDeploymentOutcome({
       // it with stale reconciliation evidence or write to a newer pointer.
       let terminalEvidence = projectedEvidence;
       if (requestedEvidence.action === "reconcile") {
-        terminalEvidence = storedBatch.status === "deployed"
-          ? { action: "activate", buildBatchId: storedBatch.buildBatchId,
-            deploymentId: storedBatch.deploymentId, versionId: storedBatch.deploymentVersionId,
-            commitSha: storedBatch.commitSha }
-          : publicDeploymentRefusalEvidence(projectedLease.buildBatchId);
+        terminalEvidence =
+          storedBatch.status === "deployed"
+            ? {
+                action: "activate",
+                buildBatchId: storedBatch.buildBatchId,
+                deploymentId: storedBatch.deploymentId,
+                versionId: storedBatch.deploymentVersionId,
+                commitSha: storedBatch.commitSha,
+              }
+            : publicDeploymentRefusalEvidence(projectedLease.buildBatchId);
       }
       const receipt = assertTerminalBatch({
         batch: storedBatch,
@@ -630,15 +641,9 @@ async function settlePublicDeploymentOutcome({
       return { outcome: storedBatch.status, idempotent: true, receipt };
     }
 
-    const batch = assertPublicDeploymentLeaseBatch(
-      storedBatch,
-      projectedLease.buildBatchId,
-    );
+    const batch = assertPublicDeploymentLeaseBatch(storedBatch, projectedLease.buildBatchId);
     assertLeaseAlignment({ pointer, batch, lease: projectedLease });
-    if (
-      batch.status === "reconciling" &&
-      projectedEvidence.action === "reconcile"
-    ) {
+    if (batch.status === "reconciling" && projectedEvidence.action === "reconcile") {
       if (
         pointer.state !== "reconciling" ||
         pointer.cloudflareEvidenceDigest !== evidenceDigest ||
@@ -657,18 +662,35 @@ async function settlePublicDeploymentOutcome({
       };
     }
 
-    const noBuildPage = projectedEvidence.action === "activate"
-      ? await assertNoBuildPageCandidateInTransaction({ firestore, transaction, candidate }) : null;
-    const noBuild = projectedEvidence.action === "activate"
-      ? await assertNoBuildCandidateInTransaction({ firestore, transaction, candidate }) : null;
+    const noBuildPage =
+      projectedEvidence.action === "activate"
+        ? await assertNoBuildPageCandidateInTransaction({ firestore, transaction, candidate })
+        : null;
+    const noBuild =
+      projectedEvidence.action === "activate"
+        ? await assertNoBuildCandidateInTransaction({ firestore, transaction, candidate })
+        : null;
     if (projectedEvidence.action === "restore-predecessor") {
-      const previous = await assertPredecessorRestoreInTransaction({ firestore, transaction, pointer, batch, candidate,
-        lease: projectedLease, predecessorBuildBatchId: projectedEvidence.predecessor.buildBatchId, target });
+      const previous = await assertPredecessorRestoreInTransaction({
+        firestore,
+        transaction,
+        pointer,
+        batch,
+        candidate,
+        lease: projectedLease,
+        predecessorBuildBatchId: projectedEvidence.predecessor.buildBatchId,
+        target,
+      });
       const receipt = projectedEvidence.predecessor;
-      if (receipt.generation !== previous.generation || receipt.commitSha !== previous.commitSha ||
-          receipt.versionId !== previous.workerVersionId || receipt.artifactDigest !== previous.artifactDigest ||
-          receipt.artifactReceiptDigest !== previous.artifactReceiptDigest ||
-          receipt.publicationReceiptDigest !== previous.publicationReceiptDigest || receipt.mediaManifestDigest !== previous.mediaManifestDigest) {
+      if (
+        receipt.generation !== previous.generation ||
+        receipt.commitSha !== previous.commitSha ||
+        receipt.versionId !== previous.workerVersionId ||
+        receipt.artifactDigest !== previous.artifactDigest ||
+        receipt.artifactReceiptDigest !== previous.artifactReceiptDigest ||
+        receipt.publicationReceiptDigest !== previous.publicationReceiptDigest ||
+        receipt.mediaManifestDigest !== previous.mediaManifestDigest
+      ) {
         stateError("The restored predecessor evidence changed");
       }
       const queueId = /^cms-([A-Za-z0-9]{20})$/.exec(batch.buildBatchId)?.[1];
@@ -676,13 +698,23 @@ async function settlePublicDeploymentOutcome({
         // Use the existing settlement rules so failed content keeps its retry
         // marker and the serializer can clear its retained token journal.
         const { settleBuildQueueInTransaction } = require("./publish-build-state");
-        const settled = await settleBuildQueueInTransaction(firestore, transaction, { queueId, status: "failed",
-          acceptQueue: queue => ["pending", "publishing", "failed", "cancelled"].includes(queue.status) && queue.transport === "serializer" &&
-            queue.artifactBuild?.buildBatchId === batch.buildBatchId && queue.artifactBuild?.generation === batch.generation &&
-            queue.artifactBuild?.commitSha === batch.commitSha && sameTimestamp(queue.artifactBuild?.cutoffAt, batch.cutoffAt) &&
+        const settled = await settleBuildQueueInTransaction(firestore, transaction, {
+          queueId,
+          status: "failed",
+          acceptQueue: (queue) =>
+            ["pending", "publishing", "failed", "cancelled"].includes(queue.status) &&
+            queue.transport === "serializer" &&
+            queue.artifactBuild?.buildBatchId === batch.buildBatchId &&
+            queue.artifactBuild?.generation === batch.generation &&
+            queue.artifactBuild?.commitSha === batch.commitSha &&
+            sameTimestamp(queue.artifactBuild?.cutoffAt, batch.cutoffAt) &&
             queue.artifactInclusion?.artifactReceiptDigest === candidate.artifactReceiptDigest,
-          queueUpdate: { status: "failed", completedAt: FieldValue.serverTimestamp(),
-            error: "The static candidate was cancelled after a verified predecessor restore." } });
+          queueUpdate: {
+            status: "failed",
+            completedAt: FieldValue.serverTimestamp(),
+            error: "The static candidate was cancelled after a verified predecessor restore.",
+          },
+        });
         if (!settled) stateError("The restored candidate queue is not the retained serializer operation");
       }
     }
@@ -692,11 +724,16 @@ async function settlePublicDeploymentOutcome({
     let outcome;
     let action;
     if (projectedEvidence.action === "activate") {
-      nextPointer = idlePointer(pointer, {
-        generation: batch.generation,
-        deploymentId: projectedEvidence.deploymentId,
-        commitSha: batch.commitSha,
-      }, timestamp, pointer.mediaLifecycleReady);
+      nextPointer = idlePointer(
+        pointer,
+        {
+          generation: batch.generation,
+          deploymentId: projectedEvidence.deploymentId,
+          commitSha: batch.commitSha,
+        },
+        timestamp,
+        pointer.mediaLifecycleReady,
+      );
       nextBatch = {
         ...leaseBatchProjection(batch),
         status: "deployed",
@@ -710,12 +747,21 @@ async function settlePublicDeploymentOutcome({
       action = "public-deployment.activate";
     } else if (projectedEvidence.action === "terminal-failure" || projectedEvidence.action === "restore-predecessor") {
       const restored = projectedEvidence.action === "restore-predecessor" ? projectedEvidence.predecessor : null;
-      nextPointer = idlePointer(pointer, {
-        generation: batch.predecessorGeneration,
-        deploymentId: restored?.deploymentId ?? batch.predecessorDeploymentId,
-        commitSha: batch.predecessorCommitSha,
-      }, timestamp, pointer.mediaLifecycleReady);
-      if (restored && pointer.newestEligibleGeneration === batch.generation && pointer.newestEligibleBuildBatchId === batch.buildBatchId) {
+      nextPointer = idlePointer(
+        pointer,
+        {
+          generation: batch.predecessorGeneration,
+          deploymentId: restored?.deploymentId ?? batch.predecessorDeploymentId,
+          commitSha: batch.predecessorCommitSha,
+        },
+        timestamp,
+        pointer.mediaLifecycleReady,
+      );
+      if (
+        restored &&
+        pointer.newestEligibleGeneration === batch.generation &&
+        pointer.newestEligibleBuildBatchId === batch.buildBatchId
+      ) {
         // Retire only this failed eligibility. Keep the monotonic reservation
         // counter and any separately prepared newer candidate.
         nextPointer.newestEligibleGeneration = restored.generation;
@@ -750,20 +796,25 @@ async function settlePublicDeploymentOutcome({
       action = "public-deployment.reconcile";
     }
 
-    const receipt = outcome === "reconciling"
-      ? reconcilingReceipt({
-          ...nextBatch,
-          mediaManifestDigest: manifest.mediaManifestDigest,
-        })
-      : terminalReceipt(nextBatch);
+    const receipt =
+      outcome === "reconciling"
+        ? reconcilingReceipt({
+            ...nextBatch,
+            mediaManifestDigest: manifest.mediaManifestDigest,
+          })
+        : terminalReceipt(nextBatch);
     if (noBuildPage) writeNoBuildPageCandidateActivation(transaction, firestore, noBuildPage, candidate);
     if (noBuild) {
       writeNoBuildCandidateActivation(transaction, firestore, noBuild, candidate);
       bumpPublicContextRevision(transaction, firestore);
     }
     // The control names NEW in the same commit that makes NEW live. Its phase stays with the publisher.
-    settlePublisherSwitch(transaction, { intent: publisherSwitchSnapshot, control: runtimeControlSnapshot,
-      outcome, commitSha: batch.commitSha });
+    settlePublisherSwitch(transaction, {
+      intent: publisherSwitchSnapshot,
+      control: runtimeControlSnapshot,
+      outcome,
+      commitSha: batch.commitSha,
+    });
     transaction.set(pointerRef, nextPointer);
     transaction.set(batchRef, nextBatch);
     transaction.set(

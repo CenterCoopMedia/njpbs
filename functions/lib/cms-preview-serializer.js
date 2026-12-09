@@ -11,28 +11,18 @@ const { previewTimings, previewStartup } = require("./preview-timings");
 const previewPairs = require("./cms-preview-pair");
 const { timestampMillis } = require("./public-deployment");
 const { validPreviewTarget, previewTargetPath } = require("./preview-target");
-const {
-  PREVIEW_BUILD_TIMEOUT_MS,
-  PREVIEW_BUILD_TIMEOUT_ERROR,
-} = require("./preview-build-policy");
+const { PREVIEW_BUILD_TIMEOUT_MS, PREVIEW_BUILD_TIMEOUT_ERROR } = require("./preview-build-policy");
 
 const QUEUE_COLLECTION = "cmsPreviewQueue";
 const PREVIEW_CLAIM_SCHEMA_VERSION = 1;
 const MAX_PENDING_LISTENER_ROWS = 10;
 const QUEUE_ID = /^[A-Za-z0-9]{20}$/;
-const CLAIM_TOKEN =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const CLAIM_TOKEN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const TOKEN_DIGEST = /^[a-f0-9]{64}$/;
 const SERIALIZER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const COMMIT_SHA = /^[a-f0-9]{40}$/;
 const TERMINAL_STATUSES = new Set(["ready", "failed", "expired"]);
-const CLAIM_FIELDS = new Set([
-  "schemaVersion",
-  "serializerId",
-  "rendererSha",
-  "tokenDigest",
-  "claimedAt",
-]);
+const CLAIM_FIELDS = new Set(["schemaVersion", "serializerId", "rendererSha", "tokenDigest", "claimedAt"]);
 
 function serializerError(message) {
   throw new Error(message);
@@ -51,11 +41,7 @@ function hasExactFields(value, fields) {
 }
 
 function assertFirestore(firestore) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     serializerError("firestore is required");
   }
 }
@@ -105,9 +91,7 @@ function claimInput({ queueId, rendererSha, serializerId, claimToken }) {
 }
 
 function claimWithoutTimestamp(value) {
-  return Object.fromEntries(
-    Object.entries(value).filter(([field]) => field !== "claimedAt"),
-  );
+  return Object.fromEntries(Object.entries(value).filter(([field]) => field !== "claimedAt"));
 }
 
 async function claimCmsPreviewQueue({
@@ -137,19 +121,25 @@ async function claimCmsPreviewQueue({
     }
     const queue = snapshot.data();
     if (queue.previewPairId !== undefined) {
-      const selector = previewPairs.parseSelector((await transaction.get(firestore.doc(previewPairs.SELECTOR_PATH))).data());
-      const pair = previewPairs.parsePair((await transaction.get(
-        firestore.collection(previewPairs.PAIRS).doc(queue.previewPairId))).data());
-      if (![selector.selectedPairId, selector.recoveryPairId].includes(pair.pairId) ||
-          pair.pairId !== queue.previewPairId || pair.rendererSha !== rendererSha ||
-          pair.serializerId !== serializerId || queue.serializerId !== serializerId || queue.previewRequestContract !== 1) {
+      const selector = previewPairs.parseSelector(
+        (await transaction.get(firestore.doc(previewPairs.SELECTOR_PATH))).data(),
+      );
+      const pair = previewPairs.parsePair(
+        (await transaction.get(firestore.collection(previewPairs.PAIRS).doc(queue.previewPairId))).data(),
+      );
+      if (
+        ![selector.selectedPairId, selector.recoveryPairId].includes(pair.pairId) ||
+        pair.pairId !== queue.previewPairId ||
+        pair.rendererSha !== rendererSha ||
+        pair.serializerId !== serializerId ||
+        queue.serializerId !== serializerId ||
+        queue.previewRequestContract !== 1
+      ) {
         serializerError("The CMS preview queue belongs to another retained pair");
       }
     }
     if (queue.transport !== "serializer") {
-      serializerError(
-        `Preview queue ${queueId} is not owned by the CMS preview serializer`,
-      );
+      serializerError(`Preview queue ${queueId} is not owned by the CMS preview serializer`);
     }
     if (TERMINAL_STATUSES.has(queue.status)) {
       return {
@@ -202,9 +192,7 @@ async function claimCmsPreviewQueue({
       return { outcome: "busy", idempotent: false };
     }
     if (queue.status !== "pending") {
-      serializerError(
-        `Preview queue ${queueId} is already ${String(queue.status)}`,
-      );
+      serializerError(`Preview queue ${queueId} is already ${String(queue.status)}`);
     }
     transaction.update(queueRef, {
       status: "building",
@@ -233,11 +221,13 @@ async function setCmsPreviewContextRefreshing({ firestore, refreshing, ...input 
   assertFirestore(firestore);
   if (typeof refreshing !== "boolean") serializerError("The CMS preview progress input is invalid");
   const requested = claimInput(input);
-  return firestore.runTransaction(async transaction => {
+  return firestore.runTransaction(async (transaction) => {
     const ref = firestore.collection(QUEUE_COLLECTION).doc(input.queueId);
     const queue = (await transaction.get(ref)).data();
-    if (queue?.status !== "building" ||
-        !isDeepStrictEqual(claimWithoutTimestamp(projectClaim(queue.serializerClaim)), requested.claim)) {
+    if (
+      queue?.status !== "building" ||
+      !isDeepStrictEqual(claimWithoutTimestamp(projectClaim(queue.serializerClaim)), requested.claim)
+    ) {
       serializerError("The CMS preview progress does not own this queue");
     }
     if (queue.contextRefreshing !== refreshing) transaction.update(ref, { contextRefreshing: refreshing });
@@ -271,8 +261,10 @@ async function finishCmsPreviewQueue({
   const currentTime = Number(now());
   if (
     !validPreviewTarget(collection, pageId) ||
-    !Number.isSafeInteger(sourceVersion) || sourceVersion < 1 ||
-    !Number.isSafeInteger(expiresAtMs) || !/^\d{13}$/.test(String(expiresAtMs)) ||
+    !Number.isSafeInteger(sourceVersion) ||
+    sourceVersion < 1 ||
+    !Number.isSafeInteger(expiresAtMs) ||
+    !/^\d{13}$/.test(String(expiresAtMs)) ||
     !Number.isSafeInteger(currentTime) ||
     (status !== "ready" && status !== "failed") ||
     (failureReason !== undefined && (status !== "failed" || failureReason !== "preview_context_refreshing"))
@@ -286,16 +278,19 @@ async function finishCmsPreviewQueue({
   const previewOrigin = isDev ? "https://dev-preview.example.org" : "https://preview.njpbs.org";
   const previewUrl = status === "ready" ? `${previewOrigin}/${persistent ? "s" : "p"}/${queueId}/` : null;
   const queueRef = firestore.collection(QUEUE_COLLECTION).doc(queueId);
-  return firestore.runTransaction(async transaction => {
+  return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(queueRef);
     if (!snapshot.exists) serializerError(`Preview queue ${queueId} was not found`);
     const queue = snapshot.data();
     if (
-      queue.transport !== "serializer" || queue.rendererSha !== rendererSha ||
-      queue.pageId !== pageId || queue.sourceVersion !== sourceVersion ||
+      queue.transport !== "serializer" ||
+      queue.rendererSha !== rendererSha ||
+      queue.pageId !== pageId ||
+      queue.sourceVersion !== sourceVersion ||
       (queue.collection ?? "cmsPages") !== collection ||
       (queue.persistent === true) !== persistent ||
-      queue.snapshot?.id !== pageId || queue.snapshot?.version !== sourceVersion ||
+      queue.snapshot?.id !== pageId ||
+      queue.snapshot?.version !== sourceVersion ||
       timestampMillis(queue.expiresAt) !== expiresAtMs
     ) {
       serializerError("The CMS preview completion does not match its queue snapshot");
@@ -314,13 +309,19 @@ async function finishCmsPreviewQueue({
     if (TERMINAL_STATUSES.has(queue.status)) {
       // A lost transaction response can retry a ready request that settled as
       // timed out or expired. Keep that stored result even past a later deadline.
-      const normalizedReady = status === "ready" && queue.previewUrl === null && (
-        (queue.status === "failed" && queue.error === PREVIEW_BUILD_TIMEOUT_ERROR &&
+      const normalizedReady =
+        status === "ready" &&
+        queue.previewUrl === null &&
+        ((queue.status === "failed" &&
+          queue.error === PREVIEW_BUILD_TIMEOUT_ERROR &&
           requestedAt + PREVIEW_BUILD_TIMEOUT_MS <= currentTime) ||
-        (queue.status === "expired" && expiresAtMs <= currentTime)
-      );
-      if (!normalizedReady && (queue.status !== status || queue.previewUrl !== previewUrl ||
-          (status === "ready" && queue.gitCommitSha !== rendererSha))) {
+          (queue.status === "expired" && expiresAtMs <= currentTime));
+      if (
+        !normalizedReady &&
+        (queue.status !== status ||
+          queue.previewUrl !== previewUrl ||
+          (status === "ready" && queue.gitCommitSha !== rendererSha))
+      ) {
         serializerError("The CMS preview queue already has a different terminal result");
       }
       return { changed: false, status: queue.status, previewUrl: queue.previewUrl };
@@ -347,7 +348,7 @@ async function finishCmsPreviewQueue({
       startup: previewStartup(startup),
       previewUrl: finalUrl,
       error,
-      failureReason: terminalStatus === "failed" ? failureReason ?? null : null,
+      failureReason: terminalStatus === "failed" ? (failureReason ?? null) : null,
       ...(terminalStatus === "ready" ? { gitCommitSha: rendererSha } : {}),
     });
     return { changed: true, status: terminalStatus, previewUrl: finalUrl };
@@ -366,12 +367,7 @@ function pendingQueueId(change) {
   return change.doc.id;
 }
 
-async function startCmsPreviewSerializerListener({
-  firestore,
-  serializerId,
-  rendererSha,
-  processQueue,
-}) {
+async function startCmsPreviewSerializerListener({ firestore, serializerId, rendererSha, processQueue }) {
   if (
     !firestore ||
     typeof firestore.collection !== "function" ||
@@ -392,9 +388,7 @@ async function startCmsPreviewSerializerListener({
     !recoverySnapshot ||
     !Array.isArray(recoverySnapshot.docs) ||
     recoverySnapshot.docs.length > MAX_PENDING_LISTENER_ROWS ||
-    recoverySnapshot.docs.some(
-      (document) => !plainObject(document) || !QUEUE_ID.test(document.id ?? ""),
-    )
+    recoverySnapshot.docs.some((document) => !plainObject(document) || !QUEUE_ID.test(document.id ?? ""))
   ) {
     serializerError("The CMS preview recovery snapshot is invalid");
   }
@@ -475,17 +469,13 @@ async function startCmsPreviewSerializerListener({
     close(asError(error, "CMS preview listener failed"));
   };
 
-  let query = collection
-    .where("status", "==", "pending")
-    .where("transport", "==", "serializer");
+  let query = collection.where("status", "==", "pending").where("transport", "==", "serializer");
   if (rendererSha !== undefined) query = query.where("rendererSha", "==", rendererSha);
   if (/^preview-[a-z0-9][a-z0-9-]{0,31}$/.test(serializerId)) query = query.where("serializerId", "==", serializerId);
   query = query.limit(MAX_PENDING_LISTENER_ROWS);
   detach = query.onSnapshot(receive, fail);
   if (typeof detach !== "function") {
-    close(
-      new Error("The CMS preview listener did not return a detach function"),
-    );
+    close(new Error("The CMS preview listener did not return a detach function"));
   } else if (closing) {
     detach();
   }

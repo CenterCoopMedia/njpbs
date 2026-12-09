@@ -99,28 +99,54 @@ const ROLE_CAPABILITIES = Object.freeze({
 
 const ACCESS_TIERS = Object.freeze(["viewer", "contributor", "editor", "publisher", "admin", "owner"]);
 const VIEWER_CAPABILITIES = Object.freeze([
-  "guide.view", "content.view", "media.image.read", "media.audio.read", "media.video.read", "reports.view",
+  "guide.view",
+  "content.view",
+  "media.image.read",
+  "media.audio.read",
+  "media.video.read",
+  "reports.view",
 ]);
 const CONTRIBUTOR_CAPABILITIES = Object.freeze([
-  ...VIEWER_CAPABILITIES, "content.create", "content.edit.own", "media.upload", "media.manage", "media.video.manage",
+  ...VIEWER_CAPABILITIES,
+  "content.create",
+  "content.edit.own",
+  "media.upload",
+  "media.manage",
+  "media.video.manage",
 ]);
-const EDITOR_CAPABILITIES = Object.freeze([
-  ...CONTRIBUTOR_CAPABILITIES, "content.edit.any", "submissions.review",
-]);
+const EDITOR_CAPABILITIES = Object.freeze([...CONTRIBUTOR_CAPABILITIES, "content.edit.any", "submissions.review"]);
 const PUBLISHER_CAPABILITIES = Object.freeze([
-  ...EDITOR_CAPABILITIES, "content.publish", "content.unpublish", "content.delete", "datasets.approve",
+  ...EDITOR_CAPABILITIES,
+  "content.publish",
+  "content.unpublish",
+  "content.delete",
+  "datasets.approve",
 ]);
 const TIER_CAPABILITIES = Object.freeze({
   viewer: VIEWER_CAPABILITIES,
   contributor: CONTRIBUTOR_CAPABILITIES,
   editor: EDITOR_CAPABILITIES,
   publisher: PUBLISHER_CAPABILITIES,
-  admin: Object.freeze([...PUBLISHER_CAPABILITIES, "schedule.manage", "members.view", "settings.manage", "analytics.view",
-    "profiles.manage", "users.view", "users.manage", "audit.view"]),
+  admin: Object.freeze([
+    ...PUBLISHER_CAPABILITIES,
+    "schedule.manage",
+    "members.view",
+    "settings.manage",
+    "analytics.view",
+    "profiles.manage",
+    "users.view",
+    "users.manage",
+    "audit.view",
+  ]),
   owner: Object.freeze([...ALL_CAPABILITIES]),
 });
 const TIER_ROLES = Object.freeze({
-  viewer: "staff", contributor: "contributor", editor: "editor", publisher: "editor", admin: "admin", owner: "super_admin",
+  viewer: "staff",
+  contributor: "contributor",
+  editor: "editor",
+  publisher: "editor",
+  admin: "admin",
+  owner: "super_admin",
 });
 
 function isAccessTier(value) {
@@ -177,9 +203,7 @@ const SITE_WIDE_MEDIA_CAPABILITIES = new Set([
 ]);
 
 const SECTION_SCOPED_CAPABILITIES = new Set(
-  Object.keys(CAPABILITY_SCOPES).filter(
-    (capability) => CAPABILITY_SCOPES[capability] === "section",
-  ),
+  Object.keys(CAPABILITY_SCOPES).filter((capability) => CAPABILITY_SCOPES[capability] === "section"),
 );
 
 // Own-property guard: a persisted or migrated document could carry a role string
@@ -195,16 +219,22 @@ function capabilitiesForRole(role) {
 function withRegisteredMediaSections(principal, registeredSections) {
   return {
     ...principal,
-    grants: (principal?.grants ?? []).map((grant) => grant.sections === undefined
-      ? grant
-      : {
-          ...grant,
-          registeredMediaSections: Array.isArray(grant.sections)
-            ? grant.sections.filter((section) => typeof section === "string" &&
-              section.trim() !== "" && section.trim() === section &&
-              registeredSections.has(section))
-            : [],
-        }),
+    grants: (principal?.grants ?? []).map((grant) =>
+      grant.sections === undefined
+        ? grant
+        : {
+            ...grant,
+            registeredMediaSections: Array.isArray(grant.sections)
+              ? grant.sections.filter(
+                  (section) =>
+                    typeof section === "string" &&
+                    section.trim() !== "" &&
+                    section.trim() === section &&
+                    registeredSections.has(section),
+                )
+              : [],
+          },
+    ),
   };
 }
 
@@ -216,11 +246,19 @@ function withRegisteredMediaSections(principal, registeredSections) {
 function grantHoldsAtCapabilityLevel(grant, capability) {
   if (!capabilitiesForGrant(grant).includes(capability)) return false;
   if (grant.sections === undefined) return true;
-  if (!Array.isArray(grant.sections) || grant.sections.length === 0 ||
-      !grant.sections.every((section) => typeof section === "string" &&
-        section.trim() !== "" && section.trim() === section)) return false;
-  if (SITE_WIDE_MEDIA_CAPABILITIES.has(capability) &&
-      (!Array.isArray(grant.registeredMediaSections) || grant.registeredMediaSections.length === 0)) return false;
+  if (
+    !Array.isArray(grant.sections) ||
+    grant.sections.length === 0 ||
+    !grant.sections.every(
+      (section) => typeof section === "string" && section.trim() !== "" && section.trim() === section,
+    )
+  )
+    return false;
+  if (
+    SITE_WIDE_MEDIA_CAPABILITIES.has(capability) &&
+    (!Array.isArray(grant.registeredMediaSections) || grant.registeredMediaSections.length === 0)
+  )
+    return false;
   return SECTION_SCOPED_CAPABILITIES.has(capability) || SITE_WIDE_MEDIA_CAPABILITIES.has(capability);
 }
 
@@ -236,15 +274,21 @@ function recorded(allowed, capability) {
 // can() for a real access decision.
 function hasCapability(principal, capability) {
   const grants = principal?.grants ?? [];
-  return recorded(grants.some((grant) => grantHoldsAtCapabilityLevel(grant, capability)), capability);
+  return recorded(
+    grants.some((grant) => grantHoldsAtCapabilityLevel(grant, capability)),
+    capability,
+  );
 }
 
 // Tests explicit unscoped membership for boundaries such as public submissions.
 // Operationally site-wide media can also be conferred by a valid area grant.
 function hasGlobalCapability(principal, capability) {
-  return recorded((principal?.grants ?? []).some((grant) =>
-    grant?.sections === undefined &&
-    capabilitiesForGrant(grant).includes(capability)), capability);
+  return recorded(
+    (principal?.grants ?? []).some(
+      (grant) => grant?.sections === undefined && capabilitiesForGrant(grant).includes(capability),
+    ),
+    capability,
+  );
 }
 
 function grantAllows(principal, grant, capability, resource) {
@@ -261,9 +305,13 @@ function grantAllows(principal, grant, capability, resource) {
   if (grant.sections !== undefined) {
     // An explicitly unassigned draft grants its owner creation/editing only.
     // A real section always takes precedence; legacy unsectioned records have no marker.
-    if (resource?.unassignedDraft === true && resource.section === undefined &&
-        typeof principal.id === "string" && resource.ownerId === principal.id &&
-        ["content.create", "content.edit.any", "content.edit.own"].includes(capability)) {
+    if (
+      resource?.unassignedDraft === true &&
+      resource.section === undefined &&
+      typeof principal.id === "string" &&
+      resource.ownerId === principal.id &&
+      ["content.create", "content.edit.any", "content.edit.own"].includes(capability)
+    ) {
       return true;
     }
     // A scoped grant (malformed, empty, and global-capability cases are already
@@ -281,19 +329,17 @@ function grantAllows(principal, grant, capability, resource) {
 // or an out-of-scope (or unstated) section all return false.
 function can(principal, capability, resource) {
   const grants = principal?.grants ?? [];
-  return recorded(grants.some((grant) =>
-    grantAllows(principal, grant, capability, resource),
-  ), capability);
+  return recorded(
+    grants.some((grant) => grantAllows(principal, grant, capability, resource)),
+    capability,
+  );
 }
 
 // "May this principal edit this content record" -- satisfied by editing any
 // content or by owning it. Callers should use this rather than reasoning about
 // the two edit capabilities themselves.
 function canEditContent(principal, resource) {
-  return (
-    can(principal, "content.edit.any", resource) ||
-    can(principal, "content.edit.own", resource)
-  );
+  return can(principal, "content.edit.any", resource) || can(principal, "content.edit.own", resource);
 }
 
 // The core exports mirror the canonical module. The global-grant helper serves

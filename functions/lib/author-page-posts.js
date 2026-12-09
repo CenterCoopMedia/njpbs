@@ -25,48 +25,27 @@ class AuthorPagePostsError extends Error {
 }
 
 function boundedLimit(value) {
-  return Number.isSafeInteger(value)
-    ? Math.min(Math.max(value, 1), LIST_LIMIT_MAX)
-    : LIST_LIMIT_DEFAULT;
+  return Number.isSafeInteger(value) ? Math.min(Math.max(value, 1), LIST_LIMIT_MAX) : LIST_LIMIT_DEFAULT;
 }
 
 function authorPagePostSummary(document) {
   const stored = document.data();
   const metadata = stored.published?.metadata;
   const headline =
-    typeof metadata?.title === "string" && metadata.title.trim().length > 0
-      ? metadata.title.trim()
-      : null;
+    typeof metadata?.title === "string" && metadata.title.trim().length > 0 ? metadata.title.trim() : null;
   const publishDate = resolveDisplayDate(metadata);
   if (headline === null || publishDate === null) {
-    throw new AuthorPagePostsError(
-      500,
-      "A published author Post has an invalid picker summary",
-    );
+    throw new AuthorPagePostsError(500, "A published author Post has an invalid picker summary");
   }
-  return { id: document.id, headline, publishDate,
-    ...(metadata?.seo?.noindex === true ? { noindex: true } : {}) };
+  return { id: document.id, headline, publishDate, ...(metadata?.seo?.noindex === true ? { noindex: true } : {}) };
 }
 
-async function listAuthorPagePosts({
-  firestore,
-  authorId,
-  limit,
-  startAfter = null,
-}) {
+async function listAuthorPagePosts({ firestore, authorId, limit, startAfter = null }) {
   if (!isAuthorId(authorId)) {
-    throw new AuthorPagePostsError(
-      400,
-      "A valid authorId is required",
-      "invalid_author_id",
-    );
+    throw new AuthorPagePostsError(400, "A valid authorId is required", "invalid_author_id");
   }
   if (startAfter !== null && !isPostReference(startAfter)) {
-    throw new AuthorPagePostsError(
-      400,
-      "The author Post cursor is invalid",
-      "invalid_cursor",
-    );
+    throw new AuthorPagePostsError(400, "The author Post cursor is invalid", "invalid_cursor");
   }
 
   const bounded = boundedLimit(limit);

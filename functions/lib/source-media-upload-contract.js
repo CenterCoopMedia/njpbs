@@ -87,8 +87,17 @@ function normalizeMetadata(value, originalName, { partial = false } = {}) {
   if (value === undefined && !partial) value = {};
   rejectUnknown(
     value,
-    new Set(["name", "description", "credit", "license", "tags", "rightsStatus", "markers", "metadataUpdateRequested",
-      ...(partial ? ["steward"] : [])]),
+    new Set([
+      "name",
+      "description",
+      "credit",
+      "license",
+      "tags",
+      "rightsStatus",
+      "markers",
+      "metadataUpdateRequested",
+      ...(partial ? ["steward"] : []),
+    ]),
     "Metadata",
   );
   const output = {};
@@ -139,7 +148,18 @@ function normalizeVideoMimeType(value, originalName) {
 function parseStartUploadRequest(value) {
   rejectUnknown(
     value,
-    new Set(["sourceId", "requestId", "originalName", "mimeType", "sizeBytes", "lastModified", "metadata", "parentSource", "replacement", "collectionId"]),
+    new Set([
+      "sourceId",
+      "requestId",
+      "originalName",
+      "mimeType",
+      "sizeBytes",
+      "lastModified",
+      "metadata",
+      "parentSource",
+      "replacement",
+      "collectionId",
+    ]),
   );
   const originalName = boundedText(value.originalName, "File name", 500);
   const mimeType = normalizeVideoMimeType(value.mimeType, originalName);
@@ -151,18 +171,29 @@ function parseStartUploadRequest(value) {
   }
   const parentSource = parseSourceMediaParent(value.parentSource);
   const collectionId = value.collectionId;
-  if (collectionId !== undefined && (value.sourceId !== "video-library" ||
-      typeof collectionId !== "string" || !DOCUMENT_ID_PATTERN.test(collectionId))) {
+  if (
+    collectionId !== undefined &&
+    (value.sourceId !== "video-library" || typeof collectionId !== "string" || !DOCUMENT_ID_PATTERN.test(collectionId))
+  ) {
     throw new SourceMediaValidationError("Upload collection is invalid");
   }
   let replacement;
   if (value.replacement !== undefined) {
     rejectUnknown(value.replacement, new Set(["assetId", "expectedVersion", "confirmed"]), "Replacement");
-    if (value.sourceId !== "video-library" || value.replacement.confirmed !== true || parentSource || value.metadata !== undefined || collectionId !== undefined) {
+    if (
+      value.sourceId !== "video-library" ||
+      value.replacement.confirmed !== true ||
+      parentSource ||
+      value.metadata !== undefined ||
+      collectionId !== undefined
+    ) {
       throw new SourceMediaValidationError("Confirm video replacement without changing metadata or placements");
     }
-    replacement = { assetId: requiredId(value.replacement.assetId, "Asset id"),
-      expectedVersion: version(value.replacement.expectedVersion), confirmed: true };
+    replacement = {
+      assetId: requiredId(value.replacement.assetId, "Asset id"),
+      expectedVersion: version(value.replacement.expectedVersion),
+      confirmed: true,
+    };
   }
   if (parentSource && value.sourceId !== parentSource.sourceId) {
     throw new SourceMediaValidationError("Parent and new asset must belong to the shared video library");
@@ -199,7 +230,12 @@ function parseSignUploadPartsRequest(value) {
   const seen = new Set();
   const parts = value.parts.map((part) => {
     rejectUnknown(part, new Set(["partNumber", "sizeBytes", "checksumSha256"]), "Part");
-    if (!Number.isSafeInteger(part.partNumber) || part.partNumber < 1 || part.partNumber > MAX_PARTS || seen.has(part.partNumber)) {
+    if (
+      !Number.isSafeInteger(part.partNumber) ||
+      part.partNumber < 1 ||
+      part.partNumber > MAX_PARTS ||
+      seen.has(part.partNumber)
+    ) {
       throw new SourceMediaValidationError("Part number is invalid or duplicated");
     }
     seen.add(part.partNumber);
@@ -276,11 +312,17 @@ function parseMetadataBatchRequest(value) {
   const action = value?.action;
   const fields = new Set(["sourceId", "action"]);
   switch (action) {
-    case "start": fields.add("entries"); break;
-    case "advance": fields.add("assetId"); break;
+    case "start":
+      fields.add("entries");
+      break;
+    case "advance":
+      fields.add("assetId");
+      break;
     case "inspect":
-    case "cancel": break;
-    default: throw new SourceMediaValidationError("Batch action is invalid");
+    case "cancel":
+      break;
+    default:
+      throw new SourceMediaValidationError("Batch action is invalid");
   }
   if (action !== "inspect") fields.add("operationKey");
   rejectUnknown(value, fields);
@@ -297,7 +339,7 @@ function parseMetadataBatchRequest(value) {
     throw new SourceMediaValidationError("A batch must contain from 1 through 100 items");
   }
   const entries = value.entries.map(parseBatchMetadataItem);
-  if (new Set(entries.map(entry => entry.assetId)).size !== entries.length) {
+  if (new Set(entries.map((entry) => entry.assetId)).size !== entries.length) {
     throw new SourceMediaValidationError("A video is listed more than once");
   }
   return { ...request, entries };

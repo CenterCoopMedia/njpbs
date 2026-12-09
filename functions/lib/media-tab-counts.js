@@ -11,11 +11,7 @@
 const { aggregationCount } = require("./count-query");
 const { isAudioReadAdmitted } = require("./media-access");
 const { hasCapability } = require("./rbac");
-const {
-  MediaSourceAccessError,
-  authorizeMediaSource,
-  hasActiveArchiveCategory,
-} = require("./media-sources");
+const { MediaSourceAccessError, authorizeMediaSource, hasActiveArchiveCategory } = require("./media-sources");
 
 const MEDIA_CAPABILITIES = Object.freeze(["media.upload", "media.manage"]);
 const IMAGE_CAPABILITIES = Object.freeze(["media.image.read", ...MEDIA_CAPABILITIES]);
@@ -61,18 +57,21 @@ async function countVisibleImages(firestore, principal, audioCount) {
 
 // The same base query the video tab pages through, so the count matches what it can show.
 async function countSourceVideos(firestore, sourceId) {
-  return exactCount(await aggregationCount(firestore
-    .collection("mediaSourceAssets")
-    .where("sourceId", "==", sourceId)
-    .where("lifecycle", "==", "active")
-    .orderBy("updatedAtSort", "desc")));
+  return exactCount(
+    await aggregationCount(
+      firestore
+        .collection("mediaSourceAssets")
+        .where("sourceId", "==", sourceId)
+        .where("lifecycle", "==", "active")
+        .orderBy("updatedAtSort", "desc"),
+    ),
+  );
 }
 
 async function countFavorites(firestore, uid) {
-  return exactCount(await aggregationCount(firestore
-    .collection(FAVORITES_COLLECTION)
-    .doc(uid)
-    .collection(FAVORITES_ITEMS_COLLECTION)));
+  return exactCount(
+    await aggregationCount(firestore.collection(FAVORITES_COLLECTION).doc(uid).collection(FAVORITES_ITEMS_COLLECTION)),
+  );
 }
 
 async function browsableSources({ firestore, actor, registry, approvedActive, authorizeFn, failed }) {
@@ -123,8 +122,7 @@ async function computeMediaTabCounts({
   // Explicit null is an indexed list whose global count is still unknown. Do not turn
   // that state into a second unbounded aggregation; callers can display the tab label.
   const audioReadAdmitted = isAudioReadAdmitted(actor, approvedActive);
-  const imagesAllowed = mayOpenImages(principal) ||
-    (audioReadAdmitted && hasCapability(principal, "media.image.read"));
+  const imagesAllowed = mayOpenImages(principal) || (audioReadAdmitted && hasCapability(principal, "media.image.read"));
   const audioCapabilities = audioReadAdmitted ? AUDIO_CAPABILITIES : MEDIA_CAPABILITIES;
   let audio;
   if (imagesAllowed || audioReadAdmitted) {
@@ -135,9 +133,12 @@ async function computeMediaTabCounts({
   }
   if (imagesAllowed) {
     if (imagesCount !== null) {
-      tasks.push(["images", Number.isSafeInteger(imagesCount) && imagesCount >= 0
-        ? Promise.resolve(imagesCount)
-        : countVisibleImages(firestore, principal, audio)]);
+      tasks.push([
+        "images",
+        Number.isSafeInteger(imagesCount) && imagesCount >= 0
+          ? Promise.resolve(imagesCount)
+          : countVisibleImages(firestore, principal, audio),
+      ]);
     }
   }
   if (approvedActive === true && typeof actor?.uid === "string" && actor.uid.length > 0) {

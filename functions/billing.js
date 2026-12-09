@@ -5,10 +5,7 @@ const { defineString, defineFloat, defineSecret } = require("firebase-functions/
 const logger = require("firebase-functions/logger");
 const { getApps, initializeApp } = require("firebase-admin/app");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
-const {
-  assertBillingEnabled,
-  BILLING_DOC_PATH,
-} = require("./lib/billing-state");
+const { assertBillingEnabled, BILLING_DOC_PATH } = require("./lib/billing-state");
 
 const BUDGET_TOPIC = defineString("BILLING_BUDGET_TOPIC", {
   default: "billing-budget-alerts",
@@ -90,9 +87,8 @@ function parseBudgetNotification(message) {
 
 function evaluateBudget(payload, threshold = 1.0) {
   // Zero and negative budgets are spend-forbidden; any spend yields an unbounded ratio.
-  const ratio = payload.budgetAmount > 0
-    ? payload.costAmount / payload.budgetAmount
-    : (payload.costAmount > 0 ? Infinity : 0);
+  const ratio =
+    payload.budgetAmount > 0 ? payload.costAmount / payload.budgetAmount : payload.costAmount > 0 ? Infinity : 0;
   const shouldDisable = ratio >= threshold;
 
   return { shouldDisable, ratio, threshold };
@@ -109,9 +105,7 @@ function formatSpendAmount(amount, currencyCode) {
 
 function formatRatio(payload, ratio) {
   if (!Number.isFinite(ratio)) {
-    return payload.budgetAmount === 0
-      ? "unbounded (zero budget)"
-      : "unbounded (non-positive budget)";
+    return payload.budgetAmount === 0 ? "unbounded (zero budget)" : "unbounded (non-positive budget)";
   }
   return ratio.toFixed(3);
 }
@@ -153,12 +147,15 @@ async function applyBudgetNotification(db, payload, options = {}) {
     }
 
     const reason = buildDisableReason(payload, ratio);
-    await ref.set({
-      ...telemetry,
-      disabled: true,
-      reason,
-      updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
+    await ref.set(
+      {
+        ...telemetry,
+        disabled: true,
+        reason,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
 
     return {
       action: "disabled",
@@ -215,10 +212,7 @@ async function sendBillingAlert({ url, token, message, timeoutMs = ALERT_TIMEOUT
     // disable flag, so the log says so: the failure is delivery only, and
     // whoever reads it after a trip knows the kill switch itself still applied.
     const error = getErrorMessage(err);
-    logger.error(
-      "billing kill switch: alert delivery failed (best-effort; disable flag unaffected)",
-      { error },
-    );
+    logger.error("billing kill switch: alert delivery failed (best-effort; disable flag unaffected)", { error });
     return { sent: false, error };
   } finally {
     clearTimeout(timer);
@@ -258,11 +252,10 @@ const onBudgetNotification = onMessagePublished(
       const alert = await sendBillingAlert({
         url: ALERT_URL.value(),
         token: ALERT_TOKEN.value(),
-        message: (
+        message:
           `NJ PBS billing kill switch tripped: ${result.reason}. ` +
           "Application spending disabled (Firestore flag). " +
-          "Metered functions now refuse until re-armed."
-        ),
+          "Metered functions now refuse until re-armed.",
       });
       logger.info("billing kill switch alert", alert);
     }

@@ -82,7 +82,9 @@ function verifyIdTokenCached(token, checkRevoked) {
   if (cached) return Promise.resolve(cached);
   const pending = inflightVerifications.get(token);
   if (pending) return pending;
-  const request = admin.auth().verifyIdToken(token, true)
+  const request = admin
+    .auth()
+    .verifyIdToken(token, true)
     .then((decoded) => {
       rememberDecodedToken(token, decoded);
       return decoded;
@@ -112,8 +114,11 @@ async function verifyAuthToken(authHeader, { checkRevoked = true, cacheRevocatio
   } catch (err) {
     if (err instanceof AuthError) throw err;
     if (TOKEN_INVALID_CODES.has(err?.code)) {
-      throw new AuthError("Invalid or expired authentication token", SESSION_EXPIRED_CODE,
-        err.code === "auth/id-token-expired" ? "token_expired" : undefined);
+      throw new AuthError(
+        "Invalid or expired authentication token",
+        SESSION_EXPIRED_CODE,
+        err.code === "auth/id-token-expired" ? "token_expired" : undefined,
+      );
     }
     // Infrastructure or unknown failure: rethrow so the handler returns 500 rather
     // than telling a valid admin their token is bad.
@@ -131,10 +136,7 @@ async function verifyAuthToken(authHeader, { checkRevoked = true, cacheRevocatio
     email: decoded.email ?? null,
     emailVerified: decoded.email_verified === true,
     displayName: typeof decoded.name === "string" ? decoded.name : null,
-    provider:
-      typeof decoded.firebase?.sign_in_provider === "string"
-        ? decoded.firebase.sign_in_provider
-        : null,
+    provider: typeof decoded.firebase?.sign_in_provider === "string" ? decoded.firebase.sign_in_provider : null,
     // When the person last authenticated, as distinct from when this token was
     // minted. It is the key the sign-in audit row is written under (#205), so one
     // session cannot record a row per refresh.
@@ -155,10 +157,13 @@ async function verifyAppCheckToken(value) {
     if (error instanceof AuthError) throw error;
     // The SDK wraps JWKS transport failures as invalid-argument too. Preserve
     // those infrastructure errors; only known token failures are client errors.
-    const invalidToken = error?.code === "app-check/app-check-token-expired" ||
-      (error?.code === "app-check/invalid-argument" && (!error.cause ||
-        ["invalid-argument", "token-expired", "invalid-token", "no-matching-kid-error", "no-kid-error"]
-          .includes(error.cause.code)));
+    const invalidToken =
+      error?.code === "app-check/app-check-token-expired" ||
+      (error?.code === "app-check/invalid-argument" &&
+        (!error.cause ||
+          ["invalid-argument", "token-expired", "invalid-token", "no-matching-kid-error", "no-kid-error"].includes(
+            error.cause.code,
+          )));
     if (invalidToken) throw new AuthError("Invalid App Check token", "app_check_failed");
     throw error;
   }
@@ -208,20 +213,17 @@ async function principalStateFromProfile(req, user, firestore, profile, transact
     throw new AuthError("This session was revoked. Sign in again");
   }
   const tiersActive = await userDocUsesAccessTier(firestore, profile, transaction);
-  if (tiersActive &&
-      (user.emailVerified !== true || !isAccessTier(profile.accessTier) ||
-        (profile.active !== undefined && profile.active !== true))) {
+  if (
+    tiersActive &&
+    (user.emailVerified !== true ||
+      !isAccessTier(profile.accessTier) ||
+      (profile.active !== undefined && profile.active !== true))
+  ) {
     markCaller({ required: "active_staff" });
     throw new ForbiddenError("An active, verified staff access level is required");
   }
   return {
-    principal: await registeredPrincipalFromUserDoc(
-      firestore,
-      user.uid,
-      profile,
-      transaction,
-      tiersActive,
-    ),
+    principal: await registeredPrincipalFromUserDoc(firestore, user.uid, profile, transaction, tiersActive),
     tiersActive,
   };
 }
@@ -244,9 +246,7 @@ async function requirePrincipal(req, options = {}) {
     markCaller({ required: "preview_staff" });
     throw new ForbiddenError("An active, verified staff account is required");
   }
-  return includeAccountStatus
-    ? { ...actor, approvedActive: snapshot.exists && profile?.active !== false }
-    : actor;
+  return includeAccountStatus ? { ...actor, approvedActive: snapshot.exists && profile?.active !== false } : actor;
 }
 
 // Resolve the actor again inside the transaction that commits a protected
@@ -278,13 +278,7 @@ async function requireCurrentAdminInTransaction(req, user, { firestore = db, tra
   }
   const snapshot = await transaction.get(firestore.collection("users").doc(user.uid));
   const profile = snapshot.exists ? snapshot.data() : null;
-  const { principal, tiersActive } = await principalStateFromProfile(
-    req,
-    user,
-    firestore,
-    profile,
-    transaction,
-  );
+  const { principal, tiersActive } = await principalStateFromProfile(req, user, firestore, profile, transaction);
   const role = administrativeRoleFromUserDoc(profile, tiersActive);
   if (role !== "admin" && role !== "super_admin") {
     markCaller({ required: "admin" });

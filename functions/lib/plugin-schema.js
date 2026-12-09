@@ -7,7 +7,9 @@ const addFormats = require("ajv-formats").default;
 function remoteRef(value) {
   if (Array.isArray(value)) return value.some(remoteRef);
   if (!value || typeof value !== "object") return false;
-  return Object.entries(value).some(([key, item]) => key === "$ref" ? typeof item !== "string" || !item.startsWith("#") : remoteRef(item));
+  return Object.entries(value).some(([key, item]) =>
+    key === "$ref" ? typeof item !== "string" || !item.startsWith("#") : remoteRef(item),
+  );
 }
 
 // One Ajv per schema: a shared instance refuses two schemas with the same $id.

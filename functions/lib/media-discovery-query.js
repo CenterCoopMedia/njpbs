@@ -12,25 +12,39 @@ const {
 } = require("./media-library");
 const { hasMetadataBounds } = require("./media-browse-metadata");
 const {
-  MEDIA_DISCOVERY_SCHEMA, MEDIA_DISCOVERY_STATE, BROWSE_TERM, OVERFLOW_TERM, INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT,
-  discoveryTerm, isCurrentMediaDiscovery,
+  MEDIA_DISCOVERY_SCHEMA,
+  MEDIA_DISCOVERY_STATE,
+  BROWSE_TERM,
+  OVERFLOW_TERM,
+  INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT,
+  discoveryTerm,
+  isCurrentMediaDiscovery,
 } = require("./media-discovery");
 const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const {
-  CURSOR_COLLECTION, CURSOR_LIFETIME_MS, MediaDiscoveryError, discoveryDigest, readCursor, writeCursor,
+  CURSOR_COLLECTION,
+  CURSOR_LIFETIME_MS,
+  MediaDiscoveryError,
+  discoveryDigest,
+  readCursor,
+  writeCursor,
 } = require("./media-discovery-cursor");
 
 const MAX_DISCOVERY_CANDIDATES = 120;
 const MAX_DISCOVERY_PAGE_SIZE = 30;
 const OWNER_CHUNK_SIZE = 6;
 const SORT_KEYS = Object.freeze({
-  name: "nameKey", createdAt: "createdAtKey", updatedAt: "updatedAtKey", sizeBytes: "sizeBytesKey",
+  name: "nameKey",
+  createdAt: "createdAtKey",
+  updatedAt: "updatedAtKey",
+  sizeBytes: "sizeBytesKey",
 });
 
 function authorizedOwners(principal, kind, audioReadAdmitted = false) {
-  const capabilities = kind === "audio" && audioReadAdmitted === true
-    ? ["media.audio.read", "media.upload", "media.manage"]
-    : ["media.image.read", "media.upload", "media.manage"];
+  const capabilities =
+    kind === "audio" && audioReadAdmitted === true
+      ? ["media.audio.read", "media.upload", "media.manage"]
+      : ["media.image.read", "media.upload", "media.manage"];
   // Categories never authorize a media read. A held media capability uses one
   // bounded site-wide branch, including when the role grant names content areas.
   return capabilities.some((capability) => hasCapability(principal, capability)) ? null : [];
@@ -42,7 +56,8 @@ function authorizedOwners(principal, kind, audioReadAdmitted = false) {
 // every match. Use the longest such root; otherwise read every candidate through the browse term.
 function searchCandidateTerm(q, categoryLabels) {
   const labels = Object.values(categoryLabels).map((label) => label.toLocaleLowerCase("en-US"));
-  const root = mediaSearchTerms(q).map((term) => term.root)
+  const root = mediaSearchTerms(q)
+    .map((term) => term.root)
     .filter((candidate) => candidate.length >= 3 && !labels.some((label) => label.includes(candidate)))
     .sort((left, right) => right.length - left.length)[0];
   return root ? discoveryTerm(root.slice(0, 3)) : null;
@@ -54,21 +69,22 @@ function ownerChunkSize(kinds) {
   return kinds?.length === 2 ? 4 : OWNER_CHUNK_SIZE;
 }
 
-function discoveryQueries(
-  firestore,
-  { owners, kinds, term, sort, direction, after = null, limit, fields },
-) {
+function discoveryQueries(firestore, { owners, kinds, term, sort, direction, after = null, limit, fields }) {
   const chunks = owners === null ? [null] : [];
   if (owners !== null) {
     const chunkSize = ownerChunkSize(kinds);
     for (let i = 0; i < owners.length; i += chunkSize) chunks.push(owners.slice(i, i + chunkSize));
   }
   return chunks.map((chunk) => {
-    let query = firestore.collection("media_assets")
+    let query = firestore
+      .collection("media_assets")
       .where("mediaDiscovery.schema", "==", MEDIA_DISCOVERY_SCHEMA)
       .where("mediaDiscovery.eligible", "==", true)
-      .where("mediaDiscovery.terms", term === null ? "array-contains" : "array-contains-any",
-        term === null ? BROWSE_TERM : [term, OVERFLOW_TERM]);
+      .where(
+        "mediaDiscovery.terms",
+        term === null ? "array-contains" : "array-contains-any",
+        term === null ? BROWSE_TERM : [term, OVERFLOW_TERM],
+      );
     if (kinds?.length === 1) query = query.where("kind", "==", kinds[0]);
     else if (kinds?.length === 2) query = query.where("kind", "in", kinds);
     if (chunk) query = query.where("category", "in", chunk);
@@ -83,16 +99,15 @@ function discoveryQueries(
 
 function position(document, sort) {
   const index = document.get("mediaDiscovery");
-  return sort === "name"
-    ? [index.nameKey, document.id]
-    : [index[SORT_KEYS[sort]], index.nameKey, document.id];
+  return sort === "name" ? [index.nameKey, document.id] : [index[SORT_KEYS[sort]], index.nameKey, document.id];
 }
 
 function comparePositions(left, right, direction) {
   for (let i = 0; i < left.length; i++) {
-    const comparison = typeof left[i] === "number"
-      ? Math.sign(left[i] - right[i])
-      : Buffer.compare(Buffer.from(left[i]), Buffer.from(right[i]));
+    const comparison =
+      typeof left[i] === "number"
+        ? Math.sign(left[i] - right[i])
+        : Buffer.compare(Buffer.from(left[i]), Buffer.from(right[i]));
     if (comparison) return direction === "asc" ? comparison : -comparison;
   }
   return 0;
@@ -100,8 +115,10 @@ function comparePositions(left, right, direction) {
 
 function matchesFilters(summary, query) {
   if (!(query.kinds.length ? query.kinds : DEFAULT_MEDIA_KINDS).includes(summary.kind)) return false;
-  return matchesLibraryMetadata(summary, query) &&
-    (!query.categories.length || summary.categories.some((id) => query.categories.includes(id)));
+  return (
+    matchesLibraryMetadata(summary, query) &&
+    (!query.categories.length || summary.categories.some((id) => query.categories.includes(id)))
+  );
 }
 
 function searchScore(summary, query, labels) {
@@ -114,11 +131,23 @@ function matches(summary, query, labels) {
 
 function emptyLibrary(query, records, nextCursor, matched) {
   return {
-    records, paging: "cursor", nextCursor,
+    records,
+    paging: "cursor",
+    nextCursor,
     total: nextCursor === null ? matched : null,
-    allCount: !query.q && !query.categories.length && !query.kinds.length && !query.metadataUpdateRequested &&
-      !hasMetadataBounds(query) && nextCursor === null ? matched : null,
-    page: query.page, pageCount: null, categoryCounts: null, kindCounts: null,
+    allCount:
+      !query.q &&
+      !query.categories.length &&
+      !query.kinds.length &&
+      !query.metadataUpdateRequested &&
+      !hasMetadataBounds(query) &&
+      nextCursor === null
+        ? matched
+        : null,
+    page: query.page,
+    pageCount: null,
+    categoryCounts: null,
+    kindCounts: null,
   };
 }
 
@@ -146,31 +175,45 @@ function scoredCandidates(snapshots, query, categoryLabels, usable) {
 // sort keeps its own order. An exact asset id always comes first. The continuation keeps the
 // ranked ids, so a later page reads only its own records; the binding and the revision check
 // return the caller to the first page when the library or access changes.
-async function rankedMatches(firestore, {
-  user, query, categoryLabels, summaryFields, owners, indexedKinds, term, audioReadAdmitted,
-}) {
+async function rankedMatches(
+  firestore,
+  { user, query, categoryLabels, summaryFields, owners, indexedKinds, term, audioReadAdmitted },
+) {
   const [exactSnapshot, ...snapshots] = await Promise.all([
     isMediaAssetId(query.q)
-      ? firestore.getAll(firestore.collection("media_assets").doc(query.q), { fieldMask: summaryFields }).then(([doc]) => doc)
+      ? firestore
+          .getAll(firestore.collection("media_assets").doc(query.q), { fieldMask: summaryFields })
+          .then(([doc]) => doc)
       : null,
     ...discoveryQueries(firestore, {
-      owners, kinds: indexedKinds, term, sort: query.sort, direction: query.direction,
-      limit: INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT, fields: summaryFields,
+      owners,
+      kinds: indexedKinds,
+      term,
+      sort: query.sort,
+      direction: query.direction,
+      limit: INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT,
+      fields: summaryFields,
     }).map((candidateQuery) => candidateQuery.get()),
   ]);
   const usable = (summary) => summary && mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted);
   const ranked = scoredCandidates(snapshots, query, categoryLabels, usable);
   const exact = exactSnapshot?.exists ? mediaAssetSummary(exactSnapshot.id, exactSnapshot.data()) : null;
-  if (usable(exact) && matches(exact, query, categoryLabels) && !ranked.some(({ summary }) => summary.id === exact.id)) {
+  if (
+    usable(exact) &&
+    matches(exact, query, categoryLabels) &&
+    !ranked.some(({ summary }) => summary.id === exact.id)
+  ) {
     ranked.push({ summary: exact, score: 0, position: null });
   }
   const byRelevance = query.sort === "updatedAt" && query.direction === "desc";
-  return ranked.sort((left, right) => {
-    const leftExact = left.summary.id === query.q;
-    if (leftExact !== (right.summary.id === query.q)) return leftExact ? -1 : 1;
-    if (byRelevance && left.score !== right.score) return right.score - left.score;
-    return comparePositions(left.position, right.position, query.direction);
-  }).map(({ summary }) => summary);
+  return ranked
+    .sort((left, right) => {
+      const leftExact = left.summary.id === query.q;
+      if (leftExact !== (right.summary.id === query.q)) return leftExact ? -1 : 1;
+      if (byRelevance && left.score !== right.score) return right.score - left.score;
+      return comparePositions(left.position, right.position, query.direction);
+    })
+    .map(({ summary }) => summary);
 }
 
 const LIBRARY_CHANGED = "The media library changed. Return to the first page.";
@@ -182,9 +225,13 @@ async function continuationPage(firestore, cursor, pageSize, summaryFields) {
   }
   const pageIds = ids.slice(offset, offset + pageSize);
   const documents = pageIds.length
-    ? await firestore.getAll(...pageIds.map((id) => firestore.collection("media_assets").doc(id)), { fieldMask: summaryFields })
+    ? await firestore.getAll(...pageIds.map((id) => firestore.collection("media_assets").doc(id)), {
+        fieldMask: summaryFields,
+      })
     : [];
-  const records = documents.map((document) => (document.exists ? mediaAssetSummary(document.id, document.data()) : null));
+  const records = documents.map((document) =>
+    document.exists ? mediaAssetSummary(document.id, document.data()) : null,
+  );
   if (records.some((record) => !record)) throw new MediaDiscoveryError(409, LIBRARY_CHANGED);
   return { ids, offset, records };
 }
@@ -203,16 +250,32 @@ async function readRankedMedia(firestore, context) {
     throw new MediaDiscoveryError(409, LIBRARY_CHANGED);
   }
   const end = page.offset + pageSize;
-  const nextCursor = page.ids.length > end && includeContinuation
-    ? await writeCursor(firestore, binding, { offset: end, ids: page.ids }, page.ids.length) : null;
+  const nextCursor =
+    page.ids.length > end && includeContinuation
+      ? await writeCursor(firestore, binding, { offset: end, ids: page.ids }, page.ids.length)
+      : null;
   return {
-    records: page.records, paging: "cursor", nextCursor,
+    records: page.records,
+    paging: "cursor",
+    nextCursor,
     // Every ranked id is known on the first page, so each page reports the final total.
-    total: page.ids.length, allCount: null, page: query.page, pageCount: null, categoryCounts: null, kindCounts: null,
+    total: page.ids.length,
+    allCount: null,
+    page: query.page,
+    pageCount: null,
+    categoryCounts: null,
+    kindCounts: null,
   };
 }
 
-async function readIndexedMedia(firestore, user, query, categoryLabels, summaryFields, { includeContinuation = true } = {}) {
+async function readIndexedMedia(
+  firestore,
+  user,
+  query,
+  categoryLabels,
+  summaryFields,
+  { includeContinuation = true } = {},
+) {
   if (user.approvedActive !== true) throw new MediaDiscoveryError(403, "You do not have permission to list media.");
   const stateRef = firestore.doc(MEDIA_DISCOVERY_STATE);
   const state = (await stateRef.get()).data();
@@ -223,9 +286,15 @@ async function readIndexedMedia(firestore, user, query, categoryLabels, summaryF
   const audioReadAdmitted = isAudioReadAdmitted(user);
   const owners = authorizedOwners(user.principal, requestedKind, audioReadAdmitted);
   const term = searchCandidateTerm(query.q, categoryLabels);
-  const binding = discoveryDigest({ uid: user.uid, principal: user.principal, owners, labels: categoryLabels,
-    schema: MEDIA_DISCOVERY_SCHEMA, revision: state.revision ?? 0,
-    query: { ...query, page: 1, cursor: undefined } });
+  const binding = discoveryDigest({
+    uid: user.uid,
+    principal: user.principal,
+    owners,
+    labels: categoryLabels,
+    schema: MEDIA_DISCOVERY_SCHEMA,
+    revision: state.revision ?? 0,
+    query: { ...query, page: 1, cursor: undefined },
+  });
   const cursor = query.cursor ? await readCursor(firestore, query.cursor, binding) : null;
   const records = [];
   let matched = cursor?.matched ?? 0;
@@ -235,21 +304,42 @@ async function readIndexedMedia(firestore, user, query, categoryLabels, summaryF
   const indexedKinds = requestedKinds.length <= 2 ? requestedKinds : undefined;
   if (query.q) {
     return readRankedMedia(firestore, {
-      user, query, categoryLabels, summaryFields, owners, indexedKinds, term, cursor, binding, pageSize,
-      audioReadAdmitted, stateRef, revision: state.revision, includeContinuation,
+      user,
+      query,
+      categoryLabels,
+      summaryFields,
+      owners,
+      indexedKinds,
+      term,
+      cursor,
+      binding,
+      pageSize,
+      audioReadAdmitted,
+      stateRef,
+      revision: state.revision,
+      includeContinuation,
     });
   }
   const branches = owners === null ? 1 : Math.ceil(owners.length / ownerChunkSize(indexedKinds));
   // Plain browse already constrains kind and authorized primary owners in Firestore.
   // Descriptive filters and merging owner branches need a larger bounded slice.
-  const candidateBudget = query.categories.length || query.metadataUpdateRequested || hasMetadataBounds(query) || branches > 1
-    ? MAX_DISCOVERY_CANDIDATES : pageSize;
-  const branchLimit = Math.max(1,
-    Math.floor(candidateBudget / Math.max(branches, 1)));
-  const snapshots = await Promise.all(discoveryQueries(firestore, {
-    owners, kinds: indexedKinds, term: null, sort: query.sort, direction: query.direction, after,
-    limit: branchLimit + Number(includeContinuation), fields: summaryFields,
-  }).map((candidateQuery) => candidateQuery.get()));
+  const candidateBudget =
+    query.categories.length || query.metadataUpdateRequested || hasMetadataBounds(query) || branches > 1
+      ? MAX_DISCOVERY_CANDIDATES
+      : pageSize;
+  const branchLimit = Math.max(1, Math.floor(candidateBudget / Math.max(branches, 1)));
+  const snapshots = await Promise.all(
+    discoveryQueries(firestore, {
+      owners,
+      kinds: indexedKinds,
+      term: null,
+      sort: query.sort,
+      direction: query.direction,
+      after,
+      limit: branchLimit + Number(includeContinuation),
+      fields: summaryFields,
+    }).map((candidateQuery) => candidateQuery.get()),
+  );
   const offsets = snapshots.map(() => 0);
   let hasMore = false;
   while (records.length < pageSize) {
@@ -262,8 +352,15 @@ async function readIndexedMedia(firestore, user, query, categoryLabels, summaryF
     let selected = -1;
     for (let i = 0; i < snapshots.length; i++) {
       if (offsets[i] >= snapshots[i].size) continue;
-      if (selected < 0 || comparePositions(position(snapshots[i].docs[offsets[i]], query.sort),
-        position(snapshots[selected].docs[offsets[selected]], query.sort), query.direction) < 0) selected = i;
+      if (
+        selected < 0 ||
+        comparePositions(
+          position(snapshots[i].docs[offsets[i]], query.sort),
+          position(snapshots[selected].docs[offsets[selected]], query.sort),
+          query.direction,
+        ) < 0
+      )
+        selected = i;
     }
     if (selected < 0) break;
     const document = snapshots[selected].docs[offsets[selected]++];
@@ -273,9 +370,7 @@ async function readIndexedMedia(firestore, user, query, categoryLabels, summaryF
     if (!summary || !isCurrentMediaDiscovery(document.id, data)) {
       throw new MediaDiscoveryError(503, "Media search index needs repair.");
     }
-    if (!mayUseMedia(
-      user.principal, summary.category, summary.kind, audioReadAdmitted,
-    )) continue;
+    if (!mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted)) continue;
     if (!matchesFilters(summary, query)) continue;
     records.push(summary);
     matched++;
@@ -298,8 +393,9 @@ async function probeDiscoveryIndexes(firestore) {
       for (const direction of ["asc", "desc"]) {
         for (const term of [null, discoveryTerm("xyz")]) {
           for (const kinds of [undefined, ["audio"], DEFAULT_MEDIA_KINDS]) {
-            queries.push(discoveryQueries(firestore, { owners, kinds, sort, direction, term, limit: 1,
-              fields: ["name"] })[0]);
+            queries.push(
+              discoveryQueries(firestore, { owners, kinds, sort, direction, term, limit: 1, fields: ["name"] })[0],
+            );
           }
         }
       }
@@ -313,8 +409,16 @@ async function probeDiscoveryIndexes(firestore) {
 }
 
 module.exports = {
-  MediaDiscoveryError, MAX_DISCOVERY_CANDIDATES, MAX_DISCOVERY_PAGE_SIZE,
-  CURSOR_COLLECTION, CURSOR_LIFETIME_MS, SORT_KEYS,
-  authorizedOwners, searchCandidateTerm, discoveryQueries, comparePositions,
-  readIndexedMedia, probeDiscoveryIndexes,
+  MediaDiscoveryError,
+  MAX_DISCOVERY_CANDIDATES,
+  MAX_DISCOVERY_PAGE_SIZE,
+  CURSOR_COLLECTION,
+  CURSOR_LIFETIME_MS,
+  SORT_KEYS,
+  authorizedOwners,
+  searchCandidateTerm,
+  discoveryQueries,
+  comparePositions,
+  readIndexedMedia,
+  probeDiscoveryIndexes,
 };

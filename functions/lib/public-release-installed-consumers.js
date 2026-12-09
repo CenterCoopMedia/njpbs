@@ -31,23 +31,40 @@ const SOURCE_MODULES = Object.freeze({
 });
 const INSTALLED_CONSUMER_FILES = Object.freeze(Object.keys(SOURCE_MODULES));
 const FLAGS = Object.freeze(["PUBLIC_RELEASE_READERS_ENABLED"]);
-function refuse() { throw new p.PublicReleaseProtocolError(); }
-function installedConsumerSourceFiles(read = file => readFileSync(resolve(__dirname, "..", file))) {
+function refuse() {
+  throw new p.PublicReleaseProtocolError();
+}
+function installedConsumerSourceFiles(read = (file) => readFileSync(resolve(__dirname, "..", file))) {
   let total = 0;
-  return INSTALLED_CONSUMER_FILES.map(path => {
+  return INSTALLED_CONSUMER_FILES.map((path) => {
     const bytes = read(path);
-    if (!(bytes instanceof Uint8Array) || bytes.length < 1 || bytes.length > 2 * 1024 * 1024 ||
-        (total += bytes.length) > 8 * 1024 * 1024) refuse();
+    if (
+      !(bytes instanceof Uint8Array) ||
+      bytes.length < 1 ||
+      bytes.length > 2 * 1024 * 1024 ||
+      (total += bytes.length) > 8 * 1024 * 1024
+    )
+      refuse();
     return { path, sha256: createHash("sha256").update(bytes).digest("hex") };
   });
 }
 function installedPublicReleaseConsumers({ nonce, environment = process.env, read } = {}) {
-  if (!/^[a-f0-9]{64}$/.test(nonce ?? "") || environment.PUBLIC_RELEASE_READERS_ENABLED !== "true" ||
-      !/^[a-z][a-z0-9-]{0,62}$/.test(environment.K_REVISION ?? "")) refuse();
+  if (
+    !/^[a-f0-9]{64}$/.test(nonce ?? "") ||
+    environment.PUBLIC_RELEASE_READERS_ENABLED !== "true" ||
+    !/^[a-z][a-z0-9-]{0,62}$/.test(environment.K_REVISION ?? "")
+  )
+    refuse();
   const files = installedConsumerSourceFiles(read);
-  return p.freeze({ schemaVersion: 2, kind: "public-release-installed-consumers", nonce,
-    revision: environment.K_REVISION, files, sourceDigest: p.publicReleaseDigest(files),
+  return p.freeze({
+    schemaVersion: 2,
+    kind: "public-release-installed-consumers",
+    nonce,
+    revision: environment.K_REVISION,
+    files,
+    sourceDigest: p.publicReleaseDigest(files),
     // config-input: PUBLIC_RELEASE_READERS_ENABLED
-    flags: Object.fromEntries(FLAGS.map(name => [name, environment[name] === "true"])) });
+    flags: Object.fromEntries(FLAGS.map((name) => [name, environment[name] === "true"])),
+  });
 }
 module.exports = { INSTALLED_CONSUMER_FILES, FLAGS, installedConsumerSourceFiles, installedPublicReleaseConsumers };

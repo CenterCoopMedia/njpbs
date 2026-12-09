@@ -50,9 +50,7 @@ const MAX_DOCUMENT_BYTES = 1048576;
 // words in a single page, so the capacity given up is not capacity an editor can
 // reach.
 const SIZE_RESERVE_RATIO = 0.05;
-const DOCUMENT_SIZE_BUDGET_BYTES = Math.floor(
-  MAX_DOCUMENT_BYTES * (1 - SIZE_RESERVE_RATIO),
-);
+const DOCUMENT_SIZE_BUDGET_BYTES = Math.floor(MAX_DOCUMENT_BYTES * (1 - SIZE_RESERVE_RATIO));
 
 // Firestore's per-document overhead, charged once on top of the field data: 32
 // bytes for the entity plus 16 for the document name. Measured against the
@@ -90,9 +88,7 @@ function stringValueBytes(value) {
 }
 
 function isPlainObject(value) {
-  return (
-    value !== null && typeof value === "object" && !Array.isArray(value)
-  );
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
@@ -171,11 +167,7 @@ function firestoreDocumentBytes(document, documentPath = "") {
  * @param {string} documentPath
  * @param {{publishing?: boolean}} [context]
  */
-function documentSizeError(
-  document,
-  documentPath,
-  { publishing = false, label = "document" } = {},
-) {
+function documentSizeError(document, documentPath, { publishing = false, label = "document" } = {}) {
   const bytes = firestoreDocumentBytes(document, documentPath);
   if (bytes <= DOCUMENT_SIZE_BUDGET_BYTES) return null;
   const over = bytes - DOCUMENT_SIZE_BUDGET_BYTES;

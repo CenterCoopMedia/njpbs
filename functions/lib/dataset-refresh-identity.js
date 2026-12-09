@@ -9,8 +9,9 @@ function editorialSnapshotDigest(snapshot) {
 }
 /** Dependency work changes the frozen projection, never a saved editorial draft. */
 function assertSameSourceRefresh(before, after) {
-  if (!before?.published || !after?.published) throw new DatasetError("The published dataset owner is unavailable.", 409);
-  const withoutDependency = value => {
+  if (!before?.published || !after?.published)
+    throw new DatasetError("The published dataset owner is unavailable.", 409);
+  const withoutDependency = (value) => {
     const snapshot = { ...value.published };
     delete snapshot.datasetFigures;
     const working = { ...value };

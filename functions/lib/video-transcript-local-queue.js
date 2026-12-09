@@ -9,7 +9,7 @@ const queueRef = (firestore) => firestore.collection("mediaSourceTranscriptLimit
 async function readLocalQueue(tx, firestore) {
   const queue = (await tx.get(queueRef(firestore))).data();
   if (queue?.initialized === true) {
-    if (!Array.isArray(queue.activeIds) || queue.activeIds.some(id => typeof id !== "string")) {
+    if (!Array.isArray(queue.activeIds) || queue.activeIds.some((id) => typeof id !== "string")) {
       throw new SourceMediaValidationError("The local transcript queue needs an administrator's check", 503);
     }
     return queue.activeIds;
@@ -23,12 +23,19 @@ async function readLocalQueue(tx, firestore) {
     // jobs, including local jobs already routed to Amazon during rollout.
     tx.get(jobs.where("active", "==", true).where("provider", "==", "amazon-transcribe").limit(20)),
   ]);
-  return [...new Set([...local.docs.map(doc => doc.id),
-    ...oldAmazon.docs.filter(doc => doc.data().fallbackAt || doc.data().localQueueSlot).map(doc => doc.id)])];
+  return [
+    ...new Set([
+      ...local.docs.map((doc) => doc.id),
+      ...oldAmazon.docs.filter((doc) => doc.data().fallbackAt || doc.data().localQueueSlot).map((doc) => doc.id),
+    ]),
+  ];
 }
 function reserveLocalQueue(tx, firestore, activeIds, id) {
   if (activeIds.length >= LOCAL_OUTSTANDING_LIMIT) {
-    throw new SourceMediaValidationError("The station has 500 queued or running local transcripts. Wait for a transcript to finish, then try again", 429);
+    throw new SourceMediaValidationError(
+      "The station has 500 queued or running local transcripts. Wait for a transcript to finish, then try again",
+      429,
+    );
   }
   tx.set(queueRef(firestore), { initialized: true, activeIds: [...activeIds, id] });
 }
@@ -44,13 +51,41 @@ async function requeueLocalFallback(tx, firestore, ref, job, now) {
     if (activeIds.length >= LOCAL_OUTSTANDING_LIMIT) return false;
     reserveLocalQueue(tx, firestore, activeIds, job.id);
   }
-  tx.update(ref, processingChanges(job, { provider: "local", phase: "pending", active: true,
-    localQueueSlot: true, processingStage: "queued", paidFallbackState: null, fallbackTranscriptId: null,
-    // A failed local attempt goes behind fresh work. Keep the original request
-    // time for staff status; createdAt orders the next queued attempt.
-    ...(job.startedAt ? { requestedAt: job.requestedAt ?? job.createdAt, createdAt: new Date(now).toISOString() } : {}),
-    localLeaseToken: null, localLeaseUntil: 0, localStage: null, localProcessedSeconds: null,
-    leaseOwner: null, leaseUntil: 0, errorCode: null, fallbackReason: null }, now));
+  tx.update(
+    ref,
+    processingChanges(
+      job,
+      {
+        provider: "local",
+        phase: "pending",
+        active: true,
+        localQueueSlot: true,
+        processingStage: "queued",
+        paidFallbackState: null,
+        fallbackTranscriptId: null,
+        // A failed local attempt goes behind fresh work. Keep the original request
+        // time for staff status; createdAt orders the next queued attempt.
+        ...(job.startedAt
+          ? { requestedAt: job.requestedAt ?? job.createdAt, createdAt: new Date(now).toISOString() }
+          : {}),
+        localLeaseToken: null,
+        localLeaseUntil: 0,
+        localStage: null,
+        localProcessedSeconds: null,
+        leaseOwner: null,
+        leaseUntil: 0,
+        errorCode: null,
+        fallbackReason: null,
+      },
+      now,
+    ),
+  );
   return true;
 }
-module.exports = { LOCAL_OUTSTANDING_LIMIT, readLocalQueue, reserveLocalQueue, releaseLocalQueue, requeueLocalFallback };
+module.exports = {
+  LOCAL_OUTSTANDING_LIMIT,
+  readLocalQueue,
+  reserveLocalQueue,
+  releaseLocalQueue,
+  requeueLocalFallback,
+};

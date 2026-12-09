@@ -22,10 +22,7 @@
 // profile is actually published, because a withdrawn profile has no page to link
 // to.
 
-const {
-  AUTHOR_PROFILE_COLLECTIONS,
-  isAuthorId,
-} = require("./author-profile-contract");
+const { AUTHOR_PROFILE_COLLECTIONS, isAuthorId } = require("./author-profile-contract");
 const {
   freezeStoryCredits,
   registeredCreditsError,
@@ -35,15 +32,25 @@ const {
 const { freezeLiveBlogData, prepareLiveBlogDraft, parseLiveBlogDraft, LiveBlogDraftError } = require("./live-blog");
 
 /** Live-blog bylines use the same per-entry active-author rule as a Post byline. */
-async function prepareLiveBlogDraftInTransaction({ firestore, tx, value, previous, published, mintId,
-  readIdentities = readAuthorIdentities }) {
+async function prepareLiveBlogDraftInTransaction({
+  firestore,
+  tx,
+  value,
+  previous,
+  published,
+  mintId,
+  readIdentities = readAuthorIdentities,
+}) {
   const draft = prepareLiveBlogDraft(value, { previous, published, mintId });
   const added = new Set();
-  const creditEntries = blog => (blog?.updates ?? []).flatMap(entry => [
-    { id: entry.id, credits: entry.credits },
-    ...(entry.followUps ?? []).map(item => ({ id: `${entry.id}/${item.id}`, credits: item.credits })),
-  ]);
-  const previousAuthors = new Map(creditEntries(previous).map(entry => [entry.id, new Set(registeredAuthorIds(entry.credits))]));
+  const creditEntries = (blog) =>
+    (blog?.updates ?? []).flatMap((entry) => [
+      { id: entry.id, credits: entry.credits },
+      ...(entry.followUps ?? []).map((item) => ({ id: `${entry.id}/${item.id}`, credits: item.credits })),
+    ]);
+  const previousAuthors = new Map(
+    creditEntries(previous).map((entry) => [entry.id, new Set(registeredAuthorIds(entry.credits))]),
+  );
   for (const entry of creditEntries(draft)) {
     for (const id of registeredAuthorIds(entry.credits)) if (!previousAuthors.get(entry.id)?.has(id)) added.add(id);
   }
@@ -59,10 +66,19 @@ async function prepareLiveBlogDraftInTransaction({ firestore, tx, value, previou
 async function freezeLiveBlogForPublish({ firestore, tx = null, document, at, preview = false }) {
   if (document.liveBlog === undefined) return undefined;
   const draft = parseLiveBlogDraft(document.liveBlog);
-  const identities = await readAuthorIdentities({ firestore, tx,
-    authorIds: draft.updates.flatMap(entry => [entry, ...(entry.followUps ?? [])].flatMap(item => registeredAuthorIds(item.credits))) });
-  return freezeLiveBlogData(draft, { previous: document.published?.metadata?.liveBlog, at, preview,
-    freezeCredits: credits => freezeStoryCredits(credits, id => identities.get(id) ?? null) });
+  const identities = await readAuthorIdentities({
+    firestore,
+    tx,
+    authorIds: draft.updates.flatMap((entry) =>
+      [entry, ...(entry.followUps ?? [])].flatMap((item) => registeredAuthorIds(item.credits)),
+    ),
+  });
+  return freezeLiveBlogData(draft, {
+    previous: document.published?.metadata?.liveBlog,
+    at,
+    preview,
+    freezeCredits: (credits) => freezeStoryCredits(credits, (id) => identities.get(id) ?? null),
+  });
 }
 
 /**
@@ -79,21 +95,11 @@ async function readAuthorIdentities({ firestore, tx = null, authorIds }) {
   // transaction that keeps every read in a single round trip, which is both faster
   // and the shape the Firestore transaction API is specified for.
   const readAll = (refsToRead) =>
-    refsToRead.length === 0
-      ? Promise.resolve([])
-      : tx
-        ? tx.getAll(...refsToRead)
-        : firestore.getAll(...refsToRead);
-  const profilesCollection = firestore.collection(
-    AUTHOR_PROFILE_COLLECTIONS.workingProfiles,
-  );
-  const staffCollection = firestore.collection(
-    AUTHOR_PROFILE_COLLECTIONS.staffRecords,
-  );
+    refsToRead.length === 0 ? Promise.resolve([]) : tx ? tx.getAll(...refsToRead) : firestore.getAll(...refsToRead);
+  const profilesCollection = firestore.collection(AUTHOR_PROFILE_COLLECTIONS.workingProfiles);
+  const staffCollection = firestore.collection(AUTHOR_PROFILE_COLLECTIONS.staffRecords);
 
-  const profileSnapshots = await readAll(
-    wanted.map((authorId) => profilesCollection.doc(authorId)),
-  );
+  const profileSnapshots = await readAll(wanted.map((authorId) => profilesCollection.doc(authorId)));
   const found = [];
   for (let index = 0; index < wanted.length; index += 1) {
     const snapshot = profileSnapshots[index];
@@ -105,15 +111,9 @@ async function readAuthorIdentities({ firestore, tx = null, authorIds }) {
   // Only linked profiles need an account-status hop. Manager-created profiles
   // intentionally have no uid until an approved CMS user is linked later.
   const linkedUids = [
-    ...new Set(
-      found
-        .map(({ profile }) => profile.uid)
-        .filter((uid) => typeof uid === "string" && uid.length > 0),
-    ),
+    ...new Set(found.map(({ profile }) => profile.uid).filter((uid) => typeof uid === "string" && uid.length > 0)),
   ];
-  const staffSnapshots = await readAll(
-    linkedUids.map((uid) => staffCollection.doc(uid)),
-  );
+  const staffSnapshots = await readAll(linkedUids.map((uid) => staffCollection.doc(uid)));
   const staffByUid = new Map();
   linkedUids.forEach((uid, index) => {
     const snapshot = staffSnapshots[index];
@@ -122,20 +122,17 @@ async function readAuthorIdentities({ firestore, tx = null, authorIds }) {
 
   found.forEach(({ authorId, profile }) => {
     const linked = typeof profile.uid === "string" && profile.uid.length > 0;
-    const staff = linked ? staffByUid.get(profile.uid) ?? null : null;
+    const staff = linked ? (staffByUid.get(profile.uid) ?? null) : null;
     const lifecycle = profile.lifecycle === "archived" ? "archived" : "active";
     identities.set(authorId, {
       authorId,
-      displayName:
-        typeof profile.displayName === "string" ? profile.displayName : "",
+      displayName: typeof profile.displayName === "string" ? profile.displayName : "",
       active: lifecycle === "active" && (!linked || staff?.status === "active"),
       // A private or withdrawn profile has no public page, so the frozen credit
       // gets a name and no link. Deactivation withdraws the profile upstream, so
       // it reaches the same state through the same field rather than a second rule.
       slug:
-        profile.visibility === "published" &&
-        typeof profile.slug === "string" &&
-        profile.slug.length > 0
+        profile.visibility === "published" && typeof profile.slug === "string" && profile.slug.length > 0
           ? profile.slug
           : null,
     });
@@ -182,10 +179,12 @@ async function withFrozenCredits({ firestore, tx = null, document, at, preview =
   const hasLiveBlog = document.type === "post" && document.liveBlog !== undefined;
   if (!hasCredits && !hasLiveBlog) return document;
   const credits = hasCredits ? await freezeCreditsForPublish({ firestore, tx, document }) : undefined;
-  const liveBlog = !hasLiveBlog ? undefined :
-    await freezeLiveBlogForPublish({ firestore, tx, document, at, preview });
-  return { ...document, ...(credits === undefined ? {} : { credits }),
-    ...(liveBlog === undefined ? {} : { liveBlog }) };
+  const liveBlog = !hasLiveBlog ? undefined : await freezeLiveBlogForPublish({ firestore, tx, document, at, preview });
+  return {
+    ...document,
+    ...(credits === undefined ? {} : { credits }),
+    ...(liveBlog === undefined ? {} : { liveBlog }),
+  };
 }
 
 module.exports = {

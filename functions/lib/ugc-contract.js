@@ -25,9 +25,7 @@ const UGC_TYPES = Object.freeze({
   "video/quicktime": Object.freeze({ kind: "video" }),
   "video/webm": Object.freeze({ kind: "video" }),
 });
-const CONSENT_TEXT_FIELDS = Object.freeze([
-  "release", "checkbox", "age", "ageHelp", "privacy", "closed", "thanks",
-]);
+const CONSENT_TEXT_FIELDS = Object.freeze(["release", "checkbox", "age", "ageHelp", "privacy", "closed", "thanks"]);
 
 class UgcContractError extends Error {
   constructor(code) {
@@ -71,11 +69,16 @@ function normalizeStartRequest(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new UgcContractError("invalid");
   }
-  if (typeof value.requestId !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.requestId) ||
-      value.consentChecked !== true || value.ageAttested !== true ||
-      typeof value.consentVersion !== "string" || !value.consentVersion ||
-      typeof value.consentTextHash !== "string" || !/^[a-f0-9]{64}$/.test(value.consentTextHash)) {
+  if (
+    typeof value.requestId !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.requestId) ||
+    value.consentChecked !== true ||
+    value.ageAttested !== true ||
+    typeof value.consentVersion !== "string" ||
+    !value.consentVersion ||
+    typeof value.consentTextHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(value.consentTextHash)
+  ) {
     throw new UgcContractError("invalid");
   }
   const name = requiredText(value.name, 1, 300);
@@ -83,7 +86,10 @@ function normalizeStartRequest(value) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UgcContractError("invalid");
   const message = requiredText(value.message, 10, 2000);
   return {
-    requestId: value.requestId.toLowerCase(), name, email, message,
+    requestId: value.requestId.toLowerCase(),
+    name,
+    email,
+    message,
     consentVersion: value.consentVersion,
     consentTextHash: value.consentTextHash,
     file: normalizeFile(value.file),
@@ -107,13 +113,15 @@ function consentTextHash(release) {
 
 function readConsentConfig(data) {
   const texts = data?.texts;
-  const approved = typeof data?.consentVersion === "string" &&
+  const approved =
+    typeof data?.consentVersion === "string" &&
     data.consentVersion.trim().length > 0 &&
-    typeof data?.approvedBy === "string" && data.approvedBy.trim().length > 0 &&
+    typeof data?.approvedBy === "string" &&
+    data.approvedBy.trim().length > 0 &&
     Boolean(data?.approvedAt) &&
-    texts && typeof texts === "object" &&
-    CONSENT_TEXT_FIELDS.every((field) =>
-      typeof texts[field] === "string" && texts[field].trim().length > 0);
+    texts &&
+    typeof texts === "object" &&
+    CONSENT_TEXT_FIELDS.every((field) => typeof texts[field] === "string" && texts[field].trim().length > 0);
   if (!approved) {
     return {
       open: false,

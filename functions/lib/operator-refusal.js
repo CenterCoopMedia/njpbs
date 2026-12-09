@@ -23,6 +23,8 @@ function operatorRefusal(error) {
 function isOperatorRefusal(error) {
   try {
     return error instanceof Error && Object.getOwnPropertyDescriptor(error, OPERATOR_REFUSAL)?.value === true;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 module.exports = { operatorRefusal, isOperatorRefusal };

@@ -4,12 +4,7 @@ const RUNTIME_DOCUMENT_ID = "cmsPublicationRuntime";
 const RUNTIME_DOCUMENT_PATH = `system/${RUNTIME_DOCUMENT_ID}`;
 const RUNTIME_SCHEMA_VERSION = 1;
 const RUNTIME_PHASES = new Set(["paused", "starting", "ready"]);
-const RUNTIME_FIELDS = new Set([
-  "schemaVersion",
-  "phase",
-  "commitSha",
-  "serializerId",
-]);
+const RUNTIME_FIELDS = new Set(["schemaVersion", "phase", "commitSha", "serializerId"]);
 const CLOUD_SERIALIZERS = new Set(["cloudflare-publisher", "cloudflare-dev-publisher"]);
 const COMMIT_SHA = /^[a-f0-9]{40}$/;
 const SERIALIZER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
@@ -42,11 +37,15 @@ function parseCmsPublicationRuntimeControl(value) {
   ) {
     refuse("The CMS publication runtime control is invalid");
   }
-  if (Object.hasOwn(value, "cloud") && (!plainObject(value.cloud) ||
+  if (
+    Object.hasOwn(value, "cloud") &&
+    (!plainObject(value.cloud) ||
       Object.keys(value.cloud).length !== 3 ||
-      Object.keys(value.cloud).some(field => !["phase", "commitSha", "serializerId"].includes(field)) ||
-      !RUNTIME_PHASES.has(value.cloud.phase) || !COMMIT_SHA.test(value.cloud.commitSha ?? "") ||
-      !CLOUD_SERIALIZERS.has(value.cloud.serializerId))) {
+      Object.keys(value.cloud).some((field) => !["phase", "commitSha", "serializerId"].includes(field)) ||
+      !RUNTIME_PHASES.has(value.cloud.phase) ||
+      !COMMIT_SHA.test(value.cloud.commitSha ?? "") ||
+      !CLOUD_SERIALIZERS.has(value.cloud.serializerId))
+  ) {
     refuse("The CMS publication runtime control is invalid");
   }
   return {
@@ -68,19 +67,19 @@ function cloudCmsPublicationRuntimeControl(value) {
 function assertCmsPublicationCloudAdmission(control, { commitSha, serializerId }) {
   if (control === null) refuse("Cloud publication requires its runtime control");
   const cloud = cloudCmsPublicationRuntimeControl(control);
-  if (!CLOUD_SERIALIZERS.has(cloud.serializerId) || cloud.phase !== "ready" || cloud.commitSha !== commitSha ||
-      serializerId !== undefined && cloud.serializerId !== serializerId) {
+  if (
+    !CLOUD_SERIALIZERS.has(cloud.serializerId) ||
+    cloud.phase !== "ready" ||
+    cloud.commitSha !== commitSha ||
+    (serializerId !== undefined && cloud.serializerId !== serializerId)
+  ) {
     refuse("Cloud publication is paused or owned by another release");
   }
   return cloud;
 }
 
 function projectCmsPublicationRuntimeControl(snapshot) {
-  if (
-    !snapshot ||
-    typeof snapshot.exists !== "boolean" ||
-    typeof snapshot.data !== "function"
-  ) {
+  if (!snapshot || typeof snapshot.exists !== "boolean" || typeof snapshot.data !== "function") {
     refuse("The CMS publication runtime control snapshot is invalid");
   }
   if (!snapshot.exists) return null;
@@ -94,10 +93,7 @@ function cmsPublicationRuntimeRef(firestore) {
   return firestore.collection("system").doc(RUNTIME_DOCUMENT_ID);
 }
 
-async function readCmsPublicationRuntimeControlInTransaction({
-  firestore,
-  transaction,
-}) {
+async function readCmsPublicationRuntimeControlInTransaction({ firestore, transaction }) {
   if (!transaction || typeof transaction.get !== "function") {
     refuse("A Firestore transaction is required for CMS publication runtime control");
   }
@@ -106,9 +102,7 @@ async function readCmsPublicationRuntimeControlInTransaction({
 }
 
 async function assertCmsPublicationAdmissionInTransaction(input) {
-  return assertCmsPublicationAdmission(
-    await readCmsPublicationRuntimeControlInTransaction(input),
-  );
+  return assertCmsPublicationAdmission(await readCmsPublicationRuntimeControlInTransaction(input));
 }
 
 function assertCmsPublicationAdmission(control) {
@@ -118,15 +112,9 @@ function assertCmsPublicationAdmission(control) {
   return control;
 }
 
-function assertCmsPublicationClaim(control, {
-  commitSha,
-  serializerId,
-}) {
+function assertCmsPublicationClaim(control, { commitSha, serializerId }) {
   if (control === null) return null;
-  if (
-    control.commitSha !== commitSha ||
-    control.serializerId !== serializerId
-  ) {
+  if (control.commitSha !== commitSha || control.serializerId !== serializerId) {
     refuse("Another CMS publication serializer owns this runtime");
   }
   return control;

@@ -21,7 +21,8 @@ function createAlignmentHandler(operation, dependencies = {}) {
   const registry = dependencies.registryFn ?? runtimeRegistry;
   const configFn = dependencies.configFn ?? transcriptConfig;
   let defaultProcessor;
-  const processor = (config) => dependencies.processor ?? (defaultProcessor ??= createVideoTranscriptProcessor(config, { firestore }));
+  const processor = (config) =>
+    dependencies.processor ?? (defaultProcessor ??= createVideoTranscriptProcessor(config, { firestore }));
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
@@ -33,23 +34,43 @@ function createAlignmentHandler(operation, dependencies = {}) {
       const source = registry().get(request.sourceId);
       await (dependencies.authorizeFn ?? authorizeMediaSource)({ firestore, actor, source, operation: "transcript" });
       const config = configFn();
-      if (!config.alignmentEnabled || !alignment.alignmentEngine(config) || !config.bucket || !config.source) throw unavailable();
+      if (!config.alignmentEnabled || !alignment.alignmentEngine(config) || !config.bucket || !config.source)
+        throw unavailable();
       const job = await getTranscriptJob({ firestore, source, request, renditionBucket: config.bucket });
       if (!job || job.phase !== "ready") throw Object.assign(new Error("Transcript is not ready"), { status: 409 });
-      const result = operation === "cancel"
-        ? await alignment.cancelAlignment({ firestore, source, job, request, actor, audit: dependencies.audit })
-        : await alignment.requestAlignment({ firestore, source, job,
-          segments: await processor(config).readAlignment(job), config, actor, request, audit: dependencies.audit });
-      return res.status(200).json({ success: true, alignment: {
-        state: result.state,
-        timingBasis: "viewing-copy-elapsed", revision: result.job.transcriptRevision,
-        requestId: result.job.id, eligiblePassages: result.eligibleCount,
-        unavailablePassages: result.unavailableCount, updatedAt: result.updatedAt ?? null,
-      }, cached: result.cached });
+      const result =
+        operation === "cancel"
+          ? await alignment.cancelAlignment({ firestore, source, job, request, actor, audit: dependencies.audit })
+          : await alignment.requestAlignment({
+              firestore,
+              source,
+              job,
+              segments: await processor(config).readAlignment(job),
+              config,
+              actor,
+              request,
+              audit: dependencies.audit,
+            });
+      return res.status(200).json({
+        success: true,
+        alignment: {
+          state: result.state,
+          timingBasis: "viewing-copy-elapsed",
+          revision: result.job.transcriptRevision,
+          requestId: result.job.id,
+          eligiblePassages: result.eligibleCount,
+          unavailablePassages: result.unavailableCount,
+          updatedAt: result.updatedAt ?? null,
+        },
+        cached: result.cached,
+      });
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : 500;
-      if (status >= 500) (dependencies.log ?? logger).warn("Video transcript alignment request failed", { operation, status });
-      return res.status(status).json({ error: status < 500 || status === 503 ? error.message : "Video transcript alignment request failed" });
+      if (status >= 500)
+        (dependencies.log ?? logger).warn("Video transcript alignment request failed", { operation, status });
+      return res
+        .status(status)
+        .json({ error: status < 500 || status === 503 ? error.message : "Video transcript alignment request failed" });
     }
   };
 }

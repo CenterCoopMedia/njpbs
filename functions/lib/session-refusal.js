@@ -34,7 +34,8 @@ function sessionRefusalReason(req) {
 // For a handler that serializes a verifier error itself. Only the typed refusal's reason leaves.
 function sessionRefusalFields(error) {
   return error?.status === 401 && error.code === SESSION_EXPIRED_CODE && error.reason === "token_expired"
-    ? { reason: error.reason } : {};
+    ? { reason: error.reason }
+    : {};
 }
 
 module.exports = {

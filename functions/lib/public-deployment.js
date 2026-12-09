@@ -8,7 +8,21 @@ const { operatorRefusal } = require("./operator-refusal");
 const { isDeepStrictEqual } = require("node:util");
 const { runtimeFields, assertRuntimeSource } = require("./publication-runtime-owner");
 
-const { PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer } = require("./public-deployment-pointer");
+const {
+  PUBLIC_DEPLOYMENT_SCHEMA_VERSION,
+  PublicDeploymentStateError,
+  PublicDeploymentFenceError,
+  assertPublishedMediaReadiness,
+  assertMediaLifecycleDeploymentFence,
+  plainObject,
+  isPublicDeploymentIdentifier,
+  isCommitSha,
+  timestampMillis,
+  hasOnlyFields,
+  validDeploymentReceipt,
+  initialPublicDeploymentPointer,
+  assertPublicDeploymentPointer,
+} = require("./public-deployment-pointer");
 const PUBLIC_BUILD_RESERVATION_FIELDS = [
   "runtime",
   "noBuildStaticInput",
@@ -24,10 +38,7 @@ const PUBLIC_BUILD_RESERVATION_FIELDS = [
   "reservedAt",
 ];
 const PUBLIC_BUILD_RESERVED_FIELDS = new Set(PUBLIC_BUILD_RESERVATION_FIELDS);
-const PUBLIC_BUILD_READY_FIELDS = new Set([
-  ...PUBLIC_BUILD_RESERVATION_FIELDS,
-  "readyAt",
-]);
+const PUBLIC_BUILD_READY_FIELDS = new Set([...PUBLIC_BUILD_RESERVATION_FIELDS, "readyAt"]);
 const PUBLIC_BUILD_DEPLOYING_FIELDS = new Set([
   ...PUBLIC_BUILD_READY_FIELDS,
   "leaseToken",
@@ -52,11 +63,7 @@ const PUBLIC_BUILD_DEPLOYED_FIELDS = new Set([
   "deploymentId",
   "deploymentVersionId",
 ]);
-const PUBLIC_BUILD_FAILED_FIELDS = new Set([
-  ...PUBLIC_BUILD_TERMINAL_BASE_FIELDS,
-  "failedAt",
-  "terminalOutcome",
-]);
+const PUBLIC_BUILD_FAILED_FIELDS = new Set([...PUBLIC_BUILD_TERMINAL_BASE_FIELDS, "failedAt", "terminalOutcome"]);
 const PUBLIC_BUILD_SUPERSEDED_FIELDS = new Set([
   ...PUBLIC_BUILD_READY_FIELDS,
   "supersededReason",
@@ -100,8 +107,7 @@ const PUBLIC_BUILD_CANCELLATION_RECEIPT_FIELDS = new Set([
   "artifactInclusionRecordedAt",
 ]);
 const DIGEST = /^[a-f0-9]{64}$/;
-const CLOUDFLARE_UUID =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const CLOUDFLARE_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const QUEUE_ID = /^[A-Za-z0-9]{20}$/;
 const SERIALIZER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const PUBLIC_DEPLOYMENT_LEASE_FIELDS = new Set([
@@ -115,28 +121,38 @@ const PUBLIC_DEPLOYMENT_LEASE_FIELDS = new Set([
   "predecessorDeploymentId",
   "predecessorCommitSha",
 ]);
-const PUBLIC_DEPLOYMENT_WRITE_FIELDS = new Set([
-  "schemaVersion",
-  "leaseToken",
-  "sent",
+const PUBLIC_DEPLOYMENT_WRITE_FIELDS = new Set(["schemaVersion", "leaseToken", "sent"]);
+const TERMINAL_FAILURE_OUTCOMES = new Set(["fail", "cancelled", "terminated"]);
+const RESTORED_PREDECESSOR_FIELDS = new Set([
+  "buildBatchId",
+  "generation",
+  "commitSha",
+  "deploymentId",
+  "versionId",
+  "artifactDigest",
+  "artifactReceiptDigest",
+  "publicationReceiptDigest",
+  "mediaManifestDigest",
 ]);
-const TERMINAL_FAILURE_OUTCOMES = new Set([
-  "fail",
-  "cancelled",
-  "terminated",
-]);
-const RESTORED_PREDECESSOR_FIELDS = new Set(["buildBatchId", "generation", "commitSha", "deploymentId", "versionId",
-  "artifactDigest", "artifactReceiptDigest", "publicationReceiptDigest", "mediaManifestDigest"]);
 
 function projectPublicDeploymentRestoreReceipt(value) {
-  if (!plainObject(value) || Object.keys(value).length !== RESTORED_PREDECESSOR_FIELDS.size ||
-      !hasOnlyFields(value, RESTORED_PREDECESSOR_FIELDS) || !isPublicDeploymentIdentifier(value.buildBatchId) ||
-      !Number.isSafeInteger(value.generation) || value.generation < 1 || !isCommitSha(value.commitSha) ||
-      !CLOUDFLARE_UUID.test(value.deploymentId ?? "") || !CLOUDFLARE_UUID.test(value.versionId ?? "") ||
-      !["artifactDigest", "artifactReceiptDigest", "publicationReceiptDigest", "mediaManifestDigest"].every(field => DIGEST.test(value[field] ?? ""))) {
+  if (
+    !plainObject(value) ||
+    Object.keys(value).length !== RESTORED_PREDECESSOR_FIELDS.size ||
+    !hasOnlyFields(value, RESTORED_PREDECESSOR_FIELDS) ||
+    !isPublicDeploymentIdentifier(value.buildBatchId) ||
+    !Number.isSafeInteger(value.generation) ||
+    value.generation < 1 ||
+    !isCommitSha(value.commitSha) ||
+    !CLOUDFLARE_UUID.test(value.deploymentId ?? "") ||
+    !CLOUDFLARE_UUID.test(value.versionId ?? "") ||
+    !["artifactDigest", "artifactReceiptDigest", "publicationReceiptDigest", "mediaManifestDigest"].every((field) =>
+      DIGEST.test(value[field] ?? ""),
+    )
+  ) {
     throw operatorRefusal(new PublicDeploymentStateError("The restored predecessor receipt is invalid"));
   }
-  return Object.freeze(Object.fromEntries([...RESTORED_PREDECESSOR_FIELDS].map(field => [field, value[field]])));
+  return Object.freeze(Object.fromEntries([...RESTORED_PREDECESSOR_FIELDS].map((field) => [field, value[field]])));
 }
 
 function projectPublicBuildReservation(value, expectedBuildBatchId = null) {
@@ -147,8 +163,7 @@ function projectPublicBuildReservation(value, expectedBuildBatchId = null) {
     !plainObject(value) ||
     value.schemaVersion !== PUBLIC_DEPLOYMENT_SCHEMA_VERSION ||
     !isPublicDeploymentIdentifier(value.buildBatchId) ||
-    (expectedBuildBatchId !== null &&
-      value.buildBatchId !== expectedBuildBatchId) ||
+    (expectedBuildBatchId !== null && value.buildBatchId !== expectedBuildBatchId) ||
     !Number.isSafeInteger(value.generation) ||
     value.generation < 1 ||
     !isCommitSha(value.commitSha) ||
@@ -156,20 +171,18 @@ function projectPublicBuildReservation(value, expectedBuildBatchId = null) {
     value.reservedAgainstGeneration < 0 ||
     value.reservedAgainstGeneration >= value.generation ||
     (value.reservedAgainstGeneration === 0 &&
-      (value.reservedAgainstDeploymentId !== null ||
-        value.reservedAgainstCommitSha !== null)) ||
+      (value.reservedAgainstDeploymentId !== null || value.reservedAgainstCommitSha !== null)) ||
     (value.reservedAgainstGeneration > 0 &&
       (!isPublicDeploymentIdentifier(value.reservedAgainstDeploymentId) ||
         !isCommitSha(value.reservedAgainstCommitSha))) ||
     timestampMillis(value.cutoffAt) === null ||
     timestampMillis(value.reservedAt) === null
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment build batch is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment build batch is invalid"));
   }
   if (value.runtime !== undefined) assertRuntimeSource(value.runtime, value.commitSha);
-  if (value.noBuildStaticInput !== undefined) require("./no-build-post-static-return").projectStaticInput(value.noBuildStaticInput);
+  if (value.noBuildStaticInput !== undefined)
+    require("./no-build-post-static-return").projectStaticInput(value.noBuildStaticInput);
   return Object.freeze({
     ...runtimeFields(value.runtime),
     schemaVersion: value.schemaVersion,
@@ -184,46 +197,30 @@ function projectPublicBuildReservation(value, expectedBuildBatchId = null) {
   });
 }
 
-function assertPublicDeploymentReservedBatch(
-  value,
-  expectedBuildBatchId = null,
-) {
+function assertPublicDeploymentReservedBatch(value, expectedBuildBatchId = null) {
   projectPublicBuildReservation(value, expectedBuildBatchId);
   const cutoffAt = timestampMillis(value.cutoffAt);
   const reservedAt = timestampMillis(value.reservedAt);
-  if (
-    value.status !== "reserved" ||
-    !hasOnlyFields(value, PUBLIC_BUILD_RESERVED_FIELDS) ||
-    reservedAt < cutoffAt
-  ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment build batch is invalid",
-    ));
+  if (value.status !== "reserved" || !hasOnlyFields(value, PUBLIC_BUILD_RESERVED_FIELDS) || reservedAt < cutoffAt) {
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment build batch is invalid"));
   }
   return value;
 }
 
-function assertPublicDeploymentCancelledBatch(
-  value,
-  expectedBuildBatchId = null,
-) {
-  const reservation = projectPublicBuildReservation(
-    value,
-    expectedBuildBatchId,
-  );
+function assertPublicDeploymentCancelledBatch(value, expectedBuildBatchId = null) {
+  const reservation = projectPublicBuildReservation(value, expectedBuildBatchId);
   const receipt = value?.cancellationReceipt;
-  const receiptFields = receipt?.schemaVersion === 1
-    ? PUBLIC_BUILD_CANCELLATION_RECEIPT_V1_FIELDS
-    : PUBLIC_BUILD_CANCELLATION_RECEIPT_FIELDS;
-  const inclusionBindingValid = receipt?.schemaVersion === 1 ||
-    ((receipt?.artifactReceiptDigest === null &&
-      receipt?.artifactInclusionRecordedAt === null) ||
-      (DIGEST.test(receipt?.artifactReceiptDigest ?? "") &&
-        timestampMillis(receipt?.artifactInclusionRecordedAt) !== null &&
-        timestampMillis(receipt.artifactInclusionRecordedAt) >=
-          timestampMillis(receipt.cutoffAt) &&
-        timestampMillis(receipt.artifactInclusionRecordedAt) <=
-          timestampMillis(receipt.cancelledAt)));
+  const receiptFields =
+    receipt?.schemaVersion === 1
+      ? PUBLIC_BUILD_CANCELLATION_RECEIPT_V1_FIELDS
+      : PUBLIC_BUILD_CANCELLATION_RECEIPT_FIELDS;
+  const inclusionBindingValid =
+    receipt?.schemaVersion === 1 ||
+    (receipt?.artifactReceiptDigest === null && receipt?.artifactInclusionRecordedAt === null) ||
+    (DIGEST.test(receipt?.artifactReceiptDigest ?? "") &&
+      timestampMillis(receipt?.artifactInclusionRecordedAt) !== null &&
+      timestampMillis(receipt.artifactInclusionRecordedAt) >= timestampMillis(receipt.cutoffAt) &&
+      timestampMillis(receipt.artifactInclusionRecordedAt) <= timestampMillis(receipt.cancelledAt));
   if (
     value.status !== "cancelled" ||
     !hasOnlyFields(value, PUBLIC_BUILD_CANCELLED_FIELDS) ||
@@ -248,9 +245,7 @@ function assertPublicDeploymentCancelledBatch(
     !sameTimestamp(receipt.cancelledAt, value.cancelledAt) ||
     !inclusionBindingValid
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The cancelled public deployment build batch is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The cancelled public deployment build batch is invalid"));
   }
   return value;
 }
@@ -259,18 +254,39 @@ function assertPublicDeploymentCancelledBatch(
 // operator receipt is separate from cancellation and deployment evidence.
 function assertPublicDeploymentRetiredBatch(value, expectedBuildBatchId = null) {
   const fields = new Set([...PUBLIC_BUILD_RESERVATION_FIELDS, "retiredAt", "retirementReceipt"]);
-  const receiptFields = new Set(["schemaVersion", "reason", "issue", "originalOwner",
-    "activeGeneration", "activeCommitSha", "activeDeploymentId", "operatorCommitSha", "planDigest"]);
+  const receiptFields = new Set([
+    "schemaVersion",
+    "reason",
+    "issue",
+    "originalOwner",
+    "activeGeneration",
+    "activeCommitSha",
+    "activeDeploymentId",
+    "operatorCommitSha",
+    "planDigest",
+  ]);
   const { retiredAt, retirementReceipt: receipt, ...original } = value ?? {};
   assertPublicDeploymentReservedBatch({ ...original, status: "reserved" }, expectedBuildBatchId);
-  if (value.status !== "retired" || value.runtime !== undefined || !hasOnlyFields(value, fields) ||
-      timestampMillis(retiredAt) === null || timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
-      !plainObject(receipt) || Object.keys(receipt).length !== receiptFields.size || !hasOnlyFields(receipt, receiptFields) ||
-      receipt.schemaVersion !== 1 || receipt.reason !== "historical_reserved_below_active" ||
-      receipt.issue !== 3195 || receipt.originalOwner !== "node-compute" ||
-      !Number.isSafeInteger(receipt.activeGeneration) || receipt.activeGeneration <= value.generation ||
-      !isCommitSha(receipt.activeCommitSha) || !isPublicDeploymentIdentifier(receipt.activeDeploymentId) ||
-      !isCommitSha(receipt.operatorCommitSha) || !DIGEST.test(receipt.planDigest ?? "")) {
+  if (
+    value.status !== "retired" ||
+    value.runtime !== undefined ||
+    !hasOnlyFields(value, fields) ||
+    timestampMillis(retiredAt) === null ||
+    timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
+    !plainObject(receipt) ||
+    Object.keys(receipt).length !== receiptFields.size ||
+    !hasOnlyFields(receipt, receiptFields) ||
+    receipt.schemaVersion !== 1 ||
+    receipt.reason !== "historical_reserved_below_active" ||
+    receipt.issue !== 3195 ||
+    receipt.originalOwner !== "node-compute" ||
+    !Number.isSafeInteger(receipt.activeGeneration) ||
+    receipt.activeGeneration <= value.generation ||
+    !isCommitSha(receipt.activeCommitSha) ||
+    !isPublicDeploymentIdentifier(receipt.activeDeploymentId) ||
+    !isCommitSha(receipt.operatorCommitSha) ||
+    !DIGEST.test(receipt.planDigest ?? "")
+  ) {
     throw operatorRefusal(new PublicDeploymentStateError("The retired public deployment reservation is invalid"));
   }
   return value;
@@ -280,18 +296,33 @@ function assertPublicDeploymentRetiredBatch(value, expectedBuildBatchId = null) 
 // candidate or release request. Its receipt is separate from the historical one.
 function assertPublicDeploymentRetiredCloudReleaseBatch(value, expectedBuildBatchId = null) {
   const fields = new Set([...PUBLIC_BUILD_RESERVATION_FIELDS, "retiredAt", "retirementReceipt"]);
-  const receiptFields = new Set(["schemaVersion", "reason", "originalOwner",
-    "activeGeneration", "activeCommitSha", "activeDeploymentId"]);
+  const receiptFields = new Set([
+    "schemaVersion",
+    "reason",
+    "originalOwner",
+    "activeGeneration",
+    "activeCommitSha",
+    "activeDeploymentId",
+  ]);
   const { retiredAt, retirementReceipt: receipt, ...original } = value ?? {};
   assertPublicDeploymentReservedBatch({ ...original, status: "reserved" }, expectedBuildBatchId);
-  if (value.status !== "retired" || value.runtime?.owner !== "cloudflare" ||
-      value.noBuildStaticInput !== undefined || !hasOnlyFields(value, fields) ||
-      timestampMillis(retiredAt) === null || timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
-      !plainObject(receipt) || Object.keys(receipt).length !== receiptFields.size || !hasOnlyFields(receipt, receiptFields) ||
-      receipt.schemaVersion !== 1 || receipt.reason !== "cloud_release_not_staged" ||
-      receipt.originalOwner !== "cloudflare" ||
-      !Number.isSafeInteger(receipt.activeGeneration) || receipt.activeGeneration < 0 ||
-      !validDeploymentReceipt(receipt.activeGeneration, receipt.activeDeploymentId, receipt.activeCommitSha)) {
+  if (
+    value.status !== "retired" ||
+    value.runtime?.owner !== "cloudflare" ||
+    value.noBuildStaticInput !== undefined ||
+    !hasOnlyFields(value, fields) ||
+    timestampMillis(retiredAt) === null ||
+    timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
+    !plainObject(receipt) ||
+    Object.keys(receipt).length !== receiptFields.size ||
+    !hasOnlyFields(receipt, receiptFields) ||
+    receipt.schemaVersion !== 1 ||
+    receipt.reason !== "cloud_release_not_staged" ||
+    receipt.originalOwner !== "cloudflare" ||
+    !Number.isSafeInteger(receipt.activeGeneration) ||
+    receipt.activeGeneration < 0 ||
+    !validDeploymentReceipt(receipt.activeGeneration, receipt.activeDeploymentId, receipt.activeCommitSha)
+  ) {
     throw operatorRefusal(new PublicDeploymentStateError("The retired cloud release reservation is invalid"));
   }
   return value;
@@ -305,11 +336,19 @@ function assertPublicDeploymentFailedPublishRetiredBatch(value, expectedBuildBat
   const receiptFields = new Set(["schemaVersion", "reason", "queueId", "queueStatus"]);
   const { retiredAt, retirementReceipt: receipt, ...original } = value ?? {};
   assertPublicDeploymentReservedBatch({ ...original, status: "reserved" }, expectedBuildBatchId);
-  if (value.status !== "retired" || !hasOnlyFields(value, fields) ||
-      timestampMillis(retiredAt) === null || timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
-      !plainObject(receipt) || Object.keys(receipt).length !== receiptFields.size || !hasOnlyFields(receipt, receiptFields) ||
-      receipt.schemaVersion !== 1 || receipt.reason !== FAILED_PUBLISH_RETIRED_REASON ||
-      `cms-${receipt.queueId}` !== value.buildBatchId || !["failed", "cancelled"].includes(receipt.queueStatus)) {
+  if (
+    value.status !== "retired" ||
+    !hasOnlyFields(value, fields) ||
+    timestampMillis(retiredAt) === null ||
+    timestampMillis(retiredAt) < timestampMillis(value.reservedAt) ||
+    !plainObject(receipt) ||
+    Object.keys(receipt).length !== receiptFields.size ||
+    !hasOnlyFields(receipt, receiptFields) ||
+    receipt.schemaVersion !== 1 ||
+    receipt.reason !== FAILED_PUBLISH_RETIRED_REASON ||
+    `cms-${receipt.queueId}` !== value.buildBatchId ||
+    !["failed", "cancelled"].includes(receipt.queueStatus)
+  ) {
     throw operatorRefusal(new PublicDeploymentStateError("The retired failed-publish reservation is invalid"));
   }
   return value;
@@ -318,54 +357,49 @@ function assertPublicDeploymentFailedPublishRetiredBatch(value, expectedBuildBat
 function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
   projectPublicBuildReservation(value, expectedBuildBatchId);
   const supersededLease = value.status === "superseded" && value.supersededReason === RECONCILING_LEASE;
-  const fields =
-    supersededLease
-      ? PUBLIC_BUILD_SUPERSEDED_LEASE_FIELDS
-      : value.status === "ready"
+  const fields = supersededLease
+    ? PUBLIC_BUILD_SUPERSEDED_LEASE_FIELDS
+    : value.status === "ready"
       ? PUBLIC_BUILD_READY_FIELDS
       : value.status === "deploying"
         ? PUBLIC_BUILD_DEPLOYING_FIELDS
         : value.status === "reconciling"
           ? PUBLIC_BUILD_RECONCILING_FIELDS
-        : value.status === "superseded"
-          ? PUBLIC_BUILD_SUPERSEDED_FIELDS
-          : null;
+          : value.status === "superseded"
+            ? PUBLIC_BUILD_SUPERSEDED_FIELDS
+            : null;
   const cutoffAt = timestampMillis(value.cutoffAt);
   const reservedAt = timestampMillis(value.reservedAt);
   const readyAt = timestampMillis(value.readyAt);
   let validState = Boolean(
     fields !== null &&
-      hasOnlyFields(value, fields) &&
-      cutoffAt !== null &&
-      reservedAt !== null &&
-      readyAt !== null &&
-      reservedAt >= cutoffAt &&
-      readyAt >= reservedAt,
+    hasOnlyFields(value, fields) &&
+    cutoffAt !== null &&
+    reservedAt !== null &&
+    readyAt !== null &&
+    reservedAt >= cutoffAt &&
+    readyAt >= reservedAt,
   );
 
   if (value.status === "deploying" || value.status === "reconciling" || supersededLease) {
     const leaseAcquiredAt = timestampMillis(value.leaseAcquiredAt);
     validState = Boolean(
       validState &&
-        isPublicDeploymentIdentifier(value.leaseToken) &&
-        leaseAcquiredAt !== null &&
-        leaseAcquiredAt >= readyAt &&
-        Number.isSafeInteger(value.predecessorGeneration) &&
-        value.predecessorGeneration >= 0 &&
-        value.predecessorGeneration < value.generation &&
-        validDeploymentReceipt(
-          value.predecessorGeneration,
-          value.predecessorDeploymentId,
-          value.predecessorCommitSha,
-        ),
+      isPublicDeploymentIdentifier(value.leaseToken) &&
+      leaseAcquiredAt !== null &&
+      leaseAcquiredAt >= readyAt &&
+      Number.isSafeInteger(value.predecessorGeneration) &&
+      value.predecessorGeneration >= 0 &&
+      value.predecessorGeneration < value.generation &&
+      validDeploymentReceipt(value.predecessorGeneration, value.predecessorDeploymentId, value.predecessorCommitSha),
     );
     if (value.status === "reconciling" || supersededLease) {
       const reconcilingAt = timestampMillis(value.reconcilingAt);
       validState = Boolean(
         validState &&
-          reconcilingAt !== null &&
-          reconcilingAt >= leaseAcquiredAt &&
-          DIGEST.test(value.cloudflareEvidenceDigest),
+        reconcilingAt !== null &&
+        reconcilingAt >= leaseAcquiredAt &&
+        DIGEST.test(value.cloudflareEvidenceDigest),
       );
     }
   }
@@ -373,51 +407,49 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
     const supersededAt = timestampMillis(value.supersededAt);
     validState = Boolean(
       validState &&
-        (value.supersededReason === "newer_eligible_generation" || supersededLease) &&
-        supersededAt !== null &&
-        supersededAt >= (supersededLease ? timestampMillis(value.reconcilingAt) : readyAt) &&
-        Number.isSafeInteger(value.supersededByGeneration) &&
-        value.supersededByGeneration > value.generation &&
-        isPublicDeploymentIdentifier(value.supersededByBuildBatchId),
+      (value.supersededReason === "newer_eligible_generation" || supersededLease) &&
+      supersededAt !== null &&
+      supersededAt >= (supersededLease ? timestampMillis(value.reconcilingAt) : readyAt) &&
+      Number.isSafeInteger(value.supersededByGeneration) &&
+      value.supersededByGeneration > value.generation &&
+      isPublicDeploymentIdentifier(value.supersededByBuildBatchId),
     );
   }
 
   if (!validState) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment build batch is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment build batch is invalid"));
   }
   return value;
 }
 
-function assertPublicDeploymentTerminalBatchStructure(
-  batch,
-  expectedBuildBatchId = null,
-) {
-  const requiredFields = batch?.status === "deployed"
-    ? PUBLIC_BUILD_DEPLOYED_FIELDS
-    : batch?.status === "failed"
-      ? PUBLIC_BUILD_FAILED_FIELDS
-      : null;
+function assertPublicDeploymentTerminalBatchStructure(batch, expectedBuildBatchId = null) {
+  const requiredFields =
+    batch?.status === "deployed"
+      ? PUBLIC_BUILD_DEPLOYED_FIELDS
+      : batch?.status === "failed"
+        ? PUBLIC_BUILD_FAILED_FIELDS
+        : null;
   const fields = requiredFields === null ? null : new Set(requiredFields);
   if (fields && !Object.hasOwn(batch, "runtime")) fields.delete("runtime");
   if (fields && !Object.hasOwn(batch, "noBuildStaticInput")) fields.delete("noBuildStaticInput");
-  if (fields && batch.status === "failed" && Object.hasOwn(batch, "restoredPredecessor")) fields.add("restoredPredecessor");
+  if (fields && batch.status === "failed" && Object.hasOwn(batch, "restoredPredecessor"))
+    fields.add("restoredPredecessor");
   if (
     fields === null ||
     !plainObject(batch) ||
     !hasOnlyFields(batch, fields) ||
     Object.keys(batch).length !== fields.size
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment terminal receipt is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment terminal receipt is invalid"));
   }
   projectPublicBuildReservation(batch, expectedBuildBatchId);
   if (batch.restoredPredecessor !== undefined) {
     const restored = projectPublicDeploymentRestoreReceipt(batch.restoredPredecessor);
-    if (batch.terminalOutcome !== "cancelled" || restored.generation !== batch.predecessorGeneration ||
-        restored.commitSha !== batch.predecessorCommitSha) {
+    if (
+      batch.terminalOutcome !== "cancelled" ||
+      restored.generation !== batch.predecessorGeneration ||
+      restored.commitSha !== batch.predecessorCommitSha
+    ) {
       throw operatorRefusal(new PublicDeploymentStateError("The restored predecessor receipt is invalid"));
     }
   }
@@ -440,26 +472,20 @@ function assertPublicDeploymentTerminalBatchStructure(
     !DIGEST.test(batch.mediaManifestDigest) ||
     !DIGEST.test(batch.cloudflareEvidenceDigest)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment terminal receipt is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment terminal receipt is invalid"));
   }
 
-  const terminalAt = batch.status === "deployed"
-    ? batch.deployedAt
-    : batch.failedAt;
-  const validOutcome = batch.status === "deployed"
-    ? CLOUDFLARE_UUID.test(batch.deploymentId ?? "") &&
-      CLOUDFLARE_UUID.test(batch.deploymentVersionId ?? "")
-    : TERMINAL_FAILURE_OUTCOMES.has(batch.terminalOutcome);
+  const terminalAt = batch.status === "deployed" ? batch.deployedAt : batch.failedAt;
+  const validOutcome =
+    batch.status === "deployed"
+      ? CLOUDFLARE_UUID.test(batch.deploymentId ?? "") && CLOUDFLARE_UUID.test(batch.deploymentVersionId ?? "")
+      : TERMINAL_FAILURE_OUTCOMES.has(batch.terminalOutcome);
   if (
     !validOutcome ||
     timestampMillis(terminalAt) === null ||
     timestampMillis(terminalAt) < timestampMillis(batch.leaseAcquiredAt)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment terminal receipt is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment terminal receipt is invalid"));
   }
   return batch;
 }
@@ -470,9 +496,15 @@ function sameTimestamp(left, right) {
 }
 
 function reconcilingDeploymentWriteState(pointer, value) {
-  if (!plainObject(value) || Object.keys(value).length !== PUBLIC_DEPLOYMENT_WRITE_FIELDS.size ||
-      !hasOnlyFields(value, PUBLIC_DEPLOYMENT_WRITE_FIELDS) || value.schemaVersion !== 1 ||
-      !isPublicDeploymentIdentifier(pointer.leaseToken) || value.leaseToken !== pointer.leaseToken) return "unknown";
+  if (
+    !plainObject(value) ||
+    Object.keys(value).length !== PUBLIC_DEPLOYMENT_WRITE_FIELDS.size ||
+    !hasOnlyFields(value, PUBLIC_DEPLOYMENT_WRITE_FIELDS) ||
+    value.schemaVersion !== 1 ||
+    !isPublicDeploymentIdentifier(pointer.leaseToken) ||
+    value.leaseToken !== pointer.leaseToken
+  )
+    return "unknown";
   if (value.sent === true) return "sent";
   return value.sent === false ? "unsent" : "unknown";
 }
@@ -487,38 +519,25 @@ function supersedePlan(pointer) {
 
 function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deploymentWriteValue) {
   const pointer = assertPublicDeploymentPointer(pointerValue);
-  const batch = assertPublicDeploymentLeaseBatch(
-    batchValue,
-    batchValue?.buildBatchId,
-  );
+  const batch = assertPublicDeploymentLeaseBatch(batchValue, batchValue?.buildBatchId);
   if (
     batch.generation > pointer.lastReservedGeneration ||
     (batch.status === "superseded" &&
       (batch.supersededByGeneration > pointer.lastReservedGeneration ||
         batch.supersededByGeneration > pointer.newestEligibleGeneration ||
         (batch.supersededByGeneration === pointer.newestEligibleGeneration &&
-          batch.supersededByBuildBatchId !==
-            pointer.newestEligibleBuildBatchId)))
+          batch.supersededByBuildBatchId !== pointer.newestEligibleBuildBatchId)))
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment generation counter regressed",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment generation counter regressed"));
   }
 
-  const pointerHasLease =
-    pointer.state === "deploying" || pointer.state === "reconciling";
+  const pointerHasLease = pointer.state === "deploying" || pointer.state === "reconciling";
   const pointerClaimsBatch =
     pointerHasLease &&
     pointer.candidateGeneration === batch.generation &&
     pointer.candidateBuildBatchId === batch.buildBatchId;
-  if (
-    pointerClaimsBatch &&
-    batch.status !== "deploying" &&
-    batch.status !== "reconciling"
-  ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment lease receipt is invalid",
-    ));
+  if (pointerClaimsBatch && batch.status !== "deploying" && batch.status !== "reconciling") {
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
   }
 
   if (batch.status === "deploying") {
@@ -534,9 +553,7 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
       pointer.predecessorDeploymentId !== batch.predecessorDeploymentId ||
       pointer.predecessorCommitSha !== batch.predecessorCommitSha
     ) {
-      throw operatorRefusal(new PublicDeploymentStateError(
-        "The public deployment lease receipt is invalid",
-      ));
+      throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
     }
     return Object.freeze({ action: "retry" });
   }
@@ -556,9 +573,7 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
       !sameTimestamp(pointer.reconcilingAt, batch.reconcilingAt) ||
       pointer.cloudflareEvidenceDigest !== batch.cloudflareEvidenceDigest
     ) {
-      throw operatorRefusal(new PublicDeploymentStateError(
-        "The public deployment lease receipt is invalid",
-      ));
+      throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
     }
     return Object.freeze({ action: "retry" });
   }
@@ -579,18 +594,11 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
     batch.generation > pointer.newestEligibleGeneration ||
     batch.buildBatchId !== pointer.newestEligibleBuildBatchId
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment eligible generation is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment eligible generation is invalid"));
   }
   if (pointerHasLease) {
-    if (
-      pointer.candidateGeneration === batch.generation &&
-      pointer.candidateBuildBatchId === batch.buildBatchId
-    ) {
-      throw operatorRefusal(new PublicDeploymentStateError(
-        "The public deployment lease receipt is invalid",
-      ));
+    if (pointer.candidateGeneration === batch.generation && pointer.candidateBuildBatchId === batch.buildBatchId) {
+      throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
     }
     // Taking over is safe only while the held lease's exact marker still proves
     // that no provider write was sent. A missing, foreign, malformed, or sent
@@ -598,7 +606,11 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
     if (pointer.state === "reconciling") {
       const reconcilingWrite = reconcilingDeploymentWriteState(pointer, deploymentWriteValue);
       if (reconcilingWrite !== "unsent") {
-        return Object.freeze({ action: "busy", reconcilingWrite, reconcilingBuildBatchId: pointer.candidateBuildBatchId });
+        return Object.freeze({
+          action: "busy",
+          reconcilingWrite,
+          reconcilingBuildBatchId: pointer.candidateBuildBatchId,
+        });
       }
       return Object.freeze({
         action: "supersede_reconciling",
@@ -626,15 +638,9 @@ function assertPublicDeploymentLeaseReceipt(value) {
     !Number.isSafeInteger(value.predecessorGeneration) ||
     value.predecessorGeneration < 0 ||
     value.predecessorGeneration >= value.generation ||
-    !validDeploymentReceipt(
-      value.predecessorGeneration,
-      value.predecessorDeploymentId,
-      value.predecessorCommitSha,
-    )
+    !validDeploymentReceipt(value.predecessorGeneration, value.predecessorDeploymentId, value.predecessorCommitSha)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment lease receipt is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
   }
   return Object.freeze({
     ...runtimeFields(value.runtime),
@@ -653,9 +659,7 @@ function assertPublicDeploymentLeaseReceipt(value) {
 function projectPublicDeploymentLease(value, expectedBuildBatchId = null) {
   const batch = assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId);
   if (batch.status !== "deploying" && batch.status !== "reconciling") {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment lease receipt is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
   }
   return assertPublicDeploymentLeaseReceipt({
     ...runtimeFields(batch.runtime),
@@ -686,9 +690,7 @@ function projectPublicBuildReadiness(value, expectedBuildBatchId = null) {
 function projectPublicBuildSupersession(value, expectedBuildBatchId = null) {
   const batch = assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId);
   if (batch.status !== "superseded") {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment supersession receipt is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment supersession receipt is invalid"));
   }
   return Object.freeze({
     ...runtimeFields(batch.runtime),

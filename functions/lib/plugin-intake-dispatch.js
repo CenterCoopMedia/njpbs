@@ -16,7 +16,7 @@ defineString("PLUGIN_INTAKE_DISPATCH_ENABLED", { default: "false" });
 const dispatchEnabled = process.env.PLUGIN_INTAKE_DISPATCH_ENABLED === "true";
 const pluginDispatchSecrets = dispatchEnabled ? publisherAppSecrets : [];
 const tokenForApp = createInstallationTokenProvider();
-const apiBase = repository => `https://api.github.com/repos/${repository}`;
+const apiBase = (repository) => `https://api.github.com/repos/${repository}`;
 const githubHeaders = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10" };
 const DISPATCH_UNAVAILABLE = "Boardwalk cannot start the trusted build. Ask an admin to check the intake setup.";
 
@@ -40,13 +40,18 @@ async function prepareIntakeDispatch({ plugin, commit, request, fetchImpl = fetc
     throw new PluginError(DISPATCH_UNAVAILABLE, 409);
   }
   const target = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? "development" : "production";
-  const body = JSON.stringify({ event_type: "plugin-intake",
-    client_payload: { target, plugin: plugin.id, repository: plugin.repository, commit, request } });
+  const body = JSON.stringify({
+    event_type: "plugin-intake",
+    client_payload: { target, plugin: plugin.id, repository: plugin.repository, commit, request },
+  });
   return async () => {
     try {
       const response = await fetchImpl(`${apiBase(host)}/dispatches`, {
-        method: "POST", headers: { ...githubHeaders, "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body, redirect: "error", signal: AbortSignal.timeout(8000),
+        method: "POST",
+        headers: { ...githubHeaders, "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body,
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
       });
       if (response.status === 204) return "requested";
       return response.status >= 400 && response.status < 500 ? "refused" : "unknown";
@@ -60,23 +65,25 @@ async function prepareIntakeDispatch({ plugin, commit, request, fetchImpl = fetc
 async function readIntakeRun(request, fetchImpl) {
   if (!request) return null;
   const { repository } = intakeRepository();
-  const runUrl = id => `https://github.com/${repository}/actions/runs/${id}`;
+  const runUrl = (id) => `https://github.com/${repository}/actions/runs/${id}`;
   if (request.runId) return { state: "sent", url: runUrl(request.runId) };
   if (request.state === "refused") return { state: "refused", url: null };
   let runs;
   try {
-    const { data } = await jsonGet(`${apiBase(repository)}/actions/workflows/plugin-intake.yml/runs?branch=main&event=repository_dispatch&per_page=30`,
-      { fetchImpl, headers: githubHeaders, limit: 2 * 1024 * 1024 });
+    const { data } = await jsonGet(
+      `${apiBase(repository)}/actions/workflows/plugin-intake.yml/runs?branch=main&event=repository_dispatch&per_page=30`,
+      { fetchImpl, headers: githubHeaders, limit: 2 * 1024 * 1024 },
+    );
     runs = data?.workflow_runs;
   } catch (error) {
     if (error.name !== "ElectionSourceError") throw error;
     return { state: "unknown", url: null };
   }
   if (!Array.isArray(runs)) return { state: "unknown", url: null };
-  const run = runs.find(row => row?.display_title === `Boardwalk intake ${request.id}`);
+  const run = runs.find((row) => row?.display_title === `Boardwalk intake ${request.id}`);
   if (!run) return { state: "notFound", url: null };
   if (!Number.isSafeInteger(run.id) || run.id <= 0) return { state: "unknown", url: null };
-  const state = run.status === "completed" ? run.conclusion === "success" ? "sent" : "failed" : "running";
+  const state = run.status === "completed" ? (run.conclusion === "success" ? "sent" : "failed") : "running";
   return { state, url: runUrl(run.id) };
 }
 

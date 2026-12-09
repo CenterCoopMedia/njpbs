@@ -17,8 +17,14 @@ function backgroundOutputForPath(path) {
   return outputForPath(path) ?? recordOutputForPath(path);
 }
 function canonicalPath(path) {
-  if (typeof path !== "string" || path.length > 512 || !path.startsWith("/") || /[%?#\\]/.test(path) ||
-      [...path].some(character => character.charCodeAt(0) <= 32)) return false;
+  if (
+    typeof path !== "string" ||
+    path.length > 512 ||
+    !path.startsWith("/") ||
+    /[%?#\\]/.test(path) ||
+    [...path].some((character) => character.charCodeAt(0) <= 32)
+  )
+    return false;
   return new URL(path, "https://background.invalid").pathname === path && !path.startsWith("//");
 }
 function isBackgroundAssetPath(path) {

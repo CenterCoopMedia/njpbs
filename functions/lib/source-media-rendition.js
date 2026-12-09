@@ -3,12 +3,7 @@
 const { createHash } = require("node:crypto");
 
 const RENDITION_SCHEMA_VERSION = 1;
-const RENDITION_STATES = Object.freeze([
-  "not_prepared",
-  "processing",
-  "ready",
-  "failed",
-]);
+const RENDITION_STATES = Object.freeze(["not_prepared", "processing", "ready", "failed"]);
 const ATTEMPT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const ERROR_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const POSTER_NAME_PATTERN = /^preview-poster\.\d{7}\.jpg$/;
@@ -24,11 +19,16 @@ function hasOnlyFields(value, allowed) {
 function validSourceIdentity(asset) {
   return Boolean(
     plainObject(asset) &&
-    typeof asset.sourceId === "string" && asset.sourceId.length > 0 &&
-    typeof asset.id === "string" && asset.id.length > 0 &&
-    typeof asset.objectKey === "string" && asset.objectKey.length > 0 &&
-    typeof asset.objectVersionId === "string" && asset.objectVersionId.length > 0 &&
-    Number.isSafeInteger(asset.sizeBytes) && asset.sizeBytes >= 0
+    typeof asset.sourceId === "string" &&
+    asset.sourceId.length > 0 &&
+    typeof asset.id === "string" &&
+    asset.id.length > 0 &&
+    typeof asset.objectKey === "string" &&
+    asset.objectKey.length > 0 &&
+    typeof asset.objectVersionId === "string" &&
+    asset.objectVersionId.length > 0 &&
+    Number.isSafeInteger(asset.sizeBytes) &&
+    asset.sizeBytes >= 0,
   );
 }
 
@@ -36,14 +36,18 @@ function sourceMediaRenditionId(asset) {
   if (!validSourceIdentity(asset)) {
     throw new TypeError("Source media rendition identity is invalid");
   }
-  return createHash("sha256").update(JSON.stringify([
-    asset.sourceId,
-    asset.id,
-    asset.objectKey,
-    asset.objectVersionId,
-    asset.sizeBytes,
-    RENDITION_SCHEMA_VERSION,
-  ])).digest("hex");
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        asset.sourceId,
+        asset.id,
+        asset.objectKey,
+        asset.objectVersionId,
+        asset.sizeBytes,
+        RENDITION_SCHEMA_VERSION,
+      ]),
+    )
+    .digest("hex");
 }
 
 function sourceMediaRenditionOutputPrefix(asset, attemptId) {
@@ -60,9 +64,7 @@ function isoTimestamp(value) {
   }
   if (value && typeof value.toDate === "function") {
     const date = value.toDate();
-    return date instanceof Date && !Number.isNaN(date.valueOf())
-      ? date.toISOString()
-      : null;
+    return date instanceof Date && !Number.isNaN(date.valueOf()) ? date.toISOString() : null;
   }
   return null;
 }
@@ -82,24 +84,32 @@ function optionalDuration(value) {
 function validSourceFrameRate(value, prefix = "sourceFrameRate") {
   const numerator = value[`${prefix}Numerator`];
   const denominator = value[`${prefix}Denominator`];
-  return (numerator === undefined && denominator === undefined) ||
-    (positiveInteger(numerator) && positiveInteger(denominator) && numerator / denominator <= 240);
+  return (
+    (numerator === undefined && denominator === undefined) ||
+    (positiveInteger(numerator) && positiveInteger(denominator) && numerator / denominator <= 240)
+  );
 }
 
 function parseWebOutput(value, prefix) {
-  if (!hasOnlyFields(value, new Set([
-    "objectKey",
-    "objectVersionId",
-    "sizeBytes",
-    "mimeType",
-    "width",
-    "height",
-    "durationSeconds",
-    "sourceFrameRateNumerator",
-    "sourceFrameRateDenominator",
-    "frameRateNumerator",
-    "frameRateDenominator",
-  ]))) return null;
+  if (
+    !hasOnlyFields(
+      value,
+      new Set([
+        "objectKey",
+        "objectVersionId",
+        "sizeBytes",
+        "mimeType",
+        "width",
+        "height",
+        "durationSeconds",
+        "sourceFrameRateNumerator",
+        "sourceFrameRateDenominator",
+        "frameRateNumerator",
+        "frameRateDenominator",
+      ]),
+    )
+  )
+    return null;
   if (
     value.objectKey !== `${prefix}preview.mp4` ||
     typeof value.objectVersionId !== "string" ||
@@ -112,38 +122,41 @@ function parseWebOutput(value, prefix) {
     !validSourceFrameRate(value) ||
     !validSourceFrameRate(value, "frameRate") ||
     !optionalDuration(value.durationSeconds)
-  ) return null;
+  )
+    return null;
   return {
     objectKey: value.objectKey,
     objectVersionId: value.objectVersionId,
     sizeBytes: value.sizeBytes,
     mimeType: "video/mp4",
-    ...(value.sourceFrameRateNumerator === undefined ? {} : {
-      sourceFrameRateNumerator: value.sourceFrameRateNumerator,
-      sourceFrameRateDenominator: value.sourceFrameRateDenominator,
-    }),
-    ...(value.frameRateNumerator === undefined ? {} : {
-      frameRateNumerator: value.frameRateNumerator,
-      frameRateDenominator: value.frameRateDenominator,
-    }),
+    ...(value.sourceFrameRateNumerator === undefined
+      ? {}
+      : {
+          sourceFrameRateNumerator: value.sourceFrameRateNumerator,
+          sourceFrameRateDenominator: value.sourceFrameRateDenominator,
+        }),
+    ...(value.frameRateNumerator === undefined
+      ? {}
+      : {
+          frameRateNumerator: value.frameRateNumerator,
+          frameRateDenominator: value.frameRateDenominator,
+        }),
     ...(value.width === undefined ? {} : { width: value.width }),
     ...(value.height === undefined ? {} : { height: value.height }),
-    ...(value.durationSeconds === undefined ? {} : {
-      durationSeconds: value.durationSeconds,
-    }),
+    ...(value.durationSeconds === undefined
+      ? {}
+      : {
+          durationSeconds: value.durationSeconds,
+        }),
   };
 }
 
 function parsePosterOutput(value, prefix) {
-  if (!hasOnlyFields(value, new Set([
-    "objectKey",
-    "objectVersionId",
-    "sizeBytes",
-    "mimeType",
-  ]))) return null;
-  const relativeKey = typeof value.objectKey === "string" && value.objectKey.startsWith(prefix)
-    ? value.objectKey.slice(prefix.length)
-    : null;
+  if (!hasOnlyFields(value, new Set(["objectKey", "objectVersionId", "sizeBytes", "mimeType"]))) return null;
+  const relativeKey =
+    typeof value.objectKey === "string" && value.objectKey.startsWith(prefix)
+      ? value.objectKey.slice(prefix.length)
+      : null;
   if (
     !relativeKey ||
     !POSTER_NAME_PATTERN.test(relativeKey) ||
@@ -152,7 +165,8 @@ function parsePosterOutput(value, prefix) {
     value.objectVersionId.length > 1024 ||
     !positiveInteger(value.sizeBytes) ||
     value.mimeType !== "image/jpeg"
-  ) return null;
+  )
+    return null;
   return {
     objectKey: value.objectKey,
     objectVersionId: value.objectVersionId,
@@ -162,18 +176,25 @@ function parsePosterOutput(value, prefix) {
 }
 
 function parseSourceMediaRendition(value, asset) {
-  if (!validSourceIdentity(asset) || !hasOnlyFields(value, new Set([
-    "schemaVersion",
-    "state",
-    "sourceObjectKey",
-    "sourceObjectVersionId",
-    "sourceSizeBytes",
-    "attemptId",
-    "updatedAt",
-    "errorCode",
-    "web",
-    "poster",
-  ]))) return null;
+  if (
+    !validSourceIdentity(asset) ||
+    !hasOnlyFields(
+      value,
+      new Set([
+        "schemaVersion",
+        "state",
+        "sourceObjectKey",
+        "sourceObjectVersionId",
+        "sourceSizeBytes",
+        "attemptId",
+        "updatedAt",
+        "errorCode",
+        "web",
+        "poster",
+      ]),
+    )
+  )
+    return null;
   if (
     value.schemaVersion !== RENDITION_SCHEMA_VERSION ||
     !RENDITION_STATES.includes(value.state) ||
@@ -182,7 +203,8 @@ function parseSourceMediaRendition(value, asset) {
     value.sourceSizeBytes !== asset.sizeBytes ||
     typeof value.attemptId !== "string" ||
     !ATTEMPT_ID_PATTERN.test(value.attemptId)
-  ) return null;
+  )
+    return null;
   const updatedAt = isoTimestamp(value.updatedAt);
   if (!updatedAt) return null;
 
@@ -193,13 +215,12 @@ function parseSourceMediaRendition(value, asset) {
   if (
     (value.web !== undefined && !web) ||
     (value.poster !== undefined && !poster) ||
-    (errorCode !== null && (
-      typeof errorCode !== "string" || !ERROR_CODE_PATTERN.test(errorCode)
-    )) ||
+    (errorCode !== null && (typeof errorCode !== "string" || !ERROR_CODE_PATTERN.test(errorCode))) ||
     (value.state === "ready" && (!web || !poster || errorCode !== null)) ||
     (value.state !== "ready" && (web || poster)) ||
     (value.state !== "failed" && errorCode !== null)
-  ) return null;
+  )
+    return null;
 
   return {
     schemaVersion: RENDITION_SCHEMA_VERSION,
@@ -221,19 +242,25 @@ function sourceMediaViewingCopySummary(rendition) {
     return {
       state: "ready",
       sizeBytes: rendition.web.sizeBytes,
-      ...(rendition.web.sourceFrameRateNumerator === undefined ? {} : {
-        sourceFrameRateNumerator: rendition.web.sourceFrameRateNumerator,
-        sourceFrameRateDenominator: rendition.web.sourceFrameRateDenominator,
-      }),
-      ...(rendition.web.frameRateNumerator === undefined ? {} : {
-        frameRateNumerator: rendition.web.frameRateNumerator,
-        frameRateDenominator: rendition.web.frameRateDenominator,
-      }),
+      ...(rendition.web.sourceFrameRateNumerator === undefined
+        ? {}
+        : {
+            sourceFrameRateNumerator: rendition.web.sourceFrameRateNumerator,
+            sourceFrameRateDenominator: rendition.web.sourceFrameRateDenominator,
+          }),
+      ...(rendition.web.frameRateNumerator === undefined
+        ? {}
+        : {
+            frameRateNumerator: rendition.web.frameRateNumerator,
+            frameRateDenominator: rendition.web.frameRateDenominator,
+          }),
       ...(rendition.web.width === undefined ? {} : { width: rendition.web.width }),
       ...(rendition.web.height === undefined ? {} : { height: rendition.web.height }),
-      ...(rendition.web.durationSeconds === undefined ? {} : {
-        durationSeconds: rendition.web.durationSeconds,
-      }),
+      ...(rendition.web.durationSeconds === undefined
+        ? {}
+        : {
+            durationSeconds: rendition.web.durationSeconds,
+          }),
     };
   }
   return {

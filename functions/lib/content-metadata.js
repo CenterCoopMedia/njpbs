@@ -16,7 +16,8 @@ function pageThemeError(value) {
 
 function publishedLayoutError(value) {
   return value === undefined || value === "standard" || value === "reading"
-    ? null : "publishedLayout must be standard or reading";
+    ? null
+    : "publishedLayout must be standard or reading";
 }
 
 // Validation and normalization for editor-visible page/post metadata. This module checks the
@@ -93,16 +94,24 @@ function validateKnownMetadata(document, { descriptionIsString = true } = {}) {
   if (document.dataHubCompositionVersion !== undefined && document.dataHubCompositionVersion !== 1) {
     return "The Data Hub composition version is invalid.";
   }
-  try { require("./data-hub-reporting").parseDataHubReporting(document.dataHubReporting); }
-  catch (error) { return error.message; }
-  try { parseHomeHero(document.homeHero); }
-  catch (error) { return error.message; }
+  try {
+    require("./data-hub-reporting").parseDataHubReporting(document.dataHubReporting);
+  } catch (error) {
+    return error.message;
+  }
+  try {
+    parseHomeHero(document.homeHero);
+  } catch (error) {
+    return error.message;
+  }
   for (const field of STRING_FIELDS) {
     const error = validateStringField(document, field);
     if (error) return error;
   }
-  if (document.heroBackgroundPosition !== undefined &&
-      !["", "center", "top", "bottom"].includes(document.heroBackgroundPosition)) {
+  if (
+    document.heroBackgroundPosition !== undefined &&
+    !["", "center", "top", "bottom"].includes(document.heroBackgroundPosition)
+  ) {
     return "heroBackgroundPosition must be center, top, or bottom";
   }
   // `date` is the calendar-only editorial field on post records. Legacy pages and
@@ -112,8 +121,14 @@ function validateKnownMetadata(document, { descriptionIsString = true } = {}) {
     if (document.disableStoryCtas !== undefined && typeof document.disableStoryCtas !== "boolean") {
       return "disableStoryCtas must be a boolean";
     }
-    if (document.leadMedia != null && !isPostLeadMedia(document.leadMedia, false)) return "Check the lead media details.";
-    if (document.coverageLabelId !== undefined && document.coverageLabelId !== null && !require("./cms-settings-contract").isCoverageLabelId(document.coverageLabelId)) return "coverageLabelId must be a valid coverage label id";
+    if (document.leadMedia != null && !isPostLeadMedia(document.leadMedia, false))
+      return "Check the lead media details.";
+    if (
+      document.coverageLabelId !== undefined &&
+      document.coverageLabelId !== null &&
+      !require("./cms-settings-contract").isCoverageLabelId(document.coverageLabelId)
+    )
+      return "coverageLabelId must be a valid coverage label id";
     if (document.spotlightNews !== undefined && typeof document.spotlightNews !== "boolean") {
       return "spotlightNews must be a boolean";
     }
@@ -122,10 +137,7 @@ function validateKnownMetadata(document, { descriptionIsString = true } = {}) {
     }
     const editorialDateError = validateCalendarDateField(document, "date");
     if (editorialDateError) return editorialDateError;
-    if (
-      document.heroImageDecorative !== undefined &&
-      typeof document.heroImageDecorative !== "boolean"
-    ) {
+    if (document.heroImageDecorative !== undefined && typeof document.heroImageDecorative !== "boolean") {
       return "heroImageDecorative must be a boolean";
     }
   }
@@ -154,8 +166,7 @@ function validateKnownMetadata(document, { descriptionIsString = true } = {}) {
   for (const field of listFields) {
     if (
       document[field] !== undefined &&
-      (!Array.isArray(document[field]) ||
-        document[field].some((value) => typeof value !== "string"))
+      (!Array.isArray(document[field]) || document[field].some((value) => typeof value !== "string"))
     ) {
       return `${field} must be an array of strings`;
     }
@@ -165,11 +176,7 @@ function validateKnownMetadata(document, { descriptionIsString = true } = {}) {
   if (document.seo?.noindex !== undefined && typeof document.seo.noindex !== "boolean") {
     return "seo.noindex must be a boolean";
   }
-  return validateMetadataGroup(document, "social", [
-    "title",
-    "description",
-    "imageAssetId",
-  ]);
+  return validateMetadataGroup(document, "social", ["title", "description", "imageAssetId"]);
 }
 
 // slugBase used to live here. It minted an EditorialBase slug with no reserved-word list and

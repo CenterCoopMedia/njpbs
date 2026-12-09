@@ -13,14 +13,20 @@ const { transcriptConfig } = require("./video-transcripts");
 function createSearchShardWorker(dependencies = {}) {
   const firestore = dependencies.firestore ?? db;
   let storage, processor;
-  return async event => {
+  return async (event) => {
     if (!event.data?.after.data()?.pending) return;
     const config = (dependencies.configFn ?? transcriptConfig)();
     const source = (dependencies.registryFn ?? runtimeRegistry)().get("video-library");
-    await buildVideoSearchShard({ firestore, ref: event.data.after.ref, source, config,
+    await buildVideoSearchShard({
+      firestore,
+      ref: event.data.after.ref,
+      source,
+      config,
       storage: dependencies.storage ?? (storage ??= createVideoSearchShardStorage(config)),
       processor: dependencies.processor ?? (processor ??= createVideoTranscriptProcessor(config, { firestore })),
-      readCorpus: dependencies.readCorpus ?? readAssetCorpus, getJob: dependencies.getJob });
+      readCorpus: dependencies.readCorpus ?? readAssetCorpus,
+      getJob: dependencies.getJob,
+    });
     // Advance cold bootstrap from committed outbox events, not one user visit per page.
     await bootstrapSearchShards(firestore);
   };
@@ -32,10 +38,15 @@ async function reconcileSearchAsset(event, firestore = db) {
   const snapshot = event.data?.after ?? event.data?.before;
   if (!snapshot) return;
   // A write that leaves the parsed asset as it was changes no shard, so it reads nothing.
-  if (event.data?.before?.exists && event.data?.after?.exists && assetStamp(event.data.before) === assetStamp(event.data.after)) return;
+  if (
+    event.data?.before?.exists &&
+    event.data?.after?.exists &&
+    assetStamp(event.data.before) === assetStamp(event.data.after)
+  )
+    return;
   const assetRef = firestore.collection("mediaSourceAssets").doc(snapshot.id);
   const ref = firestore.collection(SEARCH_SHARDS).doc(snapshot.id);
-  await firestore.runTransaction(async tx => {
+  await firestore.runTransaction(async (tx) => {
     const [current, descriptor] = await Promise.all([tx.get(assetRef), tx.get(ref)]);
     const asset = current.data();
     const previous = descriptor.data();
@@ -44,9 +55,25 @@ async function reconcileSearchAsset(event, firestore = db) {
     enqueueVideoSearchShard(tx, firestore, snapshot.id);
   });
 }
-const workerOptions = { retry: true, serviceAccount: FUNCTION_SERVICE_ACCOUNT,
-  maxInstances: 2, concurrency: 1, cpu: 1, memory: "512MiB", timeoutSeconds: 120 };
+const workerOptions = {
+  retry: true,
+  serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  maxInstances: 2,
+  concurrency: 1,
+  cpu: 1,
+  memory: "512MiB",
+  timeoutSeconds: 120,
+};
 
-module.exports = { createSearchShardWorker, reconcileSearchAsset,
-  onVideoSearchAssetWrite: onDocumentWritten({ ...workerOptions, document: "mediaSourceAssets/{assetId}" }, reconcileSearchAsset),
-  onVideoSearchShardWrite: onDocumentWritten({ ...workerOptions, document: `${SEARCH_SHARDS}/{assetId}` }, createSearchShardWorker()) };
+module.exports = {
+  createSearchShardWorker,
+  reconcileSearchAsset,
+  onVideoSearchAssetWrite: onDocumentWritten(
+    { ...workerOptions, document: "mediaSourceAssets/{assetId}" },
+    reconcileSearchAsset,
+  ),
+  onVideoSearchShardWrite: onDocumentWritten(
+    { ...workerOptions, document: `${SEARCH_SHARDS}/{assetId}` },
+    createSearchShardWorker(),
+  ),
+};

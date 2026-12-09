@@ -1,9 +1,12 @@
 "use strict";
 
-const { SPANISH_EDITION_REVIEW_REQUIRED, isSpanishEdition, hasSpanishTranslationApproval } = require("./lib/spanish-edition");
+const {
+  SPANISH_EDITION_REVIEW_REQUIRED,
+  isSpanishEdition,
+  hasSpanishTranslationApproval,
+} = require("./lib/spanish-edition");
 
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
-
 
 const { CMS_EDGE_ORIGIN_SECRET } = require("./lib/cms-edge");
 
@@ -25,27 +28,15 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  versionHistoryEntry,
-} = require("./lib/audit");
+const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
 const { parseBlocks } = require("./lib/content-blocks");
-const {
-  validateContentFieldValues,
-} = require("./lib/content-document-contract");
+const { validateContentFieldValues } = require("./lib/content-document-contract");
 const { validateSection } = require("./lib/editor-section-contract");
 const { documentSizeError } = require("./lib/document-size");
-const {
-  normalizeLegacyPostDate,
-  validateKnownMetadata,
-} = require("./lib/content-metadata");
+const { normalizeLegacyPostDate, validateKnownMetadata } = require("./lib/content-metadata");
 const { editorTemplateForPage } = require("./lib/public-page-contract");
 const { applyFirstPublish } = require("./lib/editorial-dates");
-const {
-  PublishSnapshotError,
-  createPublishedSnapshot,
-} = require("./lib/publish-snapshot");
+const { PublishSnapshotError, createPublishedSnapshot } = require("./lib/publish-snapshot");
 const { recordKindHasPublicRoute } = require("./lib/public-record-kinds");
 const {
   MediaUsageError,
@@ -53,10 +44,7 @@ const {
   collectWorkingMediaUsage,
   prepareMediaUsageWrite,
 } = require("./lib/media-usage");
-const {
-  PUBLISH_BUILD_PENDING_FIELD,
-  PUBLISH_BUILD_QUEUE_FIELD,
-} = require("./lib/publish-build-state");
+const { PUBLISH_BUILD_PENDING_FIELD, PUBLISH_BUILD_QUEUE_FIELD } = require("./lib/publish-build-state");
 const { parsePublishInstant: canonicalInstant } = require("./lib/publish-instant");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
 const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
@@ -91,22 +79,14 @@ class ScheduledCandidateRejection extends Error {
 
 function samePublishAtValue(left, right) {
   if (Object.is(left, right)) return true;
-  if (
-    left !== null &&
-    typeof left === "object" &&
-    typeof left.isEqual === "function"
-  ) {
+  if (left !== null && typeof left === "object" && typeof left.isEqual === "function") {
     return left.isEqual(right);
   }
   return false;
 }
 
 function isDue(document, nowMilliseconds) {
-  if (
-    document?.status !== "scheduled" ||
-    document.deleted ||
-    !Number.isFinite(nowMilliseconds)
-  ) {
+  if (document?.status !== "scheduled" || document.deleted || !Number.isFinite(nowMilliseconds)) {
     return false;
   }
   const publishAt = canonicalInstant(document.publishAt);
@@ -191,9 +171,7 @@ function createScheduledPublishRunner(deps = {}) {
         .orderBy("publishAt", "asc")
         .limit(candidateLimit),
     }));
-    const primarySnapshots = await Promise.all(
-      primaryQueries.map(({ query }) => query.get()),
-    );
+    const primarySnapshots = await Promise.all(primaryQueries.map(({ query }) => query.get()));
     const supplementalQueries = [];
     for (const [queryIndex, snapshot] of primarySnapshots.entries()) {
       const primaryQuery = primaryQueries[queryIndex];
@@ -209,15 +187,16 @@ function createScheduledPublishRunner(deps = {}) {
           .limit(remaining),
       });
     }
-    const supplementalSnapshots = await Promise.all(
-      supplementalQueries.map(({ query }) => query.get()),
-    );
+    const supplementalSnapshots = await Promise.all(supplementalQueries.map(({ query }) => query.get()));
     const queries = [...primaryQueries, ...supplementalQueries];
     const snapshots = [...primarySnapshots, ...supplementalSnapshots];
     // A row can change state between these independent reads. Key by canonical
     // ref so one invocation never snapshots or enqueues the document twice.
     const candidateMap = new Map();
-    const discoveries = snapshots.map((snapshot, index) => ({ candidateQuery: queries[index], documents: snapshot.docs }));
+    const discoveries = snapshots.map((snapshot, index) => ({
+      candidateQuery: queries[index],
+      documents: snapshot.docs,
+    }));
     for (const { candidateQuery, documents } of discoveries) {
       for (const document of documents) {
         const data = document.data();
@@ -237,11 +216,7 @@ function createScheduledPublishRunner(deps = {}) {
     const candidates = [...candidateMap.values()]
       // The oldest due date goes first. The path is a stable tie-breaker so a
       // backlog drains deterministically across ticks.
-      .sort(
-        (left, right) =>
-          left.readyAt - right.readyAt ||
-          left.ref.path.localeCompare(right.ref.path),
-      );
+      .sort((left, right) => left.readyAt - right.readyAt || left.ref.path.localeCompare(right.ref.path));
 
     if (candidates.length === 0) {
       // Keep this fallback until the dedicated Healthchecks-bound reconciliation
@@ -256,10 +231,7 @@ function createScheduledPublishRunner(deps = {}) {
     const preparedBatch = { allChanges: [], publications: [], newlyPublishedCount: 0 };
     let candidateReads = 0;
     for (const candidate of candidates) {
-      if (
-        preparedBatch.allChanges.length >= changeLimit ||
-        candidateReads >= candidateLimit
-      ) {
+      if (preparedBatch.allChanges.length >= changeLimit || candidateReads >= candidateLimit) {
         break;
       }
       candidateReads += 1;
@@ -268,460 +240,550 @@ function createScheduledPublishRunner(deps = {}) {
       let outcome;
       try {
         const pageScheduleCapture = await require("./lib/no-build-page-publication").capturePageScheduleForPublication({
-          firestore, collection: candidate.collection, documentId: candidate.ref.id,
+          firestore,
+          collection: candidate.collection,
+          documentId: candidate.ref.id,
           scheduledCandidate: true,
           publishing: candidate.kind === "scheduled" && canonicalInstant(candidate.observedPublishAt) !== null,
-          currentCodeRequest: deps.currentCodeRequest });
-        const candidateTransaction = () => firestore.runTransaction(async (transaction) => {
-          const snapshot = await transaction.get(candidate.ref);
-          if (!snapshot.exists) return null;
-          const before = snapshot.data();
-          const isPost = candidate.collection === "cmsPosts" && before.type === "post";
-          const isPage = candidate.collection === "cmsPages" && Boolean(publicPageDefinition(candidate.ref.id));
-          const recordFamily = candidate.collection === "cmsPosts" ? require("./lib/no-build-record-publication").recordFamily(before) : null;
-          const malformedSchedule = candidate.kind === "scheduled" && before.status === "scheduled" && !before.deleted &&
-            samePublishAtValue(before.publishAt, candidate.observedPublishAt) && canonicalInstant(before.publishAt) === null;
-          const [owner, admission] = (isPost || isPage || recordFamily) && !malformedSchedule ? await Promise.all([
-            isPage ? readNoBuildPageOwner({ firestore, transaction, pageId: candidate.ref.id }) :
-              recordFamily ? require("./lib/no-build-record-ownership").readNoBuildRecordOwner({ firestore, transaction, documentId: candidate.ref.id }) :
-              readNoBuildPostOwner({ firestore, transaction, postId: candidate.ref.id }),
-            readNoBuildFamilyAdmission({ firestore, transaction }),
-          ]) : [null, null];
-          const ownedFastPost = isPost && Boolean(owner?.state?.operationId && owner.state.mode !== "static");
-          const ownedFastRecord = Boolean(recordFamily && owner?.state);
-          const ownedFastPage = isPage && Boolean(owner?.state);
-          const fastRequested = (recordFamily && (before.scheduledPublicationTransport === "public-context-no-build-v1" || ownedFastRecord ||
-            admission?.valid && admission.enabled && require("./lib/no-build-family-admission").selectsNoBuildRecord(admission, recordFamily, candidate.ref.id))) || (isPost && (before.scheduledPublicationTransport === TRANSPORT || ownedFastPost ||
-            (owner?.state?.mode !== "static" && admission?.valid && admission.enabled && selectsNoBuildPost(admission, candidate.ref.id)))) ||
-            (isPage && (before.scheduledPublicationTransport === PAGE_TRANSPORT || ownedFastPage ||
-              (admission?.valid && admission.enabled && selectsNoBuildPage(admission, candidate.ref.id))));
-          // A pending publication keeps its own confirmation retry owner.
-          if (isPendingBuild(before)) return null;
-          // Read the clock again for this candidate, and again on every transaction
-          // retry. The run's entry timestamp bounds the due query and nothing else:
-          // a run that works through a window of due records can take minutes, and
-          // `firstPublishedAt` is the instant publication actually completed (#1041).
-          // Reusing the entry instant across a midnight boundary in station time
-          // would date a post to a day the newsroom never published on.
-          const timestamp = now();
-          if (canonicalInstant(timestamp) === null) {
-            throw new Error("Scheduled publish requires a canonical UTC clock value");
-          }
+          currentCodeRequest: deps.currentCodeRequest,
+        });
+        const candidateTransaction = () =>
+          firestore.runTransaction(async (transaction) => {
+            const snapshot = await transaction.get(candidate.ref);
+            if (!snapshot.exists) return null;
+            const before = snapshot.data();
+            const isPost = candidate.collection === "cmsPosts" && before.type === "post";
+            const isPage = candidate.collection === "cmsPages" && Boolean(publicPageDefinition(candidate.ref.id));
+            const recordFamily =
+              candidate.collection === "cmsPosts"
+                ? require("./lib/no-build-record-publication").recordFamily(before)
+                : null;
+            const malformedSchedule =
+              candidate.kind === "scheduled" &&
+              before.status === "scheduled" &&
+              !before.deleted &&
+              samePublishAtValue(before.publishAt, candidate.observedPublishAt) &&
+              canonicalInstant(before.publishAt) === null;
+            const [owner, admission] =
+              (isPost || isPage || recordFamily) && !malformedSchedule
+                ? await Promise.all([
+                    isPage
+                      ? readNoBuildPageOwner({ firestore, transaction, pageId: candidate.ref.id })
+                      : recordFamily
+                        ? require("./lib/no-build-record-ownership").readNoBuildRecordOwner({
+                            firestore,
+                            transaction,
+                            documentId: candidate.ref.id,
+                          })
+                        : readNoBuildPostOwner({ firestore, transaction, postId: candidate.ref.id }),
+                    readNoBuildFamilyAdmission({ firestore, transaction }),
+                  ])
+                : [null, null];
+            const ownedFastPost = isPost && Boolean(owner?.state?.operationId && owner.state.mode !== "static");
+            const ownedFastRecord = Boolean(recordFamily && owner?.state);
+            const ownedFastPage = isPage && Boolean(owner?.state);
+            const fastRequested =
+              (recordFamily &&
+                (before.scheduledPublicationTransport === "public-context-no-build-v1" ||
+                  ownedFastRecord ||
+                  (admission?.valid &&
+                    admission.enabled &&
+                    require("./lib/no-build-family-admission").selectsNoBuildRecord(
+                      admission,
+                      recordFamily,
+                      candidate.ref.id,
+                    )))) ||
+              (isPost &&
+                (before.scheduledPublicationTransport === TRANSPORT ||
+                  ownedFastPost ||
+                  (owner?.state?.mode !== "static" &&
+                    admission?.valid &&
+                    admission.enabled &&
+                    selectsNoBuildPost(admission, candidate.ref.id)))) ||
+              (isPage &&
+                (before.scheduledPublicationTransport === PAGE_TRANSPORT ||
+                  ownedFastPage ||
+                  (admission?.valid && admission.enabled && selectsNoBuildPage(admission, candidate.ref.id))));
+            // A pending publication keeps its own confirmation retry owner.
+            if (isPendingBuild(before)) return null;
+            // Read the clock again for this candidate, and again on every transaction
+            // retry. The run's entry timestamp bounds the due query and nothing else:
+            // a run that works through a window of due records can take minutes, and
+            // `firstPublishedAt` is the instant publication actually completed (#1041).
+            // Reusing the entry instant across a midnight boundary in station time
+            // would date a post to a day the newsroom never published on.
+            const timestamp = now();
+            if (canonicalInstant(timestamp) === null) {
+              throw new Error("Scheduled publish requires a canonical UTC clock value");
+            }
 
-        // Move a deterministic blocker out of the active due query through an
-        // explicit audited failure in this transaction. Return to draft and
-        // clear publishAt: scheduling does not imply approval (#2761).
-        // The version increments and both audit rows
-        // are written from a bounded receipt so a blocked record never
-        // re-writes its own blocks into history. The admin audit after value
-        // carries the failure reason.
-        const recordFailure = (reason, detail = reason) => {
-          const failedVersion =
-            (Number.isInteger(before.version) ? before.version : 0) + 1;
-          const failure = {
-            failedAt: timestamp,
-            failedBy: SCHEDULER_ACTOR,
-            reason,
-          };
-          const beforeReceipt = {
-            id: candidate.ref.id,
-            status: before.status ?? null,
-            version: before.version ?? null,
-            publishAt: before.publishAt ?? null,
-          };
-          const afterReceipt = {
-            id: candidate.ref.id,
-            status: "draft",
-            version: failedVersion,
-            contentVersion: contentVersion(before),
-            publishAt: null,
-            scheduledPublishFailure: failure,
-          };
-          transaction.update(candidate.ref, {
-            status: "draft",
-            publishAt: FieldValue.delete(),
-            version: failedVersion,
-            contentVersion: contentVersion(before),
-            scheduledPublishFailure: failure,
-            scheduledPublicationTransport: FieldValue.delete(),
-            updatedAt: timestamp,
-            updatedBy: SCHEDULER_ACTOR,
-          });
-          transaction.set(
-            firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc(),
-            {
-              ...versionHistoryEntryFn({
-                collection: candidate.collection,
-                documentId: candidate.ref.id,
-                action: "schedule-publish-failed",
-                before: beforeReceipt,
-                after: afterReceipt,
-                actorUid: SCHEDULER_ACTOR,
-                source: "scheduler",
-              }),
-              restorable: false,
-            },
-          );
-          transaction.set(
-            firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
-            adminLogEntryFn({
-              actorUid: SCHEDULER_ACTOR,
-              action: "cms.schedule-publish-failed",
-              target: `${candidate.collection}/${candidate.ref.id}`,
-              before: {
+            // Move a deterministic blocker out of the active due query through an
+            // explicit audited failure in this transaction. Return to draft and
+            // clear publishAt: scheduling does not imply approval (#2761).
+            // The version increments and both audit rows
+            // are written from a bounded receipt so a blocked record never
+            // re-writes its own blocks into history. The admin audit after value
+            // carries the failure reason.
+            const recordFailure = (reason, detail = reason) => {
+              const failedVersion = (Number.isInteger(before.version) ? before.version : 0) + 1;
+              const failure = {
+                failedAt: timestamp,
+                failedBy: SCHEDULER_ACTOR,
+                reason,
+              };
+              const beforeReceipt = {
+                id: candidate.ref.id,
                 status: before.status ?? null,
                 version: before.version ?? null,
-              },
-              after: {
+                publishAt: before.publishAt ?? null,
+              };
+              const afterReceipt = {
+                id: candidate.ref.id,
                 status: "draft",
-                publishAt: null,
                 version: failedVersion,
                 contentVersion: contentVersion(before),
-                reason,
-                detail,
-              },
-              source: "scheduler",
-            }),
-          );
-          return { failed: true, detail };
-        };
-        // Every deterministic blocker moves out of the active due query
-        // through an audited failure so later due content is never starved.
-        const disposition = (reason, detail = reason) =>
-          recordFailure(reason, detail);
-
-        if (isSpanishEdition(before) && (malformedSchedule || isDue(before, nowMilliseconds)) &&
-            !hasSpanishTranslationApproval(before, candidate.ref.id, "scheduled")) {
-          return disposition(SPANISH_EDITION_REVIEW_REQUIRED);
-        }
-
-        if (
-          candidate.kind === "scheduled" &&
-          before?.status === "scheduled" &&
-          !before.deleted &&
-          samePublishAtValue(before.publishAt, candidate.observedPublishAt) &&
-          canonicalInstant(before.publishAt) === null
-        ) {
-          return disposition(
-            SCHEDULED_FAILURE_REASONS.invalidContent,
-            "publishAt must be a canonical UTC instant",
-          );
-        }
-        if (!isDue(before, nowMilliseconds)) return null;
-        const frozenMessage = recordFamily && fastRequested ? null : await readFrozenLibraryPublicationMessage({ firestore, transaction,
-          collection: candidate.collection, documentId: candidate.ref.id, document: before });
-        if (frozenMessage) return disposition(frozenMessage);
-        if (!fastRequested) {
-          const refusal = buildFreeRefusalMessage({ collection: candidate.collection, documentId: candidate.ref.id, document: before });
-          return disposition(refusal, refusal);
-        }
-
-        try {
-          // cmsPosts stores several record kinds; only "post" has published-
-          // snapshot support. An unsupported kind is a deterministic blocker,
-          // not a filtered row, so a full window of legacy kinds cannot hide a
-          // later valid post behind the bounded due query.
-          if (!isSupportedScheduledRecord(candidate.collection, before)) {
-            throw new ScheduledCandidateRejection(
-              `Unsupported scheduled record type ${before.type} in ${candidate.collection}`,
-              SCHEDULED_FAILURE_REASONS.unsupportedType,
-            );
-          }
-
-          const publishable =
-            candidate.collection === "cmsPosts"
-              ? normalizeLegacyPostDate(before)
-              : before;
-          const metadataError = validateKnownMetadata(publishable, {
-            descriptionIsString: candidate.collection === "cmsPages",
-          });
-          if (metadataError) {
-            throw new ScheduledCandidateRejection(metadataError);
-          }
-          if (candidate.collection === "cmsPosts") {
-            const contractError = validateContentFieldValues(
-              candidate.collection,
-              publishable.type,
-              publishable,
-              { complete: true },
-            );
-            if (contractError) {
-              throw new ScheduledCandidateRejection(contractError);
-            }
-          }
-          // A Program is a structured form with no block layout, so an absent
-          // `blocks` field is its ordinary shape rather than malformed content.
-          // Only that exact case is read as an empty list: a present but
-          // non-array value still fails closed, and every block-bearing kind is
-          // unchanged.
-          const blocksToParse =
-            candidate.collection === "cmsPosts" &&
-            (publishable.type === "program" || publishable.type === "event") &&
-            publishable.blocks === undefined
-              ? []
-              : publishable.blocks;
-          const parsed = parseBlocksFn(blocksToParse, {
-            pageId: candidate.collection === "cmsPages" ? candidate.ref.id : undefined,
-          });
-          if (!parsed.ok) {
-            throw new ScheduledCandidateRejection(parsed.error);
-          }
-          const resourceError = publishedBlockResourceError(parsed.blocks, candidate.collection === "cmsPages" ? `/${candidate.ref.id}/` : "/posts/");
-          if (resourceError) throw new ScheduledCandidateRejection(resourceError, resourceError);
-          let section = null;
-          if (candidate.collection === "cmsPages") {
-            section = editorTemplateForPage(candidate.ref.id);
-            if (section === null) {
-              throw new ScheduledCandidateRejection(
-                `Unknown public page id ${candidate.ref.id}`,
+                publishAt: null,
+                scheduledPublishFailure: failure,
+              };
+              transaction.update(candidate.ref, {
+                status: "draft",
+                publishAt: FieldValue.delete(),
+                version: failedVersion,
+                contentVersion: contentVersion(before),
+                scheduledPublishFailure: failure,
+                scheduledPublicationTransport: FieldValue.delete(),
+                updatedAt: timestamp,
+                updatedBy: SCHEDULER_ACTOR,
+              });
+              transaction.set(firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc(), {
+                ...versionHistoryEntryFn({
+                  collection: candidate.collection,
+                  documentId: candidate.ref.id,
+                  action: "schedule-publish-failed",
+                  before: beforeReceipt,
+                  after: afterReceipt,
+                  actorUid: SCHEDULER_ACTOR,
+                  source: "scheduler",
+                }),
+                restorable: false,
+              });
+              transaction.set(
+                firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+                adminLogEntryFn({
+                  actorUid: SCHEDULER_ACTOR,
+                  action: "cms.schedule-publish-failed",
+                  target: `${candidate.collection}/${candidate.ref.id}`,
+                  before: {
+                    status: before.status ?? null,
+                    version: before.version ?? null,
+                  },
+                  after: {
+                    status: "draft",
+                    publishAt: null,
+                    version: failedVersion,
+                    contentVersion: contentVersion(before),
+                    reason,
+                    detail,
+                  },
+                  source: "scheduler",
+                }),
               );
-            }
+              return { failed: true, detail };
+            };
+            // Every deterministic blocker moves out of the active due query
+            // through an audited failure so later due content is never starved.
+            const disposition = (reason, detail = reason) => recordFailure(reason, detail);
+
             if (
-              before.template !== undefined &&
-              before.template !== section
+              isSpanishEdition(before) &&
+              (malformedSchedule || isDue(before, nowMilliseconds)) &&
+              !hasSpanishTranslationApproval(before, candidate.ref.id, "scheduled")
             ) {
-              throw new ScheduledCandidateRejection(
-                `Page ${candidate.ref.id} requires the ${section} editor template`,
-              );
+              return disposition(SPANISH_EDITION_REVIEW_REQUIRED);
             }
-          } else if (before.type === "post") {
-            section = "post";
-          }
-          if (section !== null) {
-            const sectionError = validateSectionFn(section, parsed.blocks);
-            if (sectionError) {
-              throw new ScheduledCandidateRejection(
-                `${sectionError.reason} (${sectionError.detail})`,
-              );
-            }
-          }
-          const after = {
-            ...publishable,
-            // A blockless record keeps no `blocks` field: writing an empty array
-            // onto a Program would invent a field its editor contract does not
-            // own, and the snapshot already normalizes the public shape.
-            ...(publishable.blocks === undefined ? {} : { blocks: parsed.blocks }),
-            // A scheduled post's first publish time is the instant this run actually
-            // completed, not the `publishAt` the editor asked for (#1041). A run that
-            // lands four minutes after the due time published four minutes late, and
-            // the page should say so. Nothing is stamped on a rerun or on a post that
-            // was already public.
-            ...(candidate.collection === "cmsPosts" && publishable.type === "post"
-              ? applyFirstPublish(publishable, {
-                  at: timestamp,
-                  by: SCHEDULER_ACTOR,
-                })
-              : {}),
-            ...(candidate.collection === "cmsPages" ? { template: section } : {}),
-            status: "published",
-            publiclyVisible: true,
-            updatedAt: timestamp,
-            updatedBy: SCHEDULER_ACTOR,
-            version: (Number.isInteger(before.version) ? before.version : 0) + 1,
-          contentVersion: contentVersion(before),
-            [PUBLISH_BUILD_PENDING_FIELD]: true,
-            [PUBLISH_BUILD_QUEUE_FIELD]: null,
-          };
-          // The scheduled run is a publish, so it freezes the byline exactly as a
-          // manual publish does: the names as they read at the instant the run
-          // actually completed, not as they read when the post was scheduled.
-          if (candidate.collection === "cmsPosts" && after.type === "post" && after.liveBlog !== undefined) {
-            await require("./lib/live-blog-compatibility").assertLiveBlogRenderer({ firestore, transaction, liveBlog: after.liveBlog });
-          }
-          let frozen;
-          try {
-            frozen = await withFrozenCreditsFn({ firestore, tx: transaction,
-              document: await require("./lib/election-source-refresh").withElectionSourceProjection({
-                firestore, transaction, collection: candidate.collection, documentId: candidate.ref.id, document: after }), at: timestamp });
-          } catch (error) {
-            if (error instanceof require("./lib/live-blog").LiveBlogDraftError || error instanceof require("./lib/election-source-refresh").ElectionSourceProjectionError) throw new ScheduledCandidateRejection(error.message);
-            throw error;
-          }
-          // Video blocks carry the public copy recorded when staff scheduled the
-          // post. A missing record refuses this candidate; it never calls AWS.
-          let documentForPublish;
-          try {
-            documentForPublish = await withPublicVideosFn({
-              firestore,
-              tx: transaction,
-              document: frozen,
-              collection: candidate.collection,
-              documentId: candidate.ref.id,
-            });
-          } catch (error) {
-            if (error instanceof PublicVideoError) {
-              throw new ScheduledCandidateRejection(error.message);
-            }
-            throw error;
-          }
-          try {
-            after.published = createPublishedSnapshot({
-              collection: candidate.collection,
-              document: documentForPublish,
-              publishedAt: timestamp,
-              publishedBy: SCHEDULER_ACTOR,
-            });
-            after.published = await resolveDatasetFiguresInTransaction({ firestore, transaction, snapshot: after.published });
-          } catch (error) {
-            if (error instanceof PublishSnapshotError) {
-              throw new ScheduledCandidateRejection(error.message);
-            }
-            throw error;
-          }
-          let noBuildPublication;
-          if (candidate.collection === "cmsPages") await require("./lib/page-reader-compatibility").assertInstalledPageReaders({
-            firestore, transaction, pageId: candidate.ref.id, blocks: after.published?.blocks,
-            scheduleCopy: after.published?.metadata?.scheduleCopy, publishing: true });
-          if (!admission.valid || !admission.enabled) {
-            throw Object.assign(new Error("Instant publication admission is unavailable. Scheduled publication will retry."), {
-              scheduleDeferred: true,
-            });
-          }
-          const noBuildFallback = {};
-          try {
-            noBuildPublication = await prepareNoBuildContentPublication({ firestore, transaction,
-              collection: candidate.collection, documentId: candidate.ref.id, nextDocument: after,
-              queueRef: postQueueRef, actor: { uid: SCHEDULER_ACTOR }, source: "scheduler", config: admission,
-              fallback: noBuildFallback, pageScheduleCapture });
-          } catch (error) {
-            if (error instanceof require("./lib/public-release-pair").PublicReleaseProtocolError ||
-                error.scheduleDeferred === true || error.code === "failed-precondition") {
-              throw Object.assign(new Error(error.message), { scheduleDeferred: true });
-            }
-            // The acceptance refusal already names the cause in staff words.
-            if (error.status === 409) throw new ScheduledCandidateRejection(error.message, error.message);
-            throw error;
-          }
-          if (!noBuildPublication) {
-            if ([TRANSPORT, PAGE_TRANSPORT, "public-context-no-build-v1"].includes(before.scheduledPublicationTransport) || ownedFastPost || ownedFastPage || ownedFastRecord) {
-              const reason = noBuildFallback.reason ?? SCHEDULED_FAILURE_REASONS.noBuild;
-              throw new ScheduledCandidateRejection(reason, reason);
-            }
-            // No fast operation was accepted for this legacy schedule. Without
-            // the retired full build it has no path; say why in the failure.
-            const refusal = buildFreeRefusalMessage({ collection: candidate.collection, document: after,
-              fallbackReason: noBuildFallback.reason });
-            throw new ScheduledCandidateRejection(refusal, refusal);
-          }
-          after[PUBLISH_BUILD_QUEUE_FIELD] = noBuildPublication.contentQueueId;
-          delete after.scheduledPublicationTransport;
-          const historyEntry = versionHistoryEntryFn({
-            collection: candidate.collection,
-            documentId: candidate.ref.id,
-            action: "publish",
-            before,
-            after,
-            actorUid: SCHEDULER_ACTOR,
-            source: "scheduler",
-          });
-          const historyRef = firestore
-            .collection(AUDIT_COLLECTIONS.versionHistory)
-            .doc();
-          const sizeError =
-            documentSizeErrorFn(
-              after,
-              `${candidate.collection}/${candidate.ref.id}`,
-              { publishing: true },
-            ) ??
-            documentSizeErrorFn(
-              historyEntry,
-              historyRef.path,
-              { publishing: true, label: "the version-history row for this publish" },
-            );
-          if (sizeError) {
-            return disposition(
-              SCHEDULED_FAILURE_REASONS.oversized,
-              sizeError.detail,
-            );
-          }
 
-          const datasetUsageWrite = await prepareDatasetUsageWrites({ firestore, transaction, collection: candidate.collection,
-            documentId: candidate.ref.id, snapshot: after.published, previousSnapshot: before.published,
-            operationId: noBuildPublication.operation.operationId, visible: true });
-          const [workingUsage, publishedUsage] = await Promise.all([
-            prepareMediaUsageWrite({
-              firestore,
-              transaction,
-              collection: candidate.collection,
-              documentId: candidate.ref.id,
-              state: "working",
-              sourceVersion: after.version,
-              usage: collectWorkingMediaUsage({
+            if (
+              candidate.kind === "scheduled" &&
+              before?.status === "scheduled" &&
+              !before.deleted &&
+              samePublishAtValue(before.publishAt, candidate.observedPublishAt) &&
+              canonicalInstant(before.publishAt) === null
+            ) {
+              return disposition(SCHEDULED_FAILURE_REASONS.invalidContent, "publishAt must be a canonical UTC instant");
+            }
+            if (!isDue(before, nowMilliseconds)) return null;
+            const frozenMessage =
+              recordFamily && fastRequested
+                ? null
+                : await readFrozenLibraryPublicationMessage({
+                    firestore,
+                    transaction,
+                    collection: candidate.collection,
+                    documentId: candidate.ref.id,
+                    document: before,
+                  });
+            if (frozenMessage) return disposition(frozenMessage);
+            if (!fastRequested) {
+              const refusal = buildFreeRefusalMessage({
                 collection: candidate.collection,
-                document: after,
-              }),
-            }),
-            prepareMediaUsageWrite({
-              firestore,
-              transaction,
-              collection: candidate.collection,
-              documentId: candidate.ref.id,
-              state: "published",
-              sourceVersion: after.version,
-              usage: collectPublishedMediaUsage({
-                collection: candidate.collection,
-                snapshot: after.published,
-              }),
-            }),
-          ]);
+                documentId: candidate.ref.id,
+                document: before,
+              });
+              return disposition(refusal, refusal);
+            }
 
-          datasetUsageWrite();
-          transaction.set(candidate.ref, after);
-          transaction.set(historyRef, historyEntry);
-          transaction.set(workingUsage.ref, workingUsage.document);
-          transaction.set(publishedUsage.ref, publishedUsage.document);
-          transaction.set(
-            firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
-            adminLogEntryFn({
-              actorUid: SCHEDULER_ACTOR,
-              action: "cms.schedule-publish",
-              target: `${candidate.collection}/${candidate.ref.id}`,
-              before: {
-                status: before.status,
-                version: before.version ?? null,
-              },
-              after: {
+            try {
+              // cmsPosts stores several record kinds; only "post" has published-
+              // snapshot support. An unsupported kind is a deterministic blocker,
+              // not a filtered row, so a full window of legacy kinds cannot hide a
+              // later valid post behind the bounded due query.
+              if (!isSupportedScheduledRecord(candidate.collection, before)) {
+                throw new ScheduledCandidateRejection(
+                  `Unsupported scheduled record type ${before.type} in ${candidate.collection}`,
+                  SCHEDULED_FAILURE_REASONS.unsupportedType,
+                );
+              }
+
+              const publishable = candidate.collection === "cmsPosts" ? normalizeLegacyPostDate(before) : before;
+              const metadataError = validateKnownMetadata(publishable, {
+                descriptionIsString: candidate.collection === "cmsPages",
+              });
+              if (metadataError) {
+                throw new ScheduledCandidateRejection(metadataError);
+              }
+              if (candidate.collection === "cmsPosts") {
+                const contractError = validateContentFieldValues(candidate.collection, publishable.type, publishable, {
+                  complete: true,
+                });
+                if (contractError) {
+                  throw new ScheduledCandidateRejection(contractError);
+                }
+              }
+              // A Program is a structured form with no block layout, so an absent
+              // `blocks` field is its ordinary shape rather than malformed content.
+              // Only that exact case is read as an empty list: a present but
+              // non-array value still fails closed, and every block-bearing kind is
+              // unchanged.
+              const blocksToParse =
+                candidate.collection === "cmsPosts" &&
+                (publishable.type === "program" || publishable.type === "event") &&
+                publishable.blocks === undefined
+                  ? []
+                  : publishable.blocks;
+              const parsed = parseBlocksFn(blocksToParse, {
+                pageId: candidate.collection === "cmsPages" ? candidate.ref.id : undefined,
+              });
+              if (!parsed.ok) {
+                throw new ScheduledCandidateRejection(parsed.error);
+              }
+              const resourceError = publishedBlockResourceError(
+                parsed.blocks,
+                candidate.collection === "cmsPages" ? `/${candidate.ref.id}/` : "/posts/",
+              );
+              if (resourceError) throw new ScheduledCandidateRejection(resourceError, resourceError);
+              let section = null;
+              if (candidate.collection === "cmsPages") {
+                section = editorTemplateForPage(candidate.ref.id);
+                if (section === null) {
+                  throw new ScheduledCandidateRejection(`Unknown public page id ${candidate.ref.id}`);
+                }
+                if (before.template !== undefined && before.template !== section) {
+                  throw new ScheduledCandidateRejection(
+                    `Page ${candidate.ref.id} requires the ${section} editor template`,
+                  );
+                }
+              } else if (before.type === "post") {
+                section = "post";
+              }
+              if (section !== null) {
+                const sectionError = validateSectionFn(section, parsed.blocks);
+                if (sectionError) {
+                  throw new ScheduledCandidateRejection(`${sectionError.reason} (${sectionError.detail})`);
+                }
+              }
+              const after = {
+                ...publishable,
+                // A blockless record keeps no `blocks` field: writing an empty array
+                // onto a Program would invent a field its editor contract does not
+                // own, and the snapshot already normalizes the public shape.
+                ...(publishable.blocks === undefined ? {} : { blocks: parsed.blocks }),
+                // A scheduled post's first publish time is the instant this run actually
+                // completed, not the `publishAt` the editor asked for (#1041). A run that
+                // lands four minutes after the due time published four minutes late, and
+                // the page should say so. Nothing is stamped on a rerun or on a post that
+                // was already public.
+                ...(candidate.collection === "cmsPosts" && publishable.type === "post"
+                  ? applyFirstPublish(publishable, {
+                      at: timestamp,
+                      by: SCHEDULER_ACTOR,
+                    })
+                  : {}),
+                ...(candidate.collection === "cmsPages" ? { template: section } : {}),
                 status: "published",
-                version: after.version,
-              },
-              source: "scheduler",
-            }),
-          );
-          const change = {
-            collection: candidate.collection,
-            id: candidate.ref.id,
-            sourceVersion: after.published.sourceVersion,
-          };
-          noBuildPublication.write();
-          return {
-            change,
-            newlyPublished: true,
-            publication: { ...change, transport: noBuildPublication.transport,
-              queueId: noBuildPublication.queueId, admissionRevision: noBuildPublication.operation.admissionRevision },
-          };
-        } catch (error) {
-          // Deterministic blockers (schema rejection, media usage) leave the
-          // active due query through the shared disposition. Unexpected
-          // infrastructure errors still abort the run.
-          if (error.code === "serializer_publication_unavailable") {
-            return disposition(error.message);
-          }
-          if (error instanceof ScheduledCandidateRejection) {
-            return disposition(error.editorMessage, error.message);
-          }
-          if (error instanceof DatasetError) {
-            return disposition(error.message);
-          }
-          if (error instanceof MediaUsageError) {
-            return disposition(SCHEDULED_FAILURE_REASONS.media, error.message);
-          }
-          throw error;
-        }
-        });
+                publiclyVisible: true,
+                updatedAt: timestamp,
+                updatedBy: SCHEDULER_ACTOR,
+                version: (Number.isInteger(before.version) ? before.version : 0) + 1,
+                contentVersion: contentVersion(before),
+                [PUBLISH_BUILD_PENDING_FIELD]: true,
+                [PUBLISH_BUILD_QUEUE_FIELD]: null,
+              };
+              // The scheduled run is a publish, so it freezes the byline exactly as a
+              // manual publish does: the names as they read at the instant the run
+              // actually completed, not as they read when the post was scheduled.
+              if (candidate.collection === "cmsPosts" && after.type === "post" && after.liveBlog !== undefined) {
+                await require("./lib/live-blog-compatibility").assertLiveBlogRenderer({
+                  firestore,
+                  transaction,
+                  liveBlog: after.liveBlog,
+                });
+              }
+              let frozen;
+              try {
+                frozen = await withFrozenCreditsFn({
+                  firestore,
+                  tx: transaction,
+                  document: await require("./lib/election-source-refresh").withElectionSourceProjection({
+                    firestore,
+                    transaction,
+                    collection: candidate.collection,
+                    documentId: candidate.ref.id,
+                    document: after,
+                  }),
+                  at: timestamp,
+                });
+              } catch (error) {
+                if (
+                  error instanceof require("./lib/live-blog").LiveBlogDraftError ||
+                  error instanceof require("./lib/election-source-refresh").ElectionSourceProjectionError
+                )
+                  throw new ScheduledCandidateRejection(error.message);
+                throw error;
+              }
+              // Video blocks carry the public copy recorded when staff scheduled the
+              // post. A missing record refuses this candidate; it never calls AWS.
+              let documentForPublish;
+              try {
+                documentForPublish = await withPublicVideosFn({
+                  firestore,
+                  tx: transaction,
+                  document: frozen,
+                  collection: candidate.collection,
+                  documentId: candidate.ref.id,
+                });
+              } catch (error) {
+                if (error instanceof PublicVideoError) {
+                  throw new ScheduledCandidateRejection(error.message);
+                }
+                throw error;
+              }
+              try {
+                after.published = createPublishedSnapshot({
+                  collection: candidate.collection,
+                  document: documentForPublish,
+                  publishedAt: timestamp,
+                  publishedBy: SCHEDULER_ACTOR,
+                });
+                after.published = await resolveDatasetFiguresInTransaction({
+                  firestore,
+                  transaction,
+                  snapshot: after.published,
+                });
+              } catch (error) {
+                if (error instanceof PublishSnapshotError) {
+                  throw new ScheduledCandidateRejection(error.message);
+                }
+                throw error;
+              }
+              let noBuildPublication;
+              if (candidate.collection === "cmsPages")
+                await require("./lib/page-reader-compatibility").assertInstalledPageReaders({
+                  firestore,
+                  transaction,
+                  pageId: candidate.ref.id,
+                  blocks: after.published?.blocks,
+                  scheduleCopy: after.published?.metadata?.scheduleCopy,
+                  publishing: true,
+                });
+              if (!admission.valid || !admission.enabled) {
+                throw Object.assign(
+                  new Error("Instant publication admission is unavailable. Scheduled publication will retry."),
+                  {
+                    scheduleDeferred: true,
+                  },
+                );
+              }
+              const noBuildFallback = {};
+              try {
+                noBuildPublication = await prepareNoBuildContentPublication({
+                  firestore,
+                  transaction,
+                  collection: candidate.collection,
+                  documentId: candidate.ref.id,
+                  nextDocument: after,
+                  queueRef: postQueueRef,
+                  actor: { uid: SCHEDULER_ACTOR },
+                  source: "scheduler",
+                  config: admission,
+                  fallback: noBuildFallback,
+                  pageScheduleCapture,
+                });
+              } catch (error) {
+                if (
+                  error instanceof require("./lib/public-release-pair").PublicReleaseProtocolError ||
+                  error.scheduleDeferred === true ||
+                  error.code === "failed-precondition"
+                ) {
+                  throw Object.assign(new Error(error.message), { scheduleDeferred: true });
+                }
+                // The acceptance refusal already names the cause in staff words.
+                if (error.status === 409) throw new ScheduledCandidateRejection(error.message, error.message);
+                throw error;
+              }
+              if (!noBuildPublication) {
+                if (
+                  [TRANSPORT, PAGE_TRANSPORT, "public-context-no-build-v1"].includes(
+                    before.scheduledPublicationTransport,
+                  ) ||
+                  ownedFastPost ||
+                  ownedFastPage ||
+                  ownedFastRecord
+                ) {
+                  const reason = noBuildFallback.reason ?? SCHEDULED_FAILURE_REASONS.noBuild;
+                  throw new ScheduledCandidateRejection(reason, reason);
+                }
+                // No fast operation was accepted for this legacy schedule. Without
+                // the retired full build it has no path; say why in the failure.
+                const refusal = buildFreeRefusalMessage({
+                  collection: candidate.collection,
+                  document: after,
+                  fallbackReason: noBuildFallback.reason,
+                });
+                throw new ScheduledCandidateRejection(refusal, refusal);
+              }
+              after[PUBLISH_BUILD_QUEUE_FIELD] = noBuildPublication.contentQueueId;
+              delete after.scheduledPublicationTransport;
+              const historyEntry = versionHistoryEntryFn({
+                collection: candidate.collection,
+                documentId: candidate.ref.id,
+                action: "publish",
+                before,
+                after,
+                actorUid: SCHEDULER_ACTOR,
+                source: "scheduler",
+              });
+              const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
+              const sizeError =
+                documentSizeErrorFn(after, `${candidate.collection}/${candidate.ref.id}`, { publishing: true }) ??
+                documentSizeErrorFn(historyEntry, historyRef.path, {
+                  publishing: true,
+                  label: "the version-history row for this publish",
+                });
+              if (sizeError) {
+                return disposition(SCHEDULED_FAILURE_REASONS.oversized, sizeError.detail);
+              }
+
+              const datasetUsageWrite = await prepareDatasetUsageWrites({
+                firestore,
+                transaction,
+                collection: candidate.collection,
+                documentId: candidate.ref.id,
+                snapshot: after.published,
+                previousSnapshot: before.published,
+                operationId: noBuildPublication.operation.operationId,
+                visible: true,
+              });
+              const [workingUsage, publishedUsage] = await Promise.all([
+                prepareMediaUsageWrite({
+                  firestore,
+                  transaction,
+                  collection: candidate.collection,
+                  documentId: candidate.ref.id,
+                  state: "working",
+                  sourceVersion: after.version,
+                  usage: collectWorkingMediaUsage({
+                    collection: candidate.collection,
+                    document: after,
+                  }),
+                }),
+                prepareMediaUsageWrite({
+                  firestore,
+                  transaction,
+                  collection: candidate.collection,
+                  documentId: candidate.ref.id,
+                  state: "published",
+                  sourceVersion: after.version,
+                  usage: collectPublishedMediaUsage({
+                    collection: candidate.collection,
+                    snapshot: after.published,
+                  }),
+                }),
+              ]);
+
+              datasetUsageWrite();
+              transaction.set(candidate.ref, after);
+              transaction.set(historyRef, historyEntry);
+              transaction.set(workingUsage.ref, workingUsage.document);
+              transaction.set(publishedUsage.ref, publishedUsage.document);
+              transaction.set(
+                firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+                adminLogEntryFn({
+                  actorUid: SCHEDULER_ACTOR,
+                  action: "cms.schedule-publish",
+                  target: `${candidate.collection}/${candidate.ref.id}`,
+                  before: {
+                    status: before.status,
+                    version: before.version ?? null,
+                  },
+                  after: {
+                    status: "published",
+                    version: after.version,
+                  },
+                  source: "scheduler",
+                }),
+              );
+              const change = {
+                collection: candidate.collection,
+                id: candidate.ref.id,
+                sourceVersion: after.published.sourceVersion,
+              };
+              noBuildPublication.write();
+              return {
+                change,
+                newlyPublished: true,
+                publication: {
+                  ...change,
+                  transport: noBuildPublication.transport,
+                  queueId: noBuildPublication.queueId,
+                  admissionRevision: noBuildPublication.operation.admissionRevision,
+                },
+              };
+            } catch (error) {
+              // Deterministic blockers (schema rejection, media usage) leave the
+              // active due query through the shared disposition. Unexpected
+              // infrastructure errors still abort the run.
+              if (error.code === "serializer_publication_unavailable") {
+                return disposition(error.message);
+              }
+              if (error instanceof ScheduledCandidateRejection) {
+                return disposition(error.editorMessage, error.message);
+              }
+              if (error instanceof DatasetError) {
+                return disposition(error.message);
+              }
+              if (error instanceof MediaUsageError) {
+                return disposition(SCHEDULED_FAILURE_REASONS.media, error.message);
+              }
+              throw error;
+            }
+          });
         outcome = await candidateTransaction();
       } catch (error) {
         if (error.code === "serializer_publication_unavailable") {
-          log.error("scheduled serializer admission unavailable", { collection: candidate.collection, documentId: candidate.ref.id });
+          log.error("scheduled serializer admission unavailable", {
+            collection: candidate.collection,
+            documentId: candidate.ref.id,
+          });
           continue;
         }
         if (error.scheduleDeferred === true) {
@@ -731,10 +793,7 @@ function createScheduledPublishRunner(deps = {}) {
           });
           continue;
         }
-        if (
-          error instanceof ScheduledCandidateRejection ||
-          error instanceof MediaUsageError
-        ) {
+        if (error instanceof ScheduledCandidateRejection || error instanceof MediaUsageError) {
           log.error("scheduled publish skipped a blocked document", {
             collection: candidate.collection,
             documentId: candidate.ref.id,
@@ -792,8 +851,8 @@ const onScheduledPublish = onSchedule(
     timeoutSeconds: 300,
   },
   async (event) => {
-    if (process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" &&
-        process.env.CMS_WRITEBACK_CONFIGURED !== "true") return;
+    if (process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" && process.env.CMS_WRITEBACK_CONFIGURED !== "true")
+      return;
     return createScheduledPublishRunner()(event);
   },
 );

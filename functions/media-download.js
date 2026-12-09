@@ -43,9 +43,22 @@ class MediaDownloadError extends Error {
 
 // Diagnostics must never serialize SDK messages, stacks, URLs or credential-bearing objects.
 const SAFE_ERROR_NAMES = new Set([
-  "Error", "TypeError", "MediaDownloadError", "AuthError", "JsonRequestError",
-  "AbortError", "TimeoutError", "NotFound", "NoSuchKey", "NoSuchBucket", "AccessDenied",
-  "Forbidden", "ServiceUnavailable", "InternalError", "CredentialsProviderError", "EndpointError",
+  "Error",
+  "TypeError",
+  "MediaDownloadError",
+  "AuthError",
+  "JsonRequestError",
+  "AbortError",
+  "TimeoutError",
+  "NotFound",
+  "NoSuchKey",
+  "NoSuchBucket",
+  "AccessDenied",
+  "Forbidden",
+  "ServiceUnavailable",
+  "InternalError",
+  "CredentialsProviderError",
+  "EndpointError",
 ]);
 const SAFE_NETWORK_CODES = new Set(["ENOTFOUND", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN"]);
 function downloadFailureDetails(error) {
@@ -55,18 +68,22 @@ function downloadFailureDetails(error) {
   return {
     errorName: SAFE_ERROR_NAMES.has(cause?.name) ? cause.name : "UnexpectedError",
     message: error instanceof MediaDownloadError ? error.message : "Unexpected download failure",
-    operation: error instanceof MediaDownloadError && error.operation === "original HEAD"
-      ? "original HEAD" : "prepare download",
+    operation:
+      error instanceof MediaDownloadError && error.operation === "original HEAD" ? "original HEAD" : "prepare download",
     ...(Number.isInteger(providerStatus) && providerStatus >= 100 && providerStatus <= 599 ? { providerStatus } : {}),
     ...((Number.isInteger(code) && code >= 0 && code <= 16) || SAFE_NETWORK_CODES.has(code) ? { code } : {}),
   };
 }
 
 function parseDownloadRequest(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some(key => !["assetId", "variant"].includes(key)) ||
-      typeof body.assetId !== "string" ||
-      (Object.hasOwn(body, "variant") && !["original", "web"].includes(body.variant))) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !["assetId", "variant"].includes(key)) ||
+    typeof body.assetId !== "string" ||
+    (Object.hasOwn(body, "variant") && !["original", "web"].includes(body.variant))
+  ) {
     throw new MediaDownloadError(400, "Request must include assetId and an optional original or web variant");
   }
   try {
@@ -83,8 +100,9 @@ function downloadFileName(originalName, mimeType) {
   const cleaned = [...String(originalName ?? "")]
     .map((character) => {
       const codePoint = character.codePointAt(0);
-      return codePoint <= 31 || (codePoint >= 127 && codePoint <= 159) ||
-        character === "/" || character === "\\" ? "_" : character;
+      return codePoint <= 31 || (codePoint >= 127 && codePoint <= 159) || character === "/" || character === "\\"
+        ? "_"
+        : character;
     })
     .join("")
     .trim();
@@ -114,8 +132,11 @@ function storedObjectKey(assetId, data) {
   const type = MEDIA_TYPES[data?.mimeType];
   if (typeof key !== "string" || !type) return null;
   const parts = key.split("/");
-  return parts.length === 4 && parts[0] === "cms-media" && parts[1] === data.category &&
-    parts[2] === assetId && new RegExp(`^[a-f0-9]{64}\\.${type.extension}$`).test(parts[3])
+  return parts.length === 4 &&
+    parts[0] === "cms-media" &&
+    parts[1] === data.category &&
+    parts[2] === assetId &&
+    new RegExp(`^[a-f0-9]{64}\\.${type.extension}$`).test(parts[3])
     ? key
     : null;
 }
@@ -131,8 +152,13 @@ function createDefaultSigner({ client: suppliedClient } = {}) {
     const bucket = (variant === "original" ? MASTER_R2_BUCKET : R2_BUCKET).value().trim();
     const accessKeyId = R2_ACCESS_KEY_ID.value().trim();
     const secretAccessKey = R2_SECRET_ACCESS_KEY.value().trim();
-    if (!endpoint || !bucket || !accessKeyId || !secretAccessKey ||
-        (variant === "original" && bucket === R2_BUCKET.value().trim())) {
+    if (
+      !endpoint ||
+      !bucket ||
+      !accessKeyId ||
+      !secretAccessKey ||
+      (variant === "original" && bucket === R2_BUCKET.value().trim())
+    ) {
       throw new MediaDownloadError(503, "The media store is not configured");
     }
     client ??= new S3Client(r2ClientConfig({ endpoint, accessKeyId, secretAccessKey }));
@@ -147,19 +173,26 @@ function createDefaultSigner({ client: suppliedClient } = {}) {
           throw new MediaDownloadError(404, UNAVAILABLE_MESSAGE, { cause: error, operation: "original HEAD" });
         }
         throw new MediaDownloadError(503, "The original could not be checked. Try again.", {
-          cause: error, operation: "original HEAD",
+          cause: error,
+          operation: "original HEAD",
         });
       }
     }
-    return getSignedUrl(client, new GetObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      ResponseContentDisposition: disposition,
-      ...(variant === "original" ? {
-        ResponseContentType: mimeType,
-        ResponseCacheControl: "private, no-store",
-      } : {}),
-    }), { expiresIn: DOWNLOAD_URL_TTL_SECONDS });
+    return getSignedUrl(
+      client,
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ResponseContentDisposition: disposition,
+        ...(variant === "original"
+          ? {
+              ResponseContentType: mimeType,
+              ResponseCacheControl: "private, no-store",
+            }
+          : {}),
+      }),
+      { expiresIn: DOWNLOAD_URL_TTL_SECONDS },
+    );
   };
 }
 
@@ -193,8 +226,10 @@ function createCmsCreateMediaDownloadHandler(deps = {}) {
       if (!key || !mayUseMedia(user.principal, summary.category, summary.kind, audioReadAdmitted)) {
         throw new MediaDownloadError(404, UNAVAILABLE_MESSAGE);
       }
-      const master = variant === "original" && summary.kind === "image" && summary.source === "upload"
-        ? retainedOriginal(data.master) : null;
+      const master =
+        variant === "original" && summary.kind === "image" && summary.source === "upload"
+          ? retainedOriginal(data.master)
+          : null;
       if (variant === "original" && !master) {
         throw new MediaDownloadError(404, UNAVAILABLE_MESSAGE);
       }
@@ -213,8 +248,8 @@ function createCmsCreateMediaDownloadHandler(deps = {}) {
     } catch (error) {
       if (res.headersSent) return;
       // Auth errors (401 and 403) carry their own status, as in cmsListMedia.
-      const known = error instanceof MediaDownloadError || error instanceof JsonRequestError ||
-        Number.isInteger(error?.status);
+      const known =
+        error instanceof MediaDownloadError || error instanceof JsonRequestError || Number.isInteger(error?.status);
       const status = known && Number.isInteger(error.status) ? error.status : 500;
       if (status >= 500) log.error("cmsCreateMediaDownload failed", { status, ...downloadFailureDetails(error) });
       else if (error instanceof MediaDownloadError && error.operation === "original HEAD") {

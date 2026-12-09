@@ -8,14 +8,24 @@ const { readNoBuildPostOwner } = require("./no-build-post-ownership");
 const { readNoBuildPostDecisionInTransaction } = require("./no-build-post-publication");
 const { joinedRecordIds } = require("./joined-records");
 const { contentLink } = require("./content-link");
-const { readPublicContextRevisionInTransaction, publicContextDigest, publicContextDigestInRange } = require("./public-context-revision");
-const { withinWakeDeadline, wakeReadTimeout, endedByWake, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
+const {
+  readPublicContextRevisionInTransaction,
+  publicContextDigest,
+  publicContextDigestInRange,
+} = require("./public-context-revision");
+const {
+  withinWakeDeadline,
+  wakeReadTimeout,
+  endedByWake,
+  verifyPublicHtml,
+  readPublicPostAfterRefresh,
+} = require("./no-build-post-recovery");
 
 const { readSettingsInputs } = require("./settings-proof-transaction");
 
 const MAX_POSTS = 500;
 const PROOF_BATCH_SIZE = 8;
-const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refuse(postId, reason) {
   throw operatorRefusal(Object.assign(new Error(`The settings Post proof for ${postId} ${reason}.`), { status: 409 }));
 }
@@ -24,32 +34,47 @@ function refuse(postId, reason) {
  * Private later drafts do not change this roster or its public source seal. */
 async function postSettingsCoverage({ firestore, transaction, identity, target, codeCapture }) {
   const [rows, pointer, revision] = await Promise.all([
-    transaction.get(firestore.collection("cmsPosts").where("published.metadata.type", "==", "post").limit(MAX_POSTS + 1)),
+    transaction.get(
+      firestore
+        .collection("cmsPosts")
+        .where("published.metadata.type", "==", "post")
+        .limit(MAX_POSTS + 1),
+    ),
     transaction.get(firestore.doc("system/publicDeployment")),
     readPublicContextRevisionInTransaction(transaction, firestore),
   ]);
   if (rows.size > MAX_POSTS) refuse("the published roster", "exceeds its bound");
   const deployment = pointer.data();
   // Unrelated context jobs advance the shared revision; a Post may serve this publication's context or any later one (#790).
-  if (deployment?.activeCommitSha !== identity.rendererSha ||
-      !(revision >= identity.contextRevision) || publicContextDigest(identity.contextRevision) !== identity.contextDigest) {
+  if (
+    deployment?.activeCommitSha !== identity.rendererSha ||
+    !(revision >= identity.contextRevision) ||
+    publicContextDigest(identity.contextRevision) !== identity.contextDigest
+  ) {
     refuse("the published roster", "has a changed renderer or public context");
   }
-  const inRange = contextDigest => publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
+  const inRange = (contextDigest) =>
+    publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
   const recordId = identity.recordId ?? identity.documentId;
   const ctaSettings = recordId ? await transaction.get(firestore.doc("cmsSettings/story-ctas")) : null;
   const ctaIds = require("./story-cta-dependencies").storyCtaNewsletterIds(ctaSettings?.data());
-  const required = rows.docs.filter(row => {
-    const document = row.data(), published = document.published;
-    return publiclyVisible(document) && (!recordId || joinedRecordIds(published.blocks).includes(recordId) ||
-      published.metadata.disableStoryCtas !== true && ctaIds.includes(recordId));
-  })
+  const required = rows.docs
+    .filter((row) => {
+      const document = row.data(),
+        published = document.published;
+      return (
+        publiclyVisible(document) &&
+        (!recordId ||
+          joinedRecordIds(published.blocks).includes(recordId) ||
+          (published.metadata.disableStoryCtas !== true && ctaIds.includes(recordId)))
+      );
+    })
     .sort((a, b) => a.id.localeCompare(b.id));
   const missingPosts = [];
   const entries = [];
   // Native decisions share one snapshot; independent Posts need not wait for
   // every preceding Post's SDK round trips before starting their own checks.
-  const results = await readSettingsInputs(required, async row => {
+  const results = await readSettingsInputs(required, async (row) => {
     const owner = await readNoBuildPostOwner({ firestore, transaction, postId: row.id });
     const metadata = row.data().published.metadata;
     const path = postRoutePath(metadata.slug);
@@ -58,22 +83,51 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
     if (!owner.state?.operationId || owner.state.mode === "static") {
       if (!codeCapture) return { missingPost: row.id };
       const decision = await require("./no-build-code-post-consumer").readCodePostConsumerInTransaction({
-        firestore, transaction, path, rendererSha: identity.rendererSha, target, capture: codeCapture });
-      if (decision.kind !== "code-post" || decision.receipt.postId !== row.id ||
-          !(decision.receipt.contextRevision >= identity.contextRevision) || !inRange(decision.receipt.contextDigest)) {
+        firestore,
+        transaction,
+        path,
+        rendererSha: identity.rendererSha,
+        target,
+        capture: codeCapture,
+      });
+      if (
+        decision.kind !== "code-post" ||
+        decision.receipt.postId !== row.id ||
+        !(decision.receipt.contextRevision >= identity.contextRevision) ||
+        !inRange(decision.receipt.contextDigest)
+      ) {
         return { missingPost: row.id };
       }
-      return { entry: { kind: "code-post", postId: row.id, receipt: decision.receipt, sourceDigest: digest(decision.published), ...destination } };
+      return {
+        entry: {
+          kind: "code-post",
+          postId: row.id,
+          receipt: decision.receipt,
+          sourceDigest: digest(decision.published),
+          ...destination,
+        },
+      };
     }
-    if (![metadata.slug, ...(metadata.previousSlugs ?? [])].every(slug => owner.state.ownedSlugs.includes(slug))) {
+    if (![metadata.slug, ...(metadata.previousSlugs ?? [])].every((slug) => owner.state.ownedSlugs.includes(slug))) {
       refuse(row.id, "does not retain every published route");
     }
-    const decision = await readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha: identity.rendererSha });
-    if (decision.kind !== "post" || decision.receipt.postId !== row.id ||
-        decision.receipt.rendererSha !== identity.rendererSha || !inRange(decision.receipt.contextDigest)) {
+    const decision = await readNoBuildPostDecisionInTransaction({
+      firestore,
+      transaction,
+      path,
+      rendererSha: identity.rendererSha,
+    });
+    if (
+      decision.kind !== "post" ||
+      decision.receipt.postId !== row.id ||
+      decision.receipt.rendererSha !== identity.rendererSha ||
+      !inRange(decision.receipt.contextDigest)
+    ) {
       refuse(row.id, "has no current request-time detail");
     }
-    return { entry: { postId: row.id, receipt: decision.receipt, sourceDigest: digest(decision.published), ...destination } };
+    return {
+      entry: { postId: row.id, receipt: decision.receipt, sourceDigest: digest(decision.published), ...destination },
+    };
   });
   for (const result of results) {
     if (result.missingPost) missingPosts.push(result.missingPost);
@@ -81,10 +135,18 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   }
   // Include invisible published rows: a withdrawal or republication during IO
   // must invalidate the captured roster, even when it removes a required detail.
-  const rosterDigest = digest(rows.docs.map(row => ({ id: row.id, published: row.data().published,
-    visible: publiclyVisible(row.data()) })).sort((a, b) => a.id.localeCompare(b.id)));
-  return { entries, missingPosts, rosterDigest, deploymentGeneration: deployment.activeGeneration,
-    deploymentId: deployment.activeDeploymentId };
+  const rosterDigest = digest(
+    rows.docs
+      .map((row) => ({ id: row.id, published: row.data().published, visible: publiclyVisible(row.data()) }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  );
+  return {
+    entries,
+    missingPosts,
+    rosterDigest,
+    deploymentGeneration: deployment.activeGeneration,
+    deploymentId: deployment.activeDeploymentId,
+  };
 }
 
 async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }) {
@@ -94,30 +156,51 @@ async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, si
   const status = entry.contentRedirectUrl ? 302 : 200;
   const response = await readPublicPostAfterRefresh(`${target.origin}${path}`, fetchPublic, signal, headers);
   try {
-    if (response.status !== status || response.headers.get("cache-control") !== "no-store" ||
-        response.headers.get("x-njpbs-content-source") !== (codePost ? "cms-code-post-context" : "cms-no-build") ||
-        response.headers.get("x-njpbs-renderer-sha") !== expected.rendererSha ||
-        response.headers.get("x-njpbs-context-sha256") !== expected.contextDigest ||
-        response.headers.get("x-njpbs-source-version") !== String(expected.sourceVersion) ||
-        status === 200 && !response.headers.get("content-type")?.startsWith("text/html") ||
-        status === 302 && (response.headers.get("location") !== entry.contentRedirectUrl ||
-          response.headers.get("x-robots-tag") !== "noindex, nofollow")) {
+    if (
+      response.status !== status ||
+      response.headers.get("cache-control") !== "no-store" ||
+      response.headers.get("x-njpbs-content-source") !== (codePost ? "cms-code-post-context" : "cms-no-build") ||
+      response.headers.get("x-njpbs-renderer-sha") !== expected.rendererSha ||
+      response.headers.get("x-njpbs-context-sha256") !== expected.contextDigest ||
+      response.headers.get("x-njpbs-source-version") !== String(expected.sourceVersion) ||
+      (status === 200 && !response.headers.get("content-type")?.startsWith("text/html")) ||
+      (status === 302 &&
+        (response.headers.get("location") !== entry.contentRedirectUrl ||
+          response.headers.get("x-robots-tag") !== "noindex, nofollow"))
+    ) {
       refuse(entry.postId, `has an unavailable public receipt at ${path}`);
     }
     if (codePost) {
-      const seals = { "x-njpbs-public-context-revision": String(expected.contextRevision),
-        "x-njpbs-code-generation": String(expected.code.generation), "x-njpbs-code-receipt-sha256": expected.code.artifactReceiptDigest,
-        "x-njpbs-code-context-sha256": expected.codeContextDigest, "x-njpbs-code-post-frame-sha256": expected.codeFrameDigest,
-        "x-njpbs-input-source-sha256": expected.inputSourceDigest, "x-njpbs-snapshot-sha256": expected.snapshotDigest };
-      if (Object.entries(seals).some(([key, value]) => response.headers.get(key) !== value) ||
-          response.headers.has("x-njpbs-publication-operation") || response.headers.has("x-njpbs-admission-revision") ||
-          !/^[a-f0-9]{64}$/.test(response.headers.get("x-njpbs-input-sha256") ?? "")) refuse(entry.postId, "has a changed CODE receipt");
-    } else if (response.headers.get("x-njpbs-publication-operation") !== expected.operationId ||
-        response.headers.get("x-njpbs-admission-revision") !== String(expected.admissionRevision)) {
+      const seals = {
+        "x-njpbs-public-context-revision": String(expected.contextRevision),
+        "x-njpbs-code-generation": String(expected.code.generation),
+        "x-njpbs-code-receipt-sha256": expected.code.artifactReceiptDigest,
+        "x-njpbs-code-context-sha256": expected.codeContextDigest,
+        "x-njpbs-code-post-frame-sha256": expected.codeFrameDigest,
+        "x-njpbs-input-source-sha256": expected.inputSourceDigest,
+        "x-njpbs-snapshot-sha256": expected.snapshotDigest,
+      };
+      if (
+        Object.entries(seals).some(([key, value]) => response.headers.get(key) !== value) ||
+        response.headers.has("x-njpbs-publication-operation") ||
+        response.headers.has("x-njpbs-admission-revision") ||
+        !/^[a-f0-9]{64}$/.test(response.headers.get("x-njpbs-input-sha256") ?? "")
+      )
+        refuse(entry.postId, "has a changed CODE receipt");
+    } else if (
+      response.headers.get("x-njpbs-publication-operation") !== expected.operationId ||
+      response.headers.get("x-njpbs-admission-revision") !== String(expected.admissionRevision)
+    ) {
       refuse(entry.postId, `has an unavailable public receipt at ${path}`);
     }
-    return { postId: entry.postId, path, htmlDigest: status === 200 ? await verifyPublicHtml(response, 2 * 1024 * 1024, true) : null };
-  } finally { await response.body?.cancel().catch(() => {}); }
+    return {
+      postId: entry.postId,
+      path,
+      htmlDigest: status === 200 ? await verifyPublicHtml(response, 2 * 1024 * 1024, true) : null,
+    };
+  } finally {
+    await response.body?.cancel().catch(() => {});
+  }
 }
 
 /** Bound concurrent public reads and header/body time together. Every batch
@@ -128,19 +211,22 @@ async function readSettingsProofs(values, read, { deadline, now, onFailure = und
   for (let offset = 0; offset < values.length; offset += PROOF_BATCH_SIZE) {
     if (now() >= deadline) throw wakeReadTimeout();
     let wakeEnded = false;
-    const batch = await Promise.allSettled(values.slice(offset, offset + PROOF_BATCH_SIZE).map(async value => {
-      try { return await withinWakeDeadline(deadline - now(), signal => read(value, signal)); }
-      catch (error) {
-        if (!onFailure) throw error;
-        wakeEnded ||= endedByWake(error);
-        return onFailure(value, error);
-      }
-    }));
+    const batch = await Promise.allSettled(
+      values.slice(offset, offset + PROOF_BATCH_SIZE).map(async (value) => {
+        try {
+          return await withinWakeDeadline(deadline - now(), (signal) => read(value, signal));
+        } catch (error) {
+          if (!onFailure) throw error;
+          wakeEnded ||= endedByWake(error);
+          return onFailure(value, error);
+        }
+      }),
+    );
     // A genuine read failure wins over a sibling read the deadline cut, so it is never taken for a wake end.
-    const rejected = batch.filter(result => result.status === "rejected");
-    const failed = rejected.find(result => !endedByWake(result.reason)) ?? rejected[0];
+    const rejected = batch.filter((result) => result.status === "rejected");
+    const failed = rejected.find((result) => !endedByWake(result.reason)) ?? rejected[0];
     if (failed) throw failed.reason;
-    results.push(...batch.map(result => result.value));
+    results.push(...batch.map((result) => result.value));
     if (wakeEnded) break;
   }
   return results;
@@ -152,14 +238,23 @@ async function readPostSettingsProof({ coverage, target, headers, fetchPublic, n
   const { entries } = coverage;
   const coverageDigest = digest([target.origin, coverage]);
   const prior = proof.postCheckpoint;
-  const start = prior?.coverageDigest === coverageDigest && Number.isSafeInteger(prior.verified) &&
-    prior.verified > 0 && prior.verified <= entries.length ? prior.verified : 0;
+  const start =
+    prior?.coverageDigest === coverageDigest &&
+    Number.isSafeInteger(prior.verified) &&
+    prior.verified > 0 &&
+    prior.verified <= entries.length
+      ? prior.verified
+      : 0;
   if (prior && !start) proof.recordPostCheckpoint(null);
   let verified = start;
   while (verified < entries.length && now() < deadline) {
     const batch = entries.slice(verified, verified + PROOF_BATCH_SIZE);
     try {
-      await readSettingsProofs(batch, (entry, signal) => readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }), { deadline, now });
+      await readSettingsProofs(
+        batch,
+        (entry, signal) => readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }),
+        { deadline, now },
+      );
     } catch (error) {
       if (!endedByWake(error)) throw error;
       break;

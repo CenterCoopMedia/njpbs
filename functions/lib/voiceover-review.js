@@ -28,25 +28,24 @@ function hasExactKeys(value, keys) {
   if (!isPlainObject(value)) return false;
   const actual = Object.keys(value).sort();
   const expected = [...keys].sort();
-  return actual.length === expected.length &&
-    actual.every((key, index) => key === expected[index]);
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 }
 
 function validId(value) {
-  return typeof value === "string" &&
-    /^[a-z0-9][a-z0-9-]{0,149}$/.test(value);
+  return typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,149}$/.test(value);
 }
 
 function validAssetId(value) {
-  return typeof value === "string" && value.length > 0 &&
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
     Buffer.byteLength(value, "utf8") <= 128 &&
-    /^[A-Za-z0-9_-]+$/.test(value);
+    /^[A-Za-z0-9_-]+$/.test(value)
+  );
 }
 
 function validText(value, maximumLength, { empty = false } = {}) {
-  return typeof value === "string" &&
-    value.length <= maximumLength &&
-    (empty || value.trim().length > 0);
+  return typeof value === "string" && value.length <= maximumLength && (empty || value.trim().length > 0);
 }
 
 function normalizeNotes(value) {
@@ -55,17 +54,13 @@ function normalizeNotes(value) {
   }
   const normalized = value.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
   if (Array.from(normalized).length > MAX_NOTES_CHARACTERS) {
-    throw new VoiceoverError(
-      400,
-      `Notes must be ${MAX_NOTES_CHARACTERS.toLocaleString("en-US")} characters or fewer.`,
-    );
+    throw new VoiceoverError(400, `Notes must be ${MAX_NOTES_CHARACTERS.toLocaleString("en-US")} characters or fewer.`);
   }
   return normalized;
 }
 
 function parseReviewRequest(body) {
-  if (!isPlainObject(body) ||
-      !["list", "save", "get-media", "save-media"].includes(body.action)) {
+  if (!isPlainObject(body) || !["list", "save", "get-media", "save-media"].includes(body.action)) {
     throw new VoiceoverError(400, "Choose a voiceover review action.");
   }
   if (body.schemaVersion !== VOICEOVER_SCHEMA_VERSION) {
@@ -79,8 +74,7 @@ function parseReviewRequest(body) {
   }
 
   if (body.action === "get-media") {
-    if (!hasExactKeys(body, ["action", "schemaVersion", "assetId"]) ||
-        !validAssetId(body.assetId)) {
+    if (!hasExactKeys(body, ["action", "schemaVersion", "assetId"]) || !validAssetId(body.assetId)) {
       throw new VoiceoverError(400, "The voiceover media review request is invalid.");
     }
     return {
@@ -91,14 +85,7 @@ function parseReviewRequest(body) {
   }
 
   if (body.action === "save-media") {
-    const keys = [
-      "action",
-      "schemaVersion",
-      "assetId",
-      "baseVersion",
-      "moreLikeThis",
-      "notes",
-    ];
+    const keys = ["action", "schemaVersion", "assetId", "baseVersion", "moreLikeThis", "notes"];
     if (!hasExactKeys(body, keys) || !validAssetId(body.assetId)) {
       throw new VoiceoverError(400, "The voiceover media review request is invalid.");
     }
@@ -180,9 +167,8 @@ function parseAudioRequest(body) {
 }
 
 function requireAdmittedStaff(user) {
-  const admitted = user?.emailVerified === true &&
-    ALL_CAPABILITIES.some((capability) =>
-      hasCapability(user?.principal, capability));
+  const admitted =
+    user?.emailVerified === true && ALL_CAPABILITIES.some((capability) => hasCapability(user?.principal, capability));
   if (!admitted) {
     throw new VoiceoverError(403, "CMS access required.");
   }
@@ -198,9 +184,12 @@ function performerProjection(value) {
   }
   const performers = {};
   for (const [id, performer] of entries.sort(([left], [right]) => left.localeCompare(right))) {
-    if (!validId(id) || !isPlainObject(performer) ||
-        !hasExactKeys(performer, ["name"]) ||
-        !validText(performer.name, 120)) {
+    if (
+      !validId(id) ||
+      !isPlainObject(performer) ||
+      !hasExactKeys(performer, ["name"]) ||
+      !validText(performer.name, 120)
+    ) {
       throw new VoiceoverError(503, "The voiceover library is unavailable.");
     }
     performers[id] = { name: performer.name.trim() };
@@ -209,12 +198,15 @@ function performerProjection(value) {
 }
 
 function libraryProjection(value) {
-  if (!isPlainObject(value) ||
-      value.schemaVersion !== VOICEOVER_SCHEMA_VERSION ||
-      value.manifestVersion !== SUPPORTED_MANIFEST_VERSION ||
-      value.status !== "review-ready" ||
-      !Number.isSafeInteger(value.takeCount) ||
-      value.takeCount < 1 || value.takeCount > MAX_TAKES) {
+  if (
+    !isPlainObject(value) ||
+    value.schemaVersion !== VOICEOVER_SCHEMA_VERSION ||
+    value.manifestVersion !== SUPPORTED_MANIFEST_VERSION ||
+    value.status !== "review-ready" ||
+    !Number.isSafeInteger(value.takeCount) ||
+    value.takeCount < 1 ||
+    value.takeCount > MAX_TAKES
+  ) {
     throw new VoiceoverError(503, "The voiceover library is unavailable.");
   }
   return {
@@ -225,24 +217,36 @@ function libraryProjection(value) {
 }
 
 function takeProjection(id, value, manifestVersion) {
-  const validFlags = Array.isArray(value?.flags) && value.flags.length <= 20 &&
-    value.flags.every((flag) => validText(flag, 80));
-  if (!validId(id) || !isPlainObject(value) || value.id !== id ||
-      value.schemaVersion !== VOICEOVER_SCHEMA_VERSION ||
-      value.manifestVersion !== manifestVersion || value.active !== true ||
-      !validId(value.family_id) || !validText(value.family, 200) ||
-      !Number.isSafeInteger(value.take) || value.take < 1 || value.take > 999 ||
-      !validId(value.style) || !validId(value.performer_id) ||
-      !validText(value.text, 1_000) || !validText(value.display_text, 1_000) ||
-      typeof value.complete !== "boolean" || !validFlags) {
+  const validFlags =
+    Array.isArray(value?.flags) && value.flags.length <= 20 && value.flags.every((flag) => validText(flag, 80));
+  if (
+    !validId(id) ||
+    !isPlainObject(value) ||
+    value.id !== id ||
+    value.schemaVersion !== VOICEOVER_SCHEMA_VERSION ||
+    value.manifestVersion !== manifestVersion ||
+    value.active !== true ||
+    !validId(value.family_id) ||
+    !validText(value.family, 200) ||
+    !Number.isSafeInteger(value.take) ||
+    value.take < 1 ||
+    value.take > 999 ||
+    !validId(value.style) ||
+    !validId(value.performer_id) ||
+    !validText(value.text, 1_000) ||
+    !validText(value.display_text, 1_000) ||
+    typeof value.complete !== "boolean" ||
+    !validFlags
+  ) {
     throw new VoiceoverError(503, "The voiceover library is unavailable.");
   }
   if (value.insert_note !== undefined && !validText(value.insert_note, 500, { empty: true })) {
     throw new VoiceoverError(503, "The voiceover library is unavailable.");
   }
-  if (value.duration_seconds !== undefined &&
-      (!Number.isFinite(value.duration_seconds) || value.duration_seconds <= 0 ||
-       value.duration_seconds > 3_600)) {
+  if (
+    value.duration_seconds !== undefined &&
+    (!Number.isFinite(value.duration_seconds) || value.duration_seconds <= 0 || value.duration_seconds > 3_600)
+  ) {
     throw new VoiceoverError(503, "The voiceover library is unavailable.");
   }
   return {
@@ -257,22 +261,26 @@ function takeProjection(id, value, manifestVersion) {
     complete: value.complete,
     flags: [...value.flags],
     ...(value.insert_note ? { insert_note: value.insert_note } : {}),
-    ...(value.duration_seconds !== undefined
-      ? { duration_seconds: value.duration_seconds }
-      : {}),
+    ...(value.duration_seconds !== undefined ? { duration_seconds: value.duration_seconds } : {}),
   };
 }
 
 function reviewProjection(takeId, value, manifestVersion) {
-  if (!validId(takeId) || !isPlainObject(value) || value.takeId !== takeId ||
-      value.schemaVersion !== VOICEOVER_SCHEMA_VERSION ||
-      value.manifestVersion !== manifestVersion ||
-      typeof value.favorite !== "boolean" ||
-      typeof value.moreLikeThis !== "boolean" ||
-      typeof value.notes !== "string" ||
-      Array.from(value.notes).length > MAX_NOTES_CHARACTERS ||
-      !Number.isSafeInteger(value.version) || value.version < 1 ||
-      !validText(value.updatedAt, 40) || Number.isNaN(Date.parse(value.updatedAt))) {
+  if (
+    !validId(takeId) ||
+    !isPlainObject(value) ||
+    value.takeId !== takeId ||
+    value.schemaVersion !== VOICEOVER_SCHEMA_VERSION ||
+    value.manifestVersion !== manifestVersion ||
+    typeof value.favorite !== "boolean" ||
+    typeof value.moreLikeThis !== "boolean" ||
+    typeof value.notes !== "string" ||
+    Array.from(value.notes).length > MAX_NOTES_CHARACTERS ||
+    !Number.isSafeInteger(value.version) ||
+    value.version < 1 ||
+    !validText(value.updatedAt, 40) ||
+    Number.isNaN(Date.parse(value.updatedAt))
+  ) {
     throw new VoiceoverError(503, "Voiceover reviews are unavailable.");
   }
   return {

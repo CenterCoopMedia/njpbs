@@ -13,10 +13,13 @@ const MAX_STORED_ICON_BYTES = 768 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /** The record that holds one version's icon, beside the version record. */
-const pluginIconPath = versionId => `cmsPluginVersions/${versionId}/assets/icon`;
+const pluginIconPath = (versionId) => `cmsPluginVersions/${versionId}/assets/icon`;
 
 class PluginIconError extends Error {
-  constructor(message) { super(message); this.name = "PluginIconError"; }
+  constructor(message) {
+    super(message);
+    this.name = "PluginIconError";
+  }
 }
 
 /** Checks one icon file and returns Boardwalk's own encoding of it. */
@@ -41,7 +44,8 @@ async function readPluginIcon(bytes) {
     if (error instanceof PluginIconError) throw error;
     throw new PluginIconError("The icon is not a PNG file Boardwalk can read.");
   }
-  if (data.length > MAX_STORED_ICON_BYTES) throw new PluginIconError("The icon is too large to store. Use a smaller PNG.");
+  if (data.length > MAX_STORED_ICON_BYTES)
+    throw new PluginIconError("The icon is too large to store. Use a smaller PNG.");
   return { contentType: "image/png", data, size, digest: createHash("sha256").update(data).digest("hex") };
 }
 

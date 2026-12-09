@@ -8,18 +8,38 @@ const { authorizeMediaSource, objectKeyWithinSource } = require("./lib/media-sou
 const { ID_PATTERN, parseSourceMediaAsset } = require("./lib/source-media-contract");
 const { runtimeRegistry, runtimeAwsConfig } = require("./lib/media-source-runtime");
 const { FUNCTION_SERVICE_ACCOUNT, respondWithError } = require("./source-media");
-const { createOriginalStorage, refreshOriginal, requestOriginalRestore, noticesFor } = require("./lib/source-originals");
+const {
+  createOriginalStorage,
+  refreshOriginal,
+  requestOriginalRestore,
+  noticesFor,
+} = require("./lib/source-originals");
 const logger = require("firebase-functions/logger");
 
 const problem = (status, message) => Object.assign(new Error(message), { status });
 function parseRequest(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
-      !["status", "restore", "notices", "dismiss"].includes(value.action) ||
-      (typeof value.sourceId !== "string" || !ID_PATTERN.test(value.sourceId))) throw problem(400, "Original request is invalid");
-  const fields = ["action", "sourceId", ...(["status", "restore"].includes(value.action) ? ["assetId"] : value.action === "dismiss" ? ["noticeId"] : [])];
-  if (Object.keys(value).length !== fields.length || Object.keys(value).some(key => !fields.includes(key)) ||
-      (["status", "restore"].includes(value.action) && (typeof value.assetId !== "string" || !ID_PATTERN.test(value.assetId))) ||
-      (value.action === "dismiss" && !/^[a-f0-9]{64}$/.test(value.noticeId ?? ""))) throw problem(400, "Original request is invalid");
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !["status", "restore", "notices", "dismiss"].includes(value.action) ||
+    typeof value.sourceId !== "string" ||
+    !ID_PATTERN.test(value.sourceId)
+  )
+    throw problem(400, "Original request is invalid");
+  const fields = [
+    "action",
+    "sourceId",
+    ...(["status", "restore"].includes(value.action) ? ["assetId"] : value.action === "dismiss" ? ["noticeId"] : []),
+  ];
+  if (
+    Object.keys(value).length !== fields.length ||
+    Object.keys(value).some((key) => !fields.includes(key)) ||
+    (["status", "restore"].includes(value.action) &&
+      (typeof value.assetId !== "string" || !ID_PATTERN.test(value.assetId))) ||
+    (value.action === "dismiss" && !/^[a-f0-9]{64}$/.test(value.noticeId ?? ""))
+  )
+    throw problem(400, "Original request is invalid");
   return value;
 }
 
@@ -43,7 +63,7 @@ function createOriginalHandler(deps = {}) {
       const notices = noticesFor(firestore, actor.uid);
       if (request.action === "notices") {
         const snapshot = await notices.where("sourceId", "==", source.id).limit(10).get();
-        return res.status(200).json({ success: true, notices: snapshot.docs.map(doc => doc.data()) });
+        return res.status(200).json({ success: true, notices: snapshot.docs.map((doc) => doc.data()) });
       }
       if (request.action === "dismiss") {
         const ref = notices.doc(request.noticeId);
@@ -66,6 +86,8 @@ function createOriginalHandler(deps = {}) {
   };
 }
 
-const cmsSourceMediaOriginal = cmsOnRequest({ cors: true, timeoutSeconds: 30, maxInstances: 10,
-  serviceAccount: FUNCTION_SERVICE_ACCOUNT }, createOriginalHandler());
+const cmsSourceMediaOriginal = cmsOnRequest(
+  { cors: true, timeoutSeconds: 30, maxInstances: 10, serviceAccount: FUNCTION_SERVICE_ACCOUNT },
+  createOriginalHandler(),
+);
 module.exports = { cmsSourceMediaOriginal, createOriginalHandler, parseRequest };

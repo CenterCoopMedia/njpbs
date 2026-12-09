@@ -15,8 +15,14 @@ async function accessTierReadsActive(firestore, transaction) {
 }
 
 async function userDocUsesAccessTier(firestore, profile, transaction) {
-  return profile != null && Object.hasOwn(profile, "accessTier") &&
-    await accessTierReadsActive(firestore, transaction);
+  return (
+    profile != null && Object.hasOwn(profile, "accessTier") && (await accessTierReadsActive(firestore, transaction))
+  );
 }
 
-module.exports = { ACCESS_TIER_ACTIVATION_PATH, validAccessTierActivation, accessTierReadsActive, userDocUsesAccessTier };
+module.exports = {
+  ACCESS_TIER_ACTIVATION_PATH,
+  validAccessTierActivation,
+  accessTierReadsActive,
+  userDocUsesAccessTier,
+};

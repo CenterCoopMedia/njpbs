@@ -18,15 +18,16 @@ const WORD_PATTERN = /[\p{L}\p{M}\p{N}]+/gu;
 
 function boundedWord(word) {
   const characters = Array.from(word);
-  return characters.length > MAX_SEARCH_TOKEN_LENGTH
-    ? characters.slice(0, MAX_SEARCH_TOKEN_LENGTH).join("")
-    : word;
+  return characters.length > MAX_SEARCH_TOKEN_LENGTH ? characters.slice(0, MAX_SEARCH_TOKEN_LENGTH).join("") : word;
 }
 
 /** The normalized words of one text, bounded in length. Other values give no words. */
 function searchWords(text) {
   if (typeof text !== "string") return [];
-  const normalized = text.replace(/\p{Cs}/gu, "\uFFFD").normalize("NFKC").toLocaleLowerCase("en-US");
+  const normalized = text
+    .replace(/\p{Cs}/gu, "\uFFFD")
+    .normalize("NFKC")
+    .toLocaleLowerCase("en-US");
   return (normalized.match(WORD_PATTERN) ?? []).map(boundedWord);
 }
 
@@ -53,14 +54,14 @@ function sourceMediaSearchPlan(q) {
   const words = [...new Set(searchWords(q))];
   if (words.length === 0) return null;
   const indexed = words.reduce((longest, word) =>
-    (Array.from(word).length > Array.from(longest).length ? word : longest));
+    Array.from(word).length > Array.from(longest).length ? word : longest,
+  );
   return { indexed, rest: words.filter((word) => word !== indexed), words };
 }
 
 function matchesSourceMediaSearch(tokens, plan) {
   if (!Array.isArray(tokens) || !tokens.includes(plan.indexed)) return false;
-  return plan.rest.every((word) =>
-    tokens.some((token) => typeof token === "string" && token.startsWith(word)));
+  return plan.rest.every((word) => tokens.some((token) => typeof token === "string" && token.startsWith(word)));
 }
 
 module.exports = {

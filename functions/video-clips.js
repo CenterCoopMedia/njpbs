@@ -16,17 +16,41 @@ const { authorizeMediaSource, objectKeyWithinSource } = require("./lib/media-sou
 const { parseSourceMediaAsset, sourceMediaFileVersion } = require("./lib/source-media-contract");
 const { MAX_VIDEO_BYTES, VIDEO_MIME_EXTENSIONS } = require("./lib/source-media-upload-contract");
 const { createS3MediaUploader } = require("./lib/s3-media-upload");
-const { completedAsset, createIndexedVideo, objectKey, assertPreviewCapacity, readPreviewAdmission,
-  advancePreviewAdmissionLocks } = require("./source-media-uploads");
+const {
+  completedAsset,
+  createIndexedVideo,
+  objectKey,
+  assertPreviewCapacity,
+  readPreviewAdmission,
+  advancePreviewAdmissionLocks,
+} = require("./source-media-uploads");
 const { PREVIEW_JOBS, pendingPreview, renditionState } = require("./lib/video-preview-job");
 const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 const { previewProcessorConfig } = require("./video-previews");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { executionName, executionArn } = require("./lib/video-preview-processor");
-const { CLIP_JOBS, CLIP_TTL_MS, SOURCE_EXPORT_MAX_DURATION_SECONDS, problem, parseClipRequest, clipSettings, editorAllowanceSeconds,
-  OUTPUT_FRAME_RATES, EDITOR_FORMATS, jobScope, jobFormat, validateClipResolution, clipIdentity, sameClipSource, clipFileVersion, clipSummary,
-  encodeClipHistoryCursor, validateClipOutput, validateClipRange } = require("./lib/video-clip-contract");
+const {
+  CLIP_JOBS,
+  CLIP_TTL_MS,
+  SOURCE_EXPORT_MAX_DURATION_SECONDS,
+  problem,
+  parseClipRequest,
+  clipSettings,
+  editorAllowanceSeconds,
+  OUTPUT_FRAME_RATES,
+  EDITOR_FORMATS,
+  jobScope,
+  jobFormat,
+  validateClipResolution,
+  clipIdentity,
+  sameClipSource,
+  clipFileVersion,
+  clipSummary,
+  encodeClipHistoryCursor,
+  validateClipOutput,
+  validateClipRange,
+} = require("./lib/video-clip-contract");
 const { createOriginalStorage } = require("./lib/source-originals");
 const { assertOriginalReadable, safeStorageDiagnostic } = require("./lib/source-original-state");
 const ENABLED = defineString("CMS_MEDIA_CLIP_PROCESSING_ENABLED", { default: "false" });
@@ -40,16 +64,26 @@ const GLOBAL_EDITOR_SECONDS_PER_DAY = 4 * USER_EDITOR_SECONDS_PER_DAY;
 // Rate and scan codes are left out: the output check raises them too. A source-export length mismatch is left out:
 // that job's identity excludes the web copy, so a corrected web copy must be able to retry it.
 const EDITOR_INPUT_CODES = {
-  broadcast_video_track_unsupported: "editor_video_track_unsupported", broadcast_duration_unsupported: "editor_duration_unsupported",
-  broadcast_video_format_unsupported: "editor_video_unsupported", broadcast_audio_layout_unsupported: "editor_audio_unsupported",
-  prores_video_format_unsupported: "prores_video_unsupported", avid_video_format_unsupported: "avid_video_unsupported",
+  broadcast_video_track_unsupported: "editor_video_track_unsupported",
+  broadcast_duration_unsupported: "editor_duration_unsupported",
+  broadcast_video_format_unsupported: "editor_video_unsupported",
+  broadcast_audio_layout_unsupported: "editor_audio_unsupported",
+  prores_video_format_unsupported: "prores_video_unsupported",
+  avid_video_format_unsupported: "avid_video_unsupported",
   clip_range_outside_input: "export_source_mismatch",
 };
 function workflowFailure(result, job) {
   let reason = null;
-  try { reason = JSON.parse(result.cause ?? "null")?.errorMessage; } catch { reason = null; }
+  try {
+    reason = JSON.parse(result.cause ?? "null")?.errorMessage;
+  } catch {
+    reason = null;
+  }
   if (jobFormat(job) === "original_copy") {
-    if (result.status === "FAILED" && ["original_media_unsupported", "original_timing_unsupported", "original_output_limit"].includes(reason)) {
+    if (
+      result.status === "FAILED" &&
+      ["original_media_unsupported", "original_timing_unsupported", "original_output_limit"].includes(reason)
+    ) {
       return { retryable: false, errorCode: reason };
     }
     // An integration failure does not prove that its container stopped consuming compute.
@@ -61,135 +95,240 @@ function workflowFailure(result, job) {
   if (!editor && reason === "clip_range_outside_input") {
     return { retryable: false, errorCode: "conversion_failed" };
   }
-  const errorCode = editor && typeof reason === "string" && Object.hasOwn(EDITOR_INPUT_CODES, reason) ? EDITOR_INPUT_CODES[reason] : null;
+  const errorCode =
+    editor && typeof reason === "string" && Object.hasOwn(EDITOR_INPUT_CODES, reason)
+      ? EDITOR_INPUT_CODES[reason]
+      : null;
   return errorCode ? { retryable: false, errorCode } : { retryable: true, errorCode: "conversion_failed" };
 }
-function clipConfig() { return ENABLED.value() === "true" ? previewProcessorConfig() : null; }
-function editorExportsEnabled() { return EDITOR_EXPORTS_ENABLED.value() === "true"; }
-function originalCopiesEnabled() { return ORIGINAL_COPIES_ENABLED.value() === "true"; }
+function clipConfig() {
+  return ENABLED.value() === "true" ? previewProcessorConfig() : null;
+}
+function editorExportsEnabled() {
+  return EDITOR_EXPORTS_ENABLED.value() === "true";
+}
+function originalCopiesEnabled() {
+  return ORIGINAL_COPIES_ENABLED.value() === "true";
+}
 function quotaProblem(scope, unit, limit, used, now, needed) {
   const resetAt = new Date(now);
   resetAt.setUTCHours(24, 0, 0, 0);
   const remaining = Math.max(0, limit - used);
   const owner = scope === "person" ? "Your" : "The station's";
-  const message = unit === "exports"
-    ? `${owner} daily allowance of ${limit} video exports has been reached. ${remaining} exports remain.`
-    : `This export needs ${needed} seconds of ${scope === "person" ? "your" : "the station's"} daily editor export allowance. ProRes and Avid exports count more than their length because they cost more to convert. ${remaining} seconds remain of ${limit} seconds.`;
+  const message =
+    unit === "exports"
+      ? `${owner} daily allowance of ${limit} video exports has been reached. ${remaining} exports remain.`
+      : `This export needs ${needed} seconds of ${scope === "person" ? "your" : "the station's"} daily editor export allowance. ProRes and Avid exports count more than their length because they cost more to convert. ${remaining} seconds remain of ${limit} seconds.`;
   return Object.assign(problem(429, `${message} Resets at 00:00 UTC on ${resetAt.toISOString().slice(0, 10)}.`), {
-    code: "clip_export_quota", quota: { scope, unit, limit, remaining, resetAt: resetAt.toISOString() },
+    code: "clip_export_quota",
+    quota: { scope, unit, limit, remaining, resetAt: resetAt.toISOString() },
   });
 }
 function actorClipSummary(job, actor, asset, now = Date.now()) {
   const summary = clipSummary(job, now);
-  return { ...summary, matchesCurrentFile: sameClipSource(asset, job), canCancel: summary.canCancel && job.requestedBy === actor.uid };
+  return {
+    ...summary,
+    matchesCurrentFile: sameClipSource(asset, job),
+    canCancel: summary.canCancel && job.requestedBy === actor.uid,
+  };
 }
 function readAsset(snapshot, source) {
   const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
-  if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) throw problem(404, "Video is no longer available");
+  if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey))
+    throw problem(404, "Video is no longer available");
   return asset;
 }
 async function requestClip({ firestore, actor, source, request, originalStorage, now = Date.now() }) {
   const assetRef = firestore.collection("mediaSourceAssets").doc(request.assetId);
-  const limitRef = firestore.collection("mediaSourceClipLimits").doc(createHash("sha256").update(actor.uid).digest("hex"));
+  const limitRef = firestore
+    .collection("mediaSourceClipLimits")
+    .doc(createHash("sha256").update(actor.uid).digest("hex"));
   const day = new Date(now).toISOString().slice(0, 10);
   const dayRef = firestore.collection("mediaSourceClipLimits").doc(`day-${day}`);
-  const admit = checkedOriginal => firestore.runTransaction(async (tx) => {
-    const [assetSnapshot, limitSnapshot, daySnapshot] = await Promise.all([tx.get(assetRef), tx.get(limitRef), tx.get(dayRef)]);
-    const asset = readAsset(assetSnapshot, source);
-    const web = asset.rendition?.state === "ready" ? asset.rendition.web : null;
-    if (!web || !Number.isFinite(web.durationSeconds) || web.durationSeconds <= 0 ||
-        web.durationSeconds > SOURCE_EXPORT_MAX_DURATION_SECONDS) {
-      throw problem(409, "Use a ready video no longer than 24 hours");
-    }
-    const scope = jobScope(request);
-    if (scope === "clip" && request.outMs > Math.floor(web.durationSeconds * 1000)) {
-      throw problem(409, "Choose a range within a ready web viewing copy");
-    }
-    const settings = jobFormat(request) === "web_mp4" ? clipSettings(request)
-      : request.frameRateMode === undefined ? {} : { frameRateMode: request.frameRateMode };
-    if (jobFormat(request) === "broadcast_mp4") {
-      const n = web.sourceFrameRateNumerator;
-      const d = web.sourceFrameRateDenominator;
-      if (!Number.isSafeInteger(n) || !Number.isSafeInteger(d) || n <= 0 || d <= 0) {
-        throw problem(409, "The original frame rate has not been measured. Ask a CMS administrator to prepare its metadata");
+  const admit = (checkedOriginal) =>
+    firestore.runTransaction(async (tx) => {
+      const [assetSnapshot, limitSnapshot, daySnapshot] = await Promise.all([
+        tx.get(assetRef),
+        tx.get(limitRef),
+        tx.get(dayRef),
+      ]);
+      const asset = readAsset(assetSnapshot, source);
+      const web = asset.rendition?.state === "ready" ? asset.rendition.web : null;
+      if (
+        !web ||
+        !Number.isFinite(web.durationSeconds) ||
+        web.durationSeconds <= 0 ||
+        web.durationSeconds > SOURCE_EXPORT_MAX_DURATION_SECONDS
+      ) {
+        throw problem(409, "Use a ready video no longer than 24 hours");
       }
-      if (n / d < 1 || n / d > 60) {
-        throw problem(409, "Frame rate copies support originals from 1 through 60 fps");
+      const scope = jobScope(request);
+      if (scope === "clip" && request.outMs > Math.floor(web.durationSeconds * 1000)) {
+        throw problem(409, "Choose a range within a ready web viewing copy");
       }
-      const target = request.frameRateMode === "source" ? [n, d] : OUTPUT_FRAME_RATES[request.frameRateMode ?? "broadcast"];
-      if (!target || n * target[1] === d * target[0]) {
-        throw problem(409, "This original already uses the chosen frame rate. Download the original without conversion");
+      const settings =
+        jobFormat(request) === "web_mp4"
+          ? clipSettings(request)
+          : request.frameRateMode === undefined
+            ? {}
+            : { frameRateMode: request.frameRateMode };
+      if (jobFormat(request) === "broadcast_mp4") {
+        const n = web.sourceFrameRateNumerator;
+        const d = web.sourceFrameRateDenominator;
+        if (!Number.isSafeInteger(n) || !Number.isSafeInteger(d) || n <= 0 || d <= 0) {
+          throw problem(
+            409,
+            "The original frame rate has not been measured. Ask a CMS administrator to prepare its metadata",
+          );
+        }
+        if (n / d < 1 || n / d > 60) {
+          throw problem(409, "Frame rate copies support originals from 1 through 60 fps");
+        }
+        const target =
+          request.frameRateMode === "source" ? [n, d] : OUTPUT_FRAME_RATES[request.frameRateMode ?? "broadcast"];
+        if (!target || n * target[1] === d * target[0]) {
+          throw problem(
+            409,
+            "This original already uses the chosen frame rate. Download the original without conversion",
+          );
+        }
       }
-    }
-    validateClipResolution(request, web);
-    const identity = { ...settings, kind: "clip", scope, format: jobFormat(request), sourceId: source.id, assetId: asset.id,
-      ...(web.sourceFrameRateNumerator === undefined ? {} : {
-        sourceFrameRateNumerator: web.sourceFrameRateNumerator,
-        sourceFrameRateDenominator: web.sourceFrameRateDenominator,
-      }),
-      sourceObjectKey: asset.objectKey, sourceObjectVersionId: asset.objectVersionId, sourceSizeBytes: asset.sizeBytes,
-      inMs: scope === "source" ? 0 : request.inMs,
-      outMs: scope === "source" ? Math.ceil(web.durationSeconds * 1000) : request.outMs,
-      ...(scope === "clip" ? { inputObjectKey: web.objectKey, inputObjectVersionId: web.objectVersionId,
-        inputSizeBytes: web.sizeBytes } : {}) };
-    const id = clipIdentity(identity);
-    const ref = firestore.collection(CLIP_JOBS).doc(id);
-    const existing = (await tx.get(ref)).data();
-    if (existing && sameClipSource(asset, existing)) {
-      const expired = existing.phase === "ready" && Date.parse(existing.expiresAt) <= now;
-      if (!expired && existing.phase !== "cancelled" && !(request.retry && clipSummary(existing, now).canRetry)) {
-        return actorClipSummary(existing, actor, asset, now);
+      validateClipResolution(request, web);
+      const identity = {
+        ...settings,
+        kind: "clip",
+        scope,
+        format: jobFormat(request),
+        sourceId: source.id,
+        assetId: asset.id,
+        ...(web.sourceFrameRateNumerator === undefined
+          ? {}
+          : {
+              sourceFrameRateNumerator: web.sourceFrameRateNumerator,
+              sourceFrameRateDenominator: web.sourceFrameRateDenominator,
+            }),
+        sourceObjectKey: asset.objectKey,
+        sourceObjectVersionId: asset.objectVersionId,
+        sourceSizeBytes: asset.sizeBytes,
+        inMs: scope === "source" ? 0 : request.inMs,
+        outMs: scope === "source" ? Math.ceil(web.durationSeconds * 1000) : request.outMs,
+        ...(scope === "clip"
+          ? { inputObjectKey: web.objectKey, inputObjectVersionId: web.objectVersionId, inputSizeBytes: web.sizeBytes }
+          : {}),
+      };
+      const id = clipIdentity(identity);
+      const ref = firestore.collection(CLIP_JOBS).doc(id);
+      const existing = (await tx.get(ref)).data();
+      if (existing && sameClipSource(asset, existing)) {
+        const expired = existing.phase === "ready" && Date.parse(existing.expiresAt) <= now;
+        if (!expired && existing.phase !== "cancelled" && !(request.retry && clipSummary(existing, now).canRetry)) {
+          return actorClipSummary(existing, actor, asset, now);
+        }
       }
-    }
-    if (request.retry && !["web_mp4", "original_copy"].includes(jobFormat(request)) &&
-        request.frameRateMode === undefined && !(existing && sameClipSource(asset, existing) &&
-        existing.frameRateMode === undefined && clipSummary(existing, now).canRetry)) {
-      throw problem(409, "A saved retryable export is required for a legacy frame rate retry");
-    }
-    const limit = limitSnapshot.data() ?? {};
-    if (limit.activeId && limit.activeId !== id) {
-      const active = (await tx.get(firestore.collection(CLIP_JOBS).doc(limit.activeId))).data();
-      if (active?.active || active?.phase === "needs_reconciliation") throw problem(429, "Wait for your current clip export to finish");
-    }
-    const userCount = limit.day === day ? limit.count : 0;
-    let originalLimitRef = null;
-    if (jobFormat(request) === "original_copy") {
-      originalLimitRef = firestore.collection("mediaSourceClipLimits").doc("original-active");
-      const originalLimit = (await tx.get(originalLimitRef)).data();
-      if (originalLimit?.activeId && originalLimit.activeId !== id) {
-        const active = (await tx.get(firestore.collection(CLIP_JOBS).doc(originalLimit.activeId))).data();
-        if (active?.active || active?.phase === "needs_reconciliation") throw problem(429, "Wait for the current original-range extraction to finish");
+      if (
+        request.retry &&
+        !["web_mp4", "original_copy"].includes(jobFormat(request)) &&
+        request.frameRateMode === undefined &&
+        !(
+          existing &&
+          sameClipSource(asset, existing) &&
+          existing.frameRateMode === undefined &&
+          clipSummary(existing, now).canRetry
+        )
+      ) {
+        throw problem(409, "A saved retryable export is required for a legacy frame rate retry");
       }
-    }
-    const userEditorSeconds = limit.day === day ? limit.editorSeconds ?? 0 : 0;
-    const dayLimit = daySnapshot.data() ?? {};
-    const globalCount = dayLimit.count ?? 0;
-    const globalEditorSeconds = dayLimit.editorSeconds ?? 0;
-    const editorSeconds = editorAllowanceSeconds(jobFormat(request),
-      scope === "source" ? web.durationSeconds : (request.outMs - request.inMs) / 1000);
-    if (userCount >= USER_CLIP_EXPORTS_PER_DAY) throw quotaProblem("person", "exports", USER_CLIP_EXPORTS_PER_DAY, userCount, now);
-    if (globalCount >= GLOBAL_CLIP_EXPORTS_PER_DAY) throw quotaProblem("station", "exports", GLOBAL_CLIP_EXPORTS_PER_DAY, globalCount, now);
-    if (userEditorSeconds + editorSeconds > USER_EDITOR_SECONDS_PER_DAY) throw quotaProblem("person", "seconds", USER_EDITOR_SECONDS_PER_DAY, userEditorSeconds, now, editorSeconds);
-    if (globalEditorSeconds + editorSeconds > GLOBAL_EDITOR_SECONDS_PER_DAY) throw quotaProblem("station", "seconds", GLOBAL_EDITOR_SECONDS_PER_DAY, globalEditorSeconds, now, editorSeconds);
-    if (originalStorage && jobFormat(request) !== "web_mp4") {
-      if (!checkedOriginal) return { originalCheck: asset };
-      if (asset.objectKey !== checkedOriginal.objectKey || asset.objectVersionId !== checkedOriginal.objectVersionId ||
-          asset.sizeBytes !== checkedOriginal.sizeBytes) throw problem(409, "The original changed. Reopen the video and try again.");
-    }
-    const attempts = existing?.phase === "failed" ? existing.attempts + 1 : 1;
-    const job = { ...identity, id, attempts, attemptId: randomUUID(), requestedBy: actor.uid,
-      requestedAt: new Date(now).toISOString(), expiresAt: new Date(now + CLIP_TTL_MS).toISOString(), phase: "pending", active: true, leaseUntil: 0, failures: 0 };
-    tx.set(ref, job);
-    tx.set(limitRef, { day, count: userCount + 1, editorSeconds: userEditorSeconds + editorSeconds, activeId: id });
-    tx.set(dayRef, { count: globalCount + 1, editorSeconds: globalEditorSeconds + editorSeconds });
-    if (originalLimitRef) tx.set(originalLimitRef, { activeId: id });
-    tx.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid, actorEmail: actor.email ?? null,
-      action: "media.clip.request", target: `mediaSourceAssets/${asset.id}`, before: null,
-      after: { clipId: id, scope, format: identity.format, ...settings, inMs: identity.inMs, outMs: identity.outMs,
-        sourceVersion: asset.version, sourceObjectVersionId: asset.objectVersionId,
-        ...(scope === "clip" ? { inputObjectVersionId: web.objectVersionId } : {}), attempt: attempts } }));
-    return actorClipSummary(job, actor, asset, now);
-  });
+      const limit = limitSnapshot.data() ?? {};
+      if (limit.activeId && limit.activeId !== id) {
+        const active = (await tx.get(firestore.collection(CLIP_JOBS).doc(limit.activeId))).data();
+        if (active?.active || active?.phase === "needs_reconciliation")
+          throw problem(429, "Wait for your current clip export to finish");
+      }
+      const userCount = limit.day === day ? limit.count : 0;
+      let originalLimitRef = null;
+      if (jobFormat(request) === "original_copy") {
+        originalLimitRef = firestore.collection("mediaSourceClipLimits").doc("original-active");
+        const originalLimit = (await tx.get(originalLimitRef)).data();
+        if (originalLimit?.activeId && originalLimit.activeId !== id) {
+          const active = (await tx.get(firestore.collection(CLIP_JOBS).doc(originalLimit.activeId))).data();
+          if (active?.active || active?.phase === "needs_reconciliation")
+            throw problem(429, "Wait for the current original-range extraction to finish");
+        }
+      }
+      const userEditorSeconds = limit.day === day ? (limit.editorSeconds ?? 0) : 0;
+      const dayLimit = daySnapshot.data() ?? {};
+      const globalCount = dayLimit.count ?? 0;
+      const globalEditorSeconds = dayLimit.editorSeconds ?? 0;
+      const editorSeconds = editorAllowanceSeconds(
+        jobFormat(request),
+        scope === "source" ? web.durationSeconds : (request.outMs - request.inMs) / 1000,
+      );
+      if (userCount >= USER_CLIP_EXPORTS_PER_DAY)
+        throw quotaProblem("person", "exports", USER_CLIP_EXPORTS_PER_DAY, userCount, now);
+      if (globalCount >= GLOBAL_CLIP_EXPORTS_PER_DAY)
+        throw quotaProblem("station", "exports", GLOBAL_CLIP_EXPORTS_PER_DAY, globalCount, now);
+      if (userEditorSeconds + editorSeconds > USER_EDITOR_SECONDS_PER_DAY)
+        throw quotaProblem("person", "seconds", USER_EDITOR_SECONDS_PER_DAY, userEditorSeconds, now, editorSeconds);
+      if (globalEditorSeconds + editorSeconds > GLOBAL_EDITOR_SECONDS_PER_DAY)
+        throw quotaProblem(
+          "station",
+          "seconds",
+          GLOBAL_EDITOR_SECONDS_PER_DAY,
+          globalEditorSeconds,
+          now,
+          editorSeconds,
+        );
+      if (originalStorage && jobFormat(request) !== "web_mp4") {
+        if (!checkedOriginal) return { originalCheck: asset };
+        if (
+          asset.objectKey !== checkedOriginal.objectKey ||
+          asset.objectVersionId !== checkedOriginal.objectVersionId ||
+          asset.sizeBytes !== checkedOriginal.sizeBytes
+        )
+          throw problem(409, "The original changed. Reopen the video and try again.");
+      }
+      const attempts = existing?.phase === "failed" ? existing.attempts + 1 : 1;
+      const job = {
+        ...identity,
+        id,
+        attempts,
+        attemptId: randomUUID(),
+        requestedBy: actor.uid,
+        requestedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + CLIP_TTL_MS).toISOString(),
+        phase: "pending",
+        active: true,
+        leaseUntil: 0,
+        failures: 0,
+      };
+      tx.set(ref, job);
+      tx.set(limitRef, { day, count: userCount + 1, editorSeconds: userEditorSeconds + editorSeconds, activeId: id });
+      tx.set(dayRef, { count: globalCount + 1, editorSeconds: globalEditorSeconds + editorSeconds });
+      if (originalLimitRef) tx.set(originalLimitRef, { activeId: id });
+      tx.create(
+        firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+        adminLogEntry({
+          actorUid: actor.uid,
+          actorEmail: actor.email ?? null,
+          action: "media.clip.request",
+          target: `mediaSourceAssets/${asset.id}`,
+          before: null,
+          after: {
+            clipId: id,
+            scope,
+            format: identity.format,
+            ...settings,
+            inMs: identity.inMs,
+            outMs: identity.outMs,
+            sourceVersion: asset.version,
+            sourceObjectVersionId: asset.objectVersionId,
+            ...(scope === "clip" ? { inputObjectVersionId: web.objectVersionId } : {}),
+            attempt: attempts,
+          },
+        }),
+      );
+      return actorClipSummary(job, actor, asset, now);
+    });
   const result = await admit();
   if (!result.originalCheck) return result;
   // Do not hold shared quota locks during S3 authentication or HEAD. Admission rechecks the asset and limits.
@@ -199,16 +338,23 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
 // Completed exports own their output bytes for seven days, independently of
 // later replacements. Running/cancel/retry operations still bind to current input.
 function clipBelongsToAsset(asset, source, job) {
-  return job?.kind === "clip" && job.assetId === asset.id && job.sourceId === source.id &&
-    (sameClipSource(asset, job) || objectKeyWithinSource(source, job.sourceObjectKey) && job.id === clipIdentity(job));
+  return (
+    job?.kind === "clip" &&
+    job.assetId === asset.id &&
+    job.sourceId === source.id &&
+    (sameClipSource(asset, job) || (objectKeyWithinSource(source, job.sourceObjectKey) && job.id === clipIdentity(job)))
+  );
 }
 function availableClip(asset, source, job, now) {
-  return clipBelongsToAsset(asset, source, job) &&
-    (sameClipSource(asset, job) || clipSummary(job, now).state === "ready");
+  return (
+    clipBelongsToAsset(asset, source, job) && (sameClipSource(asset, job) || clipSummary(job, now).state === "ready")
+  );
 }
-async function getClip(firestore, source, request, now = Date.now(), read = ref => ref.get()) {
-  const [assetSnapshot, jobSnapshot] = await Promise.all([read(firestore.collection("mediaSourceAssets").doc(request.assetId)),
-    read(firestore.collection(CLIP_JOBS).doc(request.clipId))]);
+async function getClip(firestore, source, request, now = Date.now(), read = (ref) => ref.get()) {
+  const [assetSnapshot, jobSnapshot] = await Promise.all([
+    read(firestore.collection("mediaSourceAssets").doc(request.assetId)),
+    read(firestore.collection(CLIP_JOBS).doc(request.clipId)),
+  ]);
   const asset = readAsset(assetSnapshot, source);
   const job = jobSnapshot.data();
   if (!availableClip(asset, source, job, now)) throw problem(404, "Clip is no longer available");
@@ -221,31 +367,42 @@ async function recentClips(firestore, source, request, actor, now = Date.now()) 
   if (request.cursor) {
     cursorSnapshot = await firestore.collection(CLIP_JOBS).doc(request.cursor.id).get();
     const cursorJob = cursorSnapshot.data();
-    if (!cursorSnapshot.exists || cursorJob?.kind !== "clip" || cursorJob.id !== cursorSnapshot.id ||
-        cursorJob.requestedBy !== actor.uid || cursorJob.requestedAt !== request.cursor.requestedAt ||
-        !clipBelongsToAsset(before, source, cursorJob)) {
+    if (
+      !cursorSnapshot.exists ||
+      cursorJob?.kind !== "clip" ||
+      cursorJob.id !== cursorSnapshot.id ||
+      cursorJob.requestedBy !== actor.uid ||
+      cursorJob.requestedAt !== request.cursor.requestedAt ||
+      !clipBelongsToAsset(before, source, cursorJob)
+    ) {
       throw problem(400, "Video export cursor is invalid or the video changed");
     }
   }
   // Scan a bounded page across source versions; older completed outputs remain
   // downloadable until their own expiry. Scope is filtered below for legacy jobs
   // whose stored scope predates the explicit field.
-  let query = firestore.collection(CLIP_JOBS)
-    .where("requestedBy", "==", actor.uid).where("assetId", "==", request.assetId);
+  let query = firestore
+    .collection(CLIP_JOBS)
+    .where("requestedBy", "==", actor.uid)
+    .where("assetId", "==", request.assetId);
   query = query.orderBy("requestedAt", "desc");
   if (cursorSnapshot) query = query.startAfter(cursorSnapshot);
   const snapshot = await query.limit(51).get();
   const documents = snapshot.docs.slice(0, 50);
   // Recheck the stable asset/source after the query; deletion still hides every export.
   const asset = readAsset(await assetRef.get(), source);
-  const eligible = documents.filter(document => {
+  const eligible = documents.filter((document) => {
     const job = document.data();
-    return job.requestedBy === actor.uid && jobScope(job) === jobScope(request) && availableClip(asset, source, job, now);
+    return (
+      job.requestedBy === actor.uid && jobScope(job) === jobScope(request) && availableClip(asset, source, job, now)
+    );
   });
   const page = eligible.slice(0, 10);
   const last = eligible.length > 10 ? page.at(-1) : snapshot.docs.length > 50 ? documents.at(-1) : null;
-  return { clips: page.map(document => actorClipSummary(document.data(), actor, asset, now)),
-    nextCursor: last ? encodeClipHistoryCursor({ id: last.id, requestedAt: last.data().requestedAt }) : null };
+  return {
+    clips: page.map((document) => actorClipSummary(document.data(), actor, asset, now)),
+    nextCursor: last ? encodeClipHistoryCursor({ id: last.id, requestedAt: last.data().requestedAt }) : null,
+  };
 }
 async function cancelClip(firestore, source, request, actor, now = Date.now()) {
   const jobRef = firestore.collection(CLIP_JOBS).doc(request.clipId);
@@ -264,15 +421,28 @@ async function cancelClip(firestore, source, request, actor, now = Date.now()) {
     if (job.phase !== "pending" || job.leaseOwner || job.executionArn) {
       throw problem(409, "This export was already claimed for processing and cannot be cancelled safely");
     }
-    const cancelled = { ...job, phase: "cancelled", active: false, retryable: false,
+    const cancelled = {
+      ...job,
+      phase: "cancelled",
+      active: false,
+      retryable: false,
       purgeAt: new Date(now + 30 * 86400 * 1000),
-      completedAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString(), errorCode: null };
+      completedAt: new Date(now).toISOString(),
+      updatedAt: new Date(now).toISOString(),
+      errorCode: null,
+    };
     tx.update(jobRef, cancelled);
-    tx.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({
-      actorUid: actor.uid, actorEmail: actor.email ?? null, action: "media.clip.cancel",
-      target: `mediaSourceAssets/${asset.id}`, before: { clipId: job.id, phase: job.phase },
-      after: { clipId: job.id, phase: "cancelled" },
-    }));
+    tx.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: "media.clip.cancel",
+        target: `mediaSourceAssets/${asset.id}`,
+        before: { clipId: job.id, phase: job.phase },
+        after: { clipId: job.id, phase: "cancelled" },
+      }),
+    );
     return clipSummary(cancelled, now);
   });
 }
@@ -280,36 +450,70 @@ async function clipRead(config, source, job, now = Date.now(), deps = {}) {
   if (clipSummary(job, now).state !== "ready") throw problem(409, "The clip is not ready or has expired");
   const editorSpec = EDITOR_FORMATS[jobFormat(job)] ?? null;
   const original = jobFormat(job) === "original_copy";
-  const output = validateClipOutput(job, { id: job.id, attemptId: job.attemptId,
-    [original ? "original" : editorSpec?.resultKey ?? "web"]: job.output });
-  const client = deps.client ?? new S3Client({ region: config.region, credentials: createAwsRoleCredentialProvider({ roleArn: source.roleArn, audience: config.audience, region: config.region }) });
-  const target = { Bucket: config.renditionBucket, Key: output.objectKey, VersionId: output.objectVersionId, ExpectedBucketOwner: source.expectedBucketOwner };
+  const output = validateClipOutput(job, {
+    id: job.id,
+    attemptId: job.attemptId,
+    [original ? "original" : (editorSpec?.resultKey ?? "web")]: job.output,
+  });
+  const client =
+    deps.client ??
+    new S3Client({
+      region: config.region,
+      credentials: createAwsRoleCredentialProvider({
+        roleArn: source.roleArn,
+        audience: config.audience,
+        region: config.region,
+      }),
+    });
+  const target = {
+    Bucket: config.renditionBucket,
+    Key: output.objectKey,
+    VersionId: output.objectVersionId,
+    ExpectedBucketOwner: source.expectedBucketOwner,
+  };
   const head = await client.send(new HeadObjectCommand(target));
-  if (head.VersionId !== output.objectVersionId || head.ContentLength !== output.sizeBytes) throw problem(409, "The clip output is no longer available");
+  if (head.VersionId !== output.objectVersionId || head.ContentLength !== output.sizeBytes)
+    throw problem(409, "The clip output is no longer available");
   const ttl = Math.min(300, Math.floor((Date.parse(job.expiresAt) - now) / 1000));
   if (ttl < 10) throw problem(409, "The clip has expired; request it again");
-  const extension = original ? "mov" : editorSpec?.filename.split(".").at(-1) ?? "mp4";
+  const extension = original ? "mov" : (editorSpec?.filename.split(".").at(-1) ?? "mp4");
   const label = original ? "original" : editorSpec ? jobFormat(job).replaceAll("_", "-") : "web";
   const name = jobScope(job) === "source" ? `video-${job.assetId}-${label}` : `clip-${job.inMs}-${job.outMs}-${label}`;
-  const url = await (deps.sign ?? getSignedUrl)(client, new GetObjectCommand({ ...target,
-    ResponseContentType: output.mimeType,
-    ResponseContentDisposition: `attachment; filename="${name}.${extension}"` }), { expiresIn: ttl });
+  const url = await (deps.sign ?? getSignedUrl)(
+    client,
+    new GetObjectCommand({
+      ...target,
+      ResponseContentType: output.mimeType,
+      ResponseContentDisposition: `attachment; filename="${name}.${extension}"`,
+    }),
+    { expiresIn: ttl },
+  );
   return { url, expiresAt: new Date(now + ttl * 1000).toISOString() };
 }
 
 async function registerClip(firestore, source, request, actor, uploader, now = Date.now()) {
   // An export attempt has one library identity, even after its job expires.
-  const assetId = `clip-${createHash("sha256").update(JSON.stringify([request.clipId, request.attemptId])).digest("hex")}`;
+  const assetId = `clip-${createHash("sha256")
+    .update(JSON.stringify([request.clipId, request.attemptId]))
+    .digest("hex")}`;
   const ref = firestore.collection("mediaSourceAssets").doc(assetId);
   const jobRef = firestore.collection(CLIP_JOBS).doc(request.clipId);
   function registered(snapshot) {
     if (!snapshot.exists) return null;
     if (snapshot.data()?.lifecycle === "deleted") {
-      throw problem(409, "This saved clip was deleted. Save a new export of the range after this export expires, or change its export settings.");
+      throw problem(
+        409,
+        "This saved clip was deleted. Save a new export of the range after this export expires, or change its export settings.",
+      );
     }
     const asset = parseSourceMediaAsset(snapshot.id, snapshot.data());
-    if (!asset || asset.sourceId !== source.id || asset.parentSource?.assetId !== request.assetId ||
-        !asset.parentSource.fileVersion || !objectKeyWithinSource(source, asset.objectKey)) {
+    if (
+      !asset ||
+      asset.sourceId !== source.id ||
+      asset.parentSource?.assetId !== request.assetId ||
+      !asset.parentSource.fileVersion ||
+      !objectKeyWithinSource(source, asset.objectKey)
+    ) {
       throw problem(409, "The registered clip is no longer available");
     }
     return { id: asset.id, name: asset.name };
@@ -317,12 +521,18 @@ async function registerClip(firestore, source, request, actor, uploader, now = D
   const existing = registered(await ref.get());
   if (existing) return existing;
   const { asset: parent, job } = await getClip(firestore, source, request, now);
-  if (job.id !== request.clipId || jobScope(job) !== "clip" || job.attemptId !== request.attemptId ||
-      job.phase !== "ready" || !(Date.parse(job.expiresAt) > now)) {
+  if (
+    job.id !== request.clipId ||
+    jobScope(job) !== "clip" ||
+    job.attemptId !== request.attemptId ||
+    job.phase !== "ready" ||
+    !(Date.parse(job.expiresAt) > now)
+  ) {
     throw problem(409, "The selected clip changed, is unfinished, or has expired");
   }
   validateClipRange(job.inMs, job.outMs);
-  const resultKey = jobFormat(job) === "original_copy" ? "original" : EDITOR_FORMATS[jobFormat(job)]?.resultKey ?? "web";
+  const resultKey =
+    jobFormat(job) === "original_copy" ? "original" : (EDITOR_FORMATS[jobFormat(job)]?.resultKey ?? "web");
   let output;
   try {
     output = validateClipOutput(job, { id: job.id, attemptId: job.attemptId, [resultKey]: job.output });
@@ -334,40 +544,57 @@ async function registerClip(firestore, source, request, actor, uploader, now = D
   }
   const fileVersion = sourceMediaFileVersion(job.sourceObjectVersionId);
   const name = `${parent.name.slice(0, 440).toWellFormed()} — Clip ${job.inMs / 1000}–${job.outMs / 1000}s`;
-  const session = { id: job.attemptId, assetId, sourceId: source.id, actorUid: actor.uid,
-    objectKey: objectKey(source, assetId, output.mimeType), mimeType: output.mimeType,
-    originalName: `${name}${VIDEO_MIME_EXTENSIONS[output.mimeType]}`, sizeBytes: output.sizeBytes,
+  const session = {
+    id: job.attemptId,
+    assetId,
+    sourceId: source.id,
+    actorUid: actor.uid,
+    objectKey: objectKey(source, assetId, output.mimeType),
+    mimeType: output.mimeType,
+    originalName: `${name}${VIDEO_MIME_EXTENSIONS[output.mimeType]}`,
+    sizeBytes: output.sizeBytes,
     parentSource: { sourceId: source.id, assetId: parent.id, fileVersion, inMs: job.inMs, outMs: job.outMs },
-    metadata: { name, description: null, license: null, credit: null, tags: [], rightsStatus: "pending" } };
-  const capacity = await readPreviewAdmission({ get: item => item.get() }, firestore, actor.uid);
+    metadata: { name, description: null, license: null, credit: null, tags: [], rightsStatus: "pending" },
+  };
+  const capacity = await readPreviewAdmission({ get: (item) => item.get() }, firestore, actor.uid);
   assertPreviewCapacity(capacity.actorPreviews, capacity.globalPreviews);
   // The render bucket expires these objects. Copy the exact output before indexing a library original.
   const head = await uploader.copyClip(source, session, output, {
     uploadId: job.registrationUploadId,
-    claimUpload: uploadId => firestore.runTransaction(async tx => {
-      const current = (await tx.get(jobRef)).data();
-      if (current?.attemptId !== job.attemptId || current.phase !== "ready" || !(Date.parse(current.expiresAt) > now)) {
-        throw problem(409, "The selected clip changed while it was being saved");
-      }
-      if (current.registrationUploadId) return current.registrationUploadId;
-      tx.update(jobRef, { registrationUploadId: uploadId });
-      return uploadId;
-    }),
-    clearUpload: uploadId => firestore.runTransaction(async tx => {
-      const current = (await tx.get(jobRef)).data();
-      if (current?.attemptId === job.attemptId && current.registrationUploadId === uploadId) {
-        tx.update(jobRef, { registrationUploadId: null });
-      }
-    }),
+    claimUpload: (uploadId) =>
+      firestore.runTransaction(async (tx) => {
+        const current = (await tx.get(jobRef)).data();
+        if (
+          current?.attemptId !== job.attemptId ||
+          current.phase !== "ready" ||
+          !(Date.parse(current.expiresAt) > now)
+        ) {
+          throw problem(409, "The selected clip changed while it was being saved");
+        }
+        if (current.registrationUploadId) return current.registrationUploadId;
+        tx.update(jobRef, { registrationUploadId: uploadId });
+        return uploadId;
+      }),
+    clearUpload: (uploadId) =>
+      firestore.runTransaction(async (tx) => {
+        const current = (await tx.get(jobRef)).data();
+        if (current?.attemptId === job.attemptId && current.registrationUploadId === uploadId) {
+          tx.update(jobRef, { registrationUploadId: null });
+        }
+      }),
   });
   if (!head) return null;
   if (head.VersionId === "null") throw problem(409, "The saved video copy is unavailable");
   const asset = completedAsset(session, head, new Date(now).toISOString());
-  return firestore.runTransaction(async tx => {
+  return firestore.runTransaction(async (tx) => {
     const replay = registered(await tx.get(ref));
     if (replay) return replay;
-    const { job: current } = await getClip(firestore, source, request, now, clipRef => tx.get(clipRef));
-    if (current.phase !== "ready" || current.attemptId !== job.attemptId || current.output?.objectVersionId !== output.objectVersionId) {
+    const { job: current } = await getClip(firestore, source, request, now, (clipRef) => tx.get(clipRef));
+    if (
+      current.phase !== "ready" ||
+      current.attemptId !== job.attemptId ||
+      current.output?.objectVersionId !== output.objectVersionId
+    ) {
       throw problem(409, "The selected clip changed while it was being saved");
     }
     const previewJobs = firestore.collection(PREVIEW_JOBS);
@@ -379,9 +606,20 @@ async function registerClip(firestore, source, request, actor, uploader, now = D
     advancePreviewAdmissionLocks(tx, locks, lockSnapshots);
     const preview = { ...pendingPreview(asset, now), actorUid: actor.uid };
     tx.create(previewJobs.doc(preview.id), preview);
-    createIndexedVideo(tx, firestore, { ...asset, rendition: renditionState(preview, "processing") },
-      stats.data(), adminLogEntry({ actorUid: actor.uid, actorEmail: actor.email ?? null, action: "media.clip.register",
-        target: `mediaSourceAssets/${asset.id}`, before: null, after: { name: asset.name, parentSource: asset.parentSource } }));
+    createIndexedVideo(
+      tx,
+      firestore,
+      { ...asset, rendition: renditionState(preview, "processing") },
+      stats.data(),
+      adminLogEntry({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: "media.clip.register",
+        target: `mediaSourceAssets/${asset.id}`,
+        before: null,
+        after: { name: asset.name, parentSource: asset.parentSource },
+      }),
+    );
     return { id: asset.id, name: asset.name };
   });
 }
@@ -392,18 +630,27 @@ function clipHandler(action, deps = {}) {
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
     try {
-      if (req.method !== "POST") { res.status(405).json({ error: "Method not allowed" }); return; }
+      if (req.method !== "POST") {
+        res.status(405).json({ error: "Method not allowed" });
+        return;
+      }
       validateBoundedJsonRequest(req, 4096);
       await (deps.verifyAppCheck ?? verifyAppCheckToken)(req.headers?.["x-firebase-appcheck"]);
       const actor = await (deps.requirePrincipal ?? requirePrincipal)(req);
       const request = parseClipRequest(req.body, action);
       const firestore = deps.firestore ?? db;
       const source = (deps.registry ?? runtimeRegistry)().get(request.sourceId);
-      await (deps.authorize ?? authorizeMediaSource)({ firestore, actor, source, operation: action === "register" ? "upload" : "browse" });
+      await (deps.authorize ?? authorizeMediaSource)({
+        firestore,
+        actor,
+        source,
+        operation: action === "register" ? "upload" : "browse",
+      });
       if (action === "register") {
         const uploader = deps.uploader ?? (defaultUploader ??= createS3MediaUploader(runtimeAwsConfig()));
         const asset = await registerClip(firestore, source, request, actor, uploader);
-        res.status(200).json(asset ? { success: true, asset } : { success: true, pending: true }); return;
+        res.status(200).json(asset ? { success: true, asset } : { success: true, pending: true });
+        return;
       }
       const getEditorExportsEnabled = deps.editorExportsEnabled ?? editorExportsEnabled;
       const getOriginalCopiesEnabled = deps.originalCopiesEnabled ?? originalCopiesEnabled;
@@ -415,18 +662,22 @@ function clipHandler(action, deps = {}) {
         if (!["web_mp4", "original_copy"].includes(jobFormat(request)) && !getEditorExportsEnabled()) {
           throw problem(503, "Editor exports are not enabled");
         }
-        const originalStorage = deps.originalStorage ?? (defaultOriginalStorage ??= createOriginalStorage(runtimeAwsConfig()));
+        const originalStorage =
+          deps.originalStorage ?? (defaultOriginalStorage ??= createOriginalStorage(runtimeAwsConfig()));
         const clip = await requestClip({ firestore, actor, source, request, originalStorage });
-        res.status(200).json({ success: true, clip }); return;
+        res.status(200).json({ success: true, clip });
+        return;
       }
       if (action === "get" && request.clipId === undefined) {
         const history = await recentClips(firestore, source, request, actor);
-        res.status(200).json({ success: true, editorExportsEnabled: getEditorExportsEnabled(), ...history }); return;
+        res.status(200).json({ success: true, editorExportsEnabled: getEditorExportsEnabled(), ...history });
+        return;
       }
       const { asset, job } = await getClip(firestore, source, request);
       if (action === "cancel") {
         const clip = await (deps.cancelClip ?? cancelClip)(firestore, source, request, actor);
-        res.status(200).json({ success: true, clip }); return;
+        res.status(200).json({ success: true, clip });
+        return;
       }
       if (action === "read") {
         const fileVersion = clipFileVersion(job);
@@ -435,39 +686,92 @@ function clipHandler(action, deps = {}) {
         }
         const access = await (deps.clipRead ?? clipRead)((deps.readConfig ?? runtimeAwsConfig)(), source, job);
         const current = (await getClip(firestore, source, request)).job;
-        if (current.attemptId !== job.attemptId || clipFileVersion(current) !== fileVersion || clipSummary(current).state !== "ready") {
+        if (
+          current.attemptId !== job.attemptId ||
+          clipFileVersion(current) !== fileVersion ||
+          clipSummary(current).state !== "ready"
+        ) {
           throw problem(409, "The clip changed; request it again");
         }
-        res.status(200).json({ success: true, access: { ...access, fileVersion } }); return;
+        res.status(200).json({ success: true, access: { ...access, fileVersion } });
+        return;
       }
-      res.status(200).json({ success: true,
-        editorExportsEnabled: getEditorExportsEnabled(), clip: actorClipSummary(job, actor, asset) });
+      res.status(200).json({
+        success: true,
+        editorExportsEnabled: getEditorExportsEnabled(),
+        clip: actorClipSummary(job, actor, asset),
+      });
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : 500;
       if (action === "register" && status >= 500) logger.warn("Clip registration failed", safeStorageDiagnostic(error));
-      res.status(status).json({ error: status < 500 ? error.message : action === "register" ? "The clip could not be saved to the video library. Try again." : "Clip export request failed",
+      res.status(status).json({
+        error:
+          status < 500
+            ? error.message
+            : action === "register"
+              ? "The clip could not be saved to the video library. Try again."
+              : "Clip export request failed",
         ...(status === 429 && error.code === "clip_export_quota" ? { code: error.code, quota: error.quota } : {}),
-        ...(["original_archived", "original_restoring"].includes(error?.code) ? { code: error.code } : {}) });
+        ...(["original_archived", "original_restoring"].includes(error?.code) ? { code: error.code } : {}),
+      });
     }
   };
 }
 function providerInput(job) {
-  const fields = ["id", "attemptId", "kind", "scope", "format", "sourceId", "assetId", "sourceObjectKey",
-    "sourceObjectVersionId", "sourceSizeBytes", "inputObjectKey", "inputObjectVersionId", "inputSizeBytes",
-    "inMs", "outMs", "resolution", "quality", "frameRateMode"];
-  return Object.fromEntries(fields.flatMap((key) => job[key] === undefined ? [] : [[key, job[key]]]));
+  const fields = [
+    "id",
+    "attemptId",
+    "kind",
+    "scope",
+    "format",
+    "sourceId",
+    "assetId",
+    "sourceObjectKey",
+    "sourceObjectVersionId",
+    "sourceSizeBytes",
+    "inputObjectKey",
+    "inputObjectVersionId",
+    "inputSizeBytes",
+    "inMs",
+    "outMs",
+    "resolution",
+    "quality",
+    "frameRateMode",
+  ];
+  return Object.fromEntries(fields.flatMap((key) => (job[key] === undefined ? [] : [[key, job[key]]])));
 }
-async function processClipTick({ firestore = db, config = clipConfig(), client, originalClient, now = Date.now, assertBillingEnabledFn = assertBillingEnabled } = {}) {
+async function processClipTick({
+  firestore = db,
+  config = clipConfig(),
+  client,
+  originalClient,
+  now = Date.now,
+  assertBillingEnabledFn = assertBillingEnabled,
+} = {}) {
   if (!config) return;
   const cursorRef = firestore.collection("system").doc("videoClipScheduler");
   const { after, afterLeaseUntil } = (await cursorRef.get()).data() ?? {};
-  const query = firestore.collection(CLIP_JOBS).where("active", "==", true).where("leaseUntil", "<=", now())
-    .orderBy("leaseUntil").orderBy("__name__").limit(GLOBAL_CLIP_EXPORTS_PER_DAY);
+  const query = firestore
+    .collection(CLIP_JOBS)
+    .where("active", "==", true)
+    .where("leaseUntil", "<=", now())
+    .orderBy("leaseUntil")
+    .orderBy("__name__")
+    .limit(GLOBAL_CLIP_EXPORTS_PER_DAY);
   const hasCursor = after && Number.isFinite(afterLeaseUntil);
   let snapshots = await (hasCursor ? query.startAfter(afterLeaseUntil, after) : query).get();
   if (hasCursor && snapshots.docs.length === 0) snapshots = await query.get();
   if (snapshots.docs.length === 0) return;
-  const aws = client ?? new SFNClient({ region: config.region, credentials: createAwsRoleCredentialProvider({ roleArn: config.controlRoleArn, audience: config.audience, region: config.region }) });
+  const aws =
+    client ??
+    new SFNClient({
+      region: config.region,
+      credentials: createAwsRoleCredentialProvider({
+        roleArn: config.controlRoleArn,
+        audience: config.audience,
+        region: config.region,
+      }),
+    });
   const originalStorage = createOriginalStorage(config, { client: originalClient });
   // Stop leasing well inside the 240-second timeout; the next tick resumes after the last visited job.
   const deadline = now() + 180000;
@@ -479,48 +783,76 @@ async function processClipTick({ firestore = db, config = clipConfig(), client, 
       // Save the query position before provider work so a timeout does not pin the scan.
       tx.set(cursorRef, { after: snapshot.id, afterLeaseUntil: snapshot.data().leaseUntil });
       if (!current?.active || current.leaseUntil > now()) return null;
-      tx.update(snapshot.ref, { leaseUntil: now() + 300000, leaseOwner: owner }); return current;
+      tx.update(snapshot.ref, { leaseUntil: now() + 300000, leaseOwner: owner });
+      return current;
     });
     if (!job) continue;
     let dispatchAttempted = false;
-    const save = async (changes, clearLeaseOwner = false) => firestore.runTransaction(async (tx) => {
-      const current = (await tx.get(snapshot.ref)).data();
-      const snap = await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId));
-      const asset = snap.exists ? parseSourceMediaAsset(snap.id, snap.data()) : null;
-      if (current?.attemptId !== job.attemptId || current.leaseOwner !== owner) return false;
-      const matches = sameClipSource(asset, job);
-      if (!matches) {
-        const originalMayBeRunning = jobFormat(current) === "original_copy" &&
-          (dispatchAttempted || current.phase === "running" || current.executionArn || job.leaseOwner || (job.failures ?? 0) > 0);
-        changes = { phase: originalMayBeRunning ? "needs_reconciliation" : "failed", active: false,
-          retryable: false, errorCode: originalMayBeRunning ? "processing_unconfirmed" : "source_unavailable" };
-      }
-      const completed = changes.active === false && ["ready", "failed", "cancelled"].includes(changes.phase);
-      tx.update(snapshot.ref, { ...processingChanges(current, changes, now()), leaseUntil: 0,
-        ...(completed ? { purgeAt: new Date(now() + 30 * 86400 * 1000) } : {}),
-        ...(clearLeaseOwner ? { leaseOwner: null } : {}) }); return matches;
-    });
+    const save = async (changes, clearLeaseOwner = false) =>
+      firestore.runTransaction(async (tx) => {
+        const current = (await tx.get(snapshot.ref)).data();
+        const snap = await tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId));
+        const asset = snap.exists ? parseSourceMediaAsset(snap.id, snap.data()) : null;
+        if (current?.attemptId !== job.attemptId || current.leaseOwner !== owner) return false;
+        const matches = sameClipSource(asset, job);
+        if (!matches) {
+          const originalMayBeRunning =
+            jobFormat(current) === "original_copy" &&
+            (dispatchAttempted ||
+              current.phase === "running" ||
+              current.executionArn ||
+              job.leaseOwner ||
+              (job.failures ?? 0) > 0);
+          changes = {
+            phase: originalMayBeRunning ? "needs_reconciliation" : "failed",
+            active: false,
+            retryable: false,
+            errorCode: originalMayBeRunning ? "processing_unconfirmed" : "source_unavailable",
+          };
+        }
+        const completed = changes.active === false && ["ready", "failed", "cancelled"].includes(changes.phase);
+        tx.update(snapshot.ref, {
+          ...processingChanges(current, changes, now()),
+          leaseUntil: 0,
+          ...(completed ? { purgeAt: new Date(now() + 30 * 86400 * 1000) } : {}),
+          ...(clearLeaseOwner ? { leaseOwner: null } : {}),
+        });
+        return matches;
+      });
     try {
       await getClip(firestore, config.source, { assetId: job.assetId, clipId: job.id });
-      const maximumAge = job.phase === "running" ? 49 * 60 * 60 * 1000
-        : jobScope(job) === "source" ? 47 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
-      const ageBasis = job.phase === "running" ? job.startedAt ?? job.requestedAt : job.requestedAt;
+      const maximumAge =
+        job.phase === "running"
+          ? 49 * 60 * 60 * 1000
+          : jobScope(job) === "source"
+            ? 47 * 60 * 60 * 1000
+            : 24 * 60 * 60 * 1000;
+      const ageBasis = job.phase === "running" ? (job.startedAt ?? job.requestedAt) : job.requestedAt;
       if (now() - Date.parse(ageBasis) > maximumAge || !Number.isFinite(Date.parse(ageBasis))) {
-        await save({ phase: "needs_reconciliation", active: false, retryable: false,
-          errorCode: "processing_timeout" }, true);
+        await save(
+          { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_timeout" },
+          true,
+        );
         continue;
       }
       const arn = executionArn(config.workflowArn, job);
       if (job.phase === "pending") {
         const knownNeverDispatched = !job.leaseOwner && !job.executionArn && (job.failures ?? 0) === 0;
-        try { await assertBillingEnabledFn(firestore); }
-        catch {
-          await save({ errorCode: "billing_unavailable" }, knownNeverDispatched); continue;
+        try {
+          await assertBillingEnabledFn(firestore);
+        } catch {
+          await save({ errorCode: "billing_unavailable" }, knownNeverDispatched);
+          continue;
         }
         if (knownNeverDispatched && jobFormat(job) !== "web_mp4") {
           try {
-            assertOriginalReadable(await originalStorage.head(config.source, { objectKey: job.sourceObjectKey,
-              objectVersionId: job.sourceObjectVersionId, sizeBytes: job.sourceSizeBytes }));
+            assertOriginalReadable(
+              await originalStorage.head(config.source, {
+                objectKey: job.sourceObjectKey,
+                objectVersionId: job.sourceObjectVersionId,
+                sizeBytes: job.sourceSizeBytes,
+              }),
+            );
           } catch (error) {
             if (["original_archived", "original_restoring"].includes(error?.code)) {
               await save({ phase: "failed", active: false, retryable: true, errorCode: "original_archived" }, true);
@@ -534,14 +866,35 @@ async function processClipTick({ firestore = db, config = clipConfig(), client, 
           }
         }
         dispatchAttempted = true;
-        try { await aws.send(new StartExecutionCommand({ stateMachineArn: config.workflowArn, name: executionName(job), input: JSON.stringify(providerInput(job)) })); }
-        catch (error) { if (error.name !== "ExecutionAlreadyExists") throw error; }
-        await save({ phase: "running", processingStage: "processing", executionArn: arn,
-          startedAt: job.startedAt ?? new Date(now()).toISOString(), failures: 0, errorCode: null }, true);
+        try {
+          await aws.send(
+            new StartExecutionCommand({
+              stateMachineArn: config.workflowArn,
+              name: executionName(job),
+              input: JSON.stringify(providerInput(job)),
+            }),
+          );
+        } catch (error) {
+          if (error.name !== "ExecutionAlreadyExists") throw error;
+        }
+        await save(
+          {
+            phase: "running",
+            processingStage: "processing",
+            executionArn: arn,
+            startedAt: job.startedAt ?? new Date(now()).toISOString(),
+            failures: 0,
+            errorCode: null,
+          },
+          true,
+        );
       } else {
         if (job.executionArn !== arn) throw new Error("clip_execution_mismatch");
         const result = await aws.send(new DescribeExecutionCommand({ executionArn: arn }));
-        if (["RUNNING", "PENDING_REDRIVE"].includes(result.status)) { await save({ failures: 0 }, true); continue; }
+        if (["RUNNING", "PENDING_REDRIVE"].includes(result.status)) {
+          await save({ failures: 0 }, true);
+          continue;
+        }
         if (result.status === "SUCCEEDED") {
           const output = validateClipOutput(job, JSON.parse(result.output ?? "null"));
           await save({ phase: "ready", active: false, output, failures: 0 }, true);
@@ -551,7 +904,12 @@ async function processClipTick({ firestore = db, config = clipConfig(), client, 
       }
     } catch {
       const failures = (job.failures ?? 0) + 1;
-      await save({ failures, ...(failures >= 5 ? { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_unconfirmed" } : {}) });
+      await save({
+        failures,
+        ...(failures >= 5
+          ? { phase: "needs_reconciliation", active: false, retryable: false, errorCode: "processing_unconfirmed" }
+          : {}),
+      });
     }
   }
 }
@@ -561,6 +919,33 @@ const cmsGetVideoClip = cmsOnRequest(options, clipHandler("get"));
 const cmsCreateVideoClipRead = cmsOnRequest(options, clipHandler("read"));
 const cmsCancelVideoClip = cmsOnRequest(options, clipHandler("cancel"));
 const cmsRegisterVideoClip = cmsOnRequest({ ...options, timeoutSeconds: 120 }, clipHandler("register"));
-const onVideoClipTick = onSchedule({ schedule: "every 1 minutes", region: "us-central1", timeoutSeconds: 240, memory: "256MiB", maxInstances: 1, concurrency: 1, serviceAccount: FUNCTION_SERVICE_ACCOUNT }, () => processClipTick());
-module.exports = { USER_CLIP_EXPORTS_PER_DAY, GLOBAL_CLIP_EXPORTS_PER_DAY, cmsRequestVideoClip, cmsGetVideoClip, cmsCreateVideoClipRead, cmsCancelVideoClip, onVideoClipTick,
-  cmsRegisterVideoClip, requestClip, getClip, recentClips, cancelClip, clipRead, clipHandler, processClipTick, providerInput };
+const onVideoClipTick = onSchedule(
+  {
+    schedule: "every 1 minutes",
+    region: "us-central1",
+    timeoutSeconds: 240,
+    memory: "256MiB",
+    maxInstances: 1,
+    concurrency: 1,
+    serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  },
+  () => processClipTick(),
+);
+module.exports = {
+  USER_CLIP_EXPORTS_PER_DAY,
+  GLOBAL_CLIP_EXPORTS_PER_DAY,
+  cmsRequestVideoClip,
+  cmsGetVideoClip,
+  cmsCreateVideoClipRead,
+  cmsCancelVideoClip,
+  onVideoClipTick,
+  cmsRegisterVideoClip,
+  requestClip,
+  getClip,
+  recentClips,
+  cancelClip,
+  clipRead,
+  clipHandler,
+  processClipTick,
+  providerInput,
+};

@@ -9,24 +9,10 @@ const { verifyAppCheckUnlessAutomation } = require("./lib/automation-accounts");
 const { assertTranscriptAuthority, authorizeMediaSource } = require("./lib/media-sources");
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { sourceMatches } = require("./lib/video-transcript-worker");
-const {
-  runtimeRegistry,
-  runtimeAwsConfig,
-  FUNCTION_SERVICE_ACCOUNT,
-} = require("./source-media");
-const {
-  activeAsset,
-  getTranscriptJob,
-  TRANSCRIPT_JOBS,
-} = require("./lib/video-transcript-job");
-const {
-  transcriptInput,
-  transcriptSummary,
-} = require("./lib/video-transcript-contract");
-const {
-  credentialIdentity,
-  CREDENTIAL_COLLECTION,
-} = require("./lib/video-transcription-credentials");
+const { runtimeRegistry, runtimeAwsConfig, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
+const { activeAsset, getTranscriptJob, TRANSCRIPT_JOBS } = require("./lib/video-transcript-job");
+const { transcriptInput, transcriptSummary } = require("./lib/video-transcript-contract");
+const { credentialIdentity, CREDENTIAL_COLLECTION } = require("./lib/video-transcription-credentials");
 const {
   createJob,
   validJob,
@@ -40,7 +26,12 @@ const {
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { BYOK_ENABLED: ENABLED, DATA_ROLE, KEY_VERSION, isConfigured } = require("./lib/video-transcription-config");
 const { LIMITS, budgetRefs, counters, budgetView } = require("./lib/video-transcript-paid-budget");
-const { parseNewAttempt, transcriptAttempt, readAttemptSlot, assertAttemptProvider } = require("./lib/video-transcript-attempt");
+const {
+  parseNewAttempt,
+  transcriptAttempt,
+  readAttemptSlot,
+  assertAttemptProvider,
+} = require("./lib/video-transcript-attempt");
 const CAPABILITY = {
   id: PROVIDER,
   model: MODEL,
@@ -52,12 +43,14 @@ const CAPABILITY = {
   maxDurationSeconds: MAX_DURATION_SECONDS,
 };
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const hash = (value) =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function config() {
   const aws = runtimeAwsConfig();
   return {
-    enabled: transcriptConfig().enabled && ENABLED.value() === "true" && isConfigured({ ...aws, roleArn: DATA_ROLE.value(), keyVersion: KEY_VERSION.value() }),
+    enabled:
+      transcriptConfig().enabled &&
+      ENABLED.value() === "true" &&
+      isConfigured({ ...aws, roleArn: DATA_ROLE.value(), keyVersion: KEY_VERSION.value() }),
     audioEnabled: transcriptConfig().audioEnabled,
     bucket: aws.renditionBucket,
     accountId: aws.renditionExpectedBucketOwner,
@@ -104,33 +97,18 @@ function parse(value, operation) {
       value.maxSpeakers > 10)
   )
     throw fail(400, "Transcript settings are invalid");
-  if (
-    value.cursor !== undefined &&
-    (typeof value.cursor !== "string" || value.cursor.length > 1024)
-  )
+  if (value.cursor !== undefined && (typeof value.cursor !== "string" || value.cursor.length > 1024))
     throw fail(400, "Transcript cursor is invalid");
   return { ...value, ...parseNewAttempt(value.newAttemptOf, value.attemptKey) };
 }
 function binding(asset, source) {
-  return hash([
-    source.id,
-    asset.id,
-    source.bucket,
-    asset.objectKey,
-    asset.objectVersionId,
-    asset.sizeBytes,
-  ]);
+  return hash([source.id, asset.id, source.bucket, asset.objectKey, asset.objectVersionId, asset.sizeBytes]);
 }
 function cursorAfter(cursor, key) {
   if (!cursor) return null;
   try {
     const value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    if (
-      Object.keys(value).length !== 2 ||
-      value.binding !== key ||
-      !/^[a-f0-9]{64}$/.test(value.after)
-    )
-      throw Error();
+    if (Object.keys(value).length !== 2 || value.binding !== key || !/^[a-f0-9]{64}$/.test(value.after)) throw Error();
     return value.after;
   } catch {
     throw fail(400, "Transcript cursor is invalid or the video changed");
@@ -145,9 +123,7 @@ function safeCredential(record, expected) {
       configured: false,
     };
   if (
-    ["id", "scope", "ownerUid", "provider"].some(
-      (field) => record[field] !== expected[field],
-    ) ||
+    ["id", "scope", "ownerUid", "provider"].some((field) => record[field] !== expected[field]) ||
     !Number.isSafeInteger(record.revision) ||
     record.revision < 1
   )
@@ -187,10 +163,7 @@ function identityFor(asset, source, request, actor, settings) {
   try {
     variantId(identity);
   } catch {
-    throw fail(
-      400,
-      "Video exceeds transcription limits or has no ready viewing copy",
-    );
+    throw fail(400, "Video exceeds transcription limits or has no ready viewing copy");
   }
   return { identity, credential };
 }
@@ -205,7 +178,8 @@ async function admit({
   fallbackParentId,
   operatorCanaryId,
 }) {
-  if (operatorCanaryId !== undefined && !/^[a-f0-9]{64}$/.test(operatorCanaryId)) throw fail(400, "Transcript canary is invalid");
+  if (operatorCanaryId !== undefined && !/^[a-f0-9]{64}$/.test(operatorCanaryId))
+    throw fail(400, "Transcript canary is invalid");
   if (!settings.enabled || !settings.bucket || !settings.accountId)
     throw fail(503, "BYOK transcription is unavailable");
   if (!Number.isFinite(actor.authTime) || actor.authTime <= 0)
@@ -215,51 +189,47 @@ async function admit({
     await assertTranscriptAuthority(tx, firestore, actor.uid);
     const parentRef = fallbackParentId ? firestore.collection(TRANSCRIPT_JOBS).doc(fallbackParentId) : null;
     const parent = parentRef ? (await tx.get(parentRef)).data() : null;
-    const asset = activeAsset(
-      await tx.get(
-        firestore.collection("mediaSourceAssets").doc(request.assetId),
-      ),
-      source,
-    );
-    if (parentRef && (!parent?.active || parent.processingPolicy !== PAID_FALLBACK_POLICY ||
-        parent.paidFallbackState !== "pending" || parent.phase !== "pending" ||
-        parent.provider !== "amazon-transcribe" || parent.startIntentAt || parent.leaseUntil > now ||
-        parent.requestedBy !== actor.uid || parent.requestedAuthTime !== actor.authTime ||
-        parent.languageCode !== request.languageCode || parent.maxSpeakers !== request.maxSpeakers ||
-        request.credentialScope !== "organization" || !sourceMatches(asset, parent, source))) {
+    const asset = activeAsset(await tx.get(firestore.collection("mediaSourceAssets").doc(request.assetId)), source);
+    if (
+      parentRef &&
+      (!parent?.active ||
+        parent.processingPolicy !== PAID_FALLBACK_POLICY ||
+        parent.paidFallbackState !== "pending" ||
+        parent.phase !== "pending" ||
+        parent.provider !== "amazon-transcribe" ||
+        parent.startIntentAt ||
+        parent.leaseUntil > now ||
+        parent.requestedBy !== actor.uid ||
+        parent.requestedAuthTime !== actor.authTime ||
+        parent.languageCode !== request.languageCode ||
+        parent.maxSpeakers !== request.maxSpeakers ||
+        request.credentialScope !== "organization" ||
+        !sourceMatches(asset, parent, source))
+    ) {
       throw fail(409, "Transcript fallback changed");
     }
-    const { identity, credential } = identityFor(
-      asset,
-      source,
-      request,
-      actor,
-      settings,
+    const { identity, credential } = identityFor(asset, source, request, actor, settings);
+    Object.assign(
+      identity,
+      await transcriptAttempt(tx, firestore, asset, source, request.newAttemptOf, request.attemptKey),
     );
-    Object.assign(identity, await transcriptAttempt(tx, firestore, asset, source, request.newAttemptOf, request.attemptKey));
     const job = createJob(identity, actor, now),
       ref = firestore.collection(TRANSCRIPT_JOBS).doc(job.id),
       refs = budgetRefs(firestore, actor.uid, day);
     if (operatorCanaryId) job.operatorCanaryId = operatorCanaryId;
-    const [billing, key, previous, personal, global, slot] =
-      await Promise.all([
-        tx.get(firestore.doc("system/billing")),
-        tx.get(firestore.collection(CREDENTIAL_COLLECTION).doc(credential.id)),
-        tx.get(ref),
-        tx.get(refs.requester),
-        tx.get(refs.global),
-        tx.get(refs.slot),
-      ]);
-    if (source.access !== "active_staff" || !source.writable)
-      throw fail(403, "Transcript access denied");
+    const [billing, key, previous, personal, global, slot] = await Promise.all([
+      tx.get(firestore.doc("system/billing")),
+      tx.get(firestore.collection(CREDENTIAL_COLLECTION).doc(credential.id)),
+      tx.get(ref),
+      tx.get(refs.requester),
+      tx.get(refs.global),
+      tx.get(refs.slot),
+    ]);
+    if (source.access !== "active_staff" || !source.writable) throw fail(403, "Transcript access denied");
     const available = safeCredential(key.data(), credential);
-    if (
-      !available.configured ||
-      available.revision !== request.credentialRevision
-    )
+    if (!available.configured || available.revision !== request.credentialRevision)
       throw fail(409, "Transcript credential changed");
-    if (billing.data()?.disabled === true)
-      throw fail(503, "Transcription is unavailable while billing is stopped");
+    if (billing.data()?.disabled === true) throw fail(503, "Transcription is unavailable while billing is stopped");
     if (previous.exists) {
       const cached = previous.data();
       validJob(cached, job.id);
@@ -272,9 +242,7 @@ async function admit({
       return { job: attemptSlot.job, cached: true };
     }
     const outstanding = slot.data()?.jobId;
-    const held = outstanding
-      ? await tx.get(firestore.collection(TRANSCRIPT_JOBS).doc(outstanding))
-      : null;
+    const held = outstanding ? await tx.get(firestore.collection(TRANSCRIPT_JOBS).doc(outstanding)) : null;
     if (outstanding && (!held.exists || held.data().active === true))
       throw fail(429, "One transcription request is already outstanding");
     const seconds = Math.ceil(job.durationSeconds),
@@ -326,46 +294,23 @@ async function admit({
     return { job, cached: false };
   });
 }
-async function optionsFor({
-  firestore,
-  source,
-  request,
-  actor,
-  settings,
-  now,
-}) {
-  activeAsset(
-    await firestore.collection("mediaSourceAssets").doc(request.assetId).get(),
-    source,
-  );
+async function optionsFor({ firestore, source, request, actor, settings, now }) {
+  activeAsset(await firestore.collection("mediaSourceAssets").doc(request.assetId).get(), source);
   const day = new Date(now).toISOString().slice(0, 10),
     refs = budgetRefs(firestore, actor.uid, day);
   const credentials = await Promise.all(
     ["personal", "organization"].map(async (scope) => {
       const expected = credentialIdentity(actor, { scope, provider: PROVIDER });
       return safeCredential(
-        (
-          await firestore
-            .collection(CREDENTIAL_COLLECTION)
-            .doc(expected.id)
-            .get()
-        ).data(),
+        (await firestore.collection(CREDENTIAL_COLLECTION).doc(expected.id).get()).data(),
         expected,
       );
     }),
   );
-  const [personal, global, slot] = await Promise.all([
-    refs.requester.get(),
-    refs.global.get(),
-    refs.slot.get(),
-  ]);
-  const held = slot.data()?.jobId
-    ? await firestore.collection(TRANSCRIPT_JOBS).doc(slot.data().jobId).get()
-    : null;
+  const [personal, global, slot] = await Promise.all([refs.requester.get(), refs.global.get(), refs.slot.get()]);
+  const held = slot.data()?.jobId ? await firestore.collection(TRANSCRIPT_JOBS).doc(slot.data().jobId).get() : null;
   return {
-    enabled:
-      settings.enabled === true &&
-      Boolean(settings.bucket && settings.accountId),
+    enabled: settings.enabled === true && Boolean(settings.bucket && settings.accountId),
     credentials,
     provider: CAPABILITY,
     limits: LIMITS,
@@ -373,27 +318,17 @@ async function optionsFor({
       day,
       requester: {
         ...budgetView(personal.data(), LIMITS.requester),
-        outstanding:
-          held && (!held.exists || held.data().active === true) ? 1 : 0,
+        outstanding: held && (!held.exists || held.data().active === true) ? 1 : 0,
       },
       global: budgetView(global.data(), LIMITS.global),
     },
   };
 }
 async function listFor({ firestore, source, request, settings }) {
-  const asset = activeAsset(
-      await firestore
-        .collection("mediaSourceAssets")
-        .doc(request.assetId)
-        .get(),
-      source,
-    ),
+  const asset = activeAsset(await firestore.collection("mediaSourceAssets").doc(request.assetId).get(), source),
     key = binding(asset, source),
     after = cursorAfter(request.cursor, key);
-  let query = firestore
-    .collection(TRANSCRIPT_JOBS)
-    .where("assetId", "==", request.assetId)
-    .orderBy("__name__");
+  let query = firestore.collection(TRANSCRIPT_JOBS).where("assetId", "==", request.assetId).orderBy("__name__");
   if (after) query = query.startAfter(after);
   const page = await query.limit(20).get(),
     transcripts = [];
@@ -414,41 +349,30 @@ async function listFor({ firestore, source, request, settings }) {
       if (![404, 409].includes(error.status)) throw error;
     }
   }
-  const current = activeAsset(
-    await firestore.collection("mediaSourceAssets").doc(request.assetId).get(),
-    source,
-  );
+  const current = activeAsset(await firestore.collection("mediaSourceAssets").doc(request.assetId).get(), source);
   if (
     binding(current, source) !== key ||
-    JSON.stringify(current.rendition?.web) !==
-      JSON.stringify(asset.rendition?.web)
+    JSON.stringify(current.rendition?.web) !== JSON.stringify(asset.rendition?.web)
   )
     throw fail(409, "Video changed. Reload transcripts");
   return {
     transcripts,
     nextCursor:
       page.docs.length === 20
-        ? Buffer.from(
-            JSON.stringify({ binding: key, after: page.docs.at(-1).id }),
-          ).toString("base64url")
+        ? Buffer.from(JSON.stringify({ binding: key, after: page.docs.at(-1).id })).toString("base64url")
         : null,
   };
 }
 function createByokHandler(operation, dependencies = {}) {
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
-    if (req.method !== "POST")
-      return res.status(405).json({ error: "Method not allowed" });
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       const firestore = dependencies.firestore ?? db;
-      const verifyAppCheckFn =
-        dependencies.verifyAppCheckFn ?? verifyAppCheckToken;
+      const verifyAppCheckFn = dependencies.verifyAppCheckFn ?? verifyAppCheckToken;
       // Only the transcript list admits an automation account without App Check (#4950).
-      if (operation !== "list")
-        await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
-      const actor = await (dependencies.requirePrincipalFn ?? requirePrincipal)(
-        req,
-      );
+      if (operation !== "list") await verifyAppCheckFn(req.headers?.["x-firebase-appcheck"]);
+      const actor = await (dependencies.requirePrincipalFn ?? requirePrincipal)(req);
       if (operation === "list")
         await verifyAppCheckUnlessAutomation(req, actor, {
           firestore,
@@ -456,9 +380,7 @@ function createByokHandler(operation, dependencies = {}) {
         });
       validateBoundedJsonRequest(req, 8 * 1024);
       const request = parse(req.body, operation),
-        source = (dependencies.registryFn ?? runtimeRegistry)().get(
-          request.sourceId,
-        );
+        source = (dependencies.registryFn ?? runtimeRegistry)().get(request.sourceId);
       await (dependencies.authorizeFn ?? authorizeMediaSource)({
         firestore,
         actor,
@@ -481,19 +403,12 @@ function createByokHandler(operation, dependencies = {}) {
           transcript: transcriptSummary(admitted.job),
           cached: admitted.cached,
         };
-      } else
-        result =
-          operation === "list" ? await listFor(args) : await optionsFor(args);
+      } else result = operation === "list" ? await listFor(args) : await optionsFor(args);
       return res.status(200).json({ success: true, ...result });
     } catch (error) {
-      const status = [400, 401, 403, 404, 409, 413, 429, 503].includes(
-        error?.status,
-      )
-        ? error.status
-        : 503;
+      const status = [400, 401, 403, 404, 409, 413, 429, 503].includes(error?.status) ? error.status : 503;
       return res.status(status).json({
-        error:
-          status >= 500 ? "BYOK transcription is unavailable" : error.message,
+        error: status >= 500 ? "BYOK transcription is unavailable" : error.message,
       });
     }
   };
@@ -516,13 +431,7 @@ module.exports = {
   binding,
   budgetRefs,
   LIMITS,
-  cmsGetTranscriptionOptions: cmsOnRequest(
-    options,
-    createByokHandler("options"),
-  ),
-  cmsRequestByokVideoTranscript: cmsOnRequest(
-    options,
-    createByokHandler("request"),
-  ),
+  cmsGetTranscriptionOptions: cmsOnRequest(options, createByokHandler("options")),
+  cmsRequestByokVideoTranscript: cmsOnRequest(options, createByokHandler("request")),
   cmsListVideoTranscripts: cmsOnRequest(options, createByokHandler("list")),
 };

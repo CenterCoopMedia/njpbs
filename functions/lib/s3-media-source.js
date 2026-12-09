@@ -1,10 +1,6 @@
 "use strict";
 
-const {
-  GetObjectCommand,
-  HeadObjectCommand,
-  S3Client,
-} = require("@aws-sdk/client-s3");
+const { GetObjectCommand, HeadObjectCommand, S3Client } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const { createAwsRoleCredentialProvider } = require("./aws-workload-credentials");
 const { parseSourceMediaRendition } = require("./source-media-rendition");
@@ -42,8 +38,7 @@ function readDisposition(asset, action, kind = "original") {
 }
 
 function missingObject(error) {
-  return error?.name === "NotFound" || error?.name === "NoSuchKey" ||
-    error?.$metadata?.httpStatusCode === 404;
+  return error?.name === "NotFound" || error?.name === "NoSuchKey" || error?.$metadata?.httpStatusCode === 404;
 }
 
 function originalTarget(source, asset) {
@@ -65,17 +60,20 @@ function renditionTarget(config, source, asset, kind) {
     !S3_BUCKET_PATTERN.test(config.renditionBucket ?? "") ||
     !AWS_ACCOUNT_ID_PATTERN.test(config.renditionExpectedBucketOwner ?? "") ||
     config.renditionExpectedBucketOwner !== source.expectedBucketOwner
-  ) return null;
+  )
+    return null;
   const output = rendition[kind];
-  return output ? {
-    kind,
-    bucket: config.renditionBucket,
-    expectedBucketOwner: config.renditionExpectedBucketOwner,
-    objectKey: output.objectKey,
-    objectVersionId: output.objectVersionId,
-    sizeBytes: output.sizeBytes,
-    mimeType: output.mimeType,
-  } : null;
+  return output
+    ? {
+        kind,
+        bucket: config.renditionBucket,
+        expectedBucketOwner: config.renditionExpectedBucketOwner,
+        objectKey: output.objectKey,
+        objectVersionId: output.objectVersionId,
+        sizeBytes: output.sizeBytes,
+        mimeType: output.mimeType,
+      }
+    : null;
 }
 
 function readTarget(config, source, asset, action) {
@@ -123,13 +121,11 @@ async function verifyTarget(client, target, options) {
     }
     throw mapOriginalStorageError(error);
   }
-  if (
-    head.VersionId !== target.objectVersionId ||
-    head.ContentLength !== target.sizeBytes
-  ) {
-    const message = target.kind === "original"
-      ? "The indexed media version is no longer available"
-      : "The requested rendition is not available";
+  if (head.VersionId !== target.objectVersionId || head.ContentLength !== target.sizeBytes) {
+    const message =
+      target.kind === "original"
+        ? "The indexed media version is no longer available"
+        : "The requested rendition is not available";
     throw new SourceObjectError(409, message);
   }
   return head;
@@ -137,10 +133,12 @@ async function verifyTarget(client, target, options) {
 
 function sourceClientFactory(config, deps) {
   const S3ClientCtor = deps.S3ClientCtor ?? S3Client;
-  const credentialProviderFn = deps.createAwsRoleCredentialProviderFn ??
-    ((value) => deps.createAwsRoleCredentialsFn
-      ? () => deps.createAwsRoleCredentialsFn(value)
-      : createAwsRoleCredentialProvider(value));
+  const credentialProviderFn =
+    deps.createAwsRoleCredentialProviderFn ??
+    ((value) =>
+      deps.createAwsRoleCredentialsFn
+        ? () => deps.createAwsRoleCredentialsFn(value)
+        : createAwsRoleCredentialProvider(value));
   const clients = new Map();
   return function clientFor(source) {
     if (clients.has(source.roleArn)) return clients.get(source.roleArn);
@@ -204,18 +202,12 @@ function createS3MediaSourceReader(config, deps = {}) {
       try {
         await verifyTarget(client, target);
       } catch (error) {
-        if (
-          action !== "preview" ||
-          !(error instanceof SourceObjectError) ||
-          asset.preview !== "browser"
-        ) throw error;
+        if (action !== "preview" || !(error instanceof SourceObjectError) || asset.preview !== "browser") throw error;
         target = original;
       }
     }
     if (target.kind === "original") assertOriginalReadable(originalHead);
-    const disposition = action === "preview" || action === "poster"
-      ? "inline"
-      : "attachment";
+    const disposition = action === "preview" || action === "poster" ? "inline" : "attachment";
     const command = new GetObjectCommand({
       ...objectRequest(target),
       ResponseContentType: target.mimeType,

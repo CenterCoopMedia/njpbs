@@ -10,10 +10,7 @@ const { FieldPath } = require("firebase-admin/firestore");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { hasCapability } = require("./lib/rbac");
-const {
-  activityVisibility,
-  resolveActivityEntries,
-} = require("./lib/activity-directory");
+const { activityVisibility, resolveActivityEntries } = require("./lib/activity-directory");
 
 const AUDIT_PAGE_SIZE = 50;
 const MAX_CURSOR_BYTES = 4_096;
@@ -24,8 +21,7 @@ const MAX_ACTOR_UID_BYTES = 1_500;
 const MAX_EMAIL_BYTES = 1_024;
 const MAX_ACTION_BYTES = 256;
 const FORBIDDEN_MESSAGE = "You do not have permission to view administrative activity.";
-const INCOMPLETE_MESSAGE =
-  "Administrative activity is missing one or more timestamps.";
+const INCOMPLETE_MESSAGE = "Administrative activity is missing one or more timestamps.";
 
 class AuditReadRejection extends Error {
   constructor(status, message) {
@@ -68,9 +64,7 @@ function validateCursorValue(value) {
 }
 
 function encodeAuditCursor(value) {
-  return Buffer.from(JSON.stringify(validateCursorValue(value)), "utf8").toString(
-    "base64url",
-  );
+  return Buffer.from(JSON.stringify(validateCursorValue(value)), "utf8").toString("base64url");
 }
 
 function decodeAuditCursor(cursor) {
@@ -102,9 +96,7 @@ function jsonSafe(value, depth = 0, seen = new Set()) {
   if (value instanceof Date) return value.toISOString();
   if (value && typeof value.toDate === "function") {
     const date = value.toDate();
-    return date instanceof Date && !Number.isNaN(date.getTime())
-      ? date.toISOString()
-      : "[Invalid timestamp]";
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : "[Invalid timestamp]";
   }
   if (typeof value !== "object") return String(value);
   if (seen.has(value)) return "[Circular value]";
@@ -126,17 +118,13 @@ function boundedValue(value, maximumBytes) {
   if (value === null || value === undefined) return null;
   const normalized = jsonSafe(value);
   const byteLength = Buffer.byteLength(JSON.stringify(normalized), "utf8");
-  return byteLength <= maximumBytes
-    ? normalized
-    : { truncated: true, byteLength };
+  return byteLength <= maximumBytes ? normalized : { truncated: true, byteLength };
 }
 
 function boundedString(value, maximumBytes, fallback) {
   if (typeof value !== "string") return fallback;
   const normalized = value.trim();
-  return normalized && Buffer.byteLength(normalized, "utf8") <= maximumBytes
-    ? normalized
-    : fallback;
+  return normalized && Buffer.byteLength(normalized, "utf8") <= maximumBytes ? normalized : fallback;
 }
 
 // The content API attribution (#4716): the staff request and the reviewed plan digest. Only
@@ -223,31 +211,20 @@ function createCmsListAuditHandler(deps = {}) {
           total: coverage?.total ?? null,
           timestamped: coverage?.timestamped ?? null,
         };
-        log.error(
-          "cmsListAudit found rows missing from the timestamp index",
-          counts,
-        );
+        log.error("cmsListAudit found rows missing from the timestamp index", counts);
         throw new AuditReadRejection(503, INCOMPLETE_MESSAGE);
       }
-      let query = firestore
-        .collection("admin_logs")
-        .orderBy("at", "desc")
-        .orderBy(documentIdField, "desc");
+      let query = firestore.collection("admin_logs").orderBy("at", "desc").orderBy(documentIdField, "desc");
       if (cursor) query = query.startAfter(cursor.at, cursor.id);
       const snapshot = await query.limit(AUDIT_PAGE_SIZE + 1).get();
       const pageDocs = snapshot.docs.slice(0, AUDIT_PAGE_SIZE);
       const hasMore = snapshot.docs.length > AUDIT_PAGE_SIZE;
-      const invalidTimestampDoc = pageDocs.find(
-        (doc) => !isCanonicalInstant(doc.data()?.at),
-      );
+      const invalidTimestampDoc = pageDocs.find((doc) => !isCanonicalInstant(doc.data()?.at));
       if (invalidTimestampDoc) {
         log.error("cmsListAudit found a row with an invalid timestamp", {
           id: invalidTimestampDoc.id,
         });
-        throw new AuditReadRejection(
-          503,
-          "Administrative activity contains an invalid timestamp",
-        );
+        throw new AuditReadRejection(503, "Administrative activity contains an invalid timestamp");
       }
       const lastDoc = pageDocs.at(-1);
       const lastAt = lastDoc?.data()?.at;
@@ -267,15 +244,11 @@ function createCmsListAuditHandler(deps = {}) {
       res.status(200).json({
         success: true,
         entries,
-        nextCursor:
-          hasMore && lastDoc
-            ? encodeAuditCursor({ at: lastAt, id: lastDoc.id })
-            : null,
+        nextCursor: hasMore && lastDoc ? encodeAuditCursor({ at: lastAt, id: lastDoc.id }) : null,
       });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        error?.status || (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (!(error instanceof AuditReadRejection) && status >= 500) {
         log.error("cmsListAudit failed", error);
       }

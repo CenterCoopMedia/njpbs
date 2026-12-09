@@ -9,11 +9,7 @@ const {
   pendingPublicRevision,
   scheduledVideoAssetIds,
 } = require("./public-video-references");
-const {
-  PUBLIC_VIDEO_COLLECTION,
-  PUBLIC_VIDEO_OPERATION_MS,
-  PublicVideoError,
-} = require("./public-video");
+const { PUBLIC_VIDEO_COLLECTION, PUBLIC_VIDEO_OPERATION_MS, PublicVideoError } = require("./public-video");
 
 const MAX_CONTENT_RECORDS = 5_000;
 const REQUEST_COLLECTION = "cmsPublicVideoWithdrawals";
@@ -49,13 +45,7 @@ async function persistRequests({ firestore, removed, now, log }) {
   return requests;
 }
 
-async function claimWithdrawal({
-  firestore,
-  assetId,
-  urls,
-  now,
-  maxUrls = Infinity,
-}) {
+async function claimWithdrawal({ firestore, assetId, urls, now, maxUrls = Infinity }) {
   const ref = firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId);
   const requestRef = firestore.collection(REQUEST_COLLECTION).doc(assetId);
   return firestore.runTransaction(async (tx) => {
@@ -66,10 +56,7 @@ async function claimWithdrawal({
     const requested = requestSnapshot.data()?.urls ?? [];
     const claimed = urls.filter((url) => requested.includes(url));
     if (record.operation?.expiresAt > now) {
-      throw new PublicVideoError(
-        "This video's public copy is changing. Withdrawal will retry.",
-        503,
-      );
+      throw new PublicVideoError("This video's public copy is changing. Withdrawal will retry.", 503);
     }
     const candidates = new Set([
       ...claimed,
@@ -103,16 +90,12 @@ async function claimWithdrawal({
           .limit(MAX_CONTENT_RECORDS + 1),
       );
       if (content.size > MAX_CONTENT_RECORDS) {
-        throw new PublicVideoError(
-          "Public video reference verification is too large.",
-          503,
-        );
+        throw new PublicVideoError("Public video reference verification is too large.", 503);
       }
       for (const document of content.docs) {
         const current = document.data();
         for (const copy of publicCopies(current)) candidates.delete(copy.url);
-        if (scheduledVideoAssetIds(current).includes(assetId))
-          scheduledUse = true;
+        if (scheduledVideoAssetIds(current).includes(assetId)) scheduledUse = true;
       }
     }
     // Scheduling reads this same asset record transactionally, without storing
@@ -120,9 +103,7 @@ async function claimWithdrawal({
     // older withdrawn versions and already-revoked copies remain candidates.
     const deferred =
       scheduledUse && record.revoked !== true
-        ? [record.media?.url, record.media?.posterUrl].filter((url) =>
-            candidates.delete(url),
-          )
+        ? [record.media?.url, record.media?.posterUrl].filter((url) => candidates.delete(url))
         : [];
     const selected = [...candidates].slice(0, maxUrls);
     const remainingUrls = outstanding.filter((url) => !selected.includes(url));
@@ -130,8 +111,7 @@ async function claimWithdrawal({
     delete record.pendingWithdrawalUrls;
     if (deferred.length) record.pendingWithdrawalUrls = deferred;
     if (candidates.size === 0) {
-      if (deferred.length || snapshot.data()?.pendingWithdrawalUrls)
-        tx.set(ref, record);
+      if (deferred.length || snapshot.data()?.pendingWithdrawalUrls) tx.set(ref, record);
       return { ref, remainingUrls };
     }
     const operation = {
@@ -143,10 +123,7 @@ async function claimWithdrawal({
     tx.set(ref, {
       ...record,
       operation,
-      revoked:
-        record.revoked === true ||
-        candidates.has(record.media?.url) ||
-        candidates.has(record.media?.posterUrl),
+      revoked: record.revoked === true || candidates.has(record.media?.url) || candidates.has(record.media?.posterUrl),
     });
     return { ref, operation, remainingUrls };
   });
@@ -154,39 +131,28 @@ async function claimWithdrawal({
 
 function validatePurgeConfig(config) {
   if (!/^[a-f0-9]{32}$/.test(config?.zoneId ?? "") || !config?.token?.trim()) {
-    throw new PublicVideoError(
-      "Public video cache withdrawal is not configured.",
-      503,
-    );
+    throw new PublicVideoError("Public video cache withdrawal is not configured.", 503);
   }
 }
 
 async function purgeCopies({ urls, config, fetchImpl, signal = undefined }) {
   for (let offset = 0; offset < urls.length; offset += 100) {
     const timeout = AbortSignal.timeout(10_000);
-    const response = await fetchImpl(
-      `https://api.cloudflare.com/client/v4/zones/${config.zoneId}/purge_cache`,
-      {
-        method: "POST",
-        redirect: "error",
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-        headers: {
-          Authorization: `Bearer ${config.token}`,
-          "Content-Type": "application/json",
-        },
-        // An exact version path prefix also purges query/header cache variants.
-        body: JSON.stringify({
-          prefixes: urls
-            .slice(offset, offset + 100)
-            .map((url) => url.slice("https://".length)),
-        }),
+    const response = await fetchImpl(`https://api.cloudflare.com/client/v4/zones/${config.zoneId}/purge_cache`, {
+      method: "POST",
+      redirect: "error",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      headers: {
+        Authorization: `Bearer ${config.token}`,
+        "Content-Type": "application/json",
       },
-    );
+      // An exact version path prefix also purges query/header cache variants.
+      body: JSON.stringify({
+        prefixes: urls.slice(offset, offset + 100).map((url) => url.slice("https://".length)),
+      }),
+    });
     if (!response.ok || (await response.json())?.success !== true) {
-      throw new PublicVideoError(
-        "Public video cache withdrawal is pending.",
-        503,
-      );
+      throw new PublicVideoError("Public video cache withdrawal is pending.", 503);
     }
   }
   // Callers delete each object before the purge. A delete of a wrong key and a
@@ -203,10 +169,7 @@ async function purgeCopies({ urls, config, fetchImpl, signal = undefined }) {
         });
         await response.body?.cancel();
         if (response.status !== 404 && response.status !== 410) {
-          throw new PublicVideoError(
-            "A withdrawn public copy is still served.",
-            503,
-          );
+          throw new PublicVideoError("A withdrawn public copy is still served.", 503);
         }
       }),
     );
@@ -218,36 +181,18 @@ function withdrawalFailure(log, assetId, stage, error) {
   log.error("public video withdrawal pending", {
     assetId,
     stage,
-    reason:
-      error instanceof PublicVideoError ? error.message : "Withdrawal failure",
+    reason: error instanceof PublicVideoError ? error.message : "Withdrawal failure",
   });
-  throw new PublicVideoError(
-    "Public video withdrawal is pending. It will retry.",
-    503,
-  );
+  throw new PublicVideoError("Public video withdrawal is pending. It will retry.", 503);
 }
 
 // Both event delivery and scheduled recovery run this one cleanup path.
-function createWithdrawalAttempt({
-  firestore,
-  r2Fn,
-  purgeConfigFn,
-  fetchImpl = fetch,
-  now = Date.now,
-  log = console,
-}) {
-  return async (
-    { ref: requestRef, request },
-    { maxUrls = Infinity, deadline = Infinity } = {},
-  ) => {
+function createWithdrawalAttempt({ firestore, r2Fn, purgeConfigFn, fetchImpl = fetch, now = Date.now, log = console }) {
+  return async ({ ref: requestRef, request }, { maxUrls = Infinity, deadline = Infinity } = {}) => {
     const assetId = requestRef.id;
     const networkSignal = (timeout) => {
       const remaining = deadline - now();
-      if (remaining <= 0)
-        throw new PublicVideoError(
-          "Public video recovery time limit reached.",
-          503,
-        );
+      if (remaining <= 0) throw new PublicVideoError("Public video recovery time limit reached.", 503);
       return AbortSignal.timeout(Math.min(timeout, remaining));
     };
     let stage = "configuration";
@@ -278,17 +223,13 @@ function createWithdrawalAttempt({
         await purgeCopies({
           urls: claim.operation.urls,
           config,
-          fetchImpl: (url, options) =>
-            fetchImpl(url, { ...options, signal: networkSignal(10_000) }),
+          fetchImpl: (url, options) => fetchImpl(url, { ...options, signal: networkSignal(10_000) }),
         });
         stage = "complete";
         await firestore.runTransaction(async (tx) => {
           const current = await tx.get(claim.ref);
           if (current.data()?.operation?.id !== claim.operation.id) {
-            throw new PublicVideoError(
-              "Public video withdrawal lost its operation.",
-              503,
-            );
+            throw new PublicVideoError("Public video withdrawal lost its operation.", 503);
           }
           const record = current.data();
           delete record.operation;
@@ -342,10 +283,7 @@ function createPublicVideoWithdrawalRecoveryHandler(deps) {
       });
       if (!request) continue;
       try {
-        await attempt(
-          { ref: snapshot.ref, request },
-          { maxUrls: RECOVERY_URLS, deadline },
-        );
+        await attempt({ ref: snapshot.ref, request }, { maxUrls: RECOVERY_URLS, deadline });
       } catch {
         // The attempt emits a safe stage error. Leave intent for the next due pass.
       }
@@ -356,12 +294,20 @@ function createPublicVideoWithdrawalRecoveryHandler(deps) {
 async function readSnapshotOwner(firestore, transaction, ref, snapshot) {
   if (ref.parent.id === "cmsPages") {
     if (!require("./public-page-contract").publicPageDefinition(ref.id)) return null;
-    const { state } = await require("./no-build-page-ownership").readNoBuildPageOwner({ firestore, transaction, pageId: ref.id });
+    const { state } = await require("./no-build-page-ownership").readNoBuildPageOwner({
+      firestore,
+      transaction,
+      pageId: ref.id,
+    });
     return state;
   }
   if (["program", "event"].includes(snapshot?.metadata?.type)) {
     if (!require("./no-build-record-contract").validRecordId(ref.id)) return null;
-    const { state } = await require("./no-build-record-ownership").readNoBuildRecordOwner({ firestore, transaction, documentId: ref.id });
+    const { state } = await require("./no-build-record-ownership").readNoBuildRecordOwner({
+      firestore,
+      transaction,
+      documentId: ref.id,
+    });
     return state;
   }
   const { isNoBuildPostId, readNoBuildPostOwner } = require("./no-build-post-ownership");
@@ -375,27 +321,19 @@ function createPublicVideoWithdrawalHandler(deps) {
   const { firestore, now = Date.now, log = console } = deps;
   const attempt = createWithdrawalAttempt(deps);
   return async (event) => {
-    const before = publicCopies(
-      event.data?.before?.data(),
-      !publiclyVisible(event.data?.after?.data()),
-    );
-    const after = new Set(
-      publicCopies(event.data?.after?.data()).map((copy) => copy.url),
-    );
+    const before = publicCopies(event.data?.before?.data(), !publiclyVisible(event.data?.after?.data()));
+    const after = new Set(publicCopies(event.data?.after?.data()).map((copy) => copy.url));
     const removed = new Map();
     for (const { assetId, url } of before) {
       if (after.has(url)) continue;
       if (!removed.has(assetId)) removed.set(assetId, new Set());
       removed.get(assetId).add(url);
     }
-    const scheduledAfter = new Set(
-      scheduledVideoAssetIds(event.data?.after?.data()),
-    );
+    const scheduledAfter = new Set(scheduledVideoAssetIds(event.data?.after?.data()));
     for (const assetId of scheduledVideoAssetIds(event.data?.before?.data())) {
       // Cancellation, deletion or publication releases deferred cleanup. Read
       // only recorded withdrawal URLs, never inventory a newer prepared copy.
-      if (!scheduledAfter.has(assetId) && !removed.has(assetId))
-        removed.set(assetId, new Set());
+      if (!scheduledAfter.has(assetId) && !removed.has(assetId)) removed.set(assetId, new Set());
     }
     const requests = await persistRequests({
       firestore,
@@ -407,9 +345,7 @@ function createPublicVideoWithdrawalHandler(deps) {
     // Release completed private history when the snapshot has no serving seal.
     const contentRef = event.data?.after?.ref;
     if (removed.size && contentRef) {
-      const released = new Set(
-        [...removed.values()].flatMap((urls) => [...urls]),
-      );
+      const released = new Set([...removed.values()].flatMap((urls) => [...urls]));
       await firestore.runTransaction(async (tx) => {
         const current = await tx.get(contentRef);
         const record = current.data();

@@ -3,10 +3,7 @@
 const { isApprovedActiveAccount } = require("./active-account");
 const { can, hasCapability } = require("./rbac");
 const { registeredPrincipalFromUserDoc } = require("./principal");
-const {
-  MEDIA_CATEGORIES_COLLECTION,
-  parseMediaCategoryDefinition,
-} = require("./media-categories");
+const { MEDIA_CATEGORIES_COLLECTION, parseMediaCategoryDefinition } = require("./media-categories");
 
 const AWS_ACCOUNT_ID_PATTERN = /^\d{12}$/;
 const AWS_ROLE_ARN_PATTERN = /^arn:aws:iam::(\d{12}):role\/[A-Za-z0-9+=,.@_/-]{1,512}$/;
@@ -26,9 +23,7 @@ function enabled(value) {
 }
 
 function validPrivateSource(source) {
-  const roleMatch = typeof source.roleArn === "string"
-    ? source.roleArn.match(AWS_ROLE_ARN_PATTERN)
-    : null;
+  const roleMatch = typeof source.roleArn === "string" ? source.roleArn.match(AWS_ROLE_ARN_PATTERN) : null;
   return Boolean(
     source &&
     typeof source.id === "string" &&
@@ -43,7 +38,7 @@ function validPrivateSource(source) {
     source.prefix.length <= 512 &&
     (source.access === "active_staff" || source.access === "archive") &&
     typeof source.writable === "boolean" &&
-    (!source.writable || source.prefix === "")
+    (!source.writable || source.prefix === ""),
   );
 }
 
@@ -97,9 +92,7 @@ function buildMediaSourceRegistry(config) {
 }
 
 async function hasActiveArchiveCategory(firestore, transaction) {
-  const reference = firestore
-    .collection(MEDIA_CATEGORIES_COLLECTION)
-    .doc(ARCHIVE_CATEGORY_ID);
+  const reference = firestore.collection(MEDIA_CATEGORIES_COLLECTION).doc(ARCHIVE_CATEGORY_ID);
   const snapshot = await (transaction ? transaction.get(reference) : reference.get());
   if (!snapshot.exists) return false;
   return parseMediaCategoryDefinition(ARCHIVE_CATEGORY_ID, snapshot.data())?.active === true;
@@ -119,7 +112,9 @@ function mayChangeSharedTranscripts(principal, hasCapabilityFn = hasCapability) 
 // that commits first retries the transaction and the retry decides on the new level.
 async function hasTranscriptAuthority(tx, firestore, uid) {
   const user = await tx.get(firestore.collection("users").doc(uid));
-  return user.exists && mayChangeSharedTranscripts(await registeredPrincipalFromUserDoc(firestore, uid, user.data(), tx));
+  return (
+    user.exists && mayChangeSharedTranscripts(await registeredPrincipalFromUserDoc(firestore, uid, user.data(), tx))
+  );
 }
 
 async function assertTranscriptAuthority(tx, firestore, uid) {
@@ -149,8 +144,7 @@ async function authorizeMediaSource({
     throw new MediaSourceAccessError(403, "Media source access denied");
   }
   if (operation === "delete") {
-    if (source.id !== "video-library" || !source.writable ||
-        !canFn(actor?.principal, "media.video.manage", {})) {
+    if (source.id !== "video-library" || !source.writable || !canFn(actor?.principal, "media.video.manage", {})) {
       throw new MediaSourceAccessError(403, "Media source delete access denied");
     }
     return true;
@@ -160,11 +154,8 @@ async function authorizeMediaSource({
     throw new MediaSourceAccessError(403, "Media source upload access denied");
   }
   if (source.access === "active_staff") {
-    const requiredCapability = operation === "upload"
-      ? "media.upload"
-      : operation === "metadata"
-        ? "media.video.manage"
-        : null;
+    const requiredCapability =
+      operation === "upload" ? "media.upload" : operation === "metadata" ? "media.video.manage" : null;
     if (requiredCapability && !canFn(actor?.principal, requiredCapability, {})) {
       throw new MediaSourceAccessError(403, "Media source access denied");
     }
@@ -179,8 +170,7 @@ async function authorizeMediaSource({
   // Archive category activation remains a source availability check, not an area.
   const allowed = writesSource
     ? canFn(actor?.principal, operation === "metadata" ? "media.video.manage" : "media.upload", {})
-    : canFn(actor?.principal, "media.upload", {}) ||
-      canFn(actor?.principal, "media.video.manage", {});
+    : canFn(actor?.principal, "media.upload", {}) || canFn(actor?.principal, "media.video.manage", {});
   if (!allowed) {
     throw new MediaSourceAccessError(403, "Media source access denied");
   }
@@ -202,8 +192,12 @@ function mediaSourceSummary(source) {
 }
 
 function objectKeyWithinSource(source, key) {
-  return typeof key === "string" && key.length > 0 &&
-    !key.startsWith("/") && (source.prefix === "" || key.startsWith(source.prefix));
+  return (
+    typeof key === "string" &&
+    key.length > 0 &&
+    !key.startsWith("/") &&
+    (source.prefix === "" || key.startsWith(source.prefix))
+  );
 }
 
 module.exports = {

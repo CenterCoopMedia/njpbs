@@ -4,7 +4,6 @@ const { enqueueVideoSearchShard } = require("./lib/video-search-outbox");
 
 const { PREVIEW_JOBS, pendingPreview, renditionState } = require("./lib/video-preview-job");
 
-
 const { randomUUID } = require("node:crypto");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { isDeepStrictEqual } = require("node:util");
@@ -34,16 +33,8 @@ const {
   parseStartUploadRequest,
 } = require("./lib/source-media-upload-contract");
 const { PART_URL_TTL_SECONDS, compositeSha256, createS3MediaUploader } = require("./lib/s3-media-upload");
-const {
-  MediaCollectionRejection,
-  placeUploadedVideo,
-  requireActiveUploadCollection,
-} = require("./media-collections");
-const {
-  FUNCTION_SERVICE_ACCOUNT,
-  runtimeAwsConfig,
-  runtimeRegistry,
-} = require("./source-media");
+const { MediaCollectionRejection, placeUploadedVideo, requireActiveUploadCollection } = require("./media-collections");
+const { FUNCTION_SERVICE_ACCOUNT, runtimeAwsConfig, runtimeRegistry } = require("./source-media");
 
 const { WRITE_SECRETS } = require("./lib/private-video-runtime");
 
@@ -79,18 +70,22 @@ function previewAdmissionLocks(firestore, actorUid) {
 }
 
 function advancePreviewAdmissionLocks(transaction, refs, snapshots) {
-  refs.forEach((ref, index) => transaction.set(ref, {
-    revision: (snapshots[index].data()?.revision ?? 0) + 1,
-  }));
+  refs.forEach((ref, index) =>
+    transaction.set(ref, {
+      revision: (snapshots[index].data()?.revision ?? 0) + 1,
+    }),
+  );
 }
 
 async function readPreviewAdmission(transaction, firestore, actorUid) {
   const jobs = firestore.collection(PREVIEW_JOBS);
   const locks = previewAdmissionLocks(firestore, actorUid);
   const [actorPreviews, globalPreviews, ...lockSnapshots] = await Promise.all([
-    transaction.get(jobs.where("actorUid", "==", actorUid).where("active", "==", true).limit(MAX_ACTIVE_PREVIEWS_PER_ACTOR)),
+    transaction.get(
+      jobs.where("actorUid", "==", actorUid).where("active", "==", true).limit(MAX_ACTIVE_PREVIEWS_PER_ACTOR),
+    ),
     transaction.get(jobs.where("active", "==", true).limit(MAX_ACTIVE_PREVIEWS_GLOBAL)),
-    ...locks.map(lock => transaction.get(lock)),
+    ...locks.map((lock) => transaction.get(lock)),
   ]);
   return { actorPreviews, globalPreviews, locks, lockSnapshots };
 }
@@ -119,13 +114,8 @@ async function releasePreviewReservation(firestore, session) {
   const sessionRef = firestore.collection(COLLECTION).doc(session.id);
   const holdRef = firestore.collection(PREVIEW_JOBS).doc(previewHoldId(session.id));
   await firestore.runTransaction(async (transaction) => {
-    const [sessionSnapshot, holdSnapshot] = await Promise.all([
-      transaction.get(sessionRef),
-      transaction.get(holdRef),
-    ]);
-    const current = sessionSnapshot.exists
-      ? validSession(sessionSnapshot.id, sessionSnapshot.data())
-      : null;
+    const [sessionSnapshot, holdSnapshot] = await Promise.all([transaction.get(sessionRef), transaction.get(holdRef)]);
+    const current = sessionSnapshot.exists ? validSession(sessionSnapshot.id, sessionSnapshot.data()) : null;
     if (holdSnapshot.exists && holdSnapshot.data()?.active === true) {
       transaction.update(holdRef, { active: false, phase: "released" });
     }
@@ -148,9 +138,7 @@ class SourceUploadError extends Error {
 }
 
 function objectKey(source, assetId, mimeType) {
-  const prefix = source.prefix && !source.prefix.endsWith("/")
-    ? `${source.prefix}/`
-    : source.prefix;
+  const prefix = source.prefix && !source.prefix.endsWith("/") ? `${source.prefix}/` : source.prefix;
   return `${prefix}objects/${assetId}${VIDEO_MIME_EXTENSIONS[mimeType]}`;
 }
 
@@ -172,10 +160,15 @@ function publicUpload(session, completedParts = []) {
 }
 
 function validSession(id, data) {
-  return data && typeof data === "object" && data.id === id &&
-    typeof data.actorUid === "string" && typeof data.sourceId === "string" &&
-    typeof data.assetId === "string" && typeof data.objectKey === "string" &&
-    typeof data.s3UploadId === "string" && Number.isSafeInteger(data.version) &&
+  return data &&
+    typeof data === "object" &&
+    data.id === id &&
+    typeof data.actorUid === "string" &&
+    typeof data.sourceId === "string" &&
+    typeof data.assetId === "string" &&
+    typeof data.objectKey === "string" &&
+    typeof data.s3UploadId === "string" &&
+    Number.isSafeInteger(data.version) &&
     ["active", "canceling", "completing", "completed", "canceled"].includes(data.status)
     ? data
     : null;
@@ -206,10 +199,7 @@ function requireOwnedSession(
   if (checkVersion && session.version !== request.version) {
     throw new SourceUploadError(409, "Upload session changed; resume it and try again");
   }
-  if (
-    checkExpiry && Date.parse(session.expiresAt) <= nowMs &&
-    session.status !== "completed"
-  ) {
+  if (checkExpiry && Date.parse(session.expiresAt) <= nowMs && session.status !== "completed") {
     throw new SourceUploadError(410, "Upload session expired");
   }
 }
@@ -232,12 +222,7 @@ function validatePartWindow(session, parts) {
     if (part.partNumber > session.totalParts) {
       throw new SourceUploadError(400, "Part number exceeds this upload");
     }
-    const expected = expectedPartSize(
-      session.sizeBytes,
-      session.partSize,
-      part.partNumber,
-      session.totalParts,
-    );
+    const expected = expectedPartSize(session.sizeBytes, session.partSize, part.partNumber, session.totalParts);
     if (part.sizeBytes !== expected) {
       throw new SourceUploadError(400, "Part size does not match this upload");
     }
@@ -253,16 +238,14 @@ function verifiedCompletedParts(session, parts) {
     .map((part, index) => {
       const partNumber = index + 1;
       const signed = session.signedParts?.[partNumber];
-      const size = expectedPartSize(
-        session.sizeBytes,
-        session.partSize,
-        partNumber,
-        session.totalParts,
-      );
+      const size = expectedPartSize(session.sizeBytes, session.partSize, partNumber, session.totalParts);
       if (
-        part.partNumber !== partNumber || part.sizeBytes !== size ||
-        typeof part.etag !== "string" || !part.etag ||
-        part.checksumSha256 !== signed?.checksumSha256 || signed?.sizeBytes !== size
+        part.partNumber !== partNumber ||
+        part.sizeBytes !== size ||
+        typeof part.etag !== "string" ||
+        !part.etag ||
+        part.checksumSha256 !== signed?.checksumSha256 ||
+        signed?.sizeBytes !== size
       ) {
         throw new SourceUploadError(409, "Uploaded parts do not match the signed manifest");
       }
@@ -274,14 +257,8 @@ function signedManifestChecksum(session) {
   const parts = [];
   for (let partNumber = 1; partNumber <= session.totalParts; partNumber += 1) {
     const part = session.signedParts?.[partNumber];
-    const size = expectedPartSize(
-      session.sizeBytes,
-      session.partSize,
-      partNumber,
-      session.totalParts,
-    );
-    if (part?.partNumber !== partNumber || part.sizeBytes !== size ||
-        typeof part.checksumSha256 !== "string") {
+    const size = expectedPartSize(session.sizeBytes, session.partSize, partNumber, session.totalParts);
+    if (part?.partNumber !== partNumber || part.sizeBytes !== size || typeof part.checksumSha256 !== "string") {
       throw new SourceUploadError(409, "Upload checksum manifest is incomplete");
     }
     parts.push(part);
@@ -290,9 +267,7 @@ function signedManifestChecksum(session) {
 }
 
 function browserPreview(mimeType) {
-  return ["video/mp4", "video/webm", "video/mpeg"].includes(mimeType)
-    ? "browser"
-    : "download_only";
+  return ["video/mp4", "video/webm", "video/mpeg"].includes(mimeType) ? "browser" : "download_only";
 }
 
 function auditMetadata(asset) {
@@ -319,7 +294,8 @@ function auditMetadata(asset) {
 function completedAsset(session, head, now) {
   const versionId = head.VersionId;
   if (
-    typeof versionId !== "string" || !versionId ||
+    typeof versionId !== "string" ||
+    !versionId ||
     head.ContentLength !== session.sizeBytes ||
     head.Metadata?.["boardwalk-session"] !== session.id ||
     head.Metadata?.["boardwalk-asset"] !== session.assetId
@@ -364,8 +340,10 @@ function createIndexedVideo(transaction, firestore, asset, stats, auditEntry) {
   enqueueVideoSearchShard(transaction, firestore, asset.id, asset.sourceId);
   transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), auditEntry);
   if (stats?.exact === true && Number.isSafeInteger(stats.activeCount)) {
-    transaction.update(firestore.collection("mediaSourceStats").doc(asset.sourceId),
-      { activeCount: stats.activeCount + 1, updatedAt: asset.updatedAt });
+    transaction.update(firestore.collection("mediaSourceStats").doc(asset.sourceId), {
+      activeCount: stats.activeCount + 1,
+      updatedAt: asset.updatedAt,
+    });
   }
 }
 
@@ -376,16 +354,27 @@ async function storeCompletedAsset(
   actor = { uid: session.actorUid },
   adminLogEntryFn = adminLogEntry,
 ) {
-  if (session.replacement) return require("./lib/source-video-replacement").storeReplacementCandidate({
-    firestore, session, candidate: asset, actor, audit: adminLogEntryFn });
+  if (session.replacement)
+    return require("./lib/source-video-replacement").storeReplacementCandidate({
+      firestore,
+      session,
+      candidate: asset,
+      actor,
+      audit: adminLogEntryFn,
+    });
   const sessionRef = firestore.collection(COLLECTION).doc(session.id);
   const assetRef = firestore.collection("mediaSourceAssets").doc(asset.id);
   const statsRef = firestore.collection("mediaSourceStats").doc(asset.sourceId);
   return firestore.runTransaction(async (transaction) => {
     const previewJobs = firestore.collection(PREVIEW_JOBS);
     const holdRef = previewJobs.doc(previewHoldId(session.id));
-    const [currentSessionSnapshot, existingAssetSnapshot, statsSnapshot,
-      holdSnapshot, { actorPreviews, globalPreviews, locks, lockSnapshots }] = await Promise.all([
+    const [
+      currentSessionSnapshot,
+      existingAssetSnapshot,
+      statsSnapshot,
+      holdSnapshot,
+      { actorPreviews, globalPreviews, locks, lockSnapshots },
+    ] = await Promise.all([
       transaction.get(sessionRef),
       transaction.get(assetRef),
       transaction.get(statsRef),
@@ -401,15 +390,16 @@ async function storeCompletedAsset(
     let collectionPlacement = current.assetSummary?.collectionPlacement;
     if (existingAssetSnapshot.exists) {
       const existing = parseSourceMediaAsset(asset.id, existingAssetSnapshot.data());
-      if (!existing || existing.objectKey !== asset.objectKey ||
-          existing.objectVersionId !== asset.objectVersionId) {
+      if (!existing || existing.objectKey !== asset.objectKey || existing.objectVersionId !== asset.objectVersionId) {
         throw new SourceUploadError(409, "Asset id is already in use");
       }
     } else {
       if (current.collectionId) {
         try {
           await placeUploadedVideo(transaction, firestore, actor, current.collectionId, {
-            backend: "s3", sourceId: asset.sourceId, id: asset.id,
+            backend: "s3",
+            sourceId: asset.sourceId,
+            id: asset.id,
           });
           collectionPlacement = "added";
         } catch (error) {
@@ -428,24 +418,40 @@ async function storeCompletedAsset(
         asset = { ...asset, rendition: renditionState(job, "processing") };
         transaction.create(firestore.collection(PREVIEW_JOBS).doc(job.id), job);
       }
-      createIndexedVideo(transaction, firestore, asset, statsSnapshot.data(), adminLogEntryFn({
-        actorUid: actor.uid, actorEmail: actor.email ?? null, action: "media.upload",
-        target: `mediaSourceAssets/${asset.id}`, before: null, after: auditMetadata(asset),
-      }));
+      createIndexedVideo(
+        transaction,
+        firestore,
+        asset,
+        statsSnapshot.data(),
+        adminLogEntryFn({
+          actorUid: actor.uid,
+          actorEmail: actor.email ?? null,
+          action: "media.upload",
+          target: `mediaSourceAssets/${asset.id}`,
+          before: null,
+          after: auditMetadata(asset),
+        }),
+      );
     }
     if (holdSnapshot.exists && holdSnapshot.data()?.active === true) {
       transaction.update(holdRef, { active: false, phase: "consumed" });
     }
-    const detail = sourceMediaAssetDetail(existingAssetSnapshot.exists
-      ? parseSourceMediaAsset(asset.id, existingAssetSnapshot.data())
-      : parseSourceMediaAsset(asset.id, asset));
+    const detail = sourceMediaAssetDetail(
+      existingAssetSnapshot.exists
+        ? parseSourceMediaAsset(asset.id, existingAssetSnapshot.data())
+        : parseSourceMediaAsset(asset.id, asset),
+    );
     const summary = { ...detail, ...(collectionPlacement ? { collectionPlacement } : {}) };
-    transaction.set(sessionRef, {
-      status: "completed",
-      version: current.status === "completed" ? current.version : current.version + 1,
-      completedAt: asset.updatedAt,
-      assetSummary: summary,
-    }, { merge: true });
+    transaction.set(
+      sessionRef,
+      {
+        status: "completed",
+        version: current.status === "completed" ? current.version : current.version + 1,
+        completedAt: asset.updatedAt,
+        assetSummary: summary,
+      },
+      { merge: true },
+    );
     return summary;
   });
 }
@@ -483,10 +489,17 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
         const session = request.sessionId ? await loadSession(firestore, request.sessionId) : null;
         if (request.replacement || session?.replacement) {
           require("./lib/source-video-replacement").requireReplacePermission(actor, source);
-          if (request.replacement && !(deps.replacementEnabledFn ?? require("./lib/media-source-runtime").videoReplacementRuntimeConfig)().enabled) {
-            throw new SourceUploadError(503, "Video replacement is waiting for storage cleanup activation. The current video is unchanged.", { code: "replacement_unavailable" });
+          if (
+            request.replacement &&
+            !(deps.replacementEnabledFn ?? require("./lib/media-source-runtime").videoReplacementRuntimeConfig)()
+              .enabled
+          ) {
+            throw new SourceUploadError(
+              503,
+              "Video replacement is waiting for storage cleanup activation. The current video is unchanged.",
+              { code: "replacement_unavailable" },
+            );
           }
-
         }
       }
       const result = await run({
@@ -517,9 +530,7 @@ function makeHandler({ maxBytes, parse, operation, run, usesUploader = true }, d
         );
       }
       res.status(status).json({
-        error: Number.isInteger(error?.status)
-          ? error.message
-          : "Source media upload request failed",
+        error: Number.isInteger(error?.status) ? error.message : "Source media upload request failed",
         ...details,
       });
     }
@@ -530,12 +541,16 @@ function replayStartedUpload(session, actor, request) {
   if (session.actorUid !== actor.uid || session.sourceId !== request.sourceId) {
     throw new SourceUploadError(404, "Upload session not found");
   }
-  if (session.originalName !== request.originalName || session.mimeType !== request.mimeType ||
-      session.sizeBytes !== request.sizeBytes || session.lastModified !== request.lastModified ||
-      !isDeepStrictEqual(session.metadata, request.metadata) ||
-      session.collectionId !== request.collectionId ||
-      !isDeepStrictEqual(session.replacement ?? null, request.replacement ?? null) ||
-      !isDeepStrictEqual(session.parentSource ?? null, request.parentSource ?? null)) {
+  if (
+    session.originalName !== request.originalName ||
+    session.mimeType !== request.mimeType ||
+    session.sizeBytes !== request.sizeBytes ||
+    session.lastModified !== request.lastModified ||
+    !isDeepStrictEqual(session.metadata, request.metadata) ||
+    session.collectionId !== request.collectionId ||
+    !isDeepStrictEqual(session.replacement ?? null, request.replacement ?? null) ||
+    !isDeepStrictEqual(session.parentSource ?? null, request.parentSource ?? null)
+  ) {
     throw new SourceUploadError(409, "Upload request changed; use the original file and details");
   }
   return { upload: publicUpload(session) };
@@ -543,11 +558,14 @@ function replayStartedUpload(session, actor, request) {
 
 async function assertUploadDestination(firestore, actor, collectionId, transaction) {
   try {
-    await requireActiveUploadCollection(firestore, actor, collectionId, ref => transaction.get(ref));
+    await requireActiveUploadCollection(firestore, actor, collectionId, (ref) => transaction.get(ref));
   } catch (error) {
     if (!(error instanceof MediaCollectionRejection)) throw error;
-    throw new SourceUploadError(404, "This upload destination is unavailable. Choose another collection or upload without one.",
-      { code: "upload_collection_unavailable" });
+    throw new SourceUploadError(
+      404,
+      "This upload destination is unavailable. Choose another collection or upload without one.",
+      { code: "upload_collection_unavailable" },
+    );
   }
 }
 
@@ -557,20 +575,26 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
     const parentRef = firestore.collection("mediaSourceAssets").doc(request.parentSource.assetId);
     const snapshot = await parentRef.get();
     const parent = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
-    if (!parent || source.id !== "video-library" || parent.sourceId !== source.id ||
-        !objectKeyWithinSource(source, parent.objectKey)) {
+    if (
+      !parent ||
+      source.id !== "video-library" ||
+      parent.sourceId !== source.id ||
+      !objectKeyWithinSource(source, parent.objectKey)
+    ) {
       throw new SourceUploadError(404, "Parent media asset not found");
     }
   }
   const id = request.requestId ?? uuidFn();
   const sessionRef = firestore.collection(COLLECTION).doc(id);
   const existing = request.collectionId
-    ? await firestore.runTransaction(async transaction => {
-      const snapshot = await transaction.get(sessionRef);
-      if (!snapshot.exists) await assertUploadDestination(firestore, actor, request.collectionId, transaction);
-      return snapshot;
-    })
-    : request.requestId ? await sessionRef.get() : null;
+    ? await firestore.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(sessionRef);
+        if (!snapshot.exists) await assertUploadDestination(firestore, actor, request.collectionId, transaction);
+        return snapshot;
+      })
+    : request.requestId
+      ? await sessionRef.get()
+      : null;
   if (existing?.exists) {
     const session = validSession(existing.id, existing.data());
     if (!session) throw new SourceUploadError(409, "Upload request is unavailable");
@@ -607,24 +631,37 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
     // Fail before creating multipart storage state; the reservation transaction
     // repeats this check to cover content edits during the external call.
     const publicRecord = (await firestore.doc(`cmsPublicVideos/${assetId}`).get()).data();
-    await require("./lib/source-video-replacement").requirePublicationPermission({ firestore, transaction: null, actor, assetId, publicRecord });
-
+    await require("./lib/source-video-replacement").requirePublicationPermission({
+      firestore,
+      transaction: null,
+      actor,
+      assetId,
+      publicRecord,
+    });
   }
   const started = await uploader.start(source, session);
   const startedSession = { ...session, s3UploadId: started.uploadId };
   try {
     if (request.replacement) {
-      await firestore.runTransaction(async transaction => {
+      await firestore.runTransaction(async (transaction) => {
         // Session and lock commit together. A lost response is replayed below.
-        if ((await transaction.get(sessionRef)).exists) throw new SourceUploadError(409, "Upload request is already in use");
+        if ((await transaction.get(sessionRef)).exists)
+          throw new SourceUploadError(409, "Upload request is already in use");
         await require("./lib/source-video-replacement").reserveReplacement({
-          firestore, transaction, session: startedSession, actor, source, now });
+          firestore,
+          transaction,
+          session: startedSession,
+          actor,
+          source,
+          now,
+        });
         transaction.create(sessionRef, startedSession);
       });
     } else if (request.collectionId) {
-      await firestore.runTransaction(async transaction => {
+      await firestore.runTransaction(async (transaction) => {
         // Keep access in the same read set as creation, including when a start is replayed.
-        if ((await transaction.get(sessionRef)).exists) throw new SourceUploadError(409, "Upload request is already in use");
+        if ((await transaction.get(sessionRef)).exists)
+          throw new SourceUploadError(409, "Upload request is already in use");
         await assertUploadDestination(firestore, actor, request.collectionId, transaction);
         transaction.create(sessionRef, startedSession);
       });
@@ -674,7 +711,11 @@ async function signUploadParts({
 async function readCompletedUploadAsset(firestore, session) {
   const snapshot = await firestore.collection("mediaSourceAssets").doc(session.assetId).get();
   const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
-  if (!asset || asset.sourceId !== session.sourceId || (!session.replacement && asset.objectKey !== session.objectKey)) {
+  if (
+    !asset ||
+    asset.sourceId !== session.sourceId ||
+    (!session.replacement && asset.objectKey !== session.objectKey)
+  ) {
     throw new SourceUploadError(410, "Uploaded video is no longer in the library");
   }
   const collectionPlacement = session.assetSummary?.collectionPlacement;
@@ -714,7 +755,8 @@ async function resumeUpload({
   const completedParts = listed.flatMap((part) => {
     const signed = session.signedParts?.[part.partNumber];
     return signed?.sizeBytes === part.sizeBytes &&
-      signed?.checksumSha256 === part.checksumSha256 && typeof part.etag === "string"
+      signed?.checksumSha256 === part.checksumSha256 &&
+      typeof part.etag === "string"
       ? [part]
       : [];
   });
@@ -725,8 +767,8 @@ async function tryCompletedHead(uploader, source, session, versionId) {
   try {
     return await uploader.head(source, session, versionId);
   } catch (error) {
-    if (error?.name === "NotFound" || error?.name === "NoSuchKey" ||
-        error?.$metadata?.httpStatusCode === 404) return null;
+    if (error?.name === "NotFound" || error?.name === "NoSuchKey" || error?.$metadata?.httpStatusCode === 404)
+      return null;
     throw error;
   }
 }
@@ -747,9 +789,7 @@ async function completeUpload({
   if (session.status === "canceled" || session.status === "canceling") {
     throw new SourceUploadError(410, "Upload session was canceled");
   }
-  let head = session.status === "completing"
-    ? await tryCompletedHead(uploader, source, session)
-    : null;
+  let head = session.status === "completing" ? await tryCompletedHead(uploader, source, session) : null;
   let checksum = head ? signedManifestChecksum(session) : undefined;
   let versionId;
   if (!head) {
@@ -795,8 +835,7 @@ async function completeUpload({
 }
 
 function multipartUploadAlreadyAbsent(error) {
-  return error?.name === "NoSuchUpload" ||
-    error?.code === "NoSuchUpload" || error?.Code === "NoSuchUpload";
+  return error?.name === "NoSuchUpload" || error?.code === "NoSuchUpload" || error?.Code === "NoSuchUpload";
 }
 
 // One cancellation path for both a person's Cancel and the abandoned-upload sweep.
@@ -861,20 +900,14 @@ async function abortSession({ authorize, admit, firestore, now, session, source,
   await finishCancellation({ firestore, now, session: canceling, authorize });
 }
 
-async function cancelUpload({
-  actor,
-  firestore,
-  request,
-  source,
-  uploader,
-  nowFn = () => new Date().toISOString(),
-}) {
+async function cancelUpload({ actor, firestore, request, source, uploader, nowFn = () => new Date().toISOString() }) {
   const { now, nowMs } = currentTime(nowFn);
-  const authorize = (current) => requireOwnedSession(current, actor, request, {
-    checkExpiry: false,
-    checkVersion: false,
-    nowMs,
-  });
+  const authorize = (current) =>
+    requireOwnedSession(current, actor, request, {
+      checkExpiry: false,
+      checkVersion: false,
+      nowMs,
+    });
   const session = await loadSession(firestore, request.sessionId);
   authorize(session);
   if (session.status === "completed") {
@@ -912,7 +945,8 @@ async function sweepAbandonedUploads({
     if (!current) throw new SourceUploadError(404, "Upload session not found");
   };
   const admit = (current) => {
-    if (Date.parse(current.expiresAt) > cutoffMs) throw new SourceUploadError(409, "Upload session may still have parts in flight");
+    if (Date.parse(current.expiresAt) > cutoffMs)
+      throw new SourceUploadError(409, "Upload session may still have parts in flight");
   };
   const failedSources = new Set();
   const sourceUploader = {
@@ -925,7 +959,8 @@ async function sweepAbandonedUploads({
       }
     },
   };
-  const expired = firestore.collection(COLLECTION)
+  const expired = firestore
+    .collection(COLLECTION)
     .where("status", "in", ["active", "canceling"])
     .where("expiresAt", "<=", new Date(cutoffMs).toISOString())
     .orderBy("expiresAt")
@@ -960,8 +995,7 @@ async function sweepAbandonedUploads({
 
 function sourceMetadataAsset(snapshot, source) {
   const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
-  return asset && asset.sourceId === source.id && objectKeyWithinSource(source, asset.objectKey)
-    ? asset : null;
+  return asset && asset.sourceId === source.id && objectKeyWithinSource(source, asset.objectKey) ? asset : null;
 }
 
 function writeSourceMetadata({ transaction, firestore, ref, current, patch, actor, adminLogEntryFn, now }) {
@@ -970,7 +1004,8 @@ function writeSourceMetadata({ transaction, firestore, ref, current, patch, acto
     ...(patch.name ? { nameSort: normalizeSourceMediaNameSort(patch.name) } : {}),
     // Every name, tag or description edit rewrites the word list that video search reads.
     ...(["name", "description", "tags"].some((field) => field in patch)
-      ? { searchTokens: sourceMediaSearchTokens({ ...current, ...patch }) } : {}),
+      ? { searchTokens: sourceMediaSearchTokens({ ...current, ...patch }) }
+      : {}),
     version: current.version + 1,
     updatedAt: now,
     updatedAtSort: now,
@@ -999,35 +1034,36 @@ async function updateMetadata({ actor, adminLogEntryFn = adminLogEntry, firestor
     const current = sourceMetadataAsset(await transaction.get(ref), source);
     if (!current) throw new SourceUploadError(404, "Media asset not found");
     if (current.version !== request.expectedVersion) {
-      throw new SourceUploadError(
-        409,
-        "Media asset changed; reload it and try again",
-        { current: sourceMediaAssetDetail(current) },
-      );
+      throw new SourceUploadError(409, "Media asset changed; reload it and try again", {
+        current: sourceMediaAssetDetail(current),
+      });
     }
     const updated = writeSourceMetadata({
-      transaction, firestore, ref, current, patch: request.changes, actor, adminLogEntryFn, now: nowFn(),
+      transaction,
+      firestore,
+      ref,
+      current,
+      patch: request.changes,
+      actor,
+      adminLogEntryFn,
+      now: nowFn(),
     });
     return sourceMediaAssetDetail(updated);
   });
   return { asset };
 }
 
-async function deleteSourceMedia({
-  actor, adminLogEntryFn = adminLogEntry, firestore, nowFn, request, source,
-}) {
+async function deleteSourceMedia({ actor, adminLogEntryFn = adminLogEntry, firestore, nowFn, request, source }) {
   const ref = firestore.collection("mediaSourceAssets").doc(request.assetId);
   const statsRef = firestore.collection("mediaSourceStats").doc(source.id);
   await firestore.runTransaction(async (transaction) => {
-    const [snapshot, statsSnapshot] = await Promise.all([
-      transaction.get(ref), transaction.get(statsRef),
-    ]);
+    const [snapshot, statsSnapshot] = await Promise.all([transaction.get(ref), transaction.get(statsRef)]);
     const stored = snapshot.exists ? snapshot.data() : null;
     const wasDeleted = stored?.lifecycle === "deleted";
-    const current = stored ? parseSourceMediaAsset(snapshot.id,
-      wasDeleted ? { ...stored, lifecycle: "active" } : stored) : null;
-    if (!current || current.sourceId !== source.id ||
-        !objectKeyWithinSource(source, current.objectKey)) {
+    const current = stored
+      ? parseSourceMediaAsset(snapshot.id, wasDeleted ? { ...stored, lifecycle: "active" } : stored)
+      : null;
+    if (!current || current.sourceId !== source.id || !objectKeyWithinSource(source, current.objectKey)) {
       throw new SourceUploadError(404, "Media asset not found");
     }
     // A lost response may retry the exact committed deletion. No second audit or count change.
@@ -1036,31 +1072,45 @@ async function deleteSourceMedia({
       throw new SourceUploadError(404, "Media asset not found");
     }
     if (current.version !== request.expectedVersion) {
-      throw new SourceUploadError(409, "Media asset changed; reload it and try again",
-        { current: sourceMediaAssetDetail(current) });
+      throw new SourceUploadError(409, "Media asset changed; reload it and try again", {
+        current: sourceMediaAssetDetail(current),
+      });
     }
     const now = nowFn();
     const changes = {
-      lifecycle: "deleted", version: current.version + 1,
-      deletedAt: now, deletedBy: actor.uid,
-      updatedAt: now, updatedAtSort: now, updatedBy: actor.uid,
+      lifecycle: "deleted",
+      version: current.version + 1,
+      deletedAt: now,
+      deletedBy: actor.uid,
+      updatedAt: now,
+      updatedAtSort: now,
+      updatedBy: actor.uid,
     };
     // S3 originals and processing copies remain. Private R2 delivery is revoked below.
     transaction.update(ref, changes);
     enqueueVideoSearchShard(transaction, firestore, current.id, current.sourceId);
     const stats = statsSnapshot.exists ? statsSnapshot.data() : null;
-    if (stats?.sourceId === source.id && stats.exact === true &&
-        Number.isSafeInteger(stats.activeCount) && stats.activeCount > 0) {
+    if (
+      stats?.sourceId === source.id &&
+      stats.exact === true &&
+      Number.isSafeInteger(stats.activeCount) &&
+      stats.activeCount > 0
+    ) {
       transaction.update(statsRef, { activeCount: stats.activeCount - 1, updatedAt: now });
     } else {
       transaction.set(statsRef, { sourceId: source.id, exact: false, updatedAt: now }, { merge: true });
     }
-    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntryFn({
-      actorUid: actor.uid, actorEmail: actor.email ?? null,
-      action: "media.library.delete", target: `mediaSourceAssets/${current.id}`,
-      before: { ...auditMetadata(current), lifecycle: "active" },
-      after: { ...auditMetadata(current), ...changes },
-    }));
+    transaction.create(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntryFn({
+        actorUid: actor.uid,
+        actorEmail: actor.email ?? null,
+        action: "media.library.delete",
+        target: `mediaSourceAssets/${current.id}`,
+        before: { ...auditMetadata(current), lifecycle: "active" },
+        after: { ...auditMetadata(current), ...changes },
+      }),
+    );
   });
   const { reconcilePrivateVideo } = require("./private-video-copies");
   await reconcilePrivateVideo({ firestore, source, assetId: request.assetId });
@@ -1073,67 +1123,91 @@ const commonOptions = {
   timeoutSeconds: 60,
   serviceAccount: FUNCTION_SERVICE_ACCOUNT,
 };
-const cmsStartSourceMediaUpload = cmsOnRequest(commonOptions, makeHandler({
-  maxBytes: 96 * KIB,
-  parse: parseStartUploadRequest,
-  operation: "upload",
-  run: startUpload,
-}));
-const cmsSignSourceMediaUploadParts = cmsOnRequest(commonOptions, makeHandler({
-  maxBytes: 16 * KIB,
-  parse: parseSignUploadPartsRequest,
-  operation: "upload",
-  run: signUploadParts,
-}));
-const cmsResumeSourceMediaUpload = cmsOnRequest(commonOptions, makeHandler({
-  maxBytes: 4 * KIB,
-  parse: (value) => parseSessionRequest(value),
-  operation: "upload",
-  run: resumeUpload,
-}));
-const cmsCompleteSourceMediaUpload = cmsOnRequest(commonOptions, makeHandler({
-  maxBytes: 4 * KIB,
-  parse: (value) => parseSessionRequest(value, { requiresVersion: true }),
-  operation: "upload",
-  run: completeUpload,
-}));
-const cmsCancelSourceMediaUpload = cmsOnRequest(commonOptions, makeHandler({
-  maxBytes: 4 * KIB,
-  parse: (value) => parseSessionRequest(value, { requiresVersion: true }),
-  operation: "upload",
-  run: cancelUpload,
-}));
-const cmsDeleteSourceMedia = cmsOnRequest({ ...commonOptions, secrets: WRITE_SECRETS }, makeHandler({
-  maxBytes: 4 * KIB,
-  parse: parseDeleteSourceMediaRequest,
-  operation: "delete",
-  run: deleteSourceMedia,
-  usesUploader: false,
-}));
-const cmsUpdateSourceMediaMetadata = cmsOnRequest(commonOptions, makeHandler({
-  maxBytes: 96 * KIB,
-  parse: parseMetadataUpdateRequest,
-  operation: "metadata",
-  run: updateMetadata,
-  usesUploader: false,
-}));
+const cmsStartSourceMediaUpload = cmsOnRequest(
+  commonOptions,
+  makeHandler({
+    maxBytes: 96 * KIB,
+    parse: parseStartUploadRequest,
+    operation: "upload",
+    run: startUpload,
+  }),
+);
+const cmsSignSourceMediaUploadParts = cmsOnRequest(
+  commonOptions,
+  makeHandler({
+    maxBytes: 16 * KIB,
+    parse: parseSignUploadPartsRequest,
+    operation: "upload",
+    run: signUploadParts,
+  }),
+);
+const cmsResumeSourceMediaUpload = cmsOnRequest(
+  commonOptions,
+  makeHandler({
+    maxBytes: 4 * KIB,
+    parse: (value) => parseSessionRequest(value),
+    operation: "upload",
+    run: resumeUpload,
+  }),
+);
+const cmsCompleteSourceMediaUpload = cmsOnRequest(
+  commonOptions,
+  makeHandler({
+    maxBytes: 4 * KIB,
+    parse: (value) => parseSessionRequest(value, { requiresVersion: true }),
+    operation: "upload",
+    run: completeUpload,
+  }),
+);
+const cmsCancelSourceMediaUpload = cmsOnRequest(
+  commonOptions,
+  makeHandler({
+    maxBytes: 4 * KIB,
+    parse: (value) => parseSessionRequest(value, { requiresVersion: true }),
+    operation: "upload",
+    run: cancelUpload,
+  }),
+);
+const cmsDeleteSourceMedia = cmsOnRequest(
+  { ...commonOptions, secrets: WRITE_SECRETS },
+  makeHandler({
+    maxBytes: 4 * KIB,
+    parse: parseDeleteSourceMediaRequest,
+    operation: "delete",
+    run: deleteSourceMedia,
+    usesUploader: false,
+  }),
+);
+const cmsUpdateSourceMediaMetadata = cmsOnRequest(
+  commonOptions,
+  makeHandler({
+    maxBytes: 96 * KIB,
+    parse: parseMetadataUpdateRequest,
+    operation: "metadata",
+    run: updateMetadata,
+    usesUploader: false,
+  }),
+);
 
-const onSourceMediaUploadSweep = onSchedule({
-  region: "us-central1",
-  schedule: "every 60 minutes",
-  timeZone: "UTC",
-  retryCount: 0,
-  maxInstances: 1,
-  concurrency: 1,
-  timeoutSeconds: 300,
-  serviceAccount: FUNCTION_SERVICE_ACCOUNT,
-}, async () => {
-  await sweepAbandonedUploads({
-    firestore: db,
-    registry: runtimeRegistry(),
-    uploader: createS3MediaUploader(runtimeAwsConfig()),
-  });
-});
+const onSourceMediaUploadSweep = onSchedule(
+  {
+    region: "us-central1",
+    schedule: "every 60 minutes",
+    timeZone: "UTC",
+    retryCount: 0,
+    maxInstances: 1,
+    concurrency: 1,
+    timeoutSeconds: 300,
+    serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  },
+  async () => {
+    await sweepAbandonedUploads({
+      firestore: db,
+      registry: runtimeRegistry(),
+      uploader: createS3MediaUploader(runtimeAwsConfig()),
+    });
+  },
+);
 
 module.exports = {
   COLLECTION,

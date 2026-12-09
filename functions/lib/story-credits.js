@@ -109,20 +109,12 @@ function defaultStoryCredits(identity) {
 }
 
 function storyCreditKey(credit) {
-  return credit.kind === "registered"
-    ? `registered:${credit.authorId}`
-    : `custom:${credit.name}`;
+  return credit.kind === "registered" ? `registered:${credit.authorId}` : `custom:${credit.name}`;
 }
 
 function moveStoryCredit(credits, index, offset) {
   const target = index + offset;
-  if (
-    !Number.isInteger(index) ||
-    index < 0 ||
-    index >= credits.length ||
-    target < 0 ||
-    target >= credits.length
-  ) {
+  if (!Number.isInteger(index) || index < 0 || index >= credits.length || target < 0 || target >= credits.length) {
     return [...credits];
   }
   const next = [...credits];
@@ -139,14 +131,9 @@ function freezeStoryCredits(credits, resolve) {
       continue;
     }
     const identity = resolve(credit.authorId);
-    const displayName = normalizeCustomCreditName(
-      (identity && identity.displayName) || credit.displayName || "",
-    );
+    const displayName = normalizeCustomCreditName((identity && identity.displayName) || credit.displayName || "");
     if (displayName.length === 0) continue;
-    const slug =
-      identity && typeof identity.slug === "string" && identity.slug.length > 0
-        ? identity.slug
-        : undefined;
+    const slug = identity && typeof identity.slug === "string" && identity.slug.length > 0 ? identity.slug : undefined;
     frozen.push({
       kind: "registered",
       authorId: credit.authorId,
@@ -159,9 +146,7 @@ function freezeStoryCredits(credits, resolve) {
 
 function storyCreditNames(credits) {
   return credits
-    .map((credit) =>
-      credit.kind === "custom" ? credit.name : credit.displayName || "",
-    )
+    .map((credit) => (credit.kind === "custom" ? credit.name : credit.displayName || ""))
     .filter((name) => name.length > 0);
 }
 

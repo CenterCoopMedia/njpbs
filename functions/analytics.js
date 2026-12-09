@@ -71,12 +71,7 @@ async function googleToken() {
 
 function number(value) {
   const parsed = Number(value);
-  if (
-    value === undefined ||
-    value === null ||
-    !Number.isFinite(parsed) ||
-    parsed < 0
-  )
+  if (value === undefined || value === null || !Number.isFinite(parsed) || parsed < 0)
     throw new Error("Invalid analytics metric");
   return parsed;
 }
@@ -102,34 +97,24 @@ function gaRows(report, keys, hasDimension = true) {
     !report ||
     !Array.isArray(report.metricHeaders) ||
     report.metricHeaders.length !== keys.length ||
-    keys.some(
-      (key, index) =>
-        report.metricHeaders[index]?.name !== (metricNames[key] || key),
-    ) ||
+    keys.some((key, index) => report.metricHeaders[index]?.name !== (metricNames[key] || key)) ||
     (report.rows !== undefined && !Array.isArray(report.rows))
   )
     throw new Error("Invalid analytics report");
   return (report.rows || []).map((row) => ({
     ...(hasDimension
       ? {
-          name: String(row.dimensionValues?.[0]?.value ?? "(not set)").slice(
-            0,
-            512,
-          ),
+          name: String(row.dimensionValues?.[0]?.value ?? "(not set)").slice(0, 512),
         }
       : {}),
-    ...Object.fromEntries(
-      keys.map((key, index) => [key, number(row.metricValues?.[index]?.value)]),
-    ),
+    ...Object.fromEntries(keys.map((key, index) => [key, number(row.metricValues?.[index]?.value)])),
   }));
 }
 function emptyTotals() {
   return Object.fromEntries(TOTAL_KEYS.map((key) => [key, 0]));
 }
 function totals(report) {
-  return (
-    gaRows(report, TOTAL_KEYS, false)[0] || emptyTotals()
-  );
+  return gaRows(report, TOTAL_KEYS, false)[0] || emptyTotals();
 }
 function previousTotalsFrom(report) {
   if (!report || (report.rows !== undefined && !Array.isArray(report.rows))) {
@@ -150,22 +135,13 @@ function previousTotalsFrom(report) {
 function fillDaily(rows, start, end, keys) {
   const values = new Map();
   for (const row of rows) {
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
-      row.date < start ||
-      row.date > end ||
-      values.has(row.date)
-    ) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || row.date < start || row.date > end || values.has(row.date)) {
       throw new Error("Invalid daily analytics date");
     }
     values.set(row.date, row);
   }
   const daily = [];
-  for (
-    let day = Date.parse(`${start}T00:00:00Z`);
-    day <= Date.parse(`${end}T00:00:00Z`);
-    day += DAY_MS
-  ) {
+  for (let day = Date.parse(`${start}T00:00:00Z`); day <= Date.parse(`${end}T00:00:00Z`); day += DAY_MS) {
     const date = dateString(day);
     daily.push(
       values.get(date) || {
@@ -178,8 +154,7 @@ function fillDaily(rows, start, end, keys) {
 }
 
 async function fetchGa4(days, now, config, fetchFn = fetch) {
-  if (!/^\d+$/.test(config.propertyId))
-    throw new Error("Invalid analytics property");
+  if (!/^\d+$/.test(config.propertyId)) throw new Error("Invalid analytics property");
   const token = await (config.getAccessToken || googleToken)();
   const filter = {
     filter: {
@@ -211,14 +186,8 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
     report(METRICS),
     report(METRICS, null, true),
     report(["activeUsers", "sessions", "screenPageViews"], "date", false, 90),
-    report(
-      ["screenPageViews", "activeUsers", "userEngagementDuration"],
-      "pagePath",
-    ),
-    report(
-      ["sessions", "engagedSessions", "engagementRate"],
-      "sessionDefaultChannelGroup",
-    ),
+    report(["screenPageViews", "activeUsers", "userEngagementDuration"], "pagePath"),
+    report(["sessions", "engagedSessions", "engagementRate"], "sessionDefaultChannelGroup"),
     report(["activeUsers"], "country"),
     report(["activeUsers"], "deviceCategory"),
     report(["eventCount"], "eventName"),
@@ -246,8 +215,7 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
   requests.push(regionReport);
   // The batch API admits at most five reports per request.
   const requestBatches = [];
-  for (let offset = 0; offset < requests.length; offset += 5)
-    requestBatches.push(requests.slice(offset, offset + 5));
+  for (let offset = 0; offset < requests.length; offset += 5) requestBatches.push(requests.slice(offset, offset + 5));
   const batches = await Promise.all(
     requestBatches.map((batch) =>
       requestJson(
@@ -259,11 +227,9 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
     ),
   );
   const reports = batches.flatMap((batch) => batch.reports || []);
-  if (reports.length !== requests.length)
-    throw new Error("Incomplete analytics response");
+  if (reports.length !== requests.length) throw new Error("Incomplete analytics response");
   const timezone = reports[0].metadata?.timeZone;
-  if (typeof timezone !== "string")
-    throw new Error("Analytics timezone missing");
+  if (typeof timezone !== "string") throw new Error("Analytics timezone missing");
   const localDate = new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone,
     year: "numeric",
@@ -284,27 +250,19 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
   const audienceTotals = totals(reports[0]);
   const previous = previousTotalsFrom(reports[1]);
   const daily = fillDaily(
-    gaRows(reports[2], ["activeUsers", "sessions", "views"]).map(
-      ({ name, ...values }) => ({
-        date: `${name.slice(0, 4)}-${name.slice(4, 6)}-${name.slice(6, 8)}`,
-        ...values,
-      }),
-    ),
+    gaRows(reports[2], ["activeUsers", "sessions", "views"]).map(({ name, ...values }) => ({
+      date: `${name.slice(0, 4)}-${name.slice(4, 6)}-${name.slice(6, 8)}`,
+      ...values,
+    })),
     dates.start,
     dates.end,
     ["activeUsers", "sessions", "views"],
   );
   if (!previous.available)
-    notes.push(
-      "The comparison period reported no traffic, so change rates have no prior baseline.",
-    );
-  const firstActive = daily.find(
-    (row) => row.activeUsers > 0 || row.sessions > 0 || row.views > 0,
-  );
+    notes.push("The comparison period reported no traffic, so change rates have no prior baseline.");
+  const firstActive = daily.find((row) => row.activeUsers > 0 || row.sessions > 0 || row.views > 0);
   if (firstActive && firstActive.date > dates.start)
-    notes.push(
-      `No traffic was reported before ${firstActive.date} in this range; those days are shown as zero.`,
-    );
+    notes.push(`No traffic was reported before ${firstActive.date} in this range; those days are shown as zero.`);
   return {
     period: { start: dates.start, end: dates.end, timezone },
     previousPeriod: {
@@ -317,11 +275,7 @@ async function fetchGa4(days, now, config, fetchFn = fetch) {
     hasPreviousBaseline: previous.available,
     daily,
     pages: gaRows(reports[3], ["views", "activeUsers", "engagementSeconds"]),
-    channels: gaRows(reports[4], [
-      "sessions",
-      "engagedSessions",
-      "engagementRate",
-    ]),
+    channels: gaRows(reports[4], ["sessions", "engagedSessions", "engagementRate"]),
     countries: gaRows(reports[5], ["activeUsers"]),
     devices: gaRows(reports[6], ["activeUsers"]),
     events: gaRows(reports[7], ["count"]),
@@ -345,8 +299,7 @@ async function cfQuery(query, variables, config, fetchFn) {
 }
 
 async function fetchCloudflare(days, now, config, fetchFn = fetch) {
-  if (!/^[a-f0-9]{32}$/.test(config.zoneId))
-    throw new Error("Invalid analytics zone");
+  if (!/^[a-f0-9]{32}$/.test(config.zoneId)) throw new Error("Invalid analytics zone");
   const settings = await cfQuery(
     "query($zone: string) { viewer { zones(filter: {zoneTag: $zone}) { settings { httpRequestsAdaptiveGroups { enabled notOlderThan maxDuration maxPageSize } } } } }",
     { zone: config.zoneId },
@@ -367,18 +320,15 @@ async function fetchCloudflare(days, now, config, fetchFn = fetch) {
   const dates = periods(days, now);
   const endMs = Date.parse(`${dates.end}T00:00:00Z`) + DAY_MS;
   // Only complete UTC days inside provider retention are safe to label as covered.
-  const earliest =
-    Math.ceil((now - limits.notOlderThan * 1000) / DAY_MS) * DAY_MS;
+  const earliest = Math.ceil((now - limits.notOlderThan * 1000) / DAY_MS) * DAY_MS;
   const startMs = Math.max(Date.parse(`${dates.start}T00:00:00Z`), earliest);
-  if (startMs >= endMs)
-    throw new Error("No complete Cloudflare days available");
+  if (startMs >= endMs) throw new Error("No complete Cloudflare days available");
   const deadline = Date.now() + 45000;
   const chunks = [];
   const maxDays = Math.floor(limits.maxDuration / 86400);
   for (let start = startMs; start < endMs; start += maxDays * DAY_MS)
     chunks.push({ start, end: Math.min(endMs, start + maxDays * DAY_MS) });
-  if (chunks.length > 31)
-    throw new Error("Cloudflare query window unsupported");
+  if (chunks.length > 31) throw new Error("Cloudflare query window unsupported");
   const daily = [],
     statuses = new Map(),
     cache = new Map();
@@ -418,9 +368,7 @@ async function fetchCloudflare(days, now, config, fetchFn = fetch) {
     }
   }
   const cachedRequests = [...cache]
-    .filter(([name]) =>
-      ["hit", "stale", "updating", "revalidated"].includes(name.toLowerCase()),
-    )
+    .filter(([name]) => ["hit", "stale", "updating", "revalidated"].includes(name.toLowerCase()))
     .reduce((sum, [, value]) => sum + value, 0);
   const errors = [...statuses]
     .filter(([name]) => Number(name) >= 500 && Number(name) < 600)
@@ -437,16 +385,11 @@ async function fetchCloudflare(days, now, config, fetchFn = fetch) {
       cacheHitRate: requests ? cachedRequests / requests : 0,
       errors,
     },
-    daily: fillDaily(daily, dateString(startMs), dates.end, [
-      "requests",
-      "bytes",
-    ]),
+    daily: fillDaily(daily, dateString(startMs), dates.end, ["requests", "bytes"]),
     statuses: [...statuses]
       .sort(([a], [b]) => Number(a) - Number(b))
       .map(([name, value]) => ({ name, requests: value })),
-    cache: [...cache]
-      .sort(([, a], [, b]) => b - a)
-      .map(([name, value]) => ({ name, requests: value })),
+    cache: [...cache].sort(([, a], [, b]) => b - a).map(([name, value]) => ({ name, requests: value })),
     notes: [
       "Cloudflare edge requests include bots and assets, and are not people or GA4 page views. Internal Cloudflare subrequests are excluded.",
       "Adaptive analytics can use sampling. Separately estimated request groups and rates can differ. Cache hits include hit, stale, updating and revalidated responses.",
@@ -498,8 +441,7 @@ function createCmsGetAnalyticsHandler(deps = {}) {
   const cache = new Map();
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
-    if (req.method !== "POST")
-      return res.status(405).json({ error: "Method not allowed" });
+    if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
     try {
       await appCheck(req.headers?.["x-firebase-appcheck"]);
       const actor = await authorize(req);
@@ -527,22 +469,12 @@ function createCmsGetAnalyticsHandler(deps = {}) {
           ),
           source(
             config.cloudflare.zoneId && config.cloudflare.token,
-            () =>
-              (deps.fetchCloudflareFn || fetchCloudflare)(
-                body.days,
-                now,
-                config.cloudflare,
-              ),
+            () => (deps.fetchCloudflareFn || fetchCloudflare)(body.days, now, config.cloudflare),
             "Cloudflare",
           ),
           source(
             config.mailchimp?.audienceId && config.mailchimp?.apiKey,
-            () =>
-              (deps.fetchMailchimpFn || fetchMailchimp)(
-                body.days,
-                now,
-                config.mailchimp,
-              ),
+            () => (deps.fetchMailchimpFn || fetchMailchimp)(body.days, now, config.mailchimp),
             "Mailchimp",
           ),
         ]).then(([ga4, cloudflare, mailchimp]) => ({
@@ -561,10 +493,7 @@ function createCmsGetAnalyticsHandler(deps = {}) {
     } catch (error) {
       const status = [401, 403].includes(error?.status) ? error.status : 500;
       return res.status(status).json({
-        error:
-          status === 500
-            ? "Analytics could not be loaded."
-            : "Analytics access and a valid session are required.",
+        error: status === 500 ? "Analytics could not be loaded." : "Analytics access and a valid session are required.",
       });
     }
   };

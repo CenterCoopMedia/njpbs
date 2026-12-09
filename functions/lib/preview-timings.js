@@ -2,9 +2,29 @@
 
 // Only bounded numeric timings can enter persisted diagnostic receipts.
 const PREVIEW_STAGES = Object.freeze([
-  "node-startup", "source-check", "runtime-import", "package-check", "sandbox-check", "runtime-check", "public-context",
-  "index-check", "listener-start", "runtime-ready", "runtime-setup", "pair-authority", "pair-context", "wake", "health", "claim", "queue-read",
-  "input-read", "input-freeze", "render", "pack", "upload", "finish",
+  "node-startup",
+  "source-check",
+  "runtime-import",
+  "package-check",
+  "sandbox-check",
+  "runtime-check",
+  "public-context",
+  "index-check",
+  "listener-start",
+  "runtime-ready",
+  "runtime-setup",
+  "pair-authority",
+  "pair-context",
+  "wake",
+  "health",
+  "claim",
+  "queue-read",
+  "input-read",
+  "input-freeze",
+  "render",
+  "pack",
+  "upload",
+  "finish",
 ]);
 function previewTimings(value) {
   const timings = {};
@@ -17,12 +37,21 @@ function previewTimings(value) {
 }
 
 function previewStartup(value) {
-  if (!value || typeof value !== "object" ||
-      typeof value.startupId !== "string" || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.startupId) ||
-      !Number.isSafeInteger(value.processStartedAtMs) || value.processStartedAtMs < 1_000_000_000_000 ||
-      value.processStartedAtMs > 9_999_999_999_999) return null;
-  return { startupId: value.startupId, processStartedAtMs: value.processStartedAtMs,
-    timingsMs: previewTimings(value.timingsMs) };
+  if (
+    !value ||
+    typeof value !== "object" ||
+    typeof value.startupId !== "string" ||
+    !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.startupId) ||
+    !Number.isSafeInteger(value.processStartedAtMs) ||
+    value.processStartedAtMs < 1_000_000_000_000 ||
+    value.processStartedAtMs > 9_999_999_999_999
+  )
+    return null;
+  return {
+    startupId: value.startupId,
+    processStartedAtMs: value.processStartedAtMs,
+    timingsMs: previewTimings(value.timingsMs),
+  };
 }
 
 module.exports = { PREVIEW_STAGES, previewTimings, previewStartup };

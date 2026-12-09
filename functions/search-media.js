@@ -18,8 +18,12 @@ const SEARCH_FIELDS = ["name", "tags", "description"];
 const ACCESS_DENIED = "You do not have permission to search media.";
 
 function parseSearchRequest(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some(key => !["q", "limit", "cursor"].includes(key))) {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !["q", "limit", "cursor"].includes(key))
+  ) {
     throw new MediaDiscoveryError(400, "Search requests accept only q, limit and cursor.");
   }
   const q = normalizeSearchPrefix(body.q);
@@ -35,7 +39,9 @@ async function authorizedSources(firestore, actor, registry) {
   if (actor.approvedActive !== true) throw new MediaDiscoveryError(403, ACCESS_DENIED);
   let archiveCategoryActive;
   const options = {
-    firestore, actor, operation: "browse",
+    firestore,
+    actor,
+    operation: "browse",
     isApprovedActiveAccountFn: async () => actor.approvedActive,
     archiveCategoryActiveFn: () => (archiveCategoryActive ??= hasActiveArchiveCategory(firestore)),
   };
@@ -60,33 +66,52 @@ async function authorizedSources(firestore, actor, registry) {
 async function searchVideoSources({ firestore, actor, sources, request, documentIdField, log }) {
   const { q, limit } = request;
   const binding = discoveryDigest({
-    scope: "registered-video-search-ranked", uid: actor.uid, q,
-    sources: sources.map(source => [source.id, source.prefix]),
+    scope: "registered-video-search-ranked",
+    uid: actor.uid,
+    q,
+    sources: sources.map((source) => [source.id, source.prefix]),
   });
   let coverage = sources.map(({ id, label }) => ({ id, label, fields: SEARCH_FIELDS, status: "searched" }));
   let complete = true;
   const rank = async () => {
-    const searches = await Promise.allSettled(sources.map(source =>
-      rankedSourceAssets(firestore, source, { q }, documentIdField)));
+    const searches = await Promise.allSettled(
+      sources.map((source) => rankedSourceAssets(firestore, source, { q }, documentIdField)),
+    );
     coverage = searches.map((search, index) => {
       if (search.status === "fulfilled") return coverage[index];
-      log.warn("Media search source unavailable", { sourceId: sources[index].id, ...safeStorageDiagnostic(search.reason) });
+      log.warn("Media search source unavailable", {
+        sourceId: sources[index].id,
+        ...safeStorageDiagnostic(search.reason),
+      });
       complete = false;
       return { ...coverage[index], status: "unavailable", error: "Could not search this source. Retry this page." };
     });
-    return searches.flatMap(search => (search.status === "fulfilled" ? search.value : [])).sort(compareRanked);
+    return searches.flatMap((search) => (search.status === "fulfilled" ? search.value : [])).sort(compareRanked);
   };
   // A failed source could hold results above this page, so the caller retries the first page.
   const { assets, nextCursor } = await rankedVideoPage(firestore, {
-    token: request.cursor, binding, limit, sources, rank, canContinue: () => complete,
+    token: request.cursor,
+    binding,
+    limit,
+    sources,
+    rank,
+    canContinue: () => complete,
   });
-  const records = assets.map(asset => ({ id: asset.id, sourceId: asset.sourceId, kind: asset.kind, name: asset.name }));
+  const records = assets.map((asset) => ({
+    id: asset.id,
+    sourceId: asset.sourceId,
+    kind: asset.kind,
+    name: asset.name,
+  }));
   return { success: true, records, sources: coverage, nextCursor };
 }
 
 function createCmsSearchMediaHandler({
-  firestore = db, requirePrincipalFn = requirePrincipal, registryFn = runtimeRegistry,
-  documentIdField = FieldPath.documentId(), log = logger,
+  firestore = db,
+  requirePrincipalFn = requirePrincipal,
+  registryFn = runtimeRegistry,
+  documentIdField = FieldPath.documentId(),
+  log = logger,
 } = {}) {
   return async (req, res) => {
     res.set("Cache-Control", "private, no-store");
@@ -102,8 +127,13 @@ function createCmsSearchMediaHandler({
       const result = await searchVideoSources({ firestore, actor, sources, request, documentIdField, log });
       res.status(200).json(result);
     } catch (error) {
-      if (error instanceof MediaDiscoveryError || error instanceof JsonRequestError ||
-          error instanceof SourceMediaValidationError || error instanceof AuthError || error instanceof ForbiddenError) {
+      if (
+        error instanceof MediaDiscoveryError ||
+        error instanceof JsonRequestError ||
+        error instanceof SourceMediaValidationError ||
+        error instanceof AuthError ||
+        error instanceof ForbiddenError
+      ) {
         res.status(error.status).json({ error: error.message });
         return;
       }

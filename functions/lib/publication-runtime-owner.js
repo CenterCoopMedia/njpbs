@@ -3,9 +3,14 @@
 // Missing ownership belongs to the retained node-compute runtime only. An explicit
 // release is immutable for the life of a job, including retries and settlement.
 function publicationRuntime(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).length !== 2 || !["node-compute", "cloudflare"].includes(value.owner) ||
-      !/^[a-f0-9]{40}$/.test(value.release ?? "")) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 2 ||
+    !["node-compute", "cloudflare"].includes(value.owner) ||
+    !/^[a-f0-9]{40}$/.test(value.release ?? "")
+  ) {
     throw new Error("The publication runtime identity is invalid");
   }
   return { owner: value.owner, release: value.release };
@@ -23,8 +28,9 @@ function ownsPublication(record, runtime) {
 // Callers must separately prove the new release against the active deployment.
 function samePublicationOwner(record, runtime) {
   const requested = publicationRuntime(runtime);
-  return record.runtime === undefined ? requested.owner === "node-compute" :
-    publicationRuntime(record.runtime).owner === requested.owner;
+  return record.runtime === undefined
+    ? requested.owner === "node-compute"
+    : publicationRuntime(record.runtime).owner === requested.owner;
 }
 function assertPublicationOwner(record, runtime) {
   if (!ownsPublication(record, runtime)) throw new Error("Another publication runtime owns this job");
@@ -32,4 +38,11 @@ function assertPublicationOwner(record, runtime) {
 function assertRuntimeSource(runtime, commitSha) {
   if (publicationRuntime(runtime).release !== commitSha) throw new Error("The publication runtime source conflicts");
 }
-module.exports = { publicationRuntime, runtimeFields, ownsPublication, samePublicationOwner, assertPublicationOwner, assertRuntimeSource };
+module.exports = {
+  publicationRuntime,
+  runtimeFields,
+  ownsPublication,
+  samePublicationOwner,
+  assertPublicationOwner,
+  assertRuntimeSource,
+};

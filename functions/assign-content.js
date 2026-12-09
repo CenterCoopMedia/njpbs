@@ -14,20 +14,9 @@ const { contentVersion } = require("./lib/content-version");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const {
-  requireAdmin,
-  requireCurrentAdminInTransaction,
-} = require("./lib/auth");
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  versionHistoryEntry,
-} = require("./lib/audit");
-const {
-  RECORD_KINDS,
-  isAssignableContentStatus,
-  retiredRecordKindError,
-} = require("./lib/content-library");
+const { requireAdmin, requireCurrentAdminInTransaction } = require("./lib/auth");
+const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
+const { RECORD_KINDS, isAssignableContentStatus, retiredRecordKindError } = require("./lib/content-library");
 
 const MAX_DOCUMENT_ID_BYTES = 1_500;
 
@@ -84,10 +73,8 @@ function createCmsAssignContentHandler(deps = {}) {
     now = () => new Date().toISOString(),
     log = logger,
   } = deps;
-  const currentAdminFn = deps.currentAdminFn ??
-    (requireAdminFn === requireAdmin
-      ? requireCurrentAdminInTransaction
-      : () => null);
+  const currentAdminFn =
+    deps.currentAdminFn ?? (requireAdminFn === requireAdmin ? requireCurrentAdminInTransaction : () => null);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -124,10 +111,7 @@ function createCmsAssignContentHandler(deps = {}) {
           throw new AssignmentRejection(400, retiredKindError);
         }
         if (!isAssignableContentStatus(stored.status)) {
-          throw new AssignmentRejection(
-            409,
-            "This record's workflow status does not allow assignment.",
-          );
+          throw new AssignmentRejection(409, "This record's workflow status does not allow assignment.");
         }
         if (!Number.isSafeInteger(stored.version) || stored.version < 1) {
           throw new AssignmentRejection(
@@ -143,22 +127,20 @@ function createCmsAssignContentHandler(deps = {}) {
         }
 
         if (assignee !== null) {
-          const assigneeSnapshot = await tx.get(
-            firestore.collection("users").doc(assignee),
-          );
-          if (!assigneeSnapshot.exists || !isAssignableUser(assigneeSnapshot.data(),
-              await userDocUsesAccessTier(firestore, assigneeSnapshot.data(), tx))) {
-            throw new AssignmentRejection(
-              400,
-              "The selected assignee is not an active CMS staff member.",
-            );
+          const assigneeSnapshot = await tx.get(firestore.collection("users").doc(assignee));
+          if (
+            !assigneeSnapshot.exists ||
+            !isAssignableUser(
+              assigneeSnapshot.data(),
+              await userDocUsesAccessTier(firestore, assigneeSnapshot.data(), tx),
+            )
+          ) {
+            throw new AssignmentRejection(400, "The selected assignee is not an active CMS staff member.");
           }
         }
 
         const priorAssignee =
-          typeof stored.assignee === "string" && stored.assignee.length > 0
-            ? stored.assignee
-            : null;
+          typeof stored.assignee === "string" && stored.assignee.length > 0 ? stored.assignee : null;
         if (priorAssignee === assignee) {
           return { document: { ...stored, id }, changed: false };
         }
@@ -210,8 +192,7 @@ function createCmsAssignContentHandler(deps = {}) {
       });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        error?.status || (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (!(error instanceof AssignmentRejection) && status >= 500) {
         log.error("cmsAssignContent failed", error);
       }
@@ -222,10 +203,7 @@ function createCmsAssignContentHandler(deps = {}) {
   };
 }
 
-const cmsAssignContent = cmsOnRequest(
-  { cors: true },
-  createCmsAssignContentHandler(),
-);
+const cmsAssignContent = cmsOnRequest({ cors: true }, createCmsAssignContentHandler());
 
 module.exports = {
   AssignmentRejection,

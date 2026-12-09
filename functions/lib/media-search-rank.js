@@ -33,11 +33,15 @@ function lower(text) {
 // from the shared root is stored for every match.
 function termForms(term) {
   if (INVARIANT.has(term) || !term.endsWith("s") || term.endsWith("ss")) return [term];
-  const singulars = term.endsWith("ies") ? [`${term.slice(0, -3)}y`, term.slice(0, -1)]
-    : /(?:s|x|z|ch|sh)es$/u.test(term) ? [term.slice(0, -2), term.slice(0, -1)]
-      // A final s drops only after a vowel earlier than the letter before it: "menus" finds
-      // "menu", while "gas", "bus" and "yes" stay as typed.
-      : VOWEL.test(term.slice(0, -2)) ? [term.slice(0, -1)] : [];
+  const singulars = term.endsWith("ies")
+    ? [`${term.slice(0, -3)}y`, term.slice(0, -1)]
+    : /(?:s|x|z|ch|sh)es$/u.test(term)
+      ? [term.slice(0, -2), term.slice(0, -1)]
+      : // A final s drops only after a vowel earlier than the letter before it: "menus" finds
+        // "menu", while "gas", "bus" and "yes" stay as typed.
+        VOWEL.test(term.slice(0, -2))
+        ? [term.slice(0, -1)]
+        : [];
   return [term, ...singulars.filter((form) => form.length >= MIN_FORM_LENGTH)];
 }
 
@@ -52,7 +56,10 @@ function commonPrefix(forms) {
  * the prefix every form shares, which the indexed read draws its candidate gram from.
  */
 function mediaSearchTerms(q) {
-  const words = lower(q).split(TERM_SEPARATOR).map((term) => term.replace(EDGE_PUNCTUATION, "")).filter(Boolean);
+  const words = lower(q)
+    .split(TERM_SEPARATOR)
+    .map((term) => term.replace(EDGE_PUNCTUATION, ""))
+    .filter(Boolean);
   const terms = words.length ? words : lower(q).split(/\s+/u).filter(Boolean);
   return [...new Set(terms)].map((term) => {
     const forms = termForms(term);

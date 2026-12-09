@@ -6,10 +6,7 @@ const jobs = require("./video-transcript-byok-job");
 const { activeAsset } = require("./video-transcript-job");
 const { sourceMatches } = require("./video-transcript-worker");
 const { hasTranscriptAuthority } = require("./media-sources");
-const {
-  CREDENTIAL_COLLECTION,
-  credentialIdentity,
-} = require("./video-transcription-credentials");
+const { CREDENTIAL_COLLECTION, credentialIdentity } = require("./video-transcription-credentials");
 const GLOBAL_LEASE_MS = 900_000;
 const RUNNER_PATH = "system/videoTranscriptionByokRunner";
 
@@ -50,11 +47,22 @@ function createByokRunner({
       let candidate;
       if (onlyJobId) {
         const row = (await tx.get(queue.doc(onlyJobId))).data();
-        if (row?.operatorCanaryId && row.provider === jobs.PROVIDER && row.active &&
-          !(row.leaseUntil > now) && !(row.nextAttemptAt > now)) candidate = row;
+        if (
+          row?.operatorCanaryId &&
+          row.provider === jobs.PROVIDER &&
+          row.active &&
+          !(row.leaseUntil > now) &&
+          !(row.nextAttemptAt > now)
+        )
+          candidate = row;
       } else {
-        const query = queue.where("provider", "==", jobs.PROVIDER).where("active", "==", true)
-          .where("leaseUntil", "<=", now).orderBy("leaseUntil").orderBy("__name__").limit(20);
+        const query = queue
+          .where("provider", "==", jobs.PROVIDER)
+          .where("active", "==", true)
+          .where("leaseUntil", "<=", now)
+          .orderBy("leaseUntil")
+          .orderBy("__name__")
+          .limit(20);
         const hasCursor = cursor.after && cursor.afterLeaseUntil !== null;
         let page = await tx.get(hasCursor ? query.startAfter(cursor.afterLeaseUntil, cursor.after) : query);
         if (hasCursor && !page.docs.length) page = await tx.get(query);
@@ -69,7 +77,10 @@ function createByokRunner({
       }
       if (candidate) {
         tx.set(runnerRef, { ...record, owner, leaseUntil: clock() + GLOBAL_LEASE_MS });
-      } else if (cursor.after !== (record?.after ?? null) || cursor.afterLeaseUntil !== (record?.afterLeaseUntil ?? null)) {
+      } else if (
+        cursor.after !== (record?.after ?? null) ||
+        cursor.afterLeaseUntil !== (record?.afterLeaseUntil ?? null)
+      ) {
         tx.set(runnerRef, { owner: null, leaseUntil: 0, ...cursor });
       }
       return { owner, candidate, cursor };
@@ -83,14 +94,13 @@ function createByokRunner({
   }
   async function authCurrent(job) {
     let user;
-    try { user = await getAuthUser(job.requestedBy); }
-    catch (error) {
+    try {
+      user = await getAuthUser(job.requestedBy);
+    } catch (error) {
       if (error?.code === "auth/user-not-found") return false;
       throw error;
     }
-    const revokedAt = user?.tokensValidAfterTime
-      ? Date.parse(user.tokensValidAfterTime) / 1000
-      : 0;
+    const revokedAt = user?.tokensValidAfterTime ? Date.parse(user.tokensValidAfterTime) / 1000 : 0;
     return (
       user?.uid === job.requestedBy &&
       user.disabled !== true &&
@@ -108,9 +118,7 @@ function createByokRunner({
         firestore.collection("mediaSourceAssets").doc(job.assetId),
         firestore.doc("system/billing"),
       ];
-      const [runner, user, assetRow, billing] = await Promise.all(
-        refs.map((ref) => tx.get(ref)),
-      );
+      const [runner, user, assetRow, billing] = await Promise.all(refs.map((ref) => tx.get(ref)));
       if (
         runner.data()?.owner !== owner ||
         runner.data()?.leaseUntil <= clock() ||
@@ -139,25 +147,18 @@ function createByokRunner({
       if (stage === "publication") return true;
       // A level change after admission stops work that has not been submitted; recovery
       // of already submitted work keeps the checks below.
-      if (stage !== "provider_recovery" && !(await hasTranscriptAuthority(tx, firestore, job.requestedBy))) return false;
+      if (stage !== "provider_recovery" && !(await hasTranscriptAuthority(tx, firestore, job.requestedBy)))
+        return false;
       const expected = credentialIdentity(
         { uid: job.requestedBy },
         { scope: job.identity.credentialScope, provider: jobs.PROVIDER },
       );
-      const key = (
-        await tx.get(
-          firestore.collection(CREDENTIAL_COLLECTION).doc(expected.id),
-        )
-      ).data();
+      const key = (await tx.get(firestore.collection(CREDENTIAL_COLLECTION).doc(expected.id))).data();
       return (
         key?.enabled === true &&
         key.revision === job.identity.credentialRevision &&
-        ["id", "scope", "provider", "ownerUid"].every(
-          (field) => key[field] === expected[field],
-        ) &&
-        (!credential ||
-          (credential.revision === key.revision &&
-            credential.keyVersion === key.keyVersion))
+        ["id", "scope", "provider", "ownerUid"].every((field) => key[field] === expected[field]) &&
+        (!credential || (credential.revision === key.revision && credential.keyVersion === key.keyVersion))
       );
     };
   }
@@ -172,10 +173,7 @@ function createByokRunner({
     )
       return { outcome: "lease_lost" };
     const authorized =
-      (await authCurrent(claim)) &&
-      (await firestore.runTransaction((tx) =>
-        current(owner)(tx, claim, "publication"),
-      ));
+      (await authCurrent(claim)) && (await firestore.runTransaction((tx) => current(owner)(tx, claim, "publication")));
     if (!authorized) {
       await jobs.finishJob({
         firestore,
@@ -196,29 +194,41 @@ function createByokRunner({
     return { outcome: finished ? "ready" : "lease_lost" };
   }
   async function retrieveCompleted(owner, claim, response) {
-    const authorized = async credential => (await authCurrent(claim)) && await firestore.runTransaction(async tx => {
-      const job = (await tx.get(queue.doc(claim.id))).data();
-      const currentResponse = jobs.completedResponse(job);
-      return job?.active === true && job.phase === "running" && job.leaseOwner === claim.leaseOwner &&
-        job.leaseUntil > clock() && job.requestedBy === claim.requestedBy && job.requestedAuthTime === claim.requestedAuthTime &&
-        job.submissionIntentAt === claim.submissionIntentAt && currentResponse?.attemptId === response.attemptId &&
-        currentResponse?.transcriptionId === response.transcriptionId && currentResponse?.inputSha256 === response.inputSha256 &&
-        await current(owner, credential)(tx, job, "provider_recovery");
-    });
-    if (!await authorized()) return null;
+    const authorized = async (credential) =>
+      (await authCurrent(claim)) &&
+      (await firestore.runTransaction(async (tx) => {
+        const job = (await tx.get(queue.doc(claim.id))).data();
+        const currentResponse = jobs.completedResponse(job);
+        return (
+          job?.active === true &&
+          job.phase === "running" &&
+          job.leaseOwner === claim.leaseOwner &&
+          job.leaseUntil > clock() &&
+          job.requestedBy === claim.requestedBy &&
+          job.requestedAuthTime === claim.requestedAuthTime &&
+          job.submissionIntentAt === claim.submissionIntentAt &&
+          currentResponse?.attemptId === response.attemptId &&
+          currentResponse?.transcriptionId === response.transcriptionId &&
+          currentResponse?.inputSha256 === response.inputSha256 &&
+          (await current(owner, credential)(tx, job, "provider_recovery"))
+        );
+      }));
+    if (!(await authorized())) return null;
     const credential = await loadCredential(claim);
     try {
-      if (!Buffer.isBuffer(credential?.key) || !await authorized(credential)) return null;
+      if (!Buffer.isBuffer(credential?.key) || !(await authorized(credential))) return null;
       let result;
       try {
         result = await retrieveTranscript(response, credential.key, {
-          durationSeconds: claim.durationSeconds, maxSpeakers: claim.maxSpeakers,
+          durationSeconds: claim.durationSeconds,
+          maxSpeakers: claim.maxSpeakers,
         });
       } catch (error) {
         if (error?.code === "elevenlabs_result_invalid") return null;
         throw error;
       }
-      if (result.transcriptionId !== response.transcriptionId || result.inputSha256 !== response.inputSha256) return null;
+      if (result.transcriptionId !== response.transcriptionId || result.inputSha256 !== response.inputSha256)
+        return null;
       const receipt = await storage.persistSpool(claim, claim, result);
       const recovered = await storage.recoverSpool(claim, claim, receipt);
       if (!recovered) throw Error("byok_spool_unavailable");
@@ -242,9 +252,18 @@ function createByokRunner({
       recovered = await storage.recoverSpool(claim, claim, claim.spoolReceipt);
     } catch (error) {
       if (error?.code === "byok_storage_spool_missing") recoveryError = "byok_spool_missing";
-      else if (canLookup && error?.code === "byok_storage_unavailable" && error.unpinnedReadDenied === true) denied = error;
+      else if (canLookup && error?.code === "byok_storage_unavailable" && error.unpinnedReadDenied === true)
+        denied = error;
       else {
-        if (!["byok_storage_receipt_invalid", "byok_storage_result_invalid", "byok_storage_identity_invalid", "byok_storage_result_too_large"].includes(error?.code)) throw error;
+        if (
+          ![
+            "byok_storage_receipt_invalid",
+            "byok_storage_result_invalid",
+            "byok_storage_identity_invalid",
+            "byok_storage_result_too_large",
+          ].includes(error?.code)
+        )
+          throw error;
         recoveryError = "byok_spool_invalid";
       }
     }
@@ -277,25 +296,18 @@ function createByokRunner({
     if (!claim) return { outcome: "busy" };
     let prepared, credential, intent;
     try {
-      if (!(await authCurrent(claim)))
-        throw Error("byok_requester_unavailable");
+      if (!(await authCurrent(claim))) throw Error("byok_requester_unavailable");
       await firestore.runTransaction(async (tx) => {
-        if (!(await current(owner)(tx, claim, "claim")))
-          throw Error("byok_current_state_denied");
+        if (!(await current(owner)(tx, claim, "claim"))) throw Error("byok_current_state_denied");
       });
-      if (
-        !Number.isFinite(Date.parse(claim.createdAt)) ||
-        clock() - Date.parse(claim.createdAt) > 86400000
-      )
+      if (!Number.isFinite(Date.parse(claim.createdAt)) || clock() - Date.parse(claim.createdAt) > 86400000)
         throw Error("byok_queue_expired");
       prepared = await storage.prepareInput(claim);
       credential = await loadCredential(claim);
-      if (!Buffer.isBuffer(credential?.key) || !(await authCurrent(claim)))
-        throw Error("byok_credential_unavailable");
+      if (!Buffer.isBuffer(credential?.key) || !(await authCurrent(claim))) throw Error("byok_credential_unavailable");
       await firestore.runTransaction(async (tx) => {
         const held = (await tx.get(runnerRef)).data();
-        if (held?.owner !== owner || held.leaseUntil <= clock())
-          throw Error("byok_runner_lease_lost");
+        if (held?.owner !== owner || held.leaseUntil <= clock()) throw Error("byok_runner_lease_lost");
         tx.set(runnerRef, { owner, leaseUntil: clock() + GLOBAL_LEASE_MS });
       });
       intent = await jobs.recordIntent({
@@ -305,19 +317,25 @@ function createByokRunner({
         now: clock(),
       });
       if (!intent) return { outcome: "lease_lost" };
-      const result = await transcribe(prepared.input, credential.key, {
-        languageCode: claim.languageCode,
-        maxSpeakers: claim.maxSpeakers,
-      }, {
-        async recordCompleted(response) {
-          try { await jobs.recordCompletedResponse({ firestore, claim: intent, response, now: clock() }); }
-          catch (error) {
-            if (error?.code === "byok_completed_response_changed") throw error;
-            // A usable paid result can still be spooled if its ID write failed.
-            logger.warn("Completed ElevenLabs identity could not be saved");
-          }
+      const result = await transcribe(
+        prepared.input,
+        credential.key,
+        {
+          languageCode: claim.languageCode,
+          maxSpeakers: claim.maxSpeakers,
         },
-      });
+        {
+          async recordCompleted(response) {
+            try {
+              await jobs.recordCompletedResponse({ firestore, claim: intent, response, now: clock() });
+            } catch (error) {
+              if (error?.code === "byok_completed_response_changed") throw error;
+              // A usable paid result can still be spooled if its ID write failed.
+              logger.warn("Completed ElevenLabs identity could not be saved");
+            }
+          },
+        },
+      );
       const receipt = await storage.persistSpool(intent, intent, result);
       const recovered = await storage.recoverSpool(intent, intent, receipt);
       if (!recovered) throw Error("byok_spool_unavailable");
@@ -327,9 +345,25 @@ function createByokRunner({
         await jobs.waitForAudio({ firestore, claim, now: clock() });
         return { outcome: "audio_preparation_pending" };
       }
-      if (!intent && !["byok_credential_unavailable", "byok_requester_unavailable", "byok_current_state_denied", "byok_queue_expired", "byok_legacy_input_requires_readmission"].includes(error?.message)) {
+      if (
+        !intent &&
+        ![
+          "byok_credential_unavailable",
+          "byok_requester_unavailable",
+          "byok_current_state_denied",
+          "byok_queue_expired",
+          "byok_legacy_input_requires_readmission",
+        ].includes(error?.message)
+      ) {
         const deferred = await jobs.deferPreparation({ firestore, claim, now: clock() });
-        return { outcome: deferred === "failed" ? "rejected_before_submission" : deferred === "deferred" ? "preparation_retry_pending" : "lease_lost" };
+        return {
+          outcome:
+            deferred === "failed"
+              ? "rejected_before_submission"
+              : deferred === "deferred"
+                ? "preparation_retry_pending"
+                : "lease_lost",
+        };
       }
       if (!intent) {
         await jobs.cancelBeforeIntent({ firestore, claim, now: clock() });
@@ -359,8 +393,9 @@ function createByokRunner({
     if (!candidate) return { outcome: "idle" };
     try {
       return await execute(owner, candidate);
-    } finally { await release(owner, cursor); }
-
+    } finally {
+      await release(owner, cursor);
+    }
   };
 }
 module.exports = { createByokRunner, GLOBAL_LEASE_MS, RUNNER_PATH };

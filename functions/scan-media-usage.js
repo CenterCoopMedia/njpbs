@@ -14,11 +14,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { CMS_SETTINGS_SCHEMAS } = require("./lib/cms-settings-contract");
 const { hasGlobalCapability } = require("./lib/rbac");
-const {
-  JsonRequestError,
-  requestHeader,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const {
   MEDIA_USAGE_COLLECTIONS,
   MediaUsageError,
@@ -28,24 +24,13 @@ const {
   prepareMediaUsageWrites,
 } = require("./lib/media-usage");
 
-const CONTENT_STATUSES = new Set([
-  "draft",
-  "approved",
-  "scheduled",
-  "published",
-  "archived",
-]);
+const CONTENT_STATUSES = new Set(["draft", "approved", "scheduled", "published", "archived"]);
 const MAX_DOCUMENT_ID_BYTES = 1_500;
 const MAX_MEDIA_USAGE_REPAIR_CURSOR_BYTES = 4_096;
 const MAX_MEDIA_USAGE_REPAIR_REQUEST_BYTES = 4_096;
 const MAX_MEDIA_USAGE_REPAIR_OWNERS = 10;
 const MEDIA_USAGE_REPAIR_CURSOR_VERSION = 1;
-const MEDIA_USAGE_REPAIR_COLLECTIONS = Object.freeze([
-  "cmsPages",
-  "cmsPosts",
-  "cmsSettings",
-  "cmsPostTemplates",
-]);
+const MEDIA_USAGE_REPAIR_COLLECTIONS = Object.freeze(["cmsPages", "cmsPosts", "cmsSettings", "cmsPostTemplates"]);
 const MEDIA_USAGE_REPAIR_MODES = new Set(["dry-run", "apply"]);
 const MEDIA_USAGE_SCAN_REQUEST_FIELDS = new Set(["mode", "cursor", "limit"]);
 const FORBIDDEN_MESSAGE = "You do not have permission to repair media usage.";
@@ -88,11 +73,7 @@ function isBoundedDocumentId(value) {
 }
 
 function isBoundedActorUid(value) {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    Buffer.byteLength(value, "utf8") <= MAX_DOCUMENT_ID_BYTES
-  );
+  return typeof value === "string" && value.length > 0 && Buffer.byteLength(value, "utf8") <= MAX_DOCUMENT_ID_BYTES;
 }
 
 function validateMediaUsageRepairCursorValue(value) {
@@ -116,29 +97,18 @@ function validateMediaUsageRepairCursorValue(value) {
 }
 
 function cursorSecretBytes(secret) {
-  if (
-    typeof secret !== "string" ||
-    Buffer.byteLength(secret, "utf8") < 16
-  ) {
-    throw new MediaUsageRepairError(
-      "The media usage repair cursor service is unavailable",
-      503,
-    );
+  if (typeof secret !== "string" || Buffer.byteLength(secret, "utf8") < 16) {
+    throw new MediaUsageRepairError("The media usage repair cursor service is unavailable", 503);
   }
   return Buffer.from(secret, "utf8");
 }
 
 function cursorSignature(payload, secret) {
-  return createHmac("sha256", cursorSecretBytes(secret))
-    .update(payload, "utf8")
-    .digest();
+  return createHmac("sha256", cursorSecretBytes(secret)).update(payload, "utf8").digest();
 }
 
 function encodeMediaUsageRepairCursor(value, secret) {
-  const payload = Buffer.from(
-    JSON.stringify(validateMediaUsageRepairCursorValue(value)),
-    "utf8",
-  ).toString("base64url");
+  const payload = Buffer.from(JSON.stringify(validateMediaUsageRepairCursorValue(value)), "utf8").toString("base64url");
   const signature = cursorSignature(payload, secret).toString("base64url");
   return `${payload}.${signature}`;
 }
@@ -163,14 +133,9 @@ function decodeMediaUsageRepairCursor(cursor, secret) {
       suppliedSignature.length !== expectedSignature.length ||
       !timingSafeEqual(suppliedSignature, expectedSignature)
     ) {
-      throw new MediaUsageRepairError(
-        "The media usage repair cursor is invalid",
-        400,
-      );
+      throw new MediaUsageRepairError("The media usage repair cursor is invalid", 400);
     }
-    return validateMediaUsageRepairCursorValue(
-      JSON.parse(bytes.toString("utf8")),
-    );
+    return validateMediaUsageRepairCursorValue(JSON.parse(bytes.toString("utf8")));
   } catch (error) {
     if (error instanceof MediaUsageRepairError) throw error;
     throw new MediaUsageRepairError("The media usage repair cursor is invalid", 400);
@@ -179,40 +144,20 @@ function decodeMediaUsageRepairCursor(cursor, secret) {
 
 function validateMediaUsageScanRequest(body, { cursorSecret } = {}) {
   if (!plainObject(body)) {
-    throw new MediaUsageRepairError(
-      "The media usage repair request must be an object",
-      400,
-    );
+    throw new MediaUsageRepairError("The media usage repair request must be an object", 400);
   }
-  const unknownField = Object.keys(body).find(
-    (field) => !MEDIA_USAGE_SCAN_REQUEST_FIELDS.has(field),
-  );
+  const unknownField = Object.keys(body).find((field) => !MEDIA_USAGE_SCAN_REQUEST_FIELDS.has(field));
   if (unknownField) {
-    throw new MediaUsageRepairError(
-      `Unknown media usage repair field ${unknownField}`,
-      400,
-    );
+    throw new MediaUsageRepairError(`Unknown media usage repair field ${unknownField}`, 400);
   }
   if (!MEDIA_USAGE_REPAIR_MODES.has(body.mode)) {
-    throw new MediaUsageRepairError(
-      "mode must be dry-run or apply",
-      400,
-    );
+    throw new MediaUsageRepairError("mode must be dry-run or apply", 400);
   }
   const cursor = body.cursor === undefined ? null : body.cursor;
   if (cursor !== null) decodeMediaUsageRepairCursor(cursor, cursorSecret);
-  const limit = body.limit === undefined
-    ? MAX_MEDIA_USAGE_REPAIR_OWNERS
-    : body.limit;
-  if (
-    !Number.isSafeInteger(limit) ||
-    limit < 1 ||
-    limit > MAX_MEDIA_USAGE_REPAIR_OWNERS
-  ) {
-    throw new MediaUsageRepairError(
-      `limit must be an integer from 1 through ${MAX_MEDIA_USAGE_REPAIR_OWNERS}`,
-      400,
-    );
+  const limit = body.limit === undefined ? MAX_MEDIA_USAGE_REPAIR_OWNERS : body.limit;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_MEDIA_USAGE_REPAIR_OWNERS) {
+    throw new MediaUsageRepairError(`limit must be an integer from 1 through ${MAX_MEDIA_USAGE_REPAIR_OWNERS}`, 400);
   }
   return { mode: body.mode, cursor, limit };
 }
@@ -225,12 +170,7 @@ function stateInput(state, sourceVersion, usage) {
   return { state, sourceVersion, usage };
 }
 
-function deriveSettingsStates({
-  collection,
-  documentId,
-  document,
-  settingsSchemas,
-}) {
+function deriveSettingsStates({ collection, documentId, document, settingsSchemas }) {
   const working = stateInput(
     "working",
     document.version,
@@ -248,9 +188,7 @@ function deriveSettingsStates({
     };
   }
   if (!plainObject(document.published)) {
-    throw new MediaUsageRepairError(
-      "The CMS settings published snapshot is invalid",
-    );
+    throw new MediaUsageRepairError("The CMS settings published snapshot is invalid");
   }
   const published = collectPublishedMediaUsage({
     collection,
@@ -261,11 +199,7 @@ function deriveSettingsStates({
   });
   return {
     working,
-    published: stateInput(
-      "published",
-      document.published.sourceVersion,
-      published,
-    ),
+    published: stateInput("published", document.published.sourceVersion, published),
   };
 }
 
@@ -273,16 +207,10 @@ function assertContentLifecycle(document) {
   if (!CONTENT_STATUSES.has(document.status)) {
     throw new MediaUsageRepairError("The content lifecycle is invalid");
   }
-  if (
-    document.deleted !== undefined &&
-    typeof document.deleted !== "boolean"
-  ) {
+  if (document.deleted !== undefined && typeof document.deleted !== "boolean") {
     throw new MediaUsageRepairError("The content delete state is invalid");
   }
-  if (
-    document.publiclyVisible !== undefined &&
-    typeof document.publiclyVisible !== "boolean"
-  ) {
+  if (document.publiclyVisible !== undefined && typeof document.publiclyVisible !== "boolean") {
     throw new MediaUsageRepairError("The content public visibility is invalid");
   }
   if (
@@ -310,9 +238,7 @@ function deriveContentStates({ collection, documentId, document }) {
   );
   const hasActiveSnapshot =
     !isLegacyBlockOnlySnapshot(document) &&
-    (document.publiclyVisible === true ||
-      (document.publiclyVisible === undefined &&
-        document.status === "published"));
+    (document.publiclyVisible === true || (document.publiclyVisible === undefined && document.status === "published"));
   if (!hasActiveSnapshot) {
     return {
       working,
@@ -322,13 +248,8 @@ function deriveContentStates({ collection, documentId, document }) {
   if (!plainObject(document.published)) {
     throw new MediaUsageRepairError("The content published snapshot is invalid");
   }
-  if (
-    !positiveVersion(document.published.sourceVersion) ||
-    document.published.sourceVersion > document.version
-  ) {
-    throw new MediaUsageRepairError(
-      "The content published source version is invalid",
-    );
+  if (!positiveVersion(document.published.sourceVersion) || document.published.sourceVersion > document.version) {
+    throw new MediaUsageRepairError("The content published source version is invalid");
   }
   return {
     working,
@@ -353,17 +274,11 @@ function deriveMediaUsageStates({
   // this catalog from request data.
   settingsSchemas = CMS_SETTINGS_SCHEMAS,
 }) {
-  if (
-    !MEDIA_USAGE_COLLECTIONS.has(collection) ||
-    !isBoundedDocumentId(documentId) ||
-    !plainObject(document)
-  ) {
+  if (!MEDIA_USAGE_COLLECTIONS.has(collection) || !isBoundedDocumentId(documentId) || !plainObject(document)) {
     throw new MediaUsageRepairError("The media usage repair owner is invalid", 400);
   }
   if (!positiveVersion(document.version)) {
-    throw new MediaUsageRepairError(
-      "The media usage repair source version is invalid",
-    );
+    throw new MediaUsageRepairError("The media usage repair source version is invalid");
   }
   try {
     return collection === "cmsSettings"
@@ -391,17 +306,18 @@ function usageAuditReceipt(snapshot, expectedState) {
   let valid = false;
   if (!assetCountOverflow && plainObject(value)) {
     try {
-      valid = isDeepStrictEqual(
-        value,
-        mediaUsageDocument({
-          state: value.state,
-          sourceVersion: value.sourceVersion,
-          usage: {
-            assetIds: value.assetIds,
-            occurrenceCount: value.occurrenceCount,
-          },
-        }),
-      ) && value.state === expectedState;
+      valid =
+        isDeepStrictEqual(
+          value,
+          mediaUsageDocument({
+            state: value.state,
+            sourceVersion: value.sourceVersion,
+            usage: {
+              assetIds: value.assetIds,
+              occurrenceCount: value.occurrenceCount,
+            },
+          }),
+        ) && value.state === expectedState;
     } catch {
       valid = false;
     }
@@ -409,43 +325,22 @@ function usageAuditReceipt(snapshot, expectedState) {
   return {
     exists: true,
     valid,
-    sourceVersion: positiveVersion(value?.sourceVersion)
-      ? value.sourceVersion
-      : null,
+    sourceVersion: positiveVersion(value?.sourceVersion) ? value.sourceVersion : null,
     assetCount,
     assetCountOverflow,
-    occurrenceCount: Number.isSafeInteger(value?.occurrenceCount)
-      ? value.occurrenceCount
-      : null,
+    occurrenceCount: Number.isSafeInteger(value?.occurrenceCount) ? value.occurrenceCount : null,
   };
 }
 
 function documentAuditReceipt(document) {
-  return usageAuditReceipt(
-    { exists: true, data: () => document },
-    document.state,
-  );
+  return usageAuditReceipt({ exists: true, data: () => document }, document.state);
 }
 
-function validateRepairInput({
-  firestore,
-  collection,
-  documentId,
-  actorUid,
-  adminLogEntryFn,
-  apply,
-}) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+function validateRepairInput({ firestore, collection, documentId, actorUid, adminLogEntryFn, apply }) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     throw new MediaUsageRepairError("Firestore is required", 500);
   }
-  if (
-    !MEDIA_USAGE_COLLECTIONS.has(collection) ||
-    !isBoundedDocumentId(documentId)
-  ) {
+  if (!MEDIA_USAGE_COLLECTIONS.has(collection) || !isBoundedDocumentId(documentId)) {
     throw new MediaUsageRepairError("The media usage repair owner is invalid", 400);
   }
   if (!isBoundedActorUid(actorUid)) {
@@ -480,9 +375,7 @@ async function processMediaUsageOwner({
   });
 
   const ownerRef = firestore.collection(collection).doc(documentId);
-  const usageCollection = firestore.collection(
-    `${collection}/${documentId}/mediaUsage`,
-  );
+  const usageCollection = firestore.collection(`${collection}/${documentId}/mediaUsage`);
   const usageRefs = {
     working: usageCollection.doc("working"),
     published: usageCollection.doc("published"),
@@ -527,9 +420,7 @@ async function processMediaUsageOwner({
       published: publishedSnapshot,
     };
     const changedStates = ["working", "published"].filter(
-      (state) =>
-        !existing[state].exists ||
-        !isDeepStrictEqual(existing[state].data(), prepared[state].document),
+      (state) => !existing[state].exists || !isDeepStrictEqual(existing[state].data(), prepared[state].document),
     );
     if (changedStates.length === 0) {
       return { status: "unchanged", ...baseResult };
@@ -582,20 +473,13 @@ async function repairMediaUsageOwner(input) {
   return processMediaUsageOwner({ ...input, apply: true });
 }
 
-async function readMediaUsageRepairOwners({
-  firestore,
-  cursor,
-  limit,
-  documentIdField,
-}) {
+async function readMediaUsageRepairOwners({ firestore, cursor, limit, documentIdField }) {
   if (!firestore || typeof firestore.collection !== "function") {
     throw new MediaUsageRepairError("Firestore is required", 500);
   }
   const owners = [];
   const target = limit + 1;
-  const startCollectionIndex = cursor
-    ? MEDIA_USAGE_REPAIR_COLLECTIONS.indexOf(cursor.collection)
-    : 0;
+  const startCollectionIndex = cursor ? MEDIA_USAGE_REPAIR_COLLECTIONS.indexOf(cursor.collection) : 0;
 
   for (
     let index = startCollectionIndex;
@@ -603,20 +487,14 @@ async function readMediaUsageRepairOwners({
     index += 1
   ) {
     const collection = MEDIA_USAGE_REPAIR_COLLECTIONS[index];
-    let query = firestore
-      .collection(collection)
-      .select()
-      .orderBy(documentIdField, "asc");
+    let query = firestore.collection(collection).select().orderBy(documentIdField, "asc");
     if (cursor && index === startCollectionIndex) {
       query = query.startAfter(cursor.documentId);
     }
     const snapshot = await query.limit(target - owners.length).get();
     for (const document of snapshot.docs) {
       if (!isBoundedDocumentId(document.id)) {
-        throw new MediaUsageRepairError(
-          "The media usage repair found an invalid owner id",
-          409,
-        );
+        throw new MediaUsageRepairError("The media usage repair found an invalid owner id", 409);
       }
       owners.push({ collection, documentId: document.id });
     }
@@ -648,10 +526,7 @@ function recordRepairOutcome(summary, status, mode) {
     summary.repaired += 1;
     return;
   }
-  throw new MediaUsageRepairError(
-    "The media usage repair returned an invalid outcome",
-    500,
-  );
+  throw new MediaUsageRepairError("The media usage repair returned an invalid outcome", 500);
 }
 
 async function scanMediaUsagePage({
@@ -669,25 +544,14 @@ async function scanMediaUsagePage({
   cursorSecret,
 }) {
   cursorSecretBytes(cursorSecret);
-  const request = validateMediaUsageScanRequest(
-    { mode, cursor, limit },
-    { cursorSecret },
-  );
+  const request = validateMediaUsageScanRequest({ mode, cursor, limit }, { cursorSecret });
   if (!isBoundedActorUid(actorUid)) {
     throw new MediaUsageRepairError("The media usage repair actor is invalid", 400);
   }
-  if (
-    typeof inspectOwnerFn !== "function" ||
-    typeof repairOwnerFn !== "function"
-  ) {
-    throw new MediaUsageRepairError(
-      "The media usage repair processor is invalid",
-      500,
-    );
+  if (typeof inspectOwnerFn !== "function" || typeof repairOwnerFn !== "function") {
+    throw new MediaUsageRepairError("The media usage repair processor is invalid", 500);
   }
-  const cursorValue = request.cursor === null
-    ? null
-    : decodeMediaUsageRepairCursor(request.cursor, cursorSecret);
+  const cursorValue = request.cursor === null ? null : decodeMediaUsageRepairCursor(request.cursor, cursorSecret);
   const owners = await readMediaUsageRepairOwners({
     firestore,
     cursor: cursorValue,
@@ -695,9 +559,7 @@ async function scanMediaUsagePage({
     documentIdField,
   });
   const pageOwners = owners.slice(0, request.limit);
-  const processOwner = request.mode === "apply"
-    ? repairOwnerFn
-    : inspectOwnerFn;
+  const processOwner = request.mode === "apply" ? repairOwnerFn : inspectOwnerFn;
   const summary = emptyRepairSummary();
 
   // Each owner is independent and sequential. If one fails, the request stops
@@ -721,10 +583,13 @@ async function scanMediaUsagePage({
     summary,
     nextCursor:
       owners.length > request.limit && lastOwner
-        ? encodeMediaUsageRepairCursor({
-            v: MEDIA_USAGE_REPAIR_CURSOR_VERSION,
-            ...lastOwner,
-          }, cursorSecret)
+        ? encodeMediaUsageRepairCursor(
+            {
+              v: MEDIA_USAGE_REPAIR_CURSOR_VERSION,
+              ...lastOwner,
+            },
+            cursorSecret,
+          )
         : null,
   };
 }
@@ -734,11 +599,7 @@ function setPrivateNoStore(res) {
 }
 
 function clientIp(req) {
-  return (
-    requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.ip ||
-    null
-  );
+  return requestHeader(req, "x-forwarded-for")?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function createCmsScanMediaUsageHandler(deps = {}) {
@@ -769,10 +630,7 @@ function createCmsScanMediaUsageHandler(deps = {}) {
       }
       const cursorSecret = readCursorSecretFn();
       cursorSecretBytes(cursorSecret);
-      const input = validateMediaUsageScanRequest(
-        req.body,
-        { cursorSecret },
-      );
+      const input = validateMediaUsageScanRequest(req.body, { cursorSecret });
       const page = await scanMediaUsagePageFn({
         firestore,
         ...input,
@@ -786,18 +644,13 @@ function createCmsScanMediaUsageHandler(deps = {}) {
     } catch (error) {
       if (res.headersSent) return;
       const expected =
-        error instanceof MediaUsageRepairError ||
-        error instanceof JsonRequestError ||
-        Number.isInteger(error?.status);
-      const status = error?.status ||
-        (error?.code === "failed-precondition" ? 503 : 500);
+        error instanceof MediaUsageRepairError || error instanceof JsonRequestError || Number.isInteger(error?.status);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       if (!expected || status >= 500) {
         log.error("cmsScanMediaUsage failed", error);
       }
       res.status(status).json({
-        error: expected
-          ? error.message
-          : "Media usage repair could not be completed",
+        error: expected ? error.message : "Media usage repair could not be completed",
       });
     }
   };

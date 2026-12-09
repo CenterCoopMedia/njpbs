@@ -35,9 +35,7 @@ const MEDIA_USAGE_COLLECTIONS = new Set([
 // produced by the profile boundary, which writes no working/published usage
 // document, so only the published (artifact) collector accepts them; the
 // working collector refuses, rather than inventing a usage state nothing writes.
-const PUBLISHED_ONLY_MEDIA_USAGE_COLLECTIONS = new Set([
-  "cmsAuthorProfilesPublic",
-]);
+const PUBLISHED_ONLY_MEDIA_USAGE_COLLECTIONS = new Set(["cmsAuthorProfilesPublic"]);
 const MEDIA_USAGE_STATES = new Set(["working", "published"]);
 
 class MediaUsageError extends Error {
@@ -61,9 +59,7 @@ function addAsset(occurrences, value, label = "Media field") {
   }
   occurrences.push(value);
   if (occurrences.length > MAX_MEDIA_OCCURRENCES) {
-    throw new MediaUsageError(
-      `Content can contain at most ${MAX_MEDIA_OCCURRENCES} occurrences of media assets`,
-    );
+    throw new MediaUsageError(`Content can contain at most ${MAX_MEDIA_OCCURRENCES} occurrences of media assets`);
   }
 }
 
@@ -72,14 +68,21 @@ function addBlockAssets(occurrences, blocks, { visibleOnly, documentOccurrences 
   if (!Array.isArray(blocks)) {
     throw new MediaUsageError("Content blocks must be an array");
   }
-  const hiddenRows = new Set(blocks.filter(block =>
-    plainObject(block) && block.type === "row" && block.visible !== true).map(block => block.id));
+  const hiddenRows = new Set(
+    blocks
+      .filter((block) => plainObject(block) && block.type === "row" && block.visible !== true)
+      .map((block) => block.id),
+  );
   for (const block of blocks) {
     if (!plainObject(block)) {
       throw new MediaUsageError("Each content block must be an object");
     }
     if (visibleOnly && (block.visible !== true || hiddenRows.has(block.layout?.rowId))) continue;
-    addAsset(occurrences, block.data?.backgroundImageAssetId, block.type === "support_appeal" ? "Support appeal image" : "Home band background");
+    addAsset(
+      occurrences,
+      block.data?.backgroundImageAssetId,
+      block.type === "support_appeal" ? "Support appeal image" : "Home band background",
+    );
     if (block.type === "document_list") {
       if (!Array.isArray(block.data?.documents)) throw new MediaUsageError("PDF notices must contain a document list");
       for (const item of block.data.documents) addAsset(documentOccurrences, item?.assetId, "PDF notice");
@@ -87,15 +90,14 @@ function addBlockAssets(occurrences, blocks, { visibleOnly, documentOccurrences 
       addAsset(occurrences, block.data?.image?.assetId, "Bio card image");
     } else if (block.type === "election_results") {
       for (const race of block.data?.races ?? []) {
-        for (const candidate of race.candidates ?? []) addAsset(occurrences, candidate.photo?.assetId, "Election candidate photo");
+        for (const candidate of race.candidates ?? [])
+          addAsset(occurrences, candidate.photo?.assetId, "Election candidate photo");
       }
     } else if (block.type === "image") {
       addAsset(occurrences, block.data?.assetId);
     } else if (block.type === "image_gallery") {
       if (!Array.isArray(block.data?.images)) {
-        throw new MediaUsageError(
-          "An image gallery must contain an image list",
-        );
+        throw new MediaUsageError("An image gallery must contain an image list");
       }
       for (const image of block.data.images) {
         addAsset(occurrences, image?.assetId);
@@ -125,8 +127,11 @@ function addMetadataAssets(occurrences, collection, metadata) {
   if (!plainObject(metadata)) return;
   if (collection === "cmsPages") {
     try {
-      for (const item of parseHomeHero(metadata.homeHero)?.items ?? []) addAsset(occurrences, item.imageAssetId, "Home hero image");
-    } catch (error) { throw new MediaUsageError(error.message); }
+      for (const item of parseHomeHero(metadata.homeHero)?.items ?? [])
+        addAsset(occurrences, item.imageAssetId, "Home hero image");
+    } catch (error) {
+      throw new MediaUsageError(error.message);
+    }
   }
   addAsset(occurrences, metadata.social?.imageAssetId);
   if (collection === "cmsPages" || metadata.type === "post") {
@@ -160,18 +165,17 @@ function boundedUsage(occurrences, documentOccurrences = []) {
   const documentAssetIds = [...new Set(documentOccurrences)].sort();
   occurrences = [...occurrences, ...documentOccurrences];
   if (occurrences.length > MAX_MEDIA_OCCURRENCES) {
-    throw new MediaUsageError(
-      `Content can contain at most ${MAX_MEDIA_OCCURRENCES} occurrences of media assets`,
-    );
+    throw new MediaUsageError(`Content can contain at most ${MAX_MEDIA_OCCURRENCES} occurrences of media assets`);
   }
   const assetIds = [...new Set(occurrences)].sort();
   if (assetIds.length > MAX_MEDIA_USAGE_ASSETS) {
-    throw new MediaUsageError(
-      `Content can reference at most ${MAX_MEDIA_USAGE_ASSETS} unique media assets`,
-    );
+    throw new MediaUsageError(`Content can reference at most ${MAX_MEDIA_USAGE_ASSETS} unique media assets`);
   }
-  return { assetIds, occurrenceCount: occurrences.length,
-    ...(documentAssetIds.length ? { documentAssetIds, imageAssetIds } : {}) };
+  return {
+    assetIds,
+    occurrenceCount: occurrences.length,
+    ...(documentAssetIds.length ? { documentAssetIds, imageAssetIds } : {}),
+  };
 }
 
 function settingsSchema(documentId, schemaVersion, schemas) {
@@ -215,11 +219,7 @@ function collectWorkingMediaUsage({
     throw new MediaUsageError("The media usage source is invalid");
   }
   if (collection === "cmsSettings") {
-    const schema = settingsSchema(
-      documentId,
-      document.schemaVersion,
-      settingsSchemas,
-    );
+    const schema = settingsSchema(documentId, document.schemaVersion, settingsSchemas);
     return boundedUsage(settingsOccurrences(schema, document.values));
   }
   const occurrences = [];
@@ -260,11 +260,7 @@ function collectPublishedMediaUsage({
       }
       throw error;
     }
-    const schema = settingsSchema(
-      documentId,
-      projected.schemaVersion,
-      settingsSchemas,
-    );
+    const schema = settingsSchema(documentId, projected.schemaVersion, settingsSchemas);
     return boundedUsage(settingsOccurrences(schema, projected.values));
   }
   const occurrences = [];
@@ -304,18 +300,8 @@ function mediaUsageDocument({ state, sourceVersion, usage }) {
   };
 }
 
-async function prepareMediaUsageWrites({
-  firestore,
-  transaction,
-  collection,
-  documentId,
-  states,
-}) {
-  if (
-    !MEDIA_USAGE_COLLECTIONS.has(collection) ||
-    typeof documentId !== "string" ||
-    documentId.length === 0
-  ) {
+async function prepareMediaUsageWrites({ firestore, transaction, collection, documentId, states }) {
+  if (!MEDIA_USAGE_COLLECTIONS.has(collection) || typeof documentId !== "string" || documentId.length === 0) {
     throw new MediaUsageError("The media usage owner is invalid", 500);
   }
   if (!Array.isArray(states) || states.length < 1 || states.length > 2) {
@@ -329,28 +315,24 @@ async function prepareMediaUsageWrites({
       throw new MediaUsageError("The media usage states are invalid", 500);
     }
     prepared[document.state] = {
-      ref: firestore
-        .collection(`${collection}/${documentId}/mediaUsage`)
-        .doc(document.state),
+      ref: firestore.collection(`${collection}/${documentId}/mediaUsage`).doc(document.state),
       document,
-      ...(stateInput.usage.documentAssetIds?.length ? { requirements: {
-        documentAssetIds: stateInput.usage.documentAssetIds,
-        imageAssetIds: stateInput.usage.imageAssetIds,
-      } } : {}),
+      ...(stateInput.usage.documentAssetIds?.length
+        ? {
+            requirements: {
+              documentAssetIds: stateInput.usage.documentAssetIds,
+              imageAssetIds: stateInput.usage.imageAssetIds,
+            },
+          }
+        : {}),
     };
   }
 
   // Working and published commonly contain the same assets. Read each lifecycle
   // triplet once for the union so a maximum-size repair stays below the deliberate
   // 603-read owner budget instead of reading shared assets twice.
-  const assetIds = [
-    ...new Set(
-      Object.values(prepared).flatMap(({ document }) => document.assetIds),
-    ),
-  ].sort();
-  const publishedAssetIds = new Set(
-    prepared.published?.document.assetIds ?? [],
-  );
+  const assetIds = [...new Set(Object.values(prepared).flatMap(({ document }) => document.assetIds))].sort();
+  const publishedAssetIds = new Set(prepared.published?.document.assetIds ?? []);
 
   const snapshots = await Promise.all(
     assetIds.flatMap((assetId) => [
@@ -366,58 +348,37 @@ async function prepareMediaUsageWrites({
     const replacementSnapshot = snapshots[index * 3 + 2];
     const privateRecord = privateSnapshot?.data();
     if (!privateSnapshot?.exists || privateRecord?.lifecycle !== "active") {
-      throw new MediaUsageError(
-        `Media asset ${assetId} is not available. Choose another asset.`,
-        409,
-      );
+      throw new MediaUsageError(`Media asset ${assetId} is not available. Choose another asset.`, 409);
     }
-    if (
-      publishedAssetIds.has(assetId) &&
-      privateRecord.source !== "site_seed" &&
-      privateRecord.source !== "upload"
-    ) {
-      throw new MediaUsageError(
-        `Media asset ${assetId} has an unsupported source and cannot be published.`,
-        409,
-      );
+    if (publishedAssetIds.has(assetId) && privateRecord.source !== "site_seed" && privateRecord.source !== "upload") {
+      throw new MediaUsageError(`Media asset ${assetId} has an unsupported source and cannot be published.`, 409);
     }
-    if (
-      publishedAssetIds.has(assetId) &&
-      privateRecord.source === "upload"
-    ) {
+    if (publishedAssetIds.has(assetId) && privateRecord.source === "upload") {
       uploadedPublishedAssetId ??= assetId;
     }
     if (replacementSnapshot?.exists) {
-      throw new MediaUsageError(
-        `A file replacement is in progress for media asset ${assetId}. Try again.`,
-        409,
-      );
+      throw new MediaUsageError(`A file replacement is in progress for media asset ${assetId}. Try again.`, 409);
     }
-    const requiresPdf = Object.values(prepared).some(state => state.requirements?.documentAssetIds.includes(assetId));
-    const requiresImage = Object.values(prepared).some(state =>
-      (state.requirements?.imageAssetIds ?? state.document.assetIds).includes(assetId));
-    if ((requiresPdf && privateRecord.mimeType !== "application/pdf") ||
-      (requiresImage && (typeof privateRecord.mimeType !== "string" || !privateRecord.mimeType.startsWith("image/")))) {
+    const requiresPdf = Object.values(prepared).some((state) => state.requirements?.documentAssetIds.includes(assetId));
+    const requiresImage = Object.values(prepared).some((state) =>
+      (state.requirements?.imageAssetIds ?? state.document.assetIds).includes(assetId),
+    );
+    if (
+      (requiresPdf && privateRecord.mimeType !== "application/pdf") ||
+      (requiresImage && (typeof privateRecord.mimeType !== "string" || !privateRecord.mimeType.startsWith("image/")))
+    ) {
       throw new MediaUsageError(
         `Media asset ${assetId} must be ${requiresPdf ? "a PDF" : "an image"}. Choose another asset.`,
         409,
       );
     }
-    if (
-      !publicSnapshot?.exists ||
-      !isDeepStrictEqual(publicSnapshot.data(), mediaProjection(privateRecord))
-    ) {
-      throw new MediaUsageError(
-        `Media asset ${assetId} is not ready for use. Try again.`,
-        409,
-      );
+    if (!publicSnapshot?.exists || !isDeepStrictEqual(publicSnapshot.data(), mediaProjection(privateRecord))) {
+      throw new MediaUsageError(`Media asset ${assetId} is not ready for use. Try again.`, 409);
     }
   }
 
   if (uploadedPublishedAssetId !== null) {
-    const deploymentSnapshot = await transaction.get(
-      firestore.collection("system").doc("publicDeployment"),
-    );
+    const deploymentSnapshot = await transaction.get(firestore.collection("system").doc("publicDeployment"));
     try {
       assertMediaPublicationReady(deploymentSnapshot?.data());
     } catch (error) {
@@ -433,15 +394,7 @@ async function prepareMediaUsageWrites({
   return prepared;
 }
 
-async function prepareMediaUsageWrite({
-  firestore,
-  transaction,
-  collection,
-  documentId,
-  state,
-  sourceVersion,
-  usage,
-}) {
+async function prepareMediaUsageWrite({ firestore, transaction, collection, documentId, state, sourceVersion, usage }) {
   const prepared = await prepareMediaUsageWrites({
     firestore,
     transaction,

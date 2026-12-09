@@ -19,15 +19,9 @@ function budgetRefs(firestore, uid, day) {
 }
 function counters(record = {}) {
   const result = {};
-  for (const field of [
-    "reservedSubmissions",
-    "reservedAudioSeconds",
-    "consumedSubmissions",
-    "consumedAudioSeconds",
-  ]) {
+  for (const field of ["reservedSubmissions", "reservedAudioSeconds", "consumedSubmissions", "consumedAudioSeconds"]) {
     result[field] = record[field] ?? 0;
-    if (!Number.isSafeInteger(result[field]) || result[field] < 0)
-      throw fail(503, "Transcript budget is unavailable");
+    if (!Number.isSafeInteger(result[field]) || result[field] < 0) throw fail(503, "Transcript budget is unavailable");
   }
   return result;
 }
@@ -35,18 +29,8 @@ function budgetView(record, limits) {
   const value = counters(record);
   return {
     ...value,
-    remainingSubmissions: Math.max(
-      0,
-      limits.submissions -
-        value.reservedSubmissions -
-        value.consumedSubmissions,
-    ),
-    remainingAudioSeconds: Math.max(
-      0,
-      limits.audioSeconds -
-        value.reservedAudioSeconds -
-        value.consumedAudioSeconds,
-    ),
+    remainingSubmissions: Math.max(0, limits.submissions - value.reservedSubmissions - value.consumedSubmissions),
+    remainingAudioSeconds: Math.max(0, limits.audioSeconds - value.reservedAudioSeconds - value.consumedAudioSeconds),
   };
 }
 
@@ -60,7 +44,10 @@ async function admitAmazon({ tx, firestore, job, now }) {
   const day = new Date(now).toISOString().slice(0, 10);
   const refs = budgetRefs(firestore, job.requestedBy, day);
   const [billing, personal, global, slot] = await Promise.all([
-    tx.get(firestore.doc("system/billing")), tx.get(refs.requester), tx.get(refs.global), tx.get(refs.slot),
+    tx.get(firestore.doc("system/billing")),
+    tx.get(refs.requester),
+    tx.get(refs.global),
+    tx.get(refs.slot),
   ]);
   if (billing.data()?.disabled === true) return { blocked: "billing_unavailable" };
   const heldId = slot.data()?.jobId;
@@ -68,15 +55,21 @@ async function admitAmazon({ tx, firestore, job, now }) {
   if (heldId && (!held.exists || held.data().active === true)) return null;
   const seconds = Math.ceil(job.durationSeconds);
   if (!Number.isSafeInteger(seconds) || seconds <= 0) return null;
-  const records = [[refs.requester, personal.data(), LIMITS.requester], [refs.global, global.data(), LIMITS.global]];
+  const records = [
+    [refs.requester, personal.data(), LIMITS.requester],
+    [refs.global, global.data(), LIMITS.global],
+  ];
   for (const [, record, limits] of records) {
     const view = budgetView(record, limits);
     if (view.remainingSubmissions < 1 || view.remainingAudioSeconds < seconds) return null;
   }
   for (const [ref, record] of records) {
     const value = counters(record);
-    tx.set(ref, { ...value, consumedSubmissions: value.consumedSubmissions + 1,
-      consumedAudioSeconds: value.consumedAudioSeconds + seconds });
+    tx.set(ref, {
+      ...value,
+      consumedSubmissions: value.consumedSubmissions + 1,
+      consumedAudioSeconds: value.consumedAudioSeconds + seconds,
+    });
   }
   tx.set(refs.slot, { jobId: job.id });
   return { day, audioSeconds: seconds };

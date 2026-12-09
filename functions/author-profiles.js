@@ -38,8 +38,7 @@ const { AuthorProfileError } = store;
 const ADMIN_CAPABILITY = store.ADMIN_PROFILE_CAPABILITY;
 
 function getClientIp(req) {
-  return ( req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null
-  );
+  return req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function nowIso() {
@@ -99,9 +98,7 @@ function selfProfileView(profile, staffStatus) {
     version: profile.version,
     updatedAt: profile.updatedAt,
     staffStatus,
-    publicPath: contract.isValidAuthorSlug(profile.slug)
-      ? contract.authorPublicPath(profile.slug)
-      : null,
+    publicPath: contract.isValidAuthorSlug(profile.slug) ? contract.authorPublicPath(profile.slug) : null,
   };
 }
 
@@ -112,9 +109,12 @@ function selfProfileView(profile, staffStatus) {
  * capability-gated place to see it.
  */
 function adminProfileView(profile) {
-  return { ...selfProfileView(profile, null), uid: profile.uid ?? null,
+  return {
+    ...selfProfileView(profile, null),
+    uid: profile.uid ?? null,
     lifecycle: profile.lifecycle === "archived" ? "archived" : "active",
-    archivedAt: profile.archivedAt ?? null, };
+    archivedAt: profile.archivedAt ?? null,
+  };
 }
 
 function respond(res, status, body) {
@@ -133,9 +133,7 @@ function sendError(res, error, log, endpoint) {
   respond(res, status, {
     apiVersion: AUTHOR_PROFILE_API_VERSION,
     error: status < 500 ? error.message : "Author profile request failed",
-    ...(status < 500 && typeof error?.code === "string"
-      ? { code: error.code }
-      : {}),
+    ...(status < 500 && typeof error?.code === "string" ? { code: error.code } : {}),
     ...(Array.isArray(error?.errors) ? { errors: error.errors } : {}),
   });
 }
@@ -153,9 +151,7 @@ function requirePost(req, res) {
 
 function requireAdminCapability(caller) {
   if (!can(caller.principal, ADMIN_CAPABILITY)) {
-    throw new ForbiddenError(
-      "Managing another author profile requires admin access",
-    );
+    throw new ForbiddenError("Managing another author profile requires admin access");
   }
 }
 
@@ -181,18 +177,10 @@ function requireAdminCapability(caller) {
 async function requireActiveAccount(firestore, uid) {
   const snapshot = await firestore.collection("users").doc(uid).get();
   if (!snapshot.exists) {
-    throw new AuthorProfileError(
-      403,
-      "Account approval required",
-      "approval_required",
-    );
+    throw new AuthorProfileError(403, "Account approval required", "approval_required");
   }
   if (store.staffStatusFromUserDoc(snapshot.data()) !== "active") {
-    throw new AuthorProfileError(
-      403,
-      "This CMS account is deactivated",
-      "account_inactive",
-    );
+    throw new AuthorProfileError(403, "This CMS account is deactivated", "account_inactive");
   }
 }
 
@@ -214,21 +202,13 @@ async function resolveSelf(firestore, caller, req) {
 // -- self endpoints ----------------------------------------------------------
 
 function createGetAuthorProfileHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
     try {
       const caller = await requirePrincipalFn(req);
-      const { profile, staffStatus, created } = await resolveSelf(
-        firestore,
-        caller,
-        req,
-      );
+      const { profile, staffStatus, created } = await resolveSelf(firestore, caller, req);
       respond(res, 200, {
         apiVersion: AUTHOR_PROFILE_API_VERSION,
         success: true,
@@ -242,21 +222,13 @@ function createGetAuthorProfileHandler(deps = {}) {
 }
 
 function createUpdateAuthorProfileHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
     try {
       const caller = await requirePrincipalFn(req);
-      const { profile, staffStatus } = await resolveSelf(
-        firestore,
-        caller,
-        req,
-      );
+      const { profile, staffStatus } = await resolveSelf(firestore, caller, req);
       const body = req.body ?? {};
       const { profile: updated } = await store.updateWorkingProfile({
         firestore,
@@ -300,11 +272,7 @@ function createUpdateAuthorProfileHandler(deps = {}) {
  * validation in the publication transaction rather than trusting the form.
  */
 function createSetAuthorProfileVisibilityHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
@@ -312,16 +280,9 @@ function createSetAuthorProfileVisibilityHandler(deps = {}) {
       const caller = await requirePrincipalFn(req);
       const visibility = req.body?.visibility;
       if (visibility !== "published" && visibility !== "private") {
-        throw new AuthorProfileError(
-          400,
-          'visibility must be "published" or "private"',
-        );
+        throw new AuthorProfileError(400, 'visibility must be "published" or "private"');
       }
-      const { profile, staffStatus } = await resolveSelf(
-        firestore,
-        caller,
-        req,
-      );
+      const { profile, staffStatus } = await resolveSelf(firestore, caller, req);
       const common = {
         firestore,
         authorId: profile.authorId,
@@ -365,11 +326,7 @@ function createSetAuthorProfileVisibilityHandler(deps = {}) {
  * one looks finished and ships.
  */
 function createListBylineAuthorsHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
@@ -394,18 +351,13 @@ function createListBylineAuthorsHandler(deps = {}) {
         authors,
         nextCursor,
         selfAuthorId:
-          self &&
-          self.staff.status === "active" &&
-          self.profile.lifecycle !== "archived"
-            ? self.staff.authorId
-            : null,
+          self && self.staff.status === "active" && self.profile.lifecycle !== "archived" ? self.staff.authorId : null,
       });
     } catch (error) {
       sendError(res, error, log, "cmsListBylineAuthors");
     }
   };
 }
-
 
 /**
  * Published Post summaries for the author-page pin/hide picker (#1097).
@@ -417,11 +369,7 @@ function createListBylineAuthorsHandler(deps = {}) {
  * author for the administrator profile editor.
  */
 function createListAuthorPagePostsHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
@@ -435,22 +383,14 @@ function createListAuthorPagePostsHandler(deps = {}) {
         firestore,
         uid: caller.uid,
       });
-      const selfAuthorId =
-        self && self.staff.status === "active" ? self.staff.authorId : null;
-      const authorId =
-        requestedAuthorId === undefined ? selfAuthorId : requestedAuthorId;
+      const selfAuthorId = self && self.staff.status === "active" ? self.staff.authorId : null;
+      const authorId = requestedAuthorId === undefined ? selfAuthorId : requestedAuthorId;
 
       if (!contract.isAuthorId(authorId)) {
-        throw new AuthorProfileError(
-          400,
-          "A valid authorId is required",
-          "invalid_author_id",
-        );
+        throw new AuthorProfileError(400, "A valid authorId is required", "invalid_author_id");
       }
       if (!mayManageAuthors && authorId !== selfAuthorId) {
-        throw new ForbiddenError(
-          "Authors may curate only their own public author page",
-        );
+        throw new ForbiddenError("Authors may curate only their own public author page");
       }
 
       const { posts, nextCursor } = await pagePosts.listAuthorPagePosts({
@@ -474,11 +414,7 @@ function createListAuthorPagePostsHandler(deps = {}) {
 // -- admin endpoints ---------------------------------------------------------
 
 function createListAuthorProfilesHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
@@ -520,11 +456,7 @@ function createListAuthorProfilesHandler(deps = {}) {
  * they had.
  */
 function createAdminUpdateAuthorProfileHandler(deps = {}) {
-  const {
-    firestore = db,
-    requirePrincipalFn = requirePrincipal,
-    log = logger,
-  } = deps;
+  const { firestore = db, requirePrincipalFn = requirePrincipal, log = logger } = deps;
 
   return async (req, res) => {
     if (!requirePost(req, res)) return;
@@ -616,9 +548,7 @@ function createAdminUpdateAuthorProfileHandler(deps = {}) {
       respond(res, 200, {
         apiVersion: AUTHOR_PROFILE_API_VERSION,
         success: true,
-        ...(result.profile
-          ? { profile: adminProfileView(result.profile) }
-          : { deletedAuthorId: result.authorId }),
+        ...(result.profile ? { profile: adminProfileView(result.profile) } : { deletedAuthorId: result.authorId }),
       });
     } catch (error) {
       sendError(res, error, log, "cmsAdminUpdateAuthorProfile");
@@ -626,34 +556,16 @@ function createAdminUpdateAuthorProfileHandler(deps = {}) {
   };
 }
 
-const cmsGetAuthorProfile = cmsOnRequest(
-  { cors: true },
-  createGetAuthorProfileHandler(),
-);
-const cmsUpdateAuthorProfile = cmsOnRequest(
-  { cors: true },
-  createUpdateAuthorProfileHandler(),
-);
-const cmsSetAuthorProfileVisibility = cmsOnRequest(
-  { cors: true },
-  createSetAuthorProfileVisibilityHandler(),
-);
+const cmsGetAuthorProfile = cmsOnRequest({ cors: true }, createGetAuthorProfileHandler());
+const cmsUpdateAuthorProfile = cmsOnRequest({ cors: true }, createUpdateAuthorProfileHandler());
+const cmsSetAuthorProfileVisibility = cmsOnRequest({ cors: true }, createSetAuthorProfileVisibilityHandler());
 const cmsListBylineAuthors = cmsOnRequest(
   { cors: true, minInstances: 0, cpu: 1, concurrency: 80 },
   createListBylineAuthorsHandler(),
 );
-const cmsListAuthorPagePosts = cmsOnRequest(
-  { cors: true },
-  createListAuthorPagePostsHandler(),
-);
-const cmsListAuthorProfiles = cmsOnRequest(
-  { cors: true },
-  createListAuthorProfilesHandler(),
-);
-const cmsAdminUpdateAuthorProfile = cmsOnRequest(
-  { cors: true },
-  createAdminUpdateAuthorProfileHandler(),
-);
+const cmsListAuthorPagePosts = cmsOnRequest({ cors: true }, createListAuthorPagePostsHandler());
+const cmsListAuthorProfiles = cmsOnRequest({ cors: true }, createListAuthorProfilesHandler());
+const cmsAdminUpdateAuthorProfile = cmsOnRequest({ cors: true }, createAdminUpdateAuthorProfileHandler());
 
 module.exports = {
   ADMIN_CAPABILITY,

@@ -4,10 +4,7 @@
 // enter any static public build. New snapshots are fenced by media-usage writes.
 // This bounded dispatch preflight also covers snapshots stored before that fence.
 
-const {
-  collectPublishedMediaUsage,
-  MediaUsageError,
-} = require("./media-usage");
+const { collectPublishedMediaUsage, MediaUsageError } = require("./media-usage");
 const { isDeepStrictEqual } = require("node:util");
 const { mediaProjection } = require("./media-contract");
 const { PAGE_EDITOR_TEMPLATES, editorTemplateForPage } = require("./public-page-contract");
@@ -51,17 +48,10 @@ function assertPublishedAssetProjection({
     );
   }
   const projection = mediaProjection(record);
-  if (
-    !publicSnapshot?.exists ||
-    !isDeepStrictEqual(publicSnapshot.data(), projection)
-  ) {
-    throw new PublishedMediaSafetyError(
-      `Media asset ${assetId} public projection is not ready for public content.`,
-    );
+  if (!publicSnapshot?.exists || !isDeepStrictEqual(publicSnapshot.data(), projection)) {
+    throw new PublishedMediaSafetyError(`Media asset ${assetId} public projection is not ready for public content.`);
   }
-  const thumbnails = record.animated === false
-    ? require("./cms-image-variants").cmsImageThumbnails(record)
-    : [];
+  const thumbnails = record.animated === false ? require("./cms-image-variants").cmsImageThumbnails(record) : [];
   return { ...projection, ...(thumbnails.length ? { thumbnails } : {}) };
 }
 
@@ -80,8 +70,7 @@ function isLegacyBlockOnlySnapshot(document) {
 function hasPotentialPublicSnapshot(document) {
   if (!plainObject(document)) return false;
   const visible =
-    document.publiclyVisible === true ||
-    (document.publiclyVisible === undefined && document.status === "published");
+    document.publiclyVisible === true || (document.publiclyVisible === undefined && document.status === "published");
   if (!visible || document.deleted || isLegacyBlockOnlySnapshot(document)) {
     return false;
   }
@@ -99,11 +88,7 @@ function hasPotentialPublicSnapshot(document) {
 async function getAllBounded(firestore, refs) {
   const snapshots = [];
   for (let index = 0; index < refs.length; index += MAX_GET_ALL_REFS) {
-    snapshots.push(
-      ...(await firestore.getAll(
-        ...refs.slice(index, index + MAX_GET_ALL_REFS),
-      )),
-    );
+    snapshots.push(...(await firestore.getAll(...refs.slice(index, index + MAX_GET_ALL_REFS))));
   }
   return snapshots;
 }
@@ -114,9 +99,7 @@ function addOwnerMedia(assetOwners, { collection, snapshot, owner }, requirement
     usage = collectPublishedMediaUsage({ collection, snapshot });
   } catch (error) {
     if (error instanceof MediaUsageError) {
-      throw new PublishedMediaSafetyError(
-        `Public media owner ${owner} has invalid media references: ${error.message}`,
-      );
+      throw new PublishedMediaSafetyError(`Public media owner ${owner} has invalid media references: ${error.message}`);
     }
     throw error;
   }
@@ -130,11 +113,7 @@ function addOwnerMedia(assetOwners, { collection, snapshot, owner }, requirement
   }
 }
 
-function collectPublishedArtifactMediaOwners({
-  pageSnapshots,
-  postSnapshots,
-  authorSnapshots,
-}) {
+function collectPublishedArtifactMediaOwners({ pageSnapshots, postSnapshots, authorSnapshots }) {
   const assetOwners = new Map();
   const requirements = new Map();
   let candidatePageCount = 0;
@@ -144,36 +123,45 @@ function collectPublishedArtifactMediaOwners({
     const document = snapshot.data();
     if (!hasPotentialPublicSnapshot(document)) continue;
     candidatePageCount += 1;
-    addOwnerMedia(assetOwners, {
-      collection: "cmsPages",
-      snapshot: document.published,
-      owner: `published page ${snapshot.id}`,
-    }, requirements);
+    addOwnerMedia(
+      assetOwners,
+      {
+        collection: "cmsPages",
+        snapshot: document.published,
+        owner: `published page ${snapshot.id}`,
+      },
+      requirements,
+    );
   }
 
   for (const snapshot of postSnapshots) {
     if (!snapshot.exists) continue;
     const document = snapshot.data();
-    if (
-      !hasPotentialPublicSnapshot(document) ||
-      !recordKindHasPublicRoute(document.published?.metadata?.type)
-    ) {
+    if (!hasPotentialPublicSnapshot(document) || !recordKindHasPublicRoute(document.published?.metadata?.type)) {
       continue;
     }
-    addOwnerMedia(assetOwners, {
-      collection: "cmsPosts",
-      snapshot: document.published,
-      owner: `published post ${snapshot.id}`,
-    }, requirements);
+    addOwnerMedia(
+      assetOwners,
+      {
+        collection: "cmsPosts",
+        snapshot: document.published,
+        owner: `published post ${snapshot.id}`,
+      },
+      requirements,
+    );
   }
 
   for (const snapshot of authorSnapshots) {
     if (!snapshot.exists) continue;
-    addOwnerMedia(assetOwners, {
-      collection: "cmsAuthorProfilesPublic",
-      snapshot: snapshot.data(),
-      owner: `public author ${snapshot.id}`,
-    }, requirements);
+    addOwnerMedia(
+      assetOwners,
+      {
+        collection: "cmsAuthorProfilesPublic",
+        snapshot: snapshot.data(),
+        owner: `public author ${snapshot.id}`,
+      },
+      requirements,
+    );
   }
 
   return { assetOwners, candidatePageCount, requirements };
@@ -181,37 +169,35 @@ function collectPublishedArtifactMediaOwners({
 
 async function readPublishedMediaAssets({ firestore, transaction = null }) {
   if (!firestore || typeof firestore.getAll !== "function") {
-    throw new PublishedMediaSafetyError(
-      "Published media safety cannot read the content store.",
-    );
+    throw new PublishedMediaSafetyError("Published media safety cannot read the content store.");
   }
   const [pageSnapshot, postSnapshot, authorSnapshot] = await Promise.all([
     transaction ? transaction.get(firestore.collection("cmsPages")) : firestore.collection("cmsPages").get(),
     transaction ? transaction.get(firestore.collection("cmsPosts")) : firestore.collection("cmsPosts").get(),
-    transaction ? transaction.get(firestore.collection("cmsAuthorProfilesPublic")) : firestore.collection("cmsAuthorProfilesPublic").get(),
+    transaction
+      ? transaction.get(firestore.collection("cmsAuthorProfilesPublic"))
+      : firestore.collection("cmsAuthorProfilesPublic").get(),
   ]);
-  const { assetOwners, candidatePageCount, requirements } =
-    collectPublishedArtifactMediaOwners({
-      pageSnapshots: pageSnapshot.docs,
-      postSnapshots: postSnapshot.docs,
-      authorSnapshots: authorSnapshot.docs,
-    });
+  const { assetOwners, candidatePageCount, requirements } = collectPublishedArtifactMediaOwners({
+    pageSnapshots: pageSnapshot.docs,
+    postSnapshots: postSnapshot.docs,
+    authorSnapshots: authorSnapshot.docs,
+  });
 
   const assetIds = [...assetOwners.keys()].sort();
   const assetRefs = assetIds.flatMap((assetId) => [
     firestore.collection("media_assets").doc(assetId),
     firestore.collection("media_assets_public").doc(assetId),
   ]);
-  const assetSnapshots = await getAllBounded(
-    transaction ?? firestore,
-    assetRefs,
-  );
+  const assetSnapshots = await getAllBounded(transaction ?? firestore, assetRefs);
   return { assetIds, assetOwners, assetSnapshots, candidatePageCount, requirements };
 }
 
 async function assertPublishedMediaSafe({ firestore, transaction = null }) {
-  const { assetIds, assetOwners, assetSnapshots, candidatePageCount, requirements } =
-    await readPublishedMediaAssets({ firestore, transaction });
+  const { assetIds, assetOwners, assetSnapshots, candidatePageCount, requirements } = await readPublishedMediaAssets({
+    firestore,
+    transaction,
+  });
   const uploadedMediaAssetId = assetIds.find(
     (_assetId, index) => assetSnapshots[index * 2]?.data()?.source === "upload",
   );

@@ -75,7 +75,11 @@ const PUBLIC_PAGE_DEFINITIONS = Object.freeze({
   privacy: Object.freeze({ path: "/privacy/", family: "article" }),
   "public-file": Object.freeze({ path: "/public-file/", family: "article" }),
   eeo: Object.freeze({ path: "/eeo/", family: "article" }),
-  "public-meetings": Object.freeze({ path: "/meeting-notices/", family: "article", aliases: Object.freeze(["/public-meetings/"]) }),
+  "public-meetings": Object.freeze({
+    path: "/meeting-notices/",
+    family: "article",
+    aliases: Object.freeze(["/public-meetings/"]),
+  }),
 });
 
 function isCustomPageId(pageId) {
@@ -85,19 +89,20 @@ function isCustomPageId(pageId) {
 function editorTemplateForPage(pageId) {
   return Object.prototype.hasOwnProperty.call(PAGE_EDITOR_TEMPLATES, pageId)
     ? PAGE_EDITOR_TEMPLATES[pageId]
-    : isCustomPageId(pageId) ? "genericPage" : null;
+    : isCustomPageId(pageId)
+      ? "genericPage"
+      : null;
 }
 
 function contentSectionForPage(pageId) {
-  return Object.prototype.hasOwnProperty.call(PAGE_SECTIONS, pageId)
-    ? PAGE_SECTIONS[pageId]
-    : null;
+  return Object.prototype.hasOwnProperty.call(PAGE_SECTIONS, pageId) ? PAGE_SECTIONS[pageId] : null;
 }
 
 function publicPageDefinition(pageId) {
   if (!Object.prototype.hasOwnProperty.call(PUBLIC_PAGE_DEFINITIONS, pageId)) {
-    return isCustomPageId(pageId) ? { id: pageId, template: "genericPage",
-      section: null, path: `/${pageId}/`, family: "article" } : null;
+    return isCustomPageId(pageId)
+      ? { id: pageId, template: "genericPage", section: null, path: `/${pageId}/`, family: "article" }
+      : null;
   }
   return {
     id: pageId,
@@ -108,33 +113,115 @@ function publicPageDefinition(pageId) {
 }
 
 const RESERVED_PAGE_SLUGS = new Set([
-  "index", "posts", "authors", "shows", "coverage", "search", "wiki", "admin", "data-hub",
-  "architecture", "design-system", "admin-docs", "api", "assets", "sitemap",
-  "robots", "favicon", "404", "new", "edit", "preview", "prototype", "feed", "feeds", "rss",
+  "index",
+  "posts",
+  "authors",
+  "shows",
+  "coverage",
+  "search",
+  "wiki",
+  "admin",
+  "data-hub",
+  "architecture",
+  "design-system",
+  "admin-docs",
+  "api",
+  "assets",
+  "sitemap",
+  "robots",
+  "favicon",
+  "404",
+  "new",
+  "edit",
+  "preview",
+  "prototype",
+  "feed",
+  "feeds",
+  "rss",
   // The legacy edge map intercepts these roots before the public renderer.
   // site/tests/public-pages.test.ts checks this list against the edge classifier.
-  "about-teaching-channel-presents", "addiction", "all-programs", "anywhere", "app-support",
-  "author", "blog", "blog-post", "broadway-and-beyond", "careers", "classroom-close-up-nj",
-  "closed-meetings", "collection", "connect-with-njtv-for-new-jersey-news", "docs",
-  "due-process", "eguide", "email-preferences", "events", "funder-spots", "help",
-  "how-to-watch", "midtown-men-pledge-special", "neal-shapiro-statement-to-the-community",
-  "nj-pbs-is-at-risk", "nj-spotlight-and-njtv-news-join-forces", "njnews", "njtv-benefit",
-  "njtv-pressroom", "njvid", "on-the-record", "other", "ournj", "ournj-signup", "overview",
-  "pbsoauth", "perspectives", "private-preview", "program-content", "programs",
-  "rescuing-the-river", "resources", "search-results", "serving-new-jersey-into-the-future",
-  "share-your-story", "shore-week", "statement-from-the-wnet-group",
-  "survey-of-media-consumption-habits", "teaching-channel-season-three",
-  "teaching-channel-season-two", "uncategorized", "whats-up-at-njtv", "why-sponsor", "x270",
-  "x271", "x272", "x273", "x274", "x275", "x276", "x277", "x279", "x78",
+  "about-teaching-channel-presents",
+  "addiction",
+  "all-programs",
+  "anywhere",
+  "app-support",
+  "author",
+  "blog",
+  "blog-post",
+  "broadway-and-beyond",
+  "careers",
+  "classroom-close-up-nj",
+  "closed-meetings",
+  "collection",
+  "connect-with-njtv-for-new-jersey-news",
+  "docs",
+  "due-process",
+  "eguide",
+  "email-preferences",
+  "events",
+  "funder-spots",
+  "help",
+  "how-to-watch",
+  "midtown-men-pledge-special",
+  "neal-shapiro-statement-to-the-community",
+  "nj-pbs-is-at-risk",
+  "nj-spotlight-and-njtv-news-join-forces",
+  "njnews",
+  "njtv-benefit",
+  "njtv-pressroom",
+  "njvid",
+  "on-the-record",
+  "other",
+  "ournj",
+  "ournj-signup",
+  "overview",
+  "pbsoauth",
+  "perspectives",
+  "private-preview",
+  "program-content",
+  "programs",
+  "rescuing-the-river",
+  "resources",
+  "search-results",
+  "serving-new-jersey-into-the-future",
+  "share-your-story",
+  "shore-week",
+  "statement-from-the-wnet-group",
+  "survey-of-media-consumption-habits",
+  "teaching-channel-season-three",
+  "teaching-channel-season-two",
+  "uncategorized",
+  "whats-up-at-njtv",
+  "why-sponsor",
+  "x270",
+  "x271",
+  "x272",
+  "x273",
+  "x274",
+  "x275",
+  "x276",
+  "x277",
+  "x279",
+  "x78",
   "your-election-2024",
 ]);
 
 function isAvailablePageSlug(pageId, slug) {
   if (pageId === "data-hub") return slug === "data-hub";
-  if (pageId === "home" || typeof slug !== "string" || slug.length > 80 ||
-      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || RESERVED_PAGE_SLUGS.has(slug)) return false;
-  const owner = slug === "donate" ? "give" : slug === "public-meetings" ? "public-meetings" : Object.entries(PUBLIC_PAGE_DEFINITIONS)
-    .find(([, page]) => page.path === `/${slug}/`)?.[0];
+  if (
+    pageId === "home" ||
+    typeof slug !== "string" ||
+    slug.length > 80 ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||
+    RESERVED_PAGE_SLUGS.has(slug)
+  )
+    return false;
+  const owner =
+    slug === "donate"
+      ? "give"
+      : slug === "public-meetings"
+        ? "public-meetings"
+        : Object.entries(PUBLIC_PAGE_DEFINITIONS).find(([, page]) => page.path === `/${slug}/`)?.[0];
   return owner === undefined || owner === pageId;
 }
 

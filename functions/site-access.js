@@ -8,17 +8,29 @@ const { isApprovedPreviewStaff } = require("./lib/preview-access");
 const { previewExpiryMillis, validPreviewTarget } = require("./lib/preview-target");
 
 async function previewAllowed(firestore, target, now) {
-  if (!target || target.schemaVersion !== 1 || typeof target.queueId !== "string" ||
-      !/^[A-Za-z0-9]{20}$/.test(target.queueId) ||
-      typeof target.persistent !== "boolean") return false;
-  const [queue] = await firestore.getAll(firestore.collection("cmsPreviewQueue").doc(target.queueId),
-    { fieldMask: ["collection", "pageId", "status", "persistent", "expiresAt", "completedAt"] });
+  if (
+    !target ||
+    target.schemaVersion !== 1 ||
+    typeof target.queueId !== "string" ||
+    !/^[A-Za-z0-9]{20}$/.test(target.queueId) ||
+    typeof target.persistent !== "boolean"
+  )
+    return false;
+  const [queue] = await firestore.getAll(firestore.collection("cmsPreviewQueue").doc(target.queueId), {
+    fieldMask: ["collection", "pageId", "status", "persistent", "expiresAt", "completedAt"],
+  });
   const job = queue.exists ? queue.data() : null;
   const collection = job?.collection ?? "cmsPages";
-  if (!job || job.status !== "ready" || (job.persistent === true) !== target.persistent ||
-      !validPreviewTarget(collection, job.pageId)) return false;
-  const [record] = await firestore.getAll(firestore.collection(collection).doc(job.pageId),
-    { fieldMask: ["status", "deleted"] });
+  if (
+    !job ||
+    job.status !== "ready" ||
+    (job.persistent === true) !== target.persistent ||
+    !validPreviewTarget(collection, job.pageId)
+  )
+    return false;
+  const [record] = await firestore.getAll(firestore.collection(collection).doc(job.pageId), {
+    fieldMask: ["status", "deleted"],
+  });
   const stored = record.exists ? record.data() : null;
   if (!stored || stored.deleted || stored.status === "archived") return false;
   const expiry = previewExpiryMillis(job);
@@ -38,7 +50,7 @@ function createSiteAccessHandler({ verify = verifyAuthToken, firestore = db, now
       const principal = await principalFromStoredUserDoc(firestore, user.uid, profile);
       const allowed = isApprovedPreviewStaff(user, profile, principal);
       if (Object.hasOwn(req.body ?? {}, "preview")) {
-        if (!allowed || !await previewAllowed(firestore, req.body.preview, now())) {
+        if (!allowed || !(await previewAllowed(firestore, req.body.preview, now()))) {
           return res.status(404).end();
         }
         res.set("x-njpbs-preview-access", "1");

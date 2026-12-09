@@ -12,8 +12,14 @@ const { HOME_PAGE_OWNER_PATH } = require("./no-build-home-ownership");
 // that can change without it: deployment pointer, runtime admission (the pause),
 // both serving capabilities, and the Home owner's provider refresh state.
 // A change to any of them makes the next request rebuild its decision.
-const VALIDATOR_PATHS = Object.freeze([PUBLIC_CONTEXT_PATH, "system/publicDeployment", ADMISSION_PATH,
-  PAGE_CAPABILITY_PATH, POST_CAPABILITY_PATH, HOME_PAGE_OWNER_PATH]);
+const VALIDATOR_PATHS = Object.freeze([
+  PUBLIC_CONTEXT_PATH,
+  "system/publicDeployment",
+  ADMISSION_PATH,
+  PAGE_CAPABILITY_PATH,
+  POST_CAPABILITY_PATH,
+  HOME_PAGE_OWNER_PATH,
+]);
 // Bounds dependencies outside these documents, such as the clock.
 const DEFAULT_TTL_MS = 60_000;
 const POST_CATALOG_TTL_MS = 5 * DEFAULT_TTL_MS;
@@ -32,22 +38,29 @@ function documentVersion(snapshot) {
  * record, so switchKey names both. Without it every catalog read in a switch
  * reads each Post owner again, and the Worker's 3 s limit ends that read. */
 async function readPublicDecisionValidator(firestore) {
-  const snapshots = await firestore.getAll(...VALIDATOR_PATHS.map(path => firestore.doc(path)));
+  const snapshots = await firestore.getAll(...VALIDATOR_PATHS.map((path) => firestore.doc(path)));
   const pointer = snapshots[1]?.data();
   const key = snapshots.map(documentVersion).join("|");
   if (pointer?.state === "idle") return { key, cacheable: true };
-  if (!["deploying", "reconciling"].includes(pointer?.state) || typeof pointer.candidateBuildBatchId !== "string") return { key, cacheable: false };
-  const candidate = await firestore.doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`).get();
+  if (!["deploying", "reconciling"].includes(pointer?.state) || typeof pointer.candidateBuildBatchId !== "string")
+    return { key, cacheable: false };
+  const candidate = await firestore
+    .doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`)
+    .get();
   return { key, cacheable: false, switchKey: `${key}|${documentVersion(candidate)}` };
 }
 
 /** In-instance reply cache. An entry serves only while every validator
  * document is unchanged and its age is under the TTL. Stores gzip bytes. */
-function createPublicDecisionCache({ ttlMs = DEFAULT_TTL_MS, maxEntries = DEFAULT_MAX_ENTRIES,
-  maxBytes = DEFAULT_MAX_BYTES, clock = Date.now } = {}) {
+function createPublicDecisionCache({
+  ttlMs = DEFAULT_TTL_MS,
+  maxEntries = DEFAULT_MAX_ENTRIES,
+  maxBytes = DEFAULT_MAX_BYTES,
+  clock = Date.now,
+} = {}) {
   const entries = new Map();
   let bytes = 0;
-  const remove = key => {
+  const remove = (key) => {
     const entry = entries.get(key);
     if (!entry) return;
     entries.delete(key);
@@ -75,17 +88,23 @@ function createPublicDecisionCache({ ttlMs = DEFAULT_TTL_MS, maxEntries = DEFAUL
       while (entries.size > maxEntries || bytes > maxBytes) remove(entries.keys().next().value);
       return entries.get(requestKey);
     },
-    get size() { return entries.size; },
+    get size() {
+      return entries.size;
+    },
   };
 }
 
 function acceptsGzip(req) {
   const header = req?.headers?.["accept-encoding"];
   if (typeof header !== "string") return false;
-  return header.split(",").some(part => {
-    const [coding, ...params] = part.trim().toLowerCase().split(";").map(value => value.trim());
+  return header.split(",").some((part) => {
+    const [coding, ...params] = part
+      .trim()
+      .toLowerCase()
+      .split(";")
+      .map((value) => value.trim());
     if (coding !== "gzip") return false;
-    const q = params.find(param => param.startsWith("q="));
+    const q = params.find((param) => param.startsWith("q="));
     return !q || Number(q.slice(2)) > 0;
   });
 }
@@ -101,5 +120,11 @@ function sendJson(req, res, body, gzip) {
   return res.status(200).send(body ?? gunzipSync(gzip).toString("utf8"));
 }
 
-module.exports = { VALIDATOR_PATHS, DEFAULT_TTL_MS, readPublicDecisionValidator, createPublicDecisionCache,
-  acceptsGzip, sendJson };
+module.exports = {
+  VALIDATOR_PATHS,
+  DEFAULT_TTL_MS,
+  readPublicDecisionValidator,
+  createPublicDecisionCache,
+  acceptsGzip,
+  sendJson,
+};

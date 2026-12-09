@@ -14,8 +14,12 @@ function parseNewAttempt(value, attemptKey) {
   if (value !== undefined && (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value))) {
     throw new SourceMediaValidationError("Previous transcript is invalid");
   }
-  if (attemptKey !== undefined && (!value || typeof attemptKey !== "string" ||
-      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(attemptKey))) {
+  if (
+    attemptKey !== undefined &&
+    (!value ||
+      typeof attemptKey !== "string" ||
+      !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(attemptKey))
+  ) {
     throw new SourceMediaValidationError("Transcript attempt key is invalid");
   }
   return value === undefined ? {} : { newAttemptOf: value, ...(attemptKey ? { attemptKey } : {}) };
@@ -24,7 +28,12 @@ function parseNewAttempt(value, attemptKey) {
 async function transcriptAttempt(tx, firestore, asset, source, newAttemptOf, attemptKey) {
   if (!newAttemptOf) return {};
   const previous = (await tx.get(firestore.collection("mediaSourceTranscriptJobs").doc(newAttemptOf))).data();
-  if (!previous || previous.id !== newAttemptOf || previous.assetId !== asset.id || !sourceMatches(asset, previous, source)) {
+  if (
+    !previous ||
+    previous.id !== newAttemptOf ||
+    previous.assetId !== asset.id ||
+    !sourceMatches(asset, previous, source)
+  ) {
     throw new SourceMediaValidationError("Previous transcript is not available for this video", 409);
   }
   if (previous.active !== false || !TERMINAL_PHASES.has(previous.phase)) {
@@ -38,8 +47,21 @@ async function transcriptAttempt(tx, firestore, asset, source, newAttemptOf, att
 }
 
 async function readAttemptSlot(tx, firestore, asset, source, request) {
-  const id = createHash("sha256").update(JSON.stringify(["transcript-attempt-slot-v1", source.id, source.bucket,
-    asset.id, asset.objectKey, asset.objectVersionId, asset.sizeBytes, request.languageCode, request.maxSpeakers])).digest("hex");
+  const id = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "transcript-attempt-slot-v1",
+        source.id,
+        source.bucket,
+        asset.id,
+        asset.objectKey,
+        asset.objectVersionId,
+        asset.sizeBytes,
+        request.languageCode,
+        request.maxSpeakers,
+      ]),
+    )
+    .digest("hex");
   const ref = firestore.collection("mediaSourceTranscriptAttempts").doc(id);
   const activeId = (await tx.get(ref)).data()?.activeId;
   const job = activeId ? (await tx.get(firestore.collection("mediaSourceTranscriptJobs").doc(activeId))).data() : null;
@@ -48,10 +70,21 @@ async function readAttemptSlot(tx, firestore, asset, source, request) {
   }
   if (job?.active) return { ref, job };
   // Adopt in-flight work admitted before attempt slots existed, without resetting it.
-  const page = await tx.get(firestore.collection("mediaSourceTranscriptJobs")
-    .where("assetId", "==", asset.id).where("active", "==", true).limit(20));
-  const existing = page.docs.map(row => row.data()).find(value => value.languageCode === request.languageCode &&
-    value.maxSpeakers === request.maxSpeakers && sourceMatches(asset, value, source));
+  const page = await tx.get(
+    firestore
+      .collection("mediaSourceTranscriptJobs")
+      .where("assetId", "==", asset.id)
+      .where("active", "==", true)
+      .limit(20),
+  );
+  const existing = page.docs
+    .map((row) => row.data())
+    .find(
+      (value) =>
+        value.languageCode === request.languageCode &&
+        value.maxSpeakers === request.maxSpeakers &&
+        sourceMatches(asset, value, source),
+    );
   if (!existing && page.docs.length === 20) {
     throw new SourceMediaValidationError("Transcript request history needs an administrator's check", 503);
   }
@@ -59,11 +92,22 @@ async function readAttemptSlot(tx, firestore, asset, source, request) {
 }
 
 function assertAttemptProvider(job, provider, credential) {
-  const samePolicy = provider === "local" ? job.requestedProvider === "local"
-    : provider !== "amazon-transcribe" || job.processingPolicy !== PAID_FALLBACK_POLICY || job.paidFallbackState === "amazon";
-  if (!samePolicy || job.provider !== provider || (credential && (job.identity?.credentialId !== credential.id ||
-      job.identity?.credentialRevision !== credential.revision))) {
-    throw new SourceMediaValidationError("Another transcript request is processing for this video. Check saved transcripts", 409);
+  const samePolicy =
+    provider === "local"
+      ? job.requestedProvider === "local"
+      : provider !== "amazon-transcribe" ||
+        job.processingPolicy !== PAID_FALLBACK_POLICY ||
+        job.paidFallbackState === "amazon";
+  if (
+    !samePolicy ||
+    job.provider !== provider ||
+    (credential &&
+      (job.identity?.credentialId !== credential.id || job.identity?.credentialRevision !== credential.revision))
+  ) {
+    throw new SourceMediaValidationError(
+      "Another transcript request is processing for this video. Check saved transcripts",
+      409,
+    );
   }
 }
 
@@ -80,30 +124,56 @@ function limitError() {
 async function pointedRetryJob(tx, firestore, record, expected) {
   if (!record) return null;
   const job = (await tx.get(firestore.collection("mediaSourceTranscriptJobs").doc(record.activeId))).data();
-  if (!job || job.id !== record.activeId || job.provider !== "local" || job.requestedProvider !== "local" ||
-      (expected.previousTranscriptId && job.previousTranscriptId !== expected.previousTranscriptId) ||
-      (expected.requestedBy && job.requestedBy !== expected.requestedBy) || typeof job.active !== "boolean" ||
-      job.active === TERMINAL_PHASES.has(job.phase)) {
+  if (
+    !job ||
+    job.id !== record.activeId ||
+    job.provider !== "local" ||
+    job.requestedProvider !== "local" ||
+    (expected.previousTranscriptId && job.previousTranscriptId !== expected.previousTranscriptId) ||
+    (expected.requestedBy && job.requestedBy !== expected.requestedBy) ||
+    typeof job.active !== "boolean" ||
+    job.active === TERMINAL_PHASES.has(job.phase)
+  ) {
     throw limitError();
   }
   return job;
 }
 
 async function readFreeRetryLimits(tx, firestore, previousTranscriptId, actorUid, day) {
-  const predecessorRef = firestore.collection(FREE_RETRY_LIMITS).doc(createHash("sha256")
-    .update(JSON.stringify(["free-transcript-retry-predecessor-v1", previousTranscriptId])).digest("hex"));
-  const actorRef = firestore.collection(FREE_RETRY_LIMITS).doc(createHash("sha256")
-    .update(JSON.stringify(["free-transcript-retry-actor-v1", actorUid])).digest("hex"));
+  const predecessorRef = firestore.collection(FREE_RETRY_LIMITS).doc(
+    createHash("sha256")
+      .update(JSON.stringify(["free-transcript-retry-predecessor-v1", previousTranscriptId]))
+      .digest("hex"),
+  );
+  const actorRef = firestore.collection(FREE_RETRY_LIMITS).doc(
+    createHash("sha256")
+      .update(JSON.stringify(["free-transcript-retry-actor-v1", actorUid]))
+      .digest("hex"),
+  );
   const [predecessorSnapshot, actorSnapshot] = await Promise.all([tx.get(predecessorRef), tx.get(actorRef)]);
   const predecessor = predecessorSnapshot.data();
   const actor = actorSnapshot.data();
-  if (predecessorSnapshot.exists && (!predecessor || Object.keys(predecessor).sort().join(",") !== "activeId,kind,previousTranscriptId" ||
-      predecessor.kind !== "predecessor" || predecessor.previousTranscriptId !== previousTranscriptId || !JOB_ID.test(predecessor.activeId))) {
+  if (
+    predecessorSnapshot.exists &&
+    (!predecessor ||
+      Object.keys(predecessor).sort().join(",") !== "activeId,kind,previousTranscriptId" ||
+      predecessor.kind !== "predecessor" ||
+      predecessor.previousTranscriptId !== previousTranscriptId ||
+      !JOB_ID.test(predecessor.activeId))
+  ) {
     throw limitError();
   }
-  if (actorSnapshot.exists && (!actor || Object.keys(actor).sort().join(",") !== "activeId,count,day,kind" ||
-      actor.kind !== "actor" || !validUtcDay(actor.day) || !Number.isSafeInteger(actor.count) ||
-      actor.count < 1 || actor.count > FREE_RETRY_DAILY_LIMIT || !JOB_ID.test(actor.activeId))) {
+  if (
+    actorSnapshot.exists &&
+    (!actor ||
+      Object.keys(actor).sort().join(",") !== "activeId,count,day,kind" ||
+      actor.kind !== "actor" ||
+      !validUtcDay(actor.day) ||
+      !Number.isSafeInteger(actor.count) ||
+      actor.count < 1 ||
+      actor.count > FREE_RETRY_DAILY_LIMIT ||
+      !JOB_ID.test(actor.activeId))
+  ) {
     throw limitError();
   }
   const [predecessorJob, actorJob] = await Promise.all([
@@ -128,5 +198,11 @@ function reserveFreeRetryLimits(tx, limits, previousTranscriptId, id) {
   tx.set(limits.actorRef, { kind: "actor", day: limits.day, count: limits.count + 1, activeId: id });
 }
 
-module.exports = { parseNewAttempt, transcriptAttempt, readAttemptSlot, assertAttemptProvider,
-  readFreeRetryLimits, reserveFreeRetryLimits };
+module.exports = {
+  parseNewAttempt,
+  transcriptAttempt,
+  readAttemptSlot,
+  assertAttemptProvider,
+  readFreeRetryLimits,
+  reserveFreeRetryLimits,
+};

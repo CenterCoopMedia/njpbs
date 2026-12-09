@@ -106,15 +106,18 @@ function parseCostExplorer(body) {
       if (!metric || (metric.Unit && metric.Unit !== "USD")) {
         throw new Error("Cost Explorer returned a non-USD amount.");
       }
-      const lineId = service === "Amazon Simple Storage Service"
-        ? "aws-s3"
-        : service === "Amazon Lightsail"
-          ? "aws-lightsail"
-          : "aws-other";
+      const lineId =
+        service === "Amazon Simple Storage Service"
+          ? "aws-s3"
+          : service === "Amazon Lightsail"
+            ? "aws-lightsail"
+            : "aws-other";
       totals[lineId].push(metric.Amount);
     }
   }
-  return Object.entries(totals).map(([lineId, amounts]) => ({ lineId, amountCents: sumDecimalCents(amounts),
+  return Object.entries(totals).map(([lineId, amounts]) => ({
+    lineId,
+    amountCents: sumDecimalCents(amounts),
     ...(periods.some((period) => period.Estimated === true) ? { estimated: true } : {}),
   }));
 }
@@ -147,14 +150,18 @@ function credentialReady(id, env) {
     return Boolean(env.COST_LEDGER_GCP_BILLING_SA && env.COST_LEDGER_GCP_BILLING_TABLE && env.COST_LEDGER_GCP_PROJECT);
   }
   if (id === "cloudflare") {
-    return Boolean(env.COST_LEDGER_CLOUDFLARE_API_TOKEN && /^[a-f0-9]{32}$/.test(env.COST_LEDGER_CLOUDFLARE_ACCOUNT_ID || ""));
+    return Boolean(
+      env.COST_LEDGER_CLOUDFLARE_API_TOKEN && /^[a-f0-9]{32}$/.test(env.COST_LEDGER_CLOUDFLARE_ACCOUNT_ID || ""),
+    );
   }
   if (id === "aws") {
     return Boolean(env.COST_LEDGER_AWS_ACCESS_KEY_ID && env.COST_LEDGER_AWS_SECRET_ACCESS_KEY);
   }
-  return Boolean(env.COST_LEDGER_GITHUB_TOKEN &&
+  return Boolean(
+    env.COST_LEDGER_GITHUB_TOKEN &&
     /^[A-Za-z0-9-]+$/.test(env.COST_LEDGER_GITHUB_ACCOUNT || "") &&
-    ["user", "org"].includes(env.COST_LEDGER_GITHUB_ACCOUNT_TYPE));
+    ["user", "org"].includes(env.COST_LEDGER_GITHUB_ACCOUNT_TYPE),
+  );
 }
 
 function billingTableName(value) {
@@ -167,14 +174,14 @@ function billingTableName(value) {
 
 function githubUsageUrl(env, period) {
   const account = env.COST_LEDGER_GITHUB_ACCOUNT;
-  if (!/^[A-Za-z0-9-]+$/.test(account || "") ||
-      !["user", "org"].includes(env.COST_LEDGER_GITHUB_ACCOUNT_TYPE)) {
+  if (!/^[A-Za-z0-9-]+$/.test(account || "") || !["user", "org"].includes(env.COST_LEDGER_GITHUB_ACCOUNT_TYPE)) {
     throw new Error("GitHub account is not configured.");
   }
   const [year, month] = period.split("-");
-  const root = env.COST_LEDGER_GITHUB_ACCOUNT_TYPE === "org"
-    ? `https://api.github.com/organizations/${account}/settings/billing/usage`
-    : `https://api.github.com/users/${account}/settings/billing/usage`;
+  const root =
+    env.COST_LEDGER_GITHUB_ACCOUNT_TYPE === "org"
+      ? `https://api.github.com/organizations/${account}/settings/billing/usage`
+      : `https://api.github.com/users/${account}/settings/billing/usage`;
   return `${root}?year=${year}&month=${Number(month)}`;
 }
 
@@ -217,17 +224,12 @@ function signAwsRequest({
     host,
     "x-amz-date": amzDate,
   };
-  const names = Object.keys(signed).map((name) => name.toLowerCase()).sort();
+  const names = Object.keys(signed)
+    .map((name) => name.toLowerCase())
+    .sort();
   const canonicalHeaders = names.map((name) => `${name}:${String(signed[name]).trim().replace(/ +/g, " ")}\n`).join("");
   const signedHeaders = names.join(";");
-  const canonical = [
-    method,
-    path,
-    query,
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join("\n");
+  const canonical = [method, path, query, canonicalHeaders, signedHeaders, payloadHash].join("\n");
   const dateStamp = amzDate.slice(0, 8);
   const scope = `${dateStamp}/${region}/${service}/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, hashHex(canonical)].join("\n");
@@ -311,11 +313,7 @@ async function fetchWithRetry(fetchImpl, url, options, label, settings = {}) {
 }
 
 async function readJson(response, budget, label) {
-  return withTimeout(
-    () => response.json(),
-    budget.remaining(),
-    `${label} response timed out.`,
-  );
+  return withTimeout(() => response.json(), budget.remaining(), `${label} response timed out.`);
 }
 
 async function fetchCloudflareHistory(period, env, fetchImpl = globalThis.fetch) {
@@ -358,14 +356,20 @@ async function fetchGithubUsage(period, env, fetchImpl = globalThis.fetch) {
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     if (seen.has(url)) throw new Error("GitHub billing repeated a next link.");
     seen.add(url);
-    const response = await fetchWithRetry(fetchImpl, url, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${env.COST_LEDGER_GITHUB_TOKEN}`,
-        "X-GitHub-Api-Version": "2026-03-10",
-        "User-Agent": "njpbs-cost-ledger",
+    const response = await fetchWithRetry(
+      fetchImpl,
+      url,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${env.COST_LEDGER_GITHUB_TOKEN}`,
+          "X-GitHub-Api-Version": "2026-03-10",
+          "User-Agent": "njpbs-cost-ledger",
+        },
       },
-    }, "GitHub billing", { budget });
+      "GitHub billing",
+      { budget },
+    );
     const body = await readJson(response, budget, "GitHub billing");
     if (!Array.isArray(body?.usageItems)) throw new Error("GitHub billing usage was not recognized.");
     usageItems.push(...body.usageItems);
@@ -377,10 +381,15 @@ async function fetchGithubUsage(period, env, fetchImpl = globalThis.fetch) {
     const target = /<([^>]+)>/.exec(next)?.[1];
     if (!target) throw new Error("GitHub billing next link is invalid.");
     const parsed = new URL(target, url);
-    if (parsed.origin !== initialUrl.origin || parsed.pathname !== initialUrl.pathname
-      || parsed.username || parsed.password || parsed.hash
-      || parsed.searchParams.get("year") !== initialUrl.searchParams.get("year")
-      || parsed.searchParams.get("month") !== initialUrl.searchParams.get("month")) {
+    if (
+      parsed.origin !== initialUrl.origin ||
+      parsed.pathname !== initialUrl.pathname ||
+      parsed.username ||
+      parsed.password ||
+      parsed.hash ||
+      parsed.searchParams.get("year") !== initialUrl.searchParams.get("year") ||
+      parsed.searchParams.get("month") !== initialUrl.searchParams.get("month")
+    ) {
       throw new Error("GitHub billing next link is outside the requested account or month.");
     }
     parsed.searchParams.sort();
@@ -391,7 +400,10 @@ async function fetchGithubUsage(period, env, fetchImpl = globalThis.fetch) {
 }
 
 async function fetchCostExplorer(period, env, fetchImpl = globalThis.fetch, now = new Date()) {
-  const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const amzDate = now
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
   const pages = [];
   const seenTokens = new Set();
   const budget = createRequestBudget();
@@ -412,16 +424,22 @@ async function fetchCostExplorer(period, env, fetchImpl = globalThis.fetch, now 
       service: "ce",
       amzDate,
     });
-    const response = await fetchWithRetry(fetchImpl, "https://ce.us-east-1.amazonaws.com/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-amz-json-1.1",
-        "X-Amz-Target": "AWSInsightsIndexService.GetCostAndUsage",
-        "X-Amz-Date": amzDate,
-        Authorization: signed.authorization,
+    const response = await fetchWithRetry(
+      fetchImpl,
+      "https://ce.us-east-1.amazonaws.com/",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-amz-json-1.1",
+          "X-Amz-Target": "AWSInsightsIndexService.GetCostAndUsage",
+          "X-Amz-Date": amzDate,
+          Authorization: signed.authorization,
+        },
+        body,
       },
-      body,
-    }, "Cost Explorer", { budget });
+      "Cost Explorer",
+      { budget },
+    );
     const result = await readJson(response, budget, "Cost Explorer");
     if (!Array.isArray(result?.ResultsByTime)) {
       throw new Error("Cost Explorer result was not recognized.");
@@ -456,7 +474,12 @@ async function defaultGoogleAccessToken(credentials, budget = createRequestBudge
   return token.token;
 }
 
-async function fetchBigQueryTotal(period, env, fetchImpl = globalThis.fetch, { getAccessToken = defaultGoogleAccessToken } = {}) {
+async function fetchBigQueryTotal(
+  period,
+  env,
+  fetchImpl = globalThis.fetch,
+  { getAccessToken = defaultGoogleAccessToken } = {},
+) {
   const table = billingTableName(env.COST_LEDGER_GCP_BILLING_TABLE);
   const project = env.COST_LEDGER_GCP_PROJECT;
   if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project || "")) {

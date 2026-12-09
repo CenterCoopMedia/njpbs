@@ -3,14 +3,36 @@
 // SDK names and codes are untrusted too. Keep only known diagnostic categories;
 // messages, stacks and other provider fields can contain request content.
 const ERROR_TYPES = new Set([
-  "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError",
-  "AggregateError", "FirebaseError", "PublicDeploymentFenceError",
+  "Error",
+  "TypeError",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "AggregateError",
+  "FirebaseError",
+  "PublicDeploymentFenceError",
 ]);
 const ERROR_CODES = new Set([
-  "cancelled", "unknown", "invalid-argument", "deadline-exceeded", "not-found",
-  "already-exists", "permission-denied", "resource-exhausted", "failed-precondition",
-  "aborted", "out-of-range", "unimplemented", "internal", "unavailable", "data-loss",
-  "unauthenticated", "ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "ENOTFOUND",
+  "cancelled",
+  "unknown",
+  "invalid-argument",
+  "deadline-exceeded",
+  "not-found",
+  "already-exists",
+  "permission-denied",
+  "resource-exhausted",
+  "failed-precondition",
+  "aborted",
+  "out-of-range",
+  "unimplemented",
+  "internal",
+  "unavailable",
+  "data-loss",
+  "unauthenticated",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "ECONNREFUSED",
+  "ENOTFOUND",
 ]);
 
 // These local refusal messages contain no request or provider data. Match the
@@ -39,9 +61,10 @@ function curatedLifecycleFailureMessage(error, status) {
 function lifecycleErrorDiagnostic(error) {
   return {
     errorType: ERROR_TYPES.has(error?.name) ? error.name : "unknown",
-    errorCode: ERROR_CODES.has(error?.code) ||
-      (Number.isInteger(error?.code) && error.code >= 0 && error.code <= 16)
-      ? error.code : null,
+    errorCode:
+      ERROR_CODES.has(error?.code) || (Number.isInteger(error?.code) && error.code >= 0 && error.code <= 16)
+        ? error.code
+        : null,
   };
 }
 

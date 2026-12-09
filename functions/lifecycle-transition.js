@@ -5,13 +5,17 @@ const { curatedLifecycleFailureMessage, lifecycleErrorDiagnostic } = require("./
 
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 
-
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const { prepareNoBuildContentPublication } = require("./lib/no-build-content-publication");
 const { bumpPublicContextRevision, gainsLegacyVisibility } = require("./lib/public-context-revision");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
-const { isLibraryCard, operationIdFor, readLibraryCardPublication, prepareLibraryCardPublication,
-  prepareLibraryCardRetry } = require("./lib/no-build-library-card-publication");
+const {
+  isLibraryCard,
+  operationIdFor,
+  readLibraryCardPublication,
+  prepareLibraryCardPublication,
+  prepareLibraryCardRetry,
+} = require("./lib/no-build-library-card-publication");
 const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 
 const { contentVersion } = require("./lib/content-version");
@@ -26,33 +30,16 @@ const { visibleLayoutBlocks } = require("./lib/content-layout");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const {
-  requireCurrentPrincipalInTransaction,
-  requirePrincipal,
-} = require("./lib/auth");
+const { requireCurrentPrincipalInTransaction, requirePrincipal } = require("./lib/auth");
 const { automationWriteRefusal, readAutomationAccount } = require("./lib/automation-accounts");
-const {
-  AUDIT_COLLECTIONS,
-  adminLogEntry,
-  versionHistoryEntry,
-} = require("./lib/audit");
-const {
-  MAX_DOCUMENT_BYTES,
-  documentSizeError,
-  firestoreDocumentBytes,
-} = require("./lib/document-size");
+const { AUDIT_COLLECTIONS, adminLogEntry, versionHistoryEntry } = require("./lib/audit");
+const { MAX_DOCUMENT_BYTES, documentSizeError, firestoreDocumentBytes } = require("./lib/document-size");
 const { parseBlocks } = require("./lib/content-blocks");
 const { validateContentFieldValues } = require("./lib/content-document-contract");
 const { validateSection } = require("./lib/editor-section-contract");
 const { blockContentError } = require("./lib/block-content-validation");
-const {
-  normalizeLegacyPostDate,
-  validateKnownMetadata,
-} = require("./lib/content-metadata");
-const {
-  RECORD_KINDS,
-  retiredRecordKindError,
-} = require("./lib/content-library");
+const { normalizeLegacyPostDate, validateKnownMetadata } = require("./lib/content-metadata");
+const { RECORD_KINDS, retiredRecordKindError } = require("./lib/content-library");
 const { can, canEditContent, hasCapability } = require("./lib/rbac");
 const { contentResource, isUnassignedPostDraft } = require("./lib/content-authorization");
 const { editorTemplateForPage } = require("./lib/public-page-contract");
@@ -64,11 +51,9 @@ const { addressedPublishChanges } = require("./lib/publish-build-state");
 
 const TRANSITION_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
 const MAX_DOCUMENT_ID_BYTES = 1_500;
-const FORBIDDEN_MESSAGE =
-  "You do not have permission to change this record's lifecycle.";
+const FORBIDDEN_MESSAGE = "You do not have permission to change this record's lifecycle.";
 const NOT_FOUND_MESSAGE = "This content record is no longer available.";
-const CONFLICT_MESSAGE =
-  "This document changed since you opened it. Reload before changing its lifecycle.";
+const CONFLICT_MESSAGE = "This document changed since you opened it. Reload before changing its lifecycle.";
 
 // Publishers publish and schedule drafts directly through save. Approve stays
 // only for the three paths that need a recorded approval before publication:
@@ -161,17 +146,12 @@ function validateTransitionRequest(body) {
 }
 
 function authorizationLabel(transition) {
-  return transition.authorization === "edit"
-    ? "content.edit.any or content.edit.own"
-    : transition.capability;
+  return transition.authorization === "edit" ? "content.edit.any or content.edit.own" : transition.capability;
 }
 
 function mayAttemptTransition(principal, transition) {
   if (transition.authorization === "edit") {
-    return (
-      hasCapability(principal, "content.edit.any") ||
-      hasCapability(principal, "content.edit.own")
-    );
+    return hasCapability(principal, "content.edit.any") || hasCapability(principal, "content.edit.own");
   }
   return hasCapability(principal, transition.capability);
 }
@@ -184,15 +164,11 @@ function canTransition(principal, transition, resource) {
 }
 
 function acceptsStatus(transition, status) {
-  return Array.isArray(transition.from)
-    ? transition.from.includes(status)
-    : transition.from === status;
+  return Array.isArray(transition.from) ? transition.from.includes(status) : transition.from === status;
 }
 
 function requiredStatusLabel(transition) {
-  return Array.isArray(transition.from)
-    ? transition.from.join(", ")
-    : transition.from;
+  return Array.isArray(transition.from) ? transition.from.join(", ") : transition.from;
 }
 
 // The desk resolution here matches every other content boundary (#845): a canonical
@@ -212,12 +188,13 @@ function isEligibleTarget(collection, id, document) {
   return RECORD_KINDS.includes(document.type);
 }
 
-function approvalError(collection, id, document, {
-  parseBlocksFn = parseBlocks,
-  validateSectionFn = validateSection,
-} = {}) {
-  const publishableDocument =
-    collection === "cmsPosts" ? normalizeLegacyPostDate(document) : document;
+function approvalError(
+  collection,
+  id,
+  document,
+  { parseBlocksFn = parseBlocks, validateSectionFn = validateSection } = {},
+) {
+  const publishableDocument = collection === "cmsPosts" ? normalizeLegacyPostDate(document) : document;
   const kind = collection === "cmsPages" ? "page" : publishableDocument.type;
   const fieldError = validateContentFieldValues(collection, kind, publishableDocument, {
     complete: true,
@@ -230,11 +207,7 @@ function approvalError(collection, id, document, {
   });
   if (metadataError) return metadataError;
 
-  const section = collection === "cmsPages"
-    ? editorTemplateForPage(id)
-    : kind === "post"
-      ? "post"
-      : null;
+  const section = collection === "cmsPages" ? editorTemplateForPage(id) : kind === "post" ? "post" : null;
   if (section === null) return null;
   const parsed = parseBlocksFn(publishableDocument.blocks, { pageId: collection === "cmsPages" ? id : undefined });
   if (!parsed.ok) return parsed.error;
@@ -285,9 +258,11 @@ function boundedHistoryEntry({
     actorEmail: actor.email ?? null,
     source,
   });
-  if (!documentSizeError(entry, historyPath, {
-    label: `the version-history row for this ${action}`,
-  })) {
+  if (
+    !documentSizeError(entry, historyPath, {
+      label: `the version-history row for this ${action}`,
+    })
+  ) {
     return entry;
   }
 
@@ -334,10 +309,9 @@ function createCmsTransitionContentHandler(deps = {}) {
     log = logger,
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
-  const currentPrincipalFn = deps.currentPrincipalFn ??
-    (requirePrincipalFn === requirePrincipal
-      ? requireCurrentPrincipalInTransaction
-      : (_req, actor) => actor.principal);
+  const currentPrincipalFn =
+    deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal ? requireCurrentPrincipalInTransaction : (_req, actor) => actor.principal);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -402,11 +376,17 @@ function createCmsTransitionContentHandler(deps = {}) {
           throw new LifecycleTransitionRejection(403, "A staff editor must review the Spanish translation.");
         }
         const automationRefusal = await automationWriteRefusal(tx, firestore, {
-          automationAccount, uid: user.uid, collection, documentId: id, echoesVersion: true,
+          automationAccount,
+          uid: user.uid,
+          collection,
+          documentId: id,
+          echoesVersion: true,
         });
         if (automationRefusal) {
-          throw Object.assign(new LifecycleTransitionRejection(automationRefusal.status, automationRefusal.message),
-            automationRefusal.details);
+          throw Object.assign(
+            new LifecycleTransitionRejection(automationRefusal.status, automationRefusal.message),
+            automationRefusal.details,
+          );
         }
         if (!isEligibleTarget(collection, id, current)) {
           throw new LifecycleTransitionRejection(404, NOT_FOUND_MESSAGE);
@@ -418,10 +398,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         // unschedule, unpublish, and restore all write the record, and restoring an
         // archived article would put a type nothing can edit or publish back into
         // the draft workflow.
-        const retiredKindError =
-          action === "archive"
-            ? null
-            : retiredRecordKindError(current.type, "archived");
+        const retiredKindError = action === "archive" ? null : retiredRecordKindError(current.type, "archived");
         if (retiredKindError) {
           throw new LifecycleTransitionRejection(400, retiredKindError);
         }
@@ -439,8 +416,12 @@ function createCmsTransitionContentHandler(deps = {}) {
           // An exact lost-response request or explicit retry resumes its accepted
           // card operation. It never approves a later private draft.
           for (const version of [baseVersion + 1, baseVersion]) {
-            const accepted = await readLibraryCardPublication({ firestore, transaction: tx,
-              operationId: operationIdFor(id, version, action), document: current });
+            const accepted = await readLibraryCardPublication({
+              firestore,
+              transaction: tx,
+              operationId: operationIdFor(id, version, action),
+              document: current,
+            });
             if (!accepted) continue;
             const retry = await prepareLibraryCardRetry({ firestore, transaction: tx, accepted });
             retry.write();
@@ -452,7 +433,9 @@ function createCmsTransitionContentHandler(deps = {}) {
         }
         // The working stage and admitted public snapshot are independent. A
         // newer draft can still need its older public version withdrawn.
-        const withdrawingSnapshot = action === "unpublish" && (current.publiclyVisible === true || card) &&
+        const withdrawingSnapshot =
+          action === "unpublish" &&
+          (current.publiclyVisible === true || card) &&
           ["draft", "approved", "scheduled"].includes(current.status);
         if (!acceptsStatus(transition, current.status) && !withdrawingSnapshot) {
           const requiredStatus = requiredStatusLabel(transition);
@@ -465,12 +448,20 @@ function createCmsTransitionContentHandler(deps = {}) {
         if (isUnassignedPostDraft(current) && action !== "archive") {
           throw new LifecycleTransitionRejection(400, "Choose a section before moving this draft toward publication.");
         }
-        const electionResults = visibleLayoutBlocks(current.blocks ?? []).some(block => block.type === "election_results");
+        const electionResults = visibleLayoutBlocks(current.blocks ?? []).some(
+          (block) => block.type === "election_results",
+        );
         if (action === "approve" && !card && !translationReview && !electionResults) {
           throw new LifecycleTransitionRejection(400, APPROVAL_SCOPE_MESSAGE);
         }
         if (action === "approve" && !card) {
-          const frozenMessage = await readFrozenLibraryPublicationMessage({ firestore, transaction: tx, collection, documentId: id, document: current });
+          const frozenMessage = await readFrozenLibraryPublicationMessage({
+            firestore,
+            transaction: tx,
+            collection,
+            documentId: id,
+            document: current,
+          });
           if (frozenMessage) throw new LifecycleTransitionRejection(409, frozenMessage);
         }
         if (action === "approve") {
@@ -487,8 +478,10 @@ function createCmsTransitionContentHandler(deps = {}) {
           for (const assetId of usage.assetIds) {
             const replacement = await tx.get(mediaReplacementRef(firestore, assetId));
             if (replacement.exists) {
-              throw new LifecycleTransitionRejection(409,
-                "An image replacement is in progress. Wait for it to finish, then review the image before approving.");
+              throw new LifecycleTransitionRejection(
+                409,
+                "An image replacement is in progress. Wait for it to finish, then review the image before approving.",
+              );
             }
           }
         }
@@ -500,14 +493,18 @@ function createCmsTransitionContentHandler(deps = {}) {
           if (!canTransition(currentPrincipal, transition, resource)) {
             throw new LifecycleTransitionRejection(403, FORBIDDEN_MESSAGE);
           }
-          const displayName = typeof profile.displayName === "string" && profile.displayName.trim()
-            ? profile.displayName.trim().slice(0, 120) : "Editor";
+          const displayName =
+            typeof profile.displayName === "string" && profile.displayName.trim()
+              ? profile.displayName.trim().slice(0, 120)
+              : "Editor";
           electionResultsApprovals = approveElectionResults(current, { uid: user.uid, displayName }, timestamp);
         }
         const changed = {
           ...current,
           status: withdrawingSnapshot
-            ? (card || current.status === "scheduled" ? "draft" : current.status)
+            ? card || current.status === "scheduled"
+              ? "draft"
+              : current.status
             : transition.to,
           updatedAt: timestamp,
           updatedBy: user.uid,
@@ -540,8 +537,7 @@ function createCmsTransitionContentHandler(deps = {}) {
           action === "revise" ||
           (action === "edit" &&
             (current.publiclyVisible === true ||
-              (current.publiclyVisible === undefined &&
-                current.status === "published")))
+              (current.publiclyVisible === undefined && current.status === "published")))
         ) {
           changed.publiclyVisible = true;
         }
@@ -549,10 +545,22 @@ function createCmsTransitionContentHandler(deps = {}) {
           changed.publiclyVisible = false;
         }
         if (card && action === "approve") changed.publiclyVisible = true;
-        const cardPublication = card ? await prepareLibraryCardPublication({ firestore, transaction: tx, collection,
-          documentId: id, beforeDocument: current, nextDocument: changed, action, actor: user }) : null;
-        let withdrawal = ["unpublish", "archive"].includes(action) &&
-          Number.isSafeInteger(current.published?.sourceVersion) && current.published.sourceVersion > 0;
+        const cardPublication = card
+          ? await prepareLibraryCardPublication({
+              firestore,
+              transaction: tx,
+              collection,
+              documentId: id,
+              beforeDocument: current,
+              nextDocument: changed,
+              action,
+              actor: user,
+            })
+          : null;
+        let withdrawal =
+          ["unpublish", "archive"].includes(action) &&
+          Number.isSafeInteger(current.published?.sourceVersion) &&
+          current.published.sourceVersion > 0;
         /** @type {NonNullable<typeof cardPublication>["publication"] | {
          *   status: "queued", queueId: string, transport?: string, affectedHomeSections?: string[],
          *   warnings?: string[], homeFullBuildQueueId?: string
@@ -562,17 +570,32 @@ function createCmsTransitionContentHandler(deps = {}) {
           // A retained snapshot can already be removed or have a withdrawal in flight.
           if (!current.publishBuildPending && current.publicSourceVersion === null) {
             withdrawal = false;
-          } else if (typeof current.publishBuildQueueId === "string" &&
-              current.publishBuildQueueId && !current.publishBuildQueueId.includes("/")) {
+          } else if (
+            typeof current.publishBuildQueueId === "string" &&
+            current.publishBuildQueueId &&
+            !current.publishBuildQueueId.includes("/")
+          ) {
             const queue = await tx.get(firestore.collection("cmsPublishQueue").doc(current.publishBuildQueueId));
             const active = queue.exists && ["reserved", "pending", "publishing"].includes(queue.data().status);
-            const retainedRecord = collection === "cmsPosts" && ["program", "event"].includes(current.type)
-              ? await require("./lib/no-build-record-publication").readRecordPublication({ firestore, transaction: tx,
-                operationId: current.publishBuildQueueId, document: current }) : null;
-            const ownsRemoval = retainedRecord ? !retainedRecord.state.visible && retainedRecord.publication.status === "pending"
-              : active && addressedPublishChanges(queue.data().changes).some((change) =>
-                change.collection === collection && change.id === id &&
-                change.sourceVersion === current.published.sourceVersion && change.operation === "withdraw");
+            const retainedRecord =
+              collection === "cmsPosts" && ["program", "event"].includes(current.type)
+                ? await require("./lib/no-build-record-publication").readRecordPublication({
+                    firestore,
+                    transaction: tx,
+                    operationId: current.publishBuildQueueId,
+                    document: current,
+                  })
+                : null;
+            const ownsRemoval = retainedRecord
+              ? !retainedRecord.state.visible && retainedRecord.publication.status === "pending"
+              : active &&
+                addressedPublishChanges(queue.data().changes).some(
+                  (change) =>
+                    change.collection === collection &&
+                    change.id === id &&
+                    change.sourceVersion === current.published.sourceVersion &&
+                    change.operation === "withdraw",
+                );
             if (ownsRemoval) {
               publication = { status: "queued", queueId: current.publishBuildQueueId };
               withdrawal = false;
@@ -581,36 +604,74 @@ function createCmsTransitionContentHandler(deps = {}) {
         }
         if (withdrawal && collection === "cmsPosts") {
           // Once the full build is disabled, a frozen kind has no removal path.
-          const frozenMessage = await readFrozenLibraryPublicationMessage({ firestore, transaction: tx, collection, documentId: id, document: current, withdrawal: true });
+          const frozenMessage = await readFrozenLibraryPublicationMessage({
+            firestore,
+            transaction: tx,
+            collection,
+            documentId: id,
+            document: current,
+            withdrawal: true,
+          });
           if (frozenMessage) throw new LifecycleTransitionRejection(409, frozenMessage);
         }
         const noBuildFallback = {};
-        const pageWithdrawal = withdrawal && collection === "cmsPages" ? await require("./lib/no-build-page-publication").prepareNoBuildPagePublication({
-          firestore, transaction: tx, collection, documentId: id, nextDocument: changed,
-          queueRef: firestore.collection("cmsPublishQueue").doc(), actor: user, source, config: deps.noBuildConfig,
-        }) : null;
+        const pageWithdrawal =
+          withdrawal && collection === "cmsPages"
+            ? await require("./lib/no-build-page-publication").prepareNoBuildPagePublication({
+                firestore,
+                transaction: tx,
+                collection,
+                documentId: id,
+                nextDocument: changed,
+                queueRef: firestore.collection("cmsPublishQueue").doc(),
+                actor: user,
+                source,
+                config: deps.noBuildConfig,
+              })
+            : null;
         if (withdrawal) {
           changed.publishBuildPending = true;
           changed.publishBuildQueueId = null;
         }
-        const noBuildPublication = pageWithdrawal ?? (withdrawal ? await prepareNoBuildContentPublication({
-          firestore, transaction: tx, collection, documentId: id, nextDocument: changed,
-          queueRef: firestore.collection("cmsPublishQueue").doc(), actor: user, source,
-          config: deps.noBuildConfig, fallback: noBuildFallback,
-        }) : null);
+        const noBuildPublication =
+          pageWithdrawal ??
+          (withdrawal
+            ? await prepareNoBuildContentPublication({
+                firestore,
+                transaction: tx,
+                collection,
+                documentId: id,
+                nextDocument: changed,
+                queueRef: firestore.collection("cmsPublishQueue").doc(),
+                actor: user,
+                source,
+                config: deps.noBuildConfig,
+                fallback: noBuildFallback,
+              })
+            : null);
         if (withdrawal && !pageWithdrawal && noBuildPublication?.requiresPrimaryAdmission !== false) {
-          throw new LifecycleTransitionRejection(409, buildFreeRefusalMessage({ collection,
-            document: changed, fallbackReason: noBuildFallback.reason, withdrawal: true }));
+          throw new LifecycleTransitionRejection(
+            409,
+            buildFreeRefusalMessage({
+              collection,
+              document: changed,
+              fallbackReason: noBuildFallback.reason,
+              withdrawal: true,
+            }),
+          );
         }
         if (noBuildPublication) {
           changed.publishBuildQueueId = noBuildPublication.contentQueueId;
-          publication = { status: "queued", queueId: noBuildPublication.queueId, transport: noBuildPublication.transport,
-            affectedHomeSections: noBuildPublication.affectedHomeSections, warnings: noBuildPublication.warnings,
-            homeFullBuildQueueId: noBuildPublication.homeFullBuildQueueId };
+          publication = {
+            status: "queued",
+            queueId: noBuildPublication.queueId,
+            transport: noBuildPublication.transport,
+            affectedHomeSections: noBuildPublication.affectedHomeSections,
+            warnings: noBuildPublication.warnings,
+            homeFullBuildQueueId: noBuildPublication.homeFullBuildQueueId,
+          };
         }
-        const historyRef = firestore
-          .collection(AUDIT_COLLECTIONS.versionHistory)
-          .doc();
+        const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
         const historyEntry = boundedHistoryEntry({
           collection,
           id,
@@ -623,14 +684,22 @@ function createCmsTransitionContentHandler(deps = {}) {
           versionHistoryEntryFn,
         });
         const clearsPublishedUsage = ["unpublish", "archive"].includes(action);
-        const publishedUsageRef = clearsPublishedUsage || card && action === "approve"
-          ? firestore
-              .collection(`${collection}/${id}/mediaUsage`)
-              .doc("published")
-          : null;
+        const publishedUsageRef =
+          clearsPublishedUsage || (card && action === "approve")
+            ? firestore.collection(`${collection}/${id}/mediaUsage`).doc("published")
+            : null;
 
-        const datasetUsageWrite = withdrawal ? await prepareDatasetUsageWrites({ firestore, transaction: tx,
-          collection, documentId: id, snapshot: current.published, previousSnapshot: current.published, visible: false }) : () => {};
+        const datasetUsageWrite = withdrawal
+          ? await prepareDatasetUsageWrites({
+              firestore,
+              transaction: tx,
+              collection,
+              documentId: id,
+              snapshot: current.published,
+              previousSnapshot: current.published,
+              visible: false,
+            })
+          : () => {};
         if (cardPublication) cardPublication.write();
         else if (noBuildPublication) noBuildPublication.write();
         else if (withdrawal) bumpPublicContextRevision(tx, firestore, { withdrawal: true });
@@ -643,7 +712,8 @@ function createCmsTransitionContentHandler(deps = {}) {
             mediaUsageDocument({
               state: "published",
               sourceVersion: changed.version,
-              usage: clearsPublishedUsage ? { assetIds: [], occurrenceCount: 0 }
+              usage: clearsPublishedUsage
+                ? { assetIds: [], occurrenceCount: 0 }
                 : collectWorkingMediaUsage({ collection, documentId: id, document: changed }),
             }),
           );
@@ -681,18 +751,20 @@ function createCmsTransitionContentHandler(deps = {}) {
       });
     } catch (error) {
       if (res.headersSent) return;
-      const status =
-        error?.status || (error?.code === "failed-precondition" ? 503 : 500);
+      const status = error?.status || (error?.code === "failed-precondition" ? 503 : 500);
       const expected = Number.isInteger(error?.status) && status >= 400 && status < 500;
       const errorId = expected ? null : randomUUID();
       if (errorId) {
         log.error("cmsTransitionContent failed", {
-          errorId, status: Number.isInteger(status) ? status : null, ...lifecycleErrorDiagnostic(error),
+          errorId,
+          status: Number.isInteger(status) ? status : null,
+          ...lifecycleErrorDiagnostic(error),
         });
       }
       res.status(status).json({
-        error: expected ? error.message :
-          curatedLifecycleFailureMessage(error, status) ?? "The lifecycle change could not be completed.",
+        error: expected
+          ? error.message
+          : (curatedLifecycleFailureMessage(error, status) ?? "The lifecycle change could not be completed."),
         ...(errorId ? { errorId } : {}),
         ...(error?.lockRequired === true ? { lockRequired: true } : {}),
       });

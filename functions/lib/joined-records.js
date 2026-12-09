@@ -93,7 +93,13 @@ function richSummary(value) {
 
 /** The response carries the public card, not the stored approval document. */
 function publicLibraryCard(approved) {
-  const base = { id: approved.id, type: approved.type, status: approved.status, deleted: false, version: approved.version };
+  const base = {
+    id: approved.id,
+    type: approved.type,
+    status: approved.status,
+    deleted: false,
+    version: approved.version,
+  };
   if (approved.type === "newsletter") {
     const summary = clip(approved.summary, 300) || richSummary(approved.body);
     const imageAssetId = clip(approved.imageAssetId, 128);
@@ -103,11 +109,13 @@ function publicLibraryCard(approved) {
       signupUrl: clip(approved.signupUrl, 2000),
       ...(clip(approved.frequency, 80) ? { frequency: clip(approved.frequency, 80) } : {}),
       ...(summary ? { summary } : {}),
-      ...(imageAssetId ? {
-        imageAssetId,
-        imageAlt: approved.imageDecorative === true ? "" : clip(approved.imageAlt, 300),
-        imageDecorative: approved.imageDecorative === true,
-      } : {}),
+      ...(imageAssetId
+        ? {
+            imageAssetId,
+            imageAlt: approved.imageDecorative === true ? "" : clip(approved.imageAlt, 300),
+            imageDecorative: approved.imageDecorative === true,
+          }
+        : {}),
     };
   }
   const logoAssetId = clip(approved.logoAssetId, 128);
@@ -132,10 +140,17 @@ function versionHistoryIdChunks(ids) {
 }
 
 async function readLibraryHistory(firestore, tx, ids) {
-  const byId = new Map(ids.map(id => [id, []]));
-  const snapshots = await Promise.all(versionHistoryIdChunks(ids).map(chunk => tx.get(
-    firestore.collection("cmsVersionHistory").where("collection", "==", "cmsPosts").where("documentId", "in", chunk),
-  )));
+  const byId = new Map(ids.map((id) => [id, []]));
+  const snapshots = await Promise.all(
+    versionHistoryIdChunks(ids).map((chunk) =>
+      tx.get(
+        firestore
+          .collection("cmsVersionHistory")
+          .where("collection", "==", "cmsPosts")
+          .where("documentId", "in", chunk),
+      ),
+    ),
+  );
   for (const snapshot of snapshots) {
     for (const doc of snapshot.docs ?? []) {
       const data = doc.data();
@@ -146,12 +161,16 @@ async function readLibraryHistory(firestore, tx, ids) {
 }
 
 function pairedAssetPaths(ids) {
-  return ids.flatMap(id => [`media_assets/${id}`, `media_assets_public/${id}`]);
+  return ids.flatMap((id) => [`media_assets/${id}`, `media_assets_public/${id}`]);
 }
 
 function projectPairedAsset({ assetId, privateSnapshot, publicSnapshot, uploadedMediaReady }) {
   return assertPublishedAssetProjection({
-    assetId, owner: "published Post", privateSnapshot, publicSnapshot, uploadedMediaReady,
+    assetId,
+    owner: "published Post",
+    privateSnapshot,
+    publicSnapshot,
+    uploadedMediaReady,
   });
 }
 
@@ -163,7 +182,8 @@ function joinedAssetIds(records) {
     if (metadata?.type === "program") addId(ids, seen, metadata.keyArtAssetId);
     if (metadata?.type === "event") addId(ids, seen, metadata.imageAssetId);
     if (record.approvedLibraryVersion?.type === "sponsor") addId(ids, seen, record.approvedLibraryVersion.logoAssetId);
-    if (record.approvedLibraryVersion?.type === "newsletter") addId(ids, seen, record.approvedLibraryVersion.imageAssetId);
+    if (record.approvedLibraryVersion?.type === "newsletter")
+      addId(ids, seen, record.approvedLibraryVersion.imageAssetId);
   }
   return ids;
 }
@@ -180,7 +200,15 @@ function publicJoinedAsset(id, data) {
 }
 
 module.exports = {
-  JOINED_TYPES, instantBlockAllowed, unsupportedPostBlockReason, joinedRecordIds,
-  shapeJoinedRecord, joinedAssetIds, publicJoinedAsset,
-  versionHistoryIdChunks, readLibraryHistory, pairedAssetPaths, projectPairedAsset,
+  JOINED_TYPES,
+  instantBlockAllowed,
+  unsupportedPostBlockReason,
+  joinedRecordIds,
+  shapeJoinedRecord,
+  joinedAssetIds,
+  publicJoinedAsset,
+  versionHistoryIdChunks,
+  readLibraryHistory,
+  pairedAssetPaths,
+  projectPairedAsset,
 };

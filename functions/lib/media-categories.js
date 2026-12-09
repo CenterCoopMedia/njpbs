@@ -25,9 +25,7 @@ const SEEDED_MEDIA_CATEGORIES = Object.freeze([
   }),
 ]);
 
-const RESERVED_MEDIA_CATEGORY_IDS = new Set(
-  SEEDED_MEDIA_CATEGORIES.map((category) => category.id),
-);
+const RESERVED_MEDIA_CATEGORY_IDS = new Set(SEEDED_MEDIA_CATEGORIES.map((category) => category.id));
 
 class MediaCategoryValidationError extends Error {
   constructor(message, status = 400) {
@@ -72,9 +70,7 @@ function normalizedString(value, label, max, { allowEmpty = false } = {}) {
 
 function normalizedOrder(value) {
   if (!Number.isSafeInteger(value) || value < 0 || value > MAX_MEDIA_CATEGORY_ORDER) {
-    throw new MediaCategoryValidationError(
-      `Order must be a whole number from 0 through ${MAX_MEDIA_CATEGORY_ORDER}`,
-    );
+    throw new MediaCategoryValidationError(`Order must be a whole number from 0 through ${MAX_MEDIA_CATEGORY_ORDER}`);
   }
   return value;
 }
@@ -90,63 +86,35 @@ function rejectUnknownFields(value, allowed, label) {
 }
 
 function normalizeMediaCategoryCreate(value) {
-  rejectUnknownFields(
-    value,
-    new Set(["id", "label", "description", "order"]),
-    "Category",
-  );
+  rejectUnknownFields(value, new Set(["id", "label", "description", "order"]), "Category");
   return {
     id: normalizeMediaCategoryId(value.id),
-    label: normalizedString(
-      value.label,
-      "Label",
-      MAX_MEDIA_CATEGORY_LABEL_LENGTH,
-    ),
-    description: normalizedString(
-      value.description ?? "",
-      "Description",
-      MAX_MEDIA_CATEGORY_DESCRIPTION_LENGTH,
-      { allowEmpty: true },
-    ),
+    label: normalizedString(value.label, "Label", MAX_MEDIA_CATEGORY_LABEL_LENGTH),
+    description: normalizedString(value.description ?? "", "Description", MAX_MEDIA_CATEGORY_DESCRIPTION_LENGTH, {
+      allowEmpty: true,
+    }),
     order: normalizedOrder(value.order),
   };
 }
 
 function normalizeMediaCategoryChanges(id, value) {
-  rejectUnknownFields(
-    value,
-    new Set(["label", "description", "order"]),
-    "Changes",
-  );
+  rejectUnknownFields(value, new Set(["label", "description", "order"]), "Changes");
   const fields = Object.keys(value);
   if (fields.length === 0) {
     throw new MediaCategoryValidationError("Changes must include at least one editable field");
   }
   const changes = {};
   if (value.label !== undefined) {
-    changes.label = normalizedString(
-      value.label,
-      "Label",
-      MAX_MEDIA_CATEGORY_LABEL_LENGTH,
-    );
+    changes.label = normalizedString(value.label, "Label", MAX_MEDIA_CATEGORY_LABEL_LENGTH);
   }
   if (value.description !== undefined) {
-    changes.description = normalizedString(
-      value.description,
-      "Description",
-      MAX_MEDIA_CATEGORY_DESCRIPTION_LENGTH,
-      { allowEmpty: true },
-    );
+    changes.description = normalizedString(value.description, "Description", MAX_MEDIA_CATEGORY_DESCRIPTION_LENGTH, {
+      allowEmpty: true,
+    });
   }
   if (value.order !== undefined) changes.order = normalizedOrder(value.order);
-  if (
-    RESERVED_MEDIA_CATEGORY_IDS.has(id) &&
-    (changes.label !== undefined || changes.description !== undefined)
-  ) {
-    throw new MediaCategoryValidationError(
-      "Reserved media categories cannot be renamed or repurposed",
-      409,
-    );
+  if (RESERVED_MEDIA_CATEGORY_IDS.has(id) && (changes.label !== undefined || changes.description !== undefined)) {
+    throw new MediaCategoryValidationError("Reserved media categories cannot be renamed or repurposed", 409);
   }
   return changes;
 }
@@ -159,17 +127,10 @@ function parseMediaCategoryDefinition(id, value) {
     if (!Number.isSafeInteger(value.version) || value.version < 1) return null;
     return {
       id: categoryId,
-      label: normalizedString(
-        value.label,
-        "Label",
-        MAX_MEDIA_CATEGORY_LABEL_LENGTH,
-      ),
-      description: normalizedString(
-        value.description ?? "",
-        "Description",
-        MAX_MEDIA_CATEGORY_DESCRIPTION_LENGTH,
-        { allowEmpty: true },
-      ),
+      label: normalizedString(value.label, "Label", MAX_MEDIA_CATEGORY_LABEL_LENGTH),
+      description: normalizedString(value.description ?? "", "Description", MAX_MEDIA_CATEGORY_DESCRIPTION_LENGTH, {
+        allowEmpty: true,
+      }),
       order: normalizedOrder(value.order),
       active: value.active,
       version: value.version,
@@ -205,9 +166,7 @@ function formatMediaCategoryEtag(id, version) {
 
 function parseMediaCategoryIfMatch(value, id) {
   if (typeof value !== "string" || value.includes(",")) return null;
-  const match = /^"media-category\.([A-Za-z0-9_-]+)\.([1-9][0-9]*)"$/.exec(
-    value.trim(),
-  );
+  const match = /^"media-category\.([A-Za-z0-9_-]+)\.([1-9][0-9]*)"$/.exec(value.trim());
   if (!match) return null;
   const version = Number(match[2]);
   if (!Number.isSafeInteger(version)) return null;
@@ -217,17 +176,14 @@ function parseMediaCategoryIfMatch(value, id) {
   } catch {
     return null;
   }
-  return decoded === id && formatMediaCategoryEtag(id, version) === value.trim()
-    ? version
-    : null;
+  return decoded === id && formatMediaCategoryEtag(id, version) === value.trim() ? version : null;
 }
 
 function mediaCategoryForClient(category, principal) {
   return {
     ...category,
     etag: formatMediaCategoryEtag(category.id, category.version),
-    canUpload:
-      category.active && can(principal, "media.upload"),
+    canUpload: category.active && can(principal, "media.upload"),
     canManage: can(principal, "media.manage"),
   };
 }
@@ -250,17 +206,13 @@ function sameCategoryValues(left, right) {
 }
 
 function mediaCategoryRef(firestore, id) {
-  return firestore.collection(MEDIA_CATEGORIES_COLLECTION).doc(
-    normalizeMediaCategoryId(id),
-  );
+  return firestore.collection(MEDIA_CATEGORIES_COLLECTION).doc(normalizeMediaCategoryId(id));
 }
 
 async function requireActiveMediaCategory(transaction, firestore, id) {
   const categoryId = normalizeMediaCategoryId(id);
   const snapshot = await transaction.get(mediaCategoryRef(firestore, categoryId));
-  const category = snapshot.exists
-    ? parseMediaCategoryDefinition(snapshot.id, snapshot.data())
-    : null;
+  const category = snapshot.exists ? parseMediaCategoryDefinition(snapshot.id, snapshot.data()) : null;
   if (!category) {
     throw new MediaCategoryValidationError("Choose a managed media category");
   }
@@ -270,26 +222,17 @@ async function requireActiveMediaCategory(transaction, firestore, id) {
   return category;
 }
 
-async function requireManagedMediaCategories(
-  transaction,
-  firestore,
-  ids,
-  { allowInactiveIds = new Set() } = {},
-) {
+async function requireManagedMediaCategories(transaction, firestore, ids, { allowInactiveIds = new Set() } = {}) {
   const categories = [];
   for (const id of ids) {
     const categoryId = normalizeMediaCategoryId(id);
     const snapshot = await transaction.get(mediaCategoryRef(firestore, categoryId));
-    const category = snapshot.exists
-      ? parseMediaCategoryDefinition(snapshot.id, snapshot.data())
-      : null;
+    const category = snapshot.exists ? parseMediaCategoryDefinition(snapshot.id, snapshot.data()) : null;
     if (!category) {
       throw new MediaCategoryValidationError("Choose managed media categories");
     }
     if (!category.active && !allowInactiveIds.has(categoryId)) {
-      throw new MediaCategoryValidationError(
-        "New assignments must use active media categories",
-      );
+      throw new MediaCategoryValidationError("New assignments must use active media categories");
     }
     categories.push(category);
   }

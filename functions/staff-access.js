@@ -11,12 +11,7 @@ const { OWNER_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
 const { createHash, randomUUID } = require("node:crypto");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { admin, db } = require("./lib/firebase");
-const {
-  ForbiddenError,
-  sessionPredatesWatermark,
-  verifyAppCheckToken,
-  verifyAuthToken,
-} = require("./lib/auth");
+const { ForbiddenError, sessionPredatesWatermark, verifyAppCheckToken, verifyAuthToken } = require("./lib/auth");
 const { sessionRefusalFields } = require("./lib/session-refusal");
 const {
   OUTBOX_COLLECTION,
@@ -25,9 +20,7 @@ const {
   outboxId,
   queueStaffAccessEmail,
 } = require("./staff-access-email");
-const {
-  queueStaffAccessNotification,
-} = require("./lib/staff-access-notification");
+const { queueStaffAccessNotification } = require("./lib/staff-access-notification");
 
 const REQUESTS_COLLECTION = "staffAccessRequests";
 const REQUEST_COUNTERS_COLLECTION = "staffAccessRequestCounters";
@@ -45,13 +38,7 @@ const MIN_REASON_LENGTH = 5;
 const MAX_REASON_LENGTH = 500;
 // An Owner approves a request at one of the access levels below admin.
 const APPROVAL_TIERS = new Set(["viewer", "contributor", "editor", "publisher"]);
-const ALLOWED_STATES = new Set([
-  "email_verification",
-  "pending",
-  "denied",
-  "expired",
-  "ready",
-]);
+const ALLOWED_STATES = new Set(["email_verification", "pending", "denied", "expired", "ready"]);
 
 class StaffAccessError extends Error {
   constructor(status, message, code, { expose = status < 500 } = {}) {
@@ -78,10 +65,7 @@ function validateReason(value) {
     throw new StaffAccessError(400, "Tell an administrator why you need access", "reason_required");
   }
   const normalized = value.trim().replace(/\s+/g, " ");
-  if (
-    normalized.length < MIN_REASON_LENGTH ||
-    normalized.length > MAX_REASON_LENGTH
-  ) {
+  if (normalized.length < MIN_REASON_LENGTH || normalized.length > MAX_REASON_LENGTH) {
     throw new StaffAccessError(
       400,
       `The access reason must be ${MIN_REASON_LENGTH} to ${MAX_REASON_LENGTH} characters`,
@@ -106,7 +90,9 @@ function assertExactKeys(value, allowed) {
 }
 
 function requestReference(uid, version) {
-  const compactUid = String(uid).replace(/[^A-Za-z0-9]/g, "").slice(0, 8);
+  const compactUid = String(uid)
+    .replace(/[^A-Za-z0-9]/g, "")
+    .slice(0, 8);
   return `NJPBS-${compactUid.toUpperCase()}-${version}`;
 }
 
@@ -129,18 +115,12 @@ function plusMinutes(date, minutes) {
 }
 
 function firebaseActionErrorDetails(error) {
-  const providerCode =
-    typeof error?.code === "string" ? error.code.slice(0, 100) : "unknown";
-  const providerMessage = [
-    error?.errorInfo?.message,
-    error?.message,
-    error?.httpResponse?.data?.error?.message,
-  ]
+  const providerCode = typeof error?.code === "string" ? error.code.slice(0, 100) : "unknown";
+  const providerMessage = [error?.errorInfo?.message, error?.message, error?.httpResponse?.data?.error?.message]
     .filter((value) => typeof value === "string")
     .join(" ");
   const rateLimited =
-    providerCode === "auth/too-many-requests" ||
-    /TOO_MANY_ATTEMPTS_TRY_LATER|TOO_MANY_REQUESTS/i.test(providerMessage);
+    providerCode === "auth/too-many-requests" || /TOO_MANY_ATTEMPTS_TRY_LATER|TOO_MANY_REQUESTS/i.test(providerMessage);
   return {
     kind: rateLimited ? "rate_limited" : "unavailable",
     providerCode,
@@ -166,16 +146,10 @@ function verificationActionError(kind) {
 function activeVerificationReservation(row, now) {
   const reservation = row?.verificationEmailReservation;
   if (!reservation || typeof reservation !== "object") return null;
-  if (
-    reservation.state === "preparing" &&
-    (dateFrom(reservation.leaseUntil)?.getTime() ?? 0) > now.getTime()
-  ) {
+  if (reservation.state === "preparing" && (dateFrom(reservation.leaseUntil)?.getTime() ?? 0) > now.getTime()) {
     return "preparing";
   }
-  if (
-    reservation.state === "rate_limited" &&
-    (dateFrom(reservation.retryAfter)?.getTime() ?? 0) > now.getTime()
-  ) {
+  if (reservation.state === "rate_limited" && (dateFrom(reservation.retryAfter)?.getTime() ?? 0) > now.getTime()) {
     return "rate_limited";
   }
   return null;
@@ -187,11 +161,7 @@ function reusableVerificationMailState(row, now) {
   if (row.state === "pending" || row.state === "sending") return "pending";
   if (row.state !== "sent") return null;
   const sentAt = dateFrom(row.sentAt ?? row.createdAt);
-  if (
-    sentAt &&
-    sentAt.getTime() + VERIFICATION_EMAIL_COOLDOWN_MINUTES * 60 * 1000 >
-      now.getTime()
-  ) {
+  if (sentAt && sentAt.getTime() + VERIFICATION_EMAIL_COOLDOWN_MINUTES * 60 * 1000 > now.getTime()) {
     return "suppressed";
   }
   return null;
@@ -200,19 +170,13 @@ function reusableVerificationMailState(row, now) {
 function isStalePending(row, now) {
   if (row?.state !== "pending") return false;
   const requestedAt = dateFrom(row.requestedAt ?? row.createdAt);
-  return Boolean(
-    requestedAt &&
-    requestedAt.getTime() + PENDING_DAYS * 24 * 60 * 60 * 1000 <= now.getTime(),
-  );
+  return Boolean(requestedAt && requestedAt.getTime() + PENDING_DAYS * 24 * 60 * 60 * 1000 <= now.getTime());
 }
 
 function isStaleVerification(row, now) {
   if (row?.state !== "email_verification") return false;
   const createdAt = dateFrom(row.versionCreatedAt ?? row.createdAt);
-  return Boolean(
-    createdAt &&
-    createdAt.getTime() + PENDING_DAYS * 24 * 60 * 60 * 1000 <= now.getTime(),
-  );
+  return Boolean(createdAt && createdAt.getTime() + PENDING_DAYS * 24 * 60 * 60 * 1000 <= now.getTime());
 }
 
 function isStaleRequest(row, now) {
@@ -227,21 +191,9 @@ function notificationCooldownKey(email) {
   return createHash("sha256").update(normalizeEmail(email)).digest("hex");
 }
 
-function queueNotificationIfAllowed(
-  transaction,
-  firestore,
-  cooldownRef,
-  cooldown,
-  request,
-  now,
-  queueNotificationFn,
-) {
+function queueNotificationIfAllowed(transaction, firestore, cooldownRef, cooldown, request, now, queueNotificationFn) {
   const lastNotifiedAt = dateFrom(cooldown?.lastNotifiedAt);
-  if (
-    lastNotifiedAt &&
-    lastNotifiedAt.getTime() + NOTIFICATION_COOLDOWN_HOURS * 60 * 60 * 1000 >
-      now.getTime()
-  ) {
+  if (lastNotifiedAt && lastNotifiedAt.getTime() + NOTIFICATION_COOLDOWN_HOURS * 60 * 60 * 1000 > now.getTime()) {
     return false;
   }
   queueNotificationFn(transaction, firestore, request, now);
@@ -268,15 +220,9 @@ function safeRequest(row, caller = null) {
   const state = ALLOWED_STATES.has(row.state) ? row.state : "not_requested";
   return {
     state,
-    requestVersion:
-      Number.isInteger(row.requestVersion) && row.requestVersion > 0
-        ? row.requestVersion
-        : null,
-    reference:
-      typeof row.reference === "string" ? row.reference : null,
-    accessTier: APPROVAL_TIERS.has(row.approvedAccessTier)
-      ? row.approvedAccessTier
-      : null,
+    requestVersion: Number.isInteger(row.requestVersion) && row.requestVersion > 0 ? row.requestVersion : null,
+    reference: typeof row.reference === "string" ? row.reference : null,
+    accessTier: APPROVAL_TIERS.has(row.approvedAccessTier) ? row.approvedAccessTier : null,
     requestedAt: dateFrom(row.requestedAt)?.toISOString() ?? null,
     decidedAt: dateFrom(row.decidedAt)?.toISOString() ?? null,
     emailVerified: caller?.emailVerified === true,
@@ -295,17 +241,12 @@ function requirePost(req) {
 }
 
 function sendHandlerError(res, error, log = console) {
-  const status =
-    Number.isInteger(error?.status) && error.status >= 400
-      ? error.status
-      : 500;
+  const status = Number.isInteger(error?.status) && error.status >= 400 ? error.status : 500;
   if (status >= 500) log.error("staff access request failed", error);
   const expose = status < 500 || error?.expose === true;
   res.status(status).json({
     error: expose ? error.message : "The access request service is unavailable",
-    ...(expose && typeof error?.code === "string"
-      ? { code: error.code }
-      : {}),
+    ...(expose && typeof error?.code === "string" ? { code: error.code } : {}),
     ...sessionRefusalFields(error),
   });
 }
@@ -341,17 +282,12 @@ function createStaffAccessHandlers(overrides = {}) {
     firestore: overrides.firestore ?? db,
     authAdmin: overrides.authAdmin ?? admin.auth(),
     verifyAuthTokenFn: overrides.verifyAuthTokenFn ?? verifyAuthToken,
-    verifyAppCheckTokenFn:
-      overrides.verifyAppCheckTokenFn ?? verifyAppCheckToken,
+    verifyAppCheckTokenFn: overrides.verifyAppCheckTokenFn ?? verifyAppCheckToken,
     deliverEmailFn: overrides.deliverEmailFn ?? deliverStaffAccessEmail,
-    queueNotificationFn:
-      overrides.queueNotificationFn ?? queueStaffAccessNotification,
+    queueNotificationFn: overrides.queueNotificationFn ?? queueStaffAccessNotification,
     now: overrides.now ?? (() => new Date()),
     randomUUID: overrides.randomUUID ?? randomUUID,
-    adminOrigin:
-      overrides.adminOrigin ??
-      process.env.CMS_STAFF_EMAIL_ADMIN_ORIGIN?.trim() ??
-      "https://admin.njpbs.org",
+    adminOrigin: overrides.adminOrigin ?? process.env.CMS_STAFF_EMAIL_ADMIN_ORIGIN?.trim() ?? "https://admin.njpbs.org",
     log: overrides.log ?? console,
   };
 
@@ -364,10 +300,7 @@ function createStaffAccessHandlers(overrides = {}) {
       .doc(notificationCooldownKey(caller.email));
     let emailId = null;
     await deps.firestore.runTransaction(async (transaction) => {
-      const [snapshot, cooldownSnapshot] = await Promise.all([
-        transaction.get(ref),
-        transaction.get(cooldownRef),
-      ]);
+      const [snapshot, cooldownSnapshot] = await Promise.all([transaction.get(ref), transaction.get(cooldownRef)]);
       if (!snapshot.exists) return;
       const row = snapshot.data();
       if (normalizeEmail(row.email) !== caller.email) {
@@ -452,9 +385,7 @@ function createStaffAccessHandlers(overrides = {}) {
 
   async function reserveAccessRequest(caller, rawReason, now) {
     const ref = deps.firestore.collection(REQUESTS_COLLECTION).doc(caller.uid);
-    const counterRef = deps.firestore
-      .collection(REQUEST_COUNTERS_COLLECTION)
-      .doc(caller.uid);
+    const counterRef = deps.firestore.collection(REQUEST_COUNTERS_COLLECTION).doc(caller.uid);
     const cooldownRef = deps.firestore
       .collection(NOTIFICATION_COOLDOWNS_COLLECTION)
       .doc(notificationCooldownKey(caller.email));
@@ -476,32 +407,19 @@ function createStaffAccessHandlers(overrides = {}) {
       }
 
       const canResubmit =
-        existing?.state === "denied" ||
-        existing?.state === "expired" ||
-        isStaleVerification(existing, now);
+        existing?.state === "denied" || existing?.state === "expired" || isStaleVerification(existing, now);
       const startsNewVersion = !existing || canResubmit;
       const lastVersion = Math.max(
         Number.isInteger(counter?.lastVersion) ? counter.lastVersion : 0,
         Number.isInteger(existing?.requestVersion) ? existing.requestVersion : 0,
       );
-      const version = startsNewVersion
-        ? lastVersion + 1
-        : existing.requestVersion;
+      const version = startsNewVersion ? lastVersion + 1 : existing.requestVersion;
       const state = caller.emailVerified ? "pending" : "email_verification";
       const reference = requestReference(caller.uid, version);
-      const storedReason =
-        !startsNewVersion && existing?.state === "email_verification"
-          ? existing.reason
-          : null;
-      const reason = validateReason(
-        typeof storedReason === "string" ? storedReason : rawReason,
-      );
-      const versionCreatedAt = startsNewVersion
-        ? now
-        : dateFrom(existing.versionCreatedAt) ?? now;
-      const existingExpireAt = startsNewVersion
-        ? null
-        : dateFrom(existing?.expireAt);
+      const storedReason = !startsNewVersion && existing?.state === "email_verification" ? existing.reason : null;
+      const reason = validateReason(typeof storedReason === "string" ? storedReason : rawReason);
+      const versionCreatedAt = startsNewVersion ? now : (dateFrom(existing.versionCreatedAt) ?? now);
+      const existingExpireAt = startsNewVersion ? null : dateFrom(existing?.expireAt);
       const row = {
         uid: caller.uid,
         email: caller.email,
@@ -519,16 +437,12 @@ function createStaffAccessHandlers(overrides = {}) {
         emailVerifiedAt: caller.emailVerified ? now : null,
         decidedAt: null,
         expireAt:
-          state === "email_verification"
-            ? existingExpireAt ?? plusDays(versionCreatedAt, PENDING_DAYS)
-            : null,
+          state === "email_verification" ? (existingExpireAt ?? plusDays(versionCreatedAt, PENDING_DAYS)) : null,
         updatedAt: now,
       };
 
       const continuingVerification =
-        !caller.emailVerified &&
-        !startsNewVersion &&
-        existing?.state === "email_verification";
+        !caller.emailVerified && !startsNewVersion && existing?.state === "email_verification";
       if (continuingVerification) {
         const verifyOutboxRef = deps.firestore
           .collection(OUTBOX_COLLECTION)
@@ -629,16 +543,11 @@ function createStaffAccessHandlers(overrides = {}) {
         transaction.update(ref, {
           verificationEmailReservation: {
             id: reservationId,
-            state:
-              details.kind === "rate_limited" ? "rate_limited" : "failed",
-            requestedAt:
-              dateFrom(current.verificationEmailReservation.requestedAt) ??
-              failedAt,
+            state: details.kind === "rate_limited" ? "rate_limited" : "failed",
+            requestedAt: dateFrom(current.verificationEmailReservation.requestedAt) ?? failedAt,
             leaseUntil: null,
             retryAfter:
-              details.kind === "rate_limited"
-                ? plusMinutes(failedAt, VERIFICATION_EMAIL_COOLDOWN_MINUTES)
-                : null,
+              details.kind === "rate_limited" ? plusMinutes(failedAt, VERIFICATION_EMAIL_COOLDOWN_MINUTES) : null,
           },
           updatedAt: failedAt,
         });
@@ -649,13 +558,7 @@ function createStaffAccessHandlers(overrides = {}) {
     }
   }
 
-  async function queueReservedVerification(
-    caller,
-    reservationId,
-    requestVersion,
-    link,
-    now,
-  ) {
+  async function queueReservedVerification(caller, reservationId, requestVersion, link, now) {
     const ref = deps.firestore.collection(REQUESTS_COLLECTION).doc(caller.uid);
     return deps.firestore.runTransaction(async (transaction) => {
       const snapshot = await transaction.get(ref);
@@ -665,11 +568,7 @@ function createStaffAccessHandlers(overrides = {}) {
         current?.requestVersion !== requestVersion ||
         current?.state !== "email_verification"
       ) {
-        throw new StaffAccessError(
-          409,
-          "The verification request changed. Try again.",
-          "request_changed",
-        );
+        throw new StaffAccessError(409, "The verification request changed. Try again.", "request_changed");
       }
       const emailId = queueStaffAccessEmail(
         transaction,
@@ -716,13 +615,10 @@ function createStaffAccessHandlers(overrides = {}) {
       if (reserved.reservationId) {
         let verificationLink;
         try {
-          verificationLink = await deps.authAdmin.generateEmailVerificationLink(
-            caller.email,
-            {
-              url: `${deps.adminOrigin.replace(/\/$/, "")}/?accountAction=verified`,
-              handleCodeInApp: true,
-            },
-          );
+          verificationLink = await deps.authAdmin.generateEmailVerificationLink(caller.email, {
+            url: `${deps.adminOrigin.replace(/\/$/, "")}/?accountAction=verified`,
+            handleCodeInApp: true,
+          });
         } catch (error) {
           const details = firebaseActionErrorDetails(error);
           deps.log.warn?.("staff email action link failed", {
@@ -766,30 +662,18 @@ function createStaffAccessHandlers(overrides = {}) {
       assertExactKeys(req.body ?? {}, new Set(["email"]));
       await deps.verifyAppCheckTokenFn(appCheckHeader(req));
       const email = normalizeEmail(req.body.email);
-      if (
-        email.length > 254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-      ) {
-        throw new StaffAccessError(
-          400,
-          "Enter a valid email address",
-          "email_invalid",
-        );
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new StaffAccessError(400, "Enter a valid email address", "email_invalid");
       }
 
       const now = deps.now();
-      const resetRef = deps.firestore
-        .collection(PASSWORD_RESETS_COLLECTION)
-        .doc(passwordResetKey(email));
+      const resetRef = deps.firestore.collection(PASSWORD_RESETS_COLLECTION).doc(passwordResetKey(email));
       const reserved = await deps.firestore.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(resetRef);
         const current = snapshot.exists ? snapshot.data() : null;
         const lastRequestedAt = dateFrom(current?.lastRequestedAt);
         const cooldownMillis = PASSWORD_RESET_COOLDOWN_MINUTES * 60 * 1000;
-        if (
-          lastRequestedAt &&
-          lastRequestedAt.getTime() + cooldownMillis > now.getTime()
-        ) {
+        if (lastRequestedAt && lastRequestedAt.getTime() + cooldownMillis > now.getTime()) {
           return false;
         }
         transaction.set(
@@ -810,10 +694,9 @@ function createStaffAccessHandlers(overrides = {}) {
         try {
           authUser = await deps.authAdmin.getUserByEmail(email);
           if (authUser.disabled !== true) {
-            passwordResetLink = await deps.authAdmin.generatePasswordResetLink(
-              email,
-              { url: deps.adminOrigin.replace(/\/$/, "") },
-            );
+            passwordResetLink = await deps.authAdmin.generatePasswordResetLink(email, {
+              url: deps.adminOrigin.replace(/\/$/, ""),
+            });
           }
         } catch (error) {
           if (error?.code !== "auth/user-not-found") {
@@ -889,9 +772,11 @@ function createStaffAccessHandlers(overrides = {}) {
     const snapshot = await deps.firestore.collection("users").doc(caller.uid).get();
     const profile = snapshot.exists ? snapshot.data() : null;
     const tiersActive = await userDocUsesAccessTier(deps.firestore, profile);
-    if (administrativeRoleFromUserDoc(profile, tiersActive) !== "super_admin" ||
-        (tiersActive && caller.emailVerified !== true) ||
-        sessionPredatesWatermark(caller.authTime, profile)) {
+    if (
+      administrativeRoleFromUserDoc(profile, tiersActive) !== "super_admin" ||
+      (tiersActive && caller.emailVerified !== true) ||
+      sessionPredatesWatermark(caller.authTime, profile)
+    ) {
       throw new ForbiddenError(OWNER_ACCESS_REQUIRED);
     }
     return caller;
@@ -908,9 +793,7 @@ function createStaffAccessHandlers(overrides = {}) {
         .where("state", "==", "pending")
         .limit(100)
         .get();
-      const staleDocuments = snapshot.docs.filter((doc) =>
-        isStalePending(doc.data(), now),
-      );
+      const staleDocuments = snapshot.docs.filter((doc) => isStalePending(doc.data(), now));
       await Promise.all(
         staleDocuments.map((doc) =>
           deps.firestore.runTransaction(async (transaction) => {
@@ -954,13 +837,9 @@ function createStaffAccessHandlers(overrides = {}) {
   async function decide(req, res) {
     try {
       requirePost(req);
-      assertExactKeys(
-        req.body ?? {},
-        new Set(["targetUid", "requestVersion", "decision", "accessTier"]),
-      );
+      assertExactKeys(req.body ?? {}, new Set(["targetUid", "requestVersion", "decision", "accessTier"]));
       const caller = await requireSuperAdmin(req);
-      const targetUid =
-        typeof req.body.targetUid === "string" ? req.body.targetUid.trim() : "";
+      const targetUid = typeof req.body.targetUid === "string" ? req.body.targetUid.trim() : "";
       const requestVersion = req.body.requestVersion;
       const decision = req.body.decision;
       const accessTier = req.body.accessTier;
@@ -1003,29 +882,24 @@ function createStaffAccessHandlers(overrides = {}) {
       let responseRow = null;
       let emailId = null;
       await deps.firestore.runTransaction(async (transaction) => {
-        const [requestSnapshot, callerSnapshot, targetSnapshot, auditSnapshot] =
-          await Promise.all([
-            transaction.get(requestRef),
-            transaction.get(callerRef),
-            transaction.get(targetRef),
-            transaction.get(auditRef),
-          ]);
+        const [requestSnapshot, callerSnapshot, targetSnapshot, auditSnapshot] = await Promise.all([
+          transaction.get(requestRef),
+          transaction.get(callerRef),
+          transaction.get(targetRef),
+          transaction.get(auditRef),
+        ]);
         if (auditSnapshot.exists) {
           throw new StaffAccessError(409, "This request was already decided", "already_decided");
         }
         const liveCaller = callerSnapshot.exists ? callerSnapshot.data() : null;
-        if (await administrativeRoleFromStoredUserDoc(deps.firestore, liveCaller, transaction) !== "super_admin") {
+        if ((await administrativeRoleFromStoredUserDoc(deps.firestore, liveCaller, transaction)) !== "super_admin") {
           throw new ForbiddenError(OWNER_ACCESS_REQUIRED);
         }
         if (!requestSnapshot.exists) {
           throw new StaffAccessError(404, "Access request not found", "request_missing");
         }
         const row = requestSnapshot.data();
-        if (
-          row.state !== "pending" ||
-          row.requestVersion !== requestVersion ||
-          isStalePending(row, now)
-        ) {
+        if (row.state !== "pending" || row.requestVersion !== requestVersion || isStalePending(row, now)) {
           throw new StaffAccessError(409, "The access request changed", "stale_request");
         }
 
@@ -1045,19 +919,13 @@ function createStaffAccessHandlers(overrides = {}) {
             );
           }
           if (target?.active === false || (target != null && Object.hasOwn(target, "accessTier"))) {
-            throw new StaffAccessError(
-              409,
-              "The staff account permissions changed",
-              "permissions_changed",
-            );
+            throw new StaffAccessError(409, "The staff account permissions changed", "permissions_changed");
           }
           transaction.set(
             targetRef,
             {
               email: authEmail,
-              displayName:
-                normalizeDisplayName(authUser.displayName) ??
-                normalizeDisplayName(row.displayName),
+              displayName: normalizeDisplayName(authUser.displayName) ?? normalizeDisplayName(row.displayName),
               active: true,
               tokensValidAfter: target?.tokensValidAfter ?? 0,
               accessTier,
@@ -1133,15 +1001,9 @@ const handlers = createStaffAccessHandlers();
 const emailOptions = { cors: true, secrets: [STAFF_EMAIL_API_TOKEN] };
 
 const submitStaffAccessRequest = cmsOnRequest(emailOptions, handlers.submit);
-const requestStaffPasswordReset = cmsOnRequest(
-  emailOptions,
-  handlers.passwordReset,
-);
+const requestStaffPasswordReset = cmsOnRequest(emailOptions, handlers.passwordReset);
 const getStaffAccessStatus = cmsOnRequest(emailOptions, handlers.status);
-const listStaffAccessRequests = cmsOnRequest(
-  { cors: true },
-  handlers.list,
-);
+const listStaffAccessRequests = cmsOnRequest({ cors: true }, handlers.list);
 const decideStaffAccessRequest = cmsOnRequest(emailOptions, handlers.decide);
 
 module.exports = {

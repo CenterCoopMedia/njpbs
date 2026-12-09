@@ -74,15 +74,24 @@ function parseClientError(body) {
 
 // IDs in a route or message would split one fault into a group per record.
 function routeShape(route) {
-  return (route ?? "").split("/").map((segment) =>
-    /^\d+$/.test(segment) || /^[0-9a-f-]{8,}$/i.test(segment) || (segment.length >= 20 && /\d/.test(segment)) ? ":id" : segment,
-  ).join("/");
+  return (route ?? "")
+    .split("/")
+    .map((segment) =>
+      /^\d+$/.test(segment) || /^[0-9a-f-]{8,}$/i.test(segment) || (segment.length >= 20 && /\d/.test(segment))
+        ? ":id"
+        : segment,
+    )
+    .join("/");
 }
 
 function fingerprintFor(report) {
   const message = report.message.replace(/\d+/g, "#");
   return createHash("sha256")
-    .update([report.build ?? "", report.kind, message, routeShape(report.route), report.status ?? "", report.path ?? ""].join("\u0000"))
+    .update(
+      [report.build ?? "", report.kind, message, routeShape(report.route), report.status ?? "", report.path ?? ""].join(
+        "\u0000",
+      ),
+    )
     .digest("hex")
     .slice(0, 32);
 }
@@ -100,26 +109,44 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
     const current = (await transaction.get(ref)).data();
     const at = now.getTime();
     const staffKeys = current?.staffKeys ?? [];
-    const nextStaff = staffKeys.includes(staff) || staffKeys.length >= MAX_TRACKED_STAFF ? staffKeys : [...staffKeys, staff];
-    const recent = [...(current?.recent ?? []).filter((entry) => entry.staff !== staff && at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS),
-      { staff, at }];
+    const nextStaff =
+      staffKeys.includes(staff) || staffKeys.length >= MAX_TRACKED_STAFF ? staffKeys : [...staffKeys, staff];
+    const recent = [
+      ...(current?.recent ?? []).filter(
+        (entry) => entry.staff !== staff && at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS,
+      ),
+      { staff, at },
+    ];
     const recentStaff = recent.length;
     const count = (current?.count ?? 0) + 1;
-    const reason = !current ? "new"
-      : !current.spreadAlertedAt && recentStaff >= SPREAD_STAFF ? "spreading" : null;
-    transaction.set(ref, {
-      ...(current ? {} : { ...report, fingerprint, firstSeenAt: now }),
-      count,
-      staffKeys: nextStaff,
-      userCount: nextStaff.length,
-      recent,
-      lastSeenAt: now,
-      ...(reason === "spreading" ? { spreadAlertedAt: now } : {}),
-    }, { merge: true });
+    const reason = !current ? "new" : !current.spreadAlertedAt && recentStaff >= SPREAD_STAFF ? "spreading" : null;
+    transaction.set(
+      ref,
+      {
+        ...(current ? {} : { ...report, fingerprint, firstSeenAt: now }),
+        count,
+        staffKeys: nextStaff,
+        userCount: nextStaff.length,
+        recent,
+        lastSeenAt: now,
+        ...(reason === "spreading" ? { spreadAlertedAt: now } : {}),
+      },
+      { merge: true },
+    );
     if (reason && queueAlerts) {
-      queueClientErrorAlert(transaction, firestore, {
-        ...(current ?? report), reason, fingerprint, count, userCount: nextStaff.length, recentUserCount: recentStaff,
-      }, now);
+      queueClientErrorAlert(
+        transaction,
+        firestore,
+        {
+          ...(current ?? report),
+          reason,
+          fingerprint,
+          count,
+          userCount: nextStaff.length,
+          recentUserCount: recentStaff,
+        },
+        now,
+      );
     }
     return { fingerprint, count, alerted: Boolean(reason && queueAlerts) };
   });
@@ -145,13 +172,22 @@ function createCmsReportClientErrorHandler(deps = {}) {
       }
       const report = parseClientError(req.body);
       const result = await recordClientError({
-        firestore, report, uid: actor.uid, now: deps.now?.() ?? new Date(),
+        firestore,
+        report,
+        uid: actor.uid,
+        now: deps.now?.() ?? new Date(),
         queueAlerts: environmentFn() !== "development",
       });
       res.status(200).json({ success: true, fingerprint: result.fingerprint });
     } catch (error) {
-      const status = error instanceof AuthError ? 401 : error instanceof ForbiddenError ? 403
-        : error instanceof ClientErrorRequestError ? 400 : 500;
+      const status =
+        error instanceof AuthError
+          ? 401
+          : error instanceof ForbiddenError
+            ? 403
+            : error instanceof ClientErrorRequestError
+              ? 400
+              : 500;
       if (status === 500) (deps.log ?? logger).error("cmsReportClientError failed", { code: error?.code ?? null });
       res.status(status).json({ error: status === 500 ? "The error report was not recorded." : error.message });
     }

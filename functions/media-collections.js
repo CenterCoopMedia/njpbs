@@ -10,9 +10,7 @@ const { registeredPrincipalFromUserDoc } = require("./lib/principal");
 const { can, hasCapability } = require("./lib/rbac");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
-const {
-  canonicalMediaAssetRef,
-} = require("./lib/media-asset-ref");
+const { canonicalMediaAssetRef } = require("./lib/media-asset-ref");
 const {
   assertMediaAssetAvailable,
   MediaAssetUnavailableError,
@@ -92,15 +90,11 @@ function collectionReference(firestore, collectionId) {
 }
 
 function itemReference(collectionRef, ref) {
-  return collectionRef.collection(COLLECTION_ITEMS_COLLECTION).doc(
-    collectionItemDocumentId(ref),
-  );
+  return collectionRef.collection(COLLECTION_ITEMS_COLLECTION).doc(collectionItemDocumentId(ref));
 }
 
 function requestReference(collectionRef, actorUid, requestId) {
-  return collectionRef.collection(COLLECTION_REQUESTS_COLLECTION).doc(
-    collectionRequestDocumentId(actorUid, requestId),
-  );
+  return collectionRef.collection(COLLECTION_REQUESTS_COLLECTION).doc(collectionRequestDocumentId(actorUid, requestId));
 }
 
 async function readSnapshots(firestore, references) {
@@ -116,16 +110,15 @@ async function transactionSnapshots(transaction, references) {
 }
 
 function canUseCollections(principal) {
-  return ["media.upload", "media.manage", "media.audio.read"].some(
-    (capability) => hasCapability(principal, capability),
+  return ["media.upload", "media.manage", "media.audio.read"].some((capability) =>
+    hasCapability(principal, capability),
   );
 }
 
 async function requireCollectionActor(firestore, req, requirePrincipalFn, isActiveFn) {
   const actor = await requirePrincipalFn(req, { includeAccountStatus: true });
-  const approvedActive = typeof actor.approvedActive === "boolean"
-    ? actor.approvedActive
-    : await isActiveFn(firestore, actor.uid);
+  const approvedActive =
+    typeof actor.approvedActive === "boolean" ? actor.approvedActive : await isActiveFn(firestore, actor.uid);
   if (!approvedActive || !canUseCollections(actor.principal)) {
     throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
   }
@@ -135,9 +128,7 @@ async function requireCollectionActor(firestore, req, requirePrincipalFn, isActi
 async function assertActiveCollectionActor(transaction, firestore, actor) {
   // Current media authority joins each attempt's read set, including receipt replays.
   const snapshot = await transaction.get(firestore.collection("users").doc(actor.uid));
-  const principal = await registeredPrincipalFromUserDoc(
-    firestore, actor.uid, snapshot.data(), transaction,
-  );
+  const principal = await registeredPrincipalFromUserDoc(firestore, actor.uid, snapshot.data(), transaction);
   if (!snapshot.exists || !canUseCollections(principal)) {
     throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
   }
@@ -149,8 +140,10 @@ function assertCollectionAccess(actor, collection, required = "view") {
   if (!permission) {
     throw new MediaCollectionRejection(404, COLLECTION_NOT_FOUND_MESSAGE);
   }
-  if ((required === "manage_sharing" && permission !== required) ||
-      (required === "organize" && permission === "view")) {
+  if (
+    (required === "manage_sharing" && permission !== required) ||
+    (required === "organize" && permission === "view")
+  ) {
     throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
   }
   return collection;
@@ -182,12 +175,10 @@ function presentSharing(collection) {
 }
 
 function conflict(actor, collectionId, collection, revision) {
-  return new MediaCollectionRejection(
-    409,
-    COLLECTION_CONFLICT_MESSAGE,
-    "media_collection_conflict",
-    { revision, collection: currentSummary(actor, collectionId, collection) },
-  );
+  return new MediaCollectionRejection(409, COLLECTION_CONFLICT_MESSAGE, "media_collection_conflict", {
+    revision,
+    collection: currentSummary(actor, collectionId, collection),
+  });
 }
 
 function storedCollectionOrThrow(snapshot) {
@@ -215,23 +206,20 @@ async function requireActiveUploadCollection(firestore, actor, collectionId, rea
 }
 
 function sameRef(left, right) {
-  return left === null && right === null ||
-    left !== null && right !== null &&
-      canonicalCollectionItemRef(left) === canonicalCollectionItemRef(right);
+  return (
+    (left === null && right === null) ||
+    (left !== null && right !== null && canonicalCollectionItemRef(left) === canonicalCollectionItemRef(right))
+  );
 }
 
-async function resolveCollectionCovers({
-  firestore,
-  actor,
-  records,
-  registryFn,
-  authorizeFn,
-}) {
+async function resolveCollectionCovers({ firestore, actor, records, registryFn, authorizeFn }) {
   const memberships = await readSnapshots(
     firestore,
-    records.map(({ document, collection }) => collection.coverRef
-      ? itemReference(document.ref, collection.coverRef)
-      : null).filter(Boolean),
+    records
+      .map(({ document, collection }) =>
+        collection.coverRef ? itemReference(document.ref, collection.coverRef) : null,
+      )
+      .filter(Boolean),
   );
   let membershipIndex = 0;
   const admitted = records.map(({ collection }) => {
@@ -252,22 +240,13 @@ async function resolveCollectionCovers({
     registryFn,
     authorizeFn,
   });
-  const byRef = new Map(resolved.map((record) => [
-    canonicalMediaAssetRef(record.ref),
-    record.available ? record.summary : null,
-  ]));
-  return admitted.map((ref) => ref
-    ? byRef.get(canonicalMediaAssetRef(ref)) ?? null
-    : null);
+  const byRef = new Map(
+    resolved.map((record) => [canonicalMediaAssetRef(record.ref), record.available ? record.summary : null]),
+  );
+  return admitted.map((ref) => (ref ? (byRef.get(canonicalMediaAssetRef(ref)) ?? null) : null));
 }
 
-async function presentCollections({
-  firestore,
-  actor,
-  records,
-  registryFn,
-  authorizeFn,
-}) {
+async function presentCollections({ firestore, actor, records, registryFn, authorizeFn }) {
   const covers = await resolveCollectionCovers({
     firestore,
     actor,
@@ -281,49 +260,43 @@ async function presentCollections({
   }));
 }
 
-async function readCollectionPage(
-  firestore,
-  actor,
-  request,
-  documentIdField,
-  timestampFn,
-) {
-  let query = firestore.collection(COLLECTIONS_COLLECTION)
+async function readCollectionPage(firestore, actor, request, documentIdField, timestampFn) {
+  let query = firestore
+    .collection(COLLECTIONS_COLLECTION)
     .where("scope", "==", request.scope)
     .where("lifecycle", "==", request.lifecycle);
   if (request.scope === "private") query = query.where("ownerUid", "==", actor.uid);
   query = query.orderBy("updatedAt", "desc").orderBy(documentIdField, "desc");
   if (request.cursor) {
-    query = query.startAfter(
-      timestampFn(request.cursor.seconds, request.cursor.nanoseconds),
-      request.cursor.id,
-    );
+    query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
   }
   const snapshot = await query.limit(request.limit + 1).get();
   const documents = snapshot.docs.slice(0, request.limit);
   const hasMore = snapshot.docs.length > request.limit;
   return {
     documents,
-    nextCursor: hasMore && documents.length > 0
-      ? encodeCursor(
-        {
-          uid: actor.uid,
-          scope: request.scope,
-          lifecycle: request.lifecycle,
-          kind: "collections",
-        },
-        documents.at(-1),
-        "updatedAt",
-      )
-      : null,
+    nextCursor:
+      hasMore && documents.length > 0
+        ? encodeCursor(
+            {
+              uid: actor.uid,
+              scope: request.scope,
+              lifecycle: request.lifecycle,
+              kind: "collections",
+            },
+            documents.at(-1),
+            "updatedAt",
+          )
+        : null,
   };
 }
 
 async function readPinnedCollections(firestore, actor, request, documents) {
   const listed = new Set(documents.map((document) => document.id));
-  const snapshots = await readSnapshots(firestore, request.pinnedIds
-    .filter((id) => !listed.has(id))
-    .map((id) => collectionReference(firestore, id)));
+  const snapshots = await readSnapshots(
+    firestore,
+    request.pinnedIds.filter((id) => !listed.has(id)).map((id) => collectionReference(firestore, id)),
+  );
   return snapshots.flatMap((document) => {
     const collection = document.exists ? storedCollection(document.data()) : null;
     return collectionPermission(actor.uid, collection) && collection.lifecycle === request.lifecycle
@@ -332,22 +305,13 @@ async function readPinnedCollections(firestore, actor, request, documents) {
   });
 }
 
-async function readCollectionItemCandidates(
-  firestore,
-  actor,
-  collectionRef,
-  request,
-  documentIdField,
-  timestampFn,
-) {
-  let query = collectionRef.collection(COLLECTION_ITEMS_COLLECTION)
+async function readCollectionItemCandidates(firestore, actor, collectionRef, request, documentIdField, timestampFn) {
+  let query = collectionRef
+    .collection(COLLECTION_ITEMS_COLLECTION)
     .orderBy("addedAt", "desc")
     .orderBy(documentIdField, "desc");
   if (request.cursor) {
-    query = query.startAfter(
-      timestampFn(request.cursor.seconds, request.cursor.nanoseconds),
-      request.cursor.id,
-    );
+    query = query.startAfter(timestampFn(request.cursor.seconds, request.cursor.nanoseconds), request.cursor.id);
   }
   const snapshot = await query.limit(MAX_COLLECTION_ITEM_SCAN + 1).get();
   const candidates = snapshot.docs.slice(0, MAX_COLLECTION_ITEM_SCAN).map((document) => {
@@ -365,24 +329,16 @@ async function readCollectionItemCandidates(
   };
 }
 
-async function resolveCollectionItems({
-  firestore,
-  actor,
-  collection,
-  candidates,
-  limit,
-  registryFn,
-  authorizeFn,
-}) {
-  const refs = candidates.map(({ ref, subclip }) => subclip ? subclipSourceRef(subclip) : ref);
+async function resolveCollectionItems({ firestore, actor, collection, candidates, limit, registryFn, authorizeFn }) {
+  const refs = candidates.map(({ ref, subclip }) => (subclip ? subclipSourceRef(subclip) : ref));
   const resolved = await resolveMediaAssets({
     firestore,
     actor,
-    refs: [...new Map(refs.map(ref => [canonicalMediaAssetRef(ref), ref])).values()],
+    refs: [...new Map(refs.map((ref) => [canonicalMediaAssetRef(ref), ref])).values()],
     registryFn,
     authorizeFn,
   });
-  const assetsByRef = new Map(resolved.map(asset => [canonicalMediaAssetRef(asset.ref), asset]));
+  const assetsByRef = new Map(resolved.map((asset) => [canonicalMediaAssetRef(asset.ref), asset]));
   let browseSubclips;
   const items = [];
   const subclips = [];
@@ -393,9 +349,16 @@ async function resolveCollectionItems({
     if (candidate.subclip) {
       const item = { ref: candidate.ref, addedAt: candidate.addedAt };
       if (asset?.available) {
-        subclips.push({ ...item, available: true, subclip: presentCollectionSubclip(candidate.subclip, asset.summary) });
-      } else if (collection.ownerUid === actor.uid || (collection.scope === "all_staff" &&
-        (browseSubclips ??= await canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn })))) {
+        subclips.push({
+          ...item,
+          available: true,
+          subclip: presentCollectionSubclip(candidate.subclip, asset.summary),
+        });
+      } else if (
+        collection.ownerUid === actor.uid ||
+        (collection.scope === "all_staff" &&
+          (browseSubclips ??= await canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn })))
+      ) {
         subclips.push({ ...item, available: false });
       }
     } else if (asset?.available) {
@@ -432,13 +395,7 @@ async function openCollectionSubclip(runtime, actor, collectionRef, ref) {
   return { success: true, subclip, asset: asset.summary, canRequestProduction };
 }
 
-async function assertItemsAvailable({
-  firestore,
-  actor,
-  refs,
-  registryFn,
-  authorizeFn,
-}) {
+async function assertItemsAvailable({ firestore, actor, refs, registryFn, authorizeFn }) {
   const resolved = await resolveMediaAssets({
     firestore,
     actor,
@@ -465,8 +422,7 @@ function storedReceiptChangedRefs(value) {
   }
   const canonical = refs.map(canonicalCollectionItemRef);
   const sorted = [...canonical].sort((left, right) => left.localeCompare(right));
-  if (new Set(canonical).size !== canonical.length ||
-      canonical.some((ref, index) => ref !== sorted[index])) {
+  if (new Set(canonical).size !== canonical.length || canonical.some((ref, index) => ref !== sorted[index])) {
     throw new Error("Media collection request receipt has invalid changed refs");
   }
   return refs;
@@ -474,20 +430,13 @@ function storedReceiptChangedRefs(value) {
 
 function receiptResult(actor, receipt, collection, collectionId, kind) {
   if (receipt.kind !== kind) {
-    throw new MediaCollectionRejection(
-      409,
-      "Request id was already used for a different collection action",
-    );
+    throw new MediaCollectionRejection(409, "Request id was already used for a different collection action");
   }
-  const currentRevision = kind === "metadata"
-    ? collection.version
-    : collection.membershipVersion;
+  const currentRevision = kind === "metadata" ? collection.version : collection.membershipVersion;
   if (receipt.resultingRevision !== currentRevision) {
     throw conflict(actor, collectionId, collection, kind);
   }
-  const changedRefs = kind === "membership"
-    ? storedReceiptChangedRefs(receipt.changedRefs)
-    : undefined;
+  const changedRefs = kind === "membership" ? storedReceiptChangedRefs(receipt.changedRefs) : undefined;
   return {
     changed: receipt.changed === true,
     replayed: true,
@@ -499,10 +448,7 @@ function receiptResult(actor, receipt, collection, collectionId, kind) {
 
 function assertReceipt(receipt, fingerprint, action) {
   if (receipt.fingerprint !== fingerprint || receipt.action !== action) {
-    throw new MediaCollectionRejection(
-      409,
-      "Request id was already used for different collection changes",
-    );
+    throw new MediaCollectionRejection(409, "Request id was already used for different collection changes");
   }
 }
 
@@ -600,15 +546,11 @@ function metadataUpdates(request, collection) {
     return collection.lifecycle === lifecycle ? {} : { lifecycle };
   }
   return {
-    ...(request.name !== undefined && request.name !== collection.name
-      ? { name: request.name }
-      : {}),
+    ...(request.name !== undefined && request.name !== collection.name ? { name: request.name } : {}),
     ...(request.description !== undefined && request.description !== collection.description
       ? { description: request.description }
       : {}),
-    ...(request.color !== undefined && request.color !== (collection.color || "slate")
-      ? { color: request.color }
-      : {}),
+    ...(request.color !== undefined && request.color !== (collection.color || "slate") ? { color: request.color } : {}),
     ...(request.coverRef !== undefined && !sameRef(request.coverRef, collection.coverRef)
       ? { coverRef: request.coverRef }
       : {}),
@@ -616,14 +558,15 @@ function metadataUpdates(request, collection) {
 }
 
 async function sharingUpdates(transaction, firestore, actor, request, collection) {
-  const previous = collection.sharing.find(grant => grant.uid === request.uid)?.permission ?? null;
-  if (request.uid === collection.ownerUid ||
-      (actor.uid !== collection.ownerUid &&
-        (previous === "manage_sharing" || request.permission === "manage_sharing"))) {
+  const previous = collection.sharing.find((grant) => grant.uid === request.uid)?.permission ?? null;
+  if (
+    request.uid === collection.ownerUid ||
+    (actor.uid !== collection.ownerUid && (previous === "manage_sharing" || request.permission === "manage_sharing"))
+  ) {
     throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
   }
   if (previous === request.permission) return {};
-  const sharing = collection.sharing.filter(grant => grant.uid !== request.uid);
+  const sharing = collection.sharing.filter((grant) => grant.uid !== request.uid);
   if (request.permission !== null) {
     if (sharing.length === MAX_COLLECTION_SHARES) {
       throw new MediaCollectionValidationError("This collection has reached its sharing limit");
@@ -662,9 +605,10 @@ async function updateCollectionMutation({
     throw conflict(actor, collectionId, collection, "metadata");
   }
   await assertCoverMembership(transaction, collectionRef, request);
-  const updates = request.action === "set_sharing"
-    ? await sharingUpdates(transaction, firestore, actor, request, collection)
-    : metadataUpdates(request, collection);
+  const updates =
+    request.action === "set_sharing"
+      ? await sharingUpdates(transaction, firestore, actor, request, collection)
+      : metadataUpdates(request, collection);
   const changed = Object.keys(updates).length > 0;
   const resultingVersion = changed ? collection.version + 1 : collection.version;
   if (changed) {
@@ -684,10 +628,18 @@ async function updateCollectionMutation({
     createdAt: timestamp,
   });
   if (changed && request.action === "set_sharing") {
-    createAudit(transaction, firestore, actor, collectionId, "media_collection_set_sharing", {
-      uid: request.uid,
-      permission: collection.sharing.find(grant => grant.uid === request.uid)?.permission ?? null,
-    }, { uid: request.uid, permission: request.permission });
+    createAudit(
+      transaction,
+      firestore,
+      actor,
+      collectionId,
+      "media_collection_set_sharing",
+      {
+        uid: request.uid,
+        permission: collection.sharing.find((grant) => grant.uid === request.uid)?.permission ?? null,
+      },
+      { uid: request.uid, permission: request.permission },
+    );
   } else if (changed && collection.ownerUid !== actor.uid) {
     createAudit(
       transaction,
@@ -711,15 +663,9 @@ async function updateCollectionMutation({
   };
 }
 
-async function mutateCollection({
-  firestore,
-  actor,
-  request,
-  serverTimestampFn = () => FieldValue.serverTimestamp(),
-}) {
-  const collectionId = request.action === "create"
-    ? collectionDocumentId(actor.uid, request.requestId)
-    : request.collectionId;
+async function mutateCollection({ firestore, actor, request, serverTimestampFn = () => FieldValue.serverTimestamp() }) {
+  const collectionId =
+    request.action === "create" ? collectionDocumentId(actor.uid, request.requestId) : request.collectionId;
   const collectionRef = collectionReference(firestore, collectionId);
   const receiptRef = requestReference(collectionRef, actor.uid, request.requestId);
   const fingerprint = requestFingerprint(request);
@@ -786,16 +732,33 @@ function membershipChanges(request, itemRefs, snapshots) {
   return changes;
 }
 
-async function assertDelegatedCollectionItems({ firestore, transaction, actor, request, snapshots, registryFn, authorizeFn }) {
+async function assertDelegatedCollectionItems({
+  firestore,
+  transaction,
+  actor,
+  request,
+  snapshots,
+  registryFn,
+  authorizeFn,
+}) {
   const refs = request.refs.map((ref, index) => {
     if (ref.backend !== "subclip") return ref;
     if (!snapshots[index].exists) throw new MediaCollectionRejection(404, ITEM_UNAVAILABLE_MESSAGE);
     return subclipSourceRef(storedCollectionSubclip(snapshots[index].data().subclip));
   });
   try {
-    await Promise.all(refs.map(ref => assertMediaAssetAvailable({
-      firestore, transaction, actor, ref, registryFn, authorizeFn,
-    })));
+    await Promise.all(
+      refs.map((ref) =>
+        assertMediaAssetAvailable({
+          firestore,
+          transaction,
+          actor,
+          ref,
+          registryFn,
+          authorizeFn,
+        }),
+      ),
+    );
   } catch (error) {
     if (error instanceof MediaAssetUnavailableError) {
       throw new MediaCollectionRejection(404, ITEM_UNAVAILABLE_MESSAGE);
@@ -821,7 +784,16 @@ function writeMembershipChanges(transaction, actor, changes, present, timestamp)
   }
 }
 
-function applyCollectionMembership({ transaction, firestore, actor, collectionRef, collection, changes, present, timestamp }) {
+function applyCollectionMembership({
+  transaction,
+  firestore,
+  actor,
+  collectionRef,
+  collection,
+  changes,
+  present,
+  timestamp,
+}) {
   if (!changes.length) return collection.membershipVersion;
   const itemCount = collection.itemCount + (present ? changes.length : -changes.length);
   if (!Number.isSafeInteger(itemCount) || itemCount < 0) {
@@ -831,9 +803,15 @@ function applyCollectionMembership({ transaction, firestore, actor, collectionRe
   writeMembershipChanges(transaction, actor, changes, present, timestamp);
   transaction.update(collectionRef, { membershipVersion, itemCount, updatedAt: timestamp, updatedBy: actor.uid });
   if (collection.ownerUid !== actor.uid) {
-    createAudit(transaction, firestore, actor, collectionRef.id,
+    createAudit(
+      transaction,
+      firestore,
+      actor,
+      collectionRef.id,
       `media_collection_items_${present ? "add" : "remove"}`,
-      { membershipVersion: collection.membershipVersion }, { membershipVersion });
+      { membershipVersion: collection.membershipVersion },
+      { membershipVersion },
+    );
   }
   return membershipVersion;
 }
@@ -846,12 +824,23 @@ async function placeUploadedVideo(transaction, firestore, actor, collectionId, r
   const collectionRef = collectionReference(firestore, collectionId);
   const itemRef = itemReference(collectionRef, ref);
   const [collectionSnapshot, itemSnapshot] = await Promise.all([
-    transaction.get(collectionRef), transaction.get(itemRef),
+    transaction.get(collectionRef),
+    transaction.get(itemRef),
   ]);
-  const collection = assertActiveCollection(assertCollectionAccess(actor, storedCollectionOrThrow(collectionSnapshot), "organize"));
+  const collection = assertActiveCollection(
+    assertCollectionAccess(actor, storedCollectionOrThrow(collectionSnapshot), "organize"),
+  );
   const changes = membershipChanges({ refs: [ref], present: true }, [itemRef], [itemSnapshot]);
-  applyCollectionMembership({ transaction, firestore, actor, collectionRef, collection,
-    changes, present: true, timestamp: FieldValue.serverTimestamp() });
+  applyCollectionMembership({
+    transaction,
+    firestore,
+    actor,
+    collectionRef,
+    collection,
+    changes,
+    present: true,
+    timestamp: FieldValue.serverTimestamp(),
+  });
 }
 
 async function mutateCollectionItems({
@@ -869,11 +858,7 @@ async function mutateCollectionItems({
     const principal = await assertActiveCollectionActor(transaction, firestore, actor);
     const collectionSnapshot = await transaction.get(collectionRef);
     const receiptSnapshot = await transaction.get(receiptRef);
-    const collection = assertCollectionAccess(
-      actor,
-      storedCollectionOrThrow(collectionSnapshot),
-      "organize",
-    );
+    const collection = assertCollectionAccess(actor, storedCollectionOrThrow(collectionSnapshot), "organize");
     if (receiptSnapshot.exists) {
       const receipt = receiptSnapshot.data();
       assertReceipt(receipt, fingerprint, request.present ? "add" : "remove");
@@ -891,18 +876,39 @@ async function mutateCollectionItems({
     const changes = membershipChanges(request, itemRefs, snapshots);
     if (collection.scope === "private" && collection.ownerUid !== actor.uid && !request.subclipAssetId) {
       await assertDelegatedCollectionItems({
-        firestore, transaction, actor: { ...actor, principal }, request, snapshots, registryFn, authorizeFn,
+        firestore,
+        transaction,
+        actor: { ...actor, principal },
+        request,
+        snapshots,
+        registryFn,
+        authorizeFn,
       });
     }
-    const subclip = request.subclipAssetId ? await readOwnedCollectionSubclip({
-      transaction, firestore, actor: { ...actor, principal }, request, registryFn, authorizeFn,
-    }) : null;
-    const writes = subclip ? changes.map(change => ({ ...change, subclip })) : changes;
+    const subclip = request.subclipAssetId
+      ? await readOwnedCollectionSubclip({
+          transaction,
+          firestore,
+          actor: { ...actor, principal },
+          request,
+          registryFn,
+          authorizeFn,
+        })
+      : null;
+    const writes = subclip ? changes.map((change) => ({ ...change, subclip })) : changes;
     const changedRefs = changes.map((change) => change.ref);
     const changed = changes.length > 0;
     const timestamp = serverTimestampFn();
-    const resultingRevision = applyCollectionMembership({ transaction, firestore, actor, collectionRef,
-      collection, changes: writes, present: request.present, timestamp });
+    const resultingRevision = applyCollectionMembership({
+      transaction,
+      firestore,
+      actor,
+      collectionRef,
+      collection,
+      changes: writes,
+      present: request.present,
+      timestamp,
+    });
     const action = request.present ? "add" : "remove";
     createReceipt(transaction, receiptRef, {
       action,
@@ -924,26 +930,22 @@ async function mutateCollectionItems({
   });
 }
 
-async function projectChangedRefs({
-  firestore,
-  actor,
-  changedRefs,
-  resolved,
-  addedSubclip,
-  registryFn,
-  authorizeFn,
-}) {
-  const records = resolved ?? await resolveMediaAssets({
-    firestore,
-    actor,
-    refs: changedRefs.filter(ref => ref.backend !== "subclip"),
-    registryFn,
-    authorizeFn,
-  });
-  const available = new Set(records.flatMap((record) =>
-    record.available ? [canonicalMediaAssetRef(record.ref)] : []));
+async function projectChangedRefs({ firestore, actor, changedRefs, resolved, addedSubclip, registryFn, authorizeFn }) {
+  const records =
+    resolved ??
+    (await resolveMediaAssets({
+      firestore,
+      actor,
+      refs: changedRefs.filter((ref) => ref.backend !== "subclip"),
+      registryFn,
+      authorizeFn,
+    }));
+  const available = new Set(
+    records.flatMap((record) => (record.available ? [canonicalMediaAssetRef(record.ref)] : [])),
+  );
   const projected = changedRefs.filter((ref) =>
-    ref.backend === "subclip" ? addedSubclip : available.has(canonicalMediaAssetRef(ref)));
+    ref.backend === "subclip" ? addedSubclip : available.has(canonicalMediaAssetRef(ref)),
+  );
   return {
     changedRefs: projected,
     hiddenChangedCount: changedRefs.length - projected.length,
@@ -951,10 +953,12 @@ async function projectChangedRefs({
 }
 
 function expectedError(error) {
-  return error instanceof JsonRequestError ||
+  return (
+    error instanceof JsonRequestError ||
     error instanceof MediaCollectionValidationError ||
     error instanceof MediaCollectionRejection ||
-    Number.isInteger(error?.status);
+    Number.isInteger(error?.status)
+  );
 }
 
 function respondWithError(res, log, operation, error) {
@@ -977,8 +981,7 @@ function collectionDependencies(deps) {
     registryFn: deps.registryFn ?? defaultRegistry,
     authorizeFn: deps.authorizeFn ?? authorizeMediaSource,
     documentIdField: deps.documentIdField ?? FieldPath.documentId(),
-    timestampFn: deps.timestampFn ?? ((seconds, nanoseconds) =>
-      new Timestamp(seconds, nanoseconds)),
+    timestampFn: deps.timestampFn ?? ((seconds, nanoseconds) => new Timestamp(seconds, nanoseconds)),
     log: deps.log ?? logger,
   };
 }
@@ -1060,18 +1063,12 @@ function createCmsListMediaCollectionItemsHandler(deps = {}) {
         candidates: candidatePage.candidates,
         limit: request.limit,
       });
-      const hasMore = page.consumed < candidatePage.candidates.length ||
-        candidatePage.hasMoreCandidates;
-      const last = page.consumed > 0
-        ? candidatePage.candidates[page.consumed - 1].document
-        : null;
-      const nextCursor = hasMore && last
-        ? encodeCursor(
-          { uid: actor.uid, collectionId: request.collectionId, kind: "items" },
-          last,
-          "addedAt",
-        )
-        : null;
+      const hasMore = page.consumed < candidatePage.candidates.length || candidatePage.hasMoreCandidates;
+      const last = page.consumed > 0 ? candidatePage.candidates[page.consumed - 1].document : null;
+      const nextCursor =
+        hasMore && last
+          ? encodeCursor({ uid: actor.uid, collectionId: request.collectionId, kind: "items" }, last, "addedAt")
+          : null;
       const [presentedCollection] = await presentCollections({
         ...runtime,
         actor,
@@ -1172,13 +1169,14 @@ function createCmsSetMediaCollectionItemsHandler(deps = {}) {
       const { changedRefs, ...response } = result;
       let projection = {};
       try {
-        if (changedRefs !== undefined) projection = await projectChangedRefs({
-          ...runtime,
-          actor,
-          changedRefs,
-          resolved,
-          addedSubclip: Boolean(request.subclipAssetId && !result.replayed),
-        });
+        if (changedRefs !== undefined)
+          projection = await projectChangedRefs({
+            ...runtime,
+            actor,
+            changedRefs,
+            resolved,
+            addedSubclip: Boolean(request.subclipAssetId && !result.replayed),
+          });
       } catch (error) {
         // Membership has committed. Keep the success receipt but omit optional Undo details.
         runtime.log.error("Media collection changed refs unavailable", error);
@@ -1199,14 +1197,8 @@ const cmsListMediaCollectionItems = cmsOnRequest(
   { ...functionOptions, cpu: 1, concurrency: 80 },
   createCmsListMediaCollectionItemsHandler(),
 );
-const cmsMutateMediaCollection = cmsOnRequest(
-  functionOptions,
-  createCmsMutateMediaCollectionHandler(),
-);
-const cmsSetMediaCollectionItems = cmsOnRequest(
-  functionOptions,
-  createCmsSetMediaCollectionItemsHandler(),
-);
+const cmsMutateMediaCollection = cmsOnRequest(functionOptions, createCmsMutateMediaCollectionHandler());
+const cmsSetMediaCollectionItems = cmsOnRequest(functionOptions, createCmsSetMediaCollectionItemsHandler());
 
 module.exports = {
   ACCESS_DENIED_MESSAGE,

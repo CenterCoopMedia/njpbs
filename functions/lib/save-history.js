@@ -9,29 +9,17 @@ const { firestoreDocumentBytes, MAX_DOCUMENT_BYTES } = require("./document-size"
 // content while ignoring only the fields this transaction necessarily changes
 // for that status transition. A changed title, block, metadata field, routing
 // field, snapshot, or assignment therefore cannot ride the exception.
-const LIFECYCLE_COMPARISON_IGNORED_FIELDS = new Set([
-  "status",
-  "createdAt",
-  "updatedAt",
-  "updatedBy",
-  "version",
-]);
+const LIFECYCLE_COMPARISON_IGNORED_FIELDS = new Set(["status", "createdAt", "updatedAt", "updatedBy", "version"]);
 
 function lifecycleContent(document, { ignorePublishAt = false } = {}) {
   return Object.fromEntries(
     Object.entries(document ?? {}).filter(
-      ([key]) =>
-        !LIFECYCLE_COMPARISON_IGNORED_FIELDS.has(key) &&
-        !(ignorePublishAt && key === "publishAt"),
+      ([key]) => !LIFECYCLE_COMPARISON_IGNORED_FIELDS.has(key) && !(ignorePublishAt && key === "publishAt"),
     ),
   );
 }
 
-function isProtectiveLifecycleOnlyTransition(
-  stored,
-  composed,
-  { collection, expectedPageTemplate } = {},
-) {
+function isProtectiveLifecycleOnlyTransition(stored, composed, { collection, expectedPageTemplate } = {}) {
   if (!stored || !composed || stored.status === composed.status) return false;
   // Entering a public state is never a size-relief operation. The exception is
   // only for cancelling a scheduled publish, unpublishing, entering archived,
@@ -65,17 +53,25 @@ function isProtectiveLifecycleOnlyTransition(
   ) {
     storedContent = { ...storedContent, template: expectedPageTemplate };
   }
-  return (
-    crossesProtectiveBoundary &&
-    isDeepStrictEqual(storedContent, composedContent)
-  );
+  return crossesProtectiveBoundary && isDeepStrictEqual(storedContent, composedContent);
 }
 
 function prepareSaveHistory({
-  firestore, collection, docId, stored, composed,
-  creating, liveBlogUpdate, publishesSnapshot, schedulesPublication,
-  expectedPageTemplate, conversionFingerprint,
-  user, source, versionHistoryEntryFn, documentSizeErrorFn,
+  firestore,
+  collection,
+  docId,
+  stored,
+  composed,
+  creating,
+  liveBlogUpdate,
+  publishesSnapshot,
+  schedulesPublication,
+  expectedPageTemplate,
+  conversionFingerprint,
+  user,
+  source,
+  versionHistoryEntryFn,
+  documentSizeErrorFn,
 }) {
   // Size is checked here, on the fully composed document, because that is the
   // only point where it is known: the publish branch above folds a snapshot of
@@ -91,15 +87,16 @@ function prepareSaveHistory({
   let historyEntry = versionHistoryEntryFn({
     collection,
     documentId: docId,
-    action: liveBlogUpdate === true
-      ? "live-blog-update"
-      : publishesSnapshot
-      ? "publish"
-      : schedulesPublication
-        ? "schedule"
-        : creating
-          ? "create"
-          : "update",
+    action:
+      liveBlogUpdate === true
+        ? "live-blog-update"
+        : publishesSnapshot
+          ? "publish"
+          : schedulesPublication
+            ? "schedule"
+            : creating
+              ? "create"
+              : "update",
     before: stored,
     after: composed,
     actorUid: user.uid,
@@ -107,9 +104,7 @@ function prepareSaveHistory({
     source,
   });
   const documentPath = `${collection}/${docId}`;
-  const historyRef = firestore
-    .collection(AUDIT_COLLECTIONS.versionHistory)
-    .doc();
+  const historyRef = firestore.collection(AUDIT_COLLECTIONS.versionHistory).doc();
   const historyPath = historyRef.path;
   let boundedLegacyBefore = null;
   const contentSizeError = documentSizeErrorFn(composed, documentPath, {
@@ -120,9 +115,7 @@ function prepareSaveHistory({
     label: "the version-history row for this save",
   });
 
-  const storedBytes = stored
-    ? firestoreDocumentBytes(stored, documentPath)
-    : null;
+  const storedBytes = stored ? firestoreDocumentBytes(stored, documentPath) : null;
   const composedBytes = firestoreDocumentBytes(composed, documentPath);
   const legacyLifecycleOnly = Boolean(
     historySizeError &&
@@ -135,9 +128,7 @@ function prepareSaveHistory({
       expectedPageTemplate,
     }),
   );
-  const effectiveContentSizeError = legacyLifecycleOnly
-    ? null
-    : contentSizeError;
+  const effectiveContentSizeError = legacyLifecycleOnly ? null : contentSizeError;
 
   // Requiring a document's full before-state beside its repaired after-state
   // can make shortening it impossible even when both content documents fit:
@@ -149,12 +140,14 @@ function prepareSaveHistory({
   // before receipt even though its after-state remains above the safety
   // budget. That lets an authorized operator unpublish or archive it
   // without weakening the guard for any content edit.
-  if (!effectiveContentSizeError && historySizeError && stored && conversionFingerprint === null &&
-      !(collection === "cmsPages" && docId === "home" && stored.homeCompositionVersion === 2)) {
-    if (
-      composedBytes < storedBytes ||
-      legacyLifecycleOnly
-    ) {
+  if (
+    !effectiveContentSizeError &&
+    historySizeError &&
+    stored &&
+    conversionFingerprint === null &&
+    !(collection === "cmsPages" && docId === "home" && stored.homeCompositionVersion === 2)
+  ) {
+    if (composedBytes < storedBytes || legacyLifecycleOnly) {
       boundedLegacyBefore = {
         ...(stored.id === undefined ? {} : { id: stored.id }),
         ...(stored.status === undefined ? {} : { status: stored.status }),
@@ -188,16 +181,20 @@ function prepareSaveHistory({
       if (
         legacyLifecycleOnly &&
         historySizeError &&
-        firestoreDocumentBytes(historyEntry, historyPath) <=
-          MAX_DOCUMENT_BYTES
+        firestoreDocumentBytes(historyEntry, historyPath) <= MAX_DOCUMENT_BYTES
       ) {
         historySizeError = null;
       }
     }
   }
   return {
-    boundedLegacyBefore, documentPath, effectiveContentSizeError, historyEntry,
-    historyPath, historyRef, historySizeError,
+    boundedLegacyBefore,
+    documentPath,
+    effectiveContentSizeError,
+    historyEntry,
+    historyPath,
+    historyRef,
+    historySizeError,
   };
 }
 

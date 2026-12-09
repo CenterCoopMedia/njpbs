@@ -28,9 +28,7 @@ function addressedPublishChanges(changes) {
   const addressed = new Map();
   for (const change of Array.isArray(changes) ? changes : []) {
     const isContent = CONTENT_PUBLISHABLE_COLLECTIONS.has(change?.collection);
-    const isPublicSetting =
-      change?.collection === "cmsSettings" &&
-      PUBLIC_SETTINGS_IDS.has(change?.id);
+    const isPublicSetting = change?.collection === "cmsSettings" && PUBLIC_SETTINGS_IDS.has(change?.id);
     if (
       !change ||
       (!isContent && !isPublicSetting) ||
@@ -39,8 +37,7 @@ function addressedPublishChanges(changes) {
       change.id.includes("/") ||
       !Number.isSafeInteger(change.sourceVersion) ||
       change.sourceVersion < 1 ||
-      (change.operation !== undefined &&
-        (change.operation !== "withdraw" || !isContent))
+      (change.operation !== undefined && (change.operation !== "withdraw" || !isContent))
     ) {
       continue;
     }
@@ -55,8 +52,7 @@ function addressedPublishChanges(changes) {
 }
 
 function addressedContentChanges(changes) {
-  return addressedPublishChanges(changes).filter((change) =>
-    CONTENT_PUBLISHABLE_COLLECTIONS.has(change.collection));
+  return addressedPublishChanges(changes).filter((change) => CONTENT_PUBLISHABLE_COLLECTIONS.has(change.collection));
 }
 
 function isPendingPublishChange(document, change) {
@@ -64,9 +60,9 @@ function isPendingPublishChange(document, change) {
     (change.operation === "withdraw"
       ? document?.publiclyVisible === false
       : document?.status === "published" || document?.publiclyVisible === true) &&
-      document?.[PUBLISH_BUILD_PENDING_FIELD] === true &&
-      document?.published?.sourceVersion === change.sourceVersion &&
-      !document?.[PUBLISH_BUILD_QUEUE_FIELD],
+    document?.[PUBLISH_BUILD_PENDING_FIELD] === true &&
+    document?.published?.sourceVersion === change.sourceVersion &&
+    !document?.[PUBLISH_BUILD_QUEUE_FIELD],
   );
 }
 
@@ -75,8 +71,8 @@ function isConfirmedPublishChange(document, change) {
     (change.operation === "withdraw"
       ? document?.publiclyVisible === false
       : document?.status === "published" || document?.publiclyVisible === true) &&
-      document?.[PUBLISH_BUILD_PENDING_FIELD] !== true &&
-      document?.published?.sourceVersion === change.sourceVersion,
+    document?.[PUBLISH_BUILD_PENDING_FIELD] !== true &&
+    document?.published?.sourceVersion === change.sourceVersion,
   );
 }
 
@@ -103,18 +99,11 @@ function restoreUnconfirmedArtifactUpdate(rollback) {
     error: FieldValue.delete(),
     artifactBuild: rollback.artifactBuild,
     artifactBuildRollback: FieldValue.delete(),
-    deploymentClaim:
-      rollback.deploymentClaim === null
-        ? FieldValue.delete()
-        : rollback.deploymentClaim,
+    deploymentClaim: rollback.deploymentClaim === null ? FieldValue.delete() : rollback.deploymentClaim,
   };
 }
 
-async function markBuildEnqueuedInTransaction(
-  firestore,
-  transaction,
-  { queueId, changes },
-) {
+async function markBuildEnqueuedInTransaction(firestore, transaction, { queueId, changes }) {
   if (typeof queueId !== "string" || queueId.length === 0) return 0;
   const addressed = addressedContentChanges(changes);
   if (addressed.length === 0) return 0;
@@ -130,11 +119,20 @@ async function markBuildEnqueuedInTransaction(
   }
   let marked = 0;
   for (const item of current) {
-    if (item.change.collection === "cmsPages" && item.change.operation !== "withdraw" &&
-        item.snapshot.exists && isPendingPublishChange(item.snapshot.data(), item.change)) {
-      await require("./page-reader-compatibility").assertInstalledPageReaders({ firestore, transaction,
-        pageId: item.change.id, blocks: item.snapshot.data().published?.blocks,
-        scheduleCopy: item.snapshot.data().published?.metadata?.scheduleCopy, publishing: true });
+    if (
+      item.change.collection === "cmsPages" &&
+      item.change.operation !== "withdraw" &&
+      item.snapshot.exists &&
+      isPendingPublishChange(item.snapshot.data(), item.change)
+    ) {
+      await require("./page-reader-compatibility").assertInstalledPageReaders({
+        firestore,
+        transaction,
+        pageId: item.change.id,
+        blocks: item.snapshot.data().published?.blocks,
+        scheduleCopy: item.snapshot.data().published?.metadata?.scheduleCopy,
+        publishing: true,
+      });
     }
   }
   for (const item of current) {
@@ -152,20 +150,19 @@ async function markBuildEnqueuedInTransaction(
 
 async function settleBuildQueue(
   firestore,
-  {
-    queueId,
-    status,
-    queueUpdate,
-    acceptQueue = null,
-    preflight = null,
-    returnResult = false,
-  },
+  { queueId, status, queueUpdate, acceptQueue = null, preflight = null, returnResult = false },
 ) {
   if (typeof queueId !== "string" || queueId.length === 0) return false;
   const result = await firestore.runTransaction((transaction) =>
     settleBuildQueueInTransaction(firestore, transaction, {
-      queueId, status, queueUpdate, acceptQueue, preflight, retireReservedBatch: true,
-    }));
+      queueId,
+      status,
+      queueUpdate,
+      acceptQueue,
+      preflight,
+      retireReservedBatch: true,
+    }),
+  );
   if (returnResult) {
     return {
       settled: result !== false,
@@ -187,9 +184,7 @@ async function settleBuildQueueInTransaction(
   const queue = queueSnapshot.data();
   if (acceptQueue && !acceptQueue(queue)) return false;
   const artifactRetryRollback = projectArtifactBuildRollback(queue);
-  const retryFailed =
-    artifactRetryRollback !== null &&
-    (status === "failed" || status === "cancelled");
+  const retryFailed = artifactRetryRollback !== null && (status === "failed" || status === "cancelled");
   // Workflow callbacks are at-least-once: a rerun or delayed terminal step
   // can report the same queue again. Success is monotonic and can never be
   // regressed by a later failure/cancellation. Repeated failed/cancelled
@@ -198,8 +193,7 @@ async function settleBuildQueueInTransaction(
   // upgrade any of those states to success.
   if (
     queue.status === "success" ||
-    (["failed", "cancelled"].includes(queue.status) &&
-      !["success", "public_unconfirmed"].includes(status)) ||
+    (["failed", "cancelled"].includes(queue.status) && !["success", "public_unconfirmed"].includes(status)) ||
     (queue.status === "public_unconfirmed" && status !== "success")
   ) {
     return "idempotent";
@@ -208,17 +202,14 @@ async function settleBuildQueueInTransaction(
   // A row that fails before its batch is leased leaves the batch reserved, and
   // no other writer ends it; the release pause and media purge then wait on it.
   // Callers that write the batch themselves keep retireReservedBatch false.
-  const batchRef = retireReservedBatch && ["failed", "cancelled"].includes(status) && !retryFailed
-    ? firestore.doc(`system/publicDeployment/buildBatches/cms-${queueId}`)
-    : null;
+  const batchRef =
+    retireReservedBatch && ["failed", "cancelled"].includes(status) && !retryFailed
+      ? firestore.doc(`system/publicDeployment/buildBatches/cms-${queueId}`)
+      : null;
   const batch = batchRef ? await transaction.get(batchRef) : null;
-  const artifactSettled =
-    retryFailed || status === "success" || status === "public_unconfirmed";
-  const confirmsUnconfirmedDeployment =
-    queue.status === "public_unconfirmed" && status === "success";
-  const lateSettlement =
-    artifactSettled &&
-    ["public_unconfirmed", "failed", "cancelled"].includes(queue.status);
+  const artifactSettled = retryFailed || status === "success" || status === "public_unconfirmed";
+  const confirmsUnconfirmedDeployment = queue.status === "public_unconfirmed" && status === "success";
+  const lateSettlement = artifactSettled && ["public_unconfirmed", "failed", "cancelled"].includes(queue.status);
 
   const current = [];
   for (const change of addressedContentChanges(queue.changes)) {
@@ -232,7 +223,7 @@ async function settleBuildQueueInTransaction(
 
   // Use one exact revision predicate for both settlement and Home invalidation.
   // All Home authority/task reads must finish before the first queue write.
-  const settling = current.filter(item => {
+  const settling = current.filter((item) => {
     if (!item.snapshot.exists) return false;
     const document = item.snapshot.data();
     return (
@@ -242,33 +233,29 @@ async function settleBuildQueueInTransaction(
       (document?.[PUBLISH_BUILD_PENDING_FIELD] === true ||
         (confirmsUnconfirmedDeployment && document?.[PUBLISH_BUILD_PENDING_FIELD] === false)) &&
       document?.published?.sourceVersion === item.change.sourceVersion &&
-      (document?.[PUBLISH_BUILD_QUEUE_FIELD] === queueId ||
-        (lateSettlement && !document?.[PUBLISH_BUILD_QUEUE_FIELD]))
+      (document?.[PUBLISH_BUILD_QUEUE_FIELD] === queueId || (lateSettlement && !document?.[PUBLISH_BUILD_QUEUE_FIELD]))
     );
   });
-  const settlingPosts = settling.filter(item => item.change.collection === "cmsPosts");
-  const fullBuildHomeTransport = queue.transport === "serializer" ||
-    (queue.transport === "github" && queue.runtime?.owner === "cloudflare");
-  const writeHomeRefresh = status === "success" && fullBuildHomeTransport && settlingPosts.length
-    ? await require("./no-build-home-ownership").prepareHomeFullBuildPostRefreshInTransaction({
-      firestore, transaction, queueId, sourceTransport: queue.transport,
-      posts: settlingPosts.map(item => ({ postId: item.change.id, nextDocument: item.snapshot.data() })),
-    })
-    : () => {};
+  const settlingPosts = settling.filter((item) => item.change.collection === "cmsPosts");
+  const fullBuildHomeTransport =
+    queue.transport === "serializer" || (queue.transport === "github" && queue.runtime?.owner === "cloudflare");
+  const writeHomeRefresh =
+    status === "success" && fullBuildHomeTransport && settlingPosts.length
+      ? await require("./no-build-home-ownership").prepareHomeFullBuildPostRefreshInTransaction({
+          firestore,
+          transaction,
+          queueId,
+          sourceTransport: queue.transport,
+          posts: settlingPosts.map((item) => ({ postId: item.change.id, nextDocument: item.snapshot.data() })),
+        })
+      : () => {};
 
-  let resolvedQueueUpdate =
-    typeof queueUpdate === "function" ? queueUpdate(queue) : queueUpdate;
-  if (
-    !resolvedQueueUpdate ||
-    typeof resolvedQueueUpdate !== "object" ||
-    Array.isArray(resolvedQueueUpdate)
-  ) {
+  let resolvedQueueUpdate = typeof queueUpdate === "function" ? queueUpdate(queue) : queueUpdate;
+  if (!resolvedQueueUpdate || typeof resolvedQueueUpdate !== "object" || Array.isArray(resolvedQueueUpdate)) {
     throw new Error("Publish queue update is invalid");
   }
   if (retryFailed) {
-    resolvedQueueUpdate = restoreUnconfirmedArtifactUpdate(
-      artifactRetryRollback,
-    );
+    resolvedQueueUpdate = restoreUnconfirmedArtifactUpdate(artifactRetryRollback);
   } else if (artifactRetryRollback !== null) {
     resolvedQueueUpdate = {
       ...resolvedQueueUpdate,
@@ -284,10 +271,15 @@ async function settleBuildQueueInTransaction(
         status: retryFailed ? "public_unconfirmed" : status,
         sourceVersion: item.change.sourceVersion,
         operation: item.change.operation ?? "publish",
-        ...(status === "success" && queue.transport === "page-no-build-v1" ? {
-          pageReceipt: { operationId: queueId, sourceVersion: item.change.sourceVersion,
-            visible: item.change.operation !== "withdraw" },
-        } : {}),
+        ...(status === "success" && queue.transport === "page-no-build-v1"
+          ? {
+              pageReceipt: {
+                operationId: queueId,
+                sourceVersion: item.change.sourceVersion,
+                visible: item.change.operation !== "withdraw",
+              },
+            }
+          : {}),
       },
       ...(status === "success"
         ? { [PUBLIC_SOURCE_VERSION_FIELD]: item.change.operation === "withdraw" ? null : item.change.sourceVersion }

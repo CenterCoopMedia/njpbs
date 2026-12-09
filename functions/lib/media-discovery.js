@@ -27,8 +27,7 @@ const INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT = 5_000;
 // Encode code units, rather than storing partial surrogate pairs in Firestore strings.
 // This keeps the existing JavaScript substring contract, including unusual Unicode input.
 function discoveryTerm(text) {
-  return Array.from({ length: text.length }, (_, i) =>
-    text.charCodeAt(i).toString(16).padStart(4, "0")).join("");
+  return Array.from({ length: text.length }, (_, i) => text.charCodeAt(i).toString(16).padStart(4, "0")).join("");
 }
 
 function discoveryTerms(text, limit = MAX_DISCOVERY_TERMS) {
@@ -51,8 +50,16 @@ function indexStringBytes(value) {
 
 function discoveryTermLimit(id, summary, nameKey) {
   const documentName = indexStringBytes("media_assets") + indexStringBytes(id) + 16;
-  const entry = documentName * 2 + 32 + 8 + 1 + 8 + indexStringBytes(discoveryTerm("abc")) +
-    indexStringBytes(nameKey) + indexStringBytes(summary.kind) + indexStringBytes(summary.category);
+  const entry =
+    documentName * 2 +
+    32 +
+    8 +
+    1 +
+    8 +
+    indexStringBytes(discoveryTerm("abc")) +
+    indexStringBytes(nameKey) +
+    indexStringBytes(summary.kind) +
+    indexStringBytes(summary.category);
   const terms = Math.floor(DISCOVERY_INDEX_BYTE_BUDGET / (entry * DISCOVERY_TERM_INDEXES));
   // Leave room for the browse and overflow terms.
   return Math.max(1, Math.min(MAX_DISCOVERY_TERMS, terms - 2));
@@ -81,8 +88,13 @@ function deriveMediaDiscovery(id, record, { legacyTermLimit = false } = {}) {
     createdAtKey: dateKey(summary.createdAt),
     updatedAtKey: dateKey(summary.updatedAt),
     sizeBytesKey: summary.sizeBytes,
-    terms: [BROWSE_TERM, ...discoveryTerms(mediaSearchText(summary).toWellFormed(),
-      legacyTermLimit ? MAX_DISCOVERY_TERMS : discoveryTermLimit(id, summary, nameKey))],
+    terms: [
+      BROWSE_TERM,
+      ...discoveryTerms(
+        mediaSearchText(summary).toWellFormed(),
+        legacyTermLimit ? MAX_DISCOVERY_TERMS : discoveryTermLimit(id, summary, nameKey),
+      ),
+    ],
   };
 }
 
@@ -90,50 +102,68 @@ function deriveMediaDiscovery(id, record, { legacyTermLimit = false } = {}) {
 // write, so readers accept either derivation. Both share the same leading terms.
 function isCurrentMediaDiscovery(id, record) {
   const stored = record.mediaDiscovery;
-  return isDeepStrictEqual(stored, deriveMediaDiscovery(id, record)) ||
-    isDeepStrictEqual(stored, deriveMediaDiscovery(id, record, { legacyTermLimit: true }));
+  return (
+    isDeepStrictEqual(stored, deriveMediaDiscovery(id, record)) ||
+    isDeepStrictEqual(stored, deriveMediaDiscovery(id, record, { legacyTermLimit: true }))
+  );
 }
 
 function withMediaDiscovery(id, record) {
   return { ...record, mediaDiscovery: deriveMediaDiscovery(id, record) };
 }
 
-function bumpMediaDiscoveryRevision(transaction, firestore, {
-  withdrawal = false, admissionCount = null, admissionRevision = null, preserveAdmission = false,
-} = {}) {
+function bumpMediaDiscoveryRevision(
+  transaction,
+  firestore,
+  { withdrawal = false, admissionCount = null, admissionRevision = null, preserveAdmission = false } = {},
+) {
   bumpPublicContextRevision(transaction, firestore, { withdrawal });
-  transaction.set(firestore.doc(MEDIA_DISCOVERY_STATE), {
-    revision: admissionCount !== null ? admissionRevision : FieldValue.increment(1),
-    // Bulk writers invalidate the ledger unless they account for the lifecycle change.
-    ...(admissionCount !== null ? { admission: { schema: 1, activeCount: admissionCount, revision: admissionRevision } }
-      : preserveAdmission ? { admission: { revision: FieldValue.increment(1) } }
-        : { admission: FieldValue.delete() }),
-  }, { merge: true });
+  transaction.set(
+    firestore.doc(MEDIA_DISCOVERY_STATE),
+    {
+      revision: admissionCount !== null ? admissionRevision : FieldValue.increment(1),
+      // Bulk writers invalidate the ledger unless they account for the lifecycle change.
+      ...(admissionCount !== null
+        ? { admission: { schema: 1, activeCount: admissionCount, revision: admissionRevision } }
+        : preserveAdmission
+          ? { admission: { revision: FieldValue.increment(1) } }
+          : { admission: FieldValue.delete() }),
+    },
+    { merge: true },
+  );
 }
 
 function mediaRevision(state) {
   const revision = state?.revision ?? 0;
   // Leave room for the next mutation as well as repairing malformed values.
-  return Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER
-    ? revision : 0;
+  return Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER ? revision : 0;
 }
 
 function validAdmission(state) {
   const cached = state?.admission;
   const revision = state?.revision ?? 0;
-  return Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER && cached?.schema === 1 &&
-    cached.revision === revision && Number.isSafeInteger(cached.activeCount) &&
-    cached.activeCount >= 0 && cached.activeCount <= INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT;
+  return (
+    Number.isSafeInteger(revision) &&
+    revision >= 0 &&
+    revision < Number.MAX_SAFE_INTEGER &&
+    cached?.schema === 1 &&
+    cached.revision === revision &&
+    Number.isSafeInteger(cached.activeCount) &&
+    cached.activeCount >= 0 &&
+    cached.activeCount <= INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT
+  );
 }
 
 async function prepareMediaAdmissionRelease(transaction, firestore) {
   const state = (await transaction.get(firestore.doc(MEDIA_DISCOVERY_STATE))).data();
   // Deletion is how an over-capacity library recovers. Missing, stale, zero or
   // corrupt counts invalidate the ledger without preventing the deletion.
-  return validAdmission(state) && state.admission.activeCount > 0 ? {
-    admissionCount: state.admission.activeCount - 1,
-    admissionRevision: mediaRevision(state) + 1,
-  } : {};
+  return validAdmission(state) && state.admission.activeCount > 0
+    ? {
+        admissionCount: state.admission.activeCount - 1,
+        admissionRevision: mediaRevision(state) + 1,
+      }
+    : {};
 }
 
 // Canonical lifecycle checks and this shared document serialize admission with
@@ -141,36 +171,54 @@ async function prepareMediaAdmissionRelease(transaction, firestore) {
 async function readMediaAdmission(transaction, firestore, { reconcile = false } = {}) {
   const snapshot = await transaction.get(firestore.doc(MEDIA_DISCOVERY_STATE));
   const state = snapshot.exists ? snapshot.data() : null;
-  const limit = state?.schema === MEDIA_DISCOVERY_SCHEMA && state.state === "ready"
-    ? INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT : LEGACY_ACTIVE_MEDIA_ADMISSION_LIMIT;
+  const limit =
+    state?.schema === MEDIA_DISCOVERY_SCHEMA && state.state === "ready"
+      ? INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT
+      : LEGACY_ACTIVE_MEDIA_ADMISSION_LIMIT;
   const cached = state?.admission;
   const revision = mediaRevision(state);
   if (!reconcile && validAdmission(state)) {
     return { activeCount: cached.activeCount, limit, revision };
   }
-  const active = await transaction.get(firestore.collection("media_assets")
-    .where("lifecycle", "==", "active").select().limit(INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT + 1));
+  const active = await transaction.get(
+    firestore
+      .collection("media_assets")
+      .where("lifecycle", "==", "active")
+      .select()
+      .limit(INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT + 1),
+  );
   if (active.size > INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT) {
     throw Object.assign(new Error("Media admission reconciliation exceeds 5,000 active records"), {
-      status: 503, code: "media-admission-overflow",
+      status: 503,
+      code: "media-admission-overflow",
     });
   }
   return { activeCount: active.size, limit, revision };
 }
 
 function writeMediaAdmission(transaction, firestore, activeCount, revision) {
-  if (!Number.isSafeInteger(activeCount) || activeCount < 0 || activeCount > INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT ||
-      !Number.isSafeInteger(revision) || revision < 0 || revision >= Number.MAX_SAFE_INTEGER) {
+  if (
+    !Number.isSafeInteger(activeCount) ||
+    activeCount < 0 ||
+    activeCount > INDEXED_ACTIVE_MEDIA_ADMISSION_LIMIT ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0 ||
+    revision >= Number.MAX_SAFE_INTEGER
+  ) {
     throw Object.assign(new Error("Media admission count needs reconciliation"), { status: 503 });
   }
-  transaction.set(firestore.doc(MEDIA_DISCOVERY_STATE), {
-    revision,
-    admission: { schema: 1, activeCount, revision },
-  }, { merge: true });
+  transaction.set(
+    firestore.doc(MEDIA_DISCOVERY_STATE),
+    {
+      revision,
+      admission: { schema: 1, activeCount, revision },
+    },
+    { merge: true },
+  );
 }
 
 async function reconcileMediaAdmission(firestore, { apply = false } = {}) {
-  return firestore.runTransaction(async transaction => {
+  return firestore.runTransaction(async (transaction) => {
     const result = await readMediaAdmission(transaction, firestore, { reconcile: true });
     if (apply) writeMediaAdmission(transaction, firestore, result.activeCount, result.revision);
     return { ...result, applied: apply };

@@ -1,10 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
-const {
-  parseSourceMediaRendition,
-  sourceMediaViewingCopySummary,
-} = require("./source-media-rendition");
+const { parseSourceMediaRendition, sourceMediaViewingCopySummary } = require("./source-media-rendition");
 const { METADATA_BOUND_FIELDS, parseMetadataBounds } = require("./media-browse-metadata");
 
 /** @typedef {import("./media-browse-metadata").MediaMetadataBounds} MediaMetadataBounds */
@@ -79,43 +76,77 @@ function parseSourceMediaMarkers(value = []) {
   }
   return value.map((marker) => {
     rejectUnknownFields(marker, new Set(["startMs", "endMs", "name", "comment", "type", "color"]), "Marker");
-    if (!Number.isSafeInteger(marker.startMs) || marker.startMs < 0 ||
-        !Number.isSafeInteger(marker.endMs) || marker.endMs < marker.startMs) {
-      throw new SourceMediaValidationError("Marker times must be nonnegative whole milliseconds with end at or after start");
+    if (
+      !Number.isSafeInteger(marker.startMs) ||
+      marker.startMs < 0 ||
+      !Number.isSafeInteger(marker.endMs) ||
+      marker.endMs < marker.startMs
+    ) {
+      throw new SourceMediaValidationError(
+        "Marker times must be nonnegative whole milliseconds with end at or after start",
+      );
     }
-    if (typeof marker.name !== "string" || marker.name.length > 200 ||
-        typeof marker.comment !== "string" || marker.comment.length > 1000) {
+    if (
+      typeof marker.name !== "string" ||
+      marker.name.length > 200 ||
+      typeof marker.comment !== "string" ||
+      marker.comment.length > 1000
+    ) {
       throw new SourceMediaValidationError("Marker name or comment exceeds its text limit");
     }
     if (marker.type === "WebLink") {
-      throw new SourceMediaValidationError("WebLink markers cannot round-trip because Premiere cannot restore their URL and target");
+      throw new SourceMediaValidationError(
+        "WebLink markers cannot round-trip because Premiere cannot restore their URL and target",
+      );
     }
-    if (!["Comment", "Chapter", "Segmentation"].includes(marker.type) ||
-        !Number.isInteger(marker.color) || marker.color < 0 || marker.color > 7) {
+    if (
+      !["Comment", "Chapter", "Segmentation"].includes(marker.type) ||
+      !Number.isInteger(marker.color) ||
+      marker.color < 0 ||
+      marker.color > 7
+    ) {
       throw new SourceMediaValidationError("Marker type or color is invalid");
     }
-    return { startMs: marker.startMs, endMs: marker.endMs, name: marker.name,
-      comment: marker.comment, type: marker.type, color: marker.color };
+    return {
+      startMs: marker.startMs,
+      endMs: marker.endMs,
+      name: marker.name,
+      comment: marker.comment,
+      type: marker.type,
+      color: marker.color,
+    };
   });
 }
 
 function parseSourceMediaParent(value, { stored = false } = {}) {
   if (value === undefined || value === null) return null;
-  rejectUnknownFields(value, new Set(["sourceId", "assetId", "inMs", "outMs", ...(stored ? ["fileVersion"] : [])]), "Parent source");
+  rejectUnknownFields(
+    value,
+    new Set(["sourceId", "assetId", "inMs", "outMs", ...(stored ? ["fileVersion"] : [])]),
+    "Parent source",
+  );
   if (value.sourceId !== "video-library") {
     throw new SourceMediaValidationError("Parent source must be the shared video library");
   }
   const parent = { sourceId: value.sourceId, assetId: requiredId(value.assetId, "Parent asset id") };
   if (value.inMs !== undefined || value.outMs !== undefined) {
-    if (!Number.isSafeInteger(value.inMs) || value.inMs < 0 ||
-        !Number.isSafeInteger(value.outMs) || value.outMs <= value.inMs) {
+    if (
+      !Number.isSafeInteger(value.inMs) ||
+      value.inMs < 0 ||
+      !Number.isSafeInteger(value.outMs) ||
+      value.outMs <= value.inMs
+    ) {
       throw new SourceMediaValidationError("Parent range requires whole milliseconds with out after in");
     }
     parent.inMs = value.inMs;
     parent.outMs = value.outMs;
   }
   if (value.fileVersion !== undefined) {
-    if (typeof value.fileVersion !== "string" || !/^[a-f0-9]{32}$/.test(value.fileVersion) || parent.inMs === undefined) {
+    if (
+      typeof value.fileVersion !== "string" ||
+      !/^[a-f0-9]{32}$/.test(value.fileVersion) ||
+      parent.inMs === undefined
+    ) {
       throw new SourceMediaValidationError("Parent file version requires a valid range");
     }
     parent.fileVersion = value.fileVersion;
@@ -130,9 +161,7 @@ function normalizeSearchPrefix(value) {
   }
   const normalized = value.toWellFormed().normalize("NFKC").trim().toLocaleLowerCase("en-US");
   if (normalized.length > MAX_QUERY_LENGTH) {
-    throw new SourceMediaValidationError(
-      `Search text must be ${MAX_QUERY_LENGTH} characters or fewer`,
-    );
+    throw new SourceMediaValidationError(`Search text must be ${MAX_QUERY_LENGTH} characters or fewer`);
   }
   return normalized;
 }
@@ -143,9 +172,7 @@ function normalizeSourceMediaNameSort(value) {
   }
   const normalized = value.normalize("NFKC").toLocaleLowerCase("en-US");
   if (!normalized || normalized.length > MAX_NAME_SORT_LENGTH) {
-    throw new SourceMediaValidationError(
-      `Normalized name must be ${MAX_NAME_SORT_LENGTH} characters or fewer`,
-    );
+    throw new SourceMediaValidationError(`Normalized name must be ${MAX_NAME_SORT_LENGTH} characters or fewer`);
   }
   if (Buffer.byteLength(normalized, "utf8") > MAX_NAME_SORT_BYTES) {
     throw new SourceMediaValidationError("Normalized name exceeds the indexed text limit; shorten the title");
@@ -157,8 +184,12 @@ function validCursorSort(value, order) {
   if (order === "size_desc" || order === "size_asc") {
     return Number.isSafeInteger(value) && value >= 0;
   }
-  return typeof value === "string" && value.length > 0 &&
-    value.length <= MAX_NAME_SORT_LENGTH && Buffer.byteLength(value, "utf8") <= MAX_NAME_SORT_BYTES;
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= MAX_NAME_SORT_LENGTH &&
+    Buffer.byteLength(value, "utf8") <= MAX_NAME_SORT_BYTES
+  );
 }
 
 function parseSearchContinuation(value) {
@@ -184,7 +215,7 @@ function parseCursor(value, request) {
       (decoded.createdBy ?? "") !== request.createdBy ||
       (decoded.rightsStatus ?? "") !== request.rightsStatus ||
       decoded.metadataUpdateRequested !== request.metadataUpdateRequested ||
-      METADATA_BOUND_FIELDS.some(field => decoded[field] !== request[field]) ||
+      METADATA_BOUND_FIELDS.some((field) => decoded[field] !== request[field]) ||
       (decoded.order ?? "updated_desc") !== request.sort ||
       typeof decoded.id !== "string" ||
       !ID_PATTERN.test(decoded.id) ||
@@ -204,17 +235,48 @@ function parseCursor(value, request) {
  *   tag?: string, createdBy?: string, rightsStatus?: string, metadataUpdateRequested?: boolean, order?: string,
  * }} cursor
  */
-function encodeCursor({ sourceId, q, tag = "", createdBy = "", rightsStatus = "", metadataUpdateRequested,
-  updatedFrom, updatedTo, minDuration, maxDuration, aspect, order = "updated_desc", id, sort }) {
-  return Buffer.from(JSON.stringify({ sourceId, q, tag, createdBy, rightsStatus, metadataUpdateRequested,
-    updatedFrom, updatedTo, minDuration, maxDuration, aspect, order, id, sort }), "utf8")
-    .toString("base64url");
+function encodeCursor({
+  sourceId,
+  q,
+  tag = "",
+  createdBy = "",
+  rightsStatus = "",
+  metadataUpdateRequested,
+  updatedFrom,
+  updatedTo,
+  minDuration,
+  maxDuration,
+  aspect,
+  order = "updated_desc",
+  id,
+  sort,
+}) {
+  return Buffer.from(
+    JSON.stringify({
+      sourceId,
+      q,
+      tag,
+      createdBy,
+      rightsStatus,
+      metadataUpdateRequested,
+      updatedFrom,
+      updatedTo,
+      minDuration,
+      maxDuration,
+      aspect,
+      order,
+      id,
+      sort,
+    }),
+    "utf8",
+  ).toString("base64url");
 }
 
 function parseListFilter(value, label, maxLength) {
   if (value === undefined) return "";
   if (
-    typeof value !== "string" || value.length > maxLength ||
+    typeof value !== "string" ||
+    value.length > maxLength ||
     [...value].some((character) => character.charCodeAt(0) < 32)
   ) {
     throw new SourceMediaValidationError(`${label} is invalid`);
@@ -234,10 +296,26 @@ function normalizeSourceMediaRightsStatus(value, { optional = false } = {}) {
 
 /** @returns {SourceMediaListRequest} */
 function parseSourceMediaListRequest(value) {
-  rejectUnknownFields(value, new Set([
-    "sourceId", "assetId", "pendingIds", "cursor", "limit", "q", "tag", "createdBy", "rightsStatus", "sort", "posters", "tagsOnly",
-    "metadataUpdateRequested", ...METADATA_BOUND_FIELDS,
-  ]), "Request");
+  rejectUnknownFields(
+    value,
+    new Set([
+      "sourceId",
+      "assetId",
+      "pendingIds",
+      "cursor",
+      "limit",
+      "q",
+      "tag",
+      "createdBy",
+      "rightsStatus",
+      "sort",
+      "posters",
+      "tagsOnly",
+      "metadataUpdateRequested",
+      ...METADATA_BOUND_FIELDS,
+    ]),
+    "Request",
+  );
   const sourceId = requiredId(value.sourceId, "Source id");
   if (Object.hasOwn(value, "tagsOnly")) {
     if (value.tagsOnly !== true || Object.keys(value).length !== 2) {
@@ -246,18 +324,22 @@ function parseSourceMediaListRequest(value) {
     return { sourceId, tagsOnly: true };
   }
   if (value.pendingIds !== undefined) {
-    if (Object.keys(value).some(key => !["sourceId", "pendingIds"].includes(key)) ||
-        !Array.isArray(value.pendingIds) || value.pendingIds.length < 1 || value.pendingIds.length > MAX_PAGE_SIZE) {
+    if (
+      Object.keys(value).some((key) => !["sourceId", "pendingIds"].includes(key)) ||
+      !Array.isArray(value.pendingIds) ||
+      value.pendingIds.length < 1 ||
+      value.pendingIds.length > MAX_PAGE_SIZE
+    ) {
       throw new SourceMediaValidationError(`Status lookup requires 1 through ${MAX_PAGE_SIZE} IDs and no list options`);
     }
-    return { sourceId, pendingIds: [...new Set(value.pendingIds.map(id => requiredId(id, "Asset id")))] };
+    return { sourceId, pendingIds: [...new Set(value.pendingIds.map((id) => requiredId(id, "Asset id")))] };
   }
   if (value.posters !== undefined && value.posters !== true) {
     throw new SourceMediaValidationError("Posters must be true when present");
   }
   const posters = value.posters === true ? { posters: true } : {};
   if (value.assetId !== undefined) {
-    if (Object.keys(value).some(key => !["sourceId", "assetId", "posters"].includes(key))) {
+    if (Object.keys(value).some((key) => !["sourceId", "assetId", "posters"].includes(key))) {
       throw new SourceMediaValidationError("Exact asset lookup cannot include list filters");
     }
     return { sourceId, assetId: requiredId(value.assetId, "Asset id"), ...posters };
@@ -271,23 +353,28 @@ function parseSourceMediaListRequest(value) {
     throw new SourceMediaValidationError("Metadata update requested must be true when present");
   }
   const bounds = parseMetadataBounds(value, SourceMediaValidationError);
-  if ([tag, createdBy, rightsStatus, metadataUpdateRequested, bounds.updatedFrom || bounds.updatedTo,
-    bounds.minDuration !== undefined || bounds.maxDuration !== undefined, bounds.aspect].filter(Boolean).length > 1) {
+  if (
+    [
+      tag,
+      createdBy,
+      rightsStatus,
+      metadataUpdateRequested,
+      bounds.updatedFrom || bounds.updatedTo,
+      bounds.minDuration !== undefined || bounds.maxDuration !== undefined,
+      bounds.aspect,
+    ].filter(Boolean).length > 1
+  ) {
     throw new SourceMediaValidationError("Choose one filter property at a time");
   }
   const requestedSort = value.sort ?? "updated_desc";
   if (!["updated_desc", "updated_asc", "name_asc", "size_desc", "size_asc"].includes(requestedSort)) {
-    throw new SourceMediaValidationError(
-      "Sort must be updated_desc, updated_asc, name_asc, size_desc, or size_asc",
-    );
+    throw new SourceMediaValidationError("Sort must be updated_desc, updated_asc, name_asc, size_desc, or size_asc");
   }
   // A search orders its results by how well they match.
   const sort = q ? "relevance" : requestedSort;
   const limit = value.limit === undefined ? DEFAULT_PAGE_SIZE : value.limit;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
-    throw new SourceMediaValidationError(
-      `Limit must be a whole number from 1 through ${MAX_PAGE_SIZE}`,
-    );
+    throw new SourceMediaValidationError(`Limit must be a whole number from 1 through ${MAX_PAGE_SIZE}`);
   }
   const request = { sourceId, q, tag, createdBy, rightsStatus, metadataUpdateRequested, ...bounds, sort, limit };
   // A search pages through a stored ranked list (source-media-search.js) by continuation token.
@@ -299,9 +386,7 @@ function parseSourceMediaReadRequest(value) {
   rejectUnknownFields(value, new Set(["sourceId", "assetId", "action"]), "Request");
   const action = value.action;
   if (!["preview", "download", "poster", "download_web"].includes(action)) {
-    throw new SourceMediaValidationError(
-      "Action must be preview, download, poster, or download_web",
-    );
+    throw new SourceMediaValidationError("Action must be preview, download, poster, or download_web");
   }
   return {
     sourceId: requiredId(value.sourceId, "Source id"),
@@ -317,17 +402,13 @@ function isoTimestamp(value) {
   }
   if (value && typeof value.toDate === "function") {
     const date = value.toDate();
-    return date instanceof Date && !Number.isNaN(date.valueOf())
-      ? date.toISOString()
-      : null;
+    return date instanceof Date && !Number.isNaN(date.valueOf()) ? date.toISOString() : null;
   }
   return null;
 }
 
 function nullableText(value, maxLength = 500) {
-  return typeof value === "string" && value.trim() && value.length <= maxLength
-    ? value.trim()
-    : null;
+  return typeof value === "string" && value.trim() && value.length <= maxLength ? value.trim() : null;
 }
 
 function parseSourceMediaAsset(id, value) {
@@ -373,7 +454,9 @@ function parseSourceMediaAsset(id, value) {
   try {
     markers = parseSourceMediaMarkers(value.markers);
     parentSource = parseSourceMediaParent(value.parentSource, { stored: true });
-  } catch { return null; }
+  } catch {
+    return null;
+  }
   const asset = {
     id,
     sourceId: value.sourceId,
@@ -405,11 +488,26 @@ function parseSourceMediaAsset(id, value) {
   return {
     ...asset,
     rendition: parseSourceMediaRendition(value.rendition, asset),
-    ...(["uploading", "processing", "ready", "promoting", "complete", "failed"].includes(value.replacement?.state) ? {
-      replacement: { state: value.replacement.state, requestedAt: isoTimestamp(value.replacement.requestedAt),
-        requestedBy: nullableText(value.replacement.requestedBy, 200),
-        ...(value.replacement.errorCode ? { errorCode: ["publication_refresh_failed", "replacement_permission_changed", "replacement_video_changed"].includes(value.replacement.errorCode) ? value.replacement.errorCode : "processing_failed" } : {}) },
-    } : {}),
+    ...(["uploading", "processing", "ready", "promoting", "complete", "failed"].includes(value.replacement?.state)
+      ? {
+          replacement: {
+            state: value.replacement.state,
+            requestedAt: isoTimestamp(value.replacement.requestedAt),
+            requestedBy: nullableText(value.replacement.requestedBy, 200),
+            ...(value.replacement.errorCode
+              ? {
+                  errorCode: [
+                    "publication_refresh_failed",
+                    "replacement_permission_changed",
+                    "replacement_video_changed",
+                  ].includes(value.replacement.errorCode)
+                    ? value.replacement.errorCode
+                    : "processing_failed",
+                }
+              : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -427,13 +525,15 @@ function sourceMediaApprovalVersions(asset) {
     return { original: null, viewingCopy: null };
   }
   const original = [asset.objectKey, asset.objectVersionId];
-  const version = (rendition, output = []) => createHash("sha256")
-    .update(JSON.stringify([rendition, original, output])).digest("hex");
+  const version = (rendition, output = []) =>
+    createHash("sha256")
+      .update(JSON.stringify([rendition, original, output]))
+      .digest("hex");
   const web = asset.rendition?.state === "ready" ? asset.rendition.web : null;
   return {
     original: version("original"),
-    viewingCopy: web && web.objectVersionId !== "null"
-      ? version("viewingCopy", [web.objectKey, web.objectVersionId]) : null,
+    viewingCopy:
+      web && web.objectVersionId !== "null" ? version("viewingCopy", [web.objectKey, web.objectVersionId]) : null,
   };
 }
 
@@ -461,9 +561,10 @@ function sourceMediaAssetSummary(asset) {
     approvalVersions: sourceMediaApprovalVersions(asset),
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt,
-    uploadedBy: asset.createdBy && !asset.createdBy.startsWith("system:")
-      ? { uid: asset.createdBy, name: "Uploader name unavailable" }
-      : null,
+    uploadedBy:
+      asset.createdBy && !asset.createdBy.startsWith("system:")
+        ? { uid: asset.createdBy, name: "Uploader name unavailable" }
+        : null,
     viewingCopy: sourceMediaViewingCopySummary(asset.rendition),
     ...(asset.replacement ? { replacement: asset.replacement } : {}),
   };

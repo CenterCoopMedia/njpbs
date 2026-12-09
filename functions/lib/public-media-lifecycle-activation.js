@@ -21,20 +21,16 @@ const {
   publicDeploymentRef,
   publicWorkerCandidateRef,
 } = require("./public-deployment-coordinator");
-const {
-  assertPublicWorkerCandidateMatchesBatch,
-} = require("./public-worker-candidate");
+const { assertPublicWorkerCandidateMatchesBatch } = require("./public-worker-candidate");
 const { assertRecoveryInput } = require("./cms-publication-baseline-recovery");
 const { projectExactQueue } = require("./cms-publication-baseline");
-const { projectDeploymentReceipt, projectInclusionReceipt } =
-  require("./cms-public-deployment-writeback");
+const { projectDeploymentReceipt, projectInclusionReceipt } = require("./cms-public-deployment-writeback");
 
 const ACTIVATION_RECEIPT_ID = "enabled";
 const ADMIN_LOGS_COLLECTION = "admin_logs";
 const PUBLIC_RECEIPT_URL = "https://njpbs.org/_publication.json";
 const DIGEST = /^[a-f0-9]{64}$/;
-const CLOUDFLARE_UUID =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const CLOUDFLARE_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const PROOF_FIELDS = new Set([
   "schemaVersion",
   "buildBatchId",
@@ -56,9 +52,11 @@ function plainObject(value) {
 }
 
 function hasExactFields(value, fields) {
-  return plainObject(value) &&
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function projectPublicMediaLifecycleProof(value) {
@@ -89,24 +87,19 @@ function projectPublicMediaLifecycleProof(value) {
 }
 
 function projectPublicMediaLifecycleActivationReceipt(value) {
-  if (!hasExactFields(value, RECEIPT_FIELDS) ||
-      timestampMillis(value.activatedAt) === null) {
+  if (!hasExactFields(value, RECEIPT_FIELDS) || timestampMillis(value.activatedAt) === null) {
     stateError("The public media lifecycle activation receipt is invalid");
   }
   return Object.freeze({
     ...projectPublicMediaLifecycleProof(
-      Object.fromEntries(
-        Object.entries(value).filter(([field]) => field !== "activatedAt"),
-      ),
+      Object.fromEntries(Object.entries(value).filter(([field]) => field !== "activatedAt")),
     ),
     activatedAt: value.activatedAt,
   });
 }
 
 function publicMediaLifecycleActivationRef(firestore) {
-  return publicDeploymentRef(firestore)
-    .collection("mediaLifecycleActivations")
-    .doc(ACTIVATION_RECEIPT_ID);
+  return publicDeploymentRef(firestore).collection("mediaLifecycleActivations").doc(ACTIVATION_RECEIPT_ID);
 }
 
 function assertActivationState({ pointer, batch, candidate, proof }) {
@@ -157,7 +150,8 @@ async function assertCompletedRecovery({ firestore, transaction, proof, batch, c
   if (!queueId) stateError("Media reactivation requires a completed baseline recovery");
   const queueRef = firestore.collection("cmsPublishQueue").doc(queueId);
   const [queueSnapshot, recoverySnapshot] = await transaction.getAll(
-    queueRef, queueRef.collection("recovery").doc("baseline"),
+    queueRef,
+    queueRef.collection("recovery").doc("baseline"),
   );
   const recovery = recoverySnapshot.data();
   let queue, deployment, inclusion;
@@ -174,7 +168,8 @@ async function assertCompletedRecovery({ firestore, transaction, proof, batch, c
   // older than the recovery predecessor, but cannot come from after it.
   if (
     !hasExactFields(recovery, new Set(["queueId", "commitSha", "expected", "buildBatchId", "createdAt"])) ||
-    recovery.queueId !== queueId || recovery.commitSha !== proof.commitSha ||
+    recovery.queueId !== queueId ||
+    recovery.commitSha !== proof.commitSha ||
     recovery.buildBatchId !== proof.buildBatchId ||
     timestampMillis(recovery.createdAt) === null ||
     timestampMillis(previous.activatedAt) > timestampMillis(recovery.createdAt) ||
@@ -183,15 +178,22 @@ async function assertCompletedRecovery({ firestore, transaction, proof, batch, c
     batch.reservedAgainstGeneration !== expected.activeGeneration ||
     batch.reservedAgainstDeploymentId !== expected.activeDeploymentId ||
     batch.reservedAgainstCommitSha !== expected.activeCommitSha ||
-    queue.status !== "success" || timestampMillis(queue.completedAt) === null ||
+    queue.status !== "success" ||
+    timestampMillis(queue.completedAt) === null ||
     !isDeepStrictEqual(queue.artifactBuild, {
-      buildBatchId: proof.buildBatchId, generation: proof.generation,
-      commitSha: proof.commitSha, cutoffAt: batch.cutoffAt,
+      buildBatchId: proof.buildBatchId,
+      generation: proof.generation,
+      commitSha: proof.commitSha,
+      cutoffAt: batch.cutoffAt,
     }) ||
-    [deployment, inclusion].some(receipt =>
-      receipt.buildBatchId !== proof.buildBatchId || receipt.generation !== proof.generation ||
-      receipt.commitSha !== proof.commitSha) ||
-    deployment.queueId !== queueId || deployment.deploymentId !== proof.deploymentId ||
+    [deployment, inclusion].some(
+      (receipt) =>
+        receipt.buildBatchId !== proof.buildBatchId ||
+        receipt.generation !== proof.generation ||
+        receipt.commitSha !== proof.commitSha,
+    ) ||
+    deployment.queueId !== queueId ||
+    deployment.deploymentId !== proof.deploymentId ||
     deployment.versionId !== proof.versionId ||
     !isDeepStrictEqual(inclusion.cutoffAt, batch.cutoffAt) ||
     inclusion.artifactReceiptDigest !== candidate.artifactReceiptDigest
@@ -219,34 +221,25 @@ async function activatePublicMediaLifecycle({
   const activationRef = publicMediaLifecycleActivationRef(firestore);
 
   const result = await firestore.runTransaction(async (transaction) => {
-    const [pointerSnapshot, batchSnapshot, candidateSnapshot, activationSnapshot] =
-      await transaction.getAll(
-        pointerRef,
-        batchRef,
-        candidateRef,
-        activationRef,
-      );
-    if (!pointerSnapshot.exists || !batchSnapshot.exists ||
-        !candidateSnapshot.exists) {
+    const [pointerSnapshot, batchSnapshot, candidateSnapshot, activationSnapshot] = await transaction.getAll(
+      pointerRef,
+      batchRef,
+      candidateRef,
+      activationRef,
+    );
+    if (!pointerSnapshot.exists || !batchSnapshot.exists || !candidateSnapshot.exists) {
       stateError("The public media lifecycle deployment evidence is missing");
     }
     const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
     const batch = batchSnapshot.data();
-    const candidate = assertPublicWorkerCandidateMatchesBatch(
-      candidateSnapshot.data(),
-      batch,
-    );
+    const candidate = assertPublicWorkerCandidateMatchesBatch(candidateSnapshot.data(), batch);
     assertActivationState({ pointer, batch, candidate, proof });
 
     let previous = null;
     let recoveryQueueId = null;
     if (activationSnapshot.exists) {
-      const receipt = projectPublicMediaLifecycleActivationReceipt(
-        activationSnapshot.data(),
-      );
-      const receiptProof = Object.fromEntries(
-        Object.entries(receipt).filter(([field]) => field !== "activatedAt"),
-      );
+      const receipt = projectPublicMediaLifecycleActivationReceipt(activationSnapshot.data());
+      const receiptProof = Object.fromEntries(Object.entries(receipt).filter(([field]) => field !== "activatedAt"));
       if (pointer.mediaLifecycleReady && isDeepStrictEqual(receiptProof, proof)) {
         return { idempotent: true, receipt };
       }
@@ -254,7 +247,12 @@ async function activatePublicMediaLifecycle({
         stateError("The public media lifecycle activation receipt conflicts");
       }
       recoveryQueueId = await assertCompletedRecovery({
-        firestore, transaction, proof, batch, candidate, previous: receipt,
+        firestore,
+        transaction,
+        proof,
+        batch,
+        candidate,
+        previous: receipt,
       });
       previous = receipt;
     }

@@ -15,8 +15,11 @@ function masterObjectKey({ contentHash, mimeType }) {
 }
 
 function retainedOriginal(master) {
-  if (!master || master.retained !== true ||
-      ![master.sizeBytes, master.width, master.height].every(value => Number.isSafeInteger(value) && value > 0)) {
+  if (
+    !master ||
+    master.retained !== true ||
+    ![master.sizeBytes, master.width, master.height].every((value) => Number.isSafeInteger(value) && value > 0)
+  ) {
     return null;
   }
   try {

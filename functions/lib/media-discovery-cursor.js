@@ -35,12 +35,23 @@ async function readCursor(firestore, token, binding) {
 
 async function writeCursor(firestore, binding, after, matched = 0) {
   const token = randomBytes(24).toString("base64url");
-  await firestore.collection(CURSOR_COLLECTION).doc(discoveryDigest(token)).create({
-    binding, after, matched, expireAt: Timestamp.fromMillis(Date.now() + CURSOR_LIFETIME_MS),
-  });
+  await firestore
+    .collection(CURSOR_COLLECTION)
+    .doc(discoveryDigest(token))
+    .create({
+      binding,
+      after,
+      matched,
+      expireAt: Timestamp.fromMillis(Date.now() + CURSOR_LIFETIME_MS),
+    });
   return token;
 }
 
 module.exports = {
-  CURSOR_COLLECTION, CURSOR_LIFETIME_MS, MediaDiscoveryError, discoveryDigest, readCursor, writeCursor,
+  CURSOR_COLLECTION,
+  CURSOR_LIFETIME_MS,
+  MediaDiscoveryError,
+  discoveryDigest,
+  readCursor,
+  writeCursor,
 };

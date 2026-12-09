@@ -46,8 +46,7 @@ const DATE_PATTERN = /^(\d{4})(\d{2})(\d{2})$/;
  * reaches the network as an invalid URL.
  */
 function buildScheduleUrl({ callsign, date }) {
-  const normalizedCallsign =
-    typeof callsign === "string" ? callsign.toLowerCase() : "";
+  const normalizedCallsign = typeof callsign === "string" ? callsign.toLowerCase() : "";
   if (!CALLSIGN_PATTERN.test(normalizedCallsign)) {
     throw new Error("invalid callsign: expected 2-12 letters or digits");
   }
@@ -85,14 +84,11 @@ function buildScheduleUrl({ callsign, date }) {
  * degrades the fetch to `error` instead of serving a day the panel cannot read.
  */
 function toBroadcastDate(compactDate) {
-  const match =
-    typeof compactDate === "string" ? compactDate.match(DATE_PATTERN) : null;
+  const match = typeof compactDate === "string" ? compactDate.match(DATE_PATTERN) : null;
   if (!match) {
     // Named, and echoing the value, so a log can tell this guard from the
     // identically-shaped one in buildScheduleUrl.
-    throw new Error(
-      `toBroadcastDate: expected YYYYMMDD, got ${JSON.stringify(compactDate)}`,
-    );
+    throw new Error(`toBroadcastDate: expected YYYYMMDD, got ${JSON.stringify(compactDate)}`);
   }
   const [, year, month, day] = match;
   return `${year}-${month}-${day}`;

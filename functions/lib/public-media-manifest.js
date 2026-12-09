@@ -3,10 +3,7 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-const {
-  MAX_MEDIA_OCCURRENCES,
-  MAX_MEDIA_USAGE_ASSETS,
-} = require("./media-usage");
+const { MAX_MEDIA_OCCURRENCES, MAX_MEDIA_USAGE_ASSETS } = require("./media-usage");
 const { isMediaAssetId } = require("./media-library");
 const {
   PublicDeploymentStateError,
@@ -22,8 +19,7 @@ const MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES = 2 * 1024 * 1024;
 const MAX_PUBLIC_MEDIA_MANIFEST_OWNERS = 10_000;
 const MAX_PUBLIC_MEDIA_MANIFEST_CHUNKS = 100;
 const MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_BYTES = 2 * 1024 * 1024;
-const MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_READS =
-  MAX_PUBLIC_MEDIA_MANIFEST_CHUNKS + 3;
+const MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_READS = MAX_PUBLIC_MEDIA_MANIFEST_CHUNKS + 3;
 const MAX_PUBLIC_MEDIA_OWNER_ID_BYTES = 1_500;
 // Ordered, and the order is part of the stored coverage proof and the digest.
 // New families are APPENDED so an existing receipt keeps validating against the
@@ -37,9 +33,7 @@ const PUBLIC_MEDIA_MANIFEST_COLLECTIONS = Object.freeze([
   // page shipped with a photograph that no manifest recorded as deployed.
   "cmsAuthorProfilesPublic",
 ]);
-const PUBLIC_MEDIA_MANIFEST_COLLECTION_SET = new Set(
-  PUBLIC_MEDIA_MANIFEST_COLLECTIONS,
-);
+const PUBLIC_MEDIA_MANIFEST_COLLECTION_SET = new Set(PUBLIC_MEDIA_MANIFEST_COLLECTIONS);
 const MANIFEST_FIELDS = new Set([
   "schemaVersion",
   "digestAlgorithm",
@@ -52,24 +46,9 @@ const MANIFEST_FIELDS = new Set([
   "owners",
   "mediaManifestDigest",
 ]);
-const OWNER_FIELDS = new Set([
-  "collection",
-  "documentId",
-  "sourceVersion",
-  "assetIds",
-  "occurrenceCount",
-]);
-const ARTIFACT_INVENTORY_FIELDS = new Set([
-  "collection",
-  "complete",
-  "documentIds",
-]);
-const COVERAGE_FIELDS = new Set([
-  "collection",
-  "complete",
-  "ownerCount",
-  "ownerIdsDigest",
-]);
+const OWNER_FIELDS = new Set(["collection", "documentId", "sourceVersion", "assetIds", "occurrenceCount"]);
+const ARTIFACT_INVENTORY_FIELDS = new Set(["collection", "complete", "documentIds"]);
+const COVERAGE_FIELDS = new Set(["collection", "complete", "ownerCount", "ownerIdsDigest"]);
 const DEPLOYED_USAGE_FIELDS = new Set([
   "schemaVersion",
   "state",
@@ -92,9 +71,11 @@ function plainObject(value) {
 }
 
 function hasExactFields(value, fields) {
-  return plainObject(value) &&
+  return (
+    plainObject(value) &&
     Object.keys(value).length === fields.size &&
-    Object.keys(value).every((field) => fields.has(field));
+    Object.keys(value).every((field) => fields.has(field))
+  );
 }
 
 function timestampParts(value) {
@@ -160,10 +141,7 @@ function compareOwners(left, right) {
     PUBLIC_MEDIA_MANIFEST_COLLECTIONS.indexOf(left.collection) -
     PUBLIC_MEDIA_MANIFEST_COLLECTIONS.indexOf(right.collection);
   if (collectionOrder !== 0) return collectionOrder;
-  return Buffer.compare(
-    Buffer.from(left.documentId, "utf8"),
-    Buffer.from(right.documentId, "utf8"),
-  );
+  return Buffer.compare(Buffer.from(left.documentId, "utf8"), Buffer.from(right.documentId, "utf8"));
 }
 
 function canonicalOwners(values) {
@@ -172,9 +150,7 @@ function canonicalOwners(values) {
     invalid("The public media manifest owner limit is exceeded");
   }
   const owners = values.map(canonicalOwner).sort(compareOwners);
-  const ownerKeys = owners.map(
-    ({ collection, documentId }) => `${collection}\u0000${documentId}`,
-  );
+  const ownerKeys = owners.map(({ collection, documentId }) => `${collection}\u0000${documentId}`);
   if (new Set(ownerKeys).size !== ownerKeys.length) {
     invalid("The public media manifest owner is invalid");
   }
@@ -182,16 +158,11 @@ function canonicalOwners(values) {
 }
 
 function digest(value) {
-  return createHash(PUBLIC_MEDIA_MANIFEST_DIGEST_ALGORITHM)
-    .update(JSON.stringify(value), "utf8")
-    .digest("hex");
+  return createHash(PUBLIC_MEDIA_MANIFEST_DIGEST_ALGORITHM).update(JSON.stringify(value), "utf8").digest("hex");
 }
 
 function compareDocumentIds(left, right) {
-  return Buffer.compare(
-    Buffer.from(left, "utf8"),
-    Buffer.from(right, "utf8"),
-  );
+  return Buffer.compare(Buffer.from(left, "utf8"), Buffer.from(right, "utf8"));
 }
 
 function ownerIdsDigest(collection, documentIds) {
@@ -212,19 +183,17 @@ function coverageEntry(collection, documentIds) {
 }
 
 function ownerIdsByCollection(owners, collection) {
-  return owners
-    .filter((owner) => owner.collection === collection)
-    .map((owner) => owner.documentId);
+  return owners.filter((owner) => owner.collection === collection).map((owner) => owner.documentId);
 }
 
 function coverageForOwners(owners) {
   return PUBLIC_MEDIA_MANIFEST_COLLECTIONS.map((collection) =>
-    coverageEntry(collection, ownerIdsByCollection(owners, collection)));
+    coverageEntry(collection, ownerIdsByCollection(owners, collection)),
+  );
 }
 
 function coverageFromArtifactInventory(value, owners) {
-  if (!Array.isArray(value) ||
-      value.length !== PUBLIC_MEDIA_MANIFEST_COLLECTIONS.length) {
+  if (!Array.isArray(value) || value.length !== PUBLIC_MEDIA_MANIFEST_COLLECTIONS.length) {
     invalid("The public media manifest artifact inventory is invalid");
   }
   const byCollection = new Map();
@@ -234,17 +203,13 @@ function coverageFromArtifactInventory(value, owners) {
       !PUBLIC_MEDIA_MANIFEST_COLLECTION_SET.has(entry.collection) ||
       entry.complete !== true ||
       !Array.isArray(entry.documentIds) ||
-      entry.documentIds.some((documentId) =>
-        !isPublicMediaOwnerId(documentId)) ||
+      entry.documentIds.some((documentId) => !isPublicMediaOwnerId(documentId)) ||
       new Set(entry.documentIds).size !== entry.documentIds.length ||
       byCollection.has(entry.collection)
     ) {
       invalid("The public media manifest artifact inventory is invalid");
     }
-    byCollection.set(
-      entry.collection,
-      [...entry.documentIds].sort(compareDocumentIds),
-    );
+    byCollection.set(entry.collection, [...entry.documentIds].sort(compareDocumentIds));
   }
 
   return PUBLIC_MEDIA_MANIFEST_COLLECTIONS.map((collection) => {
@@ -272,10 +237,7 @@ function manifestDigestProjection(value) {
 }
 
 function createPublicMediaManifest({ reservation, artifactInventory, owners }) {
-  const receipt = projectPublicBuildReservation(
-    reservation,
-    reservation?.buildBatchId ?? null,
-  );
+  const receipt = projectPublicBuildReservation(reservation, reservation?.buildBatchId ?? null);
   const canonical = canonicalOwners(owners);
   const manifest = manifestDigestProjection({
     buildBatchId: receipt.buildBatchId,
@@ -297,11 +259,13 @@ function assertCoverage(value, owners) {
   if (
     !Array.isArray(value) ||
     value.length !== PUBLIC_MEDIA_MANIFEST_COLLECTIONS.length ||
-    value.some((entry) =>
-      !hasExactFields(entry, COVERAGE_FIELDS) ||
-      !PUBLIC_MEDIA_MANIFEST_COLLECTION_SET.has(entry.collection) ||
-      !Number.isSafeInteger(entry.ownerCount) ||
-      entry.ownerCount < 0) ||
+    value.some(
+      (entry) =>
+        !hasExactFields(entry, COVERAGE_FIELDS) ||
+        !PUBLIC_MEDIA_MANIFEST_COLLECTION_SET.has(entry.collection) ||
+        !Number.isSafeInteger(entry.ownerCount) ||
+        entry.ownerCount < 0,
+    ) ||
     !isDeepStrictEqual(value, expected)
   ) {
     invalid();
@@ -322,18 +286,12 @@ function assertPublicMediaManifest(value, expectedReservation = null) {
   if (!isDeepStrictEqual(value.owners, owners)) invalid();
   const cutoffAt = timestampParts(value.cutoffAt);
   const coverage = assertCoverage(value.coverage, owners);
-  if (
-    !Number.isSafeInteger(value.ownerCount) ||
-    value.ownerCount !== owners.length
-  ) {
+  if (!Number.isSafeInteger(value.ownerCount) || value.ownerCount !== owners.length) {
     invalid();
   }
 
   if (expectedReservation !== null) {
-    const receipt = projectPublicBuildReservation(
-      expectedReservation,
-      value.buildBatchId,
-    );
+    const receipt = projectPublicBuildReservation(expectedReservation, value.buildBatchId);
     if (
       value.generation !== receipt.generation ||
       value.commitSha !== receipt.commitSha ||
@@ -402,23 +360,16 @@ function createManifestChunk(manifest, owners, index) {
     owners,
   };
   const deployedDocumentBytes = owners.reduce(
-    (total, owner) => total + canonicalJsonBytes(
-      deployedUsageDocument(manifest, owner),
-    ),
+    (total, owner) => total + canonicalJsonBytes(deployedUsageDocument(manifest, owner)),
     0,
   );
   return {
     ...chunk,
-    canonicalBytes: deployedDocumentBytes + canonicalJsonBytes(
-      publicMediaManifestChunkReceipt(manifest, chunk),
-    ),
+    canonicalBytes: deployedDocumentBytes + canonicalJsonBytes(publicMediaManifestChunkReceipt(manifest, chunk)),
   };
 }
 
-function publicMediaManifestChunks(
-  manifest,
-  maxOwnerWrites = MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK,
-) {
+function publicMediaManifestChunks(manifest, maxOwnerWrites = MAX_PUBLIC_MEDIA_MANIFEST_OWNER_WRITES_PER_CHUNK) {
   assertPublicMediaManifest(manifest);
   if (
     !Number.isSafeInteger(maxOwnerWrites) ||
@@ -430,15 +381,8 @@ function publicMediaManifestChunks(
   const chunks = [];
   let currentOwners = [];
   for (const owner of manifest.owners) {
-    const candidate = createManifestChunk(
-      manifest,
-      [...currentOwners, owner],
-      chunks.length,
-    );
-    if (
-      candidate.ownerCount <= maxOwnerWrites &&
-      candidate.canonicalBytes <= MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES
-    ) {
+    const candidate = createManifestChunk(manifest, [...currentOwners, owner], chunks.length);
+    if (candidate.ownerCount <= maxOwnerWrites && candidate.canonicalBytes <= MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES) {
       currentOwners = candidate.owners;
       continue;
     }
@@ -447,11 +391,7 @@ function publicMediaManifestChunks(
     }
     chunks.push(createManifestChunk(manifest, currentOwners, chunks.length));
     currentOwners = [owner];
-    const singleOwnerChunk = createManifestChunk(
-      manifest,
-      currentOwners,
-      chunks.length,
-    );
+    const singleOwnerChunk = createManifestChunk(manifest, currentOwners, chunks.length);
     if (singleOwnerChunk.canonicalBytes > MAX_PUBLIC_MEDIA_MANIFEST_CHUNK_BYTES) {
       invalid("The public media manifest owner exceeds the chunk byte limit");
     }
@@ -466,9 +406,7 @@ function publicMediaManifestChunks(
     invalid("The public media manifest chunk limit is exceeded");
   }
   const verificationBytes = chunks.reduce(
-    (total, chunk) => total + canonicalJsonBytes(
-      publicMediaManifestChunkReceipt(manifest, chunk),
-    ),
+    (total, chunk) => total + canonicalJsonBytes(publicMediaManifestChunkReceipt(manifest, chunk)),
     0,
   );
   if (verificationBytes > MAX_PUBLIC_MEDIA_MANIFEST_VERIFICATION_BYTES) {
@@ -500,8 +438,7 @@ function publicMediaDeployedUsageDocument({ manifest, owner }) {
   const documents = publicMediaDeployedUsageDocuments(manifest);
   const canonical = canonicalOwner(owner);
   const index = manifest.owners.findIndex(
-    (candidate) => candidate.collection === canonical.collection &&
-      candidate.documentId === canonical.documentId,
+    (candidate) => candidate.collection === canonical.collection && candidate.documentId === canonical.documentId,
   );
   if (index === -1 || !isDeepStrictEqual(canonical, manifest.owners[index])) {
     invalid("The deployed media usage owner is not in the manifest");

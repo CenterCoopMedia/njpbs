@@ -7,19 +7,39 @@ const { contentLink } = require("./content-link");
 const { setTimeout: delay } = require("node:timers/promises");
 const { FieldValue } = require("firebase-admin/firestore");
 const { TRANSPORT, readNoBuildPostDecisionInTransaction } = require("./no-build-post-publication");
-const { isNoBuildPostId, readNoBuildPostOwner, listNoBuildPostOwners, withdrawnNoBuildPostStates, readNoBuildPostCapability, effectiveNoBuildPostState } = require("./no-build-post-ownership");
+const {
+  isNoBuildPostId,
+  readNoBuildPostOwner,
+  listNoBuildPostOwners,
+  withdrawnNoBuildPostStates,
+  readNoBuildPostCapability,
+  effectiveNoBuildPostState,
+} = require("./no-build-post-ownership");
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
 const { publishedBlockResourceError } = require("./published-resource-check");
 const { postProofDue } = require("./no-build-post-proof-state");
-const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry, readReleaseLeased } = require("./background-output-attempt");
+const {
+  publicationAttempt,
+  publicationClaim,
+  publicationFailure,
+  publicationRetry,
+  readReleaseLeased,
+} = require("./background-output-attempt");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
-const { publicationTarget, assertPublicationTarget, assertPublicationDatabase, publicationPostCacheTag } = require("./publication-target");
+const {
+  publicationTarget,
+  assertPublicationTarget,
+  assertPublicationDatabase,
+  publicationPostCacheTag,
+} = require("./publication-target");
 const { readPublicContextRevisionInTransaction, publicContextDigestInRange } = require("./public-context-revision");
 const DUE_QUEUE_LIMIT = 32;
 
 function assertReadbackTarget(firestore, target) {
   const expected = assertPublicationTarget(target);
-  const emulator = /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") && /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "");
+  const emulator =
+    /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") &&
+    /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "");
   if (!emulator) assertPublicationDatabase(firestore, expected);
   return expected;
 }
@@ -32,7 +52,8 @@ function publicReadbackHeaders(target, value) {
     throw new Error("Public Post readback credentials do not match its target");
   }
   for (const name of headers.keys()) {
-    if (!["cf-access-client-id", "cf-access-client-secret", "cache-control"].includes(name)) throw new Error("Invalid public Post readback headers");
+    if (!["cf-access-client-id", "cf-access-client-secret", "cache-control"].includes(name))
+      throw new Error("Invalid public Post readback headers");
   }
   return headers;
 }
@@ -59,13 +80,21 @@ async function withinDeadline(milliseconds, work, stopped, timeoutError = public
   let timer, stop;
   const ended = new Promise((resolve, reject) => {
     // Settle with the guard's reason before the read can reject on abort.
-    const end = error => { reject(error); controller.abort(error); };
+    const end = (error) => {
+      reject(error);
+      controller.abort(error);
+    };
     timer = setTimeout(() => end(timeoutError()), milliseconds);
     stop = () => end(stopped.reason);
     stopped?.addEventListener("abort", stop);
   });
-  try { return await Promise.race([work(controller.signal), ended]); }
-  finally { clearTimeout(timer); stopped?.removeEventListener("abort", stop); controller.abort(); }
+  try {
+    return await Promise.race([work(controller.signal), ended]);
+  } finally {
+    clearTimeout(timer);
+    stopped?.removeEventListener("abort", stop);
+    controller.abort();
+  }
 }
 
 function withinWakeDeadline(milliseconds, work) {
@@ -73,23 +102,30 @@ function withinWakeDeadline(milliseconds, work) {
 }
 
 async function purgePostRoutes(state, config, fetchImpl, target) {
-  const routes = [...new Set(state.ownedSlugs.map(slug => publicationPostCacheTag(target, slug)))];
-  if (!routes.length || routes.length > 100 || !state.ownedSlugs.includes(state.slug)) throw new Error("Invalid Post purge routes");
+  const routes = [...new Set(state.ownedSlugs.map((slug) => publicationPostCacheTag(target, slug)))];
+  if (!routes.length || routes.length > 100 || !state.ownedSlugs.includes(state.slug))
+    throw new Error("Invalid Post purge routes");
   const tags = [...routes, publicationPostCacheTag(target, "background")];
   await purgePublicCacheTags(tags, config, fetchImpl);
   return { operationId: state.operationId, tags, acknowledged: true };
 }
 
 async function purgePublicCacheTags(tags, config, fetchImpl) {
-  if (!/^[a-f0-9]{32}$/.test(config?.zoneId ?? "") || !config?.token) throw new Error("Public purge configuration is unavailable");
-  return withinDeadline(5_000, async signal => {
+  if (!/^[a-f0-9]{32}$/.test(config?.zoneId ?? "") || !config?.token)
+    throw new Error("Public purge configuration is unavailable");
+  return withinDeadline(5_000, async (signal) => {
     for (let offset = 0; offset < tags.length; offset += 100) {
       const response = await fetchImpl(`https://api.cloudflare.com/client/v4/zones/${config.zoneId}/purge_cache`, {
-        method: "POST", redirect: "error", signal,
+        method: "POST",
+        redirect: "error",
+        signal,
         headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ tags: tags.slice(offset, offset + 100) }),
       });
-      if (!response.ok) { await response.body?.cancel(); throw new Error("Post purge failed"); }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error("Post purge failed");
+      }
       const result = await response.json();
       if (result?.success !== true) throw new Error("Post purge failed");
     }
@@ -100,19 +136,24 @@ async function purgePublicCacheTags(tags, config, fetchImpl) {
 // already-bound secret only when publication confirmation needs invalidation.
 async function purgePublicHome({ target, fetchPurge = fetch, purgeConfig } = {}) {
   if (assertPublicationTarget(target).environment !== "production") return;
-  const config = purgeConfig ?? { zoneId: process.env.CMS_MEDIA_CLOUDFLARE_ZONE_ID,
-    token: process.env.CMS_MEDIA_CACHE_PURGE_TOKEN };
+  const config = purgeConfig ?? {
+    zoneId: process.env.CMS_MEDIA_CLOUDFLARE_ZONE_ID,
+    token: process.env.CMS_MEDIA_CACHE_PURGE_TOKEN,
+  };
   await purgePublicCacheTags([publicationPostCacheTag(target, "background")], config, fetchPurge);
 }
 
-const isPublicRefreshPending = response => response.headers.get("x-njpbs-publication-refresh") === "pending" &&
-  response.headers.get("retry-after") === "1";
+const isPublicRefreshPending = (response) =>
+  response.headers.get("x-njpbs-publication-refresh") === "pending" && response.headers.get("retry-after") === "1";
 
 async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, observed = {}) {
   headers = new Headers(headers);
   while (!signal.aborted) {
     const response = await fetchPublic(url, {
-      method: "GET", redirect: "manual", signal, ...(headers.keys().next().done ? {} : { headers }),
+      method: "GET",
+      redirect: "manual",
+      signal,
+      ...(headers.keys().next().done ? {} : { headers }),
     });
     observed.refreshPending = isPublicRefreshPending(response);
     if (!observed.refreshPending) return response;
@@ -125,7 +166,8 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, obs
 }
 
 async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
-  const read = () => readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  const read = () =>
+    readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
   let response = await read();
   // The publisher writes the durable withdrawal marker while this check runs.
   while (!state.visible && response.status === 410 && !response.headers.has("x-njpbs-durable-withdrawal-operation")) {
@@ -133,12 +175,16 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     await delay(1_000, undefined, { signal });
     response = await read();
   }
-  const header = name => response.headers.get(name);
+  const header = (name) => response.headers.get(name);
   const redirect = state.visible && state.contentRedirectUrl;
   await refuseFirstMismatch(response, "Public Post receipt is unavailable", [
-    ["status", state.visible ? redirect ? 302 : 200 : 410, response.status],
-    ...redirect ? [["location", state.contentRedirectUrl, header("location")],
-      ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
+    ["status", state.visible ? (redirect ? 302 : 200) : 410, response.status],
+    ...(redirect
+      ? [
+          ["location", state.contentRedirectUrl, header("location")],
+          ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")],
+        ]
+      : []),
     ["cache-control", "no-store", header("cache-control")],
     ["x-njpbs-content-source", "cms-no-build", header("x-njpbs-content-source")],
     ["x-njpbs-publication-operation", state.operationId, header("x-njpbs-publication-operation")],
@@ -146,28 +192,42 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     ["x-njpbs-snapshot-sha256", state.snapshotDigest ?? null, header("x-njpbs-snapshot-sha256")],
     ["x-njpbs-dataset-figures-sha256", state.datasetFiguresDigest ?? null, header("x-njpbs-dataset-figures-sha256")],
     // Without the durable marker an outage copy could still show this Post.
-    ...state.visible ? [] : [["x-njpbs-durable-withdrawal-operation", state.operationId, header("x-njpbs-durable-withdrawal-operation")]],
+    ...(state.visible
+      ? []
+      : [["x-njpbs-durable-withdrawal-operation", state.operationId, header("x-njpbs-durable-withdrawal-operation")]]),
   ]);
   const revisionHeader = response.headers.get("x-njpbs-admission-revision");
   const admissionRevision = /^[1-9][0-9]*$/.test(revisionHeader ?? "") ? Number(revisionHeader) : null;
-  if ((admissionRevision === null && (state.visible || revisionHeader !== "unavailable")) ||
-      (admissionRevision !== null && !Number.isSafeInteger(admissionRevision))) {
+  if (
+    (admissionRevision === null && (state.visible || revisionHeader !== "unavailable")) ||
+    (admissionRevision !== null && !Number.isSafeInteger(admissionRevision))
+  ) {
     await response.body?.cancel();
     throw new Error("Public admission receipt is unavailable");
   }
   const htmlDigest = state.visible && !state.contentRedirectUrl ? await verifyPublicHtml(response) : null;
   if (!state.visible || state.contentRedirectUrl) await response.body?.cancel();
-  return { operationId: state.operationId, sourceVersion: state.sourceVersion, visible: state.visible, htmlDigest,
+  return {
+    operationId: state.operationId,
+    sourceVersion: state.sourceVersion,
+    visible: state.visible,
+    htmlDigest,
     ...(state.visible && state.contentRedirectUrl ? { contentRedirectUrl: response.headers.get("location") } : {}),
     admissionRevision,
-    rendererSha: response.headers.get("x-njpbs-renderer-sha"), contextDigest: response.headers.get("x-njpbs-context-sha256"),
+    rendererSha: response.headers.get("x-njpbs-renderer-sha"),
+    contextDigest: response.headers.get("x-njpbs-context-sha256"),
     ...(state.snapshotDigest ? { snapshotDigest: state.snapshotDigest } : {}),
-    ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}) };
+    ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}),
+  };
 }
 
 async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocument = false, onChunk) {
-  if (!response.body || !/^[a-f0-9]{64}$/.test(response.headers.get("x-njpbs-html-sha256") ?? "") ||
-      Number(response.headers.get("content-length")) > maxBytes) throw new Error("Public Post bytes are unavailable");
+  if (
+    !response.body ||
+    !/^[a-f0-9]{64}$/.test(response.headers.get("x-njpbs-html-sha256") ?? "") ||
+    Number(response.headers.get("content-length")) > maxBytes
+  )
+    throw new Error("Public Post bytes are unavailable");
   const reader = response.body.getReader();
   let size = 0;
   const digest = createHash("sha256");
@@ -186,10 +246,15 @@ async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocume
         tail = Buffer.concat([tail, Buffer.from(chunk.value)]).subarray(-1024);
       }
     }
-  } finally { await reader.cancel(); }
+  } finally {
+    await reader.cancel();
+  }
   const htmlDigest = digest.digest("hex");
   if (htmlDigest !== response.headers.get("x-njpbs-html-sha256")) throw new Error("Public Post bytes changed");
-  if (fullDocument && (!/^\s*<!doctype html>/i.test(prefix.toString("utf8")) || !/<\/html\s*>/i.test(tail.toString("utf8")))) {
+  if (
+    fullDocument &&
+    (!/^\s*<!doctype html>/i.test(prefix.toString("utf8")) || !/<\/html\s*>/i.test(tail.toString("utf8")))
+  ) {
     throw new Error("Public Page document is incomplete");
   }
   return htmlDigest;
@@ -205,12 +270,20 @@ async function assertCurrentPostReceipt(firestore, transaction, state, receipt, 
   const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
   const serving = effectiveNoBuildPostState(current, await readNoBuildPostCapability({ firestore, transaction }));
   if (admission.admissionRevision !== receipt.admissionRevision) throw new Error("Public admission changed");
-  if (current?.operationId !== receipt.operationId ||
-      current.sourceVersion !== receipt.sourceVersion || current.visible !== receipt.visible ||
-      current.snapshotDigest !== receipt.snapshotDigest || current.datasetFiguresDigest !== receipt.datasetFiguresDigest ||
-      serving?.rendererSha !== receipt.rendererSha || serving.rendererSha !== pointer.activeCommitSha) throw new Error("Public Post receipt changed");
+  if (
+    current?.operationId !== receipt.operationId ||
+    current.sourceVersion !== receipt.sourceVersion ||
+    current.visible !== receipt.visible ||
+    current.snapshotDigest !== receipt.snapshotDigest ||
+    current.datasetFiguresDigest !== receipt.datasetFiguresDigest ||
+    serving?.rendererSha !== receipt.rendererSha ||
+    serving.rendererSha !== pointer.activeCommitSha
+  )
+    throw new Error("Public Post receipt changed");
   if (!publicContextDigestInRange(receipt.contextDigest, contextRevision, { floorDigest })) {
-    throw new Error(`Public Post context is outside the publication range: found ${receipt.contextDigest ?? "absent"}, current revision ${contextRevision}`);
+    throw new Error(
+      `Public Post context is outside the publication range: found ${receipt.contextDigest ?? "absent"}, current revision ${contextRevision}`,
+    );
   }
 }
 
@@ -218,7 +291,8 @@ async function assertCurrentPostReceipt(firestore, transaction, state, receipt, 
 // mismatch and a changed publication. Unknown errors keep only their code.
 function postProofError(error, observed) {
   if (error?.code === PUBLIC_READ_TIMEOUT) {
-    return observed.refreshPending ? "Public Post check timed out while the public edge refresh was pending"
+    return observed.refreshPending
+      ? "Public Post check timed out while the public edge refresh was pending"
       : "Public Post check timed out";
   }
   if (typeof error?.message === "string" && /^Public /.test(error.message)) return error.message.slice(0, 300);
@@ -229,30 +303,55 @@ function postProofError(error, observed) {
 // Requires the #3208 public Worker: after a successful purge its next request
 // awaits current authority and renders this snapshot, without an Assets fallback.
 async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) {
-  return firestore.runTransaction(async transaction => {
+  return firestore.runTransaction(async (transaction) => {
     let servingReceipt;
     const settled = await settleBuildQueueInTransaction(firestore, transaction, {
-      queueId: state.operationId, status: "success",
-      acceptQueue: queue => queue.transport === TRANSPORT && queue.claim === claim,
+      queueId: state.operationId,
+      status: "success",
+      acceptQueue: (queue) => queue.transport === TRANSPORT && queue.claim === claim,
       preflight: async () => {
         const owner = (await readNoBuildPostOwner({ firestore, transaction, postId: state.postId })).state;
         const serving = effectiveNoBuildPostState(owner, await readNoBuildPostCapability({ firestore, transaction }));
-        const reply = await readNoBuildPostDecisionInTransaction({ firestore, transaction,
-          path: postRoutePath(state.slug), rendererSha: serving?.rendererSha });
+        const reply = await readNoBuildPostDecisionInTransaction({
+          firestore,
+          transaction,
+          path: postRoutePath(state.slug),
+          rendererSha: serving?.rendererSha,
+        });
         const document = (await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data();
-        if (reply.kind !== "post" || reply.receipt.operationId !== state.operationId ||
-            reply.receipt.sourceVersion !== state.sourceVersion || document?.publishBuildPending !== true ||
-            document.publishBuildQueueId !== state.operationId) throw new Error("Public Post serving changed");
+        if (
+          reply.kind !== "post" ||
+          reply.receipt.operationId !== state.operationId ||
+          reply.receipt.sourceVersion !== state.sourceVersion ||
+          document?.publishBuildPending !== true ||
+          document.publishBuildQueueId !== state.operationId
+        )
+          throw new Error("Public Post serving changed");
         servingReceipt = reply.receipt;
-        await assertCurrentPostReceipt(firestore, transaction, state, servingReceipt, { floorDigest: servingReceipt.contextDigest });
+        await assertCurrentPostReceipt(firestore, transaction, state, servingReceipt, {
+          floorDigest: servingReceipt.contextDigest,
+        });
       },
-      queueUpdate: () => ({ status: "success", completedAt: FieldValue.serverTimestamp(), error: null,
-        claim: null, nextAttemptAt: null, servingReceipt, purgeReceipt,
-        postProof: { status: "pending", ...publicationClaim({}, claim, now()), error: null } }),
+      queueUpdate: () => ({
+        status: "success",
+        completedAt: FieldValue.serverTimestamp(),
+        error: null,
+        claim: null,
+        nextAttemptAt: null,
+        servingReceipt,
+        purgeReceipt,
+        postProof: { status: "pending", ...publicationClaim({}, claim, now()), error: null },
+      }),
     });
     if (settled !== "settled") return false;
-    transaction.update(firestore.doc(`cmsPosts/${state.postId}`), { publicPostProof: {
-      operationId: state.operationId, sourceVersion: state.sourceVersion, status: "pending", retryPending: true } });
+    transaction.update(firestore.doc(`cmsPosts/${state.postId}`), {
+      publicPostProof: {
+        operationId: state.operationId,
+        sourceVersion: state.sourceVersion,
+        status: "pending",
+        retryPending: true,
+      },
+    });
     return true;
   });
 }
@@ -263,33 +362,67 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
   const observed = {};
   let cause;
   try {
-    const receipt = await withinDeadline(10_000, signal => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed));
-    await firestore.runTransaction(async transaction => {
+    const receipt = await withinDeadline(10_000, (signal) =>
+      readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed),
+    );
+    await firestore.runTransaction(async (transaction) => {
       const queue = (await transaction.get(queueRef)).data();
       const document = (await transaction.get(postRef)).data();
       if (queue?.status !== "success" || queue.postProof?.claim !== claim) return;
-      await assertCurrentPostReceipt(firestore, transaction, state, receipt, { floorDigest: queue.servingReceipt?.contextDigest });
-      transaction.update(queueRef, { publicReceipt: receipt, postProof: { ...queue.postProof,
-        status: "verified", claim: null, nextAttemptAt: null, error: null, completedAt: FieldValue.serverTimestamp() } });
-      if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-        transaction.update(postRef, { "publicPostProof.status": "verified", "publicPostProof.retryPending": false,
-          "publicPostProof.error": null });
+      await assertCurrentPostReceipt(firestore, transaction, state, receipt, {
+        floorDigest: queue.servingReceipt?.contextDigest,
+      });
+      transaction.update(queueRef, {
+        publicReceipt: receipt,
+        postProof: {
+          ...queue.postProof,
+          status: "verified",
+          claim: null,
+          nextAttemptAt: null,
+          error: null,
+          completedAt: FieldValue.serverTimestamp(),
+        },
+      });
+      if (
+        document?.publicPostProof?.operationId === state.operationId &&
+        document.published?.sourceVersion === state.sourceVersion
+      ) {
+        transaction.update(postRef, {
+          "publicPostProof.status": "verified",
+          "publicPostProof.retryPending": false,
+          "publicPostProof.error": null,
+        });
       }
     });
     return;
-  } catch (error) { cause = postProofError(error, observed); /* Publication stays successful; its proof retries. */ }
-  await firestore.runTransaction(async transaction => {
+  } catch (error) {
+    cause = postProofError(error, observed); /* Publication stays successful; its proof retries. */
+  }
+  await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     const document = (await transaction.get(postRef)).data();
     if (queue?.status !== "success" || queue.postProof?.claim !== claim) return;
-    const failure = publicationFailure(queue.postProof, "postProof", now(), await readReleaseLeased(firestore, transaction));
-    const resourceError = document?.published?.sourceVersion === state.sourceVersion
-      ? publishedBlockResourceError(document.published.blocks ?? [], "/posts/") : null;
+    const failure = publicationFailure(
+      queue.postProof,
+      "postProof",
+      now(),
+      await readReleaseLeased(firestore, transaction),
+    );
+    const resourceError =
+      document?.published?.sourceVersion === state.sourceVersion
+        ? publishedBlockResourceError(document.published.blocks ?? [], "/posts/")
+        : null;
     failure.error = resourceError ?? cause;
     transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
-    if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-      transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": failure.nextAttemptAt !== null,
-        "publicPostProof.error": failure.error });
+    if (
+      document?.publicPostProof?.operationId === state.operationId &&
+      document.published?.sourceVersion === state.sourceVersion
+    ) {
+      transaction.update(postRef, {
+        "publicPostProof.status": "failed",
+        "publicPostProof.retryPending": failure.nextAttemptAt !== null,
+        "publicPostProof.error": failure.error,
+      });
     }
   });
 }
@@ -299,19 +432,29 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
 // closed as superseded instead of keeping its retry time. On Nov. 30, 2026, 24
 // replaced proofs created from Oct. 30 on still showed a retry due.
 async function closeReplacedPostProof(firestore, queueRef, now) {
-  await firestore.runTransaction(async transaction => {
+  await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     if (!postProofDue(queue, now()) || typeof queue.noBuildPost?.postId !== "string") return;
     const owner = (await readNoBuildPostOwner({ firestore, transaction, postId: queue.noBuildPost.postId })).state;
     if (owner?.operationId === queueRef.id) return;
-    transaction.update(queueRef, { postProof: { ...queue.postProof, status: "superseded", claim: null, nextAttemptAt: null } });
+    transaction.update(queueRef, {
+      postProof: { ...queue.postProof, status: "superseded", claim: null, nextAttemptAt: null },
+    });
   });
 }
 
 // Publication and its later proof keep independent bounded retries under the
 // same queue. A lost process after success cannot leave the proof unowned.
-async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchPurge = fetch, purgeConfig,
-  operationId, now = Date.now, target = publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"), headers = {} }) {
+async function recoverNoBuildPostDetail({
+  firestore,
+  fetchPublic = fetch,
+  fetchPurge = fetch,
+  purgeConfig,
+  operationId,
+  now = Date.now,
+  target = publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"),
+  headers = {},
+}) {
   target = assertReadbackTarget(firestore, target);
   const readHeaders = publicReadbackHeaders(target, headers);
   if (!operationId) {
@@ -328,7 +471,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     // An idle minute reads only due rows and their own owners, never every
     // owner (#1140). A full owner read remains for a filled due query.
     const activeIds = new Set();
-    const isActive = state => Boolean(state?.operationId) && state.mode !== "static";
+    const isActive = (state) => Boolean(state?.operationId) && state.mode !== "static";
     for (const row of [...details.docs, ...proofs.docs]) {
       const postId = row.data()?.noBuildPost?.postId;
       if (row.data()?.transport !== TRANSPORT || !isNoBuildPostId(postId)) continue;
@@ -336,10 +479,11 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       if (isActive(state) && state.operationId === row.id) activeIds.add(row.id);
     }
     const due = new Map();
-    const addDue = row => {
+    const addDue = (row) => {
       if (!activeIds.has(row.id)) return;
       const queue = row.data();
-      if (queue?.transport !== TRANSPORT || (!publicationAttempt(queue, "post", now()) && !postProofDue(queue, now()))) return;
+      if (queue?.transport !== TRANSPORT || (!publicationAttempt(queue, "post", now()) && !postProofDue(queue, now())))
+        return;
       due.set(row.id, queue.status === "success" ? queue.postProof.nextAttemptAt : queue.nextAttemptAt);
     };
     if (details.size < DUE_QUEUE_LIMIT && proofs.size < DUE_QUEUE_LIMIT) {
@@ -348,17 +492,33 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     } else {
       // If either query fills, read the current owners' queues so old rows
       // cannot hide due work.
-      (await listNoBuildPostOwners({ firestore })).forEach(({ state }) => { if (isActive(state)) activeIds.add(state.operationId); });
+      (await listNoBuildPostOwners({ firestore })).forEach(({ state }) => {
+        if (isActive(state)) activeIds.add(state.operationId);
+      });
       const ids = [...activeIds];
       for (let offset = 0; offset < ids.length && now() < deadline; offset += 100) {
-        const rows = await firestore.getAll(...ids.slice(offset, offset + 100).map(id => queues.doc(id)));
+        const rows = await firestore.getAll(...ids.slice(offset, offset + 100).map((id) => queues.doc(id)));
         rows.forEach(addDue);
       }
     }
-    const ordered = [...due].sort(([leftId, leftTime], [rightId, rightTime]) => leftTime - rightTime || leftId.localeCompare(rightId));
+    const ordered = [...due].sort(
+      ([leftId, leftTime], [rightId, rightTime]) => leftTime - rightTime || leftId.localeCompare(rightId),
+    );
     for (let offset = 0; offset < ordered.length && now() < deadline; offset += 4) {
-      await Promise.all(ordered.slice(offset, offset + 4).map(([operationId]) => recoverNoBuildPostDetail({ firestore, fetchPublic, fetchPurge, purgeConfig,
-        operationId, now, target, headers: readHeaders })));
+      await Promise.all(
+        ordered.slice(offset, offset + 4).map(([operationId]) =>
+          recoverNoBuildPostDetail({
+            firestore,
+            fetchPublic,
+            fetchPurge,
+            purgeConfig,
+            operationId,
+            now,
+            target,
+            headers: readHeaders,
+          }),
+        ),
+      );
     }
     for (const row of proofs.docs) {
       if (now() >= deadline) break;
@@ -367,8 +527,14 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     for (const state of withdrawn) {
       if (now() >= deadline) break;
       if (!isActive(state)) continue;
-      try { await require("./no-build-post-withdrawal").settlePostWithdrawalOutputs({ firestore, operationId: state.operationId }); }
-      catch { /* Unknown output proof keeps removal feedback pending. */ }
+      try {
+        await require("./no-build-post-withdrawal").settlePostWithdrawalOutputs({
+          firestore,
+          operationId: state.operationId,
+        });
+      } catch {
+        /* Unknown output proof keeps removal feedback pending. */
+      }
     }
     return;
   }
@@ -380,7 +546,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
   if (!state?.operationId || state.mode === "static" || state.operationId !== operationId) return;
   const queueRef = firestore.doc(`cmsPublishQueue/${state.operationId}`);
   const claim = randomUUID();
-  const acquired = await firestore.runTransaction(async transaction => {
+  const acquired = await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     const current = (await readNoBuildPostOwner({ firestore, transaction, postId: state.postId })).state;
     if (!queue || queue.transport !== TRANSPORT || current?.operationId !== state.operationId) return false;
@@ -389,17 +555,29 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
         const postRef = firestore.doc(`cmsPosts/${state.postId}`);
         const document = (await transaction.get(postRef)).data();
         // Exhaustion keeps the last attempt's reason instead of the generic one.
-        const failure = publicationFailure(queue.postProof, "postProof", now(), await readReleaseLeased(firestore, transaction));
+        const failure = publicationFailure(
+          queue.postProof,
+          "postProof",
+          now(),
+          await readReleaseLeased(firestore, transaction),
+        );
         if (queue.postProof.error) failure.error = queue.postProof.error;
         transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
-        if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": failure.nextAttemptAt !== null,
-            "publicPostProof.error": failure.error });
+        if (
+          document?.publicPostProof?.operationId === state.operationId &&
+          document.published?.sourceVersion === state.sourceVersion
+        ) {
+          transaction.update(postRef, {
+            "publicPostProof.status": "failed",
+            "publicPostProof.retryPending": failure.nextAttemptAt !== null,
+            "publicPostProof.error": failure.error,
+          });
         }
         return "exhausted";
       }
-      transaction.update(queueRef, { postProof: { ...queue.postProof,
-        status: "pending", ...publicationClaim(queue.postProof, claim, now()) } });
+      transaction.update(queueRef, {
+        postProof: { ...queue.postProof, status: "pending", ...publicationClaim(queue.postProof, claim, now()) },
+      });
       return "proof";
     }
     const attempt = publicationAttempt(queue, "post", now());
@@ -407,10 +585,28 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     if (attempt === "exhaust") {
       const { isDeepStrictEqual: same } = require("node:util");
       const operation = queue.noBuildPost;
-      if (operation?.schemaVersion !== 1 || ["postId", "operationId", "sourceVersion", "visible", "rendererSha", "generation",
-        "slug", "ownedSlugs", "snapshotDigest", "datasetFiguresDigest", "contentRedirectUrl"].some(key => !same(operation[key], current[key])) ||
-          !same(current.runtime, queue.backgroundRuntime)) return false;
-      transaction.update(queueRef, publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)));
+      if (
+        operation?.schemaVersion !== 1 ||
+        [
+          "postId",
+          "operationId",
+          "sourceVersion",
+          "visible",
+          "rendererSha",
+          "generation",
+          "slug",
+          "ownedSlugs",
+          "snapshotDigest",
+          "datasetFiguresDigest",
+          "contentRedirectUrl",
+        ].some((key) => !same(operation[key], current[key])) ||
+        !same(current.runtime, queue.backgroundRuntime)
+      )
+        return false;
+      transaction.update(
+        queueRef,
+        publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)),
+      );
       return "exhausted";
     }
     transaction.update(queueRef, publicationClaim(queue, claim, now()));
@@ -428,61 +624,134 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       }
       return;
     }
-    receipt = await withinDeadline(10_000, signal => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders));
-    await settleBuildQueue(firestore, { queueId: state.operationId, status: "success",
-      acceptQueue: queue => queue.transport === TRANSPORT && queue.claim === claim,
+    receipt = await withinDeadline(10_000, (signal) =>
+      readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders),
+    );
+    await settleBuildQueue(firestore, {
+      queueId: state.operationId,
+      status: "success",
+      acceptQueue: (queue) => queue.transport === TRANSPORT && queue.claim === claim,
       preflight: ({ transaction }) => assertCurrentPostReceipt(firestore, transaction, state, receipt),
-      queueUpdate: { status: "success", completedAt: FieldValue.serverTimestamp(), error: null,
-        claim: null, nextAttemptAt: null, publicReceipt: receipt, purgeReceipt },
+      queueUpdate: {
+        status: "success",
+        completedAt: FieldValue.serverTimestamp(),
+        error: null,
+        claim: null,
+        nextAttemptAt: null,
+        publicReceipt: receipt,
+        purgeReceipt,
+      },
     });
     return;
-  } catch { /* A fixed durable refusal retains the exact operation. */ }
-  await firestore.runTransaction(async transaction => {
+  } catch {
+    /* A fixed durable refusal retains the exact operation. */
+  }
+  await firestore.runTransaction(async (transaction) => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success") return;
-    transaction.update(queueRef, publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)));
+    transaction.update(
+      queueRef,
+      publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)),
+    );
   });
 }
 
-async function existingNoBuildPostPublication({ firestore, changes, retry = false, actor, baseVersion, buildDeps = {},
-  authorizeInTransactionFn = null }) {
-  const result = await firestore.runTransaction(async transaction => {
-    const postChanges = changes.filter(change => change.collection === "cmsPosts");
+async function existingNoBuildPostPublication({
+  firestore,
+  changes,
+  retry = false,
+  actor,
+  baseVersion,
+  buildDeps = {},
+  authorizeInTransactionFn = null,
+}) {
+  const result = await firestore.runTransaction(async (transaction) => {
+    const postChanges = changes.filter((change) => change.collection === "cmsPosts");
     if (!postChanges.length) return null;
-    const states = await Promise.all(postChanges.map(change => readNoBuildPostOwner({ firestore, transaction, postId: change.id })));
-    const state = states.find(owner => owner.state?.operationId && owner.state.mode !== "static")?.state;
+    const states = await Promise.all(
+      postChanges.map((change) => readNoBuildPostOwner({ firestore, transaction, postId: change.id })),
+    );
+    const state = states.find((owner) => owner.state?.operationId && owner.state.mode !== "static")?.state;
     if (!state) return null;
     if (authorizeInTransactionFn) {
       await authorizeInTransactionFn({ firestore, transaction });
     }
-    if (changes.length !== 1 || changes[0].sourceVersion !== state.sourceVersion ||
-        (changes[0].operation === "withdraw") === state.visible) {
-      throw operatorRefusal(Object.assign(new Error("This Post requires its existing instant publication operation."), { status: 409 }));
+    if (
+      changes.length !== 1 ||
+      changes[0].sourceVersion !== state.sourceVersion ||
+      (changes[0].operation === "withdraw") === state.visible
+    ) {
+      throw operatorRefusal(
+        Object.assign(new Error("This Post requires its existing instant publication operation."), { status: 409 }),
+      );
     }
     const ref = firestore.doc(`cmsPublishQueue/${state.operationId}`);
     const queue = (await transaction.get(ref)).data();
-    if (queue?.transport !== TRANSPORT) throw operatorRefusal(Object.assign(new Error("Instant publication ownership is unavailable."), { status: 409 }));
+    if (queue?.transport !== TRANSPORT)
+      throw operatorRefusal(Object.assign(new Error("Instant publication ownership is unavailable."), { status: 409 }));
     if (retry && !state.visible && queue.homeFullBuild) {
-      if (!/^[A-Za-z0-9]{20}$/.test(queue.homeFullBuild.queueId)) throw operatorRefusal(Object.assign(new Error("Home publication ownership is unavailable."), { status: 409 }));
+      if (!/^[A-Za-z0-9]{20}$/.test(queue.homeFullBuild.queueId))
+        throw operatorRefusal(Object.assign(new Error("Home publication ownership is unavailable."), { status: 409 }));
       const fullBuild = (await transaction.get(firestore.doc(`cmsPublishQueue/${queue.homeFullBuild.queueId}`))).data();
       if (fullBuild?.status !== "success") return { homeWithdrawalOperationId: state.operationId };
     }
-    const writeOutputs = retry && !state.visible ? await require("./no-build-post-withdrawal").prepareWithdrawalOutputRetry({
-      firestore, transaction, postId: state.postId, sourceVersion: state.sourceVersion, actor, baseVersion }) : null;
-    const writeHome = retry ? await require("./no-build-home-confirmation").prepareNoBuildHomePostRefreshRetry({
-      firestore, transaction, postId: state.postId, sourceOperationId: state.operationId, sourceVersion: state.sourceVersion }) : null;
-    if (retry && publicationRetry(queue, "post")) transaction.update(ref,
-      { status: "pending", attempts: 0, claim: null, nextAttemptAt: 0, error: null });
+    const writeOutputs =
+      retry && !state.visible
+        ? await require("./no-build-post-withdrawal").prepareWithdrawalOutputRetry({
+            firestore,
+            transaction,
+            postId: state.postId,
+            sourceVersion: state.sourceVersion,
+            actor,
+            baseVersion,
+          })
+        : null;
+    const writeHome = retry
+      ? await require("./no-build-home-confirmation").prepareNoBuildHomePostRefreshRetry({
+          firestore,
+          transaction,
+          postId: state.postId,
+          sourceOperationId: state.operationId,
+          sourceVersion: state.sourceVersion,
+        })
+      : null;
+    if (retry && publicationRetry(queue, "post"))
+      transaction.update(ref, { status: "pending", attempts: 0, claim: null, nextAttemptAt: 0, error: null });
     if (writeOutputs) writeOutputs();
     if (writeHome) writeHome();
-    return { success: true, queueId: state.operationId, dispatched: false,
-      status: "pending", transport: TRANSPORT, existingBuild: true,
-      message: "This publication retains its instant publication operation.", ...(queue.status === "success" && queue.publicReceipt ? { publicReceipt: { collection: "cmsPosts", id: state.postId,
-        sourceVersion: state.sourceVersion, status: "confirmed", label: "Post" } } : {}) };
+    return {
+      success: true,
+      queueId: state.operationId,
+      dispatched: false,
+      status: "pending",
+      transport: TRANSPORT,
+      existingBuild: true,
+      message: "This publication retains its instant publication operation.",
+      ...(queue.status === "success" && queue.publicReceipt
+        ? {
+            publicReceipt: {
+              collection: "cmsPosts",
+              id: state.postId,
+              sourceVersion: state.sourceVersion,
+              status: "confirmed",
+              label: "Post",
+            },
+          }
+        : {}),
+    };
   });
-  if (result?.homeWithdrawalOperationId) return require("./transitional-post-withdrawal").retryPostWithdrawalBuild({
-    firestore, changes, actor, baseVersion, operationId: result.homeWithdrawalOperationId,
-    authorizeInTransactionFn }, buildDeps);
+  if (result?.homeWithdrawalOperationId)
+    return require("./transitional-post-withdrawal").retryPostWithdrawalBuild(
+      {
+        firestore,
+        changes,
+        actor,
+        baseVersion,
+        operationId: result.homeWithdrawalOperationId,
+        authorizeInTransactionFn,
+      },
+      buildDeps,
+    );
   return result;
 }
 // A 100 percent version deployment reaches edges over seconds, and
@@ -503,9 +772,13 @@ const OWNED_ROUTE_ROLLOUT_INTERVAL_MS = 1_000;
 // reconcile pass back for 4.5 minutes. A wrong answer is read again on the
 // rollout interval for this long, on that route only; the last answer decides.
 const OWNED_ROUTE_SETTLE_MS = 60_000;
-const CANDIDATE_ROLLOUT = Object.freeze({ noticeMs: OWNED_ROUTE_ROLLOUT_NOTICE_MS, settleMs: OWNED_ROUTE_SETTLE_MS, now: Date.now,
-  report: notice => console.warn(JSON.stringify({ event: "public_route_wait", ...notice })),
-  wait: () => delay(OWNED_ROUTE_ROLLOUT_INTERVAL_MS) });
+const CANDIDATE_ROLLOUT = Object.freeze({
+  noticeMs: OWNED_ROUTE_ROLLOUT_NOTICE_MS,
+  settleMs: OWNED_ROUTE_SETTLE_MS,
+  now: Date.now,
+  report: (notice) => console.warn(JSON.stringify({ event: "public_route_wait", ...notice })),
+  wait: () => delay(OWNED_ROUTE_ROLLOUT_INTERVAL_MS),
+});
 
 // The dev staff gateway in front of dev.njpbs.org rebuilds every answer with
 // "private, no-store" (workers/src/staff-site-worker.ts:24,145); production
@@ -513,7 +786,7 @@ const CANDIDATE_ROLLOUT = Object.freeze({ noticeMs: OWNED_ROUTE_ROLLOUT_NOTICE_M
 // rule still refuses an answer a cache may keep, such as the Assets fallback,
 // which is what the exact "no-store" comparison was stopping.
 function forbidsStorage(value) {
-  return (value ?? "").split(",").some(part => part.split("=")[0].trim().toLowerCase() === "no-store");
+  return (value ?? "").split(",").some((part) => part.split("=")[0].trim().toLowerCase() === "no-store");
 }
 
 // Refuses with the first compared field that differs, naming what was
@@ -535,29 +808,51 @@ async function refuseFirstMismatch(response, message, checks) {
 // A read that got no answer proves nothing about the candidate. A refused
 // redirect or a judged mismatch is an answer.
 function unansweredRead(error) {
-  return error?.code === PUBLIC_READ_TIMEOUT || (error instanceof TypeError && ["fetch failed", "terminated"].includes(error.message));
+  return (
+    error?.code === PUBLIC_READ_TIMEOUT ||
+    (error instanceof TypeError && ["fetch failed", "terminated"].includes(error.message))
+  );
 }
 
 // Reads one public path until an answer comes from a renderer other than the
 // previous one, then lets judge decide it. A refused answer is read again until
 // settleMs after the first refusal. Each unanswered read doubles the time the
 // next one gets, so a slow answer is waited for.
-async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT }, judge) {
+async function judgeCandidateAnswer(
+  { url, fetchPublic, headers, candidate, previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT },
+  judge,
+) {
   const previous = previousRendererSha && previousRendererSha !== candidate.commitSha ? previousRendererSha : null;
   const started = rollout.now();
-  let noticeAt = started + rollout.noticeMs, readMs = 10_000, waitingFor, settleUntil, refusal;
+  let noticeAt = started + rollout.noticeMs,
+    readMs = 10_000,
+    waitingFor,
+    settleUntil,
+    refusal;
   // Read the body inside the deadline; the deadline aborts the request when it settles.
   // After a refusal, no read outlasts the settle window.
-  const read = () => withinDeadline(refusal ? Math.max(1, Math.min(readMs, settleUntil - rollout.now())) : readMs, async signal => {
-    const response = await fetchPublic(url, { method: "GET", redirect: "manual", signal, headers: new Headers(headers) });
-    // Assets answer while the Post authority read is still out: not an answer yet.
-    const pending = isPublicRefreshPending(response) ? `The public route still waits for its Post authority (${response.status})`
-      : previous && response.headers.get("x-njpbs-renderer-sha") === previous
-        ? "The public route still answers from the previous renderer; the candidate version has not reached it" : null;
-    if (pending) await response.body?.cancel();
-    else await judge(response);
-    return pending;
-  }, stopped);
+  const read = () =>
+    withinDeadline(
+      refusal ? Math.max(1, Math.min(readMs, settleUntil - rollout.now())) : readMs,
+      async (signal) => {
+        const response = await fetchPublic(url, {
+          method: "GET",
+          redirect: "manual",
+          signal,
+          headers: new Headers(headers),
+        });
+        // Assets answer while the Post authority read is still out: not an answer yet.
+        const pending = isPublicRefreshPending(response)
+          ? `The public route still waits for its Post authority (${response.status})`
+          : previous && response.headers.get("x-njpbs-renderer-sha") === previous
+            ? "The public route still answers from the previous renderer; the candidate version has not reached it"
+            : null;
+        if (pending) await response.body?.cancel();
+        else await judge(response);
+        return pending;
+      },
+      stopped,
+    );
   for (;;) {
     try {
       waitingFor = await read();
@@ -612,79 +907,174 @@ async function readTogether(items, read) {
 // owner read before the readback is judged once more against the owner read
 // after it, so a Post published or unpublished during the readback does not
 // fail the release. Static proofs keep their own expectations.
-async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, candidate, admission, fetchPublic, target, headers,
-  previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT, currentState }) {
+async function verifyOwnedPostRoutes({
+  state,
+  staticProof,
+  contentRedirectUrl,
+  candidate,
+  admission,
+  fetchPublic,
+  target,
+  headers,
+  previousRendererSha,
+  stopped,
+  rollout = CANDIDATE_ROLLOUT,
+  currentState,
+}) {
   const slugs = staticProof?.ownedSlugs ?? state.ownedSlugs;
-  let owner = state, redirect = contentRedirectUrl;
+  let owner = state,
+    redirect = contentRedirectUrl;
   const checks = (slug, response) => {
     // New-admission selection cannot discard an already accepted route.
     // Invalid metadata still refuses visible proof; retained withdrawals stay absent.
-    const enabled = !!staticProof || !owner.visible || (candidate.noBuildPost.enabled &&
-      admission.valid);
-    const expected = !enabled ? 503 : !(staticProof?.visible ?? owner.visible) ? 410 : slug === (staticProof?.slug ?? owner.slug) ? redirect ? 302 : 200 : 308;
-    const header = name => response.headers.get(name);
-    return { expected, list: [
-      ["status", expected, response.status],
-      ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
-      ...enabled ? [
-        ["x-njpbs-content-source", staticProof ? "cms-static-return" : "cms-no-build", header("x-njpbs-content-source")],
-        ["x-njpbs-publication-operation", owner.operationId, header("x-njpbs-publication-operation")],
-        ["x-njpbs-source-version", String(staticProof?.sourceVersion ?? owner.sourceVersion), header("x-njpbs-source-version")],
-        ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
-      ] : [],
-      ...enabled && !staticProof ? [["x-njpbs-admission-revision", String(admission.admissionRevision ?? "unavailable"), header("x-njpbs-admission-revision")]] : [],
-      ...expected === 308 ? [["location", postRoutePath(staticProof?.slug ?? owner.slug), header("location")]] : [],
-      ...expected === 302 ? [["location", redirect, header("location")], ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
-    ] };
+    const enabled = !!staticProof || !owner.visible || (candidate.noBuildPost.enabled && admission.valid);
+    const expected = !enabled
+      ? 503
+      : !(staticProof?.visible ?? owner.visible)
+        ? 410
+        : slug === (staticProof?.slug ?? owner.slug)
+          ? redirect
+            ? 302
+            : 200
+          : 308;
+    const header = (name) => response.headers.get(name);
+    return {
+      expected,
+      list: [
+        ["status", expected, response.status],
+        ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
+        ...(enabled
+          ? [
+              [
+                "x-njpbs-content-source",
+                staticProof ? "cms-static-return" : "cms-no-build",
+                header("x-njpbs-content-source"),
+              ],
+              ["x-njpbs-publication-operation", owner.operationId, header("x-njpbs-publication-operation")],
+              [
+                "x-njpbs-source-version",
+                String(staticProof?.sourceVersion ?? owner.sourceVersion),
+                header("x-njpbs-source-version"),
+              ],
+              ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
+            ]
+          : []),
+        ...(enabled && !staticProof
+          ? [
+              [
+                "x-njpbs-admission-revision",
+                String(admission.admissionRevision ?? "unavailable"),
+                header("x-njpbs-admission-revision"),
+              ],
+            ]
+          : []),
+        ...(expected === 308 ? [["location", postRoutePath(staticProof?.slug ?? owner.slug), header("location")]] : []),
+        ...(expected === 302
+          ? [
+              ["location", redirect, header("location")],
+              ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")],
+            ]
+          : []),
+      ],
+    };
   };
   // A newer owner is read in full again: it can own more routes (a slug
   // change) or turn an already read alias back into its canonical route.
   const read = new Set();
-  for (let slug; (slug = (staticProof ? slugs : owner.ownedSlugs).find(next => !read.has(next))) !== undefined;) {
+  for (let slug; (slug = (staticProof ? slugs : owner.ownedSlugs).find((next) => !read.has(next))) !== undefined;) {
     read.add(slug);
-    await judgeCandidateAnswer({ url: `${target.origin}${postRoutePath(slug)}?cms-code=${candidate.workerVersionId}`,
-      fetchPublic, headers, candidate, previousRendererSha, stopped, rollout }, async response => {
-    let judged = checks(slug, response);
-    if (firstMismatch(judged.list) && currentState && !staticProof) {
-      const current = await currentState();
-      if (current?.operationId && current.mode !== "static" && current.ownedSlugs.includes(slug) &&
-          (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)) {
-        owner = current;
-        redirect = current.contentRedirectUrl;
-        read.clear();
-        read.add(slug);
-        judged = checks(slug, response);
-      }
-    }
-    await refuseFirstMismatch(response, `The public candidate did not preserve its instant Post routes (${postRoutePath(slug)})`, judged.list);
-    if (judged.expected === 200) await verifyPublicHtml(response);
-    else await response.body?.cancel();
-    });
+    await judgeCandidateAnswer(
+      {
+        url: `${target.origin}${postRoutePath(slug)}?cms-code=${candidate.workerVersionId}`,
+        fetchPublic,
+        headers,
+        candidate,
+        previousRendererSha,
+        stopped,
+        rollout,
+      },
+      async (response) => {
+        let judged = checks(slug, response);
+        if (firstMismatch(judged.list) && currentState && !staticProof) {
+          const current = await currentState();
+          if (
+            current?.operationId &&
+            current.mode !== "static" &&
+            current.ownedSlugs.includes(slug) &&
+            (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)
+          ) {
+            owner = current;
+            redirect = current.contentRedirectUrl;
+            read.clear();
+            read.add(slug);
+            judged = checks(slug, response);
+          }
+        }
+        await refuseFirstMismatch(
+          response,
+          `The public candidate did not preserve its instant Post routes (${postRoutePath(slug)})`,
+          judged.list,
+        );
+        if (judged.expected === 200) await verifyPublicHtml(response);
+        else await response.body?.cancel();
+      },
+    );
   }
 }
 
-async function verifyStaticPostOutputs({ staticProof, candidate, fetchPublic, target, headers, previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT }) {
+async function verifyStaticPostOutputs({
+  staticProof,
+  candidate,
+  fetchPublic,
+  target,
+  headers,
+  previousRendererSha,
+  stopped,
+  rollout = CANDIDATE_ROLLOUT,
+}) {
   const proof = require("./no-build-post-static-return").projectStaticProof(staticProof);
-  const paths = ["/_publication.json", "/_content-status.json", "/posts/", "/feeds/news.xml", "/api/v1/content.json",
-    "/pagefind/pagefind.js", "/search/meaning-index.json",
-    proof.files.find(file => /^\/sitemap(?:-index)?\.xml$/.test(file.path))?.path,
-    proof.files.find(file => file.path.startsWith("/authors/"))?.path ?? "/authors/"];
+  const paths = [
+    "/_publication.json",
+    "/_content-status.json",
+    "/posts/",
+    "/feeds/news.xml",
+    "/api/v1/content.json",
+    "/pagefind/pagefind.js",
+    "/search/meaning-index.json",
+    proof.files.find((file) => /^\/sitemap(?:-index)?\.xml$/.test(file.path))?.path,
+    proof.files.find((file) => file.path.startsWith("/authors/"))?.path ?? "/authors/",
+  ];
   for (const path of paths) {
-    const file = proof.files.find(file => file.path === path);
-    await judgeCandidateAnswer({ url: `${target.origin}${path}?cms-code=${candidate.workerVersionId}`,
-      fetchPublic, headers, candidate, previousRendererSha, stopped, rollout }, async response => {
-    const header = name => response.headers.get(name);
-    await refuseFirstMismatch(response, `The static Post candidate did not prove its complete public outputs (${path})`, [
-      ["status", file ? 200 : 404, response.status],
-      ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
-      ["x-njpbs-content-source", "cms-static-return", header("x-njpbs-content-source")],
-      ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
-      ["x-njpbs-source-version", String(proof.sourceVersion), header("x-njpbs-source-version")],
-    ]);
-    if (file) {
-      if (await verifyPublicHtml(response, file.bytes) !== file.digest) throw new Error("The static Post candidate bytes changed");
-    } else await response.body?.cancel();
-    });
+    const file = proof.files.find((file) => file.path === path);
+    await judgeCandidateAnswer(
+      {
+        url: `${target.origin}${path}?cms-code=${candidate.workerVersionId}`,
+        fetchPublic,
+        headers,
+        candidate,
+        previousRendererSha,
+        stopped,
+        rollout,
+      },
+      async (response) => {
+        const header = (name) => response.headers.get(name);
+        await refuseFirstMismatch(
+          response,
+          `The static Post candidate did not prove its complete public outputs (${path})`,
+          [
+            ["status", file ? 200 : 404, response.status],
+            ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
+            ["x-njpbs-content-source", "cms-static-return", header("x-njpbs-content-source")],
+            ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
+            ["x-njpbs-source-version", String(proof.sourceVersion), header("x-njpbs-source-version")],
+          ],
+        );
+        if (file) {
+          if ((await verifyPublicHtml(response, file.bytes)) !== file.digest)
+            throw new Error("The static Post candidate bytes changed");
+        } else await response.body?.cancel();
+      },
+    );
   }
 }
 
@@ -693,36 +1083,74 @@ async function readReplacedRendererSha(firestore) {
   return (await firestore.doc("system/publicDeployment").get()).data()?.activeCommitSha;
 }
 
-async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic = fetch,
-  target, headers = {}, rollout = CANDIDATE_ROLLOUT }) {
+async function verifyNoBuildPostPublicRoute({
+  firestore,
+  candidate,
+  fetchPublic = fetch,
+  target,
+  headers = {},
+  rollout = CANDIDATE_ROLLOUT,
+}) {
   if (!candidate.noBuildPost) return;
-  target = assertReadbackTarget(firestore, target ?? publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"));
+  target = assertReadbackTarget(
+    firestore,
+    target ?? publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"),
+  );
   const readHeaders = publicReadbackHeaders(target, headers);
-  const owners = (await listNoBuildPostOwners({ firestore })).filter(owner => owner.state.operationId);
+  const owners = (await listNoBuildPostOwners({ firestore })).filter((owner) => owner.state.operationId);
   if (!owners.length) return;
   const previousRendererSha = await readReplacedRendererSha(firestore);
   const admission = await readNoBuildFamilyAdmission({ firestore });
-  const options = { candidate, admission, fetchPublic, target, previousRendererSha, rollout,
-    headers: { ...Object.fromEntries(readHeaders), "cache-control": "no-cache" } };
+  const options = {
+    candidate,
+    admission,
+    fetchPublic,
+    target,
+    previousRendererSha,
+    rollout,
+    headers: { ...Object.fromEntries(readHeaders), "cache-control": "no-cache" },
+  };
   const verifyOwner = async (state, stopped) => {
-    const staticProof = candidate.noBuildStatic?.postId === state.postId ? candidate.noBuildStatic
-      : state.mode === "static" ? state.staticProof : null;
+    const staticProof =
+      candidate.noBuildStatic?.postId === state.postId
+        ? candidate.noBuildStatic
+        : state.mode === "static"
+          ? state.staticProof
+          : null;
     let contentRedirectUrl = state.contentRedirectUrl;
     if (staticProof) {
-      const link = staticProof.visible ? contentLink((await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {}, postRoutePath(staticProof.slug)) : null;
+      const link = staticProof.visible
+        ? contentLink(
+            (await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {},
+            postRoutePath(staticProof.slug),
+          )
+        : null;
       contentRedirectUrl = link?.external ? link.href : undefined;
     }
-    await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl,
-      currentState: async () => (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state });
+    await verifyOwnedPostRoutes({
+      ...options,
+      stopped,
+      state,
+      staticProof,
+      contentRedirectUrl,
+      currentState: async () =>
+        (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state,
+    });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
   };
   await readTogether(owners, async ({ state }, stopped) => {
-    try { await verifyOwner(state, stopped); } catch (error) {
+    try {
+      await verifyOwner(state, stopped);
+    } catch (error) {
       // Staff keep publishing during the lease, so a mismatch may be a newer
       // publication of this Post. Judge its current owner once more.
       if (stopped.aborted) throw error;
       const current = (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state;
-      if (!current?.operationId || current.operationId === state.operationId && current.sourceVersion === state.sourceVersion) throw error;
+      if (
+        !current?.operationId ||
+        (current.operationId === state.operationId && current.sourceVersion === state.sourceVersion)
+      )
+        throw error;
       await verifyOwner(current, stopped);
     }
   });
@@ -730,7 +1158,23 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
     throw new Error("Public admission changed during code verification");
   }
 }
-module.exports = { purgePublicHome, recoverNoBuildPostDetail, existingNoBuildPostPublication, verifyNoBuildPostPublicRoute,
-  assertCurrentPostReceipt, assertReadbackTarget, publicReadbackHeaders, readPublicPostAfterRefresh, readPublicPostReceipt,
-  postProofError, withinDeadline, withinWakeDeadline, wakeReadTimeout, endedByWake, verifyPublicHtml, verifyOwnedPostRoutes,
-  CANDIDATE_ROLLOUT, PUBLIC_READ_TIMEOUT };
+module.exports = {
+  purgePublicHome,
+  recoverNoBuildPostDetail,
+  existingNoBuildPostPublication,
+  verifyNoBuildPostPublicRoute,
+  assertCurrentPostReceipt,
+  assertReadbackTarget,
+  publicReadbackHeaders,
+  readPublicPostAfterRefresh,
+  readPublicPostReceipt,
+  postProofError,
+  withinDeadline,
+  withinWakeDeadline,
+  wakeReadTimeout,
+  endedByWake,
+  verifyPublicHtml,
+  verifyOwnedPostRoutes,
+  CANDIDATE_ROLLOUT,
+  PUBLIC_READ_TIMEOUT,
+};

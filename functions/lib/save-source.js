@@ -1,7 +1,12 @@
 "use strict";
 
 const { can, canEditContent } = require("./rbac");
-const { authorizeContentRead, contentResource, contentResourceSection, isUnassignedPostDraft } = require("./content-authorization");
+const {
+  authorizeContentRead,
+  contentResource,
+  contentResourceSection,
+  isUnassignedPostDraft,
+} = require("./content-authorization");
 const { CONTENT_DOCUMENT_CONTRACTS } = require("./content-document-contract");
 const { isSectionId } = require("./content-sections");
 const { readTemplateDraft } = require("./post-templates");
@@ -24,19 +29,26 @@ function duplicatedPostDocument(source) {
   }
   delete copied.publishAt;
   delete copied.scheduledPublicationTransport;
-  if (copied.liveBlog) copied.liveBlog = { ...copied.liveBlog,
-    updates: copied.liveBlog.updates.filter(entry => entry.withdrawal === undefined).map((entry, index) => {
-      const copy = { ...entry, id: `tmp-copy-${index}` };
-      delete copy.correction;
-      if (copy.followUps !== undefined) copy.followUps = copy.followUps.filter(item => item.withdrawal === undefined).map((item, followIndex) => {
-        const followUp = { ...item, id: `tmp-copy-${index}-${followIndex}` };
-        delete followUp.correction;
-        delete followUp.withdrawal;
-        return followUp;
-      });
-      return copy;
-    }),
-  };
+  if (copied.liveBlog)
+    copied.liveBlog = {
+      ...copied.liveBlog,
+      updates: copied.liveBlog.updates
+        .filter((entry) => entry.withdrawal === undefined)
+        .map((entry, index) => {
+          const copy = { ...entry, id: `tmp-copy-${index}` };
+          delete copy.correction;
+          if (copy.followUps !== undefined)
+            copy.followUps = copy.followUps
+              .filter((item) => item.withdrawal === undefined)
+              .map((item, followIndex) => {
+                const followUp = { ...item, id: `tmp-copy-${index}-${followIndex}` };
+                delete followUp.correction;
+                delete followUp.withdrawal;
+                return followUp;
+              });
+          return copy;
+        }),
+    };
   return {
     ...copied,
     type: "post",
@@ -50,9 +62,20 @@ function duplicatedPostDocument(source) {
 }
 
 async function readPostSaveSource({
-  tx, firestore, collection, docId, stored, creating,
-  currentPrincipal, user, log, automationAccount,
-  requestedDocument, postSource, postTemplate, spanishEditionRequest,
+  tx,
+  firestore,
+  collection,
+  docId,
+  stored,
+  creating,
+  currentPrincipal,
+  user,
+  log,
+  automationAccount,
+  requestedDocument,
+  postSource,
+  postTemplate,
+  spanishEditionRequest,
 }) {
   let duplicateSource = null;
   if ((creating || spanishEditionRequest) && postSource !== undefined) {
@@ -86,19 +109,28 @@ async function readPostSaveSource({
       throw new SaveRejection(404, "The Post to duplicate is no longer available.");
     }
     if (duplicateSource.type !== "post") {
-      throw new SaveRejection(400, spanishEditionRequest
-        ? "Only a saved Post can have a Spanish edition."
-        : "Only a saved Post can be duplicated.");
+      throw new SaveRejection(
+        400,
+        spanishEditionRequest
+          ? "Only a saved Post can have a Spanish edition."
+          : "Only a saved Post can be duplicated.",
+      );
     }
     if (isSpanishEdition(duplicateSource)) {
       throw new SaveRejection(409, "A Spanish edition cannot be used to create another Post.");
     }
     if (spanishEditionRequest) {
-      if (automationAccount || !can(currentPrincipal, "content.create", { ownerId: user.uid, section: sourceSection })) {
+      if (
+        automationAccount ||
+        !can(currentPrincipal, "content.create", { ownerId: user.uid, section: sourceSection })
+      ) {
         throw new SaveRejection(403, FORBIDDEN_MESSAGE);
       }
-      if (duplicateSource.status === "archived" || !isSectionId(sourceSection) ||
-          (duplicateSource.locale !== undefined && duplicateSource.locale !== "en")) {
+      if (
+        duplicateSource.status === "archived" ||
+        !isSectionId(sourceSection) ||
+        (duplicateSource.locale !== undefined && duplicateSource.locale !== "en")
+      ) {
         throw new SaveRejection(409, "Choose an active English Post with an editorial area.");
       }
       if (stored) {
@@ -113,9 +145,12 @@ async function readPostSaveSource({
       }
     }
     if (duplicateSource.version !== postSource.version) {
-      throw new SaveRejection(409, spanishEditionRequest
-        ? "The original Post changed. Reload it before creating the Spanish edition."
-        : "This Post changed since you opened it. Reload before duplicating it.");
+      throw new SaveRejection(
+        409,
+        spanishEditionRequest
+          ? "The original Post changed. Reload it before creating the Spanish edition."
+          : "This Post changed since you opened it. Reload before duplicating it.",
+      );
     }
     if (duplicateSource.section !== undefined && !isSectionId(duplicateSource.section)) {
       throw new SaveRejection(409, "This Post's editing group is no longer available. Reload before duplicating it.");
@@ -126,19 +161,40 @@ async function readPostSaveSource({
   const document = spanishEditionRequest
     ? { type: "post", title: "", blocks: [], tags: [] }
     : creating && postTemplate !== undefined
-    ? { ...await readTemplateDraft({ firestore, transaction: tx, principal: currentPrincipal, selection: postTemplate }), ...requestedDocument }
-    : duplicateSource === null
-      ? requestedDocument
-      : duplicatedPostDocument(duplicateSource);
+      ? {
+          ...(await readTemplateDraft({
+            firestore,
+            transaction: tx,
+            principal: currentPrincipal,
+            selection: postTemplate,
+          })),
+          ...requestedDocument,
+        }
+      : duplicateSource === null
+        ? requestedDocument
+        : duplicatedPostDocument(duplicateSource);
   return { document, duplicateSource };
 }
 
 // Read the target and its source under the same transaction and fresh principal.
 async function readSaveSource({
-  tx, firestore, ref, collection, docId,
-  currentPrincipal, user, log, automationAccount,
-  requestedDocument, requestedSection, recordIdWasProvided,
-  seedFromLegacyPage, postSource, postTemplate, templateCreateRef, spanishEditionRequest,
+  tx,
+  firestore,
+  ref,
+  collection,
+  docId,
+  currentPrincipal,
+  user,
+  log,
+  automationAccount,
+  requestedDocument,
+  requestedSection,
+  recordIdWasProvided,
+  seedFromLegacyPage,
+  postSource,
+  postTemplate,
+  templateCreateRef,
+  spanishEditionRequest,
 }) {
   // The read: create-vs-update, the version-history "before" snapshot, status
   // preservation, the base-version check, and canonical block-id ownership all
@@ -149,9 +205,20 @@ async function readSaveSource({
   const spanishEdition = spanishEditionRequest || isSpanishEdition(stored);
   const templateCreateReceipt = templateCreateRef === null ? null : (await tx.get(templateCreateRef)).data();
   const postSaveSource = await readPostSaveSource({
-    tx, firestore, collection, docId, stored, creating,
-    currentPrincipal, user, log, automationAccount,
-    requestedDocument, postSource, postTemplate, spanishEditionRequest,
+    tx,
+    firestore,
+    collection,
+    docId,
+    stored,
+    creating,
+    currentPrincipal,
+    user,
+    log,
+    automationAccount,
+    requestedDocument,
+    postSource,
+    postTemplate,
+    spanishEditionRequest,
   });
   if (postSaveSource.replayed) return postSaveSource;
   const { document, duplicateSource } = postSaveSource;
@@ -217,10 +284,7 @@ async function readSaveSource({
       });
       throw new SaveRejection(403, FORBIDDEN_MESSAGE);
     }
-    throw new SaveRejection(
-      400,
-      "Unknown record id (omit id to create a record; the server mints it)",
-    );
+    throw new SaveRejection(400, "Unknown record id (omit id to create a record; the server mints it)");
   }
 
   // When the client opened blocks from a legacy template singleton, clone that source as
@@ -231,9 +295,7 @@ async function readSaveSource({
   // never reaches the seed: it is authorized and rejected by createOnly below.
   let legacySeed = null;
   if (creating && seedFromLegacyPage !== undefined) {
-    const legacyRef = firestore
-      .collection("cmsPages")
-      .doc(seedFromLegacyPage.id);
+    const legacyRef = firestore.collection("cmsPages").doc(seedFromLegacyPage.id);
     const legacySnap = await tx.get(legacyRef);
 
     // Authorize the seed before reporting absence, version, or deletion.
@@ -270,10 +332,7 @@ async function readSaveSource({
       throw new SaveRejection(403, FORBIDDEN_MESSAGE);
     }
     if (!legacySnap.exists) {
-      throw new SaveRejection(
-        409,
-        "The legacy page changed since you opened it. Reload before saving this page.",
-      );
+      throw new SaveRejection(409, "The legacy page changed since you opened it. Reload before saving this page.");
     }
     // A soft-deleted legacy singleton is unavailable through the read
     // boundary and must be unavailable as a hidden composition source too.
@@ -289,18 +348,24 @@ async function readSaveSource({
       throw new SaveRejection(404, DELETED_MESSAGE);
     }
     if (
-      seedFromLegacyPage.version === 0 ? legacySeed.version !== undefined : seedFromLegacyPage.version !== legacySeed.version
+      seedFromLegacyPage.version === 0
+        ? legacySeed.version !== undefined
+        : seedFromLegacyPage.version !== legacySeed.version
     ) {
-      throw new SaveRejection(
-        409,
-        "The legacy page changed since you opened it. Reload before saving this page.",
-      );
+      throw new SaveRejection(409, "The legacy page changed since you opened it. Reload before saving this page.");
     }
   }
   const compositionBase = stored ?? legacySeed;
   return {
-    compositionBase, creating, document, duplicateSource, effectiveRequestedSection,
-    legacySeed, spanishEdition, stored, templateCreateReceipt,
+    compositionBase,
+    creating,
+    document,
+    duplicateSource,
+    effectiveRequestedSection,
+    legacySeed,
+    spanishEdition,
+    stored,
+    templateCreateReceipt,
   };
 }
 

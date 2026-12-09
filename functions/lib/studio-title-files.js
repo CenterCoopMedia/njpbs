@@ -12,7 +12,9 @@ function readStudioTitleFiles() {
       const encoded = STUDIO_TITLE_FILES.value();
       if (typeof encoded !== "string" || Buffer.byteLength(encoded) > 2048) throw new Error();
       studioTitleFiles = parseStudioTitleFiles(JSON.parse(encoded));
-    } catch { studioTitleFiles = null; }
+    } catch {
+      studioTitleFiles = null;
+    }
   }
   return studioTitleFiles;
 }

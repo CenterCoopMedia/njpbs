@@ -2,12 +2,7 @@
 
 const sharp = require("sharp");
 const { jobRef, isRetryableThumbnailAsset } = require("./media-thumbnail-queue");
-const {
-  MAX_WEB_COPY_PIXELS,
-  publicMediaUrl,
-  thumbnailObjectKey,
-  thumbnailWidths,
-} = require("./media-contract");
+const { MAX_WEB_COPY_PIXELS, publicMediaUrl, thumbnailObjectKey, thumbnailWidths } = require("./media-contract");
 
 class MediaThumbnailError extends Error {
   constructor(message) {
@@ -56,7 +51,10 @@ async function createMediaThumbnails({
     }
     const { data, info } = rendered;
     const storageKey = thumbnailObjectKey({
-      category, assetId, contentHash, width: info.width,
+      category,
+      assetId,
+      contentHash,
+      width: info.width,
     });
     const metadata = {
       contenthash: contentHash,
@@ -144,8 +142,12 @@ async function addMediaThumbnails({
       }
       // Return the committed document so a metadata edit that landed after the
       // upload keeps its fields and version in the response.
-      if (Array.isArray(current.thumbnails) && thumbnailWidths(record.width).every((width) =>
-        current.thumbnails.some((thumbnail) => thumbnail.width === width))) {
+      if (
+        Array.isArray(current.thumbnails) &&
+        thumbnailWidths(record.width).every((width) =>
+          current.thumbnails.some((thumbnail) => thumbnail.width === width),
+        )
+      ) {
         return { ...current, id: record.id };
       }
       transaction.update(ref, patch);

@@ -171,10 +171,11 @@ function validateSection(section, blocks) {
       detail: `page has ${blocks.length} blocks, over the ${totalMaxOf(section)} cap in ${section}`,
     };
   }
-  if (section !== "post" && containsBio(blocks)) return {
-    reason: "Bio cards are available only inside Posts.",
-    detail: `Bios are not allowed in ${section}`,
-  };
+  if (section !== "post" && containsBio(blocks))
+    return {
+      reason: "Bio cards are available only inside Posts.",
+      detail: `Bios are not allowed in ${section}`,
+    };
   const seen = new Set();
   const counts = new Map();
   for (const [index, block] of blocks.entries()) {

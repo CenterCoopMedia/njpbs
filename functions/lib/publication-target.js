@@ -3,18 +3,30 @@
 // The development values match the existing dev publication and preview
 // contracts. Selecting a target never provisions it or changes admission.
 const TARGETS = Object.freeze({
-  production: Object.freeze({ environment: "production", projectId: "njpbs-site",
-    workerName: "njpbs-production", origin: "https://njpbs.org",
-    publisherWorker: "njpbs-cms-publisher", publisherOrigin: "https://publisher-health.njpbs.org",
+  production: Object.freeze({
+    environment: "production",
+    projectId: "njpbs-site",
+    workerName: "njpbs-production",
+    origin: "https://njpbs.org",
+    publisherWorker: "njpbs-cms-publisher",
+    publisherOrigin: "https://publisher-health.njpbs.org",
     serializerId: "cloudflare-publisher",
-    publicationBucket: "njpbs-cms-publication", previewBucket: "njpbs-cms-previews",
-    backgroundBucket: "njpbs-public-artifacts" }),
-  development: Object.freeze({ environment: "development", projectId: "njpbs-site-dev",
-    workerName: "template-dev-public", origin: "https://dev-public.example.org",
-    publisherWorker: "njpbs-dev-cms-publisher", publisherOrigin: "https://dev-publisher-health.njpbs.org",
+    publicationBucket: "njpbs-cms-publication",
+    previewBucket: "njpbs-cms-previews",
+    backgroundBucket: "njpbs-public-artifacts",
+  }),
+  development: Object.freeze({
+    environment: "development",
+    projectId: "njpbs-site-dev",
+    workerName: "template-dev-public",
+    origin: "https://dev-public.example.org",
+    publisherWorker: "njpbs-dev-cms-publisher",
+    publisherOrigin: "https://dev-publisher-health.njpbs.org",
     serializerId: "cloudflare-dev-publisher",
-    publicationBucket: "njpbs-dev-cms-publication", previewBucket: "template-dev-cms-previews",
-    backgroundBucket: "njpbs-dev-public-artifacts" }),
+    publicationBucket: "njpbs-dev-cms-publication",
+    previewBucket: "template-dev-cms-previews",
+    backgroundBucket: "njpbs-dev-public-artifacts",
+  }),
 });
 
 function publicationTarget(environment = "production") {
@@ -23,8 +35,11 @@ function publicationTarget(environment = "production") {
 }
 function assertPublicationTarget(value) {
   const expected = publicationTarget(value?.environment);
-  if (!value || Object.keys(value).length !== Object.keys(expected).length ||
-      Object.keys(expected).some(key => value[key] !== expected[key])) {
+  if (
+    !value ||
+    Object.keys(value).length !== Object.keys(expected).length ||
+    Object.keys(expected).some((key) => value[key] !== expected[key])
+  ) {
     throw new Error("Refusing a mixed publication target");
   }
   return expected;

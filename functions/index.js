@@ -252,7 +252,8 @@ lazyExport("cmsRevokePremiereSession", "./premiere-desktop");
 
 // Source-only until the coordinator provisions the authenticated wake boundary.
 // This export switch is deployment configuration, never publication admission.
-const cloudWakeEnabled = require("./lib/cloud-publication-wake-deployment").readCloudPublicationWakeDeployment().enabled;
+const cloudWakeEnabled = require("./lib/cloud-publication-wake-deployment").readCloudPublicationWakeDeployment()
+  .enabled;
 lazyExport("onNoBuildCloudState", "./no-build-cloud-wake", undefined, cloudWakeEnabled);
 lazyExport("onNoBuildCloudCandidate", "./no-build-cloud-wake", undefined, cloudWakeEnabled);
 lazyExport("onNoBuildCloudRelease", "./no-build-cloud-wake", undefined, cloudWakeEnabled);

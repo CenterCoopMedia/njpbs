@@ -57,11 +57,7 @@ function resolveAllowedOrigin(requestOrigin, allowlist = DEFAULT_ALLOWED_ORIGINS
  * permitted. `allowed` lets the handler answer a disallowed preflight distinctly.
  * @param {{ requestOrigin?: string, allowlist?: readonly string[], methods?: string }} [options]
  */
-function corsHeaders({
-  requestOrigin,
-  allowlist = DEFAULT_ALLOWED_ORIGINS,
-  methods = "GET, OPTIONS",
-} = {}) {
+function corsHeaders({ requestOrigin, allowlist = DEFAULT_ALLOWED_ORIGINS, methods = "GET, OPTIONS" } = {}) {
   const origin = resolveAllowedOrigin(requestOrigin, allowlist);
   const headers = { Vary: "Origin" };
 

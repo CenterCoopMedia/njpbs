@@ -12,8 +12,8 @@ const { pipeline } = require("node:stream/promises");
 const { EXTERNAL_INPUT_FILES } = require("./cloud-external-refresh-state");
 const PREFIX = "post-background-v1/";
 const CONTENT_PREFIX = `${PREFIX}bytes/`;
-const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
-const contentKey = digest => {
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const contentKey = (digest) => {
   if (!/^[a-f0-9]{64}$/.test(digest ?? "")) throw new Error("Invalid background content digest");
   return `${CONTENT_PREFIX}${digest}`;
 };
@@ -36,8 +36,12 @@ async function storeContent(artifacts, bytes, { contentType, signal, maxBytes } 
 }
 function createPostBackgroundStorage(bucketName = process.env.NO_BUILD_POST_BACKGROUND_BUCKET, app) {
   function file(key) {
-    if (!/^[a-z0-9][a-z0-9._-]{2,220}$/.test(bucketName ?? "") ||
-        typeof key !== "string" || !key.startsWith(PREFIX) || key.includes("..")) {
+    if (
+      !/^[a-z0-9][a-z0-9._-]{2,220}$/.test(bucketName ?? "") ||
+      typeof key !== "string" ||
+      !key.startsWith(PREFIX) ||
+      key.includes("..")
+    ) {
       throw new Error("Private background storage is unavailable");
     }
     return getStorage(app).bucket(bucketName).file(key);
@@ -56,7 +60,9 @@ function createPostBackgroundStorage(bucketName = process.env.NO_BUILD_POST_BACK
     } catch (error) {
       if (error?.code === 404) return null;
       throw error;
-    } finally { signal?.removeEventListener("abort", abort); }
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
   }
   return {
     /**
@@ -80,13 +86,24 @@ function createPostBackgroundStorage(bucketName = process.env.NO_BUILD_POST_BACK
         const stored = await stat(key, signal);
         signal?.throwIfAborted();
         const content = Buffer.from(bytes);
-        if (stored && Number(stored.size) === content.length &&
-            stored.md5Hash === createHash("md5").update(content).digest("base64")) return { reused: true };
+        if (
+          stored &&
+          Number(stored.size) === content.length &&
+          stored.md5Hash === createHash("md5").update(content).digest("base64")
+        )
+          return { reused: true };
       }
       try {
-        await pipeline(Readable.from(bytes), file(key).createWriteStream({ resumable: false, timeout: 10_000,
-          preconditionOpts: { ifGenerationMatch: 0 },
-          metadata: { contentType, cacheControl: "private, no-store" } }), { signal });
+        await pipeline(
+          Readable.from(bytes),
+          file(key).createWriteStream({
+            resumable: false,
+            timeout: 10_000,
+            preconditionOpts: { ifGenerationMatch: 0 },
+            metadata: { contentType, cacheControl: "private, no-store" },
+          }),
+          { signal },
+        );
       } catch (error) {
         // An immutable retry must read back and verify the existing bytes.
         if (error.code !== 412) throw error;
@@ -94,7 +111,8 @@ function createPostBackgroundStorage(bucketName = process.env.NO_BUILD_POST_BACK
       signal?.throwIfAborted();
     },
     async get(key, { signal, maxBytes = 16 * 1024 * 1024 } = {}) {
-      if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 25 * 1024 * 1024) throw new Error("Invalid background read bound");
+      if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 25 * 1024 * 1024)
+        throw new Error("Invalid background read bound");
       signal?.throwIfAborted();
       const stream = file(key).createReadStream();
       const abort = () => stream.destroy(signal.reason);

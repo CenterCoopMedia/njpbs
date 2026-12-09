@@ -92,9 +92,7 @@ function hasOnlyFields(value, fields) {
 function validDeploymentReceipt(generation, deploymentId, commitSha) {
   return (
     (generation === 0 && deploymentId === null && commitSha === null) ||
-    (generation > 0 &&
-      isPublicDeploymentIdentifier(deploymentId) &&
-      isCommitSha(commitSha))
+    (generation > 0 && isPublicDeploymentIdentifier(deploymentId) && isCommitSha(commitSha))
   );
 }
 
@@ -120,7 +118,7 @@ function assertPublicDeploymentPointer(value) {
         ? PUBLIC_DEPLOYMENT_DEPLOYING_FIELDS
         : value?.state === "reconciling"
           ? PUBLIC_DEPLOYMENT_RECONCILING_FIELDS
-        : null;
+          : null;
   if (
     !plainObject(value) ||
     pointerFields === null ||
@@ -134,25 +132,14 @@ function assertPublicDeploymentPointer(value) {
     !Number.isSafeInteger(value.newestEligibleGeneration) ||
     value.newestEligibleGeneration < value.activeGeneration ||
     value.newestEligibleGeneration > value.lastReservedGeneration ||
-    (value.newestEligibleGeneration === 0 &&
-      value.newestEligibleBuildBatchId !== null) ||
-    (value.newestEligibleGeneration > 0 &&
-      !isPublicDeploymentIdentifier(value.newestEligibleBuildBatchId)) ||
+    (value.newestEligibleGeneration === 0 && value.newestEligibleBuildBatchId !== null) ||
+    (value.newestEligibleGeneration > 0 && !isPublicDeploymentIdentifier(value.newestEligibleBuildBatchId)) ||
     (value.activeGeneration === 0 &&
-      (value.activeDeploymentId !== null ||
-        value.activeCommitSha !== null ||
-        value.mediaLifecycleReady !== false)) ||
-    !validDeploymentReceipt(
-      value.activeGeneration,
-      value.activeDeploymentId,
-      value.activeCommitSha,
-    ) ||
-    (Object.prototype.hasOwnProperty.call(value, "updatedAt") &&
-      timestampMillis(value.updatedAt) === null)
+      (value.activeDeploymentId !== null || value.activeCommitSha !== null || value.mediaLifecycleReady !== false)) ||
+    !validDeploymentReceipt(value.activeGeneration, value.activeDeploymentId, value.activeCommitSha) ||
+    (Object.prototype.hasOwnProperty.call(value, "updatedAt") && timestampMillis(value.updatedAt) === null)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment coordinator is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment coordinator is invalid"));
   }
 
   if (
@@ -170,20 +157,15 @@ function assertPublicDeploymentPointer(value) {
       value.predecessorDeploymentId !== value.activeDeploymentId ||
       value.predecessorCommitSha !== value.activeCommitSha)
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment coordinator is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment coordinator is invalid"));
   }
   if (
     value.state === "reconciling" &&
     (timestampMillis(value.reconcilingAt) === null ||
-      timestampMillis(value.reconcilingAt) <
-        timestampMillis(value.leaseAcquiredAt) ||
+      timestampMillis(value.reconcilingAt) < timestampMillis(value.leaseAcquiredAt) ||
       !DIGEST.test(value.cloudflareEvidenceDigest))
   ) {
-    throw operatorRefusal(new PublicDeploymentStateError(
-      "The public deployment coordinator is invalid",
-    ));
+    throw operatorRefusal(new PublicDeploymentStateError("The public deployment coordinator is invalid"));
   }
   if (value.runtime !== undefined) publicationRuntime(value.runtime);
   return value;
@@ -192,8 +174,11 @@ function assertPublicDeploymentPointer(value) {
 // Immutable uploads stay readable while the next generation is leased.
 function assertPublishedMediaReadiness(value) {
   let pointer;
-  try { pointer = assertPublicDeploymentPointer(value); }
-  catch { throw new PublicDeploymentFenceError(); }
+  try {
+    pointer = assertPublicDeploymentPointer(value);
+  } catch {
+    throw new PublicDeploymentFenceError();
+  }
   if (pointer.mediaLifecycleReady !== true || pointer.activeGeneration < 1) {
     throw new PublicDeploymentFenceError();
   }
@@ -208,7 +193,11 @@ function assertPublishedMediaReadiness(value) {
 // (#1001, #1075).
 function assertMediaPublicationReady(value) {
   let pointer;
-  try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }
+  try {
+    pointer = assertPublicDeploymentPointer(value);
+  } catch {
+    throw new PublicDeploymentFenceError();
+  }
   if (pointer.mediaLifecycleReady !== true || pointer.activeGeneration < 1) throw new PublicDeploymentFenceError();
   return pointer;
 }
@@ -242,4 +231,18 @@ function settledPublicDeploymentPointer(pointer) {
 
 module.exports = {
   settledPublicDeploymentPointer,
-  assertMediaPublicationReady, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer };
+  assertMediaPublicationReady,
+  PUBLIC_DEPLOYMENT_SCHEMA_VERSION,
+  PublicDeploymentStateError,
+  PublicDeploymentFenceError,
+  assertPublishedMediaReadiness,
+  assertMediaLifecycleDeploymentFence,
+  plainObject,
+  isPublicDeploymentIdentifier,
+  isCommitSha,
+  timestampMillis,
+  hasOnlyFields,
+  validDeploymentReceipt,
+  initialPublicDeploymentPointer,
+  assertPublicDeploymentPointer,
+};

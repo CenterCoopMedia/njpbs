@@ -11,19 +11,11 @@ const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
-const {
-  DISCARD_REASONS,
-  appendDiscardReceipt,
-} = require("./lib/media-discard-audit");
-const {
-  MediaCategoryValidationError,
-} = require("./lib/media-categories");
+const { DISCARD_REASONS, appendDiscardReceipt } = require("./lib/media-discard-audit");
+const { MediaCategoryValidationError } = require("./lib/media-categories");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { can, hasCapability } = require("./lib/rbac");
-const {
-  JsonRequestError,
-  validateBoundedJsonRequest,
-} = require("./lib/http-json");
+const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const {
   MAX_CONFIGURED_UPLOAD_BYTES,
   MAX_IMAGE_PIXELS,
@@ -34,10 +26,7 @@ const {
   normalizeUploadMetadata,
   stagingObjectKey,
 } = require("./lib/media-contract");
-const {
-  MASTER_EXTENSIONS,
-  masterObjectKey,
-} = require("./lib/r2-media-masters");
+const { MASTER_EXTENSIONS, masterObjectKey } = require("./lib/r2-media-masters");
 const {
   MediaCapacityError,
   MEDIA_PUBLIC_ORIGIN,
@@ -54,22 +43,11 @@ const {
 
 const MAX_MEDIA_RECOVERY_ATTEMPTS = 10;
 const MAX_MEDIA_RECOVERY_JSON_BYTES = 1024;
-const MEDIA_RECOVERY_FORBIDDEN_MESSAGE =
-  "You do not have permission to recover media uploads.";
+const MEDIA_RECOVERY_FORBIDDEN_MESSAGE = "You do not have permission to recover media uploads.";
 const CONTENT_HASH_PATTERN = /^[a-f0-9]{64}$/;
-const MASTER_NOT_RETAINED_REASONS = new Set([
-  "not-configured",
-  "store-failed",
-  "unsupported",
-]);
-const ABANDONED_REASONS = new Set([
-  "final_object_mismatch",
-]);
-const PENDING_STATES = new Set([
-  "reserved",
-  "object_ready",
-  "capacity_cleanup",
-]);
+const MASTER_NOT_RETAINED_REASONS = new Set(["not-configured", "store-failed", "unsupported"]);
+const ABANDONED_REASONS = new Set(["final_object_mismatch"]);
+const PENDING_STATES = new Set(["reserved", "object_ready", "capacity_cleanup"]);
 const COMMON_OWNER_FIELDS = Object.freeze([
   "state",
   "attemptId",
@@ -84,11 +62,7 @@ const COMMON_OWNER_FIELDS = Object.freeze([
   "updatedAt",
   "leaseExpiresAt",
 ]);
-const MUTABLE_OWNER_OPTIONAL_FIELDS = Object.freeze([
-  "capacityCleanupAt",
-  "resumedAt",
-  "recoveryCount",
-]);
+const MUTABLE_OWNER_OPTIONAL_FIELDS = Object.freeze(["capacityCleanupAt", "resumedAt", "recoveryCount"]);
 const ABANDONED_OWNER_FIELDS = Object.freeze([
   "schemaVersion",
   "state",
@@ -119,12 +93,7 @@ class MediaRecoveryError extends Error {
 }
 
 function invalidOwner() {
-  return new MediaRecoveryError(
-    "This media upload claim has invalid recovery metadata",
-    503,
-    {},
-    "invalid_claim",
-  );
+  return new MediaRecoveryError("This media upload claim has invalid recovery metadata", 503, {}, "invalid_claim");
 }
 
 function assertPlainObject(value) {
@@ -138,10 +107,7 @@ function assertFields(value, required, optional = []) {
   assertPlainObject(value);
   const allowed = new Set([...required, ...optional]);
   const keys = Object.keys(value);
-  if (
-    required.some((field) => !Object.hasOwn(value, field)) ||
-    keys.some((field) => !allowed.has(field))
-  ) {
+  if (required.some((field) => !Object.hasOwn(value, field)) || keys.some((field) => !allowed.has(field))) {
     throw invalidOwner();
   }
 }
@@ -153,11 +119,7 @@ function assertExactFields(value, fields) {
 
 function assertBoundedString(value, maxBytes, { nullable = false } = {}) {
   if (nullable && value === null) return;
-  if (
-    typeof value !== "string" ||
-    value.length === 0 ||
-    Buffer.byteLength(value, "utf8") > maxBytes
-  ) {
+  if (typeof value !== "string" || value.length === 0 || Buffer.byteLength(value, "utf8") > maxBytes) {
     throw invalidOwner();
   }
 }
@@ -203,10 +165,7 @@ function assertMaster(master) {
     throw invalidOwner();
   }
   if (master.retained) {
-    if (
-      !Object.hasOwn(MASTER_EXTENSIONS, master.mimeType) ||
-      master.key !== masterObjectKey(master)
-    ) {
+    if (!Object.hasOwn(MASTER_EXTENSIONS, master.mimeType) || master.key !== masterObjectKey(master)) {
       throw invalidOwner();
     }
   } else if (!mediaType(master.mimeType)) {
@@ -222,26 +181,14 @@ function assertMaster(master) {
 }
 
 function assertRecordSeed(seed, owner) {
-  assertFields(
-    seed,
-    ["metadata", "originalName", "dimensions", "actor", "source"],
-    ["animated", "master"],
-  );
+  assertFields(seed, ["metadata", "originalName", "dimensions", "actor", "source"], ["animated", "master"]);
   if (Object.hasOwn(seed, "master")) assertMaster(seed.master);
   if (Object.hasOwn(seed, "animated") && typeof seed.animated !== "boolean") {
     throw invalidOwner();
   }
   assertFields(
     seed.metadata,
-    [
-      "name",
-      "category",
-      "description",
-      "altText",
-      "license",
-      "credit",
-      "tags",
-    ],
+    ["name", "category", "description", "altText", "license", "credit", "tags"],
     ["categories", "metadataUpdateRequested"],
   );
   assertExactFields(seed.dimensions, ["width", "height"]);
@@ -293,11 +240,7 @@ function assertCommonOwner(contentHash, value) {
   assertBoundedString(value.category, 60);
   assertBoundedString(value.finalKey, 512);
   assertBoundedString(value.stagingKey, 256);
-  if (
-    !Number.isSafeInteger(value.sizeBytes) ||
-    value.sizeBytes < 1 ||
-    value.sizeBytes > MAX_CONFIGURED_UPLOAD_BYTES
-  ) {
+  if (!Number.isSafeInteger(value.sizeBytes) || value.sizeBytes < 1 || value.sizeBytes > MAX_CONFIGURED_UPLOAD_BYTES) {
     throw invalidOwner();
   }
   if (!mediaType(value.mimeType)) throw invalidOwner();
@@ -316,10 +259,7 @@ function assertCommonOwner(contentHash, value) {
   } catch {
     throw invalidOwner();
   }
-  if (
-    value.finalKey !== expectedFinalKey ||
-    value.stagingKey !== expectedStagingKey
-  ) {
+  if (value.finalKey !== expectedFinalKey || value.stagingKey !== expectedStagingKey) {
     throw invalidOwner();
   }
   assertRecordSeed(value.recordSeed, value);
@@ -334,10 +274,7 @@ function assertMutableOwner(contentHash, value) {
   }
   if (state === "capacity_cleanup") required.push("capacityCleanupAt");
   if (state === "committed") required.push("objectReadyAt", "committedAt");
-  const optional = [
-    ...MUTABLE_OWNER_OPTIONAL_FIELDS,
-    ...(state === "reserved" ? [] : ["objectReadyAt"]),
-  ];
+  const optional = [...MUTABLE_OWNER_OPTIONAL_FIELDS, ...(state === "reserved" ? [] : ["objectReadyAt"])];
   assertFields(value, required, optional);
   if (!PENDING_STATES.has(state) && state !== "committed") {
     throw invalidOwner();
@@ -350,10 +287,7 @@ function assertMutableOwner(contentHash, value) {
   }
   if (state === "capacity_cleanup") {
     assertIsoTimestamp(value.capacityCleanupAt);
-  } else if (
-    Object.hasOwn(value, "capacityCleanupAt") &&
-    value.capacityCleanupAt !== null
-  ) {
+  } else if (Object.hasOwn(value, "capacityCleanupAt") && value.capacityCleanupAt !== null) {
     throw invalidOwner();
   }
   const hasResumedAt = Object.hasOwn(value, "resumedAt");
@@ -396,19 +330,11 @@ function parseMediaRecoveryRequest(body) {
   }
   const cursor = body.cursor ?? null;
   if (cursor !== null && !CONTENT_HASH_PATTERN.test(cursor)) {
-    throw new MediaRecoveryError(
-      "The recovery cursor must be a lowercase SHA-256 hash",
-    );
+    throw new MediaRecoveryError("The recovery cursor must be a lowercase SHA-256 hash");
   }
   const limit = body.limit ?? MAX_MEDIA_RECOVERY_ATTEMPTS;
-  if (
-    !Number.isSafeInteger(limit) ||
-    limit < 1 ||
-    limit > MAX_MEDIA_RECOVERY_ATTEMPTS
-  ) {
-    throw new MediaRecoveryError(
-      `The recovery limit must be from 1 to ${MAX_MEDIA_RECOVERY_ATTEMPTS}`,
-    );
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_MEDIA_RECOVERY_ATTEMPTS) {
+    throw new MediaRecoveryError(`The recovery limit must be from 1 to ${MAX_MEDIA_RECOVERY_ATTEMPTS}`);
   }
   return { cursor, limit };
 }
@@ -423,17 +349,10 @@ function isReplacementOwner(value) {
 
 function assertRecoveryOwner(contentHash, stored, user) {
   if (isReplacementOwner(stored)) {
-    throw new MediaRecoveryError(
-      "A media replacement claim cannot be recovered as an upload",
-      409,
-      {},
-      "not_upload",
-    );
+    throw new MediaRecoveryError("A media replacement claim cannot be recovered as an upload", 409, {}, "not_upload");
   }
   const owner =
-    stored?.state === "abandoned"
-      ? assertAbandonedOwner(contentHash, stored)
-      : assertMutableOwner(contentHash, stored);
+    stored?.state === "abandoned" ? assertAbandonedOwner(contentHash, stored) : assertMutableOwner(contentHash, stored);
   if (owner.recordSeed.actor.uid !== user.uid) {
     throw new MediaRecoveryError(MEDIA_RECOVERY_FORBIDDEN_MESSAGE, 403);
   }
@@ -470,21 +389,12 @@ function resultFor(contentHash, owner, state, idempotent, reason = null) {
   };
 }
 
-async function acquireRecoveryLease({
-  firestore,
-  contentHash,
-  user,
-  nowDate,
-}) {
+async function acquireRecoveryLease({ firestore, contentHash, user, nowDate }) {
   const ref = ownerRef(firestore, contentHash);
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists) {
-      throw new MediaRecoveryError(
-        "This media upload claim no longer exists",
-        409,
-        { retryable: true },
-      );
+      throw new MediaRecoveryError("This media upload claim no longer exists", 409, { retryable: true });
     }
     const current = assertRecoveryOwner(contentHash, snapshot.data(), user);
     if (current.state === "abandoned" || current.state === "committed") {
@@ -495,9 +405,7 @@ async function acquireRecoveryLease({
       return { kind: "live", owner: current, ref };
     }
     const nowIso = nowDate.toISOString();
-    const leaseExpiresAt = new Date(
-      nowDate.getTime() + RESERVATION_LEASE_MS,
-    ).toISOString();
+    const leaseExpiresAt = new Date(nowDate.getTime() + RESERVATION_LEASE_MS).toISOString();
     const acquired = {
       ...current,
       updatedAt: nowIso,
@@ -510,47 +418,31 @@ async function acquireRecoveryLease({
   });
 }
 
-async function markRecoveredObjectReady({
-  firestore,
-  contentHash,
-  ref,
-  attemptId,
-  leaseExpiresAt,
-  nowIso,
-}) {
+async function markRecoveredObjectReady({ firestore, contentHash, ref, attemptId, leaseExpiresAt, nowIso }) {
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
-    const current = snapshot.exists
-      ? assertMutableOwner(contentHash, snapshot.data())
-      : null;
+    const current = snapshot.exists ? assertMutableOwner(contentHash, snapshot.data()) : null;
     if (
       !current ||
       !PENDING_STATES.has(current.state) ||
       current.attemptId !== attemptId ||
       current.leaseExpiresAt !== leaseExpiresAt
     ) {
-      throw new MediaRecoveryError(
-        "The media upload recovery lease changed",
-        409,
-        { retryable: true },
-      );
+      throw new MediaRecoveryError("The media upload recovery lease changed", 409, { retryable: true });
     }
     const ready = {
       ...current,
       state: "object_ready",
       objectReadyAt: current.objectReadyAt ?? nowIso,
       updatedAt: nowIso,
-      ...(Object.hasOwn(current, "capacityCleanupAt")
-        ? { capacityCleanupAt: null }
-        : {}),
+      ...(Object.hasOwn(current, "capacityCleanupAt") ? { capacityCleanupAt: null } : {}),
     };
     if (ready.recordSeed.master?.reason === "pending") {
       const { contentHash, mimeType, sizeBytes, width, height } = ready.recordSeed.master;
       ready.recordSeed = {
         ...ready.recordSeed,
         // An interrupted store attempt is not proof that the original was kept.
-        master: { contentHash, mimeType, sizeBytes, width, height,
-          retained: false, reason: "store-failed" },
+        master: { contentHash, mimeType, sizeBytes, width, height, retained: false, reason: "store-failed" },
       };
     }
     transaction.set(ref, ready);
@@ -574,31 +466,21 @@ async function releaseRecoveryLease({
 }) {
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
-    const current = snapshot.exists
-      ? assertMutableOwner(contentHash, snapshot.data())
-      : null;
+    const current = snapshot.exists ? assertMutableOwner(contentHash, snapshot.data()) : null;
     if (
       !current ||
       !PENDING_STATES.has(current.state) ||
       current.attemptId !== attemptId ||
       current.leaseExpiresAt !== leaseExpiresAt
     ) {
-      throw new MediaRecoveryError(
-        "The media upload recovery lease changed",
-        409,
-        { retryable: true },
-        "retryable",
-      );
+      throw new MediaRecoveryError("The media upload recovery lease changed", 409, { retryable: true }, "retryable");
     }
     // A claim that had reached a finished object and no longer has one was
     // destroyed by a discard that did not live to write its own row (#205), so
     // this pass finishes it. A reserved attempt never had an object and nothing
     // was destroyed, so it gets no receipt. The keyed create means the discard
     // path and this one cannot both leave a row for the same attempt.
-    if (
-      finishedDiscard &&
-      (current.state === "object_ready" || current.state === "capacity_cleanup")
-    ) {
+    if (finishedDiscard && (current.state === "object_ready" || current.state === "capacity_cleanup")) {
       await appendDiscardReceipt(transaction, firestore, {
         adminLogEntryFn,
         contentHash,
@@ -657,9 +539,7 @@ async function abandonRecoveryLease({
 }) {
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
-    const current = snapshot.exists
-      ? assertMutableOwner(contentHash, snapshot.data())
-      : null;
+    const current = snapshot.exists ? assertMutableOwner(contentHash, snapshot.data()) : null;
     if (
       !current ||
       !PENDING_STATES.has(current.state) ||
@@ -667,11 +547,7 @@ async function abandonRecoveryLease({
       current.leaseExpiresAt !== leaseExpiresAt ||
       current.recordSeed.actor.uid !== user.uid
     ) {
-      throw new MediaRecoveryError(
-        "The media upload recovery lease changed",
-        409,
-        { retryable: true },
-      );
+      throw new MediaRecoveryError("The media upload recovery lease changed", 409, { retryable: true });
     }
     if (!mayRecoverUploads(user.principal)) {
       throw new MediaRecoveryError(MEDIA_RECOVERY_FORBIDDEN_MESSAGE, 403);
@@ -734,8 +610,7 @@ async function recoverOneUpload({
   if (acquired.kind === "live") {
     return resultFor(contentHash, acquired.owner, "live", true);
   }
-  const activeStorage = storage ??
-    (typeof getStorage === "function" ? await getStorage() : null);
+  const activeStorage = storage ?? (typeof getStorage === "function" ? await getStorage() : null);
   if (!activeStorage) {
     throw new Error("The media recovery storage is unavailable");
   }
@@ -762,13 +637,7 @@ async function recoverOneUpload({
   }
   if (acquired.kind === "abandoned") {
     await removeAttemptStaging(activeStorage, acquired.owner);
-    return resultFor(
-      contentHash,
-      acquired.owner,
-      "abandoned",
-      true,
-      acquired.owner.abandonedReason,
-    );
+    return resultFor(contentHash, acquired.owner, "abandoned", true, acquired.owner.abandonedReason);
   }
 
   const { owner, ref, leaseExpiresAt } = acquired;
@@ -786,21 +655,17 @@ async function recoverOneUpload({
       source,
       finishedDiscard: true,
     });
-    return resultFor(
-      contentHash,
-      released,
-      "pending",
-      false,
-      "final_object_missing",
-    );
+    return resultFor(contentHash, released, "pending", false, "final_object_missing");
   }
-  if (!storedObjectMatches(stored, {
-    contentHash,
-    assetId: owner.assetId,
-    attemptId: owner.attemptId,
-    sizeBytes: owner.sizeBytes,
-    mimeType: owner.mimeType,
-  })) {
+  if (
+    !storedObjectMatches(stored, {
+      contentHash,
+      assetId: owner.assetId,
+      attemptId: owner.attemptId,
+      sizeBytes: owner.sizeBytes,
+      mimeType: owner.mimeType,
+    })
+  ) {
     const reason = "final_object_mismatch";
     const receipt = await abandonRecoveryLease({
       firestore,
@@ -860,13 +725,7 @@ async function recoverOneUpload({
         leaseExpiresAt,
         adminLogEntryFn,
       });
-      return resultFor(
-        contentHash,
-        ready,
-        "abandoned",
-        false,
-        "invalid_category",
-      );
+      return resultFor(contentHash, ready, "abandoned", false, "invalid_category");
     }
     if (error instanceof MediaCapacityError) {
       await removeAttemptStaging(activeStorage, ready);
@@ -878,13 +737,7 @@ async function recoverOneUpload({
         leaseExpiresAt,
         nowIso,
       });
-      return resultFor(
-        contentHash,
-        released,
-        "pending",
-        false,
-        "capacity_limit",
-      );
+      return resultFor(contentHash, released, "pending", false, "capacity_limit");
     }
     if (
       !(await committedUploadFn(firestore, {
@@ -903,15 +756,12 @@ async function recoverOneUpload({
 }
 
 function getClientIp(req) {
-  return (
-    req.headers?.["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null
-  );
+  return req.headers?.["x-forwarded-for"]?.split(",")[0]?.trim() || req.ip || null;
 }
 
 function recoveryAttemptError(contentHash, error) {
   if (error instanceof MediaRecoveryError) {
-    const code = error.recoveryCode ??
-      (error.status === 403 ? "forbidden" : "retryable");
+    const code = error.recoveryCode ?? (error.status === 403 ? "forbidden" : "retryable");
     return {
       contentHash,
       state: "error",
@@ -966,11 +816,7 @@ function createCmsRecoverMediaUploadsHandler(deps = {}) {
       if (!(nowDate instanceof Date) || !Number.isFinite(nowDate.getTime())) {
         throw new Error("The media recovery clock is invalid");
       }
-      const page = await readOwnerRecoveryPageFn(
-        firestore,
-        user.uid,
-        request,
-      );
+      const page = await readOwnerRecoveryPageFn(firestore, user.uid, request);
       let storagePromise = null;
       const getStorage = () => {
         if (storagePromise === null) {
@@ -982,24 +828,20 @@ function createCmsRecoverMediaUploadsHandler(deps = {}) {
       for (const document of page.docs) {
         if (isReplacementOwner(document.data())) continue;
         try {
-          attempts.push(await recoverOneUploadFn({
-            firestore,
-            getStorage,
-            contentHash: document.id,
-            user,
-            nowDate,
-            publicOrigin:
-              typeof publicOrigin === "function"
-                ? publicOrigin()
-                : publicOrigin,
-            source: getClientIp(req),
-            adminLogEntryFn,
-          }));
+          attempts.push(
+            await recoverOneUploadFn({
+              firestore,
+              getStorage,
+              contentHash: document.id,
+              user,
+              nowDate,
+              publicOrigin: typeof publicOrigin === "function" ? publicOrigin() : publicOrigin,
+              source: getClientIp(req),
+              adminLogEntryFn,
+            }),
+          );
         } catch (error) {
-          if (
-            !(error instanceof MediaRecoveryError) ||
-            (error.status ?? 500) >= 500
-          ) {
+          if (!(error instanceof MediaRecoveryError) || (error.status ?? 500) >= 500) {
             log.error("cmsRecoverMediaUploads attempt failed", {
               contentHash: document.id,
               error: error?.message || String(error),
@@ -1017,9 +859,7 @@ function createCmsRecoverMediaUploadsHandler(deps = {}) {
     } catch (error) {
       if (res.headersSent) return;
       const expected =
-        error instanceof MediaRecoveryError ||
-        error instanceof JsonRequestError ||
-        Number.isInteger(error?.status);
+        error instanceof MediaRecoveryError || error instanceof JsonRequestError || Number.isInteger(error?.status);
       if (!expected || (error?.status ?? 500) >= 500) {
         log.error("cmsRecoverMediaUploads failed", {
           error: error?.message || String(error),
@@ -1027,9 +867,7 @@ function createCmsRecoverMediaUploadsHandler(deps = {}) {
       }
       const status = expected ? (error.status ?? 500) : 503;
       res.status(status).json({
-        error: expected
-          ? error.message
-          : "The media upload recovery could not be completed",
+        error: expected ? error.message : "The media upload recovery could not be completed",
         ...(error instanceof MediaRecoveryError ? error.details : {}),
         ...(!expected ? { retryable: true } : {}),
       });

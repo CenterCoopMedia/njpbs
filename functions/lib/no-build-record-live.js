@@ -12,27 +12,44 @@ async function readLiveProgram({ firestore, owner, record, rendererSha, log }) {
   try {
     // The Worker waits 3 seconds in all for this decision.
     const [{ read, sources }, response] = await Promise.all([
-      firestore.runTransaction(transaction => readPendingRecordFamilyInTransaction({
-        firestore, transaction, family: "programs", rendererSha }), { readOnly: true }),
+      firestore.runTransaction(
+        (transaction) =>
+          readPendingRecordFamilyInTransaction({
+            firestore,
+            transaction,
+            family: "programs",
+            rendererSha,
+          }),
+        { readOnly: true },
+      ),
       owner.serve(new Request(`https://njpbs.org${PROGRAM_KEY_ART_PATH}`)),
     ]);
-    const source = sources.find(value => value.documentId === record.documentId);
-    const document = read.documents.find(value => value.id === record.documentId);
-    if (!document || source?.sourceVersion !== record.sourceVersion || source.snapshotDigest !== record.snapshotDigest) return null;
+    const source = sources.find((value) => value.documentId === record.documentId);
+    const document = read.documents.find((value) => value.id === record.documentId);
+    if (!document || source?.sourceVersion !== record.sourceVersion || source.snapshotDigest !== record.snapshotDigest)
+      return null;
     const assetId = document.published.metadata.keyArtAssetId;
-    const asset = read.assets.find(value => value.id === assetId);
+    const asset = read.assets.find((value) => value.id === assetId);
     let programKeyArt;
     if (asset) {
       if (response?.status !== 200) return null;
       const file = await response.json();
       if (file?.schemaVersion !== 1 || !Array.isArray(file.programs)) return null;
       // The build lists no entry for suppressed artwork. The Worker applies the same rule and refuses other missing art.
-      programKeyArt = file.programs.find(value => value?.programId === record.documentId);
+      programKeyArt = file.programs.find((value) => value?.programId === record.documentId);
     }
-    return { ...read, kind: "published-program", documents: [document], assets: asset ? [asset] : [],
-      ...(programKeyArt ? { programKeyArt } : {}) };
+    return {
+      ...read,
+      kind: "published-program",
+      documents: [document],
+      assets: asset ? [asset] : [],
+      ...(programKeyArt ? { programKeyArt } : {}),
+    };
   } catch (error) {
-    log?.warn?.("live Program read unavailable", { recordId: record.documentId, reason: error instanceof Error ? error.message.slice(0, 200) : "unknown" });
+    log?.warn?.("live Program read unavailable", {
+      recordId: record.documentId,
+      reason: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+    });
     return null;
   }
 }

@@ -7,12 +7,20 @@ const { HeadObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
 function createVideoBackupSource({ client, bucket, expectedBucketOwner }) {
   if (!bucket || !expectedBucketOwner) throw new Error("Source binding required");
   function input(identity) {
-    if (identity.bucket !== bucket || !identity.key.startsWith("outputs/") ||
-        !identity.key.endsWith("/preview.mp4") || !identity.versionId) {
+    if (
+      identity.bucket !== bucket ||
+      !identity.key.startsWith("outputs/") ||
+      !identity.key.endsWith("/preview.mp4") ||
+      !identity.versionId
+    ) {
       throw new Error("Invalid viewing-copy source");
     }
-    return { Bucket: bucket, ExpectedBucketOwner: expectedBucketOwner,
-      Key: identity.key, VersionId: identity.versionId };
+    return {
+      Bucket: bucket,
+      ExpectedBucketOwner: expectedBucketOwner,
+      Key: identity.key,
+      VersionId: identity.versionId,
+    };
   }
   return {
     async head(identity) {

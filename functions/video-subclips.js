@@ -8,7 +8,12 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { authorizeMediaSource, objectKeyWithinSource } = require("./lib/media-sources");
 const { ID_PATTERN, parseSourceMediaAsset, sourceMediaFileVersion } = require("./lib/source-media-contract");
 const { problem, validateClipRange } = require("./lib/video-clip-contract");
-const { SUBCLIP_ID_PATTERN, hashSubclipFields, subclipState, videoSubclipLibraryRef } = require("./lib/saved-video-subclips");
+const {
+  SUBCLIP_ID_PATTERN,
+  hashSubclipFields,
+  subclipState,
+  videoSubclipLibraryRef,
+} = require("./lib/saved-video-subclips");
 const { runtimeRegistry, FUNCTION_SERVICE_ACCOUNT } = require("./source-media");
 
 const MAX_SUBCLIPS = 50;
@@ -20,14 +25,22 @@ const actionFields = {
 };
 
 function parseRequest(value) {
-  const fields = typeof value?.action === "string" && Object.hasOwn(actionFields, value.action)
-    ? actionFields[value.action] : null;
-  if (!fields || Array.isArray(value) || value.sourceId !== "video-library" ||
-      typeof value.assetId !== "string" || !ID_PATTERN.test(value.assetId) ||
-      Object.keys(value).some(key => !["action", "sourceId", "assetId", ...fields].includes(key))) {
+  const fields =
+    typeof value?.action === "string" && Object.hasOwn(actionFields, value.action) ? actionFields[value.action] : null;
+  if (
+    !fields ||
+    Array.isArray(value) ||
+    value.sourceId !== "video-library" ||
+    typeof value.assetId !== "string" ||
+    !ID_PATTERN.test(value.assetId) ||
+    Object.keys(value).some((key) => !["action", "sourceId", "assetId", ...fields].includes(key))
+  ) {
     throw problem(400, "Saved subclip request is invalid");
   }
-  if (fields.includes("fileVersion") && (typeof value.fileVersion !== "string" || !/^[a-f0-9]{32}$/.test(value.fileVersion))) {
+  if (
+    fields.includes("fileVersion") &&
+    (typeof value.fileVersion !== "string" || !/^[a-f0-9]{32}$/.test(value.fileVersion))
+  ) {
     throw problem(400, "Reopen the video to select its current file version");
   }
   if (fields.includes("id") && (typeof value.id !== "string" || !SUBCLIP_ID_PATTERN.test(value.id))) {
@@ -45,7 +58,7 @@ function parseRequest(value) {
 async function manageSubclips(firestore, source, uid, request) {
   const assetRef = firestore.collection("mediaSourceAssets").doc(request.assetId);
   const libraryRef = videoSubclipLibraryRef(firestore, uid, source.id, request.assetId);
-  return firestore.runTransaction(async tx => {
+  return firestore.runTransaction(async (tx) => {
     const [assetSnapshot, librarySnapshot] = await tx.getAll(assetRef, libraryRef);
     const asset = parseSourceMediaAsset(assetSnapshot.id, assetSnapshot.data());
     if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) {
@@ -59,24 +72,26 @@ async function manageSubclips(firestore, source, uid, request) {
         throw problem(409, "The video file changed. Reopen the video and select the range again.");
       }
       const { name, inMs, outMs } = request;
-      const subclip = request.action === "save"
-        ? { id: hashSubclipFields([libraryRef.id, fileVersion, name, inMs, outMs]), name, fileVersion, inMs, outMs }
-        : subclips.find(clip => clip.id === request.id);
+      const subclip =
+        request.action === "save"
+          ? { id: hashSubclipFields([libraryRef.id, fileVersion, name, inMs, outMs]), name, fileVersion, inMs, outMs }
+          : subclips.find((clip) => clip.id === request.id);
       if (!subclip) throw problem(404, "This saved subclip is no longer available");
       const state = subclipState(subclip, fileVersion, durationSeconds);
       if (state === "replaced") throw problem(409, "This subclip belongs to a previous video file.");
       if (state === "unavailable") throw problem(409, "This range is unavailable in the current viewing copy.");
-      if (request.action === "save" && !subclips.some(clip => clip.id === subclip.id)) {
-        if (subclips.length >= MAX_SUBCLIPS) throw problem(409, "Remove a saved subclip before saving another for this video.");
+      if (request.action === "save" && !subclips.some((clip) => clip.id === subclip.id)) {
+        if (subclips.length >= MAX_SUBCLIPS)
+          throw problem(409, "Remove a saved subclip before saving another for this video.");
         subclips = [subclip, ...subclips];
         tx.set(libraryRef, { assetId: request.assetId, subclips });
       }
-    } else if (request.action === "remove" && subclips.some(clip => clip.id === request.id)) {
-      subclips = subclips.filter(clip => clip.id !== request.id);
+    } else if (request.action === "remove" && subclips.some((clip) => clip.id === request.id)) {
+      subclips = subclips.filter((clip) => clip.id !== request.id);
       if (subclips.length) tx.set(libraryRef, { assetId: request.assetId, subclips });
       else tx.delete(libraryRef);
     }
-    return subclips.map(clip => ({ ...clip, state: subclipState(clip, fileVersion, durationSeconds) }));
+    return subclips.map((clip) => ({ ...clip, state: subclipState(clip, fileVersion, durationSeconds) }));
   });
 }
 

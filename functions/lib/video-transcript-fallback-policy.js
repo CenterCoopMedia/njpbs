@@ -14,8 +14,12 @@ function paidFallbackDecision(job) {
   // The current adapter classifies every non-success HTTP response as uncertain.
   // This receipt is usable only if a future adapter proves a rejection explicitly.
   if (job.errorCode === "elevenlabs_request_rejected") return "amazon";
-  if (!job.submissionIntentAt && job.budgetReservation?.state === "released" &&
-      job.errorCode === "byok_preparation_failed") return "amazon";
+  if (
+    !job.submissionIntentAt &&
+    job.budgetReservation?.state === "released" &&
+    job.errorCode === "byok_preparation_failed"
+  )
+    return "amazon";
   // Admission failures can mean revoked access or stopped billing. Sending
   // the same media to another provider would bypass those controls.
   return "reconcile";

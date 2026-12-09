@@ -11,17 +11,10 @@ function resolutionEmailLines(resolution) {
   const defaults = defaultActionableResolution();
   const lines = [];
   const recommendedResolution = Array.isArray(resolution.recommendedResolution)
-    ? resolution.recommendedResolution.filter((item) =>
-        typeof item === "string" && item.trim())
+    ? resolution.recommendedResolution.filter((item) => typeof item === "string" && item.trim())
     : [];
-  if (
-    recommendedResolution.length > 0 &&
-    !sameValue(recommendedResolution, defaults.recommendedResolution)
-  ) {
-    lines.push(
-      "Recommended resolution:",
-      ...recommendedResolution.map((item, index) => `${index + 1}. ${item}`),
-    );
+  if (recommendedResolution.length > 0 && !sameValue(recommendedResolution, defaults.recommendedResolution)) {
+    lines.push("Recommended resolution:", ...recommendedResolution.map((item, index) => `${index + 1}. ${item}`));
   }
   if (
     typeof resolution.verification === "string" &&
@@ -54,9 +47,7 @@ function resolutionEmailLines(resolution) {
     likelyCause.summary.trim() &&
     !sameValue(likelyCause, defaults.likelyCause)
   ) {
-    lines.push(
-      `Cause (${likelyCause.certainty.replaceAll("_", " ")}): ${likelyCause.summary}`,
-    );
+    lines.push(`Cause (${likelyCause.certainty.replaceAll("_", " ")}): ${likelyCause.summary}`);
   }
   return lines;
 }

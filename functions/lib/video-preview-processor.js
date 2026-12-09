@@ -17,34 +17,58 @@ function executionArn(stateMachineArn, job) {
 }
 
 function workflowInput(job) {
-  return { id: job.id, assetId: job.assetId, sourceId: job.sourceId,
-    sourceObjectKey: job.sourceObjectKey, sourceObjectVersionId: job.sourceObjectVersionId,
-    sourceSizeBytes: job.sourceSizeBytes, attemptId: job.attemptId };
+  return {
+    id: job.id,
+    assetId: job.assetId,
+    sourceId: job.sourceId,
+    sourceObjectKey: job.sourceObjectKey,
+    sourceObjectVersionId: job.sourceObjectVersionId,
+    sourceSizeBytes: job.sourceSizeBytes,
+    attemptId: job.attemptId,
+  };
 }
 
 function samePreviewExecution(job, execution, workflowArn) {
-  if (execution?.executionArn !== executionArn(workflowArn, job) || execution.stateMachineArn !== workflowArn) return false;
-  try { return isDeepStrictEqual(JSON.parse(execution.input), workflowInput(job)); } catch { return false; }
+  if (execution?.executionArn !== executionArn(workflowArn, job) || execution.stateMachineArn !== workflowArn)
+    return false;
+  try {
+    return isDeepStrictEqual(JSON.parse(execution.input), workflowInput(job));
+  } catch {
+    return false;
+  }
 }
 
 function createVideoPreviewProcessor(config, deps = {}) {
-  const client = deps.client ?? new SFNClient({ region: config.region,
-    credentials: createAwsRoleCredentialProvider({ roleArn: config.controlRoleArn,
-      audience: config.audience, region: config.region }),
-  });
+  const client =
+    deps.client ??
+    new SFNClient({
+      region: config.region,
+      credentials: createAwsRoleCredentialProvider({
+        roleArn: config.controlRoleArn,
+        audience: config.audience,
+        region: config.region,
+      }),
+    });
 
   const originalStorage = deps.originalStorage ?? createOriginalStorage(config, { client: deps.s3 });
 
   return async function process(job, save) {
     const arn = executionArn(config.workflowArn, job);
     if (job.phase === "pending") {
-      const head = await originalStorage.head(config.source, { objectKey: job.sourceObjectKey,
-        objectVersionId: job.sourceObjectVersionId, sizeBytes: job.sourceSizeBytes });
+      const head = await originalStorage.head(config.source, {
+        objectKey: job.sourceObjectKey,
+        objectVersionId: job.sourceObjectVersionId,
+        sizeBytes: job.sourceSizeBytes,
+      });
       assertOriginalReadable(head);
       try {
-        await client.send(new StartExecutionCommand({ stateMachineArn: config.workflowArn,
-          name: executionName(job), input: JSON.stringify(workflowInput(job)),
-        }));
+        await client.send(
+          new StartExecutionCommand({
+            stateMachineArn: config.workflowArn,
+            name: executionName(job),
+            input: JSON.stringify(workflowInput(job)),
+          }),
+        );
       } catch (error) {
         // Standard execution names are retained for 90 days. A completed execution can
         // be found after a lost response, without submitting a second paid conversion.
@@ -63,8 +87,13 @@ function createVideoPreviewProcessor(config, deps = {}) {
     const output = JSON.parse(result.output ?? "null");
     if (output?.id !== job.id || output.attemptId !== job.attemptId) throw new Error("workflow_output_invalid");
     const rendition = renditionState(job, "ready", { web: output.web, poster: output.poster });
-    const asset = { id: job.assetId, sourceId: job.sourceId, objectKey: job.sourceObjectKey,
-      objectVersionId: job.sourceObjectVersionId, sizeBytes: job.sourceSizeBytes };
+    const asset = {
+      id: job.assetId,
+      sourceId: job.sourceId,
+      objectKey: job.sourceObjectKey,
+      objectVersionId: job.sourceObjectVersionId,
+      sizeBytes: job.sourceSizeBytes,
+    };
     if (!parseSourceMediaRendition(rendition, asset)) throw new Error("rendition_output_invalid");
     await save({ phase: "ready", active: false }, rendition);
   };

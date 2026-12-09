@@ -54,9 +54,7 @@ function favoriteValidation(work) {
 
 function parseFavoriteRef(value) {
   if (plainObject(value) && value.backend === "voiceover") {
-    throw new MediaFavoriteValidationError(
-      "Use the canonical R2 audio asset reference for voiceover favorites",
-    );
+    throw new MediaFavoriteValidationError("Use the canonical R2 audio asset reference for voiceover favorites");
   }
   return favoriteValidation(() => parseMediaAssetRef(value));
 }
@@ -74,17 +72,12 @@ function parseSetFavoriteRequest(value) {
 
 function uniqueRefs(values) {
   if (!Array.isArray(values) || values.length > MAX_FAVORITE_PROJECTION_REFS) {
-    return favoriteValidation(() =>
-      parseUniqueMediaAssetRefs(values, MAX_FAVORITE_PROJECTION_REFS));
+    return favoriteValidation(() => parseUniqueMediaAssetRefs(values, MAX_FAVORITE_PROJECTION_REFS));
   }
-  if (values.some((value) =>
-    plainObject(value) && value.backend === "voiceover")) {
-    throw new MediaFavoriteValidationError(
-      "Use the canonical R2 audio asset reference for voiceover favorites",
-    );
+  if (values.some((value) => plainObject(value) && value.backend === "voiceover")) {
+    throw new MediaFavoriteValidationError("Use the canonical R2 audio asset reference for voiceover favorites");
   }
-  return favoriteValidation(() =>
-    parseUniqueMediaAssetRefs(values, MAX_FAVORITE_PROJECTION_REFS));
+  return favoriteValidation(() => parseUniqueMediaAssetRefs(values, MAX_FAVORITE_PROJECTION_REFS));
 }
 
 function parseSetFavoritesRequest(value) {
@@ -135,36 +128,32 @@ function decodeFavoriteCursor(value, uid) {
 
 function encodeFavoriteCursor(uid, document) {
   const createdAt = document.data()?.createdAt;
-  if (
-    !Number.isSafeInteger(createdAt?.seconds) ||
-    !Number.isSafeInteger(createdAt?.nanoseconds)
-  ) {
+  if (!Number.isSafeInteger(createdAt?.seconds) || !Number.isSafeInteger(createdAt?.nanoseconds)) {
     throw new Error(`Favorite ${document.id} has no valid createdAt`);
   }
-  return Buffer.from(JSON.stringify({
-    v: 1,
-    uid,
-    seconds: createdAt.seconds,
-    nanoseconds: createdAt.nanoseconds,
-    id: document.id,
-  }), "utf8").toString("base64url");
+  return Buffer.from(
+    JSON.stringify({
+      v: 1,
+      uid,
+      seconds: createdAt.seconds,
+      nanoseconds: createdAt.nanoseconds,
+      id: document.id,
+    }),
+    "utf8",
+  ).toString("base64url");
 }
 
 function parseListFavoritesRequest(value, uid) {
   rejectUnknownFields(value, new Set(["cursor", "limit", "refs"]), "Request");
   if (value.refs !== undefined) {
     if (value.cursor !== undefined || value.limit !== undefined) {
-      throw new MediaFavoriteValidationError(
-        "Favorite projection cannot include page fields",
-      );
+      throw new MediaFavoriteValidationError("Favorite projection cannot include page fields");
     }
     return { mode: "projection", refs: uniqueRefs(value.refs) };
   }
   const limit = value.limit === undefined ? MAX_FAVORITE_PAGE_SIZE : value.limit;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_FAVORITE_PAGE_SIZE) {
-    throw new MediaFavoriteValidationError(
-      `Limit must be a whole number from 1 through ${MAX_FAVORITE_PAGE_SIZE}`,
-    );
+    throw new MediaFavoriteValidationError(`Limit must be a whole number from 1 through ${MAX_FAVORITE_PAGE_SIZE}`);
   }
   return {
     mode: "page",
@@ -179,16 +168,11 @@ function storedFavoriteRef(value) {
 
 function favoriteCreatedAt(value) {
   const date = value?.toDate?.();
-  return date instanceof Date && Number.isFinite(date.getTime())
-    ? date.toISOString()
-    : null;
+  return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
 function favoritesCollection(firestore, uid) {
-  return firestore
-    .collection(FAVORITES_COLLECTION)
-    .doc(uid)
-    .collection(FAVORITES_ITEMS_COLLECTION);
+  return firestore.collection(FAVORITES_COLLECTION).doc(uid).collection(FAVORITES_ITEMS_COLLECTION);
 }
 
 async function readSnapshots(firestore, references) {
@@ -206,13 +190,10 @@ async function readFavoriteProjection(firestore, uid, refs) {
     refs.map((ref) => collection.doc(favoriteDocumentId(ref))),
   );
   return refs.map((ref, index) => {
-    const storedRef = snapshots[index]?.exists
-      ? storedFavoriteRef(snapshots[index].data())
-      : null;
+    const storedRef = snapshots[index]?.exists ? storedFavoriteRef(snapshots[index].data()) : null;
     return {
       ref,
-      favorite: storedRef !== null &&
-        canonicalFavoriteRef(storedRef) === canonicalFavoriteRef(ref),
+      favorite: storedRef !== null && canonicalFavoriteRef(storedRef) === canonicalFavoriteRef(ref),
     };
   });
 }

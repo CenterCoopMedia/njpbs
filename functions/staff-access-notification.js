@@ -25,14 +25,8 @@ async function deliverCreatedStaffAccessNotification(id, deps = {}) {
   return deliverStaffAccessNotification(id, {
     ...deps,
     telegramClient: deps.telegramClient ?? createTelegramClient(deps),
-    chatId: deps.chatId ?? configuredValue(
-      TELEGRAM_CHAT_ID,
-      "CMS_BUG_REPORT_TELEGRAM_CHAT_ID",
-    ),
-    adminOrigin: deps.adminOrigin ?? configuredValue(
-      BUG_REPORT_ADMIN_ORIGIN,
-      "CMS_BUG_REPORT_ADMIN_ORIGIN",
-    ),
+    chatId: deps.chatId ?? configuredValue(TELEGRAM_CHAT_ID, "CMS_BUG_REPORT_TELEGRAM_CHAT_ID"),
+    adminOrigin: deps.adminOrigin ?? configuredValue(BUG_REPORT_ADMIN_ORIGIN, "CMS_BUG_REPORT_ADMIN_ORIGIN"),
   });
 }
 
@@ -49,9 +43,7 @@ const onStaffAccessNotificationCreated = onDocumentCreated(
       logger.info("Staff access notification event skipped in the emulator");
       return;
     }
-    const result = await deliverCreatedStaffAccessNotification(
-      event.params.notificationId,
-    );
+    const result = await deliverCreatedStaffAccessNotification(event.params.notificationId);
     const details = { state: result.state };
     if (["terminal_failed", "unknown"].includes(result.state)) {
       logger.warn("Staff access notification needs operator review", details);

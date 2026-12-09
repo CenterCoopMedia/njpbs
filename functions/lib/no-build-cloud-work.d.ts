@@ -1,7 +1,16 @@
 export const PUBLICATION_BACKGROUND_FAMILIES: readonly string[];
 export function retryDue(value: unknown, now: number): boolean;
-export function cloudBillingPaused(input: { read(path: string): Promise<Record<string, any> | null>; runtime?: { owner: string; release: string } }): Promise<boolean>;
-export function previewContextDue(queue: Record<string, any>, pointer: Record<string, any>, now?: number, claimMasked?: boolean, preparation?: Record<string, any> | null): boolean;
+export function cloudBillingPaused(input: {
+  read(path: string): Promise<Record<string, any> | null>;
+  runtime?: { owner: string; release: string };
+}): Promise<boolean>;
+export function previewContextDue(
+  queue: Record<string, any>,
+  pointer: Record<string, any>,
+  now?: number,
+  claimMasked?: boolean,
+  preparation?: Record<string, any> | null,
+): boolean;
 export function publicContextProgressAt(input: {
   aggregate: Record<string, any> | null | undefined;
   queue: Record<string, any> | null | undefined;
@@ -25,4 +34,7 @@ export function readNoBuildCloudWork(input: {
   runtime: { owner: "cloudflare"; release: string };
   now?: number;
 }): Promise<{ maintenance: boolean; reconcile: boolean; previewContext?: boolean }>;
-export function readCloudPostOwner(read: (path: string) => Promise<Record<string, unknown> | null>, postId: unknown): Promise<Record<string, unknown> | null>;
+export function readCloudPostOwner(
+  read: (path: string) => Promise<Record<string, unknown> | null>,
+  postId: unknown,
+): Promise<Record<string, unknown> | null>;

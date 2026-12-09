@@ -7,8 +7,7 @@ const REPORT_FIELDS =
   "id,campaign_title,list_id,emails_sent,send_time,unsubscribed,bounces.hard_bounces,bounces.soft_bounces,opens.unique_opens,clicks.unique_subscriber_clicks";
 
 function count(value) {
-  if (!Number.isSafeInteger(value) || value < 0)
-    throw new Error("Invalid Mailchimp count");
+  if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid Mailchimp count");
   return value;
 }
 function boundedText(value) {
@@ -17,8 +16,7 @@ function boundedText(value) {
 }
 function mailchimpClient(config, fetchFn) {
   const match = /^([a-f0-9]{32})-(us[0-9]{1,3})$/.exec(config.apiKey);
-  if (!match || !/^[a-f0-9]{10}$/.test(config.audienceId))
-    throw new Error("Invalid Mailchimp configuration");
+  if (!match || !/^[a-f0-9]{10}$/.test(config.audienceId)) throw new Error("Invalid Mailchimp configuration");
   const origin = `https://${match[2]}.api.mailchimp.com/3.0`;
   const authorization = `Basic ${Buffer.from(`analytics:${config.apiKey}`).toString("base64")}`;
   return (path, params = {}) =>
@@ -39,8 +37,7 @@ function campaignReport(report, campaign, audienceId, start, end) {
   )
     throw new Error("Mailchimp campaign scope mismatch");
   const sent = count(report.emails_sent);
-  const bounces =
-    count(report.bounces?.hard_bounces) + count(report.bounces?.soft_bounces);
+  const bounces = count(report.bounces?.hard_bounces) + count(report.bounces?.soft_bounces);
   if (bounces > sent) throw new Error("Invalid Mailchimp deliveries");
   const delivered = sent - bounces;
   const uniqueClicks = count(report.clicks?.unique_subscriber_clicks);
@@ -67,8 +64,7 @@ async function fetchMailchimp(days, now, config, fetchFn = fetch) {
   const listPath = `/lists/${config.audienceId}`;
   const [audience, listing, history] = await Promise.all([
     get(listPath, {
-      fields:
-        "id,name,stats.member_count,stats.unsubscribe_count,stats.cleaned_count",
+      fields: "id,name,stats.member_count,stats.unsubscribe_count,stats.cleaned_count",
     }),
     get("/campaigns", {
       list_id: config.audienceId,
@@ -79,16 +75,14 @@ async function fetchMailchimp(days, now, config, fetchFn = fetch) {
       sort_dir: "DESC",
       count: CAMPAIGN_LIMIT,
       offset: 0,
-      fields:
-        "campaigns.id,campaigns.recipients.list_id,campaigns.send_time,total_items",
+      fields: "campaigns.id,campaigns.recipients.list_id,campaigns.send_time,total_items",
     }),
     get(`${listPath}/growth-history`, {
       count: 12,
       offset: 0,
       sort_field: "month",
       sort_dir: "DESC",
-      fields:
-        "history.list_id,history.month,history.subscribed,history.unsubscribed,total_items",
+      fields: "history.list_id,history.month,history.subscribed,history.unsubscribed,total_items",
     }),
   ]);
   if (
@@ -147,14 +141,7 @@ async function fetchMailchimp(days, now, config, fetchFn = fetch) {
     bounces: 0,
   };
   for (const campaign of campaigns)
-    for (const key of [
-      "sent",
-      "delivered",
-      "uniqueClicks",
-      "uniqueOpens",
-      "unsubscribes",
-      "bounces",
-    ])
+    for (const key of ["sent", "delivered", "uniqueClicks", "uniqueOpens", "unsubscribes", "bounces"])
       totals[key] += campaign[key];
   if (totals.delivered) {
     totals.clickRate = totals.uniqueClicks / totals.delivered;
@@ -163,11 +150,7 @@ async function fetchMailchimp(days, now, config, fetchFn = fetch) {
   const currentMonth = new Date(now).toISOString().slice(0, 7);
   const growth = history.history
     .map((row) => {
-      if (
-        row.list_id !== config.audienceId ||
-        !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) ||
-        row.month > currentMonth
-      )
+      if (row.list_id !== config.audienceId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) || row.month > currentMonth)
         throw new Error("Invalid Mailchimp growth history");
       return {
         month: row.month,

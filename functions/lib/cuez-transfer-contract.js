@@ -17,14 +17,26 @@ const SELECTION_FIELDS = {
   post: ["kind", "recordId", "expectedVersion", "expectedUpdateTime"],
 };
 const SAFE_ERROR_CODES = Object.freeze([
-  "invalid_request", "invalid_transition", "not_authorized", "not_configured", "selection_changed",
-  "output_unavailable", "description_too_long", "transient_failure", "remote_conflict", "outcome_unknown",
+  "invalid_request",
+  "invalid_transition",
+  "not_authorized",
+  "not_configured",
+  "selection_changed",
+  "output_unavailable",
+  "description_too_long",
+  "transient_failure",
+  "remote_conflict",
+  "outcome_unknown",
 ]);
 
 const TRANSITIONS = {
   queued: { start: "transferring", confirmed_failure: "failed", confirmed_conflict: "conflict" },
-  transferring: { confirmed_complete: "complete", confirmed_failure: "failed",
-    confirmed_conflict: "conflict", outcome_unknown: "reconciliation" },
+  transferring: {
+    confirmed_complete: "complete",
+    confirmed_failure: "failed",
+    confirmed_conflict: "conflict",
+    outcome_unknown: "reconciliation",
+  },
   complete: {},
   conflict: {},
   failed: { retry: "queued" },
@@ -42,9 +54,13 @@ function invalidRequest() {
 }
 
 function onlyFields(value, fields) {
-  if (!value || typeof value !== "object" || Array.isArray(value) ||
-      ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
-      Object.keys(value).some(key => !fields.includes(key))) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    ![Object.prototype, null].includes(Object.getPrototypeOf(value)) ||
+    Object.keys(value).some((key) => !fields.includes(key))
+  ) {
     throw invalidRequest();
   }
 }
@@ -55,8 +71,14 @@ function id(value, pattern = ID_PATTERN) {
 }
 
 function opaque(value) {
-  if (typeof value !== "string" || value.length < 1 || value.length > MAX_OPAQUE_STRING_LENGTH ||
-      !value.isWellFormed() || value.trim() !== value || /\p{Cc}/u.test(value)) {
+  if (
+    typeof value !== "string" ||
+    value.length < 1 ||
+    value.length > MAX_OPAQUE_STRING_LENGTH ||
+    !value.isWellFormed() ||
+    value.trim() !== value ||
+    /\p{Cc}/u.test(value)
+  ) {
     throw invalidRequest();
   }
   return value;
@@ -109,12 +131,19 @@ function parseExportRequest(value) {
   const target = value.target;
   if (!target || !["story-asset", "new-story", "dossier"].includes(target.kind)) throw invalidRequest();
   onlyFields(target, target.kind === "new-story" ? ["kind"] : ["kind", "storyId"]);
-  const supported = { video: ["story-asset", "new-story"], clip: ["story-asset", "new-story"], image: ["story-asset", "new-story"],
-    transcript: ["dossier", "new-story"], post: ["new-story"] };
+  const supported = {
+    video: ["story-asset", "new-story"],
+    clip: ["story-asset", "new-story"],
+    image: ["story-asset", "new-story"],
+    transcript: ["dossier", "new-story"],
+    post: ["new-story"],
+  };
   if (!supported[selection.kind].includes(target.kind)) throw invalidRequest();
   return {
-    workspaceId: opaque(value.workspaceId), selection,
-    target: target.kind === "new-story" ? { kind: target.kind } : { kind: target.kind, storyId: opaque(target.storyId) },
+    workspaceId: opaque(value.workspaceId),
+    selection,
+    target:
+      target.kind === "new-story" ? { kind: target.kind } : { kind: target.kind, storyId: opaque(target.storyId) },
     mappingVersion: integer(value.mappingVersion),
   };
 }
@@ -122,8 +151,12 @@ function parseExportRequest(value) {
 function parseImportRequest(value) {
   onlyFields(value, IMPORT_FIELDS);
   if (value.importKind !== "story-with-brief-and-dossiers") throw invalidRequest();
-  return { workspaceId: opaque(value.workspaceId), importKind: value.importKind,
-    storyId: opaque(value.storyId), mappingVersion: integer(value.mappingVersion) };
+  return {
+    workspaceId: opaque(value.workspaceId),
+    importKind: value.importKind,
+    storyId: opaque(value.storyId),
+    mappingVersion: integer(value.mappingVersion),
+  };
 }
 
 // Fixed-order tuples implement the Boardwalk key encoding.
@@ -132,11 +165,23 @@ function buildDedupKey(direction, selectionSnapshot) {
     const { workspaceId, selection: s, target, mappingVersion } = parseExportRequest(selectionSnapshot);
     const output = s.expectedClipOutput;
     return JSON.stringify([
-      "boardwalk-transfer-v2", direction, workspaceId, target.kind, target.storyId ?? null,
-      s.kind, s.sourceId ?? null, s.assetId ?? s.recordId, s.expectedVersion ?? null, s.fileVersion ?? null,
-      s.expectedUpdateTime, s.clipId ?? null,
+      "boardwalk-transfer-v2",
+      direction,
+      workspaceId,
+      target.kind,
+      target.storyId ?? null,
+      s.kind,
+      s.sourceId ?? null,
+      s.assetId ?? s.recordId,
+      s.expectedVersion ?? null,
+      s.fileVersion ?? null,
+      s.expectedUpdateTime,
+      s.clipId ?? null,
       output ? [output.attemptId, output.objectKey, output.objectVersionId, output.sizeBytes] : null,
-      s.transcriptId ?? null, s.expectedEditRevision ?? null, s.expectedJobUpdateTime ?? null, mappingVersion,
+      s.transcriptId ?? null,
+      s.expectedEditRevision ?? null,
+      s.expectedJobUpdateTime ?? null,
+      mappingVersion,
     ]);
   }
   if (direction === "import") {
@@ -144,8 +189,13 @@ function buildDedupKey(direction, selectionSnapshot) {
     const { remoteChangeMarker, ...value } = selectionSnapshot;
     const request = parseImportRequest(value);
     return JSON.stringify([
-      "boardwalk-transfer-v2", direction, request.workspaceId, request.importKind, request.storyId,
-      opaque(remoteChangeMarker), request.mappingVersion,
+      "boardwalk-transfer-v2",
+      direction,
+      request.workspaceId,
+      request.importKind,
+      request.storyId,
+      opaque(remoteChangeMarker),
+      request.mappingVersion,
     ]);
   }
   throw invalidRequest();
@@ -179,7 +229,8 @@ function isTerminal(state) {
 
 function canRetry(state, errorCode, hasCompletedSteps = false) {
   requireState(state);
-  const partialRetry = hasCompletedSteps === true &&
+  const partialRetry =
+    hasCompletedSteps === true &&
     ["output_unavailable", "not_authorized", "not_configured", "invalid_request"].includes(errorCode);
   return state === "failed" && (errorCode === "transient_failure" || partialRetry);
 }
@@ -190,7 +241,16 @@ function transferError(code) {
 }
 
 module.exports = {
-  MAX_LOCAL_ID_LENGTH, MAX_OPAQUE_STRING_LENGTH, CONTENT_ID_LENGTH,
-  SAFE_ERROR_CODES, parseExportRequest, parseImportRequest, buildDedupKey, transferOperationId,
-  transition, isTerminal, canRetry, transferError,
+  MAX_LOCAL_ID_LENGTH,
+  MAX_OPAQUE_STRING_LENGTH,
+  CONTENT_ID_LENGTH,
+  SAFE_ERROR_CODES,
+  parseExportRequest,
+  parseImportRequest,
+  buildDedupKey,
+  transferOperationId,
+  transition,
+  isTerminal,
+  canRetry,
+  transferError,
 };

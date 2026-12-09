@@ -16,7 +16,10 @@ function enqueueVideoSearchShards(tx, firestore, assetIds, sourceId = "video-lib
   if (sourceId !== "video-library") return;
   for (const assetId of new Set(assetIds)) {
     tx.set(firestore.collection(SEARCH_SHARDS).doc(assetId), {
-      sourceId, generation: randomUUID(), pending: true, tombstone: true,
+      sourceId,
+      generation: randomUUID(),
+      pending: true,
+      tombstone: true,
       requestedAt: new Date().toISOString(),
     });
   }
@@ -28,4 +31,10 @@ function enqueueVideoSearchShard(tx, firestore, assetId, sourceId = "video-libra
   return enqueueVideoSearchShards(tx, firestore, [assetId], sourceId);
 }
 
-module.exports = { SEARCH_SHARDS, SEARCH_STATE, bumpVideoSearchEpoch, enqueueVideoSearchShard, enqueueVideoSearchShards };
+module.exports = {
+  SEARCH_SHARDS,
+  SEARCH_STATE,
+  bumpVideoSearchEpoch,
+  enqueueVideoSearchShard,
+  enqueueVideoSearchShards,
+};

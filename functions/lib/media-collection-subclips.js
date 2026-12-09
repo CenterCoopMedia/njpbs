@@ -16,7 +16,10 @@ function subclipSourceRef(subclip) {
 async function canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn }, operation = "browse") {
   try {
     await authorizeFn({
-      firestore, actor, source: registryFn().get(sourceId), operation,
+      firestore,
+      actor,
+      source: registryFn().get(sourceId),
+      operation,
       isApprovedActiveAccountFn: async () => true,
     });
     return true;
@@ -31,23 +34,30 @@ function assertCurrentSubclip(state) {
     throw new MediaCollectionValidationError("This subclip belongs to a previous video file.", 409, "subclip_replaced");
   }
   if (state !== "current") {
-    throw new MediaCollectionValidationError("This range is unavailable in the current viewing copy.", 409, "subclip_unavailable");
+    throw new MediaCollectionValidationError(
+      "This range is unavailable in the current viewing copy.",
+      409,
+      "subclip_unavailable",
+    );
   }
 }
 
 async function readOwnedCollectionSubclip({ transaction, firestore, actor, request, registryFn, authorizeFn }) {
   const source = registryFn().get(sourceId);
-  if (!source || !await canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn })) {
+  if (!source || !(await canAccessSubclipSource({ firestore, actor, registryFn, authorizeFn }))) {
     throw new MediaCollectionValidationError(unavailable, 404);
   }
   const assetId = request.subclipAssetId;
   const libraryRef = videoSubclipLibraryRef(firestore, actor.uid, sourceId, assetId);
-  const [library, snapshot] = await transaction.getAll(libraryRef, firestore.collection("mediaSourceAssets").doc(assetId));
+  const [library, snapshot] = await transaction.getAll(
+    libraryRef,
+    firestore.collection("mediaSourceAssets").doc(assetId),
+  );
   const asset = parseSourceMediaAsset(snapshot.id, snapshot.data());
   if (!asset || asset.sourceId !== sourceId || !objectKeyWithinSource(source, asset.objectKey)) {
     throw new MediaCollectionValidationError(unavailable, 404);
   }
-  const saved = library.data()?.subclips?.find(clip => clip.id === request.refs[0].id);
+  const saved = library.data()?.subclips?.find((clip) => clip.id === request.refs[0].id);
   if (!saved) throw new MediaCollectionValidationError("This saved subclip is no longer available.", 404);
   const subclip = storedCollectionSubclip({ ...saved, assetId });
   const duration = asset.rendition?.state === "ready" ? asset.rendition.web.durationSeconds : undefined;
@@ -56,9 +66,16 @@ async function readOwnedCollectionSubclip({ transaction, firestore, actor, reque
 }
 
 function storedCollectionSubclip(value) {
-  if (!value || typeof value.assetId !== "string" || !ID_PATTERN.test(value.assetId) ||
-    typeof value.name !== "string" || !value.name.trim() || value.name.length > 120 ||
-    typeof value.fileVersion !== "string" || !/^[a-f0-9]{32}$/.test(value.fileVersion)) {
+  if (
+    !value ||
+    typeof value.assetId !== "string" ||
+    !ID_PATTERN.test(value.assetId) ||
+    typeof value.name !== "string" ||
+    !value.name.trim() ||
+    value.name.length > 120 ||
+    typeof value.fileVersion !== "string" ||
+    !/^[a-f0-9]{32}$/.test(value.fileVersion)
+  ) {
     throw new Error("Media collection has an invalid saved subclip");
   }
   const { assetId, name, fileVersion, inMs, outMs } = value;

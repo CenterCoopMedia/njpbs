@@ -11,23 +11,41 @@ const PART_BYTES = 64 * 1024 * 1024;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 function identityDigest(value) {
-  const canonical = (item) => Array.isArray(item) ? item.map(canonical)
-    : item && typeof item === "object"
-      ? Object.fromEntries(Object.keys(item).sort().map(key => [key, canonical(item[key])])) : item;
+  const canonical = (item) =>
+    Array.isArray(item)
+      ? item.map(canonical)
+      : item && typeof item === "object"
+        ? Object.fromEntries(
+            Object.keys(item)
+              .sort()
+              .map((key) => [key, canonical(item[key])]),
+          )
+        : item;
   return sha256(JSON.stringify(canonical(value)));
 }
 
 function deliveryOutput(output) {
-  return { objectKey: output.objectKey, objectVersionId: output.objectVersionId,
-    sizeBytes: output.sizeBytes, mimeType: output.mimeType };
+  return {
+    objectKey: output.objectKey,
+    objectVersionId: output.objectVersionId,
+    sizeBytes: output.sizeBytes,
+    mimeType: output.mimeType,
+  };
 }
 
 function copyIdentity(source, asset) {
   const rendition = parseSourceMediaRendition(asset?.rendition, asset);
   if (source?.id !== "video-library" || asset?.sourceId !== source.id || rendition?.state !== "ready") return null;
-  const identity = { sourceId: source.id, assetId: asset.id, originalBucket: source.bucket,
-    originalKey: asset.objectKey, originalVersion: asset.objectVersionId, originalSize: asset.sizeBytes,
-    web: deliveryOutput(rendition.web), poster: deliveryOutput(rendition.poster) };
+  const identity = {
+    sourceId: source.id,
+    assetId: asset.id,
+    originalBucket: source.bucket,
+    originalKey: asset.objectKey,
+    originalVersion: asset.objectVersionId,
+    originalSize: asset.sizeBytes,
+    web: deliveryOutput(rendition.web),
+    poster: deliveryOutput(rendition.poster),
+  };
   return { id: identityDigest(identity), identity };
 }
 
@@ -38,11 +56,28 @@ function currentIdentity(source, snapshot) {
 
 function newCopy(binding, now = Date.now()) {
   const generation = randomUUID();
-  return { ...binding, generation, phase: "copying", active: true, revoked: false,
-    files: Object.fromEntries(["web", "poster"].map((kind) => [kind, {
-      key: `private-video/${binding.id}/${generation}/${kind === "web" ? "preview.mp4" : "poster.jpg"}`,
-      parts: [], verifiedParts: 0, phase: "pending",
-    }])), failures: 0, leaseUntil: 0, createdAt: now, updatedAt: now };
+  return {
+    ...binding,
+    generation,
+    phase: "copying",
+    active: true,
+    revoked: false,
+    files: Object.fromEntries(
+      ["web", "poster"].map((kind) => [
+        kind,
+        {
+          key: `private-video/${binding.id}/${generation}/${kind === "web" ? "preview.mp4" : "poster.jpg"}`,
+          parts: [],
+          verifiedParts: 0,
+          phase: "pending",
+        },
+      ]),
+    ),
+    failures: 0,
+    leaseUntil: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 function dueCopies(firestore, collection, copyEnabled, now) {
@@ -88,9 +123,17 @@ async function claimCopy({ firestore, ref, source, now = Date.now() }) {
   return firestore.runTransaction(async (tx) => {
     const job = (await tx.get(ref)).data();
     if (!job?.active || job.leaseUntil > now) return null;
-    const current = currentIdentity(source, await tx.get(firestore.collection("mediaSourceAssets").doc(job.identity.assetId)));
+    const current = currentIdentity(
+      source,
+      await tx.get(firestore.collection("mediaSourceAssets").doc(job.identity.assetId)),
+    );
     const revoked = job.revoked || current?.id !== job.id;
-    tx.update(ref, { revoked, ...(revoked ? { phase: "revoking" } : {}), leaseOwner: owner, leaseUntil: now + LEASE_MS });
+    tx.update(ref, {
+      revoked,
+      ...(revoked ? { phase: "revoking" } : {}),
+      leaseOwner: owner,
+      leaseUntil: now + LEASE_MS,
+    });
     return { ...job, revoked, ...(revoked ? { phase: "revoking" } : {}), leaseOwner: owner };
   });
 }
@@ -99,7 +142,10 @@ async function saveCopy({ firestore, ref, source, job, changes, now = Date.now()
   return firestore.runTransaction(async (tx) => {
     const stored = (await tx.get(ref)).data();
     if (!stored || stored.leaseOwner !== job.leaseOwner || stored.generation !== job.generation) return false;
-    const binding = currentIdentity(source, await tx.get(firestore.collection("mediaSourceAssets").doc(job.identity.assetId)));
+    const binding = currentIdentity(
+      source,
+      await tx.get(firestore.collection("mediaSourceAssets").doc(job.identity.assetId)),
+    );
     if (stored.revoked || binding?.id !== job.id) {
       tx.update(ref, { revoked: true, phase: "revoking", active: true, updatedAt: now });
       return false;
@@ -113,13 +159,39 @@ async function saveCopy({ firestore, ref, source, job, changes, now = Date.now()
 function verifiedFile(job, kind) {
   const file = job?.files?.[kind];
   const output = job?.identity?.[kind];
-  if (!job?.identity || identityDigest(job.identity) !== job.id || job?.revoked || job?.phase !== "ready" || file?.phase !== "ready" ||
-      !output || (kind === "audio" && file.fullSha256 !== output.sha256) || !file.etag || !file.checksum || file.verifiedParts !== file.parts.length ||
-      file.parts.length !== Math.ceil(output.sizeBytes / PART_BYTES) ||
-      file.key !== `private-${kind === "audio" ? "audio" : "video"}/${job.id}/${job.generation}/${kind === "audio" ? "input.m4a" : kind === "web" ? "preview.mp4" : "poster.jpg"}`) return null;
+  if (
+    !job?.identity ||
+    identityDigest(job.identity) !== job.id ||
+    job?.revoked ||
+    job?.phase !== "ready" ||
+    file?.phase !== "ready" ||
+    !output ||
+    (kind === "audio" && file.fullSha256 !== output.sha256) ||
+    !file.etag ||
+    !file.checksum ||
+    file.verifiedParts !== file.parts.length ||
+    file.parts.length !== Math.ceil(output.sizeBytes / PART_BYTES) ||
+    file.key !==
+      `private-${kind === "audio" ? "audio" : "video"}/${job.id}/${job.generation}/${kind === "audio" ? "input.m4a" : kind === "web" ? "preview.mp4" : "poster.jpg"}`
+  )
+    return null;
   const checksum = sha256(file.parts.map((part) => part.sha256).join(""));
   return checksum === file.checksum ? { ...output, ...file } : null;
 }
 
-module.exports = { COPIES, LEASE_MS, PART_BYTES, sha256, identityDigest, copyIdentity, currentIdentity, newCopy, dueCopies,
-  enqueueCopy, revokeCopies, claimCopy, saveCopy, verifiedFile };
+module.exports = {
+  COPIES,
+  LEASE_MS,
+  PART_BYTES,
+  sha256,
+  identityDigest,
+  copyIdentity,
+  currentIdentity,
+  newCopy,
+  dueCopies,
+  enqueueCopy,
+  revokeCopies,
+  claimCopy,
+  saveCopy,
+  verifiedFile,
+};

@@ -62,12 +62,7 @@ function normalizeOriginalName(value) {
   const name = requireString(value, "Original filename", { max: 255 });
   const invalid = [...name].some((character) => {
     const codePoint = character.codePointAt(0);
-    return (
-      character === "/" ||
-      character === "\\" ||
-      codePoint <= 31 ||
-      (codePoint >= 127 && codePoint <= 159)
-    );
+    return character === "/" || character === "\\" || codePoint <= 31 || (codePoint >= 127 && codePoint <= 159);
   });
   if (invalid) {
     throw new MediaValidationError("Original filename contains invalid characters");
@@ -82,14 +77,10 @@ function normalizeEditableOriginalName(value, mimeType) {
     throw new MediaValidationError("This file type does not support filename changes");
   }
   const separator = name.lastIndexOf(".");
-  const extension = separator > 0
-    ? name.slice(separator + 1).toLocaleLowerCase("en-US")
-    : "";
+  const extension = separator > 0 ? name.slice(separator + 1).toLocaleLowerCase("en-US") : "";
   if (!extensions.includes(extension)) {
     const allowed = extensions.map((candidate) => `.${candidate}`).join(" or ");
-    throw new MediaValidationError(
-      `Original filename must use ${allowed} for ${mimeType}`,
-    );
+    throw new MediaValidationError(`Original filename must use ${allowed} for ${mimeType}`);
   }
   return name;
 }
@@ -133,12 +124,9 @@ function normalizeTags(value) {
 }
 
 function normalizeMediaCategoryAssignments(value, primaryCategory) {
-  const primary = requireString(primaryCategory, "Primary category", { max: 60 })
-    .toLocaleLowerCase("en-US");
+  const primary = requireString(primaryCategory, "Primary category", { max: 60 }).toLocaleLowerCase("en-US");
   if (!CATEGORY_PATTERN.test(primary)) {
-    throw new MediaValidationError(
-      "Primary category must use lowercase letters, numbers, and single hyphens",
-    );
+    throw new MediaValidationError("Primary category must use lowercase letters, numbers, and single hyphens");
   }
   let candidates = value;
   if (candidates === undefined || candidates === null || candidates === "") {
@@ -154,19 +142,14 @@ function normalizeMediaCategoryAssignments(value, primaryCategory) {
     throw new MediaValidationError("Categories must be an array");
   }
   if (candidates.length < 1 || candidates.length > MAX_MEDIA_CATEGORY_ASSIGNMENTS) {
-    throw new MediaValidationError(
-      `Choose between 1 and ${MAX_MEDIA_CATEGORY_ASSIGNMENTS} categories`,
-    );
+    throw new MediaValidationError(`Choose between 1 and ${MAX_MEDIA_CATEGORY_ASSIGNMENTS} categories`);
   }
   const normalized = [];
   const seen = new Set();
   for (const value of candidates) {
-    const category = requireString(value, "Each category", { max: 60 })
-      .toLocaleLowerCase("en-US");
+    const category = requireString(value, "Each category", { max: 60 }).toLocaleLowerCase("en-US");
     if (!CATEGORY_PATTERN.test(category)) {
-      throw new MediaValidationError(
-        "Each category must use lowercase letters, numbers, and single hyphens",
-      );
+      throw new MediaValidationError("Each category must use lowercase letters, numbers, and single hyphens");
     }
     if (seen.has(category)) {
       throw new MediaValidationError("Categories cannot contain duplicates");
@@ -175,32 +158,31 @@ function normalizeMediaCategoryAssignments(value, primaryCategory) {
     normalized.push(category);
   }
   if (!seen.has(primary)) {
-    throw new MediaValidationError(
-      "The primary category must remain assigned",
-    );
+    throw new MediaValidationError("The primary category must remain assigned");
   }
   return [primary, ...normalized.filter((category) => category !== primary)];
 }
 
 function normalizeUploadMetadata(fields, originalName) {
-  const source = fields && typeof fields === "object" && !Array.isArray(fields)
-    ? fields
-    : {};
+  const source = fields && typeof fields === "object" && !Array.isArray(fields) ? fields : {};
   const safeOriginalName = normalizeOriginalName(originalName);
   const nameFallback = safeOriginalName.replace(/\.[^.]+$/, "");
-  const category = requireString(source.category ?? "general", "Category", { max: 60 })
-    .toLocaleLowerCase("en-US");
+  const category = requireString(source.category ?? "general", "Category", { max: 60 }).toLocaleLowerCase("en-US");
   if (!CATEGORY_PATTERN.test(category)) {
-    throw new MediaValidationError(
-      "Category must use lowercase letters, numbers, and single hyphens",
-    );
+    throw new MediaValidationError("Category must use lowercase letters, numbers, and single hyphens");
   }
-  if (source.metadataUpdateRequested !== undefined &&
-      ![true, false, "true", "false"].includes(source.metadataUpdateRequested)) {
+  if (
+    source.metadataUpdateRequested !== undefined &&
+    ![true, false, "true", "false"].includes(source.metadataUpdateRequested)
+  ) {
     throw new MediaValidationError("metadataUpdateRequested must be a boolean");
   }
   return {
-    ...(source.metadataUpdateRequested !== undefined ? { metadataUpdateRequested: source.metadataUpdateRequested === true || source.metadataUpdateRequested === "true" } : {}),
+    ...(source.metadataUpdateRequested !== undefined
+      ? {
+          metadataUpdateRequested: source.metadataUpdateRequested === true || source.metadataUpdateRequested === "true",
+        }
+      : {}),
     name: requireString(source.name ?? nameFallback, "Name", { max: 180 }),
     category,
     categories: normalizeMediaCategoryAssignments(source.categories, category),
@@ -257,7 +239,10 @@ function thumbnailObjectKey({ category, assetId, contentHash, width }) {
     throw new MediaValidationError("The media thumbnail width is invalid", 500);
   }
   const originalKey = finalObjectKey({
-    category, assetId, contentHash, mimeType: "image/webp",
+    category,
+    assetId,
+    contentHash,
+    mimeType: "image/webp",
   });
   return `${originalKey.slice(0, originalKey.lastIndexOf("/"))}/thumbs/${contentHash}-w${width}.webp`;
 }
@@ -283,7 +268,8 @@ function publicMediaUrl(origin, key) {
 
 function mediaProjection(record) {
   const credit = record.mimeType?.startsWith("image/")
-    ? optionalString(typeof record.credit === "string" ? record.credit.trim() : record.credit, "Credit", 300) : null;
+    ? optionalString(typeof record.credit === "string" ? record.credit.trim() : record.credit, "Credit", 300)
+    : null;
   return {
     url: record.url,
     altText: record.altText,

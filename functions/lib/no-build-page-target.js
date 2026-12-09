@@ -7,7 +7,9 @@ const { refuse } = require("./no-build-page-ownership");
  * exact deployment. An unknown project never defaults to production. */
 function pagePublicationTarget({ firestore, target, environment = process.env.CMS_DEPLOYMENT_ENVIRONMENT }) {
   if (!target) {
-    const name = ["development", "production"].find(name => publicationTarget(name).projectId === firestore?.projectId);
+    const name = ["development", "production"].find(
+      (name) => publicationTarget(name).projectId === firestore?.projectId,
+    );
     if (!name) refuse("The Page publication environment is unavailable.");
     target = publicationTarget(name);
   }

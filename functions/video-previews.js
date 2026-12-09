@@ -22,18 +22,32 @@ function previewProcessorConfig() {
   if (!source || !aws.renditionBucket || !CONTROL_ROLE.value() || !WORKFLOW.value()) {
     throw new Error("preview_configuration_incomplete");
   }
-  return { ...aws, bucket: aws.renditionBucket, accountId: source.expectedBucketOwner,
-    originalBucket: source.bucket, readRoleArn: source.roleArn, source,
-    controlRoleArn: CONTROL_ROLE.value(), workflowArn: WORKFLOW.value(),
+  return {
+    ...aws,
+    bucket: aws.renditionBucket,
+    accountId: source.expectedBucketOwner,
+    originalBucket: source.bucket,
+    readRoleArn: source.roleArn,
+    source,
+    controlRoleArn: CONTROL_ROLE.value(),
+    workflowArn: WORKFLOW.value(),
   };
 }
 
-async function processPreviewTick({ firestore = db, config = previewProcessorConfig(),
-  processor, now = Date.now } = {}) {
+async function processPreviewTick({
+  firestore = db,
+  config = previewProcessorConfig(),
+  processor,
+  now = Date.now,
+} = {}) {
   if (!config) return { enabled: false };
   // Admission holds have no deadline and are handled by the upload lifecycle.
-  const snapshots = await firestore.collection(PREVIEW_JOBS).where("active", "==", true)
-    .where("leaseUntil", "<=", now()).limit(5).get();
+  const snapshots = await firestore
+    .collection(PREVIEW_JOBS)
+    .where("active", "==", true)
+    .where("leaseUntil", "<=", now())
+    .limit(5)
+    .get();
   if (snapshots.empty) return { enabled: true, idle: true };
   const run = processor ?? createVideoPreviewProcessor(config);
   const jobs = [];
@@ -46,9 +60,16 @@ async function processPreviewTick({ firestore = db, config = previewProcessorCon
       return stored;
     };
     try {
-      if (job.sourceId !== "video-library" || !objectKeyWithinSource(config.source, job.sourceObjectKey) ||
-          !Number.isSafeInteger(job.sourceSizeBytes) || job.sourceSizeBytes <= 0) {
-        await save({ phase: "failed", active: false }, renditionState(job, "failed", { errorCode: "source_unavailable" }));
+      if (
+        job.sourceId !== "video-library" ||
+        !objectKeyWithinSource(config.source, job.sourceObjectKey) ||
+        !Number.isSafeInteger(job.sourceSizeBytes) ||
+        job.sourceSizeBytes <= 0
+      ) {
+        await save(
+          { phase: "failed", active: false },
+          renditionState(job, "failed", { errorCode: "source_unavailable" }),
+        );
       } else {
         await run(job, save);
         await save({ failures: 0 });
@@ -56,15 +77,24 @@ async function processPreviewTick({ firestore = db, config = previewProcessorCon
     } catch (error) {
       // Provider errors may include private URLs. Persist only a fixed diagnostic code.
       if (["original_archived", "original_restoring"].includes(error?.code)) {
-        await save({ phase: "failed", active: false }, renditionState(job, "failed", { errorCode: "original_archived" }));
+        await save(
+          { phase: "failed", active: false },
+          renditionState(job, "failed", { errorCode: "original_archived" }),
+        );
         continue;
       }
       const failures = (job.failures ?? 0) + 1;
       const terminal = failures >= 5;
-      await save({ failures, ...(terminal ? { phase: "needs_reconciliation", active: false } : {}) },
-        terminal ? renditionState(job, "failed", { errorCode: "processing_failed" }) : undefined);
-      logger.warn("Video preview step failed", { jobId: job.id, phase: job.phase,
-        failures, status: Number.isInteger(error?.$metadata?.httpStatusCode) ? error.$metadata.httpStatusCode : null });
+      await save(
+        { failures, ...(terminal ? { phase: "needs_reconciliation", active: false } : {}) },
+        terminal ? renditionState(job, "failed", { errorCode: "processing_failed" }) : undefined,
+      );
+      logger.warn("Video preview step failed", {
+        jobId: job.id,
+        phase: job.phase,
+        failures,
+        status: Number.isInteger(error?.$metadata?.httpStatusCode) ? error.$metadata.httpStatusCode : null,
+      });
     } finally {
       await save({ leaseUntil: 0 });
       jobs.push({ jobId: job.id, phase: job.phase });
@@ -73,18 +103,30 @@ async function processPreviewTick({ firestore = db, config = previewProcessorCon
   return jobs.length ? { enabled: true, jobs } : { enabled: true, idle: true };
 }
 
-const onVideoPreviewTick = onSchedule({
-  schedule: "every 1 minutes", region: "us-central1", timeoutSeconds: 240,
-  memory: "256MiB", maxInstances: 1, concurrency: 1, serviceAccount: FUNCTION_SERVICE_ACCOUNT,
-}, async () => {
-  const { createOriginalStorage, processOriginalRestores } = require("./lib/source-originals");
-  try {
-    await processOriginalRestores({ firestore: db, storage: createOriginalStorage(runtimeAwsConfig()),
-      registry: runtimeRegistry(), log: logger });
-  } catch (error) {
-    logger.warn("Original restore pass failed", safeStorageDiagnostic(error));
-  }
-  await processPreviewTick();
-});
+const onVideoPreviewTick = onSchedule(
+  {
+    schedule: "every 1 minutes",
+    region: "us-central1",
+    timeoutSeconds: 240,
+    memory: "256MiB",
+    maxInstances: 1,
+    concurrency: 1,
+    serviceAccount: FUNCTION_SERVICE_ACCOUNT,
+  },
+  async () => {
+    const { createOriginalStorage, processOriginalRestores } = require("./lib/source-originals");
+    try {
+      await processOriginalRestores({
+        firestore: db,
+        storage: createOriginalStorage(runtimeAwsConfig()),
+        registry: runtimeRegistry(),
+        log: logger,
+      });
+    } catch (error) {
+      logger.warn("Original restore pass failed", safeStorageDiagnostic(error));
+    }
+    await processPreviewTick();
+  },
+);
 
 module.exports = { onVideoPreviewTick, processPreviewTick, previewProcessorConfig };

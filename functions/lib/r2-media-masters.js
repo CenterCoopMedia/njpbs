@@ -13,11 +13,15 @@ class R2MediaMasterStorage {
     if (!bucket) throw new Error("CMS_MEDIA_MASTER_R2_BUCKET is not configured");
     this.bucket = bucket;
     this.clockMs = clockMs;
-    this.client = client ?? new S3Client(r2ClientConfig({
-      endpoint,
-      accessKeyId,
-      secretAccessKey,
-    }));
+    this.client =
+      client ??
+      new S3Client(
+        r2ClientConfig({
+          endpoint,
+          accessKeyId,
+          secretAccessKey,
+        }),
+      );
   }
 
   async delete(key, { deadlineMs = this.clockMs() + 30_000 } = {}) {
@@ -38,16 +42,18 @@ class R2MediaMasterStorage {
   /** Stores the master once. An existing object at the same key is the same bytes. */
   async putIfAbsent({ key, body, mimeType, contentHash }) {
     try {
-      await this.client.send(new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: body,
-        ContentLength: body.length,
-        ContentType: mimeType,
-        CacheControl: "private, no-store",
-        Metadata: { sha256: contentHash },
-        IfNoneMatch: "*",
-      }));
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          Body: body,
+          ContentLength: body.length,
+          ContentType: mimeType,
+          CacheControl: "private, no-store",
+          Metadata: { sha256: contentHash },
+          IfNoneMatch: "*",
+        }),
+      );
       return { created: true };
     } catch (error) {
       if (!isConditionalConflict(error)) throw error;

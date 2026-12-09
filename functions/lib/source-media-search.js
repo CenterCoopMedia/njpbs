@@ -44,7 +44,12 @@ function sourceAsset(sourcesById, id, data) {
 async function rankedSourceAssets(firestore, source, request, documentIdField, accept = () => true) {
   const terms = mediaSearchTerms(request.q);
   if (!terms.length) return [];
-  const { query } = sourceMediaQuery(firestore, source.id, { ...request, cursor: null, sort: "updated_desc" }, documentIdField);
+  const { query } = sourceMediaQuery(
+    firestore,
+    source.id,
+    { ...request, cursor: null, sort: "updated_desc" },
+    documentIdField,
+  );
   const { docs } = await query.get();
   const sources = new Map([[source.id, source]]);
   const ranked = [];
@@ -85,9 +90,8 @@ async function rankedVideoPage(firestore, { token, binding, limit, sources, rank
     });
   }
   const end = offset + limit;
-  const nextCursor = canContinue() && ids.length > end
-    ? await writeCursor(firestore, binding, { ids, offset: end }, ids.length)
-    : null;
+  const nextCursor =
+    canContinue() && ids.length > end ? await writeCursor(firestore, binding, { ids, offset: end }, ids.length) : null;
   return { assets, nextCursor };
 }
 

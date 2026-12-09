@@ -5,7 +5,9 @@ const { publicationTarget, assertPublicationDatabase } = require("./publication-
 
 function assertServingDatabase(firestore, environment) {
   const target = publicationTarget(environment);
-  const emulator = /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "") && /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "");
+  const emulator =
+    /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "") &&
+    /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "");
   if (!emulator) assertPublicationDatabase(firestore, target);
 }
 

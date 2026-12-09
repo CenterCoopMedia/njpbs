@@ -36,8 +36,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const HEADER_BYTES = 64 * 1024;
 const MAX_JSON_BYTES = 8 * 1024;
 const STATUS = Object.freeze({
-  closed: 403, invalid: 400, too_large: 413, type: 415,
-  rejected_file: 422, missing_upload: 404, expired: 410,
+  closed: 403,
+  invalid: 400,
+  too_large: 413,
+  type: 415,
+  rejected_file: 422,
+  missing_upload: 404,
+  expired: 410,
 });
 
 function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
@@ -46,8 +51,11 @@ function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
   return {
     async signPut(key, type, size, expiresIn = UPLOAD_URL_LIFETIME_SECONDS) {
       const command = new PutObjectCommand({
-        ...location(key), ContentType: type, ContentLength: size,
-        IfNoneMatch: "*", CacheControl: "no-store",
+        ...location(key),
+        ContentType: type,
+        ContentLength: size,
+        IfNoneMatch: "*",
+        CacheControl: "no-store",
       });
       return sign(client, command, {
         expiresIn,
@@ -57,7 +65,11 @@ function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
     async head(key) {
       try {
         const result = await client.send(new HeadObjectCommand(location(key)));
-        return { size: result.ContentLength, etag: result.ETag, quotaReleased: result.Metadata?.["ugc-quota-released"] === "true" };
+        return {
+          size: result.ContentLength,
+          etag: result.ETag,
+          quotaReleased: result.Metadata?.["ugc-quota-released"] === "true",
+        };
       } catch (error) {
         if (isMissingObject(error)) return null;
         throw error;
@@ -65,11 +77,16 @@ function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
     },
     async sealMissing(key) {
       try {
-        await client.send(new PutObjectCommand({
-          ...location(key), Body: Buffer.alloc(0), ContentLength: 0,
-          IfNoneMatch: "*", Metadata: { "ugc-quota-released": "true" },
-          CacheControl: "no-store",
-        }));
+        await client.send(
+          new PutObjectCommand({
+            ...location(key),
+            Body: Buffer.alloc(0),
+            ContentLength: 0,
+            IfNoneMatch: "*",
+            Metadata: { "ugc-quota-released": "true" },
+            CacheControl: "no-store",
+          }),
+        );
         return true;
       } catch (error) {
         if (error?.$metadata?.httpStatusCode === 412) return false;
@@ -79,19 +96,27 @@ function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
     async rejectUpload(key) {
       // Replace rejected bytes atomically. Delete followed by PUT would open a
       // replay window and could remove a concurrent reconciliation's fence.
-      await client.send(new PutObjectCommand({
-        ...location(key), Body: Buffer.alloc(0), ContentLength: 0,
-        Metadata: { "ugc-quota-released": "true" }, CacheControl: "no-store",
-      }));
+      await client.send(
+        new PutObjectCommand({
+          ...location(key),
+          Body: Buffer.alloc(0),
+          ContentLength: 0,
+          Metadata: { "ugc-quota-released": "true" },
+          CacheControl: "no-store",
+        }),
+      );
     },
     async signGet(key, expiresIn = 300) {
       return sign(client, new GetObjectCommand(location(key)), { expiresIn });
     },
     async read(key, etag, range) {
-      const result = await client.send(new GetObjectCommand({
-        ...location(key), ...(etag ? { IfMatch: etag } : {}),
-        ...(range ? { Range: range } : {}),
-      }));
+      const result = await client.send(
+        new GetObjectCommand({
+          ...location(key),
+          ...(etag ? { IfMatch: etag } : {}),
+          ...(range ? { Range: range } : {}),
+        }),
+      );
       return result.Body;
     },
     async delete(key) {
@@ -102,11 +127,13 @@ function createUgcStorage({ client, bucket, sign = getSignedUrl }) {
 
 function runtimeStorage() {
   return createUgcStorage({
-    client: new S3Client(r2ClientConfig({
-      endpoint: R2_ENDPOINT.value(),
-      accessKeyId: R2_ACCESS_KEY_ID.value(),
-      secretAccessKey: R2_SECRET_ACCESS_KEY.value(),
-    })),
+    client: new S3Client(
+      r2ClientConfig({
+        endpoint: R2_ENDPOINT.value(),
+        accessKeyId: R2_ACCESS_KEY_ID.value(),
+        secretAccessKey: R2_SECRET_ACCESS_KEY.value(),
+      }),
+    ),
     bucket: UGC_R2_BUCKET.value(),
   });
 }
@@ -168,8 +195,7 @@ function sniffVideo(bytes, declaredType) {
   if (declaredType === "video/quicktime") {
     return brands.includes("qt  ") ? declaredType : null;
   }
-  const mp4Brand = brands.some((brand) =>
-    /^(isom|iso[2-9]|mp4[1-9]|avc1|M4V |MSNV|dash)$/.test(brand));
+  const mp4Brand = brands.some((brand) => /^(isom|iso[2-9]|mp4[1-9]|avc1|M4V |MSNV|dash)$/.test(brand));
   return mp4Brand ? declaredType : null;
 }
 
@@ -192,7 +218,8 @@ async function inspectStoredFile(storage, record, head) {
       throw new UgcContractError("rejected_file");
     }
     return {
-      sniffedType: file.type, size: bytes.length,
+      sniffedType: file.type,
+      size: bytes.length,
       contentHash: createHash("sha256").update(bytes).digest("hex"),
     };
   }
@@ -216,9 +243,13 @@ async function inspectStoredFile(storage, record, head) {
 function parseJson(req, method) {
   if (req.method !== method) throw new UgcContractError("invalid");
   if (method === "GET") return null;
-  if (req.headers?.["content-type"]?.split(";", 1)[0]?.trim() !== "application/json" ||
-      (Buffer.isBuffer(req.rawBody) && req.rawBody.length > MAX_JSON_BYTES) ||
-      !req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+  if (
+    req.headers?.["content-type"]?.split(";", 1)[0]?.trim() !== "application/json" ||
+    (Buffer.isBuffer(req.rawBody) && req.rawBody.length > MAX_JSON_BYTES) ||
+    !req.body ||
+    typeof req.body !== "object" ||
+    Array.isArray(req.body)
+  ) {
     throw new UgcContractError("invalid");
   }
   return req.body;
@@ -226,12 +257,10 @@ function parseJson(req, method) {
 
 async function missingUploadError(ref) {
   const current = (await ref.get()).data();
-  return new UgcContractError(
-    current?.status === "rejected" ? "rejected_file" : "missing_upload");
+  return new UgcContractError(current?.status === "rejected" ? "rejected_file" : "missing_upload");
 }
 
-function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Date.now,
-  uuid = randomUUID } = {}) {
+function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Date.now, uuid = randomUUID } = {}) {
   async function getConfig(req, res) {
     parseJson(req, "GET");
     const snapshot = await firestore.collection("ugcConfig").doc("current").get();
@@ -247,25 +276,27 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
     const submissionRef = firestore.collection("ugcSubmissions").doc(request.requestId);
     const evidenceRef = quotaEvidenceRef(submissionRef);
     const configRef = firestore.collection("ugcConfig").doc("current");
-    const requestFingerprint = createHash("sha256")
-      .update(JSON.stringify(request)).digest("hex");
+    const requestFingerprint = createHash("sha256").update(JSON.stringify(request)).digest("hex");
     const currentTime = now();
     const record = await firestore.runTransaction(async (transaction) => {
       const [configSnapshot, submissionSnapshot, evidenceSnapshot] = await Promise.all([
-        transaction.get(configRef), transaction.get(submissionRef), transaction.get(evidenceRef),
+        transaction.get(configRef),
+        transaction.get(submissionRef),
+        transaction.get(evidenceRef),
       ]);
       const config = readConsentConfig(configSnapshot.data());
       if (!config.open) throw new UgcContractError("closed");
-      if (request.consentVersion !== config.consentVersion ||
-          request.consentTextHash !== config.consentTextHash) {
+      if (request.consentVersion !== config.consentVersion || request.consentTextHash !== config.consentTextHash) {
         throw new UgcContractError("invalid");
       }
       if (submissionSnapshot.exists) {
         const existing = submissionSnapshot.data();
-        if (existing.status !== "uploading" ||
-            existing.requestFingerprint !== requestFingerprint ||
-            existing.clientIpHash !== body.clientIpHash ||
-            existing.uploadExpiresAt?.toMillis() <= currentTime) {
+        if (
+          existing.status !== "uploading" ||
+          existing.requestFingerprint !== requestFingerprint ||
+          existing.clientIpHash !== body.clientIpHash ||
+          existing.uploadExpiresAt?.toMillis() <= currentTime
+        ) {
           throw new UgcContractError("invalid");
         }
         if (!evidenceSnapshot.exists) transaction.create(evidenceRef, quotaEvidence(existing));
@@ -274,22 +305,28 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
       if (evidenceSnapshot.exists) throw new UgcContractError("invalid");
       const submissionId = submissionRef.id;
       const quarantineKey = quarantineObjectKey(submissionId, uuid());
-      const uploadExpiresAt = Timestamp.fromMillis(
-        currentTime + UPLOAD_URL_LIFETIME_SECONDS * 1000);
+      const uploadExpiresAt = Timestamp.fromMillis(currentTime + UPLOAD_URL_LIFETIME_SECONDS * 1000);
       const value = {
-        submissionId, requestId: request.requestId, requestFingerprint,
-        status: "uploading", name: request.name, email: request.email,
-        message: request.message, file: request.file,
+        submissionId,
+        requestId: request.requestId,
+        requestFingerprint,
+        status: "uploading",
+        name: request.name,
+        email: request.email,
+        message: request.message,
+        file: request.file,
         consentVersion: config.consentVersion,
         consentTextHash: config.consentTextHash,
         consentTexts: config.texts,
         consentedAt: FieldValue.serverTimestamp(),
         scopes: { broadcast: true, web: true, social: true },
         ageAttestation: {
-          version: config.consentVersion, attested: true,
+          version: config.consentVersion,
+          attested: true,
           attestedAt: FieldValue.serverTimestamp(),
         },
-        clientIpHash: body.clientIpHash, quarantineKey,
+        clientIpHash: body.clientIpHash,
+        quarantineKey,
         uploadExpiresAt,
         // Import must clear this TTL so the rights record remains with imported media.
         expireAt: Timestamp.fromMillis(currentTime + RETENTION_DAYS * DAY_MS),
@@ -299,13 +336,17 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
       transaction.create(evidenceRef, quotaEvidence(value));
       return value;
     });
-    const remainingSeconds = Math.floor(
-      (record.uploadExpiresAt.toMillis() - now()) / 1000);
+    const remainingSeconds = Math.floor((record.uploadExpiresAt.toMillis() - now()) / 1000);
     if (remainingSeconds <= 1) throw new UgcContractError("invalid");
     const uploadUrl = await storage().signPut(
-      record.quarantineKey, record.file.type, record.file.size, remainingSeconds);
+      record.quarantineKey,
+      record.file.type,
+      record.file.size,
+      remainingSeconds,
+    );
     res.status(200).json({
-      submissionId: record.submissionId, uploadUrl,
+      submissionId: record.submissionId,
+      uploadUrl,
       uploadHeaders: { "Content-Type": record.file.type, "If-None-Match": "*" },
       expiresAt: record.uploadExpiresAt.toDate().toISOString(),
     });
@@ -313,10 +354,12 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
 
   async function complete(req, res) {
     const body = parseJson(req, "POST");
-    if (typeof body.submissionId !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.submissionId) ||
-        typeof body.requestId !== "string" ||
-        body.requestId.toLowerCase() !== body.submissionId.toLowerCase()) {
+    if (
+      typeof body.submissionId !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.submissionId) ||
+      typeof body.requestId !== "string" ||
+      body.requestId.toLowerCase() !== body.submissionId.toLowerCase()
+    ) {
       throw new UgcContractError("invalid");
     }
     const ref = firestore.collection("ugcSubmissions").doc(body.submissionId.toLowerCase());
@@ -331,8 +374,11 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
         if (!Number.isSafeInteger(evidence.uploadExpiresAtMs) || !evidence.quarantineKey) {
           throw new Error("Missing upload storage binding");
         }
-        record = { ...evidence, status: "uploading",
-          uploadExpiresAt: Timestamp.fromMillis(evidence.uploadExpiresAtMs) };
+        record = {
+          ...evidence,
+          status: "uploading",
+          uploadExpiresAt: Timestamp.fromMillis(evidence.uploadExpiresAtMs),
+        };
       }
       if (record.clientIpHash !== body.clientIpHash) throw new UgcContractError("invalid");
       const quotaBytes = await reconcileQuota(storage(), record, now());
@@ -369,9 +415,14 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
       const status = await firestore.runTransaction(async (transaction) => {
         const latest = await transaction.get(ref);
         if (latest.data()?.status === "uploading") {
-          transaction.update(ref, { status: "rejected", rejectionReason: "file_check",
-            rejectedAt: FieldValue.serverTimestamp(), name: FieldValue.delete(),
-            email: FieldValue.delete(), message: FieldValue.delete() });
+          transaction.update(ref, {
+            status: "rejected",
+            rejectionReason: "file_check",
+            rejectedAt: FieldValue.serverTimestamp(),
+            name: FieldValue.delete(),
+            email: FieldValue.delete(),
+            message: FieldValue.delete(),
+          });
           return "rejected";
         }
         return latest.data()?.status;
@@ -387,8 +438,7 @@ function createUgcHandlers({ firestore = db, storage = runtimeStorage, now = Dat
     const finalStatus = await firestore.runTransaction(async (transaction) => {
       const latest = await transaction.get(ref);
       if (latest.data()?.status === "uploading") {
-        transaction.update(ref, { ...inspected, status: "pending",
-          completedAt: FieldValue.serverTimestamp() });
+        transaction.update(ref, { ...inspected, status: "pending", completedAt: FieldValue.serverTimestamp() });
         return "pending";
       }
       return latest.data()?.status;
@@ -420,14 +470,21 @@ function route(handler) {
 }
 
 const handlers = createUgcHandlers();
-const ugcGetConfig = cmsOnRequest({ memory: "256MiB", concurrency: 10,
-  maxInstances: 5 }, route(handlers.getConfig));
-const ugcStartSubmission = cmsOnRequest({ memory: "256MiB", concurrency: 10,
-  maxInstances: 5, secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY] },
-route(handlers.start));
-const ugcCompleteSubmission = cmsOnRequest({ memory: "1GiB", concurrency: 1,
-  maxInstances: 5, timeoutSeconds: 540,
-  secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY] }, route(handlers.complete));
+const ugcGetConfig = cmsOnRequest({ memory: "256MiB", concurrency: 10, maxInstances: 5 }, route(handlers.getConfig));
+const ugcStartSubmission = cmsOnRequest(
+  { memory: "256MiB", concurrency: 10, maxInstances: 5, secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY] },
+  route(handlers.start),
+);
+const ugcCompleteSubmission = cmsOnRequest(
+  {
+    memory: "1GiB",
+    concurrency: 1,
+    maxInstances: 5,
+    timeoutSeconds: 540,
+    secrets: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY],
+  },
+  route(handlers.complete),
+);
 
 module.exports = {
   UGC_R2_BUCKET,

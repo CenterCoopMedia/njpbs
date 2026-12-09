@@ -29,27 +29,16 @@ function stateError(message) {
 }
 
 function assertFirestore(firestore) {
-  if (
-    !firestore ||
-    typeof firestore.collection !== "function" ||
-    typeof firestore.runTransaction !== "function"
-  ) {
+  if (!firestore || typeof firestore.collection !== "function" || typeof firestore.runTransaction !== "function") {
     stateError("firestore is required");
   }
 }
 
 function candidateInputFromStored(candidate) {
-  return Object.fromEntries(
-    Object.entries(candidate).filter(([field]) => field !== "recordedAt"),
-  );
+  return Object.fromEntries(Object.entries(candidate).filter(([field]) => field !== "recordedAt"));
 }
 
-function assertCandidateManifestCompletion({
-  batch,
-  candidate,
-  header,
-  verification,
-}) {
+function assertCandidateManifestCompletion({ batch, candidate, header, verification }) {
   if (
     !header ||
     !verification ||
@@ -76,43 +65,27 @@ async function recordPublicWorkerCandidate({ firestore, candidate, runtime, targ
   const executor = runtime ?? { owner: "node-compute", release: projectedInput.commitSha };
   assertRuntimeSource(executor, projectedInput.commitSha);
   const pointerRef = publicDeploymentRef(firestore);
-  const batchRef = publicBuildBatchRef(
-    firestore,
-    projectedInput.buildBatchId,
-  );
-  const candidateRef = publicWorkerCandidateRef(
-    firestore,
-    projectedInput.buildBatchId,
-  );
+  const batchRef = publicBuildBatchRef(firestore, projectedInput.buildBatchId);
+  const candidateRef = publicWorkerCandidateRef(firestore, projectedInput.buildBatchId);
   const manifestRef = batchRef.collection("manifests").doc("publicMedia");
-  const verificationRef = manifestRef
-    .collection("verifications")
-    .doc("complete");
+  const verificationRef = manifestRef.collection("verifications").doc("complete");
 
   const idempotent = await firestore.runTransaction(async (transaction) => {
-    const [
-      pointerSnapshot,
-      batchSnapshot,
-      candidateSnapshot,
-      manifestSnapshot,
-      verificationSnapshot,
-    ] = await Promise.all([
-      transaction.get(pointerRef),
-      transaction.get(batchRef),
-      transaction.get(candidateRef),
-      transaction.get(manifestRef),
-      transaction.get(verificationRef),
-    ]);
+    const [pointerSnapshot, batchSnapshot, candidateSnapshot, manifestSnapshot, verificationSnapshot] =
+      await Promise.all([
+        transaction.get(pointerRef),
+        transaction.get(batchRef),
+        transaction.get(candidateRef),
+        transaction.get(manifestRef),
+        transaction.get(verificationRef),
+      ]);
     if (!pointerSnapshot.exists || !batchSnapshot.exists) {
       stateError("The public deployment reservation does not exist");
     }
     assertPublicationOwner(batchSnapshot.data(), executor);
     const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
     if (batchSnapshot.data().status === "reserved") {
-      const reservation = assertPublicDeploymentReservedBatch(
-        batchSnapshot.data(),
-        projectedInput.buildBatchId,
-      );
+      const reservation = assertPublicDeploymentReservedBatch(batchSnapshot.data(), projectedInput.buildBatchId);
       if (
         candidateSnapshot.exists ||
         reservation.generation !== projectedInput.generation ||
@@ -122,30 +95,16 @@ async function recordPublicWorkerCandidate({ firestore, candidate, runtime, targ
       }
       stateError("The public media manifest is not ready");
     }
-    const batch = assertPublicDeploymentLeaseBatch(
-      batchSnapshot.data(),
-      projectedInput.buildBatchId,
-    );
+    const batch = assertPublicDeploymentLeaseBatch(batchSnapshot.data(), projectedInput.buildBatchId);
     assertCandidateManifestCompletion({
       batch,
       candidate: projectedInput,
       header: manifestSnapshot.exists ? manifestSnapshot.data() : null,
-      verification: verificationSnapshot.exists
-        ? verificationSnapshot.data()
-        : null,
+      verification: verificationSnapshot.exists ? verificationSnapshot.data() : null,
     });
     if (candidateSnapshot.exists) {
-      const stored = assertPublicWorkerCandidateMatchesBatch(
-        candidateSnapshot.data(),
-        batch,
-        { target },
-      );
-      if (
-        !isDeepStrictEqual(
-          candidateInputFromStored(stored),
-          projectedInput,
-        )
-      ) {
+      const stored = assertPublicWorkerCandidateMatchesBatch(candidateSnapshot.data(), batch, { target });
+      if (!isDeepStrictEqual(candidateInputFromStored(stored), projectedInput)) {
         stateError("The public Worker candidate conflicts with its build batch");
       }
       planPublicDeploymentLeaseAcquisition(pointer, batch);
@@ -154,11 +113,7 @@ async function recordPublicWorkerCandidate({ firestore, candidate, runtime, targ
     if (batch.status !== "ready") {
       stateError("The public media manifest is not ready");
     }
-    assertPublicWorkerCandidateMatchesBatch(
-      { ...projectedInput, recordedAt: batch.readyAt },
-      batch,
-      { target },
-    );
+    assertPublicWorkerCandidateMatchesBatch({ ...projectedInput, recordedAt: batch.readyAt }, batch, { target });
     if (
       batch.generation > pointer.lastReservedGeneration ||
       batch.generation <= pointer.activeGeneration ||
@@ -192,11 +147,7 @@ async function recordPublicWorkerCandidate({ firestore, candidate, runtime, targ
   }
   return {
     idempotent,
-    candidate: projectPublicWorkerCandidate(
-      stored.data(),
-      projectedInput.buildBatchId,
-      { target },
-    ),
+    candidate: projectPublicWorkerCandidate(stored.data(), projectedInput.buildBatchId, { target }),
   };
 }
 

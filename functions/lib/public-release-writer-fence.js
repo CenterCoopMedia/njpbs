@@ -13,6 +13,9 @@ function parseReleaseWriterFence(value) {
 // the serving pointer busy and cannot close editorial admission.
 async function assertNoReleaseWriterInTransaction({ firestore, transaction }) {
   const row = await transaction.get(firestore.doc(RELEASE_WRITER_FENCE_PATH));
-  if (row.exists) { parseReleaseWriterFence(row.data()); throw new PublicReleaseProtocolError(); }
+  if (row.exists) {
+    parseReleaseWriterFence(row.data());
+    throw new PublicReleaseProtocolError();
+  }
 }
 module.exports = { RELEASE_WRITER_FENCE_PATH, parseReleaseWriterFence, assertNoReleaseWriterInTransaction };
