@@ -325,8 +325,7 @@ export function renderCustomShelf(block: PromotionPlaylistBlock, options: Render
   const title = escapeHtml(block.data.title);
   const cards = block.data.cards
     .map((card) => {
-      // A feature card shows its art at content width, so it takes the larger sources.
-      const asset = options.resolveAsset?.(card.imageAssetId, presentation === "feature" ? "content" : "grid");
+      const asset = options.resolveAsset?.(card.imageAssetId, "grid");
       const image = asset
         ? renderResolvedImage(card.imageAssetId, card.altDecorative ? "" : card.alt, asset, {
             className: "custom-shelf__image",

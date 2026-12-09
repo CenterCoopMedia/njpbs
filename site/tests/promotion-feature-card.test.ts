@@ -34,10 +34,10 @@ describe("feature promotion card", () => {
     expect(parseBlocksCjs([feature]).ok).toBe(true);
   });
 
-  it("renders one large linked card with content-width art and no rail controls", () => {
+  it("renders one large linked card with its art and no rail controls", () => {
     const resolveAsset = vi.fn(() => ({ url: "/brand/story.jpg", width: 1280, height: 720 }));
     const html = renderCustomShelf(feature, { resolveAsset });
-    expect(resolveAsset).toHaveBeenCalledWith("ayalon-art", "content");
+    expect(resolveAsset).toHaveBeenCalledWith("ayalon-art", "grid");
     expect(html).toContain("custom-shelf--feature");
     expect(html).not.toContain("data-shelf-direction");
     expect(html).toContain('href="/programs/ayalon/"');
