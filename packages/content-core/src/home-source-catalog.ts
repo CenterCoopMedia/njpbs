@@ -139,7 +139,7 @@ export function homePostPool<T extends { id: string; href: string }>(
   cards: readonly T[],
   selectedIds: Iterable<string>,
   limit = 200,
-  stationReserve = HOME_SOURCE_LOCKS["home-posts"].cap,
+  stationReserve: number = HOME_SOURCE_LOCKS["home-posts"].cap,
 ): T[] {
   const required = new Set(selectedIds);
   const chosen = new Set(
