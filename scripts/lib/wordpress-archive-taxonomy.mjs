@@ -3,9 +3,10 @@
 // and the review file always agree.
 //
 // Public post filters compare categories and tags without case (posts-index-script.ts),
-// so an archive term whose key matches an NJ PBS term lists with it whatever its spelling.
-// Each mapped label keeps the archive's own spelling. Rows that share a key with an NJ PBS
-// term record that term in `njpbs`; whether such posts list together is a listing rule.
+// so an archive term that differs from an NJ PBS term only in case lists with it. The
+// key here also folds curly apostrophes, which the public filters do not. Each mapped
+// label keeps the archive's own spelling. Rows that share a key with an NJ PBS term
+// record that term in `njpbs`; whether such posts list together is a listing rule.
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
 // Bylines (author) are mapped by the post importer. Post formats are WordPress layout
