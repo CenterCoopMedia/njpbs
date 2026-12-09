@@ -48,8 +48,10 @@ html:not([data-theme]) .site-head .reader-theme {
   stroke-width: 2;
   stroke-linejoin: round;
 }
-/* A filled moon shows dark mode is on. */
-.reader-theme__toggle[aria-pressed="true"] .reader-theme__icon {
+/* A filled moon shows dark mode is on. The fill follows the theme the head
+   bootstrap set, so it is right from first paint, before the module loads and
+   updates aria-pressed. */
+html[data-theme="dark"] .reader-theme__icon {
   fill: currentColor;
 }
 .reader-theme__label {

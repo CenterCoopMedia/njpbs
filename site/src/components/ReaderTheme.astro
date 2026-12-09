@@ -6,14 +6,7 @@ import "../styles/reader-theme.css";
 {/* Theme and text size share one eligibility rule: no saved reader settings on children's pages. */}
 {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && (
   <li class="reader-theme">
-    <button
-      class="reader-theme__toggle"
-      type="button"
-      aria-pressed="true"
-      title="Dark mode"
-      disabled
-      data-reader-theme-toggle
-    >
+    <button class="reader-theme__toggle" type="button" title="Dark mode" disabled data-reader-theme-toggle>
       <svg class="reader-theme__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         <path d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a6.6 6.6 0 0 0 10.6 10.6Z" />
       </svg>

@@ -19,7 +19,7 @@ function systemLight(matches: boolean) {
 }
 
 function toggle() {
-  document.body.innerHTML = `<header><button type="button" aria-pressed="true" disabled data-reader-theme-toggle>Dark mode</button></header>`;
+  document.body.innerHTML = `<header><button type="button" disabled data-reader-theme-toggle>Dark mode</button></header>`;
   return document.querySelector<HTMLButtonElement>("[data-reader-theme-toggle]")!;
 }
 
@@ -61,6 +61,7 @@ describe("reader theme", () => {
     systemLight(false);
     const button = toggle();
     expect(button.disabled).toBe(true);
+    expect(button.hasAttribute("aria-pressed")).toBe(false);
     const cleanup = installReaderTheme(document, window);
     expect(button.disabled).toBe(false);
     expect(document.documentElement.dataset.theme).toBe("dark");
