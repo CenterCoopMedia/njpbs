@@ -44,6 +44,7 @@ const {
 const { fullBuildRetiredRefusal } = require("./build-free-refusal");
 const { instantBlockAllowed, unsupportedPostBlockReason, joinedRecordIds } = require("./joined-records");
 const { digest: canonicalDigest } = require("./no-build-page-ownership");
+const { spotlightRouteFor } = require("./no-build-post-state");
 
 const { publicationRuntime, runtimeFields } = require("./publication-runtime-owner");
 const { homePostPlacements } = require("./home-source-catalog");
@@ -558,9 +559,12 @@ async function prepareNoBuildPostPublication({
     snapshot.metadata?.contentLinkMode === "custom" ? new URL(snapshot.metadata.contentLinkUrl).href : null;
   if (contentRedirectUrl && require("./content-link").contentLinkError(snapshot.metadata))
     refuse("The custom content URL is invalid.");
+  // The publish confirmation reads the Post at the address the active renderer serves.
+  const spotlight = spotlightRouteFor(capability, snapshot.metadata);
   const operation = {
     schemaVersion: 1,
     ...(contentRedirectUrl || state?.contentRedirectUrl !== undefined ? { contentRedirectUrl } : {}),
+    ...(spotlight || state?.spotlight !== undefined ? { spotlight } : {}),
     operationId: queueRef.id,
     generation,
     rendererSha: state.rendererSha,
@@ -838,10 +842,11 @@ async function readNoBuildPostDecisionInTransaction({
   // Ordinary catalogs can omit a bad snapshot while preserving its route claims.
   const replies = await Promise.all(
     owners.map((owner) =>
+      // A catalog read returns before the address matters; any address of the slug serves.
       readOwnedPostDecision({
         ...context,
         owner,
-        path: single ? path : postRoutePath(owner.state.slug),
+        path: single ? path : postRoutePath(owner.state.slug, false),
         catalog: !single,
         canSkipUnverifiedSnapshot,
       }),
@@ -926,7 +931,8 @@ async function readOwnedPostDecision({
   // A withdrawn Post whose record was deleted answers 410 from its owner state alone (#686).
   const deletedWithdrawal = !state.visible && document === undefined;
   const liveBlogCompatibility = require("./live-blog-compatibility");
-  let liveBlogContract = candidate ? candidateNoBuildContract(candidate.noBuildPost) : capability;
+  const rendererContract = candidate ? candidateNoBuildContract(candidate.noBuildPost) : capability;
+  let liveBlogContract = rendererContract;
   if (liveBlogCompatibility.requiredLiveBlogContractVersion(document?.published?.metadata?.liveBlog) > 1)
     liveBlogContract = {
       ...liveBlogContract,
@@ -971,6 +977,8 @@ async function readOwnedPostDecision({
     contextDigest,
     ...(state.snapshotDigest ? { snapshotDigest: state.snapshotDigest } : {}),
     ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}),
+    // The Worker answers the other address of the slug with a 301 to this section.
+    ...(spotlightRouteFor(rendererContract, document?.published?.metadata) ? { spotlight: true } : {}),
     generation: Math.max(state.generation, candidate?.generation ?? 0),
   };
   if (!state.visible && (catalog || slug)) return { kind: "gone", receipt };
@@ -999,7 +1007,8 @@ async function readOwnedPostDecision({
   if (outputForPath(path) || isBackgroundAssetPath(path))
     return { kind: "background", receipt, backgroundBucket: admission.backgroundBucket };
   if (!state.visible) return { kind: "gone", receipt };
-  if (slug !== state.slug) return { kind: "alias", location: postRoutePath(state.slug), receipt };
+  if (slug !== state.slug)
+    return { kind: "alias", location: postRoutePath(state.slug, receipt.spotlight === true), receipt };
   return {
     kind: "post",
     receipt,
@@ -1153,6 +1162,7 @@ function writeNoBuildCandidateActivation(
       : {}),
     ...(contract.liveBlogVersion === 1 ? { liveBlogVersion: 1 } : {}),
     ...(contract.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {}),
+    ...(contract.spotlightRouteVersion === 1 ? { spotlightRouteVersion: 1 } : {}),
     ...(contract.schemaVersion === 1 ? { postId: contract.postId } : {}),
   };
   transaction.set(firestore.doc(CAPABILITY_PATH), capability);

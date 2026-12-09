@@ -1,5 +1,5 @@
 "use strict";
-const { postRoutePath } = require("./post-slug-contract");
+const { postPathForMetadata } = require("./post-slug-contract");
 const { createHash } = require("node:crypto");
 const { validDatasetId, DatasetError } = require("./datasets");
 const { digest, figureBlocks, validateFrozenDatasetFigures } = require("./dataset-dependencies");
@@ -84,7 +84,7 @@ async function prepareDatasetUsageWrites({
           typeof snapshot.metadata?.title === "string" ? snapshot.metadata.title.slice(0, 300) : "Published content",
         publicPath:
           collection === "cmsPosts"
-            ? postRoutePath(snapshot.metadata.slug)
+            ? postPathForMetadata(snapshot.metadata)
             : require("./public-page-contract").publicPagePath(documentId, snapshot.metadata),
         operationId,
         ownerSnapshotDigest,

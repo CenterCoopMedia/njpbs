@@ -2,7 +2,7 @@ import { parse } from "parse5";
 import { escapeHtml } from "../../../packages/content-core/src/content-model";
 import { contentLink, type ContentLinkMetadata } from "../../../packages/content-core/src/content-link.ts";
 import { homeExternalLinkNotice } from "../../../packages/content-core/src/home-rail-render";
-import { isPostRouteSlug, postRoutePath, postSlugForPath } from "../../../packages/content-core/src/post-slugs";
+import { isPostRouteSlug, postRoutePaths, postSlugForPath } from "../../../packages/content-core/src/post-slugs";
 
 export interface ContentLinkEntry extends ContentLinkMetadata {
   path: string;
@@ -22,8 +22,9 @@ export function renderContentLinks(
     if (entry.contentLinkMode !== "custom") continue;
     contentLink(entry, entry.path);
     const aliases = entry.previousSlugs ?? [];
-    const paths = postSlugForPath(entry.path)
-      ? aliases.filter(isPostRouteSlug).map(postRoutePath)
+    const slug = postSlugForPath(entry.path);
+    const paths = slug
+      ? [slug, ...aliases.filter(isPostRouteSlug)].flatMap(postRoutePaths)
       : aliases.map((slug) => `/${slug}/`);
     for (const path of [entry.path, ...paths]) links.set(path, entry);
   }

@@ -1,5 +1,5 @@
 "use strict";
-const { isPostRouteSlug, postRoutePath } = require("./post-slug-contract");
+const { isPostRouteSlug, postPathForMetadata } = require("./post-slug-contract");
 const {
   projectPublishedCmsSettings,
   SITE_NAVIGATION_SETTINGS_ID,
@@ -67,7 +67,7 @@ function contentLinkDirectoryEntry(path, document) {
   if (metadata?.contentLinkMode !== "custom" || require("./content-link").contentLinkError(metadata)) return [];
   const normalPath = path.startsWith("cmsPosts/")
     ? metadata.type === "post" && isPostRouteSlug(metadata.slug)
-      ? postRoutePath(metadata.slug)
+      ? postPathForMetadata(metadata)
       : null
     : require("./public-page-contract").publicPagePath(path.slice("cmsPages/".length), metadata);
   return normalPath

@@ -50,13 +50,34 @@ function isPostRouteSlug(value) {
   return isServerMintableSlugShape(value) || isSpanishPostSlug(value);
 }
 
-function postRoutePath(slug) {
+// The Spotlight section rule is explained in post-slugs.ts.
+const SPOTLIGHT_POST_ROUTE_BASE = "/njspotlight/";
+
+function isSpotlightPostRoute(metadata) {
+  return (
+    metadata?.spotlightNews === true && metadata.spotlightArchive !== true && isServerMintableSlugShape(metadata.slug)
+  );
+}
+
+function postRoutePath(slug, spotlight) {
   if (!isPostRouteSlug(slug)) throw new Error("Invalid Post route slug");
-  return isSpanishPostSlug(slug) ? `/es/posts/${slug.slice(3)}/` : `/posts/${slug}/`;
+  if (typeof spotlight !== "boolean") throw new Error("A Post route needs its section");
+  if (isSpanishPostSlug(slug)) return `/es/posts/${slug.slice(3)}/`;
+  return spotlight ? `${SPOTLIGHT_POST_ROUTE_BASE}${slug}/` : `/posts/${slug}/`;
+}
+
+function postPathForMetadata(metadata) {
+  return postRoutePath(metadata.slug, isSpotlightPostRoute(metadata));
+}
+
+function postRoutePaths(slug) {
+  return isSpanishPostSlug(slug)
+    ? [postRoutePath(slug, false)]
+    : [postRoutePath(slug, false), postRoutePath(slug, true)];
 }
 
 function postSlugForPath(path) {
-  const match = /^(\/es)?\/posts\/([^/]+)\/$/.exec(path);
+  const match = /^(?:(\/es)?\/posts|\/njspotlight)\/([^/]+)\/$/.exec(path);
   if (match && isServerMintableSlugShape(match[2])) return match[1] ? `es/${match[2]}` : match[2];
 }
 
@@ -90,7 +111,11 @@ module.exports = {
   isServerMintableSlugShape,
   isSpanishPostSlug,
   isPostRouteSlug,
+  SPOTLIGHT_POST_ROUTE_BASE,
+  isSpotlightPostRoute,
+  postPathForMetadata,
   postRoutePath,
+  postRoutePaths,
   postSlugForPath,
   mintablePostSlugRoot,
   postSlugCandidate,

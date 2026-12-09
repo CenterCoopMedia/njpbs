@@ -175,6 +175,7 @@ interface PublicWorkerCandidateInput {
     electionResultsVersion?: 1 | 2;
     liveBlogVersion?: 1;
     spanishPostVersion?: 1;
+    spotlightRouteVersion?: 1;
   } & ({ schemaVersion: 1; postId: string } | { schemaVersion: 2; families: ["posts"] });
   schemaVersion: 1;
   buildBatchId: string;

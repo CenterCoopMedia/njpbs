@@ -48,9 +48,10 @@ it("projects the renderer seal into the Post candidate and private pair capabili
   const spanishPost = seal.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {};
   expect(candidate.noBuildPost).toEqual({
     schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true,
-    dataFigureVersion: 1, electionResultsVersion: 2, liveBlogVersion: 1, ...spanishPost,
+    dataFigureVersion: 1, electionResultsVersion: 2, liveBlogVersion: 1, ...spanishPost, spotlightRouteVersion: 1,
   });
   expect(variables.SPANISH_POST_VERSION).toBe(seal.spanishPostVersion === 1 ? "1" : "0");
+  expect(variables.SPOTLIGHT_ROUTE_VERSION).toBe("1");
   expect(pageReaderVersion).toBe(seal.pageReaderVersion);
   expect(privatePairReaderCapabilities(sha).post).toEqual({
     dataFigureVersion: 1, electionResultsVersion: 2, liveBlogVersion: 1, ...spanishPost,

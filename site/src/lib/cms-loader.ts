@@ -59,7 +59,7 @@ import { assertProgramRouteUniqueness, projectCmsProgram, type CmsProgramBuildDa
 import { assertEventRouteUniqueness, projectCmsEvent, type CmsEventBuildData } from "./cms-events-loader.ts";
 import { assertAuthorRouteUniqueness, projectAuthorSnapshot, type CmsAuthorBuildData } from "./cms-authors-loader.ts";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles.ts";
-import { eventPublicPath, postPublicPath, programPublicPath } from "./public-content-routes.ts";
+import { eventPublicPath, isSpotlightPostRoute, postPublicPath, programPublicPath } from "./public-content-routes.ts";
 import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle.ts";
 import {
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
@@ -892,7 +892,7 @@ export function projectPublicArtifactContent(read: PublicArtifactContentRead): {
         documentId: post.postId,
         sourceVersion: post.sourceVersion,
         canonicalPath: post.path,
-        aliases: post.previousSlugs.map(postPublicPath),
+        aliases: post.previousSlugs.map((slug) => postPublicPath(slug, isSpotlightPostRoute(post))),
         publishedSnapshot: postDocuments.get(post.postId)?.published,
       })),
       events: projectedEvents.map((event) => ({

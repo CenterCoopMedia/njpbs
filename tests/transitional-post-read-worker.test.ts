@@ -65,6 +65,7 @@ function harness(cache = cacheBoundary()) {
   let authority: ((path: string, method: string, probe?: { buildBatchId: string; versionId: string }) => Promise<NoBuildPostReply>) | undefined;
   let render = async (content: PublishedPostContent) => `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
   let assetStatus = 200, onAsset: (() => void) | undefined;
+  let assetStatusAt: ((pathname: string) => number | undefined) | undefined;
   let codeInventory: unknown = { schemaVersion: 1, commitSha: rendererSha, generation: 1,
     buildBatchId: "cms-A1b2C3d4E5f6G7h8I9j0", routes: [{ path, source: "cms", recordContext: true, contentKey: "b".repeat(64), sourceVersion: 7 }] };
   const assetPaths: string[] = [];
@@ -84,7 +85,7 @@ function harness(cache = cacheBoundary()) {
         onAsset?.();
         assetPaths.push(new URL(request.url).pathname);
         if (codeReader && new URL(request.url).pathname === "/_content-status.json") return Response.json(codeInventory);
-        return new Response(request.method === "HEAD" ? null : "Full-build Assets", { status: assetStatus, headers: { "content-type": "text/html" } });
+        return new Response(request.method === "HEAD" ? null : "Full-build Assets", { status: assetStatusAt?.(new URL(request.url).pathname) ?? assetStatus, headers: { "content-type": "text/html" } });
       },
       render: content => render(content),
       readCodePost: codeReader,
@@ -94,6 +95,7 @@ function harness(cache = cacheBoundary()) {
   return {
     cache, calls, worker, assetPaths, get clock() { return clock; },
     assets(status: number, onRead?: () => void) { assetStatus = status; onAsset = onRead; },
+    assetsAt(value: typeof assetStatusAt) { assetStatusAt = value; },
     codeInventory(value: unknown) { codeInventory = value; },
     advance(ms: number) { clock += ms; },
     catalog(value: NoBuildPostReply) { catalogReply = structuredClone(value); },
@@ -196,6 +198,20 @@ it("reads current Post authority when the code context encounters a retained old
   expect(response!.headers.get("x-njpbs-source-version")).toBe("8");
   expect(h.assetPaths).toEqual(["/_content-status.json", "/_publication.json"]);
   await h.drain();
+});
+
+it.each([
+  ["an unlabeled", "/njspotlight/build-only/", { "/njspotlight/build-only/": 404 }, 301, "/posts/build-only/"],
+  ["an unlabeled", "/posts/build-only/", { "/njspotlight/build-only/": 404 }, 200, null],
+  ["a missing", "/njspotlight/build-only/", { "/njspotlight/build-only/": 404, "/posts/build-only/": 404 }, 404, null],
+] as const)("answers the other section of %s build-only Post at %s", async (_kind, pathname, statuses, status, location) => {
+  const h = harness();
+  h.catalog(catalog);
+  h.withdrawals(async () => null);
+  h.assetsAt(assetPath => (statuses as Record<string, number>)[assetPath]);
+  const response = await h.request(h.worker(), pathname);
+  expect([response!.status, response!.headers.get("location")]).toEqual([status, location]);
+  expect(response!.headers.get("cache-control")).toBe("no-store");
 });
 
 it.each(["known", "unknown"])("answers a stale-window Post during a CMS outage with %s withdrawal state", async state => {

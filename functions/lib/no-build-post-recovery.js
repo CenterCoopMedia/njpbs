@@ -1,7 +1,7 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { postRoutePath } = require("./post-slug-contract");
+const { postRoutePath, postRoutePaths } = require("./post-slug-contract");
 const { createHash, randomUUID } = require("node:crypto");
 const { contentLink } = require("./content-link");
 const { setTimeout: delay } = require("node:timers/promises");
@@ -15,6 +15,7 @@ const {
   readNoBuildPostCapability,
   effectiveNoBuildPostState,
 } = require("./no-build-post-ownership");
+const { spotlightRouteFor } = require("./no-build-post-state");
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
 const { publishedBlockResourceError } = require("./published-resource-check");
 const { postProofDue } = require("./no-build-post-proof-state");
@@ -166,8 +167,22 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, obs
 }
 
 async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
-  const read = () =>
-    readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  const path = postRoutePath(state.slug, state.spotlight === true);
+  const read = async () => {
+    const response = await readPublicPostAfterRefresh(
+      `${target.origin}${path}`,
+      fetchPublic,
+      signal,
+      headers,
+      observed,
+    );
+    // A renderer activated after acceptance can serve the Post from the other
+    // section of its slug. Follow that single 301 to the address it serves.
+    const location = response.status === 301 && response.headers.get("location");
+    if (!location || location === path || !postRoutePaths(state.slug).includes(location)) return response;
+    await response.body?.cancel();
+    return readPublicPostAfterRefresh(`${target.origin}${location}`, fetchPublic, signal, headers, observed);
+  };
   let response = await read();
   // The publisher writes the durable withdrawal marker while this check runs.
   while (!state.visible && response.status === 410 && !response.headers.has("x-njpbs-durable-withdrawal-operation")) {
@@ -315,7 +330,7 @@ async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) 
         const reply = await readNoBuildPostDecisionInTransaction({
           firestore,
           transaction,
-          path: postRoutePath(state.slug),
+          path: postRoutePath(state.slug, state.spotlight === true),
           rendererSha: serving?.rendererSha,
         });
         const document = (await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data();
@@ -911,6 +926,7 @@ async function verifyOwnedPostRoutes({
   state,
   staticProof,
   contentRedirectUrl,
+  spotlight = false,
   candidate,
   admission,
   fetchPublic,
@@ -920,10 +936,13 @@ async function verifyOwnedPostRoutes({
   stopped,
   rollout = CANDIDATE_ROLLOUT,
   currentState,
+  currentSpotlight,
 }) {
   const slugs = staticProof?.ownedSlugs ?? state.ownedSlugs;
   let owner = state,
     redirect = contentRedirectUrl;
+  // The candidate serves every owned slug of a Spotlight Post under its section.
+  let section = spotlight;
   const checks = (slug, response) => {
     // New-admission selection cannot discard an already accepted route.
     // Invalid metadata still refuses visible proof; retained withdrawals stay absent.
@@ -968,7 +987,9 @@ async function verifyOwnedPostRoutes({
               ],
             ]
           : []),
-        ...(expected === 308 ? [["location", postRoutePath(staticProof?.slug ?? owner.slug), header("location")]] : []),
+        ...(expected === 308
+          ? [["location", postRoutePath(staticProof?.slug ?? owner.slug, section), header("location")]]
+          : []),
         ...(expected === 302
           ? [
               ["location", redirect, header("location")],
@@ -985,7 +1006,7 @@ async function verifyOwnedPostRoutes({
     read.add(slug);
     await judgeCandidateAnswer(
       {
-        url: `${target.origin}${postRoutePath(slug)}?cms-code=${candidate.workerVersionId}`,
+        url: `${target.origin}${postRoutePath(slug, section)}?cms-code=${candidate.workerVersionId}`,
         fetchPublic,
         headers,
         candidate,
@@ -1005,14 +1026,21 @@ async function verifyOwnedPostRoutes({
           ) {
             owner = current;
             redirect = current.contentRedirectUrl;
+            const currentSection = Boolean(await currentSpotlight?.());
             read.clear();
+            if (currentSection !== section) {
+              // The answer came from the old section address; read this slug again at the new one.
+              section = currentSection;
+              await response.body?.cancel();
+              return;
+            }
             read.add(slug);
             judged = checks(slug, response);
           }
         }
         await refuseFirstMismatch(
           response,
-          `The public candidate did not preserve its instant Post routes (${postRoutePath(slug)})`,
+          `The public candidate did not preserve its instant Post routes (${postRoutePath(slug, section)})`,
           judged.list,
         );
         if (judged.expected === 200) await verifyPublicHtml(response);
@@ -1118,21 +1146,23 @@ async function verifyNoBuildPostPublicRoute({
           ? state.staticProof
           : null;
     let contentRedirectUrl = state.contentRedirectUrl;
+    const readMetadata = async () =>
+      (await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {};
     if (staticProof) {
       const link = staticProof.visible
-        ? contentLink(
-            (await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {},
-            postRoutePath(staticProof.slug),
-          )
+        ? contentLink(await readMetadata(), postRoutePath(staticProof.slug, false))
         : null;
       contentRedirectUrl = link?.external ? link.href : undefined;
     }
+    const currentSpotlight = async () => spotlightRouteFor(candidate.noBuildPost, await readMetadata());
     await verifyOwnedPostRoutes({
       ...options,
       stopped,
       state,
       staticProof,
       contentRedirectUrl,
+      spotlight: (staticProof?.visible ?? state.visible) && (await currentSpotlight()),
+      currentSpotlight,
       currentState: async () =>
         (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state,
     });

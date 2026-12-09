@@ -1,7 +1,7 @@
 import { getCollection, type CollectionEntry } from "astro:content";
 import { contentLink } from "../../../packages/content-core/src/content-link";
 import { cmsRoutedContentEnabled } from "./build-target";
-import { isSpanishPostSlug } from "./public-content-routes";
+import { isSpanishPostSlug, isSpotlightPostRoute } from "./public-content-routes";
 import { resolvePublicCreditLinks } from "./public-author-links";
 
 type PostEntry = CollectionEntry<"cmsPosts">;
@@ -14,7 +14,10 @@ export type PublicPostProps =
       alternatePath?: string;
     };
 
-export async function postStaticPaths(locale: "en" | "es") {
+// `section` is the route folder: "posts" or the NJ Spotlight "njspotlight". A
+// labeled English Post renders under /njspotlight/, and its /posts/ address
+// keeps a permanent redirect page (post-slugs.ts).
+export async function postStaticPaths(locale: "en" | "es", section: "posts" | "njspotlight" = "posts") {
   if (!cmsRoutedContentEnabled(process.env)) return [];
   const [posts, authors] = await Promise.all([getCollection("cmsPosts"), getCollection("cmsAuthorsPublic")]);
   const originalById = new Map(posts.filter(({ data }) => !data.editionOf).map(({ data }) => [data.postId, data]));
@@ -27,7 +30,7 @@ export async function postStaticPaths(locale: "en" | "es") {
     slug: data.slug,
   }));
   const paths: { params: { slug: string | undefined }; props: PublicPostProps }[] =
-    locale === "en" ? [{ params: { slug: undefined }, props: { index: true } }] : [];
+    locale === "en" && section === "posts" ? [{ params: { slug: undefined }, props: { index: true } }] : [];
   for (const entry of posts) {
     const post = entry.data;
     const spanish = isSpanishPostSlug(post.slug);
@@ -36,6 +39,16 @@ export async function postStaticPaths(locale: "en" | "es") {
     const alternatePath = alternate && !contentLink(alternate, alternate.path).external ? alternate.path : undefined;
     const credits = resolvePublicCreditLinks(post.credits, publicAuthors);
     const param = (slug: string) => (spanish ? slug.slice(3) : slug);
+    const home = isSpotlightPostRoute(post) ? "njspotlight" : "posts";
+    if (home !== section) {
+      // The /posts/ addresses of a Spotlight Post, current and previous, keep redirect pages.
+      if (section === "posts") {
+        for (const slug of [post.slug, ...post.previousSlugs]) {
+          paths.push({ params: { slug }, props: { entry, credits, redirectFrom: slug } });
+        }
+      }
+      continue;
+    }
     paths.push({ params: { slug: param(post.slug) }, props: { entry, credits, alternatePath } });
     for (const previous of post.previousSlugs) {
       paths.push({ params: { slug: param(previous) }, props: { entry, credits, redirectFrom: previous } });

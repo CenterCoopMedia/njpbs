@@ -615,6 +615,7 @@ export async function assertReleaseRendererSeals(
       ...(publicSeal?.dataHubCompositionVersion === 1 ? { dataHubCompositionVersion: 1 } : {}),
       ...(publicSeal?.liveBlogVersion === 1 ? { liveBlogVersion: 1 } : {}),
       ...(publicSeal?.spanishPostVersion === 1 ? { spanishPostVersion: 1 } : {}),
+      ...(publicSeal?.spotlightRouteVersion === 1 ? { spotlightRouteVersion: 1 } : {}),
       ...(publicSeal?.pageReaderVersion !== undefined ? { pageReaderVersion: publicSeal.pageReaderVersion } : {}),
       ...([1, 2].includes(publicSeal?.electionResultsVersion)
         ? { electionResultsVersion: publicSeal.electionResultsVersion }

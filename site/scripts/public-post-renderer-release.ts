@@ -17,6 +17,8 @@ export function publicPostRendererRelease(
     liveBlogVersion: 1,
     electionResultsVersion: 2,
     ...(SPANISH_POST_SEAL_ENABLED ? { spanishPostVersion: 1 } : {}),
+    // This renderer serves labeled Posts under /njspotlight/ (post-slugs.ts).
+    spotlightRouteVersion: 1,
     pageReaderVersion: PUBLIC_PAGE_READER_SEAL_VERSION,
     ...(dataHubPageEnabled(env) ? { dataHubReportingVersion: 1, dataHubCompositionVersion: 1 } : {}),
     ...(environment === "development" ? { environment } : {}),
@@ -67,6 +69,11 @@ export function publicWorkerCandidateRendererContract(rendererRelease: unknown, 
     typeof rendererRelease === "object" &&
     "spanishPostVersion" in rendererRelease &&
     rendererRelease.spanishPostVersion === 1;
+  const spotlightRoutes =
+    rendererRelease !== null &&
+    typeof rendererRelease === "object" &&
+    "spotlightRouteVersion" in rendererRelease &&
+    rendererRelease.spotlightRouteVersion === 1;
   const pageReaderVersion =
     rendererRelease !== null && typeof rendererRelease === "object" && "pageReaderVersion" in rendererRelease
       ? rendererRelease.pageReaderVersion
@@ -81,6 +88,7 @@ export function publicWorkerCandidateRendererContract(rendererRelease: unknown, 
       ...(dataHubComposition ? { dataHubCompositionVersion: 1 } : {}),
       ...(liveBlog ? { liveBlogVersion: 1 } : {}),
       ...(spanishPosts ? { spanishPostVersion: 1 } : {}),
+      ...(spotlightRoutes ? { spotlightRouteVersion: 1 } : {}),
       ...(pageReaderVersion !== undefined ? { pageReaderVersion } : {}),
       ...(electionResults ? { electionResultsVersion: electionResults } : {}),
     })
@@ -99,6 +107,7 @@ export function publicWorkerCandidateRendererContract(rendererRelease: unknown, 
     // Explicit zero clears a retained feature marker when --keep-vars is used.
     LIVE_BLOG_VERSION: liveBlog ? "1" : "0",
     SPANISH_POST_VERSION: spanishPosts ? "1" : "0",
+    SPOTLIGHT_ROUTE_VERSION: spotlightRoutes ? "1" : "0",
     DATA_HUB_PUBLIC: dataHubPublic ? "1" : "0",
     DATA_HUB_COMPOSITION_VERSION: dataHubComposition ? "1" : "0",
   };

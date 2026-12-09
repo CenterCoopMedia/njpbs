@@ -143,7 +143,10 @@ async function readCodePostConsumerInTransaction({
     selected.document.published.metadata.slug !== frame.slug ||
     route.sourceVersion !== frame.sourceVersion ||
     route.canonicalPath !== frame.path ||
-    !(path === frame.path || route.aliases.includes(path))
+    !(
+      path === frame.path ||
+      [frame.path, ...route.aliases].some((alias) => postSlugForPath(alias) === postSlugForPath(path))
+    )
   )
     refuse();
   const published = await readPublishedPost({

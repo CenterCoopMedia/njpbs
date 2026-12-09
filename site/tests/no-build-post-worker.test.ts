@@ -300,6 +300,42 @@ describe("authoritative Post edge cache", () => {
     expect(h.entries.size).toBe(1);
   });
 
+  it("serves a Spotlight Post under /njspotlight/ and moves its other address with one 301", async () => {
+    const h = authoritativeHarness();
+    const published = structuredClone(fixture);
+    (published.document.published.metadata as Record<string, unknown>).spotlightNews = true;
+    const spotlight = { ...h.receipt, spotlight: true as const };
+    h.setReply({ kind: "post", receipt: spotlight, published });
+    const section = "https://njpbs.org/njspotlight/shadow-fixture/";
+    for (const target of [section, section.slice(0, -1), `${section}index.html`]) {
+      const response = (await h.request(target))!;
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain("A published fixture");
+    }
+    const moved = (await h.request())!;
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get("location")).toBe("/njspotlight/shadow-fixture/");
+    expect(moved.headers.get("x-njpbs-publication-operation")).toBe(spotlight.operationId);
+    expect([...h.entries.keys()].every(key => key.startsWith("https://njpbs.org/njspotlight/shadow-fixture/?"))).toBe(true);
+    // Renamed Spotlight Posts redirect old slugs straight to the section address.
+    h.setReply({ kind: "alias", receipt: { ...spotlight, slug: "renamed", ownedSlugs: ["shadow-fixture", "renamed"] },
+      location: "/njspotlight/renamed/" });
+    const alias = (await h.request())!;
+    expect([alias.status, alias.headers.get("location")]).toEqual([308, "/njspotlight/renamed/"]);
+    h.setReply({ kind: "alias", receipt: { ...spotlight, slug: "renamed", ownedSlugs: ["shadow-fixture", "renamed"] },
+      location: "/posts/renamed/" });
+    expect((await h.request())!.status).toBe(503);
+    // A static Post answers its other section address with the alias its owner names.
+    h.setReply({ kind: "alias", receipt: { ...h.receipt, mode: "static" }, location: "/posts/shadow-fixture/" });
+    const statics = (await h.request(section))!;
+    expect([statics.status, statics.headers.get("location")]).toEqual([301, "/posts/shadow-fixture/"]);
+    // Turning the label off moves the Post back with the same single redirect.
+    h.setReply({ kind: "post", receipt: h.receipt, published: structuredClone(fixture) });
+    const back = (await h.request(section))!;
+    expect([back.status, back.headers.get("location")]).toEqual([301, "/posts/shadow-fixture/"]);
+    expect((await h.request())!.status).toBe(200);
+  });
+
   // scripts/deploy-cms.mjs refuses a CMS whose types the site does not know for this reason.
   it.each([true, false])("answers 503 for a Post with a block type this Worker does not know (visible %s)", async visible => {
     const h = authoritativeHarness();

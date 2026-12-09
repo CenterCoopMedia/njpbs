@@ -151,6 +151,21 @@ it("refreshes a CTA-only newsletter reference after approval and withdrawal", as
   expect(coverage.missingPosts).toEqual([]);
 });
 
+it("confirms a Spotlight code Post at its canonical section", async () => {
+  const document = post();
+  document.published.metadata.spotlightNews = true;
+  await fixture(document);
+  const capture = await consumer.captureCodePostConsumers({ firestore: db, rendererSha, request: boundary!.request });
+  const atPosts = await db.runTransaction(transaction => consumer.readCodePostConsumerInTransaction({ firestore: db, transaction,
+    path, rendererSha, target: publicationTarget("development"), capture }), { readOnly: true });
+  expect(atPosts).toMatchObject({ kind: "code-post-alias", location: "/njspotlight/shadow-fixture/" });
+  const coverage = await db.runTransaction(transaction => postSettingsConfirmation.postSettingsCoverage({ firestore: db, transaction,
+    identity: { recordId: "newsletter-one", rendererSha, contextRevision: 4, contextDigest: context.publicContextDigest(4) },
+    target: publicationTarget("development"), codeCapture: capture }), { readOnly: true });
+  expect((coverage.entries as { postId: string; receipt: { path: string } }[]).map(entry => [entry.postId, entry.receipt.path])).toEqual([["shadow-fixture", "/njspotlight/shadow-fixture/"]]);
+  expect(coverage.missingPosts).toEqual([]);
+});
+
 it("excludes an opted-out story from CTA-only newsletter settings coverage", async () => {
   const document = post();
   document.published.blocks.pop();

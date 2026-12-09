@@ -4,6 +4,7 @@ const { operatorRefusal } = require("./operator-refusal");
 const { isDeepStrictEqual } = require("node:util");
 const { contentLink } = require("./content-link");
 const { postRoutePath, postSlugForPath } = require("./post-slug-contract");
+const { spotlightRouteFor } = require("./no-build-post-state");
 const { dependency } = require("./post-background-outputs");
 const {
   readPublicContextInTransaction,
@@ -98,7 +99,14 @@ async function assertStaticCandidateInTransaction({ firestore, transaction, stat
 }
 async function readStaticDecision({ firestore, transaction, state, pointer, rendererSha, path, candidate }) {
   const { input, metadata } = await currentStaticPublication({ firestore, transaction, state });
-  const link = input.visible ? contentLink(metadata, postRoutePath(input.slug)) : null;
+  // A static Post answers under the section of the renderer whose files it serves.
+  const ownership = require("./no-build-post-ownership");
+  const contract = candidate?.noBuildPost
+    ? ownership.candidateNoBuildContract(candidate.noBuildPost)
+    : await ownership.readNoBuildPostCapability({ firestore, transaction });
+  const spotlight = input.visible && spotlightRouteFor(contract, metadata);
+  const canonical = postRoutePath(input.slug, spotlight);
+  const link = input.visible ? contentLink(metadata, canonical) : null;
   const slug = postSlugForPath(path);
   const owned = slug && input.ownedSlugs.includes(slug);
   const receipt = {
@@ -113,6 +121,7 @@ async function readStaticDecision({ firestore, transaction, state, pointer, rend
     rendererSha,
     mode: "static",
     contextDigest: input.contextDigest,
+    ...(spotlight ? { spotlight: true } : {}),
     ...(link?.external ? { contentRedirectUrl: link.href } : {}),
   };
   // A withdrawal always removes owned detail routes, even if it invalidates the
@@ -129,7 +138,8 @@ async function readStaticDecision({ firestore, transaction, state, pointer, rend
     const expected = staticProofInput(proof);
     if (!isDeepStrictEqual(input, expected)) refuse();
   }
-  if (owned && slug !== input.slug) return { kind: "alias", location: postRoutePath(input.slug), receipt };
+  // An old slug, or the other section address of the slug, moves to the one address it serves.
+  if (owned && path !== canonical) return { kind: "alias", location: canonical, receipt };
   const lookup = !path.endsWith("/") && !/\.[^/]+$/.test(path) ? `${path}/` : path;
   const file = proof.files.find((file) => file.path === lookup);
   return { kind: "static", receipt, staticFile: file ?? null };

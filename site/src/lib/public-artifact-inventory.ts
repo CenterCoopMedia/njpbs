@@ -13,6 +13,11 @@ import {
   type PublicPageDefinition,
 } from "../../../packages/content-core/src/public-pages.ts";
 import {
+  isSpotlightPostRoute,
+  postSlugForPath,
+  SPOTLIGHT_POST_ROUTE_BASE,
+} from "../../../packages/content-core/src/post-slugs.ts";
+import {
   publicRouteBaseForRecordKind,
   type PubliclyRoutedRecordKind,
 } from "../../../packages/content-core/src/public-record-kinds.ts";
@@ -321,7 +326,7 @@ function routedFamilyRoute(collection: PublicArtifactCollection, route: unknown)
     return routeUnderBase(route, AUTHOR_ROUTE_BASE);
   }
   if (collection !== "cmsPosts") return false;
-  if (routeUnderBase(route, "/es/posts/")) return true;
+  if (routeUnderBase(route, "/es/posts/") || routeUnderBase(route, SPOTLIGHT_POST_ROUTE_BASE)) return true;
   return ["post", "program", "event"].some((kind) => {
     const base = publicRouteBaseForRecordKind(kind);
     return base !== null && routeUnderBase(route, base);
@@ -716,7 +721,9 @@ export function createPublicArtifactInventoryReceipt({
           typeof snapshot.metadata.slug === "string" &&
           snapshot.metadata.slug.startsWith("es/")
             ? "/es/posts/"
-            : publicRouteBaseForRecordKind(content.kind);
+            : content.kind === "post" && isSpotlightPostRoute(snapshot.metadata as Record<string, unknown>)
+              ? SPOTLIGHT_POST_ROUTE_BASE
+              : publicRouteBaseForRecordKind(content.kind);
         if (
           base === null ||
           !plainObject(snapshot.metadata) ||
@@ -1169,7 +1176,7 @@ export async function finalizePublicArtifactInventoryReceipt({
       (path) =>
         typeof path !== "string" ||
         path.length > 512 ||
-        !/^\/(?:es\/)?posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ||
+        !postSlugForPath(path) ||
         !routes.some((route) => route.source === "cms" && route.path === path),
     )
   )

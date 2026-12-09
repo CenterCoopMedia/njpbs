@@ -3,7 +3,7 @@ const { operatorRefusal } = require("./operator-refusal");
 // Pure static-proof parsing, shared by live admission and immutable replay.
 const { isDeepStrictEqual } = require("node:util");
 const { outputForPath } = require("./post-background-paths");
-const { isPostRouteSlug, postRoutePath } = require("./post-slug-contract");
+const { isPostRouteSlug, postRoutePaths } = require("./post-slug-contract");
 
 const INPUT_FIELDS = [
   "schemaVersion",
@@ -72,7 +72,7 @@ function projectStaticProof(value) {
       file.path.startsWith("//") ||
       !(
         outputForPath(file.path) ||
-        input.ownedSlugs.some((slug) => file.path === postRoutePath(slug)) ||
+        input.ownedSlugs.some((slug) => postRoutePaths(slug).includes(file.path)) ||
         ["/_publication.json", "/_content-status.json"].includes(file.path)
       ) ||
       !Number.isSafeInteger(file.bytes) ||
@@ -97,8 +97,9 @@ function projectStaticProof(value) {
       "/_content-status.json",
     ].every((path) => paths.has(path)) ||
     (!paths.has("/sitemap-index.xml") && !paths.has("/sitemap.xml")) ||
-    (input.visible && !paths.has(postRoutePath(input.slug))) ||
-    (!input.visible && input.ownedSlugs.some((slug) => paths.has(postRoutePath(slug))))
+    // The build writes a Post under its section and a redirect page at the other address of its slug.
+    (input.visible && !postRoutePaths(input.slug).some((path) => paths.has(path))) ||
+    (!input.visible && input.ownedSlugs.some((slug) => postRoutePaths(slug).some((path) => paths.has(path))))
   )
     refuse();
   return { ...input, files: files.map((file) => ({ ...file })) };

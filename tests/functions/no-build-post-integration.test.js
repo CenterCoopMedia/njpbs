@@ -1407,6 +1407,31 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(await worker().fetch(new Request("https://njpbs.org/about//"))).toBeNull();
     expect(await worker().fetch(new Request("https://njpbs.org/100%25/"))).toBeNull();
   });
+  it("serves a labeled Post under /njspotlight/ only for a renderer that declares the section", async () => {
+    const capability = { schemaVersion: 2, rendererSha: sha, servingEnabled: true, generation: 1 };
+    await db.doc(ownership.CAPABILITY_PATH).set({ ...capability, spotlightRouteVersion: 1 });
+    await db.doc(`cmsPosts/${config.postId}`).set({ ...post(), spotlightNews: true });
+    expect((await publish()).code).toBe(200);
+    expect((await state()).spotlight).toBe(true);
+    for (const path of ["/njspotlight/pilot-story/", "/posts/pilot-story/"]) {
+      const read = await decision(path);
+      expect([read.kind, read.receipt.spotlight]).toEqual(["post", true]);
+    }
+    const moved = await worker().fetch(new Request("https://njpbs.org/posts/pilot-story/"));
+    expect([moved.status, moved.headers.get("location")]).toEqual([301, "/njspotlight/pilot-story/"]);
+    // A renamed Spotlight Post sends its old slug straight to the section address.
+    expect((await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
+      baseVersion: 2, slug: "pilot-renamed", document: {} })).code).toBe(200);
+    expect((await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
+      baseVersion: 3, publish: true, document: {} })).code).toBe(200);
+    const alias = await worker().fetch(new Request("https://njpbs.org/njspotlight/pilot-story/"));
+    expect([alias.status, alias.headers.get("location")]).toEqual([308, "/njspotlight/pilot-renamed/"]);
+    // A renderer without the section keeps every Post at /posts/.
+    await db.doc(ownership.CAPABILITY_PATH).set(capability);
+    const legacy = await decision("/posts/pilot-renamed/");
+    expect([legacy.kind, legacy.receipt.spotlight]).toEqual(["post", undefined]);
+    expect((await decision("/njspotlight/pilot-story/")).location).toBe("/posts/pilot-renamed/");
+  });
   it("serves the leased compatible renderer and refuses a release without ownership", async () => {
     expect((await publish()).code).toBe(200);
     await db.doc("system/publicDeployment").set(leasedPointer());

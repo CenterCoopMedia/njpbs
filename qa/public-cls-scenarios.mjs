@@ -10,6 +10,7 @@ export const scenarios = [
   { path: "/api/", steps: [["main a[href='#addresses']", null, "#addresses"]], baseline: [0, 0] },
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
   { path: "/posts/registered-fixture/", steps: [["label[title='Large text size']"]], baseline: [0, 0] },
+  { path: "/njspotlight/spotlight-community-reporting/", steps: [["label[title='Large text size']"]], baseline: [0, 0] },
   { path: "/programs/program-one/", steps: [[".program__actions a[href='/watch/']", "/watch/"]], baseline: [0, 0] },
   { path: section, booking: true, steps: [["[data-post-index-clear]", "/posts/"]], baseline: [0, 0] },
   { path: "/data-hub/", steps: [["#featured-finding [data-focus-metric]", null, "#v7-focus-dialog[open]"]], baseline: [0, 0] },
