@@ -2,7 +2,7 @@ import type { Loader } from "astro/loaders";
 import launchMedia from "../data/launch-media-manager.json";
 import committedSpotlightNews from "../data/spotlight-news.json";
 import { publicRootRoutesEnabled } from "./build-target";
-import { createHomeSourceSnapshot } from "./home-sources";
+import { createHomeSourceSnapshot, stationProgramHrefs } from "./home-sources";
 import { loadSpotlightNewsData } from "./spotlight-news-data";
 import { loadLaunchContentData } from "./launch-content-data";
 import { readPublicArtifactBundle, resolvePublicArtifactBundlePath } from "./public-artifact-bundle";
@@ -40,7 +40,8 @@ export async function loadHomeSourceSnapshot(env: Record<string, string | undefi
       .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
     sources.editorial = createHomeEditorialCatalog(sources, spotlight, bundle.posts, cutoffAt, homeSelectedPostIds(bundle.pages.find(page => page.pageId === "home") ?? {}), bundle.recordCards,
       (bundle.pages.find(page => page.pageId === "home")?.blocks ?? []).flatMap(block =>
-        block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : []));
+        block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : []),
+      stationProgramHrefs(media));
   }
   return sources;
 }

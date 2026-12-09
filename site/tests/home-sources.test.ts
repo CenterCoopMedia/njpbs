@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createHomeSourceSnapshot } from "../src/lib/home-sources";
+import { createHomeSourceSnapshot, stationProgramHrefs } from "../src/lib/home-sources";
 import { createHomeEditorialCatalog } from "../src/lib/home-editorial-catalog";
 import { curateHomeSource } from "../../packages/content-core/src/home-source-curation";
 import { loadHomeSourceSnapshot } from "../src/lib/home-sources-loader";
@@ -37,19 +37,21 @@ describe("Home build source snapshot", () => {
     const pool = Array.from({ length: 24 }, (_, index) => program(index));
     const station = { ...program(99), image: "https://image.pbs.org/99.jpg" };
     const publication = { buildBatchId: "batch-1", generation: 1, commitSha: "a".repeat(40) };
-    const snapshot = createHomeSourceSnapshot({ cards: pool, localShows: [pool[3], station] }, { cards: [] }, publication);
+    const media = { cards: pool, localShows: [pool[3], station] };
+    const snapshot = createHomeSourceSnapshot(media, { cards: [] }, publication);
     const cutoffAt = "2026-12-09T12:00:00.000Z";
-    const { catalog } = createHomeEditorialCatalog(snapshot, { cards: [] }, [], cutoffAt);
-    for (const [section, automatic, other] of [["home-featured", pool.slice(0, 8), pool.slice(8, 24)], ["home-more", pool.slice(8, 24), pool.slice(0, 8)]] as const) {
+    const { catalog } = createHomeEditorialCatalog(snapshot, { cards: [] }, [], cutoffAt, [], undefined, [], stationProgramHrefs(media));
+    // pool[3] is a station program in the Featured pool, so More lists it too; other automatic cards stay in their own shelf.
+    for (const [section, automatic, added] of [["home-featured", pool.slice(0, 8), [station]], ["home-more", pool.slice(8, 24), [pool[3], station]]] as const) {
       const source = catalog.sources[section];
-      expect(source.status === "ready" && source.cards.map(card => card.href))
-        .toEqual([...automatic, ...other, station].map(card => card.href));
+      expect(source.status === "ready" && source.cards.map(card => card.href)).toEqual([...automatic, ...added].map(card => card.href));
       expect(curateHomeSource(section, source, { cutoffAt }).cards.map(card => card.href)).toEqual(automatic.map(card => card.href));
-      expect(curateHomeSource(section, source, { cutoffAt, selectedIds: [station.href, other[0].href] }).cards.map(card => card.title))
-        .toEqual([station.title, other[0].title]);
+      expect(curateHomeSource(section, source, { cutoffAt, selectedIds: added.map(card => card.href) }).cards.map(card => card.title))
+        .toEqual(added.map(card => card.title));
     }
-    const small = createHomeSourceSnapshot({ cards: pool.slice(0, 12), localShows: [station] }, { cards: [] }, publication);
-    const more = createHomeEditorialCatalog(small, { cards: [] }, [], cutoffAt).catalog.sources["home-more"];
+    const small = { cards: pool.slice(0, 12), localShows: [station] };
+    const more = createHomeEditorialCatalog(createHomeSourceSnapshot(small, { cards: [] }, publication), { cards: [] }, [], cutoffAt, [], undefined, [],
+      stationProgramHrefs(small)).catalog.sources["home-more"];
     expect(curateHomeSource("home-more", more, { cutoffAt }).cards.map(card => card.href)).toEqual(pool.slice(8, 12).map(card => card.href));
   });
 
