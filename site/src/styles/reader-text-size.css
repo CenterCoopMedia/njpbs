@@ -33,7 +33,9 @@ html:not([data-reader-text-size-ready]) .reader-text-size__panel {
   gap: 0.75rem;
   min-width: var(--target-comfortable, 44px);
   min-height: var(--target-comfortable, 44px);
-  border: 1px solid var(--line);
+  /* The header is frosted glass, so the edge uses the token that keeps 3:1 over
+     whatever scrolls beneath it. */
+  border: 1px solid var(--color-control-edge-on-glass);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
