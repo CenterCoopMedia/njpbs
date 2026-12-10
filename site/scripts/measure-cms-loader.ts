@@ -134,6 +134,7 @@ const cmsPagesSchema = z.object({
   description: z.string(),
   heroBackgroundImage: z.string().optional(),
   heroBackgroundPosition: z.enum(["center", "top", "bottom"]).optional(),
+  heroBackgroundFaded: z.boolean().optional(),
   dataHubCompositionVersion: z.literal(1).optional(),
   dataHubReporting: z
     .custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>()
