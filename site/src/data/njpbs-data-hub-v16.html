@@ -2683,13 +2683,15 @@
   // Charts are drawn in the reader's theme. A theme change swaps only the
   // chart drawings, so open sections, chosen views and focus stay as they were.
   let drawnTheme=document.documentElement.dataset.theme;
-  // Takes chart markup from this script's own renderers, or a node already on the page.
-  const swapCharts=(slot,chart)=>{
-    let content=chart;
-    if(typeof chart==='string'){const fresh=document.createElement('template');fresh.innerHTML=chart;content=fresh.content;}
-    const next=content.matches?.('svg')?[content]:[...content.querySelectorAll('svg')],old=slot.querySelectorAll('svg');
+  const swapDrawings=(slot,content)=>{
+    const next=content.querySelectorAll('svg'),old=slot.querySelectorAll('svg');
     if(next.length===old.length)old.forEach((svg,i)=>svg.replaceWith(next[i]));
-    else slot.replaceChildren(content);
+    else slot.replaceChildren(...content.childNodes);
+  };
+  // Markup comes only from this script's own renderers.
+  const swapCharts=(slot,markup)=>{
+    const fresh=document.createElement('template');fresh.innerHTML=markup;
+    swapDrawings(slot,fresh.content);
   };
   new MutationObserver(()=>{
     const theme=document.documentElement.dataset.theme;
@@ -2701,7 +2703,7 @@
       if(m&&slot&&!safeEmbed(m.embedUrl))swapCharts(slot,makeChart(m));
     });
     const featured=$('featured-plot'),source=$('metric-'+$('featured-finding').dataset.featuredMetric)?.querySelector('.measure__comparison .v10-benchmarks');
-    if(featured&&source)swapCharts(featured,source.cloneNode(true));
+    if(featured&&source){const copy=document.createElement('div');copy.append(source.cloneNode(true));swapDrawings(featured,copy);}
     const focus=$('v7-focus-content');
     if($('v7-focus-dialog').open&&v7FocusMetric)swapCharts(focus,v7FocusMetric.id==='medianincome'&&!v7FocusMetric.editorialOverride?incomeMarkup(v7FocusMetric,false,'focus'):makeChart(v7FocusMetric));
   }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
