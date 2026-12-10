@@ -1,0 +1,322 @@
+/* The header color toggle sits beside the text size picker. The head bootstrap
+   sets data-theme before the first paint, so it takes its place without
+   shifting the header; without that bootstrap (no scripts, children's pages)
+   it stays out. */
+.reader-theme {
+  display: flex;
+  align-items: center;
+}
+html:not([data-theme]) .site-head .reader-theme {
+  display: none;
+}
+/* Inline, the moon pairs with the text size button as one group. */
+@media (width >= 80em) {
+  .site-head:not([data-nav-collapsed]) .reader-theme {
+    margin-inline-start: calc(0.4rem - var(--nav-gap, 0rem));
+  }
+}
+.reader-theme__toggle {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-width: var(--target-comfortable, 44px);
+  min-height: var(--target-comfortable, 44px);
+  /* Same edge as the text size button: it keeps 3:1 on the frosted header. */
+  border: 1px solid var(--color-control-edge-on-glass);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.reader-theme__toggle:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.reader-theme__toggle:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+.reader-theme__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+/* A filled moon shows dark mode is on. The fill follows the theme the head
+   bootstrap set, so it is right from first paint, before the module loads and
+   updates aria-pressed. */
+html[data-theme="dark"] .reader-theme__icon {
+  fill: currentColor;
+}
+.reader-theme__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The collapsed header shows the toggle as a labeled menu row. The two
+   selectors match the layout's own collapse rules. */
+@media (width < 80em) {
+  .reader-theme {
+    display: block;
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+  }
+  .reader-theme__toggle {
+    width: 100%;
+    min-height: 48px;
+    padding: 0.65rem 0;
+    border: 0;
+    background: none;
+    color: var(--text-dim);
+    font-weight: 500;
+  }
+  .reader-theme__label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+.site-head[data-nav-collapsed] .reader-theme {
+  display: block;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.site-head[data-nav-collapsed] .reader-theme__toggle {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.65rem 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.site-head[data-nav-collapsed] .reader-theme__label {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+/* Light mode, the "Paper" option from #1413: a white page with ink text. The
+   role tokens on :root read these base tokens, so overriding the base set on
+   the same element moves every role with it. */
+html[data-theme="light"] {
+  color-scheme: light;
+  background: var(--color-paper);
+  --bg-0: var(--color-paper);
+  --bg-1: var(--color-light-surface-soft);
+  --bg-2: var(--color-light-surface-blue);
+  --bg-now: var(--color-light-surface-blue-strong);
+  --text: var(--color-print-ink);
+  --text-dim: var(--color-light-copy);
+  --text-quiet: var(--color-light-text-muted);
+  --line: var(--color-light-line);
+  --line-strong: var(--color-light-line-strong);
+  --focus: var(--color-light-link);
+  --color-text-soft: var(--color-light-copy);
+  --color-text-emphasis: var(--color-light-heading);
+  --color-schedule-live: var(--color-live-on-light);
+  /* The schedule's own text and hover colors are fixed dark-theme values. */
+  --color-schedule-time-text: var(--color-light-copy);
+  --color-schedule-primetime-text: var(--color-light-copy);
+  --color-schedule-hour-text: var(--color-light-copy);
+  --color-schedule-link: var(--color-light-link);
+  --color-schedule-rail-surface: var(--color-light-surface-soft);
+  --color-schedule-program-hover-surface: var(--color-light-line);
+  --color-map-text-accent: var(--color-map-text-accent-light);
+  --color-map-control-active: var(--color-light-surface-blue-strong);
+  --color-map-network-text: var(--text);
+  --color-map-caption: var(--color-map-label-quiet);
+}
+/* The schedule draws its lines in white alpha, which vanishes on paper. */
+html[data-theme="light"] [data-native-schedule] {
+  --schedule-line: var(--color-light-line);
+  --schedule-line-strong: var(--color-light-line-strong);
+}
+/* The search field's fill is close to the page, so its edge keeps 3:1. */
+html[data-theme="light"] .schedule-search :is(input, button) {
+  border-color: var(--color-light-text-muted);
+}
+html[data-theme="light"] body {
+  background: var(--color-paper);
+}
+
+/* The site header and footer, mastheads and story cards drawn over artwork,
+   the black multimedia feature and the Data Hub keep their dark frame in light
+   mode. Each one sets the dark base tokens again and re-declares the roles and
+   the focus outline, because each inherits as the value it resolved to on
+   :root. */
+html[data-theme="light"] .site-head,
+html[data-theme="light"] .site-foot,
+html[data-theme="light"] .home-hero,
+html[data-theme="light"] .home-editorial__lead-link,
+html[data-theme="light"] .home-editorial__headline--image,
+html[data-theme="light"] .cms-hero-surface,
+html[data-theme="light"] .multimedia-feature,
+html[data-theme="light"] .data-hub,
+html[data-theme="light"] .data-hub :is(.featured-finding__chart, .measure__comparison) {
+  color-scheme: dark;
+  --bg-0: var(--color-theme-navy);
+  --bg-1: var(--color-theme-navy);
+  --bg-2: #131736;
+  --bg-now: #1b2352;
+  --text: #f3f4fb;
+  --text-dim: #c0c5dc;
+  --text-quiet: #aeb4d0;
+  --line: rgba(255, 255, 255, 0.13);
+  --line-strong: rgba(255, 255, 255, 0.24);
+  --focus: #aeb7ff;
+  --color-text-soft: #d7daf0;
+  --color-text-emphasis: #e7eaff;
+  --color-surface-page: var(--bg-0);
+  --color-surface-panel: var(--bg-1);
+  --color-surface-elevated: var(--bg-2);
+  --color-surface-current: var(--bg-now);
+  --color-text-on-surface: var(--text);
+  --color-text-muted: var(--text-dim);
+  --color-text-quiet: var(--text-quiet);
+  --color-link: var(--focus);
+  --color-focus-ring: var(--focus);
+  --focus-outline: 3px solid var(--color-focus-ring);
+  --color-border: var(--line);
+  --color-border-strong: var(--line-strong);
+  --color-control-edge-on-glass: var(--text);
+  --color-icon-button: var(--text-dim);
+  --home-lead-art-fade: linear-gradient(180deg, transparent 40%, var(--color-surface-page) 100%);
+}
+
+/* These dark areas set no text color of their own, so text that inherits it,
+   such as the hero's slide counter, would take the page's ink. They set it
+   again from the navy tokens. */
+html[data-theme="light"] .site-head,
+html[data-theme="light"] .home-hero,
+html[data-theme="light"] .cms-hero-surface,
+html[data-theme="light"] .home-editorial__lead-link,
+html[data-theme="light"] .home-editorial__headline--image {
+  color: var(--color-text-on-surface);
+}
+
+html[data-theme="light"] .schedule-intro.cms-hero-surface {
+  --schedule-primary: var(--color-text-on-surface);
+  --schedule-secondary: var(--color-text-muted);
+}
+
+html[data-theme="light"] .card__art {
+  color: var(--color-text-on-brand);
+}
+
+/* Schedule controls drawn on PBS blue keep white text, because PBS blue stays
+   dark in light mode while the schedule's text turns to ink. The channel's
+   callsign sets its own color, so it is named too. The now badge
+   sits on the focus color, which turns dark blue, so its text turns white.
+   The Kids live link tinted PBS blue over the page, so it takes solid blue. */
+html[data-theme="light"] .schedule-view-toggle button[aria-pressed="true"],
+html[data-theme="light"] .schedule-day-select-wrap select,
+html[data-theme="light"] .schedule-grid__channel,
+html[data-theme="light"] .schedule-grid__channel span,
+html[data-theme="light"] .schedule-now-line span {
+  color: var(--color-text-on-brand);
+}
+html[data-theme="light"] .schedule-kids__live {
+  background: var(--color-brand);
+}
+
+/* Ghost buttons draw a white-alpha edge and fill, which vanish on paper. On the
+   light page they take a link-blue outline; inside the navy areas they keep
+   their usual look. */
+html[data-theme="light"]
+  .btn--ghost:not(
+    :is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .multimedia-feature, .data-hub) .btn--ghost
+  ) {
+  border-color: var(--color-link);
+  background: transparent;
+}
+html[data-theme="light"]
+  .btn--ghost:not(
+    :is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .multimedia-feature, .data-hub) .btn--ghost
+  ):hover {
+  background: var(--color-surface-elevated);
+}
+html[data-theme="light"] .site-head {
+  background: var(--color-theme-navy);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* The Data Hub reads its figure palette from the wrapper when it loads and
+   uses it for interactive SVGs and exports. Keep that palette stable and
+   theme the page, filters, and details around those figures. */
+html[data-theme="light"] .data-hub {
+  background: var(--color-paper);
+  --bg-0: var(--color-dark-page);
+  --bg-1: var(--color-dark-panel);
+  --hub-muted-dark: var(--color-data-hub-muted);
+  --hub-link-dark: var(--color-data-hub-link);
+  --hub-chart-hover-dark: var(--color-data-hub-hover);
+}
+html[data-theme="light"] .data-hub :is(#data-hub-content, .cms-page__blocks, .figure-dialog, .back-to-top) {
+  color-scheme: light;
+  color: var(--text);
+  --page: var(--color-paper);
+  --panel: var(--color-light-surface-soft);
+  --bg-0: var(--page);
+  --bg-1: var(--panel);
+  --text: var(--color-print-ink);
+  --text-quiet: var(--color-light-text-muted);
+  --muted: var(--color-light-copy);
+  --link: var(--color-light-link);
+  --focus: var(--link);
+  --soft-line: var(--color-light-line);
+  --color-border: var(--color-light-line);
+  --color-border-strong: var(--color-light-line-strong);
+  --color-focus-ring: var(--link);
+  --focus-outline: 3px solid var(--color-focus-ring);
+  --color-text-on-surface: var(--text);
+  --color-text-muted: var(--muted);
+  --color-link: var(--link);
+  --color-surface-panel: var(--panel);
+  --color-data-hub-muted: var(--muted);
+  --color-data-hub-link: var(--link);
+  --color-data-hub-focus: var(--link);
+  --color-data-hub-hover: var(--color-light-surface-blue);
+  --color-data-hub-label: var(--color-light-surface-blue);
+  --color-data-hub-track: var(--panel);
+  --color-data-hub-chart-surface: var(--page);
+  --color-data-hub-chart-text: var(--text);
+  --color-data-hub-emphasis: var(--text);
+  --color-data-hub-axis: var(--color-light-text-muted);
+  --color-data-hub-search-edge: var(--color-light-text-muted);
+  --color-data-hub-control-edge: var(--color-light-text-muted);
+}
+html[data-theme="light"] .data-hub #stats-overview {
+  --color-data-hub-chart-panel: var(--panel);
+  --color-data-hub-panel-hover: var(--color-light-surface-blue);
+  --color-data-hub-table-edge: var(--color-light-surface-blue-strong);
+  --color-data-hub-strong-text: var(--text);
+}
+html[data-theme="light"] .data-hub :is(.featured-finding__chart, .measure__comparison) {
+  --bg-0: var(--color-dark-page);
+  --bg-1: var(--color-dark-panel);
+  --page: var(--bg-0);
+  --panel: var(--bg-1);
+  --muted: var(--hub-muted-dark);
+  --link: var(--hub-link-dark);
+  --color-data-hub-muted: var(--muted);
+  --color-data-hub-link: var(--link);
+  --color-data-hub-focus: var(--focus);
+  --color-data-hub-hover: var(--hub-chart-hover-dark);
+  --color-data-hub-chart-surface: var(--page);
+  --color-data-hub-chart-text: var(--text);
+  background: var(--page);
+  color: var(--text);
+}

@@ -147,6 +147,23 @@ const alternates = editionPaths ? [
       })();
     </script>}
 
+    <!-- Set the color theme before the first paint: a saved choice, else the
+         system setting, else dark. The attribute also shows the header toggle. -->
+    {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <script is:inline>
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem("njpbs-theme");
+        } catch {
+          /* Storage denial still follows the system setting. */
+        }
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+      })();
+    </script>}
+
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />

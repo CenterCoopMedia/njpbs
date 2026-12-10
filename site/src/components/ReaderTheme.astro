@@ -1,0 +1,28 @@
+---
+import { readerTextSizeEnabled } from "../lib/reader-text-size-policy";
+import "../styles/reader-theme.css";
+---
+
+{/* Theme and text size share one eligibility rule: no saved reader settings on children's pages. */}
+{readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && (
+  <li class="reader-theme">
+    <button class="reader-theme__toggle" type="button" title="Dark mode" disabled data-reader-theme-toggle>
+      <svg class="reader-theme__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a6.6 6.6 0 0 0 10.6 10.6Z" />
+      </svg>
+      <span class="reader-theme__label">Dark mode</span>
+    </button>
+  </li>
+)}
+
+<script>
+  // Register the asset in the client graph so saved previews package it too.
+  if (document.querySelector("[data-reader-theme-toggle]")) {
+    import("../lib/reader-theme.js?url&no-inline").then(({ default: themeScriptUrl }) => {
+      const script = document.createElement("script");
+      script.type = "module";
+      script.src = themeScriptUrl;
+      document.head.append(script);
+    });
+  }
+</script>

@@ -19,6 +19,7 @@ import BoardwalkEdit from "../components/BoardwalkEdit.astro";
 import ApEmbedControls from "../components/ApEmbedControls.astro";
 import DeferredYoutubeEmbeds from "../components/DeferredYoutubeEmbeds.astro";
 import ReaderTextSize from "../components/ReaderTextSize.astro";
+import ReaderTheme from "../components/ReaderTheme.astro";
 import type { BoardwalkEditTarget } from "../../../packages/content-core/src/boardwalk-edit";
 import { PUBLIC_PAGES } from "../../../packages/content-core/src/public-pages";
 import { breadcrumbJsonLd, jsonLdHtml, organizationJsonLd } from "../lib/structured-data";
@@ -321,6 +322,7 @@ const legalLinks: LayoutLink[] = [
           ))}
           {/* A list item: inline after the links on desktop, a menu row when collapsed. */}
           <ReaderTextSize />
+          <ReaderTheme />
           <li class="primary__util">
             <a href={searchHref} aria-current={isActive(searchHref) ? "page" : undefined}>
               Search
@@ -871,10 +873,12 @@ const legalLinks: LayoutLink[] = [
       flex: 1 1 auto;
     }
     .primary ul {
+      /* Tight enough that the text size and theme buttons fit beside the links. */
+      --nav-gap: 1.1rem;
       display: flex;
       flex-direction: row;
       flex-wrap: nowrap;
-      gap: 1.25rem;
+      gap: var(--nav-gap);
       list-style: none;
       margin: 0;
       padding: 0;
@@ -1206,10 +1210,10 @@ const legalLinks: LayoutLink[] = [
        breakpoints also move the disclosure wider when a reader enlarges text. */
     @media (80em <= width <= 86.1875em) {
       .head-inner {
-        gap: 1.25rem;
+        gap: 0.9rem;
       }
       .primary ul {
-        gap: 0.6rem;
+        --nav-gap: 0.6rem;
       }
     }
 

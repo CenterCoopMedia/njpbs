@@ -75,8 +75,10 @@
   --pbs-blue: #2638c4;
   --pbs-blue-bright: #4d5ee8;
   --focus: #aeb7ff;
-  --bg-0: #06070f;
-  --bg-1: #0b0e1d;
+  --color-dark-page: #06070f;
+  --color-dark-panel: #0b0e1d;
+  --bg-0: var(--color-dark-page);
+  --bg-1: var(--color-dark-panel);
   --bg-2: #131736;
   --bg-now: #1b2352;
   --text: #f3f4fb;
@@ -174,6 +176,8 @@
   --color-success-text: #8fe0b8;
   --color-footer-quiet: #7f86ad;
   --color-schedule-live: #e5484d;
+  /* The live red for white text on the light theme: 6.04:1, where #e5484d is 3.91:1. */
+  --color-live-on-light: #c4161c;
   --color-schedule-on-demand: #6a5ae0;
   --color-schedule-grid: #1fb6b0;
   --color-schedule-kids: #2fb457;
@@ -198,6 +202,8 @@
   --color-map-place: #cbd2ff;
   --color-map-nj-full: #7184ff;
   --color-map-nj-low: #5ae093;
+  --color-map-text-accent: var(--color-map-nj-low);
+  --color-map-text-accent-light: #17653d;
   --color-map-nj-coming: #ffa85c;
   --color-map-whyy: #ffc65a;
   --color-map-wnet: #ff7d8f;

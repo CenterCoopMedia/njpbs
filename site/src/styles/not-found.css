@@ -116,7 +116,7 @@ body:has(.nf-page) {
   color: var(--color-text-muted);
   margin-block: 1.2rem 1.7rem;
 }
-.nf-home {
+.nf-page .nf-home {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
