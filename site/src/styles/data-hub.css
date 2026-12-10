@@ -3,7 +3,7 @@
 .data-hub {
   --page: var(--bg-0);
   --panel: var(--bg-1);
-  --soft-line: rgba(255, 255, 255, 0.13);
+  --soft-line: var(--color-data-hub-soft-line);
   --muted: var(--color-data-hub-muted);
   --link: var(--color-data-hub-link);
   --pbs-blue-hover: var(--color-data-hub-button-hover);
@@ -12,7 +12,6 @@
   font: 400 16px/1.55 var(--font);
   color: var(--text);
   background: var(--page);
-  color-scheme: dark;
 }
 .data-hub * {
   box-sizing: border-box;
@@ -1976,7 +1975,7 @@
   min-width: 0;
   min-height: 18.5rem;
   padding: clamp(1.15rem, 1.7vw, 1.4rem);
-  border: 1px solid rgba(202, 210, 240, 0.22);
+  border: 1px solid var(--color-data-hub-card-edge);
   border-radius: 8px;
   background: var(--color-data-hub-chart-panel);
   text-decoration: none;
@@ -1986,7 +1985,7 @@
 }
 .data-hub #stats-overview > .quick-stat:hover {
   background: var(--color-data-hub-panel-hover);
-  border-color: rgba(202, 210, 240, 0.45);
+  border-color: var(--color-data-hub-card-edge-hover);
 }
 .data-hub #stats-overview > .quick-stat .quick-stat__label {
   box-sizing: border-box;
@@ -1997,7 +1996,7 @@
   min-height: 4.6rem;
   margin: 0 0 1.15rem;
   padding: 0.9rem 1.35rem;
-  border: 1px solid rgba(188, 200, 249, 0.4);
+  border: 1px solid var(--color-data-hub-label-edge);
   border-radius: 6px;
   background: var(--color-data-hub-table-edge);
   color: var(--color-data-hub-strong-text);
@@ -2366,7 +2365,7 @@
   flex-wrap: wrap;
   gap: 0.6rem 1.5rem;
   padding-bottom: 1.2rem;
-  border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+  border-bottom: 2px solid var(--color-border-strong);
 }
 .data-hub .measure-group__head h3 {
   margin: 0;

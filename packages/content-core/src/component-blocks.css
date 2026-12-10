@@ -20,7 +20,7 @@
 }
 .support-appeal--dark {
   background: var(--color-surface-elevated);
-  color: var(--color-newsletter-text);
+  color: var(--color-support-appeal-dark-text);
   border-left: 6px solid var(--color-support-appeal-accent);
 }
 @container (min-width: 40rem) {
@@ -87,6 +87,9 @@ section.support-appeal .support-appeal__button {
 .support-appeal .support-appeal__button:focus-visible {
   outline: 3px solid var(--color-white);
   outline-offset: 4px;
+}
+.support-appeal--dark .support-appeal__button:focus-visible {
+  outline-color: var(--color-support-appeal-dark-focus);
 }
 section.support-appeal--light .support-appeal__button {
   border-color: var(--color-brand);

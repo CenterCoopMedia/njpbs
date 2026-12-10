@@ -425,6 +425,19 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     ["color-map-text-accent-light", "color-light-surface-soft"],
     ["color-map-label-quiet", "color-map-water"],
   );
+  // Data Hub text on the light page and its panel.
+  for (const text of [
+    "color-data-hub-light-positive-text",
+    "color-data-hub-light-negative-text",
+    "color-data-hub-light-muted",
+    "color-data-hub-light-link",
+    "color-data-hub-light-plot-ink",
+    "color-data-hub-light-plot-secondary",
+  ]) {
+    for (const surface of ["color-data-hub-light-chart-surface", "color-data-hub-light-chart-panel"]) {
+      pairs.push([text, surface]);
+    }
+  }
 
   it.each(pairs)("%s on %s", (fg, bg) => {
     const ratio = contrastRatio(token(fg), token(bg));
@@ -442,6 +455,63 @@ describe("the light theme meets AA on its surfaces and keeps the navy frame read
     ["color-schedule-program-hover-surface", "color-light-line"],
   ])("light mode maps --%s to --%s", (name, light) => {
     expect(readerThemeSource).toContain(`--${name}: var(--${light});`);
+  });
+
+  // Data Hub bars, lines and control edges are graphics, so they keep 3:1
+  // (WCAG 1.4.11) on the light page, its panel and the chart track.
+  it.each([
+    "color-data-hub-light-series",
+    "color-data-hub-light-plot-data",
+    "color-data-hub-light-positive-bar",
+    "color-data-hub-light-negative-bar",
+    "color-data-hub-light-bar",
+    "color-data-hub-light-control-edge",
+    "color-data-hub-light-subtle-edge",
+    "color-data-hub-light-axis-edge",
+  ])("%s keeps 3:1 on the light page and chart track", (mark) => {
+    for (const surface of [
+      "color-data-hub-light-chart-surface",
+      "color-data-hub-light-chart-panel",
+      "color-data-hub-light-chart-track",
+    ]) {
+      expect(contrastRatio(token(mark), token(surface)), `${mark} on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+// Each theme is built from its own palette: every theme-mapped role is set in
+// both maps, the dark map from dark values and the light map from light ones.
+describe("theme maps set every role for both themes", () => {
+  const block = (selector: string) => {
+    const start = tokenSource.indexOf(`${selector} {`);
+    expect(start, selector).toBeGreaterThan(-1);
+    const body = tokenSource.slice(start, tokenSource.indexOf("\n}", start));
+    return new Map([...body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  };
+  const dark = block('html:not([data-theme="light"])');
+  const light = block('html[data-theme="light"]');
+
+  it("names the same roles in both maps", () => {
+    expect([...light.keys()].sort()).toEqual([...dark.keys()].sort());
+  });
+
+  it("maps Data Hub roles to the palette of the same theme", () => {
+    for (const [role, value] of dark) {
+      if (!role.startsWith("--color-data-hub-")) continue;
+      expect(value).toBe(`var(${role.replace("--color-data-hub-", "--color-data-hub-dark-")})`);
+      expect(light.get(role)).toBe(`var(${role.replace("--color-data-hub-", "--color-data-hub-light-")})`);
+    }
+  });
+
+  it("gives every dark Data Hub color a light counterpart", () => {
+    const names = (theme: string) =>
+      [...tokenSource.matchAll(new RegExp(`--color-data-hub-${theme}-([a-z0-9-]+):`, "g"))].map((m) => m[1]).sort();
+    expect(names("light")).toEqual(names("dark"));
+  });
+
+  it("defines each Data Hub color once", () => {
+    const names = [...tokenSource.matchAll(/^\s*(--color-data-hub-(?:dark|light)-[a-z0-9-]+):/gm)].map((m) => m[1]);
+    expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
   });
 });
 
