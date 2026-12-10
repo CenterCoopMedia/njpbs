@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-10",
+  "kind": "fixed",
+  "title": "Homepage announcement text is white in light mode",
+  "body": "The homepage announcement message showed dark text on its dark blue band when readers chose light mode. The message is now white in both light and dark mode, on the public site and in the banner preview. Custom banner colors set in Settings still apply.",
+  "prs": []
+}
