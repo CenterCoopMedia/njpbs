@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-10",
+  "kind": "fixed",
+  "title": "Data Hub figures follow light mode",
+  "body": "In light mode the Data Hub drew its comparisons, tables and charts on near-black panels with light blue links. They now use the light page colors, and charts redraw when a reader switches modes. Downloads and embeds look the same as before. The text of a dark-style support appeal block, which was pale on a pale panel in light mode, is now dark and readable.",
+  "prs": []
+}

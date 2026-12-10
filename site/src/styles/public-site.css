@@ -575,7 +575,7 @@
   top: -1.5rem;
   width: 7rem;
   aspect-ratio: 1;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--color-cta-art-ring);
   border-radius: 999px;
 }
 .card__cta-art::after {
@@ -587,7 +587,7 @@
   font-size: clamp(3.8rem, 6vw, 5rem);
   font-weight: 300;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--color-cta-art-glyph);
 }
 .card--cta:hover .card__cta-art {
   background:
@@ -639,7 +639,7 @@
   top: -1.5rem;
   width: 7rem;
   aspect-ratio: 1;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--color-cta-art-ring);
   border-radius: 999px;
 }
 .spotlight-card__media--cta::after {
@@ -651,7 +651,7 @@
   font-size: clamp(3.8rem, 6vw, 5rem);
   font-weight: 300;
   line-height: 1;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--color-cta-art-glyph);
 }
 .spotlight-card:hover {
   color: inherit;

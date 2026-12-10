@@ -133,7 +133,7 @@ describe("Data Hub reader and downloads", () => {
     "keeps %s chart labels readable in light HTML and dark image exports",
     async (id) => {
       const theme =
-        "--bg-0:#070810;--text:#f3f4fb;--color-data-hub-muted:#c8cce0;--color-data-hub-export-muted:#c8cce0;--color-data-hub-comparison-edge:#707590;--color-data-hub-table-track:#353a50;--color-data-hub-line-highlight:#ecf0ff;--color-data-hub-export-emphasis:#9cb0ff;--color-data-hub-grid-edge:#707590";
+        "--color-dark-page:#070810;--color-dark-text:#f3f4fb;--color-data-hub-dark-muted:#c8cce0;--color-data-hub-dark-export-muted:#c8cce0;--color-data-hub-dark-comparison-edge:#707590;--color-data-hub-dark-table-track:#353a50;--color-data-hub-dark-line-highlight:#ecf0ff;--color-data-hub-dark-export-emphasis:#9cb0ff;--color-data-hub-dark-grid-edge:#707590;--color-data-hub-dark-plot-bg:#070810;--color-data-hub-dark-plot-ink:#f3f4fb;--color-data-hub-dark-plot-secondary:#c8cce0;--color-data-hub-dark-plot-subtle:#c8cce0;--color-data-hub-dark-plot-grid:#707590;--color-data-hub-dark-plot-track:#353a50;--color-data-hub-dark-plot-data:#ecf0ff;--color-data-hub-dark-plot-highlight:#9cb0ff;--color-data-hub-dark-plot-quiet:#707590;--color-data-hub-light-plot-bg:#ffffff;--color-data-hub-light-plot-ink:#173447;--color-data-hub-light-plot-secondary:#466070;--color-data-hub-light-plot-subtle:#466070;--color-data-hub-light-plot-grid:#cbd8df;--color-data-hub-light-plot-track:#e8eef2;--color-data-hub-light-plot-data:#217993;--color-data-hub-light-plot-highlight:#173f68;--color-data-hub-light-plot-quiet:#cbd8df";
       const { exportText } = mount(html, theme);
       const luminance = (hex: string) => {
         expect(hex).toMatch(/^#[\da-f]{6}$/i);

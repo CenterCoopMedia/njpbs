@@ -152,9 +152,9 @@ html[data-theme="light"] body {
 }
 
 /* The site header and footer, mastheads and story cards drawn over artwork,
-   the black multimedia feature and the Data Hub keep their dark frame in light
-   mode. Each one sets the dark base tokens again and re-declares the roles and
-   the focus outline, because each inherits as the value it resolved to on
+   and the black multimedia feature keep their dark frame in light mode. Each
+   one sets the dark base tokens again and re-declares the roles and the focus
+   outline, because each inherits as the value it resolved to on
    :root. */
 html[data-theme="light"] .site-head,
 html[data-theme="light"] .site-foot,
@@ -162,9 +162,7 @@ html[data-theme="light"] .home-hero,
 html[data-theme="light"] .home-editorial__lead-link,
 html[data-theme="light"] .home-editorial__headline--image,
 html[data-theme="light"] .cms-hero-surface,
-html[data-theme="light"] .multimedia-feature,
-html[data-theme="light"] .data-hub,
-html[data-theme="light"] .data-hub :is(.featured-finding__chart, .measure__comparison) {
+html[data-theme="light"] .multimedia-feature {
   color-scheme: dark;
   --bg-0: var(--color-theme-navy);
   --bg-1: var(--color-theme-navy);
@@ -235,88 +233,16 @@ html[data-theme="light"] .schedule-kids__live {
    light page they take a link-blue outline; inside the navy areas they keep
    their usual look. */
 html[data-theme="light"]
-  .btn--ghost:not(
-    :is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .multimedia-feature, .data-hub) .btn--ghost
-  ) {
+  .btn--ghost:not(:is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .multimedia-feature) .btn--ghost) {
   border-color: var(--color-link);
   background: transparent;
 }
 html[data-theme="light"]
-  .btn--ghost:not(
-    :is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .multimedia-feature, .data-hub) .btn--ghost
-  ):hover {
+  .btn--ghost:not(:is(.site-head, .site-foot, .home-hero, .cms-hero-surface, .multimedia-feature) .btn--ghost):hover {
   background: var(--color-surface-elevated);
 }
 html[data-theme="light"] .site-head {
   background: var(--color-theme-navy);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-}
-
-/* The Data Hub reads its figure palette from the wrapper when it loads and
-   uses it for interactive SVGs and exports. Keep that palette stable and
-   theme the page, filters, and details around those figures. */
-html[data-theme="light"] .data-hub {
-  background: var(--color-paper);
-  --bg-0: var(--color-dark-page);
-  --bg-1: var(--color-dark-panel);
-  --hub-muted-dark: var(--color-data-hub-muted);
-  --hub-link-dark: var(--color-data-hub-link);
-  --hub-chart-hover-dark: var(--color-data-hub-hover);
-}
-html[data-theme="light"] .data-hub :is(#data-hub-content, .cms-page__blocks, .figure-dialog, .back-to-top) {
-  color-scheme: light;
-  color: var(--text);
-  --page: var(--color-paper);
-  --panel: var(--color-light-surface-soft);
-  --bg-0: var(--page);
-  --bg-1: var(--panel);
-  --text: var(--color-print-ink);
-  --text-quiet: var(--color-light-text-muted);
-  --muted: var(--color-light-copy);
-  --link: var(--color-light-link);
-  --focus: var(--link);
-  --soft-line: var(--color-light-line);
-  --color-border: var(--color-light-line);
-  --color-border-strong: var(--color-light-line-strong);
-  --color-focus-ring: var(--link);
-  --focus-outline: 3px solid var(--color-focus-ring);
-  --color-text-on-surface: var(--text);
-  --color-text-muted: var(--muted);
-  --color-link: var(--link);
-  --color-surface-panel: var(--panel);
-  --color-data-hub-muted: var(--muted);
-  --color-data-hub-link: var(--link);
-  --color-data-hub-focus: var(--link);
-  --color-data-hub-hover: var(--color-light-surface-blue);
-  --color-data-hub-label: var(--color-light-surface-blue);
-  --color-data-hub-track: var(--panel);
-  --color-data-hub-chart-surface: var(--page);
-  --color-data-hub-chart-text: var(--text);
-  --color-data-hub-emphasis: var(--text);
-  --color-data-hub-axis: var(--color-light-text-muted);
-  --color-data-hub-search-edge: var(--color-light-text-muted);
-  --color-data-hub-control-edge: var(--color-light-text-muted);
-}
-html[data-theme="light"] .data-hub #stats-overview {
-  --color-data-hub-chart-panel: var(--panel);
-  --color-data-hub-panel-hover: var(--color-light-surface-blue);
-  --color-data-hub-table-edge: var(--color-light-surface-blue-strong);
-  --color-data-hub-strong-text: var(--text);
-}
-html[data-theme="light"] .data-hub :is(.featured-finding__chart, .measure__comparison) {
-  --bg-0: var(--color-dark-page);
-  --bg-1: var(--color-dark-panel);
-  --page: var(--bg-0);
-  --panel: var(--bg-1);
-  --muted: var(--hub-muted-dark);
-  --link: var(--hub-link-dark);
-  --color-data-hub-muted: var(--muted);
-  --color-data-hub-link: var(--link);
-  --color-data-hub-focus: var(--focus);
-  --color-data-hub-hover: var(--hub-chart-hover-dark);
-  --color-data-hub-chart-surface: var(--page);
-  --color-data-hub-chart-text: var(--text);
-  background: var(--page);
-  color: var(--text);
 }
