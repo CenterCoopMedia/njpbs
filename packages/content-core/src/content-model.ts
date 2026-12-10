@@ -551,6 +551,7 @@ export interface HeroBackgroundMetadata {
   /** Decorative station-media image behind the page or Post heading. */
   heroBackgroundImage?: string;
   heroBackgroundPosition?: "center" | "top" | "bottom";
+  heroBackgroundFaded?: boolean;
 }
 
 export const PAGE_THEMES = ["default", "nj-decides"] as const;

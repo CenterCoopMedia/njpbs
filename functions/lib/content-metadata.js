@@ -114,6 +114,9 @@ function validateKnownMetadata(document, { descriptionIsString = true } = {}) {
   ) {
     return "heroBackgroundPosition must be center, top, or bottom";
   }
+  if (document.heroBackgroundFaded !== undefined && typeof document.heroBackgroundFaded !== "boolean") {
+    return "heroBackgroundFaded must be a boolean";
+  }
   // `date` is the calendar-only editorial field on post records. Legacy pages and
   // other cmsPosts record kinds can carry unrelated root values with the same key,
   // so their values remain opaque to this shared metadata boundary.

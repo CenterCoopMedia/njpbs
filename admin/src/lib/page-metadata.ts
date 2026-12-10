@@ -35,6 +35,7 @@ export function pageMetadataFromDocument(
   if (typeof document.heroBackgroundImage === "string") metadata.heroBackgroundImage = document.heroBackgroundImage;
   if (typeof document.heroBackgroundPosition === "string")
     metadata.heroBackgroundPosition = document.heroBackgroundPosition;
+  if (typeof document.heroBackgroundFaded === "boolean") metadata.heroBackgroundFaded = document.heroBackgroundFaded;
   if (typeof document.description === "string") metadata.description = document.description;
   if (document.dataHubCompositionVersion === 1) metadata.dataHubCompositionVersion = 1;
   if (document.dataHubReporting !== undefined) metadata.dataHubReporting = structuredClone(document.dataHubReporting);
@@ -63,6 +64,7 @@ export function pageMetadataSaveDocument(values: Record<string, unknown>): Recor
   if (typeof values.heroBackgroundImage === "string") document.heroBackgroundImage = values.heroBackgroundImage;
   if (typeof values.heroBackgroundPosition === "string")
     document.heroBackgroundPosition = values.heroBackgroundPosition;
+  if (values.heroBackgroundFaded !== undefined) document.heroBackgroundFaded = values.heroBackgroundFaded;
   if (typeof values.description === "string") document.description = values.description;
   if (values.scheduleCopy !== undefined) document.scheduleCopy = values.scheduleCopy;
   if (values.dataHubCompositionVersion === 1) document.dataHubCompositionVersion = 1;

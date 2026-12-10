@@ -2755,7 +2755,22 @@ export function editorFieldGroupsFor(kind: EditorDocumentKind, pageId?: string):
             },
           ]
         : []),
-      ...PAGE_FIELD_GROUPS.map((group) => {
+      ...PAGE_FIELD_GROUPS.map((group): EditorFieldGroup => {
+        if (group.id === "hero-image" && pageId && publicPage(pageId)?.family === "article" && pageId !== "contact") {
+          return {
+            ...group,
+            fields: [
+              ...group.fields,
+              {
+                key: "heroBackgroundFaded",
+                label: "Fade hero background",
+                help: "Blend the image into the page in light and dark mode.",
+                kind: "toggle",
+                required: false,
+              },
+            ],
+          };
+        }
         if (pageId && publicPage(pageId)?.family !== "article") {
           group = { ...group, fields: group.fields.filter((field) => field.key !== "publishedLayout") };
         }

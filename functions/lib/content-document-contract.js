@@ -105,6 +105,7 @@ const CONTENT_DOCUMENT_CONTRACTS = Object.freeze({
       description: "string",
       heroBackgroundImage: "assetId",
       heroBackgroundPosition: "string",
+      heroBackgroundFaded: "boolean",
       homeHeroTitle: "text",
       homeHeroSubtitle: "text",
       homeHero: "object",

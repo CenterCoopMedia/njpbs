@@ -215,6 +215,7 @@ describe("server content document contract", () => {
         ...editorRulesFor(kind),
         ...(kind === "page" ? editorRulesFor(kind, "home") : {}),
         ...(kind === "page" ? editorRulesFor(kind, "schedule") : {}),
+        ...(kind === "page" ? editorRulesFor(kind, "faq") : {}),
         ...STRUCTURAL_FIELDS[kind],
         ...(kind === "program" ? { keyArt: "string" } : {}),
       };

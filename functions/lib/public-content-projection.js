@@ -85,6 +85,7 @@ function selectedMetadata(value) {
     ...(value.homeHero !== undefined ? { homeHero: parseHomeHero(value.homeHero) } : {}),
     ...(value.heroBackgroundImage !== undefined ? { heroBackgroundImage: value.heroBackgroundImage } : {}),
     ...(value.heroBackgroundPosition ? { heroBackgroundPosition: value.heroBackgroundPosition } : {}),
+    ...(typeof value.heroBackgroundFaded === "boolean" ? { heroBackgroundFaded: value.heroBackgroundFaded } : {}),
     description: optionalString(value.description, "description") ?? "",
     ...(value.homeHeroTitle !== undefined
       ? { homeHeroTitle: optionalString(value.homeHeroTitle, "homeHeroTitle") }
@@ -596,6 +597,7 @@ function preparePublicPage({ pageId, document, now }) {
         ...(metadata.homeHero !== undefined ? { homeHero: metadata.homeHero } : {}),
         ...(metadata.heroBackgroundImage !== undefined ? { heroBackgroundImage: metadata.heroBackgroundImage } : {}),
         ...(metadata.heroBackgroundPosition ? { heroBackgroundPosition: metadata.heroBackgroundPosition } : {}),
+        ...(metadata.heroBackgroundFaded !== undefined ? { heroBackgroundFaded: metadata.heroBackgroundFaded } : {}),
         description: metadata.description,
         ...(metadata.homeHeroTitle !== undefined ? { homeHeroTitle: metadata.homeHeroTitle } : {}),
         ...(metadata.homeHeroSubtitle !== undefined ? { homeHeroSubtitle: metadata.homeHeroSubtitle } : {}),

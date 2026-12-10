@@ -18,6 +18,7 @@ interface Props {
     height: number;
   } | null;
   heroBackgroundPosition?: "center" | "top" | "bottom";
+  heroBackgroundFaded?: boolean;
 }
 
 const {
@@ -27,11 +28,13 @@ const {
   runtimePageId: suppliedRuntimePageId,
   heroBackgroundImage,
   heroBackgroundPosition,
+  heroBackgroundFaded,
   pageTheme,
 } = Astro.props as Props;
 const title = entry?.data.title ?? suppliedTitle;
 const description = entry?.data.description ?? suppliedDescription;
 const runtimePageId = suppliedRuntimePageId ?? (entry?.id === "contact" ? "contact" : undefined);
+const fadedHero = Boolean(heroBackgroundImage && heroBackgroundFaded && !runtimePageId);
 if (!title || description === undefined) {
   throw new Error("PublicArticle requires an entry or explicit title and description");
 }
@@ -45,16 +48,24 @@ if (!title || description === undefined) {
       class:list={[
         "public-article__head",
         "branded-masthead",
-        { "cms-hero-surface": Boolean(heroBackgroundImage) || Boolean(runtimePageId) },
+        {
+          "cms-hero-surface": Boolean(runtimePageId || (heroBackgroundImage && !fadedHero)),
+          "public-article__head--faded": fadedHero,
+        },
       ]}
       data-cms-runtime-hero-surface={runtimePageId}
     >
-      <CmsHeroBackground image={heroBackgroundImage} position={heroBackgroundPosition} runtimePageId={runtimePageId} />
+      <CmsHeroBackground
+        image={heroBackgroundImage}
+        position={heroBackgroundPosition}
+        faded={fadedHero}
+        runtimePageId={runtimePageId}
+      />
       <div class="public-article__head-inner">
         <h1 data-cms-runtime-title={runtimePageId}>{title}</h1>
         <span data-cms-runtime-description={runtimePageId}>{description}</span>
       </div>
-      <span class="branded-masthead__art" aria-hidden="true"></span>
+      {!fadedHero && <span class="branded-masthead__art" aria-hidden="true"></span>}
     </header>
   )}
 
@@ -71,9 +82,17 @@ if (!title || description === undefined) {
     display: flex;
     align-items: center;
   }
+  .public-article__head--faded {
+    background: var(--color-surface-page);
+    border-bottom-color: transparent;
+  }
+  .public-article__head--faded .public-article__head-inner {
+    position: relative;
+    z-index: 1;
+  }
   /* A hero image sets the title near the bottom of a modest band, with an
      even inner margin, so no tall empty area sits below the description. */
-  .public-article__head:has(.cms-hero-background__image) {
+  .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image) {
     min-height: clamp(18rem, 30vw, 24rem);
     align-items: flex-end;
   }
@@ -83,7 +102,7 @@ if (!title || description === undefined) {
     margin-inline: auto;
     padding: clamp(3.5rem, 7vw, 6rem) var(--gutter);
   }
-  .public-article__head:has(.cms-hero-background__image) .public-article__head-inner {
+  .public-article__head:not(.public-article__head--faded):has(.cms-hero-background__image) .public-article__head-inner {
     padding-block: clamp(2.5rem, 5vw, 4rem);
   }
   h1 {
