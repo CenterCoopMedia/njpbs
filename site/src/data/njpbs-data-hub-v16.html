@@ -2692,7 +2692,8 @@
     const theme=document.documentElement.dataset.theme;
     if(theme===drawnTheme)return;
     drawnTheme=theme;
-    document.querySelectorAll('#metric-results .measure').forEach(card=>{
+    // Composed pages move cards out of #metric-results, so find them anywhere in the hub.
+    document.querySelectorAll('.data-hub .measure').forEach(card=>{
       const m=allMetrics().find(r=>'metric-'+r.id===card.id),slot=card.querySelector('.measure__comparison');
       if(m&&slot&&!safeEmbed(m.embedUrl))swapCharts(slot,makeChart(m));
     });
