@@ -1,3 +1,5 @@
+/* The default surface stays dark in both themes, so its text uses the fixed
+   on-brand color, not the theme's --text. */
 .announcement {
   background: var(
     --announcement-background,
@@ -5,7 +7,7 @@
     var(--color-announcement-surface)
   );
   border-bottom: 1px solid var(--line);
-  color: var(--announcement-text, var(--text));
+  color: var(--announcement-text, var(--color-text-on-brand));
 }
 
 .announcement__inner {
@@ -48,7 +50,7 @@
 }
 
 .announcement__heading {
-  color: var(--announcement-text, var(--text));
+  color: var(--announcement-text, var(--color-text-on-brand));
   font-size: 1.02rem;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -73,7 +75,7 @@
 }
 
 .announcement__link:hover {
-  color: var(--announcement-link, var(--color-text-on-surface));
+  color: var(--announcement-link, var(--color-text-on-brand));
 }
 
 .announcement__link:focus-visible {
