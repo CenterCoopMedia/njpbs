@@ -69,10 +69,15 @@ describe("pasting into a rich-text field", () => {
     ]);
   });
 
-  it("keeps plain-text paste and the editor's own copied HTML as they were", () => {
+  it("keeps plain-text paste, a leading line break and the editor's own copied HTML as they were", () => {
     expect(pasted((e) => e.view.pasteText("First line\n\nSecond line"))).toEqual([
       paragraph(text("First line")),
       paragraph(text("Second line")),
+    ]);
+    editor?.destroy();
+    // A selection copied from the start of a line keeps its Shift+Enter break.
+    expect(pasted((e) => e.view.pasteHTML("<p><br>Second line</p>"))).toEqual([
+      paragraph({ type: "hardBreak" }, text("Second line")),
     ]);
     const ownCopy = '<p data-pm-slice="1 1 []">One</p><p></p><p>Two</p>';
     expect(cleanPastedHtml(ownCopy)).toBe(ownCopy);
