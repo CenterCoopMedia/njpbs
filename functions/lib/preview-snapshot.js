@@ -181,6 +181,7 @@ function createPreviewSnapshot(pageId, document) {
     ...(document.heroBackgroundPosition !== undefined
       ? { heroBackgroundPosition: document.heroBackgroundPosition }
       : {}),
+    ...(typeof document.heroBackgroundFaded === "boolean" ? { heroBackgroundFaded: document.heroBackgroundFaded } : {}),
     ...(document.description !== undefined ? { description: document.description } : {}),
     ...(document.homeHeroTitle !== undefined ? { homeHeroTitle: document.homeHeroTitle } : {}),
     ...(document.homeHeroSubtitle !== undefined ? { homeHeroSubtitle: document.homeHeroSubtitle } : {}),

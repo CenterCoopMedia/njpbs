@@ -35,6 +35,7 @@ const PAGE_METADATA_FIELDS = [
   "description",
   "heroBackgroundImage",
   "heroBackgroundPosition",
+  "heroBackgroundFaded",
   ...PAGE_HERO_FIELDS,
   "homeHero",
   "dataHubCompositionVersion",

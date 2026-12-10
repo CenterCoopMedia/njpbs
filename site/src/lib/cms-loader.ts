@@ -136,6 +136,7 @@ export interface CmsPageBuildData extends ContentLinkMetadata {
   description: string;
   heroBackgroundImage?: string;
   heroBackgroundPosition?: "center" | "top" | "bottom";
+  heroBackgroundFaded?: boolean;
   dataHubCompositionVersion?: 1;
   dataHubReporting?: import("../../../packages/content-core/src/data-hub-reporting").DataHubReporting;
   homeHero?: HomeHeroConfig;

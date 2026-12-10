@@ -358,6 +358,7 @@ export async function projectPublishedPageRead(
       "homeHeroSubtitle",
       "heroBackgroundImage",
       "heroBackgroundPosition",
+      "heroBackgroundFaded",
       "seo",
       "social",
     ]

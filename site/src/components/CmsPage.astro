@@ -29,6 +29,7 @@ const heroBackgroundImage = entry.data.heroBackgroundImage
     runtimePageId={entry.data.pageId === "contact" ? "contact" : undefined}
     heroBackgroundImage={heroBackgroundImage}
     heroBackgroundPosition={entry.data.heroBackgroundPosition}
+    heroBackgroundFaded={entry.data.family === "article" && entry.data.heroBackgroundFaded}
   >
     <CmsBlocks entry={entry} contained={false} />
   </PublicArticle>

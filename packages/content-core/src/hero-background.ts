@@ -1,6 +1,6 @@
 import type { HeroBackgroundMetadata } from "./content-model";
 
-/** Read only the two authored hero fields, for published and private preview projections. */
+/** Read authored hero fields for published and private preview projections. */
 export function heroBackgroundMetadata(value: Record<string, unknown>): HeroBackgroundMetadata {
   if (value.heroBackgroundImage !== undefined && typeof value.heroBackgroundImage !== "string") {
     throw new Error("heroBackgroundImage must be a string");
@@ -18,5 +18,6 @@ export function heroBackgroundMetadata(value: Record<string, unknown>): HeroBack
   return {
     ...(typeof value.heroBackgroundImage === "string" ? { heroBackgroundImage: value.heroBackgroundImage } : {}),
     ...(position ? { heroBackgroundPosition: position } : {}),
+    ...(typeof value.heroBackgroundFaded === "boolean" ? { heroBackgroundFaded: value.heroBackgroundFaded } : {}),
   };
 }
