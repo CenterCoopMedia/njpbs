@@ -749,38 +749,54 @@ def try_lock(handle):
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def read_request(request):
+    try:
+        return request.read_text()
+    except OSError:
+        return ''
+
+
 def lock_worker(directory, take_over=False):
-    """Hold the worker lock. A relay-started worker replaces the holder.
+    """Hold the worker lock and return it with this worker's request id.
 
     The relay is the only supervisor, so a new relay connection means the
     holder's relay link is gone even when its SSH stdin never closed (#1463).
-    The request asks the holder to stop through its normal STOP path; the new
-    worker waits for the lock release, not for a fixed time.
+    A relay-started worker writes its id to the request file and waits for the
+    lock. The holder stops through its normal STOP path when the file names
+    another worker. The last writer is the newest relay connection, so a
+    waiter whose id was replaced exits instead of taking the lock.
     """
     handle = open(directory / "worker.lock", "a+b")
     request = directory / TAKEOVER_REQUEST
+    own = os.urandom(8).hex()
     requested = False
     while True:
         try:
             try_lock(handle)
-            break
+            locked = True
         except OSError:
             if not take_over:
                 handle.close()
                 raise ValueError('worker_lock_held') from None
             if not requested:
-                request.touch()
+                request.write_text(own)
                 requested = True
                 print('Worker lock held; takeover requested', flush=True)
-            time.sleep(1)
-    request.unlink(missing_ok=True)
-    return handle
+            locked = False
+        if requested and read_request(request) != own:
+            handle.close()
+            raise ValueError('worker_takeover_superseded')
+        if locked:
+            break
+        time.sleep(1)
+    request.write_text(own)
+    return handle, own
 
 
-def watch_takeover(directory, stop=STOP):
+def watch_takeover(directory, own, stop=STOP):
     request = directory / TAKEOVER_REQUEST
     while not stop.wait(1):
-        if request.exists():
+        if read_request(request) not in ('', own):
             print('Worker takeover requested; stopping', flush=True)
             stop.set()
 
@@ -865,8 +881,8 @@ def main():
     if args.stop_on_stdin_close and not args.token_stdin:
         raise ValueError("stdin_relay_required")
     args.work_dir.mkdir(parents=True, exist_ok=True)
-    worker_lock = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
-    threading.Thread(target=watch_takeover, args=(args.work_dir,), daemon=True).start()
+    worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
+    threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()
     broker = Broker(read_token(args.token_stdin))
     if args.stop_on_stdin_close:
         def watch_relay():

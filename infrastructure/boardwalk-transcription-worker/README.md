@@ -13,7 +13,7 @@ The relay's `argv` connects straight to the GPU host over the tailnet, with no i
  "<gpu-host>", "<python> <worker.py> --token-stdin --stop-on-stdin-close <model and work-dir arguments>"]
 ```
 
-`ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes `worker.takeover` in the work directory and waits for the lock. The holder sees the request, stops through its normal shutdown path and releases the lock. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
+`ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes its request id to `worker.takeover` in the work directory and waits for the lock. The holder sees another worker's id, stops through its normal shutdown path and releases the lock. The newest request wins: a waiting worker whose id was replaced exits with `worker_takeover_superseded`. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
 
 Startup failures print `Worker startup failed: <code>`, for example `worker_lock_held`, `alignment_model_unavailable` or `worker_broker_unconfigured`. Unexpected errors print `worker_startup_error <exception type>`. The worker never prints the exception message, because it can hold credential data.
 
