@@ -16,6 +16,7 @@ const additionalFieldLabels: Record<string, string> = {
   keyArt: "Program artwork URL",
   pageTheme: "Page theme",
   publishedLayout: "Published layout",
+  heroBackgroundFaded: "Fade hero background",
   homeHero: "Home hero",
   homeHeroTitle: "Home hero title",
   homeHeroSubtitle: "Home hero summary",
