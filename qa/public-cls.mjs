@@ -89,7 +89,7 @@ async function measure(browser, viewport, scenario) {
     const scroll = previous.slice(load.length);
     const click = [];
     let clickBoxes;
-    for (const [selector, destination, ready, key, optional] of scenario.steps) {
+    for (const [selector, destination, ready, optional] of scenario.steps) {
       const target = page.locator(selector).first();
       // The menu is optional on wide screens. The picker and the resulting
       // pointer choice are required at both widths.
@@ -100,8 +100,6 @@ async function measure(browser, viewport, scenario) {
           page.waitForNavigation({ waitUntil: "load", timeout: 35_000 }), target.click({ timeout: 10_000 }),
         ]);
         if (!navigation?.ok() || page.url() !== new URL(destination, base).href) throw new Error(`Expected ${destination}`);
-      } else if (key) {
-        await target.press(key, { timeout: 10_000 });
       } else {
         await target.click({ timeout: 10_000 });
       }
@@ -125,6 +123,13 @@ async function measure(browser, viewport, scenario) {
     const state = await page?.evaluate(() => {
       const menu = window.document.querySelector(".nav-toggle");
       const picker = window.document.querySelector("[data-reader-text-size-picker]");
+      const choice = picker?.querySelector("label[title='Large text size']");
+      function hitTarget(element) {
+        if (!element?.getClientRects().length) return null;
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const hit = window.document.elementFromPoint(x + width / 2, y + height / 2);
+        return { x, y, width, height, hit: hit?.localName, classes: hit?.getAttribute("class"), reached: element.contains(hit) };
+      }
       return {
         path: window.location.pathname,
         menuVisible: Boolean(menu?.getClientRects().length),
@@ -133,10 +138,12 @@ async function measure(browser, viewport, scenario) {
         pickerVisible: Boolean(picker?.getClientRects().length),
         pickerOpen: picker?.open,
         pickerReady: window.document.documentElement.hasAttribute("data-reader-text-size-ready"),
+        pickerToggle: hitTarget(picker?.querySelector("summary")),
+        choice: hitTarget(choice),
       };
     }).catch(() => null);
-    const message = String(error).split("\n").slice(0, 3).join(" ");
-    throw new Error(`${message}; header state ${JSON.stringify(state ?? null)}`, { cause: error });
+    const message = String(error).split("\n").slice(0, 10).join(" ");
+    throw new Error(state ? `${message}; header state ${JSON.stringify(state)}` : message, { cause: error });
   } finally {
     await context.close();
   }

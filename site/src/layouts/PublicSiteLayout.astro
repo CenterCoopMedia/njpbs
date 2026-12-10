@@ -428,8 +428,12 @@ const legalLinks: LayoutLink[] = [
       var dropped = null;
       var droppedAt = 0;
       head.addEventListener("focusout", function (e) {
+        if (e.relatedTarget) {
+          if (nav.hasAttribute("data-open") && !head.contains(e.relatedTarget)) close();
+          return;
+        }
         // Only a control the browser hid, not a click elsewhere on the page.
-        if (e.relatedTarget || shows(e.target)) return;
+        if (shows(e.target)) return;
         dropped = e.target;
         droppedAt = Date.now();
       });
@@ -784,6 +788,10 @@ const legalLinks: LayoutLink[] = [
       backdrop-filter: saturate(140%) blur(14px);
       -webkit-backdrop-filter: saturate(140%) blur(14px);
       border-bottom: 1px solid var(--line);
+    }
+    /* Keep the open menu reachable when the privacy notice is visible. */
+    .site-head:has(.primary[data-open]) {
+      z-index: 101;
     }
     .head-inner {
       position: relative;
