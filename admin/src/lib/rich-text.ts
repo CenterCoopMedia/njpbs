@@ -13,7 +13,7 @@
 import StarterKit from "@tiptap/starter-kit";
 import Heading from "@tiptap/extension-heading";
 import Link, { isAllowedUri as tiptapIsAllowedUri } from "@tiptap/extension-link";
-import { mergeAttributes, type Extensions } from "@tiptap/core";
+import { Extension, mergeAttributes, type Extensions } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
@@ -23,6 +23,7 @@ import {
   type RenderRichTextOptions,
   type RichTextDoc,
 } from "../../../packages/content-core/src/content-model";
+import { cleanPastedHtml } from "./pasted-html";
 
 // The emptiness predicate lives in the mirrored core (content-model.ts) so the site
 // block renderer can share it without importing this admin-only TipTap glue. Re-exported
@@ -42,6 +43,14 @@ export interface RichTextHeadingContextRef {
 }
 
 export const RICH_TEXT_HEADING_CONTEXT_KEY = new PluginKey<string>("richTextHeadingContext");
+
+// Every rich-text field drops the blank-line blocks that word processors put on the clipboard.
+const CleanPaste = Extension.create({
+  name: "cleanPaste",
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { transformPastedHTML: cleanPastedHtml } })];
+  },
+});
 
 const EditorialLink = Link.extend({
   addAttributes() {
@@ -72,6 +81,7 @@ export function richTextExtensions(
   shortTextOnly = false,
 ): Extensions {
   return [
+    CleanPaste,
     StarterKit.configure({
       strike: false,
       heading: false,

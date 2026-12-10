@@ -1,0 +1,80 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { Editor, type JSONContent } from "@tiptap/core";
+import { richTextExtensions } from "../src/lib/rich-text";
+import { cleanPastedHtml } from "../src/lib/pasted-html";
+
+// Clipboard HTML in the shape each word processor writes (#5146). The expected documents are the
+// paragraphs of the source document, not the cleaner's output.
+const fixture = (name: string) => readFileSync(resolve(process.cwd(), "tests/fixtures/clipboard", name), "utf8");
+const text = (value: string, ...marks: string[]): JSONContent =>
+  marks.length ? { type: "text", text: value, marks: marks.map((type) => ({ type })) } : { type: "text", text: value };
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
+
+let editor: Editor | undefined;
+const pasted = (paste: (editor: Editor) => void, shortTextOnly = false) => {
+  editor = new Editor({ extensions: richTextExtensions({}, shortTextOnly) });
+  paste(editor);
+  return editor.getJSON().content as JSONContent[] | undefined;
+};
+
+beforeAll(() => {
+  // jsdom has no ClipboardEvent; EditorView.pasteHTML only needs one to exist.
+  (globalThis as { ClipboardEvent?: unknown }).ClipboardEvent ??= class extends Event {
+    clipboardData = null;
+  };
+});
+afterEach(() => editor?.destroy());
+
+describe("pasting into a rich-text field", () => {
+  it("keeps a Google Docs paste to its own paragraphs, heading, list, link and marks", () => {
+    expect(pasted((e) => e.view.pasteHTML(fixture("google-docs.html")))).toEqual([
+      { type: "heading", attrs: { level: 2 }, content: [text("Council votes on the budget")] },
+      paragraph(text("TRENTON — The council met on Tuesday to vote on the "), text("2027 budget", "bold"), text(".")),
+      paragraph(
+        text("Read the plan", "italic"),
+        text(" on the "),
+        {
+          type: "text",
+          text: "Treasury site",
+          marks: [{ type: "link", attrs: expect.objectContaining({ href: "https://www.nj.gov/treasury/" }) }],
+        },
+        text("."),
+      ),
+      {
+        type: "bulletList",
+        content: [
+          { type: "listItem", content: [paragraph(text("Schools"))] },
+          { type: "listItem", content: [paragraph(text("Roads"))] },
+        ],
+      },
+      paragraph(text("The vote is final.")),
+      paragraph(text("Next year's vote is in March."), { type: "hardBreak" }, text("— Staff report")),
+    ]);
+  });
+
+  it("drops the blank paragraphs Word and Pages write between paragraphs", () => {
+    expect(pasted((e) => e.view.pasteHTML(fixture("word.html")))).toEqual([
+      paragraph(text("TRENTON — The council met on Tuesday.")),
+      paragraph(text("The vote", "bold"), text(" is "), text("final", "italic"), text(".")),
+    ]);
+    editor?.destroy();
+    // Pages writes its bold as a class rule; jsdom applies no style sheets, so the Playwright
+    // paste check in editor-paste.spec.ts covers that mark.
+    const pages = pasted((e) => e.view.pasteHTML(fixture("pages.html")));
+    expect(pages?.map((node) => [node.type, node.content?.map((child) => child.text).join("")])).toEqual([
+      ["paragraph", "TRENTON — The council met on Tuesday."],
+      ["paragraph", "The vote is final."],
+    ]);
+  });
+
+  it("keeps plain-text paste and the editor's own copied HTML as they were", () => {
+    expect(pasted((e) => e.view.pasteText("First line\n\nSecond line"))).toEqual([
+      paragraph(text("First line")),
+      paragraph(text("Second line")),
+    ]);
+    const ownCopy = '<p data-pm-slice="1 1 []">One</p><p></p><p>Two</p>';
+    expect(cleanPastedHtml(ownCopy)).toBe(ownCopy);
+  });
+});

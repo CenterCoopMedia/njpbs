@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-10",
+  "kind": "fixed",
+  "title": "Pasted copy keeps its paragraphs without extra blank lines",
+  "body": "Copy pasted from Google Docs, Microsoft Word or Apple Pages into a text field now arrives as the paragraphs, headings, lists, links, bold and italic of the source document. The blank lines between paragraphs no longer become empty paragraphs that you had to delete by hand.",
+  "prs": []
+}
