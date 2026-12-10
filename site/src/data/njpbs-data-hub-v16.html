@@ -1606,18 +1606,6 @@
   }
   // The open figure, so a theme change can redraw it in the new palette.
   let v7FocusMetric=null;
-  function fillV7Focus(m){
-    $('v7-focus-title').textContent=m.title;
-    const copy=v7ChartCopy(m),href=safeUrl(m.historySourceUrl)||safeUrl(m.sourceUrl);
-    const plot=m.id==='medianincome' && !m.editorialOverride ? incomeMarkup(m,false,'focus') : makeChart(m);
-    $('v7-focus-content').innerHTML=`<p class="v7-focus-number">${escape(reuseValue(m))}</p><p class="v7-focus-period">${escape(m.period)}</p>${plot}<p class="v7-focus-provenance"><strong>Source:</strong> ${href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(m.historySource||m.source)}<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.historySource||m.source)}. Figures checked ${escape(dateLabel(m.checked||seed.asOf))}; published on NJ PBS.</p>`;
-    if(m.datasetRelease?.credit)$('v7-focus-content').querySelector('.v7-focus-provenance').append(' '+m.datasetRelease.credit);
-    const files=m.datasetRelease?.downloads;
-    if(files){const line=document.createElement('p');line.className='v7-focus-downloads';line.append('Download the data: ');
-      for(const [label,href] of [['CSV',files.csv],['JSON',files.json]]){const url=safeUrl(href);if(!url||!new URL(url).pathname.startsWith(DOWNLOAD_ROOT))continue;
-        const link=document.createElement('a');link.href=url;link.download='';link.textContent=label;line.append(link,' ');}
-      $('v7-focus-content').querySelector('.v7-focus-provenance').after(line);}
-  }
   function v7InitControls(){
     const template=`<dialog id="v7-focus-dialog" class="v7-focus-dialog" aria-labelledby="v7-focus-title"><div class="v7-focus-header"><h2 id="v7-focus-title"></h2><button type="button" data-close-v7="v7-focus-dialog">Close</button></div><div id="v7-focus-content"></div></dialog>
 `;
@@ -1627,7 +1615,20 @@
       if(button.dataset.closeV7){$(button.dataset.closeV7)?.close();return;}
       const id=button.dataset.focusMetric;if(!id)return;
       const m=allMetrics().find(r=>r.id===id);if(!m || m.status!=='verified' || m.editorialOverride || m.value===null || safeEmbed(m.embedUrl))return;
-      if(button.dataset.focusMetric){v7FocusMetric=m;fillV7Focus(m);$('v7-focus-dialog').showModal();return;}
+      if(button.dataset.focusMetric){
+        v7FocusMetric=m;
+        $('v7-focus-title').textContent=m.title;
+        const copy=v7ChartCopy(m),href=safeUrl(m.historySourceUrl)||safeUrl(m.sourceUrl);
+        const plot=m.id==='medianincome' && !m.editorialOverride ? incomeMarkup(m,false,'focus') : makeChart(m);
+        $('v7-focus-content').innerHTML=`<p class="v7-focus-number">${escape(reuseValue(m))}</p><p class="v7-focus-period">${escape(m.period)}</p>${plot}<p class="v7-focus-provenance"><strong>Source:</strong> ${href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(m.historySource||m.source)}<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.historySource||m.source)}. Figures checked ${escape(dateLabel(m.checked||seed.asOf))}; published on NJ PBS.</p>`;
+        if(m.datasetRelease?.credit)$('v7-focus-content').querySelector('.v7-focus-provenance').append(' '+m.datasetRelease.credit);
+        const files=m.datasetRelease?.downloads;
+        if(files){const line=document.createElement('p');line.className='v7-focus-downloads';line.append('Download the data: ');
+          for(const [label,href] of [['CSV',files.csv],['JSON',files.json]]){const url=safeUrl(href);if(!url||!new URL(url).pathname.startsWith(DOWNLOAD_ROOT))continue;
+            const link=document.createElement('a');link.href=url;link.download='';link.textContent=label;line.append(link,' ');}
+          $('v7-focus-content').querySelector('.v7-focus-provenance').after(line);}
+        $('v7-focus-dialog').showModal();return;
+      }
     });
   }
 
@@ -2682,11 +2683,13 @@
   // Charts are drawn in the reader's theme. A theme change swaps only the
   // chart drawings, so open sections, chosen views and focus stay as they were.
   let drawnTheme=document.documentElement.dataset.theme;
-  const swapCharts=(slot,markup)=>{
-    const fresh=document.createElement('template');fresh.innerHTML=markup;
-    const next=fresh.content.querySelectorAll('svg'),old=slot.querySelectorAll('svg');
+  // Takes chart markup from this script's own renderers, or a node already on the page.
+  const swapCharts=(slot,chart)=>{
+    let content=chart;
+    if(typeof chart==='string'){const fresh=document.createElement('template');fresh.innerHTML=chart;content=fresh.content;}
+    const next=content.matches?.('svg')?[content]:[...content.querySelectorAll('svg')],old=slot.querySelectorAll('svg');
     if(next.length===old.length)old.forEach((svg,i)=>svg.replaceWith(next[i]));
-    else slot.replaceChildren(fresh.content);
+    else slot.replaceChildren(content);
   };
   new MutationObserver(()=>{
     const theme=document.documentElement.dataset.theme;
@@ -2698,7 +2701,7 @@
       if(m&&slot&&!safeEmbed(m.embedUrl))swapCharts(slot,makeChart(m));
     });
     const featured=$('featured-plot'),source=$('metric-'+$('featured-finding').dataset.featuredMetric)?.querySelector('.measure__comparison .v10-benchmarks');
-    if(featured&&source)swapCharts(featured,source.outerHTML);
+    if(featured&&source)swapCharts(featured,source.cloneNode(true));
     const focus=$('v7-focus-content');
     if($('v7-focus-dialog').open&&v7FocusMetric)swapCharts(focus,v7FocusMetric.id==='medianincome'&&!v7FocusMetric.editorialOverride?incomeMarkup(v7FocusMetric,false,'focus'):makeChart(v7FocusMetric));
   }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
