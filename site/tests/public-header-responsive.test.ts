@@ -16,7 +16,7 @@ describe("public header responsive navigation", () => {
   });
 
   it("preserves a compact desktop band before using the disclosure", () => {
-    expect(LAYOUT).toMatch(/@media \(80em <= width <= 86\.1875em\)\s*{[\s\S]*?\.primary ul\s*{\s*gap:\s*0\.8rem;/);
+    expect(LAYOUT).toMatch(/@media \(80em <= width <= 86\.1875em\)\s*{[\s\S]*?\.primary ul\s*{\s*gap:\s*0\.6rem;/);
     expect(LAYOUT).toMatch(/@media \(width < 80em\)\s*{[\s\S]*?\.nav-toggle\s*{\s*display:\s*inline-flex;/);
   });
 
@@ -24,6 +24,7 @@ describe("public header responsive navigation", () => {
   // row. scripts/header-fit-browser-check.mjs measures this in a browser.
   it("uses the menu button at desktop widths when the links do not fit", () => {
     expect(LAYOUT).toMatch(/inner\.scrollWidth > inner\.clientWidth/);
+    expect(LAYOUT).toMatch(/child\.getBoundingClientRect\(\)\.right > edge \+ 1/);
     expect(LAYOUT).toMatch(/setAttribute\("data-nav-collapsed", ""\)/);
     expect(LAYOUT).toMatch(/\.site-head\[data-nav-collapsed\] \.nav-toggle\s*{\s*display:\s*inline-flex;/);
     expect(LAYOUT).toMatch(

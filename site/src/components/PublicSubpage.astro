@@ -1,6 +1,4 @@
 ---
-import ReaderTextSize from "./ReaderTextSize.astro";
-import { postHasReadingCopy, renderedServiceHasReadingCopy } from "../lib/reader-text-size-policy";
 import {
   donateUrl,
   givingTransitionNotice,
@@ -448,12 +446,6 @@ const cardGridClass = [
   .join(" ");
 
 const hasMedia = Boolean(detail.player || detail.scheduleWidget);
-const reserveReaderTextSize = cmsService
-  ? [cmsService.bodyHtml, cmsService.noteHtml, ...cmsService.sections.map(section => section.html)]
-      .some(renderedServiceHasReadingCopy) || postHasReadingCopy(cmsService.remainingBlocks)
-  : page.body.some(paragraph => paragraph.trim().length > 0)
-    || detail.sections?.some(section => section.body.some(paragraph => paragraph.trim().length > 0))
-    || Boolean(detail.note?.trim());
 
 // The giving-family pages (/give/, /support/, /passport/, /donate/) carry a static
 // transition notice near the top so the donation-cutoff and Passport guidance
@@ -530,8 +522,6 @@ const articleClass = [
       }
     </div>
   </section>}
-
-  <ReaderTextSize reserveSpace={reserveReaderTextSize} />
 
   {
     showTransitionNotice && !cmsService && (

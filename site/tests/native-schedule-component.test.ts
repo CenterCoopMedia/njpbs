@@ -37,7 +37,7 @@ describe("native schedule source wiring", () => {
     );
     expect(page).toMatch(/<SchedulePageContent entry=\{cmsSchedule\}[^>]*heroBackgroundImage=\{heroBackgroundImage\}/);
     expect(pageContent).toContain("heroBackgroundPosition={entry?.data.heroBackgroundPosition}");
-    expect(pageContent).toContain("<CmsBlocks entry={entry} readerControls />");
+    expect(pageContent).toContain("<CmsBlocks entry={entry} />");
   });
 
   it("gates the native schedule route out of PUBLIC_ONLY builds", () => {

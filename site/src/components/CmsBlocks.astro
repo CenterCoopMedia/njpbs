@@ -13,7 +13,6 @@ import { resolveCmsResponsiveAssets, responsiveImageKey } from "../lib/cms-respo
 import { groupLinkCardDirectories } from "../../../packages/content-core/src/link-card-directory-groups";
 import LinkCardDirectory from "./LinkCardDirectory.astro";
 import CmsBlockGroup from "./CmsBlockGroup.astro";
-import ReaderTextSize from "./ReaderTextSize.astro";
 import TownLookupControls from "./TownLookupControls.astro";
 import { sponsorCardsFromRecordCards } from "../lib/record-card-resolution";
 import { newsletterSignupResolution } from "../lib/newsletter-signup";
@@ -27,17 +26,10 @@ interface Props {
   entry: CollectionEntry<"cmsPages">;
   excludeTypes?: readonly string[];
   contained?: boolean;
-  readerControls?: boolean;
   resolveDataHubSection?: import("../../../packages/content-core/src/content-render").RenderBlockOptions["resolveDataHubSection"];
 }
 
-const {
-  entry,
-  excludeTypes = [],
-  contained = true,
-  readerControls = false,
-  resolveDataHubSection,
-} = Astro.props as Props;
+const { entry, excludeTypes = [], contained = true, resolveDataHubSection } = Astro.props as Props;
 const blocks = givingBlocksInDisplayOrder(
   entry.data.pageId,
   entry.data.blocks.filter((block) => !excludeTypes.includes(block.type)),
@@ -86,11 +78,9 @@ const groups = renderContentGroups(blocks, (block, index) => ({
 }));
 const publicGroups = groupLinkCardDirectories(groups);
 const visibleBlocks = visibleLayoutBlocks(blocks);
-const hasProse = visibleBlocks.some((block) => block.type === "prose");
 const hasTownLookup = visibleBlocks.some((block) => block.type === "town_lookup");
 ---
 
-{readerControls && hasProse && <ReaderTextSize />}
 {hasTownLookup && <TownLookupControls />}
 
 <div

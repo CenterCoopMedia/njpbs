@@ -61,12 +61,13 @@ const documentBox = element => element.evaluate(node => {
 async function measure(browser, viewport, scenario) {
   const isMobile = viewport.width === 390;
   const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+  let page;
   try {
     await context.addInitScript(installObserver);
     // The lab covers public markup, the site's own resources and player placement.
     // Unrelated third-party uptime does not decide the result of a source check.
     await context.route(url => url.origin !== origin, route => route.abort());
-    const page = await context.newPage();
+    page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
@@ -88,8 +89,11 @@ async function measure(browser, viewport, scenario) {
     const scroll = previous.slice(load.length);
     const click = [];
     let clickBoxes;
-    for (const [selector, destination, ready] of scenario.steps) {
+    for (const [selector, destination, ready, optional] of scenario.steps) {
       const target = page.locator(selector).first();
+      // The menu is optional on wide screens. The picker and the resulting
+      // pointer choice are required at both widths.
+      if (optional && !(await target.isVisible())) continue;
       const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
       if (destination) {
         const [navigation] = await Promise.all([
@@ -115,6 +119,31 @@ async function measure(browser, viewport, scenario) {
     }
     return { path: scenario.path, width: viewport.width, load, scroll, click, clickBoxes,
       scores: { load: cls(load), scroll: cls(scroll), click: Math.max(...click.map(cls)) } };
+  } catch (error) {
+    const state = await page?.evaluate(() => {
+      const menu = window.document.querySelector(".nav-toggle");
+      const picker = window.document.querySelector("[data-reader-text-size-picker]");
+      const choice = picker?.querySelector("label[title='Large text size']");
+      function hitTarget(element) {
+        if (!element?.getClientRects().length) return null;
+        const { x, y, width, height } = element.getBoundingClientRect();
+        const hit = window.document.elementFromPoint(x + width / 2, y + height / 2);
+        return { x, y, width, height, hit: hit?.localName, classes: hit?.getAttribute("class"), reached: element.contains(hit) };
+      }
+      return {
+        path: window.location.pathname,
+        menuVisible: Boolean(menu?.getClientRects().length),
+        menuExpanded: menu?.getAttribute("aria-expanded"),
+        pickerPresent: Boolean(picker),
+        pickerVisible: Boolean(picker?.getClientRects().length),
+        pickerOpen: picker?.open,
+        pickerReady: window.document.documentElement.hasAttribute("data-reader-text-size-ready"),
+        pickerToggle: hitTarget(picker?.querySelector("summary")),
+        choice: hitTarget(choice),
+      };
+    }).catch(() => null);
+    const message = String(error).split("\n").slice(0, 10).join(" ");
+    throw new Error(state ? `${message}; header state ${JSON.stringify(state)}` : message, { cause: error });
   } finally {
     await context.close();
   }

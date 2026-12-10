@@ -238,7 +238,7 @@ if (cmsEntry?.data.family === "service" && !usesServiceComposition(cmsEntry.data
             heroBackgroundImage={heroBackgroundImage}
             heroBackgroundPosition={cmsEntry.data.heroBackgroundPosition}
           />
-          <CmsBlocks entry={cmsEntry} readerControls />
+          <CmsBlocks entry={cmsEntry} />
         </>
       )}
       {cmsEntry && (cmsEntry.data.family === "article" || usesServiceComposition(cmsEntry.data)) && (
