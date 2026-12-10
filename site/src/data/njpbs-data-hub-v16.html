@@ -360,12 +360,10 @@
     if (temporaryCard) $('metric-'+temporaryCard.id).remove();
     const groupsShown = editorialGroups.filter(group => shown.some(metric => metricGroup(metric).id === group.id)).length;
     const subjectLabel = category === 'All topics' ? 'all subjects' : editorialGroups.find(g => g.id === category)?.label || 'selected subject';
-    // A redraw that leaves a message unchanged stays silent for screen readers.
-    const announce = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
-    announce('results-status', `Showing ${shown.length} of ${metrics.length} figures${category === 'All topics' ? ` across ${groupsShown} ${groupsShown === 1 ? 'subject' : 'subjects'}` : ` · ${subjectLabel}`}${query ? ' · search applied' : ''}`);
-    announce('finder-feedback', category === 'All topics'
+    $('results-status').textContent = `Showing ${shown.length} of ${metrics.length} figures${category === 'All topics' ? ` across ${groupsShown} ${groupsShown === 1 ? 'subject' : 'subjects'}` : ` · ${subjectLabel}`}${query ? ' · search applied' : ''}`;
+    $('finder-feedback').textContent = category === 'All topics'
       ? `Browse ${metrics.length} source-verified figures across ${editorialGroups.filter(g => groupCount(g,metrics)).length} subjects.`
-      : `${shown.length} ${shown.length === 1 ? 'figure' : 'figures'} in ${subjectLabel}${query ? ' matching your search' : ''}.`);
+      : `${shown.length} ${shown.length === 1 ? 'figure' : 'figures'} in ${subjectLabel}${query ? ' matching your search' : ''}.`;
     $('empty-state').hidden = shown.length !== 0;
     $('reset-filters').hidden = category === 'All topics' && !query;
     v7Decorate();
@@ -1071,9 +1069,9 @@
   // Page and dialog charts follow the reader's color theme. Exports keep the
   // wrapper palette and embeds stay light. Every chart picks its palette here
   // first, and the drawing helpers default to the one it picked.
-  let drawing=v7Palette;
+  let drawing=v7Palette, exportDraw=false;
   const readerLight=()=>document.documentElement.dataset.theme==='light';
-  const chartPalette=instance=>(drawing=instance==='embed'||(instance!=='export'&&readerLight())?v7LightPalette:v7Palette);
+  const chartPalette=instance=>(drawing=instance==='embed'||(instance!=='export'&&!exportDraw&&readerLight())?v7LightPalette:v7Palette);
   const v7F=(n)=>Number(n).toFixed(1);
   const v7Text=(x,y,value,size=18,weight=400,anchor='start',fill=drawing.secondary)=>
     `<text x="${v7F(x)}" y="${v7F(y)}" fill="${fill}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" font-family="PBS Sans,Avenir Next,Segoe UI,Arial,sans-serif">${escape(value)}</text>`;
@@ -2649,6 +2647,10 @@
     }
     $('featured-reporting').innerHTML=relatedMarkup(m,3,'featured');
   }
+  // Downloads and embeds keep the export palette whatever renderer they call.
+  const exportDrawn=draw=>(...args)=>{const outer=exportDraw;exportDraw=true;try{return draw(...args);}finally{exportDraw=outer;}};
+  chartAsSVG=exportDrawn(chartAsSVG);
+  figureDocument=exportDrawn(figureDocument);
   // Static pages use the same published preview without mounting the reader.
   if (buildSnapshot) return (metric, view) => {
     if (!safeUrl(metric.sourceUrl)) throw new Error(`Published Data Hub figure unavailable: ${metric.id}`);
@@ -2677,10 +2679,27 @@
   document.addEventListener('click',grossRentClick);
   document.addEventListener('click',metroClick);
   v7InitControls();fillNavigationChoices();renderReleaseDesk();render(true);
-  // Charts are drawn in the reader's theme, so a theme change redraws them.
+  // Charts are drawn in the reader's theme. A theme change swaps only the
+  // chart drawings, so open sections, chosen views and focus stay as they were.
+  let drawnTheme=document.documentElement.dataset.theme;
+  const swapCharts=(slot,markup)=>{
+    const fresh=document.createElement('template');fresh.innerHTML=markup;
+    const next=fresh.content.querySelectorAll('svg'),old=slot.querySelectorAll('svg');
+    if(next.length===old.length)old.forEach((svg,i)=>svg.replaceWith(next[i]));
+    else slot.replaceChildren(fresh.content);
+  };
   new MutationObserver(()=>{
-    render(true);
-    if($('v7-focus-dialog').open)fillV7Focus(v7FocusMetric);
+    const theme=document.documentElement.dataset.theme;
+    if(theme===drawnTheme)return;
+    drawnTheme=theme;
+    document.querySelectorAll('#metric-results .measure').forEach(card=>{
+      const m=allMetrics().find(r=>'metric-'+r.id===card.id),slot=card.querySelector('.measure__comparison');
+      if(m&&slot&&!safeEmbed(m.embedUrl))swapCharts(slot,makeChart(m));
+    });
+    const featured=$('featured-plot'),source=$('metric-'+$('featured-finding').dataset.featuredMetric)?.querySelector('.measure__comparison .v10-benchmarks');
+    if(featured&&source)swapCharts(featured,source.outerHTML);
+    const focus=$('v7-focus-content');
+    if($('v7-focus-dialog').open&&v7FocusMetric)swapCharts(focus,v7FocusMetric.id==='medianincome'&&!v7FocusMetric.editorialOverride?incomeMarkup(v7FocusMetric,false,'focus'):makeChart(v7FocusMetric));
   }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 })();
 </script>
