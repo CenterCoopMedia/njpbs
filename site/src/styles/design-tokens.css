@@ -157,10 +157,10 @@
   --bg-2: #131736;
   --bg-now: #1b2352;
   --color-dark-text: #f3f4fb;
-  --text: var(--color-dark-text);
+  --text: #f3f4fb;
   --text-dim: #c0c5dc;
   --color-dark-text-quiet: #aeb4d0;
-  --text-quiet: var(--color-dark-text-quiet);
+  --text-quiet: #aeb4d0;
   --line: rgba(255, 255, 255, 0.13);
   --line-strong: rgba(255, 255, 255, 0.24);
   --ink: #10131f;

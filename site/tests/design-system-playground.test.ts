@@ -1,13 +1,24 @@
 // @vitest-environment node
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  getDesignPlaygroundTokens,
   serializeDesignTokenCss,
   serializeDesignTokenJson,
   validateDesignTokenOverride,
 } from "../src/lib/design-system-playground";
 
 describe("design-system playground", () => {
+  it("starts the text controls from valid live values", () => {
+    const source = readFileSync(new URL("../src/styles/design-tokens.css", import.meta.url), "utf8");
+    for (const token of getDesignPlaygroundTokens(source).filter(
+      (t) => t.name === "--text" || t.name === "--text-quiet",
+    )) {
+      expect(validateDesignTokenOverride(token.name, token.baseline).valid).toBe(true);
+    }
+  });
+
   it("accepts bounded values and normalizes them before preview or export", () => {
     expect(validateDesignTokenOverride("--pbs-blue", " #AABBCC ")).toEqual({
       valid: true,
