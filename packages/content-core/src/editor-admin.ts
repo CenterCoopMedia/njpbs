@@ -2755,7 +2755,7 @@ export function editorFieldGroupsFor(kind: EditorDocumentKind, pageId?: string):
             },
           ]
         : []),
-      ...PAGE_FIELD_GROUPS.map((group) => {
+      ...PAGE_FIELD_GROUPS.map((group): EditorFieldGroup => {
         if (group.id === "hero-image" && pageId && publicPage(pageId)?.family === "article" && pageId !== "contact") {
           return {
             ...group,
