@@ -37,6 +37,8 @@ COMPLETION_ERROR_CATEGORIES = {
     'Transcript word timing is invalid': 'transcript_word_timing_invalid',
 }
 STOP = threading.Event()
+TAKEOVER_REQUEST = 'worker.takeover'
+STARTUP_CODE = re.compile(r'[a-z][a-z0-9_]{0,63}')
 
 
 class LeaseLost(Exception):
@@ -733,8 +735,7 @@ def run_job(broker, job, args, deadline=None, attempt_state=None):
             print('Worker job failed', flush=True)
 
 
-def lock_worker(directory):
-    handle = open(directory / "worker.lock", "a+b")
+def try_lock(handle):
     handle.seek(0)
     if os.name == "nt":
         import msvcrt
@@ -746,7 +747,58 @@ def lock_worker(directory):
     else:
         import fcntl
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    return handle
+
+
+def read_request(request):
+    try:
+        return request.read_text()
+    except OSError:
+        return ''
+
+
+def lock_worker(directory, take_over=False):
+    """Hold the worker lock and return it with this worker's request id.
+
+    The relay is the only supervisor, so a new relay connection means the
+    holder's relay link is gone even when its SSH stdin never closed (#1463).
+    A relay-started worker writes its id to the request file and waits for the
+    lock. The holder stops through its normal STOP path when the file names
+    another worker. The last writer is the newest relay connection, so a
+    waiter whose id was replaced exits instead of taking the lock.
+    """
+    handle = open(directory / "worker.lock", "a+b")
+    request = directory / TAKEOVER_REQUEST
+    own = os.urandom(8).hex()
+    requested = False
+    while True:
+        try:
+            try_lock(handle)
+            locked = True
+        except OSError:
+            if not take_over:
+                handle.close()
+                raise ValueError('worker_lock_held') from None
+            if not requested:
+                request.write_text(own)
+                requested = True
+                print('Worker lock held; takeover requested', flush=True)
+            locked = False
+        if requested and read_request(request) != own:
+            handle.close()
+            raise ValueError('worker_takeover_superseded')
+        if locked:
+            break
+        time.sleep(1)
+    request.write_text(own)
+    return handle, own
+
+
+def watch_takeover(directory, own, stop=STOP):
+    request = directory / TAKEOVER_REQUEST
+    while not stop.wait(1):
+        if read_request(request) not in ('', own):
+            print('Worker takeover requested; stopping', flush=True)
+            stop.set()
 
 
 def read_token(use_stdin):
@@ -756,7 +808,7 @@ def read_token(use_stdin):
             raise ValueError("worker_credential_invalid")
         return json.loads(credential)["token"]
     if os.name != "nt":
-        raise ValueError("Use token stdin outside Windows")
+        raise ValueError("worker_token_stdin_required")
     from keyring.backends.Windows import WinVaultKeyring
     return WinVaultKeyring().get_password("njpbs-boardwalk-transcription", "node-gpu-b")
 
@@ -803,14 +855,14 @@ def main():
     configured_broker_origin(BROKER)
     if args.configure_token:
         if os.name != "nt":
-            raise ValueError("Windows Credential Manager required")
+            raise ValueError("windows_credential_manager_required")
         from keyring.backends.Windows import WinVaultKeyring
         token = read_token(True)
         Broker(token)  # Validate before storing in the OS vault.
         WinVaultKeyring().set_password("njpbs-boardwalk-transcription", "node-gpu-b", token)
         return
     if args.work_dir is None:
-        raise ValueError("Worker directory required")
+        raise ValueError("worker_directory_required")
     for path in (args.asr_model, args.diarization_model):
         if path is None or not path.is_dir():
             raise ValueError('local_model_unavailable')
@@ -826,12 +878,13 @@ def main():
                 len(args.alignment_cache_sha256) != 64 or
                 directory_sha256(args.alignment_model) != args.alignment_cache_sha256):
             raise ValueError('alignment_model_unavailable')
+    if args.stop_on_stdin_close and not args.token_stdin:
+        raise ValueError("stdin_relay_required")
     args.work_dir.mkdir(parents=True, exist_ok=True)
-    worker_lock = lock_worker(args.work_dir)
+    worker_lock, request_id = lock_worker(args.work_dir, take_over=args.stop_on_stdin_close)
+    threading.Thread(target=watch_takeover, args=(args.work_dir, request_id), daemon=True).start()
     broker = Broker(read_token(args.token_stdin))
     if args.stop_on_stdin_close:
-        if not args.token_stdin:
-            raise ValueError("Stdin relay required")
         def watch_relay():
             sys.stdin.read(1)
             STOP.set()
@@ -843,9 +896,17 @@ def main():
     poll_jobs(broker, args, once=args.once)
 
 
+def startup_failure(error):
+    """Name a startup failure without its message, which can hold secret data."""
+    code = str(error) if type(error) is ValueError else ''
+    if STARTUP_CODE.fullmatch(code):
+        return code
+    return 'worker_startup_error ' + type(error).__name__
+
+
 if __name__ == '__main__':
     try:
         main()
-    except Exception:
-        print('Worker startup failed', flush=True)
+    except Exception as error:
+        print('Worker startup failed: ' + startup_failure(error), flush=True)
         sys.exit(1)

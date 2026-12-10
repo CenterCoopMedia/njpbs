@@ -4,6 +4,19 @@ The worker polls the configured broker for bounded transcription work. Source in
 
 Run the adjacent focused tests before changing a template or worker. Deployment needs separate authorization and configured credentials.
 
+## Relay link
+
+The relay's `argv` connects straight to the GPU host over the tailnet, with no intermediate SSH hop. A hop makes transcription depend on a third host: if that host restarts, its connection dies without closing the worker's stdin, and the orphaned worker keeps the work-directory lock (#1463). Use this shape, with the operator's host alias and worker path:
+
+```json
+["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+ "<gpu-host>", "<python> <worker.py> --token-stdin --stop-on-stdin-close <model and work-dir arguments>"]
+```
+
+`ServerAliveInterval` ends only the SSH connection when the link stops answering; the relay then exits and its supervisor starts a new relay. A worker started with `--stop-on-stdin-close` that finds the lock held writes its request id to `worker.takeover` in the work directory and waits for the lock. The holder sees another worker's id, stops through its normal shutdown path and releases the lock. The newest request wins: a waiting worker whose id was replaced exits with `worker_takeover_superseded`. A worker without `--stop-on-stdin-close` refuses a held lock with `worker_lock_held`.
+
+Startup failures print `Worker startup failed: <code>`, for example `worker_lock_held`, `alignment_model_unavailable` or `worker_broker_unconfigured`. Unexpected errors print `worker_startup_error <exception type>`. The worker never prints the exception message, because it can hold credential data.
+
 ## GPU runtime qualification
 
 Use an isolated Python environment and trusted, already downloaded model directories.
