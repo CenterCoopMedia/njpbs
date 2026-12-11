@@ -4,7 +4,9 @@
 // failed app file, or a failed guide request (admin/src/lib/client-error-reports.ts). Reports group
 // by fingerprint: build, kind, message, route, and the status and path of a failed file. A new fingerprint raises one Telegram alert to
 // the private administrator chat, and a fingerprint that 2 or more staff hit within 10 minutes
-// raises one more. Staff never see these alerts.
+// raises one more. A lost connection on a staff device raises no new-fingerprint alert: all such
+// reports for one build share a group, and it alerts only when 2 or more staff hit it within the
+// window, which means an outage. Staff never see these alerts.
 //
 // The client redacts every text field with the console-capture redaction before it sends it.
 
@@ -25,6 +27,11 @@ const SPREAD_WINDOW_MS = 10 * 60 * 1_000;
 // than their last report. Counting that minute keeps a 10-minute spread from going unseen.
 const CLIENT_REPEAT_WINDOW_MS = 60 * 1_000;
 const SPREAD_STAFF = 2;
+// The messages a browser or the Firebase SDK gives when the device loses its connection
+// (Chromium, Firefox and Safari fetch, Firebase Auth, Firestore). A failed page file load is not
+// here: the client already sorts release-removed files from real faults (admin/src/lib/page-file-load.ts).
+const CONNECTION_LOST =
+  /auth\/network-request-failed|failed to fetch(?! dynamically)|networkerror when attempting to fetch|^typeerror: load failed|client is offline/i;
 // Bounds the group document. Boardwalk has far fewer staff than this.
 const MAX_TRACKED_STAFF = 100;
 
@@ -84,16 +91,14 @@ function routeShape(route) {
     .join("/");
 }
 
+// A lost connection groups by build only: an outage reaches staff on any route and in any
+// browser, and the 2-staff alert must count them together.
 function fingerprintFor(report) {
   const message = report.message.replace(/\d+/g, "#");
-  return createHash("sha256")
-    .update(
-      [report.build ?? "", report.kind, message, routeShape(report.route), report.status ?? "", report.path ?? ""].join(
-        "\u0000",
-      ),
-    )
-    .digest("hex")
-    .slice(0, 32);
+  const parts = CONNECTION_LOST.test(report.message)
+    ? [report.build ?? "", "connection_lost"]
+    : [report.build ?? "", report.kind, message, routeShape(report.route), report.status ?? "", report.path ?? ""];
+  return createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 32);
 }
 
 function staffKey(uid) {
@@ -111,15 +116,23 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
     const staffKeys = current?.staffKeys ?? [];
     const nextStaff =
       staffKeys.includes(staff) || staffKeys.length >= MAX_TRACKED_STAFF ? staffKeys : [...staffKeys, staff];
+    const inWindow = (entry) => at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS;
+    // A group with no hit inside the window has gone quiet: its last spread has ended, so the
+    // next spread is a new outage and alerts again.
+    const quiet = !(current?.recent ?? []).some(inWindow);
     const recent = [
-      ...(current?.recent ?? []).filter(
-        (entry) => entry.staff !== staff && at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS,
-      ),
+      ...(current?.recent ?? []).filter((entry) => entry.staff !== staff && inWindow(entry)),
       { staff, at },
     ];
     const recentStaff = recent.length;
     const count = (current?.count ?? 0) + 1;
-    const reason = !current ? "new" : !current.spreadAlertedAt && recentStaff >= SPREAD_STAFF ? "spreading" : null;
+    const reason = !current
+      ? CONNECTION_LOST.test(report.message)
+        ? null
+        : "new"
+      : (quiet || !current.spreadAlertedAt) && recentStaff >= SPREAD_STAFF
+        ? "spreading"
+        : null;
     transaction.set(
       ref,
       {
@@ -129,7 +142,11 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
         userCount: nextStaff.length,
         recent,
         lastSeenAt: now,
-        ...(reason === "spreading" ? { spreadAlertedAt: now } : {}),
+        ...(reason === "spreading"
+          ? { spreadAlertedAt: now }
+          : quiet && current?.spreadAlertedAt
+            ? { spreadAlertedAt: null }
+            : {}),
       },
       { merge: true },
     );
