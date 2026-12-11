@@ -108,14 +108,15 @@ describe("Boardwalk client error reports", () => {
     ]) {
       await send({ ...report, kind: "unhandled_rejection", message });
     }
-    expect((await groups()).map((group) => group.count)).toEqual([1, 1, 1, 1]);
+    expect((await groups()).map((group) => group.count)).toEqual([4]);
     expect(await alerts()).toHaveLength(0);
 
-    const drop = { ...report, kind: "unhandled_rejection", message: "TypeError: Failed to fetch" };
+    // A second person on another route and browser is the same outage.
+    const drop = { ...report, kind: "window_error", route: "/content/posts", message: "TypeError: Load failed" };
     await send(drop, { minutes: 1, staff: { uid: "staff-2" } });
     const queued = await alerts();
     expect(queued).toHaveLength(1);
-    expect(queued[0]).toMatchObject({ reason: "spreading", count: 2, userCount: 2 });
+    expect(queued[0]).toMatchObject({ reason: "spreading", count: 5, userCount: 2 });
   });
 
   it("still alerts on a new failed page file load", async () => {

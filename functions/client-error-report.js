@@ -4,9 +4,9 @@
 // failed app file, or a failed guide request (admin/src/lib/client-error-reports.ts). Reports group
 // by fingerprint: build, kind, message, route, and the status and path of a failed file. A new fingerprint raises one Telegram alert to
 // the private administrator chat, and a fingerprint that 2 or more staff hit within 10 minutes
-// raises one more. A lost connection on one staff device raises no new-fingerprint alert: it is
-// recorded and counted, and alerts only when 2 or more staff hit it within the window, which
-// means an outage. Staff never see these alerts.
+// raises one more. A lost connection on a staff device raises no new-fingerprint alert: all such
+// reports for one build share a group, and it alerts only when 2 or more staff hit it within the
+// window, which means an outage. Staff never see these alerts.
 //
 // The client redacts every text field with the console-capture redaction before it sends it.
 
@@ -91,16 +91,14 @@ function routeShape(route) {
     .join("/");
 }
 
+// A lost connection groups by build only: an outage reaches staff on any route and in any
+// browser, and the 2-staff alert must count them together.
 function fingerprintFor(report) {
   const message = report.message.replace(/\d+/g, "#");
-  return createHash("sha256")
-    .update(
-      [report.build ?? "", report.kind, message, routeShape(report.route), report.status ?? "", report.path ?? ""].join(
-        "\u0000",
-      ),
-    )
-    .digest("hex")
-    .slice(0, 32);
+  const parts = CONNECTION_LOST.test(report.message)
+    ? [report.build ?? "", "connection_lost"]
+    : [report.build ?? "", report.kind, message, routeShape(report.route), report.status ?? "", report.path ?? ""];
+  return createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0, 32);
 }
 
 function staffKey(uid) {
