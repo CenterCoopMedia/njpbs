@@ -85,7 +85,9 @@ function validRow(row) {
   return row?.eventType === "client_error" ? validClientErrorAlert(row) : validRequest(row);
 }
 
-// One row per fingerprint and reason, so a repeated intake cannot alert twice.
+// One row per fingerprint and reason, so a repeated intake cannot alert twice. A group alerts
+// again when a later outage spreads (functions/client-error-report.js), so each spread alert
+// gets its own row instead of overwriting a row that is sent or being sent.
 function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) {
   const row = {
     eventType: "client_error",
@@ -103,7 +105,7 @@ function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) 
     recentUserCount: alert.recentUserCount ?? null,
   };
   if (!validClientErrorAlert(row)) throw new Error("A valid client error alert is required");
-  const id = `client-error--${row.fingerprint}--${row.reason}`;
+  const id = `client-error--${row.fingerprint}--${row.reason}${row.reason === "spreading" ? `--${now.getTime()}` : ""}`;
   transaction.set(firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id), {
     ...row,
     state: "pending",

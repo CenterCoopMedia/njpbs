@@ -18,17 +18,29 @@ let db;
 const report = {
   kind: "route_crash",
   message: "TypeError: Cannot destructure property 'committed' of 'undefined' as it is undefined.",
-  stack: "TypeError: Cannot destructure property 'committed'\n at at (https://admin.njpbs.org/assets/media-preview-CnIwmYjs.js:1:12148)\n at Oo (x)\n at Ho (y)\n at Ul (z)",
+  stack:
+    "TypeError: Cannot destructure property 'committed'\n at at (https://admin.njpbs.org/assets/media-preview-CnIwmYjs.js:1:12148)\n at Oo (x)\n at Ho (y)\n at Ul (z)",
   route: "/media/videos",
   build: "1d81ab1",
 };
 
 function response() {
   return {
-    statusCode: 0, body: null, headers: {},
-    set(name, value) { this.headers[name] = value; return this; },
-    status(code) { this.statusCode = code; return this; },
-    json(body) { this.body = body; return this; },
+    statusCode: 0,
+    body: null,
+    headers: {},
+    set(name, value) {
+      this.headers[name] = value;
+      return this;
+    },
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
   };
 }
 
@@ -65,7 +77,8 @@ beforeAll(() => {
 beforeEach(async () => {
   await clearEmulatorFirestore(
     `http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
-    { method: "DELETE" }, db,
+    { method: "DELETE" },
+    db,
   );
 });
 
@@ -79,11 +92,23 @@ describe("Boardwalk client error reports", () => {
     expect((await send(report, { minutes: 1 })).statusCode).toBe(200);
 
     const [group] = await groups();
-    expect(group).toMatchObject({ kind: "route_crash", route: "/media/videos", build: "1d81ab1", count: 2, userCount: 1 });
+    expect(group).toMatchObject({
+      kind: "route_crash",
+      route: "/media/videos",
+      build: "1d81ab1",
+      count: 2,
+      userCount: 1,
+    });
     expect(group.stackTop.split("\n")).toHaveLength(4);
     const queued = await alerts();
     expect(queued).toHaveLength(1);
-    expect(queued[0]).toMatchObject({ eventType: "client_error", reason: "new", count: 1, userCount: 1, state: "pending" });
+    expect(queued[0]).toMatchObject({
+      eventType: "client_error",
+      reason: "new",
+      count: 1,
+      userCount: 1,
+      state: "pending",
+    });
   });
 
   it("alerts once more when a second person hits it within 10 minutes", async () => {
@@ -95,7 +120,11 @@ describe("Boardwalk client error reports", () => {
     await send(report, { minutes: 36, staff: { uid: "staff-4" } });
     const queued = await alerts();
     expect(queued.map((alert) => alert.reason).sort()).toEqual(["new", "spreading"]);
-    expect(queued.find((alert) => alert.reason === "spreading")).toMatchObject({ count: 3, userCount: 3, recentUserCount: 2 });
+    expect(queued.find((alert) => alert.reason === "spreading")).toMatchObject({
+      count: 3,
+      userCount: 3,
+      recentUserCount: 2,
+    });
     expect((await groups())[0]).toMatchObject({ count: 4, userCount: 4 });
   });
 
@@ -119,14 +148,32 @@ describe("Boardwalk client error reports", () => {
     expect(queued[0]).toMatchObject({ reason: "spreading", count: 5, userCount: 2 });
   });
 
+  it("alerts again for a second lost-connection outage in the same build", async () => {
+    const drop = { ...report, kind: "unhandled_rejection", message: "TypeError: Failed to fetch" };
+    await send(drop, { minutes: 0 });
+    await send(drop, { minutes: 1, staff: { uid: "staff-2" } });
+    await send(drop, { minutes: 2, staff: { uid: "staff-3" } });
+    expect((await alerts()).map((alert) => alert.reason)).toEqual(["spreading"]);
+
+    await send(drop, { minutes: 60 });
+    await send(drop, { minutes: 61, staff: { uid: "staff-2" } });
+    expect((await alerts()).map((alert) => alert.reason)).toEqual(["spreading", "spreading"]);
+  });
+
   it("still alerts on a new failed page file load", async () => {
-    await send({ ...report, message: "TypeError: Failed to fetch dynamically imported module: https://admin.njpbs.org/assets/a.js" });
+    await send({
+      ...report,
+      message: "TypeError: Failed to fetch dynamically imported module: https://admin.njpbs.org/assets/a.js",
+    });
     expect((await alerts()).map((alert) => alert.reason)).toEqual(["new"]);
   });
 
   it("groups one fault across record IDs in the route", async () => {
     await send({ ...report, route: "/content/posts/8f2c1a9e-1d2b-4c3d-9e8f-0a1b2c3d4e5f" });
-    await send({ ...report, route: "/content/posts/1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e" }, { staff: { uid: "staff-2" } });
+    await send(
+      { ...report, route: "/content/posts/1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e" },
+      { staff: { uid: "staff-2" } },
+    );
     expect(await groups()).toHaveLength(1);
   });
 
@@ -137,7 +184,11 @@ describe("Boardwalk client error reports", () => {
   });
 
   it("refuses a report without App Check, from an inactive account, or with extra fields", async () => {
-    const noAppCheck = await send(report, { appCheck: async () => { throw new AuthError("Missing App Check token", "app_check_failed"); } });
+    const noAppCheck = await send(report, {
+      appCheck: async () => {
+        throw new AuthError("Missing App Check token", "app_check_failed");
+      },
+    });
     expect(noAppCheck.statusCode).toBe(401);
     expect((await send(report, { staff: { approvedActive: false } })).statusCode).toBe(403);
     expect((await send({ ...report, email: "someone@example.org" })).statusCode).toBe(400);

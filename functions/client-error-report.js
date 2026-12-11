@@ -116,10 +116,12 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
     const staffKeys = current?.staffKeys ?? [];
     const nextStaff =
       staffKeys.includes(staff) || staffKeys.length >= MAX_TRACKED_STAFF ? staffKeys : [...staffKeys, staff];
+    const inWindow = (entry) => at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS;
+    // A group with no hit inside the window has gone quiet: its last spread has ended, so the
+    // next spread is a new outage and alerts again.
+    const quiet = !(current?.recent ?? []).some(inWindow);
     const recent = [
-      ...(current?.recent ?? []).filter(
-        (entry) => entry.staff !== staff && at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS,
-      ),
+      ...(current?.recent ?? []).filter((entry) => entry.staff !== staff && inWindow(entry)),
       { staff, at },
     ];
     const recentStaff = recent.length;
@@ -128,7 +130,7 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
       ? CONNECTION_LOST.test(report.message)
         ? null
         : "new"
-      : !current.spreadAlertedAt && recentStaff >= SPREAD_STAFF
+      : (quiet || !current.spreadAlertedAt) && recentStaff >= SPREAD_STAFF
         ? "spreading"
         : null;
     transaction.set(
@@ -140,7 +142,11 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
         userCount: nextStaff.length,
         recent,
         lastSeenAt: now,
-        ...(reason === "spreading" ? { spreadAlertedAt: now } : {}),
+        ...(reason === "spreading"
+          ? { spreadAlertedAt: now }
+          : quiet && current?.spreadAlertedAt
+            ? { spreadAlertedAt: null }
+            : {}),
       },
       { merge: true },
     );
