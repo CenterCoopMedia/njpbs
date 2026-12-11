@@ -40,7 +40,7 @@ RUN ffmpeg_sha="$(sha256sum /build/install/bin/ffmpeg | cut -d' ' -f1)" \
       "$FFMPEG_VERSION" "$FFMPEG_SOURCE_SHA256" "$ffmpeg_sha" "$ffprobe_sha" "$artifact_sha" \
       > /build/install/bin/ffmpeg-manifest.json
 
-FROM public.ecr.aws/lambda/python:3.15@sha256:d43d961eff5c5f693a53a5844369b7b1c741efb365193665e9ae9667801aedc1
+FROM public.ecr.aws/lambda/python:3.15@sha256:b78f7c335700b2efbddcbb7dab0c0dfa7c5d85b7dd52354ce2517d215576fd67
 
 # Repository release 2023.12.20261204 has the fixed glibc, gpgme, krb5-libs, sqlite-libs and rpm packages.
 # The worker never runs pip. Its vendored msgpack, setuptools and urllib3 carry HIGH findings.
