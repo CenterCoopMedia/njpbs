@@ -4,7 +4,9 @@
 // failed app file, or a failed guide request (admin/src/lib/client-error-reports.ts). Reports group
 // by fingerprint: build, kind, message, route, and the status and path of a failed file. A new fingerprint raises one Telegram alert to
 // the private administrator chat, and a fingerprint that 2 or more staff hit within 10 minutes
-// raises one more. Staff never see these alerts.
+// raises one more. A lost connection on one staff device raises no new-fingerprint alert: it is
+// recorded and counted, and alerts only when 2 or more staff hit it within the window, which
+// means an outage. Staff never see these alerts.
 //
 // The client redacts every text field with the console-capture redaction before it sends it.
 
@@ -25,6 +27,11 @@ const SPREAD_WINDOW_MS = 10 * 60 * 1_000;
 // than their last report. Counting that minute keeps a 10-minute spread from going unseen.
 const CLIENT_REPEAT_WINDOW_MS = 60 * 1_000;
 const SPREAD_STAFF = 2;
+// The messages a browser or the Firebase SDK gives when the device loses its connection
+// (Chromium, Firefox and Safari fetch, Firebase Auth, Firestore). A failed page file load is not
+// here: the client already sorts release-removed files from real faults (admin/src/lib/page-file-load.ts).
+const CONNECTION_LOST =
+  /auth\/network-request-failed|failed to fetch(?! dynamically)|networkerror when attempting to fetch|^typeerror: load failed|client is offline/i;
 // Bounds the group document. Boardwalk has far fewer staff than this.
 const MAX_TRACKED_STAFF = 100;
 
@@ -119,7 +126,13 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
     ];
     const recentStaff = recent.length;
     const count = (current?.count ?? 0) + 1;
-    const reason = !current ? "new" : !current.spreadAlertedAt && recentStaff >= SPREAD_STAFF ? "spreading" : null;
+    const reason = !current
+      ? CONNECTION_LOST.test(report.message)
+        ? null
+        : "new"
+      : !current.spreadAlertedAt && recentStaff >= SPREAD_STAFF
+        ? "spreading"
+        : null;
     transaction.set(
       ref,
       {

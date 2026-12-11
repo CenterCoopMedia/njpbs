@@ -99,6 +99,30 @@ describe("Boardwalk client error reports", () => {
     expect((await groups())[0]).toMatchObject({ count: 4, userCount: 4 });
   });
 
+  it("records a lost connection without an alert until 2 staff hit it within 10 minutes", async () => {
+    for (const message of [
+      "FirebaseError: Firebase: Error (auth/network-request-failed).",
+      "TypeError: Failed to fetch",
+      "TypeError: NetworkError when attempting to fetch resource.",
+      "TypeError: Load failed",
+    ]) {
+      await send({ ...report, kind: "unhandled_rejection", message });
+    }
+    expect((await groups()).map((group) => group.count)).toEqual([1, 1, 1, 1]);
+    expect(await alerts()).toHaveLength(0);
+
+    const drop = { ...report, kind: "unhandled_rejection", message: "TypeError: Failed to fetch" };
+    await send(drop, { minutes: 1, staff: { uid: "staff-2" } });
+    const queued = await alerts();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({ reason: "spreading", count: 2, userCount: 2 });
+  });
+
+  it("still alerts on a new failed page file load", async () => {
+    await send({ ...report, message: "TypeError: Failed to fetch dynamically imported module: https://admin.njpbs.org/assets/a.js" });
+    expect((await alerts()).map((alert) => alert.reason)).toEqual(["new"]);
+  });
+
   it("groups one fault across record IDs in the route", async () => {
     await send({ ...report, route: "/content/posts/8f2c1a9e-1d2b-4c3d-9e8f-0a1b2c3d4e5f" });
     await send({ ...report, route: "/content/posts/1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e" }, { staff: { uid: "staff-2" } });
