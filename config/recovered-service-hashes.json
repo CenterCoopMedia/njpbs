@@ -59,22 +59,6 @@
           "recovery": "exact"
         },
         {
-          "path": "infrastructure/billing-kill-switch/package-lock.json",
-          "provider_sha256": "cb5d6b414383980a0916707d5669810fafe09b11b0af15420378c00aa14c1d70",
-          "provider_bytes": 50597,
-          "committed_sha256": "e5559b71fbf5aec94628e5d9a0b491a004170d43a777fce1a8db5dcefc5e9d38",
-          "committed_bytes": 50611,
-          "recovery": "vendor-contact-redacted"
-        },
-        {
-          "path": "infrastructure/billing-kill-switch/package.json",
-          "provider_sha256": "80030cb695ed3f21ddf7f7ae96d233061ffdd20f5c9b6086a18b1067b521eb99",
-          "provider_bytes": 234,
-          "committed_sha256": "80030cb695ed3f21ddf7f7ae96d233061ffdd20f5c9b6086a18b1067b521eb99",
-          "committed_bytes": 234,
-          "recovery": "exact"
-        },
-        {
           "path": "infrastructure/billing-kill-switch/test/kill-switch.test.js",
           "provider_sha256": "630c357bb3fea5c6c371d119a7e77b723d98bfe27bc91766bd650e6476ce66c8",
           "provider_bytes": 4757,

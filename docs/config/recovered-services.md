@@ -29,10 +29,16 @@ public in the repository. Two privacy changes are explicit:
   recipient strings in the original order. Missing or malformed configuration
   refuses forwarding. No recipient values are stored here.
 - The billing lockfile's dependency deprecation message replaces its vendor
-  contact address with a neutral label. The provider hash pins the deployed
-  lockfile. The committed lockfile also carries the security updates from #803
-  (cross-spawn, `@grpc/grpc-js`, brace-expansion and protobufjs). The deployed
-  function keeps the old versions until a separately authorized deployment.
+  contact address with a neutral label. The source ZIP hash records the
+  deployed lockfile and package manifest. The deployed function keeps its
+  recovered dependency versions until a separately authorized deployment.
+
+The hash pins cover service code and tests only. The billing `package.json` and
+`package-lock.json` are not pinned, because Dependabot security updates must
+change them. They are checked by `npm ci`, which refuses a lockfile that does
+not match the manifest or a package whose integrity hash does not match, by the
+recovered billing tests on every change, by Dependabot alerts on the committed
+lockfile and by full-diff review.
 
 The private operator report records the one-time media source reconstruction
 proof: substituting the live constants and removing the binding-loading code
@@ -48,8 +54,8 @@ python3 scripts/check-recovered-service-hashes.py
 ```
 
 GitHub-hosted `Recovered service source` runs it, the media contracts and the
-recovered billing tests. Expected hashes come from provider bytes, with the two
-privacy changes separately pinned. The check detects accidental recovery edits
+recovered billing tests. Expected hashes come from provider bytes, with the
+media privacy change separately pinned. The check detects accidental recovery edits
 identified in #92; full-diff review also checks the source. Replace each frozen
 recovery pin when a reviewed change intentionally changes that service.
 

@@ -199,11 +199,17 @@ jobs:
         run: node scripts/test-no-build-post-reader-runtime.mjs
       - name: Check compiled Post parity
         run: npm --prefix site run test:post-parity
+      # The emulator binaries follow the locked Firebase CLI, so a CLI update gets fresh ones.
+      - name: Read locked Firebase CLI version
+        id: firebase-cli
+        run: |
+          version="$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Firebase emulator binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
-          key: ${{ runner.os }}-firebase-emulators-15.36.0
+          key: ${{ runner.os }}-firebase-emulators-${{ steps.firebase-cli.outputs.version }}
       - name: Rules tests
         run: npm run test:rules
       - name: Loader e2e tests
@@ -273,11 +279,17 @@ jobs:
             echo "::error::Functions preview tests require user and network namespaces in the runner image. Keep fleet overflow disabled until the image is qualified."
             exit 1
           }
+      # The emulator binaries follow the locked Firebase CLI, so a CLI update gets fresh ones.
+      - name: Read locked Firebase CLI version
+        id: firebase-cli
+        run: |
+          version="$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Firebase emulator binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
-          key: ${{ runner.os }}-firebase-emulators-15.36.0
+          key: ${{ runner.os }}-firebase-emulators-${{ steps.firebase-cli.outputs.version }}
       - name: Functions preflight tests
         if: matrix.shard == 1
         run: npm run test:preflight
@@ -337,11 +349,17 @@ jobs:
           if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
+      # The emulator binaries follow the locked Firebase CLI, so a CLI update gets fresh ones.
+      - name: Read locked Firebase CLI version
+        id: firebase-cli
+        run: |
+          version="$(node -p "require('./package-lock.json').packages['node_modules/firebase-tools'].version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache Firebase emulator binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
-          key: ${{ runner.os }}-firebase-emulators-15.36.0
+          key: ${{ runner.os }}-firebase-emulators-${{ steps.firebase-cli.outputs.version }}
       # Pulling the pinned base images and emulator jar took most of a cold 70.8 s case
       # (run 42511735643). Build the same runtime first so the case measures the proof.
       - name: Build the sealed contract runtime image
