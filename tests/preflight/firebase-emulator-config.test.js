@@ -8,6 +8,11 @@ import {
 } from "../../scripts/firebase-emulator-config.mjs";
 import { classifyPath } from "../../.github/scripts/ci-classifier.mjs";
 
+const FIREBASE_CI_WORKFLOW = readFileSync(
+  new URL("../../.github/workflows/firebase-ci.yml", import.meta.url),
+  "utf8",
+);
+
 const ADMIN_VITE_CONFIG = readFileSync(
   new URL("../../admin/vite.config.ts", import.meta.url),
   "utf8",
@@ -179,6 +184,24 @@ describe("Firebase emulator process handling", () => {
         { original: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
     } });
     expect(wrapped).toBe(-1);
+  });
+
+  it("keys each emulator cache to the Firebase CLI version its job reads from the lockfile", () => {
+    const jobs = FIREBASE_CI_WORKFLOW.split(/^jobs:\n/m)[1].split(/^ {2}(?=[\w-]+:\n)/m);
+    const cachedJobs = jobs.filter((job) => job.includes("~/.cache/firebase/emulators"));
+    expect(cachedJobs.length).toBeGreaterThan(0);
+    for (const job of cachedJobs) {
+      const reader = job.indexOf("id: firebase-cli");
+      const key = job.indexOf(
+        "key: ${{ runner.os }}-firebase-emulators-${{ steps.firebase-cli.outputs.version }}",
+      );
+      expect(reader).toBeGreaterThan(-1);
+      expect(key).toBeGreaterThan(reader);
+      expect(job).toContain(
+        `require('./package-lock.json').packages['node_modules/firebase-tools'].version`,
+      );
+      expect(job.match(/firebase-emulators-/g)).toHaveLength(1);
+    }
   });
 
   it("passes the shared Firestore override into the interactive admin client", () => {
