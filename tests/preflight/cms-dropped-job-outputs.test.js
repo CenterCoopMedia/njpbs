@@ -40,9 +40,9 @@ describe("job outputs GitHub drops for a masked value", () => {
 
   it("stops with the job and output name, and refuses when the annotations cannot be read", () => {
     const dropped = runCheck(`case "$*" in *"/jobs"*) printf '7\\tfirebase-preflight\\n';;
-      *) printf "Skip output 'reader_binding' since it may contain secret.\\nNode 20 is deprecated\\n";; esac`);
+      *) printf "Skip output 'release_reason' since it may contain secret.\\nNode 20 is deprecated\\n";; esac`);
     expect(dropped.status).toBe(1);
-    expect(dropped.stdout).toContain("GitHub dropped job output firebase-preflight.reader_binding");
+    expect(dropped.stdout).toContain("GitHub dropped job output firebase-preflight.release_reason");
     expect(runCheck(`case "$*" in *"/jobs"*) printf '7\\tverify\\n';; *) printf 'Node 20 is deprecated\\n';; esac`).status).toBe(0);
     expect(runCheck(`case "$*" in *"/jobs"*) printf '7\\tverify\\n';; *) exit 1;; esac`).status).not.toBe(0);
     // A failed read for one job is not hidden by a later job's successful read.
@@ -50,8 +50,8 @@ describe("job outputs GitHub drops for a masked value", () => {
       *) printf 'Node 20 is deprecated\\n';; esac`).status).not.toBe(0);
     // A drop from an earlier attempt still stops a rerun of failed jobs.
     const retained = runCheck(`case "$*" in *"/jobs?filter=all"*) printf '7\\tfirebase-preflight\\n';; *"/jobs"*) exit 1;;
-      *) printf "Skip output 'reader_binding' since it may contain secret.\\n";; esac`);
+      *) printf "Skip output 'release_reason' since it may contain secret.\\n";; esac`);
     expect(retained.status).toBe(1);
-    expect(retained.stdout).toContain("firebase-preflight.reader_binding");
+    expect(retained.stdout).toContain("firebase-preflight.release_reason");
   });
 });

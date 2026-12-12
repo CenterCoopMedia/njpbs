@@ -96,20 +96,6 @@ async function readWorkerPlan(
   });
 }
 
-// The Worker plan before the Functions plan: whether the Worker changes on its own inputs.
-export async function planUnpairedWorker(firestore, { secrets, ...source }) {
-  const edgeOriginSecret = edgeOriginSecretFingerprint(secrets);
-  return readWorkerPlan(firestore, {
-    ...source,
-    configurationFingerprint: configurationFingerprint(secrets),
-    pairing: {
-      configurationRequiresRelease: "false",
-      edgeOriginSecretFingerprint: edgeOriginSecret,
-      expectedEdgeOriginSecretFingerprint: edgeOriginSecret,
-    },
-  });
-}
-
 // After secret agreement, unavailable deployment metadata selects a deploy.
 async function planWorker(argv) {
   const cwd = process.env.GITHUB_WORKSPACE;

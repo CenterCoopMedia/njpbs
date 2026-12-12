@@ -101,7 +101,6 @@ function fixtureBrowser(
     progress = "building",
     later,
     job,
-    reader = false,
     jobStatus = 200,
     hasProgress = true,
     noPopup = false,
@@ -173,14 +172,13 @@ function fixtureBrowser(
       };
     },
   });
-  const response = (url, status, method, navigation, sent) => ({
+  const response = (url, status, method, navigation) => ({
     url: () => url,
     status: () => status,
     frame: () => frame,
     request: () => ({
       url: () => url,
       method: () => method,
-      postData: () => (sent ? JSON.stringify(sent) : null),
       isNavigationRequest: () => navigation,
       resourceType: () => (navigation ? "document" : "fetch"),
     }),
@@ -409,14 +407,7 @@ function fixtureBrowser(
           if (later.progress) progress = later.progress;
         }, 300);
       if (job) {
-        const reply = reader
-          ? response("https://dev-cms-api.example.test/api/cms/v2/reader", jobStatus, "POST", false, {
-              version: 2,
-              action: "request",
-              endpoint: "cmsPreviewStatus",
-              body: {},
-            })
-          : response("https://dev-cms-api.example.test/cmsPreviewStatus", jobStatus, "POST", false);
+        const reply = response("https://dev-cms-api.example.test/cmsPreviewStatus", jobStatus, "POST", false);
         page.emit("response", { ...reply, json: async () => job });
       }
       if (documentFailure) {
@@ -656,13 +647,12 @@ test("names the missing wait and where the preview tab settled", async () => {
       tab: OPENED,
     },
   );
-  // The typed reason names a refresh; a reader-routed status reply is the same job.
+  // The typed reason names a refresh.
   assert.deepEqual(
     (
       await check({
         noDocument: true,
         progress: "refresh-failed",
-        reader: true,
         job: {
           status: "failed",
           failureReason: "preview_context_refreshing",
@@ -682,7 +672,6 @@ test("names the missing wait and where the preview tab settled", async () => {
       await check({
         noDocument: true,
         progress: "updating",
-        reader: true,
         jobStatus: 503,
         job: { error: "Preview renderer is updating; try again shortly", code: "preview-renderer-updating" },
       })

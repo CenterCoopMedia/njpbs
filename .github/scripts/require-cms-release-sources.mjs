@@ -55,8 +55,7 @@ export function requireCmsReleaseSources({ releaseSha, trustedWorkflowSha, relea
     cwd: releaseRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
   }).trim();
   const releaseFiles = [...CMS_RELEASE_CHECK_FILES, ...(hasContractRecipe ? CMS_FUNCTION_CONTRACT_FILES : []),
-    ...(target === "development" ? ["scripts/lib/cms-target.mjs", "config/functions-deployment.development.json",
-      "scripts/cms-reader-binding.mjs"] : [])];
+    ...(target === "development" ? ["scripts/lib/cms-target.mjs", "config/functions-deployment.development.json"] : [])];
   execFileSync("git", ["ls-files", "--error-unmatch", "--", ".github/cms-deploy-compatibility.json", "admin/package.json", ...releaseFiles], {
     cwd: releaseRoot, stdio: ["ignore", "pipe", "pipe"],
   });
@@ -93,14 +92,13 @@ export function requireCmsReleaseSources({ releaseSha, trustedWorkflowSha, relea
   if (!dispatchInputs) return receipt;
   // GitHub can omit optional inputs whose default is an empty string.
   const inputs = {
-    emergency_authorization: "", migrations: "", reader_operation_id: "", reader_install_authorization: "", target: "production",
+    emergency_authorization: "", migrations: "", target: "production",
     ...JSON.parse(dispatchInputs),
   };
   const releaseDispatchId = inputs.release_dispatch_id;
   if (typeof releaseDispatchId !== "string" || !/^[a-f0-9]{32}$/.test(releaseDispatchId) || !isDeepStrictEqual(inputs, {
     deploy_ref: releaseSha, release_dispatch_id: releaseDispatchId, cloudflare_pages_branch: "main",
-    emergency_release: false, emergency_authorization: "", force_firebase: false, migrations: "",
-    install_reader_bridge: false, reader_operation_id: "", reader_install_authorization: "", target,
+    emergency_release: false, emergency_authorization: "", force_firebase: false, migrations: "", target,
   })) throw new Error("Correlated CMS dispatch requires the reviewed deploy ref and default settings");
   return { ...receipt, releaseDispatchId };
 }

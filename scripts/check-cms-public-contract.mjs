@@ -600,12 +600,7 @@ export async function readState({ firestore, target, cwd, dependencies }, { sign
     name: fn.name,
     service: fn.serviceConfig?.service,
     parameters: Object.fromEntries(
-      [
-        ...FUNCTION_RUNTIME_VARIABLES,
-        "CMS_ADMIN_BUILD_REVISION",
-        "CMS_PREVIEW_RENDERER_SHA",
-        "CMS_READER_BRIDGE_ENABLED",
-      ]
+      [...FUNCTION_RUNTIME_VARIABLES, "CMS_ADMIN_BUILD_REVISION", "CMS_PREVIEW_RENDERER_SHA"]
         .filter((key) => Object.hasOwn(fn.serviceConfig?.environmentVariables ?? {}, key))
         .map((key) => [key, fn.serviceConfig.environmentVariables[key]]),
     ),
@@ -1311,8 +1306,7 @@ export async function main(argv = process.argv.slice(2)) {
         const attemptDirectory = await privateDirectory(directory, `attempt-${attempt}-`);
         const state = await readPinnedState({ signal, originalPriorAdminSha: previous?.priorAdminSha });
         await compareContractInputs({ candidateSha, baselineSha: state.identity.backend.baseline.sourceSha, cwd });
-        if (process.env.FORCE_FIREBASE === "true" || process.env.CMS_PRODUCTION_INSTALL_READER_BRIDGE === "true")
-          refuse("plan-not-unchanged");
+        if (process.env.FORCE_FIREBASE === "true") refuse("plan-not-unchanged");
         assertUnchangedPlan(await nativeProductionPlan({ candidateSha, cwd, directory: attemptDirectory, signal }));
         if (dependencies.priorAdminSha !== state.identity.priorAdminSha) refuse("prepare-source-changed");
         await compareContractInputs({

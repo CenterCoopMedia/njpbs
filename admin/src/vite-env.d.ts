@@ -2,8 +2,6 @@
 
 interface ImportMetaEnv {
   readonly VITE_CANONICAL_GITHUB_REPOSITORY?: string;
-  readonly VITE_CMS_READER_BRIDGE_ENABLED?: string;
-  readonly VITE_CMS_READER_BRIDGE_MANIFEST?: string;
   readonly VITE_LIVE_PRODUCTION_ENABLED?: string;
   readonly VITE_AUTHOR_PAGES_LIVE?: string;
   readonly VITE_CMS_HOME_LAYOUTS_ENABLED?: string;

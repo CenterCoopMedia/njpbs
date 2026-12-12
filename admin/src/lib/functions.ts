@@ -8,9 +8,8 @@ import {
 } from "../../../packages/content-core/src/coverage-labels";
 import { invalidateMediaLists, markMediaTabCountsStale } from "./media-session-cache";
 import { recordReportRequest, type BrowserDiagnostics } from "./report-diagnostics";
-import { auth, firebaseConfig, getRequiredAppCheckToken } from "./firebase";
+import { firebaseConfig, getRequiredAppCheckToken } from "./firebase";
 import { isSessionRejection, reportRefusedToken, SESSION_ENDED_MESSAGE } from "./session-ended";
-import { createInstalledReaderTransport, isInstalledReaderEndpoint } from "./installed-reader-transport";
 import { adminPerf, type OperationCategory, operationCategoryForEndpoint, statusClassFor } from "./perf-receipts";
 import type { LibrarySelection } from "./content-library";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
@@ -99,20 +98,6 @@ if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development" && baseUrl
 }
 
 const emulatorEdgeHeaders: Record<string, string> = emulatorMode ? { "X-NJPBS-CMS-Edge": "local-cms-edge-only" } : {};
-
-// Configuration is read only for an adopted endpoint. A malformed enabled
-// manifest refuses that request and leaves the rest of Boardwalk available.
-let installedReader: ReturnType<typeof createInstalledReaderTransport> | undefined;
-function installedReaderFor(endpoint: string) {
-  if (import.meta.env.VITE_CMS_READER_BRIDGE_ENABLED !== "true" || !isInstalledReaderEndpoint(endpoint)) return null;
-  installedReader ??= createInstalledReaderTransport({
-    enabled: import.meta.env.VITE_CMS_READER_BRIDGE_ENABLED,
-    manifest: import.meta.env.VITE_CMS_READER_BRIDGE_MANIFEST,
-    origin: baseUrl ?? "",
-    storage: sessionStorage,
-  });
-  return installedReader;
-}
 
 // A function call that came back non-2xx. It carries the status alongside the server's
 // message because callers have to branch on *which* failure this was: a save conflict
@@ -313,34 +298,19 @@ async function sendFunction<T>(
 
   const reportStartedAt = reportRequestNow();
   let response: Response;
-  let responseToken = idToken;
   try {
-    const reader = installedReaderFor(endpoint);
-    if (reader) {
-      const result = await reader.send({
-        endpoint,
-        body,
-        token: idToken ?? "",
-        principalId: auth.currentUser?.uid ?? "",
-        appCheckToken,
-        signal: options.signal,
-      });
-      response = result.response;
-      responseToken = result.token;
-    } else {
-      response = await fetch(`${baseUrl}/${endpoint}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-          ...requestHeaders,
-          ...(appCheckToken ? { "X-Firebase-AppCheck": appCheckToken } : {}),
-          ...emulatorEdgeHeaders,
-        },
-        body: JSON.stringify(body),
-        ...(options.signal ? { signal: options.signal } : {}),
-      });
-    }
+    response = await fetch(`${baseUrl}/${endpoint}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        ...requestHeaders,
+        ...(appCheckToken ? { "X-Firebase-AppCheck": appCheckToken } : {}),
+        ...emulatorEdgeHeaders,
+      },
+      body: JSON.stringify(body),
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
   } catch (error) {
     recordReportRequest(endpoint, 0, reportRequestNow() - reportStartedAt);
     transport.end({ outcome: "aborted", statusClass: "none" });
@@ -394,7 +364,7 @@ async function sendFunction<T>(
     if (appCheckFailure && response.status === 401 && !isSessionRejection(response.status, data)) {
       throw new RequestNotDispatchedError(appCheckFailure);
     }
-    throw responseError(response.status, message, data, responseToken);
+    throw responseError(response.status, message, data, idToken);
   }
 
   return (await response.json()) as T;

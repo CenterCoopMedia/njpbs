@@ -35,7 +35,7 @@ beforeEach(async () => {
     writeFileSync(join(releaseRoot, path), "export {};\n");
   }
   await copyImportClosure(repoRoot, releaseRoot, ["scripts/component-runner.mjs"],
-    { assets: [...CMS_FUNCTION_CONTRACT_FILES, "config/functions-deployment.development.json", "scripts/cms-reader-binding.mjs"] });
+    { assets: [...CMS_FUNCTION_CONTRACT_FILES, "config/functions-deployment.development.json"] });
   const smoke = "scripts/smoke-cms-functions.mjs";
   const gate = ".github/scripts/require-cms-release-sources.mjs";
   await copyImportClosure(repoRoot, releaseRoot, [smoke, gate], { boundary: {
@@ -65,7 +65,7 @@ describe("CMS release source contract", () => {
     const releaseDispatchId = "a".repeat(32);
     const inputs = {
       emergency_release: false, deploy_ref: releaseSha, release_dispatch_id: releaseDispatchId,
-      cloudflare_pages_branch: "main", force_firebase: false, install_reader_bridge: false,
+      cloudflare_pages_branch: "main", force_firebase: false,
     };
     const check = overrides => requireCmsReleaseSources({
       releaseSha, trustedWorkflowSha, releaseRoot, trustedRoot,

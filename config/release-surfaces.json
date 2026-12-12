@@ -410,14 +410,6 @@
           "module": "functions/media-purge-now.js"
         },
         {
-          "name": "cmsReaderV1",
-          "module": "functions/cms-reader-endpoints.js"
-        },
-        {
-          "name": "cmsReaderV2",
-          "module": "functions/cms-reader-endpoints.js"
-        },
-        {
           "name": "cmsRecheckPublication",
           "module": "functions/recheck-publication.js"
         },

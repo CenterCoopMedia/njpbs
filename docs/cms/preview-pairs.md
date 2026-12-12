@@ -1,49 +1,7 @@
-# CMS reader bridge and saved preview pairs
+# CMS saved preview pairs
 
-These procedures install the CMS reader bridge and the private saved preview
-pairs. Any provider or SDK operation below requires its own named authorization.
-
-## CMS reader bridge and retained sessions
-
-`cmsReaderV1` and `cmsReaderV2` mounts are explicit and default off. Routine dev
-deployment installs inert exports with API routes unavailable; production
-installation is separately opt-in. Match actual deployed Functions/API reader
-cohort, versioned envelopes, fixed private target, enabled configuration and
-exact release receipts. Never expose CODE as a bare browser
-API or drop the legacy exact-source gate without actual installed compatibility.
-
-Retained request/reply seals bind original reader/source/request/body/status and
-supported session expiry. OLD source and NEW consumer stay distinct. Capture
-from real immutable CODE owner/native reply, not reconstructed latest data.
-Complete retained output before sealing installation. Stage A legacy install,
-public conversion at OLD, then Stage B schema-two replay remain ordered. Actual
-deployed old/new readers must replay supported Post/Page/chrome/settings/record
-and saved-preview contracts, not only fixture DTOs.
-
-Whole/partial-family checks refuse incomplete exports. Installation
-requires fresh reader receipt/probe and exact bytes. Already started/uncertain
-bridge attempts must settle or receive their explicit original issuance fence
-before session-retirement proof; an old success-shaped catalog is insufficient.
-
-Enabled-reader inputs of `cms-staging-deploy.yml`, which installs readers on
-production only, are `install_reader_bridge=true`, the original
-`reader_operation_id` and the exact `reader_install_authorization` supplied by
-the private operator step; no historical approval phrase is published here.
-Production requires `force_firebase=true`, first workflow attempt and exact equality of
-current trusted workflow, checkout and `deploy_ref` SHAs; ordinary ancestor-NEW
-admission does not apply to this opt-in installation. Default dispatch leaves
-mounts off. Check both actor identities, configured repository/environment and
-complete target tuple before SDK/provider mutation.
-
-Start original native component/candidate receipts before their respective
-deployments; Functions precedes API. Verify ACTIVE complete reader/consumer
-Functions cohort, actual source/flags/candidate bindings and API one-version
-100% readback, then verify candidates, complete native receipts and commit
-installed-reader evidence with fresh provider observations. Retain the sanitized
-deployment artifact for Stage A, not as Stage A/B bridge or fresh OLD-control
-preparation. Failed/interrupted installation preserves original run/attempt/receipts
-and refuses automatic rerun or a new ID to bypass uncertainty. A complete
-component without matching reader compatibility is a refusal, not installed proof.
+These procedures install and replace the private saved preview pairs. Any
+provider or SDK operation below requires its own named authorization.
 
 ## Saved preview pairs and editorial context
 

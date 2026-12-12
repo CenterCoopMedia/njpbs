@@ -164,5 +164,5 @@ test("production post-deploy readbacks overlap with scoped inputs and publish on
     assert.ok(Math.max(...intervals.map(row => Number(row[2]))) <= Math.min(...intervals.map(row => Number(row[3]))));
   }
   assert.match(release, /- name: Backfill byline projections\n        if: >-\n[^]*?steps\.functions_readbacks\.outputs\.iam_verified == 'true'/);
-  assert.match(release, /- name: Backfill byline projections[^]*?node scripts\/backfill-byline-projections\.mjs\n      - name: Record the completed Functions receipt\n        if: needs\.firebase-preflight\.outputs\.functions_mutated == 'true' && !inputs\.install_reader_bridge/);
+  assert.match(release, /- name: Backfill byline projections[^]*?node scripts\/backfill-byline-projections\.mjs\n      - name: Record the completed Functions receipt\n        if: needs\.firebase-preflight\.outputs\.functions_mutated == 'true'\n/);
 });

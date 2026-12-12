@@ -17,16 +17,6 @@ export const CLOUD_WAKE_FUNCTIONS = Object.freeze([
   "onNoBuildCloudRelease",
 ]);
 
-// The exports that carry the reader binding. The record step verifies it on each one.
-export const READER_FUNCTIONS = Object.freeze([
-  "cmsReaderV1",
-  "cmsReaderV2",
-  "cmsGetPublicPage",
-  "cmsSaveContent",
-  "cmsTransitionContent",
-  "onScheduledPublish",
-]);
-
 // Exports in the committed graph that this target does not deploy.
 export function omittedFunctionNames(decision) {
   return decision.enabled ? [] : CLOUD_WAKE_FUNCTIONS;
@@ -247,10 +237,7 @@ export function adminRevisionChanges(functions, revision, reads) {
   );
 }
 
-export function selectFunctionTargets(
-  names,
-  { sourceChanged = [], runtimeChanges = {}, rendererAffected = [], readerBinding = null } = {},
-) {
+export function selectFunctionTargets(names, { sourceChanged = [], runtimeChanges = {}, rendererAffected = [] } = {}) {
   const targets = [],
     reasons = {};
   for (const name of [...names].sort()) {
@@ -261,14 +248,6 @@ export function selectFunctionTargets(
     ];
     if (changes.length) targets.push(name);
     reasons[name] = changes.length ? changes : ["unchanged"];
-  }
-  // A deploy changes the receipt that the live reader candidates match, so it needs a new binding.
-  if (readerBinding && (readerBinding.required || targets.length)) {
-    for (const name of names.filter((row) => READER_FUNCTIONS.includes(row))) {
-      if (!targets.includes(name)) targets.push(name);
-      reasons[name] = [...reasons[name].filter((reason) => reason !== "unchanged"), "reader_binding_changed"];
-    }
-    targets.sort();
   }
   return { targets, reasons };
 }
@@ -498,7 +477,6 @@ export function decideRelease({
   functionGraph: committedGraph = null,
   manifestNames: committedNames = null,
   omittedNames = [],
-  readerBinding = null,
   forceFirebase = false,
   functionsReceipt = null,
   rendererReceipt = null,
@@ -523,7 +501,6 @@ export function decideRelease({
   const manifestNames = committedNames && committedNames.filter((name) => !omittedNames.includes(name));
   const full = (reason, liveFunctionsSha = null) => ({
     abort: false,
-    ...(readerBinding ? { readerRebind: true } : {}),
     functionsMutated: true,
     previewPaused: true,
     liveFunctionsSha,
@@ -662,7 +639,6 @@ export function decideRelease({
   const { targets, reasons: functionReasons } = selectFunctionTargets(names, {
     sourceChanged,
     runtimeChanges,
-    readerBinding,
     // Functions that already pin this renderer need no new pin.
     rendererAffected: rendererChanged && previewRendererSha !== deploySha ? pinReaders : [],
   });
@@ -681,7 +657,6 @@ export function decideRelease({
   const previewTargets = rendererChanged ? targets.filter((name) => functionGraph.exports[name].preview) : [];
   return {
     abort: false,
-    ...(readerBinding ? { readerRebind: targets.length > 0 } : {}),
     functionsMutated: targets.length > 0,
     previewPaused: rendererChanged,
     liveFunctionsSha: functionsBase.mutation.sourceSha,
@@ -693,11 +668,9 @@ export function decideRelease({
         ? "renderer_inputs_changed"
         : sourceChanged.length
           ? "functions_modules_changed"
-          : targets.some((name) => functionReasons[name].some((reason) => reason !== "reader_binding_changed"))
+          : targets.length
             ? "functions_runtime_inputs_changed"
-            : targets.length
-              ? "reader_binding_changed"
-              : "unchanged",
+            : "unchanged",
     functionReasons,
     functionDeployTargets: functionTargets(targets),
     previewPauseLate: rendererChanged,

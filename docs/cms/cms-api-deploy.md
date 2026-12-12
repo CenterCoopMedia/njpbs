@@ -75,5 +75,4 @@ fixture cannot prove that compatibility window.
 
 Recover through the original guarded workflow with actual source/version and
 secret agreement readback. Test authenticated denial and supported old tabs,
-not only provider deployment. CMS reader bridge installation and retention stay in
-[the reader bridge procedure](preview-pairs-and-reader-bridge.md#cms-reader-bridge-and-retained-sessions).
+not only provider deployment.

@@ -16,20 +16,6 @@ describe("selective preview pause boundary", () => {
     expect(users.length).toBeGreaterThanOrEqual(4);
     for (const value of users) expect(value.env?.CLOUDFLARE_ACCOUNT_ID, value.name).toBe("${{ secrets.CLOUDFLARE_ACCOUNT_ID }}");
   });
-  it("checks production reader refusals before preview can pause and plans API before reserving its candidate", () => {
-    const preflight = "Preflight production reader attempts before preview admission can pause";
-    expect(position(preflight)).toBeGreaterThan(-1);
-    for (const name of ["Mark the renderer receipt in progress", "Pause cloud preview admission before changing Functions",
-      "Pause preview admission before the preview Functions subset"]) expect(position(preflight)).toBeLessThan(position(name));
-    expect(step(preflight).run).toContain("production-reader-deployment.mjs preflight functions");
-    const api = workflow.jobs["cms-api"].steps;
-    expect(api.findIndex(value => value.name === "Plan the CMS API Worker release")).toBeLessThan(
-      api.findIndex(value => value.name === "Bind and start the original production API reader candidate"));
-    const admin = workflow.jobs["admin-build"].steps;
-    const auth = admin.findIndex(value => value.name === "Validate the separate production reader installation authorization");
-    expect(auth).toBeGreaterThan(admin.findIndex(value => value.name === "Metered-API source scan for current Admin status gate"));
-    expect(admin[auth].run).toContain('process.env.RUNNER_TEMP + "/admin-status-gate/scripts/lib/production-reader-authorization.mjs"');
-  });
   it("finishes dependency installation, runtime configuration and ordinary Functions before the late pause", () => {
     const late = "Pause preview admission before the preview Functions subset";
     expect(step("Install Site release dependencies before mutation").if).toContain("preview_paused == 'true'");
