@@ -1,4 +1,4 @@
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023@sha256:3e7b0ffe7af430d7af252a12ecb419209afb008e3a3552fab7474ae3e513bbda AS build
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023@sha256:9de81335e303741c2ec502a073ab4a4f8c81f0fca8c9e69331c60f93960d9072 AS build
 
 ARG FFMPEG_VERSION=9.0.2
 ARG FFMPEG_SOURCE_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
@@ -40,7 +40,7 @@ RUN ffmpeg_sha="$(sha256sum /build/install/bin/ffmpeg | cut -d' ' -f1)" \
       "$FFMPEG_VERSION" "$FFMPEG_SOURCE_SHA256" "$ffmpeg_sha" "$ffprobe_sha" "$artifact_sha" \
       > /build/install/bin/ffmpeg-manifest.json
 
-FROM public.ecr.aws/lambda/python:3.15@sha256:b78f7c335700b2efbddcbb7dab0c0dfa7c5d85b7dd52354ce2517d215576fd67
+FROM public.ecr.aws/lambda/python:3.15@sha256:4cdee01db33189fe367533413b524b1c9a896940e0d05e4857e1ab1e710dc4c1
 
 # Repository release 2023.12.20261204 has the fixed glibc, gpgme, krb5-libs, sqlite-libs and rpm packages.
 # The worker never runs pip. Its vendored msgpack, setuptools and urllib3 carry HIGH findings.
