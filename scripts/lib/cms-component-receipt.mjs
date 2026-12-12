@@ -11,7 +11,7 @@ import {
 } from "../render-development-config.mjs";
 import { fileURLToPath } from "node:url";
 import { cmsTarget } from "./cms-target.mjs";
-import { addCommittedFunctionsContracts, contractInputs } from "./functions-contracts.mjs";
+import { addCommittedFunctionsContracts, contractInputs, contractRecipe } from "./functions-contracts.mjs";
 
 const previewPair = () => createRequire(import.meta.url)("../../functions/lib/cms-preview-pair.js");
 const pageReader = () => createRequire(import.meta.url)("../../functions/lib/page-reader-compatibility.js");
@@ -275,6 +275,16 @@ async function cmsApiBundleInputs(sourceSha, deps) {
     if (!entry.startsWith("cms-api/")) fail("CMS API bundle entrypoint is invalid");
     entryPoints.push(entry);
   }
+  // A generated Functions contract is not committed; its source and build inputs are.
+  const contractSources = new Map(
+    files.has(contractRecipe)
+      ? Object.entries(JSON.parse(await read(contractRecipe)).entries).map(([name, source]) => [
+          `functions/lib/${name}.js`,
+          source,
+        ])
+      : [],
+  );
+  let usesContract = false;
   const tsconfig = JSON.parse(await read("cms-api/tsconfig.json"));
   if (tsconfig.extends || tsconfig.compilerOptions?.paths || tsconfig.compilerOptions?.baseUrl)
     fail("CMS API bundle aliases are unsupported");
@@ -338,8 +348,10 @@ async function cmsApiBundleInputs(sourceSha, deps) {
                 "/index.js",
               ].map((ext) => base + ext),
             ].find((candidate) => files.has(candidate));
-            if (!path || base.startsWith("../")) fail("CMS API bundle has an unresolved local input");
-            return { path, namespace: "git" };
+            const contract = path ? undefined : (contractSources.get(base) ?? contractSources.get(`${base}.js`));
+            if ((!path && !contract) || base.startsWith("../")) fail("CMS API bundle has an unresolved local input");
+            if (contract) usesContract = true;
+            return { path: path ?? contract, namespace: "git" };
           });
           builder.onLoad({ filter: /.*/, namespace: "git" }, async (args) => ({
             contents: await read(args.path),
@@ -351,6 +363,7 @@ async function cmsApiBundleInputs(sourceSha, deps) {
   });
   if (result.warnings.length) fail("CMS API bundle discovery is incomplete");
   const inputs = new Set(Object.keys(result.metafile.inputs).map((path) => path.slice("git:".length)));
+  if (usesContract) for (const file of contractInputs) inputs.add(file);
   // esbuild also reads package/compiler settings above each bundled module.
   for (const file of [...inputs]) {
     let directory = posix.dirname(file);

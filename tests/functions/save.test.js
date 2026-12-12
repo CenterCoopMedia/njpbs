@@ -20,14 +20,12 @@ import {
 import save from "../../functions/save.js";
 import documentSizePkg from "../../functions/lib/document-size.js";
 import postSlugContract from "../../functions/lib/post-slug-contract.js";
-import pageContract from "../../functions/lib/public-page-contract.js";
 import deploymentPkg from "../../functions/lib/public-deployment.js";
 import pageOwnershipPkg from "../../functions/lib/no-build-page-ownership.js";
 import postOwnershipPkg from "../../functions/lib/no-build-post-ownership.js";
 import recordCapabilityPkg from "../../functions/lib/no-build-record-capability.js";
 import publishedMediaSafetyPkg from "../../functions/lib/published-media-safety.js";
 import { homeCompositionDefaults } from "../../packages/content-core/src/home-composition";
-import { PUBLIC_PAGES } from "../../packages/content-core/src/public-pages";
 // Staff-facing refusal text, copied from what production shows; never import it.
 const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 
@@ -43,7 +41,6 @@ const createCmsSaveHandler = (deps = {}) =>
     enforceHomeEditorBoundary: false,
     ...deps,
   });
-const { PAGE_EDITOR_TEMPLATES } = pageContract;
 const { PublishedMediaSafetyError } = publishedMediaSafetyPkg;
 
 const admin = adminPkg;
@@ -420,12 +417,6 @@ describe("cmsSaveContent function", () => {
       code: "media_publication_unavailable",
     });
     expect(firestore.runTransaction).not.toHaveBeenCalled();
-  });
-
-  it("keeps the deployed page contract in parity with the shared public registry", () => {
-    expect(PAGE_EDITOR_TEMPLATES).toEqual(
-      Object.fromEntries(PUBLIC_PAGES.map((page) => [page.id, page.editorTemplate])),
-    );
   });
 
   beforeAll(() => {

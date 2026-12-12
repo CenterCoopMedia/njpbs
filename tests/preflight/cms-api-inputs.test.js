@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,10 @@ describe("CMS API compiled input selection", () => {
     const inputs = Object.keys(result.metafile.inputs);
     expect(inputs).toContain("functions/lib/public-asset-hosts.json");
     expect(inputs).toContain("admin/src/lib/field-defaults.ts");
-    for (const path of inputs.filter(path => !path.startsWith("node_modules/"))) {
+    // Generated Functions contracts count as their committed sources.
+    const { entries } = JSON.parse(readFileSync("scripts/functions-contract-sources.json", "utf8"));
+    const sources = new Map(Object.entries(entries).map(([name, source]) => [`functions/lib/${name}.js`, source]));
+    for (const path of inputs.filter(path => !path.startsWith("node_modules/")).map(path => sources.get(path) ?? path)) {
       expect(RECEIPT_INPUT_PATHS.cmsApi.some(prefix => path === prefix || path.startsWith(`${prefix}/`)), path).toBe(true);
     }
   });

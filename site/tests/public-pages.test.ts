@@ -23,13 +23,6 @@ import {
 
 const requireModule = createRequire(import.meta.url);
 const serverPageContract = requireModule("../../functions/lib/public-page-contract.js");
-const { PAGE_EDITOR_TEMPLATES, PAGE_SECTIONS, PUBLIC_PAGE_DEFINITIONS } = requireModule(
-  "../../functions/lib/public-page-contract.js",
-) as {
-  PAGE_EDITOR_TEMPLATES: Readonly<Record<string, string>>;
-  PAGE_SECTIONS: Readonly<Record<string, string>>;
-  PUBLIC_PAGE_DEFINITIONS: Readonly<Record<string, { path: string; family: string }>>;
-};
 
 describe("public page registry", () => {
   it("keeps the saved meeting-notices identity and reserves both route names", () => {
@@ -140,21 +133,6 @@ describe("public page registry", () => {
       editorTemplate: "genericPage",
     });
     expect(isPublicPageId("genericPage")).toBe(false);
-  });
-
-  it("keeps the deployed functions page contract in parity with the shared registry", () => {
-    expect(PAGE_EDITOR_TEMPLATES).toEqual(
-      Object.fromEntries(PUBLIC_PAGES.map((page) => [page.id, page.editorTemplate])),
-    );
-    expect(PAGE_SECTIONS).toEqual(Object.fromEntries(PUBLIC_PAGES.map((page) => [page.id, page.area])));
-    expect(PUBLIC_PAGE_DEFINITIONS).toEqual(
-      Object.fromEntries(
-        PUBLIC_PAGES.map((page) => [
-          page.id,
-          { path: page.path, family: page.family, ...("aliases" in page ? { aliases: [...page.aliases] } : {}) },
-        ]),
-      ),
-    );
   });
 
   it("matches the article routes emitted by the public catch-all", () => {

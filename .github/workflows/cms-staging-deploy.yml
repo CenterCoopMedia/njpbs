@@ -1040,7 +1040,9 @@ jobs:
       - name: Install workspace deps
         run: npm ci --ignore-scripts
       - name: Install Site deps
-        run: npm --prefix site ci --ignore-scripts --no-audit --no-fund
+        run: |
+          npm --prefix site ci --ignore-scripts --no-audit --no-fund
+          npm run functions:build --if-present
       - name: Prepare CMS API Worker secrets file
         env:
           CMS_EDGE_ORIGIN_SECRET: ${{ secrets.CMS_EDGE_ORIGIN_SECRET }}

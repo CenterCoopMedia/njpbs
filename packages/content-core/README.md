@@ -66,14 +66,12 @@ reach, so `tsc -b` still typechecks these files through the import graph.
 package sits outside the site's Vite root and the dev server has to be allowed to
 read it.
 
-## What is not here
+## Functions copies
 
-The Cloud Functions runtime is CommonJS and cannot import this TypeScript source,
-so `functions/lib/content-blocks.js` hand-mirrors `parseBlocks` for the server
-write path. That mirror is behavioural rather than textual, and
-`site/tests/content-blocks-parity.test.ts` pins the two together by feeding one
-shared case table through both and asserting identical accept and reject results.
-Change the model and that mirror together.
+Cloud Functions runs CommonJS. `npm run functions:build` compiles the entries in
+`scripts/functions-contract-sources.json` from this source into `functions/lib/`
+(for example `content-blocks.js` from `content-model.ts`). Those files are build
+output and are not committed.
 
 ## Tests
 
