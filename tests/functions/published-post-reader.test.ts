@@ -1,6 +1,5 @@
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
-import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
-import { randomBytes, createHmac } from "node:crypto";
+import { beforeAll, afterEach, describe, expect, it } from "vitest";
 import deployment from "../../functions/lib/public-deployment.js";
 import mediaContract from "../../functions/lib/media-contract.js";
 import readerModule from "../../functions/published-post-reader.js";
@@ -12,10 +11,7 @@ import { projectPublishedPostRead } from "../../site/src/lib/published-post-shad
 import { resolvePublicCreditLinks } from "../../site/src/lib/public-author-links";
 const db = isolatedFirestore("published-post-reader.test.ts");
 
-const { createCmsGetPublishedPostHandler } = readerModule;
 const now = new Date("2026-10-07T13:00:00Z");
-const key = randomBytes(32).toString("hex");
-const config = { enabled: true, slugs: ["shadow-fixture"] };
 const records: string[] = [];
 const authorId = `au_${"1".repeat(32)}`;
 const otherAuthorId = `au_${"2".repeat(32)}`;
@@ -41,31 +37,16 @@ async function put(path: string, value: object) {
 function document(overrides = {}) {
   return structuredClone({ ...fixture.document, version: 8, publicSourceVersion: 7, ...overrides });
 }
-function handler(overrides = {}) {
-  return createCmsGetPublishedPostHandler({ firestore: db, now: () => now, readSecret: () => key,
-    config: () => config, log: { warn: vi.fn() }, ...overrides });
+function readFixture() {
+  return readerModule.readPublishedPost({ firestore: db, slug: "shadow-fixture", now });
 }
-async function call(request: Request, run = handler()) {
-  const url = new URL(request.url);
-  let status = 200;
-  let body: unknown;
-  const headers = new Headers({ "Content-Type": "application/json" });
-  const res = { set(name: string, value: string) { headers.set(name, value); return this; },
-    status(code: number) { status = code; return this; }, json(value: unknown) { body = value; return this; } };
-  await run({ method: request.method, path: url.pathname, originalUrl: url.pathname + url.search,
-    headers: Object.fromEntries(request.headers) }, res);
-  return new Response(JSON.stringify(body), { status, headers });
+async function readPublishedFixture() {
+  const result = await readFixture();
+  expect(result.kind).toBe("published-post");
+  return result;
 }
-function authenticated(path = "/posts/shadow-fixture/", timestamp = String(now.getTime())) {
-  const signature = createHmac("sha256", key).update(`njpbs-post-reader-v1\nGET\n${path}\n${timestamp}`).digest("hex");
-  return new Request(`https://published-posts.internal${path}`, { headers: {
-    "x-njpbs-post-timestamp": timestamp, "x-njpbs-post-signature": signature,
-  } });
-}
-async function readPublishedPostResponse() {
-  const response = await call(authenticated());
-  expect(response.status).toBe(200);
-  return response.json();
+async function expectRefusal(readerCode: string) {
+  await expect(readFixture()).rejects.toMatchObject({ readerCode });
 }
 beforeAll(async () => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") ||
@@ -105,7 +86,7 @@ describe("published Post reader with the real Firestore emulator", () => {
       archivePublishedAt: "2012-03-01T02:30:00Z",
     });
     await put("cmsPosts/reader-fixture", value);
-    const result = await readPublishedPostResponse();
+    const result = await readPublishedFixture();
     expect(projectPublishedPostRead(result, "shadow-fixture", "a".repeat(40), now)?.posts[0]).toMatchObject({
       displayDate: "2012-02-29", archivePublishedAt: "2012-03-01T02:30:00Z",
     });
@@ -124,14 +105,14 @@ describe("published Post reader with the real Firestore emulator", () => {
     await put("cmsPosts/reader-fixture", value);
     await put(`cmsAuthorProfilesPublic/${authorId}`, authorSnapshot({ uid: "PRIVATE uid", email: "private@example.test" }));
     await put(`cmsAuthorProfiles/${otherAuthorId}`, { displayName: "PRIVATE working profile" });
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.authors.map((author: any) => author.id)).toEqual([authorId]);
     expect(result.authors[0].bio).toBe("Covers the Legislature for NJ PBS.");
     expect(result.authors[0]).not.toHaveProperty("links");
     expect(JSON.stringify(result)).not.toMatch(/PRIVATE|private@example/);
     expect(projectPublishedPostRead(result, "shadow-fixture", "a".repeat(40), now)?.authors[0].jobTitle).toBe("Statehouse reporter");
     await db.doc(`cmsAuthorProfilesPublic/${authorId}`).delete();
-    const withdrawn: any = await readPublishedPostResponse();
+    const withdrawn: any = await readPublishedFixture();
     expect(withdrawn.authors).toEqual([]);
     expect(withdrawn.document.published.metadata.liveBlog.updates[0].credits).toHaveLength(2);
   });
@@ -156,7 +137,7 @@ describe("published Post reader with the real Firestore emulator", () => {
       }] } });
     await put("cmsPosts/reader-fixture", value);
     await put(`cmsAuthorProfilesPublic/${authorId}`, authorSnapshot({ bio, uid: "PRIVATE uid", email: "private@example.test" }));
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.authors[0].bio).toBe(expected);
     if (expected === undefined) expect(result.authors[0]).not.toHaveProperty("bio");
     else expect(Array.from(result.authors[0].bio)).toHaveLength(Array.from(expected).length);
@@ -188,7 +169,7 @@ describe("published Post reader with the real Firestore emulator", () => {
     await put(`cmsAuthorProfilesPublic/${authorId}`, authorSnapshot());
     await put(`cmsAuthorProfilesPublic/${auditAuthorId}`, authorSnapshot({ authorId: auditAuthorId, slug: "audit-reporter" }));
     await put(`cmsAuthorProfiles/${otherAuthorId}`, { displayName: "PRIVATE working profile" });
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.authors.map((author: any) => author.id)).toEqual([authorId]);
     expect(result.document.published.metadata.liveBlog.updates[0].followUps[1].credits).toEqual(credits);
     expect(result.document.published.metadata.liveBlog.updates[1]).not.toHaveProperty("followUps");
@@ -211,7 +192,7 @@ describe("published Post reader with the real Firestore emulator", () => {
     await put("cmsPosts/reader-fixture", value);
     await put(`cmsAuthorProfilesPublic/${ids[0]}`, authorSnapshot({ authorId: ids[0] }));
     await put(`cmsAuthorProfilesPublic/${ids[100]}`, authorSnapshot({ authorId: ids[100], slug: "overflow-profile" }));
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.authors.map((author: any) => author.id)).toEqual([ids[0]]);
     expect(result.document.published.metadata.liveBlog.updates).toHaveLength(101);
     expect(result.document.published.metadata.liveBlog.updates[100].credits[0].displayName).toBe("Reporter 100");
@@ -228,7 +209,7 @@ describe("published Post reader with the real Firestore emulator", () => {
     Object.assign(prose, { internalNote: "Private field" });
     Object.assign(prose.data.content.content[0], { attrs: { staffNote: "Private field" } });
     await put("cmsPosts/reader-fixture", value);
-    const result = await readPublishedPostResponse() as any;
+    const result = await readPublishedFixture() as any;
     expect(result.document).toEqual({ id: "reader-fixture", status: "published", publiclyVisible: true, deleted: false,
       publishAt: "2026-10-07T12:00:00.000Z", published: { sourceVersion: 7, publishedAt: "2026-10-07T12:00:00.000Z",
         metadata: { type: "post", title: "A published fixture", slug: "shadow-fixture", previousSlugs: [], summary: "Published fixture summary.",
@@ -251,7 +232,7 @@ describe("published Post reader with the real Firestore emulator", () => {
       photo: { url: "https://media.njpbs.org/cms-media/ada.jpg", mimeType: "image/jpeg", width: 800, height: 800,
         focalX: 0.25, focalY: 0.75, credit: "Portrait credit", privateKey: "Private photo key",
         thumbnails: [{ url: "https://media.njpbs.org/cms-media/ada-w960.webp", width: 960, height: 960, storageKey: "Private object key" }] } }));
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.document.published.metadata.credits).toEqual([
       { kind: "registered", authorId, displayName: "Ada at publication", slug: "old-ada" },
       { kind: "custom", name: "Ada Reporter" },
@@ -280,25 +261,25 @@ describe("published Post reader with the real Firestore emulator", () => {
       expect(content.posts[0].credits[0].name).toBe("Ada at publication");
       return resolvePublicCreditLinks(content.posts[0].credits, content.authors);
     };
-    const first: any = await readPublishedPostResponse();
+    const first: any = await readPublishedFixture();
     expect(resolve(first)[0]).toEqual({ authorId, name: "Ada Reporter", slug: "ada-reporter" });
     await db.doc(`cmsAuthorProfiles/${authorId}`).update({ displayName: "Private edited name" });
-    expect(await readPublishedPostResponse()).toEqual(first);
+    expect(await readPublishedFixture()).toEqual(first);
     await db.doc(`cmsAuthorProfilesPublic/${authorId}`).update({ displayName: "Ada Current", slug: "ada-current", previousSlugs: ["ada-reporter", "a-reporter"], snapshotVersion: 3 });
-    expect(resolve(await readPublishedPostResponse())[0]).toEqual({ authorId, name: "Ada Current", slug: "ada-current" });
+    expect(resolve(await readPublishedFixture())[0]).toEqual({ authorId, name: "Ada Current", slug: "ada-current" });
     await db.doc(`cmsAuthorProfilesPublic/${authorId}`).delete();
-    const withdrawn: any = await readPublishedPostResponse();
+    const withdrawn: any = await readPublishedFixture();
     expect(withdrawn.authors).toEqual([]);
     expect(resolve(withdrawn)[0]).toEqual({ authorId, name: "Ada at publication" });
     await db.doc(`cmsAuthorProfilesPublic/${authorId}`).set(authorSnapshot());
-    expect(resolve(await readPublishedPostResponse())[0]).toEqual({ authorId, name: "Ada Reporter", slug: "ada-reporter" });
+    expect(resolve(await readPublishedFixture())[0]).toEqual({ authorId, name: "Ada Reporter", slug: "ada-reporter" });
   });
 
   it.each([{ slug: "Ada Reporter" }, { displayName: " " }, { snapshotVersion: 0 }, { displayName: { email: "Private malformed name" } }])(
     "uses the full-build fallback for an unusable public profile %j", async overrides => {
       await put("cmsPosts/reader-fixture", authorDocument());
       await put(`cmsAuthorProfilesPublic/${authorId}`, authorSnapshot(overrides));
-      const result: any = await readPublishedPostResponse();
+      const result: any = await readPublishedFixture();
       const content = projectPublishedPostRead(result, "shadow-fixture", "a".repeat(40), now)!;
       expect(content.authors).toEqual([]);
       expect(resolvePublicCreditLinks(content.posts[0].credits, content.authors)[0]).toEqual({ authorId, name: "Ada at publication" });
@@ -308,9 +289,7 @@ describe("published Post reader with the real Firestore emulator", () => {
   it("refuses a public profile whose stored identity disagrees with its path", async () => {
     await put("cmsPosts/reader-fixture", authorDocument());
     await put(`cmsAuthorProfilesPublic/${authorId}`, authorSnapshot({ authorId: otherAuthorId }));
-    const response = await call(authenticated());
-    expect(response.status).toBe(503);
-    expect(response.headers.get("X-Njpbs-Post-Read-Failure")).toBe("refusal");
+    await expectRefusal("reader_invalid_snapshot");
   });
 
   it("admits twelve distinct frozen registered credits without requiring public profiles", async () => {
@@ -319,7 +298,7 @@ describe("published Post reader with the real Firestore emulator", () => {
       authorId: `au_${(index + 3).toString(16).padStart(32, "0")}`, displayName: `Registered ${index + 1}` }));
     Object.assign(value.published.metadata, { credits });
     await put("cmsPosts/reader-fixture", value);
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.document.published.metadata.credits).toEqual(credits);
     expect(result.authors).toEqual([]);
     const content = projectPublishedPostRead(result, "shadow-fixture", "a".repeat(40), now)!;
@@ -337,16 +316,14 @@ describe("published Post reader with the real Firestore emulator", () => {
     const value = document();
     Object.assign(value.published.metadata, { credits });
     await put("cmsPosts/reader-fixture", value);
-    const response = await call(authenticated());
-    expect(response.status).toBe(503);
-    expect(response.headers.get("X-Njpbs-Post-Read-Failure")).toBe("refusal");
+    await expectRefusal("reader_invalid_snapshot");
   });
 
   it.each([undefined, false, true])("carries published Spotlight attribution %s through the reader and shadow projection", async spotlightNews => {
     const value = document({ spotlightNews: spotlightNews !== true });
     if (spotlightNews !== undefined) Object.assign(value.published.metadata, { spotlightNews });
     await put("cmsPosts/reader-fixture", value);
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.document.published.metadata.spotlightNews).toBe(spotlightNews === true);
     const content = projectPublishedPostRead(result, "shadow-fixture", "a".repeat(40), now)!;
     expect(content.posts[0].spotlightNews).toBe(spotlightNews === true);
@@ -356,7 +333,7 @@ describe("published Post reader with the real Firestore emulator", () => {
     const value = document();
     Object.assign(value.published.metadata, { spotlightNews: "true" });
     await put("cmsPosts/reader-fixture", value);
-    expect((await call(authenticated())).status).toBe(503);
+    await expectRefusal("reader_invalid_snapshot");
   });
 
   it("reads current published chrome and page paths without exposing their drafts", async () => {
@@ -369,17 +346,17 @@ describe("published Post reader with the real Firestore emulator", () => {
       title: "Private page title", slug: "private-draft-slug", template: "genericPage",
       published: { sourceVersion: 7, publishedAt: "2026-10-07T12:00:00.000Z",
         metadata: { title: "Public news", description: "", slug: "in-the-news" }, blocks: [] } });
-    const first: any = await readPublishedPostResponse();
+    const first: any = await readPublishedFixture();
     expect(first.settings).toEqual(chromeSettings().map(({ id, published }) => ({ id, version: 3, published })));
     expect(first.navigationPages).toEqual([{ pageId: newsPageId, path: "/in-the-news/" }]);
     expect(JSON.stringify(first)).not.toMatch(/Private|private-draft-slug|Public news/);
     const next = chromeSettings("Station newsletter")[1];
     await db.doc("cmsSettings/public-site-chrome").update({ published: next.published });
-    const second: any = await readPublishedPostResponse();
+    const second: any = await readPublishedFixture();
     expect(second.document.published.sourceVersion).toBe(first.document.published.sourceVersion);
     expect(second.settings[1].published.values.newsletterLabel).toBe("Station newsletter");
     await db.doc(`cmsPages/${newsPageId}`).update({ publiclyVisible: false });
-    expect((await readPublishedPostResponse() as any).navigationPages).toEqual([]);
+    expect((await readPublishedFixture() as any).navigationPages).toEqual([]);
   });
 
   it("joins approved newsletter cards selected by published CTA rules without copying draft fields", async () => {
@@ -395,9 +372,7 @@ describe("published Post reader with the real Firestore emulator", () => {
       position: { kind: "after-paragraph", count: 2 }, content: { type: "newsletter_signup", data: { newsletterIds: ["bad/id", "cta-weekly"] } } };
     const published = { schemaVersion: 2, sourceVersion: 1, publishedAt: "2026-10-07T12:00:00.000Z", values: { rules: [rule] } };
     await put("cmsSettings/story-ctas", { schemaVersion: 2, version: 2, values: { rules: [] }, published });
-    const response = await call(authenticated());
-    expect(response.status).toBe(200);
-    const read = await response.json();
+    const read = await readPublishedFixture();
     expect(read.joinedRecords).toHaveLength(1);
     expect(read.joinedRecords[0]).toMatchObject({ id: "cta-weekly", approvedLibraryVersion: { title: "Weekly reporting", signupUrl: "https://example.org/newsletter" } });
     expect(read.joinedRecords[0].approvedLibraryVersion.imageAssetId).toBeUndefined();
@@ -406,9 +381,7 @@ describe("published Post reader with the real Firestore emulator", () => {
     const cardOnly = await readerModule.readPublishedPost({ firestore: db, slug: "shadow-fixture", now, cardsOnly: true });
     expect(cardOnly.joinedRecords).toEqual([]);
     await db.doc("cmsSettings/story-ctas").update({ "published.values.rules": [{ ...rule, enabled: false }] });
-    const disabled = await call(authenticated());
-    expect(disabled.status).toBe(200);
-    expect((await disabled.json()).joinedRecords).toEqual([]);
+    expect((await readPublishedFixture()).joinedRecords).toEqual([]);
   });
 
   it("keeps an authored newsletter block while an opted-out story omits global CTA cards", async () => {
@@ -429,9 +402,7 @@ describe("published Post reader with the real Firestore emulator", () => {
       schemaVersion: 2, sourceVersion: 1, publishedAt: "2026-10-07T12:00:00.000Z", values: { rules: [rule] },
     } });
 
-    const response = await call(authenticated());
-    expect(response.status).toBe(200);
-    const read = await response.json();
+    const read = await readPublishedFixture();
     expect(read.document.published.metadata.disableStoryCtas).toBe(true);
     expect(read.document.published.blocks).toEqual(value.published.blocks);
     expect(read.joinedRecords.map((record: { id: string }) => record.id)).toEqual(["authored-weekly"]);
@@ -444,9 +415,7 @@ describe("published Post reader with the real Firestore emulator", () => {
     // The publisher's legacy Page fixture has no document-level publishAt.
     await put("cmsPages/contact", { status: "published", template: "genericPage",
       published: { blocks: [], publishedAt: "2026-10-07T12:00:00.000Z", publishedBy: "Private actor" } });
-    const response = await call(authenticated());
-    expect(response.status).toBe(200);
-    const result = await response.json();
+    const result = await readPublishedFixture();
     expect(result.document.published.sourceVersion).toBe(7);
     expect(result.navigationPages).toEqual([]);
     expect(JSON.stringify(result)).not.toContain("Private actor");
@@ -454,11 +423,11 @@ describe("published Post reader with the real Firestore emulator", () => {
 
   it("uses the publisher fallback for missing, unpublished or invalid chrome", async () => {
     await put("cmsPosts/reader-fixture", document());
-    expect((await readPublishedPostResponse() as any).settings).toEqual([]);
+    expect((await readPublishedFixture() as any).settings).toEqual([]);
     await put("cmsSettings/public-site-chrome", { version: 1, values: { newsletterLabel: "Private draft" } });
     await put("cmsSettings/site-navigation", { version: 1, published: { schemaVersion: 1,
       sourceVersion: 1, publishedAt: now.toISOString(), values: { header: "invalid" } } });
-    expect((await readPublishedPostResponse() as any).settings).toEqual([]);
+    expect((await readPublishedFixture() as any).settings).toEqual([]);
   });
 
   it.each([
@@ -467,27 +436,18 @@ describe("published Post reader with the real Firestore emulator", () => {
     ["future", { published: { ...fixture.document.published, publishedAt: "2026-10-08T12:00:00Z" } }],
   ])("returns no published data for %s", async (_name, overrides) => {
     await put("cmsPosts/reader-fixture", document(overrides));
-    const response = await call(authenticated());
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ kind: "not-found" });
+    expect(await readFixture()).toEqual({ kind: "not-found" });
   });
   it("returns not found for an unknown slug and gone for a deleted snapshot", async () => {
-    const request = authenticated();
-    expect((await call(request)).status).toBe(404);
+    expect(await readFixture()).toEqual({ kind: "not-found" });
     await put("cmsPosts/reader-fixture", document({ deleted: true, publiclyVisible: false }));
-    const response = await call(request);
-    expect(response.status).toBe(410);
-    expect(response.headers.get("x-njpbs-gone-branch")).toBe("post-reader-deleted");
-    expect(await response.json()).toEqual({ kind: "gone" });
-    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await readFixture()).toEqual({ kind: "gone" });
   });
   it("requires explicit public visibility even for a legacy published record", async () => {
     const value = document({ status: "published" });
     delete (value as any).publiclyVisible;
     await put("cmsPosts/reader-fixture", value);
-    const response = await call(authenticated());
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ kind: "not-found" });
+    expect(await readFixture()).toEqual({ kind: "not-found" });
   });
   it("preserves an absent legacy video public copy through the published Post projector", async () => {
     const value: any = document();
@@ -495,33 +455,19 @@ describe("published Post reader with the real Firestore emulator", () => {
       data: { sourceId: "video-library", assetId: "legacy-video", title: "Legacy clip" } };
     value.published.blocks.push(video);
     await put("cmsPosts/reader-fixture", value);
-    const result: any = await readPublishedPostResponse();
+    const result: any = await readPublishedFixture();
     expect(result.document.published.blocks[1].data).toEqual(video.data);
     expect(result.document.published.blocks[1].data).not.toHaveProperty("public");
     const projected = projectPublishedPostRead(result, "shadow-fixture", "a".repeat(40), now);
     expect(projected?.posts[0].blocks[1].data).toEqual(video.data);
   });
-  it("distinguishes version faults and SDK refusal codes without retaining error text", async () => {
+  it("reports a version fault as a reader refusal", async () => {
     await put("cmsPosts/reader-fixture", document({ publicSourceVersion: 9 }));
-    const log = { warn: vi.fn() };
-    const versionRefusal = await call(authenticated(), handler({ log }));
-    expect(versionRefusal.status).toBe(503);
-    expect(versionRefusal.headers.get("X-Njpbs-Post-Read-Failure")).toBe("refusal");
-    expect(log.warn).toHaveBeenLastCalledWith("Published Post read unavailable", {
-      code: "reader_invalid_version", slug: "shadow-fixture",
-    });
-    for (const [code, expected] of [[7, "reader_read_denied"], [9, "reader_read_precondition"], [14, "reader_read_unavailable"]]) {
-      const firestore = { runTransaction: async () => { throw Object.assign(new Error(key), { code }); } };
-      const response = await call(authenticated(), handler({ firestore, log }));
-      expect(response.status).toBe(503);
-      expect(response.headers.get("X-Njpbs-Post-Read-Failure")).toBe(code === 14 ? null : "refusal");
-      expect(log.warn).toHaveBeenLastCalledWith("Published Post read unavailable", { code: expected, slug: "shadow-fixture" });
-    }
-    expect(JSON.stringify(log.warn.mock.calls)).not.toContain(key);
+    await expectRefusal("reader_invalid_version");
   });
   it.each([{ publicSourceVersion: 9 }, { version: 6 }])("fails closed on an inconsistent source version %j", async overrides => {
     await put("cmsPosts/reader-fixture", document(overrides));
-    expect((await call(authenticated())).status).toBe(503);
+    await expectRefusal("reader_invalid_version");
   });
   it("does not let another record kind claim a Post namespace", async () => {
     await put("cmsPosts/reader-fixture", document());
@@ -530,47 +476,39 @@ describe("published Post reader with the real Firestore emulator", () => {
     await put("cmsPosts/reader-event", document({ published: {
       ...fixture.document.published, metadata: { ...fixture.document.published.metadata, type: "event", slug: "event-route",
         previousSlugs: ["shadow-fixture"] } } }));
-    const response = await call(authenticated());
-    expect(response.status).toBe(200);
-    expect((await response.json()).document.id).toBe("reader-fixture");
+    expect((await readPublishedFixture()).document.id).toBe("reader-fixture");
   });
   it("refuses collisions with another canonical owner or retired alias", async () => {
     await put("cmsPosts/reader-fixture", document());
     await put("cmsPosts/reader-collision", document());
-    expect((await call(authenticated())).status).toBe(503);
+    await expectRefusal("reader_ambiguous_route");
     await db.doc("cmsPosts/reader-collision").set(document({ published: {
       ...fixture.document.published, metadata: { ...fixture.document.published.metadata,
         slug: "renamed-post", previousSlugs: ["shadow-fixture"] } } }));
-    expect((await call(authenticated())).status).toBe(503);
+    await expectRefusal("reader_ambiguous_route");
   });
   it("returns only validated public media and refuses missing or retired media", async () => {
     await put("cmsPosts/reader-fixture", document({ published: { ...fixture.document.published,
       metadata: { ...fixture.document.published.metadata, heroImage: "reader-image" },
       blocks: [...fixture.document.published.blocks, { id: "required-body-image", type: "image", visible: true, order: 1,
         data: { assetId: "reader-image", alt: "County meeting" } }] } }));
-    expect((await call(authenticated())).status).toBe(503);
+    await expectRefusal("reader_media_ineligible");
     const media = { url: "https://media.njpbs.org/cms-media/station/reader.webp", altText: "Public alt",
       mimeType: "image/webp", width: 1200, height: 800 };
     await put("media_assets/reader-image", { ...media, lifecycle: "active", source: "site_seed", privateKey: "Private object" });
     await put("media_assets_public/reader-image", media);
-    const response = await call(authenticated());
-    expect(response.status).toBe(200);
-    expect((await response.json()).assets).toEqual([{ id: "reader-image", url: media.url, mimeType: "image/webp", width: 1200, height: 800 }]);
+    expect((await readPublishedFixture()).assets).toEqual([{ id: "reader-image", url: media.url, mimeType: "image/webp", width: 1200, height: 800 }]);
     await db.doc("media_assets/reader-image").update({ lifecycle: "tombstoned" });
-    expect((await call(authenticated())).status).toBe(503);
+    await expectRefusal("reader_media_ineligible");
   });
   it.each(["legacy", "image"])("omits a missing or retired %s lead-only image without refusing the Post", async kind => {
     await put("cmsPosts/reader-fixture", document({ published: { ...fixture.document.published,
       metadata: { ...fixture.document.published.metadata, heroImage: "reader-image",
         ...(kind === "image" ? { leadMedia: { kind: "image", data: { assetId: "reader-image", alt: "County meeting" } } } : {}) },
     } }));
-    const missing = await call(authenticated());
-    expect(missing.status).toBe(200);
-    expect((await missing.json()).assets).toEqual([]);
+    expect((await readPublishedFixture()).assets).toEqual([]);
     await put("media_assets/reader-image", { lifecycle: "tombstoned", source: "site_seed", mimeType: "image/webp" });
-    const retired = await call(authenticated());
-    expect(retired.status).toBe(200);
-    expect((await retired.json()).assets).toEqual([]);
+    expect((await readPublishedFixture()).assets).toEqual([]);
   });
 
   it.each(["legacy", "image"])("reads current %s lead credit, keeps frozen captions private-safe, and rejects stale pairs or lost readiness", async kind => {
@@ -589,35 +527,14 @@ describe("published Post reader with the real Firestore emulator", () => {
     for (const credit of ["First credit", "Changed <credit> & photographer", null]) {
       const updated = { ...media, credit };
       await db.doc("media_assets/reader-image").set(updated);
-      if (credit !== "First credit") expect((await call(authenticated())).status).toBe(503);
+      if (credit !== "First credit") await expectRefusal("reader_media_ineligible");
       await db.doc("media_assets_public/reader-image").set(mediaContract.mediaProjection(updated));
-      const response = await call(authenticated());
-      expect(response.status).toBe(200);
-      const result = await response.json();
+      const result = await readPublishedFixture();
       expect(result.assets[0].credit).toBe(credit ?? undefined);
       expect(result.document.published.metadata.heroImageCaption).toBe("Frozen caption");
       expect(JSON.stringify(result)).not.toMatch(/Private|description|storageKey|Library alt/);
     }
     await db.doc("system/publicDeployment").update({ mediaLifecycleReady: false });
-    expect((await call(authenticated())).status).toBe(503);
-  });
-  it.each(["missing", "forged", "expired", "future", "path", "query"])("refuses %s request authentication before reading", async kind => {
-    const request = authenticated(kind === "query" ? "/posts/shadow-fixture/?draft=true" : undefined,
-      kind === "expired" ? String(now.getTime() - 61_000) : kind === "future" ? String(now.getTime() + 61_000) : undefined);
-    if (kind === "missing") request.headers.delete("x-njpbs-post-signature");
-    if (kind === "forged") request.headers.set("x-njpbs-post-signature", "f".repeat(64));
-    const response = await call(kind === "path" ? new Request("https://function.test/posts/another/", { headers: request.headers }) : request);
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "Published read refused" });
-  });
-  it("defaults off, rejects unlisted slugs and conceals secret/read errors", async () => {
-    expect((await call(authenticated(), handler({ config: () => ({ enabled: false, slugs: [] }) }))).status).toBe(404);
-    expect((await call(authenticated(), handler({ config: () => ({ enabled: true, slugs: [] }) }))).status).toBe(404);
-    const log = { warn: vi.fn() };
-    const response = await call(authenticated(), handler({ log, readSecret() { throw new Error(key); } }));
-    expect(response.status).toBe(503);
-    expect(await response.text()).not.toContain(key);
-    expect(log.warn).toHaveBeenCalledWith("Published Post read unavailable", { code: "reader_unconfigured", slug: "shadow-fixture" });
-    expect(JSON.stringify(log.warn.mock.calls)).not.toContain(key);
+    await expectRefusal("reader_media_fence");
   });
 });

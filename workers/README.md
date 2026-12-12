@@ -30,8 +30,7 @@ resolve from the config directory. The other configs select preview and staff en
 Pass the config path explicitly, for example
 `--config workers/wrangler.preview.jsonc`, from the repository root.
 
-Generated ingress, slot and private reader configurations use entry paths under
-`workers/src/`. Render configuration inputs as described in
+Render configuration inputs as described in
 [Wrangler configuration rendering](../docs/config/wrangler-rendering.md) and
 [development configuration rendering](../docs/config/development-rendering.md).
 Deployment requires separate authorization and configured provider credentials.

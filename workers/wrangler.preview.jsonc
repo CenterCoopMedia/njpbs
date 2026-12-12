@@ -2,6 +2,8 @@
   // This Worker stays unreachable until a reviewed Cloudflare Access application
   // and the preview.njpbs.org custom domain are both ready. Deploying the source
   // alone must not expose draft content.
+  // The preview.njpbs.org Custom Domain is set outside this file. It owns the
+  // host's only DNS record, which the njpbs-staff-sites route also needs: do not delete it.
   "name": "njpbs-cms-preview",
   "main": "./src/preview-worker.ts",
   "compatibility_date": "2026-08-28",
