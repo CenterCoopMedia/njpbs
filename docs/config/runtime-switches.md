@@ -61,8 +61,8 @@ release-path controls in the
 | `CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN` | [Media source configuration](../../functions/lib/media-source-runtime.js), [source replacement](../../functions/source-video-replacement.js) | Dry-run. Repo unset. Committed development: dry-run. | Media retention | Cleanup is retired or separately reviewed permanent-deletion authorization replaces this guard. |
 | `NJPBS_VIDEO_BACKUP_ENABLED` | [Backup service entrypoint](../../infrastructure/video-backup/run.sh), [copy command](../../scripts/backup-video-viewing-copies.mjs) | Off. Installed host value needs readback. See the backup project setting below. | Media backup | A replacement retains verified backups and an independent stop for scheduled copy work. |
 | `COST_LEDGER_GCP_PULL`, `COST_LEDGER_CLOUDFLARE_PULL`, `COST_LEDGER_AWS_PULL`, `COST_LEDGER_GITHUB_PULL` | [Cost ledger refresh](../../functions/cost-ledger-refresh.js), [provider dispatch](../../functions/lib/cost-pullers.js) | Off individually. Repo: all four on. | Cost ledger | Remove a provider's switch with that provider's puller, or when a provider-specific credential circuit breaker replaces it. |
-| `system/billing.disabled` | [Spending guard](../../functions/lib/billing-state.js) | Missing control permits metered work. Control needs Firestore readback. | Billing operations | All metered consumers use a replacement spending halt and its on-budget, over-budget and recovery behavior is proven. |
-| `BILLING_KILL_SWITCH_MODE`, `BILLING_KILL_SWITCH_THRESHOLD` | [Cloud Billing kill switch](../../infrastructure/billing-kill-switch/index.js) | `simulate` and ratio `1.0`. Installed provider value needs readback. | Billing operations | The standalone service is retired or the replacement can rehearse and stop Cloud Billing with preserved authorization. |
+| `system/billing.disabled` | [Spending guard](../../functions/lib/billing-state.js) | Missing control permits metered work. An operator sets it by hand: see [budget alerts](#budget-alerts-and-the-manual-spending-stop). Control needs Firestore readback. | Billing operations | All metered consumers use a replacement spending halt and its on-budget, over-budget and recovery behavior is proven. |
+| `BILLING_KILL_SWITCH_MODE`, `BILLING_KILL_SWITCH_THRESHOLD` | [Cloud Billing kill switch](../../infrastructure/billing-kill-switch/index.js) | `simulate` and ratio `1.0`. Keep `simulate`: see [budget alerts](#budget-alerts-and-the-manual-spending-stop). Installed provider value needs readback. | Billing operations | The standalone service is retired. |
 
 Set `GOOGLE_CLOUD_PROJECT` to the backup Firebase project before running
 `--inventory` or enabling scheduled copies. The service reads its environment
@@ -70,6 +70,43 @@ from `~/.config/njpbs-video-backup.env`. The service account's `project_id` must
 match. Scheduled copies track inventory separately for each project. The first
 run after this change starts a fresh inventory and keeps existing verified
 archive receipts. Keep a single writer per destination bucket.
+
+### Budget alerts and the manual spending stop
+
+A budget alert only notifies. Google Cloud emails the recipients set on the
+budget, and `billingKillSwitch` writes one log entry for each budget message:
+`ignored` below the threshold and `simulate` at or above it. Nothing pauses
+automatically.
+
+Keep `BILLING_KILL_SWITCH_MODE` at `simulate`. In `enforce` mode the function
+removes the billing account from the whole project, which stops the CMS and
+publishing.
+
+The project owner decides whether to stop spending. An operator with production
+Firestore write access then sets the `system/billing` document by hand in the
+Firebase console or with the Admin SDK. Security rules refuse every client
+write, and no code in this repository writes the document.
+
+- To stop, set `disabled` to the boolean `true`. Set `reason` to a short
+  sentence, because staff see it when an image upload or a preview is refused.
+- To resume, set `disabled` to `false` or delete the document.
+- Read the document back after each change.
+
+While `disabled` is `true`:
+
+- Generated public updates stop: Home, listings, author pages, feeds, the
+  content API, the sitemap and search.
+- Boardwalk refuses to remove a published Post. It also refuses new publication
+  of settings and of records such as events, and requests to the publish queue.
+- Boardwalk refuses staff previews and image uploads, replacements and upload
+  recovery. Permanent image deletion pauses.
+- New video clips, new transcripts, transcript exports and Deep Archive restores
+  do not start.
+
+The switch does not stop everything. Public pages stay up and drafts still save.
+Boardwalk still accepts a Post or Page through direct publication, but the
+generated updates above wait. The switch does not stop other Google Cloud use,
+such as Function calls and Firestore reads.
 
 ### Build and operator controls
 
