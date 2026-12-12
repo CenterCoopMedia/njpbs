@@ -114,41 +114,40 @@ describe("public Page decisions", () => {
       expect(hit.reads).toBe(cache.VALIDATOR_PATHS.length);
     });
 
-  it.each(["/live/", "/schedule/"])("reuses stable %s input while qualifying fresh schedule authority", async path => {
+  it.each(["/live/", "/schedule/"])("serves %s from the ordinary decision lease without private CODE reads", async path => {
     packetFixture = await schedulePacketFixture({ firestore, rendererSha, generation: 5, boundary: packetBoundary });
     const options = { firestore, log: { error() {} }, currentCodeRequest: packetFixture.request };
-    const fresh = content.createCmsGetPublicPageHandler(options);
     const cached = content.createCmsGetPublicPageHandler({ ...options, decisionCache: cache.createPublicDecisionCache() });
-    const baseline = await measured(fresh, page(path));
+    const baseline = await measured(content.createCmsGetPublicPageHandler(options), page(path));
     const miss = await measured(cached, page(path));
     const references = packetFixture.referenceReads();
     const hit = await measured(cached, page(path));
-    expect(baseline.statusCode).toBe(200);
-    expect(hit.text).toBe(baseline.text);
-    expect(miss.text).toBe(baseline.text);
-    expect(hit.headers["cache-control"]).toBe("private, no-store");
-    expect(hit.headers["x-njpbs-public-decision-valid-until"]).toBeUndefined();
-    expect(hit.reads).toBeLessThanOrEqual(21);
-    expect(packetFixture.referenceReads()).toBe(references + 2);
+    const until = Number(miss.headers["x-njpbs-public-decision-valid-until"]);
+    expect([baseline.statusCode, miss.text, hit.text]).toEqual([200, baseline.text, baseline.text]);
+    expect(until > Date.now() && until <= Date.now() + 60_000).toBe(true);
+    expect(hit.headers["x-njpbs-public-decision-valid-until"]).toBe(String(until));
+    expect([hit.reads, packetFixture.referenceReads()]).toEqual([cache.VALIDATOR_PATHS.length, references]);
   });
 
-  it.each(["/live/", "/schedule/"])("invalidates %s stable input for CODE, context and capability changes", async path => {
+  it.each(["/live/", "/schedule/"])("shows a %s schedule refresh and a capability change on the next request", async path => {
     packetFixture = await schedulePacketFixture({ firestore, rendererSha, generation: 5, boundary: packetBoundary });
+    let now = Date.now();
     const cached = content.createCmsGetPublicPageHandler({ firestore, log: { error() {} },
-      currentCodeRequest: packetFixture.request, decisionCache: cache.createPublicDecisionCache() });
+      currentCodeRequest: packetFixture.request, decisionCache: cache.createPublicDecisionCache({ clock: () => now }) });
     expect((await measured(cached, page(path))).body.kind).toBe("context-page");
-    // This private RPC reference changes without a local control-document write.
+    // A private CODE reference change has no control-document write. Like
+    // every other Page, it reaches the decision when the 60 s lease ends.
     packetFixture.reference.publication.artifactDigest = "f".repeat(64);
-    const codeChanged = await measured(cached, page(path));
-    expect(codeChanged.body.renderContext.schedule.receipt.code.artifactDigest).toBe("f".repeat(64));
+    const code = async () => (await measured(cached, page(path))).body.renderContext.schedule.receipt.code.artifactDigest;
+    expect(await code()).not.toBe("f".repeat(64));
+    now += 60_000;
+    expect(await code()).toBe("f".repeat(64));
     await bump();
-    const contextChanged = await measured(cached, page(path));
-    expect(contextChanged.body.contextReceipt.contextRevision).toBe(5);
-    expect(contextChanged.body.renderContext.schedule.receipt.contextRevision).toBe(5);
+    const { body: refreshed } = await measured(cached, page(path));
+    expect([refreshed.contextReceipt.contextRevision, refreshed.renderContext.schedule.receipt.contextRevision]).toEqual([5, 5]);
     await firestore.doc(ownership.PAGE_CAPABILITY_PATH).update({ servingEnabled: false });
-    const disabled = await measured(cached, page(path));
-    expect(disabled.body.kind).toBe("pass");
-    expect(disabled.body.renderContext).toBeUndefined();
+    const { body: disabled } = await measured(cached, page(path));
+    expect([disabled.kind, disabled.renderContext]).toEqual(["pass", undefined]);
   });
 
   it("shows an owned Live withdrawal before any stored projection or private IO", async () => {
@@ -186,15 +185,16 @@ describe("public Page decisions", () => {
     expect(packetFixture.codeRequests()).toBe(codeRequests);
   });
 
-  it("refuses cached Live input when private CODE qualification fails", async () => {
+  it("refuses Live input when private CODE qualification fails after the lease", async () => {
     packetFixture = await schedulePacketFixture({ firestore, rendererSha, generation: 5, boundary: packetBoundary });
+    let now = Date.now();
     const cached = content.createCmsGetPublicPageHandler({ firestore, log: { error() {} },
-      currentCodeRequest: packetFixture.request, decisionCache: cache.createPublicDecisionCache() });
+      currentCodeRequest: packetFixture.request, decisionCache: cache.createPublicDecisionCache({ clock: () => now }) });
     expect((await measured(cached, page("/live/"))).body.kind).toBe("context-page");
     packetFixture.refuseCode();
-    const refused = await measured(cached, page("/live/"));
-    expect(refused.body.kind).toBe("schedule-unavailable");
-    expect(refused.text).not.toContain("projectionJson");
+    now += 60_000;
+    const { body, text, headers } = await measured(cached, page("/live/"));
+    expect([body.kind, text.includes("projectionJson"), headers["x-njpbs-public-decision-valid-until"]]).toEqual(["schedule-unavailable", false, undefined]);
   });
 
   it("shows a publication and a withdrawal on the next request", async () => {

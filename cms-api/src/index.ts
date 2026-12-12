@@ -545,10 +545,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
       Number.isSafeInteger(until) &&
       until > now &&
       until <= now + 65_000 &&
-      !["schedule-export", "schedule-unavailable"].includes(value.kind) &&
-      !["schedule", "live"].includes(
-        value.receipt?.pageId ?? (value.renderContext as { pageId?: string })?.pageId ?? "",
-      )
+      !["schedule-export", "schedule-unavailable"].includes(value.kind)
     ) {
       value.decisionCacheUntil = Math.min(until, now + 60_000);
     }

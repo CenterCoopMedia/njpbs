@@ -525,11 +525,6 @@ export function createNoBuildPageWorker(deps: {
           // A changed withdrawal/redirect may take one final terminal-only pass.
           for (let attempt = 0; attempt <= MAX_PAGE_RENDER_ATTEMPTS; attempt++) {
             checkBudget();
-            const canCacheBody =
-              canCacheResponse &&
-              !["schedule", "live"].includes(
-                reply.receipt?.pageId ?? (reply.renderContext as { pageId?: string })?.pageId ?? "",
-              );
             if (withdrawal && !outranksWithdrawal(reply, withdrawal, path)) return durableGone(withdrawal);
             if (candidate && (await cacheWork(() => responseCache.matches(candidate, reply)))) {
               if ((reply.receipt || attempt > 0) && deps.readWithdrawal) {
@@ -655,13 +650,7 @@ export function createNoBuildPageWorker(deps: {
                     sourcePayload.recordSourceBindingPayload(reply.renderContext),
                   );
                   const inputDigest = await digest(JSON.stringify({ content, recordSourceDigest }));
-                  const key = new Request(
-                    `${target.origin}${path}?__page_context=${await digest(JSON.stringify([receipt, inputDigest]))}`,
-                  );
-                  const cacheable = canCacheBody;
-                  const cached = cacheable ? await cacheWork(() => deps.cache.match(key)) : undefined;
-                  const cachedBody = cached ? await cacheWork(() => cached.text()) : undefined;
-                  body = cachedBody ?? (deps.renderContext ? await wait(() => deps.renderContext!(content)) : null);
+                  body = deps.renderContext ? await wait(() => deps.renderContext!(content)) : null;
                   if (
                     body === null ||
                     new TextEncoder().encode(body).length > PUBLIC_PAGE_HTML_MAX_BYTES ||
@@ -669,8 +658,6 @@ export function createNoBuildPageWorker(deps: {
                     !/<\/html>/i.test(body)
                   )
                     throw new Error("Incomplete context Page");
-                  if (cachedBody === undefined && cacheable)
-                    await cacheWork(() => deps.cache.put(key, new Response(body)));
                   headers.set("content-type", "text/html; charset=utf-8");
                   headers.set("x-njpbs-input-sha256", inputDigest);
                   headers.set("x-njpbs-record-source-sha256", recordSourceDigest);
@@ -789,25 +776,16 @@ export function createNoBuildPageWorker(deps: {
               } else {
                 const recordSourceDigest = await digest(sourcePayload.recordSourceBindingPayload(reply.published));
                 const inputDigest = await digest(JSON.stringify({ content, recordSourceDigest }));
-                const key = new Request(
-                  `${target.origin}${path}?__page_render=${await digest(JSON.stringify([reply.receipt, inputDigest]))}`,
-                );
-                const cacheable = canCacheBody;
-                const cached = cacheable ? await cacheWork(() => deps.cache.match(key)) : undefined;
-                const cachedBody = cached ? await cacheWork(() => cached.text()) : undefined;
                 body =
-                  cachedBody ??
-                  (reply.kind === "home-sources"
+                  reply.kind === "home-sources"
                     ? JSON.stringify(content.homeSources)
-                    : await wait(() => deps.render(content)));
+                    : await wait(() => deps.render(content));
                 const maxBytes = reply.kind === "home-sources" ? HOME_BASELINE_MAX_BYTES : PUBLIC_PAGE_HTML_MAX_BYTES;
                 if (
                   new TextEncoder().encode(body).length > maxBytes ||
                   (reply.kind === "page" && (!/^\s*<!doctype html>/i.test(body) || !/<\/html>/i.test(body)))
                 )
                   throw new Error("Incomplete Page render");
-                if (cachedBody === undefined && cacheable)
-                  await cacheWork(() => deps.cache.put(key, new Response(body)));
                 headers.set(
                   "content-type",
                   reply.kind === "home-sources" ? "application/json" : "text/html; charset=utf-8",

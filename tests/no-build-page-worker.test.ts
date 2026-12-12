@@ -172,8 +172,8 @@ it.each(["receipt", "context"])("retains only rechecked-current %s renders after
   expect(store).toHaveBeenCalledTimes(1);
 });
 
-it.each(["receipt", "context"].flatMap(lane => ["body", "response"].map(stage => ({ lane, stage }))))(
-  "keeps freshly rendered content when an optional cache write stalls (%j)", async ({ lane, stage }) => {
+it.each(["receipt", "context"])(
+  "keeps freshly rendered content when an optional cache write stalls (%s)", async lane => {
     vi.useFakeTimers(); vi.setSystemTime(now);
     try {
       let reached!: () => void;
@@ -187,8 +187,7 @@ it.each(["receipt", "context"].flatMap(lane => ["body", "response"].map(stage =>
       const worker = createNoBuildPageWorker({ target: publicationTarget("production"), rendererSha, rendererReady: true,
         getDecision, render, renderContext: render, fetchAsset, now: () => new Date(),
         cache: { async match() {}, async put(key) {
-          const responseWrite = (key as Request).url.includes("__public-page-response");
-          if ((stage === "response") === responseWrite) { reached(); await new Promise<void>(() => {}); }
+          if ((key as Request).url.includes("__public-page-response")) { reached(); await new Promise<void>(() => {}); }
         } } });
       const pending = worker.fetch(new Request("https://njpbs.org/"));
       await started;
@@ -201,11 +200,11 @@ it.each(["receipt", "context"].flatMap(lane => ["body", "response"].map(stage =>
     } finally { vi.useRealTimers(); }
   });
 
-it.each(["receipt", "context"].flatMap(lane => ["candidate", "body-match", "body-text"].map(stage => ({ lane, stage }))))(
-  "treats an optional cache read timeout as a miss (%j)", async ({ lane, stage }) => {
+it.each(["receipt", "context"])(
+  "treats an optional cache read timeout as a miss (%s)", async lane => {
     vi.useFakeTimers(); vi.setSystemTime(now);
     try {
-      let active = stage !== "candidate", reached!: () => void;
+      let active = false, reached!: () => void;
       const started = new Promise<void>(resolve => { reached = resolve; });
       const reply = { ...(lane === "receipt" ? homeDecision(1) : contextDecision(1)),
         decisionCacheUntil: now.getTime() + 60_000 };
@@ -219,18 +218,12 @@ it.each(["receipt", "context"].flatMap(lane => ["candidate", "body-match", "body
       const worker = createNoBuildPageWorker({ target: publicationTarget("production"), rendererSha, rendererReady: true,
         getDecision, render, renderContext: render, fetchAsset, now: () => new Date(),
         cache: { async match(key) {
-          const url = (key as Request).url, candidate = url.includes("__public-page-response");
-          if (active && (stage === "candidate" ? candidate : !candidate)) {
-            reached();
-            if (stage === "body-text") return new Response(new ReadableStream());
-            return new Promise<Response>(() => {});
-          }
+          const url = (key as Request).url;
+          if (active && url.includes("__public-page-response")) { reached(); return new Promise<Response>(() => {}); }
           return entries.get(url)?.clone();
         }, async put(key, response) { entries.set((key as Request).url, response.clone()); } } });
-      if (stage === "candidate") {
-        await (await worker.fetch(new Request("https://njpbs.org/")))!.text();
-        active = true; getDecision.mockClear(); render.mockClear();
-      }
+      await (await worker.fetch(new Request("https://njpbs.org/")))!.text();
+      active = true; getDecision.mockClear(); render.mockClear();
       const pending = worker.fetch(new Request("https://njpbs.org/"));
       await started;
       await vi.advanceTimersByTimeAsync(100);
@@ -261,7 +254,7 @@ it.each([false, true])("shares one cache allowance while preserving withdrawal (
       render: async () => { vi.setSystemTime(Date.now() + PUBLIC_PAGE_WAIT_MS - 10); return "<!doctype html><html>Fresh Home</html>"; },
       fetchAsset: async () => new Response("Older Assets"),
       cache: { async match(key) {
-        if (!(key as Request).url.includes("__public-page-response")) vi.setSystemTime(Date.now() + 80);
+        if ((key as Request).url.includes("__public-page-response")) vi.setSystemTime(Date.now() + 80);
         return undefined;
       }, put } });
     const pending = worker.fetch(new Request("https://njpbs.org/"));
@@ -270,7 +263,7 @@ it.each([false, true])("shares one cache allowance while preserving withdrawal (
     const response = (await pending)!;
     expect(Date.now() - now.getTime()).toBe(PUBLIC_PAGE_WAIT_MS + 90);
     expect(getDecision).toHaveBeenCalledTimes(2);
-    expect(put).toHaveBeenCalledTimes(2); // Home witness, then the stalled body write.
+    expect(put).toHaveBeenCalledTimes(2); // Home witness, then the stalled response write.
     if (withdrawn) expect(response.status).toBe(410);
     else expect(await response.text()).toContain("Fresh Home");
   } finally { vi.useRealTimers(); }

@@ -45,8 +45,8 @@ it("uses two decisions cold and one fresh decision per warm public response", as
   }
   expect(s.getDecision).toHaveBeenCalledTimes(12); // Previously 22; every warm hit still validates authority.
   expect(s.renderContext).toHaveBeenCalledTimes(1);
-  expect(s.cache.match).toHaveBeenCalledTimes(12);
-  expect(s.cache.put).toHaveBeenCalledTimes(2);
+  expect(s.cache.match).toHaveBeenCalledTimes(11);
+  expect(s.cache.put).toHaveBeenCalledTimes(1);
   expect(s.readWithdrawal).toHaveBeenCalledTimes(12); // Cold context renders also fence durable withdrawal.
 });
 
@@ -161,8 +161,8 @@ it.each([{ headers: { authorization: "synthetic" } }, { headers: { cookie: "synt
     expect(s.cache.put).not.toHaveBeenCalled();
   });
 
-it("does not cache queries, Schedule, Live, exports or preview origins", async () => {
-  for (const path of ["/schedule/", "/live/", "/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"]) {
+it("does not cache queries, exports or preview origins", async () => {
+  for (const path of ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"]) {
     expect(cacheablePageRequest(new Request(`${target.origin}${path}`), path)).toBe(false);
   }
   const s = setup();
