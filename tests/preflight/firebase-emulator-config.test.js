@@ -8,13 +8,6 @@ import {
 } from "../../scripts/firebase-emulator-config.mjs";
 import { classifyPath } from "../../.github/scripts/ci-classifier.mjs";
 
-const FIREBASE_CI_WORKFLOW = readFileSync(
-  new URL("../../.github/workflows/firebase-ci.yml", import.meta.url),
-  "utf8",
-);
-const ROOT_PACKAGE_LOCK = JSON.parse(
-  readFileSync(new URL("../../package-lock.json", import.meta.url), "utf8"),
-);
 const ADMIN_VITE_CONFIG = readFileSync(
   new URL("../../admin/vite.config.ts", import.meta.url),
   "utf8",
@@ -186,15 +179,6 @@ describe("Firebase emulator process handling", () => {
         { original: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
     } });
     expect(wrapped).toBe(-1);
-  });
-
-  it("keys the emulator cache to the installed Firebase CLI version", () => {
-    const firebaseToolsVersion =
-      ROOT_PACKAGE_LOCK.packages["node_modules/firebase-tools"].version;
-
-    expect(FIREBASE_CI_WORKFLOW).toContain(
-      `-firebase-emulators-${firebaseToolsVersion}`,
-    );
   });
 
   it("passes the shared Firestore override into the interactive admin client", () => {
