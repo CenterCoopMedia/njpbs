@@ -2,13 +2,13 @@ import { validatePostsBrowse, type PostsBrowseConfig } from "../../packages/cont
 import type { PostLeadMedia } from "../../packages/content-core/src/post-lead-media.ts";
 import { isPostSidebar, type PostSidebar } from "../../packages/content-core/src/post-sidebar.ts";
 import type { LiveBlogData } from "../../packages/content-core/src/live-blog.ts";
-import type { HomeHeroConfig } from "../../packages/content-core/src/home-hero";
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 import { cmsPreviewExportLoader } from "./lib/cms-preview-export";
 import { createCmsPreviewContentSource } from "./lib/cms-preview-content";
 import { cmsPagesLoader } from "./lib/cms-loader";
+import { cmsPagesSchema, searchMetadata, socialMetadata } from "./lib/cms-pages-schema";
 import { cmsPostsLoader } from "./lib/cms-posts-loader";
 import { cmsProgramsLoader } from "./lib/cms-programs-loader";
 import { cmsRecordCardsLoader } from "./lib/cms-record-cards-loader";
@@ -84,78 +84,9 @@ const wiki = defineCollection({
   }),
 });
 
-const searchMetadata = z
-  .object({
-    title: z.string().optional(),
-    description: z.string().optional(),
-    noindex: z.boolean().optional(),
-  })
-  .loose();
-
-const socialMetadata = z
-  .object({
-    title: z.string().optional(),
-    description: z.string().optional(),
-    imageAssetId: z.string().optional(),
-  })
-  .loose();
-
-// Real CMS page projection. The loader has already validated each block through
-// the canonical content model and template catalog before this schema sees it;
-// `z.custom` keeps that proven PageBlock union intact for Astro components.
 const cmsPages = defineCollection({
   loader: cmsPreviewExportLoader("cmsPages") ?? cmsPagesLoader(previewContent),
-  schema: z.object({
-    pageId: z.string(),
-    childDirected: z.boolean().optional(),
-    previousSlugs: z.array(z.string()).optional(),
-    homeCompositionVersion: z.union([z.literal(1), z.literal(2)]).optional(),
-    serviceCompositionVersion: z.literal(1).optional(),
-    scheduleCopy: z.custom<import("../../packages/content-core/src/schedule-copy").ScheduleCopy>().optional(),
-    path: z.string(),
-    family: z.enum(["home", "service", "schedule", "article", "staff", "dataHub"]),
-    template: z.enum(["home", "programLanding", "genericPage"]),
-    title: z.string(),
-    pageTheme: z.enum(["default", "nj-decides"]).optional(),
-    publishedLayout: z.enum(PUBLISHED_LAYOUTS).optional(),
-    description: z.string(),
-    heroBackgroundImage: z.string().optional(),
-    heroBackgroundPosition: z.enum(["center", "top", "bottom"]).optional(),
-    heroBackgroundFaded: z.boolean().optional(),
-    dataHubCompositionVersion: z.literal(1).optional(),
-    dataHubReporting: z
-      .custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>()
-      .optional(),
-    homeHero: z.custom<HomeHeroConfig>().optional(),
-    homeHeroTitle: z.string().optional(),
-    homeHeroSubtitle: z.string().optional(),
-    contentLinkMode: z.enum(["normal", "custom"]).optional(),
-    contentLinkUrl: z.string().optional(),
-    contentLinkNewTab: z.boolean().optional(),
-    noindex: z.boolean(),
-    seo: searchMetadata.optional(),
-    social: socialMetadata.optional(),
-    blocks: z.array(z.custom<PageBlock>()),
-    datasetFigures: z.custom<DatasetFigures>(isDatasetFigures).optional(),
-    assets: z.record(
-      z.string(),
-      z.union([
-        z.object({
-          url: z.url(),
-          mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]),
-          width: z.number().int().positive(),
-          height: z.number().int().positive(),
-          thumbnails: z
-            .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
-            .optional(),
-        }),
-        z.object({ url: z.url(), mimeType: z.literal("application/pdf") }),
-      ]),
-    ),
-    contentMode: z.enum(["published", "draft"]),
-    sourceVersion: z.number().int().positive().nullable(),
-    publishedAt: z.string().nullable(),
-  }),
+  schema: cmsPagesSchema,
 });
 
 const cmsImage = z.object({

@@ -1,6 +1,6 @@
 import type { CostLedgerView } from "../routes/CostLedgerRoute";
 
-const base: CostLedgerView = {
+export const base: CostLedgerView = {
   success: true,
   canEdit: true,
   currency: "USD",

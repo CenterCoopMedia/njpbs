@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import protocol from "../../functions/lib/public-release-pair.js";
-import { requireWorkerReadback, waitForWorkerReadback } from "./cloudflare-worker-readback.mjs";
+import { waitForWorkerReadback } from "./cloudflare-worker-readback.mjs";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const refuse = () => {
   throw new Error("Private pair provider operation was refused");
@@ -12,34 +11,6 @@ export class PrivateProviderNotSent extends Error {
   }
 }
 const uuid = (value) => /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value ?? "");
-export function privateWorkerMetadata(config, attemptTag) {
-  if (
-    !config ||
-    config.workers_dev !== false ||
-    config.preview_urls !== false ||
-    config.routes?.length !== 0 ||
-    !/^njpbs-(?:pair-slot-[a-f0-9-]{36}|private-ingress-[a-z0-9-]{1,30}|private-(?:reader|operator)-[a-z0-9-]{1,40})$/.test(
-      config.name,
-    ) ||
-    !/^[a-f0-9]{32}$/.test(config.account_id) ||
-    !/^[a-f0-9]{64}$/.test(attemptTag)
-  )
-    refuse();
-  const bindings = Object.entries(config.vars).map(([name, text]) => ({ name, type: "plain_text", text }));
-  for (const bucket of config.r2_buckets)
-    bindings.push({ name: bucket.binding, type: "r2_bucket", bucket_name: bucket.bucket_name });
-  for (const service of config.services)
-    bindings.push({ name: service.binding, type: "service", service: service.service, entrypoint: service.entrypoint });
-  if (config.version_metadata) bindings.push({ name: config.version_metadata.binding, type: "version_metadata" });
-  bindings.sort((a, b) => a.name.localeCompare(b.name, "en"));
-  return {
-    main_module: "index.mjs",
-    compatibility_date: config.compatibility_date,
-    compatibility_flags: config.compatibility_flags,
-    bindings,
-    annotations: { "workers/message": `private-pair:${attemptTag}`, "workers/triggered_by": "version_upload" },
-  };
-}
 /** REST transport only. Credential callback executes separately for each use.
  * Provider error bodies, tokens and multipart content never enter error output.
  * API contracts: developers.cloudflare.com/api/resources/workers/subresources/scripts/ */
@@ -213,54 +184,6 @@ export function cloudflarePrivatePairProvider({ accountId, credential, fetcher =
   };
 }
 
-export function checkPrivateWorkerVersion(version, metadata, versionId) {
-  requireWorkerReadback(version?.id === versionId, "Worker versionId");
-  requireWorkerReadback(
-    version.annotations?.["workers/message"] === metadata.annotations["workers/message"],
-    "Worker version annotation",
-  );
-  const bindings = version.resources?.bindings;
-  requireWorkerReadback(
-    Array.isArray(bindings) && bindings.every((binding) => typeof binding?.name === "string"),
-    "Worker version bindings",
-  );
-  const normalized = bindings
-    .map((binding) => {
-      const value = { ...binding };
-      if (value.type === "service" && value.environment === "production") delete value.environment;
-      return value;
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
-  requireWorkerReadback(
-    protocol.publicReleaseDigest(normalized) === protocol.publicReleaseDigest(metadata.bindings),
-    "Worker version bindings",
-  );
-  requireWorkerReadback(
-    version.resources?.script_runtime?.compatibility_date === metadata.compatibility_date,
-    "Worker compatibility_date",
-  );
-  const flags = version.resources?.script_runtime?.compatibility_flags;
-  requireWorkerReadback(
-    Array.isArray(flags) &&
-      protocol.publicReleaseDigest(flags) === protocol.publicReleaseDigest(metadata.compatibility_flags),
-    "Worker compatibility_flags",
-  );
-}
-
-export function checkPrivateWorkerDeployment(row, versionId, tag, expectedDeploymentId) {
-  requireWorkerReadback(
-    uuid(row?.id) && (expectedDeploymentId === undefined || row.id === expectedDeploymentId),
-    "Worker deploymentId",
-  );
-  requireWorkerReadback(
-    Array.isArray(row.versions) && row.versions.length === 1 && row.versions[0]?.version_id === versionId,
-    "Worker deployment versionId",
-  );
-  requireWorkerReadback(row.versions[0].percentage === 100, "Worker deployment traffic percentage");
-  requireWorkerReadback(row.annotations?.["workers/message"] === `private-pair:${tag}`, "Worker deployment annotation");
-  return { deploymentId: row.id, versionId };
-}
-
 // The ledger still calls observe without arguments. Capture only this
 // invocation's confirmed response for its own readback.
 export function workerReadbackAfterWrite(effect, collect, readbackClock) {
@@ -271,101 +194,4 @@ export function workerReadbackAfterWrite(effect, collect, readbackClock) {
     },
     observe: () => waitForWorkerReadback(() => collect(response), readbackClock),
   };
-}
-
-/** One durable claim precedes each non-idempotent effect. A later caller may
- * only reconcile the original claim; it never retries an ambiguous POST. */
-export async function installPrivateWorker({
-  ledger,
-  provider,
-  attemptId,
-  config,
-  source,
-  dryRun = true,
-  signal,
-  readbackClock,
-}) {
-  signal?.throwIfAborted();
-  if (
-    !/^[A-Za-z0-9_-]{1,128}$/.test(attemptId ?? "") ||
-    !(source instanceof Uint8Array) ||
-    source.length < 1 ||
-    source.length > 1024 * 1024
-  )
-    refuse();
-  const sourceDigest = hash(source),
-    { main, ...portableConfig } = config;
-  if (typeof main !== "string") refuse();
-  const planDigest = protocol.publicReleaseDigest({ config: portableConfig, sourceDigest });
-  const tag = protocol.publicReleaseDigest({ attemptId, planDigest }),
-    metadata = privateWorkerMetadata(config, tag);
-  if (dryRun) return { dryRun, attemptId, worker: config.name, planDigest, sourceDigest, metadata };
-  const step = (action, effect, observe) => {
-    signal?.throwIfAborted(); // Known pre-cancellation must not reserve a send.
-    return ledger.once({
-      attemptId,
-      worker: config.name,
-      planDigest,
-      action,
-      ...workerReadbackAfterWrite(effect, observe, readbackClock),
-    });
-  };
-  const checkWorker = async (response) => {
-    const row = await provider.worker(config.name, signal);
-    requireWorkerReadback(
-      row?.name === config.name &&
-        /^[a-f0-9]{32}$/.test(row.id ?? "") &&
-        (response?.id === undefined || response.id === row.id),
-      "Worker identity",
-    );
-    requireWorkerReadback(row.tags?.length === 1 && row.tags[0] === `private-pair:${tag}`, "Worker tags");
-    requireWorkerReadback(
-      row.subdomain?.enabled === false && row.subdomain.previews_enabled === false,
-      "Worker subdomain",
-    );
-    return { workerId: row.id, name: row.name, tag };
-  };
-  if (await provider.worker(config.name, signal)) await checkWorker();
-  await step("create", () => provider.create(config.name, tag, signal), checkWorker);
-  const versions = await provider.versions(config.name, signal);
-  if (versions.some((row) => row.annotations?.["workers/message"] !== `private-pair:${tag}`)) refuse();
-  const { versionId } = await step(
-    "upload",
-    () => provider.upload(config.name, metadata, source, signal),
-    async (expectedVersionId) => {
-      const matches = (await provider.versions(config.name, signal)).filter(
-        (row) => row.annotations?.["workers/message"] === `private-pair:${tag}`,
-      );
-      requireWorkerReadback(
-        matches.length === 1 &&
-          uuid(matches[0].id) &&
-          (expectedVersionId === undefined || expectedVersionId === matches[0].id),
-        "Worker versionId",
-      );
-      const versionId = matches[0].id;
-      checkPrivateWorkerVersion(await provider.version(config.name, versionId, signal, true), metadata, versionId);
-      return { versionId };
-    },
-  );
-  await provider.assertNoPublicRoutes(config.name, signal);
-  const checkSubdomain = async () => {
-    const observed = await provider.subdomain(config.name, signal);
-    requireWorkerReadback(observed?.enabled === false, "Worker subdomain enabled");
-    requireWorkerReadback(observed.previews_enabled === false, "Worker subdomain previews_enabled");
-    return { private: true };
-  };
-  await step("private-subdomain", () => provider.disableSubdomain(config.name, signal), checkSubdomain);
-  const checkDeployment = async (expectedDeploymentId) =>
-    checkPrivateWorkerDeployment(await provider.deployment(config.name, signal), versionId, tag, expectedDeploymentId);
-  const { deploymentId } = await step(
-    "deploy",
-    () => provider.deploy(config.name, versionId, tag, signal),
-    (response) => checkDeployment(response?.id),
-  );
-  await checkDeployment(deploymentId);
-  if ((await provider.sourceDigest(config.name, signal)) !== sourceDigest) refuse();
-  await checkDeployment(deploymentId);
-  await provider.assertNoPublicRoutes(config.name, signal);
-  await checkSubdomain();
-  return { dryRun: false, attemptId, worker: config.name, planDigest, sourceDigest, versionId };
 }
