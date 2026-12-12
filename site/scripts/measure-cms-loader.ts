@@ -11,10 +11,9 @@
 //     digest, so excluding it only makes the skippable share look LARGER than it
 //     is in a real build. That is the conservative direction for this decision.
 //   * `parseData` mirrors what Astro does at this boundary: it runs the
-//     `cmsPages` collection schema through `safeParseAsync`. The schema below is
-//     kept identical to the one in `src/content.config.ts`; that file cannot be
-//     imported outside a build because it depends on the `astro:content` virtual
-//     module.
+//     `cmsPages` collection schema through `safeParseAsync`. The schema comes
+//     from `src/lib/cms-pages-schema.ts`, the same module `src/content.config.ts`
+//     uses.
 //   * The store phase drives Astro's real `MutableDataStore` scoped store, not a
 //     stand-in Map. That matters more than it sounds: the real `set` deep-walks
 //     the whole entry with neotraverse looking for image imports. A Map insert
@@ -33,12 +32,10 @@
 // Usage:
 //   npx tsx scripts/measure-cms-loader.ts [--runs=N] [--inflate=N] [--json]
 
-import type { HomeHeroConfig } from "../../packages/content-core/src/home-hero.ts";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { z } from "astro/zod";
 import {
   projectCmsPage,
   readCmsContentFromDatabase,
@@ -46,14 +43,14 @@ import {
   type CmsPageDoc,
   type CmsPublicAsset,
 } from "../src/lib/cms-loader";
+import { cmsPagesSchema } from "../src/lib/cms-pages-schema";
 import {
   pageCompositionSeed,
   pageSeedAsset,
   pageSeedAssetIds,
 } from "../../packages/content-core/src/page-composition-seeds";
 import { PUBLIC_PAGE_IDS } from "../../packages/content-core/src/public-pages";
-import { PUBLISHED_LAYOUTS, type PageBlock } from "../../packages/content-core/src/content-model";
-import { isDatasetFigures, type DatasetFigures } from "../../packages/content-core/src/dataset-figures";
+import type { PageBlock } from "../../packages/content-core/src/content-model";
 
 const BUILD_NOW = new Date("2026-08-22T12:00:00.000Z");
 const PUBLISHED_AT = "2026-08-01T12:00:00.000Z";
@@ -99,76 +96,6 @@ async function loadAstroDataStore(): Promise<{
   }
   return store;
 }
-
-// Mirrors the `cmsPages` schema in src/content.config.ts. Kept in sync by hand;
-// the loader's own contract tests cover the projection shape.
-const searchMetadata = z
-  .object({
-    title: z.string().optional(),
-    description: z.string().optional(),
-    noindex: z.boolean().optional(),
-  })
-  .loose();
-
-const socialMetadata = z
-  .object({
-    title: z.string().optional(),
-    description: z.string().optional(),
-    imageAssetId: z.string().optional(),
-  })
-  .loose();
-
-const cmsPagesSchema = z.object({
-  pageId: z.string(),
-  childDirected: z.boolean().optional(),
-  previousSlugs: z.array(z.string()).optional(),
-  homeCompositionVersion: z.union([z.literal(1), z.literal(2)]).optional(),
-  serviceCompositionVersion: z.literal(1).optional(),
-  scheduleCopy: z.custom<import("../../packages/content-core/src/schedule-copy").ScheduleCopy>().optional(),
-  path: z.string(),
-  family: z.enum(["home", "service", "schedule", "article", "staff", "dataHub"]),
-  template: z.enum(["home", "programLanding", "genericPage"]),
-  title: z.string(),
-  pageTheme: z.enum(["default", "nj-decides"]).optional(),
-  publishedLayout: z.enum(PUBLISHED_LAYOUTS).optional(),
-  description: z.string(),
-  heroBackgroundImage: z.string().optional(),
-  heroBackgroundPosition: z.enum(["center", "top", "bottom"]).optional(),
-  heroBackgroundFaded: z.boolean().optional(),
-  dataHubCompositionVersion: z.literal(1).optional(),
-  dataHubReporting: z
-    .custom<import("../../packages/content-core/src/data-hub-reporting").DataHubReporting>()
-    .optional(),
-  homeHero: z.custom<HomeHeroConfig>().optional(),
-  homeHeroTitle: z.string().optional(),
-  homeHeroSubtitle: z.string().optional(),
-  contentLinkMode: z.enum(["normal", "custom"]).optional(),
-  contentLinkUrl: z.string().optional(),
-  contentLinkNewTab: z.boolean().optional(),
-  noindex: z.boolean(),
-  seo: searchMetadata.optional(),
-  social: socialMetadata.optional(),
-  blocks: z.array(z.custom<PageBlock>()),
-  datasetFigures: z.custom<DatasetFigures>(isDatasetFigures).optional(),
-  assets: z.record(
-    z.string(),
-    z.union([
-      z.object({
-        url: z.url(),
-        mimeType: z.enum(["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]),
-        width: z.number().int().positive(),
-        height: z.number().int().positive(),
-        thumbnails: z
-          .array(z.object({ url: z.url(), width: z.number().int().positive(), height: z.number().int().positive() }))
-          .optional(),
-      }),
-      z.object({ url: z.url(), mimeType: z.literal("application/pdf") }),
-    ]),
-  ),
-  contentMode: z.enum(["published", "draft"]),
-  sourceVersion: z.number().int().positive().nullable(),
-  publishedAt: z.string().nullable(),
-});
 
 // Grows rich text by repeating whole top-level nodes inside each document rather
 // than by lengthening strings. That distinction turned out to matter: the content
