@@ -8,7 +8,6 @@ import { it } from "node:test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const script = join(root, "scripts/render-wrangler-config.mjs");
-const kv = "a".repeat(32);
 const baseEnv = { PATH: dirname(process.execPath) + ":/usr/bin:/bin" };
 const inputs = {
   RATE_LIMIT_KV_NAMESPACE_ID: "b".repeat(32),
