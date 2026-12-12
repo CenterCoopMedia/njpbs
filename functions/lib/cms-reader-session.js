@@ -15,7 +15,7 @@ const MAX_SESSION_ISSUANCES = 32;
 const SESSION_ISSUANCE_WINDOW_MS = 15 * 60_000;
 // One transaction's deletes. An operator repeats the sweep until it is complete.
 const MAX_SWEPT_SESSIONS = 200;
-// Admin rotates its UUIDs only on this typed reply. See the bridge guide.
+// The typed reply for an expired reader session.
 const SESSION_EXPIRED = "cms-reader-session-expired";
 const READERS = "cmsReaderSessionWindows";
 const SESSIONS = "cmsReaderSessions";

@@ -12,7 +12,6 @@ import { bridgeFixture } from "../helpers/cms-reader-bridge.js";
 import { openCmsPreviewCloudTokenJournal as openLegacyJournal } from "../fixtures/cms-preview-before-recurring/token-journal";
 import { openCmsPreviewCloudTokenJournal } from "../../site/scripts/cms-preview-cloud-token-journal";
 import { planPairedCmsRelease } from "../../scripts/lib/cms-preview-pair-release.mjs";
-import { installCmsReaderBridge } from "../../scripts/lib/cms-reader-bridge-install.mjs";
 const require = createRequire(import.meta.url), pairs = require("../../functions/lib/cms-preview-pair.js");
 const sessions = require("../../functions/lib/cms-reader-session.js"), closures = require("../../functions/lib/cms-preview-pair-reader-closure.js");
 const legacySessions = require("../fixtures/cms-preview-before-recurring/reader-session.cjs");
@@ -113,23 +112,6 @@ it("a deployed source without its actual installed proof cannot authorize closur
   const f = await fixture(), proofs = await f.db.collection("cmsReaderBridgeInstalledProofs").get();
   for (const row of proofs.docs) await row.ref.delete();
   await expect(f.close()).rejects.toThrow("Closure-aware deployed"); expect(await f.current()).toEqual(f.initial);
-});
-it("accepts both proof namespaces written by the real reader installer before closure and replacement", async () => {
-  const f = await fixture(), fixtureBridge = bridgeFixture(f.now), request = { ...fixtureBridge.request, readers: f.liveReaders };
-  const proofs = require("../../functions/lib/cms-reader-bridge-proof.js"), identity = proofs.cmsReaderBridgeProofKey(f.liveReaders);
-  const record = (await f.db.doc(`cmsReaderBridgeInstalledProofs/${identity}`).get()).data()!;
-  await f.db.doc(`cmsReaderBridgeInstalledProofs/${identity}`).delete();
-  await f.db.doc(`cmsReaderBridgeInstalledProofs/${request.operationId}`).delete();
-  await f.db.doc(`cmsReaderBridgeInstallAttempts/${request.operationId}`).set({ schemaVersion: 2, state: "complete",
-    requestDigest: pairs.digest(request), proof: record.proof });
-  const result = await installCmsReaderBridge({ firestore: f.db, request, now: () => f.now,
-    candidates: { functions: { component: "functions" }, cmsApi: { component: "cmsApi" } },
-    commitReader: async (_db: unknown, input: { component: string }) => (await f.db.doc(`${pairs.READER_RECEIPTS}/${input.component}`).get()).data(),
-    readProviders: async () => Object.fromEntries(Object.entries(f.liveReaders).map(([key, value]) => [key, value.providerIdentities])),
-    readLiveState: async () => fixtureBridge.state, assertStateInTransaction: async () => pairs.digest(fixtureBridge.state) });
-  expect((await f.db.doc(`cmsReaderBridgeInstalledProofs/${request.operationId}`).get()).data()).toEqual(result);
-  expect((await f.db.doc(`cmsReaderBridgeInstalledProofs/${identity}`).get()).data()).toEqual(result);
-  await f.close(); expect((await f.select()).selector.selectedPairId).toBe(f.next.pairId);
 });
 it("an uncertain old-reader probe can fix forward by fencing its original request identities without another probe", async () => {
   const f = await fixture(), { runOperator } = require("../../scripts/replace-cms-preview-pair.cjs");

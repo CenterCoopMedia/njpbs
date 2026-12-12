@@ -191,12 +191,7 @@ describe("Route D Cut A boundary placement", () => {
       const capture = steps[captureAt];
       const planner = production.jobs["firebase-preflight"].steps.find(row => row.name === "Plan Functions and renderer release");
       // Read-only contract capture proves its own graph from the pinned checkout.
-      // Only the deploy plan selects a development reader rebind.
-      const { FUNCTION_TARGETS: functionTargets, CMS_READER_REBIND: rebind, ...providerEnvironment } = planner.env;
-      expect(rebind).toBe("${{ steps.reader_binding.outputs.rebind_mode }}");
-      // Later jobs read the same reader binding through the preflight job's output.
-      if (jobName !== "firebase-preflight") providerEnvironment.FORCE_FIREBASE = providerEnvironment.FORCE_FIREBASE
-        .replace("steps.reader_binding.outputs.binding", "needs.firebase-preflight.outputs.reader_binding");
+      const { FUNCTION_TARGETS: functionTargets, ...providerEnvironment } = planner.env;
       expect(functionTargets).toBe("${{ needs.verify.outputs.function_targets }}");
       expect(capture.env).toMatchObject({ ...providerEnvironment,
         FIREBASE_WEB_API_KEY: "${{ vars.VITE_FIREBASE_API_KEY || inputs.target != 'development' && secrets.VITE_FIREBASE_API_KEY || '' }}",
@@ -496,15 +491,12 @@ describe("CMS deploy target", () => {
       "Verify the private guide boundary before Admin upload", "Verify the private guide boundary after Admin upload"]) {
       expect(steps.find(row => row.name === name).if).toMatch(/^inputs\.target != 'development'/);
     }
-    // The remaining Cloudflare writers on a dev run: the guarded Worker deploy, the dev Pages project and the
-    // reader-bridge steps, which productionReaderBinding refuses for a dev target in admin-build.
+    // The remaining Cloudflare writers on a dev run: the guarded Worker deploy and the dev Pages project.
     const writers = steps.filter(row => /secrets\.CLOUDFLARE_API_TOKEN/.test(JSON.stringify({ ...row.env, ...row.with }))
       && !/inputs\.target != 'development'/.test(row.if ?? "")
-      && /pages deploy|deploy-cms-api-worker|production-reader-deployment|wrangler (?:deploy|secret)/.test(`${row.run ?? ""} ${row.with?.command ?? ""}`));
-    expect(writers.map(row => row.name).sort()).toEqual(["Deploy CMS API Worker", "Deploy edge-based admin Pages project",
-      "Verify and record the original production API reader and complete mount", "Verify and record the original production Functions reader"]);
+      && /pages deploy|deploy-cms-api-worker|wrangler (?:deploy|secret)/.test(`${row.run ?? ""} ${row.with?.command ?? ""}`));
+    expect(writers.map(row => row.name).sort()).toEqual(["Deploy CMS API Worker", "Deploy edge-based admin Pages project"]);
     expect(steps.find(row => row.name === "Deploy CMS API Worker").run).toContain("scripts/deploy-cms-api-worker.mjs");
     expect(steps.find(row => row.name === "Deploy edge-based admin Pages project").with.command).toContain("--project-name=${{ env.CMS_TARGET_ADMIN_PAGES }}");
-    expect(steps.find(row => row.name === "Validate the separate production reader installation authorization").env.CMS_DEPLOYMENT_ENVIRONMENT).toBe("${{ env.CMS_TARGET }}");
   });
 });

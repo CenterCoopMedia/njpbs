@@ -103,7 +103,6 @@ export function releasePlanOutputLines(
     `renderer_target_sha=${plan.rendererTargetSha ?? deploySha}`,
     `configuration_requires_release=${plan.configurationRequiresRelease}`,
     `release_reason=${plan.releaseReason}`,
-    `reader_rebind=${plan.readerRebind === true}`,
   ];
 }
 
@@ -273,9 +272,6 @@ export async function main() {
       functionGraph,
       manifestNames,
       omittedNames,
-      readerBinding: ["required", "current"].includes(process.env.CMS_READER_REBIND)
-        ? { required: process.env.CMS_READER_REBIND === "required" }
-        : null,
       forceFirebase: process.env.FORCE_FIREBASE,
       functionsReceipt,
       rendererReceipt,

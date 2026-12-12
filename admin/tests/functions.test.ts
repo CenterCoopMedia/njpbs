@@ -1389,21 +1389,3 @@ it.each(["development", "production", "emulator"])("sends the Admin build revisi
     vi.unstubAllEnvs();
   }
 });
-
-it("a malformed enabled reader manifest refuses only the adopting endpoint", async () => {
-  vi.stubGlobal("sessionStorage", { getItem: () => null, setItem: () => undefined });
-  vi.stubEnv("VITE_CMS_READER_BRIDGE_ENABLED", "true");
-  vi.stubEnv("VITE_CMS_READER_BRIDGE_MANIFEST", "{}");
-  vi.resetModules();
-  const fetchMock = vi.fn(async () => okResponse({ success: true }));
-  vi.stubGlobal("fetch", fetchMock);
-  try {
-    const current = await import("../src/lib/functions");
-    await expect(current.postFunction("cmsGetContent", "token", {})).resolves.toEqual({ success: true });
-    await expect(current.postFunction("cmsPreview", "token", {})).rejects.toThrow("configuration unavailable");
-    expect(fetchMock).toHaveBeenCalledOnce();
-  } finally {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  }
-});

@@ -180,20 +180,6 @@ function createCmsGetPublicPageHandler(deps = {}) {
     }
     const pageId = req.body?.pageId;
     try {
-      if (req.body?.retained !== undefined) {
-        if (deps.retainedReplies !== true) throw new Error("Retained replies are disabled");
-        const feature = { "no-build-post-v1": "postChrome", "no-build-page-v1": "capabilities" }[req.body.mode];
-        return reply(
-          req,
-          res,
-          await require("./lib/cms-reader-retained-request").retainedReaderReply({
-            firestore,
-            body: req.body,
-            feature,
-            now: deps.now ?? Date.now,
-          }),
-        );
-      }
       if (req.body?.mode === "release-installed-consumers-v2") {
         require("./lib/public-release-pair").exact(req.body, ["mode", "nonce"]);
         return reply(

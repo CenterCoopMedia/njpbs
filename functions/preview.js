@@ -840,17 +840,6 @@ function createCmsPreviewStatusHandler(deps = {}) {
     try {
       let actor = await requirePrincipalFn(req, { previewStaff: true });
       assertPreviewReadCapability(actor.principal);
-      if (req.body?.retained !== undefined) {
-        if (deps.retainedReplies !== true) throw new PreviewRequestError("Retained replies are disabled", 400);
-        return res.status(200).json(
-          await require("./lib/cms-reader-retained-request").retainedReaderReply({
-            firestore,
-            body: req.body,
-            feature: "previewRequest",
-            now,
-          }),
-        );
-      }
       if (req.body?.pageId !== undefined) {
         const collection = req.body.collection ?? "cmsPages";
         const pageId = req.body.pageId;

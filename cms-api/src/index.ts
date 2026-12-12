@@ -23,7 +23,6 @@ import {
 } from "./live-production-relay";
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
 import { endpointPolicy, RATE_POLICIES, type RateClass } from "./config";
-import { cmsReaderVersion, dispatchCmsReaderMount, READER_POLICY } from "./cms-reader-mount";
 import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
@@ -63,9 +62,6 @@ export type CmsApiEnv = PreviewPairWakeEnvironment &
     CMS_DEV_REPORT_INTAKE_MODE?: string;
     PUBLIC_RELEASE_READERS_ENABLED?: string;
     PUBLIC_RELEASE_RATE_CONTROLS_ENABLED?: string;
-    CMS_READER_BRIDGE_ENABLED?: string;
-    CMS_READER_BRIDGE_OPERATION_ID?: string;
-    CMS_API_WORKER_VERSION?: { id: string };
     FIREBASE_PROJECT_ID: string;
     FUNCTIONS_ORIGIN: string;
     ADMIN_ORIGIN?: string;
@@ -1014,12 +1010,8 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       const requestId = randomUUID();
       const origin = request.headers.get("origin");
       const pathname = new URL(request.url).pathname;
-      const readerVersion = cmsReaderVersion(pathname);
       const route =
         endpointPolicy(pathname) ??
-        (readerVersion && env.CMS_READER_BRIDGE_ENABLED === "true"
-          ? { endpoint: `cmsReaderV${readerVersion}`, policy: READER_POLICY }
-          : null) ??
         (pathname === `/${CONTENT_OPS_ENDPOINT}`
           ? { endpoint: CONTENT_OPS_ENDPOINT, policy: CONTENT_OPS_POLICY }
           : null);
@@ -1319,46 +1311,6 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
           requestId,
           now,
         });
-      }
-
-      if (readerVersion) {
-        const result = await dispatchCmsReaderMount({
-          request,
-          body,
-          version: readerVersion,
-          env,
-          context: { requestId, clientIp: ip },
-          fetchOrigin,
-          verifyToken,
-          checkRate: async (rateClass) => {
-            for (const scope of ["actor", "ip"] as const) {
-              const limited = await checkLimit(scope, scope === "actor" ? uid! : (ip ?? "missing"), rateClass);
-              if (limited instanceof Response) return limited;
-              if (!limited.allowed)
-                return jsonResponse(
-                  429,
-                  { error: "Too many requests. Try again later." },
-                  {
-                    "retry-after": String(limited.retryAfterSeconds),
-                    "x-rate-limit-scope": scope,
-                  },
-                );
-            }
-            return null;
-          },
-        });
-        const headers = new Headers(result.headers);
-        // The bridge forwards this header only for a parsed cmsPreview request.
-        scheduleAcceptedPreviewWake({
-          endpoint: headers.has("x-njpbs-preview-wake") ? "cmsPreview" : "",
-          status: result.status,
-          headers,
-          env,
-          ctx,
-          requestId,
-          now,
-        });
-        return respond(new Response(result.body, { status: result.status, headers }), route.endpoint);
       }
 
       if (isVideoSearchManifest(route.endpoint, body)) {

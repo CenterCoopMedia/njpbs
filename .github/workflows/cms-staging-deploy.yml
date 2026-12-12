@@ -51,22 +51,6 @@ on:
         default: ""
         type: string
 
-      install_reader_bridge:
-        description: "Separately authorized production first reader deployment (requires force_firebase and exact workflow source)"
-        required: false
-        default: false
-        type: boolean
-      reader_operation_id:
-        description: "Frozen original reader-... operation; never reuse after an uncertain deployment"
-        required: false
-        default: ""
-        type: string
-      reader_install_authorization:
-        description: "Explicit coordinator authorization: INSTALL_PRODUCTION_READERS"
-        required: false
-        default: ""
-        type: string
-
 permissions:
   contents: read
 
@@ -289,17 +273,6 @@ jobs:
       - name: Metered-API source scan for current Admin status gate
         working-directory: ${{ runner.temp }}/admin-status-gate
         run: node .github/scripts/metered-api-scan.mjs
-      - name: Validate the separate production reader installation authorization
-        if: inputs.install_reader_bridge || inputs.reader_operation_id != '' || inputs.reader_install_authorization != ''
-        env:
-          CMS_PRODUCTION_INSTALL_READER_BRIDGE: ${{ inputs.install_reader_bridge }}
-          CMS_PRODUCTION_READER_OPERATION_ID: ${{ inputs.reader_operation_id }}
-          CMS_PRODUCTION_READER_INSTALL_AUTHORIZATION: ${{ inputs.reader_install_authorization }}
-          CMS_DEPLOYMENT_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          FIREBASE_PROJECT_ID: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase }}
-          DEPLOY_SHA: ${{ steps.reviewed_ref.outputs.deploy_sha }}
-        run: node --input-type=module -e 'const { productionReaderBinding } = await import((await import("node:url")).pathToFileURL(process.env.RUNNER_TEMP + "/admin-status-gate/scripts/lib/production-reader-authorization.mjs").href); productionReaderBinding();'
       - name: Require successful CI for the exact deploy SHA
         env:
           GH_TOKEN: ${{ github.token }}
@@ -619,8 +592,6 @@ jobs:
       renderer_target_sha: ${{ steps.release_plan.outputs.renderer_target_sha }}
       configuration_requires_release: ${{ steps.release_plan.outputs.configuration_requires_release }}
       release_reason: ${{ steps.release_plan.outputs.release_reason }}
-      reader_binding: ${{ steps.reader_binding.outputs.binding || (steps.release_plan.outputs.reader_rebind == 'true' && steps.reader_binding.outputs.rebind || '') }}
-      reader_rebind_mode: ${{ steps.reader_binding.outputs.rebind_mode }}
     steps:
       - name: Stop on a job output GitHub dropped
         # GitHub skips a job output that contains a masked value and only warns; a later job then reads it
@@ -736,21 +707,6 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           project_id: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-      - name: Select the CMS reader binding
-        # An ordinary deploy carries no reader binding (CenterCoopMedia/njpbs#561): dev keeps a current live
-        # binding unless the plan deploys (CenterCoopMedia/njpbs#638), production carries a live binding
-        # without an installed proof (none today).
-        id: reader_binding
-        if: ${{ !inputs.install_reader_bridge }}
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CMS_DEV_PUBLISH_ENABLED: ${{ inputs.target == 'development' && vars.CMS_DEV_PUBLISH_ENABLED || '' }}
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-          CMS_EDGE_ORIGIN_SECRET: ${{ inputs.target == 'development' && secrets.CMS_EDGE_ORIGIN_SECRET || '' }}
-          FIREBASE_WEB_API_KEY: ${{ inputs.target == 'development' && vars.VITE_FIREBASE_API_KEY || '' }}
-        # Trusted main code decides, so an older release source never fails this read.
-        run: node "$RUNNER_TEMP/cms-smoke-gate/scripts/cms-reader-binding.mjs" select
       - name: Require the legacy preview protocol before provider mutations
         run: node scripts/component-runner.mjs functions protocol
       - name: Verify the singleton public contract at preflight
@@ -771,7 +727,7 @@ jobs:
           CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET }}
           CMS_BUG_REPORT_GITHUB_TOKEN: ${{ secrets.CMS_BUG_REPORT_GITHUB_TOKEN }}
           CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase || steps.reader_binding.outputs.binding != '' }}
+          FORCE_FIREBASE: ${{ inputs.force_firebase }}
           CMS_DEPLOY_MIGRATIONS: ${{ inputs.migrations }}
           CMS_EDGE_ORIGIN_SECRET: ${{ secrets.CMS_EDGE_ORIGIN_SECRET }}
           CLOUD_PUBLICATION_WAKE_ENVIRONMENT: ${{ env.CMS_TARGET }}
@@ -901,9 +857,7 @@ jobs:
           CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET }}
           CMS_BUG_REPORT_GITHUB_TOKEN: ${{ secrets.CMS_BUG_REPORT_GITHUB_TOKEN }}
           CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET }}
-          # A production bound run redeploys Functions so they carry this run's reader candidates.
-          FORCE_FIREBASE: ${{ inputs.force_firebase || steps.reader_binding.outputs.binding != '' }}
-          CMS_READER_REBIND: ${{ steps.reader_binding.outputs.rebind_mode }}
+          FORCE_FIREBASE: ${{ inputs.force_firebase }}
           CMS_DEPLOY_MIGRATIONS: ${{ inputs.migrations }}
           CMS_EDGE_ORIGIN_SECRET: ${{ secrets.CMS_EDGE_ORIGIN_SECRET }}
           CLOUD_PUBLICATION_WAKE_ENVIRONMENT: ${{ env.CMS_TARGET }}
@@ -1068,35 +1022,8 @@ jobs:
             --trusted-workflow-sha "$GITHUB_SHA" \
             --secrets-file "$RUNNER_TEMP/cms-api-secrets.json" \
             --configuration-fingerprint-file "$RUNNER_TEMP/cms-api-configuration.sha256"
-      - name: Refuse a Worker deploy that would drop the kept reader binding
-        # Preflight planned no Worker change. A new dispatch plans it with a new binding.
-        if: needs.firebase-preflight.outputs.reader_rebind_mode != '' && needs.firebase-preflight.outputs.reader_binding == '' && steps.cms_api_plan.outputs.mutated != 'false'
-        run: |
-          echo "::error::The CMS API Worker changed after preflight kept the reader binding; dispatch a new run"
-          exit 1
-      - name: Bind the CMS readers into the CMS API config
-        # A bound run refuses a rerun here; dispatch a new run.
-        if: needs.firebase-preflight.outputs.reader_binding != ''
-        env:
-          CMS_READER_BINDING: ${{ needs.firebase-preflight.outputs.reader_binding }}
-        run: |
-          # Trusted here: a rerun keeps the attempt-1 binding and runs the release source's binder.
-          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "::error::A bound run cannot be rerun; dispatch a new run"; exit 1; }
-          node scripts/cms-reader-binding.mjs bind cmsApi
-      - name: Bind and start the original production API reader candidate
-        if: inputs.install_reader_bridge
-        env:
-          CMS_PRODUCTION_INSTALL_READER_BRIDGE: ${{ inputs.install_reader_bridge }}
-          CMS_PRODUCTION_READER_OPERATION_ID: ${{ inputs.reader_operation_id }}
-          CMS_PRODUCTION_READER_INSTALL_AUTHORIZATION: ${{ inputs.reader_install_authorization }}
-          CMS_DEPLOYMENT_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          FIREBASE_PROJECT_ID: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase }}
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-          CMS_PREVIEW_FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/production-reader-deployment.mjs start cmsApi
       - name: Mark the CMS API receipt in progress
-        if: (steps.cms_api_plan.outputs.mutated != 'false' || needs.firebase-preflight.outputs.reader_binding != '') && !inputs.install_reader_bridge
+        if: steps.cms_api_plan.outputs.mutated != 'false'
         env:
           CMS_PREVIEW_FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
@@ -1107,8 +1034,7 @@ jobs:
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
       - name: Deploy CMS API Worker
-        # A bound run deploys the Worker with this run's reader binding.
-        if: steps.cms_api_plan.outputs.mutated != 'false' || needs.firebase-preflight.outputs.reader_binding != ''
+        if: steps.cms_api_plan.outputs.mutated != 'false'
         id: deploy_cms_api
         env:
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
@@ -1167,7 +1093,7 @@ jobs:
               "https://us-central1-$CMS_TARGET_FIREBASE_PROJECT.cloudfunctions.net/$endpoint"
           done
       - name: Record the completed CMS API receipt
-        if: (steps.cms_api_plan.outputs.mutated != 'false' || needs.firebase-preflight.outputs.reader_binding != '') && !inputs.install_reader_bridge
+        if: steps.cms_api_plan.outputs.mutated != 'false'
         env:
           CMS_PREVIEW_FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
@@ -1182,48 +1108,8 @@ jobs:
             --configuration-fingerprint-file "$RUNNER_TEMP/cms-api-configuration.sha256" \
             --expected-worker-version "$DEPLOYED_WORKER_VERSION" \
             --live
-      - name: Record and verify this run's CMS reader candidates
-        if: needs.firebase-preflight.outputs.reader_binding != '' && !inputs.install_reader_bridge
-        env:
-          CMS_READER_BINDING: ${{ needs.firebase-preflight.outputs.reader_binding }}
-          CMS_PREVIEW_FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-          DEPLOYED_WORKER_VERSION: ${{ steps.deploy_cms_api.outputs.version_id }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CMS_DEV_CLOUDFLARE_ACCOUNT_ID: ${{ inputs.target == 'development' && vars.CMS_DEV_CLOUDFLARE_ACCOUNT_ID || '' }}
-        run: |
-          set -euo pipefail
-          # The Functions readback uses ADC; keep its file inside this step.
-          trap 'rm -f "$GOOGLE_APPLICATION_CREDENTIALS"' EXIT
-          umask 077
-          printf '%s' "$SA" > "$GOOGLE_APPLICATION_CREDENTIALS"
-          node scripts/cms-reader-binding.mjs record
-      - name: Verify and record the original production API reader and complete mount
-        if: inputs.install_reader_bridge
-        env:
-          CMS_PRODUCTION_INSTALL_READER_BRIDGE: ${{ inputs.install_reader_bridge }}
-          CMS_PRODUCTION_READER_OPERATION_ID: ${{ inputs.reader_operation_id }}
-          CMS_PRODUCTION_READER_INSTALL_AUTHORIZATION: ${{ inputs.reader_install_authorization }}
-          CMS_DEPLOYMENT_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          FIREBASE_PROJECT_ID: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase }}
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-          CMS_PREVIEW_FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/production-reader-deployment.mjs complete cmsApi "$RUNNER_TEMP/production-reader-deployment-receipt.json"
-      - name: Retain original production reader deployment identities
-        if: inputs.install_reader_bridge
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: production-reader-deployment-receipt
-          path: ${{ runner.temp }}/production-reader-deployment-receipt.json
-          if-no-files-found: error
       - name: Confirm the live CMS API identity
-        if: steps.cms_api_plan.outputs.mutated == 'false' && needs.firebase-preflight.outputs.reader_binding == ''
+        if: steps.cms_api_plan.outputs.mutated == 'false'
         env:
           CMS_PREVIEW_FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -1267,10 +1153,6 @@ jobs:
             echo "::error::GitHub dropped job output ${dropped# } because it contains a masked value; fix the value and dispatch a new run"
             exit 1
           fi
-      - name: Refuse a rerun of a bound run
-        # Before any receipt write or preview pause: a rerun keeps the attempt-1 binding (CenterCoopMedia/njpbs#561).
-        if: needs.firebase-preflight.outputs.reader_binding != ''
-        run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "::error::A bound run cannot be rerun; dispatch a new run"; exit 1; }'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
@@ -1376,19 +1258,8 @@ jobs:
         run: |
           node scripts/component-runner.mjs functions confirm --source-sha "$LIVE_FUNCTIONS_SHA" \
             --resume-source-sha "$DEPLOY_SHA" --resume-run-id "$GITHUB_RUN_ID" --resume-run-attempt "$GITHUB_RUN_ATTEMPT"
-      - name: Preflight production reader attempts before preview admission can pause
-        if: inputs.install_reader_bridge
-        env:
-          CMS_PRODUCTION_INSTALL_READER_BRIDGE: ${{ inputs.install_reader_bridge }}
-          CMS_PRODUCTION_READER_OPERATION_ID: ${{ inputs.reader_operation_id }}
-          CMS_PRODUCTION_READER_INSTALL_AUTHORIZATION: ${{ inputs.reader_install_authorization }}
-          CMS_DEPLOYMENT_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          FIREBASE_PROJECT_ID: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase }}
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-        run: node scripts/production-reader-deployment.mjs preflight functions
       - name: Mark the Functions receipt in progress
-        if: needs.firebase-preflight.outputs.functions_mutated == 'true' && !inputs.install_reader_bridge
+        if: needs.firebase-preflight.outputs.functions_mutated == 'true'
         env:
           RENDERER_TARGET_SHA: ${{ needs.firebase-preflight.outputs.renderer_target_sha }}
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
@@ -1399,7 +1270,7 @@ jobs:
             --run-id "$GITHUB_RUN_ID" \
             --run-attempt "$GITHUB_RUN_ATTEMPT"
       - name: Prepare the original Functions retirement plan
-        if: needs.firebase-preflight.outputs.functions_mutated == 'true' && !inputs.install_reader_bridge
+        if: needs.firebase-preflight.outputs.functions_mutated == 'true'
         env:
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
           FUNCTION_TARGETS: ${{ needs.verify.outputs.function_targets }}
@@ -1449,33 +1320,6 @@ jobs:
           CMS_BUG_REPORT_TELEGRAM_CHAT_ID: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_CHAT_ID }}
           CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP }}
         run: node scripts/component-runner.mjs functions configure
-      - name: Bind the CMS readers into the Functions configuration
-        if: needs.firebase-preflight.outputs.functions_mutated == 'true' && needs.firebase-preflight.outputs.reader_binding != ''
-        env:
-          CMS_READER_BINDING: ${{ needs.firebase-preflight.outputs.reader_binding }}
-        run: |
-          # Trusted here: a rerun keeps the attempt-1 binding and runs the release source's binder.
-          [ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "::error::A bound run cannot be rerun; dispatch a new run"; exit 1; }
-          node scripts/cms-reader-binding.mjs bind functions
-      - name: Bind and start the original production Functions reader candidate
-        if: inputs.install_reader_bridge
-        env:
-          CMS_PRODUCTION_INSTALL_READER_BRIDGE: ${{ inputs.install_reader_bridge }}
-          CMS_PRODUCTION_READER_OPERATION_ID: ${{ inputs.reader_operation_id }}
-          CMS_PRODUCTION_READER_INSTALL_AUTHORIZATION: ${{ inputs.reader_install_authorization }}
-          CMS_DEPLOYMENT_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          FIREBASE_PROJECT_ID: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase }}
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-        run: node scripts/production-reader-deployment.mjs start functions
-      - name: Prepare the original reader Functions retirement plan
-        if: needs.firebase-preflight.outputs.functions_mutated == 'true' && inputs.install_reader_bridge
-        env:
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-          FUNCTION_TARGETS: ${{ needs.verify.outputs.function_targets }}
-          CLOUD_PUBLICATION_WAKE_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          CLOUD_PUBLICATION_WAKE_ENABLED: ${{ inputs.target != 'development' }}
-        run: node scripts/component-runner.mjs functions prepare
       - name: Backfill page seed media records
         if: needs.firebase-preflight.outputs.functions_mutated == 'true' || contains(format(',{0},', needs.firebase-preflight.outputs.selected_migrations), ',page-seed-media,')
         run: node scripts/backfill-page-seed-media.mjs
@@ -1726,7 +1570,7 @@ jobs:
           set -euo pipefail
           node scripts/backfill-byline-projections.mjs
       - name: Record the completed Functions receipt
-        if: needs.firebase-preflight.outputs.functions_mutated == 'true' && !inputs.install_reader_bridge
+        if: needs.firebase-preflight.outputs.functions_mutated == 'true'
         env:
           FUNCTIONS_CONFIGURATION_FINGERPRINT: ${{ needs.firebase-preflight.outputs.functions_configuration_fingerprint }}
           FUNCTIONS_VARIABLES_FINGERPRINT: ${{ needs.firebase-preflight.outputs.functions_variables_fingerprint }}
@@ -1741,19 +1585,6 @@ jobs:
             --configuration-fingerprint "$FUNCTIONS_CONFIGURATION_FINGERPRINT" \
             --variables-fingerprint "$FUNCTIONS_VARIABLES_FINGERPRINT" \
             --live
-      - name: Verify and record the original production Functions reader
-        if: inputs.install_reader_bridge
-        env:
-          CMS_PRODUCTION_INSTALL_READER_BRIDGE: ${{ inputs.install_reader_bridge }}
-          CMS_PRODUCTION_READER_OPERATION_ID: ${{ inputs.reader_operation_id }}
-          CMS_PRODUCTION_READER_INSTALL_AUTHORIZATION: ${{ inputs.reader_install_authorization }}
-          CMS_DEPLOYMENT_ENVIRONMENT: ${{ env.CMS_TARGET }}
-          FIREBASE_PROJECT_ID: ${{ env.CMS_TARGET_FIREBASE_PROJECT }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase }}
-          DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node scripts/production-reader-deployment.mjs complete functions
       - name: Verify live Functions inventory without mutating
         if: needs.firebase-preflight.outputs.functions_mutated != 'true'
         env:
@@ -2303,7 +2134,7 @@ jobs:
           CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET }}
           CMS_BUG_REPORT_GITHUB_TOKEN: ${{ secrets.CMS_BUG_REPORT_GITHUB_TOKEN }}
           CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase || needs.firebase-preflight.outputs.reader_binding != '' }}
+          FORCE_FIREBASE: ${{ inputs.force_firebase }}
           CMS_DEPLOY_MIGRATIONS: ${{ inputs.migrations }}
           CMS_EDGE_ORIGIN_SECRET: ${{ secrets.CMS_EDGE_ORIGIN_SECRET }}
           CLOUD_PUBLICATION_WAKE_ENVIRONMENT: ${{ env.CMS_TARGET }}
@@ -2454,7 +2285,7 @@ jobs:
           CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET }}
           CMS_BUG_REPORT_GITHUB_TOKEN: ${{ secrets.CMS_BUG_REPORT_GITHUB_TOKEN }}
           CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET: ${{ secrets.CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET }}
-          FORCE_FIREBASE: ${{ inputs.force_firebase || needs.firebase-preflight.outputs.reader_binding != '' }}
+          FORCE_FIREBASE: ${{ inputs.force_firebase }}
           CMS_DEPLOY_MIGRATIONS: ${{ inputs.migrations }}
           CMS_EDGE_ORIGIN_SECRET: ${{ secrets.CMS_EDGE_ORIGIN_SECRET }}
           CLOUD_PUBLICATION_WAKE_ENVIRONMENT: ${{ env.CMS_TARGET }}

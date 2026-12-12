@@ -75,19 +75,8 @@ export function assertDevConfigs(root = new URL("../", import.meta.url), deploym
   const identityRefused =
     appended.length !== 0 &&
     (appended.length !== Object.keys(identity).length || appended.some((key) => functionVars[key] !== identity[key]));
-  // The tracked dev configuration keeps the readers off.
-  const readerVars = { CMS_READER_BRIDGE_ENABLED: "false", PUBLIC_RELEASE_READERS_ENABLED: "false" };
-  for (const key of [
-    "CMS_READER_BRIDGE_ENABLED",
-    "CMS_READER_BRIDGE_OPERATION_ID",
-    "CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE",
-    "CMS_READER_BRIDGE_CMS_API_CANDIDATE",
-  ]) {
-    if ((functionVars[key] ?? "") !== (readerVars[key] ?? "") || (api.vars?.[key] ?? "") !== (readerVars[key] ?? "")) {
-      throw new Error("Dev reader deployment config refused");
-    }
-  }
-  if (functionVars.PUBLIC_RELEASE_READERS_ENABLED !== readerVars.PUBLIC_RELEASE_READERS_ENABLED) {
+  // The tracked dev configuration keeps the public release readers off.
+  if (functionVars.PUBLIC_RELEASE_READERS_ENABLED !== "false") {
     throw new Error("Dev public reader deployment config refused");
   }
   if (

@@ -161,8 +161,6 @@ lazyExport("cmsPublish", "./publish");
 lazyExport("cmsRecheckPublication", "./recheck-publication");
 lazyExport("onScheduledPublish", "./scheduled-publish");
 lazyExport("cmsGetPublicPage", "./public-content");
-lazyExport("cmsReaderV1", "./cms-reader-endpoints");
-lazyExport("cmsReaderV2", "./cms-reader-endpoints");
 lazyExport("cmsVoiceoverReview", "./voiceover-review");
 lazyExport("cmsGetVoiceoverAudio", "./voiceover-audio");
 

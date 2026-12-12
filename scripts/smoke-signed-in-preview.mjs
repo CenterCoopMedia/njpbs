@@ -545,13 +545,9 @@ const jobErrors = new Map([
 ]);
 const replyCodes = new Set(["preview-renderer-updating", "preview-version-unavailable"]);
 
-// A preview reply comes from the function, or from the installed reader with the endpoint named in its request.
+// A preview reply comes from the preview function.
 function isPreviewReply(request, url) {
-  if (request.method() !== "POST") return false;
-  if (/\/cmsPreview(?:Status)?$/.test(url.pathname)) return true;
-  if (!/^\/api\/cms\/v[12]\/reader$/.test(url.pathname)) return false;
-  const body = JSON.parse(request.postData() ?? "null");
-  return body?.action === "request" && ["cmsPreview", "cmsPreviewStatus"].includes(body.endpoint);
+  return request.method() === "POST" && /\/cmsPreview(?:Status)?$/.test(url.pathname);
 }
 
 // Record the last job status and error code from Admin's preview replies.

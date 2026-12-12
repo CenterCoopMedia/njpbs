@@ -498,25 +498,12 @@ function createCmsGetPublishedSettingsHandler(deps = {}) {
     try {
       validateBoundedJsonRequest(req, MAX_READ_JSON_BYTES);
       const user = await requirePrincipalFn(req);
-      const { retained, ...nativeBody } = req.body;
-      if (retained !== undefined && deps.retainedReplies !== true)
-        throw new SettingsRejection(400, "Retained replies are disabled");
-      const validationError = validateGetPublishedSettingsRequest(nativeBody);
+      const validationError = validateGetPublishedSettingsRequest(req.body);
       if (validationError) throw new SettingsRejection(400, validationError);
       requireAdmittedStaff(user);
       if (publishedSettingsId && req.body.id !== publishedSettingsId)
         throw new SettingsRejection(404, NOT_FOUND_MESSAGE);
       requireCurrentSchema(req.body.id, settingsSchemas);
-
-      if (retained !== undefined)
-        return res.status(200).json(
-          await require("./lib/cms-reader-retained-request").retainedReaderReply({
-            firestore,
-            body: req.body,
-            feature: "settings",
-            now: deps.now ?? Date.now,
-          }),
-        );
 
       const snapshot = await firestore.collection(SETTINGS_COLLECTION).doc(req.body.id).get();
       res.status(200).json(
