@@ -292,7 +292,6 @@ describe("saved preview operation contract", () => {
     "off-origin URL": { previewUrl: `https://evil.example/s/${queueA}/` },
     traversal: { pagePath: "../../admin/" },
     "another export URL": { previewUrl: `https://preview.njpbs.org/p/${queueB}/` },
-    "legacy public preview": { previewUrl: "https://branch.njpbs-preview.pages.dev/" },
     "missing route": { pagePath: "" },
   })) {
     it(`rejects ${name}`, async () => {

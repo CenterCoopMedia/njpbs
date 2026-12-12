@@ -95,7 +95,6 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
       "package.json",
       "admin/package.json",
       "cms-api/package.json",
-      "crawl-worker/package.json",
       "functions/package.json",
       "site/package.json",
     ]);
@@ -116,7 +115,6 @@ describe("source obeys the no-metered-API guardrail (#245)", () => {
         "admin/package.json",
         "agents/vmix/package.json",
         "cms-api/package.json",
-        "crawl-worker/package.json",
         "functions/package.json",
         "infrastructure/billing-kill-switch/package.json",
         "infrastructure/boardwalk-s3/claim-probe/package.json",

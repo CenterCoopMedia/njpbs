@@ -25,7 +25,7 @@ import { describe, expect, it } from "vitest";
 // discovery line -- the stall in #428.
 //
 // Secret params are exempt: params.js skips them entirely when isEmulator is
-// true, so local runs can leave unneeded secrets such as BILLING_ALERT_TOKEN unset.
+// true, so local runs can leave unneeded secrets unset.
 //
 // The check covers every .js file under functions/ rather than only the modules
 // index.js currently exports. Discovery loads the exported set, so an unexported
@@ -36,8 +36,7 @@ import { describe, expect, it } from "vitest";
 // this is trying to avoid.
 //
 // It scans source text rather than reading firebase-functions' own
-// declaredParams registry, which tests/functions/billing.test.js does use.
-// Populating that registry requires the modules, and functions/lib/firebase.js
+// declaredParams registry. Populating that registry requires the modules, and functions/lib/firebase.js
 // calls admin.initializeApp() and admin.firestore() at module load, so every
 // route into it drags firebase-admin up with it. A preflight whose whole job is
 // to run offline in under a second, before any emulator exists, must not be

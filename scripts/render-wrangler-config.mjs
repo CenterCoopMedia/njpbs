@@ -9,7 +9,6 @@ import { stripComments } from "../.github/scripts/identity-boundary-guard.mjs";
 class RenderError extends Error {}
 
 const kvId = (value) => /^[a-f0-9]{32}$/.test(value) && !/^0+$/.test(value);
-const rateLimitId = (value) => /^[1-9][0-9]*$/.test(value);
 const intakeUrl = (value) => {
   try {
     const url = new URL(value);
@@ -30,7 +29,6 @@ const intakeUrl = (value) => {
 };
 const suppliers = Object.freeze({
   RATE_LIMIT_KV_NAMESPACE_ID: kvId,
-  CRAWL_RATE_LIMIT_NAMESPACE_ID: rateLimitId,
   REPORT_INTAKE_URL: intakeUrl,
 });
 
@@ -56,7 +54,7 @@ export function renderWranglerConfig(filename, { env = process.env, environment 
   }
   const rendered = body.replace(/\$\{([A-Z][A-Z0-9_]*)\}/g, (_placeholder, name) => {
     if (!Object.hasOwn(suppliers, name)) throw new RenderError("Unknown template input");
-    // config-input: CRAWL_RATE_LIMIT_NAMESPACE_ID, RATE_LIMIT_KV_NAMESPACE_ID, REPORT_INTAKE_URL
+    // config-input: RATE_LIMIT_KV_NAMESPACE_ID, REPORT_INTAKE_URL
     const value = env[name];
     if (typeof value !== "string" || /replace|placeholder|template|\$\{/i.test(value) || !suppliers[name](value)) {
       throw new RenderError(`Configure ${name} before rendering`);
