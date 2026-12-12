@@ -12,10 +12,10 @@ const environment: CmsApiEnv = {
   FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site.cloudfunctions.net",
 };
 const entrypoint = () => new PublicContentEntrypoint(createExecutionContext(), environment);
-const reply = (pageId = "contact") => ({
+const reply = () => ({
   kind: "context-page",
   contextReceipt: { rendererSha },
-  renderContext: { pageId },
+  renderContext: { pageId: "contact" },
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -56,20 +56,6 @@ it.each([undefined, "invalid", "1", "999999999999999999999"])(
     ).toBeUndefined();
   },
 );
-it.each(["schedule", "live"])("never grants a %s cache lease", async (pageId) => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () =>
-      Response.json(reply(pageId), {
-        headers: { "x-njpbs-public-decision-valid-until": String(Date.now() + 60_000) },
-      }),
-    ),
-  );
-  expect(
-    (await entrypoint().getNoBuildPage(`/${pageId}/`, rendererSha, "GET", true)).decisionCacheUntil,
-  ).toBeUndefined();
-});
-
 it("leaves the reply shape unchanged for an older Worker that does not request a lease", async () => {
   vi.stubGlobal(
     "fetch",

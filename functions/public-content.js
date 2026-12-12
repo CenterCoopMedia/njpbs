@@ -141,10 +141,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
     }
   };
 
-  // Schedule and Live still capture and qualify current CODE and packet
-  // authority for every request. Reuse only the stable Page projection under
-  // that exact capture and a fresh ordinary public validator. No transport
-  // lease is exposed: the Worker keeps both authority checks around rendering.
+  // A Schedule or Live decision rebuild captures and qualifies current CODE and
+  // packet authority. Reuse only the stable Page projection under that exact
+  // capture and a fresh ordinary public validator.
   const readScheduledDecision = async ({ capture, read, path, rendererSha, method, target, pageStatus }) => {
     const schedules = require("./lib/no-build-page-schedule-reader");
     const identity = schedules.pageScheduleCaptureIdentity({ firestore, target, rendererSha, capture });
@@ -296,17 +295,15 @@ function createCmsGetPublicPageHandler(deps = {}) {
             throw new Error("Published Page read too large");
           return result;
         };
-        // These routes qualify their schedule capture before any projection
-        // cache hit. They never supply a lease for the Worker HTML cache.
-        if (scheduleExport || ["/schedule/", "/live/"].includes(path)) return reply(req, res, await read());
+        // Schedule exports qualify their capture before any projection cache hit
+        // and never supply a lease for the Worker HTML cache.
+        if (scheduleExport) return reply(req, res, await read());
         return await cachedDecision(
           req,
           res,
           JSON.stringify([pageStatus ? "page-status" : "page", path, rendererSha, method]),
           read,
-          (result) =>
-            !["schedule-export", "schedule-unavailable"].includes(result.kind) &&
-            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId),
+          (result) => !["schedule-export", "schedule-unavailable"].includes(result.kind),
           true,
         );
       }

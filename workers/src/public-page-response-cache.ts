@@ -30,16 +30,12 @@ export function cacheablePageRequest(request: Request, path: string): boolean {
     !request.headers.has("authorization") &&
     !request.headers.has("cookie") &&
     !request.headers.has("range") &&
-    (path === "/" || /^\/[a-z0-9-]+\/$/.test(path)) &&
-    !["/schedule/", "/live/"].includes(path)
+    (path === "/" || /^\/[a-z0-9-]+\/$/.test(path))
   );
 }
 export function cacheablePageDecision(reply: NoBuildPageReply, now: number): boolean {
   return (
     ["page", "context-page"].includes(reply.kind) &&
-    !["schedule", "live"].includes(
-      reply.receipt?.pageId ?? (reply.renderContext as { pageId?: string })?.pageId ?? "",
-    ) &&
     Number.isSafeInteger(reply.decisionCacheUntil) &&
     reply.decisionCacheUntil! > now &&
     reply.decisionCacheUntil! <= now + TTL_MS
