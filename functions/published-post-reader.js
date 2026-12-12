@@ -1,15 +1,9 @@
 "use strict";
-const { productionServiceAccount } = require("./lib/production-service-account");
 const { isPostLeadMedia, readPostLeadMedia, leadMediaAssetIds } = require("./lib/post-lead-media");
 
-const { createHmac, timingSafeEqual } = require("node:crypto");
 const logger = require("firebase-functions/logger");
-const { onRequest } = require("firebase-functions/v2/https");
-const { defineSecret } = require("firebase-functions/params");
-const { db } = require("./lib/firebase");
-const { requestHeader } = require("./lib/cms-edge");
 const { parsePublishInstant } = require("./lib/publish-instant");
-const { isServerMintableSlugShape, isSpanishPostSlug } = require("./lib/post-slug-contract");
+const { isSpanishPostSlug } = require("./lib/post-slug-contract");
 const { isLinkedSpanishPost, alternatePostId, visibleAlternatePath } = require("./lib/spanish-edition");
 const { parseBlocks } = require("./lib/content-blocks");
 const { homeHeroPostIsVideo } = require("./lib/home-hero");
@@ -46,38 +40,13 @@ const {
   AUTHOR_HIDDEN_POSTS_MAX,
 } = require("./lib/author-profile-contract");
 
-const PUBLISHED_POST_READER_HMAC_KEY = defineSecret("PUBLISHED_POST_READER_HMAC_KEY");
-const SKEW_MS = 60_000;
 const PRIVATE_METADATA = new Set(["firstPublishedBy", "meaningfulUpdatedBy", "credits", "seo", "social"]);
-const READER_FAILURE_CODES = new Set([
-  "reader_invalid_snapshot",
-  "reader_unsupported_dependency",
-  "reader_ambiguous_route",
-  "reader_invalid_version",
-  "reader_media_ineligible",
-  "reader_media_fence",
-]);
-const SDK_FAILURE_CODES = new Map([
-  [7, "reader_read_denied"],
-  [9, "reader_read_precondition"],
-  [14, "reader_read_unavailable"],
-]);
 function readerFailure(code) {
   return Object.assign(new Error("Published content is unavailable"), { readerCode: code });
 }
 // Acceptance reads with this same reader, so it can name this cause to staff before publication.
 function responseTooLarge() {
   return Object.assign(readerFailure("reader_invalid_snapshot"), { tooLarge: true });
-}
-function failureCode(error, fallback) {
-  if (READER_FAILURE_CODES.has(error?.readerCode)) return error.readerCode;
-  return SDK_FAILURE_CODES.get(error?.code) ?? fallback;
-}
-
-// These are authoritative refusals, not transport outages. Cached public HTML
-// must not hide a media, ownership, version or permission failure.
-function isPublishedPostRefusal(error) {
-  return READER_FAILURE_CODES.has(error?.readerCode) || error?.code === 7 || error?.code === 9;
 }
 
 function pick(value, fields) {
@@ -710,97 +679,10 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now }
   return selected.map((result) => (result.kind === "snapshot" ? replies.get(result.owner.id) : result));
 }
 
-function authenticated(req, secret, now) {
-  const timestamp = requestHeader(req, "x-njpbs-post-timestamp");
-  const supplied = requestHeader(req, "x-njpbs-post-signature");
-  if (
-    typeof secret !== "string" ||
-    secret.length < 32 ||
-    !/^\d{13}$/.test(timestamp ?? "") ||
-    !/^[a-f0-9]{64}$/.test(supplied ?? "") ||
-    Math.abs(now.getTime() - Number(timestamp)) > SKEW_MS
-  )
-    return false;
-  const expected = createHmac("sha256", secret)
-    .update(`njpbs-post-reader-v1\n${req.method}\n${req.path}\n${timestamp}`)
-    .digest();
-  return timingSafeEqual(expected, Buffer.from(supplied, "hex"));
-}
-
-function createCmsGetPublishedPostHandler(deps = {}) {
-  const firestore = deps.firestore ?? db;
-  const log = deps.log ?? logger;
-  const now = deps.now ?? (() => new Date());
-  const readSecret = deps.readSecret ?? (() => PUBLISHED_POST_READER_HMAC_KEY.value());
-  const config =
-    deps.config ??
-    (() => ({
-      enabled: process.env.SHADOW_POST_READER_ENABLED === "true",
-      slugs: (process.env.SHADOW_POST_READER_SLUGS ?? "").split(",").map((slug) => slug.trim()),
-    }));
-  return async (req, res) => {
-    res.set("Cache-Control", "private, no-store");
-    let code = "reader_unconfigured";
-    let slug;
-    try {
-      slug = /^\/posts\/([^/]+)\/$/.exec(req.path)?.[1];
-      const time = now();
-      const secret = readSecret();
-      code = "published_read_refused";
-      if (
-        req.method !== "GET" ||
-        req.originalUrl !== req.path ||
-        !isServerMintableSlugShape(slug) ||
-        !authenticated(req, secret, time)
-      ) {
-        log.warn("Published Post request refused", {
-          code,
-          slug: isServerMintableSlugShape(slug) ? slug.slice(0, 1000) : null,
-        });
-        return res.status(403).json({ error: "Published read refused" });
-      }
-      const settings = config();
-      if (!settings.enabled || !settings.slugs.includes(slug)) return res.status(404).json({ kind: "not-found" });
-      code = "published_snapshot_unavailable";
-      const result = await readPublishedPost({ firestore, slug, now: time });
-      if (!require("./lib/content-link").contentLinkReadFits(result, 2 * 1024 * 1024))
-        throw new Error("Published read too large");
-      if (result.kind === "gone") res.set("x-njpbs-gone-branch", "post-reader-deleted");
-      return res.status(result.kind === "gone" ? 410 : result.kind === "not-found" ? 404 : 200).json(result);
-    } catch (error) {
-      // Never log arbitrary SDK errors, content, headers or secret values.
-      code = failureCode(error, code);
-      if (isPublishedPostRefusal(error)) res.set("X-Njpbs-Post-Read-Failure", "refusal");
-      log.warn("Published Post read unavailable", {
-        code,
-        slug: isServerMintableSlugShape(slug) ? slug.slice(0, 1000) : null,
-      });
-      return res.status(503).json({ error: "Published content is unavailable" });
-    }
-  };
-}
-
-// Keep one warm instance for reads that cannot wait for a cold start.
-// Dev keeps no warm instance, as in lib/cms-edge.js.
-const cmsGetPublishedPost = onRequest(
-  {
-    invoker: "public",
-    maxInstances: 10,
-    cpu: 1,
-    concurrency: 80,
-    minInstances: process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? 0 : 1,
-    serviceAccount: productionServiceAccount("njpbs-published-post-reader"),
-    secrets: [PUBLISHED_POST_READER_HMAC_KEY],
-  },
-  createCmsGetPublishedPostHandler(),
-);
 module.exports = {
-  cmsGetPublishedPost,
-  createCmsGetPublishedPostHandler,
   readPublishedPost,
   readPublishedHomePostCards,
   readPublishedChrome,
   publicAuthorSnapshot,
   publicRichText,
-  isPublishedPostRefusal,
 };

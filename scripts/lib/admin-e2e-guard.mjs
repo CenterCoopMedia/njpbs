@@ -102,7 +102,6 @@ export const ADMIN_E2E_FUNCTIONS_SECRETS = Object.freeze({
   CMS_VOICEOVER_R2_ACCESS_KEY_ID: "local-emulator-voiceover-read-id",
   CMS_VOICEOVER_R2_SECRET_ACCESS_KEY: "local-emulator-voiceover-read-value",
   CUEZ_STORYDESK_API_KEY: "local-emulator-cuez-storydesk-api-key-value",
-  PUBLISHED_POST_READER_HMAC_KEY: "local-emulator-published-post-reader-hmac-key-value",
   UGC_R2_ACCESS_KEY_ID: "local-emulator-ugc-id",
   UGC_R2_SECRET_ACCESS_KEY: "local-emulator-ugc-value",
 });

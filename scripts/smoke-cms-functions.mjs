@@ -290,7 +290,6 @@ export const PRIVATE_RPC_FUNCTION_NAMES = Object.freeze([
   "ugcGetConfig",
   "ugcStartSubmission",
   "ugcCompleteSubmission",
-  "cmsGetPublishedPost",
 ]);
 
 export const DEPLOYED_FUNCTION_NAMES = Object.freeze([
@@ -552,15 +551,6 @@ async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deploye
   }
 
   for (const endpoint of PRIVATE_RPC_FUNCTION_NAMES.filter((name) => deployed.has(name))) {
-    if (endpoint === "cmsGetPublishedPost") {
-      await check({
-        url: endpointUrl(functionsOrigin, `${endpoint}/posts/nj-pbs-announces-six-staff-appointments/`),
-        init: { method: "GET", redirect: "manual" },
-        expected: 403,
-        label: `${endpoint} unsigned published read refusal`,
-      });
-      continue;
-    }
     await check({
       url: endpointUrl(functionsOrigin, endpoint),
       init: {

@@ -60,7 +60,6 @@ on:
       - "workers/src/public-gone.ts"
       - "workers/src/public-no-build-entry.ts"
       - "workers/src/public-page-response-cache.ts"
-      - "workers/src/public-release-router.ts"
       - "workers/src/public-worker.ts"
       - "workers/src/rollback-proof.ts"
       - "workers/src/spotlight-archive-redirect.ts"

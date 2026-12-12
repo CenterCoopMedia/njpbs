@@ -10,13 +10,11 @@ import mediaFeedbackPkg from "../../functions/media-feedback.js";
 import sourceMediaPkg from "../../functions/source-media.js";
 import staffProfilePkg from "../../functions/staff-profile.js";
 import voiceoverReviewPkg from "../../functions/voiceover-review.js";
-import publishedPostReaderPkg from "../../functions/published-post-reader.js";
 
 const { cmsListBylineAuthors } = authorProfilesPkg;
 const { cmsGetSettings, cmsSaveSettings } = settingsPkg;
 const { registerStaffProfile } = staffProfilePkg;
 const { cmsVoiceoverReview } = voiceoverReviewPkg;
-const { cmsGetPublishedPost } = publishedPostReaderPkg;
 const { cmsListMedia } = listMediaPkg;
 const { cmsListMediaCategories } = mediaCategoriesPkg;
 const { cmsListMediaCollections, cmsListMediaCollectionItems } = mediaCollectionsPkg;
@@ -28,7 +26,7 @@ it("keeps the approved deployed Function capacity plan", () => {
   for (const fn of [cmsSaveSettings, cmsListBylineAuthors]) {
     expect(fn.__endpoint.minInstances).toBe(0);
   }
-  for (const fn of [cmsListMedia, cmsListSourceMedia, cmsGetPublishedPost]) {
+  for (const fn of [cmsListMedia, cmsListSourceMedia]) {
     expect(fn.__endpoint.minInstances).toBe(1);
   }
   expect(cmsListBylineAuthors.__endpoint.cpu).toBe(1);
