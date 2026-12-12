@@ -348,7 +348,7 @@ async function cmsApiBundleInputs(sourceSha, deps) {
                 "/index.js",
               ].map((ext) => base + ext),
             ].find((candidate) => files.has(candidate));
-            const contract = path ? undefined : contractSources.get(base) ?? contractSources.get(`${base}.js`);
+            const contract = path ? undefined : (contractSources.get(base) ?? contractSources.get(`${base}.js`));
             if ((!path && !contract) || base.startsWith("../")) fail("CMS API bundle has an unresolved local input");
             if (contract) usesContract = true;
             return { path: path ?? contract, namespace: "git" };
