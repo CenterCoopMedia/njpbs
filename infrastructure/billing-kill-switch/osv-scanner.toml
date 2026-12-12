@@ -1,6 +1,4 @@
 # Advisories in the billing kill switch's dependencies that cannot reach its code.
-# Its package.json keeps the bytes recovered from the deployed function
-# (config/recovered-service-hashes.json), so this directory takes no override.
 
 # glob 10.5.0 and minimatch 9.0.9: gaxios and google-gax declare rimraf 5 as a
 # dependency, and rimraf brings glob, which brings minimatch. No module in
