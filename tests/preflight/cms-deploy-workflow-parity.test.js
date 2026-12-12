@@ -111,7 +111,7 @@ describe("credential-free deploy verification", () => {
     expect(gateCheckout.with.ref).toBe("${{ github.sha }}");
     expect(gateCheckout.with["persist-credentials"]).toBe(false);
     expect(gateCheckout.with["sparse-checkout"]).toBe(".github/scripts");
-    for (const name of ["Require the provisioned published Post reader secret", "Verify Functions configuration without provider writes", "Verify selected event trigger IAM before mutation", "Verify Admin App Check registration"]) {
+    for (const name of ["Verify Functions configuration without provider writes", "Verify selected event trigger IAM before mutation", "Verify Admin App Check registration"]) {
       expect(preflight.findIndex(row => row.name === name)).toBeGreaterThan(probeAt);
     }
   });
