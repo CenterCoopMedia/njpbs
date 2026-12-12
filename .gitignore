@@ -15,8 +15,11 @@ functions/cloud-publication-wake.generated.json
 # Functions contract bundles
 /functions/lib/bio-profiles.js
 /functions/lib/.contracts-*/
+/functions/lib/author-profile-contract.js
 /functions/lib/block-content-validation.js
 /functions/lib/cms-image-variants.js
+/functions/lib/cms-settings-contract.js
+/functions/lib/content-blocks.js
 /functions/lib/content-link.js
 /functions/lib/cost-hardware.js
 /functions/lib/county-comparison.js
@@ -45,6 +48,7 @@ functions/cloud-publication-wake.generated.json
 /functions/lib/post-lead-media.js
 /functions/lib/post-sidebar.js
 /functions/lib/posts-browse-contract.js
+/functions/lib/public-pages.js
 /functions/lib/published-resource-check.js
 /functions/lib/published-vocabulary.js
 /functions/lib/schedule-copy.js

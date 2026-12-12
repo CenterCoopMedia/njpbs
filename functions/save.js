@@ -42,7 +42,7 @@ const { isCustomPageId, isAvailablePageSlug, publicPageDefinition } = require(".
 // the published snapshot (written only by an explicit publish action). A first page-specific
 // save may copy those fields from a server-read legacy singleton, but the browser can
 // neither supply nor alter them. The function re-validates the block payload with the
-// same parseBlocks contract the editor and renderer share, via the CommonJS mirror in
+// same parseBlocks contract the editor and renderer share, compiled into
 // lib/content-blocks.js -- it never trusts the client's #513 client-side guard.
 //
 // Authorization (#529): the gate is capability-based, not role-name-based. The

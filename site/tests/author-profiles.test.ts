@@ -17,6 +17,7 @@ import {
   AUTHOR_NAME_MAX,
   AUTHOR_PHOTO_CATEGORY,
   AUTHOR_PHOTO_CREDIT_MAX,
+  AUTHOR_PHOTO_LICENSE_BY_BASIS,
   AUTHOR_PHOTO_MAX_BYTES,
   AUTHOR_PHOTO_MIME_TYPES,
   AUTHOR_PHOTO_MIN_DIMENSION,
@@ -32,9 +33,11 @@ import {
   authorPhotoCreditRequired,
   authorPublicPath,
   checkAuthorPhotoAsset,
+  checkAuthorPhotoRights,
   checkAuthorProfilePublishReadiness,
   composeAuthorPhoto,
   isAuthorId,
+  isAuthorPhotoRightsBasis,
   isValidAuthorSlug,
   mintAuthorId,
   newAuthorWorkingProfile,
@@ -906,6 +909,55 @@ describe("profile photo policy", () => {
         photo: composed,
       }).ok,
     ).toBe(true);
+  });
+
+  it("checks the license against the rights basis", () => {
+    const asset = {
+      id: "asset-123",
+      category: AUTHOR_PHOTO_CATEGORY,
+      mimeType: "image/jpeg",
+      sizeBytes: 120_000,
+      width: 800,
+      height: 800,
+      url: "https://media.njpbs.org/x.jpg",
+      lifecycle: "active",
+      createdBy: "uid-abc",
+      license: AUTHOR_PHOTO_LICENSE_BY_BASIS["licensed-photo"],
+    } as AuthorPhotoAssetFacts;
+    expect(checkAuthorPhotoRights(asset, "licensed-photo")).toEqual([]);
+    expect(checkAuthorPhotoRights(asset, "own-photo")).toHaveLength(1);
+    // A missing asset is checkAuthorPhotoAsset's refusal, not a second error here.
+    expect(checkAuthorPhotoRights(null, "own-photo")).toEqual([]);
+    for (const basis of AUTHOR_PHOTO_RIGHTS_BASES) expect(isAuthorPhotoRightsBasis(basis)).toBe(true);
+    expect(isAuthorPhotoRightsBasis("made-up")).toBe(false);
+  });
+
+  it("keeps only safe public thumbnails without storage keys", () => {
+    const thumb = "https://media.njpbs.org/cms-media/staff-profile/asset-123/thumbs/a-w480.webp";
+    const composed = composeAuthorPhoto({
+      request: normalizeAuthorPhotoRequest({ assetId: "asset-123", rightsBasis: "own-photo" }).value!,
+      asset: {
+        id: "asset-123",
+        category: AUTHOR_PHOTO_CATEGORY,
+        mimeType: "image/jpeg",
+        sizeBytes: 120_000,
+        width: 800,
+        height: 800,
+        url: "https://media.njpbs.org/x.jpg",
+        lifecycle: "active",
+        createdBy: "uid-abc",
+        thumbnails: [
+          { url: thumb, width: 480, height: 480, storageKey: "cms-media/secret" },
+          { url: "javascript:alert(1)", width: 960, height: 960 },
+        ],
+      } as AuthorPhotoAssetFacts,
+      nowIso: NOW,
+      actor: "uid-abc",
+    });
+    expect(composed.thumbnails).toEqual([{ url: thumb, width: 480, height: 480 }]);
+    const published = toPublicAuthorPhoto(composed);
+    expect(Object.keys(published ?? {}).sort()).toEqual([...AUTHOR_PUBLIC_PHOTO_FIELDS].sort());
+    expect(JSON.stringify(published)).not.toMatch(/storageKey|javascript:/);
   });
 
   it("keeps a valid photo through the public photo builder and drops a broken one", () => {
