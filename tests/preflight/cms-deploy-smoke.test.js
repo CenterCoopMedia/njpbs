@@ -44,11 +44,6 @@ const VOICEOVER_FUNCTION_NAMES = Object.freeze([
   "cmsGetVoiceoverAudio",
 ]);
 
-const UNSIGNED_READER_PATH = "cmsGetPublishedPost/posts/nj-pbs-announces-six-staff-appointments/";
-const PRIVATE_RPC_POST_NAMES = PRIVATE_RPC_FUNCTION_NAMES.filter(
-  name => name !== "cmsGetPublishedPost",
-);
-
 function probeTargets(origin, method, names) {
   return names.map(name => `${method} ${origin}/${name}`);
 }
@@ -66,9 +61,7 @@ const EXPECTED_PROBES = [
     `GET ${BASE_URL}/${name}`,
     `POST ${FUNCTIONS_ORIGIN}/${name}`,
   ]),
-  ...PRIVATE_RPC_FUNCTION_NAMES.map(name => name === "cmsGetPublishedPost"
-    ? `GET ${FUNCTIONS_ORIGIN}/${UNSIGNED_READER_PATH}`
-    : `POST ${FUNCTIONS_ORIGIN}/${name}`),
+  ...probeTargets(FUNCTIONS_ORIGIN, "POST", PRIVATE_RPC_FUNCTION_NAMES),
   `GET ${BASE_URL}/deactivateStaff`,
   ...probeTargets(BASE_URL, "OPTIONS", [
     "deactivateStaff", "submitStaffAccessRequest", "cmsUploadMedia", "cmsSubmitBugReport",
@@ -194,8 +187,7 @@ function discoverFunctions() {
     '  .filter((param) => param.type === "secret")',
     "  .map((param) => param.name)",
     "  .sort();",
-    "const reader = functions.cmsGetPublishedPost.__endpoint;",
-    "process.stdout.write(JSON.stringify({ secrets, reader }));",
+    "process.stdout.write(JSON.stringify({ secrets }));",
   ].join("\n")], {
     cwd: REPO_ROOT,
     encoding: "utf8",
@@ -246,8 +238,6 @@ describe("CMS deployment smoke gate", () => {
       CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP: '{"12345":"fixture-user"}',
       TVSS_CALLSIGN: "teststation",
       PROXY_EXTRA_ORIGINS: "https://fixture.example",
-      SHADOW_POST_READER_ENABLED: "true",
-      SHADOW_POST_READER_SLUGS: "nj-pbs-announces-six-staff-appointments",
       NO_BUILD_POST_ENABLED: enabled,
       NO_BUILD_POST_ID: postId,
       NO_BUILD_POST_BACKGROUND_BUCKET: bucket,
@@ -278,10 +268,7 @@ describe("CMS deployment smoke gate", () => {
         expect(written.has(name), `${path}: ${name} missing from deploy environment`).toBe(true);
       }
       expect(output).toContain(`CMS_ANALYTICS_CF_ZONE_ID=${env.CMS_ANALYTICS_CF_ZONE_ID}\n`);
-      expect(CONFIGURATION_INPUTS.SHADOW_POST_READER_ENABLED).toMatchObject({ variable: "SHADOW_POST_READER_ENABLED", default: "false" });
       expect(step.env.CMS_DEPLOYMENT_VARIABLES_JSON).toBe("${{ toJSON(vars) }}");
-      expect(output).toContain('SHADOW_POST_READER_ENABLED=true\n');
-      expect(output).toContain('SHADOW_POST_READER_SLUGS=nj-pbs-announces-six-staff-appointments\n');
       if (!enabled && !postId && !bucket) {
         expect(output).not.toMatch(/^NO_BUILD_POST_/m);
       } else {
@@ -289,10 +276,6 @@ describe("CMS deployment smoke gate", () => {
         expect(output).toContain(`NO_BUILD_POST_ID=${postId}\n`);
         expect(output).toContain(`NO_BUILD_POST_BACKGROUND_BUCKET=${bucket}\n`);
       }
-      expect(output).not.toMatch(/^PUBLISHED_POST_READER_HMAC_KEY=/m);
-      const example = readFileSync(join(REPO_ROOT, "functions/.env.example"), "utf8");
-      expect(example).toContain('SHADOW_POST_READER_ENABLED=false\n');
-      expect(example).toContain('SHADOW_POST_READER_SLUGS=\n');
       expect(JSON.parse(readFileSync(join(root, "functions/cost-ledger-pulls.generated.json"), "utf8"))).toEqual({
         COST_LEDGER_GCP_PULL: false, COST_LEDGER_CLOUDFLARE_PULL: false,
         COST_LEDGER_AWS_PULL: false, COST_LEDGER_GITHUB_PULL: false,
@@ -388,55 +371,6 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     expect(extractProductionExports(indexSource)).toEqual(
       [...DEPLOYED_FUNCTION_NAMES].sort(),
     );
-  });
-
-  it("requires an enabled reader secret version before deploy mutations without reading or provisioning a key", () => {
-    const workflow = readCmsDeployWorkflow();
-    const start = workflow.indexOf("- name: Require the provisioned published Post reader secret");
-    expect(start).toBeGreaterThan(-1);
-    expect(start).toBeLessThan(workflow.indexOf("- name: Verify Admin App Check registration"));
-    const script = extractLiteralRunBlocks(workflow.slice(start))[0];
-    const root = mkdtempSync(join(tmpdir(), "cms-reader-secret-"));
-    try {
-      mkdirSync(join(root, "scripts/lib"), { recursive: true });
-      copyFileSync(join(REPO_ROOT, "scripts/lib/provider-call.mjs"), join(root, "scripts/lib/provider-call.mjs"));
-      const command = join(root, "gcloud");
-      writeFileSync(command, '#!/bin/sh\nprintf "%s\\n" "$*" > "$READER_CALL_LOG"\nprintf "%s" "$READER_SECRET_STATE"\nexit "$READER_SECRET_STATUS"\n');
-      chmodSync(command, 0o700);
-      const callLog = join(root, "calls.txt");
-      const run = (state, status = "0", targets = "functions:cmsGetPublishedPost") =>
-        execFileSync("bash", ["-c", script], { cwd: root, stdio: "pipe", env: {
-          PATH: `${root}:${process.env.PATH}`, FUNCTION_TARGETS: targets, CMS_TARGET_FIREBASE_PROJECT: "njpbs-site",
-          READER_SECRET_STATE: state, READER_SECRET_STATUS: status, READER_CALL_LOG: callLog,
-          NODE_OPTIONS: "--import=data:text/javascript,Atomics.wait=()=>%22timed-out%22",
-        } });
-      expect(() => run("ENABLED")).not.toThrow();
-      expect(readFileSync(callLog, "utf8")).toBe(
-        "secrets versions describe latest --secret=PUBLISHED_POST_READER_HMAC_KEY --project=njpbs-site --format=value(state)\n",
-      );
-      for (const state of ["DISABLED", "DESTROYED", ""]) expect(() => run(state)).toThrow();
-      expect(() => run("", "1")).toThrow();
-      rmSync(callLog);
-      expect(() => run("", "1", "functions:health")).not.toThrow();
-      expect(readdirSync(root)).not.toContain("calls.txt");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("probes the pilot reader only with an unsigned GET that must return 403", async () => {
-    const requests = [];
-    const url = `${FUNCTIONS_ORIGIN}/${UNSIGNED_READER_PATH}`;
-    const run = (status) => runCmsFunctionSmoke({ request: async (target, init = {}) => {
-      requests.push({ url: target, init });
-      return target === url ? { status } : expectedResponseFor(target, init);
-    } });
-    await expect(run(403)).resolves.toEqual({ checked: EXPECTED_PROBES.length });
-    expect(requests.filter(({ url: target }) => target.includes("cmsGetPublishedPost"))).toEqual([
-      { url, init: { method: "GET", redirect: "manual" } },
-    ]);
-    await expect(run(200)).rejects.toThrow();
-    await expect(run(404)).rejects.toThrow();
   });
 
   it("keeps the CMS edge allowlist equal to the deployed client Functions", () => {
@@ -535,22 +469,10 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
       "CMS_VOICEOVER_R2_ACCESS_KEY_ID",
       "CMS_VOICEOVER_R2_SECRET_ACCESS_KEY",
       "CUEZ_STORYDESK_API_KEY",
-      "PUBLISHED_POST_READER_HMAC_KEY",
       "UGC_R2_ACCESS_KEY_ID",
       "UGC_R2_SECRET_ACCESS_KEY",
     ]);
   }, 60_000);
-
-  it("exports the pilot reader with the approved account, public invoker and named secret", () => {
-    const endpoint = discoverFunctions().reader;
-    expect(endpoint).toMatchObject({
-      serviceAccountEmail: "njpbs-published-post-reader@njpbs-site.iam.gserviceaccount.com",
-      httpsTrigger: { invoker: ["public"] },
-      secretEnvironmentVariables: [{ key: "PUBLISHED_POST_READER_HMAC_KEY" }],
-    });
-    expect(DEPLOYED_FUNCTION_NAMES).toContain("cmsGetPublishedPost");
-    expect(ENDPOINTS).not.toHaveProperty("cmsGetPublishedPost");
-  });
 
   it("uses only unauthenticated probes without real staff or content targets", async () => {
     const requests = [];
@@ -596,10 +518,10 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     const privatePosts = jsonPosts.filter(({ url }) => {
       const { origin, pathname } = new URL(url);
       const name = pathname.slice(1);
-      return (origin === FUNCTIONS_ORIGIN && PRIVATE_RPC_POST_NAMES.includes(name)) ||
+      return (origin === FUNCTIONS_ORIGIN && PRIVATE_RPC_FUNCTION_NAMES.includes(name)) ||
         WORKER_FUNCTION_NAMES.includes(name);
     });
-    expect(privatePosts).toHaveLength(PRIVATE_RPC_POST_NAMES.length + 2 * WORKER_FUNCTION_NAMES.length);
+    expect(privatePosts).toHaveLength(PRIVATE_RPC_FUNCTION_NAMES.length + 2 * WORKER_FUNCTION_NAMES.length);
     for (const post of privatePosts) expect(new Headers(post.init.headers).has("origin")).toBe(false);
     for (const { init } of jsonPosts.filter((post) => !privatePosts.includes(post))) {
       expect(init.body).toBe("{}");

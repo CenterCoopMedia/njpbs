@@ -806,24 +806,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN || inputs.target != 'development' && secrets.CLOUDFLARE_API_TOKEN || '' }}
         run: node "$RUNNER_TEMP/release-gate/.github/scripts/cms-containers-read-probe.mjs"
-      - name: Require the provisioned published Post reader secret
-        env:
-          FUNCTION_TARGETS: ${{ needs.verify.outputs.function_targets }}
-        run: |
-          set -euo pipefail
-          if [[ ",$FUNCTION_TARGETS," != *",functions:cmsGetPublishedPost,"* ]]; then
-            exit 0
-          fi
-          secret_state="$(node scripts/lib/provider-call.mjs "Post reader secret" -- gcloud secrets versions describe latest \
-            --secret=PUBLISHED_POST_READER_HMAC_KEY \
-            --project="$CMS_TARGET_FIREBASE_PROJECT" --format='value(state)')" || {
-            echo "PUBLISHED_POST_READER_HMAC_KEY must already have an enabled version" >&2
-            exit 1
-          }
-          if [[ "$secret_state" != ENABLED ]]; then
-            echo "PUBLISHED_POST_READER_HMAC_KEY must already have an enabled version" >&2
-            exit 1
-          fi
       - name: Verify Functions configuration without provider writes
         env:
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}

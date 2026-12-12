@@ -20,7 +20,7 @@ const expected = [
   "CMS_PRIVATE_VIDEO_R2_READ_SECRET_ACCESS_KEY", "CMS_PRIVATE_VIDEO_R2_WRITE_ACCESS_KEY_ID",
   "CMS_PRIVATE_VIDEO_R2_WRITE_SECRET_ACCESS_KEY", "CMS_STAFF_EMAIL_API_TOKEN",
   "CMS_TRANSCRIPTION_CREDENTIAL_KEY", "CMS_VOICEOVER_R2_ACCESS_KEY_ID", "CMS_VOICEOVER_R2_SECRET_ACCESS_KEY",
-  "CUEZ_STORYDESK_API_KEY", "PUBLISHED_POST_READER_HMAC_KEY", "UGC_R2_ACCESS_KEY_ID", "UGC_R2_SECRET_ACCESS_KEY",
+  "CUEZ_STORYDESK_API_KEY", "UGC_R2_ACCESS_KEY_ID", "UGC_R2_SECRET_ACCESS_KEY",
 ];
 const requirements = secretRequirements(loadFunctionSource("njpbs-site"), "123456789");
 const events = eventTriggerRequirements(loadFunctionSource("njpbs-site"), "123456789");
@@ -153,9 +153,6 @@ describe("deployed Functions secret IAM", () => {
     expect([...requirements.get("CMS_TRANSCRIPTION_CREDENTIAL_KEY")].sort()).toEqual([
       "cms-transcription-credentials@njpbs-site.iam.gserviceaccount.com",
       "cms-transcription-runner@njpbs-site.iam.gserviceaccount.com",
-    ]);
-    expect([...requirements.get("PUBLISHED_POST_READER_HMAC_KEY")]).toEqual([
-      "njpbs-published-post-reader@njpbs-site.iam.gserviceaccount.com",
     ]);
   });
 

@@ -6,7 +6,6 @@ export default defineConfig({
   root: fileURLToPath(new URL("../", import.meta.url)),
   plugins: [
     cloudflareTest({
-      main: "./workers/src/public-worker.ts",
       miniflare: { compatibilityDate: "2026-07-09" },
     }),
   ],

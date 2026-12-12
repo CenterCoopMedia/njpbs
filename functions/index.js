@@ -183,9 +183,6 @@ lazyExport("cmsGetVoiceoverAudio", "./voiceover-audio");
 // The other scheduled and event functions need no emulator export, because no
 // test calls them over HTTP:
 //
-// Published Post origin reads require a signed request for an admitted slug.
-lazyExport("cmsGetPublishedPost", "./published-post-reader");
-//
 // scheduleProxy binds PBS_TVSS_AUTH, blocked on the external PBS-credentials
 // issues #191 and #206. Its candidate mapper and proxy logic are tested through
 // functions/lib/pbs/, but resolveTransform and this export stay disabled until

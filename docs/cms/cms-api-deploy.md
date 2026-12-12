@@ -29,20 +29,10 @@ Check, navigation/settings readiness and supported old-reader routes. Optional
 preview wake failure preserves accepted queue and cron recovery. Keep staff
 cookies and bearer credentials out of private artifact relays.
 
-## Published Post read boundary
+## Published Post read projection
 
-`cmsGetPublishedPost` returns a read-only published projection. It requires
-explicit enablement, an allowlisted slug and a signed canonical
-`GET /posts/{slug}/` with an empty query. The HMAC covers
-`njpbs-post-reader-v1`, the method, the canonical path and a 13-digit Unix
-timestamp in milliseconds, each on its own line. The Function compares the
-lowercase hexadecimal signature in constant time and allows at most 60 seconds
-of clock skew. A repeated valid request performs a fresh read.
-
-The Function uses a dedicated read-only identity. HMAC admission and
-published-data checks narrow what that identity can return through this endpoint.
-Use a dedicated signing key and rotate the Function key together with the keys
-of any approved consumers.
+`readPublishedPost` in `functions/published-post-reader.js` returns a
+read-only published projection.
 
 One read-only transaction checks canonical/retired-slug ownership, explicit
 visibility, immutable published snapshot, due publication time and required
@@ -51,15 +41,14 @@ exceed record version or fall below confirmed public source; a newer private
 working draft is allowed but never selected. Public ownership indexes must be
 READY before release; emulators cannot prove that provider state.
 
-| Status | Meaning |
+| Result | Meaning |
 | --- | --- |
-| 200 | Bounded selected published Post, image, public author and published chrome/navigation projections |
-| 404 | Unknown/unlisted/unpublished/withdrawn or unavailable alias, no content |
-| 410 | Matching deleted snapshot, including retained alias |
-| 403 | Authentication or request-shape refusal |
-| 503 | Invalid/ambiguous version/owner, missing media, read error or unsupported renderer dependency; no stale/static substitution |
+| `published-post` | Bounded selected published Post, image, public author and published chrome/navigation projections |
+| `not-found` | Unknown/unlisted/unpublished/withdrawn or unavailable alias, no content |
+| `gone` | Matching deleted snapshot, including retained alias |
+| Thrown error | Invalid/ambiguous version/owner, missing media, read error or unsupported renderer dependency; no stale/static substitution |
 
-Responses stay private/no-store and at most 2 MiB. Never include private
+Projections stay at most 2 MiB. Never include private
 profiles/accounts/staff IDs, working fields, unknown nested fields or object
 keys. Frozen credits admit at most 12 distinct referenced public profiles;
 missing/withdrawn profiles retain valid frozen names without links. Guests

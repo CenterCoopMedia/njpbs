@@ -1,4 +1,3 @@
-export { createPublicReleaseRouter } from "./public-release-router";
 import { escapeHtml } from "../../packages/content-core/src/content-model";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
@@ -15,7 +14,6 @@ import {
   groupLinkCardDirectories,
   renderLinkCardDirectory,
 } from "../../packages/content-core/src/link-card-directory-groups";
-import type { PublicContentEntrypoint } from "../../cms-api/src/index";
 import type { PublicPageProjection } from "../../cms-api/src/public-page-projection";
 
 const CONTACT_PAGE_ID = "contact";
@@ -59,10 +57,6 @@ interface PublicWorkerDependencies {
   /** The Hub page readers would get now. Absent means its static build. */
   hubPage?(): Promise<Response | null>;
 }
-
-type PublicWorkerEnv = Omit<Env, "CMS_API"> & {
-  CMS_API: Service<typeof PublicContentEntrypoint>;
-};
 
 type LiveContactPage = Extract<PublicPageProjection, { state: "live" }>["page"];
 type ContactRenderPage = Pick<
@@ -515,14 +509,3 @@ async function servePublicPageRequest(request: Request, deps: PublicWorkerDepend
     );
   }
 }
-
-export default {
-  fetch(request: Request, env: PublicWorkerEnv, ctx: ExecutionContext): Promise<Response> {
-    return servePublicRequest(request, {
-      fetchAsset: (assetRequest) => env.ASSETS.fetch(assetRequest),
-      getPublishedPage: (pageId) => env.CMS_API.getPublishedPage(pageId),
-      projectionCache: caches.default,
-      waitUntil: (task) => ctx.waitUntil(task),
-    });
-  },
-} satisfies ExportedHandler<PublicWorkerEnv>;
