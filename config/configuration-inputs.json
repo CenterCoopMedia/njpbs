@@ -157,8 +157,6 @@
         "process-environment"
       ],
       "names": [
-        "BILLING_ALERT_URL",
-        "BILLING_BUDGET_TOPIC",
         "CMS_ADMIN_BUILD_REVISION",
         "CMS_ANALYTICS_CF_ZONE_ID",
         "CMS_ANALYTICS_GA4_PROPERTY_ID",
@@ -309,7 +307,6 @@
         "process-environment"
       ],
       "names": [
-        "BILLING_ALERT_TOKEN",
         "CMS_ANALYTICS_CF_TOKEN",
         "CMS_ANALYTICS_MAILCHIMP_KEY",
         "CMS_DEV_PUBLISH_APP_ID",
@@ -323,7 +320,6 @@
         "CMS_TRANSCRIPTION_CREDENTIAL_KEY",
         "CUEZ_STORYDESK_API_KEY",
         "HEALTHCHECKS_MEDIA_PURGE_SWEEP",
-        "HEALTHCHECKS_PUBLISH_RECONCILE",
         "PBS_TVSS_AUTH",
         "UGC_R2_ACCESS_KEY_ID",
         "UGC_R2_SECRET_ACCESS_KEY"
@@ -409,7 +405,6 @@
       ],
       "names": [
         "AUTHOR_PAGES_LIVE",
-        "BILLING_DISABLE_THRESHOLD",
         "CCM_PROMOTE_APP_CLIENT_ID",
         "CMS_BUG_REPORT_TELEGRAM_BOT_ID",
         "CMS_BUG_REPORT_TELEGRAM_BOT_USERNAME",
@@ -862,9 +857,6 @@
         "CMS_DEV_REPORT_INTAKE_MODE",
         "CMS_READER_BRIDGE_ENABLED",
         "CMS_READER_BRIDGE_OPERATION_ID",
-        "CRAWL_ENABLED",
-        "CRAWL_LIMITER",
-        "CRAWL_TOKEN",
         "DEV_PREVIEW",
         "DEV_PUBLIC",
         "DEV_STAFF_ACCESS",
@@ -963,14 +955,6 @@
         "SECRET_SYNC_MODE",
         "SITE_RESULT",
         "SITE_SELECTED"
-      ]
-    },
-    {
-      "suppliers": [
-        "wrangler-template"
-      ],
-      "names": [
-        "CRAWL_RATE_LIMIT_NAMESPACE_ID"
       ]
     }
   ]

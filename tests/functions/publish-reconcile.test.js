@@ -11,15 +11,8 @@ import {
 } from "vitest";
 import { Query } from "firebase-admin/firestore";
 import adminPkg from "../helpers/firebase-admin.js";
-import publishReconcile from "../../functions/publish-reconcile.js";
 import reconcileCore from "../../functions/lib/publish-reconcile.js";
 
-const {
-  HEALTHCHECKS_PUBLISH_RECONCILE,
-  PUBLISH_RECONCILE_SCHEDULE,
-  createPublishQueueReconcileRunner,
-  onPublishQueueReconcile,
-} = publishReconcile;
 const {
   STALE_PUBLISH_ERROR,
   reconcileStalePublishRows,
@@ -51,23 +44,8 @@ afterAll(async () => {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe("publish queue reconciliation schedule", () => {
-  it("runs hourly with only its dedicated Healthchecks secret", () => {
-    expect(PUBLISH_RECONCILE_SCHEDULE).toBe("every 60 minutes");
-    expect(onPublishQueueReconcile.__endpoint.scheduleTrigger.schedule).toBe(
-      PUBLISH_RECONCILE_SCHEDULE,
-    );
-    expect(
-      onPublishQueueReconcile.__endpoint.secretEnvironmentVariables,
-    ).toEqual([
-      { key: "HEALTHCHECKS_PUBLISH_RECONCILE" },
-    ]);
-    expect(HEALTHCHECKS_PUBLISH_RECONCILE.name).toBe(
-      "HEALTHCHECKS_PUBLISH_RECONCILE",
-    );
-  });
-
-  it("fails stale rows and then reports a successful scheduled run", async () => {
+describe("publish queue reconciliation", () => {
+  it("fails stale rows and leaves fresh and terminal rows", async () => {
     const staleTriggeredAt = admin.firestore.Timestamp.fromMillis(NOW - ONE_DAY);
     const freshTriggeredAt = admin.firestore.Timestamp.fromMillis(
       NOW - ONE_DAY + 1,
@@ -133,28 +111,7 @@ describe("publish queue reconciliation schedule", () => {
       }),
     ]);
 
-    const log = { info: vi.fn() };
-    const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }));
-    const run = createPublishQueueReconcileRunner({
-      firestore: db,
-      now: () => NOW,
-      log,
-      getHealthchecksUrl: () => "https://hc-ping.com/example-check",
-      fetchImpl: fetchMock,
-    });
-
-    await expect(run()).resolves.toEqual({ reconciledCount: 3 });
-    expect(fetchMock).toHaveBeenCalledWith(
-      "https://hc-ping.com/example-check",
-      {
-        method: "GET",
-        headers: { "User-Agent": "njpbs-publish-queue-reconcile" },
-      },
-    );
-    expect(log.info).toHaveBeenCalledWith(
-      "publish queue reconcile completed",
-      { count: 3 },
-    );
+    expect(await reconcileStalePublishRows({ firestore: db, now: () => NOW })).toBe(3);
     expect((await stalePublishingRef.get()).data()).toMatchObject({
       status: "failed",
       error: STALE_PUBLISH_ERROR,
@@ -178,20 +135,6 @@ describe("publish queue reconciliation schedule", () => {
       publishBuildQueueId: null,
       published: { sourceVersion: 3 },
     });
-  });
-
-  it("does not report success when reconciliation fails", async () => {
-    const fetchMock = vi.fn();
-    const run = createPublishQueueReconcileRunner({
-      reconcileStaleFn: vi.fn(async () => {
-        throw new Error("Firestore unavailable");
-      }),
-      getHealthchecksUrl: () => "https://hc-ping.com/example-check",
-      fetchImpl: fetchMock,
-    });
-
-    await expect(run()).rejects.toThrow("Firestore unavailable");
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("returns after one empty query without reading fresh or terminal jobs", async () => {

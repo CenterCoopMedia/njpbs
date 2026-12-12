@@ -8,11 +8,9 @@ import { it } from "node:test";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const script = join(root, "scripts/render-wrangler-config.mjs");
-const kv = "a".repeat(32);
 const baseEnv = { PATH: dirname(process.execPath) + ":/usr/bin:/bin" };
 const inputs = {
   RATE_LIMIT_KV_NAMESPACE_ID: "b".repeat(32),
-  CRAWL_RATE_LIMIT_NAMESPACE_ID: "123456",
   REPORT_INTAKE_URL: "https://intake.fixture.test/api/njpbs/report",
 };
 const generated = dir => readdirSync(dir).filter(name => name.startsWith(".wrangler-rendered-"));
@@ -31,7 +29,6 @@ it("refuses missing, empty, template and malformed inputs before creating output
   const cases = {
     RATE_LIMIT_KV_NAMESPACE_ID: [undefined, "", "template-value", "REPLACE_ME", "${NAMESPACE}", "0".repeat(32),
       "1", "a".repeat(31), "A".repeat(32)],
-    CRAWL_RATE_LIMIT_NAMESPACE_ID: [undefined, "", "REPLACE_ME", "0", "-1", "1.5", "0123", kv],
     REPORT_INTAKE_URL: [undefined, "", "https://intake.example.org/api/njpbs/report", "http://intake.fixture.test/api/njpbs/report",
       "https://user:pass@intake.fixture.test/api/njpbs/report", "https://intake.fixture.test:8443/api/njpbs/report",
       "https://intake.fixture.test/api/njpbs/report?canary=hidden", "https://intake.fixture.test/api/njpbs/report#hidden",
@@ -97,8 +94,8 @@ it("selects only the requested JSONC profile and preserves relative paths and th
   assert.deepEqual(generated(dir), []);
 }));
 
-it("renders every repository template to an ignored file with the expected binding values", () => {
-  for (const name of ["site/worker/wrangler.toml", "crawl-worker/wrangler.jsonc"]) {
+it("renders the repository template to an ignored file with the expected binding values", () => {
+  for (const name of ["site/worker/wrangler.toml"]) {
     const template = join(root, name), before = readFileSync(template, "utf8");
     const result = render(template, inputs);
     assert.equal(result.status, 0, result.stderr);
@@ -109,14 +106,9 @@ it("renders every repository template to an ignored file with the expected bindi
       assert.equal(spawnSync("git", ["check-ignore", "--quiet", output], { cwd: root }).status, 0);
       const body = readFileSync(output, "utf8");
       assert.doesNotMatch(body, /\$\{|REPLACE_ME/);
-      if (name.endsWith(".toml")) {
-        assert.ok(body.includes(`id = "${inputs.RATE_LIMIT_KV_NAMESPACE_ID}"`));
-        assert.ok(body.includes(`INTAKE_URL = "${inputs.REPORT_INTAKE_URL}"`));
-        assert.equal(render(template, inputs, ["--env", "kv"]).status, 1);
-      } else {
-        const config = JSON.parse(body);
-        assert.equal(config.ratelimits[0].namespace_id, inputs.CRAWL_RATE_LIMIT_NAMESPACE_ID);
-      }
+      assert.ok(body.includes(`id = "${inputs.RATE_LIMIT_KV_NAMESPACE_ID}"`));
+      assert.ok(body.includes(`INTAKE_URL = "${inputs.REPORT_INTAKE_URL}"`));
+      assert.equal(render(template, inputs, ["--env", "kv"]).status, 1);
       assert.equal(readFileSync(template, "utf8"), before);
     } finally { rmSync(output, { force: true }); }
   }
@@ -143,7 +135,7 @@ it("runs the documented Bash deployment block with a fake CLI and cleans up on s
       env: { ...fake, ...inputs, FAKE_EXIT: String(status) }, timeout: 5000 });
     assert.equal(result.status, status, result.stderr);
     const call = JSON.parse(readFileSync(fake.MARKER, "utf8"));
-    assert.equal(JSON.parse(call.body).ratelimits[0].namespace_id, inputs.CRAWL_RATE_LIMIT_NAMESPACE_ID);
+    assert.ok(call.body.includes(`id = "${inputs.RATE_LIMIT_KV_NAMESPACE_ID}"`));
     assert.equal(existsSync(call.config), false);
     assert.equal(result.stdout, "");
   }
