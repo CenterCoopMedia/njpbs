@@ -78,7 +78,7 @@ function allowedMeteredCall(repoRoot, base, file, violation) {
 
 export const SITE_SCAN_ROOTS = ["src", "scripts", "tests", "worker", "worker-fanout"];
 
-export const REPO_SCAN_ROOTS = ["functions", "scripts", "tests", "qa", "packages", "admin", "cms-api", "crawl-worker"];
+export const REPO_SCAN_ROOTS = ["functions", "scripts", "tests", "qa", "packages", "admin", "cms-api"];
 
 // Root rebuilds can execute lifecycle commands from every workspace, while
 // site rebuilds can execute the site's own commands. Keep all first-party
@@ -88,7 +88,6 @@ export const SCANNED_MANIFESTS = [
   "package.json",
   "admin/package.json",
   "cms-api/package.json",
-  "crawl-worker/package.json",
   "functions/package.json",
   "site/package.json",
 ];

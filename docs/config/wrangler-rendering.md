@@ -8,10 +8,8 @@ before invoking Wrangler. No provider lookup runs during rendering or on a reque
 | --- | --- | --- |
 | `site/worker/wrangler.toml` | `RATE_LIMIT_KV_NAMESPACE_ID` | Nonzero, 32-character lowercase hexadecimal KV namespace ID |
 | `site/worker/wrangler.toml` | `REPORT_INTAKE_URL` | HTTPS endpoint with path exactly `/api/njpbs/report`, without credentials, port, query or fragment; no `example.org`, `example.com` or `example.net` host or subdomain |
-| `crawl-worker/wrangler.jsonc` | `CRAWL_RATE_LIMIT_NAMESPACE_ID` | Positive integer expressed as a string |
 
-The crawl namespace is a [Workers rate limiting namespace](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/),
-which differs from a KV namespace. The renderer refuses missing inputs, placeholders,
+The renderer refuses missing inputs, placeholders,
 zero namespace IDs and malformed values. Input strings containing `replace`,
 `placeholder` or `template` are refused as template values. Input refusals name the configured input
 without printing its value; parser and filesystem failures use a generic error.
@@ -21,7 +19,7 @@ deployment and supplying its inputs. Choose the template for that Worker.
 
 ```bash
 set -euo pipefail
-rendered="$(node scripts/render-wrangler-config.mjs --config crawl-worker/wrangler.jsonc)"
+rendered="$(node scripts/render-wrangler-config.mjs --config site/worker/wrangler.toml)"
 trap 'rm -f "$rendered"' EXIT
 npx --no-install wrangler deploy --config "$rendered"
 ```

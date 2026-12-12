@@ -186,16 +186,6 @@ lazyExport("cmsGetVoiceoverAudio", "./voiceover-audio");
 // Published Post origin reads require a signed request for an admitted slug.
 lazyExport("cmsGetPublishedPost", "./published-post-reader");
 //
-// onPublishQueueReconcile binds its dedicated Healthchecks URL. Provision
-// HEALTHCHECKS_PUBLISH_RECONCILE before export. Its runner and trigger
-// metadata are emulator-tested without making a live ping.
-//   exports.onPublishQueueReconcile =
-//     require("./publish-reconcile").onPublishQueueReconcile;
-//
-// onBudgetNotification binds BILLING_ALERT_TOKEN and needs the Pub/Sub budget
-// topic. Configure the billing kill switch before enabling budget automation.
-//   exports.onBudgetNotification = require("./billing").onBudgetNotification;
-//
 // scheduleProxy binds PBS_TVSS_AUTH, blocked on the external PBS-credentials
 // issues #191 and #206. Its candidate mapper and proxy logic are tested through
 // functions/lib/pbs/, but resolveTransform and this export stay disabled until

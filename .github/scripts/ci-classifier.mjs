@@ -244,9 +244,6 @@ export function classifyPath(value) {
     return isDocsGatePath(path) ? selected("docs") : selected();
   }
 
-  if (path.startsWith("crawl-worker/")) {
-    return DOC_EXTENSIONS.test(path) ? selected("docs") : selected("firebase");
-  }
   if (path === "site/src/styles/design-tokens.css") return selected("site", "admin");
   if (SITE_TESTED_DOCUMENTATION_PATHS.has(path)) {
     return selected("docs", "site");

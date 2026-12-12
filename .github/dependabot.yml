@@ -16,7 +16,6 @@ updates:
       - /
       - /admin
       - /agents/vmix
-      - /crawl-worker
       - /functions
       - /infrastructure/billing-kill-switch
       - /infrastructure/boardwalk-s3/claim-probe

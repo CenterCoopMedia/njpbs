@@ -28,7 +28,6 @@ const RELEASE_ENTRIES = [
   ".github/workflows/publisher-image.yml",
   "functions/publish.js",
   "functions/scheduled-publish.js",
-  "functions/publish-reconcile.js",
   "functions/recheck-publication.js",
   "functions/no-build-post-confirmation.js",
   "functions/no-build-cloud-wake.js",

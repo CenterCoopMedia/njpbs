@@ -82,7 +82,6 @@ Source and machine receipt tests alone do not establish the staff browser result
 | Share intake | [Share Worker](../../site/share-intake/README.md) | Functions first, quarantine fencing and completion leases; never reset accepted reservations. |
 | Email fan-out | [Fan-out Worker](../../site/worker-fanout/README.md) | Keep durable per-destination receipts and verified configured recipients; no test delivery without authorization. |
 | Publisher alerts | [Alert relay](publisher-alerts-deploy.md) | Durable ambiguous outcomes need reconciliation before retry. |
-| Crawl service | [Crawl Worker](crawl-worker-deploy.md) | Token, limiter namespace and enable flag remain scoped to this Worker. |
 
 Restore the previous reviewed version/configuration only through its guarded
 deployment path. Recheck route/binding ownership and non-delivery behavior

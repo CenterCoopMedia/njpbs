@@ -37,7 +37,7 @@ jobs:
         # Scripts stay off: this job only fills the cache and runs no package code.
         run: |
           set -euo pipefail
-          for tree in . site preview-renderer publisher crawl-worker tests/public-post-runtime; do
+          for tree in . site preview-renderer publisher tests/public-post-runtime; do
             npm ci --ignore-scripts --no-audit --no-fund --prefix "$tree"
           done
           # The Docs job runs this tool with npx, outside any lockfile. `node --version` runs no code of it.

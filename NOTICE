@@ -48,7 +48,7 @@ subject to any separate third-party license.
 - packages/content-core/src/support-page-rollout-defaults.json and
   site/src/components/PublicSubpage.astro: embedded public-page editorial copy.
 - admin/tests/fixtures/, site/tests/fixtures/, tests/fixtures/,
-  tests/functions/fixtures/ and crawl-worker/test/fixtures/: editorial copy,
+  and tests/functions/fixtures/: editorial copy,
   recorded provider data and media within fixtures.
 - functions/fixtures/election-rehearsal-2015-roster.json: election roster data.
 
@@ -64,8 +64,6 @@ attribution and other notices. Keep those licenses and notices intact. The
 repository's MIT license does not replace them or grant additional rights to
 those materials. Installed dependencies retain the licenses supplied with them.
 
-- crawl-worker/: retain LICENSE.upstream for the upstream code identified in
-  its README.md.
 - functions/assets/LICENSE-DejaVuSans.txt: retain the supplied DejaVu Sans notice;
   it applies only to DejaVu Sans material.
 - site/src/internal/name-atlas/reader.html: retain the embedded third-party

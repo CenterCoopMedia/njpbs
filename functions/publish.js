@@ -14,10 +14,6 @@ const { FieldValue: FirestoreFieldValue } = require("firebase-admin/firestore");
 const { requireCurrentPrincipalInTransaction, requirePrincipal } = require("./lib/auth");
 const { can } = require("./lib/rbac");
 const { contentResourceSection } = require("./lib/content-authorization");
-// Publish needs the billing decision only. Importing the Pub/Sub alert wiring would
-// also declare BILLING_ALERT_TOKEN during Firebase source discovery and make this
-// HTTPS transport depend on an unrelated notification secret. Keep the deployable
-// boundary on the secret-free state reader, as the preview transport already does.
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { logAdminAction } = require("./lib/audit");
 const {

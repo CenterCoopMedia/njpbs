@@ -241,13 +241,6 @@ describe("CI path classifier", () => {
     assert.equal(classifyChangedPaths(["docs/guide.md"]).docsOnly, undefined);
   });
 
-  it("routes own-site crawl source to Firebase and its documentation to Docs", () => {
-    for (const path of ["src/index.mjs", "package.json", "package-lock.json", "wrangler.jsonc", "test/worker.test.mjs"]) {
-      assert.deepEqual(classifyPath(`crawl-worker/${path}`), gates(false, false, false, true));
-    }
-    assert.deepEqual(classifyPath("crawl-worker/test/fixtures/README.md"), gates(true, false, false, false));
-  });
-
   it("runs the Site and Admin consumers for shared design tokens", () => {
     assert.deepEqual(classifyPath("site/src/styles/design-tokens.css"), gates(false, true, true, false));
     assert.deepEqual(classifyPath("admin/public/brand/njpbs-horizontal-white.svg"), gates(false, false, true, false));

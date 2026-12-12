@@ -187,7 +187,7 @@ export function configurationInputs(env) {
         ? (development[key] ?? row.default)
         : // Process/GitHub environments contain unrelated keys. Only native bindings
           // named by this table enter the strict configuration object.
-          // config-input: BILLING_ALERT_URL, BILLING_BUDGET_TOPIC, BILLING_DISABLE_THRESHOLD, CLOUDFLARE_ACCOUNT_ID
+          // config-input: CLOUDFLARE_ACCOUNT_ID
           // config-input: CMS_ADMIN_BUILD_REVISION, CMS_ANALYTICS_CF_ZONE_ID, CMS_ANALYTICS_GA4_PROPERTY_ID, CMS_ANALYTICS_MAILCHIMP_AUDIENCE_ID, CMS_BUG_REPORT_ADMIN_ORIGIN
           // config-input: CMS_BUG_REPORT_EMAIL_BCC, CMS_BUG_REPORT_EMAIL_FROM, CMS_BUG_REPORT_EMAIL_REPLY_TO, CMS_BUG_REPORT_GITHUB_REPOSITORY, CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP
           // config-input: CMS_BUG_REPORT_GITHUB_REPOSITORY_ID, CMS_BUG_REPORT_FIX_GITHUB_REPOSITORY, CMS_BUG_REPORT_FIX_GITHUB_REPOSITORY_ID
