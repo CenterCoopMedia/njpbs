@@ -318,7 +318,7 @@ async function enqueuePreview(fields, deps = {}) {
     await assertBillingEnabledFn(firestore);
   } catch (error) {
     if (error?.code === "failed-precondition") {
-      throw new PreviewRequestError(error?.message || "Preview builds are disabled by the billing kill switch", 503);
+      throw new PreviewRequestError(error?.message || "Previews are paused: an operator stopped spending", 503);
     }
     throw error;
   }
