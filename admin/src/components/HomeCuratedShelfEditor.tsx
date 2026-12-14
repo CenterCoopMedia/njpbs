@@ -128,6 +128,7 @@ export function HomeCuratedShelfEditor({
           <option value="grid">Grid</option>
           <option value="two_features">Two features</option>
           <option value="list">List</option>
+          {section === "home-spotlight" ? <option value="panel">News panel</option> : null}
         </Select>
       </label>
       {shelf.data.presentation === "grid" ? (

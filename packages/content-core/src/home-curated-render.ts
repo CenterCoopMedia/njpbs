@@ -40,7 +40,11 @@ export function renderHomeCuratedShelf(
   };
   const [headingId, trackId] = identities[resolved.section];
   const requested = block.data.presentation ?? "rail";
-  const presentation = CONTENT_SHELF_PRESENTATIONS.includes(requested) ? requested : "rail";
+  const presentation =
+    CONTENT_SHELF_PRESENTATIONS.includes(requested) && (requested !== "panel" || resolved.section === "home-spotlight")
+      ? requested
+      : "rail";
+  const panel = presentation === "panel";
   const rail = presentation === "rail";
   const textList = presentation === "list";
   const programShelf = resolved.section === "home-featured" || resolved.section === "home-more";
@@ -65,9 +69,11 @@ export function renderHomeCuratedShelf(
       const image = textList ? undefined : card.image;
       const spotlight = card.source === "spotlight_news";
       const sizes = spotlight
-        ? rail
-          ? "auto, min(75vw, 20rem)"
-          : spotlightGridImageSizes(columns)
+        ? panel
+          ? "(max-width: 760px) 30vw, 10rem"
+          : rail
+            ? "auto, min(75vw, 20rem)"
+            : spotlightGridImageSizes(columns)
         : rail
           ? "(max-width: 480px) 75vw, 320px"
           : `(max-width: 1023px) 50vw, ${Math.ceil(100 / columns)}vw`;
@@ -102,9 +108,15 @@ export function renderHomeCuratedShelf(
       ? "home-shelf__grid"
       : `home-curated__${presentation}`;
   const list = `<ul id="${escapeHtml(trackId)}" class="${listClass}" role="list"${rail ? ` tabindex="0" aria-label="${escapeHtml(block.data.title)} cards"` : ""}>${items}</ul>`;
+  const external = !resolved.browseHref.startsWith("/");
+  const body = rail
+    ? `<div class="rail__frame">${renderHomeRailArrow("prev", trackId, block.data.title)}${list}${renderHomeRailArrow("next", trackId, block.data.title)}</div>`
+    : panel
+      ? `<div class="home-curated__panel-frame"><div class="home-curated__panel-brand"><p class="home-curated__panel-eyebrow">Daily news</p><p class="home-curated__panel-name">NJ Spotlight News</p><p class="home-curated__panel-text">New Jersey news, politics and policy, every weekday.</p><a class="btn btn--primary"${homeLinkAttributes(resolved.browseHref, external)}>More NJ Spotlight News${external ? homeExternalLinkNotice : ""}</a></div>${list}</div>`
+      : list;
   return `<section class="home-shelf home-curated home-shelf--${escapeHtml(presentation)} home-shelf--columns-${columns}" data-home-section="${escapeHtml(resolved.section)}" aria-labelledby="${escapeHtml(headingId)}">
     <div class="rail__head home-shelf__head"><h2 id="${escapeHtml(headingId)}">${escapeHtml(block.data.title)}</h2><a${homeLinkAttributes(resolved.browseHref, !resolved.browseHref.startsWith("/"))}>${escapeHtml(block.data.moreLabel)}${resolved.browseHref.startsWith("/") ? "" : homeExternalLinkNotice}</a></div>
-    ${rail ? `<div class="rail__frame">${renderHomeRailArrow("prev", trackId, block.data.title)}${list}${renderHomeRailArrow("next", trackId, block.data.title)}</div>` : list}
+    ${body}
     ${presentation === "list" ? renderShelfFullText(block.data.title, textItems) : ""}
   </section>`;
 }
