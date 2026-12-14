@@ -28,6 +28,15 @@
       "Type": "String",
       "AllowedPattern": "^[0-9]+$",
       "Description": "Exact sub claim observed in the Google service-account ID token."
+    },
+    "NameSuffix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedValues": [
+        "",
+        "-dev"
+      ],
+      "Description": "Empty for production. -dev names every resource of the development copy."
     }
   },
   "Resources": {
@@ -39,14 +48,16 @@
           "must": [
             "Trust only the dedicated Google service account and fixed audience.",
             {
-              "Fn::Sub": "Allow reads only from njpbs-video-originals-${AWS::AccountId}-us-east-2."
+              "Fn::Sub": "Allow reads only from njpbs-video-originals${NameSuffix}-${AWS::AccountId}-us-east-2."
             },
             "Allow multipart writes only under objects/ and do not allow deletion."
           ]
         }
       },
       "Properties": {
-        "RoleName": "njpbs-boardwalk-video-read",
+        "RoleName": {
+          "Fn::Sub": "njpbs-boardwalk-video-read${NameSuffix}"
+        },
         "Description": "Boardwalk read access to the NJ PBS video originals bucket.",
         "MaxSessionDuration": 3600,
         "AssumeRolePolicyDocument": {
@@ -87,7 +98,7 @@
                     "s3:ListBucketVersions"
                   ],
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::njpbs-video-originals-${AWS::AccountId}-us-east-2"
+                    "Fn::Sub": "arn:aws:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-us-east-2"
                   }
                 },
                 {
@@ -99,7 +110,7 @@
                     "s3:RestoreObject"
                   ],
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::njpbs-video-originals-${AWS::AccountId}-us-east-2/*"
+                    "Fn::Sub": "arn:aws:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-us-east-2/*"
                   }
                 },
                 {
@@ -111,7 +122,7 @@
                     "s3:PutObject"
                   ],
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::njpbs-video-originals-${AWS::AccountId}-us-east-2/objects/*"
+                    "Fn::Sub": "arn:aws:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-us-east-2/objects/*"
                   }
                 }
               ]
@@ -147,7 +158,9 @@
         }
       },
       "Properties": {
-        "RoleName": "njpbs-boardwalk-archive-read",
+        "RoleName": {
+          "Fn::Sub": "njpbs-boardwalk-archive-read${NameSuffix}"
+        },
         "Description": "Boardwalk read access to the NJ PBS archive buckets.",
         "MaxSessionDuration": 3600,
         "AssumeRolePolicyDocument": {
@@ -189,10 +202,10 @@
                   ],
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-originals-${AWS::AccountId}-us-east-2"
+                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-us-east-2"
                     },
                     {
-                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-working-${AWS::AccountId}-us-east-2"
+                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-working${NameSuffix}-${AWS::AccountId}-us-east-2"
                     }
                   ]
                 },
@@ -205,10 +218,10 @@
                   ],
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-originals-${AWS::AccountId}-us-east-2/*"
+                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-us-east-2/*"
                     },
                     {
-                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-working-${AWS::AccountId}-us-east-2/*"
+                      "Fn::Sub": "arn:aws:s3:::njpbs-archive-working${NameSuffix}-${AWS::AccountId}-us-east-2/*"
                     }
                   ]
                 },
@@ -217,7 +230,7 @@
                   "Effect": "Allow",
                   "Action": "s3:RestoreObject",
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::njpbs-archive-originals-${AWS::AccountId}-us-east-2/*"
+                    "Fn::Sub": "arn:aws:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-us-east-2/*"
                   }
                 },
                 {
@@ -229,7 +242,7 @@
                     "s3:PutObject"
                   ],
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::njpbs-archive-working-${AWS::AccountId}-us-east-2/objects/*"
+                    "Fn::Sub": "arn:aws:s3:::njpbs-archive-working${NameSuffix}-${AWS::AccountId}-us-east-2/objects/*"
                   }
                 }
               ]

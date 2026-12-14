@@ -28,6 +28,24 @@
       ],
       "Default": "us-west-2",
       "Description": "Region of the separately deployed master replica buckets."
+    },
+    "NameSuffix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedValues": [
+        "",
+        "-dev"
+      ],
+      "Description": "Empty for production. -dev names every resource of the development copy."
+    },
+    "AllowedOrigin": {
+      "Type": "String",
+      "Default": "https://admin.njpbs.org",
+      "AllowedValues": [
+        "https://admin.njpbs.org",
+        "https://dev-admin.njpbs.org"
+      ],
+      "Description": "The one Boardwalk admin origin allowed by browser CORS."
     }
   },
   "Resources": {
@@ -50,7 +68,7 @@
       },
       "Properties": {
         "BucketName": {
-          "Fn::Sub": "njpbs-archive-originals-${AWS::AccountId}-${AWS::Region}"
+          "Fn::Sub": "njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
         },
         "CorsConfiguration": {
           "CorsRules": [
@@ -63,7 +81,9 @@
                 "HEAD"
               ],
               "AllowedOrigins": [
-                "https://admin.njpbs.org"
+                {
+                  "Ref": "AllowedOrigin"
+                }
               ],
               "ExposedHeaders": [
                 "accept-ranges",
@@ -161,7 +181,7 @@
               },
               "Destination": {
                 "Bucket": {
-                  "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-replica-${AWS::AccountId}-${MasterReplicaRegion}"
+                  "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-replica${NameSuffix}-${AWS::AccountId}-${MasterReplicaRegion}"
                 },
                 "StorageClass": "DEEP_ARCHIVE"
               }
@@ -172,7 +192,9 @@
           "DestinationBucketName": {
             "Fn::Sub": "njpbs-s3-access-logs-${AWS::AccountId}-${AWS::Region}"
           },
-          "LogFilePrefix": "njpbs-archive-originals/",
+          "LogFilePrefix": {
+            "Fn::Sub": "njpbs-archive-originals${NameSuffix}/"
+          },
           "TargetObjectKeyFormat": {
             "PartitionedPrefix": {
               "PartitionDateSource": "EventTime"
@@ -243,7 +265,7 @@
       },
       "Properties": {
         "BucketName": {
-          "Fn::Sub": "njpbs-archive-working-${AWS::AccountId}-${AWS::Region}"
+          "Fn::Sub": "njpbs-archive-working${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
         },
         "CorsConfiguration": {
           "CorsRules": [
@@ -260,7 +282,9 @@
                 "PUT"
               ],
               "AllowedOrigins": [
-                "https://admin.njpbs.org"
+                {
+                  "Ref": "AllowedOrigin"
+                }
               ],
               "ExposedHeaders": [
                 "accept-ranges",
@@ -324,7 +348,9 @@
           "DestinationBucketName": {
             "Fn::Sub": "njpbs-s3-access-logs-${AWS::AccountId}-${AWS::Region}"
           },
-          "LogFilePrefix": "njpbs-archive-working/",
+          "LogFilePrefix": {
+            "Fn::Sub": "njpbs-archive-working${NameSuffix}/"
+          },
           "TargetObjectKeyFormat": {
             "PartitionedPrefix": {
               "PartitionDateSource": "EventTime"
@@ -397,7 +423,7 @@
       },
       "Properties": {
         "BucketName": {
-          "Fn::Sub": "njpbs-video-originals-${AWS::AccountId}-${AWS::Region}"
+          "Fn::Sub": "njpbs-video-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
         },
         "CorsConfiguration": {
           "CorsRules": [
@@ -414,7 +440,9 @@
                 "PUT"
               ],
               "AllowedOrigins": [
-                "https://admin.njpbs.org"
+                {
+                  "Ref": "AllowedOrigin"
+                }
               ],
               "ExposedHeaders": [
                 "accept-ranges",
@@ -529,7 +557,7 @@
               },
               "Destination": {
                 "Bucket": {
-                  "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-replica-${AWS::AccountId}-${MasterReplicaRegion}"
+                  "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-replica${NameSuffix}-${AWS::AccountId}-${MasterReplicaRegion}"
                 },
                 "StorageClass": "DEEP_ARCHIVE"
               }
@@ -540,7 +568,9 @@
           "DestinationBucketName": {
             "Fn::Sub": "njpbs-s3-access-logs-${AWS::AccountId}-${AWS::Region}"
           },
-          "LogFilePrefix": "njpbs-video-originals/",
+          "LogFilePrefix": {
+            "Fn::Sub": "njpbs-video-originals${NameSuffix}/"
+          },
           "TargetObjectKeyFormat": {
             "PartitionedPrefix": {
               "PartitionDateSource": "EventTime"
@@ -629,10 +659,10 @@
                 "ArnEquals": {
                   "aws:SourceArn": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-${AWS::AccountId}-${AWS::Region}"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-${AWS::AccountId}-${AWS::Region}"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
                     }
                   ]
                 }
@@ -655,10 +685,10 @@
                   ],
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-${AWS::AccountId}-${AWS::Region}"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-${AWS::AccountId}-${AWS::Region}"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}"
                     }
                   ]
                 },
@@ -672,10 +702,10 @@
                   ],
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-${AWS::AccountId}-${AWS::Region}/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}/*"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-${AWS::AccountId}-${AWS::Region}/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}/*"
                     }
                   ]
                 },
@@ -685,10 +715,10 @@
                   "Action": "s3:ReplicateObject",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-replica-${AWS::AccountId}-${MasterReplicaRegion}/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-replica${NameSuffix}-${AWS::AccountId}-${MasterReplicaRegion}/*"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-replica-${AWS::AccountId}-${MasterReplicaRegion}/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-replica${NameSuffix}-${AWS::AccountId}-${MasterReplicaRegion}/*"
                     }
                   ]
                 }
@@ -751,10 +781,10 @@
                   "Action": "s3:InitiateReplication",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals-${AWS::AccountId}-${AWS::Region}/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}/*"
                     },
                     {
-                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals-${AWS::AccountId}-${AWS::Region}/*"
+                      "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-archive-originals${NameSuffix}-${AWS::AccountId}-${AWS::Region}/*"
                     }
                   ]
                 },
@@ -766,7 +796,7 @@
                     "s3:GetObjectVersion"
                   ],
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions-${AWS::AccountId}-${AWS::Region}/replication/manifests/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions${NameSuffix}-${AWS::AccountId}-${AWS::Region}/replication/manifests/*"
                   }
                 },
                 {
@@ -774,7 +804,7 @@
                   "Effect": "Allow",
                   "Action": "s3:PutObject",
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions-${AWS::AccountId}-${AWS::Region}/replication/reports/*"
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::njpbs-video-renditions${NameSuffix}-${AWS::AccountId}-${AWS::Region}/replication/reports/*"
                   }
                 }
               ]

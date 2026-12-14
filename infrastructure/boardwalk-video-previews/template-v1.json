@@ -37,14 +37,6 @@
       "Type": "String",
       "Description": "Existing Boardwalk video-originals bucket. This stack reads it but does not manage it."
     },
-    "ExistingBoardwalkVideoReadRoleName": {
-      "Type": "String",
-      "Default": "njpbs-boardwalk-video-read",
-      "AllowedValues": [
-        "njpbs-boardwalk-video-read"
-      ],
-      "Description": "Existing Boardwalk role that will receive a separate output-read policy."
-    },
     "RenditionBucketName": {
       "Type": "String",
       "AllowedPattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
@@ -99,6 +91,24 @@
       "Type": "String",
       "AllowedPattern": "^[0-9]{12}$",
       "Description": "Explicit account authorized for this deployment."
+    },
+    "NameSuffix": {
+      "Type": "String",
+      "Default": "",
+      "AllowedValues": [
+        "",
+        "-dev"
+      ],
+      "Description": "Empty for production. -dev names every resource of the development copy."
+    },
+    "AllowedOrigin": {
+      "Type": "String",
+      "Default": "https://admin.njpbs.org",
+      "AllowedValues": [
+        "https://admin.njpbs.org",
+        "https://dev-admin.njpbs.org"
+      ],
+      "Description": "The one Boardwalk admin origin allowed by browser CORS."
     }
   },
   "Rules": {
@@ -256,7 +266,9 @@
                 "HEAD"
               ],
               "AllowedOrigins": [
-                "https://admin.njpbs.org"
+                {
+                  "Ref": "AllowedOrigin"
+                }
               ],
               "ExposedHeaders": [
                 "Accept-Ranges",
@@ -421,7 +433,9 @@
         }
       },
       "Properties": {
-        "Name": "njpbs-boardwalk-video-preview",
+        "Name": {
+          "Fn::Sub": "njpbs-boardwalk-video-preview${NameSuffix}"
+        },
         "Description": "Private Boardwalk browser-preview video jobs.",
         "PricingPlan": "ON_DEMAND",
         "Status": "ACTIVE",
@@ -447,7 +461,9 @@
         }
       },
       "Properties": {
-        "RoleName": "njpbs-mediaconvert-video-preview",
+        "RoleName": {
+          "Fn::Sub": "njpbs-mediaconvert-video-preview${NameSuffix}"
+        },
         "Description": "MediaConvert access to private Boardwalk staging inputs and preview outputs.",
         "MaxSessionDuration": 3600,
         "AssumeRolePolicyDocument": {
@@ -532,7 +548,9 @@
         }
       },
       "Properties": {
-        "RoleName": "njpbs-boardwalk-video-preview-control",
+        "RoleName": {
+          "Fn::Sub": "njpbs-boardwalk-video-preview-control${NameSuffix}"
+        },
         "Description": "Boardwalk control access for private video preview staging and MediaConvert jobs.",
         "MaxSessionDuration": 3600,
         "AssumeRolePolicyDocument": {
@@ -617,7 +635,7 @@
         "PolicyName": "njpbs-boardwalk-video-rendition-read",
         "Roles": [
           {
-            "Ref": "ExistingBoardwalkVideoReadRoleName"
+            "Fn::Sub": "njpbs-boardwalk-video-read${NameSuffix}"
           }
         ],
         "PolicyDocument": {
@@ -1488,7 +1506,9 @@
     "TranscriptDataRole": {
       "Type": "AWS::IAM::Role",
       "Properties": {
-        "RoleName": "njpbs-boardwalk-transcript-data",
+        "RoleName": {
+          "Fn::Sub": "njpbs-boardwalk-transcript-data${NameSuffix}"
+        },
         "AssumeRolePolicyDocument": {
           "Version": "2012-10-17",
           "Statement": [
@@ -1575,7 +1595,9 @@
     "TranscriptControlRole": {
       "Type": "AWS::IAM::Role",
       "Properties": {
-        "RoleName": "njpbs-boardwalk-transcript-control",
+        "RoleName": {
+          "Fn::Sub": "njpbs-boardwalk-transcript-control${NameSuffix}"
+        },
         "AssumeRolePolicyDocument": {
           "Version": "2012-10-17",
           "Statement": [
@@ -1612,7 +1634,7 @@
                     "transcribe:GetTranscriptionJob"
                   ],
                   "Resource": {
-                    "Fn::Sub": "arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/njpbs-boardwalk-transcript-*"
+                    "Fn::Sub": "arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/njpbs-boardwalk-transcript${NameSuffix}-*"
                   }
                 },
                 {
