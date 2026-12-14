@@ -20,7 +20,7 @@ routes are present; coming-soon = those routes are absent).
 Exit code is the number of pages with violations or scan errors (0 = clean), so
 it can gate CI. Scan errors are recorded separately from accessibility findings
 so a future baseline cannot accept an infrastructure failure as a known issue.
-Each page is scanned once it is ready: fonts loaded, no request in flight, an
+Each page is scanned once it is ready: fonts loaded, no site request in flight, an
 idle period passed, and two frames with no DOM change. Scripts that mount after
 load (a fetch, a dynamic import, an idle callback) finish before axe runs, and a
 page needs no fixed wait.
@@ -195,21 +195,29 @@ AXE_RUN = (
 )
 
 
+def origin_of(url: str) -> tuple[str, str]:
+    """The scheme and host of a URL."""
+    parts = urlsplit(url)
+    return parts.scheme, parts.netloc
+
+
 class Requests:
     """Requests a page has started, the ones still in flight, and the failures."""
 
-    def __init__(self, page, wait_for_network: bool):
+    def __init__(self, page, origin: str):
         self.started = 0
         self.in_flight: set[object] = set()
         self.failed: list[str] = []
-        # Meaning-search model downloads can outlive the scan, so /search/ is
-        # ready without network quiet, as its navigation is.
-        self.wait_for_network = wait_for_network
+        # Only the site's own requests delay readiness. Outside downloads, such
+        # as the meaning-search model, can outlive the scan.
+        self.origin = origin
         page.on("request", self._start)
         page.on("requestfinished", self._finish)
         page.on("requestfailed", self._fail)
 
     def _start(self, request) -> None:
+        if origin_of(request.url) != self.origin:
+            return
         self.started += 1
         self.in_flight.add(request)
 
@@ -225,7 +233,7 @@ class Requests:
 def open_page(page, url: str) -> tuple[Requests, Exception | None]:
     """Navigate one page; return its requests and any navigation error."""
     is_search = urlsplit(url).path == "/search/"
-    requests = Requests(page, wait_for_network=not is_search)
+    requests = Requests(page, origin_of(url))
     try:
         deadline = monotonic() + 20
         # Meaning-search downloads can outlive navigation. The keyword form is
@@ -245,14 +253,12 @@ def open_page(page, url: str) -> tuple[Requests, Exception | None]:
 
 
 def wait_until_ready(page, requests: Requests) -> None:
-    """Wait for the page ready signal with no request started or in flight."""
+    """Wait for the page ready signal with no site request started or in flight."""
     deadline = monotonic() + READY_GUARD_S
     while True:
         started = requests.started
         remaining_ms = max(1, (deadline - monotonic()) * 1000)
         page.evaluate(PAGE_READY, remaining_ms)
-        if not requests.wait_for_network:
-            return
         if not requests.in_flight and requests.started == started:
             return
         if monotonic() >= deadline:
