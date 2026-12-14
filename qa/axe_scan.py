@@ -138,6 +138,10 @@ def gate_exit_code(results: dict[str, dict[str, object]]) -> int:
     ))
 
 
+# Pages open at once. Navigating the next pages takes about as long as one
+# page's settle, so the settle waits overlap instead of adding up.
+OPEN_PAGES = 4
+
 # Hosts whose embeds stream without end, so a page that frames them never reaches
 # network idle. axe runs only in the top document here, so the framed content was
 # never scanned; blocking these hosts removes no finding. Every other outside
@@ -161,8 +165,8 @@ AXE_RUN = (
 )
 
 
-def scan_page(page, url: str, axe_src: str, settle: int) -> dict[str, object]:
-    """Navigate and scan one page; failures remain distinct from violations."""
+def open_page(page, url: str) -> tuple[list[str], Exception | None, float]:
+    """Navigate one page; return its failed requests, any error, and load time."""
     failed_requests: list[str] = []
     page.on("requestfailed",
             lambda req: not is_blocked_embed(req.url)
@@ -177,12 +181,30 @@ def scan_page(page, url: str, axe_src: str, settle: int) -> dict[str, object]:
             page.get_by_role("search", name="NJ PBS site search", exact=True).wait_for(
                 state="visible", timeout=max(1, (deadline - monotonic()) * 1000),
             )
-        page.wait_for_timeout(settle)  # let the hero mount (tabindex fix applies here)
+    except Exception as e:  # noqa: BLE001
+        return failed_requests, e, monotonic()
+    return failed_requests, None, monotonic()
+
+
+def finish_scan(page, opened, axe_src: str, settle: int) -> dict[str, object]:
+    """Scan an opened page once settle ms have passed since it loaded."""
+    failed_requests, error, loaded_at = opened
+    if error is not None:
+        return failed_scan_result(error, failed_requests)
+    try:
+        # Let the hero mount (tabindex fix applies here). Other pages may have
+        # loaded meanwhile, so wait only for the rest of this page's settle.
+        page.wait_for_timeout(max(0, settle - (monotonic() - loaded_at) * 1000))
         page.evaluate(axe_src)
         violations = page.evaluate(AXE_RUN)
         return successful_scan_result(violations, failed_requests)
     except Exception as e:  # noqa: BLE001
         return failed_scan_result(e, failed_requests)
+
+
+def scan_page(page, url: str, axe_src: str, settle: int) -> dict[str, object]:
+    """Navigate and scan one page; failures remain distinct from violations."""
+    return finish_scan(page, open_page(page, url), axe_src, settle)
 
 
 def main():
@@ -230,10 +252,15 @@ def main():
             route.abort("blockedbyclient")
 
         ctx.route(is_blocked_embed, block_embed)
-        for path in paths:
-            page = ctx.new_page()
-            result = scan_page(page, args.base + path, axe_src, args.settle)
-            results[path] = result
+        # Open a few pages before scanning the first, so each page's settle runs
+        # while the next pages navigate instead of in a serial wait.
+        for start in range(0, len(paths), OPEN_PAGES):
+            batch = [(path, ctx.new_page()) for path in paths[start:start + OPEN_PAGES]]
+            opened = [open_page(page, args.base + path) for path, page in batch]
+            for (path, page), o in zip(batch, opened):
+                results[path] = finish_scan(page, o, axe_src, args.settle)
+                page.close()
+        for path, result in results.items():
             violations = result["violations"]
             scan_error = result["scan_error"]
             if scan_error is not None:
@@ -246,7 +273,6 @@ def main():
                     print(f"      - {v['impact']}: {v['id']} (x{v['n']}) {v['sample']}")
             else:
                 print(f"  [CLEAN]  {path}")
-            page.close()
         browser.close()
 
     if blocked_hosts:
