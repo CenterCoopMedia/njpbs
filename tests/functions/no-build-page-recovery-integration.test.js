@@ -473,6 +473,21 @@ it.each(["matching", "destination", "root status", "catalog digest"])("binds lin
       queue: {}, queueRef: firestore.doc(`cmsPublishQueue/${home.postOperationId}`) } }));
   expect(proof.proof).toEqual(fault === "matching" ? { digest: expect.stringMatching(/^[a-f0-9]{64}$/), withdrawalRevision: 0 } : null);
 });
+// A cold public read (#1097) is bounded only by the wake deadline. Proving that once took a real
+// 10.5-second wait. Instead, run the call on a clock that moves with real time and jump it
+// 10.5 seconds while the read is held, so every guard armed by the code under test, including
+// AbortSignal.timeout, fires as it would after that wait (#1081).
+async function withColdReads(work) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], shouldAdvanceTime: true });
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+    return controller.signal;
+  });
+  try {
+    return await work(() => vi.advanceTimersByTimeAsync(10_500));
+  } finally { timeout.mockRestore(); vi.useRealTimers(); }
+}
 it("waits past 10 seconds for a cold Home read when it repairs the Home catalog (#1097)", async () => {
   const home = await seedHomeRefresh();
   const read = fetchPublic(worker({ fetchAsset: home.fetchAsset }));
@@ -481,13 +496,16 @@ it("waits past 10 seconds for a cold Home read when it repairs the Home catalog 
   await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 4 });
   let first = true;
   // A purged Home renders cold; its first read used to exceed the 10-second read limit.
-  const cold = async (url, options) => {
-    if (first) { first = false; await new Promise(resolve => setTimeout(resolve, 10_500)); }
-    return read(url, options);
-  };
-  await recovery.recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPublic: cold });
+  await withColdReads(async elapse => {
+    const cold = async (url, options) => {
+      if (first) { first = false; await elapse(); options?.signal?.throwIfAborted(); }
+      return read(url, options);
+    };
+    await recovery.recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPublic: cold });
+  });
+  expect(first).toBe(false);
   expect((await firestore.doc(`cmsHomeSourceCatalogs/${home.homeState.operationId}`).get()).data().page.contextRevision).toBe(4);
-}, 30_000);
+});
 it("keeps the transferred Home catalog seal stable across request clocks and admits its proved selection receipt", async () => {
   const home = await seedHomeRefresh();
   const read = now => worker({ fetchAsset: home.fetchAsset, now: () => new Date(now) }).fetch(new Request(`${target.origin}/_home-sources.json`));
@@ -990,14 +1008,16 @@ it("waits past 10 seconds for a cold Schedule Page read in the page-consumers pr
   const read = settingsPublicFetch(home);
   let first = true;
   // After a release the schedule Pages render cold; their first read used to exceed the 10-second limit.
-  const cold = async (url, options) => {
-    if (first && new URL(url).pathname === "/schedule/") { first = false; await new Promise(resolve => setTimeout(resolve, 10_500)); }
-    return read(url, options);
-  };
-  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
-    log: { warn: vi.fn(), error: vi.fn() }, currentCodeRequest: scheduleFixture.request, fetchPublic: cold })).toEqual({ confirmed: true });
+  await withColdReads(async elapse => {
+    const cold = async (url, options) => {
+      if (first && new URL(url).pathname === "/schedule/") { first = false; await elapse(); options?.signal?.throwIfAborted(); }
+      return read(url, options);
+    };
+    expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+      log: { warn: vi.fn(), error: vi.fn() }, currentCodeRequest: scheduleFixture.request, fetchPublic: cold })).toEqual({ confirmed: true });
+  });
   expect(first).toBe(false);
-}, 45_000);
+});
 
 async function confirmWhenWakeEndsRead(settingsOperationId, read, log, endsWithWake = path => path === "/schedule/") {
   const started = Promise.withResolvers();
