@@ -1,6 +1,6 @@
 name: Admin CI
 
-# Required CI selects this reusable Admin consumer. Unit tests use two
+# Required CI selects this reusable Admin consumer. Unit tests use three
 # deterministic Vitest shards and visual tests use four Playwright shards.
 # Each visual shard keeps one worker and the committed baselines. Browser
 # downloads use the same pinned headless shell as the golden recipe.
@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
