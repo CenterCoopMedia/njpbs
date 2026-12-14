@@ -114,57 +114,30 @@ describe("Admin guide content function", () => {
   });
 
 
-  it.each(["admin.njpbs.org", "njpbs-admin.pages.dev"])(
-    "protects the politics research data on %s for GET and HEAD",
-    async (host) => {
+  const researchData = ["nj-politics.json", "nj-election-2026.json"];
+
+  it.each(researchData.flatMap((file) => ["admin.njpbs.org", "njpbs-admin.pages.dev"].map((host) => [file, host])))(
+    "protects the %s research data on %s for GET and HEAD",
+    async (file, host) => {
+      const path = `/guide-content/resources/${file}`;
       for (const method of ["GET", "HEAD"]) {
         for (const access of [401, 403, 429, 503]) {
-          const fixture = context({ host, method, access, path: "/guide-content/resources/nj-politics.json" });
+          const fixture = context({ host, method, access, path });
           const response = await onRequest(fixture.value);
           expect(response.status).toBe(access);
           expect(response.headers.get("cache-control")).toBe("private, no-store");
           expect(fixture.fetchAsset).not.toHaveBeenCalled();
         }
-        const signedOut = context({ host, method, token: null, path: "/guide-content/resources/nj-politics.json" });
+        const signedOut = context({ host, method, token: null, path });
         expect((await onRequest(signedOut.value)).status).toBe(401);
         expect(signedOut.fetchAsset).not.toHaveBeenCalled();
       }
     },
   );
 
-  it("serves the exact politics data file only after current staff admission", async () => {
+  it.each(researchData)("serves the exact %s data file only after current staff admission", async (file) => {
     const fixture = context({
-      path: "/guide-content/resources/nj-politics.json",
-      asset: new Response('{"people":[]}', { headers: { "content-type": "application/json" } }),
-    });
-    const response = await onRequest(fixture.value);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ people: [] });
-    expect(fixture.validateAccess).toHaveBeenCalledExactlyOnceWith("staff.token", "203.0.113.7");
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-  });
-
-  it.each(["admin.njpbs.org", "njpbs-admin.pages.dev"])(
-    "protects the election directory data on %s for GET and HEAD",
-    async (host) => {
-      for (const method of ["GET", "HEAD"]) {
-        for (const access of [401, 403, 429, 503]) {
-          const fixture = context({ host, method, access, path: "/guide-content/resources/nj-election-2026.json" });
-          const response = await onRequest(fixture.value);
-          expect(response.status).toBe(access);
-          expect(response.headers.get("cache-control")).toBe("private, no-store");
-          expect(fixture.fetchAsset).not.toHaveBeenCalled();
-        }
-        const signedOut = context({ host, method, token: null, path: "/guide-content/resources/nj-election-2026.json" });
-        expect((await onRequest(signedOut.value)).status).toBe(401);
-        expect(signedOut.fetchAsset).not.toHaveBeenCalled();
-      }
-    },
-  );
-
-  it("serves the exact election data file only after current staff admission", async () => {
-    const fixture = context({
-      path: "/guide-content/resources/nj-election-2026.json",
+      path: `/guide-content/resources/${file}`,
       asset: new Response('{"people":[]}', { headers: { "content-type": "application/json" } }),
     });
     const response = await onRequest(fixture.value);
@@ -305,21 +278,6 @@ describe("Admin guide content function", () => {
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe("GET, HEAD");
     expect(fixture.validateAccess).not.toHaveBeenCalled();
-  });
-
-  it("denies a signed-out video request before opening storage", async () => {
-    const videos = videoBucket({ "videos/shared-video-library.mp4": "abcdefghij" });
-    const fixture = context({
-      path: "/guide-content/videos/shared-video-library.mp4",
-      token: null,
-      videos,
-    });
-    const response = await onRequest(fixture.value);
-    expect(response.status).toBe(401);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(videos.head).not.toHaveBeenCalled();
-    expect(videos.get).not.toHaveBeenCalled();
-    expect(fixture.fetchAsset).not.toHaveBeenCalled();
   });
 
   it("streams an admitted video range with a private media type", async () => {

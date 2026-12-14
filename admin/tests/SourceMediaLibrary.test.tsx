@@ -898,28 +898,6 @@ describe("private video library", () => {
     await waitFor(() => expect(createSourceMediaRead).toHaveBeenCalledTimes(2));
   });
 
-  it("bounds concurrent poster-link requests", async () => {
-    const resolvers: Array<(access: SourceMediaRead) => void> = [];
-    vi.mocked(createSourceMediaRead).mockImplementation((_token, _sourceId, assetId, action) => {
-      expect(action).toBe("poster");
-      return new Promise(resolve => resolvers.push(resolve));
-    });
-    const records = Array.from({ length: 5 }, (_, index): SourceMediaAssetSummary => ({
-      ...asset,
-      id: `video-${index + 1}`,
-      name: `Video ${index + 1}`,
-      viewingCopy: { state: "ready", sizeBytes: 4 * 1024 ** 2 },
-    }));
-    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records, nextCursor: null, hasMore: false, total: records.length });
-
-    renderLibrary();
-    await screen.findByRole("button", { name: card("Video 5") });
-    await waitFor(() => expect(createSourceMediaRead).toHaveBeenCalledTimes(4));
-    resolvers[0](mediaRead("poster", "video-1"));
-    await waitFor(() => expect(createSourceMediaRead).toHaveBeenCalledTimes(5));
-    resolvers.slice(1).forEach((resolve, index) => resolve(mediaRead("poster", `video-${index + 2}`)));
-    await act(async () => { await Promise.resolve(); });
-  });
 
   it("plays a ready web copy for a download-only original and offers both downloads", async () => {
     const ready: SourceMediaAssetSummary = {

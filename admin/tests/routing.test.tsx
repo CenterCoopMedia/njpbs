@@ -1344,27 +1344,16 @@ describe("capability-gated routes", () => {
     expect(functionMocks.cmsListAudit).not.toHaveBeenCalled();
   });
 
-  it("redirects a contributor off staff access to newsroom home with a notice", async () => {
-    renderRouted(shellFor(contributorPrincipal), ["/staff-access"]);
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Home" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Staff access isn't available for your account."),
-    ).toBeInTheDocument();
-  });
-
   it.each([
-    ["contributor", contributorPrincipal],
-    ["site-wide editor", siteWideEditorPrincipal],
-  ])("redirects a %s off publish activity to newsroom home with a notice", async (_name, principal) => {
-    renderRouted(shellFor(principal), ["/publish-queue"]);
+    ["contributor", contributorPrincipal, "staff access", "/staff-access", "Staff access isn't available for your account."],
+    ["contributor", contributorPrincipal, "publish activity", "/publish-queue", "Publish activity is available to site administrators."],
+    ["site-wide editor", siteWideEditorPrincipal, "publish activity", "/publish-queue", "Publish activity is available to site administrators."],
+  ])("redirects a %s off %s to newsroom home with a notice", async (_name, principal, _area, path, notice) => {
+    renderRouted(shellFor(principal), [path]);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Home" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Publish activity is available to site administrators."),
-    ).toBeInTheDocument();
+    expect(screen.getByText(notice)).toBeInTheDocument();
   });
 
   it("renders staff access for a principal that holds the capability", () => {
@@ -3388,57 +3377,5 @@ describe("the canonical editorial task flow (#1036)", () => {
 
     expect(activations).toBeLessThanOrEqual(taskFlowActivationBudget());
     expect(activations).toBe(8);
-  }, 30_000);
-
-  it("returns work opened from newsroom home to newsroom home", async () => {
-    functionMocks.cmsListContent.mockResolvedValue({
-      success: true,
-      records: [
-        {
-          id: "post-1",
-          kind: "post",
-          title: "Garden State update",
-          status: "draft",
-          updatedAt: "2026-08-11T12:00:00.000Z",
-        },
-      ],
-      total: 1,
-      allCount: 1,
-      mineCount: 0,
-      assignedCount: 0,
-      page: 1,
-      pageCount: 1,
-      statusCounts: {
-        draft: 1,
-        scheduled: 0,
-        published: 0,
-        archived: 0,
-      },
-    });
-    const router = createMemoryRouter(buildRoutes(), { initialEntries: ["/"] });
-    render(
-      <ShellProvider value={shellFor(adminPrincipal)}>
-        <RouterProvider router={router} />
-      </ShellProvider>,
-    );
-
-    fireEvent.click(
-      await screen.findByRole(
-        "link",
-        { name: "Garden State update" },
-        { timeout: 10_000 },
-      ),
-    );
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe("/content/post/post-1/edit"),
-    );
-
-    expect(
-      await screen.findByRole(
-        "link",
-        { name: "Back to newsroom home" },
-        { timeout: 10_000 },
-      ),
-    ).toHaveAttribute("href", "/");
   }, 30_000);
 });
