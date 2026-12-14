@@ -102,6 +102,8 @@ describe("blocksUnderwriting", () => {
       '<iframe name="player"></iframe><a target="player" href="https://www.youtube.com/embed/abcdefghijk">Play</a>',
     ),
     custom('<a href="https://www.youtube.com/embed/abcdefghijk" target="_self">Play</a>'),
+    custom('<a href="https://www.youtube.com/embed/abcdefghijk">Play</a>'),
+    custom('<base target="_blank"><a href="https://www.youtube.com/embed/abcdefghijk">Play</a>'),
     custom(
       '<base href="https://www.youtube.com/embed/abcdefghijk"><iframe name="p"></iframe><a target="p" href="#x">Play</a>',
     ),
@@ -132,14 +134,12 @@ describe("blocksUnderwriting", () => {
     '<iframe src="https://datawrapper.dwcdn.net/abc/1/"></iframe>',
     '<a href="https://www.youtube.com/watch?v=abcdefghijk">Watch</a>',
     custom("<p>Chart</p>"),
-    // Browsers use the first base with a target, the renderer's new-tab base.
-    custom('<base target="player"><a href="https://www.youtube.com/embed/abcdefghijk">Play</a>'),
     custom('<a href="https://example.org/" target="_BLANK">Source</a>'),
     custom(
       '<h2>Results</h2><iframe src="https://flo.uri.sh/visualisation/123/embed"></iframe><img src="/a.png" alt="Map">',
     ),
     custom(
-      '<p>Paste &lt;script&gt; or onload= code, or a javascript: link.</p><a href="https://www.youtube.com/watch?v=abcdefghijk">Watch</a>',
+      '<p>Paste &lt;script&gt; or onload= code, or a javascript: link.</p><a href="https://www.youtube.com/watch?v=abcdefghijk" target="_blank">Watch</a>',
     ),
   ])("keeps underwriting beside maps, embeds, code-free Custom HTML and text about markup: %s", (html) => {
     expect(blocksUnderwriting(`<p>Story</p>${html}`, nonce)).toBe(false);

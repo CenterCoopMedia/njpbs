@@ -36,13 +36,12 @@ export function blocksUnderwriting(html: string, nonce: string): boolean {
 }
 
 function blocksIn(root: DefaultTreeAdapterTypes.ParentNode, frame: boolean): boolean {
-  const target = frame ? baseTarget(root) : undefined;
   const pending: DefaultTreeAdapterTypes.ParentNode[] = [root];
   for (let node = pending.pop(); node; node = pending.pop()) {
     for (const child of node.childNodes) {
       if (!("tagName" in child)) continue;
       if (blocksAsElement(child)) return true;
-      if (frame && (runsCode(child) || isUnreviewedFrame(child) || navigatesInPlace(child, target))) return true;
+      if (frame && (runsCode(child) || isUnreviewedFrame(child) || navigatesInPlace(child))) return true;
       const srcdoc = child.tagName === "iframe" ? attributeOf(child, "srcdoc") : undefined;
       if (srcdoc !== undefined && blocksIn(parse(srcdoc), true)) return true;
       pending.push(child.tagName === "template" ? (child as DefaultTreeAdapterTypes.Template).content : child);
@@ -63,27 +62,18 @@ function isJavascriptUrl(value: string): boolean {
   return JAVASCRIPT_URL.test(value.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020]+/, ""));
 }
 
-// The target of the document's first base element that has one, as browsers
-// choose it. The renderer's own base sends links to a new tab.
-function baseTarget(node: DefaultTreeAdapterTypes.ParentNode): string | undefined {
-  for (const child of node.childNodes) {
-    if (!("tagName" in child)) continue;
-    const target = child.tagName === "base" ? attributeOf(child, "target") : baseTarget(child);
-    if (target !== undefined) return target;
-  }
-  return undefined;
-}
-
-// A link, form or submit button that loads into a frame on this page rather
-// than a new tab. Only the exact keyword opens a new tab; " _blank " names a
-// frame. A "#" link counts too, since a staff base URL can resolve it to a player.
-function navigatesInPlace(element: DefaultTreeAdapterTypes.Element, base: string | undefined): boolean {
+// A link, form or submit button that can load into a frame on this page
+// rather than a new tab. Only its own exact target opens a new tab: " _blank "
+// names a frame, a base element's target is not read (a scan cannot tell which
+// base the browser uses), and a "#" link counts, since a staff base URL can
+// resolve it to a player.
+function navigatesInPlace(element: DefaultTreeAdapterTypes.Element): boolean {
   const newTab = (target: string | undefined) => target?.toLowerCase() === "_blank";
   const submitTarget = attributeOf(element, "formtarget");
   if (submitTarget !== undefined && !newTab(submitTarget)) return true;
   const href = ["a", "area"].includes(element.tagName) ? attributeOf(element, "href") : undefined;
   const navigates = element.tagName === "form" || href !== undefined;
-  return navigates && !newTab(attributeOf(element, "target") ?? base);
+  return navigates && !newTab(attributeOf(element, "target"));
 }
 
 // Chart and map hosts whose frames play no video.
