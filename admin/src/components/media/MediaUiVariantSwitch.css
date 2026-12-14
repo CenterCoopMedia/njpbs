@@ -59,7 +59,7 @@
   gap: var(--cms-space-2) var(--cms-space-4);
   align-items: end;
 }
-.video-viewer-workspace[data-ui="proposed"] .video-production-sections > details[open] > :not(label) {
+.video-viewer-workspace[data-ui="proposed"] .video-production-sections > details[open] > :not(label, .button, button) {
   grid-column: 1 / -1;
 }
 
