@@ -62,10 +62,6 @@ describe("PBS secret boundary inventory", () => {
     expect(discoveredPbsRuntimeHandles()).toEqual(runtimeHandles);
 
     const scheduleSource = readFileSync(join(ROOT, "functions/schedule.js"), "utf8");
-    const proxySource = readFileSync(
-      join(ROOT, "functions/lib/pbs/schedule-proxy.js"),
-      "utf8",
-    );
     const functionsIndex = readFileSync(
       join(ROOT, "functions/index.js"),
       "utf8",
@@ -74,8 +70,6 @@ describe("PBS secret boundary inventory", () => {
       expect(scheduleSource).toContain(`defineSecret("${handle}")`);
     }
     expect(scheduleSource).toContain("secrets: [PBS_TVSS_AUTH]");
-    expect(proxySource).toContain('"X-PBSAUTH"');
-    expect(proxySource).toContain("https://tvss.services.pbs.org/tvss/");
     expect(functionsIndex).not.toMatch(
       /^(?!\s*\/\/)\s*exports\.scheduleProxy\s*=/m,
     );

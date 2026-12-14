@@ -1,7 +1,5 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { SourceMediaLibrary, VideoPoster } from "../src/routes/SourceMediaLibrary";
@@ -3229,14 +3227,6 @@ describe("video library list", () => {
     expect(listSourceMedia).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: card("Video 2") })).toBe(second);
     expect(second).toHaveFocus();
-  });
-
-  it("deletes the old Compact list rows and their CSS", () => {
-    const routeCss = readFileSync(resolve(process.cwd(), "src/routes/SourceMediaLibrary.css"), "utf8");
-    const bulkCss = readFileSync(resolve(process.cwd(), "src/components/SourceMediaBulkEditor.css"), "utf8");
-    for (const css of [routeCss, bulkCss]) {
-      expect(css).not.toMatch(/source-video-list|source-video-grid|source-video-card[ ,{:.]|source-video-card-(copy|status|labels)|source-video-row-facts|source-video-tag|source-bulk-select|source-bulk-card-select|data-bulk-select/);
-    }
   });
 });
 

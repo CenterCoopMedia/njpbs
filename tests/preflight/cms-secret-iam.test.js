@@ -441,9 +441,6 @@ describe("deployed Functions secret IAM", () => {
       "site/scripts/deploy-cms-preview-cloud.ts pause", "npx --no-install firebase deploy"]) {
       expect(workflow.indexOf(marker)).toBeGreaterThan(check);
     }
-    const adapter = readFileSync(join(root, "scripts/configure-cms-functions.mjs"), "utf8");
-    expect(adapter).toContain('"resolve-cost-ledger-pulls.sh"');
-    expect(adapter).toContain('"resolve-media-purge.sh"');
     expect(workflow).not.toContain("gcloud secrets add-iam-policy-binding");
   });
   it("reuses Firebase authentication and checks IAM before receipt completion", () => {

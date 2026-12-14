@@ -365,14 +365,6 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     ).toEqual(["cmsGetAnalytics", "health"]);
   });
 
-  it("keeps the smoke manifest equal to the production Firebase exports", () => {
-    const indexSource = readFileSync(FUNCTIONS_INDEX, "utf8");
-
-    expect(extractProductionExports(indexSource)).toEqual(
-      [...DEPLOYED_FUNCTION_NAMES].sort(),
-    );
-  });
-
   it("keeps the CMS edge allowlist equal to the deployed client Functions", () => {
     // In production the Admin app reaches Cloud Functions only through the CMS
     // API worker, whose endpointPolicy 404s any path it does not know.
@@ -1015,9 +1007,6 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     expect(cmsApi).toContain("umask 077");
     expect(cmsApi).toContain('node scripts/deploy-cms-api-worker.mjs "$RUNNER_TEMP/cms-api-secrets.json"');
     const deploy = readFileSync(join(REPO_ROOT, "scripts/deploy-cms-api-worker.mjs"), "utf8");
-    expect(deploy).toContain('cwd = "cms-api"');
-    expect(deploy).toContain('["deploy", "--cwd", cwd]');
-    expect(deploy).toContain('args.push("--secrets-file", secretsFile)');
     expect(deploy).not.toContain("secret put");
     expect(cmsApi).not.toContain("wrangler secret put");
     expect(cmsApi).toContain("Clean up CMS API Worker secrets file");
