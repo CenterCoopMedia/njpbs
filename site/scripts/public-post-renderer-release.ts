@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import pageReaderContract from "../../functions/lib/page-reader-contract.js";
 import { dataHubPageEnabled } from "../src/lib/build-target.ts";
+import { RENDERED_POST_ROUTES } from "../../packages/content-core/src/post-slugs.ts";
 
 // Raise this only after the deployed CMS accepts the new version (#500).
 const PUBLIC_PAGE_READER_SEAL_VERSION = 3;
@@ -17,7 +18,7 @@ export function publicPostRendererRelease(
     electionResultsVersion: 2,
     spanishPostVersion: 1,
     // This renderer serves labeled Posts under /njspotlight/ (post-slugs.ts).
-    spotlightRouteVersion: 1,
+    spotlightRouteVersion: RENDERED_POST_ROUTES.spotlightRouteVersion,
     pageReaderVersion: PUBLIC_PAGE_READER_SEAL_VERSION,
     ...(dataHubPageEnabled(env) ? { dataHubReportingVersion: 1, dataHubCompositionVersion: 1 } : {}),
     ...(environment === "development" ? { environment } : {}),

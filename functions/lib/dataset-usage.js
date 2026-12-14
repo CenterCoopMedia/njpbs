@@ -1,5 +1,5 @@
 "use strict";
-const { postPathForMetadata } = require("./post-slug-contract");
+const { postPathFor } = require("./post-slug-contract");
 const { createHash } = require("node:crypto");
 const { validDatasetId, DatasetError } = require("./datasets");
 const { digest, figureBlocks, validateFrozenDatasetFigures } = require("./dataset-dependencies");
@@ -55,6 +55,11 @@ async function prepareDatasetUsageWrites({
       .limit(201),
   );
   if (prior.size > 200) throw new DatasetError("This content has too many dataset uses.", 409);
+  // One capability read: a Post's public address follows the active renderer.
+  const postCapability =
+    collection === "cmsPosts" && figureBlocks(snapshot).length
+      ? await require("./no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction })
+      : null;
   const rows = new Map();
   if (visible && snapshot)
     for (const block of figureBlocks(snapshot)) {
@@ -84,7 +89,7 @@ async function prepareDatasetUsageWrites({
           typeof snapshot.metadata?.title === "string" ? snapshot.metadata.title.slice(0, 300) : "Published content",
         publicPath:
           collection === "cmsPosts"
-            ? postPathForMetadata(snapshot.metadata)
+            ? postPathFor(snapshot.metadata, postCapability)
             : require("./public-page-contract").publicPagePath(documentId, snapshot.metadata),
         operationId,
         ownerSnapshotDigest,

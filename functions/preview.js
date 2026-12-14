@@ -679,7 +679,12 @@ async function enqueuePreview(fields, deps = {}) {
       throw new PreviewRequestError(error.message, 409);
     }
     sourceVersion = snapshot.version;
-    pagePath = previewTargetPath(collection, pageId, snapshot);
+    // One capability read: a Post preview address follows the active renderer.
+    const postCapability =
+      collection === "cmsPosts"
+        ? await require("./lib/no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction })
+        : null;
+    pagePath = previewTargetPath(collection, pageId, snapshot, postCapability);
     const queue = {
       status: "pending",
       transport,

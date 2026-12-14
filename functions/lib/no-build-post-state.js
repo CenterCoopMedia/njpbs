@@ -1,7 +1,8 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { isPostRouteSlug, isSpanishPostSlug, isSpotlightPostRoute, postRoutePath } = require("./post-slug-contract");
+// spotlightRouteFor (post-slug-contract.js) decides every Post section address.
+const { isPostRouteSlug, isSpanishPostSlug, spotlightRouteFor } = require("./post-slug-contract");
 const { publicationRuntime } = require("./publication-runtime-owner");
 const validId = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const validSha = (value) => typeof value === "string" && /^[a-f0-9]{40}$/.test(value);
@@ -129,15 +130,6 @@ function candidateNoBuildContract(value) {
   }
   if (value.schemaVersion !== 1 || !validId(value.postId)) refuse();
   return { ...value };
-}
-
-// A renderer that declares spotlightRouteVersion 1 serves a labeled Post at
-// /njspotlight/<slug>/ (packages/content-core/src/post-slugs.ts). Functions
-// route by the label only for such a renderer, so an older Worker keeps every
-// Post at /posts/ and never receives an address it cannot serve. Every decision
-// and route proof takes the Post address from here.
-function spotlightRouteFor(contract, metadata) {
-  return contract?.spotlightRouteVersion === 1 && isSpotlightPostRoute(metadata);
 }
 
 function candidateSupportsPost(contract, postId) {

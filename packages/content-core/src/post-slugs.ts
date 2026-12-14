@@ -82,14 +82,26 @@ export function postRoutePath(slug: string, spotlight: boolean): string {
   return spotlight ? `${SPOTLIGHT_POST_ROUTE_BASE}${slug}/` : `/posts/${slug}/`;
 }
 
-/** The canonical address of a Post from its published metadata. */
-export function postPathForMetadata(metadata: {
-  slug?: unknown;
-  spotlightNews?: unknown;
-  spotlightArchive?: unknown;
-}): string {
+/** The route capability this renderer declares in its release seal. */
+export const RENDERED_POST_ROUTES = { spotlightRouteVersion: 1 } as const;
+
+/** A labeled Post is in the Spotlight section only for a renderer whose
+ * contract declares spotlightRouteVersion 1; an older renderer keeps every
+ * Post at /posts/ and never receives an address it cannot serve. */
+export function spotlightRouteFor(
+  contract: { spotlightRouteVersion?: unknown } | null | undefined,
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown } | null | undefined,
+): boolean {
+  return contract?.spotlightRouteVersion === 1 && isSpotlightPostRoute(metadata);
+}
+
+/** The canonical address of a Post for the renderer that serves it. */
+export function postPathFor(
+  metadata: { slug?: unknown; spotlightNews?: unknown; spotlightArchive?: unknown },
+  contract: { spotlightRouteVersion?: unknown } | null | undefined,
+): string {
   // postRoutePath refuses anything that is not a Post route slug.
-  return postRoutePath(metadata.slug as string, isSpotlightPostRoute(metadata));
+  return postRoutePath(metadata.slug as string, spotlightRouteFor(contract, metadata));
 }
 
 /** The section of a stored Post address. A labeled Post is at /njspotlight/ for a

@@ -265,6 +265,10 @@ async function readPublishedChromeMedia(firestore, tx, records, options) {
   }
 }
 
+function readActivePostCapability(firestore, transaction) {
+  return require("./lib/no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction });
+}
+
 async function readPublishedChrome(firestore, tx, now, options = {}) {
   const records = new Map();
   let brandMediaRead = false;
@@ -303,6 +307,8 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
             "published.publishedAt",
             "published.metadata.type",
             "published.metadata.slug",
+            "published.metadata.spotlightNews",
+            "published.metadata.spotlightArchive",
             "published.metadata.previousSlugs",
             "published.metadata.contentLinkMode",
             "published.metadata.contentLinkUrl",
@@ -316,7 +322,12 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
   });
   for (const [path, value] of shared) if (!records.has(path)) records.set(path, value);
   if (!brandMediaRead) await readPublishedChromeMedia(firestore, tx, records, options);
-  return chrome.projectPublishedChromeRecords(records, now, options);
+  // Content links follow the active renderer: one capability read per chrome
+  // read, or the one the caller already holds.
+  const postCapability = Object.hasOwn(options, "postCapability")
+    ? options.postCapability
+    : await readActivePostCapability(firestore, tx);
+  return chrome.projectPublishedChromeRecords(records, now, { ...options, postCapability });
 }
 
 async function readPublishedPostSnapshot({
@@ -450,11 +461,21 @@ async function readPublishedPost({
     });
     if (selected.kind !== "snapshot") return selected;
     const { owner, published } = selected;
+    // Addresses follow the active renderer: one capability read per Post read.
+    let capabilityRead;
+    const postCapability = () => (capabilityRead ??= readActivePostCapability(firestore, tx));
     let alternatePath;
     if (!cardsOnly && includeChrome) {
       const alternateId = alternatePostId(owner.id, published.metadata);
       const alternate = (await tx.get(firestore.doc(`cmsPosts/${alternateId}`))).data();
-      alternatePath = visibleAlternatePath(owner.id, published.metadata, alternateId, alternate, now);
+      alternatePath = visibleAlternatePath(
+        owner.id,
+        published.metadata,
+        alternateId,
+        alternate,
+        now,
+        await postCapability(),
+      );
     }
     const authors = await readPublishedAuthors(firestore, tx, published.metadata);
     const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published });
@@ -476,7 +497,9 @@ async function readPublishedPost({
       }
     }
     const safeAssets = projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optional);
-    const chrome = includeChrome ? await readPublishedChrome(firestore, tx, now) : {};
+    const chrome = includeChrome
+      ? await readPublishedChrome(firestore, tx, now, { postCapability: await postCapability() })
+      : {};
     const recordIds = joinedRecordIds(published.blocks);
     if (recordIds.length > 100) throw readerFailure("reader_unsupported_dependency");
     const joinedRecords = [];

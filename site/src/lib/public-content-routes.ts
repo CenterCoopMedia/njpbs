@@ -3,10 +3,11 @@ export {
   isPostRouteSlug,
   isSpanishPostSlug,
   isSpotlightPostRoute,
-  postPathForMetadata,
+  postPathFor,
   postRoutePath as postPublicPath,
   postRoutePaths,
   postSlugForPath,
+  RENDERED_POST_ROUTES,
   storedPostSection,
 } from "../../../packages/content-core/src/post-slugs.ts";
 import { publicRouteBaseForRecordKind } from "../../../packages/content-core/src/public-record-kinds.ts";

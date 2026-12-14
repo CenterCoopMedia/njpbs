@@ -66,8 +66,17 @@ function postRoutePath(slug, spotlight) {
   return spotlight ? `${SPOTLIGHT_POST_ROUTE_BASE}${slug}/` : `/posts/${slug}/`;
 }
 
-function postPathForMetadata(metadata) {
-  return postRoutePath(metadata.slug, isSpotlightPostRoute(metadata));
+// A labeled Post is in the Spotlight section only for a renderer whose contract
+// declares spotlightRouteVersion 1 (post-slugs.ts).
+function spotlightRouteFor(contract, metadata) {
+  return contract?.spotlightRouteVersion === 1 && isSpotlightPostRoute(metadata);
+}
+
+// Every Functions address takes the active renderer contract, so no caller can
+// hand out a section address that the serving renderer cannot answer.
+function postPathFor(metadata, contract) {
+  if (arguments.length < 2) throw new Error("A Post address needs the active renderer contract");
+  return postRoutePath(metadata.slug, spotlightRouteFor(contract, metadata));
 }
 
 function postRoutePaths(slug) {
@@ -113,7 +122,8 @@ module.exports = {
   isPostRouteSlug,
   SPOTLIGHT_POST_ROUTE_BASE,
   isSpotlightPostRoute,
-  postPathForMetadata,
+  postPathFor,
+  spotlightRouteFor,
   postRoutePath,
   postRoutePaths,
   postSlugForPath,

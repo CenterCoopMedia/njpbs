@@ -29,6 +29,8 @@ async function assertContentLinkCapacityInTransaction({
   const fields = [
     "published.metadata.type",
     "published.metadata.slug",
+    "published.metadata.spotlightNews",
+    "published.metadata.spotlightArchive",
     "published.metadata.previousSlugs",
     "published.metadata.contentLinkMode",
     "published.metadata.contentLinkUrl",
@@ -45,7 +47,10 @@ async function assertContentLinkCapacityInTransaction({
       ),
     );
   }
-  const { contentLinkDirectoryEntry } = require("./published-chrome-projection");
+  const { contentLinkDirectoryEntry: entryFor } = require("./published-chrome-projection");
+  // One capability read: directory addresses follow the active renderer.
+  const capability = await require("./no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction });
+  const contentLinkDirectoryEntry = (path, document) => entryFor(path, document, capability);
   const current = rows.docs.find((row) => row.id === documentId);
   const nextEntry = contentLinkDirectoryEntry(`${collection}/${documentId}`, nextDocument);
   if (

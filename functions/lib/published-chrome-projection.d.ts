@@ -16,11 +16,15 @@ export function publishedChromePageIds(settings: readonly PublishedChromeSetting
 export function projectPublishedChromeRecords(
   records: ReadonlyMap<string, any>,
   now: Date,
-  options?: { strictBanner?: boolean },
+  options?: { strictBanner?: boolean; postCapability?: { spotlightRouteVersion?: unknown } | null },
 ): {
   contentLinks?: PublishedContentLink[];
   coverageLabels?: PublishedChromeSetting;
   settings: PublishedChromeSetting[];
   navigationPages: { pageId: string; path: string }[];
 };
-export function contentLinkDirectoryEntry(path: string, document: any): PublishedContentLink[];
+export function contentLinkDirectoryEntry(
+  path: string,
+  document: any,
+  contract: { spotlightRouteVersion?: unknown } | null | undefined,
+): PublishedContentLink[];

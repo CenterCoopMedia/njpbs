@@ -295,7 +295,17 @@ async function finishCmsPreviewQueue({
     ) {
       serializerError("The CMS preview completion does not match its queue snapshot");
     }
-    if (collection === "cmsPosts" && queue.pagePath !== previewTargetPath(collection, pageId, queue.snapshot)) {
+    // One capability read: the Post preview address follows the active renderer.
+    if (
+      collection === "cmsPosts" &&
+      queue.pagePath !==
+        previewTargetPath(
+          collection,
+          pageId,
+          queue.snapshot,
+          await require("./no-build-post-ownership").readNoBuildPostCapability({ firestore, transaction }),
+        )
+    ) {
       serializerError("The CMS post preview route does not match its snapshot");
     }
     const storedClaim = projectClaim(queue.serializerClaim);

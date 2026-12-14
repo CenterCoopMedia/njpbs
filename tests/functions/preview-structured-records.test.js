@@ -21,6 +21,15 @@ describe("saved structured-record preview snapshots", () => {
     expect(snapshot.published.metadata.description).toEqual(description);
   });
 
+  it("addresses a labeled Post preview by the active renderer's route capability", () => {
+    const snapshot = { published: { metadata: { type: "post", slug: "trenton-budget", spotlightNews: true } } };
+    expect(targets.previewTargetPath("cmsPosts", "post-one", snapshot, null)).toBe("/posts/trenton-budget/");
+    expect(targets.previewTargetPath("cmsPosts", "post-one", snapshot, { schemaVersion: 2 })).toBe("/posts/trenton-budget/");
+    expect(targets.previewTargetPath("cmsPosts", "post-one", snapshot, { spotlightRouteVersion: 1 })).toBe(
+      "/njspotlight/trenton-budget/",
+    );
+  });
+
   it("renders an unfinished Program using only private placeholders", () => {
     const stored = { type: "program", status: "draft", version: 1, title: "" };
     const snapshot = snapshots.createPostPreviewSnapshot("new-program", stored, now);

@@ -156,7 +156,8 @@ describe("the Spotlight section route", () => {
   ];
 
   it("places a labeled English Post under /njspotlight/ and every other Post where it was", () => {
-    expect(metadata.map(ts.postPathForMetadata)).toEqual([
+    const current = (item: (typeof metadata)[number]) => ts.postPathFor(item, ts.RENDERED_POST_ROUTES);
+    expect(metadata.map(current)).toEqual([
       "/njspotlight/trenton-budget/",
       "/posts/trenton-budget/",
       "/posts/trenton-budget/",
@@ -164,7 +165,25 @@ describe("the Spotlight section route", () => {
       "/es/posts/trenton-budget/",
       "/posts/trenton-budget/",
     ]);
-    expect(metadata.map(cjs.postPathForMetadata)).toEqual(metadata.map(ts.postPathForMetadata));
+    expect(metadata.map((item) => cjs.postPathFor(item, { spotlightRouteVersion: 1 }))).toEqual(metadata.map(current));
+  });
+
+  it("keeps every Post under /posts/ for a renderer that does not declare the section", () => {
+    for (const contract of [null, undefined, { schemaVersion: 2 }, { spotlightRouteVersion: 2 }]) {
+      expect(metadata.map((item) => ts.postPathFor(item, contract))).toEqual([
+        "/posts/trenton-budget/",
+        "/posts/trenton-budget/",
+        "/posts/trenton-budget/",
+        "/es/posts/trenton-budget/",
+        "/es/posts/trenton-budget/",
+        "/posts/trenton-budget/",
+      ]);
+      expect(metadata.map((item) => cjs.postPathFor(item, contract))).toEqual(
+        metadata.map((item) => ts.postPathFor(item, contract)),
+      );
+    }
+    // A Functions address cannot be built without naming the renderer contract.
+    expect(() => (cjs.postPathFor as (metadata: unknown) => string)(metadata[0])).toThrow(/active renderer contract/);
   });
 
   it("resolves both English addresses to the one slug", () => {
