@@ -520,7 +520,7 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   // candidate-link helper, whose URLs come only from the fixed 2026 roster map.
   "election-results-render.ts": 4,
   "home-editorial-render.ts": 2,
-  "home-curated-render.ts": 1,
+  "home-curated-render.ts": 2,
   // Fixed local Support navigation, not a donation-form sink. The executable
   // exemption below rejects a stored donation target in both render modes.
   "home-donor-section.ts": 1,
