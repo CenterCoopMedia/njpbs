@@ -334,7 +334,9 @@
 .image-viewer-workspace[data-sheet-snap] .image-viewer-panes {
   padding-block-end: var(--image-sheet-overlap, 0px);
 }
-.image-viewer-workspace[data-sheet-snap] > .image-viewer-preview-note {
+.image-viewer-workspace[data-sheet-snap] > .image-viewer-preview-note,
+.image-viewer-workspace[data-sheet-snap] .image-viewer-panes:not([data-comparing="true"]) .image-viewer-toolbar {
+  /* While details are open the photo is for reference; zoom returns when the sheet closes. */
   display: none;
 }
 /* #1490 redesign on narrow screens: Compare and Details share one compact row, and the zoom

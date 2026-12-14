@@ -573,7 +573,8 @@
 .media-dialog-notices > .inline-message {
   margin: var(--cms-space-2);
   /* A prompt reads as one compact block, not a banner across a wide viewer (#1490). */
-  max-inline-size: 44rem;
+  inline-size: fit-content;
+  max-inline-size: min(44rem, calc(100% - 2 * var(--cms-space-2)));
 }
 /* The native submit action keeps its form ID and async announcement owner. */
 .component-editor-dialog-header[data-media-preview] .button.media-details-save-icon {
