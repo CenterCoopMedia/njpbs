@@ -11,7 +11,7 @@ function parseArguments(args, environment = process.env) {
   if (args.length !== 3) refuse();
   const [command, projectId, inputPath] = args;
   if (
-    !["plan", "close", "select", "receipt", "fence-reader"].includes(command) ||
+    !["plan", "close", "select", "receipt"].includes(command) ||
     typeof inputPath !== "string" ||
     !inputPath ||
     !(["njpbs-site", "njpbs-site-dev"].includes(projectId) || /^demo-[a-z0-9-]{1,50}$/.test(projectId))
@@ -35,76 +35,7 @@ function parseArguments(args, environment = process.env) {
 }
 async function runOperator({ firestore, command, input, now, signal }) {
   signal?.throwIfAborted();
-  if (command === "fence-reader") {
-    const { parseCmsReaderBridgeRequest } = await import("./lib/cms-reader-bridge-install.mjs");
-    const request = parseCmsReaderBridgeRequest(input),
-      sessions = require("../functions/lib/cms-reader-session");
-    const readerIdentities = Object.fromEntries(
-      Object.entries(request.readers).map(([component, reader]) => [component, sessions.readerSessionDigest(reader)]),
-    );
-    const attemptRef = firestore.doc(`cmsReaderBridgeInstallAttempts/${request.operationId}`),
-      fenceRef = firestore.doc(`cmsPreviewReaderAttemptFences/${request.operationId}`);
-    return firestore.runTransaction(async (transaction) => {
-      const [attemptRow, existing, ...live] = await transaction.getAll(
-        attemptRef,
-        fenceRef,
-        ...["functions", "cmsApi"].map((component) => firestore.doc(`${pairs.READER_RECEIPTS}/${component}`)),
-      );
-      const attempt = attemptRow.data();
-      if (
-        attempt?.schemaVersion !== 2 ||
-        !["started", "uncertain", "complete"].includes(attempt.state) ||
-        attempt.requestDigest !== pairs.digest(request)
-      )
-        refuse();
-      if (existing.exists) {
-        const original = sessions.parseReaderAttemptFence(existing.data(), attempt, request.operationId);
-        if (pairs.digest(original.readers) !== pairs.digest(request.readers)) refuse();
-        return original;
-      }
-      const current = live.map((row, index) =>
-        sessions.readerSessionDigest(pairs.currentReader(row.data(), ["functions", "cmsApi"][index])),
-      );
-      const refs = Object.values(readerIdentities).map((identity) =>
-        firestore.doc(`cmsReaderSessionWindows/${identity}`),
-      );
-      const windows = await transaction.getAll(...refs);
-      const values = windows.map((row, index) =>
-        row.exists
-          ? sessions.parseReaderSessionWindow(row.data(), refs[index].id)
-          : { schemaVersion: 2, readerDigest: refs[index].id, maxExpiresAt: 0, closed: false },
-      );
-      if (
-        values.some(
-          (value, index) => current.includes(refs[index].id) && (value.recoveryClosureVersion !== 1 || value.closed),
-        )
-      ) {
-        throw new Error("Current CMS readers cannot be fenced");
-      }
-      const result = sessions.parseReaderAttemptFence(
-        {
-          schemaVersion: 2,
-          operationId: request.operationId,
-          requestDigest: pairs.digest(request),
-          readers: request.readers,
-          readerIdentities,
-        },
-        attempt,
-        request.operationId,
-      );
-      signal?.throwIfAborted();
-      // A lost probe may name readers which are already current, or will
-      // become current through another completed probe. Their actual stamp
-      // proves the needed behavior; preserve those issuance windows.
-      for (let index = 0; index < refs.length; index++)
-        if (values[index].recoveryClosureVersion !== 1) {
-          transaction.set(refs[index], { ...values[index], closed: true });
-        }
-      transaction.create(fenceRef, result);
-      return result;
-    });
-  }
-  if (command === "close") return closures.closeRecoveryReaderIssuance(firestore, input, now, signal);
+  if (command === "close") return closures.closeRecoveryPair(firestore, input, now, signal);
   if (command === "select") {
     if (!input || Object.keys(input).sort().join() !== "expectedSelectorDigest,newPairId,operationId,proofDigest")
       refuse();

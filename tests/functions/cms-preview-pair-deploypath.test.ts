@@ -2,7 +2,6 @@ import { createRequire } from "node:module";
 import { beforeEach, expect, it, vi } from "vitest";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { pair, reader, receipt, selector, candidate } from "../helpers/cms-preview-pairs.js";
-import { installClosureReaders } from "../helpers/cms-preview-closure-readers.js";
 import { startCandidateReceipt, verifyCandidateReceipt, commitLiveReaderReceipt, startReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
 import { assertLegacyCmsWorkflow } from "../../scripts/lib/cms-release-plan.mjs";
 import { planPairedCmsRelease, assertPairedAdminManifest, publishPairedAdminManifest } from "../../scripts/lib/cms-preview-pair-release.mjs";
@@ -371,7 +370,11 @@ it.each([2, Infinity])("requires the paired preview Worker version after %s stal
 });
 it("the real qualifier records a third-incarnation proof after closed recovery drains, across compatible reader SHAs", async () => {
   const third = pair("third", "c"), adapter = privateAdapter();
-  const readers = await installClosureReaders(db, now), state = await adapter.readLiveState();
+  const readers = Object.fromEntries(["functions", "cmsApi"].map(component => [component,
+    { ...reader(component, now), supported: { ...reader(component, now).supported, adminSession: [1, 2] } }]));
+  for (const [component, value] of Object.entries(readers))
+    await db.collection(api.READER_RECEIPTS).doc(component).set({ schemaVersion: 2, component, state: "complete", lastComplete: value });
+  const state = await adapter.readLiveState();
   for (const [component, value] of Object.entries(readers)) state.readers[component as "functions" | "cmsApi"].lastComplete = value;
   adapter.readback.mockImplementation(async () => candidate(third, now).mutation.providerIdentities);
   const originalProof = adapter.provePrivate.getMockImplementation()!;
@@ -381,7 +384,7 @@ it("the real qualifier records a third-incarnation proof after closed recovery d
   await expect(deployPreviewPairRuntime(request)).rejects.toThrow();
   expect(adapter.deployPrivate).not.toHaveBeenCalled(); expect(await current()).toEqual(initial);
   const closure = createRequire(import.meta.url)("../../functions/lib/cms-preview-pair-reader-closure.js");
-  await closure.closeRecoveryReaderIssuance(db, { operationId: "preview-close-recovery", expectedSelectorDigest: api.digest(initial), pairId: next.pairId });
+  await closure.closeRecoveryPair(db, { operationId: "preview-close-recovery", expectedSelectorDigest: api.digest(initial), pairId: next.pairId });
   const qualified = await deployPreviewPairRuntime(request);
   expect(qualified.proofDigest).toMatch(/^[a-f0-9]{64}$/); expect(adapter.deployPrivate).toHaveBeenCalledOnce();
   expect(await current()).toEqual(initial);
@@ -394,8 +397,7 @@ it("the real qualifier records a third-incarnation proof after closed recovery d
 });
 it("a closed recovery incarnation refuses before reserving a provider mutation", async () => {
   const adapter = privateAdapter(), closure = createRequire(import.meta.url)("../../functions/lib/cms-preview-pair-reader-closure.js");
-  await installClosureReaders(db, now);
-  await closure.closeRecoveryReaderIssuance(db, { operationId: "preview-close-recovery", expectedSelectorDigest: api.digest(initial), pairId: next.pairId });
+  await closure.closeRecoveryPair(db, { operationId: "preview-close-recovery", expectedSelectorDigest: api.digest(initial), pairId: next.pairId });
   await expect(deployPreviewPairRuntime(privateRequest(adapter))).rejects.toThrow("Closed preview incarnation");
   expect(adapter.deployPrivate).not.toHaveBeenCalled();
   expect((await db.doc("cmsPreviewPairRollouts/preview-deploy").get()).exists).toBe(false);

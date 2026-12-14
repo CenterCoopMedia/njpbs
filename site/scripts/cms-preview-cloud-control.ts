@@ -73,18 +73,6 @@ async function retainedPreviewIdentity(
   };
 }
 
-export async function previewPairDrained(firestore: Firestore, pairId: string) {
-  const pair = pairs.parsePair((await firestore.collection(pairs.PAIRS).doc(pairId).get()).data());
-  const queue = await firestore
-    .collection("cmsPreviewQueue")
-    .where("serializerId", "==", pair.serializerId)
-    .where("status", "in", ["pending", "building"])
-    .limit(1)
-    .get();
-  const journal = await openCmsPreviewCloudTokenJournal({ firestore, serializerId: pair.serializerId });
-  return queue.empty && (await journal.read()) === null;
-}
-
 export async function pausePreviewRuntime(firestore: Firestore, rendererSha: string) {
   const ref = firestore.doc(PREVIEW_RUNTIME_DOCUMENT);
   await firestore.runTransaction(async (transaction) => {
@@ -163,46 +151,4 @@ export async function confirmPreviewRuntimeReady(
       startupTimingsMs: previewTimings(timingsMs),
     });
   });
-}
-
-/** Proof gate only. Retiring/reusing a provider application is a separate,
- * explicitly authorized operation. It cannot touch either retained selector.
- * Reader windows must first be closed by the versioned gateway; leases never
- * extend on refresh. Existing artifact storage retains its own expiry policy.
- */
-export async function assertPreviewPairRetirement(
-  firestore: Firestore,
-  pairId: string,
-  readerDigests: readonly string[],
-  now = Date.now(),
-) {
-  const sessions = createRequire(import.meta.url)("../../functions/lib/cms-reader-session.js");
-  const selector = pairs.parseSelector((await firestore.doc(PREVIEW_RUNTIME_DOCUMENT).get()).data());
-  if ([selector.selectedPairId, selector.recoveryPairId].includes(pairId))
-    throw new Error("Preview pair is still retained by selection");
-  if (!Array.isArray(readerDigests) || readerDigests.length !== 2 || new Set(readerDigests).size !== 2) {
-    throw new Error("Both deployed reader expiry proofs are required");
-  }
-  const rows = await firestore.getAll(
-    ...["functions", "cmsApi"].map((component) => firestore.collection(pairs.READER_RECEIPTS).doc(component)),
-  );
-  const required = rows.map(
-    (row, i) => sessions.readerSessionDigest(pairs.currentReader(row.data(), ["functions", "cmsApi"][i])) as string,
-  );
-  if (required.some((digest) => !readerDigests.includes(digest))) {
-    throw new Error("Retirement requires both current deployed reader expiry proofs");
-  }
-  if (!(await previewPairDrained(firestore, pairId))) throw new Error("Preview pair has outstanding work or journal");
-  const expired: { readerDigest: string; maxExpiresAt: number }[] = await sessions.assertPairReaderWindowsExpired(
-    firestore,
-    pairId,
-    now,
-  );
-  return {
-    pairId,
-    selectorDigest: pairs.digest(selector) as string,
-    readerDigests: expired.map((value) => value.readerDigest),
-    currentReaderDigests: required,
-    expired,
-  };
 }

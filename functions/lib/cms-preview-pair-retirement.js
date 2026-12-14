@@ -1,9 +1,8 @@
 "use strict";
 const pairs = require("./cms-preview-pair");
-const sessions = require("./cms-reader-session");
 const closures = require("./cms-preview-pair-reader-closure");
-/** Called inside the selection CAS. Closure, scoped expiry, outstanding rows
- * and the original serializer journal are all observed in that transaction. */
+/** Called inside the selection CAS. Closure, outstanding rows and the
+ * original serializer journal are all observed in that transaction. */
 async function prepareRecoveryReplacementInTransaction({ firestore, transaction, selector, candidatePair, now }) {
   const pair = pairs.parsePair(
     (await transaction.get(firestore.collection(pairs.PAIRS).doc(selector.recoveryPairId))).data(),
@@ -15,19 +14,6 @@ async function prepareRecoveryReplacementInTransaction({ firestore, transaction,
     pair,
   );
   if (closure.closedAt > now) throw new Error("Preview recovery closure is in the future");
-  const readerFence = await sessions.prepareRecoveryReaderFenceInTransaction({ firestore, transaction });
-  const expired = await sessions.assertPairReaderWindowsExpiredInTransaction({
-    firestore,
-    transaction,
-    pairId: pair.pairId,
-    now,
-  });
-  const liveReaders = await sessions.assertLiveReaderWindowsSupportInTransaction({
-    firestore,
-    transaction,
-    candidatePair,
-    now,
-  });
   const [queue, journal] = await Promise.all([
     transaction.get(
       firestore
@@ -63,9 +49,6 @@ async function prepareRecoveryReplacementInTransaction({ firestore, transaction,
     pairId: pair.pairId,
     pairDigest,
     closureDigest,
-    expired,
-    liveReaders,
-    readerFence: readerFence.proof,
     retiredJournal,
   };
 }

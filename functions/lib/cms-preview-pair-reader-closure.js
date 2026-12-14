@@ -9,8 +9,8 @@ function refuse() {
 function parseClosure(value, pair) {
   if (
     !value ||
-    Object.keys(value).sort().join() !== "closedAt,pairDigest,pairId,readerFence,request,schemaVersion" ||
-    value.schemaVersion !== 2 ||
+    Object.keys(value).sort().join() !== "closedAt,pairDigest,pairId,request,schemaVersion" ||
+    value.schemaVersion !== 3 ||
     value.pairId !== pair.pairId ||
     value.pairDigest !== pairs.digest(pair) ||
     !Number.isSafeInteger(value.closedAt) ||
@@ -22,27 +22,13 @@ function parseClosure(value, pair) {
     value.request.pairId !== pair.pairId
   )
     refuse();
-  const fence = value.readerFence;
-  if (
-    !fence ||
-    Object.keys(fence).sort().join() !== "closedReaderDigests,liveReaderDigests,schemaVersion" ||
-    fence.schemaVersion !== 1 ||
-    !fence.liveReaderDigests ||
-    Object.keys(fence.liveReaderDigests).sort().join() !== "cmsApi,functions" ||
-    Object.values(fence.liveReaderDigests).some((identity) => typeof identity !== "string" || !DIGEST.test(identity)) ||
-    !Array.isArray(fence.closedReaderDigests) ||
-    fence.closedReaderDigests.some(
-      (identity, index, all) =>
-        typeof identity !== "string" || !DIGEST.test(identity) || (index && identity <= all[index - 1]),
-    )
-  )
-    refuse();
   return value;
 }
-/** Explicit, create-only closure of new dependencies on the current recovery
- * incarnation. Existing leases and OLD work retain their original lifetimes.
- * It never pauses new selected-pair sessions or changes a selector. */
-async function closeRecoveryReaderIssuance(firestore, request, now, signal) {
+/** Explicit, create-only closure of the current recovery incarnation. A
+ * closed incarnation cannot be selected or deployed again, and recovery
+ * replacement requires it. OLD work keeps its lifetime; the selector is
+ * unchanged. */
+async function closeRecoveryPair(firestore, request, now, signal) {
   signal?.throwIfAborted();
   if (
     !request ||
@@ -73,29 +59,20 @@ async function closeRecoveryReaderIssuance(firestore, request, now, signal) {
       selector.selectedPairId === pair.pairId
     )
       refuse();
-    const sessions = require("./cms-reader-session");
-    const fence = await sessions.prepareRecoveryReaderFenceInTransaction({ firestore, transaction, allowClose: true });
-    const frontier = await sessions.preparePairReaderClosureInTransaction({
-      firestore,
-      transaction,
-      pairId: pair.pairId,
-    });
     const closedAt = now ?? selectorRow.readTime.toMillis();
     const value = parseClosure(
       {
-        schemaVersion: 2,
+        schemaVersion: 3,
         pairId: pair.pairId,
         pairDigest: pairs.digest(pair),
         request,
         closedAt,
-        readerFence: fence.proof,
       },
       pair,
     );
     signal?.throwIfAborted();
-    for (const entry of [...fence.writes, ...frontier]) transaction.set(entry.ref, entry.value);
     transaction.create(ref, value);
     return value;
   });
 }
-module.exports = { COLLECTION, parseClosure, closeRecoveryReaderIssuance };
+module.exports = { COLLECTION, parseClosure, closeRecoveryPair };
