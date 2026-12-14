@@ -20,7 +20,7 @@ const compatibility = require("../../functions/lib/election-results-compatibilit
 const preview = require("../../functions/lib/cms-preview-pair-candidate.js");
 const sha = "a".repeat(40);
 
-describe("election reader bridge", () => {
+describe("election results reader capability", () => {
   it.each([1, 2, 3, 0, "2", null])("validates Page/Post capabilities and candidates at version %s", version => {
     const common = { rendererSha: sha, electionResultsVersion: version };
     const capability = { ...common, servingEnabled: true, generation: 1 };

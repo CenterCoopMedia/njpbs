@@ -36,21 +36,15 @@ and grants no fresh provider/readiness/session authority. Legacy release
 interruption can require a new qualification request/current-runtime digest,
 but keeps original resource operation and completed effects without resending.
 
-Recurring preview replacement requires closing recovery issuance, waiting
-original expiries and queue/journal drain, then fresh candidate/provider/reader/
-replay proof in the selection transaction. Current selected sessions continue
-during drain. Closure inventories every installed identity, completed/uncertain
-probe and historical session window, captures original maximum expiries and
-fences older unscoped implementations; receipt freshness cannot renew a lease.
-Use server snapshot time, never operator clock, for expiry.
+Recurring preview replacement requires closing the recovery pair and waiting
+for its queue and journal to drain. The selection transaction then needs fresh
+candidate, provider, reader and replay proof. Use server snapshot time, never
+operator clock, for the closure time.
 
-`replace-cms-preview-pair.cjs` supports `plan`, `close`, `select`, `receipt` and
-`fence-reader`, explicit project and JSON input. Plan closure first; close;
-wait expiry/drain; install/qualify NEW; plan fresh selection; select; read original
-receipt. A closed incarnation cannot return to selection. Explicit uncertain-
-probe fencing uses exact original request digest and preserves closure-aware
-current readers; it cannot claim a failed probe succeeded. Missing original
-packet remains STOP.
+`replace-cms-preview-pair.cjs` supports `plan`, `close`, `select` and `receipt`,
+with an explicit project and JSON input. Plan closure first; close; wait for
+drain; install and qualify NEW; plan a fresh selection; select; read the original
+receipt. A closed incarnation cannot return to selection or deployment.
 
 The displacement transaction terminally fences the old serializer journal so
 even a base-revision image cannot reserve after replacement. Retain that record

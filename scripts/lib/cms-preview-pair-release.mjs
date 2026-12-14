@@ -35,7 +35,7 @@ export function planPairedCmsRelease({
     ...(replacement ? { retiringPairId: recoveryPair.pairId } : {}),
     order: [
       "compatibility-bridge",
-      ...(replacement ? ["close-recovery-reader-issuance", "recovery-expiry-and-drain"] : []),
+      ...(replacement ? ["close-recovery", "recovery-drain"] : []),
       "private-preview",
       "reader-replay",
       "preview-selection",

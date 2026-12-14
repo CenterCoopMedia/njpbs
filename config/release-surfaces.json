@@ -852,8 +852,6 @@
     {"id":"pub-publication-journal","kind":"release","sources":["site/scripts/cms-publication-cloud-token-journal.ts"],"states":["idle","reserved"]},
     {"id":"pub-preview-journal","kind":"release","sources":["functions/lib/cms-preview-pair.js","site/scripts/cms-preview-cloud-token-journal.ts"],"states":["idle","reserved","retired"]},
     {"id":"pub-preview-pair","kind":"release","sources":["functions/lib/cms-preview-pair.js"],"states":["selected","switched","old_recovery_retired"]},
-    {"id":"pub-reader-session","kind":"release","sources":["functions/lib/cms-reader-session.js"],"states":["absent","active","expired","swept","quota_wait"]},
-    {"id":"pub-reader-window","kind":"release","sources":["functions/lib/cms-preview-pair-reader-closure.js","functions/lib/cms-reader-session.js"],"states":["open","closed_draining","expired_closed","pair_closed"]},
     {"id":"pub-search-shard","kind":"release","sources":["functions/lib/video-search-outbox.js","functions/lib/video-search-shards.js"],"states":["pending_tombstone","ready","tombstone","removed"]},
     {"id":"pub-search-bootstrap","kind":"release","sources":["functions/lib/video-search-shards.js"],"states":["initializing","complete"]},
     {"id":"pub-search-delete","kind":"release","sources":["functions/lib/video-search-shard-cleanup.js"],"states":["eligible","deleting","deleted","delete-marker"]},

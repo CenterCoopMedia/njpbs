@@ -233,21 +233,6 @@ version from the replica and source after removing eligible derived copies.
 R2 deletion uses its existing separate credentials. Installing this role does not
 change the ordinary replica policy or authorize a cleanup run.
 
-## Reader session history
-
-[cms-reader-session-history.cjs](../../scripts/cms-reader-session-history.cjs)
-provides the explicit `plan`, `close` and `sweep` operations. Each production run
-requires a named authorized coordinator task and a matching credential JSON on
-stdin. Demo targets require a loopback Firestore emulator.
-
-Reader sessions last at most 24 hours and never renew. Retain expired UUID rows
-while their reader window is open; they prevent the same IDs from opening again.
-`plan` reads the retained inventory. `close` refuses a current Functions or CMS
-API reader. `sweep` requires a closed window whose maximum session expiry has
-passed. It deletes at most 200 UUID rows per transaction and repeats until done.
-Reader windows, pair dependencies and principal quota rows remain. This operation
-does not retire a preview pair or remove its data.
-
 ## Repairs and readiness
 
 Keep each script's original apply/dry-run and credential contract. The current
