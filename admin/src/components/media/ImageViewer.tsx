@@ -1,4 +1,5 @@
 import { useMediaUiVariant } from "../../lib/media-ui-variant";
+import { UnsavedChangesPrompt } from "../ui/UnsavedChangesPrompt";
 import { useHistoryLayer } from "../../lib/sheet-history";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "./MediaViewerNavigation";
 import { AudioPlayback, AudioDownload, type AudioToken } from "./AudioMedia";
@@ -12,7 +13,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComponentEditorDialog } from "../ComponentEditorDialog";
 import { Icon } from "../ui/Icon";
 import { ImageViewingSurface } from "./ImageViewingSurface";
-import { Button, InlineMessage } from "../ui/Primitives";
+import { InlineMessage } from "../ui/Primitives";
 import { formatMediaBytes } from "../../lib/media-display";
 import { stepPosition, stepTarget, viewerKeyAction, type StepDirection } from "../../lib/media-step";
 import type { MediaAssetSummary } from "../../lib/functions";
@@ -321,19 +322,18 @@ export function ImageViewer({
 
   const closePrompt =
     confirmAction && !navigationPrompt ? (
-      <InlineMessage tone="warning" title={`Unsaved ${asset.kind} changes`}>
-        <p>
-          {confirmAction === "close"
+      <UnsavedChangesPrompt
+        title={`Unsaved ${asset.kind} changes`}
+        question={
+          confirmAction === "close"
             ? "Close without saving your changes?"
-            : `Open the ${confirmAction} item without saving your changes?`}
-        </p>
-        <Button disabled={busy || reloadBusy} onClick={() => finish(confirmAction)}>
-          Discard changes
-        </Button>
-        <Button ref={keepEditing} disabled={busy || reloadBusy} onClick={keepCurrentItem}>
-          Keep editing
-        </Button>
-      </InlineMessage>
+            : `Open the ${confirmAction} item without saving your changes?`
+        }
+        disabled={busy || reloadBusy}
+        keepRef={keepEditing}
+        onKeep={keepCurrentItem}
+        onDiscard={() => finish(confirmAction)}
+      />
     ) : null;
 
   const navigation = mediaDialogNavigation({

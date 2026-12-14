@@ -19,6 +19,19 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("HoverCard", () => {
+  it("stays closed for a tap: touch has no hover, and the tap's focus does not open it", () => {
+    const trigger = renderCard();
+    fireEvent.pointerEnter(trigger, { pointerType: "touch" });
+    fireEvent.pointerDown(trigger, { pointerType: "touch" });
+    fireEvent.focus(trigger);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByText(/12:34/)).toBeNull();
+    fireEvent.blur(trigger);
+    act(() => vi.advanceTimersByTime(1500));
+    fireEvent.focus(trigger);
+    expect(screen.getByText(/12:34/)).toBeInTheDocument();
+  });
+
   it("appears after a hover pause and describes its trigger", () => {
     const trigger = renderCard();
     fireEvent.pointerEnter(trigger);

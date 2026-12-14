@@ -177,6 +177,35 @@ export function ImageViewingSurface({
   const sheetActive = useMediaUiVariant() === "sheets" && narrowViewer;
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>("half");
   useHistoryLayer("photo-details", sheetActive && detailsOpen, () => (setDetailsOpen(false), true));
+  // The photo fits the space the open sheet leaves above it: measured, because the header and
+  // browser chrome differ by device.
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    if (!sheetActive || !detailsOpen) {
+      workspace.style.removeProperty("--image-sheet-overlap");
+      return;
+    }
+    const sheet = workspace.querySelector<HTMLElement>(".ui-sheet");
+    const panes = workspace.querySelector<HTMLElement>(".image-viewer-panes");
+    if (!sheet || !panes) return;
+    const measure = () => {
+      const overlap = panes.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top;
+      workspace.style.setProperty("--image-sheet-overlap", `${Math.max(0, Math.round(overlap))}px`);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(sheet);
+    observer?.observe(panes);
+    window.addEventListener("resize", measure);
+    sheet.addEventListener("transitionend", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      sheet.removeEventListener("transitionend", measure);
+    };
+  }, [sheetActive, detailsOpen, sheetSnap]);
   useEffect(() => {
     if (!sheetActive || !detailsOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -220,6 +249,7 @@ export function ImageViewingSurface({
 
   return (
     <div
+      ref={workspaceRef}
       className="image-viewer-workspace"
       data-details-open={sheetActive ? false : detailsOpen}
       data-sheets={sheetActive || undefined}
@@ -235,7 +265,7 @@ export function ImageViewingSurface({
       >
         {choices.length ? (
           <label className="image-viewer-compare-control">
-            Compare with
+            <span className="image-viewer-compare-label">Compare with</span>
             <select value={comparison?.id ?? ""} onChange={(event) => setComparisonId(event.target.value)}>
               <option value="">None</option>
               {choices.map((item) => (

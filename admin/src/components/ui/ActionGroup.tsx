@@ -43,10 +43,6 @@ export function ActionGroup({
 
 export function DangerZone(props: Omit<ActionGroupProps, "layout">) {
   return (
-    <ActionGroup
-      {...props}
-      layout="stack"
-      className={["ui-danger-zone", props.className].filter(Boolean).join(" ")}
-    />
+    <ActionGroup {...props} layout="stack" className={["ui-danger-zone", props.className].filter(Boolean).join(" ")} />
   );
 }

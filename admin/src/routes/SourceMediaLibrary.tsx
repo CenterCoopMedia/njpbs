@@ -1,4 +1,5 @@
 import { originalStatusLabel } from "../lib/video-original";
+import { UnsavedChangesPrompt } from "../components/ui/UnsavedChangesPrompt";
 import { mediaLabels } from "../lib/media-labels";
 import { HistoryLayersContext, useHistoryLayer, useHistoryLayersOwner } from "../lib/sheet-history";
 import { useVideoOriginalStatus, VideoOriginalStatus } from "../components/media/VideoOriginalStatus";
@@ -1416,19 +1417,18 @@ export function VideoPreview({
 
   const closePrompt = confirmAction ? (
     <MediaDialogNotice>
-      <InlineMessage tone="warning" title="Unsaved video changes">
-        <p>
-          {confirmAction === "close"
+      <UnsavedChangesPrompt
+        title="Unsaved video changes"
+        question={
+          confirmAction === "close"
             ? "Close without saving your changes?"
-            : `Open the ${confirmAction} video without saving your changes?`}
-        </p>
-        <Button disabled={busy} onClick={() => finish(confirmAction)}>
-          Discard changes
-        </Button>
-        <Button ref={keepEditing} disabled={busy} onClick={keepCurrentVideo}>
-          Keep editing
-        </Button>
-      </InlineMessage>
+            : `Open the ${confirmAction} video without saving your changes?`
+        }
+        disabled={busy}
+        keepRef={keepEditing}
+        onKeep={keepCurrentVideo}
+        onDiscard={() => finish(confirmAction)}
+      />
     </MediaDialogNotice>
   ) : null;
 

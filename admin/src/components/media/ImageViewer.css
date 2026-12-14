@@ -329,10 +329,45 @@
   }
 }
 
-/* #1490 Sheets layout: the photo fits the space above an open Details sheet. */
-.image-viewer-workspace[data-sheet-snap="peek"] .image-viewer-panes {
-  padding-block-end: max(0px, calc(32dvh - 4.5rem)); /* less the notes and footer under the panes */
+/* #1490 Sheets layout: the photo fits the space above an open Details sheet (measured in
+   ImageViewingSurface), and the viewing note gives its line to the photo. */
+.image-viewer-workspace[data-sheet-snap] .image-viewer-panes {
+  padding-block-end: var(--image-sheet-overlap, 0px);
 }
-.image-viewer-workspace[data-sheet-snap="half"] .image-viewer-panes {
-  padding-block-end: max(0px, calc(58dvh - 4.5rem));
+.image-viewer-workspace[data-sheet-snap] > .image-viewer-preview-note {
+  display: none;
+}
+/* #1490 redesign on narrow screens: Compare and Details share one compact row, and the zoom
+   controls float over the photo instead of taking a row of their own. */
+@media (max-width: 780px) {
+  :root[data-media-ui="proposed"] .image-viewer-compare-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  :root[data-media-ui="proposed"] .image-viewer-workspace-controls {
+    flex-wrap: nowrap;
+    padding-block: var(--cms-space-1);
+  }
+  :root[data-media-ui="proposed"] .image-viewer-panes:not([data-comparing="true"]) > .image-viewer-pane {
+    position: relative;
+  }
+  :root[data-media-ui="proposed"] .image-viewer-panes:not([data-comparing="true"]) .image-viewer-toolbar {
+    position: absolute;
+    z-index: 1;
+    inset-block-end: var(--cms-space-2);
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    flex-wrap: nowrap;
+    border: var(--cms-border-width) solid var(--cms-line);
+    border-radius: var(--radius-control);
+    padding: 2px var(--cms-space-1);
+    box-shadow: var(--cms-shadow-raised, 0 2px 8px rgb(0 0 0 / 0.18));
+  }
+  :root[data-media-ui="proposed"] .image-viewer-stage {
+    padding: var(--cms-space-2);
+  }
 }
