@@ -93,12 +93,13 @@ Joe on Dec. 14, 2026. If production jobs ever carry an environment tag, add an
 The budget covers resources that carry the stack tag. Amazon Transcribe jobs
 carry no tag, so dev transcription spending falls outside it.
 
-AWS accepts the cost allocation tag activation only from the Organization
-management account. Until the tag is active, the budget reads $0.
+AWS accepts the cost allocation tag activation
+(`aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=njpbs-environment,Status=Active`)
+only from the Organization management account. Agents do not use that
+account's root login, so Joe runs the activation or names a role for it. Until
+the tag is active, the budget reads $0.
 
 ```bash
-AWS_PROFILE=njpbs-management aws ce update-cost-allocation-tags-status \
-  --cost-allocation-tags-status TagKey=njpbs-environment,Status=Active
 aws budgets create-budget --account-id "$ACCT" --budget '{"BudgetName":"njpbs-dev-video","BudgetLimit":{"Amount":"25","Unit":"USD"},"TimeUnit":"MONTHLY","BudgetType":"COST","CostFilters":{"TagKeyValue":["user:njpbs-environment$development"]}}' \
   --notifications-with-subscribers '[{"Notification":{"NotificationType":"ACTUAL","ComparisonOperator":"GREATER_THAN","Threshold":80,"ThresholdType":"PERCENTAGE"},"Subscribers":[{"SubscriptionType":"EMAIL","Address":"BUDGET_EMAIL"}]}]'
 ```
