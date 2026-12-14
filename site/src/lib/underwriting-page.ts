@@ -75,13 +75,14 @@ function baseTarget(node: DefaultTreeAdapterTypes.ParentNode): string | undefine
 }
 
 // A link, form or submit button that loads into a frame on this page rather
-// than a new tab. A link to a place in the same document loads nothing.
+// than a new tab. Only the exact keyword opens a new tab; " _blank " names a
+// frame. A "#" link counts too, since a staff base URL can resolve it to a player.
 function navigatesInPlace(element: DefaultTreeAdapterTypes.Element, base: string | undefined): boolean {
-  const newTab = (target: string | undefined) => target?.trim().toLowerCase() === "_blank";
+  const newTab = (target: string | undefined) => target?.toLowerCase() === "_blank";
   const submitTarget = attributeOf(element, "formtarget");
   if (submitTarget !== undefined && !newTab(submitTarget)) return true;
   const href = ["a", "area"].includes(element.tagName) ? attributeOf(element, "href") : undefined;
-  const navigates = element.tagName === "form" || (href !== undefined && !href.trim().startsWith("#"));
+  const navigates = element.tagName === "form" || href !== undefined;
   return navigates && !newTab(attributeOf(element, "target") ?? base);
 }
 

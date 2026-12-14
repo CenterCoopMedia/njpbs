@@ -103,6 +103,12 @@ describe("blocksUnderwriting", () => {
     ),
     custom('<a href="https://www.youtube.com/embed/abcdefghijk" target="_self">Play</a>'),
     custom(
+      '<base href="https://www.youtube.com/embed/abcdefghijk"><iframe name="p"></iframe><a target="p" href="#x">Play</a>',
+    ),
+    custom(
+      '<iframe name=" _blank "></iframe><a target=" _blank " href="https://www.youtube.com/embed/abcdefghijk">Play</a>',
+    ),
+    custom(
       '<form action="https://www.youtube.com/embed/abcdefghijk" target="_blank"><button formtarget="_self">Play</button></form>',
     ),
     custom(
@@ -128,9 +134,7 @@ describe("blocksUnderwriting", () => {
     custom("<p>Chart</p>"),
     // Browsers use the first base with a target, the renderer's new-tab base.
     custom('<base target="player"><a href="https://www.youtube.com/embed/abcdefghijk">Play</a>'),
-    custom(
-      '<a href="#results">Results</a><h2 id="results">Results</h2><a href="https://example.org/" target="_BLANK">Source</a>',
-    ),
+    custom('<a href="https://example.org/" target="_BLANK">Source</a>'),
     custom(
       '<h2>Results</h2><iframe src="https://flo.uri.sh/visualisation/123/embed"></iframe><img src="/a.png" alt="Map">',
     ),
