@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 "use strict";
+const { runReadOnlyTransaction } = require("../functions/lib/read-only-transaction");
 const { readFileSync } = require("node:fs");
 const pairs = require("../functions/lib/cms-preview-pair");
 const closures = require("../functions/lib/cms-preview-pair-reader-closure");
@@ -158,37 +159,34 @@ async function runOperator({ firestore, command, input, now, signal }) {
     !/^[a-f0-9]{64}$/.test(input.proofDigest)
   )
     refuse();
-  const snapshot = await firestore.runTransaction(
-    async (transaction) => {
-      const selector = pairs.parseSelector((await transaction.get(firestore.doc(pairs.SELECTOR_PATH))).data());
-      const rows = await transaction.getAll(
-        ...[
-          `${pairs.PAIRS}/${selector.selectedPairId}`,
-          `${pairs.PAIRS}/${selector.recoveryPairId}`,
-          `${pairs.PAIRS}/${input.newPairId}`,
-          `${pairs.READER_RECEIPTS}/functions`,
-          `${pairs.READER_RECEIPTS}/cmsApi`,
-          `${pairs.PROOFS}/${input.proofDigest}`,
-        ].map((path) => firestore.doc(path)),
-      );
-      const proof = pairs.parseProof(rows[5].data());
-      if (
-        pairs.digest(proof) !== input.proofDigest ||
-        proof.oldPairDigest !== pairs.digest(pairs.parsePair(rows[0].data())) ||
-        proof.newPairDigest !== pairs.digest(pairs.parsePair(rows[2].data()))
-      )
-        refuse();
-      return {
-        selector,
-        selectedPair: rows[0].data(),
-        recoveryPair: rows[1].data(),
-        candidatePair: rows[2].data(),
-        functionsReceipt: rows[3].data(),
-        cmsApiReceipt: rows[4].data(),
-      };
-    },
-    { readOnly: true },
-  );
+  const snapshot = await runReadOnlyTransaction(firestore, async (transaction) => {
+    const selector = pairs.parseSelector((await transaction.get(firestore.doc(pairs.SELECTOR_PATH))).data());
+    const rows = await transaction.getAll(
+      ...[
+        `${pairs.PAIRS}/${selector.selectedPairId}`,
+        `${pairs.PAIRS}/${selector.recoveryPairId}`,
+        `${pairs.PAIRS}/${input.newPairId}`,
+        `${pairs.READER_RECEIPTS}/functions`,
+        `${pairs.READER_RECEIPTS}/cmsApi`,
+        `${pairs.PROOFS}/${input.proofDigest}`,
+      ].map((path) => firestore.doc(path)),
+    );
+    const proof = pairs.parseProof(rows[5].data());
+    if (
+      pairs.digest(proof) !== input.proofDigest ||
+      proof.oldPairDigest !== pairs.digest(pairs.parsePair(rows[0].data())) ||
+      proof.newPairDigest !== pairs.digest(pairs.parsePair(rows[2].data()))
+    )
+      refuse();
+    return {
+      selector,
+      selectedPair: rows[0].data(),
+      recoveryPair: rows[1].data(),
+      candidatePair: rows[2].data(),
+      functionsReceipt: rows[3].data(),
+      cmsApiReceipt: rows[4].data(),
+    };
+  });
   const { planPairedCmsRelease } = await import("./lib/cms-preview-pair-release.mjs");
   const plan = planPairedCmsRelease(snapshot),
     selectorDigest = pairs.digest(snapshot.selector);

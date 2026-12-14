@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
@@ -691,10 +692,8 @@ async function prepareNoBuildPostPublication({
 /** Version and visibility are checked in the same read transaction as ownership.
  * Nothing here selects an older static baseline for an owned path. */
 async function readNoBuildPostDecision({ firestore, path, rendererSha, probe, log, authorityOnly = false }) {
-  return firestore.runTransaction(
-    (transaction) =>
-      readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha, probe, log, authorityOnly }),
-    { readOnly: true },
+  return runReadOnlyTransaction(firestore, (transaction) =>
+    readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha, probe, log, authorityOnly }),
   );
 }
 async function readNoBuildPostDecisionInTransaction({

@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 
 const { randomUUID } = require("node:crypto");
@@ -300,32 +301,29 @@ async function recoverNoBuildHomeCatalog({
   now = Date.now,
   deadline = now() + 45_000,
 }) {
-  const state = await firestore.runTransaction(
-    async (transaction) => {
-      if (!(await require("./no-build-home-ownership").readHomePageAuthorityInTransaction({ firestore, transaction })))
-        return null;
-      const { state } = await readNoBuildPageOwner({ firestore, transaction, pageId: "home" });
-      const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-      const authority = await readPageAuthorityInTransaction({
-        firestore,
-        transaction,
-        state,
-        rendererSha: pointer?.activeCommitSha,
-      });
-      const row = (await transaction.get(firestore.doc(`cmsHomeSourceCatalogs/${state.operationId}`))).data();
-      if (
-        row?.page?.operationId === state.operationId &&
-        row.page.sourceVersion === state.sourceVersion &&
-        row.page.contextDigest === authority.contextDigest &&
-        row.page.homeRefreshRevision === (state.homeRefresh?.revision ?? 0) &&
-        row.receipt?.commitSha === authority.effective.rendererSha &&
-        row.receipt.generation === Math.max(state.generation, authority.codeGeneration)
-      )
-        return null;
-      return state;
-    },
-    { readOnly: true },
-  );
+  const state = await runReadOnlyTransaction(firestore, async (transaction) => {
+    if (!(await require("./no-build-home-ownership").readHomePageAuthorityInTransaction({ firestore, transaction })))
+      return null;
+    const { state } = await readNoBuildPageOwner({ firestore, transaction, pageId: "home" });
+    const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
+    const authority = await readPageAuthorityInTransaction({
+      firestore,
+      transaction,
+      state,
+      rendererSha: pointer?.activeCommitSha,
+    });
+    const row = (await transaction.get(firestore.doc(`cmsHomeSourceCatalogs/${state.operationId}`))).data();
+    if (
+      row?.page?.operationId === state.operationId &&
+      row.page.sourceVersion === state.sourceVersion &&
+      row.page.contextDigest === authority.contextDigest &&
+      row.page.homeRefreshRevision === (state.homeRefresh?.revision ?? 0) &&
+      row.receipt?.commitSha === authority.effective.rendererSha &&
+      row.receipt.generation === Math.max(state.generation, authority.codeGeneration)
+    )
+      return null;
+    return state;
+  });
   if (!state) return;
   if (now() >= deadline) return;
   headers = publicReadbackHeaders(target, headers);
@@ -360,42 +358,39 @@ async function capturePageRenderContext({
       : undefined;
   const capture = createHomeProviderCapture({ firestore, target, now, deadline });
   const read = () =>
-    firestore.runTransaction(
-      async (transaction) => {
-        const current = (await readNoBuildPageOwner({ firestore, transaction, pageId: state.pageId })).state;
-        if (!current || digest(current) !== digest(state)) refuse();
-        const authority = await readPageAuthorityInTransaction({
-          firestore,
-          transaction,
-          state: current,
-          rendererSha,
-          target,
-        });
-        const rendered = await require("./no-build-page-render-context").assertNoBuildPageContextInTransaction({
-          firestore,
-          transaction,
-          pageId: state.pageId,
-          rendererSha,
-          nextDocument: authority.document,
-          target,
-          scheduleCapture,
-        });
-        const home =
-          state.pageId === "home"
-            ? await require("./no-build-home-ownership").readHomeSourcesInTransaction({
-                firestore,
-                transaction,
-                state,
-                rendererSha,
-                readHomeSource: capture.readHomeSource,
-                homeCodeCapture,
-                target,
-              })
-            : null;
-        return { rendered, home };
-      },
-      { readOnly: true },
-    );
+    runReadOnlyTransaction(firestore, async (transaction) => {
+      const current = (await readNoBuildPageOwner({ firestore, transaction, pageId: state.pageId })).state;
+      if (!current || digest(current) !== digest(state)) refuse();
+      const authority = await readPageAuthorityInTransaction({
+        firestore,
+        transaction,
+        state: current,
+        rendererSha,
+        target,
+      });
+      const rendered = await require("./no-build-page-render-context").assertNoBuildPageContextInTransaction({
+        firestore,
+        transaction,
+        pageId: state.pageId,
+        rendererSha,
+        nextDocument: authority.document,
+        target,
+        scheduleCapture,
+      });
+      const home =
+        state.pageId === "home"
+          ? await require("./no-build-home-ownership").readHomeSourcesInTransaction({
+              firestore,
+              transaction,
+              state,
+              rendererSha,
+              readHomeSource: capture.readHomeSource,
+              homeCodeCapture,
+              target,
+            })
+          : null;
+      return { rendered, home };
+    });
   if (now() >= deadline) refuse("The Page confirmation deadline expired.");
   await withinDeadline(deadline - now(), () => read());
   capture.seal();

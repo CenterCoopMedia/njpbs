@@ -32,6 +32,7 @@ import {
   PUBLICATION_PROBE_PATH,
   requestPublicPublicationReceipt,
 } from "./activate-public-worker-candidate.ts";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(new URL("../../functions/package.json", import.meta.url));
 // Share the installed SDK used by uploads and the R2 helper; do not load a second copy.
@@ -231,9 +232,8 @@ export function createCmsPreviewCloudStorage({
     const select = () =>
       mode === "code"
         ? null
-        : firestore.runTransaction(
-            (transaction) => readEditorialPreviewSelection(transaction, firestore, publication),
-            { readOnly: true },
+        : runReadOnlyTransaction(firestore, (transaction) =>
+            readEditorialPreviewSelection(transaction, firestore, publication),
           );
     const selection = await select();
     const manifestRef = firestore
@@ -247,9 +247,8 @@ export function createCmsPreviewCloudStorage({
     if (selection && !snapshot.exists) {
       // Retention commits its marker and manifest together. Read both at one
       // snapshot so completion during this read cannot look like lost data.
-      const [confirmed, queue] = await firestore.runTransaction(
-        (transaction) => transaction.getAll(manifestRef, firestore.doc(`cmsPublishQueue/${selection.operationId}`)),
-        { readOnly: true },
+      const [confirmed, queue] = await runReadOnlyTransaction(firestore, (transaction) =>
+        transaction.getAll(manifestRef, firestore.doc(`cmsPublishQueue/${selection.operationId}`)),
       );
       snapshot = confirmed;
       if (!snapshot.exists) {
@@ -313,9 +312,8 @@ export function createCmsPreviewCloudStorage({
       onPhase("publication-probe");
       const publication = canonicalPublicationReceipt(JSON.parse(await requestPublication(url)));
       const select = (manifestId?: string) =>
-        firestore.runTransaction(
-          (transaction) => readSealedEditorialPreviewSelection(transaction, firestore, publication, manifestId),
-          { readOnly: true },
+        runReadOnlyTransaction(firestore, (transaction) =>
+          readSealedEditorialPreviewSelection(transaction, firestore, publication, manifestId),
         );
       onPhase("context-manifest");
       const manifest = await select();
@@ -624,17 +622,14 @@ export async function retainCloudEditorialPreviewContext({
   const bucket = resolvePreviewContextBucket(configuredBucket, deploymentEnvironment);
   const storage = client ?? previewStorageClient(accessKeyId, secretAccessKey);
   try {
-    const { selection, withdrawalRevision } = await firestore.runTransaction(
-      async (transaction) => {
-        const selection = await readEditorialPreviewSelection(transaction, firestore, publication, operationId);
-        const context = (await transaction.get(firestore.doc("system/publicDeployment/contexts/public"))).data();
-        const withdrawalRevision = context?.withdrawalRevision ?? 0;
-        if (!Number.isSafeInteger(withdrawalRevision) || withdrawalRevision < 0)
-          throw new Error("Editorial withdrawal revision is unavailable");
-        return { selection, withdrawalRevision };
-      },
-      { readOnly: true },
-    );
+    const { selection, withdrawalRevision } = await runReadOnlyTransaction(firestore, async (transaction) => {
+      const selection = await readEditorialPreviewSelection(transaction, firestore, publication, operationId);
+      const context = (await transaction.get(firestore.doc("system/publicDeployment/contexts/public"))).data();
+      const withdrawalRevision = context?.withdrawalRevision ?? 0;
+      if (!Number.isSafeInteger(withdrawalRevision) || withdrawalRevision < 0)
+        throw new Error("Editorial withdrawal revision is unavailable");
+      return { selection, withdrawalRevision };
+    });
     if (!selection) throw new Error("Editorial preview context is unavailable");
     const id = editorialPreviewContextId(publication, selection.contextDigest, selection.operationId);
     const ref = firestore.collection(EDITORIAL_CONTEXTS_COLLECTION).doc(id);

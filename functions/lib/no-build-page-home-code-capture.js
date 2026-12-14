@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { isDeepStrictEqual } = require("node:util");
 const { assertPublicDeploymentPointer } = require("./public-deployment-pointer");
 const { pagePublicationTarget } = require("./no-build-page-target");
@@ -48,9 +49,7 @@ async function capturePageHomeCodeSources({
   const code = await readCode();
   if (!code.publicContext.homeSources) refuse("The current CODE Home sources are unavailable.");
   const read = (reference) =>
-    firestore.runTransaction((transaction) => authority({ firestore, transaction, rendererSha, reference }), {
-      readOnly: true,
-    });
+    runReadOnlyTransaction(firestore, (transaction) => authority({ firestore, transaction, rendererSha, reference }));
   const before = await read(code.reference);
   const afterCode = await readCode();
   const after = await read(afterCode.reference);
@@ -89,17 +88,14 @@ async function readCapturedPageHomeCodeSourcesInTransaction({ firestore, transac
  * Unowned Home and first transfer must qualify the actual CODE baseline. */
 async function capturePageHomeCodeSourcesIfNeeded(options) {
   const { firestore } = options;
-  const needed = await firestore.runTransaction(
-    async (transaction) => {
-      const [owner, background, context] = await transaction.getAll(
-        firestore.doc("system/publicDeployment/noBuildPageOwners/home"),
-        firestore.doc("cmsBackgroundOutputs/home"),
-        firestore.doc(PUBLIC_CONTEXT_PATH),
-      );
-      return !owner.exists || (background.data()?.retainedSource == null && context.data()?.externalInputs == null);
-    },
-    { readOnly: true },
-  );
+  const needed = await runReadOnlyTransaction(firestore, async (transaction) => {
+    const [owner, background, context] = await transaction.getAll(
+      firestore.doc("system/publicDeployment/noBuildPageOwners/home"),
+      firestore.doc("cmsBackgroundOutputs/home"),
+      firestore.doc(PUBLIC_CONTEXT_PATH),
+    );
+    return !owner.exists || (background.data()?.retainedSource == null && context.data()?.externalInputs == null);
+  });
   return needed ? capturePageHomeCodeSources(options) : undefined;
 }
 

@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { sourceMediaApprovalVersions } = require("./source-media-contract");
 const { MEDIA_APPROVAL_PURPOSES, MediaFeedbackValidationError, timestampIso } = require("./media-feedback");
 
@@ -35,33 +36,30 @@ function currentVersions(target, asset) {
 
 async function readMediaApprovals({ firestore, target, cursor }) {
   const items = approvalItems(firestore, target);
-  return firestore.runTransaction(
-    async (transaction) => {
-      const asset = target.assertSnapshot(await transaction.get(target.reference));
-      const versions = currentVersions(target, asset);
-      let history = items.orderBy("approvedAt", "desc").limit(PAGE_SIZE + 1);
-      if (cursor) {
-        const previous = await transaction.get(items.doc(cursor));
-        if (!previous.exists) throw new MediaFeedbackValidationError("Approval history cursor is invalid");
-        history = history.startAfter(previous);
-      }
-      const refs = Object.values(versions)
-        .filter(Boolean)
-        .flatMap((version) => MEDIA_APPROVAL_PURPOSES.map((purpose) => items.doc(approvalId(purpose, version))));
-      const [current, page] = await Promise.all([
-        refs.length ? transaction.getAll(...refs) : [],
-        transaction.get(history),
-      ]);
-      const rows = page.docs.slice(0, PAGE_SIZE);
-      return {
-        versions,
-        current: current.filter((snapshot) => snapshot.exists).map(projectApproval),
-        history: rows.map(projectApproval),
-        nextCursor: page.size > PAGE_SIZE ? rows.at(-1).id : null,
-      };
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const asset = target.assertSnapshot(await transaction.get(target.reference));
+    const versions = currentVersions(target, asset);
+    let history = items.orderBy("approvedAt", "desc").limit(PAGE_SIZE + 1);
+    if (cursor) {
+      const previous = await transaction.get(items.doc(cursor));
+      if (!previous.exists) throw new MediaFeedbackValidationError("Approval history cursor is invalid");
+      history = history.startAfter(previous);
+    }
+    const refs = Object.values(versions)
+      .filter(Boolean)
+      .flatMap((version) => MEDIA_APPROVAL_PURPOSES.map((purpose) => items.doc(approvalId(purpose, version))));
+    const [current, page] = await Promise.all([
+      refs.length ? transaction.getAll(...refs) : [],
+      transaction.get(history),
+    ]);
+    const rows = page.docs.slice(0, PAGE_SIZE);
+    return {
+      versions,
+      current: current.filter((snapshot) => snapshot.exists).map(projectApproval),
+      history: rows.map(projectApproval),
+      nextCursor: page.size > PAGE_SIZE ? rows.at(-1).id : null,
+    };
+  });
 }
 
 async function recordMediaApproval({ firestore, target, actor, approval, authorName, nowFn }) {

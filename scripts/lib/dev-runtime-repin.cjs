@@ -2,6 +2,7 @@
 // Operator-only development repair. A standalone development site refresh moves the
 // pointer and capabilities but not the publication runtime; this re-pins a ready
 // development runtime to the live pointer commit. No HTTP, production or scheduled caller.
+const { runReadOnlyTransaction } = require("../../functions/lib/read-only-transaction");
 const p = require("../../functions/lib/public-release-pair");
 const { assertPublicDeploymentPointer } = require("../../functions/lib/public-deployment-pointer");
 const runtime = require("../../functions/lib/cms-publication-runtime-control");
@@ -120,27 +121,24 @@ async function repinDevRuntime({ firestore, request: raw }) {
 
 async function readDevRuntimeRepin({ firestore, request: raw }) {
   const request = validate(firestore, raw);
-  return firestore.runTransaction(
-    async (tx) => {
-      const s = await state(firestore, tx, request);
-      if (!s.saved.exists || !s.saved.createTime.isEqual(s.saved.updateTime)) refuse();
-      const saved = s.saved.data();
-      if (saved.requestDigest !== p.publicReleaseDigest(request)) refuse();
-      let currentAligned = false;
-      try {
-        // The original receipt stays readable after a later release moves the runtime.
-        assertBaseline(s, request);
-        currentAligned =
-          s.pins.exists &&
-          p.publicReleaseDigest(runtime.parseCmsPublicationRuntimeControl(s.pins.data())) ===
-            p.publicReleaseDigest(saved.after);
-      } catch {
-        /* Later progress is reported as not aligned. */
-      }
-      return { committed: true, currentAligned, receipt: saved };
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (tx) => {
+    const s = await state(firestore, tx, request);
+    if (!s.saved.exists || !s.saved.createTime.isEqual(s.saved.updateTime)) refuse();
+    const saved = s.saved.data();
+    if (saved.requestDigest !== p.publicReleaseDigest(request)) refuse();
+    let currentAligned = false;
+    try {
+      // The original receipt stays readable after a later release moves the runtime.
+      assertBaseline(s, request);
+      currentAligned =
+        s.pins.exists &&
+        p.publicReleaseDigest(runtime.parseCmsPublicationRuntimeControl(s.pins.data())) ===
+          p.publicReleaseDigest(saved.after);
+    } catch {
+      /* Later progress is reported as not aligned. */
+    }
+    return { committed: true, currentAligned, receipt: saved };
+  });
 }
 
 module.exports = { parseRequest, repinDevRuntime, readDevRuntimeRepin };

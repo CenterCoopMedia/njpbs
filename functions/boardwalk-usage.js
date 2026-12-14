@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const { FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
@@ -692,47 +693,44 @@ async function readJobs(firestore, groupOfUid, priorStart, start, now) {
 
 async function readActivityHistory(firestore, staffIds, start, end) {
   try {
-    return await firestore.runTransaction(
-      async (tx) => {
-        const count = async (query) => {
-          const value = (await tx.get(query.count())).data().count;
-          if (!Number.isSafeInteger(value) || value < 0) throw new Error("Incomplete activity count");
-          return value;
-        };
-        const [total, dated] = await Promise.all([
-          count(firestore.collection("admin_logs")),
-          count(
-            firestore
-              .collection("admin_logs")
-              .where("timestamp", ">=", Timestamp.fromDate(new Date("0001-01-01T00:00:00.000Z")))
-              .where("timestamp", "<=", Timestamp.fromDate(new Date("9999-12-31T23:59:59.999Z"))),
-          ),
-        ]);
-        if (total !== dated) throw new Error("Incomplete activity coverage");
-        const groups = [];
-        for (let index = 0; index < staffIds.length; index += 30) groups.push(staffIds.slice(index, index + 30));
-        // Native count queries never hydrate audit before/after, messages, IPs or identities.
-        const actions = await Promise.all(
-          Object.entries(HISTORY_ACTIONS).map(async ([id, label]) => {
-            const counts = await Promise.all(
-              groups.map((ids) =>
-                count(
-                  firestore
-                    .collection("admin_logs")
-                    .where("actorUid", "in", ids)
-                    .where("action", "==", id)
-                    .where("timestamp", ">=", Timestamp.fromDate(new Date(start)))
-                    .where("timestamp", "<=", Timestamp.fromDate(new Date(end))),
-                ),
+    return await runReadOnlyTransaction(firestore, async (tx) => {
+      const count = async (query) => {
+        const value = (await tx.get(query.count())).data().count;
+        if (!Number.isSafeInteger(value) || value < 0) throw new Error("Incomplete activity count");
+        return value;
+      };
+      const [total, dated] = await Promise.all([
+        count(firestore.collection("admin_logs")),
+        count(
+          firestore
+            .collection("admin_logs")
+            .where("timestamp", ">=", Timestamp.fromDate(new Date("0001-01-01T00:00:00.000Z")))
+            .where("timestamp", "<=", Timestamp.fromDate(new Date("9999-12-31T23:59:59.999Z"))),
+        ),
+      ]);
+      if (total !== dated) throw new Error("Incomplete activity coverage");
+      const groups = [];
+      for (let index = 0; index < staffIds.length; index += 30) groups.push(staffIds.slice(index, index + 30));
+      // Native count queries never hydrate audit before/after, messages, IPs or identities.
+      const actions = await Promise.all(
+        Object.entries(HISTORY_ACTIONS).map(async ([id, label]) => {
+          const counts = await Promise.all(
+            groups.map((ids) =>
+              count(
+                firestore
+                  .collection("admin_logs")
+                  .where("actorUid", "in", ids)
+                  .where("action", "==", id)
+                  .where("timestamp", ">=", Timestamp.fromDate(new Date(start)))
+                  .where("timestamp", "<=", Timestamp.fromDate(new Date(end))),
               ),
-            );
-            return { id, label, count: counts.reduce((sum, value) => sum + value, 0) };
-          }),
-        );
-        return { status: "ready", start, end, actions };
-      },
-      { readOnly: true },
-    );
+            ),
+          );
+          return { id, label, count: counts.reduce((sum, value) => sum + value, 0) };
+        }),
+      );
+      return { status: "ready", start, end, actions };
+    });
   } catch {
     // A missing index, timestamp or roster cannot be represented as zero staff activity.
     return { status: "unavailable", start, end, actions: [] };

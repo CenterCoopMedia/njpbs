@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const {
@@ -132,23 +133,20 @@ async function recordPreparedPublicReleaseCheckpoint({
 
 async function assertPreparedPublicReleaseCheckpoint({ firestore, preparationId, preparedArtifact, target }) {
   assertPublicWorkerCandidateDatabase(firestore, target);
-  return firestore.runTransaction(
-    async (transaction) => {
-      const [preparation, checkpoint] = await transaction.getAll(
-        preparationRef(firestore, preparationId),
-        checkpointRef(firestore, preparationId),
-      );
-      const reservation = projectPublicReleasePreparationReservation(preparation.data(), {
-        preparationId,
-        commitSha: preparedArtifact.commitSha,
-      });
-      const value = projectPreparedPublicReleaseCheckpoint(checkpoint.data(), preparationId, reservation);
-      if (!isDeepStrictEqual(value.preparedArtifact, preparedArtifact))
-        refuse("The detached artifact differs from its durable checkpoint");
-      return value;
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const [preparation, checkpoint] = await transaction.getAll(
+      preparationRef(firestore, preparationId),
+      checkpointRef(firestore, preparationId),
+    );
+    const reservation = projectPublicReleasePreparationReservation(preparation.data(), {
+      preparationId,
+      commitSha: preparedArtifact.commitSha,
+    });
+    const value = projectPreparedPublicReleaseCheckpoint(checkpoint.data(), preparationId, reservation);
+    if (!isDeepStrictEqual(value.preparedArtifact, preparedArtifact))
+      refuse("The detached artifact differs from its durable checkpoint");
+    return value;
+  });
 }
 
 /** A proposed build identity, not a reservation on the live generation counter.
@@ -334,7 +332,8 @@ async function preparePublicRelease({ firestore, preparationId, commitSha, oldCo
 async function checkPublicReleasePreparation({ firestore, preparationId, commitSha, phase = "ready", target }) {
   assertPublicWorkerCandidateDatabase(firestore, target);
   if (!["ready", "paused"].includes(phase)) refuse();
-  return firestore.runTransaction(
+  return runReadOnlyTransaction(
+    firestore,
     async (transaction) =>
       (
         await readFreshPublicReleasePreparationInTransaction({
@@ -346,7 +345,6 @@ async function checkPublicReleasePreparation({ firestore, preparationId, commitS
           target,
         })
       ).reservation,
-    { readOnly: true },
   );
 }
 

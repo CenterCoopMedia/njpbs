@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { readHomePageAuthorityInTransaction } = require("./no-build-home-ownership");
 const { readNoBuildPageOwner, refuse } = require("./no-build-page-ownership");
 const { readPageAuthorityInTransaction } = require("./no-build-page-serving");
@@ -203,9 +204,9 @@ async function currentHomeRefreshTask({ firestore, transaction, state }) {
 async function readConfirmedHomePostRefresh(options) {
   const { firestore, transaction } = options;
   if (!transaction)
-    return firestore.runTransaction((transaction) => readConfirmedHomePostRefresh({ ...options, transaction }), {
-      readOnly: true,
-    });
+    return runReadOnlyTransaction(firestore, (transaction) =>
+      readConfirmedHomePostRefresh({ ...options, transaction }),
+    );
   const addressed = await addressedHomeRefresh(options);
   if (!addressed) return null;
   const { state, signal } = addressed;

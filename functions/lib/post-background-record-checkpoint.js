@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const {
@@ -24,30 +25,27 @@ async function readPreparedRecordManifest({ firestore, artifacts, task, referenc
       /^[A-Za-z0-9]{20}$/.test(reference.operationId ?? "") &&
       /^[a-f0-9]{64}$/.test(reference.checkpointDigest ?? ""),
   );
-  const preparation = await firestore.runTransaction(
-    async (transaction) => {
-      const [current, prepared] = await transaction.getAll(
-        firestore.doc("system/publicDeployment/aggregateContexts/current"),
-        firestore.doc(`cmsPublishQueue/${reference.operationId}/backgroundPreparation/${task.contextDigest}`),
-      );
-      const context = current.data(),
-        stored = prepared.data();
-      requireValue(
-        context?.preparationOperationId === reference.operationId &&
-          context.contextDigest === task.contextDigest &&
-          context.runtime?.owner === "cloudflare" &&
-          context.runtime.release === task.rendererSha &&
-          stored?.status === "verified" &&
-          stored.preparedDigest === reference.checkpointDigest &&
-          stored.contextDigest === task.contextDigest &&
-          stored.runtime?.owner === "cloudflare" &&
-          stored.runtime.release === task.rendererSha &&
-          stored.reservation?.commitSha === task.rendererSha,
-      );
-      return stored;
-    },
-    { readOnly: true },
-  );
+  const preparation = await runReadOnlyTransaction(firestore, async (transaction) => {
+    const [current, prepared] = await transaction.getAll(
+      firestore.doc("system/publicDeployment/aggregateContexts/current"),
+      firestore.doc(`cmsPublishQueue/${reference.operationId}/backgroundPreparation/${task.contextDigest}`),
+    );
+    const context = current.data(),
+      stored = prepared.data();
+    requireValue(
+      context?.preparationOperationId === reference.operationId &&
+        context.contextDigest === task.contextDigest &&
+        context.runtime?.owner === "cloudflare" &&
+        context.runtime.release === task.rendererSha &&
+        stored?.status === "verified" &&
+        stored.preparedDigest === reference.checkpointDigest &&
+        stored.contextDigest === task.contextDigest &&
+        stored.runtime?.owner === "cloudflare" &&
+        stored.runtime.release === task.rendererSha &&
+        stored.reservation?.commitSha === task.rendererSha,
+    );
+    return stored;
+  });
   const prefix = `post-background-v1/preparation/${reference.operationId}/${task.contextDigest}`;
   const checkpointBytes = await artifacts.get(`${prefix}/prepared.json`, {
     signal,

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { fingerprintInputs, fingerprintFunctionGraph, fingerprintPaths } from "./cms-component-receipt.mjs";
 import { contractInputs } from "./functions-contracts.mjs";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(import.meta.url);
 const targets = require("../../functions/lib/publication-target.js");
@@ -342,166 +343,163 @@ export async function captureNativeContract({
   const serializer = load("./functions/lib/cms-published-settings-reply.js");
   const { recordReaderSourceReads } = load("./functions/lib/cms-reader-source-readset.js");
   const { publicReleaseDigest } = load("./functions/lib/public-release-pair.js");
-  return firestore.runTransaction(
-    async (tx) => {
-      signal?.throwIfAborted();
-      const capturedAt = now();
-      if (!Number.isSafeInteger(capturedAt) || capturedAt < 1) refuse("capture-clock");
-      const documents = new Map();
-      const completeReads = new Map();
-      const captureTx = {
-        get: async (ref) => {
-          const row = await tx.get(ref);
-          let rows = row.docs ?? [row];
-          if (rows.length > 5000) refuse("capture-size");
-          if (row.docs) {
-            // A native query may project fields. Keep its exact query readset and
-            // also retain the complete source documents needed by the real writers.
-            const complete = [];
-            for (let offset = 0; offset < rows.length; offset += 100)
-              complete.push(...(await tx.getAll(...rows.slice(offset, offset + 100).map((item) => item.ref))));
-            rows = complete;
-          }
-          for (const item of rows) {
-            if (!allowedPath(item.ref.path)) refuse("capture-record");
-            if (documents.size >= 5000) refuse("capture-size");
-            documents.set(item.ref.path, item.exists ? encodeContractValue(item.data()) : null);
-            if (item.ref.path !== "system/publicDeployment")
-              completeReads.set(item.ref.path, {
-                target: { kind: "document", path: item.ref.path, steps: [] },
-                digest: publicReleaseDigest(item.exists ? item.data() : null),
-              });
-          }
-          return row;
-        },
-      };
-      const recorded = recordReaderSourceReads({ firestore, transaction: captureTx });
-      const root = (await recorded.transaction.get(recorded.firestore.doc("system/publicDeployment"))).data();
-      if (
-        !root ||
-        root.state !== "idle" ||
-        root.schemaVersion !== 1 ||
-        root.activeCommitSha !== identity.publicReader.rendererSha ||
-        root.activeGeneration !== identity.publicReader.codeGeneration
-      )
-        refuse("public-transition");
-      for (const [family, schema] of [
-        ["Posts", 2],
-        ["Pages", 1],
-      ]) {
-        const marker = (
-          await recorded.transaction.get(recorded.firestore.doc(`system/publicDeployment/noBuild${family}/capability`))
-        ).data();
-        if (
-          !marker ||
-          marker.schemaVersion !== schema ||
-          marker.rendererSha !== identity.publicReader.rendererSha ||
-          marker.servingEnabled !== true
-        )
-          refuse("capability-unavailable");
-      }
-      await load("./functions/lib/settings-publication.js").readPublicationPrerequisites(
-        recorded.firestore,
-        recorded.transaction,
-      );
-      await load("./functions/lib/no-build-post-ownership.js").listNoBuildPostOwners(recorded);
-      const replies = { settings: [] };
-      if (!isDeepStrictEqual([...requests.settings].sort(), [...CONTRACT_SETTINGS].sort())) refuse("settings-corpus");
-      for (const id of requests.settings) {
-        if (settings.validateGetPublishedSettingsRequest({ id }) || !schemas.currentCmsSettingsSchemaFor(id))
-          refuse("settings-request");
-        const document = (await recorded.transaction.get(recorded.firestore.doc(`cmsSettings/${id}`))).data();
-        const reply = serializer.publishedSettingsReply({ id, document });
-        if (document?.published !== undefined && reply.found !== true) refuse("settings-native-omission");
-        replies.settings.push({
-          id,
-          mode: id === "coverage-labels" ? "native-source-bound" : "public-projection",
-          json: JSON.stringify(reply),
-        });
-      }
-      const runtime = (await recorded.transaction.get(recorded.firestore.doc("system/cmsPreviewRuntime"))).data();
-      if (
-        !runtime ||
-        runtime.schemaVersion !== 1 ||
-        runtime.phase !== "ready" ||
-        runtime.rendererSha !== identity.backend.previewRendererSha
-      )
-        refuse("preview-runtime");
-      const request = requests.previewRequest;
-      if (!preview.validQueueId(request.pageId) || !["cmsPages", "cmsPosts"].includes(request.collection))
-        refuse("preview-request");
-      const document = (
-        await recorded.transaction.get(recorded.firestore.doc(`${request.collection}/${request.pageId}`))
-      ).data();
-      if (!document || document.deleted || document.status === "archived") refuse("preview-request");
-      const head = await preview.readPreviewHead(
-        recorded.firestore,
-        request.collection,
-        request.pageId,
-        recorded.transaction,
-      );
-      const ready = head.ready?.data;
-      const response = preview.previewHeadResponse(head, capturedAt);
-      if (
-        !ready ||
-        ready.previewPairId !== undefined ||
-        ready.transport !== preview.SERIALIZER_TRANSPORT ||
-        ready.rendererSha !== runtime.rendererSha ||
-        !Number.isSafeInteger(ready.sourceVersion) ||
-        ready.sourceVersion < 1 ||
-        ready.snapshot?.version !== ready.sourceVersion ||
-        response.ready?.status !== "ready" ||
-        !response.ready.previewUrl
-      )
-        refuse("preview-unavailable");
-      replies.previewRequest = JSON.stringify(response);
-      for (const [feature, module, owner] of [
-        ["postChrome", "no-build-post-publication", "readNoBuildPostDecisionInTransaction"],
-        ["capabilities", "no-build-page-serving", "readNoBuildPageDecisionInTransaction"],
-      ]) {
-        const value = await load(`./functions/lib/${module}.js`)[owner]({
-          ...recorded,
-          ...requests[feature],
-          target: targets.publicationTarget(target.environment),
-          now: () => capturedAt,
-        });
-        if (
-          !(feature === "postChrome" ? ["post", "alias", "gone", "receipts"] : ["page", "context-page"]).includes(
-            value?.kind,
-          )
-        )
-          refuse("native-reply-unavailable");
-        if (feature === "postChrome") {
-          const operationId = value.receipt?.operationId;
-          if (!/^[A-Za-z0-9]{20}$/.test(operationId ?? "")) refuse("publication-source-unavailable");
-          const previous = (
-            await recorded.transaction.get(recorded.firestore.doc(`cmsPublishQueue/${operationId}`))
-          ).data();
-          if (!previous) refuse("publication-source-unavailable");
-          if (previous.homeFullBuild?.status === "reserved") {
-            const queueId = previous.homeFullBuild.queueId;
-            if (!/^[A-Za-z0-9]{20}$/.test(queueId ?? "")) refuse("publication-source-unavailable");
-            await recorded.transaction.get(recorded.firestore.doc(`cmsPublishQueue/${queueId}`));
-          }
+  return runReadOnlyTransaction(firestore, async (tx) => {
+    signal?.throwIfAborted();
+    const capturedAt = now();
+    if (!Number.isSafeInteger(capturedAt) || capturedAt < 1) refuse("capture-clock");
+    const documents = new Map();
+    const completeReads = new Map();
+    const captureTx = {
+      get: async (ref) => {
+        const row = await tx.get(ref);
+        let rows = row.docs ?? [row];
+        if (rows.length > 5000) refuse("capture-size");
+        if (row.docs) {
+          // A native query may project fields. Keep its exact query readset and
+          // also retain the complete source documents needed by the real writers.
+          const complete = [];
+          for (let offset = 0; offset < rows.length; offset += 100)
+            complete.push(...(await tx.getAll(...rows.slice(offset, offset + 100).map((item) => item.ref))));
+          rows = complete;
         }
-        replies[feature] = JSON.stringify(value);
+        for (const item of rows) {
+          if (!allowedPath(item.ref.path)) refuse("capture-record");
+          if (documents.size >= 5000) refuse("capture-size");
+          documents.set(item.ref.path, item.exists ? encodeContractValue(item.data()) : null);
+          if (item.ref.path !== "system/publicDeployment")
+            completeReads.set(item.ref.path, {
+              target: { kind: "document", path: item.ref.path, steps: [] },
+              digest: publicReleaseDigest(item.exists ? item.data() : null),
+            });
+        }
+        return row;
+      },
+    };
+    const recorded = recordReaderSourceReads({ firestore, transaction: captureTx });
+    const root = (await recorded.transaction.get(recorded.firestore.doc("system/publicDeployment"))).data();
+    if (
+      !root ||
+      root.state !== "idle" ||
+      root.schemaVersion !== 1 ||
+      root.activeCommitSha !== identity.publicReader.rendererSha ||
+      root.activeGeneration !== identity.publicReader.codeGeneration
+    )
+      refuse("public-transition");
+    for (const [family, schema] of [
+      ["Posts", 2],
+      ["Pages", 1],
+    ]) {
+      const marker = (
+        await recorded.transaction.get(recorded.firestore.doc(`system/publicDeployment/noBuild${family}/capability`))
+      ).data();
+      if (
+        !marker ||
+        marker.schemaVersion !== schema ||
+        marker.rendererSha !== identity.publicReader.rendererSha ||
+        marker.servingEnabled !== true
+      )
+        refuse("capability-unavailable");
+    }
+    await load("./functions/lib/settings-publication.js").readPublicationPrerequisites(
+      recorded.firestore,
+      recorded.transaction,
+    );
+    await load("./functions/lib/no-build-post-ownership.js").listNoBuildPostOwners(recorded);
+    const replies = { settings: [] };
+    if (!isDeepStrictEqual([...requests.settings].sort(), [...CONTRACT_SETTINGS].sort())) refuse("settings-corpus");
+    for (const id of requests.settings) {
+      if (settings.validateGetPublishedSettingsRequest({ id }) || !schemas.currentCmsSettingsSchemaFor(id))
+        refuse("settings-request");
+      const document = (await recorded.transaction.get(recorded.firestore.doc(`cmsSettings/${id}`))).data();
+      const reply = serializer.publishedSettingsReply({ id, document });
+      if (document?.published !== undefined && reply.found !== true) refuse("settings-native-omission");
+      replies.settings.push({
+        id,
+        mode: id === "coverage-labels" ? "native-source-bound" : "public-projection",
+        json: JSON.stringify(reply),
+      });
+    }
+    const runtime = (await recorded.transaction.get(recorded.firestore.doc("system/cmsPreviewRuntime"))).data();
+    if (
+      !runtime ||
+      runtime.schemaVersion !== 1 ||
+      runtime.phase !== "ready" ||
+      runtime.rendererSha !== identity.backend.previewRendererSha
+    )
+      refuse("preview-runtime");
+    const request = requests.previewRequest;
+    if (!preview.validQueueId(request.pageId) || !["cmsPages", "cmsPosts"].includes(request.collection))
+      refuse("preview-request");
+    const document = (
+      await recorded.transaction.get(recorded.firestore.doc(`${request.collection}/${request.pageId}`))
+    ).data();
+    if (!document || document.deleted || document.status === "archived") refuse("preview-request");
+    const head = await preview.readPreviewHead(
+      recorded.firestore,
+      request.collection,
+      request.pageId,
+      recorded.transaction,
+    );
+    const ready = head.ready?.data;
+    const response = preview.previewHeadResponse(head, capturedAt);
+    if (
+      !ready ||
+      ready.previewPairId !== undefined ||
+      ready.transport !== preview.SERIALIZER_TRANSPORT ||
+      ready.rendererSha !== runtime.rendererSha ||
+      !Number.isSafeInteger(ready.sourceVersion) ||
+      ready.sourceVersion < 1 ||
+      ready.snapshot?.version !== ready.sourceVersion ||
+      response.ready?.status !== "ready" ||
+      !response.ready.previewUrl
+    )
+      refuse("preview-unavailable");
+    replies.previewRequest = JSON.stringify(response);
+    for (const [feature, module, owner] of [
+      ["postChrome", "no-build-post-publication", "readNoBuildPostDecisionInTransaction"],
+      ["capabilities", "no-build-page-serving", "readNoBuildPageDecisionInTransaction"],
+    ]) {
+      const value = await load(`./functions/lib/${module}.js`)[owner]({
+        ...recorded,
+        ...requests[feature],
+        target: targets.publicationTarget(target.environment),
+        now: () => capturedAt,
+      });
+      if (
+        !(feature === "postChrome" ? ["post", "alias", "gone", "receipts"] : ["page", "context-page"]).includes(
+          value?.kind,
+        )
+      )
+        refuse("native-reply-unavailable");
+      if (feature === "postChrome") {
+        const operationId = value.receipt?.operationId;
+        if (!/^[A-Za-z0-9]{20}$/.test(operationId ?? "")) refuse("publication-source-unavailable");
+        const previous = (
+          await recorded.transaction.get(recorded.firestore.doc(`cmsPublishQueue/${operationId}`))
+        ).data();
+        if (!previous) refuse("publication-source-unavailable");
+        if (previous.homeFullBuild?.status === "reserved") {
+          const queueId = previous.homeFullBuild.queueId;
+          if (!/^[A-Za-z0-9]{20}$/.test(queueId ?? "")) refuse("publication-source-unavailable");
+          await recorded.transaction.get(recorded.firestore.doc(`cmsPublishQueue/${queueId}`));
+        }
       }
-      signal?.throwIfAborted();
-      return {
-        schemaVersion: 1,
-        identity,
-        capturedAt,
-        requests,
-        replies,
-        root: encodeContractValue(root),
-        readset: [...recorded.readset(), ...completeReads.values()].sort((left, right) =>
-          contractDigest(left.target).localeCompare(contractDigest(right.target)),
-        ),
-        documents: [...documents].map(([path, data]) => ({ path, data })),
-      };
-    },
-    { readOnly: true },
-  );
+      replies[feature] = JSON.stringify(value);
+    }
+    signal?.throwIfAborted();
+    return {
+      schemaVersion: 1,
+      identity,
+      capturedAt,
+      requests,
+      replies,
+      root: encodeContractValue(root),
+      readset: [...recorded.readset(), ...completeReads.values()].sort((left, right) =>
+        contractDigest(left.target).localeCompare(contractDigest(right.target)),
+      ),
+      documents: [...documents].map(([path, data]) => ({ path, data })),
+    };
+  });
 }
 
 export async function boundedContractProof(run, { now = Date.now, boundary, signal } = {}) {

@@ -556,8 +556,9 @@ describe("read-only Article and Post inventory", () => {
       /\.(?:add|create|set|update|delete|recursiveDelete|batch|bulkWriter)\s*\(/,
     );
     expect(source).not.toMatch(/\b(?:FieldValue|WriteBatch|Transaction)\b/);
-    expect(source.match(/\.runTransaction\s*\(/g)).toHaveLength(1);
-    expect(source).toMatch(/\.runTransaction\([\s\S]*\{\s*readOnly:\s*true\s*,?\s*\}\s*,?\s*\)/);
+    expect(source).not.toMatch(/\.runTransaction\s*\(/);
+    expect(source.match(/\brunReadOnlyTransaction\s*\(/g)).toHaveLength(1);
+    expect(source).toMatch(/import \{ runReadOnlyTransaction \} from "\.\.\/functions\/lib\/read-only-transaction\.js";/);
   });
 
 

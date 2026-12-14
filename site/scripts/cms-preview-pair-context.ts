@@ -5,6 +5,7 @@ import type { PublicPublicationReceipt } from "../src/lib/public-publication-rec
 import { assertContextMatchesPublication } from "../src/lib/retained-public-context.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { EditorialPreviewContextNotReadyError } from "./cms-preview-editorial-context";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(import.meta.url);
 const preview = require("../../functions/lib/cms-preview-pair-candidate.js");
@@ -83,59 +84,56 @@ export function readPreviewPairContextAuthority({
   workerVersion,
   target,
 }: PreviewPairContextOptions) {
-  return firestore.runTransaction(
-    async (transaction) => {
-      const read = async (path: string) => (await transaction.get(firestore.doc(path))).data();
-      const previewAuthority = await preview.readPreviewPairRuntimeAuthority({
-        read,
-        pairId,
-        rendererSha,
-        workerVersion,
-      });
-      const root = await read("system/publicDeployment");
-      // Match the CODE authority's stored-selector normalization before hashing;
-      // updatedAt is valid storage metadata, not part of schema-two selection.
-      const publicSelector = root?.schemaVersion === 2 ? publicPairs.parseStoredPublicReleaseSelector(root) : root;
-      let bootstrapPublicPair = previewAuthority.bootstrapPublicPair;
-      if (root?.schemaVersion === 1 && previewAuthority.mode === "retained") {
-        // Preview bootstrap precedes the public-root CAS. Retention no longer
-        // depends on candidate freshness, but still needs its originally bound
-        // public OLD reference until that separate CAS commits.
-        const pointer = await read(`${preview.POINTERS}/${pairId}`);
-        if (
-          pointer?.schemaVersion !== 1 ||
-          pointer.pairId !== pairId ||
-          pointer.pairDigest !== previewPairs.digest(previewAuthority.pair)
-        )
-          refuse();
-        bootstrapPublicPair = pointer!.bootstrapPublicPair;
-      }
-      const reference =
-        root?.schemaVersion === 2
-          ? publicSelector.selectedPair
-          : publicPairs.parsePublicReleasePairReference(bootstrapPublicPair);
-      if (root?.schemaVersion !== 2 && (root?.schemaVersion !== 1 || root.activeCommitSha !== reference.commitSha))
-        refuse();
-      const registered = publicPairs.parsePublicReleasePair(await read(work.publicReleasePairPath(reference.pairId)));
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const read = async (path: string) => (await transaction.get(firestore.doc(path))).data();
+    const previewAuthority = await preview.readPreviewPairRuntimeAuthority({
+      read,
+      pairId,
+      rendererSha,
+      workerVersion,
+    });
+    const root = await read("system/publicDeployment");
+    // Match the CODE authority's stored-selector normalization before hashing;
+    // updatedAt is valid storage metadata, not part of schema-two selection.
+    const publicSelector = root?.schemaVersion === 2 ? publicPairs.parseStoredPublicReleaseSelector(root) : root;
+    let bootstrapPublicPair = previewAuthority.bootstrapPublicPair;
+    if (root?.schemaVersion === 1 && previewAuthority.mode === "retained") {
+      // Preview bootstrap precedes the public-root CAS. Retention no longer
+      // depends on candidate freshness, but still needs its originally bound
+      // public OLD reference until that separate CAS commits.
+      const pointer = await read(`${preview.POINTERS}/${pairId}`);
       if (
-        registered.environment !== target.environment ||
-        !isDeepStrictEqual(publicPairs.publicReleasePairReference(registered), reference)
+        pointer?.schemaVersion !== 1 ||
+        pointer.pairId !== pairId ||
+        pointer.pairDigest !== previewPairs.digest(previewAuthority.pair)
       )
         refuse();
-      return {
-        selection: {
-          pair: reference,
-          expectedPublicSelectorDigest: publicPairs.publicReleaseDigest(publicSelector),
-          previewPairId: pairId,
-          previewCandidateReceiptId: previewAuthority.candidateReceiptId,
-        } as Selection,
-        pairDigest: publicPairs.publicReleaseDigest(registered) as string,
-        publicPair: registered as import("../../packages/content-core/src/public-release").PublicReleasePair,
-        publicSchemaVersion: root!.schemaVersion as 1 | 2,
-      };
-    },
-    { readOnly: true },
-  );
+      bootstrapPublicPair = pointer!.bootstrapPublicPair;
+    }
+    const reference =
+      root?.schemaVersion === 2
+        ? publicSelector.selectedPair
+        : publicPairs.parsePublicReleasePairReference(bootstrapPublicPair);
+    if (root?.schemaVersion !== 2 && (root?.schemaVersion !== 1 || root.activeCommitSha !== reference.commitSha))
+      refuse();
+    const registered = publicPairs.parsePublicReleasePair(await read(work.publicReleasePairPath(reference.pairId)));
+    if (
+      registered.environment !== target.environment ||
+      !isDeepStrictEqual(publicPairs.publicReleasePairReference(registered), reference)
+    )
+      refuse();
+    return {
+      selection: {
+        pair: reference,
+        expectedPublicSelectorDigest: publicPairs.publicReleaseDigest(publicSelector),
+        previewPairId: pairId,
+        previewCandidateReceiptId: previewAuthority.candidateReceiptId,
+      } as Selection,
+      pairDigest: publicPairs.publicReleaseDigest(registered) as string,
+      publicPair: registered as import("../../packages/content-core/src/public-release").PublicReleasePair,
+      publicSchemaVersion: root!.schemaVersion as 1 | 2,
+    };
+  });
 }
 /** Always recheck authority and the current deployed reader cohort. Cache only
  * the immutable, verified DTO bytes; never a selector or freshness observation. */

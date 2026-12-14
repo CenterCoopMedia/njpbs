@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("../../functions/lib/read-only-transaction");
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -102,35 +103,32 @@ async function selectDevPublicationSource(db, { eventName, eventSha, queueId, re
     !/^[A-Za-z0-9]{20}$/.test(queueId ?? "")
   )
     throw new Error("Invalid dev source selection input");
-  return db.runTransaction(
-    async (transaction) => {
-      const [legacy, queueRow] = await transaction.getAll(
-        db.doc("system/devPublication"),
-        db.collection("cmsPublishQueue").doc(queueId),
+  return runReadOnlyTransaction(db, async (transaction) => {
+    const [legacy, queueRow] = await transaction.getAll(
+      db.doc("system/devPublication"),
+      db.collection("cmsPublishQueue").doc(queueId),
+    );
+    if (legacy.exists)
+      throw new Error(
+        "The legacy development publication journal requires a drained-state migration after all work is terminal",
       );
-      if (legacy.exists)
-        throw new Error(
-          "The legacy development publication journal requires a drained-state migration after all work is terminal",
-        );
-      let commitSha = eventSha;
-      if (eventName !== "push" && !(eventName === "workflow_dispatch" && codeRefresh)) {
-        if (!queueRow.exists) throw new Error("The development publication queue is missing");
-        const queue = assertDevQueue(queueRow.data());
-        if (!queue.runtime)
-          throw new Error("The development queue requires a cloud runtime migration with matching metadata");
-        commitSha = publicationRuntime(queue.runtime).release;
-      }
-      if (typeof commitSha !== "string" || commitSha.length !== 40 || !/^[a-f0-9]{40}$/.test(commitSha)) {
-        throw new Error("Invalid dev publication source SHA");
-      }
-      const identity = { queueId, buildBatchId: "cms-" + queueId, commitSha };
-      if (queueRow.exists) queueRuntime(queueRow.data(), identity);
-      if (retainedIdentity && !isDeepStrictEqual(retainedIdentity, identity))
-        throw new Error("Retained dev source differs");
-      return commitSha;
-    },
-    { readOnly: true },
-  );
+    let commitSha = eventSha;
+    if (eventName !== "push" && !(eventName === "workflow_dispatch" && codeRefresh)) {
+      if (!queueRow.exists) throw new Error("The development publication queue is missing");
+      const queue = assertDevQueue(queueRow.data());
+      if (!queue.runtime)
+        throw new Error("The development queue requires a cloud runtime migration with matching metadata");
+      commitSha = publicationRuntime(queue.runtime).release;
+    }
+    if (typeof commitSha !== "string" || commitSha.length !== 40 || !/^[a-f0-9]{40}$/.test(commitSha)) {
+      throw new Error("Invalid dev publication source SHA");
+    }
+    const identity = { queueId, buildBatchId: "cms-" + queueId, commitSha };
+    if (queueRow.exists) queueRuntime(queueRow.data(), identity);
+    if (retainedIdentity && !isDeepStrictEqual(retainedIdentity, identity))
+      throw new Error("Retained dev source differs");
+    return commitSha;
+  });
 }
 function queueRuntime(queue, identity) {
   assertDevQueue(queue);
@@ -177,44 +175,41 @@ function batchReservation(batch, identity) {
 async function readDevPublication(db, identity) {
   assertDevDatabase(db);
   assertIdentity(identity);
-  return db.runTransaction(
-    async (transaction) => {
-      const [legacy, queueRow, batchRow, candidateRow, inputRow, pointerRow] = await transaction.getAll(
-        db.doc("system/devPublication"),
-        db.collection("cmsPublishQueue").doc(identity.queueId),
-        publicBuildBatchRef(db, identity.buildBatchId),
-        publicWorkerCandidateRef(db, identity.buildBatchId),
-        inputRef(db, identity),
-        publicDeploymentRef(db),
+  return runReadOnlyTransaction(db, async (transaction) => {
+    const [legacy, queueRow, batchRow, candidateRow, inputRow, pointerRow] = await transaction.getAll(
+      db.doc("system/devPublication"),
+      db.collection("cmsPublishQueue").doc(identity.queueId),
+      publicBuildBatchRef(db, identity.buildBatchId),
+      publicWorkerCandidateRef(db, identity.buildBatchId),
+      inputRef(db, identity),
+      publicDeploymentRef(db),
+    );
+    if (legacy.exists)
+      throw new Error(
+        "The legacy development publication journal requires a drained-state migration after all work is terminal",
       );
-      if (legacy.exists)
-        throw new Error(
-          "The legacy development publication journal requires a drained-state migration after all work is terminal",
-        );
-      const queue = queueRow.exists ? assertDevQueue(queueRow.data()) : null;
-      const runtime = queue ? queueRuntime(queue, identity) : null;
-      const batch = batchRow.exists ? batchRow.data() : null;
-      if (batch) {
-        assertPublicationOwner(batch, runtime);
-        const reservation = batchReservation(batch, identity);
-        if (reservation.commitSha !== identity.commitSha) throw new Error("Retained dev batch conflicts");
-      }
-      const candidate = candidateRow.exists
-        ? projectPublicWorkerCandidate(candidateRow.data(), identity.buildBatchId, { target: PUBLICATION_TARGET })
-        : null;
-      const input = inputRow.exists ? inputRow.data() : null;
-      if (input) assertFrozenInput(input, identity);
-      return {
-        queue,
-        runtime,
-        batch,
-        candidate,
-        input,
-        pointer: pointerRow.exists ? assertPublicDeploymentPointer(pointerRow.data()) : null,
-      };
-    },
-    { readOnly: true },
-  );
+    const queue = queueRow.exists ? assertDevQueue(queueRow.data()) : null;
+    const runtime = queue ? queueRuntime(queue, identity) : null;
+    const batch = batchRow.exists ? batchRow.data() : null;
+    if (batch) {
+      assertPublicationOwner(batch, runtime);
+      const reservation = batchReservation(batch, identity);
+      if (reservation.commitSha !== identity.commitSha) throw new Error("Retained dev batch conflicts");
+    }
+    const candidate = candidateRow.exists
+      ? projectPublicWorkerCandidate(candidateRow.data(), identity.buildBatchId, { target: PUBLICATION_TARGET })
+      : null;
+    const input = inputRow.exists ? inputRow.data() : null;
+    if (input) assertFrozenInput(input, identity);
+    return {
+      queue,
+      runtime,
+      batch,
+      candidate,
+      input,
+      pointer: pointerRow.exists ? assertPublicDeploymentPointer(pointerRow.data()) : null,
+    };
+  });
 }
 
 async function reserveDevPublication(db, identity) {

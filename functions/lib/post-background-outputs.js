@@ -10,6 +10,7 @@ const {
   samePublicationOwner,
   publicationRuntime,
 } = require("./publication-runtime-owner");
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { isPostRouteSlug, postRoutePath } = require("./post-slug-contract");
@@ -987,19 +988,16 @@ function createPostBackgroundOutputs({
   }
 
   async function authorizedState(output, assetPath, record, withdrawalOutput, retainedAggregate) {
-    const authority = await firestore.runTransaction(
-      async (transaction) => {
-        const state = (await transaction.get(stateRef(output))).data();
-        if (!state) return null;
-        if (output === "home" && (await pageOwnsHomeInTransaction({ firestore, transaction, marker: state })))
-          return null;
-        const source = state.contextOnly
-          ? dependency(null)
-          : dependency((await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data());
-        return { state, source, context: await currentContext(transaction) };
-      },
-      { readOnly: true },
-    );
+    const authority = await runReadOnlyTransaction(firestore, async (transaction) => {
+      const state = (await transaction.get(stateRef(output))).data();
+      if (!state) return null;
+      if (output === "home" && (await pageOwnsHomeInTransaction({ firestore, transaction, marker: state })))
+        return null;
+      const source = state.contextOnly
+        ? dependency(null)
+        : dependency((await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data());
+      return { state, source, context: await currentContext(transaction) };
+    });
     if (!authority) return null;
     const { state, source, context } = authority;
     if (assetPath) {

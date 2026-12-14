@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./lib/read-only-transaction");
 const { existingNoBuildPostPublication } = require("./lib/no-build-post-recovery");
 const { assertRequestedLibraryPublicationAvailable } = require("./lib/frozen-library-publication");
 const { fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
@@ -585,9 +586,8 @@ function createCmsPublishHandler(deps = {}) {
         return;
       }
       if (addressedPublishChanges(changes).some((change) => change.collection === "cmsPosts")) {
-        await firestore.runTransaction(
-          (transaction) => assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }),
-          { readOnly: true },
+        await runReadOnlyTransaction(firestore, (transaction) =>
+          assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }),
         );
       }
       let retryReservation = null;

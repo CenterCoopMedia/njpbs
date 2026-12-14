@@ -12,6 +12,7 @@ import candidateAuthority from "../../functions/lib/cms-preview-pair-candidate.j
 import publicPairs from "../../functions/lib/public-release-pair.js";
 // One shared caller for publisher and preview; no second ephemeral transport.
 import { createPrivatePairPreflightCaller } from "./private-pair-preflight-caller.mjs";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const refuse = () => {
   throw new PreviewProviderError("preview-install-reconciliation-required");
@@ -149,21 +150,18 @@ export async function installPrivatePreviewPair({
     return { resource: original, qualification };
   }
   const current = () =>
-    firestore.runTransaction(
-      async (transaction) => {
-        signal?.throwIfAborted();
-        const [root, billing] = await transaction.getAll(
-          firestore.doc(preview.SELECTOR_PATH),
-          firestore.doc("system/billing"),
-        );
-        if (
-          billing.data()?.disabled === true ||
-          preview.digest(candidateAuthority.previewRuntimeIdentity(root.data())) !== request.expectedRuntimeDigest
-        )
-          refuse();
-      },
-      { readOnly: true },
-    );
+    runReadOnlyTransaction(firestore, async (transaction) => {
+      signal?.throwIfAborted();
+      const [root, billing] = await transaction.getAll(
+        firestore.doc(preview.SELECTOR_PATH),
+        firestore.doc("system/billing"),
+      );
+      if (
+        billing.data()?.disabled === true ||
+        preview.digest(candidateAuthority.previewRuntimeIdentity(root.data())) !== request.expectedRuntimeDigest
+      )
+        refuse();
+    });
   await current();
   await ledger.bindAttempt(request.operationId, planDigest);
   const step = async (action, callbacks) => {
@@ -349,21 +347,18 @@ export async function qualifyPrivatePreviewPair({
     return prior;
   }
   const current = () =>
-    firestore.runTransaction(
-      async (transaction) => {
-        signal?.throwIfAborted();
-        const [root, billing] = await transaction.getAll(
-          firestore.doc(preview.SELECTOR_PATH),
-          firestore.doc("system/billing"),
-        );
-        if (
-          billing.data()?.disabled === true ||
-          preview.digest(candidateAuthority.previewRuntimeIdentity(root.data())) !== request.expectedRuntimeDigest
-        )
-          refuse();
-      },
-      { readOnly: true },
-    );
+    runReadOnlyTransaction(firestore, async (transaction) => {
+      signal?.throwIfAborted();
+      const [root, billing] = await transaction.getAll(
+        firestore.doc(preview.SELECTOR_PATH),
+        firestore.doc("system/billing"),
+      );
+      if (
+        billing.data()?.disabled === true ||
+        preview.digest(candidateAuthority.previewRuntimeIdentity(root.data())) !== request.expectedRuntimeDigest
+      )
+        refuse();
+    });
   await current();
   const component = { ...request.candidate, component: "renderer" };
   const stored = await startCandidateReceipt(firestore, component);

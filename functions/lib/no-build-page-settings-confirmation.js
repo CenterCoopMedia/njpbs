@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const logger = require("firebase-functions/logger");
 const { FieldValue } = require("firebase-admin/firestore");
 const { confirmationErrorCauses } = require("./confirmation-error-causes");
@@ -478,14 +479,12 @@ async function provePageConsumers({
 }) {
   // Known missing runtime, packet or roster inputs cannot be repaired by
   // repeatedly reading the full CODE object. Recheck cheap authority each tick.
-  const prerequisites = await firestore.runTransaction(
-    (transaction) =>
-      pageProofPrerequisites({
-        firestore,
-        transaction,
-        rendererSha: identity.rendererSha,
-      }),
-    { readOnly: true },
+  const prerequisites = await runReadOnlyTransaction(firestore, (transaction) =>
+    pageProofPrerequisites({
+      firestore,
+      transaction,
+      rendererSha: identity.rendererSha,
+    }),
   );
   if (!prerequisites.missingPages.length && now() < deadline) {
     // Waiting for runtime or packet inputs must not evict every Post each tick.
@@ -511,16 +510,14 @@ async function provePageConsumers({
   let codeCapture;
   const readPostCoverage = () =>
     withinDeadline(deadline - now(), () =>
-      firestore.runTransaction(
-        (transaction) =>
-          postSettingsCoverage({
-            firestore,
-            transaction: settingsProofTransaction(transaction),
-            identity,
-            target,
-            codeCapture,
-          }),
-        { readOnly: true },
+      runReadOnlyTransaction(firestore, (transaction) =>
+        postSettingsCoverage({
+          firestore,
+          transaction: settingsProofTransaction(transaction),
+          identity,
+          target,
+          codeCapture,
+        }),
       ),
     );
   let postCoverage = await readPostCoverage();
@@ -570,18 +567,16 @@ async function provePageConsumers({
   }
   const homeCapture = createHomeProviderCapture({ firestore, target, now, deadline });
   const readCoverage = () =>
-    firestore.runTransaction(
-      (transaction) =>
-        pageCoverage({
-          firestore,
-          transaction: settingsProofTransaction(transaction),
-          rendererSha: identity.rendererSha,
-          target,
-          scheduleCapture,
-          readHomeSource: homeCapture.readHomeSource,
-          homeCodeCapture,
-        }),
-      { readOnly: true },
+    runReadOnlyTransaction(firestore, (transaction) =>
+      pageCoverage({
+        firestore,
+        transaction: settingsProofTransaction(transaction),
+        rendererSha: identity.rendererSha,
+        target,
+        scheduleCapture,
+        readHomeSource: homeCapture.readHomeSource,
+        homeCodeCapture,
+      }),
     );
   // Capture provider bytes, then repeat all native Page dependencies in a
   // fresh snapshot after IO with no live source fallback.

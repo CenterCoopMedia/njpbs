@@ -1,5 +1,6 @@
 "use strict";
 
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { readNoBuildFamilyAdmission, admitsNoBuildPage } = require("./no-build-family-admission");
 const { validateNoBuildPageSnapshot } = require("./no-build-page-contract");
 const {
@@ -20,14 +21,11 @@ async function readSelectedNoBuildPageProjection({ firestore, pageId, now = new 
   // callers. Explicit native readers still require an exact deployment.
   if (!target && !["njpbs-site", "njpbs-site-dev"].includes(firestore?.projectId)) return null;
   target = pagePublicationTarget({ firestore, target, environment: env.CMS_DEPLOYMENT_ENVIRONMENT });
-  return firestore.runTransaction(
-    async (transaction) => {
-      const admission = await readNoBuildFamilyAdmission({ firestore, transaction, env });
-      if (!admitsNoBuildPage(admission, pageId)) return null;
-      return readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now });
-    },
-    { readOnly: true },
-  );
+  return runReadOnlyTransaction(firestore, async (transaction) => {
+    const admission = await readNoBuildFamilyAdmission({ firestore, transaction, env });
+    if (!admitsNoBuildPage(admission, pageId)) return null;
+    return readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now });
+  });
 }
 
 async function readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now = new Date(), document }) {

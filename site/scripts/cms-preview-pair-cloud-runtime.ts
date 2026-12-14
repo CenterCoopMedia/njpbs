@@ -11,6 +11,7 @@ import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { previewDiagnostics, type PreviewStartup } from "./preview-diagnostics.ts";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const authority = createRequire(import.meta.url)("../../functions/lib/cms-preview-pair-candidate.js");
 const { publicationTarget } = createRequire(import.meta.url)("../../functions/lib/publication-target.js") as {
@@ -84,16 +85,14 @@ export async function serveCmsPreviewPairCloud({
       return { target, credentials, stateDirectory, app, firestore, abort, stop, storage, pairContextReader };
     });
   const readAuthority = () =>
-    firestore.runTransaction<{ mode: "candidate" | "retained" }>(
-      (transaction) =>
-        authority.readPreviewPairRuntimeAuthority({
-          read: async (path: string) => (await transaction.get(firestore.doc(path))).data(),
-          pairId: serializerId,
-          rendererSha,
-          workerVersion,
-        }),
-      { readOnly: true },
-    );
+    runReadOnlyTransaction(firestore, (transaction) =>
+      authority.readPreviewPairRuntimeAuthority({
+        read: async (path: string) => (await transaction.get(firestore.doc(path))).data(),
+        pairId: serializerId,
+        rendererSha,
+        workerVersion,
+      }),
+    ) as Promise<{ mode: "candidate" | "retained" }>;
   try {
     const standby = await servePreviewPairStandby({
       identity: { pairId: serializerId, rendererSha, serializerId, workerVersion },

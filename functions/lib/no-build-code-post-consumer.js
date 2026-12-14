@@ -1,4 +1,5 @@
 "use strict";
+const { runReadOnlyTransaction } = require("./read-only-transaction");
 const { operatorRefusal } = require("./operator-refusal");
 const { postSlugForPath } = require("./post-slug-contract");
 const { alternatePostId } = require("./spanish-edition");
@@ -99,14 +100,12 @@ async function captureCodePostConsumers({
   const reference = await read.readReference();
   const code = await readCachedCodePostContext({ firestore, identity: digest(reference), load: () => read() });
   if (!isDeepStrictEqual(code.reference, reference)) refuse();
-  const authority = await firestore.runTransaction(
-    (transaction) => codeAuthority({ firestore, transaction, rendererSha, code }),
-    { readOnly: true },
+  const authority = await runReadOnlyTransaction(firestore, (transaction) =>
+    codeAuthority({ firestore, transaction, rendererSha, code }),
   );
   const after = await read.readReference();
-  const afterAuthority = await firestore.runTransaction(
-    (transaction) => codeAuthority({ firestore, transaction, rendererSha, code: { reference: after } }),
-    { readOnly: true },
+  const afterAuthority = await runReadOnlyTransaction(firestore, (transaction) =>
+    codeAuthority({ firestore, transaction, rendererSha, code: { reference: after } }),
   );
   if (!isDeepStrictEqual(reference, after) || !isDeepStrictEqual(authority, afterAuthority)) refuse();
   signal.throwIfAborted();
@@ -184,18 +183,16 @@ async function readCodePostConsumer({
   log,
 }) {
   target = pagePublicationTarget({ firestore, target });
-  const selected = await firestore.runTransaction((transaction) => selectCodePost({ firestore, transaction, path }), {
-    readOnly: true,
-  });
+  const selected = await runReadOnlyTransaction(firestore, (transaction) =>
+    selectCodePost({ firestore, transaction, path }),
+  );
   if (!selected) return { kind: "pass" };
   let stage = "capture";
   try {
     const capture = await captureCodePostConsumers({ firestore, target, rendererSha, request: currentCodeRequest });
     stage = "decision";
-    return await firestore.runTransaction(
-      (transaction) =>
-        readCodePostConsumerInTransaction({ firestore, transaction, path, rendererSha, target, capture }),
-      { readOnly: true },
+    return await runReadOnlyTransaction(firestore, (transaction) =>
+      readCodePostConsumerInTransaction({ firestore, transaction, path, rendererSha, target, capture }),
     );
   } catch (error) {
     // Transport errors can carry private URLs. Emit only fixed reason classes.

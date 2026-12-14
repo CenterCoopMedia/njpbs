@@ -24,6 +24,7 @@ import {
 } from "../src/lib/public-worker-artifact";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import type { PublicationAccess } from "./activate-public-worker-candidate";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(import.meta.url);
 const { assertPublicationOwner } = require("../../functions/lib/publication-runtime-owner");
@@ -216,9 +217,8 @@ async function materializePreparedRelease(
   commitSha: string,
   target?: PublicationTarget,
 ) {
-  const retained = await firestore.runTransaction(
-    async (transaction) => readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target),
-    { readOnly: true },
+  const retained = await runReadOnlyTransaction(firestore, async (transaction) =>
+    readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target),
   );
   await stagePublicMediaManifest({ firestore, manifest: retained.proof.mediaManifest });
   await markPublicMediaManifestReady({ firestore, manifest: retained.proof.mediaManifest });
@@ -383,9 +383,8 @@ export async function runNoBuildCloudRelease({
       // is already durable and must not be registered again after traffic moves.
       if (batch.status === "reserved" || batch.status === "ready")
         await materializePreparedRelease(firestore, row.id, commitSha, target);
-      const sealed = await firestore.runTransaction(
-        (transaction) => readPreparedReleaseRequest(firestore, transaction, row.id, commitSha, target),
-        { readOnly: true },
+      const sealed = await runReadOnlyTransaction(firestore, (transaction) =>
+        readPreparedReleaseRequest(firestore, transaction, row.id, commitSha, target),
       );
       prepared = assertPreparedPublicWorkerArtifact(request.preparedArtifact);
       if (

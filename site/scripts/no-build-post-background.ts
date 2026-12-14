@@ -26,6 +26,7 @@ import {
 import { backgroundPreparationDiagnostic } from "./background-preparation-diagnostic";
 import { buildNoBuildCloudPreviewProjection } from "./build-no-build-cloud-background";
 import { familyFiles, backgroundFamilies as families, type FileRecord } from "./post-background-files";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 export { familyFiles } from "./post-background-files";
 
 const require = createRequire(import.meta.url);
@@ -647,7 +648,7 @@ export function noBuildPostMaintenance({
             ? (await readSelectedPublicContextInTransaction({ transaction, firestore, operationId: queueId, runtime }))
                 .digest
             : readPublicContextInTransaction(transaction, firestore);
-        const currentContext = await firestore.runTransaction(readPreparedContext, { readOnly: true });
+        const currentContext = await runReadOnlyTransaction(firestore, readPreparedContext);
         if (currentContext !== contextDigest) throw new Error("Background context changed during generation");
         await firestore.runTransaction(async (transaction) => {
           const current = (await transaction.get(preparation)).data();
@@ -1065,9 +1066,8 @@ export function noBuildPostMaintenance({
       if (!samePublicationOwner({ runtime: queue?.backgroundRuntime }, runtime)) continue;
       currentQueues.push(state.operationId);
     }
-    const contextDigest = await firestore.runTransaction(
-      (transaction: unknown) => readPublicContextInTransaction(transaction, firestore),
-      { readOnly: true },
+    const contextDigest = await runReadOnlyTransaction(firestore, (transaction: unknown) =>
+      readPublicContextInTransaction(transaction, firestore),
     );
     for (const queueId of currentQueues) {
       const [admissionFailure, priorPreparation] = await Promise.all([

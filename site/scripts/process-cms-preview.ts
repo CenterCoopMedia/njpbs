@@ -16,6 +16,7 @@ import { assertCmsPreviewSourceCheckout, assertCmsPublicationDirectoriesSeparate
 import { preparePrivatePreview } from "./prepare-private-preview.mjs";
 import { previewOutputTarget } from "./preview-output-target.mjs";
 import { readPreviewHomeHeroPages } from "./preview-home-hero-pages.ts";
+import { runReadOnlyTransaction } from "../../functions/lib/read-only-transaction.js";
 
 const require = createRequire(import.meta.url);
 const { claimCmsPreviewQueue, finishCmsPreviewQueue, setCmsPreviewContextRefreshing } = require("../../functions/lib/cms-preview-serializer.js");
@@ -316,8 +317,8 @@ export async function processCmsPreview({ firestore, claim, stateDirectory, publ
         draftLibraryCards = { recordIds: ids, cards: freshCards };
       }
       const dataHubSources = identity.pageId === "data-hub" && collection === "cmsPages"
-        ? await firestore.runTransaction(transaction => require("../../functions/lib/data-hub-reporting-context.js").readReportingContext({
-          firestore,transaction,now:new Date(),page:queue?.snapshot}),{readOnly:true}) : undefined;
+        ? await runReadOnlyTransaction(firestore,transaction => require("../../functions/lib/data-hub-reporting-context.js").readReportingContext({
+          firestore,transaction,now:new Date(),page:queue?.snapshot})) : undefined;
       payload = Buffer.from(JSON.stringify({ schemaVersion: 2,
         queueId: claim.queueId, rendererSha: claim.rendererSha, ...identity,
         snapshot: queue?.snapshot, assets: queue?.assets, publicContext,
