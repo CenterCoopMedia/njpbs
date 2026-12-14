@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const { verifyOwnedPostRoutes } = require("../../functions/lib/no-build-post-recovery.js");
@@ -101,11 +101,21 @@ it("ends a read still waiting for an answer when the settle window ends", async 
   let reads = 0;
   const fetchPublic = async (url, { signal }) => reads++ === 0 ? withdrawalAnswer()
     : new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
-  const rollout = { noticeMs: 60_000, settleMs: 50, now: Date.now, report: () => {}, wait: () => new Promise(resolve => setTimeout(resolve, 10)) };
-  const started = Date.now();
-  await expect(verifyOwnedPostRoutes({ state, candidate, admission, fetchPublic, target: publicationTarget("production"),
-    headers: {}, previousRendererSha: previous, rollout })).rejects.toThrow("status expected 200, found 410");
-  expect(Date.now() - started).toBeLessThan(1_000);
+  // Fake timers drive the read deadline and the clock. The second read must end with the
+  // 50 ms window, not wait out its own 10-second read limit (#327).
+  vi.useFakeTimers();
+  try {
+    const rollout = { noticeMs: 60_000, settleMs: 50, now: () => Date.now(), report: () => {}, wait: () => new Promise(resolve => setTimeout(resolve, 10)) };
+    let outcome;
+    verifyOwnedPostRoutes({ state, candidate, admission, fetchPublic, target: publicationTarget("production"),
+      headers: {}, previousRendererSha: previous, rollout }).then(() => { outcome = "resolved"; }, error => { outcome = error; });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(outcome).toBeInstanceOf(Error);
+    expect(outcome.message).toContain("status expected 200, found 410");
+    expect(reads).toBe(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("refuses a withdrawal answer that stays through the settle window and names the wait", async () => {

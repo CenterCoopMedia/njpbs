@@ -8,11 +8,12 @@ const phases = new Map([
   ["hook:Worker Cleanup", "Worker cleanup"],
 ]);
 
-type TestLocation = Pick<TestCase, "location">;
+type TestLocation = Pick<TestCase, "location" | "title">;
 type StepPhase = Pick<TestStep, "category" | "title">;
 
 function logProgress(message: string, test?: TestLocation) {
-  const location = test ? ` ${basename(test.location.file)}:${test.location.line}` : "";
+  // Generated tests share one source line, so the title names the active test.
+  const location = test ? ` ${basename(test.location.file)}:${test.location.line} ${JSON.stringify(test.title)}` : "";
   console.log(`Admin visual progress${location} ${message}`);
 }
 

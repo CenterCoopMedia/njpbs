@@ -16,7 +16,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
   outputDir: "./test-results/layout-shift",
-  reporter: process.env.CI ? [["list"], ["github"]] : "list",
+  // A hosted runner shutdown skips every later step, so only streamed lines survive (#1454).
+  // The progress reporter names each test as it starts.
+  reporter: process.env.CI ? [["list"], ["github"], ["./tests/visual-progress-reporter.ts"]] : "list",
   use: {
     baseURL,
     browserName: "chromium",
