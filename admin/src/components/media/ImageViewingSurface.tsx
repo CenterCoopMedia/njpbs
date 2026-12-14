@@ -191,7 +191,10 @@ export function ImageViewingSurface({
     const panes = workspace.querySelector<HTMLElement>(".image-viewer-panes");
     if (!sheet || !panes) return;
     const measure = () => {
-      const overlap = panes.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top;
+      // The sheet's resting top, not its live rect: it slides in with a transform.
+      const bottom = parseFloat(getComputedStyle(sheet).bottom) || 0;
+      const restingTop = window.innerHeight - bottom - sheet.offsetHeight;
+      const overlap = panes.getBoundingClientRect().bottom - restingTop;
       workspace.style.setProperty("--image-sheet-overlap", `${Math.max(0, Math.round(overlap))}px`);
     };
     measure();
