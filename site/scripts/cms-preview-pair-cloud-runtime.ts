@@ -85,14 +85,14 @@ export async function serveCmsPreviewPairCloud({
       return { target, credentials, stateDirectory, app, firestore, abort, stop, storage, pairContextReader };
     });
   const readAuthority = () =>
-    runReadOnlyTransaction<{ mode: "candidate" | "retained" }>(firestore, (transaction) =>
+    runReadOnlyTransaction(firestore, (transaction) =>
       authority.readPreviewPairRuntimeAuthority({
         read: async (path: string) => (await transaction.get(firestore.doc(path))).data(),
         pairId: serializerId,
         rendererSha,
         workerVersion,
       }),
-    );
+    ) as Promise<{ mode: "candidate" | "retained" }>;
   try {
     const standby = await servePreviewPairStandby({
       identity: { pairId: serializerId, rendererSha, serializerId, workerVersion },
