@@ -454,7 +454,7 @@ Boardwalk checks the newest stable release first for updates. If it offers no up
    **Secrets and variables**, **Actions**, and **Variables**. Add a
    repository variable named `NUDGE_URL` with the address for the environment
    where the plugin is on. Production uses
-   `https://api.njpbs.org/cmsPluginNudge`. Development uses
+   `https://cms-api.njpbs.org/cmsPluginNudge`. Development uses
    `https://dev-cms-api.njpbs.org/cmsPluginNudge`. The starter workflow
    supplies the audience `boardwalk-plugin-nudge`.
 4. With GitHub write access, open **Actions**, select **data**, then select
@@ -496,7 +496,7 @@ cat nudge-reply.json
 test "$CODE" = 202
 ```
 
-- `NUDGE_URL` is `https://api.njpbs.org/cmsPluginNudge` and `NUDGE_AUDIENCE` is `boardwalk-plugin-nudge`. Neither is secret. Set them as repository variables.
+- `NUDGE_URL` is `https://cms-api.njpbs.org/cmsPluginNudge` in production and `https://dev-cms-api.njpbs.org/cmsPluginNudge` in development, and `NUDGE_AUDIENCE` is `boardwalk-plugin-nudge`. Neither is secret. Set them as repository variables.
 - The body has exactly these fields: `plugin` (manifest `id`), `dataset` (dataset `key`), `commit` (40-character SHA of the `boardwalk-data` commit that holds the feed).
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
 - Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }`, `{ "reason": "plugin-off" }` or `{ "reason": "not-connected" }` (staff have not connected the dataset yet); `429` (more than 12 nudges in an hour for that dataset).
