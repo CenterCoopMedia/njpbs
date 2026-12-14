@@ -10,7 +10,7 @@ function theme(value) {
 
 /** A local color preference. The head bootstrap sets the first theme before
  * paint: a saved choice, else the system setting, else dark. This module wires
- * the header toggle and follows later changes. Storage denial keeps the toggle
+ * the footer toggle and follows later changes. Storage denial keeps the toggle
  * working for the visit.
  * @param {Document} doc
  * @param {Window} win

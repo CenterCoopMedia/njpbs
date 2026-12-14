@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "improved",
+  "title": "Display settings moved to the site footer",
+  "body": "On njpbs.org, the text size and dark mode buttons now sit with Reduce motion under Display in the footer. The header has more room for the navigation links staff publish. Saved reader choices carry over.",
+  "prs": []
+}

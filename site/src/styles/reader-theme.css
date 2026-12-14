@@ -1,19 +1,13 @@
-/* The header color toggle sits beside the text size picker. The head bootstrap
+/* The footer color toggle sits beside the text size picker. The head bootstrap
    sets data-theme before the first paint, so it takes its place without
-   shifting the header; without that bootstrap (no scripts, children's pages)
+   shifting the footer; without that bootstrap (no scripts, children's pages)
    it stays out. */
 .reader-theme {
   display: flex;
   align-items: center;
 }
-html:not([data-theme]) .site-head .reader-theme {
+html:not([data-theme]) .reader-theme {
   display: none;
-}
-/* Inline, the moon pairs with the text size button as one group. */
-@media (width >= 80em) {
-  .site-head:not([data-nav-collapsed]) .reader-theme {
-    margin-inline-start: calc(0.4rem - var(--nav-gap, 0rem));
-  }
 }
 .reader-theme__toggle {
   display: inline-flex;
@@ -23,7 +17,7 @@ html:not([data-theme]) .site-head .reader-theme {
   gap: 0.75rem;
   min-width: var(--target-comfortable, 44px);
   min-height: var(--target-comfortable, 44px);
-  /* Same edge as the text size button: it keeps 3:1 on the frosted header. */
+  /* Same edge as the text size button: it keeps 3:1 on the navy footer. */
   border: 1px solid var(--color-control-edge-on-glass);
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.06);
@@ -61,50 +55,6 @@ html[data-theme="dark"] .reader-theme__icon {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-/* The collapsed header shows the toggle as a labeled menu row. The two
-   selectors match the layout's own collapse rules. */
-@media (width < 80em) {
-  .reader-theme {
-    display: block;
-    width: 100%;
-    border-bottom: 1px solid var(--line);
-  }
-  .reader-theme__toggle {
-    width: 100%;
-    min-height: 48px;
-    padding: 0.65rem 0;
-    border: 0;
-    background: none;
-    color: var(--text-dim);
-    font-weight: 500;
-  }
-  .reader-theme__label {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-  }
-}
-.site-head[data-nav-collapsed] .reader-theme {
-  display: block;
-  width: 100%;
-  border-bottom: 1px solid var(--line);
-}
-.site-head[data-nav-collapsed] .reader-theme__toggle {
-  width: 100%;
-  min-height: 48px;
-  padding: 0.65rem 0;
-  border: 0;
-  background: none;
-  color: var(--text-dim);
-  font-weight: 500;
-}
-.site-head[data-nav-collapsed] .reader-theme__label {
-  position: static;
-  width: auto;
-  height: auto;
-  clip-path: none;
 }
 
 /* Light mode, the "Paper" option from #1413: a white page with ink text. The

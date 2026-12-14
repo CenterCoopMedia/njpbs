@@ -413,7 +413,7 @@ it("rejects a missing static dependency instead of emitting an unresolved hint",
   await expect(pack(directory)).rejects.toThrow("Missing browser dependency: missing");
 });
 
-it("packages the real compiled reader module in the header and leaves Kids without it", async () => {
+it("packages the real compiled reader module in the footer and leaves Kids without it", async () => {
   const { build } = await import("astro");
   const { fileURLToPath } = await import("node:url");
   const site = fileURLToPath(new URL("../", import.meta.url));
@@ -457,9 +457,9 @@ import Base from ${JSON.stringify(baseLayout)};
   expect(packed.files.get(scripts[0])!.body.toString()).toContain("njpbs-reader-text-size");
   for (const file of ["index.html", "contact/index.html"]) {
     const html = await readFile(path.join(output, file), "utf8");
-    const header = html.match(/<header class="site-head"[\s\S]*?<\/header>/)![0];
+    const footer = html.match(/<footer class="site-foot"[\s\S]*?<\/footer>/)![0];
     expect(html.match(/<[^>]*\bdata-reader-text-size-picker(?:\s|>)/g)).toHaveLength(1);
-    expect(header).toMatch(/<[^>]*\bdata-reader-text-size-picker(?:\s|>)/);
+    expect(footer).toMatch(/<[^>]*\bdata-reader-text-size-picker(?:\s|>)/);
     expect(html).toContain("njpbs-reader-text-size");
   }
   for (const file of [

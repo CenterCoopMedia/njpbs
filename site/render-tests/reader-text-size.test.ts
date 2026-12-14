@@ -26,7 +26,7 @@ function expectPicker(html: string) {
   expect(html).not.toMatch(/data-reader-text-size-picker[^>]*hidden/);
 }
 
-describe("header reading control", () => {
+describe("footer reading control", () => {
   it.each(["/", "/live/", "/contact/", "/posts/story/"])("renders one accessible picker on %s", async (path) => {
     expectPicker(await container.renderToString(ReaderTextSize, { request: new Request(`https://njpbs.org${path}`) }));
   });

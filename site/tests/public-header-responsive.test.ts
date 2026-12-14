@@ -11,9 +11,7 @@ const LAYOUT = readFileSync(fileURLToPath(new URL("../src/layouts/PublicSiteLayo
 
 describe("public header responsive navigation", () => {
   it("preserves a compact desktop band before using the disclosure", () => {
-    expect(LAYOUT).toMatch(
-      /@media \(80em <= width <= 86\.1875em\)\s*{[\s\S]*?\.primary ul\s*{\s*--nav-gap:\s*0\.6rem;/,
-    );
+    expect(LAYOUT).toMatch(/@media \(80em <= width <= 86\.1875em\)\s*{[\s\S]*?\.primary ul\s*{\s*gap:\s*0\.6rem;/);
     expect(LAYOUT).toMatch(/@media \(width < 80em\)\s*{[\s\S]*?\.nav-toggle\s*{\s*display:\s*inline-flex;/);
   });
 

@@ -4,7 +4,6 @@ const section = "/posts/?category=News";
 // clock past it stands for cached HTML served after the boundary.
 const boundary = Date.parse("2098-01-01T00:00:00.000Z");
 const storySteps = [
-  [".nav-toggle[aria-expanded='false']", null, "#primary-nav[data-open]", true],
   [".reader-text-size__toggle", null, "[data-reader-text-size-picker][open] .reader-text-size__panel"],
   ["label[title='Large text size']", null, "html[data-reader-text-size='large']"],
 ];
@@ -19,7 +18,7 @@ export const scenarios = [
   { path: "/", steps: [["main a[href='/about/']", "/about/"]], baseline: [0, 0] },
   { path: "/api/", steps: [["main a[href='#addresses']", null, "#addresses"]], baseline: [0, 0] },
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
-  // The text size picker is a header disclosure, inside the menu on phones.
+  // The text size picker is a footer disclosure at every width.
   { path: "/posts/registered-fixture/", steps: storySteps, baseline: [0, 0] },
   { path: "/njspotlight/spotlight-community-reporting/", steps: storySteps, baseline: [0, 0] },
   // Cached Home HTML opened after the boundary, and a story left open across it.

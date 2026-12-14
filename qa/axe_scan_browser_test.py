@@ -229,19 +229,24 @@ class PublicInteractions(BrowserChecks):
             expect(menu).to_have_attribute("aria-expanded", "true")
             expect(nav).to_have_attribute("data-open", "")
             expect(nav).to_be_visible()
-            picker = nav.locator("summary").filter(has_text="Text size")
-            large = nav.get_by_role("radio", name="Large text size", exact=True)
-            picker.press("Enter")
-            expect(large).to_be_visible()
-            page.keyboard.press("Escape")
-            expect(large).to_be_hidden()
-            expect(picker).to_be_focused()
-            expect(menu).to_have_attribute("aria-expanded", "true")
             page.keyboard.press("Escape")
             expect(menu).to_have_attribute("aria-expanded", "false")
             expect(nav).not_to_have_attribute("data-open", "")
             expect(nav).to_be_hidden()
             expect(menu).to_be_focused()
+
+    def test_footer_text_size_closes_with_escape_and_restores_focus(self):
+        with self.browser.new_context(viewport={"width": 375, "height": 720}) as context:
+            page = context.new_page()
+            page.goto(BASE + "/", wait_until="load")
+            display = page.get_by_role("group", name="Display", exact=True)
+            picker = display.locator("summary").filter(has_text="Text size")
+            large = display.get_by_role("radio", name="Large text size", exact=True)
+            picker.press("Enter")
+            expect(large).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(large).to_be_hidden()
+            expect(picker).to_be_focused()
 
     def test_privacy_notice_fits_a_short_mobile_viewport(self):
         for width, height in [(320, 480), (390, 600), (844, 390)]:

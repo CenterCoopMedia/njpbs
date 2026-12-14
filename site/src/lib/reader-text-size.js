@@ -9,7 +9,7 @@ function textSize(value) {
 }
 
 /** A local reading preference; storage denial must never disable the controls.
- * The header renders one picker as a disclosure on every eligible page, so a
+ * The footer renders one picker as a disclosure on every eligible page, so a
  * reader can set the size before opening a story.
  * @param {Document} doc
  * @param {Window} win
@@ -53,8 +53,6 @@ export function installReaderTextSize(doc, win) {
   /** @param {KeyboardEvent} event */
   const escape = (event) => {
     if (event.key !== "Escape" || !control.open) return;
-    // Close only this panel; a second Escape still closes the header menu.
-    event.stopPropagation();
     control.open = false;
     control.querySelector("summary")?.focus();
   };
