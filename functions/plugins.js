@@ -620,7 +620,8 @@ async function checkUpdate({ firestore, actor, request, fetchImpl }) {
 
 /** Where intake stands with a version: none, failed, reviewing, rejected, stale (built on another base) or ready. */
 function buildState(version, plugin) {
-  if (!version?.build) return { state: "none", reason: null };
+  // A record from the repository of a removed install is no build for this one (see remove).
+  if (!version?.build || version.repositoryId !== plugin.repositoryId) return { state: "none", reason: null };
   if (version.build.passed !== true) return { state: "failed", reason: null };
   if (!version.review) return { state: "reviewing", reason: null };
   if (version.review.verdict !== "pass") return { state: "rejected", reason: null };

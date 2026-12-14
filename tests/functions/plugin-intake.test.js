@@ -450,4 +450,18 @@ describe("plugin updates from releases", () => {
     });
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${base}`);
   });
+
+  it("starts a build when the only record at the release commit came from a removed install's repository", async () => {
+    const base = await activeCommit();
+    const moved = commit();
+    github[RELEASES] = [release("v1.3.0", "2026-12-04T00:00:00Z")];
+    tagged("v1.3.0", moved);
+    compared(base, moved, "ahead");
+    await db.doc(`cmsPluginVersions/${PLUGIN}-${moved}`).set({ schemaVersion: 1, pluginId: PLUGIN, commit: moved, repositoryId: 999999,
+      build: { passed: true, baseVersionId: `${PLUGIN}-${base}`, accessIncrease: false }, review: { verdict: "pass" } });
+    const sent = dispatches.length;
+    const started = await call({ action: "startUpdateBuild", pluginId: PLUGIN, tag: "v1.3.0", commit: moved });
+    expect(started.status, started.body.error).toBe(200);
+    expect(dispatches).toHaveLength(sent + 1);
+  });
 });

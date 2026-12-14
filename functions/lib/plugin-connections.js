@@ -368,6 +368,14 @@ async function storePending({ firestore, ref, now, feed, digest }) {
   return result;
 }
 
+// A connection made again after a plugin removal (functions/plugins.js, remove) starts with no last good
+// digest, so its first feed can derive a release this commit already published with the same data.
+async function alreadyPublic({ transaction, datasetRef, releaseId, connection, digest }) {
+  if (digest === connection.lastGoodDigest) return true;
+  const release = (await transaction.get(datasetRef.collection("releases").doc(releaseId))).data();
+  return release?.approvedDigest === digest;
+}
+
 /**
  * One publication of `feed` inside `transaction`. Returns the outcome and the connection fields to
  * store, with no fields when the feed changes nothing. A feed that fails a dataset rule throws
@@ -411,12 +419,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   if (blocked) return hold(blocked[0], "dataset", blocked[1] === true);
   const passed = { lastHoldReason: null, holdKind: null, ...clearFailure(connection, feed) };
   const releaseId = hash(JSON.stringify([pluginId, datasetKey, feed.commit])).slice(0, 32);
-  // A connection made again after a plugin removal (functions/plugins.js, remove) starts with no last good
-  // digest, so its first feed can derive a release this commit already published with the same data.
-  const alreadyPublic =
-    digest === connection.lastGoodDigest ||
-    (await transaction.get(datasetRef.collection("releases").doc(releaseId))).data()?.approvedDigest === digest;
-  if (alreadyPublic) {
+  if (await alreadyPublic({ transaction, datasetRef, releaseId, connection, digest })) {
     // The public release already holds this data: approval publishes nothing new.
     return awaitingApproval
       ? { outcome: { pendingApproval: true }, fields: { ...passed, pendingData: feed, pendingDigest: digest } }
@@ -427,6 +430,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
             pendingData: null,
             pendingDigest: null,
             lastGoodDigest: digest,
+            lastGoodAt: connection.lastGoodAt ?? now,
             lastGoodGeneratedAt: feed.generatedAt,
             lastGoodCommit: feed.commit,
           },

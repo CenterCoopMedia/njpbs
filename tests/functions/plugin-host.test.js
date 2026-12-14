@@ -812,6 +812,9 @@ describe("removing a plugin", () => {
     expect(reapproved.status, reapproved.body.error).toBe(200);
     expect(reapproved.body.publication).toEqual({ unchanged: true });
     expect((await db.doc(`cmsDatasets/${empty}`).get()).data().approvedReleaseId).toBe(releaseId);
+    // Staff see the adopted release as publishing, not as a connection waiting for its first feed.
+    const adopted = (await call({ action: "status", pluginId: "moving-hub" })).body.connections[0];
+    expect(adopted).toMatchObject({ lastGoodAt: expect.any(String) });
 
     // A version built or reviewed under the old install does not activate under the new one, even on the same base.
     const plugin = (await db.doc("cmsPlugins/moving-hub").get()).data();
