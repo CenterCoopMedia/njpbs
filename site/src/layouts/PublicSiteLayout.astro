@@ -155,7 +155,7 @@ const pageContent = await Astro.slots.render("default");
 const deferredPageContent = isKidsRoute ? pageContent : deferYoutubeEmbeds(pageContent);
 const isLiveRoute = pathSegments.at(-1) === "live";
 const isVideoRoute = isLiveRoute || hasVideoPlayer(pageContent);
-// Video, children's and Custom HTML pages carry no underwriting; see underwriting-page.ts.
+// Video pages, children's pages and Custom HTML that runs code carry no underwriting; see underwriting-page.ts.
 const publicPageContent =
   isKidsRoute || isLiveRoute || blocksUnderwriting(pageContent, underwritingNonce)
     ? withoutUnderwriting(deferredPageContent, underwritingNonce)
