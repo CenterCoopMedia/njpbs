@@ -1,0 +1,92 @@
+---
+// Every public control variant, rendered inside each container that holds CMS
+// content or sets its own link and control colors. qa/axe_scan_browser_test.py
+// loads this page in the light and the dark theme and fails on any WCAG AA
+// contrast miss.
+import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
+import PublicArticle from "../components/PublicArticle.astro";
+import { renderBlock } from "../../../packages/content-core/src/content-render";
+import "../../../packages/content-core/src/component-blocks.css";
+import "../styles/data-hub.css";
+
+const ctaRow = renderBlock({
+  id: "control-specimen-cta-row",
+  type: "cta_row",
+  order: 0,
+  visible: true,
+  data: {
+    ctas: [
+      { label: "Primary button", href: "#primary", variant: "primary" },
+      { label: "Secondary button", href: "#secondary", variant: "secondary" },
+    ],
+  },
+});
+
+// Field ids carry the context name so each label points at its own field.
+const controls = Object.fromEntries(
+  ["article-body", "prose", "data-hub", "dark-frame"].map((context) => {
+    const id = `control-specimen-${context}`;
+    return [
+      context,
+      `${ctaRow}
+<p><a href="#link">Text link</a> <a class="btn btn--text" href="#text">Text button</a></p>
+<p>
+  <button class="btn btn--primary" type="button">Primary action</button>
+  <button class="btn btn--ghost" type="button">Secondary action</button>
+  <button class="btn btn--primary" type="button" disabled>Disabled action</button>
+</p>
+<p><label for="${id}-text">Text field</label> <input id="${id}-text" type="text" placeholder="Placeholder text" /></p>
+<p><label for="${id}-area">Text area</label> <textarea id="${id}-area" rows="2">Typed text</textarea></p>
+<p>
+  <label for="${id}-select">Select</label>
+  <select id="${id}-select"><option>First option</option><option>Second option</option></select>
+</p>
+<p><input id="${id}-check" type="checkbox" checked /> <label for="${id}-check">Checkbox</label></p>
+<p><input id="${id}-radio" type="radio" name="${id}-radio" checked /> <label for="${id}-radio">Radio</label></p>
+<p><label for="${id}-off">Disabled field</label> <input id="${id}-off" type="text" value="Unavailable" disabled /></p>`,
+    ];
+  }),
+);
+
+const dataHubControls = `<p>
+  <a class="button button--primary" href="#data-primary">Data hub primary</a>
+  <a class="button" href="#data-secondary">Data hub secondary</a>
+</p>
+<div class="search-tools">
+  <label for="control-specimen-data-hub-search">Search the data</label>
+  <div class="search-tools__input"><input id="control-specimen-data-hub-search" type="search" placeholder="Town or county" /></div>
+</div>`;
+---
+
+<PublicSiteLayout
+  canonicalPath="/design-system/specimens/controls/"
+  title="Control specimens"
+  description="Every public control variant inside each content container."
+  preview
+  noindex
+>
+  <PublicArticle title="Control specimens" description="Controls inside a CMS Page body.">
+    <section data-control-context="article-body" set:html={controls["article-body"]} />
+  </PublicArticle>
+  <section class="prose" data-control-context="prose">
+    <h2>Prose</h2>
+    <Fragment set:html={controls["prose"]} />
+  </section>
+  <section class="data-hub" data-control-context="data-hub">
+    <h2>Data hub</h2>
+    <Fragment set:html={controls["data-hub"] + dataHubControls} />
+  </section>
+  <section class="cms-hero-surface" data-control-context="dark-frame">
+    <h2>Dark frame</h2>
+    <Fragment set:html={controls["dark-frame"]} />
+  </section>
+</PublicSiteLayout>
+
+<style>
+  /* Each context paints its theme's page surface, so the check measures every
+     control against a known color. The dark frame paints its navy here. */
+  [data-control-context] {
+    padding: var(--space-5, 1.5rem);
+    background: var(--color-surface-page);
+  }
+</style>

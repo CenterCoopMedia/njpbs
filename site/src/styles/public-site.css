@@ -21,6 +21,12 @@
 }
 
 /* ---- Buttons ---- */
+/* Browser placeholder text is too faint in both themes. Each theme's quiet
+   text color meets 4.5:1; :where() lets a component set its own. */
+:where(input, textarea)::placeholder {
+  color: var(--color-text-quiet);
+  opacity: 1;
+}
 .btn {
   display: inline-flex;
   align-items: center;
@@ -49,12 +55,12 @@
   background: var(--pbs-blue-bright);
 }
 .btn--ghost {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--color-button-ghost-fill);
   color: var(--color-text-on-surface);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--color-button-ghost-edge);
 }
 .btn--ghost:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--color-button-ghost-fill-hover);
 }
 .btn--text {
   color: var(--text);
@@ -1361,7 +1367,7 @@
   font-size: 1.15rem;
   margin-top: 1.75rem;
 }
-.prose a:not(.btn) {
+.prose a:where(:not(.btn)) {
   color: var(--color-link);
   text-underline-offset: 3px;
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "kind": "fixed",
+  "title": "Site form fields have clearer edges",
+  "body": "Text boxes and menus on the public site, such as the report a problem form, the channel guide search and the share form, now have a clearly visible border in the light and the dark theme. Placeholder text in empty boxes is darker and easier to read.",
+  "prs": []
+}

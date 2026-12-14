@@ -268,4 +268,74 @@ export async function assertControlDesign(page: Page): Promise<void> {
     return [...new Set(problems)];
   });
   expect(failures, "Rendered controls must satisfy the shared design contract").toEqual([]);
+  await assertFieldContrast(page);
+}
+
+/** Fields need a visible edge (WCAG 1.4.11, 3:1), readable placeholder text
+ * (4.5:1) and a focus ring that shows on their surface (3:1). The ring is read
+ * from the shared focus token, so measuring it moves no focus. */
+async function assertFieldContrast(page: Page): Promise<void> {
+  const failures = await page.evaluate(() => {
+    const problems: string[] = [];
+    const surface = (element: Element): string => {
+      let current: Element | null = element;
+      while (current) {
+        const color = getComputedStyle(current).backgroundColor;
+        if (color !== "rgba(0, 0, 0, 0)" && color !== "transparent") return color;
+        current = current.parentElement;
+      }
+      return "rgb(255, 255, 255)";
+    };
+    const luminance = (color: string): number => {
+      const [r, g, b] = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map(value => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const opaque = (color: string, under: string) => {
+      const [r, g, b, a = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
+      const base = (under.match(/[\d.]+/g) ?? []).map(Number);
+      return `rgb(${[r, g, b].map((v, i) => v * a + base[i] * (1 - a)).join(", ")})`;
+    };
+    const ringProbe = document.createElement("span");
+    ringProbe.style.outline = "var(--focus-outline)";
+    document.body.append(ringProbe);
+    const ring = getComputedStyle(ringProbe).outlineColor;
+    ringProbe.remove();
+    const fields = [...document.querySelectorAll<HTMLElement>(
+      'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea',
+    )].filter((field) => !(field as HTMLInputElement).disabled
+      && field.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+    for (const field of fields) {
+      const name = field.getAttribute("aria-label") || field.id || field.className || field.tagName;
+      // A field may draw its box on a wrapper, as the tag entry does.
+      const drawn = (node: HTMLElement) => {
+        const own = getComputedStyle(node);
+        return (own.borderTopStyle !== "none" && Number.parseFloat(own.borderTopWidth) > 0)
+          || !["rgba(0, 0, 0, 0)", "transparent"].includes(own.backgroundColor);
+      };
+      const box = drawn(field) || !field.parentElement || !drawn(field.parentElement) ? field : field.parentElement;
+      const style = getComputedStyle(box);
+      const outside = opaque(surface(box.parentElement ?? box), "rgb(255, 255, 255)");
+      const fill = opaque(style.backgroundColor, outside);
+      const edge = style.borderTopStyle === "none" || Number.parseFloat(style.borderTopWidth) === 0
+        ? fill : opaque(style.borderTopColor, outside);
+      const edgeRatio = Math.max(ratio(edge, outside), ratio(fill, outside));
+      if (edgeRatio < 3) problems.push(`${name}: field edge contrast is ${edgeRatio.toFixed(2)}:1`);
+      if (field.matches("[placeholder]:placeholder-shown")) {
+        const inner = opaque(getComputedStyle(field).backgroundColor, fill);
+        const value = ratio(opaque(getComputedStyle(field, "::placeholder").color, inner), inner);
+        if (value < 4.5) problems.push(`${name}: placeholder contrast is ${value.toFixed(2)}:1`);
+      }
+      const ringRatio = ratio(opaque(ring, outside), outside);
+      if (ringRatio < 3) problems.push(`${name}: focus ring contrast is ${ringRatio.toFixed(2)}:1`);
+    }
+    return problems;
+  });
+  expect(failures, "Rendered fields must meet WCAG AA contrast").toEqual([]);
 }

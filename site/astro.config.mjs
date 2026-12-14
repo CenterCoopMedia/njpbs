@@ -62,6 +62,10 @@ const internalSurfaceRoutes = {
         entrypoint: "./src/pages/_design-system-public-specimens.astro",
       });
       injectRoute({
+        pattern: "/design-system/specimens/controls/",
+        entrypoint: "./src/pages/_design-system-control-specimens.astro",
+      });
+      injectRoute({
         pattern: "/design-system/specimens/election/[variant]/",
         entrypoint: "./src/pages/_design-system-nj-decides.astro",
       });

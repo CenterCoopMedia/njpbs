@@ -38,11 +38,11 @@
 .data-hub summary {
   cursor: pointer;
 }
-.data-hub a {
+.data-hub a:where(:not(.btn)) {
   color: var(--link);
   text-underline-offset: 0.2em;
 }
-.data-hub a:hover {
+.data-hub a:where(:not(.btn)):hover {
   color: var(--text);
 }
 .data-hub :where(a, button, input, select, textarea, summary):focus-visible {
@@ -156,7 +156,7 @@
 .data-hub .button--primary {
   background: var(--pbs-blue);
   border-color: var(--pbs-blue);
-  color: white;
+  color: var(--color-text-on-brand);
 }
 .data-hub .button--primary:hover {
   background: var(--pbs-blue-hover);
