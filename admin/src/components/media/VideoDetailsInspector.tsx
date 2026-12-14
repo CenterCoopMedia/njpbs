@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { mediaLabels } from "../../lib/media-labels";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { ActionGroup, DangerZone } from "../ui/ActionGroup";
@@ -382,7 +383,7 @@ export function VideoDetailsInspector({
     <>
       <InspectorSection
         id="details"
-        title="Details"
+        title={proposed ? mediaLabels.basicsSection : "Details"}
         openRequest={detailsOpenRequest}
         onOpenRequestHandled={() => document.getElementById(titleInputId)?.focus()}
       >
@@ -703,8 +704,8 @@ export function VideoDetailsInspector({
                 {fileFields}
                 {proposed ? (
                   <>
-                    <ActionGroup heading="Save changes">{footer}</ActionGroup>
-                    {canDelete ? <DangerZone heading="Delete from library">{deleteBody}</DangerZone> : null}
+                    <ActionGroup heading={mediaLabels.saveGroup}>{footer}</ActionGroup>
+                    {canDelete ? <DangerZone heading={mediaLabels.deleteAction}>{deleteBody}</DangerZone> : null}
                   </>
                 ) : null}
               </div>

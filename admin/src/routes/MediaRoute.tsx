@@ -1141,8 +1141,14 @@ export function MediaLibrarySurface({
     focusSearch();
   }
 
-  function openAsset(asset: MediaAssetSummary) {
+  function openAsset(asset: MediaAssetSummary, { inspector = false }: { inspector?: boolean } = {}) {
     if (bulkSession) return;
+    // #1490 class 4: in the redesign a photo opens in the same full viewer frame as a video.
+    // A card menu's Delete still opens the details inspector at its confirmation.
+    if (proposedUi && !inspector && !audioLibrary && asset.kind === "image" && !showUpload) {
+      openFullSize(asset);
+      return;
+    }
     hideUpload();
     if (asset.id !== location.selectedId) selectAsset(asset.id);
   }
@@ -1331,7 +1337,7 @@ export function MediaLibrarySurface({
     if (id === "select") changeCollectionSelection(toggleSelection(collectionSelection, asset));
     if (id === "delete") {
       setDeleteRequest((previous) => ({ id: asset.id, count: (previous?.count ?? 0) + 1 }));
-      openAsset(asset);
+      openAsset(asset, { inspector: true });
     }
   }
 
@@ -1916,7 +1922,7 @@ export function MediaLibrarySurface({
                 label: libraryLabel,
                 layout: display.layout,
                 onEscape: escapeResults,
-                onOpen: openAsset,
+                onOpen: (asset: MediaAssetSummary) => openAsset(asset),
                 onQuickLook: quickLookLocked ? undefined : openQuickLook,
                 onSelectionChange: changeCollectionSelection,
                 renderItem: renderTile,

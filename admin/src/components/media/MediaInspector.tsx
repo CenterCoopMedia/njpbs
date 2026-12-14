@@ -1,4 +1,5 @@
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
+import { mediaLabels } from "../../lib/media-labels";
 import { useMediaUiVariant } from "../../lib/media-ui-variant";
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import { MediaDialogContext } from "../../context/MediaDialogContext";
@@ -699,11 +700,11 @@ function MediaInspectorContent({
             </InspectorSection>
           ) : null}
 
-          <InspectorSection id="details" title="Details">
+          <InspectorSection id="details" title={proposedLayout ? mediaLabels.basicsSection : "Details"}>
             {canEdit ? (
               <>
                 <label className="media-inspector-field">
-                  Name
+                  {proposedLayout ? mediaLabels.title : "Name"}
                   <TextInput
                     disabled={fieldsLocked}
                     maxLength={180}
@@ -772,7 +773,7 @@ function MediaInspectorContent({
               </>
             ) : (
               <>
-                <ReadOnlyField label="Name" value={name} />
+                <ReadOnlyField label={proposedLayout ? mediaLabels.title : "Name"} value={name} />
                 {asset.source === "upload" ? <ReadOnlyField label="Filename" value={originalName} /> : null}
                 <ReadOnlyField label="Description" value={description} />
                 {asset.kind !== "audio" ? <ReadOnlyField label="Alt-text suggestion" value={altText} /> : null}

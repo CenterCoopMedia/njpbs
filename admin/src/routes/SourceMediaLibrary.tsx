@@ -1,4 +1,5 @@
 import { originalStatusLabel } from "../lib/video-original";
+import { mediaLabels } from "../lib/media-labels";
 import { useVideoOriginalStatus, VideoOriginalStatus } from "../components/media/VideoOriginalStatus";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components/media/MediaViewerNavigation";
 import { ActionControl } from "../components/ui/ActionControl";
@@ -1187,7 +1188,7 @@ export function VideoViewerBody({
             </div>
             <div className="video-viewer-context-content">
               {proposed ? (
-                <ActionGroup heading="Clip or transcribe" className="video-viewer-create">
+                <ActionGroup heading={mediaLabels.clipGroup} className="video-viewer-create">
                   <Button
                     aria-controls={production.clipAction.controls}
                     aria-expanded={sheetsActive ? openSheets.includes("clip") : production.clipAction.expanded}
@@ -1216,16 +1217,12 @@ export function VideoViewerBody({
                   active={sheetsActive}
                   open={openSheets.includes("clip")}
                   level={openSheets.indexOf("clip")}
-                  title="Clip, broadcast copy and exports"
+                  title={mediaLabels.productionGroup}
                   snap={sheetSnaps.clip}
                   onSnapChange={(snap) => setSheetSnaps((current) => ({ ...current, clip: snap }))}
                   onClose={() => closeSheet("clip")}
                 >
-                  <ActionGroup
-                    heading="Clip, broadcast copy and exports"
-                    layout="stack"
-                    className="video-viewer-production"
-                  >
+                  <ActionGroup heading={mediaLabels.productionGroup} layout="stack" className="video-viewer-production">
                     <div data-viewer-keys="off">
                       {production.actions}
                       {production.content}
@@ -1237,7 +1234,7 @@ export function VideoViewerBody({
                 active={sheetsActive}
                 open={openSheets.includes("details")}
                 level={openSheets.indexOf("details")}
-                title="Details"
+                title={mediaLabels.detailsSheet}
                 snap={sheetSnaps.details}
                 onSnapChange={(snap) => setSheetSnaps((current) => ({ ...current, details: snap }))}
                 onClose={() => closeSheet("details")}
@@ -3094,9 +3091,8 @@ function SheetOrInline({
   onSnapChange: (snap: SheetSnap) => void;
   onClose: () => void;
 }) {
-  if (!active) return <>{children}</>;
   return (
-    <Sheet {...sheet} level={Math.max(0, level)}>
+    <Sheet {...sheet} inline={!active} level={Math.max(0, level)}>
       {children}
     </Sheet>
   );

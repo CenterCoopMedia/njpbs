@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { mediaLabels } from "../lib/media-labels";
+import { useMediaUiVariant } from "../lib/media-ui-variant";
 import { Link } from "react-router";
 import { isPublicPageId } from "../../../packages/content-core/src/public-pages";
 import { HttpError } from "../lib/functions";
@@ -149,6 +151,7 @@ function VideoBinRow({
 
 export function VideoRecycleBin({ backSearch, ...source }: VideoBinSource & { backSearch: string }) {
   const { getIdToken, sourceId } = source;
+  const proposedUi = useMediaUiVariant() !== "current";
   const heading = useRef<HTMLHeadingElement>(null);
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors.at(-1);
@@ -221,7 +224,7 @@ export function VideoRecycleBin({ backSearch, ...source }: VideoBinSource & { ba
   return (
     <section aria-labelledby="video-bin-heading">
       <h2 id="video-bin-heading" tabIndex={-1} ref={heading}>
-        Video recycle bin
+        {proposedUi ? mediaLabels.recycleBin : "Video recycle bin"}
       </h2>
       <div className="media-bin-actions">
         <Link to={{ search: backSearch }} state={{ fromVideoBin: true }}>

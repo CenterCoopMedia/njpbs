@@ -95,3 +95,8 @@
     animation: none;
   }
 }
+/* Inline: the same element tree with no sheet chrome, laid out as if the wrappers were absent. */
+.ui-sheet-inline,
+.ui-sheet-inline-body {
+  display: contents;
+}

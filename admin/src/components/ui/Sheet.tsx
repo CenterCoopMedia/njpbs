@@ -22,15 +22,31 @@ export interface SheetProps {
   level?: number;
   footer?: ReactNode;
   children: ReactNode;
+  /**
+   * Render the children in place, with no sheet chrome. The element tree around the children
+   * stays the same either way, so switching widths never remounts them or loses unsaved edits.
+   */
+  inline?: boolean;
 }
 
-export function Sheet({ open, title, snap, onSnapChange, onClose, level = 0, footer, children }: SheetProps) {
+export function Sheet({
+  open,
+  title,
+  snap,
+  onSnapChange,
+  onClose,
+  level = 0,
+  footer,
+  children,
+  inline = false,
+}: SheetProps) {
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const drag = useRef<{ y: number; snap: SheetSnap } | null>(null);
 
   useEffect(() => {
+    if (inline) return;
     if (open) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       requestAnimationFrame(() => titleRef.current?.focus());
@@ -39,7 +55,7 @@ export function Sheet({ open, title, snap, onSnapChange, onClose, level = 0, foo
       opener.current = null;
       requestAnimationFrame(() => target.isConnected && target.focus());
     }
-  }, [open]);
+  }, [open, inline]);
 
   function step(direction: 1 | -1) {
     const index = SNAPS.indexOf(snap) + direction;
@@ -74,41 +90,43 @@ export function Sheet({ open, title, snap, onSnapChange, onClose, level = 0, foo
 
   return (
     <section
-      aria-labelledby={titleId}
-      aria-modal="false"
-      className="ui-sheet"
-      data-level={level}
-      data-snap={snap}
-      hidden={!open}
+      aria-labelledby={inline ? undefined : titleId}
+      aria-modal={inline ? undefined : "false"}
+      className={inline ? "ui-sheet-inline" : "ui-sheet"}
+      data-level={inline ? undefined : level}
+      data-snap={inline ? undefined : snap}
+      hidden={!inline && !open}
       onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
+        if (inline || event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         onClose();
       }}
-      role="dialog"
+      role={inline ? undefined : "dialog"}
     >
-      <div className="ui-sheet-head">
-        <button
-          type="button"
-          className="ui-sheet-handle"
-          aria-label={`Resize ${title} sheet, now ${SNAP_LABEL[snap]}. Up and down arrows change the height.`}
-          onKeyDown={onHandleKeyDown}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => (drag.current = null)}
-        >
-          <span aria-hidden="true" />
-        </button>
-        <h2 className="ui-sheet-title" id={titleId} ref={titleRef} tabIndex={-1}>
-          {title}
-        </h2>
-        <Button variant="ghost" onClick={onClose}>
-          Close
-        </Button>
-      </div>
-      <div className="ui-sheet-body">{children}</div>
-      {footer ? <div className="ui-sheet-footer">{footer}</div> : null}
+      {inline ? null : (
+        <div className="ui-sheet-head">
+          <button
+            type="button"
+            className="ui-sheet-handle"
+            aria-label={`Resize ${title} sheet, now ${SNAP_LABEL[snap]}. Up and down arrows change the height.`}
+            onKeyDown={onHandleKeyDown}
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => (drag.current = null)}
+          >
+            <span aria-hidden="true" />
+          </button>
+          <h2 className="ui-sheet-title" id={titleId} ref={titleRef} tabIndex={-1}>
+            {title}
+          </h2>
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      )}
+      <div className={inline ? "ui-sheet-inline-body" : "ui-sheet-body"}>{children}</div>
+      {!inline && footer ? <div className="ui-sheet-footer">{footer}</div> : null}
     </section>
   );
 }

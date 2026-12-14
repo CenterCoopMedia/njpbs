@@ -6,7 +6,7 @@ import { useId, type ReactNode } from "react";
 import "./ActionGroup.css";
 
 export interface ActionGroupProps {
-  /** Names the actions in the group, for example "Save changes" or "Clip or transcribe". */
+  /** Names the actions in the group, for example Save changes, or Clip or transcribe. */
   heading: string;
   headingLevel?: 3 | 4;
   /** One line under the heading, when the actions need a word of context. */
