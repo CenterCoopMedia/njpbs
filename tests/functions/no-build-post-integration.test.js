@@ -815,6 +815,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     const owned = await state();
     expect((await db.doc(`cmsPublishQueue/${owned.operationId}`).get()).data().backgroundRuntime)
       .toEqual({ owner: "cloudflare", release: sha });
+    expect((await db.collection("cmsPublishQueue").get()).docs.map(row => row.data().transport)).toEqual(["post-no-build-v1"]);
   });
   it("keeps a retained node-compute Post closed while its primary publisher is paused", async () => {
     await publish();
@@ -829,14 +830,6 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       collection: "cmsPosts", documentId: config.postId, nextDocument: next,
       queueRef: db.collection("cmsPublishQueue").doc(), actor, config }))).rejects.toThrow(RETIRED_BUILD_REFUSAL);
     expect(await current()).toEqual(before);
-  });
-  it.each(["ready", "paused", "starting"])("publishes a cloud Post with serializer disabled and primary %s", async phase => {
-    await db.doc("system/publicDeployment/controls/serializer").set({ schemaVersion: 1, enabled: false });
-    await db.doc(publication.STATE_PATH).update({ runtime: { owner: "cloudflare", release: sha } });
-    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase, commitSha: "c".repeat(40),
-      serializerId: "node-compute-primary", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
-    expect((await publish()).code).toBe(200);
-    expect((await db.collection("cmsPublishQueue").get()).docs.map(row => row.data().transport)).toEqual(["post-no-build-v1"]);
   });
   it("does not accept a new cloud withdrawal after its renderer leaves the active release", async () => {
     await db.doc(publication.STATE_PATH).update({ runtime: { owner: "cloudflare", release: sha } });
@@ -2428,26 +2421,20 @@ describe("uploaded Post media admission", () => {
     }
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
-  it("publishes and unpublishes a Post with an upload while the next release is reserved (#1001)", async () => {
+  it.each([
+    ["the next release is reserved (#1001)", async () => {
+      const { activeGeneration } = (await db.doc("system/publicDeployment").get()).data();
+      await db.doc("system/publicDeployment").update({ lastReservedGeneration: activeGeneration + 1 });
+      await db.doc("system/publicDeployment/buildBatches/cms-next").set({ buildBatchId: "cms-next",
+        generation: activeGeneration + 1, status: "reserved" });
+    }],
+    ["the release lease is reconciling (#1072)", async () => {
+      await db.doc("system/publicDeployment").set(reconcilingPointer());
+      await renderingCandidate();
+    }],
+  ])("publishes and unpublishes a Post with an upload while %s", async (_name, releaseState) => {
     await setup();
-    const { activeGeneration } = (await db.doc("system/publicDeployment").get()).data();
-    await db.doc("system/publicDeployment").update({ lastReservedGeneration: activeGeneration + 1 });
-    await db.doc("system/publicDeployment/buildBatches/cms-next").set({ buildBatchId: "cms-next",
-      generation: activeGeneration + 1, status: "reserved" });
-    const published = await invoke(handler(), request(config.postId));
-    expect(published.code, JSON.stringify(published.body)).toBe(200);
-    expect((await db.doc(`cmsPosts/${config.postId}/mediaUsage/published`).get()).data())
-      .toMatchObject({ assetIds: ["shared-upload"], state: "published" });
-    const removed = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
-      requirePrincipalFn: async () => actor, noBuildConfig: config, log: quiet }),
-    { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
-    expect(removed.code, JSON.stringify(removed.body)).toBe(200);
-    expect(await current()).toMatchObject({ status: "draft" });
-  });
-  it("publishes and unpublishes a Post with an upload while the release lease is reconciling (#1072)", async () => {
-    await setup();
-    await db.doc("system/publicDeployment").set(reconcilingPointer());
-    await renderingCandidate();
+    await releaseState();
     const published = await invoke(handler(), request(config.postId));
     expect(published.code, JSON.stringify(published.body)).toBe(200);
     expect((await db.doc(`cmsPosts/${config.postId}/mediaUsage/published`).get()).data())
