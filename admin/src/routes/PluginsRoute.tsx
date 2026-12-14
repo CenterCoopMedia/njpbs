@@ -1679,6 +1679,17 @@ function PluginDetail({
               <p>Screens seen by {audienceLabel(plugin.screenAudience)}.</p>
             ) : null}
           </Panel>
+          {/* Above Software: opening its technical details then moves nothing below it. */}
+          {admin ? (
+            <Panel className="plugins-section">
+              <h3>Remove</h3>
+              <p>Removing a plugin frees its id for a new install, for example from another repository.</p>
+              <Button onClick={removePlugin}>
+                <Icon name="trash" />
+                Remove plugin
+              </Button>
+            </Panel>
+          ) : null}
           <Panel className="plugins-section">
             <h3>Software</h3>
             <p>Version {manifest.version}</p>
@@ -1726,16 +1737,6 @@ function PluginDetail({
               </dl>
             </details>
           </Panel>
-          {admin ? (
-            <Panel className="plugins-section">
-              <h3>Remove</h3>
-              <p>Removing a plugin frees its id for a new install, for example from another repository.</p>
-              <Button onClick={removePlugin}>
-                <Icon name="trash" />
-                Remove plugin
-              </Button>
-            </Panel>
-          ) : null}
         </aside>
       </div>
     </article>

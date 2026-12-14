@@ -451,17 +451,37 @@ describe("plugin updates from releases", () => {
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${base}`);
   });
 
-  it("starts a build when the only record at the release commit came from a removed install's repository", async () => {
+  it("lets a reinstall from another repository start its build at a commit the removed install built", async () => {
     const base = await activeCommit();
-    const moved = commit();
+    const shared = commit();
     github[RELEASES] = [release("v1.3.0", "2026-12-04T00:00:00Z")];
-    tagged("v1.3.0", moved);
-    compared(base, moved, "ahead");
-    await db.doc(`cmsPluginVersions/${PLUGIN}-${moved}`).set({ schemaVersion: 1, pluginId: PLUGIN, commit: moved, repositoryId: 999999,
+    tagged("v1.3.0", shared);
+    compared(base, shared, "ahead");
+    github[`https://raw.githubusercontent.com/${REPOSITORY}/${shared}/boardwalk-plugin.json`] = manifest();
+    github[`https://raw.githubusercontent.com/${REPOSITORY}/${shared}/schemas/electricity.json`] = schema;
+    // The old repository built and reviewed this commit through Boardwalk.
+    const oldRequest = { id: randomUUID(), state: "requested", runId: 4242 };
+    await db.doc(`cmsPluginVersions/${PLUGIN}-${shared}`).set({ schemaVersion: 1, pluginId: PLUGIN, commit: shared, repositoryId: 4343,
       build: { passed: true, baseVersionId: `${PLUGIN}-${base}`, accessIncrease: false }, review: { verdict: "pass" } });
-    const sent = dispatches.length;
-    const started = await call({ action: "startUpdateBuild", pluginId: PLUGIN, tag: "v1.3.0", commit: moved });
-    expect(started.status, started.body.error).toBe(200);
-    expect(dispatches).toHaveLength(sent + 1);
+    await db.doc(`cmsPlugins/${PLUGIN}/intakeRequests/${shared}`).set(oldRequest);
+    const removed = await call({ action: "remove", pluginId: PLUGIN, baseVersion: (await plugin()).version });
+    expect(removed.status, removed.body.error).toBe(200);
+    expect((await db.doc(`cmsPlugins/${PLUGIN}/intakeRequests/${shared}`).get()).exists).toBe(false);
+    expect((await db.doc(`cmsPluginRemovals/${removed.body.removed.removalId}/intakeRequests/${shared}`).get()).data()).toEqual(oldRequest);
+
+    // The same id, installed again from a repository with another id at the same base.
+    github[API] = { id: 5454, full_name: REPOSITORY, default_branch: "main" };
+    try {
+      await db.doc(`cmsPluginVersions/${PLUGIN}-${base}`).update({ repositoryId: 5454 });
+      await db.doc(`cmsPlugins/${PLUGIN}`).set({ schemaVersion: 1, id: PLUGIN, name: "Intake demo", repository: REPOSITORY, repositoryId: 5454,
+        defaultBranch: "main", activeVersionId: `${PLUGIN}-${base}`, previousVersionId: null, requireVersionApproval: false, enabled: true,
+        version: 1, installedAt: now(), installedBy: adminAccount.uid, updatedAt: now(), updatedBy: adminAccount.uid });
+      const reviewed = await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.3.0", commit: shared });
+      expect(reviewed.body.review, reviewed.body.error).toMatchObject({ build: { state: "none" } });
+      const sent = dispatches.length;
+      const started = await call({ action: "startUpdateBuild", pluginId: PLUGIN, tag: "v1.3.0", commit: shared });
+      expect(started.status, started.body.error).toBe(200);
+      expect(dispatches).toHaveLength(sent + 1);
+    } finally { github[API] = { id: 4343, full_name: REPOSITORY, default_branch: "main" }; }
   });
 });

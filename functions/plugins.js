@@ -361,6 +361,8 @@ async function remove({ firestore, actor, request, now }) {
     const configurations = await Promise.all(
       connections.map(async (row) => (await transaction.get(row.ref.collection("configurations"))).docs),
     );
+    // Build requests sit under the install path, and a new install at a shared commit reads them as its own.
+    const intakeRequests = (await transaction.get(ref.collection("intakeRequests"))).docs;
     transaction.create(removal, {
       schemaVersion: 1,
       pluginId: before.id,
@@ -381,6 +383,10 @@ async function remove({ firestore, actor, request, now }) {
       }
       transaction.delete(row.ref);
     });
+    for (const row of intakeRequests) {
+      transaction.create(removal.collection("intakeRequests").doc(row.id), row.data());
+      transaction.delete(row.ref);
+    }
     transaction.delete(ref);
     transaction.create(
       firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
