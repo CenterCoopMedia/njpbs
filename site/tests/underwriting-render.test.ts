@@ -81,8 +81,23 @@ describe("blocksUnderwriting", () => {
   const nonce = "6d1c2b3a-4e5f-4a7b-8c9d-0e1f2a3b4c5d";
   const { start, end } = underwritingMarkers(nonce);
 
+  // Custom HTML as staff write it, rendered into its frame.
+  const custom = (html: string) => renderHtmlBlock({ html });
+
   it.each([
-    renderHtmlBlock({ html: "<p>Chart</p>" }),
+    custom('<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>'),
+    custom('<video src="https://media.njpbs.org/clip.mp4"></video>'),
+    custom("<p>Chart</p><script>document.body.append(document.createElement('video'))</script>"),
+    custom('<script src="https://public.flourish.studio/resources/embed.js"></script>'),
+    custom('<img src="/a.png" onload="build()">'),
+    custom('<a href=" java\tscript:build()">Play</a>'),
+    custom('<meta http-equiv="Refresh" content="0; url=https://www.youtube.com/embed/abcdefghijk">'),
+    custom('<object data="https://www.youtube.com/v/abcdefghijk"></object>'),
+    custom('<iframe src="/watch/programs/river-stories/"></iframe>'),
+    custom(
+      `<iframe srcdoc="${'<iframe src="https://player.pbs.org/viralplayer/1/"></iframe>'.replaceAll('"', "&quot;")}"></iframe>`,
+    ),
+    custom('<svg><a href="javascript:build()"><text>Play</text></a></svg>'),
     '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
     '<iframe src="https://www.youtube.com/embed/abcdefghijk" src="/local"></iframe>',
     '<iframe title="Video" data-deferred-youtube-src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
@@ -90,7 +105,7 @@ describe("blocksUnderwriting", () => {
     '<video src="/clip.mp4"></video>',
     "<section data-post-lead-player></section>",
     "<template><section data-home-newscast-player></section></template>",
-  ])("removes underwriting beside a player or a Custom HTML frame: %s", (html) => {
+  ])("removes underwriting beside a player or Custom HTML that can play video: %s", (html) => {
     expect(blocksUnderwriting(`<p>Story</p>${html}`, nonce)).toBe(true);
   });
 
@@ -100,7 +115,14 @@ describe("blocksUnderwriting", () => {
     `${start}<aside><img alt="Use <video> in HTML" src="/a.png"></aside>${end}`,
     '<iframe src="https://datawrapper.dwcdn.net/abc/1/"></iframe>',
     '<a href="https://www.youtube.com/watch?v=abcdefghijk">Watch</a>',
-  ])("keeps underwriting beside maps, embeds and text about markup: %s", (html) => {
+    custom("<p>Chart</p>"),
+    custom(
+      '<h2>Results</h2><iframe src="https://flo.uri.sh/visualisation/123/embed"></iframe><img src="/a.png" alt="Map">',
+    ),
+    custom(
+      '<p>Paste &lt;script&gt; or onload= code, or a javascript: link.</p><a href="https://www.youtube.com/watch?v=abcdefghijk">Watch</a>',
+    ),
+  ])("keeps underwriting beside maps, embeds, code-free Custom HTML and text about markup: %s", (html) => {
     expect(blocksUnderwriting(`<p>Story</p>${html}`, nonce)).toBe(false);
   });
 });
