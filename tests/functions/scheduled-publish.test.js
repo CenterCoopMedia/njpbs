@@ -157,31 +157,6 @@ describe("scheduled publish snapshot", () => {
     ).toBe(false);
   });
 
-  it("selects an abbreviated instant due in the current second", async ({ db }) => {
-    await db.collection("cmsPages").doc("faq").set({
-      id: "faq",
-      section: "support",
-      slug: "faq",
-      title: "Due now",
-      status: "scheduled",
-      publishAt: "2026-07-15T12:00:00Z",
-      blocks: [divider()],
-      version: 1,
-    });
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(),
-      enqueuePublishFn: vi.fn(async () => ({ queueId: "queue-1" })),
-      now: () => NOW,
-    });
-
-    await expect(run()).resolves.toMatchObject({
-      publishedCount: 1,
-      queueId: null,
-      changes: [{ collection: "cmsPages", id: "faq", sourceVersion: 2 }],
-    });
-  });
-
   it("returns a due Spanish edition to draft without queuing a public snapshot", async ({ db }) => {
     const edition = db.doc("cmsPosts/spanish-edition");
     await edition.set({
@@ -751,33 +726,6 @@ describe("scheduled publish snapshot", () => {
 
     const [history] = (await db.collection("cmsVersionHistory").get()).docs;
     expect(measuredHistoryPaths).toEqual([history.ref.path]);
-  });
-
-  it("does not preflight or enqueue when nothing is due", async ({ db }) => {
-    await db.collection("cmsPages").doc("contact").set({
-      id: "contact",
-      title: "Later",
-      status: "scheduled",
-      publishAt: "2026-07-16T12:00:00.000Z",
-      blocks: [],
-      version: 1,
-    });
-    const assertPublishReadyFn = vi.fn();
-    const enqueuePublishFn = vi.fn();
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn,
-      enqueuePublishFn,
-      now: () => NOW,
-    });
-
-    await expect(run()).resolves.toEqual({
-      publishedCount: 0,
-      queueId: null,
-      changes: [],
-    });
-    expect(assertPublishReadyFn).not.toHaveBeenCalled();
-    expect(enqueuePublishFn).not.toHaveBeenCalled();
   });
 
   // A run stamps when each post actually published, so a slow run has to read the

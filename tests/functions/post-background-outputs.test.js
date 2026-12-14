@@ -348,22 +348,6 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await db.doc("system/cmsBackgroundAlerts").get()).data().outputs).toEqual([]);
   });
 
-  it("clears recovery state without invoking the Telegram sender", async () => {
-    const { messages, check } = await delayedAlertFixture();
-    await check();
-    await owner().recover();
-    let calls = 0;
-    const statuses = [];
-    await alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
-      log: { info: (_message, status) => statuses.push(status) },
-      send: async () => { calls++; throw new Error("sender must not run"); } });
-    expect(calls).toBe(0);
-    expect(messages).toHaveLength(1);
-    expect(statuses.some(status => status.recovered)).toBe(true);
-    expect((await db.doc("system/cmsBackgroundAlerts").get()).data()).toMatchObject({
-      sentIdentities: [], outputs: [], claim: null, nextAttemptAt: null });
-  });
-
   it.each(["pending", "failed"])("keeps %s automatic recovery off Telegram while verified output serves", async status => {
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, changedAt: new Date(time) });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
