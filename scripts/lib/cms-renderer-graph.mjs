@@ -37,7 +37,7 @@ const LAUNCH_CONTRACTS = {
   "site/astro.renderer.config.mjs": "7357d79b8e0f57d78689d8f8871e9d359cf1471c",
   "site/src/lib/public-content-links.ts": "526e8f43707ce45118ec827c74f67b00f83bf60b",
   "site/scripts/build-compiled-renderer.ts": "aa48e668534cf10f72caafd1d6fd42da264c8927",
-  "site/scripts/build-preview-runtime.mjs": "04f41dfe5cd53056d9c48ed744bc766d6627df83",
+  "site/scripts/build-preview-runtime.mjs": "fb4657dc871f7bb473dcecb75b7c06c26286a16c",
   "site/scripts/compiled-renderer-adapter.mjs": "09993c3bd853657264f7fa20ba8c6bfaffeaa3aa",
   "site/scripts/process-cms-preview.ts": "f1ac0d408c79de9042df081184071e592eed255e",
   "site/scripts/run-cms-preview-cloud.ts": "aa8a210eeb0de195bb1ca71e5ae6f6c6c405eb3a",
