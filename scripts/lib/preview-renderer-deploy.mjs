@@ -39,6 +39,34 @@ export async function deployPreviewRenderer({
     return { app, rollout, worker: (await send(deployments))?.deployments?.[0] };
   };
 
+  // Stops and error events since the new rollout began; the old renderer can stop before it.
+  // A stop that the rollout asked for is not a failure. The instance read is bounded and only
+  // informs: a refused or unanswered read leaves the error events and the ready check.
+  let unread;
+  const failedStarts = async (now, rollout) => {
+    if (!rollout) return [];
+    const since = Date.parse(rollout.created_at);
+    const list = await request(`/containers/applications/${now.app.id}/instances-v2`).catch((error) => {
+      if (!unread) log((unread = `Container instance stops are unreadable: ${error.message}`));
+      return null;
+    });
+    const stops = (Array.isArray(list) ? list : (list?.instances ?? [])).map(({ id, last_termination: end }) =>
+      end?.exit_code && !end.requested_stop_reason
+        ? {
+            at: end.stopped_at,
+            key: `${id} ${end.stopped_at}`,
+            error: `exit code ${end.exit_code}${end.runtime_reason ? ` (${end.runtime_reason})` : ""}`,
+          }
+        : null,
+    );
+    const events = [...(now.app?.health?.errors ?? []), ...(rollout.health?.errors ?? [])].map((row) =>
+      row.event?.message
+        ? { at: row.event.time, key: `${row.instance_id} ${row.event.time}`, error: row.event.message }
+        : null,
+    );
+    return [...stops, ...events].filter((exit) => exit && Date.parse(exit.at) >= since);
+  };
+
   // A refused token or a failed build ends here, while previews still work.
   await pushImage();
   const before = await serving(request);
@@ -119,6 +147,10 @@ export async function deployPreviewRenderer({
 
   // The rollout or runtime state ends the wait. The release operator can stop
   // a rollout that Cloudflare leaves in progress (#1211).
+  // A container that exits on start leaves the rollout "completed", so the wait also reads each
+  // instance's last stop and the error events. One exit can be a cold-start retry; the same exit
+  // twice means the renderer cannot start, and the wait ends there (#1515).
+  const exits = new Map();
   for (let last = ""; ;) {
     const control = await readControl();
     if (control?.rendererSha !== sha) throw new Error("Another renderer took over the release");
@@ -130,12 +162,23 @@ export async function deployPreviewRenderer({
       .filter(Boolean)
       .slice(-2)
       .join("; ");
-    const line = `control ${control.phase}, rollout ${now.rollout?.status ?? "none"}, instances ${JSON.stringify(now.app?.health?.instances ?? {})}${errors ? `, ${errors}` : ""}`;
+    for (const exit of await failedStarts(now, rollout)) {
+      if (!exits.has(exit.error)) exits.set(exit.error, new Set());
+      exits.get(exit.error).add(exit.key);
+    }
+    const exited = exits.size ? `, exits: ${[...exits.keys()].join("; ")}` : "";
+    const line = `control ${control.phase}, rollout ${now.rollout?.status ?? "none"}, instances ${JSON.stringify(now.app?.health?.instances ?? {})}${errors ? `, ${errors}` : ""}${exited}`;
     if (line !== last) log((last = line));
     if (rollout?.status === "reverted") {
       await restore();
       throw new Error(`Container rollout reverted: ${errors}`);
     }
+    const repeated = [...exits].find(([, seen]) => seen.size > 1);
+    if (repeated)
+      throw new Error(
+        `The renderer container stops on start: ${repeated[0]} (${repeated[1].size} times)${errors ? `; last error: ${errors}` : ""}. ` +
+          `Read its logs in the Cloudflare dashboard under Containers, ${name}, Instances`,
+      );
     await sleep(10);
   }
   if (failure) throw failure;

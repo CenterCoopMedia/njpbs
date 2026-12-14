@@ -15,20 +15,24 @@ function cloudflare() {
   const workers = [{ id: "worker-old", versions: [{ version_id: "version-old", percentage: 100 }] }];
   const rollouts = [{ id: "rollout-old", status: "completed", created_at: "2026-11-25T20:00:00Z" }];
   const app = { id: "app", name: NAME, configuration: { image: "image-old", vcpu: 1 } };
+  const instances: Record<string, unknown>[] = [];
   const api = async (path: string, init?: { method?: string; body?: string }) => {
     if (path === "/containers/applications") return [structuredClone(app)];
     if (path === "/containers/applications/app" && init?.method === "PATCH") return Object.assign(app, JSON.parse(init.body!));
     if (path === "/containers/applications/app/rollouts?limit=10") return { rollouts: [...rollouts] };
+    if (path === "/containers/applications/app/instances-v2") return structuredClone(instances);
     if (path === `/workers/scripts/${NAME}/deployments`) {
       if (init?.method === "POST") workers.unshift({ id: `worker-${workers.length}`, versions: JSON.parse(init.body!).versions });
       return { deployments: structuredClone(workers) };
     }
     throw new Error(`unexpected ${path}`);
   };
-  return { api, app, workers, rollouts,
+  return { api, app, workers, rollouts, instances,
+    stop: (exit_code: number, requested_stop_reason?: string) => instances.push({ id: `instance-${instances.length}`, status: { state: "failed" },
+      last_termination: { exit_code, runtime_reason: "error", requested_stop_reason, stopped_at: new Date().toISOString() } }),
     nameImage: () => { app.configuration = { image: "image-new", vcpu: 1 }; },
     uploadWorker: () => workers.unshift({ id: "worker-new", versions: [{ version_id: "version-new", percentage: 100 }] }),
-    rollOut: () => rollouts.push({ id: "rollout-new", status: "progressing", created_at: "2026-11-25T22:00:00Z" }) };
+    rollOut: () => rollouts.push({ id: "rollout-new", status: "progressing", created_at: new Date().toISOString() }) };
 }
 const ready = () => control().set({ ...READY, rendererSha: NEW });
 const run = (provider: ReturnType<typeof cloudflare>, options: Record<string, unknown> = {}) => deployPreviewRenderer({ firestore: db, sha: NEW, name: NAME,
@@ -123,6 +127,37 @@ describe("preview renderer deploy", () => {
       .rejects.toThrow("Container rollout reverted");
     expect(provider.workers[0].versions[0].version_id).toBe("version-old");
     expect(await read()).toEqual(READY);
+  });
+
+  it("ends the wait when the new container stops on start twice with the same exit", async () => {
+    const provider = cloudflare(), lines: string[] = [];
+    await expect(run(provider, { deploy: async () => { provider.uploadWorker(); provider.rollOut(); provider.rollouts[1].status = "completed"; },
+      sleep: async () => { provider.stop(1); }, log: (line: string) => lines.push(line) }))
+      .rejects.toThrow("The renderer container stops on start: exit code 1 (error) (2 times). Read its logs in the Cloudflare dashboard under Containers, example-renderer, Instances");
+    expect(lines).toContain("control starting, rollout completed, instances {}, exits: exit code 1 (error)");
+    expect((await read())?.phase).toBe("starting");
+  });
+
+  it("keeps waiting after one exit, stops the rollout asked for and old-renderer stops", async () => {
+    const provider = cloudflare();
+    let ticks = 0;
+    await run(provider, { pushImage: async () => { provider.stop(1); provider.stop(1); await new Promise((done) => setTimeout(done, 5)); },
+      deploy: async () => { provider.uploadWorker(); provider.rollOut(); provider.stop(137, "replaced"); provider.stop(137, "replaced"); },
+      sleep: async () => { if (ticks++) await ready(); else provider.stop(1); } });
+    expect(await read()).toMatchObject({ phase: "ready", rendererSha: NEW });
+  });
+
+  it.each([["refused", "Cloudflare HTTP 403: []"], ["unanswered", "Cloudflare HTTP 503: []"]])("reports a %s instance read once and still ends when the container is ready", async (_, fault) => {
+    const provider = cloudflare(), lines: string[] = [];
+    let ticks = 0;
+    const api: typeof provider.api = async (path, init) => {
+      if (path.endsWith("/instances-v2")) throw new Error(fault);
+      return provider.api(path, init);
+    };
+    await run({ ...provider, api }, { deploy: async () => { provider.uploadWorker(); provider.rollOut(); }, log: (line: string) => lines.push(line),
+      sleep: async () => { if (ticks++ > 20) await ready(); } });
+    expect(lines.filter((line) => line.includes("unreadable"))).toHaveLength(1);
+    expect(await read()).toMatchObject({ phase: "ready", rendererSha: NEW });
   });
 
   it("restores the control that was live at the pause, also when the pause answer was lost", async () => {
