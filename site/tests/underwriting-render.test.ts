@@ -103,6 +103,9 @@ describe("blocksUnderwriting", () => {
     ),
     custom('<a href="https://www.youtube.com/embed/abcdefghijk" target="_self">Play</a>'),
     custom('<a href="https://www.youtube.com/embed/abcdefghijk">Play</a>'),
+    custom(
+      '<iframe name="_blan\u212a"></iframe><a target="_blan\u212a" href="https://www.youtube.com/embed/abcdefghijk">Play</a>',
+    ),
     custom('<base target="_blank"><a href="https://www.youtube.com/embed/abcdefghijk">Play</a>'),
     custom(
       '<base href="https://www.youtube.com/embed/abcdefghijk"><iframe name="p"></iframe><a target="p" href="#x">Play</a>',

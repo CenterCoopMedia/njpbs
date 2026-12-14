@@ -68,7 +68,9 @@ function isJavascriptUrl(value: string): boolean {
 // base the browser uses), and a "#" link counts, since a staff base URL can
 // resolve it to a player.
 function navigatesInPlace(element: DefaultTreeAdapterTypes.Element): boolean {
-  const newTab = (target: string | undefined) => target?.toLowerCase() === "_blank";
+  // Browsers fold only ASCII letters here; toLowerCase would turn the Kelvin sign into "k".
+  const newTab = (target: string | undefined) =>
+    target?.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) === "_blank";
   const submitTarget = attributeOf(element, "formtarget");
   if (submitTarget !== undefined && !newTab(submitTarget)) return true;
   const href = ["a", "area"].includes(element.tagName) ? attributeOf(element, "href") : undefined;
